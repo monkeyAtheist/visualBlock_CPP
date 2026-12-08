@@ -1,0 +1,2547 @@
+// diagram.js — la feuille du diagramme : dessin SVG des nœuds, des structures et des fils, et
+// toutes les interactions (sélection, déplacement, câblage, zoom, menus, édition sur place).
+//
+// Deux repères coexistent. Les coordonnées d'un nœud sont relatives au cadre qui le contient (le
+// diagramme du VI, ou le cadre d'une structure) ; le pointeur, la sélection au lasso et les éléments
+// provisoires (fil en cours, fantôme) sont en coordonnées de la feuille. this.pos donne la position
+// sur la feuille de chaque nœud dessiné.
+
+import { h, s, clamp, snap, clone, SCOPE_GLYPHS } from './util.js';
+import { S, emit, proj, openVi, openGlobals, reportError, Refusal } from './store.js';
+import { describeNode, wirePath, routeWires, encodeRoute, moveSegment, simplifyRoute } from './geometry.js';
+import {
+  typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline,
+} from './types.js';
+import {
+  STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
+  frameWord, caseKind, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight,
+} from './structures.js';
+import { showMenu, showVariablePicker, closeMenu, askText, askConfirm, toast } from './dialogs.js';
+import { showPose, rememberPosed } from './pose.js';
+import { catalog } from './catalog.js';
+import { repeatOf, inputRange, REPEAT_PROP } from './blocks.js';
+import { SCOPES } from './doc.js';
+
+const ROOT = { owner: null, frame: 0 };
+const ceil10 = (v) => Math.ceil(v / 10) * 10;
+
+// Retirer une structure sans son contenu : le libellé dit ce qui reste sur la feuille.
+const UNWRAP = {
+  while: 'Retirer la boucle, garder son contenu',
+  for: 'Retirer la boucle, garder son contenu',
+  timed: 'Retirer la boucle, garder son contenu',
+  sequence: 'Retirer la séquence, garder son contenu',
+  case: 'Retirer la condition, garder ce cas',
+  disable: 'Retirer la désactivation, garder ce cadre',
+  try: 'Retirer la gestion d\'erreur, garder ce cadre',
+};
+
+export class DiagramView {
+  constructor(wrap) {
+    this.wrap = wrap;
+    this.svg = wrap.querySelector('svg');
+    this.hint = wrap.querySelector('#empty-hint');
+    this.cartouche = wrap.querySelector('#cartouche');
+    this.doc = null;
+    this.geo = new Map();      // id de nœud -> géométrie (nœuds dessinés)
+    this.pos = new Map();      // id de nœud -> position sur la feuille (nœuds dessinés)
+    this.lines = new Map();    // id de fil -> son tracé dessiné : { cotes, pts, manual, a, net, ox, oy, diagram }
+    this.ctx = null;           // blocs et analyse du VI affiché, le temps d'un dessin
+    this.marks = null;         // diagnostics rangés par nœud, broche et fil
+    this.drag = null;
+    this.dropTarget = null;    // structure qui recevra les blocs en cours de déplacement
+    this.armed = null;         // bloc pris dans la palette, en attente d'un clic sur la feuille
+    this.mouse = null;         // dernière position du pointeur, en coordonnées de la feuille
+    this.spaceDown = false;
+    this.lastClick = null;
+    this.editor = null;
+    this.raf = 0;
+    this.showOrder = false;    // afficher le rang d'exécution de tous les nœuds
+    this.order = new Map();    // id de nœud -> rang d'exécution à afficher
+
+    this.pattern = s('pattern', { id: 'grid', x: -10, y: -10, width: 20, height: 20, patternUnits: 'userSpaceOnUse' },
+      s('circle', { class: 'grid-dot', cx: 10, cy: 10, r: 0.9 }));
+    this.gDiagram = s('g');
+    this.gOver = s('g', { class: 'overlay' });
+    this.viewport = s('g', {}, this.gDiagram, this.gOver);
+    // Hachures du cadre qu'une structure de désactivation écarte.
+    const hatch = s('pattern', { id: 'idle-hatch', width: 9, height: 9, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
+      s('line', { class: 'hatch-line', x1: 0, y1: 0, x2: 0, y2: 9 }));
+    this.svg.append(s('defs', {}, this.pattern, hatch), s('rect', { class: 'sheet', width: '100%', height: '100%' }), this.viewport);
+
+    this.bind();
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Document et contexte
+  // ------------------------------------------------------------------------------------------
+
+  setDoc(doc) {
+    this.closeEditor(false);
+    this.cancelDrag();
+    this.disarm();
+    this.dropTarget = null;
+    this.doc = doc;
+    if (doc?.converted) this.settleConverted();
+    if (doc && !doc.view.fitted) {
+      this.render();
+      this.fit();
+      doc.view.fitted = true;
+    }
+    this.render();
+  }
+
+  // VI d'un format antérieur, dont les commandes et indicateurs viennent d'être convertis en
+  // variables. Une commande était une petite boîte, son libellé au-dessus ; une lecture porte son nom,
+  // elle est plus large. Elle s'étend vers la gauche : sa broche, et les fils qui en partent, restent
+  // où ils étaient.
+  settleConverted() {
+    const doc = this.doc;
+    doc.converted = false;
+    this.ctx = this.context();
+    for (const { node } of doc.index().nodes.values()) {
+      if (node.type !== 'var' || node.props.access === 'write') continue;
+      const g = describeNode(node, this.ctx);
+      node.x -= Math.max(0, g.w - (50 + 10 * rankOf(g.type)));
+    }
+  }
+
+  context() {
+    const doc = this.doc;
+    const p = proj(doc.project);
+    const vi = p.analysis?.vis?.[doc.name] || null;
+    // Variable désignée par un accès, avec son type : celui qu'elle déclare, ou pour un type
+    // automatique celui que l'analyse a déterminé.
+    const variable = (id) => {
+      const v = doc.resolve(id);
+      if (!v) return null;
+      const resolved = vi?.vars?.[id]?.type;
+      const type = isConcrete(v.type) ? v.type : (resolved || 'unknown');
+      return { id: v.id, name: v.name, type, declared: v.type, scope: v.scope, constant: !!v.const };
+    };
+    // debug : le mode Débogage est coché, ce qui décide du cadre d'une désactivation qui le suit.
+    return { blocks: p.blocks, analysis: p.analysis, vi, coerced: new Set(vi?.coerced || []), variable, debug: !!S.info?.settings?.debug };
+  }
+
+  // Rang d'exécution à afficher sur les nœuds. Sans fil entre eux, les nœuds d'un cadre s'exécutent
+  // de gauche à droite puis de haut en bas : c'est sans importance, sauf quand cet ordre décide de la
+  // valeur d'une variable. Sont donc numérotés, dans chaque cadre, les nœuds qui touchent une même
+  // variable dès lors que l'un d'eux y écrit : ses accès, les structures qui en contiennent, et pour
+  // une globale les appels de sous-VI qui s'en servent. (Tous les nœuds, si showOrder est actif.)
+  orderMarks() {
+    const marks = new Map();
+    const analysis = this.ctx.analysis;
+    const seq = this.ctx.vi?.sequence;
+    if (!seq) return marks;
+
+    // Globales touchées par un VI, directement ou par ses sous-VI : id -> il y écrit.
+    const touched = new Map();
+    const globalsOf = (name) => {
+      if (touched.has(name)) return touched.get(name);
+      const out = new Map();
+      touched.set(name, out);   // posé d'avance : une récursion s'arrête là
+      const va = analysis?.vis?.[name];
+      for (const [id, v] of Object.entries(va?.vars || {})) {
+        if (v.scope === 'global' && v.reads + v.writes > 0) out.set(id, v.writes > 0);
+      }
+      for (const callee of va?.callees || []) {
+        for (const [id, write] of globalsOf(callee)) out.set(id, out.get(id) || write);
+      }
+      return out;
+    };
+
+    const visit = (diagram) => {
+      const here = new Map();   // variable -> { nodes, write }
+      const note = (id, nodeId, write) => {
+        if (!here.has(id)) here.set(id, { nodes: new Set(), write: false });
+        const e = here.get(id);
+        e.nodes.add(nodeId);
+        e.write = e.write || write;
+      };
+      for (const n of diagram.nodes) {
+        if (this.showOrder && seq[n.id]) marks.set(n.id, seq[n.id]);
+        if (n.type === 'var') note(n.props.var, n.id, n.props.access === 'write');
+        else if (n.type === 'subvi') {
+          for (const [id, write] of globalsOf(n.props.vi)) {
+            if (!this.doc.variable(id)) note(id, n.id, write);
+          }
+        }
+        for (const frame of n.frames || []) {
+          for (const [id, e] of visit(frame)) note(id, n.id, e.write);
+        }
+      }
+      for (const e of here.values()) {
+        if (e.nodes.size < 2 || !e.write) continue;
+        for (const id of e.nodes) {
+          if (seq[id]) marks.set(id, seq[id]);
+        }
+      }
+      return here;
+    };
+    visit(this.doc);
+    return marks;
+  }
+
+  diagnostics() {
+    if (!this.doc) return [];
+    return (proj(this.doc.project).analysis?.diagnostics || []).filter((d) => d.vi === this.doc.name);
+  }
+
+  toWorld(clientX, clientY) {
+    const r = this.svg.getBoundingClientRect();
+    const v = this.doc.view;
+    return { x: (clientX - r.left - v.x) / v.k, y: (clientY - r.top - v.y) / v.k };
+  }
+
+  // Géométrie d'un nœud, dessiné ou non (le cas masqué d'une condition ne l'est pas).
+  measure(node) {
+    return this.geo.get(node.id) || describeNode(node, this.ctx || this.context());
+  }
+
+  // Cadre le plus profond qui contient un point de la feuille, avec la position de son origine.
+  // exclude : structures à ignorer (celles que l'on déplace ne peuvent pas se recevoir elles-mêmes).
+  scopeAt(x, y, exclude) {
+    const doc = this.doc;
+    let scope = ROOT;
+    let ox = 0;
+    let oy = 0;
+    for (;;) {
+      let hit = null;
+      for (const n of doc.diagram(scope).nodes) {
+        if (!isStructure(n) || exclude?.has(n.id)) continue;
+        if (x > ox + n.x && x < ox + n.x + n.w && y > oy + n.y && y < oy + n.y + n.h) hit = n;
+      }
+      if (!hit) return { owner: scope.owner, frame: scope.frame, ox, oy };
+      // Le cadre affiché, ou pour une séquence à plat la bande qui se trouve sous le point.
+      scope = { owner: hit, frame: frameAt(hit, x - ox - hit.x) };
+      ox += hit.x;
+      oy += hit.y;
+    }
+  }
+
+  // Cadre de la sélection courante (tous les nœuds sélectionnés sont dans le même), ou le VI.
+  selectionScope() {
+    const first = [...this.doc.sel.nodes][0];
+    return (first && this.doc.scopeOf(first)) || ROOT;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Dessin
+  // ------------------------------------------------------------------------------------------
+
+  requestRender() {
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.render();
+    });
+  }
+
+  render() {
+    const doc = this.doc;
+    this.gDiagram.replaceChildren();
+    this.geo.clear();
+    this.pos.clear();
+    this.lines.clear();
+    this.wrap.classList.toggle('no-doc', !doc);
+    if (!doc) {
+      this.gOver.replaceChildren();
+      this.updateChrome();
+      return;
+    }
+
+    this.ctx = this.context();
+    const marks = { errors: new Map(), warnings: new Map(), wires: new Map(), pins: new Set(), hidden: new Map() };
+    for (const d of this.diagnostics()) {
+      if (d.wire) marks.wires.set(d.wire, d.message);
+      if (!d.node) continue;
+      const map = d.severity === 'error' ? marks.errors : marks.warnings;
+      if (!map.has(d.node)) map.set(d.node, []);
+      map.get(d.node).push(d.message);
+      if (d.severity !== 'error') continue;
+      if (d.pin) marks.pins.add(d.node + '\n' + d.pin);
+      // Erreur dans un cas masqué : la condition qui le contient la signale près de son sélecteur de cas.
+      for (let e = doc.entry(d.node); e?.owner; e = doc.entry(e.owner.id)) {
+        if (!visibleFrames(e.owner).includes(e.frame)) marks.hidden.set(e.owner.id, e.frame);
+      }
+    }
+    this.marks = marks;
+    this.order = this.orderMarks();
+
+    this.gDiagram.append(this.renderScope(doc, null, 0, 0));
+    this.applyView();
+    this.renderOverlay();
+    this.updateChrome();
+  }
+
+  // Dessine un diagramme : celui du VI, ou le cadre « frame » de la structure « owner ».
+  // (ox, oy) : position de son origine sur la feuille.
+  renderScope(diagram, owner, ox, oy, frame = 0) {
+    const doc = this.doc;
+    const gWires = s('g');
+    const gNodes = s('g');
+    for (const node of diagram.nodes) {
+      this.geo.set(node.id, describeNode(node, this.ctx));
+      this.pos.set(node.id, { x: ox + node.x, y: oy + node.y });
+    }
+    // Les structures d'abord : elles restent sous les blocs de leur diagramme.
+    const ordered = [...diagram.nodes].sort((a, b) => Number(isStructure(b)) - Number(isStructure(a)));
+    for (const node of ordered) gNodes.append(this.drawNode(node, this.geo.get(node.id), ox, oy));
+
+    const hidden = this.drag?.type === 'wire' ? this.drag.detached?.id : null;
+    const routed = [];
+    for (const wire of diagram.wires) {
+      if (wire.id === hidden) continue;
+      const a = this.localPin(wire.from, 'out', owner, frame);
+      const b = this.localPin(wire.to, 'in', owner, frame);
+      if (a && b) routed.push({ wire, a, b, id: wire.id, net: wire.from[0] + '.' + wire.from[1], x1: a.x, y1: a.y, x2: b.x, y2: b.y, route: wire.route });
+    }
+    const { paths, lines, junctions } = routeWires(routed);
+    const netType = new Map();
+    for (const r of routed) {
+      netType.set(r.net, r.a.type);
+      const line = lines.get(r.id);
+      // Gardé pour le déplacement d'un segment : les cotes sont dans le repère du cadre, dont (ox, oy) est l'origine.
+      this.lines.set(r.id, { ...line, a: { x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2 }, net: r.net, ox, oy, diagram });
+      gWires.append(this.drawWire(r.wire, r.a, r.b, paths.get(r.id), doc.sel.wires.has(r.id), this.marks.wires.get(r.id), line.pts));
+    }
+    for (const j of junctions) {
+      const type = netType.get(j.net);
+      gWires.append(s('circle', { class: 'junction ' + typeClass(type), cx: j.x, cy: j.y, r: 3.2 + Math.min(rankOf(type), 2) }));
+    }
+    return s('g', {}, gWires, gNodes);
+  }
+
+  applyView() {
+    if (!this.doc) return;
+    const { x, y, k } = this.doc.view;
+    const t = `translate(${x} ${y}) scale(${k})`;
+    this.viewport.setAttribute('transform', t);
+    this.pattern.setAttribute('patternTransform', t);
+    this.svg.classList.toggle('far', k < 0.5);
+  }
+
+  drawNode(node, g, ox, oy) {
+    const st = {
+      selected: this.doc.sel.nodes.has(node.id),
+      errors: this.marks.errors.get(node.id),
+      warnings: this.marks.warnings.get(node.id),
+    };
+    if (g.kind === 'structure') return this.drawStructure(node, g, st, ox, oy);
+
+    const cls = ['node', 'k-' + g.kind];
+    if (g.type) cls.push(typeClass(g.type));
+    if (st.selected) cls.push('selected');
+    if (st.errors) cls.push('error');
+    else if (st.warnings) cls.push('warning');
+    if (g.missing) cls.push('missing');
+    const el = s('g', { class: cls.join(' '), transform: `translate(${node.x} ${node.y})`, 'data-id': node.id });
+    el.append(s('rect', { class: 'halo', x: -4, y: -4, width: g.w + 8, height: g.h + 8, rx: 4 }));
+
+    switch (g.kind) {
+      case 'var': {
+        // Lecture : trait épais et fond teinté, comme une source. Écriture : trait fin, fond blanc.
+        el.classList.add(g.sub, 's-' + g.scope);
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('title', { text: `${g.full} : ${typeLabel(g.type)}, ${g.missing ? 'variable introuvable' : (g.constant ? 'constante du projet' : SCOPES[g.scope])} — ${g.sub === 'write' ? 'écriture' : 'lecture'}` }));
+        // Portée : la flèche qui entre dans le VI, celle qui en sort, le globe d'une globale, ou le
+        // signe égal cerclé d'une constante du projet.
+        const glyph = SCOPE_GLYPHS[g.constant ? 'const' : g.scope];
+        if (g.constant) el.classList.add('s-const');
+        if (glyph) el.append(s('path', { class: 'scope-glyph', transform: 'translate(6 4.5)', d: glyph }));
+        // Tableau : le nom entre crochets, doublés à partir de deux dimensions.
+        for (let k = 0; k < g.rank; k++) {
+          const a = g.nameX - 4 - 3 * k;
+          const b = g.nameX + g.nameW + 4 + 3 * k;
+          el.append(s('path', { class: 'brackets', d: `M${a + 2.5} 4.5h-2.5v11h2.5M${b - 2.5} 4.5h2.5v11h-2.5` }));
+        }
+        el.append(
+          s('text', { class: 'nt-var', x: g.nameX, y: 14, text: g.name }),
+          s('g', { class: 'var-pick', 'data-node': node.id },
+            s('title', { text: 'Choisir une autre variable, ou changer son nom' }),
+            s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: g.h - 2 }),
+            s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
+        break;
+      }
+      case 'const':
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('text', { class: 'nt-value', x: 7, y: 14, text: g.text }),
+          s('title', { text: g.full }));
+        break;
+      case 'operator':
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 3 }),
+          s('text', { class: g.symbolClass, x: g.w / 2, y: g.h / 2, text: g.symbol }),
+          s('title', { text: g.title }));
+        break;
+      case 'block':
+      case 'subvi':
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('path', { class: 'head', d: `M1 20V3a2 2 0 0 1 2-2H${g.w - 3}a2 2 0 0 1 2 2V20z` }));
+        if (g.kind === 'subvi') {
+          el.append(
+            s('path', { class: 'vi-glyph', d: 'M8 7h4v4h-4zM16 11h4v4h-4zM12 9h2v4h2' }),
+            s('text', { class: 'nt-title', x: 26, y: 14, text: g.title }));
+        } else {
+          el.append(s('text', { class: 'nt-title', x: 8, y: 14, text: g.title }));
+        }
+        for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
+        for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
+        break;
+      case 'comment':
+        el.append(s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }));
+        g.lines.forEach((line, i) => el.append(s('text', { class: 'nt-comment', x: 7, y: 15 + i * 16, text: line })));
+        break;
+      default:
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('text', { class: 'nt-title', x: 8, y: 19, text: g.title }));
+    }
+
+    const messages = st.errors || st.warnings;
+    if (messages) {
+      el.append(s('title', { text: messages.join('\n') }));
+      el.append(s('g', { class: 'badge', transform: `translate(${g.w} 0)` },
+        s('circle', { r: 6.5 }), s('text', { y: 3.6, text: '!' })));
+    }
+    if (this.order.has(node.id)) el.append(this.drawOrder(this.order.get(node.id), 6));
+    for (const p of g.inputs) el.append(this.drawPin(node, p, 'in', 'outer'));
+    for (const p of g.outputs) el.append(this.drawPin(node, p, 'out', 'outer'));
+    if (g.resizable) {
+      // Bloc au nombre d'entrées réglable : une poignée au milieu du bord du bas, que l'on tire.
+      el.classList.add('countable');
+      el.append(s('g', { class: 'count-grip', 'data-node': node.id, transform: `translate(${g.w / 2} ${g.h})` },
+        s('title', { text: 'Tirez vers le bas pour ajouter des entrées, vers le haut pour en retirer' }),
+        s('rect', { class: 'hit', x: -12, y: -4, width: 24, height: 9 }),
+        s('path', { d: 'M-6 -0.5h12M-4 2.5h8' })));
+    }
+    return el;
+  }
+
+  // Rang d'exécution d'un nœud dans son cadre : un petit onglet pris dans le trait du haut.
+  drawOrder(rank, x) {
+    const text = String(rank);
+    const w = 6 + 6 * text.length;
+    return s('g', { class: 'order', transform: `translate(${x} 0)` },
+      s('title', { text: `Exécuté en ${rank === 1 ? '1er' : rank + 'e'} dans ce cadre` }),
+      s('rect', { x: 0, y: -8, width: w, height: 10, rx: 2 }),
+      s('text', { x: w / 2, y: 0, text }));
+  }
+
+  // Une structure : un cadre à l'encre, sa légende prise dans le trait du haut, le diagramme du
+  // cadre affiché, puis les bornes posées sur les bords. L'intérieur laisse passer le pointeur :
+  // la structure se saisit par son bord ou sa légende.
+  drawStructure(node, g, st, ox, oy) {
+    const cls = ['node', 'k-structure', 's-' + node.type];
+    if (st.selected) cls.push('selected');
+    if (st.errors) cls.push('error');
+    else if (st.warnings) cls.push('warning');
+    if (this.dropTarget === node.id) cls.push('drop');
+    if (g.idle) cls.push('idle');
+    if (g.state) cls.push('state-' + g.state);
+    const rx = node.type === 'while' || node.type === 'timed' ? 9 : 2;
+    const el = s('g', { class: cls.join(' '), transform: `translate(${node.x} ${node.y})`, 'data-id': node.id });
+    const grab = s('rect', { class: 'grab', width: g.w, height: g.h, rx });
+    const messages = st.errors || st.warnings;
+    if (messages) grab.append(s('title', { text: messages.join('\n') }));
+    // Les cadres visibles : un seul, ou toutes les bandes d'une séquence à plat. Tous partagent
+    // l'origine de la structure.
+    const layers = [
+      s('rect', { class: 'halo', width: g.w, height: g.h, rx }),
+      s('rect', { class: 'area', width: g.w, height: g.h, rx }),
+      // Passages d'une séquence à plat : le trait qui traverse les cadres placés entre celui qui écrit
+      // et celui qui lit. Il passe sous leurs blocs.
+      ...g.through.map((line) => {
+        const d = `M${line.x1} ${line.y}H${line.x2}`;
+        return s('g', { class: 'through ' + typeClass(line.type) }, s('path', { class: 'line', d }), rankOf(line.type) > 1 ? s('path', { class: 'core', d }) : null);
+      }),
+      ...visibleFrames(node).map((k) => this.renderScope(node.frames[k], node, ox + node.x, oy + node.y, k)),
+    ];
+    // Le cadre qu'une désactivation écarte est hachuré, comme du code mis en commentaire.
+    if (g.idle) layers.push(s('rect', { class: 'idle-veil', x: 1.2, y: 1.2, width: g.w - 2.4, height: g.h - 2.4 }));
+    layers.push(s('rect', { class: 'frame', width: g.w, height: g.h, rx }));
+    // Ce qui distingue d'un coup d'œil une boucle cadencée (un filet intérieur, comme un cadran) et une
+    // gestion d'erreur (un trait épais à gauche, comme un garde-fou).
+    if (node.type === 'timed') layers.push(s('rect', { class: 'timed-rim', x: 4, y: 4, width: g.w - 8, height: g.h - 8, rx: 6 }));
+    if (node.type === 'try') layers.push(s('path', { class: 'try-rail', d: `M3.5 1V${g.h - 1}` }));
+    layers.push(grab);
+    el.append(...layers);
+
+    // Séquence à plat : un trait entre deux cadres, qui se tire pour élargir celui de gauche, et le
+    // rang de chaque cadre dans son coin.
+    for (const [k, band] of (g.bands || []).entries()) {
+      if (k > 0) {
+        el.append(
+          s('path', { class: 'band-sep', d: `M${band.x} 0V${g.h}` }),
+          s('rect', { class: 'band-grip', 'data-node': node.id, 'data-band': k - 1, x: band.x - 4, y: 12, width: 8, height: Math.max(0, g.h - 24) },
+            s('title', { text: 'Tirer pour élargir ou resserrer le cadre de gauche' })));
+      }
+      el.append(s('text', { class: 'band-num', x: band.x + band.w - 7, y: 15, text: String(k + 1) }));
+    }
+
+    // Légende : « Boucle For », « Condition ◂ Vrai ▸ » dont les flèches passent au cas précédent ou
+    // suivant, « Désactivation ◂ Actif ▸ désactivée » dont l'état se bascule d'un clic.
+    const legend = s('g', { class: 'legend', transform: 'translate(12 0)' },
+      s('rect', { class: 'legend-bg', x: 0, y: -9, width: g.legendFull, height: 18 }),
+      s('text', { class: 'nt-legend', x: 6, y: 4, text: g.title }));
+    let x = g.legendW + 12;
+    if (g.frameName) {
+      const hiddenFrame = this.marks.hidden.get(node.id);
+      const word = frameWord(node);
+      const alert = hiddenFrame !== undefined ? `Le ${word} ${frameLabel(node, hiddenFrame)} contient des erreurs. ` : '';
+      legend.append(s('g', { class: 'frame-switch' + (alert ? ' has-error' : ''), 'data-node': node.id, transform: `translate(${x} 0)` },
+        s('title', { text: alert + `Passer au ${word} précédent ou suivant` }),
+        s('rect', { class: 'switch-bg', x: 0, y: -8, width: g.frameW + 34, height: 16, rx: 2 }),
+        s('rect', { class: 'switch-prev', x: 0, y: -8, width: 15, height: 16 }),
+        s('path', { class: 'switch-arrow', d: 'M10 -4l-5 4l5 4z' }),
+        s('text', { class: 'nt-legend', x: 17, y: 4, text: g.frameName }),
+        s('path', { class: 'switch-arrow', d: `M${g.frameW + 24} -4l5 4l-5 4z` }),
+        alert ? s('circle', { class: 'switch-alert', cx: g.frameW + 34, cy: -8, r: 3.5 }) : null));
+      x += g.frameW + 40;
+    }
+    if (g.stateText) {
+      legend.append(s('g', { class: 'state-chip', 'data-node': node.id, transform: `translate(${x} 0)` },
+        s('title', { text: g.state === 'off' ? 'Désactivée : le cadre Inactif s\'exécute. Cliquer pour activer.'
+          : g.state === 'on' ? 'Activée : le cadre Actif s\'exécute. Cliquer pour désactiver.'
+            : 'Le cadre Actif s\'exécute quand « Débogage » est coché, le cadre Inactif sinon. Cliquer pour désactiver.' }),
+        s('rect', { class: 'chip-bg', x: 0, y: -8, width: g.stateW, height: 16, rx: 8 }),
+        s('text', { class: 'nt-legend', x: g.stateW / 2, y: 4, 'text-anchor': 'middle', text: g.stateText })));
+    }
+    el.append(legend);
+    if (this.order.has(node.id)) el.append(this.drawOrder(this.order.get(node.id), 12 + g.legendFull + 4));
+
+    for (const t of g.terminals) el.append(this.drawTerminal(node, t));
+    for (const p of g.inputs) el.append(this.drawPin(node, p, 'in', 'outer'));
+    for (const p of g.outputs) el.append(this.drawPin(node, p, 'out', 'outer'));
+    for (const p of g.innerOut) el.append(this.drawPin(node, p, 'out', 'inner'));
+    for (const p of g.innerIn) el.append(this.drawPin(node, p, 'in', 'inner'));
+
+    el.append(s('g', { class: 'resize', 'data-node': node.id },
+      s('title', { text: 'Tirer pour redimensionner' }),
+      s('rect', { class: 'hit', x: g.w - 12, y: g.h - 12, width: 18, height: 18 }),
+      s('path', { d: `M${g.w - 9} ${g.h - 3}L${g.w - 3} ${g.h - 3}L${g.w - 3} ${g.h - 9}z` })));
+    if (messages) {
+      el.append(s('g', { class: 'badge', transform: `translate(${g.w} 0)` },
+        s('circle', { r: 6.5 }), s('text', { y: 3.6, text: '!' })));
+    }
+    return el;
+  }
+
+  // Borne d'une structure : N, i, sélecteur, condition d'arrêt, tunnel, registre à décalage, passage.
+  drawTerminal(node, t) {
+    const bad = this.marks.pins.has(node.id + '\n' + t.pin);
+    const el = s('g', {
+      class: `term ${t.kind} t-${splitType(t.type).base}` + (t.indexed ? ' indexed' : '') + (bad ? ' bad' : ''),
+      transform: `translate(${t.x} ${t.y})`,
+    });
+    if (t.kind === 'tunnel') {
+      // Tunnel plein : la valeur passe telle quelle. Tunnel indexé : évidé, avec les crochets d'un tableau.
+      el.append(s('rect', { x: -6, y: -6, width: 12, height: 12 }));
+      if (t.indexed) el.append(s('path', { class: 'brackets', d: 'M-1.2 -3.2h-1.8v6.4h1.8M1.2 -3.2h1.8v6.4h-1.8' }));
+    } else if (t.kind === 'pass') {
+      // Passage d'un cadre aux suivants : un carré évidé, marqué d'un chevron tourné vers la suite.
+      el.append(s('rect', { x: -6, y: -6, width: 12, height: 12 }), s('path', { class: 'pass-glyph', d: 'M-1.8 -3L1.8 0L-1.8 3' }));
+    } else if (t.kind === 'shift') {
+      el.append(
+        s('rect', { x: -7, y: -8, width: 14, height: 16, rx: 1.5 }),
+        s('path', { d: t.arrow === 'down' ? 'M-3.5 -2.5h7l-3.5 5z' : 'M-3.5 2.5h7l-3.5 -5z' }));
+    } else if (t.kind === 'stop') {
+      // Arrêter si vrai : le carré plein d'un bouton d'arrêt. Continuer si vrai : une flèche qui reboucle.
+      el.append(
+        s('rect', { x: -9, y: -9, width: 18, height: 18, rx: 2 }),
+        t.again ? s('path', { class: 'again-glyph', d: 'M3.9 -2.6A4.6 4.6 0 1 0 4.5 1.2M4.6 -5.6V-2.2H1.2' })
+          : s('rect', { class: 'stop-glyph', x: -4, y: -4, width: 8, height: 8, rx: 1 }));
+    } else {
+      el.append(
+        s('rect', { x: -9, y: -9, width: 18, height: 18, rx: 2 }),
+        s('text', { y: 4, text: t.text }));
+    }
+    return el;
+  }
+
+  drawPin(node, p, dir, side) {
+    const tip = p.name + (p.note ? ' ' + p.note : '') + ` : ${typeLabel(p.type)}` + (p.coerced ? ' (conversion automatique)' : '');
+    const el = s('g', {
+      class: `pin ${dir} ${typeClass(p.type)}` + (p.coerced ? ' coerced' : '') + (p.bare ? ' bare' : ''),
+      transform: `translate(${p.x} ${p.y})`,
+      'data-node': node.id,
+      'data-pin': p.id,
+      'data-side': side,
+    }, s('title', { text: tip }));
+    if (p.frame !== undefined) el.dataset.frame = p.frame;   // broche propre à un cadre : passage d'une séquence
+    if (p.bare) {
+      const [x, y, width, height] = p.hit || [-6, -9, 12, 18];
+      el.append(s('rect', { class: 'hit', x, y, width, height, rx: 2 }));
+    } else {
+      // La broche d'un tableau est plus haute, à l'image du fil épais qui s'y raccorde.
+      const half = rankOf(p.type) ? 5.5 : 3.5;
+      el.append(s('circle', { class: 'hit', r: 9 }), s('rect', { class: 'dot', x: -3.5, y: -half, width: 7, height: half * 2 }));
+    }
+    if (p.coerced) el.append(s('circle', { class: 'coerce', r: 2.6 }));
+    return el;
+  }
+
+  // Extrémité désignée par une broche dessinée.
+  pinOf(el) {
+    const ep = { node: el.dataset.node, pin: el.dataset.pin, side: el.dataset.side || 'outer', dir: el.classList.contains('out') ? 'out' : 'in' };
+    if (el.dataset.frame !== undefined) ep.frame = Number(el.dataset.frame);
+    return ep;
+  }
+
+  // Extrémité d'un fil du cadre « scope » : la structure propriétaire y montre sa face intérieure.
+  endOf(end, dir, scope) {
+    return { node: end[0], pin: end[1], dir, side: scope.owner?.id === end[0] ? 'inner' : 'outer', frame: scope.frame };
+  }
+
+  pinList(g, ep) {
+    if (ep.side === 'inner') return (ep.dir === 'out' ? g.innerOut : g.innerIn) || [];
+    return ep.dir === 'out' ? g.outputs : g.inputs;
+  }
+
+  // Position d'une broche relative à son nœud. Si la broche n'existe plus (interface d'un sous-VI
+  // modifiée), le fil est accroché au milieu du bord du nœud et marqué comme cassé.
+  pinOffset(ep) {
+    const g = this.geo.get(ep.node);
+    if (!g) return null;
+    // Une broche propre à un cadre (passage) ne répond que pour ce cadre.
+    const p = this.pinList(g, ep).find((q) => q.id === ep.pin && (q.frame === undefined || q.frame === ep.frame));
+    if (p) return { x: p.x, y: p.y, type: p.type, declared: p.declared, name: p.name, bare: !!p.bare };
+    const left = (ep.dir === 'in') === (ep.side !== 'inner');   // entrée extérieure ou source intérieure : bord gauche
+    return { x: left ? 0 : g.w, y: g.h / 2, type: 'unknown', missing: true };
+  }
+
+  // Position d'une extrémité de fil dans le repère de son diagramme (le cadre « frame » de « owner »).
+  localPin(end, dir, owner, frame) {
+    if (owner && end[0] === owner.id) return this.pinOffset({ node: end[0], pin: end[1], dir, side: 'inner', frame });
+    const node = this.doc.node(end[0]);
+    const p = this.pinOffset({ node: end[0], pin: end[1], dir, side: 'outer' });
+    return node && p ? { ...p, x: node.x + p.x, y: node.y + p.y } : null;
+  }
+
+  // Position d'une broche sur la feuille.
+  pinAbs(ep) {
+    const o = this.pos.get(ep.node);
+    const p = this.pinOffset(ep);
+    return o && p ? { ...p, x: o.x + p.x, y: o.y + p.y } : null;
+  }
+
+  drawWire(wire, a, b, d, selected, error, pts = []) {
+    // Un fil de tableau est épais ; à deux dimensions et plus, c'est un trait double.
+    const cls = ['wire', typeClass(a.type)];
+    if (selected) cls.push('selected');
+    if (error || a.missing || b.missing) cls.push('broken');
+    const el = s('g', { class: cls.join(' '), 'data-id': wire.id },
+      s('path', { class: 'hit', d }), s('path', { class: 'sel', d }), s('path', { class: 'line', d }),
+      rankOf(a.type) > 1 ? s('path', { class: 'core', d }) : null);
+    // Chaque segment se saisit pour être déplacé en travers de sa direction : le pointeur le dit.
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const [x1, y1] = pts[k];
+      const [x2, y2] = pts[k + 1];
+      if (x1 === x2 && y1 === y2) continue;
+      el.append(s('path', { class: 'seg ' + (k % 2 ? 'v' : 'h'), 'data-seg': k, d: `M${x1} ${y1}L${x2} ${y2}` }));
+    }
+    if (error) el.append(s('title', { text: error }));
+    return el;
+  }
+
+  renderOverlay() {
+    this.gOver.replaceChildren();
+    const d = this.drag;
+    if (d?.type === 'wire') {
+      const from = this.pinAbs(d.from);
+      if (from) {
+        let x = d.x;
+        let y = d.y;
+        if (d.target) {
+          const t = this.pinAbs(d.target);
+          x = t.x;
+          y = t.y;
+        }
+        const path = d.from.dir === 'out' ? wirePath(from.x, from.y, x, y) : wirePath(x, y, from.x, from.y);
+        this.gOver.append(s('path', { class: 'rubber ' + typeClass(from.type) + (d.target ? ' ok' : ''), d: path }));
+        if (d.target) this.gOver.append(s('circle', { class: 'snap-ring', cx: x, cy: y, r: 8 }));
+      }
+    } else if (d?.type === 'marquee') {
+      this.gOver.append(s('rect', {
+        class: 'marquee', x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1),
+        width: Math.abs(d.x1 - d.x0), height: Math.abs(d.y1 - d.y0),
+      }));
+    }
+    if (this.armed && this.mouse) {
+      const big = isStructure(this.armed);
+      this.gOver.append(s('rect', {
+        class: 'ghost', x: snap(this.mouse.x - 20), y: snap(this.mouse.y - 10), width: big ? 240 : 60, height: big ? 160 : 30, rx: 2,
+      }));
+    }
+  }
+
+  // Cartouche (nom, projet, état, échelle) et message d'accueil d'une feuille vide.
+  updateChrome() {
+    const doc = this.doc;
+    this.cartouche.hidden = !doc;
+    this.hint.hidden = !!doc && doc.nodes.length > 0;
+    this.hint.replaceChildren();
+    if (!doc) {
+      this.hint.append(h('p', { class: 'hint-title' }, 'Aucun VI ouvert'),
+        h('p', {}, 'Choisissez un VI dans la liste des projets, ou créez un projet.'));
+      return;
+    }
+    if (!doc.nodes.length) {
+      this.hint.append(h('p', { class: 'hint-title' }, 'Ce diagramme est vide'),
+        h('p', {}, 'Faites glisser un bloc depuis la palette, ou cliquez droit sur la feuille pour en chercher un.'));
+    }
+    const diags = this.diagnostics().filter((d) => d.severity === 'error');
+    const analysed = !!proj(doc.project).analysis;
+    const state = !analysed ? 'Vérification…' : diags.length === 0 ? 'Exécutable' : diags.length === 1 ? '1 erreur' : `${diags.length} erreurs`;
+    const cell = (label, value, cls) => h('div', { class: 'cart-cell ' + (cls || '') },
+      h('span', { class: 'cart-key' }, label), h('span', { class: 'cart-val', title: value }, value));
+    this.cartouche.replaceChildren(
+      h('div', { class: 'cart-title', title: doc.description || '' }, doc.name),
+      cell('Projet', doc.project),
+      cell('Blocs', String(doc.nodeCount)),
+      cell('Fils', String(doc.wireCount)),
+      cell('État', state, diags.length ? 'bad' : analysed ? 'good' : ''),
+      h('div', { class: 'cart-cell zoom' },
+        h('span', { class: 'cart-key' }, 'Échelle'),
+        h('button', { class: 'cart-btn', title: 'Réduire', 'aria-label': 'Réduire', onclick: () => this.zoomStep(1 / 1.25) }, '−'),
+        h('button', { class: 'cart-btn wide', title: 'Revenir à 100 %', onclick: () => this.zoomStep(0) }, Math.round(doc.view.k * 100) + ' %'),
+        h('button', { class: 'cart-btn', title: 'Agrandir', 'aria-label': 'Agrandir', onclick: () => this.zoomStep(1.25) }, '+'),
+        h('button', { class: 'cart-btn wide', title: 'Afficher tout le diagramme (F)', onclick: () => this.fit() }, 'Ajuster')));
+  }
+
+  // Numérote, ou non, tous les blocs dans l'ordre où ils s'exécutent. C'est un réglage d'affichage.
+  setShowOrder(on) {
+    this.showOrder = !!on;
+    if (this.doc) this.render();
+    emit('selection');   // le panneau des propriétés reflète le réglage
+  }
+
+  updateSelectionClasses() {
+    const sel = this.doc.sel;
+    for (const el of this.gDiagram.querySelectorAll('.node')) el.classList.toggle('selected', sel.nodes.has(el.dataset.id));
+    for (const el of this.gDiagram.querySelectorAll('.wire')) el.classList.toggle('selected', sel.wires.has(el.dataset.id));
+    emit('selection');
+  }
+
+  select(nodes, wires = []) {
+    this.doc.sel = { nodes: new Set(nodes), wires: new Set(wires) };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Vue : zoom, cadrage
+  // ------------------------------------------------------------------------------------------
+
+  zoomAt(px, py, k) {
+    const v = this.doc.view;
+    k = clamp(k, 0.25, 3);
+    const wx = (px - v.x) / v.k;
+    const wy = (py - v.y) / v.k;
+    v.k = k;
+    v.x = px - wx * k;
+    v.y = py - wy * k;
+    this.closeEditor(true);
+    this.applyView();
+    this.updateChrome();
+  }
+
+  zoomStep(factor) {
+    if (!this.doc) return;
+    const r = this.svg.getBoundingClientRect();
+    this.zoomAt(r.width / 2, r.height / 2, factor === 0 ? 1 : this.doc.view.k * factor);
+  }
+
+  bounds() {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const n of this.doc.nodes) {
+      const g = this.geo.get(n.id);
+      if (!g) continue;
+      x0 = Math.min(x0, n.x);
+      y0 = Math.min(y0, n.y);
+      x1 = Math.max(x1, n.x + g.w);
+      y1 = Math.max(y1, n.y + g.h);
+    }
+    return x0 === Infinity ? null : { x0, y0, x1, y1 };
+  }
+
+  fit() {
+    if (!this.doc) return;
+    const r = this.svg.getBoundingClientRect();
+    const b = this.bounds();
+    const v = this.doc.view;
+    if (!b || !r.width) {
+      v.x = 40;
+      v.y = 40;
+      v.k = 1;
+    } else {
+      const margin = 60;
+      const k = clamp(Math.min((r.width - 2 * margin) / (b.x1 - b.x0), (r.height - 2 * margin - 60) / (b.y1 - b.y0)), 0.25, 1);
+      v.k = k;
+      v.x = Math.round((r.width - (b.x1 - b.x0) * k) / 2 - b.x0 * k);
+      v.y = Math.round((r.height - 60 - (b.y1 - b.y0) * k) / 2 - b.y0 * k);
+    }
+    this.closeEditor(true);
+    this.applyView();
+    this.updateChrome();
+  }
+
+  // Sélectionne un nœud et l'amène au centre (depuis la liste d'erreurs). S'il se trouve dans le
+  // cas masqué d'une condition, ce cas est affiché.
+  focusNode(id) {
+    const doc = this.doc;
+    if (!doc?.node(id)) return;
+    doc.reveal(id);
+    this.select([id]);
+    this.render();
+    const o = this.pos.get(id);
+    const g = this.geo.get(id) || { w: 40, h: 20 };
+    const r = this.svg.getBoundingClientRect();
+    const v = doc.view;
+    v.x = r.width / 2 - (o.x + g.w / 2) * v.k;
+    v.y = r.height / 2 - (o.y + g.h / 2) * v.k;
+    this.applyView();
+    emit('selection');
+  }
+
+  // Affiche un autre cadre d'une condition. C'est un réglage d'affichage : il ne s'annule pas.
+  showFrame(node, frame) {
+    this.closeEditor(true);
+    node.props.shown = frame;
+    this.doc.cleanSelection();   // ce qui vient d'être masqué n'est plus sélectionné
+    this.render();
+    emit('selection');
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Taille des structures
+  // ------------------------------------------------------------------------------------------
+
+  // Place occupée par le contenu d'une structure, tous cadres confondus, marges comprises : 20 px
+  // autour d'un bloc, 30 autour d'une structure (ses tunnels dépassent de son bord). En bas d'une
+  // boucle, les bornes i et d'arrêt occupent les deux coins : ce qui se trouve au-dessus d'elles,
+  // comme toute structure, s'arrête 50 px avant le bord ; davantage sous les colonnes de bornes
+  // d'une boucle cadencée ou d'une gestion d'erreur (cornerReserve). null si la structure est vide.
+  contentBox(node) {
+    let all = null;
+    for (const frame of node.frames) {
+      const box = this.frameBox(node, frame);
+      if (!box) continue;
+      all = all ? { x0: Math.min(all.x0, box.x0), y0: Math.min(all.y0, box.y0), x1: Math.max(all.x1, box.x1), y1: Math.max(all.y1, box.y1) } : box;
+    }
+    return all;
+  }
+
+  // La même chose pour un seul cadre.
+  frameBox(node, frame) {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    const reserve = cornerReserve(node);
+    for (const c of frame.nodes) {
+      const g = this.measure(c);
+      const m = isStructure(c) ? 30 : 20;
+      // Ce qui se trouve au-dessus d'une colonne de bornes s'arrête avant elle ; une structure, où
+      // qu'elle soit, s'arrête avant la plus haute des deux.
+      const over = Math.max(
+        isStructure(c) ? Math.max(reserve.left, reserve.right) : 0,
+        c.x < 40 ? reserve.left : 0,
+        c.x + g.w > node.w - 40 ? reserve.right : 0);
+      x0 = Math.min(x0, c.x - m);
+      y0 = Math.min(y0, c.y - m);
+      x1 = Math.max(x1, c.x + g.w + m);
+      y1 = Math.max(y1, c.y + g.h + Math.max(over, m));
+    }
+    return x0 === Infinity ? null : { x0, y0, x1, y1 };
+  }
+
+  // Séquence à plat : largeur qu'il faut à la bande k pour contenir ses blocs.
+  bandMin(node, k) {
+    const box = this.frameBox(node, node.frames[k]);
+    return Math.max(FRAME_MIN_W, box ? ceil10(box.x1 - frameStart(node, k)) : 0);
+  }
+
+  // Séquence à plat : chaque bande s'élargit pour contenir ses blocs, et repousse d'autant celles
+  // qui la suivent, avec ce qu'elles contiennent. La largeur de la structure est celle de ses bandes.
+  fitBands(node) {
+    let oldStart = 0;
+    let newStart = 0;
+    for (const frame of node.frames) {
+      let move = newStart - oldStart;   // repoussée par les bandes qui la précèdent
+      let w = frame.w;
+      const box = this.frameBox(node, frame);
+      if (box) {
+        // Un bloc qui dépasse à gauche de sa bande y est ramené.
+        const extra = box.x0 + move < newStart ? ceil10(newStart - (box.x0 + move)) : 0;
+        move += extra;
+        w = Math.max(w, ceil10(box.x1 + move - newStart));
+      }
+      if (move) for (const c of frame.nodes) c.x += move;
+      oldStart += frame.w;
+      newStart += w;
+      frame.w = w;
+    }
+    node.w = newStart;
+  }
+
+  // Séquence à plat dont la largeur vient d'être fixée d'un bloc : c'est sa dernière bande qui suit.
+  syncBands(node) {
+    if (!isFlat(node)) return;
+    const last = node.frames[node.frames.length - 1];
+    const others = node.frames.reduce((sum, frame) => sum + frame.w, 0) - last.w;
+    last.w = Math.max(FRAME_MIN_W, node.w - others);
+    node.w = others + last.w;
+  }
+
+  // Plus petite taille qui contient encore le contenu de tous les cadres et les bornes des bords.
+  minSize(node) {
+    const box = this.contentBox(node);
+    let w = Math.max(STRUCT_MIN_W, this.legendWidth(node) + 30, box ? box.x1 : 0);
+    if (isFlat(node)) {
+      // Le coin de redimensionnement ne déplace que le bord de la dernière bande.
+      const last = node.frames.length - 1;
+      w = Math.max(this.legendWidth(node) + 30, frameStart(node, last) + this.bandMin(node, last));
+    }
+    let hh = Math.max(minHeight(node), box ? box.y1 : 0);
+    for (const t of node.tunnels) hh = Math.max(hh, t.y + 20);
+    return { w: ceil10(w), h: ceil10(hh) };
+  }
+
+  // Largeur de la légende d'une structure : son titre et, pour une condition, le sélecteur de cas.
+  legendWidth(node) {
+    return this.measure(node).legendFull;
+  }
+
+  // Fait entrer dans une structure les blocs voisins qu'elle recouvre (leur centre est dans son
+  // cadre) : ce qui se voit à l'intérieur d'une structure lui appartient toujours. Leurs fils passent
+  // par des tunnels, comme si on les y avait glissés un à un.
+  absorb(node) {
+    const doc = this.doc;
+    const e = doc.entry(node.id);
+    if (!e) return;
+    const ids = [];
+    for (const other of e.diagram.nodes) {
+      if (other === node) continue;
+      const g = this.measure(other);
+      const cx = other.x + g.w / 2;
+      const cy = other.y + g.h / 2;
+      if (cx > node.x && cx < node.x + node.w && cy > node.y && cy < node.y + node.h) ids.push(other.id);
+    }
+    if (!ids.length) return;
+    this.render();   // positions à jour, pour placer les tunnels en face des broches
+    // Chaque bloc entre dans le cadre affiché ; pour une séquence à plat, dans la bande où est son centre.
+    const byFrame = new Map();
+    for (const id of ids) {
+      const other = doc.node(id);
+      const frame = frameAt(node, other.x + this.measure(other).w / 2 - node.x);
+      byFrame.set(frame, [...(byFrame.get(frame) || []), id]);
+    }
+    for (const [frame, list] of byFrame) doc.reparent(list, { owner: node, frame }, (ep, dir) => this.pinAbs({ ...ep, dir })?.y, this.passHint());
+    this.growToFit(node);
+  }
+
+  // Agrandit une structure pour qu'elle contienne tout son contenu, en gardant 20 px de marge. Vers
+  // la gauche ou le haut, le contenu est décalé d'autant : rien ne bouge sur la feuille.
+  growToFit(node) {
+    const box = this.contentBox(node);
+    if (!box) return;
+    const before = { x: node.x, y: node.y, w: node.w, h: node.h };
+    const left = box.x0 < 0 ? ceil10(-box.x0) : 0;
+    const top = box.y0 < 0 ? ceil10(-box.y0) : 0;
+    if (left || top) {
+      node.x -= left;
+      node.y -= top;
+      node.w += left;
+      node.h += top;
+      for (const frame of node.frames) {
+        for (const c of frame.nodes) {
+          c.x += left;
+          c.y += top;
+        }
+      }
+      for (const t of node.tunnels) t.y += top;
+      if (isFlat(node)) node.frames[0].w += left;
+    }
+    if (isFlat(node)) this.fitBands(node);
+    else node.w = Math.max(node.w, ceil10(box.x1 + left));
+    node.h = Math.max(node.h, ceil10(box.y1 + top));
+    this.pushNeighbors(node, before);
+  }
+
+  // Une structure vient de s'agrandir : ses voisins s'écartent d'autant. Ce qui se trouvait au-delà
+  // d'un bord reste au-delà de ce bord, sans que rien ne se retrouve recouvert.
+  pushNeighbors(node, before) {
+    const right = node.x + node.w - (before.x + before.w);
+    const bottom = node.y + node.h - (before.y + before.h);
+    const left = before.x - node.x;
+    const top = before.y - node.y;
+    if (right <= 0 && bottom <= 0 && left <= 0 && top <= 0) return;
+    for (const other of this.doc.entry(node.id).diagram.nodes) {
+      if (other === node) continue;
+      const g = this.measure(other);
+      if (right > 0 && other.x >= before.x + before.w) other.x += right;
+      else if (left > 0 && other.x + g.w <= before.x) other.x -= left;
+      if (bottom > 0 && other.y >= before.y + before.h) other.y += bottom;
+      else if (top > 0 && other.y + g.h <= before.y) other.y -= top;
+    }
+  }
+
+  // Agrandit, de l'intérieur vers l'extérieur, les structures qui contiennent un cadre modifié.
+  // Chacune écarte ses voisins, ce qui peut demander à la suivante de s'agrandir à son tour.
+  growChain(owner) {
+    for (let n = owner; n; n = this.doc.entry(n.id)?.owner) this.growToFit(n);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Pointeur
+  // ------------------------------------------------------------------------------------------
+
+  bind() {
+    const svg = this.svg;
+    svg.addEventListener('pointerdown', (e) => this.onDown(e));
+    svg.addEventListener('pointermove', (e) => this.onMove(e));
+    svg.addEventListener('pointerup', (e) => this.onUp(e));
+    svg.addEventListener('pointercancel', () => this.cancelDrag());
+    svg.addEventListener('pointerleave', () => {
+      if (!this.drag) {
+        this.mouse = null;
+        if (this.armed) this.renderOverlay();
+      }
+    });
+    svg.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    svg.addEventListener('contextmenu', (e) => this.onContext(e));
+    svg.addEventListener('dragover', (e) => {
+      if (this.doc && e.dataTransfer.types.includes('application/x-filaire')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    });
+    svg.addEventListener('drop', (e) => this.onDrop(e));
+    new ResizeObserver(() => this.applyView()).observe(svg);
+  }
+
+  capture(e) {
+    try {
+      this.svg.setPointerCapture(e.pointerId);
+    } catch { /* pointeur déjà relâché */ }
+  }
+
+  cancelDrag() {
+    const d = this.drag;
+    this.drag = null;
+    this.dropTarget = null;
+    if (d?.moved && (d.type === 'move' || d.type === 'resize' || d.type === 'band')) {
+      // Le geste avait ouvert une étape d'annulation : on revient à l'état qu'elle a mémorisé.
+      this.doc.restore(this.doc.undoStack.pop());
+    }
+    if (d && this.doc) this.render();
+  }
+
+  onDown(e) {
+    if (!this.doc) return;
+    closeMenu();
+    this.closeEditor(true);
+    const doc = this.doc;
+    const w = this.toWorld(e.clientX, e.clientY);
+    this.mouse = w;
+
+    if (e.button === 1 || (e.button === 0 && this.spaceDown)) {
+      e.preventDefault();
+      this.drag = { type: 'pan', cx: e.clientX, cy: e.clientY, vx: doc.view.x, vy: doc.view.y };
+      this.svg.classList.add('panning');
+      this.capture(e);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    // Un double-clic, c'est deux appuis de suite sur le même bloc, au même endroit : tout autre appui
+    // sur la feuille entre les deux repart de zéro.
+    const last = this.lastClick;
+    this.lastClick = null;
+
+    if (this.armed) {
+      const item = this.armed;
+      if (!e.shiftKey) this.disarm();
+      this.addNode(item, w.x - 20, w.y - 10);
+      return;
+    }
+
+    const switchEl = e.target.closest('.frame-switch');
+    const chipEl = e.target.closest('.state-chip');
+    const countEl = e.target.closest('.count-grip');
+    const gripEl = e.target.closest('.band-grip');
+    const resizeEl = e.target.closest('.resize');
+    const pickEl = e.target.closest('.var-pick');
+    const pinEl = e.target.closest('.pin');
+    // Un fil tiré dans une structure est dessiné dans l'élément de celle-ci : c'est lui qui est visé,
+    // pas la structure qui l'entoure.
+    const wireEl = e.target.closest('.wire');
+    const nodeEl = wireEl ? null : e.target.closest('.node');
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+
+    if (switchEl) {
+      // La flèche de gauche revient au cadre précédent ; le reste du sélecteur passe au suivant.
+      const node = doc.node(switchEl.dataset.node);
+      const count = node.frames.length;
+      const step = e.target.closest('.switch-prev') ? count - 1 : 1;
+      this.showFrame(node, (shownFrame(node) + step) % count);
+      return;
+    }
+
+    if (chipEl) {
+      // État d'une désactivation : un clic l'active ou la désactive.
+      const node = doc.node(chipEl.dataset.node);
+      this.setDisableState(node, disableState(node) === 'off' ? 'on' : 'off');
+      return;
+    }
+
+    if (countEl) {
+      // Poignée d'un bloc au nombre d'entrées réglable : une entrée de plus ou de moins tous les 20 px.
+      const node = doc.node(countEl.dataset.node);
+      const range = inputRange(this.blockDef(node), node.props);
+      if (!range) return;
+      this.select([node.id]);
+      this.updateSelectionClasses();
+      this.drag = { type: 'count', node, sy: w.y, start: range.count, range, had: node.props[REPEAT_PROP], moved: false };
+      this.capture(e);
+      return;
+    }
+
+    if (gripEl) {
+      // Trait de séparation d'une séquence à plat : il déplace le bord droit du cadre de gauche.
+      const node = doc.node(gripEl.dataset.node);
+      const band = Number(gripEl.dataset.band);
+      this.select([node.id]);
+      this.updateSelectionClasses();
+      const later = node.frames.slice(band + 1).flatMap((frame) => frame.nodes).map((n) => ({ n, x: n.x }));
+      const neighbors = doc.entry(node.id).diagram.nodes.filter((n) => n !== node).map((n) => ({ n, x: n.x }));
+      this.drag = { type: 'band', node, band, sx: w.x, w0: node.frames[band].w, nodeW: node.w, min: this.bandMin(node, band), later, neighbors, moved: false };
+      this.capture(e);
+      return;
+    }
+
+    if (resizeEl) {
+      const node = doc.node(resizeEl.dataset.node);
+      this.select([node.id]);
+      this.updateSelectionClasses();
+      const neighbors = doc.entry(node.id).diagram.nodes.filter((n) => n !== node).map((n) => ({ n, x: n.x, y: n.y }));
+      this.drag = { type: 'resize', node, sx: w.x, sy: w.y, w: node.w, h: node.h, min: this.minSize(node), neighbors, moved: false };
+      this.capture(e);
+      return;
+    }
+
+    if (pinEl) {
+      this.startWire(pinEl, w, e);
+      return;
+    }
+
+    if (pickEl && !additive) {
+      // Le chevron d'une variable : la liste des variables, sous le bloc.
+      this.select([pickEl.dataset.node]);
+      this.updateSelectionClasses();
+      this.pickVariableSoon(pickEl.dataset.node);
+      return;
+    }
+
+    if (nodeEl) {
+      const id = nodeEl.dataset.id;
+      const now = performance.now();
+      const isDouble = last && last.id === id && now - last.t < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6;
+      if (isDouble && !additive) {
+        // Différé : le clic en cours donne le focus à la feuille, ce qui refermerait aussitôt
+        // le champ d'édition ouvert par activateNode.
+        setTimeout(() => this.activateNode(id), 0);
+        return;
+      }
+      this.lastClick = { id, t: now, x: e.clientX, y: e.clientY };
+      const sel = doc.sel;
+      if (additive) {
+        if (sel.nodes.has(id)) {
+          sel.nodes.delete(id);
+        } else {
+          // Une sélection tient dans un seul cadre : cliquer ailleurs en commence une autre.
+          if (!doc.sameScope(doc.scopeOf(id), this.selectionScope())) this.select([]);
+          doc.sel.nodes.add(id);
+        }
+      } else if (!sel.nodes.has(id)) {
+        this.select([id]);
+      }
+      this.updateSelectionClasses();
+      if (doc.sel.nodes.has(id)) {
+        const ids = [...doc.sel.nodes];
+        this.drag = {
+          type: 'move', sx: w.x, sy: w.y, moved: false, id, additive,
+          scope: doc.scopeOf(id), exclude: new Set(ids), target: null,
+          items: ids.map((nid) => doc.node(nid)).filter(Boolean).map((n) => ({ n, x: n.x, y: n.y })),
+        };
+        this.capture(e);
+      }
+      return;
+    }
+
+    if (wireEl) {
+      const id = wireEl.dataset.id;
+      if (additive) {
+        if (doc.sel.wires.has(id)) doc.sel.wires.delete(id);
+        else doc.sel.wires.add(id);
+      } else {
+        this.select([], [id]);
+        // Le segment saisi se déplacera si le pointeur bouge avant d'être relâché.
+        const seg = e.target.closest('.seg');
+        if (seg && this.lines.has(id)) {
+          this.drag = { type: 'segment', id, seg: Number(seg.dataset.seg), sx: w.x, sy: w.y, moved: false, group: [] };
+          this.capture(e);
+        }
+      }
+      this.updateSelectionClasses();
+      return;
+    }
+
+    // Fond de la feuille ou intérieur d'un cadre : rectangle de sélection dans ce cadre.
+    const scope = this.scopeAt(w.x, w.y);
+    const keep = additive && doc.sameScope(scope, this.selectionScope());
+    if (!keep && (doc.sel.nodes.size || doc.sel.wires.size)) {
+      this.select([]);
+      this.updateSelectionClasses();
+    }
+    this.drag = { type: 'marquee', scope, x0: w.x, y0: w.y, x1: w.x, y1: w.y, base: new Set(doc.sel.nodes), baseWires: new Set(doc.sel.wires) };
+    this.capture(e);
+  }
+
+  onMove(e) {
+    if (!this.doc) return;
+    const doc = this.doc;
+    const w = this.toWorld(e.clientX, e.clientY);
+    this.mouse = w;
+    const d = this.drag;
+    if (!d) {
+      if (this.armed) this.renderOverlay();
+      return;
+    }
+    switch (d.type) {
+      case 'pan':
+        doc.view.x = d.vx + (e.clientX - d.cx);
+        doc.view.y = d.vy + (e.clientY - d.cy);
+        this.applyView();
+        break;
+      case 'move': {
+        const dx = w.x - d.sx;
+        const dy = w.y - d.sy;
+        if (!d.moved) {
+          if (Math.hypot(dx, dy) * doc.view.k < 4) return;
+          d.moved = true;
+          doc.begin();
+        }
+        for (const it of d.items) {
+          it.n.x = snap(it.x + dx);
+          it.n.y = snap(it.y + dy);
+        }
+        // Le cadre d'arrivée est celui qui contient le centre du bloc saisi.
+        const grabbed = doc.node(d.id);
+        const g = this.measure(grabbed);
+        const o = doc.origin(d.scope.owner);
+        d.target = this.scopeAt(o.x + grabbed.x + g.w / 2, o.y + grabbed.y + g.h / 2, d.exclude);
+        this.dropTarget = doc.sameScope(d.target, d.scope) ? null : (d.target.owner?.id || null);
+        this.requestRender();
+        break;
+      }
+      case 'count': {
+        // Pendant le geste, seul le nombre d'exemplaires change : les fils d'une entrée retirée ne
+        // tombent qu'au lâcher, si elle l'est toujours (voir onUp).
+        const count = clamp(d.start + Math.round((w.y - d.sy) / 20), d.range.min, d.range.max);
+        if (!d.moved) {
+          if (count === d.start) return;
+          d.moved = true;
+          doc.begin();
+        }
+        d.node.props[REPEAT_PROP] = count - d.range.fixed;
+        doc.touch();
+        this.requestRender();
+        break;
+      }
+      case 'resize': {
+        if (!d.moved) {
+          if (Math.hypot(w.x - d.sx, w.y - d.sy) * doc.view.k < 3) return;
+          d.moved = true;
+          doc.begin();
+        }
+        d.node.w = Math.max(d.min.w, snap(d.w + w.x - d.sx));
+        d.node.h = Math.max(d.min.h, snap(d.h + w.y - d.sy));
+        this.syncBands(d.node);
+        // Ce qui se trouvait à droite ou en dessous s'écarte d'autant, et revient si l'on réduit.
+        const right = Math.max(0, d.node.w - d.w);
+        const bottom = Math.max(0, d.node.h - d.h);
+        for (const it of d.neighbors) {
+          it.n.x = it.x + (it.x >= d.node.x + d.w ? right : 0);
+          it.n.y = it.y + (it.y >= d.node.y + d.h ? bottom : 0);
+        }
+        this.requestRender();
+        break;
+      }
+      case 'band': {
+        if (!d.moved) {
+          if (Math.abs(w.x - d.sx) * doc.view.k < 3) return;
+          d.moved = true;
+          doc.begin();
+        }
+        const width = Math.max(d.min, snap(d.w0 + w.x - d.sx));
+        const delta = width - d.w0;
+        d.node.frames[d.band].w = width;
+        d.node.w = d.nodeW + delta;
+        // Les cadres suivants gardent leur contenu : il se déplace avec eux. Les voisins de droite s'écartent.
+        for (const it of d.later) it.n.x = it.x + delta;
+        for (const it of d.neighbors) it.n.x = it.x + (it.x >= d.node.x + d.nodeW ? Math.max(0, delta) : 0);
+        this.requestRender();
+        break;
+      }
+      case 'marquee': {
+        d.x1 = w.x;
+        d.y1 = w.y;
+        const x0 = Math.min(d.x0, d.x1);
+        const y0 = Math.min(d.y0, d.y1);
+        const x1 = Math.max(d.x0, d.x1);
+        const y1 = Math.max(d.y0, d.y1);
+        const diagram = doc.diagram(d.scope);
+        const nodes = new Set(d.base);
+        for (const n of diagram.nodes) {
+          const g = this.geo.get(n.id);
+          const o = this.pos.get(n.id);
+          if (g && o && o.x < x1 && o.x + g.w > x0 && o.y < y1 && o.y + g.h > y0) nodes.add(n.id);
+        }
+        const wires = new Set(d.baseWires);
+        for (const wire of diagram.wires) {
+          if (nodes.has(wire.from[0]) && nodes.has(wire.to[0])) wires.add(wire.id);
+        }
+        doc.sel = { nodes, wires };
+        for (const el of this.gDiagram.querySelectorAll('.node')) el.classList.toggle('selected', nodes.has(el.dataset.id));
+        for (const el of this.gDiagram.querySelectorAll('.wire')) el.classList.toggle('selected', wires.has(el.dataset.id));
+        this.renderOverlay();
+        break;
+      }
+      case 'segment': {
+        // Un segment se déplace en travers de sa direction, par pas de 5 : deux fils voisins se
+        // rangent à mi-chemin de la grille des blocs. Glisser le long du segment ne fait rien.
+        const delta = d.seg % 2 ? w.x - d.sx : w.y - d.sy;
+        if (!d.moved) {
+          if (Math.abs(delta) * doc.view.k < 3) return;
+          d.moved = true;
+          d.group = this.segmentGroup(d.id, d.seg, e.altKey);
+          doc.begin();
+        }
+        for (const m of d.group) {
+          const cotes = moveSegment(m.a, m.cotes, m.seg, snap(m.at + delta, 5));
+          m.moved = cotes;
+          m.wire.route = encodeRoute(m.a, cotes);
+        }
+        this.requestRender();
+        break;
+      }
+      case 'wire': {
+        d.x = w.x;
+        d.y = w.y;
+        d.target = this.pinUnder(e.clientX, e.clientY, d.from);
+        d.apart = d.target ? null : this.apartUnder(e.clientX, e.clientY, d.from);
+        this.renderOverlay();
+        break;
+      }
+      default:
+    }
+  }
+
+  onUp(e) {
+    const d = this.drag;
+    this.drag = null;
+    this.svg.classList.remove('panning');
+    try {
+      this.svg.releasePointerCapture(e.pointerId);
+    } catch { /* rien à relâcher */ }
+    if (!d || !this.doc) return;
+    const doc = this.doc;
+    if (d.type === 'move') {
+      this.dropTarget = null;
+      if (d.moved) {
+        const ids = d.items.map((it) => it.n.id);
+        if (d.target && !doc.sameScope(d.target, d.scope)) {
+          this.render();   // positions à jour, pour placer les tunnels en face des broches
+          this.tellLost(doc.reparent(ids, d.target, (ep, dir) => this.pinAbs({ ...ep, dir })?.y, this.passHint()));
+        }
+        for (const it of d.items) if (isStructure(it.n)) this.absorb(it.n);
+        this.growChain(doc.scopeOf(ids[0]).owner);
+        doc.commit();
+        emit('selection');
+      } else if (!d.additive && (doc.sel.nodes.size > 1 || doc.sel.wires.size)) {
+        // Simple clic sur un bloc d'une sélection multiple : il devient la seule sélection.
+        this.select([d.id]);
+        this.updateSelectionClasses();
+      }
+    } else if (d.type === 'count') {
+      if (d.moved) {
+        const range = inputRange(this.blockDef(d.node), d.node.props);
+        if (range.count === d.start) {
+          // Revenu au nombre de départ : rien n'a changé, rien à enregistrer ni à annuler.
+          if (d.had === undefined) delete d.node.props[REPEAT_PROP];
+          else d.node.props[REPEAT_PROP] = d.had;
+          doc.undoStack.pop();
+          doc.touch();
+          this.render();
+        } else {
+          const lost = doc.setRepeat(d.node, this.blockDef(d.node), range.count - range.fixed);
+          this.growChain(doc.entry(d.node.id).owner);
+          doc.commit();
+          this.tellDropped(lost);
+        }
+        emit('selection');
+      }
+    } else if (d.type === 'resize' || d.type === 'band') {
+      if (d.moved) {
+        this.growChain(doc.entry(d.node.id).owner);
+        doc.commit();
+      }
+    } else if (d.type === 'marquee') {
+      this.renderOverlay();
+      emit('selection');
+    } else if (d.type === 'segment') {
+      if (d.moved) {
+        // Les coudes devenus inutiles disparaissent ; un tracé ramené à une ligne droite redevient
+        // automatique. Un segment reposé là où il était ne change rien : ni tracé choisi, ni
+        // modification à enregistrer.
+        let changed = false;
+        for (const m of d.group) {
+          const cotes = simplifyRoute(m.a, m.moved);
+          if (cotes.length === m.cotes.length && cotes.every((c, k) => Math.abs(c - m.cotes[k]) < 0.5)) {
+            if (m.route) m.wire.route = m.route;
+            else delete m.wire.route;
+            continue;
+          }
+          changed = true;
+          if (cotes.length) m.wire.route = encodeRoute(m.a, cotes);
+          else delete m.wire.route;
+        }
+        if (changed) {
+          doc.commit();
+        } else {
+          doc.undoStack.pop();
+          this.render();
+        }
+      }
+    } else if (d.type === 'wire') {
+      this.finishWire(d);
+    }
+  }
+
+  // Fils qui se déplacent avec le segment « seg » du fil « id » : lui-même, et ceux de la même
+  // sortie qui suivent ce tronçon. Des fils qui partent ensemble puis se séparent sont dessinés les
+  // uns sur les autres tant qu'ils vont du même pas : le tronçon commun se déplace d'un bloc.
+  // alone (Alt maintenue) : seul le fil saisi se déplace, pour le détacher du tronçon commun.
+  // Renvoie [{ wire, a, cotes, route, seg, at }] : le fil, ses broches, son tracé de départ (les cotes
+  // dessinées, et ce qui était enregistré), le numéro de son segment et la cote de celui-ci.
+  segmentGroup(id, seg, alone = false) {
+    const line = this.lines.get(id);
+    const [p, q] = [line.pts[seg], line.pts[seg + 1]];
+    const vertical = seg % 2 === 1;
+    const at = vertical ? p[0] : p[1];
+    const lo = vertical ? Math.min(p[1], q[1]) : Math.min(p[0], q[0]);
+    const hi = vertical ? Math.max(p[1], q[1]) : Math.max(p[0], q[0]);
+    const group = [];
+    for (const wire of line.diagram.wires) {
+      const other = this.lines.get(wire.id);
+      if (!other || other.net !== line.net || other.diagram !== line.diagram) continue;
+      let found = wire.id === id ? seg : -1;
+      for (let k = seg % 2; !alone && found < 0 && k + 1 < other.pts.length; k += 2) {
+        const [u, v] = [other.pts[k], other.pts[k + 1]];
+        const level = vertical ? u[0] : u[1];
+        const from = vertical ? Math.min(u[1], v[1]) : Math.min(u[0], v[0]);
+        const to = vertical ? Math.max(u[1], v[1]) : Math.max(u[0], v[0]);
+        if (Math.abs(level - at) < 0.5 && Math.min(to, hi) - Math.max(from, lo) > 0.5) found = k;
+      }
+      if (found >= 0) group.push({ wire, a: other.a, cotes: other.cotes.slice(), route: wire.route, seg: found, at, moved: other.cotes.slice() });
+    }
+    return group;
+  }
+
+  onWheel(e) {
+    if (!this.doc) return;
+    e.preventDefault();
+    const r = this.svg.getBoundingClientRect();
+    const unit = e.deltaMode === 1 ? 0.05 : 0.0016;
+    this.zoomAt(e.clientX - r.left, e.clientY - r.top, this.doc.view.k * Math.exp(-e.deltaY * unit));
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Câblage
+  // ------------------------------------------------------------------------------------------
+
+  // Fil qui arrive sur une destination, dans le cadre où elle se câble. La borne d'une séquence à
+  // plat sert tous ses cadres : le fil est dans l'un d'eux, que l'extrémité retient (ep.frame).
+  wireInto(ep) {
+    const arrives = (x) => x.to[0] === ep.node && x.to[1] === ep.pin;
+    const node = this.doc.node(ep.node);
+    if (ep.side === 'inner' && ep.frame === undefined && isFlat(node)) {
+      for (const [k, frame] of node.frames.entries()) {
+        const wire = frame.wires.find(arrives);
+        if (wire) {
+          ep.frame = k;
+          return wire;
+        }
+      }
+      return null;
+    }
+    return this.doc.diagram(this.doc.endpointScope(ep)).wires.find(arrives) || null;
+  }
+
+  startWire(pinEl, w, e) {
+    let from = this.pinOf(pinEl);
+    let detached = null;
+    let detachedFrom = null;
+    if (from.dir === 'in') {
+      // Tirer depuis une entrée déjà câblée : on décroche le fil pour le rebrancher ailleurs.
+      const existing = this.wireInto(from);
+      if (existing) {
+        detached = existing;
+        detachedFrom = from;
+        from = this.endOf(existing.from, 'out', this.doc.endpointScope(from));
+      }
+    }
+    this.drag = { type: 'wire', from, detached, detachedFrom, x: w.x, y: w.y, target: null };
+    this.capture(e);
+    if (detached) this.render();
+    else this.renderOverlay();
+  }
+
+  // Broche sous le pointeur, si un fil peut la relier à la broche de départ (au besoin en traversant
+  // des bords de structures, où des tunnels seront créés).
+  pinUnder(clientX, clientY, from) {
+    const el = document.elementFromPoint(clientX, clientY)?.closest?.('.pin');
+    if (!el || !this.svg.contains(el)) return null;
+    const t = this.pinOf(el);
+    if (t.dir === from.dir) return null;
+    return this.doc.route(from.dir === 'out' ? from : t, from.dir === 'out' ? t : from) ? t : null;
+  }
+
+  // Ce qui empêche le fil en cours d'aboutir à la broche survolée, quand elle est dans un autre cadre
+  // de la même structure : { owner, from, to } (voir Doc.siblingFrames). Au lâcher, on dit pourquoi.
+  apartUnder(clientX, clientY, from) {
+    const el = document.elementFromPoint(clientX, clientY)?.closest?.('.pin');
+    if (!el || !this.svg.contains(el)) return null;
+    const t = this.pinOf(el);
+    if (t.dir === from.dir) return null;
+    return this.doc.siblingFrames(from.dir === 'out' ? from : t, from.dir === 'out' ? t : from);
+  }
+
+  finishWire(d) {
+    const doc = this.doc;
+    if (d.target) {
+      const out = d.from.dir === 'out' ? d.from : d.target;
+      const inp = d.from.dir === 'out' ? d.target : d.from;
+      const back = d.detachedFrom;
+      if (back && back.node === inp.node && back.pin === inp.pin && back.side === inp.side) {
+        this.render();   // reposé là où il était
+        return;
+      }
+      const a = this.pinAbs(out);
+      const b = this.pinAbs(inp);
+      const hint = {
+        srcY: a?.y, dstY: b?.y, srcType: a?.type, dstType: b?.declared ?? b?.type,
+        typeOf: (ep) => this.pinAbs({ ...ep, dir: 'out' })?.type,
+        ...this.passHint(),
+      };
+      doc.change(() => {
+        if (d.detached) doc.removeWires([d.detached.id]);
+        const made = doc.connect(out, inp, hint);
+        // Câbler le sélecteur d'une condition lui donne la nature de ce qu'il reçoit, et ses cas
+        // suivent, tant que rien de ce qui y a été saisi ne s'y perd. Sinon l'erreur de type le dit,
+        // et le réglage se fait dans les propriétés.
+        const target = made && inp.pin === 'sel' && inp.side !== 'inner' ? doc.node(inp.node) : null;
+        const kind = { bool: 'bool', i32: 'int', f64: 'int', string: 'string' }[a?.type];
+        if (target?.type === 'case' && kind && kind !== caseKind(target) && !doc.caseKindLoses(target, kind)) doc.setCaseKind(target, kind);
+      });
+    } else if (d.apart) {
+      // Ce fil ne se pose pas : on dit pourquoi. Un fil décroché pour l'occasion retrouve sa place.
+      const { owner, from, to } = d.apart;
+      toast(owner.type === 'sequence'
+        ? `Un fil ne remonte pas vers un cadre précédent : le cadre ${to + 1} s'exécute avant le cadre ${from + 1}.`
+        : owner.type === 'case' ? 'Deux cas d\'une condition ne se relient pas par un fil : un seul s\'exécute.'
+          : owner.type === 'try' ? 'Les cadres d\'une gestion d\'erreur ne se relient pas par un fil : ce qu\'ils partagent entre par un tunnel, ou passe par une variable.'
+            : 'Les deux cadres d\'une désactivation ne se relient pas par un fil : un seul s\'exécute.', 'error');
+      this.render();
+    } else if (d.detached) {
+      doc.change(() => doc.removeWires([d.detached.id]));
+    } else {
+      this.render();
+    }
+  }
+
+  // Fils qu'un changement de cadre n'a pas permis de refaire (voir Doc.reparent) : on le dit.
+  tellLost(lost) {
+    if (!lost.length) return;
+    const one = lost.length === 1;
+    const gone = one ? 'il a été retiré' : 'ils ont été retirés';
+    const back = lost.every((l) => l.owner.type === 'sequence');
+    const either = lost.every((l) => l.owner.type !== 'sequence');
+    const handled = lost.every((l) => l.owner.type === 'try');
+    toast(back
+      ? `${one ? 'Un fil remontait' : lost.length + ' fils remontaient'} maintenant vers un cadre précédent : ${gone}. Dans une séquence, un fil va d'un cadre à un cadre suivant.`
+      : handled ? `${one ? 'Un fil reliait' : lost.length + ' fils reliaient'} maintenant deux cadres d'une gestion d'erreur : ${gone}.`
+      : either ? `${one ? 'Un fil reliait' : lost.length + ' fils reliaient'} maintenant deux cadres dont un seul s'exécute : ${gone}.`
+        : `${lost.length} fils ne pouvaient pas suivre d'un cadre à l'autre : ${gone}.`, 'info', 6000);
+  }
+
+  // Ce que la vue apporte au câblage (voir Doc.connect) : où faire passer un passage de séquence.
+  passHint() {
+    return { clearY: (seq, step, y, self) => this.clearPassY(seq, step, y, self) };
+  }
+
+  // Ordonnée, sur la feuille, où un passage traverse les cadres placés entre celui qui écrit
+  // (step.frame) et celui qui lit (step.to) sans passer derrière un de leurs blocs : la plus proche
+  // de « y » qui soit libre aussi sur les bords de la séquence. À défaut, « y ».
+  // self : le passage lui-même, s'il existe déjà ; sa place actuelle ne le gêne pas.
+  clearPassY(seq, step, y, self = null) {
+    const top = this.doc.origin(seq).y;
+    // Empilée, la séquence ne montre qu'un cadre : le passage n'en traverse aucun.
+    const between = isFlat(seq) ? seq.frames.slice(step.frame + 1, step.to).flatMap((frame) => frame.nodes) : [];
+    if (!between.length) return y;
+    const others = { ...seq, tunnels: seq.tunnels.filter((t) => t !== self) };
+    const taken = [...borderSlots(others, 'left'), ...borderSlots(others, 'right')];
+    const clear = (v) => v >= 20 && v <= seq.h - 20 && taken.every((t) => Math.abs(t - v) >= 20)
+      && between.every((n) => v < n.y - 10 || v > n.y + this.measure(n).h + 10);
+    const start = clamp(snap(y - top), 20, seq.h - 20);
+    for (let d = 0; d <= seq.h; d += 10) {
+      if (clear(start + d)) return top + start + d;
+      if (clear(start - d)) return top + start - d;
+    }
+    return y;
+  }
+
+  // Cadre d'une séquence d'où la valeur d'une sortie peut passer aux cadres suivants : le plus proche
+  // qui la contient et n'est pas le dernier. null s'il n'y en a pas, ou si elle y passe déjà.
+  passTarget(ep) {
+    const doc = this.doc;
+    const chain = doc.chain(doc.endpointScope(ep));
+    for (let j = chain.length - 1; j >= 0; j--) {
+      const { owner, frame } = chain[j];
+      if (owner.type !== 'sequence' || frame >= owner.frames.length - 1) continue;
+      // Ce que la séquence montre elle-même à ses cadres (tunnel d'entrée, passage) s'y lit déjà.
+      if (ep.side === 'inner' && ep.node === owner.id) continue;
+      const passes = owner.frames[frame].wires.some((w) => w.from[0] === ep.node && w.from[1] === ep.pin && w.to[0] === owner.id
+        && owner.tunnels.some((t) => t.id === w.to[1] && t.kind === 'pass'));
+      return passes && j === chain.length - 1 ? null : { owner, frame };
+    }
+    return null;
+  }
+
+  // Fait passer la valeur d'une sortie aux cadres qui suivent le sien : un passage est créé sur la
+  // séquence, en face de la broche. Les cadres suivants le lisent par un fil.
+  passOn(ep, target) {
+    const doc = this.doc;
+    const at = this.pinAbs(ep);
+    const seq = target.owner;
+    doc.change(() => {
+      const top = doc.origin(seq).y;
+      const tunnel = doc.addTunnel(seq, 'pass', (at ? at.y : top + seq.h / 2) - top);
+      doc.connect(ep, { node: seq.id, pin: tunnel.id, side: 'inner', frame: target.frame }, { srcY: at?.y, dstY: at?.y, plain: true });
+    });
+    if (!isFlat(seq)) toast('Cette valeur attend maintenant sur le bord gauche des cadres suivants : tirez un fil à partir de là.', 'info', 6000);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Ajout de nœuds
+  // ------------------------------------------------------------------------------------------
+
+  arm(item) {
+    if (!this.doc) return;
+    this.armed = item;
+    this.svg.classList.add('armed');
+    this.renderOverlay();
+  }
+
+  disarm() {
+    if (!this.armed) return;
+    this.armed = null;
+    this.svg.classList.remove('armed');
+    this.renderOverlay();
+  }
+
+  buildProps(item) {
+    const doc = this.doc;
+    const props = clone(item.props || {});
+    if (item.type === 'var') {
+      const access = props.access === 'write' ? 'write' : 'read';
+      // Accès à une variable qui existe déjà, ou à une variable créée pour l'occasion.
+      if (props.var && doc.resolve(props.var)) return { var: props.var, access };
+      const scope = props.scope === 'in' || props.scope === 'out' ? props.scope : 'local';
+      const type = isConcrete(props.dataType) ? props.dataType : (scope === 'in' ? 'f64' : 'auto');
+      const base = { local: 'Variable', in: 'Entrée', out: 'Sortie' }[scope];
+      const v = doc.addVariable({
+        name: doc.uniqueVariableName(String(props.name || base).trim() || base), type, scope,
+        default: isConcrete(type) ? defaultValue(type) : undefined,
+      });
+      return { var: v.id, access };
+    }
+    if (item.type === 'comment') return { text: props.text ?? 'Commentaire' };
+    if (item.type === 'subvi') return { vi: props.vi };
+    if (isStructure(item)) return {};
+    const def = proj(doc.project).blocks?.byId.get(item.type);
+    for (const p of def?.params || []) {
+      if (!(p.id in props)) props[p.id] = p.default;
+    }
+    return props;
+  }
+
+  // Ajoute un nœud à un endroit de la feuille : il va dans le cadre qui se trouve là. Le nœud créé
+  // est sélectionné et renvoyé.
+  addNode(item, x, y) {
+    const doc = this.doc;
+    if (!doc) return null;
+    const at = this.scopeAt(x, y);
+    let node = null;
+    doc.change(() => {
+      node = doc.addNode(item.type, snap(x - at.ox), snap(y - at.oy), this.buildProps(item), at);
+      if (isStructure(node)) {
+        node.w = Math.max(node.w, this.minSize(node).w);
+        this.syncBands(node);
+        this.absorb(node);
+      }
+      this.select([node.id]);
+      this.growChain(at.owner);
+    });
+    emit('selection');
+    rememberPosed(item);     // le menu de pose le proposera parmi les derniers posés
+    // Une variable tout juste créée : son nom reste à donner, ou une variable existante à choisir.
+    if (item.type === 'var' && !item.props?.var) this.pickVariableSoon(node.id);
+    return node;
+  }
+
+  addAtCenter(item) {
+    if (!this.doc) return;
+    const r = this.svg.getBoundingClientRect();
+    const c = this.toWorld(r.left + r.width / 2, r.top + r.height / 2);
+    // Décalage si un nœud occupe déjà la place : les ajouts successifs ne se superposent pas.
+    let x = snap(c.x - 30);
+    let y = snap(c.y - 20);
+    const taken = () => [...this.pos.values()].some((p) => p.x === x && p.y === y);
+    while (taken()) {
+      x += 20;
+      y += 20;
+    }
+    this.addNode(item, x, y);
+  }
+
+  onDrop(e) {
+    const raw = e.dataTransfer.getData('application/x-filaire');
+    if (!raw || !this.doc) return;
+    e.preventDefault();
+    let item;
+    try {
+      item = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (item.project && item.project !== this.doc.project) {
+      reportError(new Refusal('Un sous-VI doit appartenir au même projet que le VI qui l\'appelle.'));
+      return;
+    }
+    if (item.type === 'subvi' && item.props?.vi === this.doc.name) {
+      reportError(new Refusal('Un VI ne peut pas s\'appeler lui-même.'));
+      return;
+    }
+    const w = this.toWorld(e.clientX, e.clientY);
+    this.addNode(item, w.x - 20, w.y - 10);
+    this.svg.focus();
+  }
+
+  // Entoure la sélection d'une structure : les blocs y entrent, et les fils qui les reliaient au
+  // reste du diagramme passent par des tunnels.
+  wrapSelection(type) {
+    const doc = this.doc;
+    const ids = [...doc.sel.nodes];
+    if (!ids.length) return;
+    const scope = doc.scopeOf(ids[0]);
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const id of ids) {
+      const n = doc.node(id);
+      const g = this.measure(n);
+      x0 = Math.min(x0, n.x);
+      y0 = Math.min(y0, n.y);
+      x1 = Math.max(x1, n.x + g.w);
+      y1 = Math.max(y1, n.y + g.h);
+    }
+    this.render();
+    doc.change(() => {
+      // Marges : la légende en haut, les bornes i et d'arrêt en bas, les tunnels sur les côtés.
+      const box = doc.addNode(type, snap(x0 - 40), snap(y0 - 30), {}, scope);
+      box.w = Math.max(this.minSize(box).w, ceil10(x1 - x0 + 80));
+      box.h = Math.max(minHeight(box), ceil10(y1 - y0 + 80));
+      if (isFlat(box)) {
+        // Séquence : la sélection occupe le premier cadre, un second attend la suite.
+        box.frames[0].w = Math.max(FRAME_MIN_W, ceil10(x1 - x0 + 80));
+        box.w = box.frames.reduce((sum, frame) => sum + frame.w, 0);
+      }
+      doc.reparent(ids, { owner: box, frame: 0 }, (ep, dir) => this.pinAbs({ ...ep, dir })?.y, this.passHint());
+      this.growToFit(box);   // ses colonnes de bornes peuvent demander plus de place que la marge prévue
+      this.select([box.id]);
+      this.growChain(scope.owner);
+    });
+    emit('selection');
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Édition
+  // ------------------------------------------------------------------------------------------
+
+  // Tout sélectionner dans un cadre : celui de la sélection, sinon celui que survole le pointeur.
+  selectAll() {
+    if (!this.doc) return;
+    const scope = this.doc.sel.nodes.size || !this.mouse ? this.selectionScope() : this.scopeAt(this.mouse.x, this.mouse.y);
+    const d = this.doc.diagram(scope);
+    this.select(d.nodes.map((n) => n.id), d.wires.map((w) => w.id));
+    this.updateSelectionClasses();
+  }
+
+  deleteSelection() {
+    const doc = this.doc;
+    if (!doc || (!doc.sel.nodes.size && !doc.sel.wires.size)) return;
+    doc.change(() => {
+      doc.removeWires([...doc.sel.wires]);
+      doc.removeNodes([...doc.sel.nodes]);
+    });
+    emit('selection');
+  }
+
+  copy() {
+    const doc = this.doc;
+    if (!doc || !doc.sel.nodes.size) return false;
+    const ids = doc.sel.nodes;
+    const d = doc.diagram(this.selectionScope());
+    const nodes = d.nodes.filter((n) => ids.has(n.id));
+    S.clipboard = {
+      project: doc.project,
+      nodes: clone(nodes),
+      wires: clone(d.wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]))),
+      defs: doc.definitionsFor(nodes),   // les variables voyagent avec leurs accès
+    };
+    return true;
+  }
+
+  cut() {
+    if (this.copy()) this.deleteSelection();
+  }
+
+  // Colle sous le pointeur, dans le cadre qui s'y trouve ; sinon à côté de la sélection.
+  paste(atMouse = true) {
+    const doc = this.doc;
+    const c = S.clipboard;
+    if (!doc || !c || !c.nodes.length) return;
+    const minX = Math.min(...c.nodes.map((n) => n.x));
+    const minY = Math.min(...c.nodes.map((n) => n.y));
+    let scope = this.selectionScope();
+    let dx = 20;
+    let dy = 20;
+    if (atMouse && this.mouse) {
+      const at = this.scopeAt(this.mouse.x, this.mouse.y);
+      scope = at;
+      dx = snap(this.mouse.x - at.ox - minX);
+      dy = snap(this.mouse.y - at.oy - minY);
+    }
+    // Un sous-VI ne se colle ni dans un autre projet, ni dans le VI qu'il appelle.
+    const accept = (n) => !(n.type === 'subvi' && (c.project !== doc.project || n.props?.vi === doc.name));
+    doc.change(() => {
+      this.select(doc.insertCopies(c.nodes, c.wires, scope, dx, dy, accept, c.defs));
+      this.growChain(scope.owner);
+    });
+    emit('selection');
+  }
+
+  duplicate() {
+    if (this.copy()) this.paste(false);
+  }
+
+  nudge(dx, dy) {
+    const doc = this.doc;
+    if (!doc || !doc.sel.nodes.size) return;
+    doc.change(() => {
+      for (const id of doc.sel.nodes) {
+        const n = doc.node(id);
+        n.x += dx;
+        n.y += dy;
+      }
+      this.growChain(this.selectionScope().owner);
+    });
+  }
+
+  // y : ordonnée souhaitée sur la feuille ; à défaut, le premier emplacement libre en haut du bord.
+  addShiftRegister(node, y) {
+    const wanted = y === undefined ? 40 : y - this.doc.origin(node).y;
+    this.doc.change(() => this.doc.addTunnel(node, 'shift', wanted));
+  }
+
+  // Double-clic : ouvre un sous-VI, bascule un booléen, édite une valeur sur place, ou ouvre la
+  // liste des variables.
+  activateNode(id) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    const g = this.geo.get(id);
+    if (!node || !g) return;
+    if (node.type === 'subvi') {
+      if (!g.missing) openVi(doc.project, node.props.vi).catch(reportError);
+    } else if (g.kind === 'const' && g.type === 'bool') {
+      doc.change(() => {
+        node.props.value = !node.props.value;
+      });
+    } else if (g.kind === 'const') {
+      if (isEditable(g.type)) this.editInline(node, g, 'value');
+    } else if (g.kind === 'var') {
+      this.pickVariable(id);
+    } else if (g.kind === 'comment') {
+      this.editInline(node, g, 'text');
+    } else if (node.type === 'case' && caseKind(node) !== 'bool') {
+      this.editCaseValues(node, shownFrame(node));
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Cadres d'une condition, d'une séquence, d'une désactivation
+  // ------------------------------------------------------------------------------------------
+
+  // Valeurs qui mènent à un cas d'une condition sur un entier ou une chaîne.
+  async editCaseValues(node, k) {
+    const kind = caseKind(node);
+    const frame = node.frames[k];
+    if (kind === 'bool' || !frame) return;
+    const text = await askText({
+      title: frame.default ? 'Valeurs du cas par défaut' : 'Valeurs de ce cas',
+      label: kind === 'int'
+        ? 'Entiers qui mènent à ce cas, séparés par des virgules'
+        : 'Textes qui mènent à ce cas, séparés par des virgules (entre guillemets s\'ils en contiennent une)',
+      value: caseValuesText(frame),
+      validate: (v) => {
+        const parsed = parseCaseValues(v, kind);
+        if (!parsed.ok) return parsed.error;
+        return parsed.values.length || frame.default ? null : 'Il faut au moins une valeur : seul le cas par défaut peut s\'en passer.';
+      },
+    });
+    if (typeof text !== 'string' || !this.doc?.node(node.id)) return;
+    const parsed = parseCaseValues(text, kind);
+    if (parsed.ok) this.setCaseValues(node, node.frames.indexOf(frame), parsed.values);
+  }
+
+  // Donne ses valeurs à un cas. Une valeur ne mène qu'à un cas : prise à un autre, on le dit.
+  setCaseValues(node, k, values) {
+    if (!node.frames[k]) return;
+    let moved = [];
+    this.doc.change(() => {
+      moved = this.doc.setCaseValues(node, k, values);
+    });
+    if (moved.length) {
+      const list = moved.map((v) => (typeof v === 'string' ? JSON.stringify(v) : String(v))).join(', ');
+      toast(moved.length === 1 ? `${list} menait à un autre cas : il mène maintenant à celui-ci.` : `${list} menaient à d'autres cas : ils mènent maintenant à celui-ci.`, 'info', 5000);
+    }
+    emit('selection');
+  }
+
+  // Change ce sur quoi une condition aiguille. Vers un booléen, il ne reste que deux cas : on le
+  // demande avant d'en supprimer qui contiennent quelque chose.
+  async setCaseKind(node, kind) {
+    const doc = this.doc;
+    const extra = kind === 'bool' ? node.frames.slice(2) : [];
+    const blocks = extra.reduce((sum, frame) => sum + frame.nodes.length, 0);
+    if (blocks) {
+      const yes = await askConfirm({
+        title: 'Aiguiller sur un booléen ?',
+        message: `Il ne restera que deux cas, Vrai et Faux : ${extra.length === 1 ? 'le troisième sera supprimé' : 'les ' + extra.length + ' autres seront supprimés'}, avec ${blocks === 1 ? 'le bloc' : 'les ' + blocks + ' blocs'} qu'${extra.length === 1 ? 'il contient' : 'ils contiennent'}.`,
+        okLabel: 'Garder deux cas',
+        danger: true,
+      });
+      if (!yes || this.doc !== doc || !doc.node(node.id)) {
+        emit('selection');   // la liste des propriétés revient à ce qui est
+        return;
+      }
+    }
+    this.closeEditor(true);
+    doc.change(() => doc.setCaseKind(node, kind));
+    emit('selection');
+  }
+
+  // Ajoute un cadre à une condition ou à une séquence ; copyOf : indice du cadre à recopier.
+  addFrameTo(node, at, copyOf = null) {
+    const doc = this.doc;
+    if (node.frames.length >= MAX_FRAMES) {
+      toast(node.type === 'case' ? `Une condition a ${MAX_FRAMES} cas au plus.` : `Une séquence a ${MAX_FRAMES} cadres au plus.`, 'error');
+      return;
+    }
+    this.closeEditor(true);
+    doc.change(() => {
+      const before = { x: node.x, y: node.y, w: node.w, h: node.h };
+      if (doc.addFrame(node, at, copyOf) < 0) return;
+      this.pushNeighbors(node, before);   // une séquence à plat s'est élargie d'une bande
+      this.growChain(doc.entry(node.id).owner);
+    });
+    emit('selection');
+  }
+
+  async removeFrameOf(node, k) {
+    const frame = node.frames[k];
+    if (!frame) return;
+    if (frame.nodes.length) {
+      const word = frameWord(node);
+      const yes = await askConfirm({
+        title: `Supprimer ce ${word} ?`,
+        message: `Le ${word} et ${frame.nodes.length === 1 ? 'le bloc' : 'les ' + frame.nodes.length + ' blocs'} qu'il contient seront supprimés.`,
+        okLabel: `Supprimer le ${word}`,
+        danger: true,
+      });
+      if (!yes || !this.doc?.node(node.id)) return;
+    }
+    this.doc.change(() => this.doc.removeFrame(node, node.frames.indexOf(frame)));
+    emit('selection');
+  }
+
+  // Présentation d'une séquence : à plat, ou empilée (shown : le cadre qui reste alors visible).
+  setLayout(node, layout, shown = 0) {
+    this.closeEditor(true);
+    this.doc.change(() => this.applyLayout(node, layout, shown));
+    emit('selection');
+  }
+
+  // Le changement lui-même, à faire dans une modification du document.
+  applyLayout(node, layout, shown = 0) {
+    const doc = this.doc;
+    const before = { x: node.x, y: node.y, w: node.w, h: node.h };
+    doc.setLayout(node, layout, (frame) => {
+      const box = this.frameBox(node, frame);
+      return Math.max(160, box ? ceil10(box.x1) : 0);
+    }, shown);
+    if (isFlat(node)) {
+      // À plat, un passage traverse les cadres placés entre celui qui l'écrit et celui qui le lit.
+      const top = doc.origin(node).y;
+      for (const t of node.tunnels) {
+        if (t.kind !== 'pass') continue;
+        const span = passageSpan(node, t.id);
+        t.y = this.clearPassY(node, { frame: span.from, to: span.to }, top + t.y, t) - top;
+      }
+    }
+    node.w = Math.max(node.w, this.minSize(node).w);
+    this.syncBands(node);
+    this.pushNeighbors(node, before);
+    this.growChain(doc.entry(node.id).owner);
+  }
+
+  // Retire une structure en laissant son contenu sur la feuille (voir Doc.unwrap). Une boucle n'a
+  // qu'un cadre ; une séquence garde tous les siens (empilée, elle est d'abord mise à plat : ses
+  // cadres ne se recouvrent pas) ; une condition, une désactivation et une gestion d'erreur ne
+  // gardent que le cadre affiché, et le disent avant d'en supprimer d'autres qui ne sont pas vides.
+  async unwrapStructure(id) {
+    const doc = this.doc;
+    let node = doc?.node(id);
+    if (!isStructure(node)) return;
+    this.closeEditor(true);
+    const all = isLoop(node) || node.type === 'sequence';
+    const shown = shownFrame(node);
+    if (!all && node.frames.some((frame, k) => k !== shown && frame.nodes.length)) {
+      const word = frameWord(node);
+      const ok = await askConfirm({
+        title: UNWRAP[node.type].replace(/,.*$/, '') + ' ?',
+        message: `Seul le ${word} affiché (« ${frameLabel(node, shown)} ») est conservé : le contenu des autres ${word === 'cas' ? 'cas' : 'cadres'} sera supprimé.`,
+        okLabel: 'Retirer',
+        danger: true,
+      });
+      node = doc.node(id);
+      if (!ok || this.doc !== doc || !isStructure(node)) return;
+    }
+    let result = { nodes: [], lost: 0 };
+    doc.change(() => {
+      if (node.type === 'sequence' && !isFlat(node)) this.applyLayout(node, 'flat');
+      result = doc.unwrap(node, all ? node.frames.map((_, k) => k) : [shown]);
+      this.select(result.nodes);
+    });
+    emit('selection');
+    if (result.lost) {
+      toast(result.lost === 1
+        ? 'Un fil relié aux bornes de la structure a été supprimé avec elle.'
+        : `${result.lost} fils reliés aux bornes de la structure ont été supprimés avec elle.`);
+    }
+  }
+
+  setDisableState(node, state) {
+    this.doc.change(() => {
+      node.props.state = state;
+    });
+    emit('selection');
+  }
+
+  // Entrées du menu d'une structure, pour le cadre qui se trouve sous le pointeur.
+  structureMenu(node, w) {
+    const doc = this.doc;
+    const k = frameAt(node, w.x - (this.pos.get(node.id)?.x || 0));
+    const count = node.frames.length;
+    const next = (k + 1) % count;
+    const items = [];
+    if (node.type === 'while') {
+      const again = continuesWhileTrue(node);
+      items.push({
+        label: again ? 'Arrêter si vrai' : 'Continuer si vrai',
+        action: () => doc.change(() => {
+          if (again) delete node.props.condition;
+          else node.props.condition = 'continue';
+        }),
+      });
+    } else if (node.type === 'case') {
+      if (caseKind(node) === 'bool') {
+        items.push(
+          { label: `Afficher le cas ${frameLabel(node, next)}`, action: () => this.showFrame(node, next) },
+          { label: 'Aiguiller sur un entier', action: () => this.setCaseKind(node, 'int') },
+          { label: 'Aiguiller sur une chaîne', action: () => this.setCaseKind(node, 'string') });
+      } else {
+        items.push(
+          { label: 'Valeurs de ce cas…', action: () => this.editCaseValues(node, k) },
+          { label: 'En faire le cas par défaut', disabled: !!node.frames[k].default, action: () => doc.change(() => doc.setDefaultCase(node, k)) },
+          { label: 'Ajouter un cas après', action: () => this.addFrameTo(node, k + 1) },
+          { label: 'Dupliquer ce cas', action: () => this.addFrameTo(node, k + 1, k) },
+          { label: 'Supprimer ce cas', disabled: count <= 2, danger: true, action: () => this.removeFrameOf(node, k) });
+      }
+    } else if (node.type === 'sequence') {
+      const flat = isFlat(node);
+      items.push(
+        { label: 'Ajouter un cadre après', action: () => this.addFrameTo(node, k + 1) },
+        { label: 'Ajouter un cadre avant', action: () => this.addFrameTo(node, k) },
+        { label: flat ? 'Déplacer ce cadre vers la gauche' : 'Exécuter ce cadre plus tôt', disabled: k === 0, action: () => doc.change(() => doc.moveFrame(node, k, -1)) },
+        { label: flat ? 'Déplacer ce cadre vers la droite' : 'Exécuter ce cadre plus tard', disabled: k === count - 1, action: () => doc.change(() => doc.moveFrame(node, k, 1)) },
+        { label: 'Supprimer ce cadre', disabled: count <= 1, danger: true, action: () => this.removeFrameOf(node, k) },
+        { label: flat ? 'Présenter empilée' : 'Présenter à plat', action: () => this.setLayout(node, flat ? 'stack' : 'flat', k) });
+    } else if (node.type === 'disable') {
+      const state = disableState(node);
+      items.push(
+        { label: `Afficher le cadre ${frameLabel(node, next)}`, action: () => this.showFrame(node, next) },
+        { label: 'Activer', disabled: state === 'on', action: () => this.setDisableState(node, 'on') },
+        { label: 'Désactiver', disabled: state === 'off', action: () => this.setDisableState(node, 'off') },
+        { label: 'Activer en mode Débogage seulement', disabled: state === 'debug', action: () => this.setDisableState(node, 'debug') });
+    } else if (node.type === 'try') {
+      for (let f = 0; f < count; f++) {
+        if (f !== k) items.push({ label: `Afficher le cadre « ${frameLabel(node, f)} »`, action: () => this.showFrame(node, f) });
+      }
+    }
+    return items;
+  }
+
+  // Liste des variables, sous un accès : en choisir une autre, renommer la sienne, en créer une.
+  pickVariable(id) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const o = this.pos.get(id);
+    const g = this.geo.get(id);
+    if (!node || node.type !== 'var' || !o || !g) return;
+    this.closeEditor(true);
+    const current = doc.resolve(node.props.var);
+    const r = this.svg.getBoundingClientRect();
+    const v = doc.view;
+    const point = (x, y) => [r.left + v.x + x * v.k, r.top + v.y + y * v.k];
+    const [x, y] = point(o.x, o.y + g.h + 3);
+    // La nouvelle variable est locale, et reprend le type de celle que l'accès quitte : ce qui y est
+    // câblé reste valable.
+    const create = (name) => doc.change(() => {
+      const made = doc.addVariable({ name, type: current ? current.type : 'auto', scope: 'local', default: current?.default });
+      node.props.var = made.id;
+    });
+    // Une globale appartient au projet : elle se renomme sur sa page, pas depuis un VI. Un nom
+    // nouveau saisi sur un de ses accès ne peut donc que créer une variable locale.
+    const global = current?.scope === 'global';
+    showVariablePicker(x, y, {
+      current: current ? { id: current.id, name: current.name } : null,
+      variables: doc.allVariables().map((item) => ({ ...item, type: this.ctx.variable(item.id)?.type || 'unknown' })),
+      scopes: { ...SCOPES, const: 'constante' },
+      shared: current ? doc.accesses(current.id).length - 1 : 0,
+      fixed: global,
+      onManage: () => openGlobals(doc.project),
+      onPick: (other) => doc.change(() => {
+        node.props.var = other;
+      }),
+      onCreate: create,
+      onRename: (name) => doc.change(() => {
+        doc.variable(current.id).name = name;
+      }),
+    });
+  }
+
+  // Différé : le clic en cours refermerait aussitôt la liste, et le diagramme doit être redessiné.
+  pickVariableSoon(id) {
+    setTimeout(() => {
+      if (this.doc?.node(id)) this.pickVariable(id);
+    }, 0);
+  }
+
+  editInline(node, g, field) {
+    this.closeEditor(true);
+    const doc = this.doc;
+    const v = doc.view;
+    const o = this.pos.get(node.id);
+    // Un tableau se saisit comme il s'affiche : « 1; 2.5; 4 » (une chaîne par ligne pour des chaînes).
+    const lines = field === 'value' && rankOf(g.type) > 0 && isMultiline(g.type);
+    const multiline = field === 'text' || lines;
+    const current = field === 'value' ? valueText(g.type, node.props.value ?? defaultValue(g.type)) : String(node.props[field] ?? '');
+    const input = h(multiline ? 'textarea' : 'input', {
+      class: 'inline-edit' + (g.type ? ' ' + typeClass(g.type) : '') + (lines ? ' values' : ''),
+      spellcheck: 'false',
+      autocomplete: 'off',
+      'aria-label': field === 'text' ? 'Commentaire' : 'Valeur',
+      style: {
+        left: Math.round(v.x + o.x * v.k - 1) + 'px',
+        top: Math.round(v.y + o.y * v.k - 1) + 'px',
+        minWidth: Math.max(60, lines ? 150 : 0, g.w * v.k + 2) + 'px',
+        height: multiline ? Math.max(lines ? 92 : 40, g.h * v.k + 14) + 'px' : Math.max(22, 20 * v.k + 2) + 'px',
+        fontSize: Math.max(11, 12 * v.k) + 'px',
+      },
+    });
+    if (!multiline) input.type = 'text';
+    input.value = current;
+
+    const commit = () => {
+      const text = input.value;
+      let value;
+      if (field === 'value') {
+        const parsed = parseValue(g.type, text);
+        if (!parsed.ok) return;   // saisie invalide : valeur conservée
+        value = parsed.value;
+      } else {
+        value = text;
+      }
+      if (JSON.stringify(value) === JSON.stringify(node.props[field])) return;
+      doc.change(() => {
+        node.props[field] = value;
+      });
+    };
+
+    this.editor = { input, commit };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') this.closeEditor(false);
+      else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) this.closeEditor(true);
+    });
+    input.addEventListener('blur', () => this.closeEditor(true));
+    this.wrap.append(input);
+    input.focus();
+    input.select();
+  }
+
+  closeEditor(save) {
+    const ed = this.editor;
+    if (!ed) return;
+    this.editor = null;
+    if (save) ed.commit();
+    ed.input.remove();
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Menus contextuels
+  // ------------------------------------------------------------------------------------------
+
+  onContext(e) {
+    e.preventDefault();
+    if (!this.doc) return;
+    const doc = this.doc;
+    this.disarm();
+    const w = this.toWorld(e.clientX, e.clientY);
+    const pinEl = e.target.closest('.pin');
+    const wireEl = e.target.closest('.wire');
+    const nodeEl = wireEl ? null : e.target.closest('.node');   // comme au clic : le fil avant la structure qui l'entoure
+
+    if (pinEl) {
+      const ep = this.pinOf(pinEl);
+      const pin = this.pinOffset(ep);
+      const owner = doc.node(ep.node);
+      const tunnel = owner.tunnels?.find((t) => t.id === ep.pin);
+      // Type de ce qu'on créerait pour cette broche. Une entrée générique encore libre prend un flottant,
+      // ou un tableau de flottants si elle attend un tableau (y compris un tunnel indexé, vu de dehors).
+      const expectsArray = tunnel?.mode === 'index' && tunnel.kind === 'in' && ep.side === 'outer';
+      const type = isConcrete(pin.type) ? pin.type : makeType('f64', Math.max(rankOf(pin.declared ?? pin.type), expectsArray ? 1 : 0));
+      const constant = rankOf(type) === 0 ? 'const.' + type : rankOf(type) === 1 ? `const.${splitType(type).base}_array` : null;
+      const name = pin.bare ? (ep.pin === 'n' ? 'N' : '') : pin.name;   // les bornes d'une structure n'ont pas de nom à reprendre
+      // Tunnel d'une boucle : indexer ou non. (Sur une condition, seul le retrait d'une indexation a un sens.)
+      const indexed = tunnel?.mode === 'index';
+      const indexing = tunnel && tunnel.kind !== 'shift' && (indexed || isLoop(owner)) ? {
+        label: tunnel.kind === 'in'
+          ? (indexed ? 'Passer le tableau entier' : 'Indexer le tableau (un élément par itération)')
+          : (indexed ? 'Garder la dernière valeur' : 'Réunir les valeurs en tableau'),
+        action: () => doc.change(() => doc.setTunnelIndexing(owner, tunnel.id, !indexed)),
+      } : null;
+      const removeTunnel = tunnel ? {
+        label: tunnel.kind === 'shift' ? 'Supprimer le registre à décalage' : tunnel.kind === 'pass' ? 'Supprimer le passage' : 'Supprimer le tunnel',
+        danger: true,
+        action: () => doc.change(() => doc.removeTunnel(owner, tunnel.id)),
+      } : null;
+      if (ep.dir === 'out') {
+        // Dans une séquence : la valeur peut passer aux cadres suivants (c'est la seule façon de le
+        // faire quand la séquence est empilée, où un fil ne se tire pas d'un cadre à l'autre).
+        const onward = this.passTarget(ep);
+        showMenu(e.clientX, e.clientY, [
+          indexing,
+          indexing ? '-' : null,
+          { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'write', scope: 'local', name } }, ep, 40) },
+          { label: 'Créer une sortie du VI', action: () => this.attach({ type: 'var', props: { access: 'write', scope: 'out', name } }, ep, 40) },
+          onward ? { label: 'Passer cette valeur aux cadres suivants', action: () => this.passOn(ep, onward) } : null,
+          removeTunnel ? '-' : null,
+          removeTunnel,
+        ]);
+      } else {
+        const wired = this.wireInto(ep);
+        showMenu(e.clientX, e.clientY, [
+          indexing,
+          indexing ? '-' : null,
+          constant ? { label: 'Créer une constante', action: () => this.attach({ type: constant, props: {} }, ep, -90) } : null,
+          { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'local', name, dataType: type } }, ep, -110) },
+          { label: 'Créer une entrée du VI', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'in', name, dataType: type } }, ep, -110) },
+          wired || removeTunnel ? '-' : null,
+          wired ? { label: 'Supprimer le fil', danger: true, action: () => doc.change(() => doc.removeWires([wired.id])) } : null,
+          removeTunnel,
+        ]);
+      }
+      return;
+    }
+
+    if (nodeEl) {
+      const id = nodeEl.dataset.id;
+      if (!doc.sel.nodes.has(id)) {
+        this.select([id]);
+        this.updateSelectionClasses();
+      }
+      const node = doc.node(id);
+      const many = doc.sel.nodes.size > 1;
+      const variable = node.type === 'var' && !many;
+      const write = node.props.access === 'write';
+      const target = variable ? doc.resolve(node.props.var) : null;
+      // Bloc de bibliothèque ou appel de sous-VI : il se remplace par un autre ; nombre d'entrées réglable.
+      const block = !many && (node.type === 'subvi' || !!this.blockDef(node));
+      const range = !many ? inputRange(this.blockDef(node), node.props) : null;
+      const loops = !many && isLoop(node) ? ['while', 'for', 'timed'].filter((t) => t !== node.type) : [];
+      showMenu(e.clientX, e.clientY, [
+        block ? { label: 'Remplacer par…', action: () => this.replaceWith(id, e.clientX, e.clientY) } : null,
+        range ? { label: 'Ajouter une entrée', disabled: range.count >= range.max, action: () => this.setInputCount(id, range.count + 1) } : null,
+        range ? { label: 'Retirer la dernière entrée', disabled: range.count <= range.min, action: () => this.setInputCount(id, range.count - 1) } : null,
+        block ? '-' : null,
+        loops.length ? { label: 'Remplacer par', items: loops.map((t) => ({ label: 'Une ' + STRUCT[t].title.toLowerCase(), action: () => this.changeLoop(id, t) })) } : null,
+        variable ? {
+          label: write ? 'Passer en lecture' : 'Passer en écriture',
+          disabled: !write && !!target?.const,   // une constante ne s'écrit pas
+          action: () => doc.change(() => doc.setAccess(node, write ? 'read' : 'write')),
+        } : null,
+        variable ? { label: 'Choisir une autre variable…', action: () => this.pickVariableSoon(id) } : null,
+        target?.scope === 'global' ? { label: 'Ouvrir les variables globales', action: () => openGlobals(doc.project) } : null,
+        variable ? '-' : null,
+        node.type === 'subvi' && !many ? { label: 'Ouvrir le sous-VI', action: () => openVi(doc.project, node.props.vi).catch(reportError) } : null,
+        isLoop(node) && !many ? { label: 'Ajouter un registre à décalage', action: () => this.addShiftRegister(node, w.y) } : null,
+        ...(isStructure(node) && !many ? this.structureMenu(node, w) : []),
+        (node.type === 'subvi' || isStructure(node)) && !many ? '-' : null,
+        {
+          label: 'Placer dans',
+          items: [
+            { label: 'Une boucle While', action: () => this.wrapSelection('while') },
+            { label: 'Une boucle For', action: () => this.wrapSelection('for') },
+            { label: 'Une boucle cadencée', action: () => this.wrapSelection('timed') },
+            '-',
+            { label: 'Une condition', action: () => this.wrapSelection('case') },
+            { label: 'Une séquence', action: () => this.wrapSelection('sequence') },
+            { label: 'Une gestion d\'erreur', action: () => this.wrapSelection('try') },
+          ],
+        },
+        { label: 'Désactiver ce code', action: () => this.wrapSelection('disable') },
+        '-',
+        { label: 'Dupliquer', hint: 'Ctrl+D', action: () => this.duplicate() },
+        { label: 'Copier', hint: 'Ctrl+C', action: () => this.copy() },
+        { label: 'Couper', hint: 'Ctrl+X', action: () => this.cut() },
+        '-',
+        isStructure(node) && !many ? { label: UNWRAP[node.type], action: () => this.unwrapStructure(id).catch(reportError) } : null,
+        { label: many ? 'Supprimer la sélection' : (isStructure(node) ? 'Supprimer avec son contenu' : 'Supprimer'), hint: 'Suppr', danger: true, action: () => this.deleteSelection() },
+      ]);
+      return;
+    }
+
+    if (wireEl) {
+      const id = wireEl.dataset.id;
+      if (!doc.sel.wires.has(id)) this.select([], [id]);
+      this.updateSelectionClasses();
+      const chosen = [...doc.sel.wires].map((wid) => doc.wireEntry(wid)?.wire).filter((wire) => wire?.route);
+      const many = doc.sel.wires.size > 1;
+      showMenu(e.clientX, e.clientY, [
+        {
+          label: 'Tracé automatique',
+          disabled: !chosen.length,
+          action: () => doc.change(() => {
+            for (const wire of chosen) delete wire.route;
+          }),
+        },
+        '-',
+        { label: many ? 'Supprimer les fils' : 'Supprimer le fil', hint: 'Suppr', danger: true, action: () => this.deleteSelection() },
+      ]);
+      return;
+    }
+
+    // Fond : le menu de pose, pour choisir ce qui vient à cet endroit.
+    showPose(e.clientX, e.clientY, catalog(doc), (item) => {
+      this.addNode(item, w.x, w.y - 10);
+      this.svg.focus();
+    });
+  }
+
+  // Définition du bloc de bibliothèque d'un nœud ; rien pour une variable, une structure, un sous-VI.
+  blockDef(node) {
+    return node && this.doc ? proj(this.doc.project).blocks?.byId.get(node.type) || null : null;
+  }
+
+  // Annonce des fils qu'un changement de bloc a laissés sans broche : rien ne se perd sans le dire.
+  // (tellLost, plus haut, dit la même chose des fils qu'un changement de cadre n'a pas pu refaire.)
+  tellDropped(lost) {
+    if (lost > 0) toast(lost === 1 ? 'Un fil n\'a pas pu suivre : il a été retiré.' : `${lost} fils n'ont pas pu suivre : ils ont été retirés.`, 'info', 5000);
+  }
+
+  // Règle le nombre total d'entrées d'un bloc dont la dernière entrée est répétable.
+  setInputCount(id, count) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    const def = this.blockDef(node);
+    const range = inputRange(def, node?.props);
+    if (!range) return;
+    const wanted = clamp(Math.round(count), range.min, range.max);
+    if (wanted === range.count) return;
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setRepeat(node, def, wanted - range.fixed);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // « Remplacer par… » : le menu de pose, ouvert sur la famille du bloc, où ne figure que ce qui peut
+  // prendre sa place (un bloc, un appel de sous-VI).
+  replaceWith(id, x, y) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node) return;
+    const all = catalog(doc);
+    const own = all.find((it) => it.type === node.type && (node.type !== 'subvi' || it.props?.vi === node.props.vi));
+    const items = all.filter((it) => it !== own && it.type !== 'var' && it.type !== 'comment' && !isStructure(it));
+    const name = node.type === 'subvi' ? node.props.vi : this.blockDef(node)?.name || node.type;
+    showPose(x, y, items, (item) => {
+      this.replaceNode(id, item);
+      this.svg.focus();
+    }, { title: `Remplacer « ${name} » par`, family: items.some((it) => it.family === own?.family) ? own.family : null });
+  }
+
+  // Met un autre bloc à la place d'un bloc. Une broche garde ses fils si le nouveau bloc a une broche
+  // du même nom ; les autres passent, dans l'ordre, aux broches qui restent. Un bloc au nombre
+  // d'entrées réglable en prend autant qu'il en faut pour toutes les recevoir.
+  replaceNode(id, item) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node) return;
+    const before = this.measure(node);
+    const def = proj(doc.project).blocks?.byId.get(item.type);
+    const props = item.type === 'subvi' ? { vi: item.props.vi } : {};
+    for (const p of def?.params || []) props[p.id] = node.props[p.id] !== undefined && this.blockDef(node)?.params?.some((q) => q.id === p.id && q.type === p.type) ? node.props[p.id] : p.default;
+    const r = repeatOf(def);
+    if (r) {
+      const fixed = def.inputs.length - 1;
+      const wanted = clamp(before.inputs.length - fixed, 1, r.max);
+      if (Math.max(wanted, r.initial) !== r.initial) props[REPEAT_PROP] = wanted;
+    }
+    const after = describeNode({ ...node, type: item.type, props }, this.ctx || this.context());
+    const mapPins = (from, to) => {
+      const map = {};
+      const same = new Set(to.filter((q) => from.some((p) => p.id === q.id)).map((q) => q.id));
+      const free = to.filter((q) => !same.has(q.id)).map((q) => q.id);
+      for (const p of from) map[p.id] = same.has(p.id) ? p.id : (free.shift() || null);
+      return map;
+    };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.replaceNode(node, item.type, props, { ins: mapPins(before.inputs, after.inputs), outs: mapPins(before.outputs, after.outputs) });
+      this.select([id]);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // Fait d'une boucle une boucle d'une autre nature. Tunnels, registres et contenu restent ; les fils
+  // des bornes que la nouvelle boucle n'a pas (N, la condition d'arrêt, la période…) tombent.
+  changeLoop(id, type) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!isLoop(node) || node.type === type) return;
+    const pinsOf = (g) => new Set([...g.inputs, ...g.outputs, ...g.innerOut, ...g.innerIn].map((p) => p.id));
+    const before = pinsOf(this.measure(node));
+    let lost = 0;
+    doc.change(() => {
+      node.type = type;
+      delete node.props.condition;
+      const after = pinsOf(describeNode(node, this.ctx || this.context()));
+      const gone = [...before].filter((pin) => !after.has(pin));
+      const touches = (w) => (w.from[0] === id && gone.includes(w.from[1])) || (w.to[0] === id && gone.includes(w.to[1]));
+      const prune = (diagram) => {
+        const n = diagram.wires.length;
+        diagram.wires = diagram.wires.filter((w) => !touches(w));
+        lost += n - diagram.wires.length;
+      };
+      prune(doc.entry(id).diagram);
+      for (const frame of node.frames) prune(frame);
+      doc.touch();
+      const min = this.minSize(node);
+      node.w = Math.max(node.w, min.w);
+      node.h = Math.max(node.h, min.h);
+      this.select([id]);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // Décale un nœud tout juste créé, vers le bas ou vers le haut, s'il chevauche un voisin.
+  settle(node, diagram) {
+    const g = this.measure(node);
+    const y = node.y;
+    const clash = () => diagram.nodes.some((other) => {
+      if (other === node) return false;
+      const og = this.measure(other);
+      return node.x < other.x + og.w + 10 && node.x + g.w + 10 > other.x && node.y < other.y + og.h + 10 && node.y + g.h + 10 > other.y;
+    });
+    for (const dy of [0, 30, -30, 60, -60, 90, -90, 120, -120]) {
+      node.y = y + dy;
+      if (!clash()) return;
+    }
+    node.y = y;
+  }
+
+  // Crée un nœud relié d'un seul geste à une broche (constante ou variable), dans le cadre où cette
+  // broche se câble. dx : décalage horizontal par rapport à la broche.
+  attach(item, ep, dx) {
+    const doc = this.doc;
+    const at = this.pinAbs(ep);
+    const owner = doc.node(ep.node);
+    if (ep.side === 'inner' && ep.frame === undefined && isFlat(owner)) {
+      // Borne d'une séquence à plat, qui sert tous ses cadres : le nœud va dans celui qu'elle touche,
+      // le premier pour un tunnel d'entrée, le dernier pour un tunnel de sortie.
+      ep = { ...ep, frame: ep.dir === 'out' ? 0 : owner.frames.length - 1 };
+    }
+    const scope = doc.endpointScope(ep);
+    const o = doc.origin(scope.owner);
+    let created = null;
+    doc.change(() => {
+      const node = doc.addNode(item.type, snap(at.x - o.x + dx), snap(at.y - o.y - 10), this.buildProps(item), scope);
+      this.settle(node, doc.diagram(scope));
+      const other = { node: node.id, pin: ep.dir === 'out' ? 'in' : 'out', side: 'outer' };
+      if (ep.dir === 'out') doc.connect(ep, other);
+      else doc.connect(other, ep);
+      this.select([node.id]);
+      this.growChain(scope.owner);
+      created = node;
+    });
+    emit('selection');
+    if (item.type === 'var') this.pickVariableSoon(created.id);
+  }
+}

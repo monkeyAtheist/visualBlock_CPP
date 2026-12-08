@@ -1,0 +1,513 @@
+// store.js — état de l'éditeur et actions (ouvrir, enregistrer, vérifier, compiler…).
+// Les modules d'interface s'abonnent aux événements émis ici ; ils ne se connaissent pas entre eux.
+
+import { api } from './api.js';
+import { clone, splitArgs } from './util.js';
+import { toast, askConfirm } from './dialogs.js';
+import { on, emit } from './events.js';
+import { Doc, setGlobalsProvider } from './doc.js';
+import { defaultValue } from './types.js';
+
+export { on, emit, Doc };
+
+export const S = {
+  info: null,             // réponse de /api/state : workspace, projets, compilateurs, réglages
+  projects: new Map(),    // nom -> { blocks, analysis, seq, timer }
+  tabs: [],               // onglets ouverts : des VI (Doc) et des pages de projet (GlobalsPage)
+  active: -1,
+  clipboard: null,
+  job: { running: false, next: 0, phase: 'idle', run: false },
+};
+
+export function proj(name) {
+  let p = S.projects.get(name);
+  if (!p) {
+    p = { name, blocks: null, analysis: null, seq: 0, timer: null };
+    S.projects.set(name, p);
+  }
+  return p;
+}
+
+// Page « Variables globales » d'un projet : un onglet qui n'est pas un VI. Elle n'a rien à
+// enregistrer, chaque modification partant aussitôt vers le fichier du projet.
+export class GlobalsPage {
+  constructor(project) {
+    this.kind = 'globals';
+    this.project = project;
+    this.name = 'Variables globales';
+    this.dirty = false;
+  }
+}
+
+export const isDoc = (tab) => tab instanceof Doc;
+export const docs = () => S.tabs.filter(isDoc);
+export const activeTab = () => S.tabs[S.active] || null;
+export const activeDoc = () => (isDoc(activeTab()) ? activeTab() : null);
+export const activePage = () => (activeTab() && !isDoc(activeTab()) ? activeTab() : null);
+// Deux projets comptent à tout moment. Le projet affiché est celui de l'onglet que l'on regarde :
+// la liste d'erreurs et le code C++ sont les siens. Le projet actif est celui du workspace que
+// compilent et exécutent F5 et Ctrl+B, quel que soit l'onglet affiché ; il se choisit dans
+// l'arborescence ou dans la barre d'outils.
+export const shownProject = () => activeTab()?.project || null;
+export const activeProject = () => S.info?.active || null;
+export const projectInfo = (name) => S.info?.projects.find((p) => p.name === name) || null;
+
+// Arguments passés au programme : chaque projet garde les siens, d'une session à l'autre.
+const argsKey = (project) => `filaire.args\n${S.info?.workspace || ''}\n${project}`;
+
+export function runArgs(project) {
+  try {
+    return (project && localStorage.getItem(argsKey(project))) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setRunArgs(project, text) {
+  if (!project) return;
+  try {
+    if (text) localStorage.setItem(argsKey(project), text);
+    else localStorage.removeItem(argsKey(project));
+  } catch { /* stockage indisponible : les arguments ne seront simplement pas retenus */ }
+}
+
+// Les documents tiennent d'ici les variables globales de leur projet.
+setGlobalsProvider((project) => projectInfo(project)?.globals || []);
+
+// Refus attendu d'une action (nom déjà pris, variable encore utilisée…) : il s'explique à
+// l'utilisateur, sans être une anomalie à consigner.
+export class Refusal extends Error {}
+
+export function reportError(err) {
+  if (!(err instanceof Refusal)) console.error(err);
+  toast(err?.message || String(err), 'error');
+}
+
+// --- Chargement --------------------------------------------------------------------------------
+
+export async function loadState() {
+  S.info = await api.state();
+  emit('state');
+  // La flèche d'exécution dit si le projet actif est exécutable, même quand aucun de ses VI n'est affiché.
+  if (S.info.active && !proj(S.info.active).analysis) scheduleCheck(S.info.active, 0);
+}
+
+export async function ensureProject(name) {
+  const p = proj(name);
+  if (!p.blocks) {
+    const data = await api.blocks(name);
+    p.blocks = { list: data.blocks, categories: data.categories, byId: new Map(data.blocks.map((b) => [b.id, b])) };
+  }
+  return p;
+}
+
+function saveSession() {
+  try {
+    localStorage.setItem('filaire.session', JSON.stringify({
+      workspace: S.info?.workspace,
+      tabs: S.tabs.map((d) => (isDoc(d) ? [d.project, d.name] : [d.project, null, d.kind])),
+      active: S.active,
+    }));
+  } catch { /* stockage indisponible : la session ne sera simplement pas restaurée */ }
+}
+
+export async function restoreSession() {
+  let session = null;
+  try {
+    session = JSON.parse(localStorage.getItem('filaire.session') || 'null');
+  } catch { session = null; }
+  if (session?.workspace && session.workspace !== S.info.workspace) session = null;   // onglets d'un autre workspace
+  for (const [project, name, kind] of session?.tabs || []) {
+    if (kind === 'globals') {
+      if (projectInfo(project)) openGlobals(project, false);
+    } else if (projectInfo(project)?.vis.includes(name)) {
+      try {
+        await openVi(project, name, false);
+      } catch { /* VI disparu entre-temps */ }
+    }
+  }
+  if (S.tabs.length) {
+    setActive(Math.min(Math.max(0, session?.active ?? 0), S.tabs.length - 1));
+    return;
+  }
+  // Première ouverture : le VI principal du projet actif, à défaut celui du premier projet qui a un VI.
+  const first = [projectInfo(activeProject()), ...S.info.projects].find((p) => p?.vis.length);
+  if (first) await openVi(first.name, first.vis.includes(first.main) ? first.main : first.vis[0]);
+}
+
+export function openGlobals(project, activate = true) {
+  let i = S.tabs.findIndex((t) => !isDoc(t) && t.kind === 'globals' && t.project === project);
+  if (i < 0) {
+    S.tabs.push(new GlobalsPage(project));
+    i = S.tabs.length - 1;
+  }
+  if (activate) setActive(i);
+}
+
+export async function openVi(project, name, activate = true) {
+  let i = S.tabs.findIndex((d) => isDoc(d) && d.project === project && d.name === name);
+  if (i < 0) {
+    await ensureProject(project);
+    const data = await api.vi(project, name);
+    const doc = new Doc(project, name, data);
+    S.tabs.push(doc);
+    i = S.tabs.length - 1;
+    if (doc.repaired) {
+      toast(`« ${name} » : ${doc.repaired === 1 ? 'un fil invalide a été retiré' : doc.repaired + ' fils invalides ont été retirés'}. Enregistrez pour conserver la correction.`, 'error');
+    }
+  }
+  if (activate) setActive(i);
+}
+
+export function setActive(i) {
+  S.active = i;
+  emit('active');
+  const d = activeTab();
+  if (d) scheduleCheck(d.project, 0);
+  saveSession();
+}
+
+export async function closeTab(i) {
+  const d = S.tabs[i];
+  if (!d) return;
+  if (d.dirty) {
+    const discard = await askConfirm({
+      title: 'Fermer sans enregistrer ?',
+      message: `« ${d.name} » contient des modifications non enregistrées. Elles seront perdues.`,
+      okLabel: 'Fermer sans enregistrer',
+      danger: true,
+    });
+    if (!discard) return;
+  }
+  const wasActive = S.tabs[S.active];
+  S.tabs.splice(S.tabs.indexOf(d), 1);
+  let next = S.tabs.indexOf(wasActive);
+  if (next < 0) next = Math.min(i, S.tabs.length - 1);
+  setActive(next);
+  scheduleCheck(d.project, 0);
+}
+
+// --- Enregistrement et vérification ------------------------------------------------------------
+
+export async function saveDoc(doc) {
+  if (!doc || !doc.dirty) return;
+  const version = doc.version;
+  await api.saveVi(doc.project, doc.name, doc.toJson());
+  if (doc.version === version) doc.dirty = false;
+  emit('doc-saved', doc);
+}
+
+export async function saveProject(project) {
+  for (const d of docs()) {
+    if (d.project === project) await saveDoc(d);
+  }
+}
+
+// La vérification (types, erreurs, interfaces) est faite par le cœur C++ : l'éditeur lui envoie
+// les VI modifiés mais pas encore enregistrés et affiche le résultat.
+export function scheduleCheck(project, delay = 150) {
+  const p = proj(project);
+  clearTimeout(p.timer);
+  p.timer = setTimeout(() => runCheck(project), delay);
+}
+
+export function overridesFor(project) {
+  const overrides = {};
+  for (const d of docs()) {
+    if (d.project === project && d.dirty) overrides[d.name] = d.toJson();
+  }
+  return overrides;
+}
+
+export async function runCheck(project) {
+  const p = proj(project);
+  const seq = ++p.seq;
+  try {
+    const result = await api.check(project, overridesFor(project));
+    if (seq !== p.seq) return;   // une vérification plus récente est déjà partie
+    p.analysis = result;
+    emit('analysis', project);
+  } catch (err) {
+    if (seq === p.seq) reportError(err);
+  }
+}
+
+// --- Compilation et exécution -------------------------------------------------------------------
+
+export async function build(run) {
+  const project = activeProject();
+  if (S.job.running) return;
+  if (!project) {
+    toast('Ce workspace ne contient aucun projet à compiler.', 'error');
+    return;
+  }
+  try {
+    await saveProject(project);
+    emit('console-clear');
+    const res = await api.build({
+      project,
+      run,
+      args: run ? splitArgs(runArgs(project)) : [],
+      toolchain: S.info.settings.toolchain || '',
+      debug: !!S.info.settings.debug,
+    });
+    if (!res.ok) {
+      emit('console', { k: 'err', t: res.error });
+      emit('build-refused');
+      await runCheck(project);
+      return;
+    }
+    S.job = { running: true, next: 0, phase: 'compile', run };
+    emit('job');
+    pollJob();
+  } catch (err) {
+    emit('console', { k: 'err', t: err.message });
+    reportError(err);
+  }
+}
+
+async function pollJob() {
+  try {
+    const st = await api.job(S.job.next);
+    for (const entry of st.entries) emit('console', entry);
+    S.job.next = st.next;
+    if (S.job.phase !== st.phase) {
+      S.job.phase = st.phase;
+      emit('job');
+    }
+    if (st.running) {
+      setTimeout(pollJob, 120);
+    } else {
+      S.job.running = false;
+      S.job.ok = st.ok;
+      emit('job');
+    }
+  } catch (err) {
+    S.job.running = false;
+    emit('job');
+    reportError(err);
+  }
+}
+
+export async function stopJob() {
+  try {
+    await api.stopJob();
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+// --- Projets et VI --------------------------------------------------------------------------------
+
+// Ouvre le VI principal d'un projet, à défaut son premier VI.
+async function openMain(project) {
+  const info = projectInfo(project);
+  const vi = info?.vis.includes(info.main) ? info.main : info?.vis[0];
+  if (vi) await openVi(project, vi);
+}
+
+// Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou copié) devient
+// le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal.
+export async function createProject(name) {
+  await api.createProject(name);
+  await loadState();
+  await openMain(name);
+}
+
+export async function addExample(example, name) {
+  await api.addExample(example, name);
+  await loadState();
+  await openMain(name);
+}
+
+export async function importProject(path, name) {
+  await api.importProject(path, name);
+  await loadState();
+  await openMain(name);
+}
+
+export async function duplicateProject(project, newName) {
+  await saveProject(project);   // la copie se fait sur disque : elle doit contenir ce que l'on voit
+  await api.duplicateProject(project, newName);
+  await loadState();
+  await openMain(newName);
+}
+
+export async function renameProject(oldName, newName) {
+  await api.renameProject(oldName, newName);
+  // Les onglets ouverts suivent le projet sous son nouveau nom, modifications en cours comprises.
+  for (const tab of S.tabs) {
+    if (tab.project === oldName) tab.project = newName;
+  }
+  const p = S.projects.get(oldName);
+  if (p) {
+    S.projects.delete(oldName);
+    p.name = newName;
+    S.projects.set(newName, p);
+  }
+  setRunArgs(newName, runArgs(oldName));
+  setRunArgs(oldName, '');
+  await loadState();
+  emit('active');
+  scheduleCheck(newName, 0);
+  saveSession();
+}
+
+// Le projet part dans la corbeille du workspace ; ses onglets se ferment sans rien enregistrer.
+export async function deleteProject(name) {
+  await api.deleteProject(name);
+  const shown = S.tabs[S.active];
+  S.tabs = S.tabs.filter((tab) => tab.project !== name);
+  S.active = S.tabs.indexOf(shown);
+  if (S.active < 0) S.active = S.tabs.length - 1;
+  clearTimeout(S.projects.get(name)?.timer);
+  S.projects.delete(name);
+  await loadState();
+  emit('active');
+  saveSession();
+}
+
+export async function setActiveProject(name) {
+  if (name === activeProject()) return;
+  await api.setActiveProject(name);
+  await loadState();
+}
+
+// Change de workspace : plus rien de ce qui était ouvert n'existe dans le nouveau.
+export async function openWorkspace(path, create = false) {
+  const state = await api.openWorkspace(path, create);
+  for (const p of S.projects.values()) clearTimeout(p.timer);
+  S.projects.clear();
+  S.tabs = [];
+  S.active = -1;
+  S.info = state;
+  emit('state');
+  emit('active');
+  await restoreSession();
+  if (S.info.active) scheduleCheck(S.info.active, 0);
+}
+
+export async function reveal(what, project) {
+  await api.reveal(what, project);
+}
+
+export async function duplicateVi(project, vi, newName) {
+  const doc = docs().find((d) => d.project === project && d.name === vi);
+  if (doc?.dirty) await saveDoc(doc);   // la copie se fait sur disque
+  await api.duplicateVi(project, vi, newName);
+  await loadState();
+  await openVi(project, newName);
+}
+
+export async function createVi(project, name) {
+  await api.createVi(project, name);
+  await loadState();
+  await openVi(project, name);
+}
+
+export async function renameVi(project, oldName, newName) {
+  // Le renommage réécrit les appels de sous-VI dans les autres VI : tout doit être sur disque.
+  await saveProject(project);
+  await api.renameVi(project, oldName, newName);
+  for (let i = 0; i < S.tabs.length; i++) {
+    const d = S.tabs[i];
+    if (!isDoc(d) || d.project !== project) continue;
+    const name = d.name === oldName ? newName : d.name;
+    const fresh = new Doc(project, name, await api.vi(project, name));
+    fresh.view = d.view;
+    S.tabs[i] = fresh;
+  }
+  await loadState();
+  emit('active');
+  scheduleCheck(project, 0);
+  saveSession();
+}
+
+export async function deleteVi(project, name) {
+  await api.deleteVi(project, name);
+  const i = S.tabs.findIndex((d) => isDoc(d) && d.project === project && d.name === name);
+  if (i >= 0) {
+    const wasActive = S.tabs[S.active];
+    S.tabs.splice(i, 1);
+    let next = S.tabs.indexOf(wasActive);
+    if (next < 0) next = Math.min(i, S.tabs.length - 1);
+    S.active = next;
+    emit('active');
+    saveSession();
+  }
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
+export async function setMain(project, name) {
+  await api.setMain(project, name);
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
+// --- Variables globales -------------------------------------------------------------------------
+// Elles appartiennent au projet, pas à un VI, et se déclarent dans sa page « Variables globales » :
+// chaque modification est enregistrée aussitôt dans globals.json, et ne s'annule pas avec Ctrl+Z.
+
+async function storeGlobals(project, globals) {
+  await api.setGlobals(project, globals);
+  const info = projectInfo(project);
+  if (info) info.globals = globals;   // sans attendre le rechargement : les documents s'y réfèrent déjà
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
+// Les écritures d'un projet se suivent une à une, chacune calculée sur l'état laissé par la
+// précédente : deux gestes rapprochés (un nom, puis un type) ne s'écrasent pas l'un l'autre.
+const globalsQueue = new Map();
+
+function queueGlobals(project, compute) {
+  const run = () => storeGlobals(project, compute(projectInfo(project)?.globals || []));
+  const next = (globalsQueue.get(project) || Promise.resolve()).catch(() => {}).then(run);
+  globalsQueue.set(project, next);
+  return next;
+}
+
+// Nom déjà porté par une autre variable globale du projet, ou par une variable d'un VI ouvert.
+export function globalNameError(project, name, exceptId = null) {
+  if (!name) return 'Saisissez un nom.';
+  if ((projectInfo(project)?.globals || []).some((g) => g.name === name && g.id !== exceptId)) {
+    return 'Une variable globale porte déjà ce nom.';
+  }
+  const doc = docs().find((d) => d.project === project && d.variables.some((v) => v.name === name));
+  return doc ? `Le VI « ${doc.name} » a déjà une variable de ce nom.` : null;
+}
+
+export async function addGlobal(project, { name, type, default: def }) {
+  let created = null;
+  await queueGlobals(project, (globals) => {
+    const taken = new Set(globals.map((g) => g.id));
+    let k = 1;
+    while (taken.has('g' + k)) k++;
+    created = { id: 'g' + k, name, type, default: def ?? defaultValue(type) };
+    return [...globals, created];
+  });
+  return created;
+}
+
+// patch : les champs à changer, ou une fonction qui les calcule à partir de la variable telle
+// qu'elle est au moment de l'écriture.
+export function updateGlobal(project, id, patch) {
+  return queueGlobals(project, (globals) => globals.map((g) => (g.id === id ? { ...g, ...(typeof patch === 'function' ? patch(g) : patch) } : g)));
+}
+
+export async function removeGlobal(project, id) {
+  // Le serveur refuse le retrait d'une globale qu'un VI enregistré utilise ; les VI ouverts et
+  // modifiés, eux, ne sont connus que d'ici.
+  const user = docs().find((d) => d.project === project && !d.variable(id) && d.accesses(id).length);
+  if (user) throw new Refusal(`Cette variable globale est encore utilisée par le VI « ${user.name} ».`);
+  await queueGlobals(project, (globals) => globals.filter((g) => g.id !== id));
+}
+
+export async function saveSettings(values) {
+  const res = await api.settings(values);
+  S.info.settings = res.settings;
+  emit('state');
+}
+
+export { clone };

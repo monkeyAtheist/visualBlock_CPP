@@ -1,0 +1,477 @@
+{
+  "format": 1,
+  "library": "core",
+  "title": "Blocs de base",
+  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Chaîne", "Tableau", "Console", "Temps", "Erreurs"],
+  "blocks": [
+    {
+      "id": "const.f64", "name": "Constante numérique", "category": "Constantes", "style": "const",
+      "description": "Valeur flottante double précision (DBL).",
+      "params": [{"id": "value", "name": "Valeur", "type": "f64", "default": 0}],
+      "outputs": [{"id": "out", "name": "valeur", "type": "f64"}],
+      "expr": "$value", "inline": true
+    },
+    {
+      "id": "const.i32", "name": "Constante entière", "category": "Constantes", "style": "const",
+      "description": "Valeur entière signée 32 bits (I32).",
+      "params": [{"id": "value", "name": "Valeur", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "valeur", "type": "i32"}],
+      "expr": "$value", "inline": true
+    },
+    {
+      "id": "const.bool", "name": "Constante booléenne", "category": "Constantes", "style": "const",
+      "description": "Vrai ou faux.",
+      "params": [{"id": "value", "name": "Valeur", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "valeur", "type": "bool"}],
+      "expr": "$value", "inline": true
+    },
+    {
+      "id": "const.string", "name": "Constante chaîne", "category": "Constantes", "style": "const",
+      "description": "Chaîne de caractères.",
+      "params": [{"id": "value", "name": "Valeur", "type": "string", "default": ""}],
+      "outputs": [{"id": "out", "name": "valeur", "type": "string"}],
+      "expr": "$value", "inline": true
+    },
+    {
+      "id": "const.pi", "name": "Pi", "category": "Constantes", "style": "operator", "symbol": "π",
+      "description": "Constante π.",
+      "outputs": [{"id": "out", "name": "π", "type": "f64"}],
+      "expr": "3.141592653589793", "inline": true
+    },
+
+    {
+      "id": "num.add", "name": "Additionner", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "+",
+      "description": "Somme de ses entrées. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x + y", "type": "num"}],
+      "expr": "$x + $*y{ + }"
+    },
+    {
+      "id": "num.sub", "name": "Soustraire", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num"}],
+      "outputs": [{"id": "out", "name": "x − y", "type": "num"}],
+      "expr": "$x - $y"
+    },
+    {
+      "id": "num.mul", "name": "Multiplier", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "×",
+      "description": "Produit de ses entrées. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x × y", "type": "num"}],
+      "expr": "$x * $*y{ * }"
+    },
+    {
+      "id": "num.div", "name": "Diviser", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "÷",
+      "description": "Division flottante : le résultat est toujours un DBL. Pour la division entière, utiliser « Quotient et reste ».",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "x ÷ y", "type": "f64"}],
+      "expr": "$x / $y"
+    },
+    {
+      "id": "num.quotrem", "name": "Quotient et reste", "category": "Numérique", "group": "Opérations", "style": "block",
+      "description": "Division entière (arrondie vers −∞). Une division par zéro donne quotient = 0 et reste = x.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num"}],
+      "outputs": [{"id": "q", "name": "quotient", "type": "num"}, {"id": "r", "name": "reste", "type": "num"}],
+      "code": ["$q = flrt::quotient<$T>($x, $y);", "$r = flrt::remainder<$T>($x, $y);"]
+    },
+    {
+      "id": "num.inc", "name": "Incrémenter", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "+1",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "x + 1", "type": "num"}],
+      "expr": "$x + 1"
+    },
+    {
+      "id": "num.dec", "name": "Décrémenter", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−1",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "x − 1", "type": "num"}],
+      "expr": "$x - 1"
+    },
+    {
+      "id": "num.neg", "name": "Opposé", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−x",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "−x", "type": "num"}],
+      "expr": "-$x"
+    },
+    {
+      "id": "num.abs", "name": "Valeur absolue", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "|x|",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "|x|", "type": "num"}],
+      "expr": "std::abs($x)", "includes": ["<cmath>", "<cstdlib>"]
+    },
+    {
+      "id": "num.minmax", "name": "Max et min", "category": "Numérique", "group": "Opérations", "style": "block",
+      "description": "La plus grande et la plus petite de ses entrées, dont le nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
+      "outputs": [{"id": "max", "name": "max", "type": "num"}, {"id": "min", "name": "min", "type": "num"}],
+      "code": ["$max = std::max<$T>({$x, $*y});", "$min = std::min<$T>({$x, $*y});"], "includes": ["<algorithm>"]
+    },
+    {
+      "id": "num.sqrt", "name": "Racine carrée", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "√",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "√x", "type": "f64"}],
+      "expr": "std::sqrt($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.pow", "name": "Puissance", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "xʸ",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "x^y", "type": "f64"}],
+      "expr": "std::pow($x, $y)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.exp", "name": "Exponentielle", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "eˣ",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "e^x", "type": "f64"}],
+      "expr": "std::exp($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.ln", "name": "Logarithme népérien", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "ln",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "ln x", "type": "f64"}],
+      "expr": "std::log($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.log10", "name": "Logarithme décimal", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "log",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "log x", "type": "f64"}],
+      "expr": "std::log10($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.sin", "name": "Sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "sin",
+      "description": "Angle en radians.",
+      "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "sin x", "type": "f64"}],
+      "expr": "std::sin($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.cos", "name": "Cosinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "cos",
+      "description": "Angle en radians.",
+      "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "cos x", "type": "f64"}],
+      "expr": "std::cos($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.tan", "name": "Tangente", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "tan",
+      "description": "Angle en radians.",
+      "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "tan x", "type": "f64"}],
+      "expr": "std::tan($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.atan2", "name": "Arc tangente (y, x)", "category": "Numérique", "group": "Trigonométrie", "style": "block",
+      "description": "Angle en radians du point (x, y).",
+      "inputs": [{"id": "y", "name": "y", "type": "f64"}, {"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "angle (rad)", "type": "f64"}],
+      "expr": "std::atan2($y, $x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.round", "name": "Arrondir", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "≈",
+      "description": "Arrondi à l'entier le plus proche (résultat flottant).",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "arrondi", "type": "f64"}],
+      "expr": "std::nearbyint($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.floor", "name": "Arrondir vers −∞", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "⌊x⌋",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "⌊x⌋", "type": "f64"}],
+      "expr": "std::floor($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.ceil", "name": "Arrondir vers +∞", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "⌈x⌉",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "⌈x⌉", "type": "f64"}],
+      "expr": "std::ceil($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.to_i32", "name": "Vers entier (I32)", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "I32",
+      "description": "Conversion en entier 32 bits, arrondie au plus proche et saturée.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "I32", "type": "i32"}],
+      "expr": "flrt::to_i32($x)"
+    },
+    {
+      "id": "num.to_f64", "name": "Vers flottant (DBL)", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "DBL",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "DBL", "type": "f64"}],
+      "expr": "static_cast<double>($x)"
+    },
+    {
+      "id": "num.random", "name": "Nombre aléatoire (0–1)", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "rnd",
+      "description": "Nombre aléatoire uniforme dans [0, 1[.",
+      "outputs": [{"id": "out", "name": "aléatoire", "type": "f64"}],
+      "expr": "flrt::random01()"
+    },
+
+    {
+      "id": "cmp.eq", "name": "Égal ?", "category": "Comparaison", "style": "operator", "symbol": "=",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x = y ?", "type": "bool"}],
+      "expr": "$x == $y"
+    },
+    {
+      "id": "cmp.ne", "name": "Différent ?", "category": "Comparaison", "style": "operator", "symbol": "≠",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x ≠ y ?", "type": "bool"}],
+      "expr": "$x != $y"
+    },
+    {
+      "id": "cmp.gt", "name": "Supérieur ?", "category": "Comparaison", "style": "operator", "symbol": ">",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x > y ?", "type": "bool"}],
+      "expr": "$x > $y"
+    },
+    {
+      "id": "cmp.lt", "name": "Inférieur ?", "category": "Comparaison", "style": "operator", "symbol": "<",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x < y ?", "type": "bool"}],
+      "expr": "$x < $y"
+    },
+    {
+      "id": "cmp.ge", "name": "Supérieur ou égal ?", "category": "Comparaison", "style": "operator", "symbol": "≥",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x ≥ y ?", "type": "bool"}],
+      "expr": "$x >= $y"
+    },
+    {
+      "id": "cmp.le", "name": "Inférieur ou égal ?", "category": "Comparaison", "style": "operator", "symbol": "≤",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x ≤ y ?", "type": "bool"}],
+      "expr": "$x <= $y"
+    },
+    {
+      "id": "cmp.select", "name": "Sélectionner", "category": "Comparaison", "style": "block",
+      "description": "Renvoie « si vrai » quand la condition est vraie, sinon « si faux ».",
+      "inputs": [{"id": "t", "name": "si vrai", "type": "any"}, {"id": "s", "name": "condition", "type": "bool"}, {"id": "f", "name": "si faux", "type": "any"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "any"}],
+      "expr": "$s ? $t : $f"
+    },
+
+    {
+      "id": "bool.and", "name": "Et", "category": "Booléen", "style": "operator", "symbol": "ET",
+      "description": "Vrai si toutes ses entrées sont vraies. Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x et y", "type": "bool"}],
+      "expr": "$x && $*y{ && }"
+    },
+    {
+      "id": "bool.or", "name": "Ou", "category": "Booléen", "style": "operator", "symbol": "OU",
+      "description": "Vrai si l'une au moins de ses entrées est vraie. Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x ou y", "type": "bool"}],
+      "expr": "$x || $*y{ || }"
+    },
+    {
+      "id": "bool.xor", "name": "Ou exclusif", "category": "Booléen", "style": "operator", "symbol": "OUX",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool"}],
+      "outputs": [{"id": "out", "name": "x ou-x y", "type": "bool"}],
+      "expr": "$x != $y"
+    },
+    {
+      "id": "bool.not", "name": "Non", "category": "Booléen", "style": "operator", "symbol": "NON",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}],
+      "outputs": [{"id": "out", "name": "non x", "type": "bool"}],
+      "expr": "!$x"
+    },
+
+    {
+      "id": "str.concat", "name": "Concaténer", "category": "Chaîne", "style": "block",
+      "description": "Ses entrées mises bout à bout, de haut en bas. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
+      "inputs": [{"id": "a", "name": "chaîne 1", "type": "string"}, {"id": "b", "name": "chaîne 2", "type": "string", "repeat": true}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "$a + $*b{ + }"
+    },
+    {
+      "id": "str.length", "name": "Longueur de chaîne", "category": "Chaîne", "style": "block",
+      "description": "Nombre d'octets de la chaîne (UTF-8).",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "longueur", "type": "i32"}],
+      "expr": "static_cast<int32_t>($s.size())"
+    },
+    {
+      "id": "str.from_num", "name": "Nombre en chaîne", "category": "Chaîne", "style": "block",
+      "inputs": [{"id": "x", "name": "nombre", "type": "num"}],
+      "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
+      "expr": "flrt::to_string($x)"
+    },
+    {
+      "id": "str.to_num", "name": "Chaîne en nombre", "category": "Chaîne", "style": "block",
+      "description": "Renvoie 0 si la chaîne ne commence pas par un nombre.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "nombre", "type": "f64"}],
+      "expr": "flrt::to_f64($s)"
+    },
+
+    {
+      "id": "const.f64_array", "name": "Constante tableau", "category": "Tableau", "group": "Constantes", "style": "const",
+      "description": "Tableau de flottants (DBL). Séparez les valeurs par un espace ou un point-virgule.",
+      "params": [{"id": "value", "name": "Valeurs", "type": "f64[]", "default": []}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "f64[]"}],
+      "expr": "$value"
+    },
+    {
+      "id": "const.i32_array", "name": "Constante tableau d'entiers", "category": "Tableau", "group": "Constantes", "style": "const",
+      "description": "Tableau d'entiers (I32). Séparez les valeurs par un espace ou un point-virgule.",
+      "params": [{"id": "value", "name": "Valeurs", "type": "i32[]", "default": []}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "i32[]"}],
+      "expr": "$value"
+    },
+    {
+      "id": "const.bool_array", "name": "Constante tableau de booléens", "category": "Tableau", "group": "Constantes", "style": "const",
+      "description": "Tableau de booléens : V ou F, séparés par un espace ou un point-virgule.",
+      "params": [{"id": "value", "name": "Valeurs", "type": "bool[]", "default": []}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "bool[]"}],
+      "expr": "$value"
+    },
+    {
+      "id": "const.string_array", "name": "Constante tableau de chaînes", "category": "Tableau", "group": "Constantes", "style": "const",
+      "description": "Tableau de chaînes : une chaîne par ligne.",
+      "params": [{"id": "value", "name": "Valeurs", "type": "string[]", "default": []}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "string[]"}],
+      "expr": "$value"
+    },
+    {
+      "id": "arr.build", "name": "Construire un tableau", "category": "Tableau", "group": "Créer", "style": "block", "keywords": "assembler réunir build array",
+      "description": "Tableau de ses entrées, de haut en bas. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
+      "inputs": [{"id": "e", "name": "élément 1", "type": "any", "repeat": {"max": 16, "default": 2}}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
+      "expr": "std::vector<$T>{$*e}", "includes": ["<vector>"]
+    },
+    {
+      "id": "arr.init", "name": "Initialiser un tableau", "category": "Tableau", "group": "Créer", "style": "block",
+      "description": "Tableau de « taille » éléments, tous égaux à « élément ».",
+      "inputs": [{"id": "x", "name": "élément", "type": "any"}, {"id": "n", "name": "taille", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
+      "expr": "flrt::filled($n, $x)"
+    },
+    {
+      "id": "arr.ramp", "name": "Rampe", "category": "Tableau", "group": "Créer", "style": "block",
+      "description": "« taille » valeurs régulièrement espacées : début, début + pas, début + 2 pas…",
+      "inputs": [{"id": "start", "name": "début", "type": "f64", "default": 0}, {"id": "step", "name": "pas", "type": "f64", "default": 1}, {"id": "n", "name": "taille", "type": "i32", "default": 10}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "f64[]"}],
+      "expr": "flrt::ramp($start, $step, $n)"
+    },
+    {
+      "id": "arr.size", "name": "Taille du tableau", "category": "Tableau", "group": "Lire", "style": "block",
+      "description": "Nombre d'éléments du tableau.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}],
+      "outputs": [{"id": "out", "name": "taille", "type": "i32"}],
+      "expr": "flrt::size($a)"
+    },
+    {
+      "id": "arr.index", "name": "Indexer un tableau", "category": "Tableau", "group": "Lire", "style": "block",
+      "description": "Élément d'indice donné (le premier porte l'indice 0). En dehors du tableau : la valeur par défaut du type (0, faux, chaîne vide).",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "i", "name": "indice", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "élément", "type": "any"}],
+      "expr": "flrt::at($a, $i)"
+    },
+    {
+      "id": "arr.replace", "name": "Remplacer un élément", "category": "Tableau", "group": "Modifier", "style": "block",
+      "description": "Copie du tableau dont l'élément d'indice donné est remplacé. En dehors du tableau : le tableau est renvoyé tel quel.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "i", "name": "indice", "type": "i32", "default": 0}, {"id": "x", "name": "nouvel élément", "type": "any"}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
+      "expr": "flrt::replaced($a, $i, $x)"
+    },
+    {
+      "id": "arr.append", "name": "Ajouter un élément", "category": "Tableau", "group": "Modifier", "style": "block",
+      "description": "Copie du tableau avec un élément de plus à la fin.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "x", "name": "élément", "type": "any"}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
+      "expr": "flrt::appended($a, $x)"
+    },
+    {
+      "id": "arr.concat", "name": "Concaténer des tableaux", "category": "Tableau", "group": "Modifier", "style": "block",
+      "description": "Les éléments du premier tableau suivis de ceux des suivants. Le nombre d'entrées se règle.",
+      "inputs": [{"id": "a", "name": "tableau 1", "type": "any[]"}, {"id": "b", "name": "tableau 2", "type": "any[]", "repeat": true}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
+      "expr": "flrt::joined($a, $*b)"
+    },
+    {
+      "id": "arr.subset", "name": "Sous-tableau", "category": "Tableau", "group": "Lire", "style": "block",
+      "description": "« longueur » éléments à partir de l'indice « début », dans les limites du tableau.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "start", "name": "début", "type": "i32", "default": 0}, {"id": "count", "name": "longueur", "type": "i32", "default": 1}],
+      "outputs": [{"id": "out", "name": "sous-tableau", "type": "any[]"}],
+      "expr": "flrt::subset($a, $start, $count)"
+    },
+    {
+      "id": "arr.sum", "name": "Somme des éléments", "category": "Tableau", "group": "Calculer et convertir", "style": "block",
+      "description": "Somme des éléments ; 0 pour un tableau vide.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "num[]"}],
+      "outputs": [{"id": "out", "name": "somme", "type": "num"}],
+      "expr": "flrt::sum($a)"
+    },
+    {
+      "id": "arr.mean", "name": "Moyenne", "category": "Tableau", "group": "Calculer et convertir", "style": "block",
+      "description": "Moyenne arithmétique des éléments ; 0 pour un tableau vide.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "num[]"}],
+      "outputs": [{"id": "out", "name": "moyenne", "type": "f64"}],
+      "expr": "flrt::mean($a)"
+    },
+    {
+      "id": "arr.minmax", "name": "Max et min du tableau", "category": "Tableau", "group": "Calculer et convertir", "style": "block",
+      "description": "Plus grand et plus petit élément, avec leur indice. Pour un tableau vide : 0 et l'indice -1.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "num[]"}],
+      "outputs": [{"id": "max", "name": "max", "type": "num"}, {"id": "imax", "name": "indice du max", "type": "i32"}, {"id": "min", "name": "min", "type": "num"}, {"id": "imin", "name": "indice du min", "type": "i32"}],
+      "code": ["$imax = flrt::index_of_max($a);", "$imin = flrt::index_of_min($a);", "$max = flrt::at($a, $imax);", "$min = flrt::at($a, $imin);"]
+    },
+    {
+      "id": "arr.sort", "name": "Trier", "category": "Tableau", "group": "Modifier", "style": "block",
+      "description": "Copie du tableau, éléments rangés par ordre croissant.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}],
+      "outputs": [{"id": "out", "name": "tableau trié", "type": "any[]"}],
+      "expr": "flrt::sorted($a)"
+    },
+    {
+      "id": "arr.reverse", "name": "Inverser", "category": "Tableau", "group": "Modifier", "style": "block",
+      "description": "Copie du tableau, du dernier élément au premier.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}],
+      "outputs": [{"id": "out", "name": "tableau inversé", "type": "any[]"}],
+      "expr": "flrt::reversed($a)"
+    },
+    {
+      "id": "arr.search", "name": "Rechercher un élément", "category": "Tableau", "group": "Lire", "style": "block",
+      "description": "Indice de la première occurrence de l'élément ; -1 si le tableau ne le contient pas.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "x", "name": "élément", "type": "any"}],
+      "outputs": [{"id": "out", "name": "indice", "type": "i32"}],
+      "expr": "flrt::index_of($a, $x)"
+    },
+    {
+      "id": "arr.to_string", "name": "Tableau en chaîne", "category": "Tableau", "group": "Calculer et convertir", "style": "block",
+      "description": "Texte du tableau, par exemple [1, 2.5, 3].",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}],
+      "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
+      "expr": "flrt::to_string($a)"
+    },
+
+    {
+      "id": "console.print", "name": "Afficher", "category": "Console", "style": "block",
+      "description": "Écrit la valeur sur la sortie standard, suivie d'un retour à la ligne.",
+      "inputs": [{"id": "x", "name": "valeur", "type": "any"}],
+      "code": ["flrt::print($x);"]
+    },
+
+    {
+      "id": "time.wait", "name": "Attendre (ms)", "category": "Temps", "style": "block",
+      "description": "Suspend l'exécution pendant la durée indiquée.",
+      "inputs": [{"id": "ms", "name": "durée (ms)", "type": "i32", "default": 100}],
+      "code": ["flrt::wait_ms($ms);"]
+    },
+    {
+      "id": "time.tick", "name": "Compteur (ms)", "category": "Temps", "style": "block",
+      "description": "Millisecondes écoulées depuis le premier appel.",
+      "outputs": [{"id": "out", "name": "ms", "type": "i32"}],
+      "expr": "flrt::tick_ms()"
+    },
+
+    {
+      "id": "err.raise", "name": "Lever une erreur", "category": "Erreurs", "style": "block", "keywords": "throw exception lancer signaler",
+      "description": "Interrompt ce qui s'exécute : l'erreur remonte jusqu'à la première gestion d'erreur qui l'attrape, à défaut elle arrête le programme. Le code est au choix ; le message dit ce qui s'est passé.",
+      "inputs": [{"id": "code", "name": "code", "type": "i32", "default": 1}, {"id": "message", "name": "message", "type": "string"}],
+      "code": ["throw flrt::Error($code, $message, $ICI);"]
+    },
+    {
+      "id": "err.raise_if", "name": "Lever une erreur si", "category": "Erreurs", "style": "block", "keywords": "throw exception lancer signaler vérifier",
+      "description": "Lève l'erreur quand la condition est vraie ; sinon ne fait rien.",
+      "inputs": [{"id": "si", "name": "condition", "type": "bool"}, {"id": "code", "name": "code", "type": "i32", "default": 1}, {"id": "message", "name": "message", "type": "string"}],
+      "code": ["if ($si) throw flrt::Error($code, $message, $ICI);"]
+    }
+  ]
+}

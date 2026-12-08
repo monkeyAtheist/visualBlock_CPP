@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="filaire-token" content="__FILAIRE_TOKEN__">
+<title>Filaire</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2318222E'/%3E%3Cpath d='M8 10h8v12h8' fill='none' stroke='%23E07A10' stroke-width='3'/%3E%3Crect x='4' y='7' width='6' height='6' fill='%23fff'/%3E%3Crect x='22' y='19' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header id="toolbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+      <path d="M8 10h8v12h8" fill="none" stroke="#E07A10" stroke-width="3"/>
+      <rect x="4" y="7" width="6" height="6" fill="currentColor"/>
+      <rect x="22" y="19" width="6" height="6" fill="currentColor"/>
+    </svg>
+    <span>Filaire</span>
+  </div>
+
+  <div class="tb-group">
+    <button id="btn-save" class="tb" title="Enregistrer le VI (Ctrl+S)">Enregistrer</button>
+    <button id="btn-undo" class="tb" title="Annuler (Ctrl+Z)">Annuler</button>
+    <button id="btn-redo" class="tb" title="Rétablir (Ctrl+Y)">Rétablir</button>
+  </div>
+
+  <!-- Exécution et compilateur : dans une fenêtre étroite, ces deux groupes passent sur une seconde ligne. -->
+  <div class="tb-main">
+  <div class="tb-group">
+    <label class="tb-field" title="Projet actif : celui que compilent et exécutent F5 et Ctrl+B, quel que soit l'onglet affiché">
+      <span>Projet</span>
+      <select id="sel-project" aria-label="Projet actif"></select>
+    </label>
+    <button id="btn-run" class="tb primary" title="Compiler puis exécuter le VI principal (F5)">
+      <svg id="run-arrow" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true"></svg>
+      <span id="run-label">Exécuter</span>
+    </button>
+    <button id="btn-build" class="tb" title="Compiler sans exécuter (Ctrl+B)">Compiler</button>
+    <button id="btn-stop" class="tb" title="Arrêter la compilation ou le programme" disabled>Arrêter</button>
+  </div>
+
+  <div class="tb-group">
+    <label class="tb-field" title="Compilateur C++ utilisé pour produire l'exécutable">
+      <span>Compilateur</span>
+      <select id="sel-toolchain"></select>
+    </label>
+    <label class="tb-check" title="Compile sans optimisation, avec les symboles de débogage">
+      <input type="checkbox" id="chk-debug"> Débogage
+    </label>
+  </div>
+  </div>
+
+  <div id="status" role="status" aria-live="polite"></div>
+  <button id="btn-help" class="tb" title="Gestes et raccourcis clavier">Aide</button>
+</header>
+
+<div id="workarea">
+  <aside id="left">
+    <section id="tree-panel">
+      <div class="panel-head">
+        <h2>Workspace</h2>
+        <div class="panel-actions">
+          <button id="btn-new-project" class="mini" title="Créer un projet dans le workspace" aria-label="Nouveau projet"><span class="when-wide">Nouveau projet</span><span class="when-narrow">+ Projet</span></button>
+          <button id="btn-workspace-menu" class="mini more" title="Ajouter un exemple, importer un projet, changer de workspace…" aria-label="Actions sur le workspace">⋯</button>
+        </div>
+      </div>
+      <div id="workspace-path" class="panel-sub"></div>
+      <div id="tree" class="scroll"></div>
+    </section>
+    <div id="left-resize" title="Faire glisser pour redimensionner"></div>
+    <section id="palette-panel">
+      <div class="panel-head">
+        <h2>Blocs</h2>
+      </div>
+      <div class="search-wrap">
+        <input id="palette-search" type="search" placeholder="Rechercher un bloc" aria-label="Rechercher un bloc" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="palette" class="scroll"></div>
+    </section>
+  </aside>
+
+  <main id="center">
+    <div id="tabs" role="tablist"></div>
+    <div id="canvas-wrap">
+      <svg id="canvas" tabindex="0" aria-label="Diagramme du VI"></svg>
+      <div id="empty-hint" hidden></div>
+      <div id="cartouche" hidden></div>
+    </div>
+    <div id="page" hidden></div>
+    <div id="dock-resize" title="Faire glisser pour redimensionner"></div>
+    <section id="dock">
+      <div class="dock-head">
+        <div class="dock-tabs" role="tablist">
+          <button data-tab="console" class="active" role="tab">Console</button>
+          <button data-tab="errors" role="tab">Erreurs <span id="err-count" class="count" hidden></span></button>
+          <button data-tab="code" role="tab">Code C++</button>
+        </div>
+        <div id="dock-tools"></div>
+      </div>
+      <div class="dock-body">
+        <div id="pane-console" class="pane"></div>
+        <div id="pane-errors" class="pane" hidden></div>
+        <div id="pane-code" class="pane" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="right">
+    <div id="inspector"></div>
+  </aside>
+</div>
+
+<div id="overlays"></div>
+<div id="toasts" aria-live="polite"></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

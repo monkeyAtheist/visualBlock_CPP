@@ -1,0 +1,51 @@
+// http.h — serveur HTTP/1.1 minimal, réservé à la boucle locale (127.0.0.1).
+// Une connexion = une requête = un thread ; largement suffisant pour une interface locale.
+#pragma once
+
+#include <functional>
+#include <map>
+#include <string>
+
+namespace fl {
+
+struct HttpRequest {
+    std::string method;                           // "GET", "POST"…
+    std::string path;                             // décodé, sans la chaîne de requête
+    std::map<std::string, std::string> query;     // paramètres décodés
+    std::map<std::string, std::string> headers;   // noms en minuscules
+    std::string body;
+
+    std::string header(const std::string& lowerName) const;
+    std::string param(const std::string& name) const;
+};
+
+struct HttpResponse {
+    int status = 200;
+    std::string contentType = "application/json; charset=utf-8";
+    std::string body;
+};
+
+using HttpHandler = std::function<void(const HttpRequest&, HttpResponse&)>;
+
+class HttpServer {
+public:
+    HttpServer();
+    ~HttpServer();
+    HttpServer(const HttpServer&) = delete;
+    HttpServer& operator=(const HttpServer&) = delete;
+
+    // Écoute sur 127.0.0.1. Si le port est pris, essaie les suivants (jusqu'à port + 20).
+    bool listen(int port, std::string& err);
+    int port() const { return port_; }
+    // Boucle d'acceptation ; ne rend la main que si l'écoute échoue.
+    void serve(const HttpHandler& handler);
+
+private:
+    void handleConnection(long long client);
+
+    long long socket_ = -1;
+    int port_ = 0;
+    HttpHandler handler_;
+};
+
+}  // namespace fl

@@ -1,0 +1,73 @@
+// util.h — chaînes, chemins UTF-8, fichiers, identifiants C++.
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+// FL_WINDOWS vaut 1 sous Windows. FL_FAKE_WINDOWS permet de contrôler la syntaxe des branches
+// Windows sous Linux avec des en-têtes factices (voir tests/winstub).
+#if defined(_WIN32) || defined(FL_FAKE_WINDOWS)
+#define FL_WINDOWS 1
+#else
+#define FL_WINDOWS 0
+#endif
+
+namespace fl {
+
+namespace fs = std::filesystem;
+
+extern const char* const kVersion;
+
+// --- Chemins : toutes les chaînes de l'outil sont en UTF-8, y compris sous Windows. ---
+fs::path toPath(const std::string& utf8);
+std::string fromPath(const fs::path& p);       // UTF-8, séparateurs « / »
+std::string nativePath(const fs::path& p);     // UTF-8, séparateurs natifs (affichage, lignes de commande)
+
+#if FL_WINDOWS
+std::wstring widen(const std::string& utf8);
+std::string narrow(const std::wstring& wide);
+#endif
+
+// --- Fichiers ---
+bool readFile(const fs::path& path, std::string& out);
+bool writeFile(const fs::path& path, const std::string& data, std::string* err = nullptr);
+
+// --- Environnement ---
+std::string getEnv(const std::string& name);
+// Dossier personnel de l'utilisateur, ou une chaîne vide.
+std::string homeDir();
+// Points de départ pour parcourir le disque : les lecteurs sous Windows (« C:\\ »…), « / » ailleurs.
+std::vector<std::string> fileRoots();
+// Date et heure locales sous une forme qui convient à un nom de fichier : « 2026-12-08 18.45.12 ».
+std::string fileStamp();
+// Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide.
+std::string findInPath(const std::string& program);
+const char* platformName();                    // "windows", "linux" ou "macos"
+const char* exeSuffix();                       // ".exe" sous Windows, "" ailleurs
+
+// --- Chaînes ---
+std::string trim(const std::string& s);
+bool startsWith(const std::string& s, const std::string& prefix);
+bool endsWith(const std::string& s, const std::string& suffix);
+std::vector<std::string> split(const std::string& s, char sep);
+std::string join(const std::vector<std::string>& parts, const std::string& sep);
+std::string replaceAll(std::string s, const std::string& from, const std::string& to);
+std::string toLowerAscii(std::string s);
+
+// --- Noms et identifiants ---
+// Translittère une chaîne UTF-8 en [A-Za-z0-9_]* (« Température (°C) » -> « Temperature_degC »).
+// Peut commencer par un chiffre et peut être vide.
+std::string asciiIdent(const std::string& utf8);
+// Identifiant C++ valide et non réservé, dérivé d'un libellé quelconque.
+std::string cppIdent(const std::string& label, const std::string& fallback = "x");
+bool isCppReserved(const std::string& ident);
+// Nom de projet ou de VI acceptable comme nom de fichier sur tous les systèmes.
+bool isValidName(const std::string& name, std::string* why = nullptr);
+
+// --- Littéraux C++ ---
+std::string cppStringLiteral(const std::string& s);   // "..." avec échappements
+std::string cppDoubleLiteral(double v);
+std::string cppIntLiteral(int v);
+
+}  // namespace fl

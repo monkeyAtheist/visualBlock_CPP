@@ -1,0 +1,35 @@
+{
+  "format": 4,
+  "description": "Un pas de la charge d'un condensateur à travers une résistance :\nv suivant = v + (E − v) × pas / tau.",
+  "variables": [
+    {"id": "n1", "name": "v", "type": "f64", "scope": "in", "default": 0},
+    {"id": "n2", "name": "E", "type": "f64", "scope": "in", "default": 5},
+    {"id": "n3", "name": "pas", "type": "f64", "scope": "in", "default": 1},
+    {"id": "n4", "name": "tau", "type": "f64", "scope": "in", "default": 20},
+    {"id": "n9", "name": "v suivant", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": 30, "y": 60, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 30, "y": 120, "props": {"var": "n2", "access": "read"}},
+      {"id": "n3", "type": "var", "x": 10, "y": 180, "props": {"var": "n3", "access": "read"}},
+      {"id": "n4", "type": "var", "x": 20, "y": 240, "props": {"var": "n4", "access": "read"}},
+      {"id": "n5", "type": "num.sub", "x": 170, "y": 100},
+      {"id": "n6", "type": "num.mul", "x": 260, "y": 130},
+      {"id": "n7", "type": "num.div", "x": 350, "y": 160},
+      {"id": "n8", "type": "num.add", "x": 440, "y": 50},
+      {"id": "n9", "type": "var", "x": 530, "y": 60, "props": {"var": "n9", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n2", "out"], "to": ["n5", "x"]},
+      {"id": "w2", "from": ["n1", "out"], "to": ["n5", "y"]},
+      {"id": "w3", "from": ["n5", "out"], "to": ["n6", "x"]},
+      {"id": "w4", "from": ["n3", "out"], "to": ["n6", "y"]},
+      {"id": "w5", "from": ["n6", "out"], "to": ["n7", "x"]},
+      {"id": "w6", "from": ["n4", "out"], "to": ["n7", "y"]},
+      {"id": "w7", "from": ["n1", "out"], "to": ["n8", "x"]},
+      {"id": "w8", "from": ["n7", "out"], "to": ["n8", "y"]},
+      {"id": "w9", "from": ["n8", "out"], "to": ["n9", "in"]}
+    ]
+  }
+}

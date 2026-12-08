@@ -1,0 +1,22 @@
+{
+  "format": 4,
+  "description": "Étendue d'une série : écart entre sa plus grande et sa plus petite valeur.",
+  "variables": [
+    {"id": "n1", "name": "valeurs", "type": "f64[]", "scope": "in", "default": [1, 4, 2]},
+    {"id": "n4", "name": "étendue", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": -10, "y": 70, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "arr.minmax", "x": 160, "y": 50},
+      {"id": "n3", "type": "num.sub", "x": 380, "y": 70},
+      {"id": "n4", "type": "var", "x": 480, "y": 80, "props": {"var": "n4", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "a"]},
+      {"id": "w2", "from": ["n2", "max"], "to": ["n3", "x"]},
+      {"id": "w3", "from": ["n2", "min"], "to": ["n3", "y"]},
+      {"id": "w4", "from": ["n3", "out"], "to": ["n4", "in"]}
+    ]
+  }
+}

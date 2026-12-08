@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "variables": [
+    {"id": "g1", "name": "tolérance basse (V)", "type": "f64", "default": 4.75, "const": true, "description": "5 V − 5 %"},
+    {"id": "g2", "name": "tolérance haute (V)", "type": "f64", "default": 5.25, "const": true, "description": "5 V + 5 %"}
+  ]
+}

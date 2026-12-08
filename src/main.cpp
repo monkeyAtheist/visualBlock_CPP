@@ -1,0 +1,283 @@
+// Filaire — programmation visuelle par flot de données, avec génération de code C++.
+// Point d'entrée : sans argument, lance l'éditeur ; les sous-commandes permettent de vérifier,
+// générer, compiler et exécuter un projet sans interface (scripts, intégration continue).
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "analysis.h"
+#include "codegen.h"
+#include "model.h"
+#include "process.h"
+#include "resources.h"
+#include "server.h"
+#include "toolchain.h"
+#include "util.h"
+#include "workspace.h"
+
+#if FL_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "shell32.lib")
+#endif
+#endif
+
+using namespace fl;
+
+namespace {
+
+void usage()
+{
+    std::printf(
+        "Filaire %s — programmation visuelle par blocs, génération de code C++\n"
+        "\n"
+        "Usage :\n"
+        "  filaire [serve] [<workspace>] [--port N] [--no-browser]\n"
+        "        Lance l'éditeur sur le dossier <workspace>. Par défaut : le dernier workspace ouvert\n"
+        "        depuis l'éditeur s'il existe encore, sinon ./workspace.\n"
+        "  filaire check <projet>\n"
+        "        Vérifie les VI du projet et affiche les erreurs.\n"
+        "  filaire gen <projet>\n"
+        "        Génère le code C++ dans <projet>/build/gen.\n"
+        "  filaire build <projet> [--toolchain gcc|clang|msvc] [--debug]\n"
+        "        Génère puis compile l'exécutable dans <projet>/build/bin.\n"
+        "  filaire run <projet> [--toolchain ...] [--debug] [-- arguments du programme]\n"
+        "        Génère, compile et exécute.\n"
+        "  filaire toolchains\n"
+        "        Liste les compilateurs détectés.\n"
+        "\n"
+        "Options de développement :\n"
+        "  --dev <sources>                 relit web/ et resources/ sur disque à chaque accès\n"
+        "  filaire embed <sources> <cpp>   régénère src/embedded_assets.cpp\n"
+        "\n"
+        "<projet> est le dossier d'un projet (celui qui contient project.json).\n",
+        kVersion);
+}
+
+void printDiagnostics(const ProjectAnalysis& analysis)
+{
+    for (const Diagnostic& d : analysis.diagnostics) {
+        std::string where;
+        if (!d.vi.empty()) where = " [" + d.vi + (d.node.empty() ? "" : " / " + d.node) + "]";
+        std::printf("%s%s : %s\n", d.severity == "error" ? "erreur" : "avertissement", where.c_str(), d.message.c_str());
+    }
+}
+
+bool anyError(const ProjectAnalysis& analysis)
+{
+    for (const Diagnostic& d : analysis.diagnostics)
+        if (d.severity == "error") return true;
+    return false;
+}
+
+// Exécute une commande en recopiant sa sortie sur la console.
+int runStreaming(const Command& cmd)
+{
+    Process p;
+    std::string err;
+    if (!p.start(cmd, err)) {
+        std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+        return -1;
+    }
+    std::string chunk;
+    while (p.read(chunk)) {
+        std::fwrite(chunk.data(), 1, chunk.size(), stdout);
+        std::fflush(stdout);
+    }
+    return p.wait();
+}
+
+struct Options {
+    std::vector<std::string> positional;
+    std::vector<std::string> programArgs;   // après « -- »
+    std::string toolchain;
+    std::string dev;
+    int port = 8377;
+    bool debug = false;
+    bool noBrowser = false;
+};
+
+int commandProject(const std::string& command, const Options& opt)
+{
+    if (opt.positional.empty()) {
+        std::fprintf(stderr, "Erreur : dossier de projet manquant. Voir « filaire --help ».\n");
+        return 2;
+    }
+    std::error_code ec;
+    const fs::path dir = fs::absolute(toPath(opt.positional[0]), ec);
+    Project project;
+    std::string err;
+    if (!loadProject(dir, project, err)) {
+        std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+        return 1;
+    }
+    const ProjectAnalysis analysis = analyzeProject(project);
+    printDiagnostics(analysis);
+
+    if (command == "check") {
+        if (anyError(analysis)) return 1;
+        std::printf("Projet « %s » : %d VI, aucune erreur.\n", project.name.c_str(), static_cast<int>(project.vis.size()));
+        return 0;
+    }
+
+    PreparedBuild build;
+    if (!prepareBuild(project, analysis, opt.debug, build, err)) {
+        std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+        return 1;
+    }
+    if (command == "gen") {
+        std::printf("Code généré dans %s :\n", nativePath(build.request.buildDir / "gen").c_str());
+        for (const GeneratedFile& f : build.generated.files) std::printf("  %s\n", f.name.c_str());
+        return 0;
+    }
+
+    const std::vector<Toolchain> toolchains = detectToolchains();
+    if (toolchains.empty()) {
+        std::fprintf(stderr, "Erreur : aucun compilateur C++ trouvé (g++, clang++ ou MSVC).\n");
+        return 1;
+    }
+    const Toolchain* toolchain = &toolchains.front();
+    if (!opt.toolchain.empty()) {
+        toolchain = nullptr;
+        for (const Toolchain& t : toolchains)
+            if (t.id == opt.toolchain) toolchain = &t;
+        if (!toolchain) {
+            std::fprintf(stderr, "Erreur : compilateur « %s » introuvable. Voir « filaire toolchains ».\n", opt.toolchain.c_str());
+            return 1;
+        }
+    }
+
+    const Command compile = compileCommand(*toolchain, build.request);
+    std::printf("Compilation avec %s\n  %s\n", toolchain->name.c_str(), compile.display().c_str());
+    std::fflush(stdout);
+    const int code = runStreaming(compile);
+    if (code != 0) {
+        std::fprintf(stderr, "Échec de la compilation (code %d).\n", code);
+        if (!toolchain->hint.empty()) std::fprintf(stderr, "%s\n", toolchain->hint.c_str());
+        return 1;
+    }
+    std::printf("Exécutable : %s\n", nativePath(build.executable).c_str());
+    if (command == "build") return 0;
+
+    std::fflush(stdout);
+    Command program;
+    program.exe = nativePath(build.executable);
+    program.args = opt.programArgs;
+    program.cwd = nativePath(project.dir);
+    return runStreaming(program);
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    std::vector<std::string> args;
+#if FL_WINDOWS
+    // Arguments en UTF-16 puis UTF-8 : les chemins accentués passent tels quels.
+    SetConsoleOutputCP(CP_UTF8);
+    int wargc = 0;
+    wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    for (int i = 1; wargv && i < wargc; ++i) args.push_back(narrow(wargv[i]));
+    if (wargv) LocalFree(wargv);
+    (void)argc;
+    (void)argv;
+#else
+    for (int i = 1; i < argc; ++i) args.push_back(argv[i]);
+#endif
+
+    killChildrenOnExit();
+
+    std::string command = "serve";
+    Options opt;
+    std::size_t i = 0;
+    if (!args.empty() && !args[0].empty() && args[0][0] != '-') {
+        static const char* const known[] = {"serve", "check", "gen", "build", "run", "toolchains", "embed"};
+        for (const char* k : known) {
+            if (args[0] == k) {
+                command = k;
+                i = 1;
+            }
+        }
+    }
+    for (; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        const auto next = [&](const char* name) -> std::string {
+            if (i + 1 >= args.size()) {
+                std::fprintf(stderr, "Erreur : valeur manquante après %s.\n", name);
+                std::exit(2);
+            }
+            return args[++i];
+        };
+        if (a == "--help" || a == "-h" || a == "/?") {
+            usage();
+            return 0;
+        } else if (a == "--version") {
+            std::printf("filaire %s\n", kVersion);
+            return 0;
+        } else if (a == "--port") {
+            opt.port = std::atoi(next("--port").c_str());
+        } else if (a == "--toolchain") {
+            opt.toolchain = next("--toolchain");
+        } else if (a == "--dev") {
+            opt.dev = next("--dev");
+        } else if (a == "--debug") {
+            opt.debug = true;
+        } else if (a == "--no-browser") {
+            opt.noBrowser = true;
+        } else if (a == "--") {
+            for (++i; i < args.size(); ++i) opt.programArgs.push_back(args[i]);
+        } else if (!a.empty() && a[0] == '-') {
+            std::fprintf(stderr, "Erreur : option inconnue « %s ». Voir « filaire --help ».\n", a.c_str());
+            return 2;
+        } else {
+            opt.positional.push_back(a);
+        }
+    }
+
+    std::error_code ec;
+    if (!opt.dev.empty()) setResourceDevRoot(fs::absolute(toPath(opt.dev), ec));
+
+    if (command == "embed") {
+        if (opt.positional.size() != 2) {
+            std::fprintf(stderr, "Usage : filaire embed <dossier des sources> <fichier.cpp>\n");
+            return 2;
+        }
+        std::string err;
+        if (!writeEmbeddedAssets(toPath(opt.positional[0]), toPath(opt.positional[1]), err)) {
+            std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+            return 1;
+        }
+        std::printf("Ressources embarquées dans %s\n", opt.positional[1].c_str());
+        return 0;
+    }
+    if (command == "toolchains") {
+        const std::vector<Toolchain> toolchains = detectToolchains();
+        if (toolchains.empty()) std::printf("Aucun compilateur C++ trouvé (g++, clang++ ou MSVC).\n");
+        for (const Toolchain& t : toolchains) {
+            std::printf("%-6s %-28s %s\n", t.id.c_str(), t.name.c_str(), t.exe.c_str());
+            if (!t.hint.empty()) std::printf("       Attention : %s\n", t.hint.c_str());
+        }
+        return toolchains.empty() ? 1 : 0;
+    }
+    if (command == "serve") {
+        if (opt.port <= 0 || opt.port > 65535) {
+            std::fprintf(stderr, "Erreur : port invalide.\n");
+            return 2;
+        }
+        // Sans dossier indiqué, l'éditeur reprend le workspace où on l'avait laissé (voir rememberWorkspace).
+        std::string wanted = opt.positional.empty() ? lastWorkspace() : opt.positional[0];
+        if (opt.positional.empty() && (wanted.empty() || !fs::is_directory(toPath(wanted), ec))) wanted = "workspace";
+        const fs::path root = fs::absolute(toPath(wanted), ec);
+        return runServer(root, opt.port, !opt.noBrowser);
+    }
+    return commandProject(command, opt);
+}

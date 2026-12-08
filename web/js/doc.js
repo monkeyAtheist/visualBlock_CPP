@@ -1,0 +1,1311 @@
+// doc.js — un VI ouvert dans un onglet : l'arbre de ses diagrammes, ses identifiants, l'annulation,
+// et les opérations qui dépendent des cadres (tunnels créés au passage d'un bord, changement de cadre).
+//
+// Le document est lui-même le diagramme du VI : { nodes, wires }. Chaque structure porte un
+// diagramme de même forme par cadre ; un cadre peut porter en plus sa largeur (w, séquence à plat),
+// les valeurs de son cas (values) et la marque du cas par défaut (default). Un « cadre » se désigne par { owner, frame } : la structure
+// propriétaire et le numéro de son cadre ; owner est nul pour le diagramme du VI.
+//
+// Une extrémité de fil se désigne par { node, pin, side } : side vaut 'inner' pour la face intérieure
+// d'une structure (ce que voient ses cadres), 'outer' pour tout le reste. Sur la face intérieure,
+// frame dit dans quel cadre l'extrémité se câble ; à défaut, c'est le cadre affiché.
+//
+// Un tunnel porte sa nature (kind) : 'in', 'out', 'shift' (registre à décalage d'une boucle), ou
+// 'pass' pour le passage d'une séquence : un cadre y câble une valeur, les cadres suivants la lisent.
+//
+// Les variables du VI sont dans doc.variables : { id, name, type, scope, default }. Un nœud « var » est
+// un accès à l'une d'elles, ou à une variable globale du projet : props.var donne son identifiant,
+// props.access vaut 'read' ou 'write'. Une variable du VI n'existe que tant qu'un nœud y accède.
+
+import { emit } from './events.js';
+import { clamp, snap, clone } from './util.js';
+import {
+  STRUCT, STRUCT_MIN_W, minHeight, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart,
+  caseKind, borderSlots, passageSpan,
+} from './structures.js';
+import { splitType, isConcrete, MAX_RANK } from './types.js';
+import { ROUTE_MAX } from './geometry.js';
+import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
+
+// Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
+// (voir store.js), qui les tient du serveur.
+let globalsOf = () => [];
+export function setGlobalsProvider(fn) {
+  globalsOf = fn;
+}
+
+export const SCOPES = { local: 'locale', in: 'entrée du VI', out: 'sortie du VI', global: 'globale' };
+
+function normalizeVariable(v) {
+  const scope = v.scope === 'in' || v.scope === 'out' ? v.scope : 'local';
+  const type = isConcrete(v.type) ? v.type : (scope === 'in' ? 'f64' : 'auto');   // une entrée a toujours un type déclaré
+  const out = { id: String(v.id), name: String(v.name ?? '').trim(), type, scope };
+  if (v.default !== undefined && v.default !== null) out.default = v.default;
+  return out;
+}
+
+// Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
+function normalizeWire(w) {
+  const wire = { id: w.id, from: [...w.from], to: [...w.to] };
+  if (Array.isArray(w.route) && w.route.length % 2 === 1 && w.route.length <= ROUTE_MAX && w.route.every(Number.isFinite)) wire.route = [...w.route];
+  return wire;
+}
+
+function normalizeDiagram(d) {
+  return {
+    nodes: (d?.nodes || []).map(normalizeNode),
+    wires: (d?.wires || []).filter((w) => Array.isArray(w.from) && Array.isArray(w.to)).map(normalizeWire),
+  };
+}
+
+function normalizeNode(n) {
+  const node = { id: n.id, type: n.type, x: n.x || 0, y: n.y || 0, props: n.props || {} };
+  if (isStructure(node)) {
+    node.w = Math.max(STRUCT_MIN_W, n.w || 240);
+    node.h = Math.max(minHeight(node), n.h || 160);
+    node.tunnels = (n.tunnels || []).map((t) => {
+      const tunnel = { id: t.id, kind: t.kind, y: t.y || 0 };
+      if (t.mode === 'index' && t.kind !== 'shift') tunnel.mode = 'index';
+      return tunnel;
+    });
+    // Un cadre pour une boucle, deux pour une désactivation ; une condition en a au moins deux, une
+    // séquence au moins un.
+    const given = Array.isArray(n.frames) ? n.frames.slice(0, MAX_FRAMES) : [];
+    const fixed = !STRUCT[node.type].many;
+    const least = node.type === 'sequence' ? 1 : STRUCT[node.type].frames;
+    const count = fixed ? STRUCT[node.type].frames : Math.max(least, given.length);
+    node.frames = Array.from({ length: count }, (_, k) => normalizeFrame(given[k]));
+    if (isFlat(node)) {
+      // Séquence à plat : chaque cadre a sa largeur, et celle de la structure en est la somme.
+      const share = Math.max(FRAME_MIN_W, Math.round(node.w / count / 10) * 10);
+      for (const frame of node.frames) frame.w = Math.max(FRAME_MIN_W, frame.w || share);
+      node.w = node.frames.reduce((sum, frame) => sum + frame.w, 0);
+    } else {
+      for (const frame of node.frames) delete frame.w;
+    }
+    if (node.type === 'case') {
+      // Ce sur quoi la condition aiguille est écrit une fois pour toutes : cela ne dépend plus des
+      // valeurs saisies ensuite. Sur un booléen, ses cas n'ont ni valeurs ni cas par défaut.
+      const kind = caseKind(node);
+      if (kind === 'bool') {
+        delete node.props.selector;
+        for (const frame of node.frames) {
+          delete frame.values;
+          delete frame.default;
+        }
+      } else {
+        node.props.selector = kind;
+        for (const frame of node.frames) frame.values = frame.values || [];
+      }
+    }
+  }
+  return node;
+}
+
+// Cadre d'une structure : un diagramme, et ce qui lui est propre.
+function normalizeFrame(f) {
+  const frame = normalizeDiagram(f);
+  if (f?.w > 0) frame.w = f.w;
+  if (Array.isArray(f?.values)) frame.values = f.values.filter((v) => typeof v === 'string' || Number.isFinite(v));
+  if (f?.default) frame.default = true;
+  return frame;
+}
+
+const emptyFrame = () => ({ nodes: [], wires: [] });
+
+// Valeur d'un cas, réécrite pour un sélecteur d'une autre nature ; null si elle n'a pas d'équivalent.
+function convertCaseValue(v, kind) {
+  if (kind === 'string') return String(v);
+  if (typeof v === 'number') return v;
+  if (!/^\s*[+-]?\d+\s*$/.test(v)) return null;
+  const n = Number(v);
+  return n >= -2147483648 && n <= 2147483647 ? n : null;
+}
+
+// Retire les fils qui ne relient pas deux broches de leur propre diagramme (fichier modifié à la
+// main) : l'éditeur ne saurait ni les dessiner ni les supprimer. Renvoie le nombre de fils retirés.
+function dropStrayWires(diagram, ownerId) {
+  const ids = new Set(diagram.nodes.map((n) => n.id));
+  if (ownerId) ids.add(ownerId);
+  const before = diagram.wires.length;
+  diagram.wires = diagram.wires.filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]));
+  let dropped = before - diagram.wires.length;
+  for (const n of diagram.nodes) {
+    for (const frame of n.frames || []) dropped += dropStrayWires(frame, n.id);
+  }
+  return dropped;
+}
+
+const tunnelKind = (node, id) => node.tunnels?.find((t) => t.id === id)?.kind || null;
+const sameEnd = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+// Nombre de dimensions de ce que fournit une source, ou null s'il n'est pas connu.
+function sourceRank(type) {
+  const { base, rank } = splitType(type);
+  if (base === 'unknown' || (base === 'any' && rank === 0)) return null;
+  return rank;
+}
+
+// Ce qu'une destination accepte : { rank, exact } (exactement ce nombre de dimensions, ou au moins
+// autant pour une entrée générique), ou null si elle prend ce qu'on lui donne.
+function rankNeeded(type) {
+  const { base, rank } = splitType(type);
+  if (base === 'unknown') return null;
+  return { rank, exact: base !== 'any' };
+}
+
+export class Doc {
+  constructor(project, name, data) {
+    this.project = project;
+    this.name = name;
+    this.description = data?.description || '';
+    const root = normalizeDiagram(data?.diagram);
+    this.nodes = root.nodes;
+    this.wires = root.wires;
+    this.variables = (data?.variables || []).filter((v) => v && v.id).map(normalizeVariable);
+    this.converted = !!data?.converted;   // lu dans un format antérieur : voir DiagramView.settleConverted
+    this.repaired = dropStrayWires(this, null);
+    this.dirty = this.repaired > 0;
+    this.version = 0;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.view = { x: 0, y: 0, k: 1, fitted: false };
+    this.sel = { nodes: new Set(), wires: new Set() };
+    this.cache = null;
+  }
+
+  toJson() {
+    // Le cœur réécrit le numéro de format d'après le contenu (voir Vi::format) : celui qui est donné
+    // ici dit seulement qu'il n'y a rien à convertir.
+    return { format: 6, description: this.description, variables: this.variables, diagram: { nodes: this.nodes, wires: this.wires } };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Annulation
+  // ------------------------------------------------------------------------------------------
+
+  snapshot() {
+    return JSON.stringify([this.description, this.nodes, this.wires, this.variables]);
+  }
+
+  restore(text) {
+    const [description, nodes, wires, variables] = JSON.parse(text);
+    this.description = description;
+    this.nodes = nodes;
+    this.wires = wires;
+    this.variables = variables || [];
+    this.touch();
+    this.cleanSelection();
+  }
+
+  // Toute modification passe par begin() ... commit() (ou change()) : c'est ce qui alimente l'annulation.
+  begin() {
+    this.undoStack.push(this.snapshot());
+    if (this.undoStack.length > 200) this.undoStack.shift();
+    this.redoStack.length = 0;
+  }
+
+  commit() {
+    this.prune();
+    this.cleanSelection();
+    this.dirty = true;
+    this.version++;
+    emit('doc', this);
+  }
+
+  change(fn) {
+    this.begin();
+    fn(this);
+    this.commit();
+  }
+
+  undo() {
+    if (!this.undoStack.length) return;
+    this.redoStack.push(this.snapshot());
+    this.restore(this.undoStack.pop());
+    this.commit();
+  }
+
+  redo() {
+    if (!this.redoStack.length) return;
+    this.undoStack.push(this.snapshot());
+    this.restore(this.redoStack.pop());
+    this.commit();
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Arbre des diagrammes
+  // ------------------------------------------------------------------------------------------
+
+  // Tous les nœuds et tous les fils, à toutes les profondeurs, avec le diagramme qui les contient.
+  // À invalider (touch) après toute modification de la structure du document.
+  index() {
+    if (this.cache) return this.cache;
+    const nodes = new Map();
+    const wires = new Map();
+    const walk = (diagram, owner, frame) => {
+      for (const node of diagram.nodes) {
+        nodes.set(node.id, { node, diagram, owner, frame });
+        (node.frames || []).forEach((f, k) => walk(f, node, k));
+      }
+      for (const wire of diagram.wires) wires.set(wire.id, { wire, diagram, owner, frame });
+    };
+    walk(this, null, 0);
+    this.cache = { nodes, wires };
+    return this.cache;
+  }
+
+  touch() {
+    this.cache = null;
+  }
+
+  entry(id) {
+    return this.index().nodes.get(id) || null;
+  }
+
+  node(id) {
+    return this.entry(id)?.node;
+  }
+
+  wireEntry(id) {
+    return this.index().wires.get(id) || null;
+  }
+
+  get nodeCount() {
+    return this.index().nodes.size;
+  }
+
+  get wireCount() {
+    return this.index().wires.size;
+  }
+
+  // La sélection ne garde que ce qui existe encore et se voit : rien ne doit pouvoir être supprimé
+  // ou déplacé dans le cas masqué d'une condition.
+  cleanSelection() {
+    const idx = this.index();
+    for (const id of [...this.sel.nodes]) {
+      if (!idx.nodes.has(id) || !this.isVisible(id)) this.sel.nodes.delete(id);
+    }
+    for (const id of [...this.sel.wires]) {
+      const e = idx.wires.get(id);
+      const hidden = e?.owner && (shownFrame(e.owner) !== e.frame || !this.isVisible(e.owner.id));
+      if (!e || hidden) this.sel.wires.delete(id);
+    }
+  }
+
+  diagram(scope) {
+    return scope?.owner ? scope.owner.frames[scope.frame] : this;
+  }
+
+  // Cadre qui contient un nœud.
+  scopeOf(id) {
+    const e = this.entry(id);
+    return e ? { owner: e.owner, frame: e.frame } : null;
+  }
+
+  sameScope(a, b) {
+    return (a?.owner || null) === (b?.owner || null) && (!a?.owner || a.frame === b.frame);
+  }
+
+  // Cadre où se câble une extrémité : le cadre affiché pour la face intérieure d'une structure
+  // (sauf mention contraire), sinon le diagramme qui contient le nœud.
+  endpointScope(ep) {
+    if (ep.side === 'inner') {
+      const node = this.node(ep.node);
+      return { owner: node, frame: ep.frame ?? shownFrame(node) };
+    }
+    return this.scopeOf(ep.node);
+  }
+
+  // Cadres emboîtés, du plus extérieur jusqu'à « scope » (le diagramme du VI n'y figure pas).
+  chain(scope) {
+    const list = [];
+    for (let s = scope; s?.owner; s = this.scopeOf(s.owner.id)) list.unshift(s);
+    return list;
+  }
+
+  // Position sur la feuille de l'origine d'un cadre (le coin haut gauche de sa structure).
+  origin(owner) {
+    let x = 0;
+    let y = 0;
+    for (let n = owner; n; n = this.entry(n.id).owner) {
+      x += n.x;
+      y += n.y;
+    }
+    return { x, y };
+  }
+
+  // Un nœud est visible si tous les cadres qui le contiennent sont affichés.
+  isVisible(id) {
+    for (let e = this.entry(id); e?.owner; e = this.entry(e.owner.id)) {
+      if (!visibleFrames(e.owner).includes(e.frame)) return false;
+    }
+    return true;
+  }
+
+  // Affiche les cadres qui contiennent un nœud (cas d'une condition). Renvoie vrai si l'affichage change.
+  reveal(id) {
+    let changed = false;
+    for (let e = this.entry(id); e?.owner; e = this.entry(e.owner.id)) {
+      if (!visibleFrames(e.owner).includes(e.frame)) {
+        e.owner.props.shown = e.frame;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Nœuds et fils
+  // ------------------------------------------------------------------------------------------
+
+  // Identifiant inédit dans tout le VI : 'n' pour un nœud, 'w' pour un fil.
+  nextId(prefix) {
+    const idx = this.index();
+    let max = 0;
+    for (const id of (prefix === 'w' ? idx.wires : idx.nodes).keys()) {
+      const m = /(\d+)$/.exec(id);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+    return prefix + (max + 1);
+  }
+
+  addNode(type, x, y, props = {}, scope = null) {
+    const node = { id: this.nextId('n'), type, x, y, props };
+    if (isStructure(node)) {
+      node.w = 240;
+      node.h = Math.max(160, minHeight(node) + 20);
+      node.tunnels = [];
+      node.frames = Array.from({ length: STRUCT[type].frames }, emptyFrame);
+      if (type === 'sequence') {
+        // À plat par défaut : deux bandes côte à côte.
+        node.props = { layout: 'flat', ...node.props };
+        if (isFlat(node)) {
+          for (const frame of node.frames) frame.w = 160;
+          node.w = 320;
+        }
+      }
+      if (type === 'disable') node.props = { state: 'off', ...node.props };   // entourer du code le désactive
+    }
+    this.diagram(scope).nodes.push(node);
+    this.touch();
+    return node;
+  }
+
+  // Ajoute un fil dans un cadre. Une destination n'accepte qu'un fil : le nouveau remplace l'ancien.
+  addWire(from, to, scope = null) {
+    const d = this.diagram(scope);
+    d.wires = d.wires.filter((w) => !sameEnd(w.to, to));
+    const wire = { id: this.nextId('w'), from: [...from], to: [...to] };
+    d.wires.push(wire);
+    this.touch();
+    return wire;
+  }
+
+  removeNodes(ids) {
+    for (const id of ids) {
+      const e = this.entry(id);
+      if (!e) continue;   // déjà parti avec la structure qui le contenait
+      e.diagram.nodes = e.diagram.nodes.filter((n) => n.id !== id);
+      e.diagram.wires = e.diagram.wires.filter((w) => w.from[0] !== id && w.to[0] !== id);
+      this.touch();
+    }
+    this.cleanSelection();
+  }
+
+  removeWires(ids) {
+    for (const id of ids) {
+      const e = this.wireEntry(id);
+      if (!e) continue;
+      e.diagram.wires = e.diagram.wires.filter((w) => w.id !== id);
+      this.touch();
+    }
+    this.cleanSelection();
+  }
+
+  // Insère une copie de nœuds, et des fils qui les relient, dans un cadre. Tous les identifiants
+  // sont renouvelés, à toutes les profondeurs. accept(nœud) permet d'écarter certains nœuds.
+  // defs : définition des variables auxquelles ces nœuds accèdent, prise là d'où ils viennent
+  // (voir adoptVariable). Renvoie les identifiants des nœuds créés dans le cadre.
+  // fixed : nœuds qui ne sont pas copiés mais auxquels les fils copiés restent reliés (la structure
+  // dont on duplique un cadre).
+  insertCopies(nodes, wires, scope, dx, dy, accept = () => true, defs = {}, fixed = []) {
+    let nextNode = Number(this.nextId('n').slice(1));
+    let nextWire = Number(this.nextId('w').slice(1));
+    const ids = new Map(fixed.map((id) => [id, id]));
+    const adopted = new Map();   // variable d'origine -> variable de ce VI
+
+    const keep = (list) => list.filter((n) => {
+      if (!accept(n)) return false;
+      ids.set(n.id, 'n' + nextNode++);
+      if (n.type === 'var') {
+        if (!adopted.has(n.props.var)) adopted.set(n.props.var, this.adoptVariable(defs[n.props.var], n.props.var));
+        n.props.var = adopted.get(n.props.var);
+      }
+      for (const frame of n.frames || []) frame.nodes = keep(frame.nodes);
+      return true;
+    });
+    const renew = (d) => {
+      d.wires = d.wires
+        .filter((w) => ids.has(w.from[0]) && ids.has(w.to[0]))
+        .map((w) => {
+          const copy = { id: 'w' + nextWire++, from: [ids.get(w.from[0]), w.from[1]], to: [ids.get(w.to[0]), w.to[1]] };
+          if (w.route) copy.route = [...w.route];   // compté depuis les broches du fil : la copie le garde tel quel
+          return copy;
+        });
+      for (const n of d.nodes) {
+        for (const frame of n.frames || []) renew(frame);
+        n.id = ids.get(n.id);
+      }
+    };
+
+    const copy = { nodes: keep(clone(nodes)), wires: clone(wires) };
+    renew(copy);
+    const target = this.diagram(scope);
+    for (const n of copy.nodes) {
+      n.x += dx;
+      n.y += dy;
+      target.nodes.push(n);
+    }
+    target.wires.push(...copy.wires);
+    this.touch();
+    return copy.nodes.map((n) => n.id);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Variables
+  // ------------------------------------------------------------------------------------------
+
+  globals() {
+    return globalsOf(this.project) || [];
+  }
+
+  // Variable du VI (et non une globale) portant cet identifiant.
+  variable(id) {
+    return this.variables.find((v) => v.id === id) || null;
+  }
+
+  // Variable désignée par un accès : une variable du VI d'abord, sinon une globale du projet.
+  // Renvoie { id, name, type, scope, default } (scope vaut 'global' pour une globale), ou null.
+  resolve(id) {
+    const own = this.variable(id);
+    if (own) return own;
+    const g = this.globals().find((x) => x.id === id);
+    return g ? { ...g, scope: 'global' } : null;
+  }
+
+  // Toutes les variables qu'un accès peut désigner : celles du VI, puis les globales du projet.
+  allVariables() {
+    const own = new Set(this.variables.map((v) => v.id));
+    return [...this.variables, ...this.globals().filter((g) => !own.has(g.id)).map((g) => ({ ...g, scope: 'global' }))];
+  }
+
+  // Un nom, une variable : celle qui porte ce nom, s'il y en a une.
+  findVariable(name) {
+    const wanted = String(name ?? '').trim();
+    return (wanted && this.allVariables().find((v) => v.name === wanted)) || null;
+  }
+
+  // Nom inédit : « Variable », « Variable 2 »…
+  uniqueVariableName(base) {
+    const used = new Set(this.allVariables().map((v) => v.name));
+    if (!used.has(base)) return base;
+    const stem = base.replace(/ \d+$/, '');
+    for (let k = 2; ; k++) {
+      if (!used.has(`${stem} ${k}`)) return `${stem} ${k}`;
+    }
+  }
+
+  addVariable({ id, name, type, scope, default: def }) {
+    const taken = new Set([...this.variables.map((v) => v.id), ...this.globals().map((g) => g.id)]);
+    let fresh = id && !taken.has(id) ? id : null;
+    for (let k = 1; !fresh; k++) {
+      if (!taken.has('v' + k)) fresh = 'v' + k;
+    }
+    const v = normalizeVariable({ id: fresh, name, type, scope, default: def });
+    this.variables.push(v);
+    return v;
+  }
+
+  // Nœuds qui accèdent à une variable, à toutes les profondeurs.
+  accesses(id) {
+    const list = [];
+    for (const e of this.index().nodes.values()) {
+      if (e.node.type === 'var' && e.node.props.var === id) list.push(e.node);
+    }
+    return list;
+  }
+
+  // Variable de ce VI à laquelle doit accéder un nœud venu d'ailleurs (collé, dupliqué), d'après la
+  // définition qu'il avait là-bas. Même identifiant et même nom : c'est la même. Sinon, un nom, une
+  // variable : celle qui porte déjà ce nom ici ; à défaut, elle est créée à l'identique.
+  adoptVariable(def, id) {
+    if (!def) return id;   // définition inconnue : l'accès reste tel quel, et sera signalé s'il ne désigne rien
+    const same = this.resolve(def.id);
+    if (same && same.name === def.name && (same.scope === 'global') === (def.scope === 'global')) return same.id;
+    const named = this.findVariable(def.name);
+    if (named) return named.id;
+    // Une globale d'un autre projet n'existe pas ici : elle devient une variable locale.
+    const scope = def.scope === 'global' ? 'local' : def.scope;
+    return this.addVariable({ id: def.id, name: def.name, type: def.type, scope, default: def.default }).id;
+  }
+
+  // Définitions des variables auxquelles accèdent des nœuds (cadres imbriqués compris), pour les
+  // emporter avec eux dans le presse-papiers.
+  definitionsFor(nodes) {
+    const defs = {};
+    const walk = (list) => {
+      for (const n of list) {
+        if (n.type === 'var' && !defs[n.props.var]) {
+          const v = this.resolve(n.props.var);
+          if (v) defs[v.id] = clone(v);
+        }
+        for (const frame of n.frames || []) walk(frame.nodes);
+      }
+    };
+    walk(nodes);
+    return defs;
+  }
+
+  // Fait d'un nœud un accès en lecture ou en écriture. La broche change de côté : ses fils tombent.
+  setAccess(node, access) {
+    if (node.props.access === access) return;
+    if (access === 'write' && this.resolve(node.props.var)?.const) return;   // une constante ne s'écrit pas
+    node.props.access = access;
+    const e = this.entry(node.id);
+    e.diagram.wires = e.diagram.wires.filter((w) => w.from[0] !== node.id && w.to[0] !== node.id);
+    this.touch();
+  }
+
+  // Règle le nombre d'exemplaires de l'entrée répétable d'un bloc (def : sa définition). Les fils qui
+  // arrivaient sur un exemplaire retiré tombent ; renvoie leur nombre, pour que l'éditeur l'annonce.
+  setRepeat(node, def, count) {
+    const r = repeatOf(def);
+    if (!r) return 0;
+    const wanted = clamp(Math.round(count), 1, r.max);
+    if (wanted === r.initial) delete node.props[REPEAT_PROP];     // la valeur d'origine ne s'écrit pas
+    else node.props[REPEAT_PROP] = wanted;
+    const gone = new Set();
+    for (let k = wanted + 1; k <= r.max; k++) gone.add(repeatedPinId(r.pin.id, k));
+    const e = this.entry(node.id);
+    const before = e.diagram.wires.length;
+    e.diagram.wires = e.diagram.wires.filter((w) => !(w.to[0] === node.id && gone.has(w.to[1])));
+    this.touch();
+    this.cleanSelection();
+    return before - e.diagram.wires.length;
+  }
+
+  // Fait d'un bloc un autre bloc (ou un appel de sous-VI), à la même place. pins dit ce que devient
+  // chaque broche : { ins: { ancienne: nouvelle | null }, outs: { … } }. Les fils suivent leur broche ;
+  // ceux dont la broche n'a pas d'équivalent tombent, et la fonction renvoie leur nombre. Un fil au
+  // tracé choisi à la main le garde.
+  replaceNode(node, type, props, pins) {
+    const e = this.entry(node.id);
+    const kept = [];
+    let lost = 0;
+    for (const w of e.diagram.wires) {
+      const into = w.to[0] === node.id;
+      const from = w.from[0] === node.id;
+      if (!into && !from) {
+        kept.push(w);
+        continue;
+      }
+      const next = into ? pins.ins[w.to[1]] : pins.outs[w.from[1]];
+      if (!next) {
+        lost++;
+        continue;
+      }
+      if (into) w.to = [node.id, next];
+      else w.from = [node.id, next];
+      kept.push(w);
+    }
+    e.diagram.wires = kept;
+    node.type = type;
+    node.props = props;
+    this.touch();
+    this.cleanSelection();
+    return lost;
+  }
+
+  // Retire les variables du VI auxquelles plus aucun nœud n'accède.
+  pruneVariables() {
+    const used = new Set();
+    for (const { node } of this.index().nodes.values()) {
+      if (node.type === 'var') used.add(node.props.var);
+    }
+    this.variables = this.variables.filter((v) => used.has(v.id));
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Tunnels et registres à décalage
+  // ------------------------------------------------------------------------------------------
+
+  // Ordonnée libre la plus proche de « wanted » sur un bord : 'left', 'right', ou 'both' pour un
+  // registre. S'il n'y a plus de place, la structure s'agrandit vers le bas.
+  freeSlot(node, side, wanted) {
+    const taken = side === 'both' ? [...borderSlots(node, 'left'), ...borderSlots(node, 'right')] : borderSlots(node, side);
+    const free = (y) => y >= 20 && y <= node.h - 20 && taken.every((t) => Math.abs(t - y) >= 20);
+    const start = clamp(snap(wanted), 20, node.h - 20);
+    for (let d = 0; d <= node.h; d += 10) {
+      if (free(start + d)) return start + d;
+      if (free(start - d)) return start - d;
+    }
+    node.h += 20;
+    return this.freeSlot(node, side, node.h - 20);
+  }
+
+  // kind : 'in', 'out', 'shift' ou 'pass'. wanted : ordonnée souhaitée, relative à la structure.
+  // indexing : le tunnel d'une boucle indexe (un élément par itération en entrée, un tableau en sortie).
+  addTunnel(node, kind, wanted, indexing = false) {
+    const used = new Set(node.tunnels.map((t) => t.id));
+    let k = 1;
+    while (used.has('t' + k)) k++;
+    const side = kind === 'shift' || kind === 'pass' ? 'both' : (kind === 'in' ? 'left' : 'right');
+    const tunnel = { id: 't' + k, kind, y: this.freeSlot(node, side, wanted) };
+    if (indexing && kind !== 'shift' && isLoop(node)) tunnel.mode = 'index';
+    node.tunnels.push(tunnel);
+    return tunnel;
+  }
+
+  // Active ou désactive l'indexation d'un tunnel.
+  setTunnelIndexing(node, id, indexing) {
+    const tunnel = node.tunnels?.find((t) => t.id === id);
+    if (!tunnel || tunnel.kind === 'shift') return;
+    if (indexing) tunnel.mode = 'index';
+    else delete tunnel.mode;
+  }
+
+  // Retire un tunnel ou un registre, avec les fils qui y arrivent des deux côtés du bord.
+  removeTunnel(node, id) {
+    const touches = (w) => (w.from[0] === node.id && w.from[1] === id) || (w.to[0] === node.id && w.to[1] === id);
+    node.tunnels = node.tunnels.filter((t) => t.id !== id);
+    const outside = this.entry(node.id).diagram;
+    outside.wires = outside.wires.filter((w) => !touches(w));
+    for (const frame of node.frames) frame.wires = frame.wires.filter((w) => !touches(w));
+    this.touch();
+    this.cleanSelection();
+  }
+
+  // Retire les tunnels qui ne portent plus aucun fil, d'un côté comme de l'autre, et les variables
+  // auxquelles plus rien n'accède.
+  prune() {
+    this.touch();
+    const idx = this.index();
+    const used = new Set();
+    for (const { wire } of idx.wires.values()) {
+      used.add(wire.from[0] + '\n' + wire.from[1]);
+      used.add(wire.to[0] + '\n' + wire.to[1]);
+    }
+    for (const { node } of idx.nodes.values()) {
+      if (node.tunnels) node.tunnels = node.tunnels.filter((t) => t.kind === 'shift' || used.has(node.id + '\n' + t.id));
+    }
+    this.pruneVariables();
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Câblage à travers les bords
+  // ------------------------------------------------------------------------------------------
+
+  // Bords à franchir pour mener une source à une destination : d'abord les structures dont on sort,
+  // puis celles où l'on entre. Liste vide si les deux broches sont dans le même cadre ; null si la
+  // liaison est impossible.
+  //
+  // Entre deux cadres d'une même séquence, du premier vers un suivant, la valeur emprunte un passage :
+  // l'étape { kind: 'pass', owner, frame, to } mène du cadre « frame » au cadre « to ». Dans l'autre
+  // sens, comme entre deux cas d'une condition, il n'y a pas de chemin (voir siblingFrames).
+  route(src, dst) {
+    src = this.alignInner(src, dst, true);
+    dst = this.alignInner(dst, src, false);
+    const a = this.chain(this.endpointScope(src));
+    const b = this.chain(this.endpointScope(dst));
+    let k = 0;
+    while (k < a.length && k < b.length && a[k].owner === b[k].owner && a[k].frame === b[k].frame) k++;
+    const steps = [];
+    let split = k;   // profondeur à partir de laquelle on sort de structures, puis on entre dans d'autres
+    let across = null;
+    if (k < a.length && k < b.length && a[k].owner === b[k].owner) {
+      if (a[k].owner.type !== 'sequence' || a[k].frame > b[k].frame) return null;
+      across = { kind: 'pass', owner: a[k].owner, frame: a[k].frame, to: b[k].frame };
+      split = k + 1;
+    }
+    for (let j = a.length - 1; j >= split; j--) steps.push({ kind: 'out', owner: a[j].owner, frame: a[j].frame });
+    if (across) steps.push(across);
+    for (let j = split; j < b.length; j++) steps.push({ kind: 'in', owner: b[j].owner, frame: b[j].frame });
+    // Ni un bloc ni une structure ne peuvent s'alimenter eux-mêmes par l'extérieur.
+    for (const step of steps) {
+      if (step.kind === 'in' && src.side !== 'inner' && src.node === step.owner.id) return null;
+      if (step.kind === 'out' && dst.side !== 'inner' && dst.node === step.owner.id) return null;
+    }
+    if (!steps.length && src.node === dst.node && src.side !== 'inner') return null;
+    return steps;
+  }
+
+  // Les tunnels d'une séquence à plat servent tous ses cadres : pour une extrémité prise sur sa face
+  // intérieure, c'est l'autre bout du fil qui dit dans quel cadre il se câble.
+  //
+  // Un passage, lui, a une broche par cadre. Sa destination reste dans le cadre où elle se trouve.
+  // Sa source se lit de tous les cadres qui suivent celui qui l'écrit : prise dans l'un, elle se câble
+  // dans le cadre de l'autre bout du fil, pourvu que ce cadre vienne après.
+  alignInner(ep, other, isSource) {
+    if (ep.side !== 'inner') return ep;
+    const node = this.node(ep.node);
+    const pass = tunnelKind(node, ep.pin) === 'pass';
+    if (pass ? !isSource : !isFlat(node)) return ep;
+    // L'autre bout ne dit rien s'il est lui-même une borne de cette structure, sans cadre attitré.
+    if (other.side === 'inner' && other.node === ep.node && other.frame === undefined) return ep;
+    const hit = this.chain(this.endpointScope(other)).find((s) => s.owner === node);
+    if (!hit || hit.frame === ep.frame) return ep;
+    if (pass && hit.frame <= passageSpan(node, ep.pin).from) return ep;
+    return { ...ep, frame: hit.frame };
+  }
+
+  // Deux broches qu'un fil ne peut pas relier parce qu'elles sont dans deux cadres d'une même
+  // structure : deux cas d'une condition ou les deux cadres d'une désactivation (un seul s'exécute),
+  // ou, dans une séquence, une source placée après sa destination (un fil ne remonte pas vers un
+  // cadre précédent). Renvoie { owner, from, to } : la structure et les deux cadres ; sinon null.
+  siblingFrames(src, dst) {
+    src = this.alignInner(src, dst, true);
+    dst = this.alignInner(dst, src, false);
+    const a = this.chain(this.endpointScope(src));
+    const b = this.chain(this.endpointScope(dst));
+    let k = 0;
+    while (k < a.length && k < b.length && a[k].owner === b[k].owner && a[k].frame === b[k].frame) k++;
+    if (k >= a.length || k >= b.length || a[k].owner !== b[k].owner) return null;
+    if (a[k].owner.type === 'sequence' && a[k].frame < b[k].frame) return null;   // vers un cadre suivant : un passage y mène
+    return { owner: a[k].owner, from: a[k].frame, to: b[k].frame };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Cadres d'une condition ou d'une séquence
+  // ------------------------------------------------------------------------------------------
+
+  // Insère un cadre vide à l'indice « at » ; copyOf : indice d'un cadre dont le contenu est recopié.
+  // Renvoie l'indice du nouveau cadre, ou -1 si la structure n'en accepte pas davantage.
+  addFrame(node, at, copyOf = null) {
+    if (!STRUCT[node.type]?.many || node.frames.length >= MAX_FRAMES) return -1;
+    const index = clamp(at, 0, node.frames.length);
+    const source = copyOf === null ? null : node.frames[copyOf];
+    const frame = emptyFrame();
+    if (isFlat(node)) frame.w = source?.w || 160;
+    if (node.type === 'case' && caseKind(node) !== 'bool') frame.values = [];
+    node.frames.splice(index, 0, frame);
+    if (isFlat(node)) {
+      // Les bandes qui suivent sont repoussées de sa largeur.
+      for (const later of node.frames.slice(index + 1)) for (const c of later.nodes) c.x += frame.w;
+      node.w += frame.w;
+    }
+    this.touch();
+    if (source) {
+      const dx = isFlat(node) ? frameStart(node, index) - frameStart(node, node.frames.indexOf(source)) : 0;
+      this.insertCopies(source.nodes, source.wires, { owner: node, frame: index }, dx, 0, () => true, this.definitionsFor(source.nodes), [node.id]);
+    }
+    if (isFlat(node)) delete node.props.shown;   // tous ses cadres se voient
+    else node.props.shown = index;
+    this.touch();
+    return index;
+  }
+
+  // Retire un cadre et tout ce qu'il contient. Refusé s'il n'en resterait pas assez.
+  removeFrame(node, k) {
+    const least = node.type === 'sequence' ? 1 : 2;
+    if (!STRUCT[node.type]?.many || node.frames.length <= least || !node.frames[k]) return false;
+    const [gone] = node.frames.splice(k, 1);
+    if (isFlat(node)) {
+      for (const later of node.frames.slice(k)) for (const c of later.nodes) c.x -= gone.w;
+      node.w -= gone.w;
+    }
+    // Une condition à valeurs garde un cas par défaut.
+    if (node.type === 'case' && caseKind(node) !== 'bool' && !node.frames.some((f) => f.default)) node.frames[node.frames.length - 1].default = true;
+    if (isFlat(node)) delete node.props.shown;
+    else node.props.shown = clamp(shownFrame(node) > k ? shownFrame(node) - 1 : shownFrame(node), 0, node.frames.length - 1);
+    this.touch();
+    this.cleanSelection();
+    return true;
+  }
+
+  // Échange un cadre avec son voisin (delta : -1 ou +1). L'ordre des cadres d'une séquence est
+  // celui de leur exécution.
+  moveFrame(node, k, delta) {
+    const j = k + delta;
+    if (!node.frames[k] || !node.frames[j]) return false;
+    const a = Math.min(k, j);
+    const first = node.frames[a];
+    const second = node.frames[a + 1];
+    if (isFlat(node)) {
+      for (const c of first.nodes) c.x += second.w;
+      for (const c of second.nodes) c.x -= first.w;
+    }
+    node.frames[a] = second;
+    node.frames[a + 1] = first;
+    if (!isFlat(node)) {
+      // Le cadre que l'on regardait reste celui que l'on regarde.
+      if (shownFrame(node) === k) node.props.shown = j;
+      else if (shownFrame(node) === j) node.props.shown = k;
+    }
+    this.touch();
+    return true;
+  }
+
+  // Présentation d'une séquence : 'flat' (ses cadres côte à côte) ou 'stack' (un seul visible, celui
+  // d'indice « shown »). minWidth(cadre) : largeur qu'il faut au contenu d'un cadre.
+  setLayout(node, layout, minWidth = () => 160, shown = 0) {
+    if (node.type !== 'sequence' || isFlat(node) === (layout !== 'stack')) return;
+    if (layout === 'stack') {
+      node.props.shown = clamp(shown, 0, node.frames.length - 1);
+      // Chaque cadre revient à l'origine de la structure, qui prend la largeur du plus large.
+      let start = 0;
+      let widest = STRUCT_MIN_W;
+      for (const frame of node.frames) {
+        for (const c of frame.nodes) c.x -= start;
+        start += frame.w;
+        widest = Math.max(widest, frame.w);
+        delete frame.w;
+      }
+      node.w = widest;
+      node.props.layout = 'stack';
+    } else {
+      node.props.layout = 'flat';
+      delete node.props.shown;
+      let start = 0;
+      for (const frame of node.frames) {
+        frame.w = Math.max(FRAME_MIN_W, minWidth(frame));
+        for (const c of frame.nodes) c.x += start;
+        start += frame.w;
+      }
+      node.w = start;
+    }
+    this.touch();
+  }
+
+  // Nature du sélecteur d'une condition : 'bool', 'int' ou 'string'. Les cas sont convertis comme le
+  // fait LabVIEW quand on change le type câblé : Vrai devient 1 ou "Vrai", Faux devient 0 ou "Faux"
+  // et le cas par défaut. Vers un booléen, il ne reste que les deux premiers cas.
+  setCaseKind(node, kind) {
+    if (node.type !== 'case') return;
+    const from = caseKind(node);
+    if (from === kind) return;
+    if (kind === 'bool') {
+      node.frames.length = 2;
+      for (const frame of node.frames) {
+        delete frame.values;
+        delete frame.default;
+      }
+      delete node.props.selector;
+      node.props.shown = Math.min(shownFrame(node), 1);
+    } else if (from === 'bool') {
+      node.props.selector = kind;
+      node.frames[0].values = [kind === 'int' ? 1 : 'Vrai'];
+      node.frames[1].values = [kind === 'int' ? 0 : 'Faux'];
+      node.frames[1].default = true;
+    } else {
+      // D'un entier à une chaîne, ou l'inverse : une valeur garde son écriture quand elle le peut, et
+      // ne mène toujours qu'à un cas.
+      node.props.selector = kind;
+      const seen = new Set();
+      for (const frame of node.frames) {
+        frame.values = (frame.values || []).map((v) => convertCaseValue(v, kind)).filter((v) => {
+          if (v === null || seen.has(v)) return false;
+          seen.add(v);
+          return true;
+        });
+      }
+    }
+    this.touch();
+    this.cleanSelection();
+  }
+
+  // Changer la nature du sélecteur ferait-il perdre quelque chose ? Vers un booléen : des cas au-delà
+  // de deux, ou des valeurs autres que celles d'un booléen converti ; vers un entier : des textes qui
+  // n'en sont pas.
+  caseKindLoses(node, kind) {
+    const from = caseKind(node);
+    if (from === kind || from === 'bool') return false;
+    if (kind === 'bool') {
+      const [yes, no] = node.frames;
+      const only = (frame, ...allowed) => (frame.values || []).every((v) => allowed.includes(v));
+      return node.frames.length !== 2 || !no.default || !!yes.default || !only(yes, 1, 'Vrai') || !only(no, 0, 'Faux');
+    }
+    return node.frames.some((frame) => (frame.values || []).some((v) => convertCaseValue(v, kind) === null));
+  }
+
+  // Donne ses valeurs au cas k. Une valeur ne mène qu'à un cas : elle quitte les autres. Renvoie
+  // celles qui ont ainsi changé de cas.
+  setCaseValues(node, k, values) {
+    const frame = node.frames[k];
+    if (!frame || node.type !== 'case') return [];
+    frame.values = [...values];
+    const moved = [];
+    node.frames.forEach((other) => {
+      if (other === frame || !other.values) return;
+      moved.push(...other.values.filter((v) => frame.values.includes(v)));
+      other.values = other.values.filter((v) => !frame.values.includes(v));
+    });
+    return moved;
+  }
+
+  setDefaultCase(node, k) {
+    if (node.type !== 'case' || !node.frames[k]) return;
+    node.frames.forEach((frame, j) => {
+      if (j === k) frame.default = true;
+      else delete frame.default;
+    });
+  }
+
+  // Relie une source à une destination, où qu'elles soient : un tunnel est créé (ou réutilisé) à
+  // chaque bord franchi, un passage d'un cadre d'une séquence à un cadre suivant. Renvoie le dernier
+  // fil créé, ou null si la liaison est impossible.
+  //
+  // hint = { srcY, dstY, srcType, dstType, typeOf, plain, clearY } : ordonnées des deux broches sur la
+  // feuille, pour placer les tunnels en face ; leurs types, pour décider si les tunnels créés sur des
+  // boucles indexent (typeOf(extrémité) donne celui d'une autre source) ; plain : aucun tunnel créé
+  // n'indexe (fil refait après un déplacement) ; clearY(séquence, étape, y, passage) : ordonnée proche
+  // de y où un passage traverse les cadres intermédiaires sans passer derrière un bloc (le dernier
+  // argument est le passage lui-même, quand il existe déjà et ne fait que s'allonger).
+  //
+  // Indexation d'un tunnel créé, comme dans LabVIEW : une boucle For indexe ses sorties, et ses
+  // entrées quand elles reçoivent un tableau ; une boucle While n'indexe rien. Mais si les types des
+  // deux bouts sont connus et que ce choix ne mène pas au bon nombre de dimensions, c'est la
+  // combinaison la plus proche qui y mène qui est retenue : un tableau câblé sur une entrée qui
+  // attend un nombre est indexé, une valeur câblée vers une entrée qui attend un nombre n'est pas
+  // réunie en tableau.
+  connect(src, dst, hint = {}) {
+    // Une borne qui sert plusieurs cadres se câble dans celui de l'autre bout du fil.
+    src = this.alignInner(src, dst, true);
+    dst = this.alignInner(dst, src, false);
+    // La source est un passage, lu dans un cadre où il n'allait pas encore.
+    if (src.side === 'inner' && tunnelKind(this.node(src.node), src.pin) === 'pass') {
+      this.stretchPassage(this.node(src.node), src.pin, this.endpointScope(src).frame, hint);
+    }
+    let steps = this.route(src, dst);
+    // La source est un tunnel d'entrée de la structure que l'on quitte : on repart de ce qui
+    // l'alimente dehors, au lieu de faire ressortir la valeur par un second tunnel. (Pas pour un
+    // tunnel indexé : dedans il donne un élément, dehors c'est le tableau entier.)
+    let srcType = hint.srcType;
+    const passesThrough = (node, pin) => {
+      const tunnel = node.tunnels?.find((t) => t.id === pin);
+      return tunnel?.kind === 'in' && tunnel.mode !== 'index';
+    };
+    while (steps?.length && steps[0].kind === 'out' && src.side === 'inner' && src.node === steps[0].owner.id
+      && passesThrough(steps[0].owner, src.pin)) {
+      const outside = this.scopeOf(src.node);
+      const feed = this.diagram(outside).wires.find((w) => w.to[0] === src.node && w.to[1] === src.pin);
+      if (!feed) return null;
+      src = { node: feed.from[0], pin: feed.from[1], side: outside.owner?.id === feed.from[0] ? 'inner' : 'outer', frame: outside.frame };
+      srcType = hint.typeOf?.(src);   // la source a changé : son type aussi
+      steps = this.route(src, dst);
+    }
+    if (!steps) return null;
+
+    const borders = steps.map((step) => {
+      const inside = { owner: step.owner, frame: step.frame };
+      // Un passage mène d'un cadre de la séquence à un autre, sans en sortir.
+      if (step.kind === 'pass') return { step, where: inside, next: { owner: step.owner, frame: step.to } };
+      const outside = this.scopeOf(step.owner.id);
+      // where : cadre où se trouve la source avant ce bord ; next : cadre où elle se trouve après.
+      return { step, where: step.kind === 'out' ? inside : outside, next: step.kind === 'out' ? outside : inside };
+    });
+    const need = hint.plain ? null : rankNeeded(hint.dstType);
+    const fits = (rank) => !need || rank === null || (need.exact ? rank === need.rank : rank >= need.rank);
+
+    // Toutes les façons de franchir les bords : réemprunter un tunnel où la même source passe déjà,
+    // ou en créer un, indexé ou non. La meilleure mène au bon nombre de dimensions, réemploie le plus
+    // de tunnels, puis s'écarte le moins des choix habituels.
+    let best = null;
+    const walk = (k, from, rank, picks, reused, flips) => {
+      if (k === borders.length) {
+        const ok = fits(rank);
+        const better = !best || (ok && !best.ok)
+          || (ok === best.ok && (reused > best.reused || (reused === best.reused && flips < best.flips)));
+        if (better) best = { picks, ok, reused, flips };
+        return;
+      }
+      const { step, where } = borders[k];
+      const s = step.owner;
+      const after = (on) => (rank === null || !on ? rank : rank + (step.kind === 'out' ? 1 : -1));
+      if (from) {
+        for (const w of this.diagram(where).wires) {
+          if (!sameEnd(w.from, from) || w.to[0] !== s.id) continue;
+          const tunnel = s.tunnels.find((t) => t.id === w.to[1]);
+          if (!tunnel || tunnel.kind !== step.kind) continue;
+          const on = tunnel.mode === 'index';
+          walk(k + 1, [s.id, tunnel.id], after(on), [...picks, { tunnel, on }], reused + 1, flips);
+        }
+      }
+      const free = isLoop(s) && !hint.plain;   // ce tunnel peut-il indexer ?
+      const usual = free && s.type === 'for' && (step.kind === 'out' || (rank !== null && rank >= 1));
+      for (const on of free ? [usual, !usual] : [false]) {
+        const r = after(on);
+        if (r !== null && (r < 0 || r > MAX_RANK)) continue;
+        walk(k + 1, null, r, [...picks, { tunnel: null, on }], reused, flips + (on === usual ? 0 : 1));
+        if (rank === null || !need) break;   // rien à satisfaire : le choix habituel suffit
+      }
+    };
+    walk(0, [src.node, src.pin], hint.plain ? null : sourceRank(srcType), [], 0, 0);
+    if (!best) return null;
+
+    let from = [src.node, src.pin];
+    let scope = this.endpointScope(src);
+    best.picks.forEach((pick, k) => {
+      const { step, where, next } = borders[k];
+      const s = step.owner;
+      let id = pick.tunnel?.id;
+      if (!id) {
+        const top = this.origin(s).y;
+        // Un tunnel d'entrée se place en face de la destination ; un tunnel de sortie et un passage,
+        // en face de la source.
+        let y = (step.kind === 'in' ? hint.dstY : hint.srcY) ?? top + s.h / 2;
+        if (step.kind === 'pass' && hint.clearY) y = hint.clearY(s, step, y);
+        id = this.addTunnel(s, step.kind, y - top, pick.on).id;
+        this.addWire(from, [s.id, id], where);
+      } else if (step.kind === 'pass') {
+        this.stretchPassage(s, id, step.to, hint);
+      }
+      from = [s.id, id];
+      scope = next;
+    });
+    return this.addWire(from, [dst.node, dst.pin], scope);
+  }
+
+  // Un passage va être lu dans le cadre « to ». S'il n'allait pas jusque-là, il traverse maintenant
+  // d'autres cadres : il se déplace, au besoin, pour ne pas passer derrière leurs blocs (hint.clearY).
+  stretchPassage(node, id, to, hint) {
+    const tunnel = node.tunnels.find((t) => t.id === id);
+    const span = passageSpan(node, id);
+    if (!tunnel || !hint.clearY || to <= span.to) return;
+    const top = this.origin(node).y;
+    tunnel.y = hint.clearY(node, { frame: span.from, to }, top + tunnel.y, tunnel) - top;
+  }
+
+  // Change des nœuds de cadre ; ils gardent leur place sur la feuille. Les fils qui les reliaient au
+  // reste sont refaits à travers les bords (tunnels) ; ceux qui ne peuvent pas l'être disparaissent.
+  // Un fil refait garde son type : les tunnels créés au passage n'indexent pas.
+  // pinY(extrémité, 'out' | 'in') donne l'ordonnée d'une broche sur la feuille, avant le changement.
+  // more : ce que la vue ajoute aux indications de câblage (clearY, voir connect).
+  reparent(ids, target, pinY = () => undefined, more = {}) {
+    const from = this.scopeOf(ids[0]);
+    const source = this.diagram(from);
+    const dest = this.diagram(target);
+    if (source === dest) return;
+    const moved = new Set(ids);
+    const endpoint = (end) => ({ node: end[0], pin: end[1], side: from.owner?.id === end[0] ? 'inner' : 'outer', frame: from.frame });
+
+    const kept = [];
+    const inside = [];
+    const crossing = [];
+    for (const w of source.wires) {
+      const a = moved.has(w.from[0]);
+      const b = moved.has(w.to[0]);
+      if (a && b) inside.push(w);
+      else if (!a && !b) kept.push(w);
+      else {
+        const src = endpoint(w.from);
+        const dst = endpoint(w.to);
+        crossing.push({ src, dst, hint: { ...more, srcY: pinY(src, 'out'), dstY: pinY(dst, 'in'), plain: true } });
+      }
+    }
+
+    const o0 = this.origin(from.owner);
+    const o1 = this.origin(target.owner);
+    const nodes = source.nodes.filter((n) => moved.has(n.id));
+    source.nodes = source.nodes.filter((n) => !moved.has(n.id));
+    source.wires = kept;
+    for (const n of nodes) {
+      n.x += o0.x - o1.x;
+      n.y += o0.y - o1.y;
+      dest.nodes.push(n);
+    }
+    dest.wires.push(...inside);
+    this.touch();
+
+    const touched = [];   // tunnels des structures restées en place dont un fil vient d'être défait
+    const lost = [];      // fils qui ne se refont pas : voir siblingFrames
+    for (const c of crossing) {
+      for (const ep of [c.src, c.dst]) {
+        const n = this.node(ep.node);
+        if (!moved.has(ep.node) && n?.tunnels && tunnelKind(n, ep.pin)) touched.push([n, ep.pin]);
+      }
+      lost.push(...this.reconnect(c.src, c.dst, c.hint));
+    }
+    for (const [node, id] of touched) this.dropIdleTunnel(node, id);
+    return lost;
+  }
+
+  // Refait un fil après un changement de cadre. Quand l'autre bout du fil est un tunnel de la
+  // structure où le bloc vient d'entrer, ou qu'il vient de quitter, le bloc se relie directement à
+  // ce qui se trouve de l'autre côté de ce tunnel : la donnée ne fait pas de détour par le bord.
+  // Renvoie ce qui n'a pas pu être refait : une liste de { owner, from, to } (voir siblingFrames).
+  reconnect(src, dst, hint) {
+    const end = (e, owner, frame) => ({ node: e[0], pin: e[1], side: owner?.id === e[0] ? 'inner' : 'outer', frame });
+    const within = (ep, node) => this.chain(this.endpointScope(ep)).find((sc) => sc.owner === node);
+    // Relie, ou dit pourquoi ce n'est pas possible.
+    const link = (a, b) => {
+      const refused = this.siblingFrames(a, b);
+      this.connect(a, b, hint);
+      return refused ? [refused] : [];
+    };
+
+    const into = this.node(dst.node);
+    const kindIn = into?.tunnels ? tunnelKind(into, dst.pin) : null;
+    if (dst.side !== 'inner' && kindIn === 'in') {
+      // Le bloc alimentait un tunnel d'entrée et se retrouve dans la structure : il alimente
+      // directement, dans son cadre, ce que lisait ce tunnel.
+      const at = within(src, into);
+      if (at) {
+        const frame = into.frames[at.frame];
+        const readers = frame.wires.filter((w) => w.from[0] === into.id && w.from[1] === dst.pin);
+        frame.wires = frame.wires.filter((w) => !readers.includes(w));
+        this.touch();
+        return readers.flatMap((w) => link(src, end(w.to, into, at.frame)));
+      }
+    }
+    if (dst.side === 'inner' && kindIn === 'pass' && within(src, into)?.frame !== dst.frame) {
+      // Le bloc donnait sa valeur à un passage et a quitté le cadre : il alimente directement, d'où
+      // il se trouve maintenant, ce que les cadres suivants lisaient par ce passage.
+      const lost = [];
+      into.frames.forEach((frame, k) => {
+        const readers = frame.wires.filter((w) => w.from[0] === into.id && w.from[1] === dst.pin);
+        frame.wires = frame.wires.filter((w) => !readers.includes(w));
+        this.touch();
+        for (const w of readers) lost.push(...link(src, end(w.to, into, k)));
+      });
+      return lost;
+    }
+    if (dst.side === 'inner' && kindIn === 'out' && isLoop(into) && !within(src, into)) {
+      // Le bloc alimentait un tunnel de sortie et se retrouve hors de la boucle : il alimente
+      // directement ce que ce tunnel alimentait dehors. (Pour une condition, la valeur doit encore
+      // passer par le cas : le chemin ordinaire, par un tunnel d'entrée, s'en charge.)
+      const outside = this.scopeOf(into.id);
+      const d = this.diagram(outside);
+      const readers = d.wires.filter((w) => w.from[0] === into.id && w.from[1] === dst.pin);
+      d.wires = d.wires.filter((w) => !readers.includes(w));
+      this.touch();
+      return readers.flatMap((w) => link(src, end(w.to, outside.owner, outside.frame)));
+    }
+    const from = this.node(src.node);
+    if (src.side !== 'inner' && from?.tunnels && tunnelKind(from, src.pin) === 'out') {
+      // Le bloc lisait un tunnel de sortie et se retrouve dans la structure : il lit directement,
+      // dans son cadre, ce qui alimentait ce tunnel. Dans une séquence, ce peut être un autre cadre
+      // qui l'alimentait : la valeur en vient par un passage, s'il précède celui du bloc.
+      const at = within(dst, from);
+      if (at) {
+        const feeds = (frame) => frame.wires.find((w) => w.to[0] === from.id && w.to[1] === src.pin);
+        let k = at.frame;
+        if (!feeds(from.frames[k]) && from.type === 'sequence') k = from.frames.findIndex((frame) => feeds(frame));
+        const feed = k >= 0 ? feeds(from.frames[k]) : null;
+        return feed ? link(end(feed.from, from, k), dst) : [];
+      }
+    }
+    if (src.side === 'inner' && from?.tunnels && tunnelKind(from, src.pin) === 'pass') {
+      // Le bloc lisait un passage et se retrouve dans le cadre qui l'écrit : il lit directement ce
+      // que ce cadre y câblait.
+      const writer = passageSpan(from, src.pin).from;
+      if (within(dst, from)?.frame === writer) {
+        const feed = from.frames[writer].wires.find((w) => w.to[0] === from.id && w.to[1] === src.pin);
+        if (feed) return link(end(feed.from, from, writer), dst);
+      }
+    }
+    return link(src, dst);
+  }
+
+  // Un tunnel d'entrée ou un passage que plus rien ne lit, ou un tunnel de sortie que plus rien
+  // n'utilise dehors, perd ses derniers fils ; il sera retiré avec eux à la validation (voir prune).
+  dropIdleTunnel(node, id) {
+    const e = this.entry(node.id);
+    if (!e) return;
+    const kind = tunnelKind(node, id);
+    const leaves = (w) => w.from[0] === node.id && w.from[1] === id;
+    const arrives = (w) => w.to[0] === node.id && w.to[1] === id;
+    if (kind === 'in' && !node.frames.some((f) => f.wires.some(leaves))) {
+      e.diagram.wires = e.diagram.wires.filter((w) => !arrives(w));
+    } else if ((kind === 'out' && !e.diagram.wires.some(leaves)) || (kind === 'pass' && !node.frames.some((f) => f.wires.some(leaves)))) {
+      for (const f of node.frames) f.wires = f.wires.filter((w) => !arrives(w));
+    }
+    this.touch();
+  }
+
+  // Retire une structure en laissant, dans le diagramme qui la contenait, le contenu de ses cadres
+  // « frames » ; les blocs gardent leur place sur la feuille. Les fils qui passaient par ses tunnels
+  // sont refaits en direct : ce qu'un tunnel d'entrée, un registre à décalage ou un passage donnait à
+  // lire vient désormais de ce qui l'alimentait, et ce que l'extérieur lisait d'un tunnel de sortie
+  // ou d'un registre vient de ce qui y était câblé à l'intérieur (un registre que rien n'écrit rend
+  // sa valeur de départ). Un tunnel indexé reliait un tableau à un élément : le fil est gardé, et
+  // c'est la vérification du projet qui dira si les types s'accordent encore.
+  // Les fils reliés aux bornes propres à la structure (i, N, condition d'arrêt, sélecteur…) n'ont
+  // plus d'objet. Renvoie { nodes : identifiants des blocs gardés, lost : nombre de fils perdus }.
+  unwrap(node, frames) {
+    const e = this.entry(node.id);
+    if (!e || !node.frames) return { nodes: [], lost: 0 };
+    const parent = e.diagram;
+    const kept = frames.map((k) => node.frames[k]).filter(Boolean);
+    const ours = (end) => end[0] === node.id;
+    const outerFeed = (pin) => parent.wires.find((w) => ours(w.to) && w.to[1] === pin);
+    const innerFeed = (pin) => {
+      for (const frame of kept) {
+        const w = frame.wires.find((x) => ours(x.to) && x.to[1] === pin);
+        if (w) return w;
+      }
+      return null;
+    };
+    // Source réelle de ce qu'une extrémité donne à lire : elle-même, ou ce qui alimente la borne de
+    // la structure d'où elle part. depth borne la remontée de passage en passage.
+    const source = (end, depth = 0) => (ours(end) ? readInside(end[1], depth + 1) : end);
+    const readInside = (pin, depth = 0) => {
+      if (depth > node.frames.length + 2) return null;
+      const kind = tunnelKind(node, pin);
+      if (kind === 'in' || kind === 'shift') return outerFeed(pin)?.from || null;
+      if (kind === 'pass') {
+        const w = innerFeed(pin);
+        return w ? source(w.from, depth) : null;
+      }
+      return null;   // borne propre à la structure : i, temps écoulé, code d'erreur…
+    };
+    const readOutside = (pin) => {
+      const kind = tunnelKind(node, pin);
+      if (kind !== 'out' && kind !== 'shift') return null;
+      const w = innerFeed(pin);
+      if (w) return source(w.from);
+      return kind === 'shift' ? readInside(pin) : null;
+    };
+
+    let lost = 0;
+    const wires = [];
+    for (const w of parent.wires) {
+      if (ours(w.to)) {
+        if (!tunnelKind(node, w.to[1])) lost++;   // N d'une boucle For, sélecteur d'une condition
+        continue;
+      }
+      if (!ours(w.from)) {
+        wires.push(w);
+        continue;
+      }
+      const from = readOutside(w.from[1]);
+      if (from) wires.push({ id: w.id, from: [...from], to: w.to });   // autre source : son tracé choisi ne vaut plus
+      else lost++;
+    }
+    const nodes = [];
+    for (const frame of kept) {
+      for (const w of frame.wires) {
+        if (ours(w.to)) {
+          if (!tunnelKind(node, w.to[1])) lost++;   // condition d'arrêt, période, relance d'une erreur…
+          continue;
+        }
+        if (!ours(w.from)) {
+          wires.push(w);
+          continue;
+        }
+        const from = readInside(w.from[1]);
+        if (from) wires.push({ id: w.id, from: [...from], to: w.to });
+        else lost++;
+      }
+      for (const n of frame.nodes) {
+        n.x += node.x;
+        n.y += node.y;
+        nodes.push(n);
+      }
+    }
+    parent.nodes = parent.nodes.filter((n) => n !== node).concat(nodes);
+    parent.wires = wires;
+    this.touch();
+    return { nodes: nodes.map((n) => n.id), lost };
+  }
+}

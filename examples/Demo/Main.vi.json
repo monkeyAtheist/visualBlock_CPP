@@ -1,0 +1,43 @@
+{
+  "format": 4,
+  "description": "VI principal de l'exemple : appelle le sous-VI Moyenne, compare le résultat à un seuil et affiche.",
+  "variables": [
+    {"id": "n1", "name": "x", "type": "f64", "scope": "in", "default": 12},
+    {"id": "n2", "name": "y", "type": "f64", "scope": "in", "default": 7.5},
+    {"id": "n4", "name": "moyenne", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": 50, "y": 90, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 50, "y": 150, "props": {"var": "n2", "access": "read"}},
+      {"id": "n3", "type": "subvi", "x": 200, "y": 70, "props": {"vi": "Moyenne"}},
+      {"id": "n4", "type": "var", "x": 800, "y": 90, "props": {"var": "n4", "access": "write"}},
+      {"id": "n5", "type": "const.string", "x": 440, "y": 190, "props": {"value": "Moyenne = "}},
+      {"id": "n6", "type": "str.from_num", "x": 440, "y": 230},
+      {"id": "n7", "type": "str.concat", "x": 640, "y": 170},
+      {"id": "n8", "type": "console.print", "x": 800, "y": 170},
+      {"id": "n9", "type": "const.f64", "x": 440, "y": 360, "props": {"value": 10}},
+      {"id": "n10", "type": "cmp.gt", "x": 520, "y": 340},
+      {"id": "n11", "type": "const.string", "x": 430, "y": 300, "props": {"value": "au-dessus du seuil"}},
+      {"id": "n12", "type": "const.string", "x": 430, "y": 400, "props": {"value": "en dessous du seuil"}},
+      {"id": "n13", "type": "cmp.select", "x": 640, "y": 310},
+      {"id": "n14", "type": "console.print", "x": 800, "y": 310},
+      {"id": "n15", "type": "comment", "x": 60, "y": 30, "props": {"text": "Exemple : appel d'un sous-VI, comparaison à un seuil et affichage."}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "n1"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n3", "n2"]},
+      {"id": "w3", "from": ["n3", "n6"], "to": ["n4", "in"]},
+      {"id": "w4", "from": ["n5", "out"], "to": ["n7", "a"]},
+      {"id": "w5", "from": ["n3", "n6"], "to": ["n6", "x"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n7", "b"]},
+      {"id": "w7", "from": ["n7", "out"], "to": ["n8", "x"]},
+      {"id": "w8", "from": ["n3", "n6"], "to": ["n10", "x"]},
+      {"id": "w9", "from": ["n9", "out"], "to": ["n10", "y"]},
+      {"id": "w10", "from": ["n11", "out"], "to": ["n13", "t"]},
+      {"id": "w11", "from": ["n10", "out"], "to": ["n13", "s"]},
+      {"id": "w12", "from": ["n12", "out"], "to": ["n13", "f"]},
+      {"id": "w13", "from": ["n13", "out"], "to": ["n14", "x"]}
+    ]
+  }
+}

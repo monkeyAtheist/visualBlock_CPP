@@ -1,0 +1,480 @@
+#include "util.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+#if FL_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace fl {
+
+const char* const kVersion = "0.8.0";
+
+// ---------------------------------------------------------------------------------------------
+// Chemins
+// ---------------------------------------------------------------------------------------------
+
+fs::path toPath(const std::string& utf8)
+{
+    return fs::u8path(utf8);
+}
+
+std::string fromPath(const fs::path& p)
+{
+    const auto s = p.generic_u8string();
+    return std::string(s.begin(), s.end());
+}
+
+std::string nativePath(const fs::path& p)
+{
+    fs::path q = p;
+    q.make_preferred();
+    const auto s = q.u8string();
+    return std::string(s.begin(), s.end());
+}
+
+#if FL_WINDOWS
+std::wstring widen(const std::string& utf8)
+{
+    if (utf8.empty()) return std::wstring();
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+    if (n <= 0) return std::wstring();
+    std::wstring w(static_cast<std::size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), &w[0], n);
+    return w;
+}
+
+std::string narrow(const std::wstring& wide)
+{
+    if (wide.empty()) return std::string();
+    const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return std::string();
+    std::string s(static_cast<std::size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &s[0], n, nullptr, nullptr);
+    return s;
+}
+#endif
+
+// ---------------------------------------------------------------------------------------------
+// Fichiers
+// ---------------------------------------------------------------------------------------------
+
+bool readFile(const fs::path& path, std::string& out)
+{
+    // Un dossier s'ouvre sans erreur sous POSIX : on n'accepte que les fichiers ordinaires.
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec)) return false;
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    out = ss.str();
+    return true;
+}
+
+bool writeFile(const fs::path& path, const std::string& data, std::string* err)
+{
+    std::error_code ec;
+    if (path.has_parent_path()) fs::create_directories(path.parent_path(), ec);
+    // Écriture dans un fichier temporaire puis renommage : pas de fichier à moitié écrit.
+    fs::path tmp = path;
+    tmp += ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        if (!f) {
+            if (err) *err = "impossible d'écrire « " + nativePath(path) + " »";
+            return false;
+        }
+        f.write(data.data(), static_cast<std::streamsize>(data.size()));
+        f.flush();
+        if (!f) {
+            if (err) *err = "erreur d'écriture dans « " + nativePath(path) + " »";
+            return false;
+        }
+    }
+    fs::rename(tmp, path, ec);
+    if (ec) {
+        fs::remove(tmp, ec);
+        if (err) *err = "impossible de remplacer « " + nativePath(path) + " »";
+        return false;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Environnement
+// ---------------------------------------------------------------------------------------------
+
+std::string getEnv(const std::string& name)
+{
+#if FL_WINDOWS
+    const std::wstring wname = widen(name);
+    const DWORD n = GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
+    if (n == 0) return std::string();
+    std::wstring buf(static_cast<std::size_t>(n), L'\0');
+    const DWORD got = GetEnvironmentVariableW(wname.c_str(), &buf[0], n);
+    buf.resize(static_cast<std::size_t>(got));
+    return narrow(buf);
+#else
+    const char* v = std::getenv(name.c_str());
+    return v ? std::string(v) : std::string();
+#endif
+}
+
+std::string homeDir()
+{
+#if FL_WINDOWS
+    return getEnv("USERPROFILE");
+#else
+    return getEnv("HOME");
+#endif
+}
+
+std::vector<std::string> fileRoots()
+{
+    std::vector<std::string> roots;
+#if FL_WINDOWS
+    const DWORD drives = GetLogicalDrives();
+    for (int k = 0; k < 26; ++k) {
+        if (drives & (1UL << k)) roots.push_back(std::string(1, static_cast<char>('A' + k)) + ":\\");
+    }
+#else
+    roots.push_back("/");
+#endif
+    return roots;
+}
+
+std::string fileStamp()
+{
+    const std::time_t now = std::time(nullptr);
+    char buf[32] = "";
+    // localtime n'est pas réentrante : ses appelants (le serveur) se suivent sous un même verrou.
+    if (const std::tm* tm = std::localtime(&now)) std::strftime(buf, sizeof buf, "%Y-%m-%d %H.%M.%S", tm);
+    return buf;
+}
+
+const char* platformName()
+{
+#if FL_WINDOWS
+    return "windows";
+#elif defined(__APPLE__)
+    return "macos";
+#else
+    return "linux";
+#endif
+}
+
+const char* exeSuffix()
+{
+#if FL_WINDOWS
+    return ".exe";
+#else
+    return "";
+#endif
+}
+
+std::string findInPath(const std::string& program)
+{
+#if FL_WINDOWS
+    const char sep = ';';
+#else
+    const char sep = ':';
+#endif
+    const std::string file = program + exeSuffix();
+    for (const std::string& dir : split(getEnv("PATH"), sep)) {
+        std::string d = trim(dir);
+        if (d.size() >= 2 && d.front() == '"' && d.back() == '"') d = d.substr(1, d.size() - 2);
+        if (d.empty()) continue;
+        std::error_code ec;
+        const fs::path candidate = toPath(d) / toPath(file);
+        if (fs::is_regular_file(candidate, ec)) return nativePath(candidate);
+    }
+    return std::string();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chaînes
+// ---------------------------------------------------------------------------------------------
+
+std::string trim(const std::string& s)
+{
+    std::size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+    return s.substr(a, b - a);
+}
+
+bool startsWith(const std::string& s, const std::string& prefix)
+{
+    return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
+}
+
+bool endsWith(const std::string& s, const std::string& suffix)
+{
+    return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::vector<std::string> split(const std::string& s, char sep)
+{
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    for (;;) {
+        const std::size_t pos = s.find(sep, start);
+        if (pos == std::string::npos) {
+            out.push_back(s.substr(start));
+            break;
+        }
+        out.push_back(s.substr(start, pos - start));
+        start = pos + 1;
+    }
+    return out;
+}
+
+std::string join(const std::vector<std::string>& parts, const std::string& sep)
+{
+    std::string out;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (i) out += sep;
+        out += parts[i];
+    }
+    return out;
+}
+
+std::string replaceAll(std::string s, const std::string& from, const std::string& to)
+{
+    if (from.empty()) return s;
+    std::size_t pos = 0;
+    while ((pos = s.find(from, pos)) != std::string::npos) {
+        s.replace(pos, from.size(), to);
+        pos += to.size();
+    }
+    return s;
+}
+
+std::string toLowerAscii(std::string s)
+{
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Noms et identifiants
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+// Décode un point de code UTF-8 ; avance i. Renvoie 0xFFFD si la séquence est invalide.
+unsigned nextCodepoint(const std::string& s, std::size_t& i)
+{
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    int extra = 0;
+    unsigned cp = 0;
+    if (c < 0x80) {
+        ++i;
+        return c;
+    } else if ((c & 0xE0) == 0xC0) {
+        extra = 1;
+        cp = c & 0x1Fu;
+    } else if ((c & 0xF0) == 0xE0) {
+        extra = 2;
+        cp = c & 0x0Fu;
+    } else if ((c & 0xF8) == 0xF0) {
+        extra = 3;
+        cp = c & 0x07u;
+    } else {
+        ++i;
+        return 0xFFFD;
+    }
+    ++i;
+    for (int k = 0; k < extra; ++k) {
+        if (i >= s.size() || (static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) return 0xFFFD;
+        cp = (cp << 6) | (static_cast<unsigned char>(s[i]) & 0x3Fu);
+        ++i;
+    }
+    return cp;
+}
+
+const char* translit(unsigned cp)
+{
+    if (cp >= 0xC0 && cp <= 0xC5) return "A";
+    if (cp == 0xC6) return "AE";
+    if (cp == 0xC7) return "C";
+    if (cp >= 0xC8 && cp <= 0xCB) return "E";
+    if (cp >= 0xCC && cp <= 0xCF) return "I";
+    if (cp == 0xD0) return "D";
+    if (cp == 0xD1) return "N";
+    if ((cp >= 0xD2 && cp <= 0xD6) || cp == 0xD8) return "O";
+    if (cp >= 0xD9 && cp <= 0xDC) return "U";
+    if (cp == 0xDD || cp == 0x178) return "Y";
+    if (cp == 0xDF) return "ss";
+    if (cp >= 0xE0 && cp <= 0xE5) return "a";
+    if (cp == 0xE6) return "ae";
+    if (cp == 0xE7) return "c";
+    if (cp >= 0xE8 && cp <= 0xEB) return "e";
+    if (cp >= 0xEC && cp <= 0xEF) return "i";
+    if (cp == 0xF0) return "d";
+    if (cp == 0xF1) return "n";
+    if ((cp >= 0xF2 && cp <= 0xF6) || cp == 0xF8) return "o";
+    if (cp >= 0xF9 && cp <= 0xFC) return "u";
+    if (cp == 0xFD || cp == 0xFF) return "y";
+    if (cp == 0x152) return "OE";
+    if (cp == 0x153) return "oe";
+    if (cp == 0xB5 || cp == 0x3BC) return "u";    // micro
+    if (cp == 0xB0) return "deg";
+    if (cp == 0x3C0) return "pi";
+    if (cp == 0x394) return "delta";
+    if (cp == 0x3A9) return "ohm";
+    return nullptr;
+}
+
+}  // namespace
+
+std::string asciiIdent(const std::string& utf8)
+{
+    std::string out;
+    bool pendingSep = false;
+    std::size_t i = 0;
+    while (i < utf8.size()) {
+        const unsigned cp = nextCodepoint(utf8, i);
+        std::string piece;
+        if ((cp >= '0' && cp <= '9') || (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z')) {
+            piece.push_back(static_cast<char>(cp));
+        } else if (const char* t = translit(cp)) {
+            piece = t;
+        }
+        if (piece.empty()) {
+            pendingSep = true;   // tout autre caractère devient un séparateur
+            continue;
+        }
+        if (pendingSep && !out.empty()) out.push_back('_');
+        pendingSep = false;
+        out += piece;
+    }
+    return out;
+}
+
+bool isCppReserved(const std::string& ident)
+{
+    static const std::set<std::string> words = {
+        "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch",
+        "char", "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr",
+        "constinit", "const_cast", "continue", "co_await", "co_return", "co_yield", "decltype", "default", "delete",
+        "do", "double", "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float", "for",
+        "friend", "goto", "if", "inline", "int", "long", "mutable", "namespace", "new", "noexcept", "not", "not_eq",
+        "nullptr", "operator", "or", "or_eq", "private", "protected", "public", "register", "reinterpret_cast",
+        "requires", "return", "short", "signed", "sizeof", "static", "static_assert", "static_cast", "struct",
+        "switch", "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename",
+        "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
+        // Noms à éviter dans le code généré.
+        "main", "std", "flrt", "flg", "args", "argc", "argv", "NULL", "EOF", "errno", "stdin", "stdout", "stderr",
+        "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "size_t",
+        // Macros de <windows.h>, qu'un bloc C++ du projet peut inclure avant le code du VI…
+        "min", "max", "near", "far", "small", "hyper", "interface", "pascal", "cdecl", "IN", "OUT", "OPTIONAL",
+        "CONST", "VOID", "ERROR", "NO_ERROR", "TRUE", "FALSE", "NEAR", "FAR", "DELETE", "STRICT", "THIS", "INFINITE",
+        // … et de la bibliothèque C, que le runtime inclut toujours.
+        "NAN", "INFINITY", "HUGE_VAL", "M_PI", "M_E", "assert", "RAND_MAX", "INT_MAX", "INT_MIN", "EXIT_SUCCESS",
+        "EXIT_FAILURE"};
+    return words.count(ident) != 0;
+}
+
+std::string cppIdent(const std::string& label, const std::string& fallback)
+{
+    std::string id = asciiIdent(label);
+    if (id.empty()) id = fallback;
+    if (id[0] >= '0' && id[0] <= '9') id = "v" + id;
+    if (isCppReserved(id)) id += "_";
+    return id;
+}
+
+bool isValidName(const std::string& name, std::string* why)
+{
+    const auto fail = [&](const char* msg) {
+        if (why) *why = msg;
+        return false;
+    };
+    if (name.empty()) return fail("le nom est vide");
+    if (name.size() > 96) return fail("le nom est trop long");
+    if (name.front() == ' ' || name.back() == ' ') return fail("le nom ne doit pas commencer ni finir par une espace");
+    if (name.front() == '.' || name.back() == '.') return fail("le nom ne doit pas commencer ni finir par un point");
+    for (const char ch : name) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        if (c < 0x20 || c == 0x7F) return fail("le nom contient un caractère de contrôle");
+        if (ch == '<' || ch == '>' || ch == ':' || ch == '"' || ch == '/' || ch == '\\' || ch == '|' || ch == '?' || ch == '*')
+            return fail("caractères interdits dans un nom : < > : \" / \\ | ? *");
+    }
+    if (asciiIdent(name).empty()) return fail("le nom doit contenir au moins une lettre ou un chiffre");
+    // Noms de périphériques réservés par Windows (avec ou sans extension).
+    std::string stem = toLowerAscii(name.substr(0, name.find('.')));
+    stem = trim(stem);
+    static const std::set<std::string> devices = {"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5",
+                                                  "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4",
+                                                  "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+    if (devices.count(stem)) return fail("ce nom est réservé par Windows");
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Littéraux C++
+// ---------------------------------------------------------------------------------------------
+
+std::string cppStringLiteral(const std::string& s)
+{
+    std::string out = "\"";
+    for (const char ch : s) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20 || c == 0x7F) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof buf, "\\%03o", c);   // octal : 3 chiffres, sans ambiguïté
+                    out += buf;
+                } else {
+                    out.push_back(ch);   // UTF-8 conservé tel quel
+                }
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+
+std::string cppDoubleLiteral(double v)
+{
+    if (std::isnan(v)) return "std::numeric_limits<double>::quiet_NaN()";
+    if (std::isinf(v)) return v > 0 ? "std::numeric_limits<double>::infinity()" : "(-std::numeric_limits<double>::infinity())";
+    char buf[40];
+    for (int prec = 15; prec <= 17; ++prec) {
+        std::snprintf(buf, sizeof buf, "%.*g", prec, v);
+        if (std::strtod(buf, nullptr) == v) break;
+    }
+    std::string s = buf;
+    if (s.find_first_of(".eE") == std::string::npos) s += ".0";
+    if (std::signbit(v)) s = "(" + s + ")";
+    return s;
+}
+
+std::string cppIntLiteral(int v)
+{
+    if (v == (-2147483647 - 1)) return "(-2147483647 - 1)";
+    if (v < 0) return "(" + std::to_string(v) + ")";
+    return std::to_string(v);
+}
+
+}  // namespace fl

@@ -1,0 +1,62 @@
+{
+  "format": 4,
+  "description": "Contrôle d'un lot de mesures de tension.\n« maximum (V) » est une variable : la boucle la relit et la réécrit à chaque tour, sans registre à décalage.\n« défauts » est une variable globale : le sous-VI Limites y compte, ce VI la lit après la boucle.",
+  "variables": [
+    {"id": "v1", "name": "mesures (V)", "type": "f64[]", "scope": "in", "default": [5, 5.1, 4.7, 5.3, 4.9]},
+    {"id": "v2", "name": "maximum (V)", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v3", "name": "défauts relevés", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n20", "type": "comment", "x": 40, "y": 20, "props": {"text": "Exemple : variables. Le repère numéroté d'un bloc donne son rang d'exécution dans son cadre."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 110, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "for", "x": 260, "y": 60, "w": 520, "h": 200, "tunnels": [{"id": "t1", "kind": "in", "y": 60, "mode": "index"}], "frames": [
+        {
+          "nodes": [
+            {"id": "n3", "type": "subvi", "x": 60, "y": 30, "props": {"vi": "Limites"}},
+            {"id": "n4", "type": "var", "x": 60, "y": 130, "props": {"var": "v2", "access": "read"}},
+            {"id": "n5", "type": "num.minmax", "x": 250, "y": 90},
+            {"id": "n6", "type": "var", "x": 370, "y": 110, "props": {"var": "v2", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "w10", "from": ["n2", "t1"], "to": ["n3", "v1"]},
+            {"id": "w11", "from": ["n2", "t1"], "to": ["n5", "x"]},
+            {"id": "w12", "from": ["n4", "out"], "to": ["n5", "y"]},
+            {"id": "w13", "from": ["n5", "max"], "to": ["n6", "in"]}
+          ]
+        }
+      ]},
+      {"id": "n7", "type": "var", "x": 840, "y": 110, "props": {"var": "g3", "access": "read"}},
+      {"id": "n8", "type": "var", "x": 1000, "y": 110, "props": {"var": "v3", "access": "write"}},
+      {"id": "n10", "type": "const.i32", "x": 950, "y": 200, "props": {"value": 0}},
+      {"id": "n9", "type": "cmp.gt", "x": 1000, "y": 180},
+      {"id": "n11", "type": "case", "x": 1100, "y": 170, "w": 310, "h": 100, "props": {"shown": 0}, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "n12", "type": "const.string", "x": 30, "y": 40, "props": {"value": "Lot à reprendre"}},
+            {"id": "n13", "type": "console.print", "x": 200, "y": 20}
+          ],
+          "wires": [
+            {"id": "w20", "from": ["n12", "out"], "to": ["n13", "x"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "n14", "type": "const.string", "x": 30, "y": 40, "props": {"value": "Lot conforme"}},
+            {"id": "n15", "type": "console.print", "x": 200, "y": 20}
+          ],
+          "wires": [
+            {"id": "w21", "from": ["n14", "out"], "to": ["n15", "x"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "t1"]},
+      {"id": "w2", "from": ["n7", "out"], "to": ["n8", "in"]},
+      {"id": "w3", "from": ["n7", "out"], "to": ["n9", "x"]},
+      {"id": "w4", "from": ["n10", "out"], "to": ["n9", "y"]},
+      {"id": "w5", "from": ["n9", "out"], "to": ["n11", "sel"]}
+    ]
+  }
+}

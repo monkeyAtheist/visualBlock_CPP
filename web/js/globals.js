@@ -1,0 +1,200 @@
+// globals.js — page « Variables globales » d'un projet : le seul endroit où elles se déclarent.
+// Un tableau, une ligne par variable : nom, type, valeur initiale, constante ou non, à quoi elle
+// sert, et les VI qui s'en servent. Chaque modification part aussitôt vers globals.json.
+
+import { h, scopeGlyph } from './util.js';
+import {
+  on, proj, projectInfo, activePage, activeDoc, openVi, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError,
+} from './store.js';
+import { BASE_TYPES, typeClass, splitType, makeType, convertValue, defaultValue, valueHint } from './types.js';
+import { textInput, select, valueField, rebuild, SHAPES } from './fields.js';
+import { toast, askConfirm } from './dialogs.js';
+
+let view = null;
+let pending = 0;
+let focusName = null;   // globale qui vient d'être ajoutée : son nom reçoit le focus au prochain rendu
+
+export function initGlobalsPage(diagramView) {
+  view = diagramView;
+  for (const evt of ['active', 'state', 'analysis']) on(evt, schedule);
+}
+
+function schedule() {
+  if (pending) return;
+  pending = setTimeout(() => {
+    pending = 0;
+    const root = document.getElementById('page');
+    rebuild(root, render);
+    if (focusName) {
+      const el = root.querySelector(`[data-key="g-name-${focusName}"]`);
+      focusName = null;
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    }
+  }, 0);
+}
+
+// Montre, dans un VI, le premier accès à une globale.
+async function show(project, vi, id) {
+  try {
+    await openVi(project, vi);
+    const first = activeDoc()?.accesses(id)[0];
+    if (first) view.focusNode(first.id);
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+// Les VI qui lisent la variable, puis ceux qui y écrivent, d'après la dernière vérification du projet.
+function usage(project, g, analysis) {
+  if (!analysis) return h('span', { class: 'muted' }, 'vérification en cours');
+  const readers = [];
+  const writers = [];
+  for (const [name, vi] of Object.entries(analysis.vis || {})) {
+    const v = vi.vars?.[g.id];
+    if (!v || v.scope !== 'global') continue;   // une variable du VI peut porter le même identifiant
+    if (v.reads) readers.push(name);
+    if (v.writes) writers.push(name);
+  }
+  if (!readers.length && !writers.length) return h('span', { class: 'muted' }, 'pas encore utilisée');
+  const links = (names) => names.map((name, i) => [
+    i ? ', ' : '',
+    h('button', { class: 'link', title: `Ouvrir « ${name} » sur son premier accès à cette variable`, onclick: () => show(project, name, g.id) }, name),
+  ]);
+  return [
+    readers.length ? h('div', {}, 'lue dans ', links(readers)) : null,
+    writers.length
+      ? h('div', { class: g.const ? 'bad' : null, title: g.const ? 'Une constante ne s\'écrit pas : ces VI sont en erreur.' : null }, 'écrite dans ', links(writers))
+      : null,
+  ];
+}
+
+async function add(project) {
+  let k = (projectInfo(project)?.globals || []).length + 1;
+  let name = `globale ${k}`;
+  while (globalNameError(project, name)) name = `globale ${++k}`;
+  try {
+    const g = await addGlobal(project, { name, type: 'f64' });
+    focusName = g.id;
+    schedule();
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+function rename(project, g, text) {
+  const name = text.trim();
+  if (name === g.name) {
+    schedule();   // des espaces en trop : le champ reprend le nom tel qu'il est
+    return;
+  }
+  const err = globalNameError(project, name, g.id);
+  if (err) {
+    toast(err, 'error');
+    schedule();
+    return;
+  }
+  updateGlobal(project, g.id, { name }).catch((err) => {
+    reportError(err);
+    schedule();
+  });
+}
+
+async function remove(project, g) {
+  const yes = await askConfirm({
+    title: `Supprimer « ${g.name} » ?`,
+    message: 'La variable globale sera retirée du projet. Cette suppression ne s\'annule pas.',
+    okLabel: 'Supprimer la variable',
+    danger: true,
+  });
+  if (!yes) return;
+  try {
+    await removeGlobal(project, g.id);
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+function row(project, g, analysis) {
+  const change = (patch) => updateGlobal(project, g.id, patch).catch((err) => {
+    reportError(err);
+    schedule();
+  });
+  const { base, rank } = splitType(g.type);
+  const value = g.default ?? defaultValue(g.type);
+  // La valeur convertie se calcule au moment de l'écriture : elle peut venir d'être saisie.
+  const retype = (type) => change((now) => ({ type, default: convertValue(now.default ?? defaultValue(now.type), type) }));
+  const ident = analysis?.globals?.[g.id]?.ident;
+  const shapes = rank > 2 ? [...SHAPES, [String(rank), `Tableau à ${rank} dimensions`]] : SHAPES;
+
+  const constant = h('input', { type: 'checkbox', 'data-key': 'g-const-' + g.id, 'aria-label': `« ${g.name} » est une constante` });
+  constant.checked = !!g.const;
+  constant.addEventListener('change', () => change({ const: constant.checked }));
+
+  // À quoi elle sert : sous le nom, et en commentaire dans le C++ généré.
+  const description = textInput('g-desc-' + g.id, g.description || '', (text) => change({ description: text.trim() }));
+  description.classList.add('g-desc');
+  description.placeholder = 'À quoi sert-elle ?';
+  description.setAttribute('aria-label', `Description de « ${g.name} »`);
+  description.title = g.description || 'Reprise en commentaire dans le code C++ généré';
+
+  // Deux lignes par variable : ce qui la définit, puis sa description et son nom en C++.
+  return h('tbody', { class: 'g-var' + (g.const ? ' const' : ''), dataset: { global: g.id } },
+    h('tr', {},
+      h('td', { class: 'g-name' },
+        h('div', { class: 'g-name-line' },
+          h('span', { class: 'pin-chip ' + typeClass(g.type), title: g.const ? 'Constante' : 'Variable globale' }, scopeGlyph(g.const ? 'const' : 'global', 14)),
+          textInput('g-name-' + g.id, g.name, (text) => rename(project, g, text)))),
+      h('td', {}, select('g-type-' + g.id, base, BASE_TYPES, (b) => retype(makeType(b, rank)))),
+      h('td', {}, select('g-shape-' + g.id, String(rank), shapes, (r) => retype(makeType(base, Number(r))))),
+      h('td', { class: 'g-value', title: valueHint(g.type) || null }, valueField('g-default-' + g.id, g.type, value, (v) => change({ default: v }), schedule)),
+      h('td', { class: 'g-const' }, constant),
+      h('td', { class: 'g-usage', rowspan: '2' }, usage(project, g, analysis)),
+      h('td', { class: 'g-actions', rowspan: '2' },
+        h('button', { class: 'mini g-delete', title: `Supprimer « ${g.name} »`, 'aria-label': `Supprimer « ${g.name} »`, onclick: () => remove(project, g) }, '×'))),
+    h('tr', {},
+      h('td', { class: 'g-more', colspan: '5' },
+        h('div', { class: 'g-more-line' },
+          description,
+          ident ? h('code', { class: 'g-ident', title: 'Son nom dans le code C++ généré' }, ident) : null))));
+}
+
+function render(root) {
+  root.replaceChildren();
+  const page = activePage();
+  if (!page || page.kind !== 'globals') return;
+  const project = page.project;
+  const globals = projectInfo(project)?.globals || [];
+  const analysis = proj(project).analysis;
+
+  root.append(
+    h('header', { class: 'page-head' },
+      h('div', {},
+        h('h1', {}, 'Variables globales'),
+        h('p', { class: 'page-sub' }, `Projet « ${project} »`)),
+      h('button', { class: 'btn primary', 'data-key': 'g-add', onclick: () => add(project) }, 'Ajouter une variable')),
+    h('p', { class: 'page-text' },
+      'Elles se déclarent ici, et nulle part ailleurs ; tous les VI du projet les lisent et y écrivent. Dans un VI, posez une variable '
+      + 'et choisissez-la dans sa liste, ou prenez-la dans la palette sous « Variables existantes ». Une constante se lit, elle ne s\'écrit pas.'));
+
+  if (!globals.length) {
+    root.append(h('p', { class: 'page-empty' },
+      'Ce projet n\'a pas encore de variable globale. Ajoutez-en une pour partager une valeur entre plusieurs VI, ou pour donner un nom à une constante du projet.'));
+  } else {
+    root.append(h('table', { class: 'globals' },
+      h('colgroup', {}, ['c-name', 'c-type', 'c-shape', 'c-value', 'c-const', 'c-usage', 'c-actions'].map((c) => h('col', { class: c }))),
+      h('thead', {}, h('tr', {},
+        h('th', { scope: 'col' }, 'Nom'),
+        h('th', { scope: 'col' }, 'Type'),
+        h('th', { scope: 'col' }, 'Forme'),
+        h('th', { scope: 'col' }, 'Valeur initiale'),
+        h('th', { scope: 'col', title: 'Lecture seule : sa valeur est celle déclarée ici' }, 'Constante'),
+        h('th', { scope: 'col' }, 'Utilisation'),
+        h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
+      globals.map((g) => row(project, g, analysis))));
+  }
+  root.append(h('p', { class: 'page-note' },
+    'Chaque modification est enregistrée aussitôt dans ', h('code', {}, 'globals.json'), ', à la racine du projet : elle ne passe ni par « Enregistrer » ni par « Annuler ».'));
+}

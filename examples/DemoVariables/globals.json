@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "variables": [
+    {"id": "g1", "name": "limite basse (V)", "type": "f64", "default": 4.8, "const": true, "description": "en dessous, la mesure compte comme un défaut"},
+    {"id": "g2", "name": "limite haute (V)", "type": "f64", "default": 5.2, "const": true, "description": "au-dessus, la mesure compte comme un défaut"},
+    {"id": "g3", "name": "défauts", "type": "i32", "default": 0, "description": "mesures hors limites relevées depuis le lancement"}
+  ]
+}

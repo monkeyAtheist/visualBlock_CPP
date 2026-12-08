@@ -1,0 +1,49 @@
+{
+  "format": 4,
+  "description": "Dit si une mesure se tient entre les deux limites du projet, et compte celles qui en sortent.\nLes limites sont des constantes du projet et le compteur une variable globale : tous les VI du projet les partagent, et ils se déclarent sur la page « Variables globales ».",
+  "variables": [
+    {"id": "v1", "name": "mesure (V)", "type": "f64", "scope": "in", "default": 5},
+    {"id": "v2", "name": "conforme", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n20", "type": "comment", "x": 40, "y": 20, "props": {"text": "Les limites sont des constantes du projet, déclarées sur sa page « Variables globales » : le VI principal ne les lui passe pas."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 70, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 130, "props": {"var": "g1", "access": "read"}},
+      {"id": "n3", "type": "var", "x": 40, "y": 190, "props": {"var": "g2", "access": "read"}},
+      {"id": "n4", "type": "cmp.ge", "x": 270, "y": 70},
+      {"id": "n5", "type": "cmp.le", "x": 270, "y": 150},
+      {"id": "n6", "type": "bool.and", "x": 370, "y": 110},
+      {"id": "n7", "type": "var", "x": 470, "y": 120, "props": {"var": "v2", "access": "write"}},
+      {"id": "n8", "type": "case", "x": 470, "y": 190, "w": 360, "h": 110, "props": {"shown": 1}, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "n12", "type": "comment", "x": 30, "y": 45, "props": {"text": "Mesure conforme : rien à compter."}}
+          ],
+          "wires": []
+        },
+        {
+          "nodes": [
+            {"id": "n9", "type": "var", "x": 30, "y": 50, "props": {"var": "g3", "access": "read"}},
+            {"id": "n10", "type": "num.inc", "x": 160, "y": 40},
+            {"id": "n11", "type": "var", "x": 230, "y": 50, "props": {"var": "g3", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "w9", "from": ["n9", "out"], "to": ["n10", "x"]},
+            {"id": "w10", "from": ["n10", "out"], "to": ["n11", "in"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n4", "x"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n4", "y"]},
+      {"id": "w3", "from": ["n1", "out"], "to": ["n5", "x"]},
+      {"id": "w4", "from": ["n3", "out"], "to": ["n5", "y"]},
+      {"id": "w5", "from": ["n4", "out"], "to": ["n6", "x"]},
+      {"id": "w6", "from": ["n5", "out"], "to": ["n6", "y"]},
+      {"id": "w7", "from": ["n6", "out"], "to": ["n7", "in"]},
+      {"id": "w8", "from": ["n6", "out"], "to": ["n8", "sel"]}
+    ]
+  }
+}

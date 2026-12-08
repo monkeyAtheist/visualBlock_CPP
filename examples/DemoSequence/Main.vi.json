@@ -1,0 +1,169 @@
+{
+  "format": 6,
+  "description": "Séquence de test d'une alimentation.\nLa séquence fixe l'ordre : préparer, régler, mesurer, conclure. Le nombre de points passe du cadre 2 au cadre 3 par un fil ; « relevé », écrit dans le cadre 1 et lu à deux endroits du cadre 4, est une variable.\nLa condition du cadre 2 aiguille sur une chaîne ; la boucle While du cadre 3 continue tant que sa condition est vraie.\nLe cadre en tirets du cadre 4 ne s'exécute qu'en mode Débogage.",
+  "variables": [
+    {"id": "v1", "name": "mode", "type": "string", "scope": "in", "default": "rapide"},
+    {"id": "v2", "name": "tension", "type": "f64", "scope": "in", "default": 5.1},
+    {"id": "v3", "name": "relevé", "type": "f64", "scope": "local", "default": 0},
+    {"id": "v5", "name": "conforme", "type": "bool", "scope": "out", "default": false}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n43", "type": "comment", "x": 40, "y": 20, "props": {"text": "Exemple : séquence, fil d'un cadre au suivant, condition à plusieurs cas, désactivation. Essayez --mode=complet, --tension=5.4, puis cochez Débogage."}},
+      {"id": "n1", "type": "sequence", "x": 40, "y": 80, "w": 2190, "h": 410, "props": {"layout": "flat"}, "tunnels": [{"id": "t1", "kind": "pass", "y": 120}], "frames": [
+        {
+          "w": 300,
+          "nodes": [
+            {"id": "n40", "type": "comment", "x": 30, "y": 30, "props": {"text": "1. Préparation"}},
+            {"id": "n2", "type": "const.string", "x": 30, "y": 80, "props": {"value": "Mise sous tension"}},
+            {"id": "n3", "type": "console.print", "x": 190, "y": 70},
+            {"id": "n4", "type": "var", "x": 30, "y": 150, "props": {"var": "v2", "access": "read"}},
+            {"id": "n5", "type": "var", "x": 170, "y": 150, "props": {"var": "v3", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["n2", "out"], "to": ["n3", "x"]},
+            {"id": "w2", "from": ["n4", "out"], "to": ["n5", "in"]}
+          ]
+        },
+        {
+          "w": 380,
+          "nodes": [
+            {"id": "n41", "type": "comment", "x": 330, "y": 30, "props": {"text": "2. Réglage : le mode choisit le nombre de points"}},
+            {"id": "n6", "type": "var", "x": 330, "y": 110, "props": {"var": "v1", "access": "read"}},
+            {"id": "n7", "type": "case", "x": 440, "y": 70, "w": 170, "h": 90, "props": {"selector": "string", "shown": 0}, "tunnels": [{"id": "t1", "kind": "out", "y": 50}], "frames": [
+              {
+                "values": ["rapide"],
+                "nodes": [
+                  {"id": "n50", "type": "const.i32", "x": 50, "y": 40, "props": {"value": 1}}
+                ],
+                "wires": [
+                  {"id": "w3", "from": ["n50", "out"], "to": ["n7", "t1"]}
+                ]
+              },
+              {
+                "values": ["complet", "long"],
+                "nodes": [
+                  {"id": "n51", "type": "const.i32", "x": 50, "y": 40, "props": {"value": 5}}
+                ],
+                "wires": [
+                  {"id": "w4", "from": ["n51", "out"], "to": ["n7", "t1"]}
+                ]
+              },
+              {
+                "values": [],
+                "default": true,
+                "nodes": [
+                  {"id": "n52", "type": "const.i32", "x": 50, "y": 40, "props": {"value": 3}}
+                ],
+                "wires": [
+                  {"id": "w5", "from": ["n52", "out"], "to": ["n7", "t1"]}
+                ]
+              }
+            ]},
+            {"id": "n45", "type": "comment", "x": 440, "y": 180, "props": {"text": "Le nombre de points passe au cadre 3\npar un fil : il traverse le trait de séparation."}}
+          ],
+          "wires": [
+            {"id": "w6", "from": ["n6", "out"], "to": ["n7", "sel"]},
+            {"id": "w7", "from": ["n7", "t1"], "to": ["n1", "t1"]}
+          ]
+        },
+        {
+          "w": 750,
+          "nodes": [
+            {"id": "n44", "type": "comment", "x": 710, "y": 30, "props": {"text": "3. Mesure : la boucle continue tant qu'il reste des points"}},
+            {"id": "n9", "type": "while", "x": 780, "y": 70, "w": 620, "h": 190, "props": {"condition": "continue"}, "tunnels": [{"id": "t1", "kind": "in", "y": 150}], "frames": [
+              {
+                "nodes": [
+                  {"id": "n10", "type": "num.inc", "x": 60, "y": 80},
+                  {"id": "n20", "type": "const.string", "x": 150, "y": 30, "props": {"value": "Mesure n° "}},
+                  {"id": "n11", "type": "str.from_num", "x": 140, "y": 80},
+                  {"id": "n12", "type": "str.concat", "x": 320, "y": 30},
+                  {"id": "n13", "type": "console.print", "x": 490, "y": 30},
+                  {"id": "n21", "type": "cmp.lt", "x": 500, "y": 120}
+                ],
+                "wires": [
+                  {"id": "w8", "from": ["n9", "i"], "to": ["n10", "x"]},
+                  {"id": "w9", "from": ["n10", "out"], "to": ["n11", "x"]},
+                  {"id": "w10", "from": ["n20", "out"], "to": ["n12", "a"]},
+                  {"id": "w11", "from": ["n11", "out"], "to": ["n12", "b"]},
+                  {"id": "w12", "from": ["n12", "out"], "to": ["n13", "x"]},
+                  {"id": "w13", "from": ["n10", "out"], "to": ["n21", "x"]},
+                  {"id": "w14", "from": ["n9", "t1"], "to": ["n21", "y"]},
+                  {"id": "w15", "from": ["n21", "out"], "to": ["n9", "stop"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w16", "from": ["n1", "t1"], "to": ["n9", "t1"]}
+          ]
+        },
+        {
+          "w": 760,
+          "nodes": [
+            {"id": "n42", "type": "comment", "x": 1460, "y": 30, "props": {"text": "4. Verdict : les tolérances sont des constantes du projet"}},
+            {"id": "n15", "type": "var", "x": 1460, "y": 80, "props": {"var": "v3", "access": "read"}},
+            {"id": "n22", "type": "var", "x": 1460, "y": 120, "props": {"var": "g1", "access": "read"}},
+            {"id": "n23", "type": "var", "x": 1460, "y": 180, "props": {"var": "g2", "access": "read"}},
+            {"id": "n16", "type": "cmp.ge", "x": 1660, "y": 80},
+            {"id": "n17", "type": "cmp.le", "x": 1660, "y": 140},
+            {"id": "n18", "type": "bool.and", "x": 1740, "y": 110},
+            {"id": "n24", "type": "var", "x": 1830, "y": 70, "props": {"var": "v5", "access": "write"}},
+            {"id": "n19", "type": "case", "x": 1830, "y": 110, "w": 330, "h": 90, "props": {"shown": 0}, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "n60", "type": "const.string", "x": 30, "y": 40, "props": {"value": "Tension dans la tolérance"}},
+                  {"id": "n61", "type": "console.print", "x": 230, "y": 30}
+                ],
+                "wires": [
+                  {"id": "w17", "from": ["n60", "out"], "to": ["n61", "x"]}
+                ]
+              },
+              {
+                "nodes": [
+                  {"id": "n62", "type": "const.string", "x": 30, "y": 40, "props": {"value": "Tension hors tolérance"}},
+                  {"id": "n63", "type": "console.print", "x": 230, "y": 30}
+                ],
+                "wires": [
+                  {"id": "w18", "from": ["n62", "out"], "to": ["n63", "x"]}
+                ]
+              }
+            ]},
+            {"id": "n30", "type": "disable", "x": 1460, "y": 250, "w": 600, "h": 130, "props": {"state": "debug", "shown": 0}, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "n31", "type": "const.string", "x": 190, "y": 20, "props": {"value": "Relevé (V) : "}},
+                  {"id": "n32", "type": "var", "x": 40, "y": 80, "props": {"var": "v3", "access": "read"}},
+                  {"id": "n33", "type": "str.from_num", "x": 150, "y": 60},
+                  {"id": "n34", "type": "str.concat", "x": 320, "y": 30},
+                  {"id": "n35", "type": "console.print", "x": 490, "y": 30}
+                ],
+                "wires": [
+                  {"id": "w19", "from": ["n32", "out"], "to": ["n33", "x"]},
+                  {"id": "w20", "from": ["n31", "out"], "to": ["n34", "a"]},
+                  {"id": "w21", "from": ["n33", "out"], "to": ["n34", "b"]},
+                  {"id": "w22", "from": ["n34", "out"], "to": ["n35", "x"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w23", "from": ["n15", "out"], "to": ["n16", "x"]},
+            {"id": "w24", "from": ["n22", "out"], "to": ["n16", "y"]},
+            {"id": "w25", "from": ["n15", "out"], "to": ["n17", "x"]},
+            {"id": "w26", "from": ["n23", "out"], "to": ["n17", "y"]},
+            {"id": "w27", "from": ["n16", "out"], "to": ["n18", "x"]},
+            {"id": "w28", "from": ["n17", "out"], "to": ["n18", "y"]},
+            {"id": "w29", "from": ["n18", "out"], "to": ["n24", "in"]},
+            {"id": "w30", "from": ["n18", "out"], "to": ["n19", "sel"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

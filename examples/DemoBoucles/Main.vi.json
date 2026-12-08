@@ -1,0 +1,105 @@
+{
+  "format": 4,
+  "description": "Charge d'un circuit RC, pas à pas.\nLa boucle For affiche les premiers points de la courbe ; la boucle While compte les pas nécessaires pour atteindre 95 % de E ; la condition donne le verdict.",
+  "variables": [
+    {"id": "n1", "name": "points", "type": "i32", "scope": "in", "default": 5},
+    {"id": "n2", "name": "E (V)", "type": "f64", "scope": "in", "default": 5},
+    {"id": "n3", "name": "pas (ms)", "type": "f64", "scope": "in", "default": 1},
+    {"id": "n4", "name": "tau (ms)", "type": "f64", "scope": "in", "default": 20},
+    {"id": "n33", "name": "limite (pas)", "type": "i32", "scope": "in", "default": 60},
+    {"id": "n32", "name": "tension atteinte (V)", "type": "auto", "scope": "out"},
+    {"id": "n31", "name": "pas nécessaires", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": 0, "y": 60, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 10, "y": 150, "props": {"var": "n2", "access": "read"}},
+      {"id": "n3", "type": "var", "x": -10, "y": 210, "props": {"var": "n3", "access": "read"}},
+      {"id": "n4", "type": "var", "x": -10, "y": 270, "props": {"var": "n4", "access": "read"}},
+      {"id": "n5", "type": "const.f64", "x": 200, "y": 100, "props": {"value": 0}},
+      {"id": "n10", "type": "for", "x": 250, "y": 40, "w": 350, "h": 200, "tunnels": [{"id": "v", "kind": "shift", "y": 70}, {"id": "t1", "kind": "in", "y": 90}, {"id": "t2", "kind": "in", "y": 110}, {"id": "t3", "kind": "in", "y": 130}], "frames": [
+        {
+          "nodes": [
+            {"id": "n11", "type": "subvi", "x": 90, "y": 40, "props": {"vi": "Pas RC"}},
+            {"id": "n12", "type": "console.print", "x": 240, "y": 100}
+          ],
+          "wires": [
+            {"id": "w20", "from": ["n10", "v"], "to": ["n11", "n1"]},
+            {"id": "w21", "from": ["n10", "t1"], "to": ["n11", "n2"]},
+            {"id": "w22", "from": ["n10", "t2"], "to": ["n11", "n3"]},
+            {"id": "w23", "from": ["n10", "t3"], "to": ["n11", "n4"]},
+            {"id": "w24", "from": ["n11", "n9"], "to": ["n10", "v"]},
+            {"id": "w25", "from": ["n11", "n9"], "to": ["n12", "x"]}
+          ]
+        }
+      ]},
+      {"id": "n6", "type": "const.f64", "x": 200, "y": 360, "props": {"value": 0}},
+      {"id": "n7", "type": "const.f64", "x": 90, "y": 460, "props": {"value": 0.95}},
+      {"id": "n8", "type": "num.mul", "x": 170, "y": 440},
+      {"id": "n20", "type": "while", "x": 250, "y": 300, "w": 410, "h": 230, "tunnels": [{"id": "v", "kind": "shift", "y": 70}, {"id": "t1", "kind": "in", "y": 90}, {"id": "t2", "kind": "in", "y": 110}, {"id": "t3", "kind": "in", "y": 130}, {"id": "t4", "kind": "in", "y": 160}, {"id": "t5", "kind": "out", "y": 180}], "frames": [
+        {
+          "nodes": [
+            {"id": "n21", "type": "subvi", "x": 90, "y": 40, "props": {"vi": "Pas RC"}},
+            {"id": "n22", "type": "cmp.ge", "x": 270, "y": 130}
+          ],
+          "wires": [
+            {"id": "w30", "from": ["n20", "v"], "to": ["n21", "n1"]},
+            {"id": "w31", "from": ["n20", "t1"], "to": ["n21", "n2"]},
+            {"id": "w32", "from": ["n20", "t2"], "to": ["n21", "n3"]},
+            {"id": "w33", "from": ["n20", "t3"], "to": ["n21", "n4"]},
+            {"id": "w34", "from": ["n21", "n9"], "to": ["n20", "v"]},
+            {"id": "w35", "from": ["n21", "n9"], "to": ["n22", "x"]},
+            {"id": "w36", "from": ["n20", "t4"], "to": ["n22", "y"]},
+            {"id": "w37", "from": ["n22", "out"], "to": ["n20", "stop"]},
+            {"id": "w38", "from": ["n20", "i"], "to": ["n20", "t5"]}
+          ]
+        }
+      ]},
+      {"id": "n32", "type": "var", "x": 720, "y": 360, "props": {"var": "n32", "access": "write"}},
+      {"id": "n30", "type": "num.inc", "x": 720, "y": 460},
+      {"id": "n31", "type": "var", "x": 820, "y": 470, "props": {"var": "n31", "access": "write"}},
+      {"id": "n33", "type": "var", "x": 650, "y": 540, "props": {"var": "n33", "access": "read"}},
+      {"id": "n34", "type": "cmp.gt", "x": 820, "y": 520},
+      {"id": "n40", "type": "case", "x": 920, "y": 510, "w": 300, "h": 100, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "n41", "type": "const.string", "x": 30, "y": 50, "props": {"value": "Montée trop lente"}},
+            {"id": "n42", "type": "console.print", "x": 190, "y": 30}
+          ],
+          "wires": [
+            {"id": "w50", "from": ["n41", "out"], "to": ["n42", "x"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "n43", "type": "const.string", "x": 30, "y": 50, "props": {"value": "Montée conforme"}},
+            {"id": "n44", "type": "console.print", "x": 190, "y": 30}
+          ],
+          "wires": [
+            {"id": "w51", "from": ["n43", "out"], "to": ["n44", "x"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n10", "n"]},
+      {"id": "w2", "from": ["n5", "out"], "to": ["n10", "v"]},
+      {"id": "w3", "from": ["n2", "out"], "to": ["n10", "t1"]},
+      {"id": "w4", "from": ["n3", "out"], "to": ["n10", "t2"]},
+      {"id": "w5", "from": ["n4", "out"], "to": ["n10", "t3"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n20", "v"]},
+      {"id": "w7", "from": ["n2", "out"], "to": ["n20", "t1"]},
+      {"id": "w8", "from": ["n3", "out"], "to": ["n20", "t2"]},
+      {"id": "w9", "from": ["n4", "out"], "to": ["n20", "t3"]},
+      {"id": "w10", "from": ["n2", "out"], "to": ["n8", "x"]},
+      {"id": "w11", "from": ["n7", "out"], "to": ["n8", "y"]},
+      {"id": "w12", "from": ["n8", "out"], "to": ["n20", "t4"]},
+      {"id": "w13", "from": ["n20", "t5"], "to": ["n30", "x"]},
+      {"id": "w14", "from": ["n30", "out"], "to": ["n31", "in"]},
+      {"id": "w15", "from": ["n20", "v"], "to": ["n32", "in"]},
+      {"id": "w16", "from": ["n30", "out"], "to": ["n34", "x"]},
+      {"id": "w17", "from": ["n33", "out"], "to": ["n34", "y"]},
+      {"id": "w18", "from": ["n34", "out"], "to": ["n40", "sel"]}
+    ]
+  }
+}

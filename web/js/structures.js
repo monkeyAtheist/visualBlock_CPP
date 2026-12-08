@@ -1,0 +1,289 @@
+// structures.js — ce que l'éditeur sait des structures : natures, cadres, cas, bornes fixes.
+// Les règles (types, erreurs, ordre) restent celles du cœur C++ ; ceci ne sert qu'à dessiner et à éditer.
+
+// frames : nombre de cadres d'une structure neuve ; many : on peut en ajouter et en retirer.
+export const STRUCT = {
+  while: {
+    title: 'Boucle While',
+    frames: 1,
+    description: 'Répète son contenu jusqu\'à ce que la condition d\'arrêt soit vraie. Le contenu s\'exécute au moins une fois.',
+  },
+  for: {
+    title: 'Boucle For',
+    frames: 1,
+    description: 'Répète son contenu N fois. La borne i donne le numéro de l\'itération, de 0 à N − 1.',
+  },
+  case: {
+    title: 'Condition',
+    frames: 2,
+    many: true,
+    description: 'Exécute un seul de ses cas, choisi par la valeur câblée sur le sélecteur : Vrai ou Faux pour un booléen, une liste de valeurs par cas pour un entier ou une chaîne.',
+  },
+  sequence: {
+    title: 'Séquence',
+    frames: 2,
+    many: true,
+    description: 'Exécute ses cadres l\'un après l\'autre, dans l\'ordre. Elle fixe l\'ordre d\'exécution là où aucun fil ne le dit, entre deux accès à une variable par exemple. Un fil tiré d\'un cadre vers un cadre suivant y fait passer sa valeur.',
+  },
+  disable: {
+    title: 'Désactivation',
+    frames: 2,
+    description: 'Met du code de côté sans le supprimer, comme on commente du code. Activée, elle exécute son cadre Actif ; désactivée, son cadre Inactif. Elle peut aussi suivre le mode Débogage.',
+  },
+  timed: {
+    title: 'Boucle cadencée',
+    frames: 1,
+    keywords: 'période périodique timer minuterie temps cadence',
+    description: 'Répète son contenu à intervalles réguliers : un tour par période. À la fin de chaque tour, elle relit ses bornes de droite : la période, le nombre de tours N, la remise à zéro et l\'arrêt. Sans N ni arrêt, elle tourne sans fin. Le contenu s\'exécute au moins une fois.',
+  },
+  try: {
+    title: 'Gestion d\'erreur',
+    frames: 3,
+    keywords: 'essayer try catch finally exception attraper',
+    description: 'Exécute son cadre Essayer. Si une erreur y est levée, le cadre En cas d\'erreur l\'attrape, avec son code et son message ; le cadre Dans tous les cas s\'exécute ensuite, qu\'il y ait eu une erreur ou non.',
+  },
+};
+
+export const STRUCT_MIN_W = 120;
+export const STRUCT_MIN_H = 80;
+export const FRAME_MIN_W = 80;      // bande d'une séquence à plat
+export const MAX_FRAMES = 64;       // cas d'une condition, cadres d'une séquence
+
+// Broches propres aux structures : un tunnel ne peut pas porter ces identifiants.
+export const RESERVED_PINS = new Set(['i', 'n', 'stop', 'sel', 'period', 'count', 'reset', 'elapsed', 'late', 'code', 'message', 'rethrow']);
+
+export const isStructure = (node) => !!node && Object.prototype.hasOwnProperty.call(STRUCT, node.type);
+// Une boucle : elle seule porte des registres à décalage et des tunnels indexés.
+export const isLoop = (node) => node?.type === 'while' || node?.type === 'for' || node?.type === 'timed';
+
+// Cadres d'une gestion d'erreur, dans l'ordre.
+export const TRY_FRAMES = ['Essayer', 'En cas d\'erreur', 'Dans tous les cas'];
+export const TRY_CATCH = 1;
+
+// Bornes fixes posées à l'intérieur d'une structure, en colonne dans ses coins du bas : à gauche ce
+// qu'elle donne à son contenu, à droite ce qu'elle en reçoit. De bas en haut : [broche, type, signe, infobulle].
+// frame : le seul cadre où elles existent (toutes les bornes d'une boucle sont dans son unique cadre).
+export const FIXED = {
+  while: { left: [['i']], right: [['stop']] },
+  for: { left: [['i']], right: [] },
+  timed: {
+    left: [
+      ['i'],
+      ['elapsed', 'f64', 't', 't : instant prévu du début du tour, en millisecondes depuis le tour 0'],
+      ['late', 'bool', '!', 'En retard : ce tour a commencé après son échéance, le précédent ayant duré plus que la période'],
+    ],
+    right: [
+      ['stop', 'bool', null, 'Arrêter : vrai à la fin d\'un tour, la boucle s\'arrête sans attendre'],
+      ['reset', 'bool', '0', 'Remise à zéro : vrai à la fin d\'un tour, le suivant redevient le tour 0 et le temps écoulé repart de zéro'],
+      ['count', 'i32', 'N', 'N : nombre de tours ; non câblée, la boucle tourne sans fin'],
+      ['period', 'f64', 'ms', 'Période : durée d\'un tour, en millisecondes'],
+    ],
+  },
+  try: {
+    frame: TRY_CATCH,
+    left: [
+      ['code', 'i32', '#', 'Code de l\'erreur attrapée'],
+      ['message', 'string', 'ab', 'Message de l\'erreur attrapée'],
+    ],
+    right: [
+      ['rethrow', 'bool', '↑', 'Relancer : vrai à la fin de ce cadre, l\'erreur reprend son chemin vers la gestion d\'erreur qui entoure celle-ci'],
+    ],
+  },
+};
+
+// Hauteur que ces bornes occupent au bas de chaque colonne : rien ne se pose dessus.
+export function cornerReserve(node) {
+  const fixed = FIXED[node?.type];
+  const rows = (list) => (list?.length ? 30 + 20 * list.length : 0);
+  if (node?.type === 'for') return { left: 50, right: 50 };   // comme une boucle While : ses deux coins restent libres
+  return { left: rows(fixed?.left), right: rows(fixed?.right) };
+}
+
+// Plus petite hauteur d'une structure : celle de sa plus haute colonne de bornes, sous la légende.
+export function minHeight(node) {
+  const reserve = cornerReserve(node);
+  return Math.max(STRUCT_MIN_H, Math.max(reserve.left, reserve.right) + 30);
+}
+
+// Séquence présentée à plat : ses cadres sont des bandes côte à côte, toutes visibles. Les blocs
+// gardent des coordonnées relatives au coin haut gauche de la structure ; chaque cadre porte sa
+// largeur (frame.w), et la largeur de la structure en est la somme.
+export const isFlat = (node) => node?.type === 'sequence' && node.props?.layout !== 'stack';
+
+// Cadre affiché d'une structure qui n'en montre qu'un à la fois (condition, désactivation, séquence empilée).
+export function shownFrame(node) {
+  const k = Number(node.props?.shown) || 0;
+  return k >= 0 && k < node.frames.length ? k : 0;
+}
+
+export function visibleFrames(node) {
+  return isFlat(node) ? node.frames.map((_, k) => k) : [shownFrame(node)];
+}
+
+// Abscisse où commence la bande k d'une séquence à plat, relative à la structure.
+export function frameStart(node, k) {
+  let x = 0;
+  for (let j = 0; j < k && j < node.frames.length; j++) x += node.frames[j].w || 0;
+  return isFlat(node) ? x : 0;
+}
+
+// Cadre qui se trouve sous une abscisse relative à la structure : la bande, ou le cadre affiché.
+export function frameAt(node, x) {
+  if (!isFlat(node)) return shownFrame(node);
+  let end = 0;
+  for (let k = 0; k < node.frames.length; k++) {
+    end += node.frames[k].w || 0;
+    if (x < end) return k;
+  }
+  return node.frames.length - 1;
+}
+
+// --- Condition -----------------------------------------------------------------------------------
+
+// Ce sur quoi la condition aiguille : 'bool' (deux cas, Vrai puis Faux), 'int' ou 'string' (des
+// valeurs par cas, et un cas par défaut). C'est écrit dans props.selector ; un VI qui ne le dit pas
+// se lit d'après ses cas : sans valeur ni cas par défaut, un booléen ; sinon une chaîne dès qu'une
+// valeur en est une, un entier autrement.
+export function caseKind(node) {
+  const declared = node.props?.selector;
+  if (declared === 'bool' || declared === 'int' || declared === 'string') return declared;
+  const valued = node.frames.some((f) => Array.isArray(f.values) || f.default);
+  if (!valued) return 'bool';
+  return node.frames.some((f) => (f.values || []).some((v) => typeof v === 'string')) ? 'string' : 'int';
+}
+
+export const CASE_KINDS = [['bool', 'Booléen : Vrai ou Faux'], ['int', 'Entier : des valeurs par cas'], ['string', 'Chaîne : des textes par cas']];
+
+// Valeurs d'un cas telles qu'on les lit et qu'on les saisit : « 1, 2 » ou « "marche", "arrêt" ».
+export function caseValuesText(frame) {
+  return (frame.values || []).map((v) => (typeof v === 'string' ? JSON.stringify(v) : String(v))).join(', ');
+}
+
+// Lit une saisie de valeurs. Entiers séparés par des virgules, des points-virgules ou des espaces ;
+// chaînes séparées par des virgules ou des points-virgules, entre guillemets si elles en contiennent.
+// Renvoie { ok, values } ou { ok: false, error }.
+export function parseCaseValues(text, kind) {
+  const values = [];
+  if (kind === 'int') {
+    for (const token of String(text).split(/[\s,;]+/).filter(Boolean)) {
+      if (!/^[+-]?\d+$/.test(token)) return { ok: false, error: `« ${token} » n'est pas un entier.` };
+      const n = Number(token);
+      if (n < -2147483648 || n > 2147483647) return { ok: false, error: `${token} dépasse ce que contient un entier (I32).` };
+      if (!values.includes(n)) values.push(n);
+    }
+    return { ok: true, values };
+  }
+  const s = String(text);
+  let i = 0;
+  const skipSpaces = () => {
+    while (i < s.length && /\s/.test(s[i])) i++;
+  };
+  while (i < s.length) {
+    skipSpaces();
+    if (i >= s.length) break;
+    if (s[i] === '"') {
+      // Entre guillemets : l'écriture d'une chaîne JSON, échappements compris (\" \\ \n \t).
+      let j = i + 1;
+      while (j < s.length && s[j] !== '"') j += s[j] === '\\' ? 2 : 1;
+      if (j >= s.length) return { ok: false, error: 'Un guillemet n\'est pas refermé.' };
+      let value;
+      try {
+        value = JSON.parse(s.slice(i, j + 1));
+      } catch {
+        return { ok: false, error: `${s.slice(i, j + 1)} : ce texte entre guillemets n'est pas lisible (un \\ s'écrit \\\\).` };
+      }
+      i = j + 1;
+      skipSpaces();
+      if (i < s.length && s[i] !== ',' && s[i] !== ';') return { ok: false, error: 'Après un guillemet fermant, il faut une virgule.' };
+      if (!values.includes(value)) values.push(value);
+    } else {
+      const start = i;
+      while (i < s.length && s[i] !== ',' && s[i] !== ';') i++;
+      const value = s.slice(start, i).trim();
+      if (value && !values.includes(value)) values.push(value);
+    }
+    i++;   // la virgule
+  }
+  return { ok: true, values };
+}
+
+// --- Désactivation -------------------------------------------------------------------------------
+
+export const DISABLE_STATES = [
+  ['off', 'Désactivée : cadre Inactif'],
+  ['on', 'Activée : cadre Actif'],
+  ['debug', 'Selon le mode Débogage'],
+];
+export const DISABLE_SHORT = { off: 'désactivée', on: 'activée', debug: 'selon Débogage' };
+
+export function disableState(node) {
+  const state = node.props?.state;
+  return state === 'on' || state === 'debug' ? state : 'off';
+}
+
+// Ce cadre s'exécute-t-il, ou est-il écarté ? Seul un cadre d'une désactivation peut l'être.
+export function frameRuns(node, k, debug) {
+  if (node.type !== 'disable') return true;
+  const state = disableState(node);
+  // Selon le mode Débogage : le cadre Actif quand il est coché. Sans le savoir, les deux comptent.
+  if (state === 'debug') return debug === undefined || debug === (k === 0);
+  return (state === 'on') === (k === 0);
+}
+
+// --- Noms ----------------------------------------------------------------------------------------
+
+// Nom d'un cadre, tel qu'il s'affiche dans la légende de la structure et dans les propriétés.
+export function frameLabel(node, k) {
+  if (node.type === 'case') {
+    if (caseKind(node) === 'bool') return k === 0 ? 'Vrai' : 'Faux';
+    const frame = node.frames[k];
+    const values = caseValuesText(frame);
+    if (frame.default) return values ? values + ', défaut' : 'défaut';
+    return values || 'sans valeur';
+  }
+  if (node.type === 'sequence') return `${k + 1} / ${node.frames.length}`;
+  if (node.type === 'disable') return k === 0 ? 'Actif' : 'Inactif';
+  if (node.type === 'try') return TRY_FRAMES[k] || '';
+  return 'Corps';
+}
+
+// « le cas », « le cadre » : comment on appelle un cadre de cette structure.
+export const frameWord = (node) => (node.type === 'case' ? 'cas' : 'cadre');
+
+// Boucle While dont la condition se lit « continuer si vrai ».
+export const continuesWhileTrue = (node) => node?.type === 'while' && node.props?.condition === 'continue';
+
+// Ordonnées déjà occupées sur un bord : bornes fixes, tunnels, registres, passages. Les bornes i et
+// d'arrêt d'une boucle, posées juste derrière le bord, réservent aussi leur ligne : le fil d'un tunnel
+// placé à leur hauteur leur passerait dessus. Un passage réserve la sienne des deux côtés : empilée,
+// la séquence le montre à droite dans le cadre qui l'écrit, à gauche dans les suivants.
+export function borderSlots(node, side) {
+  const ys = [];
+  if (side === 'left' && (node.type === 'for' || node.type === 'case')) ys.push(30);
+  (FIXED[node.type]?.[side] || []).forEach((_, k) => ys.push(node.h - 30 - 20 * k));
+  for (const t of node.tunnels) {
+    if (t.kind === 'shift' || t.kind === 'pass' || (t.kind === 'in') === (side === 'left')) ys.push(t.y);
+  }
+  return ys;
+}
+
+// --- Passages d'une séquence ---------------------------------------------------------------------
+
+// Un passage (tunnel de nature 'pass') porte la valeur qu'un cadre y câble jusqu'aux cadres qui le
+// suivent. Où il commence et où il finit se lit dans les fils :
+//   writers : cadres qui y câblent une valeur (un seul, sauf erreur) ; readers : cadres qui le lisent ;
+//   from : cadre qui lui donne sa valeur, à défaut celui qui précède le premier lecteur ;
+//   to : dernier cadre qui le lit, au moins celui qui suit « from » quand il y en a un.
+export function passageSpan(node, id) {
+  const touches = (end) => end[0] === node.id && end[1] === id;
+  const writers = [];
+  const readers = [];
+  node.frames.forEach((frame, k) => {
+    if (frame.wires.some((w) => touches(w.to))) writers.push(k);
+    if (frame.wires.some((w) => touches(w.from))) readers.push(k);
+  });
+  const last = node.frames.length - 1;
+  const from = writers.length ? writers[0] : Math.max(0, (readers.length ? readers[0] : 1) - 1);
+  const to = Math.min(last, Math.max(from + 1, ...readers));
+  return { writers, readers, from, to };
+}

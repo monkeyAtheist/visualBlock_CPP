@@ -1,0 +1,26 @@
+{
+  "format": 4,
+  "description": "Moyenne de deux nombres. Sert de sous-VI dans Main.",
+  "variables": [
+    {"id": "n1", "name": "a", "type": "f64", "scope": "in", "default": 0},
+    {"id": "n2", "name": "b", "type": "f64", "scope": "in", "default": 0},
+    {"id": "n6", "name": "moyenne", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": 50, "y": 80, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 50, "y": 130, "props": {"var": "n2", "access": "read"}},
+      {"id": "n3", "type": "num.add", "x": 200, "y": 80},
+      {"id": "n4", "type": "const.f64", "x": 250, "y": 110, "props": {"value": 2}},
+      {"id": "n5", "type": "num.div", "x": 320, "y": 90},
+      {"id": "n6", "type": "var", "x": 440, "y": 100, "props": {"var": "n6", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "x"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n3", "y"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n5", "x"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "y"]},
+      {"id": "w5", "from": ["n5", "out"], "to": ["n6", "in"]}
+    ]
+  }
+}

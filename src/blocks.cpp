@@ -1,0 +1,462 @@
+#include "blocks.h"
+
+#include <algorithm>
+#include <set>
+
+namespace fl {
+
+Type parseType(const std::string& s)
+{
+    std::string name = s;
+    int rank = 0;
+    while (name.size() > 2 && name.compare(name.size() - 2, 2, "[]") == 0 && rank < kMaxRank) {
+        name.erase(name.size() - 2);
+        ++rank;
+    }
+    Base base = Base::Unknown;
+    if (name == "bool") base = Base::Bool;
+    else if (name == "i32") base = Base::I32;
+    else if (name == "f64") base = Base::F64;
+    else if (name == "string") base = Base::String;
+    else if (name == "num") base = Base::Num;
+    else if (name == "any") base = Base::Any;
+    return base == Base::Unknown ? Type::Unknown : Type(base, rank);
+}
+
+std::string typeId(Type t)
+{
+    std::string s;
+    switch (t.base) {
+        case Base::Bool: s = "bool"; break;
+        case Base::I32: s = "i32"; break;
+        case Base::F64: s = "f64"; break;
+        case Base::String: s = "string"; break;
+        case Base::Num: s = "num"; break;
+        case Base::Any: s = "any"; break;
+        case Base::Unknown: return "unknown";
+    }
+    for (int k = 0; k < t.rank; ++k) s += "[]";
+    return s;
+}
+
+std::string typeLabel(Type t)
+{
+    if (t.rank == 0) {
+        switch (t.base) {
+            case Base::Bool: return "booléen";
+            case Base::I32: return "entier (I32)";
+            case Base::F64: return "flottant (DBL)";
+            case Base::String: return "chaîne";
+            case Base::Num: return "numérique";
+            case Base::Any: return "quelconque";
+            case Base::Unknown: break;
+        }
+        return "indéterminé";
+    }
+    std::string s = t.rank == 1 ? "tableau" : "tableau à " + std::to_string(t.rank) + " dimensions";
+    switch (t.base) {
+        case Base::Bool: return s + " de booléens";
+        case Base::I32: return s + " d'entiers (I32)";
+        case Base::F64: return s + " de flottants (DBL)";
+        case Base::String: return s + " de chaînes";
+        case Base::Num: return s + " de nombres";
+        default: break;
+    }
+    return s;
+}
+
+std::string cppType(Type t)
+{
+    std::string s = "void";
+    switch (t.base) {
+        case Base::Bool: s = "bool"; break;
+        case Base::I32: s = "int32_t"; break;
+        case Base::F64: s = "double"; break;
+        case Base::String: s = "std::string"; break;
+        default: break;
+    }
+    for (int k = 0; k < t.rank; ++k) s = "std::vector<" + s + ">";
+    return s;
+}
+
+namespace {
+bool numericBase(Type t)
+{
+    return t.base == Base::I32 || t.base == Base::F64;
+}
+}  // namespace
+
+Type unify(Type a, Type b)
+{
+    if (a == b) return a;
+    if (a.rank == b.rank && numericBase(a) && numericBase(b)) return Type(Base::F64, a.rank);
+    return Type::Unknown;
+}
+
+bool convertible(Type from, Type to)
+{
+    if (from == to) return true;
+    return from.rank == to.rank && numericBase(from) && numericBase(to);
+}
+
+const PinDef* BlockDef::input(const std::string& pinId) const
+{
+    for (const PinDef& p : inputs)
+        if (p.id == pinId) return &p;
+    return nullptr;
+}
+
+const PinDef* BlockDef::output(const std::string& pinId) const
+{
+    for (const PinDef& p : outputs)
+        if (p.id == pinId) return &p;
+    return nullptr;
+}
+
+const ParamDef* BlockDef::param(const std::string& paramId) const
+{
+    for (const ParamDef& p : params)
+        if (p.id == paramId) return &p;
+    return nullptr;
+}
+
+const char* const kPropRepeat = "repeat";
+
+std::string repeatedPinId(const std::string& id, int k)
+{
+    return k <= 1 ? id : id + std::to_string(k);
+}
+
+std::string repeatedPinName(const std::string& name, int k)
+{
+    if (k <= 1) return name;
+    std::size_t digits = name.size();
+    while (digits > 0 && name[digits - 1] >= '0' && name[digits - 1] <= '9') --digits;
+    if (digits != name.size() && name.size() - digits <= 6)
+        return name.substr(0, digits) + std::to_string(std::stoi(name.substr(digits)) + k - 1);
+    // Un nom d'une seule lettre reçoit son rang sans espace (« y2 ») ; un mot, après une espace (« valeur 2 »).
+    std::size_t letters = 0;
+    for (const char c : name)
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++letters;     // un octet de suite UTF-8 ne compte pas
+    return name + (letters == 1 ? "" : " ") + std::to_string(k);
+}
+
+const PinDef* BlockDef::repeated() const
+{
+    return !inputs.empty() && inputs.back().repeatMax > 0 ? &inputs.back() : nullptr;
+}
+
+int BlockDef::repeatCount(const Json& props) const
+{
+    const PinDef* pin = repeated();
+    if (!pin) return 1;
+    if (!props.has(kPropRepeat) || !props[kPropRepeat].isNumber()) return pin->repeatDefault;
+    const double asked = props[kPropRepeat].asNumber();
+    if (!(asked >= 1)) return 1;                       // y compris « pas un nombre »
+    return asked > pin->repeatMax ? pin->repeatMax : static_cast<int>(asked);
+}
+
+std::vector<PinDef> BlockDef::inputsFor(const Json& props) const
+{
+    const PinDef* pin = repeated();
+    if (!pin) return inputs;
+    std::vector<PinDef> out(inputs.begin(), inputs.end() - 1);
+    const int count = repeatCount(props);
+    for (int k = 1; k <= count; ++k) {
+        PinDef copy = *pin;
+        copy.id = repeatedPinId(pin->id, k);
+        copy.name = repeatedPinName(pin->name, k);
+        out.push_back(copy);
+    }
+    return out;
+}
+
+bool expandTemplate(const std::string& tpl, const std::function<bool(const std::string&, std::string&)>& resolve,
+                    std::string& out, std::string& unknown)
+{
+    out.clear();
+    std::size_t i = 0;
+    while (i < tpl.size()) {
+        const char c = tpl[i];
+        if (c != '$') {
+            out.push_back(c);
+            ++i;
+            continue;
+        }
+        if (i + 1 < tpl.size() && tpl[i + 1] == '$') {
+            out.push_back('$');
+            i += 2;
+            continue;
+        }
+        const bool list = i + 1 < tpl.size() && tpl[i + 1] == '*';
+        if (list) ++i;      // « $*nom » : le nom se lit après l'étoile
+        std::size_t j = i + 1;
+        while (j < tpl.size()) {
+            const char d = tpl[j];
+            const bool alpha = (d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z') || d == '_';
+            const bool digit = d >= '0' && d <= '9';
+            if (alpha || (digit && j > i + 1)) ++j;
+            else break;
+        }
+        if (j == i + 1) {   // « $ » isolé, ou « $* » que rien ne suit
+            out.push_back('$');
+            if (list) out.push_back('*');
+            ++i;
+            continue;
+        }
+        const std::string name = tpl.substr(i + 1, j - i - 1);
+        std::string value;
+        if (!resolve(list ? "*" + name : name, value)) {
+            unknown = list ? "*" + name : name;
+            return false;
+        }
+        if (list) {
+            // Séparateur entre accolades, juste après le nom ; à défaut, une virgule.
+            std::string separator = ", ";
+            if (j < tpl.size() && tpl[j] == '{') {
+                const std::size_t close = tpl.find('}', j);
+                if (close != std::string::npos) {
+                    separator = tpl.substr(j + 1, close - j - 1);
+                    j = close + 1;
+                }
+            }
+            for (const char ch : value) {
+                if (ch == kListSeparator) out += separator;
+                else out.push_back(ch);
+            }
+        } else {
+            out += value;
+        }
+        i = j;
+    }
+    return true;
+}
+
+namespace {
+
+bool validIdChars(const std::string& s)
+{
+    if (s.empty()) return false;
+    for (const char c : s) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+        if (!ok) return false;
+    }
+    return !(s[0] >= '0' && s[0] <= '9');
+}
+
+// Lit une liste de broches ; renvoie un message d'erreur ou une chaîne vide.
+std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, std::set<std::string>& names)
+{
+    for (const Json& j : arr.items()) {
+        PinDef p;
+        p.id = j["id"].asString();
+        p.name = j["name"].asString(p.id);
+        p.type = parseType(j["type"].asString());
+        if (!validIdChars(p.id)) return "identifiant de broche invalide « " + p.id + " »";
+        if (p.id == "T") return "« T » est réservé au type générique";
+        if (p.type == Type::Unknown) return "type inconnu « " + j["type"].asString() + " » pour la broche « " + p.id + " »";
+        if (!names.insert(p.id).second) return "identifiant « " + p.id + " » utilisé deux fois";
+        if (isInput && j.has("default")) {
+            p.hasDefault = true;
+            p.def = j["default"];
+        }
+        if (j.has("repeat") && !(j["repeat"].isBool() && !j["repeat"].asBool(false))) {
+            if (!isInput) return "seule une entrée peut être répétable (« " + p.id + " »)";
+            const Json& r = j["repeat"];
+            double max = kDefaultMaxRepeat;
+            double def = 1;
+            if (r.isNumber()) {
+                max = r.asNumber();
+            } else if (r.isObject()) {
+                if (r.has("max")) max = r["max"].asNumber(-1);
+                if (r.has("default")) def = r["default"].asNumber(-1);
+            } else if (!r.isBool()) {
+                return "« repeat » attend true, un nombre maximal d'exemplaires, ou { \"max\", \"default\" } (broche « " + p.id + " »)";
+            }
+            if (!(max >= 2 && max <= kMaxRepeat) || max != static_cast<int>(max))
+                return "« repeat » : le nombre maximal d'exemplaires va de 2 à " + std::to_string(kMaxRepeat) + " (broche « " + p.id + " »)";
+            if (!(def >= 1 && def <= max) || def != static_cast<int>(def))
+                return "« repeat » : le nombre d'exemplaires par défaut va de 1 au maximum (broche « " + p.id + " »)";
+            p.repeatMax = static_cast<int>(max);
+            p.repeatDefault = static_cast<int>(def);
+        }
+        out.push_back(p);
+    }
+    return std::string();
+}
+
+// Vrai si « id » est l'identifiant d'un exemplaire de la broche répétable « base » : base suivi de chiffres.
+bool isRepeatOf(const std::string& id, const std::string& base)
+{
+    if (id.size() <= base.size() || id.compare(0, base.size(), base) != 0) return false;
+    for (std::size_t i = base.size(); i < id.size(); ++i)
+        if (id[i] < '0' || id[i] > '9') return false;
+    return true;
+}
+
+std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
+{
+    if (!j.isObject()) return "un bloc doit être un objet JSON";
+    b.id = j["id"].asString();
+    b.name = j["name"].asString(b.id);
+    b.category = j["category"].asString("Divers");
+    b.library = library;
+    b.expr = j["expr"].asString();
+    b.isInline = j["inline"].asBool(false);
+    if (b.id.empty()) return "bloc sans identifiant";
+    for (const char c : b.id) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
+        if (!ok) return "identifiant de bloc invalide (lettres, chiffres, « _ » et « . » seulement)";
+    }
+    // Les types de nœuds qui ne sont pas des blocs, y compris ceux des VI d'avant la 0.4.
+    for (const char* reserved : {"var", "control", "indicator", "subvi", "comment", "while", "for", "case", "sequence", "disable", "timed", "try"})
+        if (b.id == reserved) return "identifiant réservé";
+
+    std::set<std::string> names;
+    std::string err = readPins(j["inputs"], true, b.inputs, names);
+    if (err.empty()) err = readPins(j["outputs"], false, b.outputs, names);
+    if (!err.empty()) return err;
+
+    for (const Json& pj : j["params"].items()) {
+        ParamDef p;
+        p.id = pj["id"].asString();
+        p.name = pj["name"].asString(p.id);
+        p.type = parseType(pj["type"].asString());
+        p.def = pj["default"];
+        if (!validIdChars(p.id) || p.id == "T") return "identifiant de paramètre invalide « " + p.id + " »";
+        if (!isConcrete(p.type)) return "le paramètre « " + p.id + " » doit avoir un type concret (bool, i32, f64, string, ou un tableau : f64[])";
+        if (!names.insert(p.id).second) return "identifiant « " + p.id + " » utilisé deux fois";
+        b.params.push_back(p);
+    }
+
+    if (j["code"].isArray()) {
+        for (const Json& line : j["code"].items()) b.code.push_back(line.asString());
+    } else if (j["code"].isString()) {
+        b.code.push_back(j["code"].asString());
+    }
+    for (const Json& inc : j["includes"].items()) {
+        const std::string s = inc.asString();
+        const bool angle = s.size() > 2 && s.front() == '<' && s.back() == '>';
+        const bool quoted = s.size() > 2 && s.front() == '"' && s.back() == '"';
+        if (!angle && !quoted) return "« includes » attend des en-têtes écrits <ainsi> ou \"ainsi\"";
+        b.includes.push_back(s);
+    }
+
+    const bool hasExpr = !b.expr.empty();
+    const bool hasCode = !b.code.empty();
+    if (hasExpr == hasCode) return "un bloc doit définir soit « expr », soit « code »";
+    if (hasExpr && b.outputs.size() != 1) return "« expr » exige exactement une sortie";
+    if (b.isInline && !hasExpr) return "« inline » exige « expr »";
+    if (b.isInline && !b.inputs.empty()) return "un bloc « inline » ne peut pas avoir d'entrée";
+
+    // Entrée répétable : une seule, la dernière, et dont les exemplaires (y2, y3…) ne prennent le nom
+    // d'aucune autre broche ni d'aucun paramètre.
+    for (std::size_t i = 0; i + 1 < b.inputs.size(); ++i)
+        if (b.inputs[i].repeatMax > 0) return "seule la dernière entrée d'un bloc peut être répétable (« " + b.inputs[i].id + " »)";
+    const PinDef* repeated = b.repeated();
+    if (repeated) {
+        for (const std::string& other : names)
+            if (isRepeatOf(other, repeated->id))
+                return "« " + other + " » serait pris pour un exemplaire de l'entrée répétable « " + repeated->id + " »";
+    }
+    if (names.count(kPropRepeat)) return "« repeat » est réservé : c'est, sur un nœud, le nombre d'exemplaires d'une entrée répétable";
+
+    // Un type générique en sortie doit pouvoir être déduit des entrées.
+    // Les broches génériques d'un bloc partagent une seule variable de type : « any » et « any[] »
+    // désignent le même T, l'une directement, l'autre comme élément d'un tableau.
+    bool genericIn = false;
+    Base genericKind = Base::Unknown;
+    for (const PinDef& p : b.inputs) {
+        if (!isGeneric(p.type)) continue;
+        if (genericIn && p.type.base != genericKind) return "les broches génériques d'un bloc doivent toutes être « num » ou toutes « any »";
+        genericIn = true;
+        genericKind = p.type.base;
+    }
+    for (const PinDef& p : b.outputs) {
+        if (!isGeneric(p.type)) continue;
+        if (!genericIn) return "sortie générique « " + p.id + " » sans entrée générique pour en déduire le type";
+        if (p.type.base != genericKind) return "les broches génériques d'un bloc doivent toutes être « num » ou toutes « any »";
+    }
+
+    // Tous les « $nom » des gabarits doivent désigner une broche, un paramètre, T, ou ICI : l'endroit
+    // où se trouve le bloc (« VI « Mesure », bloc n7 »), pour dire d'où vient une erreur qu'il lève.
+    // Une entrée répétable s'y écrit « $*nom », la liste de ses exemplaires, et jamais « $nom » : le
+    // gabarit oublierait les autres.
+    bool listed = false;
+    const auto resolve = [&](const std::string& name, std::string& value) {
+        value.clear();
+        if (!name.empty() && name[0] == '*') {
+            listed = true;
+            return repeated != nullptr && name.substr(1) == repeated->id;
+        }
+        if (repeated && name == repeated->id) return false;
+        return name == "T" || name == "ICI" || names.count(name) != 0;
+    };
+    const auto templateError = [&](const std::string& unknown) {
+        if (repeated && unknown == repeated->id)
+            return "gabarit : l'entrée répétable « " + unknown + " » s'écrit « $*" + unknown + " », la liste de ses exemplaires";
+        if (!unknown.empty() && unknown[0] == '*') return "gabarit : « $" + unknown + " » ne désigne pas l'entrée répétable du bloc";
+        return "gabarit : nom inconnu « $" + unknown + " »";
+    };
+    std::string unused, unknown;
+    if (hasExpr && !expandTemplate(b.expr, resolve, unused, unknown)) return templateError(unknown);
+    for (const std::string& line : b.code)
+        if (!expandTemplate(line, resolve, unused, unknown)) return templateError(unknown);
+    if (repeated && !listed) return "gabarit : l'entrée répétable « " + repeated->id + " » n'y figure pas (« $*" + repeated->id + " »)";
+
+    b.raw = j;
+    b.raw.set("library", library);
+    return std::string();
+}
+
+}  // namespace
+
+void BlockLibrary::addFromJson(const Json& doc, const std::string& origin, std::vector<std::string>& errors)
+{
+    if (!doc.isObject() || !doc["blocks"].isArray()) {
+        errors.push_back(origin + " : document de blocs invalide (tableau « blocks » attendu)");
+        return;
+    }
+    const std::string library = doc["library"].asString(origin);
+    for (const Json& c : doc["categories"].items()) {
+        const std::string name = c.asString();
+        if (!name.empty() && std::find(categories_.begin(), categories_.end(), name) == categories_.end())
+            categories_.push_back(name);
+    }
+    for (const Json& j : doc["blocks"].items()) {
+        BlockDef b;
+        const std::string err = readBlock(j, library, b);
+        if (!err.empty()) {
+            errors.push_back(origin + " : bloc « " + j["id"].asString("?") + " » ignoré — " + err);
+            continue;
+        }
+        if (index_.count(b.id)) {
+            errors.push_back(origin + " : bloc « " + b.id + " » ignoré — identifiant déjà utilisé");
+            continue;
+        }
+        if (std::find(categories_.begin(), categories_.end(), b.category) == categories_.end())
+            categories_.push_back(b.category);
+        index_[b.id] = blocks_.size();
+        blocks_.push_back(std::move(b));
+    }
+}
+
+const BlockDef* BlockLibrary::find(const std::string& id) const
+{
+    const auto it = index_.find(id);
+    return it == index_.end() ? nullptr : &blocks_[it->second];
+}
+
+Json BlockLibrary::toJson() const
+{
+    Json cats = Json::array();
+    for (const std::string& c : categories_) cats.push(c);
+    Json arr = Json::array();
+    for (const BlockDef& b : blocks_) arr.push(b.raw);
+    Json out = Json::object();
+    out.set("categories", cats);
+    out.set("blocks", arr);
+    return out;
+}
+
+}  // namespace fl

@@ -1,0 +1,1244 @@
+/* Filaire — feuille de style de l'éditeur.
+   Parti pris : seuls les types de données sont en couleur (orange DBL, bleu I32, vert booléen,
+   magenta chaîne) ; tout le reste est à l'encre sur gris clair. La feuille du diagramme se lit
+   comme un plan : traits nets, bornes carrées, cartouche en bas à droite. */
+
+:root {
+  --ink: #18222e;
+  --ink-2: #33404f;
+  --slate: #566373;
+  --slate-2: #8a94a0;
+  --paper: #fcfdfe;
+  --panel: #eef1f4;
+  --panel-2: #e2e7ec;
+  --line: #c6cdd6;
+  --line-2: #dbe0e6;
+  --hi: #ffd23f;
+  --err: #cf2b2b;
+  --warn: #b4690e;
+  --ok: #1b7f38;
+
+  --t-f64: #e07a10;
+  --t-i32: #2160c4;
+  --t-bool: #2b9a48;
+  --t-string: #c83a96;
+  --t-unknown: #8a94a0;
+
+  --font: Bahnschrift, "DIN Alternate", "DIN 2014", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);       /* rien de ce que contient la page ne l'élargit */
+  grid-template-rows: auto minmax(0, 1fr);     /* la barre d'outils passe sur deux lignes dans une fenêtre étroite */
+  font: 13px/1.4 var(--font);
+  color: var(--ink);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+.t-f64 { --tc: var(--t-f64); }
+.t-i32 { --tc: var(--t-i32); }
+.t-bool { --tc: var(--t-bool); }
+.t-string { --tc: var(--t-string); }
+.t-unknown, .t-num, .t-any { --tc: var(--t-unknown); }
+
+.scroll { position: relative; overflow: auto; min-height: 0; }
+
+/* ----------------------------------------------------------------------------------------------
+   Barre d'outils
+   ---------------------------------------------------------------------------------------------- */
+
+/* Aucune commande ne disparaît quand la fenêtre rétrécit : les libellés des listes s'effacent d'abord
+   (voir en fin de fichier), puis la barre passe sur deux lignes. */
+#toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+  min-height: 42px;
+  padding: 5px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  padding-right: 6px;
+}
+
+.tb-group { display: flex; flex: none; align-items: center; gap: 4px; }
+.tb-group + .tb-group, .tb-main > .tb-group { padding-left: 14px; border-left: 1px solid var(--line); }
+.tb-main { display: contents; }      /* fenêtre large : ses deux groupes sont dans la barre comme les autres */
+#btn-help { flex: none; }
+.when-narrow { display: none; }
+
+.tb, .btn, .mini {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 3px;
+  padding: 4px 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.tb:hover:not(:disabled), .btn:hover:not(:disabled), .mini:hover:not(:disabled) { border-color: var(--ink); }
+.tb:active:not(:disabled), .btn:active:not(:disabled) { background: var(--panel); }
+.tb:disabled, .btn:disabled { color: var(--slate-2); background: transparent; }
+
+.tb.primary, .btn.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  font-weight: 600;
+}
+.tb.primary:hover:not(:disabled), .btn.primary:hover:not(:disabled) { background: var(--ink-2); }
+.tb.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: #fff; }
+.tb.primary svg { fill: #fff; }
+.tb.primary.broken svg { fill: var(--hi); }
+.btn.danger { color: var(--err); }
+.btn.primary.danger { background: var(--err); border-color: var(--err); color: #fff; }
+
+.mini { padding: 2px 8px; font-size: 12px; }
+
+.tb-field { display: flex; align-items: center; gap: 6px; color: var(--slate); }
+.tb-field select {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 3px;
+  padding: 3px 6px;
+  color: var(--ink);
+  max-width: 190px;
+}
+.tb-check { display: flex; align-items: center; gap: 5px; color: var(--slate); margin-left: 6px; }
+/* Le projet actif, à côté du bouton qui le lance. */
+#sel-project { max-width: 150px; font-weight: 600; }
+.tb-field + .tb { margin-left: 4px; }
+
+/* L'état occupe la place qui reste, à droite, contre le bouton d'aide ; trop long, il se coupe et se lit au survol. */
+#status { flex: 1 1 130px; min-width: 0; text-align: right; font-size: 12.5px; color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status.good { color: var(--ok); }
+#status.bad { color: var(--err); }
+#status.busy::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  background: var(--t-f64);
+  animation: pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes pulse { from { opacity: 0.25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #status.busy::before { animation: none; } }
+
+/* ----------------------------------------------------------------------------------------------
+   Structure générale
+   ---------------------------------------------------------------------------------------------- */
+
+#workarea {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) 270px;
+  min-height: 0;
+}
+
+/* La colonne garde sa largeur quoi qu'elle contienne : sans minmax(0, …), une ligne qui ne se coupe
+   pas (le chemin du workspace, un nom long) élargissait la piste, et les boutons de droite passaient
+   sous la feuille. */
+#left {
+  --tree: 40%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(90px, var(--tree)) 5px minmax(0, 1fr);
+  border-right: 1px solid var(--line);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+#left > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#left-resize { background: var(--line-2); border-top: 1px solid var(--line); cursor: ns-resize; touch-action: none; }
+#left-resize:hover { background: var(--line); }
+
+#center {
+  --dock: clamp(120px, 26vh, 240px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 31px minmax(0, 1fr) 5px var(--dock);
+  min-width: 0;
+  min-height: 0;
+}
+
+#right { position: relative; min-width: 0; border-left: 1px solid var(--line); overflow: auto; background: var(--panel); }
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px 4px;
+}
+/* Le titre cède la place : ce sont les boutons qui doivent rester entiers. */
+.panel-head h2 { margin: 0; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-actions { display: flex; flex: none; gap: 4px; }
+.mini.more { padding: 2px 7px; font-weight: 700; letter-spacing: 1px; }
+.panel-sub {
+  flex: none;              /* une liste trop longue en dessous défile : elle ne rogne pas cette ligne */
+  padding: 0 10px 6px;
+  font-size: 11.5px;
+  color: var(--slate);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;          /* garde visible la fin du chemin */
+  text-align: left;
+}
+
+.empty-note { padding: 8px 12px; color: var(--slate); font-size: 12.5px; }
+.empty-note.bad { color: var(--err); }
+.empty-note p { margin: 0 0 8px; }
+.empty-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ----------------------------------------------------------------------------------------------
+   Arborescence des projets
+   ---------------------------------------------------------------------------------------------- */
+
+#tree { flex: 1; padding-bottom: 6px; }
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 10px;
+  cursor: pointer;
+  user-select: none;
+  min-height: 25px;
+}
+.tree-row:hover { background: var(--panel-2); }
+/* Le projet actif, celui que l'on compile, se lit au premier coup d'œil : lui seul est en gras. */
+.tree-row.project { color: var(--ink-2); }
+.tree-row.project.current { font-weight: 700; color: var(--ink); }
+.tree-row.vi { padding-left: 26px; }
+.tree-row.vi.active { background: #fff; box-shadow: inset 3px 0 0 var(--ink); }
+.tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twisty { width: 12px; color: var(--slate); font-size: 11px; flex: none; }
+.twisty.fold { cursor: pointer; }
+.twisty.fold:hover { color: var(--ink); }
+.tree-tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--ink-2);
+}
+.vi-icon { width: 14px; flex: none; color: var(--slate); font-size: 11px; text-align: center; }
+.vi-icon.main { color: var(--ink); }
+
+.row-action {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 3px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--slate);
+}
+.tree-row:hover .row-action, .row-action:focus-visible { border-color: var(--line); background: #fff; color: var(--ink); }
+.row-action { flex: none; white-space: nowrap; }
+.row-action.more { padding: 0 5px; font-weight: 700; letter-spacing: 1px; }
+/* Sur un VI, le bouton du menu n'apparaît qu'au survol : la liste reste nette. */
+.tree-row.vi .row-action.more { visibility: hidden; }
+.tree-row.vi:hover .row-action.more, .tree-row.vi .row-action.more:focus-visible { visibility: visible; }
+
+.dot-dirty, .dot-error { width: 7px; height: 7px; flex: none; }
+.dot-dirty { background: var(--ink); border-radius: 50%; }
+.dot-error { background: var(--err); }
+
+/* ----------------------------------------------------------------------------------------------
+   Palette
+   ---------------------------------------------------------------------------------------------- */
+
+.search-wrap { padding: 2px 10px 8px; }
+#palette-search, .picker-input, .field {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 3px;
+  padding: 4px 7px;
+}
+#palette-search:focus, .picker-input:focus, .field:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display: block; }
+
+#palette { padding-bottom: 10px; }
+
+.pal-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+  background: transparent;
+  padding: 6px 10px 4px;
+  font-weight: 700;
+  text-align: left;
+}
+.pal-group:hover { background: var(--panel-2); }
+.pal-count { margin-left: auto; font-weight: 400; font-size: 11.5px; color: var(--slate); }
+
+.pal-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 12px;
+  cursor: grab;
+  user-select: none;
+}
+.pal-item:hover, .pal-item:focus-visible { background: #fff; }
+.pal-sym, .sym {
+  flex: none;
+  width: 30px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.3px solid var(--ink);
+  border-radius: 2px;
+  background: #f6f8fa;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pal-sym[class*="t-"], .sym[class*="t-"] { border-color: var(--tc); color: var(--tc); background: #fff; }
+.pal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-sub { padding: 6px 12px 1px; font-size: 11px; font-weight: 700; color: var(--slate); }
+
+/* ----------------------------------------------------------------------------------------------
+   Onglets des VI ouverts
+   ---------------------------------------------------------------------------------------------- */
+
+#tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 4px 0 11px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  color: var(--slate);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  flex: none;
+  max-width: min(300px, 100%);     /* jamais plus large que la barre : un onglet se voit toujours en entier */
+}
+.tab-name, .tab-proj { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tab-name { flex: 0 1 auto; }
+.tab-proj { flex: 0 2 auto; max-width: 110px; }
+.tab .dot-dirty, .tab-close { flex: none; }
+.tab:hover { color: var(--ink); }
+.tab.active {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+  margin-bottom: -1px;
+  height: 27px;
+}
+.tab-proj { font-weight: 400; font-size: 11.5px; color: var(--slate); }
+.tab-close {
+  border: 0;
+  background: transparent;
+  width: 18px;
+  height: 18px;
+  line-height: 16px;
+  padding: 0;
+  border-radius: 3px;
+  color: var(--slate);
+  font-size: 15px;
+}
+.tab-close:hover { background: var(--panel-2); color: var(--ink); }
+
+/* ----------------------------------------------------------------------------------------------
+   Feuille du diagramme
+   ---------------------------------------------------------------------------------------------- */
+
+#canvas-wrap { position: relative; min-height: 0; overflow: hidden; background: var(--paper); container-type: size; }
+#canvas-wrap.no-doc { background: var(--panel); }
+
+/* ----------------------------------------------------------------------------------------------
+   Page d'un projet (variables globales) : une feuille de déclarations, à la place du diagramme.
+   Même parti pris que la feuille : à l'encre, la couleur réservée aux types.
+   ---------------------------------------------------------------------------------------------- */
+
+/* position: relative : un élément en position absolue de la page (un libellé réservé aux lecteurs
+   d'écran, .sr-only) défile avec elle au lieu d'élargir tout le document. */
+#page { position: relative; min-width: 0; min-height: 0; overflow: auto; background: var(--paper); padding: 22px 28px 28px; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.15; }
+.page-sub { margin: 2px 0 0; color: var(--slate); }
+.page-text { max-width: 78ch; margin: 12px 0 18px; color: var(--ink-2); }
+.page-empty { max-width: 62ch; margin: 28px 0; padding: 14px 16px; border: 1px dashed var(--line); color: var(--slate); }
+.page-note { max-width: 78ch; margin: 16px 0 0; color: var(--slate); font-size: 12px; }
+#page code { font: 12px var(--mono); }
+
+table.globals { width: 100%; min-width: 860px; border-collapse: collapse; table-layout: fixed; }
+table.globals .c-type { width: 138px; }
+table.globals .c-shape { width: 142px; }
+table.globals .c-value { width: 14%; }
+table.globals .c-const { width: 80px; }
+table.globals .c-usage { width: 21%; }
+table.globals .c-actions { width: 40px; }
+table.globals th {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ink);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+table.globals td { padding: 7px 8px 2px; vertical-align: top; }
+table.globals tbody.g-var { border-bottom: 1px solid var(--line-2); }
+table.globals tbody.g-var:hover { background: #f4f6f8; }
+table.globals td.g-more { padding: 0 8px 7px; }
+.g-more-line { display: flex; align-items: baseline; gap: 14px; margin-left: 21px; }
+table.globals .field { width: 100%; min-width: 0; }
+.g-name-line { display: flex; align-items: center; gap: 7px; }
+.g-name-line .pin-chip { display: flex; }
+.g-name-line .field { font-weight: 600; }
+.g-desc { flex: 1 1 auto; border-color: transparent; background: transparent; color: var(--ink-2); padding-left: 0; }
+.g-desc::placeholder { color: var(--slate-2); }
+.g-desc:hover { border-color: var(--line); }
+.g-desc:focus { border-color: var(--ink); background: #fff; padding-left: 6px; }
+.g-ident { flex: none; color: var(--slate-2); }
+.g-const { text-align: center; }
+table.globals th:nth-child(5) { text-align: center; }
+.g-const input { margin-top: 5px; }
+table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.g-usage .muted { color: var(--slate-2); }
+.g-usage .bad { color: var(--err); }
+.g-actions { text-align: right; }
+.g-delete { padding: 1px 7px; font-size: 14px; line-height: 1.2; color: var(--slate); }
+.g-delete:hover { color: var(--err); border-color: var(--err); }
+button.link { padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.tab.page .tab-name { font-weight: 600; }
+.glyph { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.vi-icon .glyph, .pal-sym .glyph { vertical-align: -1.5px; }
+.tree-count { margin-left: auto; color: var(--slate); font-size: 11.5px; }
+
+/* Fiche d'une globale vue d'un VI : consultée, non modifiable. */
+.insp-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 6px 0; font-size: 12.5px; }
+.insp-facts dt { color: var(--slate); }
+.insp-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  outline-offset: -2px;
+}
+/* La feuille prend le focus au clic (pour les raccourcis) : pas de contour à la souris, un contour
+   discret au clavier. */
+#canvas:focus { outline: none; }
+#canvas:focus-visible { outline: 2px solid var(--slate-2); outline-offset: -2px; }
+#canvas.armed { cursor: copy; }
+#canvas.panning { cursor: grabbing; }
+
+.measure { position: absolute; left: -9999px; top: -9999px; visibility: hidden; }
+
+.sheet { fill: url(#grid); }
+.no-doc .sheet { fill: none; }
+.grid-dot { fill: #bcc5cf; }
+.far .grid-dot { display: none; }
+
+/* Textes des nœuds : les mêmes classes servent à mesurer les largeurs (voir util.js). */
+.nt-var { font: 600 12px var(--font); fill: var(--ink); }
+.nt-value { font: 500 12px var(--font); fill: var(--ink); }
+.nt-symbol { font: 600 16px var(--font); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+.nt-symbol.small { font-size: 11.5px; font-weight: 700; }
+.nt-title { font: 600 12px var(--font); fill: var(--ink); }
+.nt-pin { font: 400 11px var(--font); fill: var(--slate); }
+.nt-pin.end { text-anchor: end; }
+.nt-comment { font: italic 400 12px var(--font); fill: var(--slate); }
+
+.nt-legend { font: 600 11px var(--font); fill: var(--ink-2); letter-spacing: 0.02em; }
+
+/* Les nœuds s'emboîtent (une structure contient des nœuds) : l'état d'un nœud ne s'applique qu'à
+   ses propres éléments, d'où les sélecteurs d'enfant direct. */
+.node { cursor: default; }
+.node > .halo { fill: var(--hi); opacity: 0; }
+.node.selected > .halo { opacity: 0.8; }
+.node > .body { fill: #fff; stroke: var(--ink); stroke-width: 1.3; }
+.node > .head { fill: var(--panel-2); }
+
+/* Accès à une variable : son nom dans un cartouche à la couleur de son type. En lecture il donne sa
+   valeur : trait épais, fond teinté. En écriture il en reçoit une : trait fin, fond blanc. */
+.k-var > .body { stroke: var(--tc); }
+.k-var.read > .body { fill: #fdf6ee; fill: color-mix(in srgb, var(--tc) 11%, #fff); stroke-width: 2.4; }
+.k-var.write > .body { stroke-width: 1.4; }
+.k-var > .scope-glyph { fill: none; stroke: var(--ink-2); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.k-var > .brackets { fill: none; stroke: var(--tc); stroke-width: 1.4; }
+.k-var.missing > .nt-var { fill: var(--err); }
+.var-pick { cursor: pointer; }
+.var-pick .hit { fill: transparent; }
+.var-pick path { fill: var(--slate-2); }
+.var-pick:hover .hit { fill: rgba(24, 34, 46, 0.1); }
+.var-pick:hover path { fill: var(--ink); }
+
+/* Rang d'exécution d'un bloc dans son cadre : un repère à l'encre, pris dans le trait du haut. */
+.order rect { fill: var(--ink); }
+.order text { font: 700 9px var(--font); fill: #fff; text-anchor: middle; }
+.k-const > .body { fill: #fff; fill: color-mix(in srgb, var(--tc) 6%, #fff); stroke: var(--tc); stroke-width: 1.4; }
+.k-operator > .body { fill: #f5f7f9; }
+
+.k-subvi > .head { fill: var(--ink); }
+.k-subvi > .nt-title { fill: #fff; }
+.vi-glyph { fill: none; stroke: var(--hi); stroke-width: 1.3; }
+
+.k-comment > .body { fill: transparent; stroke: transparent; }
+.k-comment:hover > .body, .k-comment.selected > .body { stroke: var(--line); stroke-dasharray: 3 3; }
+
+.k-unknown > .body, .node.missing > .body { stroke: var(--err); stroke-dasharray: 4 3; }
+.k-unknown > .nt-title { fill: var(--err); }
+.node.error > .body { stroke: var(--err); }
+
+/* Structures : un cadre à l'encre dont la légende interrompt le trait du haut, comme sur un plan.
+   L'intérieur est à peine teinté et laisse passer le pointeur ; les bornes se posent sur les bords. */
+.k-structure > .halo { fill: none; stroke: var(--hi); stroke-width: 11; pointer-events: none; }
+.k-structure.selected > .halo { opacity: 0.85; }
+.k-structure > .area { fill: rgba(86, 99, 115, 0.055); pointer-events: none; }
+.k-structure > .frame { fill: none; stroke: var(--ink-2); stroke-width: 2.4; pointer-events: none; }
+.k-structure > .grab { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: move; }
+.k-structure.error > .frame { stroke: var(--err); }
+.k-structure.drop > .area { fill: rgba(255, 210, 63, 0.28); }
+.k-structure.drop > .frame { stroke: var(--ink); stroke-dasharray: 7 4; }
+
+.legend { cursor: move; }
+.legend-bg { fill: var(--paper); }
+.frame-switch { cursor: pointer; }
+.switch-bg { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+.frame-switch:hover .switch-bg { fill: var(--hi); stroke: var(--ink); }
+.switch-arrow { fill: var(--ink-2); pointer-events: none; }
+.switch-prev { fill: transparent; }
+
+/* Séquence à plat : un trait entre deux cadres, le rang de chacun dans son coin. */
+.band-sep { fill: none; stroke: var(--ink-2); stroke-width: 1.6; pointer-events: none; }
+.band-grip { fill: transparent; cursor: col-resize; }
+.band-grip:hover { fill: rgba(255, 210, 63, 0.55); }
+.band-num { font: 700 10px var(--font); fill: var(--slate-2); text-anchor: end; pointer-events: none; }
+
+/* Boucle cadencée : le cadre arrondi d'une boucle While, doublé d'un filet, comme un cadran.
+   Gestion d'erreur : un cadre dont le trait de gauche est épais, comme un garde-fou. */
+.k-structure.s-timed > .frame { stroke-dasharray: none; }
+.timed-rim { fill: none; stroke: var(--ink-2); stroke-width: 1; pointer-events: none; }
+.try-rail { fill: none; stroke: var(--ink-2); stroke-width: 5; stroke-linecap: butt; pointer-events: none; }
+.k-structure.error > .timed-rim, .k-structure.error > .try-rail { stroke: var(--err); }
+
+/* Désactivation : un cadre en tirets, comme une réserve ; le cadre qu'elle écarte est hachuré. */
+.k-structure.s-disable > .frame { stroke-dasharray: 10 5; }
+.hatch-line { stroke: var(--slate); stroke-width: 1.1; opacity: 0.38; }
+.idle-veil { fill: url(#idle-hatch); pointer-events: none; }
+.k-structure.idle > .area { fill: rgba(86, 99, 115, 0.12); }
+.state-chip { cursor: pointer; }
+.chip-bg { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+.state-chip:hover .chip-bg { fill: var(--hi); stroke: var(--ink); }
+.state-on > .legend .chip-bg { fill: var(--ink); stroke: var(--ink); }
+.state-on > .legend .state-chip text { fill: #fff; }
+.state-on > .legend .state-chip:hover text { fill: var(--ink); }
+.switch-alert { fill: var(--err); stroke: var(--paper); stroke-width: 1; }
+
+.term { pointer-events: none; }
+.term rect { fill: #fff; stroke: var(--tc); stroke-width: 1.6; }
+.term.tunnel rect { fill: var(--tc); }
+.term path { fill: var(--tc); }
+.term text { font: 700 11px var(--font); fill: var(--tc); text-anchor: middle; }
+.term .stop-glyph { fill: var(--err); stroke: none; }
+.term .again-glyph { fill: none; stroke: var(--ok); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.term.bad rect { stroke: var(--err); stroke-width: 2.4; }
+.term.bad.tunnel rect { fill: #fff; }
+/* Tunnel indexé : évidé, avec les crochets d'un tableau. */
+.term.tunnel.indexed rect { fill: #fff; }
+.term .brackets { fill: none; stroke: var(--tc); stroke-width: 1.3; }
+/* Passage d'une séquence : évidé, avec un chevron tourné vers les cadres suivants. */
+.term .pass-glyph { fill: none; stroke: var(--tc); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.term.bad .pass-glyph { stroke: var(--err); }
+/* Le trait d'un passage à travers les cadres qu'il ne fait que traverser : celui d'un fil. */
+.through { pointer-events: none; }
+.through .line { fill: none; stroke: var(--tc); stroke-width: 2; }
+.through.arr .line { stroke-width: 4; }
+.through.arr2 .line { stroke-width: 6; }
+.through .core { fill: none; stroke: var(--paper); stroke-width: 2; }
+
+/* Poignée d'un bloc au nombre d'entrées réglable : au milieu du bord du bas, visible au survol du
+   bloc ou quand il est sélectionné. */
+.count-grip { cursor: ns-resize; opacity: 0; }
+.count-grip .hit { fill: transparent; }
+.count-grip path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: square; }
+.node.countable:hover .count-grip, .node.countable.selected .count-grip { opacity: 1; }
+.count-grip:hover path { stroke-width: 2.4; }
+
+.resize { cursor: nwse-resize; }
+.resize .hit { fill: transparent; }
+.resize path { fill: var(--ink-2); }
+
+.badge { pointer-events: none; }
+.badge circle { fill: var(--err); }
+.node.warning > .badge circle { fill: var(--warn); }
+.badge text { font: 700 10px var(--font); fill: #fff; text-anchor: middle; }
+
+.pin { cursor: crosshair; }
+.pin .hit { fill: transparent; }
+.pin .dot { fill: #fff; stroke: var(--tc); stroke-width: 1.6; }
+.pin.out .dot { fill: var(--tc); }
+.pin:hover .dot { stroke: var(--ink); stroke-width: 2; }
+/* Broche nue : une moitié de borne posée sur le bord d'une structure. */
+.pin.bare:hover .hit { fill: rgba(24, 34, 46, 0.25); }
+.pin .coerce { fill: var(--err); stroke: #fff; stroke-width: 0.8; pointer-events: none; }
+
+.wire .line { fill: none; stroke: var(--tc); stroke-width: 2; stroke-linejoin: round; }
+.wire .hit { fill: none; stroke: transparent; stroke-width: 12; }
+/* Un segment se tire en travers de sa direction : le pointeur montre dans quel sens. */
+.wire .seg { fill: none; stroke: transparent; stroke-width: 10; }
+.wire .seg.h { cursor: ns-resize; }
+.wire .seg.v { cursor: ew-resize; }
+.wire .sel { fill: none; stroke: var(--hi); stroke-width: 7; stroke-linejoin: round; opacity: 0; }
+.wire.selected .sel { opacity: 0.9; }
+.wire:hover .line { stroke-width: 3; }
+.wire.broken .line { stroke: var(--err); stroke-dasharray: 5 4; }
+.junction { fill: var(--tc); pointer-events: none; }
+/* Tableaux : fil épais ; à deux dimensions et plus, trait double (une âme claire dans le fil). */
+.wire.arr .line { stroke-width: 4; }
+.wire.arr .sel { stroke-width: 9; }
+.wire.arr:hover .line { stroke-width: 5; }
+.wire.arr2 .line { stroke-width: 6; }
+.wire.arr2 .sel { stroke-width: 11; }
+.wire.arr2:hover .line { stroke-width: 7; }
+.wire .core { fill: none; stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+
+.overlay * { pointer-events: none; }
+.rubber { fill: none; stroke: var(--tc); stroke-width: 2; stroke-dasharray: 5 4; }
+.rubber.ok { stroke-dasharray: none; }
+.rubber.arr { stroke-width: 4; }
+.rubber.arr2 { stroke-width: 6; }
+.snap-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.marquee { fill: rgba(24, 34, 46, 0.06); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ghost { fill: rgba(255, 210, 63, 0.35); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
+
+.inline-edit {
+  position: absolute;
+  z-index: 5;
+  border: 2px solid var(--tc, var(--ink));
+  border-radius: 2px;
+  background: #fff;
+  padding: 0 6px;
+  font-family: var(--font);
+  outline: none;
+  resize: none;
+}
+textarea.inline-edit { padding: 4px 6px; font-style: italic; }
+textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
+
+#empty-hint {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  max-width: 380px;
+  text-align: center;
+  color: var(--slate);
+  pointer-events: none;
+}
+#empty-hint p { margin: 0 0 6px; }
+.hint-title { font-size: 16px; font-weight: 700; color: var(--ink); }
+
+/* Cartouche : comme sur un plan, il identifie la feuille et donne son état. */
+#cartouche {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  background: #fff;
+  border: 1.3px solid var(--ink);
+  font-size: 12px;
+  max-width: calc(100% - 24px);
+}
+.cart-title {
+  grid-column: 1 / -1;
+  padding: 5px 10px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cart-cell {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 10px 4px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.cart-cell:nth-child(4) { border-right: 0; }
+.cart-key { font-size: 10.5px; color: var(--slate); line-height: 1.2; }
+.cart-val { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.cart-cell.good .cart-val { color: var(--ok); }
+.cart-cell.bad .cart-val { color: var(--err); }
+.cart-cell.zoom {
+  grid-column: 2 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.cart-cell:nth-child(5) { border-bottom: 0; }
+.cart-cell.zoom .cart-key { margin-right: 4px; }
+.cart-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 2px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.cart-btn:hover { border-color: var(--ink); }
+.cart-btn.wide { min-width: 48px; }
+
+/* Petite feuille : le cartouche se réduit à une ligne (nom, état, échelle). */
+@container (max-height: 420px) or (max-width: 640px) {
+  #cartouche { grid-template-columns: auto auto auto; right: 8px; bottom: 8px; }
+  .cart-title { grid-column: auto; border-bottom: 0; border-right: 1px solid var(--ink); font-size: 13px; padding: 6px 10px; max-width: 160px; }
+  .cart-cell:nth-child(2), .cart-cell:nth-child(3), .cart-cell:nth-child(4) { display: none; }
+  .cart-cell { border-bottom: 0; }
+  .cart-cell.zoom { grid-column: auto; }
+  .cart-cell.zoom .cart-key, .cart-cell.zoom .cart-btn.wide:last-child { display: none; }
+}
+
+/* ----------------------------------------------------------------------------------------------
+   Panneau du bas
+   ---------------------------------------------------------------------------------------------- */
+
+#dock-resize { background: var(--line-2); cursor: ns-resize; border-top: 1px solid var(--line); touch-action: none; }
+#dock-resize:hover { background: var(--line); }
+
+#dock { display: flex; flex-direction: column; min-height: 0; background: #fff; }
+
+.dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px 0 4px;
+  min-height: 30px;
+}
+.dock-tabs { display: flex; }
+.dock-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 6px 12px 4px;
+  color: var(--slate);
+}
+.dock-tabs button:hover { color: var(--ink); }
+.dock-tabs button.active { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.count {
+  display: inline-block;
+  min-width: 17px;
+  padding: 0 4px;
+  margin-left: 3px;
+  background: var(--err);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 2px;
+}
+
+.dock-tabs { flex: none; }
+#dock-tools { display: flex; flex: 1 1 auto; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
+#dock-tools > button { flex: none; }
+.tool-field { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--slate); font-size: 12px; white-space: nowrap; }
+.tool-field > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.field.args { flex: 0 1 210px; width: 210px; min-width: 70px; padding: 2px 6px; font-family: var(--mono); font-size: 12px; }
+.file-tabs { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.file-tab {
+  flex: none;
+  max-width: min(230px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--slate);
+}
+.file-tab:hover { color: var(--ink); }
+.file-tab.active { border-color: var(--line); background: #fff; color: var(--ink); }
+
+.dock-body { flex: 1; min-height: 0; position: relative; }
+.pane { position: absolute; inset: 0; overflow: auto; }
+.pane[hidden] { display: none; }
+
+.console, .code {
+  margin: 0;
+  padding: 8px 12px;
+  min-height: 100%;
+  font: 12.5px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.console { height: 100%; overflow: auto; }
+.code { white-space: pre; overflow-wrap: normal; }
+.c-line { font-family: var(--font); font-size: 12.5px; }
+.c-info { color: var(--slate); }
+.c-cmd { color: var(--slate); font-family: var(--mono); font-size: 12px; }
+.c-ok { color: var(--ok); font-weight: 600; }
+.c-err { color: var(--err); font-weight: 600; }
+.c-out { color: var(--ink); }
+
+.tk-comment { color: #6b7785; font-style: italic; }
+.tk-string { color: #a02f78; }
+.tk-pre { color: #7a5a12; }
+.tk-number { color: #b55f08; }
+.tk-keyword { color: #1b52a8; font-weight: 600; }
+.tk-vi { color: var(--ink); font-weight: 700; }
+
+.dock-note { padding: 10px 14px; color: var(--slate); }
+.dock-note.good { color: var(--ok); }
+.dock-note.bad { color: var(--err); }
+
+.diag {
+  display: grid;
+  grid-template-columns: 96px minmax(60px, 150px) minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  background: transparent;
+  padding: 5px 14px;
+  text-align: left;
+}
+.diag:hover { background: var(--panel); }
+.diag-sev { font-weight: 700; }
+.diag.error .diag-sev { color: var(--err); }
+.diag.warning .diag-sev { color: var(--warn); }
+.diag-vi { color: var(--slate); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ----------------------------------------------------------------------------------------------
+   Propriétés
+   ---------------------------------------------------------------------------------------------- */
+
+#inspector { padding: 10px 12px 20px; }
+.insp-title { margin: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.insp-kind { margin: 1px 0 10px; color: var(--slate); font-size: 12px; }
+.insp-text { margin: 8px 0; color: var(--ink-2); font-size: 12.5px; }
+.insp-empty { color: var(--slate); padding-top: 4px; }
+.insp-field { display: block; margin: 10px 0; }
+.insp-label { display: block; font-weight: 600; font-size: 12px; margin-bottom: 3px; }
+.insp-hint { display: block; margin-top: 3px; color: var(--slate); font-size: 11.5px; line-height: 1.3; }
+.insp-check { display: flex; align-items: center; gap: 7px; }
+.insp-static { color: var(--slate); }
+.insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
+.insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.insp-sub { margin: 14px 0 4px; font-weight: 700; font-size: 12px; }
+.insp-pin { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; font-size: 12.5px; }
+.pin-chip { color: var(--tc); font-size: 11px; flex: none; }
+.insp-count { display: flex; align-items: center; gap: 6px; }
+.insp-count-value { min-width: 26px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.count-step { width: 28px; padding: 2px 0; font-weight: 700; }
+.pin-name { flex: 1 1 40%; min-width: 30%; font-weight: 600; overflow-wrap: anywhere; }
+.pin-type { flex: 0 1 auto; max-width: 62%; color: var(--slate); font-size: 11.5px; text-align: right; }
+/* Légende des bornes fixes d'une structure : leur signe, à la couleur de leur type, puis ce qu'elles sont. */
+.insp-pin.fixed .pin-chip { width: 18px; font-weight: 700; text-align: center; }
+.insp-pin.fixed .pin-chip.stop { color: var(--err); }
+.insp-pin.fixed .pin-note { flex: 1; color: var(--ink-2); font-size: 12px; line-height: 1.3; }
+/* Ligne qui se clique : montre la variable sur le diagramme, ou ouvre sa fiche. */
+button.insp-pin.pick { width: calc(100% + 8px); margin: 0 -4px; padding: 2px 4px; border: 0; border-radius: 2px; background: transparent; text-align: left; }
+button.insp-pin.pick:hover { background: var(--panel-2); }
+.insp-code {
+  margin: 0;
+  padding: 7px 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font: 11.5px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.insp-diag { margin: 8px 0; padding: 6px 8px; border-left: 3px solid var(--err); background: #fff; font-size: 12.5px; }
+.insp-diag.warning { border-left-color: var(--warn); }
+.insp-ref { margin-top: 16px; color: var(--slate); font-size: 11.5px; }
+
+/* ----------------------------------------------------------------------------------------------
+   Menus, dialogues, messages
+   ---------------------------------------------------------------------------------------------- */
+
+.menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 190px;
+  max-width: 320px;
+  background: #fff;
+  border: 1.3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 rgba(24, 34, 46, 0.18);
+  padding: 4px;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 2px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.menu-item:hover:not(:disabled), .menu-item:focus-visible, .menu-item.active { background: var(--panel-2); outline: none; }
+.menu-item:disabled { color: var(--slate-2); }
+.menu-item.danger { color: var(--err); }
+.menu-hint { margin-left: auto; padding-left: 16px; color: var(--slate); font-size: 11.5px; }
+.menu-sep { height: 1px; background: var(--line-2); margin: 4px 0; }
+.menu-head { padding: 6px 8px 2px; font-size: 11.5px; font-weight: 700; color: var(--slate); }
+
+.picker { width: 270px; padding: 6px; }
+.picker-list { max-height: 300px; overflow: auto; margin-top: 6px; }
+.picker-group { padding: 6px 8px 2px; font-size: 11.5px; font-weight: 700; color: var(--slate); }
+.picker-empty { padding: 8px; color: var(--slate); }
+
+/* Sous-menu : accolé à son entrée, à droite, ou à gauche quand la place manque. */
+.menu.sub { position: absolute; left: calc(100% - 4px); z-index: 1; width: max-content; }
+.menu.sub.left { left: auto; right: calc(100% - 4px); }
+.menu-item.has-sub[aria-expanded="true"] { background: var(--panel-2); }
+
+/* ----------------------------------------------------------------------------------------------
+   Menu de pose (clic droit sur la feuille) : une tuile par famille, la plaque de la famille à côté.
+   Les tuiles se touchent comme les cases d'un cartouche ; le surligneur marque la famille ouverte.
+   ---------------------------------------------------------------------------------------------- */
+
+.pose { width: 368px; max-width: none; min-width: 0; padding: 0; }
+.pose-root { display: flex; flex-direction: column; min-height: 0; max-height: calc(100vh - 16px); }
+.pose-title { padding: 7px 10px 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-bar { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px; }
+.pose-bar .picker-input { flex: 1; min-width: 0; }
+.pose-modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.pose-mode { display: grid; place-items: center; width: 26px; height: 24px; border: 0; background: #fff; padding: 0; }
+.pose-mode + .pose-mode { border-left: 1px solid var(--line); }
+.pose-mode svg { fill: none; stroke: var(--slate); stroke-width: 1.4; }
+.pose-mode:hover svg { stroke: var(--ink); }
+.pose-mode[aria-pressed="true"] { background: var(--ink); }
+.pose-mode[aria-pressed="true"] svg { stroke: #fff; }
+
+.pose-body { position: relative; min-height: 0; overflow: auto; }
+/* En liste, la hauteur est fixe : déplier une section ne déplace pas le menu sous le pointeur. */
+.pose.searching .pose-body { max-height: min(430px, calc(100vh - 130px)); }
+.pose.list .pose-body { height: min(430px, calc(100vh - 130px)); }
+.pose-head { padding: 6px 10px 2px; font-size: 11.5px; font-weight: 700; color: var(--slate); }
+.pose-items, .pose-results { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 4px 4px; }
+.pose-items.two { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2px; }
+.pose-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 2px;
+  padding: 3px 6px;
+  text-align: left;
+}
+.pose-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-item.active, .pose-section.active, .pose-tile.active { background: var(--panel-2); }
+.pose-item:focus-visible, .pose-tile:focus-visible, .pose-section:focus-visible { outline-offset: -2px; }
+.pose-of { flex: none; margin-left: auto; padding-left: 10px; color: var(--slate); font-size: 11.5px; }
+
+.pose-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: -1px; border-top: 1px solid var(--line); }
+.pose-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 66px;
+  min-width: 0;
+  border: 0;
+  border-right: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  background: #fff;
+  padding: 4px 2px;
+}
+.pose-tile:nth-child(4n) { border-right: 0; }
+.pose-tile-name { max-width: 100%; font-size: 12px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-tile:hover { background: var(--panel-2); }
+.pose-tile.open, .pose-tile.open.active, .pose-tile.open:hover { background: var(--hi); }
+
+.pose-icon { flex: none; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: miter; }
+.pose-icon .solid { fill: var(--ink); }
+.pose-icon .thick { stroke-width: 2.3; }
+.pose-icon [class*="t-"] { stroke: var(--tc); }
+.pose-icon .solid[class*="t-"] { fill: var(--tc); }
+.pose-icon text { fill: var(--ink); stroke: none; font-family: var(--font); font-weight: 700; }
+.pose-icon text[class*="t-"] { fill: var(--tc); stroke: none; }
+.pose-icon text.it { font-style: italic; }
+
+/* Ce que fait l'élément repéré ; à défaut, les touches qui servent ici. Hauteur fixe : le menu ne
+   bouge pas quand le texte change. */
+.pose-info {
+  flex: none;
+  height: 38px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.pose-info:empty::before { content: attr(data-hint); color: var(--slate); }
+
+.pose-family {
+  position: absolute;
+  left: 100%;
+  top: -1.3px;
+  display: flex;
+  flex-direction: column;
+  width: 236px;
+  background: #fff;
+  border: 1.3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 rgba(24, 34, 46, 0.18);
+}
+.pose-family.wide { width: 504px; }
+.pose-family.left { left: auto; right: 100%; }
+.pose-family.over { left: -1.3px; width: calc(100% + 2.6px); min-height: calc(100% + 2.6px); }
+.pose-family.over .pose-items.two { grid-template-columns: minmax(0, 1fr); }   /* sur la largeur des tuiles : une seule colonne */
+.pose-fam-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 5px;
+  border-bottom: 1px solid var(--ink);
+  background: var(--hi);
+  font-weight: 700;
+}
+.pose-fam-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-count { flex: none; margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--ink-2); }
+.pose-back { display: none; width: 22px; height: 22px; border: 1px solid var(--ink); border-radius: 2px; background: #fff; padding: 0; font-size: 15px; line-height: 1; }
+.pose-family.over .pose-back { display: inline-grid; place-items: center; }
+.pose-fam-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 0 4px; }
+
+/* Présentation en liste : une section repliable par famille. */
+.pose-section {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+  background: #fff;
+  padding: 4px 10px 4px 8px;
+  text-align: left;
+  font-weight: 600;
+}
+.pose-section .pose-count { color: var(--slate); }
+.pose-section-body { padding-bottom: 4px; }
+
+/* Liste des variables, sous un accès : une pastille à la couleur du type, le nom, la portée. */
+.var-picker { width: 290px; }
+.var-dot { flex: none; width: 9px; height: 9px; margin: 0 3px; background: var(--tc); border-radius: 1px; }
+.var-dot.arr { height: 13px; }
+.var-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item.current .var-name { font-weight: 700; }
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 34, 46, 0.35);
+}
+.dialog {
+  width: min(430px, calc(100vw - 32px));
+  background: #fff;
+  border: 1.3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 5px 5px 0 rgba(24, 34, 46, 0.22);
+  padding: 16px 18px 14px;
+}
+.dialog.wide { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
+.dialog h3 { margin: 0 0 12px; font-size: 16px; }
+.help h4 { margin: 14px 0 4px; font-size: 13px; }
+.help h4:first-child { margin-top: 0; }
+.help-list { display: grid; grid-template-columns: minmax(180px, 42%) 1fr; gap: 3px 14px; margin: 0; }
+.help-list dt { font-weight: 600; }
+.help-list dd { margin: 0; color: var(--ink-2); }
+.dialog-label { display: block; }
+.dialog-label span { display: block; margin-bottom: 5px; color: var(--ink-2); }
+.dialog-text { margin: 0; color: var(--ink-2); }
+.field-error { min-height: 18px; margin-top: 4px; color: var(--err); font-size: 12.5px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.dialog-actions .aside { margin-right: auto; }
+.dialog-form .insp-field:first-child { margin-top: 0; }
+.dialog-form .dialog-text { margin-top: 10px; font-size: 12.5px; }
+
+/* Choix d'un dossier du disque : le chemin, des raccourcis, puis les sous-dossiers. */
+.folder-path { display: flex; gap: 6px; }
+.folder-path .field { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.folder-jumps { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.folder-list { height: min(280px, 38vh); border: 1px solid var(--line); border-radius: 3px; background: var(--paper); padding: 3px; }
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 2px;
+  padding: 3px 7px;
+  text-align: left;
+}
+.folder-row:hover, .folder-row:focus-visible { background: var(--panel-2); outline: none; }
+.folder-mark { width: 12px; flex: none; color: var(--slate); font-size: 11px; text-align: center; }
+.folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-row.is-known .folder-name { font-weight: 600; }
+.folder-tag { flex: none; color: var(--slate); font-size: 11.5px; }
+.folder-new { margin-top: 10px; }
+.folder-note { overflow-wrap: anywhere; }
+
+/* Choix d'un projet d'exemple. */
+.example-list { display: grid; gap: 2px; margin-bottom: 12px; max-height: min(380px, 50vh); overflow: auto; }
+.example-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.example-row:hover { background: var(--panel); }
+.example-row.chosen { border-color: var(--ink); background: var(--panel); }
+.example-row input { grid-row: span 2; margin: 0; align-self: center; }
+.example-name { font-weight: 600; }
+.example-text { color: var(--ink-2); font-size: 12.5px; }
+
+#toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.toast {
+  max-width: min(620px, calc(100vw - 40px));
+  background: var(--ink);
+  color: #fff;
+  border-radius: 3px;
+  padding: 7px 14px;
+}
+.toast.error { background: var(--err); }
+
+/* ----------------------------------------------------------------------------------------------
+   Fenêtres étroites
+   ---------------------------------------------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  #workarea { grid-template-columns: 210px minmax(0, 1fr) 230px; }
+}
+@media (max-width: 860px) {
+  #workarea { grid-template-columns: 190px minmax(0, 1fr); }
+  #right { display: none; }
+}
+@media (max-width: 600px) {
+  #workarea { grid-template-columns: minmax(0, 1fr); }
+  #left { display: none; }
+  .brand span, #status { display: none; }
+}
+
+/* Barre d'outils : à mesure que la fenêtre rétrécit, les libellés « Projet » et « Compilateur »
+   s'effacent (l'infobulle les dit toujours), puis les deux listes se resserrent. En deçà, la barre
+   passe sur deux lignes : rien n'est masqué. */
+@media (max-width: 1420px) {
+  .tb-field span { display: none; }
+}
+@media (max-width: 1300px) {
+  #sel-project { max-width: 120px; }
+  #sel-toolchain { max-width: 130px; }
+}
+/* Deux lignes : en haut le nom, l'édition, l'état et l'aide ; dessous l'exécution et le compilateur. */
+@media (max-width: 1240px) {
+  .tb-main { display: flex; flex-wrap: wrap; flex: 1 1 100%; order: 3; align-items: center; gap: 5px 14px; }
+  .tb-main > .tb-group:first-child { padding-left: 0; border-left: 0; }
+}
+/* Colonne des projets étroite : le bouton de l'en-tête raccourcit son libellé, le titre reste lisible. */
+@media (max-width: 1100px) {
+  .when-wide { display: none; }
+  .when-narrow { display: inline; }
+}

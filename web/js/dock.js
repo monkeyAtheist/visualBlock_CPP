@@ -1,0 +1,301 @@
+// dock.js — panneau du bas : console (compilation et exécution), liste d'erreurs, code C++ généré.
+
+import { h, clamp, debounce, wheelSideways } from './util.js';
+import {
+  on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, overridesFor, reportError,
+} from './store.js';
+import { api } from './api.js';
+import { toast } from './dialogs.js';
+
+let view = null;
+let currentTab = 'console';
+let codeFiles = [];
+let codeFile = '';
+let codeSeq = 0;
+
+const pane = (name) => document.getElementById('pane-' + name);
+
+export function initDock(diagramView) {
+  view = diagramView;
+  for (const btn of document.querySelectorAll('.dock-tabs button')) {
+    btn.addEventListener('click', () => showDockTab(btn.dataset.tab));
+  }
+  pane('console').append(h('pre', { id: 'console-out', class: 'console', tabindex: '0', 'aria-label': 'Sortie de la compilation et du programme' }));
+  consoleInfo('La sortie de la compilation et du programme s\'affichera ici. F5 compile puis exécute le projet actif, en gras dans l\'arborescence.');
+
+  on('console-clear', () => {
+    document.getElementById('console-out').replaceChildren();
+    showDockTab('console');
+  });
+  on('console', consoleAdd);
+  on('build-refused', () => showDockTab('errors'));
+  on('analysis', () => {
+    renderErrors();
+    refreshCodeSoon();
+  });
+  on('state', () => {
+    refreshCodeSoon();            // les variables globales ont pu changer
+    renderErrors();               // le projet actif aussi
+    if (toolsProject !== activeProject()) renderTools();   // ses arguments ne sont pas ceux d'un autre
+  });
+  on('active', () => {
+    renderErrors();
+    refreshCodeSoon();
+  });
+
+  initResize();
+  renderTools();
+  renderErrors();
+}
+
+export function showDockTab(name) {
+  currentTab = name;
+  for (const btn of document.querySelectorAll('.dock-tabs button')) {
+    const on_ = btn.dataset.tab === name;
+    btn.classList.toggle('active', on_);
+    btn.setAttribute('aria-selected', String(on_));
+  }
+  for (const n of ['console', 'errors', 'code']) pane(n).hidden = n !== name;
+  renderTools();
+  if (name === 'code') refreshCode();
+}
+
+// Outils propres à chaque onglet, à droite de la barre d'onglets.
+let toolsProject = null;   // projet dont le champ des arguments montre la saisie
+
+function renderTools() {
+  const tools = document.getElementById('dock-tools');
+  tools.replaceChildren();
+  if (currentTab === 'console') {
+    const project = activeProject();
+    toolsProject = project;
+    const args = h('input', {
+      type: 'text', class: 'field args', value: runArgs(project), spellcheck: 'false', autocomplete: 'off',
+      placeholder: '--nom=valeur …',
+      disabled: project ? null : true,
+      title: (project ? `Arguments passés au programme du projet actif, « ${project} ». ` : '')
+        + 'Chaque entrée du VI principal est une option --nom=valeur ; --help les liste.',
+    });
+    args.addEventListener('input', () => setRunArgs(project, args.value));
+    tools.append(
+      h('label', { class: 'tool-field', title: args.title }, h('span', {}, 'Arguments du programme'), args),
+      h('button', { class: 'mini', onclick: () => document.getElementById('console-out').replaceChildren() }, 'Effacer'));
+  } else if (currentTab === 'code') {
+    // Un onglet par fichier généré : la rangée défile quand ils sont nombreux ou que leurs noms sont longs.
+    const files = h('div', { class: 'file-tabs' });
+    for (const f of codeFiles) {
+      files.append(h('button', {
+        class: 'file-tab' + (f.name === codeFile ? ' active' : ''),
+        title: f.name,
+        onclick: () => {
+          codeFile = f.name;
+          renderCode();
+          renderTools();
+        },
+      }, f.name));
+    }
+    wheelSideways(files);
+    tools.append(files);
+    files.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (codeFiles.length) {
+      tools.append(h('button', {
+        class: 'mini',
+        onclick: async () => {
+          const f = codeFiles.find((x) => x.name === codeFile);
+          try {
+            await navigator.clipboard.writeText(f.content);
+            toast('Code copié dans le presse-papiers.');
+          } catch {
+            toast('Copie impossible : sélectionnez le texte puis Ctrl+C.', 'error');
+          }
+        },
+      }, 'Copier'));
+    }
+  }
+}
+
+// --- Console ---------------------------------------------------------------------------------------
+
+function consoleInfo(text) {
+  consoleAdd({ k: 'info', t: text });
+}
+
+function consoleAdd(entry) {
+  const out = document.getElementById('console-out');
+  const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+  if (entry.k === 'out') {
+    let last = out.lastElementChild;
+    if (!last || !last.classList.contains('c-out')) {
+      last = h('span', { class: 'c-out' });
+      out.append(last);
+    }
+    last.append(document.createTextNode(entry.t));
+  } else {
+    out.append(h('div', { class: 'c-line c-' + entry.k }, entry.t));
+  }
+  if (nearBottom) out.scrollTop = out.scrollHeight;
+}
+
+// --- Erreurs ---------------------------------------------------------------------------------------
+
+const errorCount = (project) => (proj(project).analysis?.diagnostics || []).filter((d) => d.severity === 'error').length;
+
+// La liste est celle du projet affiché. Quand le projet actif en est un autre et qu'il contient des
+// erreurs, elles suivent sous son nom : ce sont elles qui empêchent F5 de compiler.
+function renderErrors() {
+  const root = pane('errors');
+  const count = document.getElementById('err-count');
+  const shown = shownProject();
+  const active = activeProject();
+  const other = active && active !== shown && errorCount(active) > 0 ? active : null;
+  root.replaceChildren();
+  const errors = (shown ? errorCount(shown) : 0) + (other ? errorCount(other) : 0);
+  count.hidden = errors === 0;
+  count.textContent = String(errors);
+  if (!shown && !other) {
+    root.append(h('div', { class: 'dock-note' }, 'Aucun VI ouvert.'));
+    return;
+  }
+  if (shown) renderProjectErrors(root, shown, false);
+  if (other) renderProjectErrors(root, other, true);
+}
+
+function renderProjectErrors(root, project, titled) {
+  const doc = activeDoc();
+  const analysis = proj(project).analysis;
+  const diags = analysis?.diagnostics || [];
+  if (titled) root.append(h('div', { class: 'dock-note diag-project' }, `Projet actif « ${project} » : c'est lui que compile F5.`));
+  if (!analysis) {
+    root.append(h('div', { class: 'dock-note' }, 'Vérification en cours…'));
+    return;
+  }
+  if (!diags.length) {
+    root.append(h('div', { class: 'dock-note good' }, `Aucune erreur dans le projet « ${project} » : il peut être compilé.`));
+    return;
+  }
+  // Les erreurs d'abord, puis les avertissements ; à l'intérieur, le VI affiché en premier.
+  const rank = (d) => (d.severity === 'error' ? 0 : 2) + (d.vi === doc?.name && doc?.project === project ? 0 : 1);
+  for (const d of [...diags].sort((a, b) => rank(a) - rank(b))) {
+    root.append(h('button', {
+      class: 'diag ' + d.severity,
+      title: d.vi ? 'Afficher le bloc concerné' : '',
+      onclick: async () => {
+        if (!d.vi) return;
+        try {
+          await openVi(project, d.vi);
+          if (d.node) view.focusNode(d.node);
+        } catch (err) {
+          reportError(err);
+        }
+      },
+    },
+    h('span', { class: 'diag-sev' }, d.severity === 'error' ? 'Erreur' : 'Avertissement'),
+    h('span', { class: 'diag-vi' }, d.vi || 'Projet'),
+    h('span', { class: 'diag-msg' }, d.message)));
+  }
+}
+
+// --- Code C++ --------------------------------------------------------------------------------------
+
+const refreshCodeSoon = debounce(() => {
+  if (currentTab === 'code') refreshCode();
+}, 120);
+
+async function refreshCode() {
+  const doc = activeDoc();
+  const page = activePage();
+  const root = pane('code');
+  if (!doc && page?.kind !== 'globals') {
+    codeFiles = [];
+    root.replaceChildren(h('div', { class: 'dock-note' }, 'Aucun VI ouvert.'));
+    renderTools();
+    return;
+  }
+  const seq = ++codeSeq;
+  try {
+    // La page des variables globales montre les deux fichiers qui les portent.
+    const res = doc
+      ? await api.codegen(doc.project, doc.name, overridesFor(doc.project))
+      : await api.codegenGlobals(page.project, overridesFor(page.project));
+    if (seq !== codeSeq) return;
+    codeFiles = res.files || [];
+    if (!res.ok) {
+      root.replaceChildren(h('div', { class: 'dock-note bad' }, res.error + ' Consultez l\'onglet Erreurs.'));
+      renderTools();
+      return;
+    }
+    if (!codeFiles.some((f) => f.name === codeFile)) {
+      // Pour un VI, son source ; pour les variables globales, l'en-tête qui les déclare.
+      const source = doc ? codeFiles.find((f) => f.name.endsWith('.cpp') && f.name !== 'main.cpp') : null;
+      codeFile = (source || codeFiles[0])?.name || '';
+    }
+    renderCode();
+    renderTools();
+  } catch (err) {
+    if (seq === codeSeq) root.replaceChildren(h('div', { class: 'dock-note bad' }, err.message));
+  }
+}
+
+function renderCode() {
+  const f = codeFiles.find((x) => x.name === codeFile);
+  const pre = h('pre', { class: 'code', tabindex: '0', 'aria-label': 'Code C++ généré : ' + codeFile });
+  if (f) pre.append(highlight(f.content));
+  pane('code').replaceChildren(pre);
+}
+
+const KEYWORDS = new Set([
+  'void', 'const', 'double', 'bool', 'int', 'int32_t', 'char', 'return', 'if', 'else', 'for', 'while', 'do', 'true', 'false',
+  'static_cast', 'namespace', 'using', 'struct', 'class', 'template', 'typename', 'auto', 'inline', 'static', 'unsigned', 'long',
+  'float', 'nullptr', 'switch', 'case', 'break', 'continue', 'sizeof',
+]);
+const TOKEN = /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|(^[ \t]*#[^\n]*)|(\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)/gm;
+
+// Coloration légère du C++ : commentaires, chaînes, directives, nombres, mots-clés, fonctions de VI.
+function highlight(code) {
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  let m;
+  TOKEN.lastIndex = 0;
+  while ((m = TOKEN.exec(code)) !== null) {
+    let cls = null;
+    if (m[1]) cls = 'tk-comment';
+    else if (m[2]) cls = 'tk-string';
+    else if (m[3]) cls = 'tk-pre';
+    else if (m[4]) cls = 'tk-number';
+    else if (KEYWORDS.has(m[5])) cls = 'tk-keyword';
+    else if (m[5].startsWith('vi_')) cls = 'tk-vi';
+    if (!cls) continue;
+    if (m.index > last) frag.append(code.slice(last, m.index));
+    frag.append(h('span', { class: cls }, m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < code.length) frag.append(code.slice(last));
+  return frag;
+}
+
+// --- Hauteur du panneau ----------------------------------------------------------------------------
+
+function initResize() {
+  const handle = document.getElementById('dock-resize');
+  const center = document.getElementById('center');
+  const apply = (px) => center.style.setProperty('--dock', clamp(px, 90, Math.max(120, window.innerHeight - 220)) + 'px');
+  try {
+    const saved = Number(localStorage.getItem('filaire.dock'));
+    if (saved) apply(saved);
+  } catch { /* stockage indisponible */ }
+  handle.addEventListener('pointerdown', (e) => {
+    handle.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const startH = document.getElementById('dock').getBoundingClientRect().height;
+    const move = (ev) => apply(startH + (startY - ev.clientY));
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      try {
+        localStorage.setItem('filaire.dock', String(Math.round(document.getElementById('dock').getBoundingClientRect().height)));
+      } catch { /* stockage indisponible */ }
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  });
+}

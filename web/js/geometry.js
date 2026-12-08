@@ -1,0 +1,540 @@
+// geometry.js — forme et broches de chaque nœud, tracé des fils.
+// Toutes les cotes sont des multiples de 10 : deux broches alignées donnent un fil droit.
+
+import { textWidth, clamp } from './util.js';
+import {
+  STRUCT, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameLabel, frameRuns, caseKind, disableState,
+  continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED,
+} from './structures.js';
+import { baseOf, rankOf, isConcrete, formatValue } from './types.js';
+import { blockInputs, repeatOf } from './blocks.js';
+
+const ceil10 = (v) => Math.ceil(v / 10) * 10;
+
+function truncate(text, cls, maxWidth) {
+  if (textWidth(text, cls) <= maxWidth) return text;
+  let s = text;
+  while (s.length > 1 && textWidth(s + '…', cls) > maxWidth) s = s.slice(0, -1);
+  return s + '…';
+}
+
+// Décrit une structure. Ses broches sont rangées par face :
+//   inputs / outputs    face extérieure, vue du diagramme qui contient la structure ;
+//   innerOut / innerIn  face intérieure, vue du cadre affiché (sources puis destinations).
+// Un tunnel ou un registre a une broche sur chaque face, de part et d'autre du bord. Les broches
+// sont « nues » : pas de pastille, c'est la borne dessinée sur le bord (terminals) qui se saisit.
+// Un passage d'une séquence n'a que des broches intérieures, propres à un cadre (frame) : une
+// destination au bord droit du cadre qui l'écrit, une source au bord gauche de ceux qui le lisent.
+function describeStructure(node, ctx) {
+  const def = STRUCT[node.type];
+  const w = node.w;
+  const h = node.h;
+  const shown = shownFrame(node);
+  const flat = isFlat(node);
+  // Un tunnel indexé n'a pas le même type de part et d'autre du bord : un tableau dehors, un élément dedans.
+  const outerType = (pin) => ctx.vi?.pins?.[node.id + '.' + pin] || 'unknown';
+  const innerType = (pin) => ctx.vi?.pins?.[node.id + ':' + pin] || 'unknown';
+  const outerCoerced = (pin) => !!ctx.coerced?.has(node.id + '.' + pin);
+  const innerCoerced = (pin) => visibleFrames(node).some((f) => ctx.coerced?.has(node.id + '.' + pin + '@' + f));
+  const state = node.type === 'disable' ? disableState(node) : null;
+  const g = {
+    kind: 'structure', sub: node.type, title: def.title, w, h, shown, flat,
+    // Un seul cadre visible à la fois : son nom, entre les flèches qui passent au précédent et au suivant.
+    frameName: node.frames.length > 1 && !flat ? frameLabel(node, shown) : null,
+    // Séquence à plat : ses bandes, de gauche à droite.
+    bands: flat ? node.frames.map((f, k) => ({ x: frameStart(node, k), w: f.w })) : null,
+    // Désactivation : son état, et si le cadre affiché est celui qu'elle écarte.
+    state, stateText: state ? DISABLE_SHORT[state] : null, idle: !flat && !frameRuns(node, shown, ctx.debug),
+    inputs: [], outputs: [], innerOut: [], innerIn: [], terminals: [],
+    through: [],   // passages : le trait qui traverse les cadres entre celui qui écrit et celui qui lit
+  };
+  const pin = (list, id, name, type, x, y, extra) => list.push({ id, name, type, x, y, bare: true, ...extra });
+
+  if (node.type === 'for') {
+    const name = 'N : nombre d\'itérations';
+    pin(g.inputs, 'n', name, 'i32', -10, 30, { hit: [-6, -10, 16, 20], coerced: outerCoerced('n') });
+    pin(g.innerOut, 'n', name, 'i32', 10, 30, { hit: [-10, -10, 16, 20] });
+    g.terminals.push({ kind: 'box', pin: 'n', x: 0, y: 30, type: 'i32', text: 'N' });
+  }
+  if (node.type === 'case') {
+    // Le sélecteur prend la couleur de ce sur quoi la condition aiguille.
+    const type = { bool: 'bool', int: 'i32', string: 'string' }[caseKind(node)];
+    pin(g.inputs, 'sel', 'Sélecteur : choisit le cas exécuté', type, -10, 30, { hit: [-6, -10, 25, 20], coerced: outerCoerced('sel') });
+    g.terminals.push({ kind: 'box', pin: 'sel', x: 0, y: 30, type, text: '?' });
+  }
+  if (isLoop(node)) {
+    pin(g.innerOut, 'i', 'i : numéro de l\'itération, à partir de 0', 'i32', 30, h - 30, { hit: [-20, -10, 26, 20] });
+    g.terminals.push({ kind: 'box', pin: 'i', x: 20, y: h - 30, type: 'i32', text: 'i' });
+  }
+  if (node.type === 'while') {
+    const again = continuesWhileTrue(node);
+    pin(g.innerIn, 'stop', again ? 'Condition : la boucle continue tant qu\'elle est vraie' : 'Condition d\'arrêt : la boucle s\'arrête quand elle est vraie',
+      'bool', w - 30, h - 30, { hit: [-6, -10, 26, 20] });
+    g.terminals.push({ kind: 'stop', pin: 'stop', x: w - 20, y: h - 30, type: 'bool', again });
+  }
+  // Boucle cadencée, gestion d'erreur : leurs autres bornes fixes, en colonne au-dessus des coins du
+  // bas. Celles d'une gestion d'erreur n'existent que dans le cadre « En cas d'erreur ».
+  const fixed = node.type === 'timed' || node.type === 'try' ? FIXED[node.type] : null;
+  if (fixed && (fixed.frame === undefined || fixed.frame === shown)) {
+    fixed.left.forEach(([id, type, text, tip], k) => {
+      if (id === 'i') return;   // posée plus haut, comme pour toute boucle
+      pin(g.innerOut, id, tip, type, 30, h - 30 - 20 * k, { hit: [-20, -10, 26, 20] });
+      g.terminals.push({ kind: 'box', pin: id, x: 20, y: h - 30 - 20 * k, type, text });
+    });
+    fixed.right.forEach(([id, type, text, tip], k) => {
+      pin(g.innerIn, id, tip, type, w - 30, h - 30 - 20 * k, { hit: [-6, -10, 26, 20], coerced: innerCoerced(id) });
+      g.terminals.push(id === 'stop' ? { kind: 'stop', pin: id, x: w - 20, y: h - 30 - 20 * k, type, again: false }
+        : { kind: 'box', pin: id, x: w - 20, y: h - 30 - 20 * k, type, text });
+    });
+  }
+
+  for (const t of node.tunnels || []) {
+    const outer = outerType(t.id);
+    const inner = innerType(t.id);
+    const type = baseOf(outer) !== 'unknown' ? outer : inner;   // la borne prend la couleur de ce qui la traverse
+    const indexed = t.mode === 'index' && t.kind !== 'shift';
+    if (t.kind === 'in') {
+      const note = indexed ? 'indexé (un élément du tableau par itération)' : '';
+      pin(g.inputs, t.id, 'Tunnel d\'entrée', outer, -6, t.y, { note });
+      pin(g.innerOut, t.id, 'Tunnel d\'entrée', inner, 6, t.y, { note });
+      g.terminals.push({ kind: 'tunnel', pin: t.id, x: 0, y: t.y, type, indexed });
+    } else if (t.kind === 'out') {
+      const note = indexed ? 'indexé (les valeurs de toutes les itérations, en tableau)' : '';
+      pin(g.innerIn, t.id, 'Tunnel de sortie', inner, w - 6, t.y, { note, coerced: innerCoerced(t.id) });
+      pin(g.outputs, t.id, 'Tunnel de sortie', outer, w + 6, t.y, { note });
+      g.terminals.push({ kind: 'tunnel', pin: t.id, x: w, y: t.y, type, indexed });
+    } else if (t.kind === 'pass') {
+      if (node.type !== 'sequence') continue;   // n'a de sens que là : l'analyse le signale
+      // À plat, le passage se tient sur les traits de séparation, du cadre qui l'écrit au dernier qui
+      // le lit. Empilée, la séquence le montre sur le bord droit du cadre qui l'écrit, et sur le bord
+      // gauche de tous ceux qui le suivent.
+      const span = passageSpan(node, t.id);
+      const sinks = new Set([span.from, ...span.writers]);
+      const sources = new Set(span.readers);
+      for (let k = span.from + 1; k <= (flat ? span.to : node.frames.length - 1); k++) sources.add(k);
+      const origin = span.writers.length ? `donnée par le cadre ${span.from + 1}` : 'qu\'aucun cadre ne donne encore';
+      const drawn = new Set();
+      const mark = (x) => {
+        if (drawn.has(x)) return;
+        drawn.add(x);
+        g.terminals.push({ kind: 'pass', pin: t.id, x, y: t.y, type: inner });
+      };
+      for (const k of visibleFrames(node)) {
+        const x0 = flat ? frameStart(node, k) : 0;
+        const x1 = flat ? x0 + node.frames[k].w : w;
+        if (sinks.has(k)) {
+          pin(g.innerIn, t.id, 'Passage : la valeur câblée ici se lit dans les cadres suivants', inner, x1 - 6, t.y, { frame: k });
+          mark(x1);
+        }
+        if (sources.has(k)) {
+          pin(g.innerOut, t.id, `Passage : valeur ${origin}`, inner, x0 + 6, t.y, { frame: k });
+          mark(x0);
+        }
+      }
+      if (flat && span.to > span.from + 1) {
+        g.through.push({ x1: frameStart(node, span.from + 1), x2: frameStart(node, span.to), y: t.y, type: inner });
+      }
+    } else if (isLoop(node)) {
+      pin(g.inputs, t.id, 'Registre à décalage, valeur initiale', type, -7, t.y, { coerced: outerCoerced(t.id) });
+      pin(g.innerOut, t.id, 'Registre à décalage, valeur de l\'itération précédente', type, 7, t.y);
+      pin(g.innerIn, t.id, 'Registre à décalage, valeur pour l\'itération suivante', type, w - 7, t.y, { coerced: innerCoerced(t.id) });
+      pin(g.outputs, t.id, 'Registre à décalage, valeur finale', type, w + 7, t.y);
+      g.terminals.push({ kind: 'shift', pin: t.id, x: 0, y: t.y, type, arrow: 'down' }, { kind: 'shift', pin: t.id, x: w, y: t.y, type, arrow: 'up' });
+    }
+  }
+  g.legendW = Math.ceil(textWidth(g.title, 'nt-legend'));
+  if (g.frameName) g.frameName = truncate(g.frameName, 'nt-legend', 180);
+  g.frameW = g.frameName ? Math.ceil(textWidth(g.frameName, 'nt-legend')) : 0;
+  g.stateW = g.stateText ? Math.ceil(textWidth(g.stateText, 'nt-legend')) + 12 : 0;
+  // Largeur de la légende : le titre, le sélecteur de cadre, puis l'état d'une désactivation.
+  g.legendFull = g.legendW + 12 + (g.frameName ? g.frameW + 40 : 0) + (g.stateW ? g.stateW + 6 : 0);
+  return g;
+}
+
+// Décrit un nœud : nature, dimensions, textes et position des broches (relative au nœud).
+// ctx = { blocks, analysis, vi, coerced, variable } où vi est l'analyse du VI affiché et variable(id)
+// renvoie la variable désignée par un accès : { name, type, declared, scope }, type étant résolu.
+export function describeNode(node, ctx) {
+  if (isStructure(node)) return describeStructure(node, ctx);
+  const props = node.props || {};
+  const resolved = (pin, declared) => {
+    const t = ctx.vi?.pins?.[node.id + '.' + pin];
+    if (t && t !== 'unknown') return t;
+    return isConcrete(declared) ? declared : 'unknown';
+  };
+  const isCoerced = (pin) => !!ctx.coerced?.has(node.id + '.' + pin);
+
+  // Accès à une variable : son nom dans un cartouche à la couleur de son type. En lecture, la broche
+  // est à droite ; en écriture, à gauche. De gauche à droite : le signe de sa portée (rien pour une
+  // variable locale), le nom, entre crochets pour un tableau, puis le chevron qui ouvre la liste des
+  // variables.
+  if (node.type === 'var') {
+    const v = ctx.variable?.(props.var) || null;
+    const write = props.access === 'write';
+    const type = v ? v.type : 'unknown';
+    const rank = Math.min(rankOf(type), 2);
+    const full = v ? (v.name || 'sans nom') : 'variable introuvable';
+    const name = truncate(full, 'nt-var', 220);
+    const scope = v ? v.scope : 'local';
+    const nameX = 8 + (scope === 'local' ? 0 : 15) + (rank ? 3 + 3 * rank : 0);
+    const nameW = Math.ceil(textWidth(name, 'nt-var'));
+    // Le chevron se tient à l'écart de la broche de sortie, dont la zone de saisie déborde sur le bloc.
+    const w = Math.max(50, ceil10(nameX + nameW + (rank ? 3 + 3 * rank : 0) + (write ? 19 : 26)));
+    const g = {
+      kind: 'var', sub: write ? 'write' : 'read', type, scope, constant: !!v?.constant, name, full, nameX, nameW, rank, w, h: 20,
+      pickX: write ? w - 10 : w - 17, missing: !v, inputs: [], outputs: [],
+    };
+    if (write) {
+      g.inputs.push({
+        id: 'in', name: full, type, declared: v && isConcrete(v.declared) ? v.declared : 'unknown', x: 0, y: 10, coerced: isCoerced('in'),
+      });
+    } else {
+      g.outputs.push({ id: 'out', name: full, type, x: w, y: 10 });
+    }
+    return g;
+  }
+
+  if (node.type === 'comment') {
+    const lines = String(props.text ?? '').split('\n');
+    const w = Math.max(40, ...lines.map((l) => textWidth(l, 'nt-comment'))) + 14;
+    return { kind: 'comment', lines, w: Math.ceil(w), h: Math.max(20, lines.length * 16 + 6), inputs: [], outputs: [] };
+  }
+
+  let title;
+  let style;
+  let symbol = '';
+  let ins;
+  let outs;
+  let missing = false;
+  let resizable = false;      // bloc dont le nombre d'entrées se règle : une poignée sous le bloc
+
+  if (node.type === 'subvi') {
+    const iface = ctx.analysis?.vis?.[props.vi]?.interface;
+    title = props.vi || 'Sous-VI';
+    style = 'subvi';
+    missing = !iface;
+    ins = (iface?.inputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type }));
+    outs = (iface?.outputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type }));
+  } else {
+    const def = ctx.blocks?.byId.get(node.type);
+    if (!def) {
+      return {
+        kind: 'unknown', title: node.type, w: Math.max(80, ceil10(textWidth(node.type, 'nt-title') + 20)), h: 30,
+        inputs: [], outputs: [],
+      };
+    }
+    title = def.name;
+    style = def.style || 'block';
+    symbol = def.symbol || '';
+    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type }));     // l'entrée répétable, en autant d'exemplaires que le nœud en demande
+    outs = (def.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type }));
+    resizable = !!repeatOf(def);
+
+    if (style === 'const') {
+      const param = def.params?.[0];
+      const type = outs[0]?.type || 'f64';
+      const full = formatValue(type, props.value ?? param?.default);
+      const text = truncate(full, 'nt-value', 220);
+      const w = clamp(ceil10(textWidth(text, 'nt-value') + 14), 30, 240);
+      return {
+        kind: 'const', type, text, full, w, h: 20, inputs: [],
+        outputs: [{ id: outs[0]?.id || 'out', name: 'valeur', type, x: w, y: 10 }],
+      };
+    }
+  }
+
+  ins = ins.map((p) => ({ ...p, declared: p.type, type: resolved(p.id, p.type), coerced: isCoerced(p.id) }));
+  outs = outs.map((p) => ({ ...p, type: resolved(p.id, p.type) }));
+
+  if (style === 'operator') {
+    const rows = Math.max(ins.length, outs.length, 1);
+    const h = Math.max(40, rows * 20);
+    const shown = symbol || title;
+    const cls = shown.length > 2 ? 'nt-symbol small' : 'nt-symbol';
+    const w = Math.max(40, ceil10(textWidth(shown, cls) + 18));
+    const place = (list, x) => list.forEach((p, i) => {
+      p.x = x;
+      p.y = (h - (list.length - 1) * 20) / 2 + i * 20;
+    });
+    place(ins, 0);
+    place(outs, w);
+    return { kind: 'operator', title, symbol: shown, symbolClass: cls, w, h, inputs: ins, outputs: outs, resizable };
+  }
+
+  const rows = Math.max(ins.length, outs.length, 1);
+  const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
+  const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
+  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' ? 36 : 18);
+  const w = Math.max(80, ceil10(Math.max(titleW, inW + outW + 36)));
+  ins.forEach((p, i) => {
+    p.x = 0;
+    p.y = 30 + i * 20;
+  });
+  outs.forEach((p, i) => {
+    p.x = w;
+    p.y = 30 + i * 20;
+  });
+  return { kind: style === 'subvi' ? 'subvi' : 'block', title, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tracé des fils
+// ---------------------------------------------------------------------------------------------
+//
+// Un fil va de la sortie (x1, y1) à l'entrée (x2, y2) par des segments horizontaux et verticaux en
+// alternance : il quitte sa source et atteint sa destination à l'horizontale. Son tracé tient en
+// une liste de « cotes » : l'abscisse du premier segment vertical, l'ordonnée du segment horizontal
+// qui le suit, l'abscisse du vertical suivant, et ainsi de suite. Une cote suffit au tracé courant
+// (horizontal, vertical, horizontal), trois à un fil qui revient en arrière, aucune à un fil droit.
+//
+// Le segment s (0 pour celui qui part de la source) est horizontal quand s est pair. Un segment
+// vertical s est à l'abscisse cotes[s - 1] ; un segment horizontal intérieur, à l'ordonnée
+// cotes[s - 1] ; les deux segments des extrémités sont à la hauteur de leur broche.
+
+const ROUTE_MIN = 6;       // un fil s'éloigne au moins d'autant de sa broche avant de tourner
+const ROUTE_STUB = 10;     // longueur du bout laissé contre la broche quand on en écarte un segment
+export const ROUTE_MAX = 31;   // nombre de cotes qu'un tracé peut porter (comme le cœur : kMaxRoute)
+
+// Cotes du tracé qu'un fil prend seul.
+export function autoRoute(x1, y1, x2, y2) {
+  if (x2 > x1 && y1 === y2) return [];
+  // Le tronçon vertical se cale sur la grille quand la place le permet (bornes très proches : au milieu).
+  if (x2 - x1 >= 8) return [x2 - x1 >= 20 ? Math.round((x1 + x2) / 20) * 10 : (x1 + x2) / 2];
+  // La cible est à gauche de la source : le fil contourne par le milieu, ou par le dessous.
+  const my = Math.abs(y2 - y1) >= 60 ? Math.round((y1 + y2) / 20) * 10 : Math.max(y1, y2) + 40;
+  return [x1 + 15, my, x2 - 15];
+}
+
+// Sommets d'un tracé, de la source à la destination.
+export function routePoints(a, cotes) {
+  const pts = [[a.x1, a.y1]];
+  let y = a.y1;
+  for (let k = 0; k < cotes.length; k += 2) {
+    const next = k + 1 < cotes.length ? cotes[k + 1] : a.y2;
+    pts.push([cotes[k], y], [cotes[k], next]);
+    y = next;
+  }
+  pts.push([a.x2, a.y2]);
+  return pts;
+}
+
+const linePath = (pts) => (pts.length === 2 && pts[0][1] === pts[1][1] ? `M${pts[0][0]} ${pts[0][1]}H${pts[1][0]}` : roundedPath(pts, 5));
+
+// Fil orthogonal à coins arrondis, de la sortie (x1, y1) vers l'entrée (x2, y2), tel qu'il se trace seul.
+export function wirePath(x1, y1, x2, y2) {
+  return linePath(routePoints({ x1, y1, x2, y2 }, autoRoute(x1, y1, x2, y2)));
+}
+
+// Un tracé choisi à la main s'enregistre avec le fil, ses cotes comptées depuis les broches : il suit
+// ainsi les blocs que l'on déplace, sans que rien n'ait à le recalculer. La première moitié des cotes
+// se compte depuis la source, le reste depuis la destination ; ce qui est près d'une broche la suit.
+const anchored = (a, n) => (k) => {
+  const fromSource = k <= (n - 1) / 2;
+  return k % 2 ? (fromSource ? a.y1 : a.y2) : (fromSource ? a.x1 : a.x2);
+};
+
+export function encodeRoute(a, cotes) {
+  const origin = anchored(a, cotes.length);
+  return cotes.map((c, k) => Math.round(c - origin(k)));
+}
+
+// Cotes d'un tracé enregistré, pour les broches telles qu'elles sont placées ; null s'il ne peut pas
+// s'appliquer (il n'a pas la forme attendue, ou sa seule cote ne tient plus entre les deux broches) :
+// le fil se trace alors seul.
+export function decodeRoute(a, route) {
+  const n = Array.isArray(route) ? route.length : 0;
+  if (n < 1 || n % 2 === 0 || n > ROUTE_MAX || !route.every(Number.isFinite)) return null;
+  const origin = anchored(a, n);
+  const cotes = route.map((v, k) => origin(k) + v);
+  if (n === 1 && a.x2 - a.x1 < 2 * ROUTE_MIN) return null;
+  // Le fil part vers la droite et arrive par la gauche, où que les blocs aient été déplacés depuis.
+  cotes[0] = Math.max(cotes[0], a.x1 + ROUTE_MIN);
+  cotes[n - 1] = Math.min(cotes[n - 1], a.x2 - ROUTE_MIN);
+  if (n === 1) cotes[0] = Math.max(cotes[0], a.x1 + ROUTE_MIN);
+  return cotes;
+}
+
+// Tracé après le déplacement du segment s jusqu'à la cote v (une abscisse pour un segment vertical,
+// une ordonnée pour un segment horizontal). Un segment qui touche une broche ne peut pas la quitter :
+// un petit bout reste contre elle, et le tracé gagne deux coudes.
+export function moveSegment(a, cotes, s, v) {
+  const n = cotes.length;
+  if (s > 0 && s <= n) {
+    const out = cotes.slice();
+    out[s - 1] = v;
+    return clampRoute(a, out);
+  }
+  if (n + 2 > ROUTE_MAX) return cotes.slice();
+  if (n === 0) return [a.x1 + ROUTE_STUB, v, a.x2 - ROUTE_STUB];
+  return s === 0 ? [a.x1 + ROUTE_STUB, v, ...cotes] : [...cotes, v, a.x2 - ROUTE_STUB];
+}
+
+function clampRoute(a, cotes) {
+  const n = cotes.length;
+  if (!n) return cotes;
+  cotes[0] = Math.max(cotes[0], a.x1 + ROUTE_MIN);
+  cotes[n - 1] = Math.min(cotes[n - 1], a.x2 - ROUTE_MIN);
+  if (n === 1) cotes[0] = Math.max(cotes[0], Math.min(a.x1 + ROUTE_MIN, a.x2 - ROUTE_MIN));
+  return cotes;
+}
+
+// Retire d'un tracé les segments de longueur nulle : deux segments parallèles ramenés bout à bout
+// n'en font plus qu'un, et le tracé perd deux coudes.
+export function simplifyRoute(a, cotes) {
+  const c = cotes.slice();
+  const same = (u, v) => Math.abs(u - v) < 0.5;
+  for (let changed = true; changed;) {
+    changed = false;
+    const n = c.length;
+    for (let k = 0; k < n && !changed; k++) {
+      if (k % 2) {
+        // Segment horizontal entre deux verticaux de même abscisse.
+        if (same(c[k - 1], c[k + 1])) {
+          c.splice(k, 2);
+          changed = true;
+        }
+      } else if (same(k ? c[k - 1] : a.y1, k + 1 < n ? c[k + 1] : a.y2)) {
+        // Segment vertical entre deux horizontaux de même ordonnée.
+        if (k + 1 < n) c.splice(k, 2);
+        else if (k > 0) c.splice(k - 1, 2);
+        else c.splice(0, 1);
+        changed = true;
+      }
+    }
+  }
+  return c;
+}
+
+// Points où un fil se sépare en deux, à distinguer d'un simple croisement. Les fils d'une même
+// sortie partent ensemble puis divergent : il y a dérivation en tout coude d'un tracé d'où le
+// faisceau repart dans trois directions au moins. Les deux bouts d'un fil sont des broches, pas des
+// coudes : un fil qui longe la broche où un autre s'arrête ne s'y sépare de rien.
+// lines : [{ net, pts }].
+function junctionsOf(lines) {
+  const nets = new Map();
+  for (const l of lines) {
+    if (!nets.has(l.net)) nets.set(l.net, []);
+    nets.get(l.net).push(l.pts);
+  }
+  const out = [];
+  for (const [net, list] of nets) {
+    if (list.length < 2) continue;
+    const segs = [];
+    for (const pts of list) {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[i + 1];
+        if (x1 !== x2 || y1 !== y2) segs.push([Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]);
+      }
+    }
+    const seen = new Set();
+    for (const pts of list) {
+      for (const [px, py] of pts.slice(1, -1)) {
+        const key = px + ',' + py;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let left = 0;
+        let right = 0;
+        let up = 0;
+        let down = 0;
+        for (const [x1, y1, x2, y2] of segs) {
+          if (y1 === y2 && py === y1) {
+            if (px > x1 && px <= x2) left = 1;
+            if (px >= x1 && px < x2) right = 1;
+          } else if (x1 === x2 && px === x1) {
+            if (py > y1 && py <= y2) up = 1;
+            if (py >= y1 && py < y2) down = 1;
+          }
+        }
+        if (left + right + up + down >= 3) out.push({ net, x: px, y: py });
+      }
+    }
+  }
+  return out;
+}
+
+// Trace tous les fils d'un diagramme. Les fils issus d'une même sortie partagent leur tronçon
+// vertical (ils forment une dérivation) ; ceux de sorties différentes reçoivent des couloirs
+// voisins, ordonnés de façon à limiter les croisements, pour ne jamais se superposer. Un fil dont
+// le tracé a été choisi à la main (route) le garde, et ne prend part à aucun couloir.
+// wires : [{ id, net, x1, y1, x2, y2, route }] où net identifie la sortie d'origine.
+// Renvoie { paths: Map(id -> tracé SVG), lines: Map(id -> { cotes, pts, manual }), junctions:
+// [{ net, x, y }] }.
+export function routeWires(wires) {
+  const cotes = new Map();
+  const manual = new Set();
+  const groups = new Map();   // abscisse du tronçon vertical -> Map(net -> description)
+  for (const w of wires) {
+    const chosen = w.route ? decodeRoute(w, w.route) : null;
+    if (chosen) {
+      cotes.set(w.id, chosen);
+      manual.add(w.id);
+      continue;
+    }
+    if (w.x2 - w.x1 < 20 || w.y1 === w.y2) {
+      cotes.set(w.id, autoRoute(w.x1, w.y1, w.x2, w.y2));
+      continue;
+    }
+    const mx = Math.round((w.x1 + w.x2) / 20) * 10;
+    if (!groups.has(mx)) groups.set(mx, new Map());
+    const nets = groups.get(mx);
+    if (!nets.has(w.net)) nets.set(w.net, { srcY: w.y1, lo: w.y1, hi: w.y1, targets: [], wires: [], left: -Infinity, right: Infinity });
+    const net = nets.get(w.net);
+    net.lo = Math.min(net.lo, w.y2);
+    net.hi = Math.max(net.hi, w.y2);
+    net.left = Math.max(net.left, w.x1);
+    net.right = Math.min(net.right, w.x2);
+    net.targets.push(w.y2);
+    net.wires.push(w);
+  }
+
+  // Croisements produits si le tronçon de « l » est à gauche de celui de « r ».
+  const crossings = (l, r) => (r.srcY > l.lo && r.srcY < l.hi ? 1 : 0) + l.targets.filter((y) => y > r.lo && y < r.hi).length;
+
+  for (const [mx, nets] of groups) {
+    const order = [];
+    for (const net of [...nets.values()].sort((a, b) => b.srcY - a.srcY)) {
+      let at = order.length;
+      while (at > 0 && crossings(net, order[at - 1]) < crossings(order[at - 1], net)) at--;
+      order.splice(at, 0, net);
+    }
+    const room = Math.min(...order.map((n) => n.right)) - Math.max(...order.map((n) => n.left)) - 20;
+    const spacing = order.length > 1 ? Math.max(4, Math.min(10, room / (order.length - 1))) : 0;
+    order.forEach((net, i) => {
+      const x = Math.min(net.right - 10, Math.max(net.left + 10, mx + (i - (order.length - 1) / 2) * spacing));
+      for (const w of net.wires) cotes.set(w.id, [x]);
+    });
+  }
+
+  const paths = new Map();
+  const lines = new Map();
+  for (const w of wires) {
+    const pts = routePoints(w, cotes.get(w.id));
+    lines.set(w.id, { cotes: cotes.get(w.id), pts, manual: manual.has(w.id) });
+    paths.set(w.id, linePath(pts));
+  }
+  return { paths, lines, junctions: junctionsOf(wires.map((w) => ({ net: w.net, pts: lines.get(w.id).pts }))) };
+}
+
+function roundedPath(pts, radius) {
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1];
+    const [cx, cy] = pts[i];
+    const [nx, ny] = pts[i + 1];
+    const d1 = Math.hypot(cx - px, cy - py);
+    const d2 = Math.hypot(nx - cx, ny - cy);
+    const r = Math.min(radius, d1 / 2, d2 / 2);
+    if (r < 0.5) {
+      d += `L${cx} ${cy}`;
+      continue;
+    }
+    const ax = cx - ((cx - px) / d1) * r;
+    const ay = cy - ((cy - py) / d1) * r;
+    const bx = cx + ((nx - cx) / d2) * r;
+    const by = cy + ((ny - cy) / d2) * r;
+    d += `L${ax} ${ay}Q${cx} ${cy} ${bx} ${by}`;
+  }
+  const last = pts[pts.length - 1];
+  return d + `L${last[0]} ${last[1]}`;
+}

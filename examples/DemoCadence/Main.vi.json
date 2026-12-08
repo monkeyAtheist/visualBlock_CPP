@@ -1,0 +1,87 @@
+{
+  "format": 7,
+  "description": "Relève une tension à chaque période. Une tension hors limites lève une erreur, qui interrompt la série ;\nla gestion d'erreur la signale, et l'alimentation est coupée dans tous les cas.",
+  "variables": [
+    {"id": "v1", "name": "période (ms)", "type": "f64", "scope": "in", "default": 100},
+    {"id": "v2", "name": "mesures", "type": "i32", "scope": "in", "default": 8},
+    {"id": "v3", "name": "limite (V)", "type": "f64", "scope": "in", "default": 5.2},
+    {"id": "v4", "name": "mesures conformes", "type": "i32", "scope": "out", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n31", "type": "comment", "x": 200, "y": 10, "props": {"text": "Un relevé par période. La tension monte ; passé la limite, « Lever une erreur si » interrompt la série."}},
+      {"id": "n3", "type": "var", "x": 40, "y": 250, "props": {"var": "v3", "access": "read"}},
+      {"id": "n1", "type": "try", "x": 200, "y": 60, "w": 840, "h": 400, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 200}], "frames": [
+        {
+          "nodes": [
+            {"id": "n2", "type": "timed", "x": 40, "y": 60, "w": 760, "h": 300, "tunnels": [{"id": "t1", "kind": "in", "y": 140}], "frames": [
+              {
+                "nodes": [
+                  {"id": "n30", "type": "comment", "x": 50, "y": 20, "props": {"text": "Mesure simulée : 5 V au premier tour, 50 mV de plus à chacun des suivants."}},
+                  {"id": "n10", "type": "const.f64", "x": 60, "y": 60, "props": {"value": 0.05}},
+                  {"id": "n11", "type": "num.mul", "x": 140, "y": 60},
+                  {"id": "n12", "type": "const.f64", "x": 180, "y": 90, "props": {"value": 5}},
+                  {"id": "n13", "type": "num.add", "x": 240, "y": 70},
+                  {"id": "n14", "type": "console.print", "x": 340, "y": 50},
+                  {"id": "n15", "type": "cmp.gt", "x": 340, "y": 110},
+                  {"id": "n17", "type": "const.i32", "x": 420, "y": 140, "props": {"value": 2}},
+                  {"id": "n18", "type": "const.string", "x": 300, "y": 160, "props": {"value": "tension hors limites"}},
+                  {"id": "n16", "type": "err.raise_if", "x": 480, "y": 100},
+                  {"id": "n19", "type": "num.inc", "x": 60, "y": 250},
+                  {"id": "n20", "type": "var", "x": 520, "y": 260, "props": {"var": "v4", "access": "write"}},
+                  {"id": "n21", "type": "var", "x": 570, "y": 200, "props": {"var": "v1", "access": "read"}},
+                  {"id": "n22", "type": "var", "x": 610, "y": 220, "props": {"var": "v2", "access": "read"}}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["n10", "out"], "to": ["n11", "x"]},
+                  {"id": "w2", "from": ["n2", "i"], "to": ["n11", "y"]},
+                  {"id": "w3", "from": ["n11", "out"], "to": ["n13", "x"]},
+                  {"id": "w4", "from": ["n12", "out"], "to": ["n13", "y"]},
+                  {"id": "w5", "from": ["n13", "out"], "to": ["n14", "x"]},
+                  {"id": "w6", "from": ["n13", "out"], "to": ["n15", "x"]},
+                  {"id": "w7", "from": ["n2", "t1"], "to": ["n15", "y"]},
+                  {"id": "w8", "from": ["n15", "out"], "to": ["n16", "si"]},
+                  {"id": "w9", "from": ["n17", "out"], "to": ["n16", "code"]},
+                  {"id": "w10", "from": ["n18", "out"], "to": ["n16", "message"]},
+                  {"id": "w11", "from": ["n2", "i"], "to": ["n19", "x"]},
+                  {"id": "w12", "from": ["n19", "out"], "to": ["n20", "in"]},
+                  {"id": "w13", "from": ["n21", "out"], "to": ["n2", "period"]},
+                  {"id": "w14", "from": ["n22", "out"], "to": ["n2", "count"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w15", "from": ["n1", "t1"], "to": ["n2", "t1"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "n33", "type": "comment", "x": 50, "y": 30, "props": {"text": "Une tension hors limites a interrompu la série : on dit pourquoi.\nLes bornes du bas donnent le message et le code de l'erreur attrapée."}},
+            {"id": "n40", "type": "const.string", "x": 80, "y": 320, "props": {"value": "Arrêt : "}},
+            {"id": "n41", "type": "str.concat", "x": 200, "y": 300},
+            {"id": "n42", "type": "console.print", "x": 380, "y": 300}
+          ],
+          "wires": [
+            {"id": "w16", "from": ["n40", "out"], "to": ["n41", "a"]},
+            {"id": "w17", "from": ["n1", "message"], "to": ["n41", "b"]},
+            {"id": "w18", "from": ["n41", "out"], "to": ["n42", "x"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "n34", "type": "comment", "x": 50, "y": 30, "props": {"text": "Erreur ou non, l'alimentation est coupée avant de continuer."}},
+            {"id": "n50", "type": "const.string", "x": 80, "y": 100, "props": {"value": "Alimentation coupée"}},
+            {"id": "n51", "type": "console.print", "x": 300, "y": 80}
+          ],
+          "wires": [
+            {"id": "w19", "from": ["n50", "out"], "to": ["n51", "x"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w20", "from": ["n3", "out"], "to": ["n1", "t1"]}
+    ]
+  }
+}

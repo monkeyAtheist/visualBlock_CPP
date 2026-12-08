@@ -1,0 +1,16 @@
+# Produits de compilation de l'outil
+/out/
+/filaire
+/filaire.exe
+*.obj
+*.o
+
+# Workspace local créé par défaut au premier lancement
+/workspace/
+
+# Produits de build des projets (code généré, exécutables)
+build/
+
+# Tests
+__pycache__/
+.pytest_cache/

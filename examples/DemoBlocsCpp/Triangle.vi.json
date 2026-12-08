@@ -1,0 +1,32 @@
+{
+  "format": 4,
+  "description": "Utilise des blocs écrits en C++ dans le dossier « blocs » du projet.",
+  "variables": [
+    {"id": "n1", "name": "côté a", "type": "f64", "scope": "in", "default": 3},
+    {"id": "n2", "name": "côté b", "type": "f64", "scope": "in", "default": 4},
+    {"id": "n4", "name": "hypoténuse", "type": "auto", "scope": "out"},
+    {"id": "n6", "name": "aire", "type": "auto", "scope": "out"},
+    {"id": "n7", "name": "périmètre", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": 20, "y": 90, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 20, "y": 150, "props": {"var": "n2", "access": "read"}},
+      {"id": "n3", "type": "geo.hypot", "x": 220, "y": 70},
+      {"id": "n4", "type": "var", "x": 440, "y": 90, "props": {"var": "n4", "access": "write"}},
+      {"id": "n5", "type": "geo.rectangle", "x": 220, "y": 190},
+      {"id": "n6", "type": "var", "x": 440, "y": 210, "props": {"var": "n6", "access": "write"}},
+      {"id": "n7", "type": "var", "x": 440, "y": 260, "props": {"var": "n7", "access": "write"}},
+      {"id": "n8", "type": "comment", "x": 60, "y": 30, "props": {"text": "Les blocs « Géométrie » sont décrits dans blocs/geometrie.blocks.json et codés dans blocs/geometrie.cpp."}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "a"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n3", "b"]},
+      {"id": "w3", "from": ["n3", "c"], "to": ["n4", "in"]},
+      {"id": "w4", "from": ["n1", "out"], "to": ["n5", "l"]},
+      {"id": "w5", "from": ["n2", "out"], "to": ["n5", "h"]},
+      {"id": "w6", "from": ["n5", "aire"], "to": ["n6", "in"]},
+      {"id": "w7", "from": ["n5", "perim"], "to": ["n7", "in"]}
+    ]
+  }
+}

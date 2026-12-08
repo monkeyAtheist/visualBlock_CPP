@@ -1,0 +1,122 @@
+"""Outils communs aux tests : lance un serveur Filaire sur un workspace temporaire."""
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+import json
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# FILAIRE : exécutable à tester. FILAIRE_DEV=0 : teste les ressources embarquées dans l'exécutable
+# au lieu de relire web/ et resources/ sur disque.
+BINARY = os.environ.get("FILAIRE", os.path.join(ROOT, "out", "filaire"))
+DEV = os.environ.get("FILAIRE_DEV", "1") != "0"
+DEV_ARGS = ["--dev", ROOT] if DEV else []
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Server:
+    """Serveur Filaire sur un workspace neuf (les exemples y sont installés au démarrage).
+
+    Les réglages de l'utilisateur (dernier workspace ouvert) vont dans un fichier du dossier
+    temporaire, jamais dans celui de la personne qui lance les tests. opener : programme lancé à la
+    place de l'explorateur de fichiers."""
+
+    def __init__(self, dev=DEV, workspace=None, opener=None):
+        self.dev = dev
+        self.tmp = tempfile.mkdtemp(prefix="filaire-test-")
+        self.workspace = workspace or os.path.join(self.tmp, "ws")
+        self.config = os.path.join(self.tmp, "config", "filaire.json")
+        self.opener = opener
+        self.port = free_port()
+        self.proc = None
+        self.token = None
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}"
+
+    def start(self):
+        cmd = [BINARY, "serve", self.workspace, "--port", str(self.port), "--no-browser"]
+        if self.dev:
+            cmd += ["--dev", ROOT]
+        env = dict(os.environ, FILAIRE_CONFIG=self.config)
+        if self.opener:
+            env["FILAIRE_OPENER"] = self.opener
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(self.url + "/", timeout=1) as r:
+                    html = r.read().decode("utf-8")
+                self.token = re.search(r'name="filaire-token" content="([0-9a-f]+)"', html).group(1)
+                return self
+            except Exception:
+                if self.proc.poll() is not None:
+                    raise RuntimeError("le serveur s'est arrêté : " + self.proc.stdout.read())
+                time.sleep(0.1)
+        raise RuntimeError("le serveur ne répond pas")
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.stop()
+
+    # --- API ---------------------------------------------------------------------------------
+
+    def request(self, method, path, body=None, token=True, headers=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(self.url + path, data=data, method=method)
+        if token:
+            req.add_header("X-Filaire-Token", self.token)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        for k, v in (headers or {}).items():
+            req.add_header(k, v)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(raw)
+            except ValueError:
+                return e.code, {"raw": raw}
+
+    def get(self, path):
+        return self.request("GET", path)
+
+    def post(self, path, body):
+        return self.request("POST", path, body)
+
+    def wait_job(self, timeout=60):
+        """Attend la fin de la tâche en cours ; renvoie (état, texte de sortie)."""
+        entries = []
+        since = 0
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            _, st = self.get(f"/api/job?since={since}")
+            entries += st["entries"]
+            since = st["next"]
+            if not st["running"]:
+                return st, entries
+            time.sleep(0.05)
+        raise RuntimeError("tâche trop longue")

@@ -1,0 +1,92 @@
+{
+  "format": 4,
+  "description": "Contrôle d'une série de mesures de tension.\nLa boucle For parcourt le tableau des mesures (tunnel d'entrée indexé) : elle calcule l'écart de chacune au nominal, le compare à la tolérance et compte les mesures hors tolérance (registre à décalage). Ses tunnels de sortie indexés réunissent les écarts et les verdicts en tableaux.",
+  "variables": [
+    {"id": "n1", "name": "mesures (V)", "type": "f64[]", "scope": "in", "default": [5, 5.125, 4.875, 5.25, 4.75, 5.0625, 5.5, 4.9375]},
+    {"id": "n2", "name": "nominal (V)", "type": "f64", "scope": "in", "default": 5},
+    {"id": "n3", "name": "tolérance (V)", "type": "f64", "scope": "in", "default": 0.25},
+    {"id": "n27", "name": "moyenne (V)", "type": "auto", "scope": "out"},
+    {"id": "n29", "name": "étendue (V)", "type": "auto", "scope": "out"},
+    {"id": "n20", "name": "écarts (V)", "type": "auto", "scope": "out"},
+    {"id": "n21", "name": "conformes", "type": "auto", "scope": "out"},
+    {"id": "n22", "name": "hors tolérance", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n26", "type": "arr.mean", "x": 260, "y": 30},
+      {"id": "n27", "type": "var", "x": 460, "y": 50, "props": {"var": "n27", "access": "write"}},
+      {"id": "n28", "type": "subvi", "x": 260, "y": 100, "props": {"vi": "Etendue"}},
+      {"id": "n29", "type": "var", "x": 460, "y": 120, "props": {"var": "n29", "access": "write"}},
+      {"id": "n1", "type": "var", "x": -40, "y": 240, "props": {"var": "n1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": -30, "y": 300, "props": {"var": "n2", "access": "read"}},
+      {"id": "n3", "type": "var", "x": -40, "y": 360, "props": {"var": "n3", "access": "read"}},
+      {"id": "n4", "type": "const.i32", "x": 110, "y": 420, "props": {"value": 0}},
+      {"id": "n10", "type": "for", "x": 200, "y": 190, "w": 540, "h": 290, "tunnels": [{"id": "t1", "kind": "in", "y": 60, "mode": "index"}, {"id": "t2", "kind": "in", "y": 80}, {"id": "t3", "kind": "in", "y": 140}, {"id": "hors", "kind": "shift", "y": 200}, {"id": "t4", "kind": "out", "y": 70, "mode": "index"}, {"id": "t5", "kind": "out", "y": 130, "mode": "index"}], "frames": [
+        {
+          "nodes": [
+            {"id": "n11", "type": "num.sub", "x": 70, "y": 50},
+            {"id": "n12", "type": "num.abs", "x": 150, "y": 50},
+            {"id": "n13", "type": "cmp.le", "x": 250, "y": 110},
+            {"id": "n14", "type": "num.inc", "x": 110, "y": 180},
+            {"id": "n15", "type": "cmp.select", "x": 330, "y": 150}
+          ],
+          "wires": [
+            {"id": "w20", "from": ["n10", "t1"], "to": ["n11", "x"]},
+            {"id": "w21", "from": ["n10", "t2"], "to": ["n11", "y"]},
+            {"id": "w22", "from": ["n11", "out"], "to": ["n12", "x"]},
+            {"id": "w23", "from": ["n12", "out"], "to": ["n10", "t4"]},
+            {"id": "w24", "from": ["n12", "out"], "to": ["n13", "x"]},
+            {"id": "w25", "from": ["n10", "t3"], "to": ["n13", "y"]},
+            {"id": "w26", "from": ["n13", "out"], "to": ["n10", "t5"]},
+            {"id": "w27", "from": ["n13", "out"], "to": ["n15", "s"]},
+            {"id": "w28", "from": ["n10", "hors"], "to": ["n14", "x"]},
+            {"id": "w29", "from": ["n10", "hors"], "to": ["n15", "t"]},
+            {"id": "w30", "from": ["n14", "out"], "to": ["n15", "f"]},
+            {"id": "w31", "from": ["n15", "out"], "to": ["n10", "hors"]}
+          ]
+        }
+      ]},
+      {"id": "n20", "type": "var", "x": 800, "y": 250, "props": {"var": "n20", "access": "write"}},
+      {"id": "n21", "type": "var", "x": 800, "y": 310, "props": {"var": "n21", "access": "write"}},
+      {"id": "n22", "type": "var", "x": 800, "y": 380, "props": {"var": "n22", "access": "write"}},
+      {"id": "n23", "type": "const.i32", "x": 800, "y": 520, "props": {"value": 0}},
+      {"id": "n24", "type": "cmp.eq", "x": 880, "y": 480},
+      {"id": "n30", "type": "case", "x": 980, "y": 470, "w": 300, "h": 100, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "n31", "type": "const.string", "x": 30, "y": 50, "props": {"value": "Série conforme"}},
+            {"id": "n32", "type": "console.print", "x": 180, "y": 30}
+          ],
+          "wires": [
+            {"id": "w50", "from": ["n31", "out"], "to": ["n32", "x"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "n33", "type": "const.string", "x": 30, "y": 50, "props": {"value": "Série à reprendre"}},
+            {"id": "n34", "type": "console.print", "x": 180, "y": 30}
+          ],
+          "wires": [
+            {"id": "w51", "from": ["n33", "out"], "to": ["n34", "x"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n10", "t1"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n10", "t2"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n10", "t3"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n10", "hors"]},
+      {"id": "w5", "from": ["n10", "t4"], "to": ["n20", "in"]},
+      {"id": "w6", "from": ["n10", "t5"], "to": ["n21", "in"]},
+      {"id": "w7", "from": ["n10", "hors"], "to": ["n22", "in"]},
+      {"id": "w8", "from": ["n10", "hors"], "to": ["n24", "x"]},
+      {"id": "w9", "from": ["n23", "out"], "to": ["n24", "y"]},
+      {"id": "w10", "from": ["n24", "out"], "to": ["n30", "sel"]},
+      {"id": "w11", "from": ["n1", "out"], "to": ["n26", "a"]},
+      {"id": "w12", "from": ["n26", "out"], "to": ["n27", "in"]},
+      {"id": "w13", "from": ["n1", "out"], "to": ["n28", "n1"]},
+      {"id": "w14", "from": ["n28", "n4"], "to": ["n29", "in"]}
+    ]
+  }
+}
