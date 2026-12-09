@@ -443,6 +443,83 @@ def test_page_des_variables_globales(app):
     assert not os.path.exists(dedicated)
 
 
+def test_valeur_saisie_avant_que_la_page_soit_redessinee(app):
+    """La page des globales ne se redessine qu'au retour du serveur. Une valeur saisie entre-temps, aussitôt
+    après un changement de forme ou de type, est lue avec le type que la variable a quand elle est écrite.
+    Lue avec celui du champ encore affiché, elle était refusée et perdue, ou acceptée à tort."""
+    srv, page = app
+    new_project(page, "Lent")
+    open_globals(page, "Lent")
+    g1 = add_global(page, "paliers")
+    g2 = add_global(page, "seuil", "f64", "1,5")
+    expect_globals(srv, "Lent", {"id": g2, "name": "seuil", "type": "f64", "default": 1.5}, lambda g: g[1])
+
+    # Le serveur tarde : les enregistrements des globales sont retenus jusqu'à ce qu'on les relâche.
+    held, gate, answered = [], {"open": False}, []
+
+    def hold(route):
+        if gate["open"]:
+            route.continue_()
+        else:
+            held.append(route)
+
+    def release(count):
+        """Relâche ce qui est retenu, puis attend que « count » enregistrements soient revenus du serveur.
+        L'attente passe par Playwright : c'est lui qui sert les demandes suivantes à « hold »."""
+        gate["open"] = True
+        while held:
+            held.pop(0).continue_()
+        deadline = time.time() + 5
+        while len(answered) < count and time.time() < deadline:
+            page.wait_for_timeout(30)
+        assert len(answered) == count
+        page.wait_for_timeout(150)                           # le temps que la page se redessine
+        gate["open"] = False
+
+    def change_then_type(kind, gid, choice, text):
+        """Change la forme ou le type, puis saisit une valeur sans attendre la réponse du serveur."""
+        gfield(page, kind, gid).select_option(choice)
+        page.wait_for_timeout(100)
+        assert len(held) == 1                                # la demande est partie, la page n'a pas changé
+        gfield(page, "default", gid).fill(text)
+        gfield(page, "default", gid).blur()                  # quitter le champ valide la saisie, sur une ligne ou plusieurs
+        page.wait_for_timeout(100)
+
+    page.route("**/api/project/globals", hold)
+    page.on("requestfinished", lambda r: answered.append(r.url) if r.url.endswith("/api/project/globals") else None)
+
+    # « Tableau », puis sa valeur : la page montre encore le champ d'une valeur simple.
+    assert gfield(page, "default", g1).input_value() == "0"
+    change_then_type("shape", g1, "1", "1 2,5")
+    release(2)
+    expect_globals(srv, "Lent", {"id": g1, "name": "paliers", "type": "f64[]", "default": [1, 2.5]}, lambda g: g[0])
+    expect(gfield(page, "default", g1)).to_have_value("1; 2.5")
+
+    # « Chaîne », puis un mot : le champ affiché est encore celui d'un nombre, qui l'aurait refusé.
+    change_then_type("type", g2, "string", "prêt")
+    release(4)
+    expect_globals(srv, "Lent", {"id": g2, "name": "seuil", "type": "string", "default": "prêt"}, lambda g: g[1])
+    expect(gfield(page, "default", g2)).to_have_value("prêt")
+
+    # « Flottant », puis un mot : le champ affiché est encore celui d'une chaîne, qui l'aurait accepté.
+    change_then_type("type", g2, "f64", "bientôt")
+    release(6)
+    expect_globals(srv, "Lent", {"id": g2, "name": "seuil", "type": "f64", "default": 0}, lambda g: g[1])
+    expect(gfield(page, "default", g2)).to_have_value("0")
+
+    # La nature puis la forme, coup sur coup : la seconde ne défait pas la première.
+    gfield(page, "type", g2).select_option("i32")
+    page.wait_for_timeout(100)
+    assert len(held) == 1
+    gfield(page, "shape", g2).select_option("1")
+    page.wait_for_timeout(100)
+    release(8)
+    expect_globals(srv, "Lent", {"id": g2, "name": "seuil", "type": "i32[]", "default": []}, lambda g: g[1])
+    expect(gfield(page, "type", g2)).to_have_value("i32")
+    expect(gfield(page, "shape", g2)).to_have_value("1")
+    page.unroute("**/api/project/globals")
+
+
 def test_globales_dans_les_vi(app):
     """Déclarées sur leur page, les globales se posent dans tous les VI du projet comme des variables du VI."""
     srv, page = app

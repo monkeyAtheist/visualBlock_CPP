@@ -187,6 +187,36 @@ export async function closeTab(i) {
   scheduleCheck(d.project, 0);
 }
 
+// Ferme plusieurs onglets d'un coup. Ceux qui sont modifiés demandent une confirmation, une seule pour
+// tous : refusée, ils restent ouverts et les autres se ferment quand même.
+export async function closeTabs(tabs) {
+  tabs = tabs.filter((d) => S.tabs.includes(d));
+  const dirty = tabs.filter((d) => d.dirty);
+  let kept = [];
+  if (dirty.length) {
+    const names = dirty.map((d) => `« ${d.name} »`).join(', ');
+    const discard = await askConfirm({
+      title: dirty.length === 1 ? 'Fermer sans enregistrer ?' : `Fermer ${dirty.length} onglets sans enregistrer ?`,
+      message: `${names} ${dirty.length === 1 ? 'contient' : 'contiennent'} des modifications non enregistrées. Elles seront perdues.`
+        + (tabs.length > dirty.length ? ' Si vous annulez, seuls les onglets sans modification se ferment.' : ''),
+      okLabel: 'Fermer sans enregistrer',
+      danger: true,
+    });
+    if (!discard) kept = dirty;
+  }
+  const closing = tabs.filter((d) => !kept.includes(d) && S.tabs.includes(d));
+  if (!closing.length) return;
+  const wasActive = S.tabs[S.active];
+  const at = S.active;
+  // L'onglet affiché reste affiché s'il n'est pas fermé ; sinon c'est son plus proche voisin de gauche.
+  const before = S.tabs.slice(0, at).filter((d) => !closing.includes(d)).length;
+  S.tabs = S.tabs.filter((d) => !closing.includes(d));
+  let next = S.tabs.indexOf(wasActive);
+  if (next < 0) next = Math.min(Math.max(0, before - 1), S.tabs.length - 1);
+  setActive(next);
+  for (const project of new Set(closing.map((d) => d.project))) scheduleCheck(project, 0);
+}
+
 // --- Enregistrement et vérification ------------------------------------------------------------
 
 export async function saveDoc(doc) {
@@ -271,21 +301,37 @@ async function pollJob() {
     const st = await api.job(S.job.next);
     for (const entry of st.entries) emit('console', entry);
     S.job.next = st.next;
-    if (S.job.phase !== st.phase) {
+    // input : le programme en cours peut recevoir une saisie (voir sendInput).
+    if (S.job.phase !== st.phase || S.job.input !== !!st.input) {
       S.job.phase = st.phase;
+      S.job.input = !!st.input;
       emit('job');
     }
     if (st.running) {
       setTimeout(pollJob, 120);
     } else {
       S.job.running = false;
+      S.job.input = false;
       S.job.ok = st.ok;
       emit('job');
     }
   } catch (err) {
     S.job.running = false;
+    S.job.input = false;
     emit('job');
     reportError(err);
+  }
+}
+
+// Envoie une ligne à l'entrée standard du programme en cours ; eof : déclare la saisie terminée.
+// Renvoie false si aucun programme ne l'attendait (il vient de finir, par exemple).
+export async function sendInput(text, eof = false) {
+  try {
+    await api.jobInput(text, eof);
+    return true;
+  } catch (err) {
+    if (err.status !== 409) reportError(err);
+    return false;
   }
 }
 

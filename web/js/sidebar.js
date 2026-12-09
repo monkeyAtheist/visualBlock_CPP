@@ -4,7 +4,7 @@
 // Ctrl+B), et sous chacun ses variables globales puis ses VI, les sous-VI rangés sous les VI qui les
 // appellent. Chaque ligne a son menu, au clic droit comme par son bouton « ⋯ ».
 
-import { h, clamp, scopeGlyph } from './util.js';
+import { h, clamp, scopeGlyph, symClass } from './util.js';
 import {
   S, on, proj, docs, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, createProject, createVi, renameVi, deleteVi,
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
@@ -439,6 +439,22 @@ function rootsOf(p, calls) {
   return roots;
 }
 
+// Montre dans l'arborescence la ligne d'un VI (ou, sans nom de VI, celle des variables globales du
+// projet) : le projet se déplie, les sous-VI repliés sur le chemin aussi, la ligne vient à l'écran et
+// clignote une fois.
+export function showInTree(project, vi = null) {
+  expanded.add(project);
+  for (const key of [...collapsed]) if (key.startsWith(project + '\n')) collapsed.delete(key);
+  saveTree();
+  renderTree();
+  const rows = [...document.querySelectorAll('#tree .tree-row.vi')].filter((row) => row.dataset.project === project);
+  const row = vi ? rows.find((r) => r.dataset.vi === vi) : rows.find((r) => r.classList.contains('globals'));
+  if (!row) return;
+  row.scrollIntoView({ block: 'center' });
+  row.classList.add('flash');
+  setTimeout(() => row.classList.remove('flash'), 1600);
+}
+
 export function renderTree() {
   const root = document.getElementById('tree');
   if (!S.info) return;
@@ -597,7 +613,7 @@ function paletteItem(item, doc) {
       e.dataTransfer.effectAllowed = 'copy';
     },
   },
-  h('span', { class: 'pal-sym' + (item.tone ? ' t-' + item.tone : '') }, item.glyph ? scopeGlyph(item.glyph, 11) : (item.symbol || '')),
+  h('span', { class: 'pal-sym' + symClass(item) }, item.glyph ? scopeGlyph(item.glyph, 11) : (item.symbol || '')),
   h('span', { class: 'pal-name' }, item.label));
 }
 

@@ -21,7 +21,7 @@ import { emit } from './events.js';
 import { clamp, snap, clone } from './util.js';
 import {
   STRUCT, STRUCT_MIN_W, minHeight, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart,
-  caseKind, borderSlots, passageSpan,
+  caseKind, borderSlots, passageSpan, throughFrames,
 } from './structures.js';
 import { splitType, isConcrete, MAX_RANK } from './types.js';
 import { ROUTE_MAX } from './geometry.js';
@@ -968,6 +968,11 @@ export class Doc {
   // combinaison la plus proche qui y mène qui est retenue : un tableau câblé sur une entrée qui
   // attend un nombre est indexé, une valeur câblée vers une entrée qui attend un nombre n'est pas
   // réunie en tableau.
+  //
+  // hint.literal : le fil est posé tel qu'il a été tiré. Parti de la face intérieure d'un tunnel
+  // d'entrée vers l'extérieur de la structure, il en ressort par un tunnel de sortie : la valeur
+  // traverse la structure, et ce qui la reçoit dehors attend que la structure ait fini. Sans cela
+  // (fils refaits par un changement de cadre), on repart de ce qui alimente le tunnel dehors.
   connect(src, dst, hint = {}) {
     // Une borne qui sert plusieurs cadres se câble dans celui de l'autre bout du fil.
     src = this.alignInner(src, dst, true);
@@ -985,7 +990,7 @@ export class Doc {
       const tunnel = node.tunnels?.find((t) => t.id === pin);
       return tunnel?.kind === 'in' && tunnel.mode !== 'index';
     };
-    while (steps?.length && steps[0].kind === 'out' && src.side === 'inner' && src.node === steps[0].owner.id
+    while (!hint.literal && steps?.length && steps[0].kind === 'out' && src.side === 'inner' && src.node === steps[0].owner.id
       && passesThrough(steps[0].owner, src.pin)) {
       const outside = this.scopeOf(src.node);
       const feed = this.diagram(outside).wires.find((w) => w.to[0] === src.node && w.to[1] === src.pin);
@@ -1032,7 +1037,10 @@ export class Doc {
         }
       }
       const free = isLoop(s) && !hint.plain;   // ce tunnel peut-il indexer ?
-      const usual = free && s.type === 'for' && (step.kind === 'out' || (rank !== null && rank >= 1));
+      // Une valeur qui ne fait que traverser la boucle (elle vient tout droit d'un de ses tunnels
+      // d'entrée) est la même à chaque tour : la réunir en tableau n'est pas le choix habituel.
+      const same = k === 0 && step.kind === 'out' && src.side === 'inner' && src.node === s.id && passesThrough(s, src.pin);
+      const usual = free && s.type === 'for' && !same && (step.kind === 'out' || (rank !== null && rank >= 1));
       for (const on of free ? [usual, !usual] : [false]) {
         const r = after(on);
         if (r !== null && (r < 0 || r > MAX_RANK)) continue;
@@ -1062,6 +1070,30 @@ export class Doc {
       }
       from = [s.id, id];
       scope = next;
+    });
+    return this.addWire(from, [dst.node, dst.pin], scope);
+  }
+
+  // Relie « src » à « dst », deux extrémités d'un même diagramme, en faisant passer le fil par les
+  // structures « through » de ce diagramme, prises de gauche à droite : sur chacune, un tunnel
+  // d'entrée et un tunnel de sortie, reliés tout droit dans chaque cadre qui doit donner sa valeur à
+  // la sortie (voir throughFrames). La valeur n'y change pas : seul l'ordre d'exécution en dépend,
+  // ce qui reçoit le fil attendant que chaque structure traversée ait fini.
+  // hint = { srcY, dstY } : ordonnées des deux broches sur la feuille, pour placer les tunnels en face.
+  // Renvoie le dernier fil créé.
+  thread(src, dst, through, hint = {}) {
+    const scope = this.endpointScope(src);
+    let from = [src.node, src.pin];
+    let y = hint.srcY;
+    through.forEach((node, k) => {
+      const top = this.origin(node).y;
+      const tin = this.addTunnel(node, 'in', (y ?? top + node.h / 2) - top);
+      const last = k === through.length - 1;
+      const tout = this.addTunnel(node, 'out', last && hint.dstY !== undefined ? hint.dstY - top : tin.y);
+      this.addWire(from, [node.id, tin.id], scope);
+      for (const f of throughFrames(node)) this.addWire([node.id, tin.id], [node.id, tout.id], { owner: node, frame: f });
+      from = [node.id, tout.id];
+      y = top + tout.y;
     });
     return this.addWire(from, [dst.node, dst.pin], scope);
   }

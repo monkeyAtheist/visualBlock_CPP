@@ -286,8 +286,9 @@ def test_fil_tire_depuis_un_tunnel_d_entree(app):
     out = run(page)
     assert "Sortie = [1, 2, 3]" in out and "√x = 1.73205080756888" in out
 
-    # Tunnel ordinaire : la même valeur des deux côtés. Tiré vers une autre boucle, le fil repart de
-    # la source d'origine, et le tunnel créé là-bas indexe puisque l'entrée visée attend un nombre.
+    # Tunnel ordinaire : la même valeur des deux côtés. Tiré vers une autre boucle, le fil se pose tel
+    # qu'il est tiré : le tableau ressort de la boucle While par un tunnel de sortie, qui ne l'indexe
+    # pas, et le tunnel créé sur l'autre boucle indexe puisque l'entrée visée attend un nombre.
     place(page, "Boucle While", 260, 290)             # n7
     place(page, "Taille du tableau", 330, 340)        # n8, dedans
     wire(page, ("n1", "out"), ("n8", "a"))
@@ -297,7 +298,9 @@ def test_fil_tire_depuis_un_tunnel_d_entree(app):
     place(page, "Décrémenter", 640, 320)              # n10, dedans
     drag(page, spot(page, "n7", w_in, "inner"), spot(page, "n10", "x"))
     expect(page.locator('.node[data-id="n9"] > .term.tunnel.indexed')).to_have_count(1)
-    expect(page.locator('.node[data-id="n7"] > .term.tunnel')).to_have_count(1)        # rien ne ressort de la boucle While
+    expect(page.locator('.node[data-id="n7"] > .term.tunnel')).to_have_count(2)        # le tableau traverse la boucle While
+    expect(page.locator('.node[data-id="n7"] > .term.tunnel.indexed')).to_have_count(0)
     save(page)
     vi = saved_vi(srv, "Depuis", "Main")
-    assert [w["from"] for w in vi["diagram"]["wires"] if w["to"][0] == "n9"] == [["n1", "out"]]
+    w_out = [t["id"] for t in [n for n in vi["diagram"]["nodes"] if n["id"] == "n7"][0]["tunnels"] if t["kind"] == "out"]
+    assert [w["from"] for w in vi["diagram"]["wires"] if w["to"][0] == "n9"] == [["n7", w_out[0]]]

@@ -385,6 +385,57 @@ def test_fils_qui_traversent_un_bord(tmp_path):
     assert "L'entrée « x » de « Incrémenter » n'est pas câblée." in out
 
 
+def test_valeur_qui_traverse_une_boucle(tmp_path):
+    """Un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie : la valeur se prend à l'entrée de
+    la boucle, une fois. Elle en sort donc aussi quand une boucle For ne fait aucun tour."""
+    def through(kind, inner=(), inner_wires=(), tunnels=(("t1", "in", 60), ("t2", "out", 60))):
+        return struct("n2", kind, 150, 40, 260, 140, tunnels=list(tunnels),
+                      frames=[(list(inner), [wire(10, ("n2", "t1"), ("n2", "t2"))] + list(inner_wires))])
+
+    # Boucle For : aucun tour, puis trois.
+    for turns in (0, 3):
+        nodes = [node("n1", "const.f64", 40, 100, value=2.5), node("n8", "const.i32", 40, 40, value=turns), through("for"),
+                 node("n9", "console.print", 520, 100)]
+        wires = [wire(1, ("n1", "out"), ("n2", "t1")), wire(2, ("n2", "t2"), ("n9", "x")), wire(3, ("n8", "out"), ("n2", "n"))]
+        code, out, d = run_project(tmp_path / f"for{turns}", {"Main": (nodes, wires)})
+        assert code == 0 and program_output(out) == ["2.5"], out
+        cpp = generated(d)
+        assert "const double tunnel_n2_t2 = 2.5;   // traverse la boucle" in cpp
+        assert "tunnel_n2_t2 = " not in cpp.replace("const double tunnel_n2_t2 = ", "")    # rien n'est réaffecté à chaque tour
+
+    # Boucle While. La variable lue dehors est réécrite dedans : c'est sa valeur d'entrée qui traverse.
+    variables = [{"id": "v1", "name": "x", "type": "f64", "scope": "local", "default": 1.5}]
+    loop = through("while", inner=[node("n3", "const.f64", 40, 90, value=8), node("n4", "var", 150, 90, var="v1", access="write"),
+                                   node("n5", "const.bool", 150, 110, value=True)],
+                   inner_wires=[wire(11, ("n3", "out"), ("n4", "in")), wire(12, ("n5", "out"), ("n2", "stop"))])
+    nodes = [node("n1", "var", 20, 100, var="v1", access="read"), loop, node("n9", "console.print", 520, 100),
+             node("n6", "var", 520, 160, var="v1", access="read"), node("n7", "console.print", 640, 160)]
+    wires = [wire(1, ("n1", "out"), ("n2", "t1")), wire(2, ("n2", "t2"), ("n9", "x")), wire(3, ("n6", "out"), ("n7", "x"))]
+    code, out, d = run_project(tmp_path / "while", {"Main": (nodes, wires, variables)})
+    assert code == 0 and program_output(out) == ["1.5", "8"], out
+
+    # Un tunnel d'entrée indexé ne « traverse » pas : il donne un élément par tour, et la sortie garde
+    # le dernier ; sans aucun tour, la valeur par défaut du type.
+    for values, expected in (([4.0, 5.0, 6.0], "6"), ([], "0")):
+        loop = through("for", tunnels=(("t1", "in", 60, "index"), ("t2", "out", 60)))
+        nodes = [node("n1", "const.f64_array", 20, 100, value=values), loop, node("n9", "console.print", 520, 100)]
+        wires = [wire(1, ("n1", "out"), ("n2", "t1")), wire(2, ("n2", "t2"), ("n9", "x"))]
+        code, out, d = run_project(tmp_path / f"index{len(values)}", {"Main": (nodes, wires)})
+        assert code == 0 and program_output(out) == [expected], out
+        assert "traverse la boucle" not in generated(d)
+
+    # Un tableau traverse sans être recopié à chaque tour ; une sortie indexée, elle, le réunit N fois.
+    loop = through("for", tunnels=(("t1", "in", 60), ("t2", "out", 60), ("t3", "out", 100, "index")),
+                   inner_wires=[wire(13, ("n2", "t1"), ("n2", "t3"))])
+    nodes = [node("n1", "const.i32_array", 20, 100, value=[1, 2]), node("n8", "const.i32", 40, 40, value=2), loop,
+             node("n9", "console.print", 520, 100), node("n7", "console.print", 520, 160)]
+    wires = [wire(1, ("n1", "out"), ("n2", "t1")), wire(2, ("n2", "t2"), ("n9", "x")), wire(3, ("n8", "out"), ("n2", "n")),
+             wire(4, ("n2", "t3"), ("n7", "x"))]
+    code, out, d = run_project(tmp_path / "tableau", {"Main": (nodes, wires)})
+    assert code == 0 and program_output(out) == ["[1, 2]", "[[1, 2], [1, 2]]"], out
+    assert "const std::vector<int32_t> tunnel_n2_t2 = i32_array_n1;   // traverse la boucle" in generated(d)
+
+
 def test_boucle_de_cablage_a_travers_une_structure(tmp_path):
     """La sortie d'une boucle ne peut pas alimenter sa propre entrée ; un registre à décalage, si."""
     loop = struct("n1", "for", 100, 0, 240, 140, tunnels=[("t1", "in", 40), ("t2", "out", 40)], frames=[([

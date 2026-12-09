@@ -6,10 +6,14 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 
 ![L'éditeur : le projet d'exemple DemoSequence, après exécution](docs/apercu.png)
 
-« Filaire » est un nom de travail. Version 0.8.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, et maintenant un menu de pose rangé par familles, des blocs dont le nombre d'entrées se règle, et le remplacement d'un bloc par un autre.
+« Filaire » est un nom de travail. Version 0.9.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, et maintenant un menu de pose rangé par familles, des blocs dont le nombre d'entrées se règle, et le remplacement d'un bloc par un autre.
 
-## Ce que fait la version 0.8.0
+## Ce que fait la version 0.9.0
 
+- **Fils et structures** : un fil relâché sur le bord d'une structure y pose un tunnel ; un fil tiré d'un bloc à un autre en passant dans une structure la traverse, et ce qui le reçoit attend qu'elle ait fini ; celui qui la contourne passe derrière elle, estompé. La valeur qui traverse une boucle se prend à son entrée : elle en sort même si la boucle ne fait aucun tour.
+- **Console interactive** : des blocs demandent un texte, un nombre, un entier, oui ou non ; d'autres lancent une commande du système et rendent ce qu'elle écrit. Sous la console de l'éditeur, un champ envoie au programme en cours ce que l'on y saisit.
+- **Mathématiques** : arc sinus, arc cosinus, arc tangente, fonctions hyperboliques et leurs inverses, logarithme en base N et en base 2, racine cubique et n-ième, hypoténuse, degrés et radians, signe, limiter, « pas un nombre ? ».
+- **Menu des onglets** : clic droit sur un onglet pour le fermer, fermer les autres, ceux de droite, tous ; enregistrer ; retrouver son VI dans l'arborescence.
 - **Menu de pose par familles** : un clic droit sur la feuille montre une tuile par famille de blocs ; la plaque de la famille s'ouvre à côté et range ses blocs en sous-groupes. La recherche reste en tête, les derniers blocs posés sont à un clic, et le menu se présente aussi en liste repliable.
 - **Nombre d'entrées réglable** sur Additionner, Multiplier, Max et min, Et, Ou, Concaténer, Concaténer des tableaux et le nouveau bloc Construire un tableau : par le menu du bloc, ses propriétés, ou une poignée que l'on tire sous le bloc.
 - **Remplacer un bloc** par un autre, de sa famille ou non, sans le recâbler ; convertir une boucle While, For ou cadencée en une autre.
@@ -63,6 +67,8 @@ Filaire crée un dossier `workspace` à l'endroit où il est lancé, y dépose s
 Pour travailler dans un autre dossier : le menu « ⋯ » du panneau Workspace (« Ouvrir un autre workspace… », « Nouveau workspace… »), ou `filaire D:\mes_projets` au lancement.
 
 Dans l'éditeur, appuyez sur **F5** : le projet actif, `Demo` au premier lancement, est généré, compilé puis exécuté, et la sortie s'affiche dans la console du bas. Le bouton **Aide** résume les gestes et les raccourcis.
+
+Chaque VI ouvert a son **onglet**. Un clic droit sur un onglet, qu'il soit affiché ou non, ouvre son menu : « Fermer » (le clic du milieu le fait aussi), « Fermer les autres », « Fermer les onglets à droite », « Fermer les onglets sans modification », « Tout fermer » ; « Enregistrer » ; « Montrer dans l'arborescence », qui déplie le projet et fait clignoter la ligne du VI ; « Ouvrir le dossier du projet ». Les onglets modifiés que l'on s'apprête à fermer demandent une seule confirmation, pour tous : refusée, ils restent ouverts et les autres se ferment.
 
 | Projet d'exemple | Ce qu'il montre |
 | --- | --- |
@@ -255,7 +261,7 @@ Une structure qui a plusieurs diagrammes n'en montre qu'un à la fois : son nom 
 **Tunnels.** Un fil ne traverse pas un bord : il y passe par un tunnel, le petit carré posé sur le bord. Vous n'avez pas à le créer : tirez le fil d'une broche à l'autre, de part et d'autre du bord, et le tunnel apparaît ; il est réutilisé si la même source entre une seconde fois. Les données entrent par le bord gauche et sortent par le bord droit.
 
 - Un tunnel d'entrée (carré plein) donne la même valeur à chaque itération d'une boucle, à chaque cas d'une condition, à chaque cadre d'une séquence.
-- Un tunnel de sortie d'une boucle (carré plein) donne la valeur de la dernière itération. Si une boucle For ne s'exécute pas, il donne 0, faux, une chaîne vide ou un tableau vide.
+- Un tunnel de sortie d'une boucle (carré plein) donne la valeur de la dernière itération. Si une boucle For ne s'exécute pas, il donne 0, faux, une chaîne vide ou un tableau vide. Exception : la valeur qui ne fait que traverser la boucle (voir ci-dessous) en sort telle qu'elle y est entrée.
 - Un tunnel de sortie d'une condition doit être câblé dans tous ses cas ; celui d'une séquence, dans un seul de ses cadres ; celui d'une désactivation, dans le cadre qui s'exécute ; celui d'une gestion d'erreur, dans « Essayer », et dans « En cas d'erreur » quand ce cadre attrape l'erreur.
 - Sur une boucle, un tunnel peut aussi **indexer** un tableau (carré évidé, entre crochets) : voir « Tableaux » ci-dessous.
 - Dans une séquence, un fil va aussi d'un cadre à un cadre suivant : il franchit le trait qui les sépare par un **passage** (carré évidé, marqué d'un chevron). Voir « Séquence » ci-dessous.
@@ -274,6 +280,33 @@ Une structure qui a plusieurs diagrammes n'en montre qu'un à la fois : son nom 
 - Une variable se lit et s'écrit dans n'importe quelle structure, à n'importe quelle profondeur, sans tunnel. Une sortie du VI écrite dans une boucle garde la dernière valeur écrite.
 
 Un programme peut boucler sans fin. Le bouton **Arrêter** le tue ; fermer Filaire aussi.
+
+### Faire traverser une structure à un fil
+
+Deux blocs sans fil entre eux s'exécutent de gauche à droite : c'est la place qui décide, et déplacer un bloc peut changer l'ordre. Un fil, lui, impose l'ordre quoi qu'on déplace. Pour dire « ceci après la boucle », faites passer par la boucle le fil qui y mène : ce qui le reçoit attend qu'elle ait fini.
+
+![Trois boucles : un fil qui la traverse, un fil qui passe derrière elle, un fil en cours de tirage](docs/traversee.png)
+
+- **D'un seul geste.** Tirez le fil de la source à la destination **en passant dans la structure**. Elle s'allume, et les deux tunnels se montrent là où ils seront posés ; relâchez sur la broche. Le fil entre par un tunnel, traverse, ressort par un autre. Plusieurs structures placées sur le chemin sont traversées l'une après l'autre.
+- **Sans la traverser.** Contournez la structure, par le dessus ou le dessous, ou tenez **Alt** en relâchant : le fil passe **derrière** elle. Il s'y voit estompé, sans tunnel : la différence se lit d'un coup d'œil.
+- **Après coup.** Clic droit sur un fil qui croise une structure : « Faire passer par la boucle For ».
+- **À la main.** Relâchez un fil **sur le bord** d'une structure : un tunnel s'y pose, à cette hauteur, et le fil s'y arrête. Il reste là même si rien ne le prolonge : on repart ensuite de sa face intérieure, vers un bloc, ou vers le bord d'en face pour traverser. De l'intérieur, un fil relâché sur le bord pose de même un tunnel de sortie.
+
+Un fil tiré depuis la face intérieure d'un tunnel d'entrée vers un bloc du dehors ressort lui aussi par un tunnel de sortie : il est posé tel qu'il est tiré. (Jusqu'à la 0.8, il était rebranché d'office sur la source d'origine, sans passer par la structure.)
+
+Traverser ne change pas la valeur, seulement l'ordre. L'éditeur câble pour cela ce qu'il faut : dans chacun des cas d'une condition, dans les deux cadres d'une désactivation, dans le dernier cadre d'une séquence, et dans le cadre « Essayer » d'une gestion d'erreur (dans « En cas d'erreur » aussi s'il attrape déjà quelque chose ; vide, il le reste, sans quoi il se mettrait à attraper les erreurs). Dans une boucle, la valeur qui va tout droit d'un tunnel d'entrée à un tunnel de sortie est prise **à l'entrée de la boucle**, une fois : elle en sort donc aussi quand une boucle For ne fait aucun tour, là où LabVIEW rendrait 0, et un tableau n'est pas recopié à chaque tour. Sur une boucle For, ce tunnel de sortie ne réunit pas les valeurs en tableau.
+
+Le geste ne concerne que les structures posées dans le même cadre que les deux broches, entre elles : la source à gauche de leur bord gauche, la destination à droite de leur bord droit. Rien ne se recâble tout seul ensuite : déplacer un bloc ou une structure ne fait ni entrer ni sortir un fil.
+
+En C++ :
+
+```cpp
+    const double tunnel_n1_t2 = Entree;   // traverse la boucle
+    for (int32_t i_n1 = 0; i_n1 < N; ++i_n1) {
+        …
+    }
+    Sortie = tunnel_n1_t2;
+```
 
 ### Séquence
 
@@ -400,6 +433,61 @@ Arrêt : tension hors limites
 Alimentation coupée
 mesures conformes = 5
 ```
+
+## Console : afficher, demander, lancer des commandes
+
+La famille **Console** range ses blocs en trois groupes.
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Afficher** | Écrit une valeur, suivie d'un retour à la ligne. |
+| **Afficher sans retour à la ligne** | Écrit une valeur et reste sur la ligne : le prochain affichage vient à la suite. |
+| **Demander un texte** | Écrit l'invite, attend une ligne saisie au clavier, la rend. |
+| **Demander un nombre** | De même, et rend un flottant. La virgule décimale est admise comme le point (`3,5`), ainsi que `1e3`. |
+| **Demander un entier** | De même, et rend un entier de 32 bits. |
+| **Demander oui ou non** | Rend vrai pour `o`, `oui`, `y`, `yes`, `1`, `v`, `vrai`, `true` ; faux pour `n`, `non`, `no`, `0`, `f`, `faux`, `false`. Majuscules et minuscules se valent. |
+| **Attendre la touche Entrée** | Écrit l'invite (« Appuyez sur Entrée pour continuer… » si rien n'y est câblé) et attend. |
+| **Exécuter une commande** | Confie une commande au système et attend sa fin. Rend ce qu'elle a écrit sur sa sortie standard, sans les retours à la ligne de la fin, et son code de sortie. |
+| **Lancer une commande** | De même, mais ce que la commande écrit s'affiche dans la console, au fur et à mesure. Rend son code de sortie. |
+
+L'entrée « invite » des blocs de saisie est facultative : sans elle, rien n'est écrit avant d'attendre.
+
+**Une réponse qui ne convient pas est redemandée**, avec un mot d'explication : « Un nombre est attendu, par exemple 12 ou 3,5. »
+
+**S'il n'y a plus rien à lire**, une demande lève une erreur, de code −2 : « plus rien à lire au clavier : la saisie est terminée ». Rien ne l'attrape : le programme s'arrête en l'affichant. Une gestion d'erreur l'attrape comme une autre, et le programme continue. « Attendre la touche Entrée », elle, continue sans attendre. C'est ce qui évite qu'un programme qui redemande « tant que la réponse est vide » tourne sans fin quand personne n'est là pour répondre.
+
+**Ordre.** Ces blocs n'ont souvent aucun fil entre eux : ils s'exécutent alors de gauche à droite, puis de haut en bas, comme tous les autres. Deux demandes placées l'une sous l'autre, à gauche de leurs affichages, sont donc posées toutes les deux avant le premier affichage. Pour un dialogue pas à pas, alignez les blocs de gauche à droite, rangez-les dans les cadres d'une séquence, ou faites passer un fil de l'un à l'autre. La touche O montre le rang de chacun.
+
+**Dans l'éditeur.** Sous la console, un champ reçoit la saisie destinée au programme en cours : Entrée, ou « Envoyer », la lui transmet. Ce que vous avez saisi s'inscrit dans la console à la suite de l'invite, en gras. Quand le programme écrit une invite et attend, le champ se met en évidence et prend le clavier, sauf si vous êtes en train d'écrire ailleurs. Flèche haut et flèche bas rappellent les lignes déjà envoyées. « Fin de saisie » (ou Ctrl+D dans le champ vide) dit au programme qu'il n'y a plus rien à lire. Le champ est inactif tant qu'aucun programme ne s'exécute.
+
+**En ligne de commande.** Sous Linux et macOS, `filaire run <projet>` donne son entrée au programme : ce que vous tapez dans le terminal, ou un fichier (`filaire run Banc < reponses.txt`). Sous Windows, `filaire run` lance le programme sans console et son entrée reste vide : pour un programme qui pose des questions, passez par l'éditeur, ou lancez l'exécutable lui-même, `<projet>\build\bin\<projet>.exe`, dans une fenêtre de commandes.
+
+**Commandes.** La commande est confiée à `cmd.exe` sous Windows, à `/bin/sh` ailleurs : elle s'écrit comme dans une fenêtre de commandes (`dir /b *.csv`, `ping -n 1 192.168.0.10`, `python mesure.py --voie 2`). Le programme attend qu'elle ait fini. Son code de sortie vaut 0, d'ordinaire, quand tout s'est bien passé ; −1 si elle n'a pas pu être lancée. « Exécuter une commande » ne rend que la sortie standard : ajoutez `2>&1` à la fin de la commande pour y joindre les messages d'erreur. Une commande lancée hérite de l'entrée du programme : si elle lit le clavier, c'est elle qui reçoit ce que vous saisissez.
+
+En C++ : `flrt::ask_f64(invite, "VI « Main », bloc n5")`, `flrt::capture_command(commande, sortie)`, `flrt::run_command(commande)`.
+
+## Mathématiques
+
+La famille **Numérique** compte 45 blocs, en cinq groupes.
+
+| Groupe | Blocs |
+| --- | --- |
+| Opérations | Additionner, Soustraire, Multiplier, Diviser, Quotient et reste, Incrémenter, Décrémenter, Opposé, Valeur absolue, Max et min, **Signe**, **Limiter**, **Inverse**, Nombre aléatoire |
+| Puissances et logarithmes | **Carré**, Racine carrée, **Racine cubique**, **Racine n-ième**, Puissance, Exponentielle, Logarithme népérien, Logarithme décimal, **Logarithme binaire**, **Logarithme en base N** |
+| Trigonométrie | Sinus, Cosinus, Tangente, **Arc sinus**, **Arc cosinus**, **Arc tangente**, Arc tangente (y, x), **Hypoténuse**, **Degrés en radians**, **Radians en degrés** |
+| Hyperboliques | **Sinus**, **Cosinus** et **Tangente hyperboliques**, et leurs inverses : **Argument sinus**, **cosinus** et **tangente hyperbolique** |
+| Arrondis et conversions | Arrondir, Arrondir vers −∞, Arrondir vers +∞, Vers entier (I32), Vers flottant (DBL) |
+
+En gras, ceux de la 0.9. S'y ajoutent la constante **e** (famille Constantes) et, dans la famille Comparaison, **Pas un nombre ?** et **Nombre fini ?**.
+
+- Les angles sont en radians ; les deux blocs de conversion font le pont avec les degrés.
+- Signe, Carré et Limiter gardent le type de ce qu'ils reçoivent : un entier reste un entier.
+- « Limiter » ramène une valeur entre deux limites ; données à l'envers, elles sont remises dans l'ordre.
+- « Logarithme en base N » prend la base 10 si rien n'y est câblé ; « Racine n-ième » la racine carrée. La racine n-ième d'un nombre négatif existe quand n est un entier impair : celle de −8, pour n = 3, vaut −2.
+- **Hors de son domaine, une fonction ne lève pas d'erreur** : elle rend « pas un nombre » (arc sinus de 2, logarithme de −1, racine carrée de −8), ou l'infini (inverse de 0). « Pas un nombre ? » et « Nombre fini ? » permettent de le tester, et « Lever une erreur si » d'en faire une erreur.
+- Dans le menu de pose et la palette, les noms d'usage mènent aux blocs : « arcsin », « asin », « sh », « argth », « log base », « clamp ».
+
+Les nombres complexes, les vecteurs et les matrices sont à la feuille de route.
 
 ## Tableaux
 
@@ -791,17 +879,22 @@ python3 -m pytest tests
 
 `docs/architecture.md` décrit les modules, les formats de fichiers, les règles d'analyse et de génération, et l'API locale.
 
-**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé. Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
+**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé. Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
 
 Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à leur première modification, elles sont écrites dans `globals.json` et retirées du manifeste. La version 0.4 ne lit pas `globals.json` : elle verrait alors le projet sans ses globales.
 
-## Limites de la version 0.8.0
+## Limites de la version 0.9.0
 
+- Un fil ne traverse d'un geste que les structures posées dans le même cadre que ses deux broches : celles qui se trouvent à l'intérieur d'une structure traversée sont croisées sans être câblées, et le menu du fil les ajoute une à une. Le geste demande une source à gauche de la structure et une destination à sa droite. Rien ne fait ressortir d'un coup un fil d'une structure qu'il traverse : supprimez ses trois tronçons, ou annulez. Dans une séquence à plat, le fil qui traverse passe sur les blocs des cadres qu'il survole.
+- Saisie au clavier : une demande lit une ligne entière ; il n'y a ni saisie d'une touche sans Entrée, ni mot de passe masqué, ni délai d'attente. Les entiers se saisissent en décimal. Sous Windows, `filaire run` ne transmet pas la saisie (l'éditeur et l'exécutable lancé à la main le font). Dans une vraie fenêtre de commandes, la saisie est lue en UTF-8 : les accents saisis sont bien lus dans le Terminal Windows, celui que Windows 11 ouvre par défaut ; dans l'ancienne console de Windows, ils peuvent être perdus, les lettres sans accent et les chiffres ne l'étant jamais.
+- Commandes du système : le programme attend la fin de la commande, sans délai maximal ni moyen de l'interrompre autrement qu'en arrêtant le programme. « Exécuter une commande » garde toute la sortie en mémoire. Sous Windows, ces deux blocs n'ont pas encore été exécutés : ils passent par `_wpopen` et `_wsystem`, précédés de `chcp 65001` pour que les accents de la sortie soient lus tels quels, et ne sont vérifiés ici que contre des doublures de ces fonctions.
+- La console de l'éditeur ne s'efface pas depuis le programme, et n'interprète pas les couleurs ni les déplacements de curseur.
+- Mathématiques : pas encore de nombres complexes, de vecteurs ni de matrices. Les fonctions s'appliquent à un nombre, pas à un tableau entier.
 - Le menu de pose montre les sous-groupes d'une famille d'un seul tenant : pas de sous-menus emboîtés, ni de blocs favoris à épingler. Les derniers blocs posés et le choix de la présentation sont retenus par le navigateur, pas par le workspace : ils ne suivent pas d'un poste à l'autre. Sous 890 px de large environ, la plaque d'une grande famille recouvre les tuiles au lieu de s'ouvrir à côté, et ne s'ouvre qu'au clic.
 - Les entrées d'un bloc s'ajoutent et se retirent par le bas : on n'en insère pas une au milieu. « Ou exclusif », les comparaisons et « Afficher » gardent leurs entrées fixes.
 - « Remplacer par… » suit les identifiants des broches, puis leur ordre : il ne cherche pas quelle broche du nouveau bloc aurait le bon type. Une variable, une structure autre qu'une boucle, un commentaire ne se remplacent pas ainsi.
 
-Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1240 px de large ; sous 860 px le panneau des propriétés est masqué, et sous 600 px la colonne des projets. Rien d'autre ne disparaît : ce qui ne tient pas se coupe par des points de suspension et se lit au survol, ou défile (onglets, fichiers du code généré, à la molette).
+Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de large ; sous 860 px le panneau des propriétés est masqué, et sous 600 px la colonne des projets. Rien d'autre ne disparaît : ce qui ne tient pas se coupe par des points de suspension et se lit au survol, ou défile (onglets, fichiers du code généré, à la molette).
 
 - La corbeille du workspace ne se consulte ni ne se vide depuis l'éditeur : elle s'ouvre dans l'explorateur de fichiers, où l'on ressort à la main ce que l'on veut récupérer.
 - Un projet vit dans le dossier du workspace : un workspace ne référence pas de projet rangé ailleurs, il en importe une copie. Les VI d'un projet ne se rangent pas dans des dossiers, et un VI ne se déplace pas d'un projet à un autre depuis l'éditeur.
@@ -825,7 +918,7 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1240 px de larg
 - Les tableaux sont recopiés d'un bloc à l'autre ; c'est sans importance pour des séries de mesures, à garder en tête pour de très gros volumes.
 - Une constante tableau n'a qu'une dimension ; une variable peut en avoir deux. En ligne de commande, seuls les tableaux à une dimension se donnent, et une chaîne d'un tableau ne peut pas contenir de virgule.
 - Les tunnels entrent à gauche et sortent à droite, et ne se déplacent pas le long du bord : supprimez le fil et retirez-le si l'emplacement ne convient plus.
-- Pas de face-avant graphique : les programmes sont en console, sans saisie au clavier.
+- Pas de face-avant graphique : les programmes sont en console.
 - Tous les fichiers sont recompilés à chaque build.
 - Les blocs personnalisés se décrivent en éditant le JSON à la main ; après une modification, rechargez la page de l'éditeur pour qu'il relise la bibliothèque.
 - Un fil qui se trace seul n'évite pas les blocs : écartez à la main le segment qui gêne. Un coude ne s'ajoute pas au milieu d'un segment ; les coudes naissent des segments qui touchent une broche. Les fils voisins ne se poussent pas entre eux quand on en déplace un.
@@ -833,21 +926,25 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1240 px de larg
 
 ## Feuille de route
 
-Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8).
+Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9).
 
-Hors numérotation, à placer quand on voudra :
+L'ordre ci-dessous a été revu le 9 décembre 2026, avec les demandes de ce jour-là et la boîte à idées du projet. Les bases d'abord : ce qui sert dans tous les programmes passe avant ce qui ouvre un domaine.
 
-- un lot court de **lisibilité** : comparateurs annotés (`x` et `y` devant les entrées, `s` devant la sortie, la question « x > y ? » écrite dans le bloc). Le libellé en tête des structures et le commentaire par cas, envisagés avec lui, sont laissés de côté : un bloc Commentaire posé dans le cadre en tient lieu ;
-- la **valeur de retour** d'un VI, proposée et à confirmer : marquer une de ses sorties « valeur de retour », pour que la fonction générée la rende (`double vi_Moyenne(double a, double b)`) au lieu de la recevoir par référence ; pour le VI principal, un entier retourné deviendrait le code de sortie du programme.
-
-1. **Temps et erreurs** : fait, c'est la version 0.6.
+1. **Ses propres briques** (0.10). *Sous-VI à partir d'une sélection* : on sélectionne des blocs au lasso, « Créer un sous-VI » ; les fils coupés deviennent ses entrées et ses sorties. *Nœud de code C++* : un bloc dont on déclare les entrées et les sorties et dont on écrit le corps en C++, sur le diagramme. Avec lui, les *erreurs du compilateur renvoyées au bloc* qui les contient.
 2. **Fonctions de base.** Chemins du projet, de l'exécutable et du dossier courant, assemblage et découpe de chemins ; variables d'environnement, arguments du programme ; date et heure ; fichiers texte ; chaînes (format, recherche, découpe) ; opérations sur les bits (et, ou, ou exclusif, non, décalages, masques), entiers affichés et saisis en binaire et en hexadécimal.
-3. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
-4. Clusters, autres types numériques (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles ; opérations numériques sur des tableaux entiers.
-5. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire, où l'on choisit la classe puis l'élément ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
-6. Bibliothèques de blocs : liaisons série et instruments ; sortie en DLL ou en bibliothèque statique.
-7. Face-avant graphique pour les programmes générés.
-8. Confort de l'éditeur : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme), création d'un sous-VI à partir d'une sélection, éditeur de blocs C++ intégré, sondes sur les fils, alignement, tunnels et passages déplaçables.
-9. Build incrémental et renvoi des erreurs du compilateur vers le bloc concerné.
+3. **Nombres complexes, vecteurs, matrices.** Un type complexe, avec sa couleur de fil, que les blocs numériques existants acceptent (module, argument, conjugué, parties réelle et imaginaire, forme polaire). Les opérations numériques sur des tableaux entiers. Les vecteurs sont les tableaux à une dimension (produit scalaire, produit vectoriel, norme, angle) ; les matrices, ceux à deux dimensions (produit, transposée, déterminant, inverse, résolution d'un système).
+4. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement ; transformée de Fourier, filtres, fenêtres. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
+5. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
+6. **Clusters, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles.
+7. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante. Liaisons série et instruments.
+8. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
+9. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
+10. **Code textuel.** Après le nœud de code C++ : les fichiers C et C++ d'un projet ouverts dans des onglets de l'éditeur ; des fichiers C++ libres compilés avec le projet, qui appellent les VI et que les VI appellent ; un bloc créé à partir du prototype d'une fonction ; enfin un projet dont le point d'entrée est un `main.cpp` écrit à la main.
+11. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application, puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.
+12. **Image et son.** Acquisition et traitement du son par les interfaces du système ; de l'image par OpenCV, liée comme une bibliothèque externe (étape 7).
+13. **Confort de l'éditeur**, au fil de l'eau : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme) ; sondes sur les fils ; alignement ; tunnels et passages déplaçables ; comparateurs annotés (`x`, `y`, la question « x > y ? » écrite dans le bloc).
+14. Build incrémental.
 
-`docs/architecture.md` donne, pour ces deux lots et pour les étapes 2 à 5 et 8, la façon dont chacun s'insère dans l'existant ; pour l'étape 1, ce qui a été retenu et pourquoi.
+Hors numérotation, proposée et à confirmer : la **valeur de retour** d'un VI. Marquer une de ses sorties « valeur de retour », pour que la fonction générée la rende (`double vi_Moyenne(double a, double b)`) au lieu de la recevoir par référence ; pour le VI principal, un entier retourné deviendrait le code de sortie du programme.
+
+`docs/architecture.md` donne, pour chaque étape, la façon dont elle s'insère dans l'existant, et ce qui a été retenu ou écarté de la boîte à idées, avec les raisons.

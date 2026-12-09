@@ -2,7 +2,7 @@
 
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import {
-  on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, overridesFor, reportError,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, overridesFor, reportError, sendInput,
 } from './store.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
@@ -20,11 +20,16 @@ export function initDock(diagramView) {
   for (const btn of document.querySelectorAll('.dock-tabs button')) {
     btn.addEventListener('click', () => showDockTab(btn.dataset.tab));
   }
-  pane('console').append(h('pre', { id: 'console-out', class: 'console', tabindex: '0', 'aria-label': 'Sortie de la compilation et du programme' }));
+  pane('console').append(
+    h('pre', { id: 'console-out', class: 'console', tabindex: '0', 'aria-label': 'Sortie de la compilation et du programme' }),
+    consoleForm());
+  on('job', updateConsoleForm);
+  updateConsoleForm();
   consoleInfo('La sortie de la compilation et du programme s\'affichera ici. F5 compile puis exécute le projet actif, en gras dans l\'arborescence.');
 
   on('console-clear', () => {
     document.getElementById('console-out').replaceChildren();
+    promptPending(false);
     showDockTab('console');
   });
   on('console', consoleAdd);
@@ -49,6 +54,7 @@ export function initDock(diagramView) {
 }
 
 export function showDockTab(name) {
+  const changed = currentTab !== name;
   currentTab = name;
   for (const btn of document.querySelectorAll('.dock-tabs button')) {
     const on_ = btn.dataset.tab === name;
@@ -56,7 +62,9 @@ export function showDockTab(name) {
     btn.setAttribute('aria-selected', String(on_));
   }
   for (const n of ['console', 'errors', 'code']) pane(n).hidden = n !== name;
-  renderTools();
+  // Les outils de l'onglet ne sont refaits que s'il change : montrer la console à chaque lancement ne
+  // doit pas retirer le clavier au champ des arguments, où l'on est peut-être en train d'écrire.
+  if (changed) renderTools();
   if (name === 'code') refreshCode();
 }
 
@@ -130,10 +138,103 @@ function consoleAdd(entry) {
       out.append(last);
     }
     last.append(document.createTextNode(entry.t));
+    promptPending(!entry.t.endsWith('\n'));
+  } else if (entry.k === 'in') {
+    // Ce qui a été saisi s'inscrit à la suite de l'invite, sur sa ligne, comme dans un terminal.
+    out.append(h('span', { class: 'c-in' }, entry.t));
+    promptPending(false);
   } else {
+    // Une ligne de l'éditeur ne se colle pas à une invite restée sans retour à la ligne.
+    const last = out.lastElementChild;
+    if (last && !last.classList.contains('c-line') && !last.textContent.endsWith('\n')) out.append(document.createTextNode('\n'));
     out.append(h('div', { class: 'c-line c-' + entry.k }, entry.t));
   }
   if (nearBottom) out.scrollTop = out.scrollHeight;
+}
+
+// --- Saisie destinée au programme en cours -----------------------------------------------------------
+
+const typed = [];        // dernières lignes envoyées, pour les rappeler avec les flèches
+let recall = -1;
+
+// La rangée sous la console : un champ, « Envoyer », « Fin de saisie ». Elle ne sert que pendant
+// qu'un programme s'exécute ; ce qui y est saisi part vers son entrée standard, ligne par ligne.
+function consoleForm() {
+  const field = h('input', {
+    id: 'console-in', type: 'text', class: 'field', spellcheck: 'false', autocomplete: 'off',
+    'aria-label': 'Saisie destinée au programme en cours',
+  });
+  const send = async () => {
+    const text = field.value;
+    if (!(await sendInput(text + '\n'))) return;
+    if (text && typed[0] !== text) typed.unshift(text);
+    typed.length = Math.min(typed.length, 50);
+    recall = -1;
+    field.value = '';
+  };
+  field.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      // Rappel des lignes déjà envoyées.
+      recall = clamp(recall + (e.key === 'ArrowUp' ? 1 : -1), -1, typed.length - 1);
+      field.value = recall < 0 ? '' : typed[recall];
+      e.preventDefault();
+    } else if (e.key.toLowerCase() === 'd' && e.ctrlKey && !field.value) {
+      e.preventDefault();
+      sendInput('', true);
+    }
+  });
+  return h('form', {
+    id: 'console-form',
+    class: 'console-form',
+    onsubmit: (e) => {
+      e.preventDefault();
+      send();
+    },
+  },
+  h('span', { class: 'console-caret', 'aria-hidden': 'true' }, '›'),
+  field,
+  h('button', { type: 'submit', class: 'mini', id: 'console-send', title: 'Envoie la ligne au programme (Entrée)' }, 'Envoyer'),
+  h('button', {
+    type: 'button', class: 'mini', id: 'console-eof',
+    title: 'Dit au programme qu\'il n\'y a plus rien à lire (Ctrl+D dans le champ vide)',
+    onclick: () => sendInput('', true),
+  }, 'Fin de saisie'));
+}
+
+// Le champ n'est actif que pendant qu'un programme peut lire ce qu'on y saisit.
+function updateConsoleForm() {
+  const form = document.getElementById('console-form');
+  if (!form) return;
+  const open = !!(S.job.running && S.job.phase === 'run' && S.job.input);
+  form.classList.toggle('open', open);
+  for (const el of form.querySelectorAll('input, button')) el.disabled = !open;
+  const field = document.getElementById('console-in');
+  field.placeholder = open ? 'Saisie pour le programme, puis Entrée'
+    : S.job.running && S.job.phase === 'run' ? 'La saisie est terminée' : 'Saisie pour le programme, pendant qu\'il s\'exécute';
+  if (!S.job.running) pendingPrompt = false;
+  showPending();
+}
+
+// Le programme a écrit une invite sans retour à la ligne : il attend sans doute une réponse. Le champ
+// le signale, et prend le clavier si l'on n'est pas en train de saisir autre chose. (L'invite peut
+// arriver avant que l'éditeur sache que le programme a démarré : l'état se rejoue quand il l'apprend.)
+let pendingPrompt = false;
+
+function promptPending(pending) {
+  pendingPrompt = pending;
+  showPending();
+}
+
+function showPending() {
+  const form = document.getElementById('console-form');
+  if (!form) return;
+  const waiting = pendingPrompt && form.classList.contains('open');
+  const was = form.classList.contains('waiting');
+  form.classList.toggle('waiting', waiting);
+  if (!waiting || was || currentTab !== 'console') return;
+  const active = document.activeElement;
+  const busy = active && (active.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName));
+  if (!busy && !document.querySelector('.backdrop, .menu')) document.getElementById('console-in').focus();
 }
 
 // --- Erreurs ---------------------------------------------------------------------------------------

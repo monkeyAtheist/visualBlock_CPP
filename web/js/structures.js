@@ -60,6 +60,23 @@ export const isLoop = (node) => node?.type === 'while' || node?.type === 'for' |
 export const TRY_FRAMES = ['Essayer', 'En cas d\'erreur', 'Dans tous les cas'];
 export const TRY_CATCH = 1;
 
+// Un cadre a-t-il un contenu : un fil, ou un nœud qui n'est pas un commentaire ? (Le cadre « En cas
+// d'erreur » d'une gestion d'erreur n'attrape que s'il en a un.)
+export const frameHasContent = (frame) => !!frame && (frame.wires.length > 0 || frame.nodes.some((n) => n.type !== 'comment'));
+
+// Cadres où une valeur qui traverse la structure, d'un tunnel d'entrée à un tunnel de sortie, doit
+// être câblée pour que la traversée ne change rien à la valeur : celui d'une boucle ; tous les cas
+// d'une condition et les deux cadres d'une désactivation (un tunnel de sortie se câble dans chacun) ;
+// le dernier cadre d'une séquence (un tunnel de sortie ne se câble que dans un seul, et la valeur
+// sort quand la séquence a fini) ; « Essayer », et « En cas d'erreur » seulement s'il attrape déjà :
+// y poser un fil suffirait à lui faire attraper les erreurs.
+export function throughFrames(node) {
+  const all = node.frames.map((_, k) => k);
+  if (node.type === 'sequence') return [node.frames.length - 1];
+  if (node.type === 'try') return frameHasContent(node.frames[TRY_CATCH]) ? [0, TRY_CATCH] : [0];
+  return all;
+}
+
 // Bornes fixes posées à l'intérieur d'une structure, en colonne dans ses coins du bas : à gauche ce
 // qu'elle donne à son contenu, à droite ce qu'elle en reçoit. De bas en haut : [broche, type, signe, infobulle].
 // frame : le seul cadre où elles existent (toutes les bornes d'une boucle sont dans son unique cadre).

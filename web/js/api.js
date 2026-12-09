@@ -63,6 +63,7 @@ export const api = {
   build: (params) => request('POST', '/api/build', params),
   job: (since) => request('GET', '/api/job?' + q({ since })),
   stopJob: () => request('POST', '/api/job/stop', {}),
+  jobInput: (text, eof = false) => request('POST', '/api/job/input', { text, eof }),
   settings: (values) => request('POST', '/api/settings', values),
   refreshToolchains: () => request('POST', '/api/toolchains/refresh', {}),
 };

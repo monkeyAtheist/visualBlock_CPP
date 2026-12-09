@@ -2,16 +2,16 @@
 
 import { h, s, wheelSideways } from './util.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, setActive, closeTab, saveDoc,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, setActive, closeTab, closeTabs, saveDoc,
+  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal,
 } from './store.js';
 import { api } from './api.js';
 import { DiagramView } from './diagram.js';
-import { initSidebar } from './sidebar.js';
+import { initSidebar, showInTree } from './sidebar.js';
 import { initInspector } from './inspector.js';
 import { initDock, showDockTab } from './dock.js';
 import { initGlobalsPage } from './globals.js';
-import { showInfo } from './dialogs.js';
+import { showInfo, showMenu } from './dialogs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -40,6 +40,10 @@ function renderTabs() {
       onauxclick: (e) => {
         if (e.button === 1) closeTab(i);
       },
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        tabMenu(d, e.clientX, e.clientY);
+      },
     },
     h('span', { class: 'tab-name' }, d.name),
     severalProjects || page ? h('span', { class: 'tab-proj' }, d.project) : null,
@@ -59,6 +63,32 @@ function renderTabs() {
 }
 
 wheelSideways($('tabs'));
+
+// Menu d'un onglet, au clic droit : le fermer, fermer les autres, ceux de droite, tous ; enregistrer ;
+// retrouver son VI dans l'arborescence. L'onglet visé n'a pas besoin d'être celui qui est affiché.
+function tabMenu(tab, x, y) {
+  const at = S.tabs.indexOf(tab);
+  const others = S.tabs.filter((d) => d !== tab);
+  const right = S.tabs.slice(at + 1);
+  const saved = S.tabs.filter((d) => !d.dirty);
+  const vi = isDoc(tab);
+  showMenu(x, y, [
+    { label: 'Fermer', hint: 'clic milieu', action: () => closeTab(S.tabs.indexOf(tab)) },
+    { label: 'Fermer les autres', disabled: !others.length, action: () => closeTabs(others) },
+    { label: 'Fermer les onglets à droite', disabled: !right.length, action: () => closeTabs(right) },
+    { label: 'Fermer les onglets sans modification', disabled: !saved.length || saved.length === S.tabs.length, action: () => closeTabs(saved) },
+    { label: 'Tout fermer', action: () => closeTabs([...S.tabs]) },
+    '-',
+    vi ? {
+      label: 'Enregistrer',
+      hint: 'Ctrl+S',
+      disabled: !tab.dirty,
+      action: () => saveDoc(tab).then(() => setStatus('Enregistré', 'good')).catch(reportError),
+    } : null,
+    { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null) },
+    { label: 'Ouvrir le dossier du projet', action: () => reveal('project', tab.project).catch(reportError) },
+  ]);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Barre d'outils
@@ -102,7 +132,24 @@ function updateToolbar() {
     : errors > 0 ? `Le projet actif, « ${project} », contient des erreurs : voir l'onglet Erreurs`
       : `Compiler puis exécuter le projet actif, « ${project} » (F5)`;
   $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B)` : 'Compiler sans exécuter (Ctrl+B)';
-  $('run-label').textContent = !running ? 'Exécuter' : S.job.phase === 'run' ? 'Exécution…' : 'Compilation…';
+  $('run-label').textContent = !running ? RUN_LABELS[0] : S.job.phase === 'run' ? RUN_LABELS[2] : RUN_LABELS[1];
+}
+
+// Le bouton d'exécution change de libellé pendant qu'il travaille. Sa largeur, elle, ne change pas :
+// c'est celle du plus long des trois, mesurée une fois. Sans cela la barre d'outils, qui passe à la
+// ligne quand elle manque de place, gagnait une ligne le temps d'une compilation à certaines largeurs
+// de fenêtre, et toute la page sautait.
+const RUN_LABELS = ['Exécuter', 'Compilation…', 'Exécution…'];
+
+function settleRunLabel() {
+  const label = $('run-label');
+  let widest = 0;
+  for (const text of RUN_LABELS) {
+    label.textContent = text;
+    widest = Math.max(widest, label.getBoundingClientRect().width);
+  }
+  label.textContent = RUN_LABELS[0];
+  label.style.minWidth = Math.ceil(widest) + 'px';
 }
 
 // Le projet actif se choisit aussi dans la barre d'outils, à côté du bouton qui le lance.
@@ -194,6 +241,10 @@ function showHelp() {
     rows([
       ['Glisser un bloc dans une structure', 'l\'y fait entrer ; l\'en sortir de la même façon'],
       ['Tirer un fil à travers un bord', 'crée le tunnel qui fait entrer ou sortir la donnée'],
+      ['Relâcher un fil sur le bord d\'une structure', 'y pose un tunnel, à la main : la valeur entre (ou sort) là, pour être reprise ensuite d\'un autre fil'],
+      ['Tirer un fil d\'un bloc à un autre en passant dans une structure', 'le fil la traverse, par deux tunnels montrés avant de relâcher : ce qui le reçoit attend que la structure ait fini'],
+      ['Contourner la structure, ou tenir Alt', 'le fil passe derrière elle, estompé, sans y être câblé'],
+      ['Clic droit sur un fil qui croise une structure', '« Faire passer par… » l\'y câble après coup'],
       ['Clic droit sur une sélection', '« Placer dans » une boucle, une condition, une séquence ; ou « Désactiver ce code »'],
       ['Clic droit sur le bord d\'une structure', 'ses réglages : registre à décalage d\'une boucle, cas d\'une condition, cadres d\'une séquence'],
       ['« Retirer …, garder son contenu », dans ce menu', 'retire le cadre et laisse ses blocs sur la feuille, reliés en direct ; Suppr supprime tout'],
@@ -228,6 +279,14 @@ function showHelp() {
       ['Clic droit sur un tunnel', 'active ou retire l\'indexation'],
       ['Boucle For sans N', 's\'arrête au bout du plus court des tableaux indexés'],
       ['Double-clic sur une constante tableau', 'saisit ses valeurs : 1; 2,5; 4'],
+    ]),
+    h('h4', {}, 'Console et onglets'),
+    rows([
+      ['Champ sous la console', 'envoie au programme en cours la ligne saisie, à la touche Entrée ; il prend le clavier quand le programme pose une question'],
+      ['« Fin de saisie », ou Ctrl+D dans le champ vide', 'dit au programme qu\'il n\'y a plus rien à lire'],
+      ['Flèches haut et bas, dans ce champ', 'rappellent les lignes déjà envoyées'],
+      ['Clic droit sur un onglet', 'le ferme, ferme les autres, ceux de droite, ceux qui n\'ont pas de modification, ou tous ; l\'enregistre ; montre son VI dans l\'arborescence'],
+      ['Clic du milieu sur un onglet', 'le ferme'],
     ]),
     h('h4', {}, 'Se déplacer'),
     rows([
@@ -427,6 +486,8 @@ window.addEventListener('beforeunload', (e) => {
 // ---------------------------------------------------------------------------------------------
 // Démarrage
 // ---------------------------------------------------------------------------------------------
+
+settleRunLabel();
 
 (async () => {
   try {

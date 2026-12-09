@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
 
 #include "util.h"
 
@@ -107,6 +108,8 @@ struct Process::Impl {
     HANDLE process = nullptr;
     HANDLE job = nullptr;
     HANDLE readEnd = nullptr;
+    HANDLE inputEnd = nullptr;   // côté écriture du tube relié à l'entrée standard de l'enfant
+    std::mutex inputMu;          // write() et closeInput() viennent d'un autre thread que read()
     std::atomic<bool> waited{false};
 };
 
@@ -118,6 +121,7 @@ Process::~Process()
         kill();
         wait();
     }
+    closeInput();
     if (impl_->readEnd) CloseHandle(impl_->readEnd);
     if (impl_->job) CloseHandle(impl_->job);
     if (impl_->process) CloseHandle(impl_->process);
@@ -138,6 +142,18 @@ bool Process::start(const Command& cmd, std::string& err)
     SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
     // Entrée standard vide : l'enfant ne reste jamais bloqué en attente d'une saisie.
     HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+    // Ou reliée à un tube que write() alimente. Le côté écriture reste à l'outil et ne s'hérite pas :
+    // sans cela l'enfant en garderait une copie, et ne verrait jamais la fin de la saisie. Si le tube
+    // ne peut pas être créé, l'entrée reste vide, comme avant.
+    HANDLE inputRead = nullptr, inputWrite = nullptr;
+    if (cmd.input == Command::Input::Pipe) {
+        if (CreatePipe(&inputRead, &inputWrite, &sa, 0)) {
+            SetHandleInformation(inputWrite, HANDLE_FLAG_INHERIT, 0);
+        } else {
+            inputRead = nullptr;
+            inputWrite = nullptr;
+        }
+    }
 
     std::wstring line;
     if (!cmd.shellLine.empty()) {
@@ -160,7 +176,7 @@ bool Process::start(const Command& cmd, std::string& err)
     ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = nul;
+    si.hStdInput = inputRead ? inputRead : nul;
     si.hStdOutput = writeEnd;
     si.hStdError = writeEnd;
     PROCESS_INFORMATION pi;
@@ -174,8 +190,10 @@ bool Process::start(const Command& cmd, std::string& err)
     const DWORD lastError = ok ? 0 : GetLastError();
     CloseHandle(writeEnd);
     if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+    if (inputRead) CloseHandle(inputRead);
     if (!ok) {
         CloseHandle(readEnd);
+        if (inputWrite) CloseHandle(inputWrite);
         err = "impossible de lancer « " + (cmd.shellLine.empty() ? cmd.exe : std::string("cmd.exe")) + " » (erreur Windows " +
               std::to_string(static_cast<unsigned long>(lastError)) + ")";
         return false;
@@ -197,7 +215,28 @@ bool Process::start(const Command& cmd, std::string& err)
     CloseHandle(pi.hThread);
     impl_->process = pi.hProcess;
     impl_->readEnd = readEnd;
+    impl_->inputEnd = inputWrite;
     return true;
+}
+
+bool Process::write(const std::string& data)
+{
+    std::lock_guard<std::mutex> lock(impl_->inputMu);
+    if (!impl_->inputEnd) return false;
+    std::size_t sent = 0;
+    while (sent < data.size()) {
+        DWORD n = 0;
+        if (!WriteFile(impl_->inputEnd, data.data() + sent, static_cast<DWORD>(data.size() - sent), &n, nullptr) || n == 0) return false;
+        sent += static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+void Process::closeInput()
+{
+    std::lock_guard<std::mutex> lock(impl_->inputMu);
+    if (impl_->inputEnd) CloseHandle(impl_->inputEnd);
+    impl_->inputEnd = nullptr;
 }
 
 bool Process::read(std::string& chunk)
@@ -263,7 +302,10 @@ void onTerminate(int sig)
 {
     for (auto& slot : g_running) {
         const pid_t pid = slot.load();
-        if (pid > 0) ::kill(-pid, SIGKILL);
+        if (pid > 0) {
+            ::kill(-pid, SIGKILL);   // son groupe, avec ses descendants
+            ::kill(pid, SIGKILL);    // et lui-même, s'il est resté dans le groupe de l'outil (Input::Inherit)
+        }
     }
     ::signal(sig, SIG_DFL);
     ::raise(sig);
@@ -279,6 +321,9 @@ void killChildrenOnExit()
 struct Process::Impl {
     pid_t pid = -1;
     int fd = -1;
+    int inputFd = -1;        // côté écriture du tube relié à l'entrée standard de l'enfant
+    std::mutex inputMu;      // write() et closeInput() viennent d'un autre thread que read()
+    bool ownGroup = true;    // l'enfant a son groupe de processus (faux avec Input::Inherit)
     std::atomic<bool> waited{false};
 };
 
@@ -290,6 +335,7 @@ Process::~Process()
         kill();
         wait();
     }
+    closeInput();
     if (impl_->fd >= 0) ::close(impl_->fd);
 }
 
@@ -353,6 +399,17 @@ bool Process::start(const Command& cmd, std::string& err)
         return false;
     }
     ::fcntl(status[1], F_SETFD, FD_CLOEXEC);
+    // Entrée standard reliée à un tube que write() alimente. Si le tube ne peut pas être créé, elle
+    // reste vide.
+    int in[2] = {-1, -1};
+    if (cmd.input == Command::Input::Pipe && ::pipe(in) != 0) {
+        in[0] = -1;
+        in[1] = -1;
+    }
+    // L'enfant qui lit l'entrée de l'outil reste dans son groupe de processus : dans un autre, sa
+    // première lecture au clavier le suspendrait (SIGTTIN), le terminal n'écoutant que le groupe
+    // de premier plan. Ctrl+C l'atteint alors directement.
+    const bool inherit = cmd.input == Command::Input::Inherit;
 
     const pid_t pid = ::fork();
     if (pid < 0) {
@@ -360,11 +417,13 @@ bool Process::start(const Command& cmd, std::string& err)
         ::close(out[1]);
         ::close(status[0]);
         ::close(status[1]);
+        if (in[0] >= 0) ::close(in[0]);
+        if (in[1] >= 0) ::close(in[1]);
         err = "fork impossible";
         return false;
     }
     if (pid == 0) {
-        ::setpgid(0, 0);   // groupe de processus propre : kill() arrête aussi les descendants
+        if (!inherit) ::setpgid(0, 0);   // groupe de processus propre : kill() arrête aussi les descendants
 #ifdef __linux__
         ::prctl(PR_SET_PDEATHSIG, SIGKILL);   // et si l'outil est tué sans préavis, l'enfant l'est aussi
 #endif
@@ -372,8 +431,14 @@ bool Process::start(const Command& cmd, std::string& err)
         if (!cmd.cwd.empty() && ::chdir(cmd.cwd.c_str()) != 0) {
             code = errno;
         } else {
-            const int devnull = ::open("/dev/null", O_RDONLY);
-            if (devnull >= 0) ::dup2(devnull, 0);
+            if (in[0] >= 0) {
+                ::dup2(in[0], 0);
+                ::close(in[0]);
+                ::close(in[1]);
+            } else if (!inherit) {
+                const int devnull = ::open("/dev/null", O_RDONLY);
+                if (devnull >= 0) ::dup2(devnull, 0);
+            }
             ::dup2(out[1], 1);
             ::dup2(out[1], 2);
             ::close(out[0]);
@@ -389,6 +454,7 @@ bool Process::start(const Command& cmd, std::string& err)
 
     ::close(out[1]);
     ::close(status[1]);
+    if (in[0] >= 0) ::close(in[0]);
     int code = 0;
     ssize_t n;
     do {
@@ -398,14 +464,41 @@ bool Process::start(const Command& cmd, std::string& err)
     if (n > 0) {
         ::waitpid(pid, nullptr, 0);
         ::close(out[0]);
+        if (in[1] >= 0) ::close(in[1]);
         err = "impossible de lancer « " + cmd.exe + " » : " + std::strerror(code);
         return false;
     }
     ::fcntl(out[0], F_SETFD, FD_CLOEXEC);
+    if (in[1] >= 0) ::fcntl(in[1], F_SETFD, FD_CLOEXEC);
     impl_->pid = pid;
     impl_->fd = out[0];
+    impl_->inputFd = in[1];
+    impl_->ownGroup = !inherit;
     track(pid);
     return true;
+}
+
+bool Process::write(const std::string& data)
+{
+    std::lock_guard<std::mutex> lock(impl_->inputMu);
+    if (impl_->inputFd < 0) return false;
+    std::size_t sent = 0;
+    while (sent < data.size()) {
+        // Un enfant qui a fini ne lit plus : l'écriture échoue (EPIPE) au lieu de tuer l'outil, qui
+        // ignore SIGPIPE quand il sert l'éditeur.
+        const ssize_t n = ::write(impl_->inputFd, data.data() + sent, data.size() - sent);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        sent += static_cast<std::size_t>(n);
+    }
+    return true;
+}
+
+void Process::closeInput()
+{
+    std::lock_guard<std::mutex> lock(impl_->inputMu);
+    if (impl_->inputFd >= 0) ::close(impl_->inputFd);
+    impl_->inputFd = -1;
 }
 
 bool Process::read(std::string& chunk)
@@ -441,7 +534,7 @@ int Process::wait()
 
 void Process::kill()
 {
-    if (impl_->pid > 0 && !impl_->waited) ::kill(-impl_->pid, SIGKILL);
+    if (impl_->pid > 0 && !impl_->waited) ::kill(impl_->ownGroup ? -impl_->pid : impl_->pid, SIGKILL);
 }
 
 #endif

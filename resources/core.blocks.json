@@ -38,6 +38,12 @@
       "outputs": [{"id": "out", "name": "π", "type": "f64"}],
       "expr": "3.141592653589793", "inline": true
     },
+    {
+      "id": "const.e", "name": "e (nombre d'Euler)", "category": "Constantes", "style": "operator", "symbol": "e", "keywords": "euler exponentielle néper",
+      "description": "Constante e, base du logarithme népérien.",
+      "outputs": [{"id": "out", "name": "e", "type": "f64"}],
+      "expr": "2.718281828459045", "inline": true
+    },
 
     {
       "id": "num.add", "name": "Additionner", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "+",
@@ -105,10 +111,49 @@
       "code": ["$max = std::max<$T>({$x, $*y});", "$min = std::min<$T>({$x, $*y});"], "includes": ["<algorithm>"]
     },
     {
+      "id": "num.sign", "name": "Signe", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "sgn", "keywords": "sgn signum positif négatif",
+      "description": "−1 pour un nombre négatif, 1 pour un nombre positif, 0 pour zéro.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "signe", "type": "num"}],
+      "expr": "flrt::sign<$T>($x)"
+    },
+    {
+      "id": "num.clamp", "name": "Limiter", "category": "Numérique", "group": "Opérations", "style": "block", "keywords": "borner saturer clamp écrêter limites plage",
+      "description": "Ramène x entre deux limites : en dessous de la limite basse il vaut la limite basse, au-dessus de la limite haute la limite haute.",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "lo", "name": "limite basse", "type": "num"}, {"id": "hi", "name": "limite haute", "type": "num"}],
+      "outputs": [{"id": "out", "name": "x limité", "type": "num"}],
+      "expr": "flrt::clamped<$T>($x, $lo, $hi)"
+    },
+    {
+      "id": "num.inv", "name": "Inverse", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "1/x", "keywords": "réciproque diviser",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "1/x", "type": "f64"}],
+      "expr": "1.0 / $x"
+    },
+    {
+      "id": "num.square", "name": "Carré", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "x²", "keywords": "puissance 2 square",
+      "inputs": [{"id": "x", "name": "x", "type": "num"}],
+      "outputs": [{"id": "out", "name": "x²", "type": "num"}],
+      "expr": "$x * $x"
+    },
+    {
       "id": "num.sqrt", "name": "Racine carrée", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "√",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "√x", "type": "f64"}],
       "expr": "std::sqrt($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.cbrt", "name": "Racine cubique", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "∛", "keywords": "cbrt racine 3",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "∛x", "type": "f64"}],
+      "expr": "std::cbrt($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.root", "name": "Racine n-ième", "category": "Numérique", "group": "Puissances et logarithmes", "style": "block", "keywords": "racine nième root radical",
+      "description": "Le nombre qui, élevé à la puissance n, donne x. Pour x négatif, elle existe quand n est un entier impair.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "n", "name": "n", "type": "f64", "default": 2}],
+      "outputs": [{"id": "out", "name": "racine", "type": "f64"}],
+      "expr": "flrt::nth_root($x, $n)"
     },
     {
       "id": "num.pow", "name": "Puissance", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "xʸ",
@@ -135,6 +180,19 @@
       "expr": "std::log10($x)", "includes": ["<cmath>"]
     },
     {
+      "id": "num.log2", "name": "Logarithme binaire", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "log₂", "keywords": "log2 base 2 bits",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "log₂ x", "type": "f64"}],
+      "expr": "std::log2($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.logn", "name": "Logarithme en base N", "category": "Numérique", "group": "Puissances et logarithmes", "style": "block", "keywords": "log base quelconque logn",
+      "description": "Logarithme de x dans la base donnée : la puissance à laquelle élever la base pour obtenir x.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "b", "name": "base", "type": "f64", "default": 10}],
+      "outputs": [{"id": "out", "name": "log", "type": "f64"}],
+      "expr": "std::log($x) / std::log($b)", "includes": ["<cmath>"]
+    },
+    {
       "id": "num.sin", "name": "Sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "sin",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
@@ -156,11 +214,90 @@
       "expr": "std::tan($x)", "includes": ["<cmath>"]
     },
     {
+      "id": "num.asin", "name": "Arc sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "asin", "keywords": "arcsin arcsinus asin sinus inverse",
+      "description": "Angle en radians, de −π/2 à π/2, dont x est le sinus. Hors de [−1, 1], le résultat n'est pas un nombre.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "asin x (rad)", "type": "f64"}],
+      "expr": "std::asin($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.acos", "name": "Arc cosinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "acos", "keywords": "arccos arccosinus acos cosinus inverse",
+      "description": "Angle en radians, de 0 à π, dont x est le cosinus. Hors de [−1, 1], le résultat n'est pas un nombre.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "acos x (rad)", "type": "f64"}],
+      "expr": "std::acos($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.atan", "name": "Arc tangente", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "atan", "keywords": "arctan arctangente atan tangente inverse",
+      "description": "Angle en radians, de −π/2 à π/2, dont x est la tangente.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "atan x (rad)", "type": "f64"}],
+      "expr": "std::atan($x)", "includes": ["<cmath>"]
+    },
+    {
       "id": "num.atan2", "name": "Arc tangente (y, x)", "category": "Numérique", "group": "Trigonométrie", "style": "block",
       "description": "Angle en radians du point (x, y).",
       "inputs": [{"id": "y", "name": "y", "type": "f64"}, {"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "angle (rad)", "type": "f64"}],
       "expr": "std::atan2($y, $x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.hypot", "name": "Hypoténuse", "category": "Numérique", "group": "Trigonométrie", "style": "block", "keywords": "norme distance module pythagore hypot",
+      "description": "√(x² + y²) : la longueur de l'hypoténuse d'un triangle rectangle, la distance du point (x, y) à l'origine.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "√(x² + y²)", "type": "f64"}],
+      "expr": "std::hypot($x, $y)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.deg2rad", "name": "Degrés en radians", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "°→rad", "keywords": "degré radian conversion angle",
+      "inputs": [{"id": "x", "name": "x (°)", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "radians", "type": "f64"}],
+      "expr": "$x * 0.017453292519943295"
+    },
+    {
+      "id": "num.rad2deg", "name": "Radians en degrés", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "rad→°", "keywords": "degré radian conversion angle",
+      "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "degrés", "type": "f64"}],
+      "expr": "$x * 57.29577951308232"
+    },
+    {
+      "id": "num.sinh", "name": "Sinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "sinh", "keywords": "sh sinh",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "sinh x", "type": "f64"}],
+      "expr": "std::sinh($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.cosh", "name": "Cosinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "cosh", "keywords": "ch cosh",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "cosh x", "type": "f64"}],
+      "expr": "std::cosh($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.tanh", "name": "Tangente hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "tanh", "keywords": "th tanh",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "tanh x", "type": "f64"}],
+      "expr": "std::tanh($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.asinh", "name": "Argument sinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "asinh", "keywords": "argsh asinh arsinh inverse",
+      "description": "Le nombre dont x est le sinus hyperbolique.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "asinh x", "type": "f64"}],
+      "expr": "std::asinh($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.acosh", "name": "Argument cosinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "acosh", "keywords": "argch acosh arcosh inverse",
+      "description": "Le nombre positif dont x est le cosinus hyperbolique. En dessous de 1, le résultat n'est pas un nombre.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "acosh x", "type": "f64"}],
+      "expr": "std::acosh($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "num.atanh", "name": "Argument tangente hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "atanh", "keywords": "argth atanh artanh inverse",
+      "description": "Le nombre dont x est la tangente hyperbolique. Hors de ]−1, 1[, le résultat n'est pas un nombre fini.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "atanh x", "type": "f64"}],
+      "expr": "std::atanh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.round", "name": "Arrondir", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "≈",
@@ -243,6 +380,20 @@
       "inputs": [{"id": "t", "name": "si vrai", "type": "any"}, {"id": "s", "name": "condition", "type": "bool"}, {"id": "f", "name": "si faux", "type": "any"}],
       "outputs": [{"id": "out", "name": "résultat", "type": "any"}],
       "expr": "$s ? $t : $f"
+    },
+    {
+      "id": "cmp.isnan", "name": "Pas un nombre ?", "category": "Comparaison", "style": "operator", "symbol": "NaN?", "keywords": "nan invalide indéfini isnan",
+      "description": "Vrai si la valeur n'est pas un nombre : un arc sinus hors de [−1, 1], le logarithme d'un nombre négatif, 0 divisé par 0.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "pas un nombre ?", "type": "bool"}],
+      "expr": "std::isnan($x)", "includes": ["<cmath>"]
+    },
+    {
+      "id": "cmp.isfinite", "name": "Nombre fini ?", "category": "Comparaison", "style": "operator", "symbol": "fini?", "keywords": "infini inf valide isfinite",
+      "description": "Vrai si la valeur est un nombre ordinaire : ni infinie, ni « pas un nombre ».",
+      "inputs": [{"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "fini ?", "type": "bool"}],
+      "expr": "std::isfinite($x)", "includes": ["<cmath>"]
     },
 
     {
@@ -442,10 +593,64 @@
     },
 
     {
-      "id": "console.print", "name": "Afficher", "category": "Console", "style": "block",
+      "id": "console.print", "name": "Afficher", "category": "Console", "group": "Afficher", "style": "block",
       "description": "Écrit la valeur sur la sortie standard, suivie d'un retour à la ligne.",
       "inputs": [{"id": "x", "name": "valeur", "type": "any"}],
       "code": ["flrt::print($x);"]
+    },
+    {
+      "id": "console.write", "name": "Afficher sans retour à la ligne", "category": "Console", "group": "Afficher", "style": "block", "keywords": "écrire write invite même ligne",
+      "description": "Écrit la valeur sur la sortie standard et reste sur la même ligne : le prochain affichage vient à la suite.",
+      "inputs": [{"id": "x", "name": "valeur", "type": "any"}],
+      "code": ["flrt::write_text(flrt::to_string($x));"]
+    },
+    {
+      "id": "console.ask_text", "name": "Demander un texte", "category": "Console", "group": "Demander", "style": "block", "keywords": "saisie saisir clavier lire entrée input read ligne chaîne",
+      "description": "Écrit l'invite, puis attend une ligne saisie au clavier et la rend. Lève une erreur (code −2) s'il n'y a plus rien à lire.",
+      "inputs": [{"id": "p", "name": "invite", "type": "string", "default": ""}],
+      "outputs": [{"id": "out", "name": "texte", "type": "string"}],
+      "code": ["$out = flrt::ask_text($p, $ICI);"]
+    },
+    {
+      "id": "console.ask_f64", "name": "Demander un nombre", "category": "Console", "group": "Demander", "style": "block", "keywords": "saisie saisir clavier lire entrée input read flottant",
+      "description": "Écrit l'invite, puis attend un nombre saisi au clavier, à virgule ou à point. Redemande tant que la réponse n'en est pas un. Lève une erreur (code −2) s'il n'y a plus rien à lire.",
+      "inputs": [{"id": "p", "name": "invite", "type": "string", "default": ""}],
+      "outputs": [{"id": "out", "name": "nombre", "type": "f64"}],
+      "code": ["$out = flrt::ask_f64($p, $ICI);"]
+    },
+    {
+      "id": "console.ask_i32", "name": "Demander un entier", "category": "Console", "group": "Demander", "style": "block", "keywords": "saisie saisir clavier lire entrée input read",
+      "description": "Écrit l'invite, puis attend un nombre entier saisi au clavier. Redemande tant que la réponse n'en est pas un. Lève une erreur (code −2) s'il n'y a plus rien à lire.",
+      "inputs": [{"id": "p", "name": "invite", "type": "string", "default": ""}],
+      "outputs": [{"id": "out", "name": "entier", "type": "i32"}],
+      "code": ["$out = flrt::ask_i32($p, $ICI);"]
+    },
+    {
+      "id": "console.ask_bool", "name": "Demander oui ou non", "category": "Console", "group": "Demander", "style": "block", "keywords": "saisie clavier confirmer confirmation question booléen yes no",
+      "description": "Écrit l'invite, puis attend « o » ou « n » (oui, non, y, yes, no, 1, 0, vrai, faux…). Redemande tant que la réponse n'est ni l'un ni l'autre. Lève une erreur (code −2) s'il n'y a plus rien à lire.",
+      "inputs": [{"id": "p", "name": "invite", "type": "string", "default": ""}],
+      "outputs": [{"id": "out", "name": "oui ?", "type": "bool"}],
+      "code": ["$out = flrt::ask_bool($p, $ICI);"]
+    },
+    {
+      "id": "console.pause", "name": "Attendre la touche Entrée", "category": "Console", "group": "Demander", "style": "block", "keywords": "pause continuer clavier touche",
+      "description": "Écrit l'invite et attend que l'on appuie sur Entrée. S'il n'y a plus rien à lire, le programme continue sans attendre.",
+      "inputs": [{"id": "p", "name": "invite", "type": "string", "default": "Appuyez sur Entrée pour continuer… "}],
+      "code": ["flrt::wait_enter($p);"]
+    },
+    {
+      "id": "sys.exec", "name": "Exécuter une commande", "category": "Console", "group": "Système", "style": "block", "keywords": "cmd shell système terminal commande ligne popen batch script",
+      "description": "Confie une commande au système (cmd.exe sous Windows, /bin/sh ailleurs) et attend sa fin. Rend ce qu'elle a écrit sur sa sortie standard, sans les retours à la ligne de la fin, et son code de sortie : 0 d'ordinaire quand tout s'est bien passé, −1 si elle n'a pas pu être lancée.",
+      "inputs": [{"id": "cmd", "name": "commande", "type": "string"}],
+      "outputs": [{"id": "out", "name": "sortie", "type": "string"}, {"id": "code", "name": "code", "type": "i32"}],
+      "code": ["$code = flrt::capture_command($cmd, $out);"]
+    },
+    {
+      "id": "sys.run", "name": "Lancer une commande", "category": "Console", "group": "Système", "style": "block", "keywords": "cmd shell système terminal commande ligne system batch script",
+      "description": "Confie une commande au système (cmd.exe sous Windows, /bin/sh ailleurs) et attend sa fin. Ce qu'elle écrit s'affiche dans la console, au fur et à mesure. Rend son code de sortie.",
+      "inputs": [{"id": "cmd", "name": "commande", "type": "string"}],
+      "outputs": [{"id": "code", "name": "code", "type": "i32"}],
+      "code": ["$code = flrt::run_command($cmd);"]
     },
 
     {

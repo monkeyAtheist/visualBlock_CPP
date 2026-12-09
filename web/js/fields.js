@@ -68,7 +68,10 @@ export function select(key, value, options, onCommit) {
 
 // Champ adapté au type d'une valeur (constante, valeur initiale d'une variable, paramètre).
 // onInvalid : appelé quand la saisie ne convient pas au type, pour réafficher la valeur précédente.
-export function valueField(key, type, value, onCommit, onInvalid = () => {}) {
+// onText : si elle est donnée, un champ de texte lui remet la saisie telle quelle au lieu de la lire.
+// C'est alors à l'appelant de la lire, avec le type que la valeur aura quand il l'écrira : celui du
+// champ est le type du dernier dessin, qui peut avoir changé depuis (page des variables globales).
+export function valueField(key, type, value, onCommit, onInvalid = () => {}, onText = null) {
   if (type === 'bool') {
     const box = h('input', { type: 'checkbox', 'data-key': key });
     box.checked = !!value;
@@ -81,6 +84,10 @@ export function valueField(key, type, value, onCommit, onInvalid = () => {}) {
   }
   if (!isEditable(type)) return h('span', { class: 'insp-static' }, formatValue(type, value));   // affiché, non modifiable ici
   const el = textInput(key, valueText(type, value), (text) => {
+    if (onText) {
+      onText(text);
+      return;
+    }
     const parsed = parseValue(type, text);
     if (!parsed.ok) {
       onInvalid();

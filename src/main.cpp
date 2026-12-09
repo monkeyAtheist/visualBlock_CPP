@@ -173,6 +173,7 @@ int commandProject(const std::string& command, const Options& opt)
     program.exe = nativePath(build.executable);
     program.args = opt.programArgs;
     program.cwd = nativePath(project.dir);
+    program.input = Command::Input::Inherit;   // ce qui est saisi dans le terminal va au programme
     return runStreaming(program);
 }
 

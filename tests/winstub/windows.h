@@ -87,6 +87,7 @@ BOOL TerminateJobObject(HANDLE, UINT);
 BOOL TerminateProcess(HANDLE, UINT);
 DWORD ResumeThread(HANDLE);
 BOOL ReadFile(HANDLE, LPVOID, DWORD, LPDWORD, OVERLAPPED*);
+BOOL WriteFile(HANDLE, const void*, DWORD, LPDWORD, OVERLAPPED*);
 DWORD WaitForSingleObject(HANDLE, DWORD);
 BOOL GetExitCodeProcess(HANDLE, LPDWORD);
 BOOL SetConsoleOutputCP(UINT);

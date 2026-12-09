@@ -24,6 +24,9 @@ namespace fl {
 
 namespace {
 
+// Longueur maximale d'une saisie envoyée en une fois au programme en cours.
+const std::size_t kMaxInputBytes = 64 * 1024;
+
 // ---------------------------------------------------------------------------------------------
 // Tâche de fond : compilation puis, éventuellement, exécution du programme
 // ---------------------------------------------------------------------------------------------
@@ -84,6 +87,7 @@ public:
             truncated_ = false;
             running_ = true;
             cancelled_ = false;
+            inputClosed_ = false;
             ok_ = false;
             exitCode_ = 0;
             phase_ = "compile";
@@ -101,6 +105,31 @@ public:
         if (proc_) proc_->kill();
     }
 
+    // Ce qui a été saisi dans la console de l'éditeur part vers l'entrée standard du programme en
+    // cours, et s'inscrit dans la console à sa place, entre ce que le programme a écrit avant et ce
+    // qu'il écrira après. eof : la saisie est terminée, le programme lira une fin de fichier.
+    // Renvoie false si aucun programme n'attend de saisie.
+    bool input(const std::string& text, bool eof)
+    {
+        std::shared_ptr<Process> proc;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (!running_ || phase_ != "run" || !proc_ || inputClosed_) return false;
+            proc = proc_;
+            if (eof) inputClosed_ = true;
+        }
+        // Hors du verrou : l'écriture peut attendre que le programme lise.
+        if (!text.empty()) {
+            if (!proc->write(text)) return false;
+            add("in", text);
+        }
+        if (eof) {
+            proc->closeInput();
+            add("info", "(fin de la saisie)");
+        }
+        return true;
+    }
+
     Json poll(std::size_t since)
     {
         std::lock_guard<std::mutex> lock(mu_);
@@ -115,6 +144,7 @@ public:
         j.set("id", id_);
         j.set("running", running_);
         j.set("phase", phase_);
+        j.set("input", running_ && phase_ == "run" && proc_ != nullptr && !inputClosed_);   // une saisie peut être envoyée
         j.set("ok", ok_);
         j.set("exitCode", exitCode_);
         j.set("entries", entries);
@@ -221,6 +251,7 @@ private:
         program.exe = nativePath(build.executable);
         program.args = args;
         program.cwd = runDir;
+        program.input = Command::Input::Pipe;   // ce qui est saisi dans la console de l'éditeur
         add("info", "Exécution de " + fromPath(build.executable.filename()) + (args.empty() ? "" : " " + join(args, " ")) + "…");
         const auto t1 = std::chrono::steady_clock::now();
         const bool started = runProcess(program, code);
@@ -251,6 +282,7 @@ private:
     bool ok_ = false;
     int exitCode_ = 0;
     std::string phase_ = "idle";
+    bool inputClosed_ = false;   // la saisie du programme en cours a été déclarée terminée
     std::shared_ptr<Process> proc_;
 };
 
@@ -553,6 +585,17 @@ private:
         }
         if (post && path == "/api/job/stop") {
             job_.stop();
+            res.body = "{\"ok\":true}";
+            return;
+        }
+        // Saisie destinée au programme en cours : elle part telle quelle vers son entrée standard.
+        if (post && path == "/api/job/input") {
+            const Json body = Json::parse(req.body.empty() ? "{}" : req.body);
+            const std::string text = body["text"].asString();
+            const bool eof = body["eof"].asBool(false);
+            if (text.size() > kMaxInputBytes) fail(400, "Saisie trop longue.");
+            if (text.empty() && !eof) fail(400, "Rien à envoyer.");
+            if (!job_.input(text, eof)) fail(409, "Aucun programme en cours n'attend de saisie.");
             res.body = "{\"ok\":true}";
             return;
         }

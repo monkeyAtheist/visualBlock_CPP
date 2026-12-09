@@ -92,6 +92,13 @@ export function textWidth(text, cls) {
   return w;
 }
 
+// Classes de la pastille d'un bloc, dans la palette et dans le menu de pose. Un symbole trop large pour
+// elle (« asinh », « °→rad ») y est écrit plus petit et plus serré, au lieu d'être rogné.
+export function symClass(item) {
+  const wide = !item.glyph && textWidth(item.symbol || '', 'nt-symbol small') > 28;
+  return (item.tone ? ' t-' + item.tone : '') + (wide ? ' long' : '');
+}
+
 // Découpe une ligne d'arguments en tenant compte des guillemets : a "b c" d -> [a, "b c", d].
 export function splitArgs(line) {
   const out = [];

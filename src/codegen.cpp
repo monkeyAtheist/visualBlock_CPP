@@ -692,6 +692,21 @@ private:
         std::string array;   // expression du tableau, à l'extérieur de la boucle
     };
 
+    // Tunnel d'entrée dont le tunnel de sortie « t » d'une boucle reçoit la valeur tout droit, par un fil
+    // qui va de l'un à l'autre sans rien traverser ; chaîne vide sinon. Un tunnel d'entrée indexé ne
+    // compte pas : il donne un élément différent à chaque tour.
+    static std::string throughTunnel(const NodeInfo& info, const Tunnel& t)
+    {
+        const Node& n = *info.node;
+        if (info.innerIn.size() != 1) return std::string();
+        const auto sink = info.innerIn[0].find(t.id);
+        if (sink == info.innerIn[0].end() || !sink->second.connected || sink->second.source.node != n.id) return std::string();
+        if (!(sink->second.sourceType == sink->second.type)) return std::string();
+        for (const Tunnel& in : n.tunnels)
+            if (in.id == sink->second.source.pin) return in.kind == "in" && !in.indexing ? in.id : std::string();
+        return std::string();
+    }
+
     void emitStructure(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -753,6 +768,17 @@ private:
             if (t.kind != "out" || !info.usedOut.count(t.id)) continue;
             const bool collects = isLoop && t.indexing;
             const std::string var = newVar("tunnel_" + n.id + "_" + t.id);
+            // Valeur qui traverse la boucle : un fil tiré tout droit d'un tunnel d'entrée à ce tunnel de
+            // sortie. Elle ne dépend d'aucun tour : elle se prend à l'entrée de la boucle, une fois, et
+            // vaut donc aussi quand une boucle For ne fait aucun tour.
+            const std::string through = isLoop && !collects ? throughTunnel(info, t) : std::string();
+            const auto entering = through.empty() ? vars_.end() : vars_.find(inner(through));
+            if (entering != vars_.end()) {
+                line("const " + std::string(cppType(info.out.at(t.id))) + " " + var + " = " + unparenthesized(entering->second) +
+                     ";   // traverse la boucle");
+                vars_[outer(t.id)] = var;
+                continue;
+            }
             line(cppType(info.out.at(t.id)) + " " + var +
                  (collects ? ";   // tunnel de sortie indexé : une valeur par itération" : "{};   // tunnel de sortie"));
             vars_[outer(t.id)] = var;

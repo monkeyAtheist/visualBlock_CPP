@@ -78,8 +78,8 @@ def test_une_tuile_par_famille_et_sa_plaque(app):
     tile(page, "Numérique").hover()
     expect(plate(page)).to_be_visible()
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Numérique")
-    expect(plate(page).locator(".pose-count")).to_have_text("25")
-    expect(plate(page).locator(".pose-head")).to_have_text(["Opérations", "Puissances et logarithmes", "Trigonométrie", "Arrondis et conversions"])
+    expect(plate(page).locator(".pose-count")).to_have_text("45")
+    expect(plate(page).locator(".pose-head")).to_have_text(["Opérations", "Puissances et logarithmes", "Trigonométrie", "Hyperboliques", "Arrondis et conversions"])
     expect(tile(page, "Numérique")).to_have_class(re.compile(r"\bopen\b"))
     assert inside_window(page, plate(page))
 
@@ -105,11 +105,45 @@ def test_une_tuile_par_famille_et_sa_plaque(app):
     open_pose(page, 500, 320)
     tile(page, "Console").click()                      # le clic ouvre aussi la plaque, sans attendre
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Console")
-    plate(page).locator(".pose-item", has_text="Afficher").click()
+    plate(page).locator('.pose-item[title="Afficher"]').click()
     save(page)
     nodes = saved_vi(srv, "Pose", "Main")["diagram"]["nodes"]
     assert [n["type"] for n in nodes] == ["arr.ramp", "console.print"]
     assert (nodes[1]["x"] - nodes[0]["x"], nodes[1]["y"] - nodes[0]["y"]) == (200, 120)
+
+
+def test_ni_nom_ni_symbole_coupe(app):
+    """Dans aucune plaque un nom n'est coupé ni un symbole rogné par sa pastille. Les plus longs datent de
+    la 0.9 : « Argument tangente hyperbolique », « °→rad »."""
+    srv, page = app
+    new_project(page, "Pose")
+    open_pose(page)
+    overflowing = """(els) => els.filter((e) => {
+      if (e.querySelector('svg')) return false;
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      return r.getBoundingClientRect().width > e.clientWidth;
+    }).map((e) => e.textContent)"""
+    for family in FAMILIES:
+        tile(page, family).click()                     # le clic ouvre la plaque sans attendre
+        expect(plate(page).locator(".pose-fam-name")).to_have_text(family)
+        cut = plate(page).locator(".pose-name").evaluate_all("(els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)")
+        assert cut == [], (family, cut)
+        assert plate(page).locator(".sym").evaluate_all(overflowing) == [], family
+
+    # Un symbole trop large pour sa pastille y est écrit plus serré ; les autres gardent leur taille.
+    tile(page, "Numérique").click()
+    expect(plate(page).locator('.pose-item[title="Degrés en radians"] .sym')).to_have_class(re.compile(r"\blong\b"))
+    expect(plate(page).locator('.pose-item[title="Argument cosinus hyperbolique"] .sym')).to_have_class(re.compile(r"\blong\b"))
+    expect(plate(page).locator('.pose-item[title="Sinus"] .sym')).not_to_have_class(re.compile(r"\blong\b"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".pose")).to_have_count(0)
+
+    # La palette de gauche a les mêmes pastilles.
+    assert page.locator(".pal-sym").count() > 90
+    assert page.locator(".pal-sym").evaluate_all(overflowing) == []
+    assert page.locator(".pal-sym.long").count() >= 5
 
 
 def test_le_pointeur_traverse_les_tuiles_sans_changer_de_famille(app):
@@ -248,7 +282,9 @@ def test_tout_au_clavier(app):
     page.keyboard.press("Enter")
     expect(plate(page)).to_be_visible()
     page.keyboard.type("sin")
-    assert names(pose.locator(".pose-results")) == ["Sinus", "Cosinus"]        # le début du nom avant le reste
+    # Le début du nom d'abord, puis le début d'un mot, puis le reste.
+    assert names(pose.locator(".pose-results")) == ["Sinus", "Sinus hyperbolique", "Arc sinus", "Argument sinus hyperbolique",
+                                                    "Cosinus", "Arc cosinus", "Cosinus hyperbolique", "Argument cosinus hyperbolique"]
     expect(plate(page)).to_be_hidden()
     page.keyboard.press("Enter")
     assert posed(page, srv, "Pose") == ["arr.ramp", "num.sin"]
@@ -380,7 +416,7 @@ def test_contre_les_bords_de_la_fenetre(app):
     plate(page).locator(".pose-back").click()
     expect(plate(page)).to_be_hidden()
     tile(page, "Console").click()
-    plate(page).locator(".pose-item", has_text="Afficher").click()
+    plate(page).locator('.pose-item[title="Afficher"]').click()
     assert posed(page, srv, "Pose") == ["console.print"]
 
 

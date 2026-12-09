@@ -32,9 +32,11 @@
 #if defined(_WIN32)
 // Déclarations minimales pour éviter d'inclure <windows.h> (et ses macros) dans le code généré.
 extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int);
+extern "C" __declspec(dllimport) int __stdcall SetConsoleCP(unsigned int);
 extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long);
 #else
 #include <sched.h>
+#include <sys/wait.h>
 #include <time.h>
 #endif
 
@@ -44,11 +46,13 @@ namespace flrt {
 // Console
 // ----------------------------------------------------------------------------------------
 
-// À appeler au début de main() : sortie console en UTF-8 sous Windows.
+// À appeler au début de main() : sous Windows, console en UTF-8, pour ce qui s'y écrit comme pour ce
+// qui s'y saisit.
 inline void init_console()
 {
 #if defined(_WIN32)
     SetConsoleOutputCP(65001);
+    SetConsoleCP(65001);
 #endif
 }
 
@@ -189,6 +193,29 @@ inline T remainder(T x, T y)
     } else {
         return x - y * std::floor(x / y);
     }
+}
+
+// Signe : -1, 0 ou 1 (0 aussi pour « pas un nombre »).
+template <typename T>
+inline T sign(T x)
+{
+    return static_cast<T>((x > T(0)) - (x < T(0)));
+}
+
+// Valeur ramenée entre deux limites. Des limites données à l'envers sont remises dans l'ordre.
+template <typename T>
+inline T clamped(T x, T low, T high)
+{
+    if (high < low) std::swap(low, high);
+    return x < low ? low : (high < x ? high : x);
+}
+
+// Racine n-ième. Pour un nombre négatif, elle existe quand n est un entier impair : la racine
+// cubique de -8 est -2. Sinon, le résultat n'est pas un nombre.
+inline double nth_root(double x, double n)
+{
+    if (x < 0 && std::fabs(std::fmod(n, 2.0)) == 1.0) return -std::pow(-x, 1.0 / n);
+    return std::pow(x, 1.0 / n);
 }
 
 // Nombre aléatoire uniforme dans [0, 1[ : générateur splitmix64, graine tirée de l'horloge.
@@ -640,6 +667,214 @@ inline Error current_error()
     } catch (...) {
         return Error(-1, "erreur inconnue");
     }
+}
+
+// ----------------------------------------------------------------------------------------
+// Saisie au clavier et commandes du système
+// ----------------------------------------------------------------------------------------
+
+// Code de l'erreur levée par une demande de saisie quand il n'y a plus rien à lire.
+constexpr int32_t kNoInput = -2;
+
+// Écrit un texte sans retour à la ligne : une invite, le début d'une ligne.
+inline void write_text(const std::string& s)
+{
+    std::fwrite(s.data(), 1, s.size(), stdout);
+    std::fflush(stdout);
+}
+
+// Lit une ligne de l'entrée standard, sans son retour à la ligne. Faux quand il n'y a plus rien à
+// lire : l'entrée est vide, ou la saisie a été déclarée terminée.
+inline bool next_line(std::string& line)
+{
+    line.clear();
+    char buffer[256];
+    bool any = false;
+    while (std::fgets(buffer, sizeof buffer, stdin)) {
+        any = true;
+        line += buffer;
+        if (!line.empty() && line.back() == '\n') break;
+    }
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+    return any;
+}
+
+// « Demander un texte » : écrit l'invite, puis rend la ligne saisie. S'il n'y a plus rien à lire,
+// une erreur est levée : rendre une chaîne vide laisserait tourner sans fin le programme qui
+// redemande tant que la réponse ne lui convient pas.
+inline std::string ask_text(const std::string& prompt, const char* where)
+{
+    write_text(prompt);
+    std::string line;
+    if (!next_line(line)) {
+        write_line("");   // l'invite reste sans réponse : sa ligne se termine quand même
+        throw Error(kNoInput, "plus rien à lire au clavier : la saisie est terminée", where);
+    }
+    return line;
+}
+
+// Nombre saisi au clavier : espaces admis autour, virgule décimale admise comme le point.
+inline bool typed_number(std::string text, double& x)
+{
+    for (char& c : text)
+        if (c == ',') c = '.';
+    const char* begin = text.c_str();
+    char* end = nullptr;
+    x = std::strtod(begin, &end);
+    if (end == begin) return false;
+    while (*end == ' ' || *end == '\t') ++end;
+    return *end == '\0';
+}
+
+// « Demander un nombre » : redemande tant que la réponse n'est pas un nombre.
+inline double ask_f64(const std::string& prompt, const char* where)
+{
+    for (;;) {
+        double x = 0;
+        if (typed_number(ask_text(prompt, where), x)) return x;
+        write_line("Un nombre est attendu, par exemple 12 ou 3,5.");
+    }
+}
+
+// « Demander un entier » : redemande tant que la réponse n'est pas un entier de 32 bits.
+inline int32_t ask_i32(const std::string& prompt, const char* where)
+{
+    for (;;) {
+        const std::string text = ask_text(prompt, where);
+        const char* begin = text.c_str();
+        char* end = nullptr;
+        const long long x = std::strtoll(begin, &end, 10);
+        while (end != begin && (*end == ' ' || *end == '\t')) ++end;
+        if (end != begin && *end == '\0' && x >= (std::numeric_limits<int32_t>::min)() && x <= (std::numeric_limits<int32_t>::max)())
+            return static_cast<int32_t>(x);
+        write_line("Un nombre entier est attendu, par exemple 12 ou -3.");
+    }
+}
+
+// « Demander oui ou non » : o, oui, y, yes, 1, v, vrai, true ; n, non, no, 0, f, faux, false.
+inline bool ask_bool(const std::string& prompt, const char* where)
+{
+    for (;;) {
+        std::string answer;
+        for (const char c : ask_text(prompt, where)) {
+            if (c == ' ' || c == '\t') continue;
+            answer += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        }
+        for (const char* yes : {"o", "oui", "y", "yes", "1", "v", "vrai", "true"})
+            if (answer == yes) return true;
+        for (const char* no : {"n", "non", "no", "0", "f", "faux", "false"})
+            if (answer == no) return false;
+        write_line("Répondez par oui ou par non (o ou n).");
+    }
+}
+
+// « Attendre la touche Entrée » : écrit l'invite et attend une ligne. S'il n'y a plus rien à lire,
+// le programme continue sans attendre.
+inline void wait_enter(const std::string& prompt)
+{
+    write_text(prompt);
+    std::string line;
+    if (!next_line(line)) write_line("");
+}
+
+// Code de sortie d'une commande terminée, tel que le système le rapporte ; -1 si elle n'a pas pu
+// être lancée.
+inline int32_t exit_code(int status)
+{
+#if defined(_WIN32)
+    return static_cast<int32_t>(status);
+#else
+    if (status == -1) return -1;
+    if (WIFEXITED(status)) return static_cast<int32_t>(WEXITSTATUS(status));
+    return WIFSIGNALED(status) ? static_cast<int32_t>(128 + WTERMSIG(status)) : -1;
+#endif
+}
+
+#if defined(_WIN32)
+// UTF-8 -> UTF-16, pour les fonctions de Windows qui prennent des caractères larges : une commande
+// peut contenir des accents, que les fonctions à caractères étroits liraient dans la page de codes
+// du système. Une séquence invalide donne U+FFFD.
+inline std::wstring widened(const std::string& s)
+{
+    std::wstring out;
+    for (std::size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const int more = c < 0x80 ? 0 : (c >> 5) == 0x6 ? 1 : (c >> 4) == 0xE ? 2 : (c >> 3) == 0x1E ? 3 : -1;
+        unsigned long cp = more == 0 ? c : more == 1 ? c & 0x1Fu : more == 2 ? c & 0x0Fu : c & 0x07u;
+        bool ok = more >= 0 && i + static_cast<std::size_t>(more) < s.size();
+        for (int k = 1; ok && k <= more; ++k) {
+            const unsigned char t = static_cast<unsigned char>(s[i + static_cast<std::size_t>(k)]);
+            if ((t >> 6) != 0x2) ok = false;
+            cp = (cp << 6) | (t & 0x3Fu);
+        }
+        if (!ok || cp > 0x10FFFFul || (cp >= 0xD800ul && cp <= 0xDFFFul)) {
+            out += static_cast<wchar_t>(0xFFFD);
+            ++i;
+            continue;
+        }
+        if (cp >= 0x10000ul) {
+            cp -= 0x10000ul;
+            out += static_cast<wchar_t>(0xD800ul + (cp >> 10));
+            out += static_cast<wchar_t>(0xDC00ul + (cp & 0x3FFul));
+        } else {
+            out += static_cast<wchar_t>(cp);
+        }
+        i += static_cast<std::size_t>(more) + 1;
+    }
+    return out;
+}
+
+// Sous Windows, une commande passe par cmd.exe. Deux précautions tiennent en un préfixe : la console
+// est mise en UTF-8 le temps de la commande, pour que les accents de ce qu'elle écrit soient lus
+// tels quels ; et la ligne ne commence plus par un guillemet, que cmd.exe retirerait avec le dernier.
+inline std::string command_line(const std::string& command)
+{
+    return "chcp 65001 >nul 2>&1 & " + command;
+}
+#endif
+
+// « Lancer une commande » : la confie au système (cmd.exe sous Windows, /bin/sh ailleurs), attend sa
+// fin et rend son code de sortie. Ce qu'elle écrit va droit à la console, au fur et à mesure.
+//
+// Ces deux fonctions sont des modèles pour une seule raison : les fonctions de Windows qu'elles
+// appellent ne sont alors recherchées que dans un programme qui s'en sert. Si un compilateur ne les
+// déclarait pas, seul ce programme-là ne compilerait pas, et non tous ceux qui incluent ce fichier.
+template <typename Text>
+inline int32_t run_command(const Text& command)
+{
+    std::fflush(stdout);
+#if defined(_WIN32)
+    const auto line = widened(command_line(command));
+    return exit_code(_wsystem(line.c_str()));
+#else
+    return exit_code(std::system(command.c_str()));
+#endif
+}
+
+// « Exécuter une commande » : de même, mais ce que la commande écrit sur sa sortie standard est
+// rendu dans « output », sans les retours à la ligne de la fin. Ce qu'elle écrit sur sa sortie
+// d'erreur va à la console ; « 2>&1 » à la fin de la commande le joint à sa sortie.
+template <typename Text>
+inline int32_t capture_command(const Text& command, std::string& output)
+{
+    output.clear();
+    std::fflush(stdout);
+#if defined(_WIN32)
+    const auto line = widened(command_line(command));
+    auto* stream = _wpopen(line.c_str(), L"r");
+#else
+    auto* stream = popen(command.c_str(), "r");
+#endif
+    if (!stream) return -1;
+    char buffer[4096];
+    for (std::size_t n; (n = std::fread(buffer, 1, sizeof buffer, stream)) > 0;) output.append(buffer, n);
+#if defined(_WIN32)
+    const int status = _pclose(stream);
+#else
+    const int status = pclose(stream);
+#endif
+    while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) output.pop_back();
+    return exit_code(status);
 }
 
 #if defined(FLRT_MAIN)

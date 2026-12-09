@@ -5,7 +5,7 @@
 #
 # Aucune dépendance : C++17 et la bibliothèque standard (plus Winsock sous Windows).
 cmake_minimum_required(VERSION 3.10)
-project(filaire VERSION 0.8.0 LANGUAGES CXX)
+project(filaire VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

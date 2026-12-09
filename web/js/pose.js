@@ -10,7 +10,7 @@
 // blocs, Entrée ouvre une famille ou pose le bloc, Échap revient d'un pas (la plaque, puis le texte
 // cherché, puis le menu).
 
-import { h, s, put, scopeGlyph } from './util.js';
+import { h, s, put, scopeGlyph, symClass } from './util.js';
 import { closeMenu, placeOverlay, installOverlay } from './dialogs.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -167,7 +167,7 @@ function search(items, query) {
 // Largeur d'une plaque de famille, à une et à deux colonnes : les mêmes que dans la feuille de style
 // (.pose-family et .pose-family.wide).
 const PLATE_NARROW = 236;
-const PLATE_WIDE = 504;
+const PLATE_WIDE = 520;
 
 const MODE_ICONS = {
   tiles: 'M2 2h4v4H2zM8 2h4v4H8zM2 8h4v4H2zM8 8h4v4H8z',
@@ -258,7 +258,7 @@ export function showPose(x, y, items, onPick, opts = {}) {
 
   // --- éléments ----------------------------------------------------------------------------------
 
-  const chip = (item) => h('span', { class: 'sym' + (item.tone ? ' t-' + item.tone : '') }, item.glyph ? scopeGlyph(item.glyph, 11) : (item.symbol || ''));
+  const chip = (item) => h('span', { class: 'sym' + symClass(item) }, item.glyph ? scopeGlyph(item.glyph, 11) : (item.symbol || ''));
   const itemButton = (item, where, extra) => {
     const el = h('button', {
       type: 'button', class: 'pose-item pose-target', title: item.label,

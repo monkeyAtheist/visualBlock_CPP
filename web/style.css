@@ -236,6 +236,10 @@ button:disabled { cursor: default; }
   min-height: 25px;
 }
 .tree-row:hover { background: var(--panel-2); }
+/* Ligne que l'on vient de demander à voir (menu d'un onglet) : elle clignote une fois. */
+.tree-row.flash { animation: row-flash 1.5s ease-out 1; }
+@keyframes row-flash { 0%, 55% { background: var(--hi); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .tree-row.flash { animation: none; outline: 2px solid var(--ink); outline-offset: -2px; } }
 /* Le projet actif, celui que l'on compile, se lit au premier coup d'œil : lui seul est en gras. */
 .tree-row.project { color: var(--ink-2); }
 .tree-row.project.current { font-weight: 700; color: var(--ink); }
@@ -335,6 +339,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
   overflow: hidden;
   white-space: nowrap;
 }
+.pal-sym.long, .sym.long { font-size: 9px; letter-spacing: -0.3px; }
 .pal-sym[class*="t-"], .sym[class*="t-"] { border-color: var(--tc); color: var(--tc); background: #fff; }
 .pal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-sub { padding: 6px 12px 1px; font-size: 11px; font-weight: 700; color: var(--slate); }
@@ -549,12 +554,17 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
    L'intérieur est à peine teinté et laisse passer le pointeur ; les bornes se posent sur les bords. */
 .k-structure > .halo { fill: none; stroke: var(--hi); stroke-width: 11; pointer-events: none; }
 .k-structure.selected > .halo { opacity: 0.85; }
-.k-structure > .area { fill: rgba(86, 99, 115, 0.055); pointer-events: none; }
+/* Le fond d'une structure est presque opaque : un fil de la feuille qui la croise sans y être câblé passe
+   derrière elle, estompé. Celui qui la traverse y entre et en sort par des tunnels. */
+.k-structure > .area { fill: rgba(240, 242, 245, 0.82); pointer-events: none; }
 .k-structure > .frame { fill: none; stroke: var(--ink-2); stroke-width: 2.4; pointer-events: none; }
 .k-structure > .grab { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: move; }
 .k-structure.error > .frame { stroke: var(--err); }
 .k-structure.drop > .area { fill: rgba(255, 210, 63, 0.28); }
 .k-structure.drop > .frame { stroke: var(--ink); stroke-dasharray: 7 4; }
+/* Un fil est tiré à travers la structure : relâché, il y entrera et en sortira par deux tunnels. */
+.k-structure.through > .area { fill: rgba(255, 235, 170, 0.86); }
+.k-structure.through > .frame { stroke: var(--ink); stroke-dasharray: 7 4; }
 
 .legend { cursor: move; }
 .legend-bg { fill: var(--paper); }
@@ -581,7 +591,7 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .k-structure.s-disable > .frame { stroke-dasharray: 10 5; }
 .hatch-line { stroke: var(--slate); stroke-width: 1.1; opacity: 0.38; }
 .idle-veil { fill: url(#idle-hatch); pointer-events: none; }
-.k-structure.idle > .area { fill: rgba(86, 99, 115, 0.12); }
+.k-structure.idle > .area { fill: rgba(226, 230, 235, 0.86); }
 .state-chip { cursor: pointer; }
 .chip-bg { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
 .state-chip:hover .chip-bg { fill: var(--hi); stroke: var(--ink); }
@@ -664,6 +674,7 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .rubber.arr { stroke-width: 4; }
 .rubber.arr2 { stroke-width: 6; }
 .snap-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.tunnel-ghost { fill: var(--tc); stroke: var(--ink); stroke-width: 1; opacity: 0.85; pointer-events: none; }
 .marquee { fill: rgba(24, 34, 46, 0.06); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .ghost { fill: rgba(255, 210, 63, 0.35); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
 
@@ -842,6 +853,25 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   tab-size: 4;
 }
 .console { height: 100%; overflow: auto; }
+/* La console et, dessous, la rangée de saisie destinée au programme en cours. */
+#pane-console:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+#pane-console > .console { flex: 1 1 auto; min-height: 0; height: auto; }
+.console-form {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 5px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.console-caret { font: 700 14px/1 var(--mono); color: var(--slate); }
+.console-form .field { flex: 1 1 auto; min-width: 0; font: 12.5px/1.4 var(--mono); padding: 2px 7px; }
+.console-form .field:disabled { background: transparent; border-color: transparent; }
+.console-form.open .console-caret { color: var(--ink); }
+/* Le programme attend une réponse : le champ le dit. */
+.console-form.waiting .field { border-color: var(--ink); box-shadow: 0 0 0 2px var(--hi); }
+.c-in { color: var(--ink); font-weight: 700; }
 .code { white-space: pre; overflow-wrap: normal; }
 .c-line { font-family: var(--font); font-size: 12.5px; }
 .c-info { color: var(--slate); }
@@ -1067,7 +1097,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   border-radius: 3px;
   box-shadow: 3px 3px 0 rgba(24, 34, 46, 0.18);
 }
-.pose-family.wide { width: 504px; }
+.pose-family.wide { width: 520px; }
 .pose-family.left { left: auto; right: 100%; }
 .pose-family.over { left: -1.3px; width: calc(100% + 2.6px); min-height: calc(100% + 2.6px); }
 .pose-family.over .pose-items.two { grid-template-columns: minmax(0, 1fr); }   /* sur la largeur des tuiles : une seule colonne */
@@ -1225,15 +1255,15 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Barre d'outils : à mesure que la fenêtre rétrécit, les libellés « Projet » et « Compilateur »
    s'effacent (l'infobulle les dit toujours), puis les deux listes se resserrent. En deçà, la barre
    passe sur deux lignes : rien n'est masqué. */
-@media (max-width: 1420px) {
+@media (max-width: 1460px) {
   .tb-field span { display: none; }
 }
-@media (max-width: 1300px) {
+@media (max-width: 1340px) {
   #sel-project { max-width: 120px; }
   #sel-toolchain { max-width: 130px; }
 }
 /* Deux lignes : en haut le nom, l'édition, l'état et l'aide ; dessous l'exécution et le compilateur. */
-@media (max-width: 1240px) {
+@media (max-width: 1280px) {
   .tb-main { display: flex; flex-wrap: wrap; flex: 1 1 100%; order: 3; align-items: center; gap: 5px 14px; }
   .tb-main > .tb-group:first-child { padding-left: 0; border-left: 0; }
 }

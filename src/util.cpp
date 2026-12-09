@@ -20,7 +20,7 @@
 
 namespace fl {
 
-const char* const kVersion = "0.8.0";
+const char* const kVersion = "0.9.0";
 
 // ---------------------------------------------------------------------------------------------
 // Chemins

@@ -660,9 +660,28 @@ export class DiagramView {
           x = t.x;
           y = t.y;
         }
+        // Bord d'une structure sous le pointeur : y relâcher le fil pose un tunnel à cet endroit.
+        const edge = d.edge ? this.pos.get(d.edge.node.id) : null;
+        if (edge) {
+          x = edge.x + (d.edge.kind === 'in' ? 0 : d.edge.node.w);
+          y = clamp(snap(d.y), edge.y + 20, edge.y + d.edge.node.h - 20);
+        }
         const path = d.from.dir === 'out' ? wirePath(from.x, from.y, x, y) : wirePath(x, y, from.x, from.y);
-        this.gOver.append(s('path', { class: 'rubber ' + typeClass(from.type) + (d.target ? ' ok' : ''), d: path }));
+        this.gOver.append(s('path', { class: 'rubber ' + typeClass(from.type) + (d.target || edge ? ' ok' : ''), d: path }));
         if (d.target) this.gOver.append(s('circle', { class: 'snap-ring', cx: x, cy: y, r: 8 }));
+        if (edge) this.gOver.append(s('rect', { class: 'tunnel-ghost ' + typeClass(from.type), x: x - 6, y: y - 6, width: 12, height: 12 }));
+        // Structures que le fil traverserait s'il était relâché maintenant : leur bord s'allume, et
+        // les deux tunnels se montrent là où ils seraient posés.
+        for (const el of this.gDiagram.querySelectorAll('.k-structure.through')) el.classList.remove('through');
+        for (const node of this.throughPreview(d, from, { x, y })) {
+          const o = this.pos.get(node.id);
+          const at = (wanted) => clamp(snap(wanted), o.y + 20, o.y + node.h - 20);
+          const [yin, yout] = d.from.dir === 'out' ? [at(from.y), at(d.target ? y : from.y)] : [at(d.target ? y : from.y), at(from.y)];
+          this.gDiagram.querySelector(`.node[data-id="${node.id}"]`)?.classList.add('through');
+          this.gOver.append(
+            s('rect', { class: 'tunnel-ghost ' + typeClass(from.type), x: o.x - 6, y: yin - 6, width: 12, height: 12 }),
+            s('rect', { class: 'tunnel-ghost ' + typeClass(from.type), x: o.x + node.w - 6, y: yout - 6, width: 12, height: 12 }));
+        }
       }
     } else if (d?.type === 'marquee') {
       this.gOver.append(s('rect', {
@@ -1344,8 +1363,11 @@ export class DiagramView {
       case 'wire': {
         d.x = w.x;
         d.y = w.y;
+        d.alt = e.altKey;
         d.target = this.pinUnder(e.clientX, e.clientY, d.from);
         d.apart = d.target ? null : this.apartUnder(e.clientX, e.clientY, d.from);
+        d.edge = d.target ? null : this.edgeUnder(e.clientX, e.clientY, d.from);
+        this.trackThrough(d, w);
         this.renderOverlay();
         break;
       }
@@ -1430,6 +1452,7 @@ export class DiagramView {
         }
       }
     } else if (d.type === 'wire') {
+      d.alt = e.altKey;
       this.finishWire(d);
     }
   }
@@ -1507,7 +1530,7 @@ export class DiagramView {
         from = this.endOf(existing.from, 'out', this.doc.endpointScope(from));
       }
     }
-    this.drag = { type: 'wire', from, detached, detachedFrom, x: w.x, y: w.y, target: null };
+    this.drag = { type: 'wire', from, detached, detachedFrom, x: w.x, y: w.y, target: null, visited: new Set(), edge: null };
     this.capture(e);
     if (detached) this.render();
     else this.renderOverlay();
@@ -1533,8 +1556,114 @@ export class DiagramView {
     return this.doc.siblingFrames(from.dir === 'out' ? from : t, from.dir === 'out' ? t : from);
   }
 
+  // Bord de structure sous le pointeur, pendant qu'un fil est tiré : { node, kind }. Relâché là, le
+  // fil y pose un tunnel : d'entrée pour une source venue du dehors ou une destination placée dedans,
+  // de sortie pour une source placée dedans ou une destination restée dehors.
+  edgeUnder(clientX, clientY, from) {
+    const el = document.elementFromPoint(clientX, clientY)?.closest?.('.grab');
+    const id = el && this.svg.contains(el) ? el.closest('.node')?.dataset.id : null;
+    const node = id ? this.doc.node(id) : null;
+    if (!node || !isStructure(node)) return null;
+    // Une structure ne s'alimente pas elle-même par l'extérieur.
+    if (from.node === node.id && from.side !== 'inner') return null;
+    const inside = from.node === node.id || this.doc.chain(this.doc.endpointScope(from)).some((sc) => sc.owner === node);
+    return { node, kind: (from.dir === 'out') === inside ? 'out' : 'in', inside };
+  }
+
+  // Pendant qu'un fil est tiré : retient les structures du diagramme de départ dans lesquelles le
+  // pointeur est passé. Relâché sur une broche de ce même diagramme, le fil les traversera (voir
+  // throughList). Revenir en deçà du bord par lequel on y est entré les oublie.
+  trackThrough(d, w) {
+    const doc = this.doc;
+    const home = doc.chain(doc.endpointScope(d.from));
+    const here = doc.chain(this.scopeAt(w.x, w.y));
+    const within = home.every((sc, k) => here[k]?.owner === sc.owner && here[k].frame === sc.frame);
+    const under = within ? here[home.length]?.owner : null;
+    if (under && under.id !== d.from.node) d.visited.add(under.id);
+    for (const id of [...d.visited]) {
+      const o = this.pos.get(id);
+      const node = doc.node(id);
+      if (!o || !node || (d.from.dir === 'out' ? w.x < o.x - 6 : w.x > o.x + node.w + 6)) d.visited.delete(id);
+    }
+  }
+
+  // Structures que traverse un fil tiré d'une source placée en « a » à une destination placée en « b »,
+  // dans le cadre « scope » : celles de ce cadre où le pointeur est passé (visited) et qui tiennent
+  // entre les deux, la source à gauche de leur bord gauche et la destination à droite de leur bord
+  // droit, puisqu'un tunnel entre à gauche et sort à droite. De gauche à droite ; de deux structures
+  // qui se recouvrent en largeur, la première reste. skip : les nœuds des deux broches.
+  throughList(visited, scope, a, b, skip = []) {
+    const doc = this.doc;
+    if (!visited?.size || !a || !b) return [];
+    const list = [];
+    for (const id of visited) {
+      const node = doc.node(id);
+      const o = this.pos.get(id);
+      if (!node || !o || skip.includes(id) || !doc.sameScope(doc.scopeOf(id), scope)) continue;
+      if (a.x <= o.x && o.x + node.w <= b.x) list.push({ node, x: o.x });
+    }
+    list.sort((p, q) => p.x - q.x);
+    let edge = -Infinity;
+    return list.filter((it) => {
+      if (it.x < edge) return false;
+      edge = it.x + it.node.w;
+      return true;
+    }).map((it) => it.node);
+  }
+
+  // Ce que le fil en cours traverserait s'il était relâché maintenant : sur la broche visée, ou à
+  // défaut là où se trouve le pointeur. Alt maintenue : rien, le fil passe derrière les structures.
+  throughPreview(d, from, at) {
+    if (d.alt || d.edge || !d.visited.size) return [];
+    const doc = this.doc;
+    const scope = doc.endpointScope(d.from);
+    if (d.target && !doc.sameScope(scope, doc.endpointScope(d.target))) return [];
+    const skip = [d.from.node, d.target?.node];
+    return d.from.dir === 'out' ? this.throughList(d.visited, scope, from, at, skip) : this.throughList(d.visited, scope, at, from, skip);
+  }
+
+  // Le fil a été relâché sur le bord d'une structure : un tunnel s'y pose, à cette hauteur, et le fil
+  // s'y arrête. Le tunnel reste même si rien ne le prolonge de l'autre côté du bord : c'est la façon
+  // de faire entrer ou sortir une valeur à la main, pour la reprendre ensuite d'un autre fil.
+  finishOnEdge(d) {
+    const doc = this.doc;
+    const { node, kind, inside } = d.edge;
+    const a = this.pinAbs(d.from);
+    const top = this.pos.get(node.id).y;
+    // La face du tunnel où le fil arrive, et le cadre où il se câble si c'est la face intérieure.
+    const frame = inside ? (d.from.node === node.id ? d.from.frame : doc.chain(doc.endpointScope(d.from)).find((sc) => sc.owner === node)?.frame)
+      : undefined;
+    // Sur une boucle For, les choix habituels : une sortie réunit ses valeurs en tableau, sauf celle
+    // qui ne fait que traverser la boucle ; une entrée indexe le tableau qu'elle reçoit.
+    const fromTunnel = d.from.side === 'inner' && d.from.node === node.id ? node.tunnels.find((t) => t.id === d.from.pin) : null;
+    const through = fromTunnel?.kind === 'in' && fromTunnel.mode !== 'index';
+    const indexing = node.type === 'for' && d.from.dir === 'out' && (kind === 'out' ? !through : rankOf(a?.type) >= 1);
+    doc.begin();
+    if (d.detached) doc.removeWires([d.detached.id]);
+    const tunnel = doc.addTunnel(node, kind, d.y - top, indexing);
+    const end = { node: node.id, pin: tunnel.id, side: inside ? 'inner' : 'outer', frame, dir: d.from.dir === 'out' ? 'in' : 'out' };
+    const hint = {
+      srcY: d.from.dir === 'out' ? a?.y : top + tunnel.y, dstY: d.from.dir === 'out' ? top + tunnel.y : a?.y,
+      srcType: d.from.dir === 'out' ? a?.type : undefined, typeOf: (ep) => this.pinAbs({ ...ep, dir: 'out' })?.type,
+      literal: true, plain: true, ...this.passHint(),
+    };
+    const made = d.from.dir === 'out' ? doc.connect(d.from, end, hint) : doc.connect(end, d.from, hint);
+    if (made) {
+      doc.commit();
+      return;
+    }
+    // Rien n'a pu être posé : le document retrouve l'état d'avant le geste, sans rien à annuler.
+    doc.restore(doc.undoStack.pop());
+    this.render();
+    toast('Ce fil ne peut pas aboutir à ce bord.', 'error');
+  }
+
   finishWire(d) {
     const doc = this.doc;
+    if (!d.target && d.edge) {
+      this.finishOnEdge(d);
+      return;
+    }
     if (d.target) {
       const out = d.from.dir === 'out' ? d.from : d.target;
       const inp = d.from.dir === 'out' ? d.target : d.from;
@@ -1548,11 +1677,15 @@ export class DiagramView {
       const hint = {
         srcY: a?.y, dstY: b?.y, srcType: a?.type, dstType: b?.declared ?? b?.type,
         typeOf: (ep) => this.pinAbs({ ...ep, dir: 'out' })?.type,
+        literal: true,
         ...this.passHint(),
       };
+      // Le pointeur est passé dans des structures posées entre les deux broches : le fil les traverse.
+      const scope = doc.endpointScope(out);
+      const through = d.alt || !doc.sameScope(scope, doc.endpointScope(inp)) ? [] : this.throughList(d.visited, scope, a, b, [out.node, inp.node]);
       doc.change(() => {
         if (d.detached) doc.removeWires([d.detached.id]);
-        const made = doc.connect(out, inp, hint);
+        const made = through.length ? doc.thread(out, inp, through, hint) : doc.connect(out, inp, hint);
         // Câbler le sélecteur d'une condition lui donne la nature de ce qu'il reçoit, et ses cas
         // suivent, tant que rien de ce qui y a été saisi ne s'y perd. Sinon l'erreur de type le dit,
         // et le réglage se fait dans les propriétés.
@@ -2367,7 +2500,16 @@ export class DiagramView {
       this.updateSelectionClasses();
       const chosen = [...doc.sel.wires].map((wid) => doc.wireEntry(wid)?.wire).filter((wire) => wire?.route);
       const many = doc.sel.wires.size > 1;
+      // Structures que ce fil croise sans y être câblé : il peut y être passé, par deux tunnels.
+      const crossed = many ? [] : this.crossedBy(id);
+      const titles = crossed.map((node) => 'la ' + STRUCT[node.type].title.replace(/^./, (c) => c.toLowerCase()));
       showMenu(e.clientX, e.clientY, [
+        ...crossed.map((node, k) => ({
+          label: 'Faire passer par ' + titles[k] + (titles.filter((t) => t === titles[k]).length > 1 ? ` (n° ${k + 1} depuis la gauche)` : ''),
+          action: () => this.threadWire(id, [node]),
+        })),
+        crossed.length > 1 ? { label: 'Faire passer par toutes ces structures', action: () => this.threadWire(id, crossed) } : null,
+        crossed.length ? '-' : null,
         {
           label: 'Tracé automatique',
           disabled: !chosen.length,
@@ -2385,6 +2527,51 @@ export class DiagramView {
     showPose(e.clientX, e.clientY, catalog(doc), (item) => {
       this.addNode(item, w.x, w.y - 10);
       this.svg.focus();
+    });
+  }
+
+  // Structures de son diagramme qu'un fil croise sans y être câblé, et par lesquelles il pourrait
+  // passer : son tracé les coupe, sa source est à gauche de leur bord gauche et sa destination à
+  // droite de leur bord droit. De gauche à droite, sans deux structures qui se recouvrent en largeur.
+  crossedBy(id) {
+    const line = this.lines.get(id);
+    const entry = this.doc.wireEntry(id);
+    if (!line?.pts || !entry) return [];
+    const { wire } = entry;
+    const list = [];
+    for (const node of line.diagram.nodes) {
+      if (!isStructure(node) || node.id === wire.from[0] || node.id === wire.to[0]) continue;
+      if (!(line.a.x1 <= node.x && node.x + node.w <= line.a.x2)) continue;
+      // Un segment horizontal ou vertical coupe le rectangle si leurs étendues se chevauchent.
+      const cuts = line.pts.some(([x1, y1], k) => {
+        if (k + 1 >= line.pts.length) return false;
+        const [x2, y2] = line.pts[k + 1];
+        return Math.max(x1, x2) > node.x && Math.min(x1, x2) < node.x + node.w && Math.max(y1, y2) > node.y && Math.min(y1, y2) < node.y + node.h;
+      });
+      if (cuts) list.push(node);
+    }
+    list.sort((p, q) => p.x - q.x);
+    let edge = -Infinity;
+    return list.filter((node) => {
+      if (node.x < edge) return false;
+      edge = node.x + node.w;
+      return true;
+    });
+  }
+
+  // Fait passer un fil déjà posé par des structures de son diagramme (voir Doc.thread).
+  threadWire(id, through) {
+    const doc = this.doc;
+    const entry = doc.wireEntry(id);
+    if (!entry || !through.length) return;
+    const scope = { owner: entry.owner, frame: entry.frame };
+    const out = this.endOf(entry.wire.from, 'out', scope);
+    const inp = this.endOf(entry.wire.to, 'in', scope);
+    const a = this.pinAbs(out);
+    const b = this.pinAbs(inp);
+    doc.change(() => {
+      doc.removeWires([id]);
+      doc.thread(out, inp, through, { srcY: a?.y, dstY: b?.y });
     });
   }
 
