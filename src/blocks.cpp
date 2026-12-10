@@ -141,9 +141,24 @@ std::string repeatedPinName(const std::string& name, int k)
     return name + (letters == 1 ? "" : " ") + std::to_string(k);
 }
 
+std::size_t BlockDef::fixedInputs() const
+{
+    std::size_t n = inputs.size();
+    while (n > 0 && inputs[n - 1].repeats) --n;
+    return n;
+}
+
 const PinDef* BlockDef::repeated() const
 {
-    return !inputs.empty() && inputs.back().repeatMax > 0 ? &inputs.back() : nullptr;
+    const std::size_t first = fixedInputs();
+    return first < inputs.size() ? &inputs[first] : nullptr;
+}
+
+bool BlockDef::repeatsOutputs() const
+{
+    for (const PinDef& p : outputs)
+        if (p.repeats) return true;
+    return false;
 }
 
 int BlockDef::repeatCount(const Json& props) const
@@ -156,18 +171,40 @@ int BlockDef::repeatCount(const Json& props) const
     return asked > pin->repeatMax ? pin->repeatMax : static_cast<int>(asked);
 }
 
+namespace {
+// Le k-ième exemplaire d'une broche du groupe.
+PinDef copyOf(const PinDef& pin, int k)
+{
+    PinDef copy = pin;
+    copy.id = repeatedPinId(pin.id, k);
+    copy.name = repeatedPinName(pin.name, k);
+    copy.origin = pin.id;
+    copy.copy = k;
+    return copy;
+}
+}  // namespace
+
 std::vector<PinDef> BlockDef::inputsFor(const Json& props) const
 {
-    const PinDef* pin = repeated();
-    if (!pin) return inputs;
-    std::vector<PinDef> out(inputs.begin(), inputs.end() - 1);
+    const std::size_t first = fixedInputs();
+    if (first == inputs.size()) return inputs;
+    std::vector<PinDef> out(inputs.begin(), inputs.begin() + static_cast<std::ptrdiff_t>(first));
     const int count = repeatCount(props);
-    for (int k = 1; k <= count; ++k) {
-        PinDef copy = *pin;
-        copy.id = repeatedPinId(pin->id, k);
-        copy.name = repeatedPinName(pin->name, k);
-        out.push_back(copy);
-    }
+    for (int k = 1; k <= count; ++k)
+        for (std::size_t i = first; i < inputs.size(); ++i) out.push_back(copyOf(inputs[i], k));
+    return out;
+}
+
+std::vector<PinDef> BlockDef::outputsFor(const Json& props) const
+{
+    if (!repeatsOutputs()) return outputs;
+    std::vector<PinDef> out;
+    for (const PinDef& p : outputs)
+        if (!p.repeats) out.push_back(p);
+    const int count = repeatCount(props);
+    for (int k = 1; k <= count; ++k)
+        for (const PinDef& p : outputs)
+            if (p.repeats) out.push_back(copyOf(p, k));
     return out;
 }
 
@@ -261,7 +298,14 @@ std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, st
             p.def = j["default"];
         }
         if (j.has("repeat") && !(j["repeat"].isBool() && !j["repeat"].asBool(false))) {
-            if (!isInput) return "seule une entrée peut être répétable (« " + p.id + " »)";
+            p.repeats = true;
+            if (!isInput) {
+                // Une sortie se répète avec le groupe d'entrées : leur nombre est celui du groupe.
+                if (!j["repeat"].isBool()) return "une sortie se répète avec le groupe : « repeat » y vaut true (« " + p.id + " »)";
+                if (j.has("next")) return "« next » ne vaut que pour une entrée du groupe répété (« " + p.id + " »)";
+                out.push_back(p);
+                continue;
+            }
             const Json& r = j["repeat"];
             double max = kDefaultMaxRepeat;
             double def = 1;
@@ -279,6 +323,20 @@ std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, st
                 return "« repeat » : le nombre d'exemplaires par défaut va de 1 au maximum (broche « " + p.id + " »)";
             p.repeatMax = static_cast<int>(max);
             p.repeatDefault = static_cast<int>(def);
+        }
+        if (j.has("next")) {
+            if (!isInput) return "« next » ne vaut que pour une entrée du groupe répété (« " + p.id + " »)";
+            // Entrée du groupe non câblée : l'exemplaire précédent plus un pas, ou plus l'exemplaire
+            // précédent d'une autre entrée du groupe (vérifié avec le bloc entier, voir readBlock).
+            const Json& nx = j["next"];
+            if (nx.isNumber() && nx.asNumber() == static_cast<double>(nx.asInt(0)) && nx.asInt(0) >= -1000000 && nx.asInt(0) <= 1000000) {
+                p.nextStep = nx.asInt(0);
+            } else if (nx.isString() && !nx.asString().empty()) {
+                p.nextPin = nx.asString();
+            } else {
+                return "« next » attend un entier ou l'identifiant d'une entrée du groupe (broche « " + p.id + " »)";
+            }
+            p.chained = true;
         }
         out.push_back(p);
     }
@@ -303,13 +361,15 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     b.library = library;
     b.expr = j["expr"].asString();
     b.isInline = j["inline"].asBool(false);
+    b.fold = j["fold"].asString();
     if (b.id.empty()) return "bloc sans identifiant";
     for (const char c : b.id) {
         const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
         if (!ok) return "identifiant de bloc invalide (lettres, chiffres, « _ » et « . » seulement)";
     }
     // Les types de nœuds qui ne sont pas des blocs, y compris ceux des VI d'avant la 0.4.
-    for (const char* reserved : {"var", "control", "indicator", "subvi", "comment", "while", "for", "case", "sequence", "disable", "timed", "try"})
+    for (const char* reserved :
+         {"var", "control", "indicator", "subvi", "comment", "code", "while", "for", "case", "sequence", "disable", "timed", "try"})
         if (b.id == reserved) return "identifiant réservé";
 
     std::set<std::string> names;
@@ -349,17 +409,51 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     if (b.isInline && !hasExpr) return "« inline » exige « expr »";
     if (b.isInline && !b.inputs.empty()) return "un bloc « inline » ne peut pas avoir d'entrée";
 
-    // Entrée répétable : une seule, la dernière, et dont les exemplaires (y2, y3…) ne prennent le nom
-    // d'aucune autre broche ni d'aucun paramètre.
-    for (std::size_t i = 0; i + 1 < b.inputs.size(); ++i)
-        if (b.inputs[i].repeatMax > 0) return "seule la dernière entrée d'un bloc peut être répétable (« " + b.inputs[i].id + " »)";
-    const PinDef* repeated = b.repeated();
-    if (repeated) {
-        for (const std::string& other : names)
-            if (isRepeatOf(other, repeated->id))
-                return "« " + other + " » serait pris pour un exemplaire de l'entrée répétable « " + repeated->id + " »";
+    // Groupe répété : les dernières entrées, à la suite ; la première dit combien d'exemplaires. Leurs
+    // exemplaires (y2, y3…), comme ceux des sorties qui se répètent, ne prennent le nom d'aucune
+    // autre broche ni d'aucun paramètre.
+    const std::size_t first = b.fixedInputs();
+    for (std::size_t i = 0; i < first; ++i)
+        if (b.inputs[i].repeats)
+            return "les entrées répétables d'un bloc sont les dernières, à la suite (« " + b.inputs[i].id + " »)";
+    for (std::size_t i = first + 1; i < b.inputs.size(); ++i) {
+        const Json& r = j["inputs"].items()[i]["repeat"];
+        if (!r.isBool())
+            return "les entrées d'un groupe répété ont le même nombre d'exemplaires : seule la première le précise (« " + b.inputs[i].id + " »)";
+        b.inputs[i].repeatMax = b.inputs[first].repeatMax;
+        b.inputs[i].repeatDefault = b.inputs[first].repeatDefault;
     }
+    const PinDef* repeated = b.repeated();
+    if (b.repeatsOutputs() && !repeated) return "une sortie ne se répète qu'avec un groupe d'entrées répétables";
+    if (b.repeatsOutputs() && b.expr.empty()) return "une sortie qui se répète demande « expr », calculée pour chaque exemplaire";
+    std::set<std::string> group;
+    for (const PinDef& p : b.inputs)
+        if (p.repeats) group.insert(p.id);
+    for (const PinDef& p : b.outputs)
+        if (p.repeats) group.insert(p.id);
+    for (const std::string& base : group)
+        for (const std::string& other : names)
+            if (isRepeatOf(other, base)) return "« " + other + " » serait pris pour un exemplaire de la broche répétée « " + base + " »";
     if (names.count(kPropRepeat)) return "« repeat » est réservé : c'est, sur un nœud, le nombre d'exemplaires d'une entrée répétable";
+    for (const PinDef& p : b.inputs) {
+        if (!p.chained) continue;
+        if (!p.repeats) return "« next » ne vaut que pour une entrée du groupe répété (« " + p.id + " »)";
+        if (p.type != Type::I32) return "« next » ne vaut que pour une entrée entière (« " + p.id + " »)";
+        if (p.nextPin.empty()) continue;
+        const PinDef* step = b.input(p.nextPin);
+        if (!step || !step->repeats || step->type != Type::I32)
+            return "« next » de « " + p.id + " » : « " + p.nextPin + " » n'est pas une entrée entière du groupe répété";
+    }
+    // Repli : l'expression s'applique exemplaire après exemplaire, l'entrée « fold » recevant le
+    // résultat du précédent ; la sortie a donc le même type qu'elle.
+    if (!b.fold.empty()) {
+        const PinDef* acc = b.input(b.fold);
+        if (!repeated) return "« fold » demande un groupe d'entrées répétables";
+        if (!acc || acc->repeats) return "« fold » désigne une entrée hors du groupe répété (« " + b.fold + " »)";
+        if (b.expr.empty() || b.outputs.size() != 1 || b.repeatsOutputs())
+            return "« fold » demande « expr » et une seule sortie, qui ne se répète pas";
+        if (acc->type != b.outputs[0].type) return "« fold » : la sortie a le type de l'entrée « " + b.fold + " »";
+    }
 
     // Un type générique en sortie doit pouvoir être déduit des entrées.
     // Les broches génériques d'un bloc partagent une seule variable de type : « any » et « any[] »
@@ -380,29 +474,41 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
 
     // Tous les « $nom » des gabarits doivent désigner une broche, un paramètre, T, ou ICI : l'endroit
     // où se trouve le bloc (« VI « Mesure », bloc n7 »), pour dire d'où vient une erreur qu'il lève.
-    // Une entrée répétable s'y écrit « $*nom », la liste de ses exemplaires, et jamais « $nom » : le
-    // gabarit oublierait les autres.
-    bool listed = false;
+    // Une entrée répétable s'y écrit « $*nom », la liste de ses exemplaires. « $nom » ne la désigne
+    // que si l'expression est calculée exemplaire par exemplaire (sortie répétée, repli) : sinon le
+    // gabarit oublierait les autres exemplaires. Chacune doit y figurer.
+    const bool perCopy = b.repeatsOutputs() || !b.fold.empty();
+    std::set<std::string> cited;
     const auto resolve = [&](const std::string& name, std::string& value) {
         value.clear();
         if (!name.empty() && name[0] == '*') {
-            listed = true;
-            return repeated != nullptr && name.substr(1) == repeated->id;
+            const PinDef* p = b.input(name.substr(1));
+            if (!p || !p->repeats) return false;
+            cited.insert(p->id);
+            return true;
         }
-        if (repeated && name == repeated->id) return false;
+        if (const PinDef* p = b.input(name); p && p->repeats) {
+            cited.insert(p->id);
+            return perCopy;
+        }
+        if (const PinDef* p = b.output(name); p && p->repeats) return false;
         return name == "T" || name == "ICI" || names.count(name) != 0;
     };
     const auto templateError = [&](const std::string& unknown) {
-        if (repeated && unknown == repeated->id)
+        if (const PinDef* p = b.input(unknown); p && p->repeats)
             return "gabarit : l'entrée répétable « " + unknown + " » s'écrit « $*" + unknown + " », la liste de ses exemplaires";
-        if (!unknown.empty() && unknown[0] == '*') return "gabarit : « $" + unknown + " » ne désigne pas l'entrée répétable du bloc";
+        if (!unknown.empty() && unknown[0] == '*') return "gabarit : « $" + unknown + " » ne désigne pas une entrée répétable du bloc";
         return "gabarit : nom inconnu « $" + unknown + " »";
     };
     std::string unused, unknown;
     if (hasExpr && !expandTemplate(b.expr, resolve, unused, unknown)) return templateError(unknown);
     for (const std::string& line : b.code)
         if (!expandTemplate(line, resolve, unused, unknown)) return templateError(unknown);
-    if (repeated && !listed) return "gabarit : l'entrée répétable « " + repeated->id + " » n'y figure pas (« $*" + repeated->id + " »)";
+    for (const std::string& id : group) {
+        if (b.output(id) || cited.count(id)) continue;
+        return perCopy ? "gabarit : l'entrée répétable « " + id + " » n'y figure pas (« $" + id + " »)"
+                       : "gabarit : l'entrée répétable « " + id + " » n'y figure pas (« $*" + id + " »)";
+    }
 
     b.raw = j;
     b.raw.set("library", library);

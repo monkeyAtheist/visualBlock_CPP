@@ -6,6 +6,7 @@ import {
   build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal,
 } from './store.js';
 import { api } from './api.js';
+import { startPresence } from './presence.js';
 import { DiagramView } from './diagram.js';
 import { initSidebar, showInTree } from './sidebar.js';
 import { initInspector } from './inspector.js';
@@ -194,7 +195,13 @@ function showHelp() {
     rows([
       ['Glisser un bloc de la palette', 'le pose sur la feuille (ou clic sur le bloc, puis clic sur la feuille)'],
       ['Clic droit sur la feuille', 'ouvre le menu de pose : ce que l\'on y choisit vient à cet endroit'],
-      ['Tirer d\'une broche à une autre', 'crée un fil ; tirer depuis une entrée câblée décroche le fil'],
+      ['Clic sur une broche, puis clic sur une autre', 'crée un fil ; entre les deux, le fil suit la souris, et un clic dans le vide y pose un point d\'ancrage par où il passera'],
+      ['Retour arrière, Échap, clic droit', 'pendant qu\'un fil suit la souris : retire son dernier point d\'ancrage, ou l\'abandonne'],
+      ['Suppr', 'pendant qu\'un fil décroché d\'une entrée suit la souris : le supprime'],
+      ['Tirer d\'une broche à une autre', 'crée aussi un fil ; partir d\'une entrée câblée (clic ou tirer) décroche le fil'],
+      ['Depuis une entrée, clic sur un fil', 'branche l\'entrée sur ce fil : elle en prend la source, et le nouveau fil s\'en détache à cet endroit'],
+      ['Depuis une sortie, clic sur un fil', 'donne cette source au fil, à partir de cet endroit : l\'entrée où il arrive la reçoit, comme celles des fils qui passent par là'],
+      ['Ctrl + clic sur un fil', 'en fait partir un nouveau fil, de ce point, avec la même source (aussi dans le menu du fil)'],
       ['Clic droit sur une broche', 'crée une constante ou une variable déjà reliée'],
       ['Tirer un segment de fil', 'le déplace en travers de sa direction : on choisit ainsi par où passe le fil, et ce tracé suit les blocs'],
       ['Tirer le segment qui touche une broche', 'laisse un bout contre la broche et ajoute deux coudes : le fil contourne ce qui le gênait'],
@@ -215,6 +222,7 @@ function showHelp() {
     rows([
       ['Clic droit sur un bloc, « Remplacer par… »', 'met un autre bloc à sa place, de sa famille ou d\'une autre : ses fils suivent, et ceux qui ne le peuvent pas sont annoncés'],
       ['« Ajouter une entrée », « Retirer la dernière entrée »', 'sur Additionner, Multiplier, Max et min, Et, Ou, Concaténer, Concaténer des tableaux, Construire un tableau'],
+      ['« Ajouter un indice », « Ajouter un champ »…', 'sur Indexer un tableau, Remplacer un élément, Sous-tableau, Sous-chaîne, Code d\'un caractère et les blocs de bits : chaque exemplaire a ses entrées et sa sortie ; un indice non câblé prend celui qui suit le précédent'],
       ['Poignée sous un tel bloc', 'se tire vers le bas pour ajouter des entrées, vers le haut pour en retirer'],
       ['« Placer dans », dans ce menu', 'entoure la sélection d\'une boucle, d\'une condition, d\'une séquence ou d\'une gestion d\'erreur'],
       ['Clic droit sur le bord d\'une boucle, « Remplacer par »', 'en fait une boucle While, For ou cadencée ; tunnels, registres et contenu restent'],
@@ -227,15 +235,38 @@ function showHelp() {
       ['Bouton « ⋯ » du panneau Workspace', 'ajoute un exemple, importe un projet, ouvre ou crée un autre workspace'],
       ['Chevron ▸ devant un VI', 'montre ou replie les sous-VI qu\'il appelle'],
       ['Supprimer', 'déplace dans la corbeille du workspace, le dossier « .corbeille » : rien n\'est effacé'],
+      S.info?.quitWithWindow
+        ? ['Fermer la fenêtre de l\'éditeur', 'arrête Filaire, et le programme en cours avec lui ; une modification non enregistrée le fait demander d\'abord']
+        : ['Arrêter Filaire', 'Ctrl+C dans sa console, ou la fermer'],
     ]),
     h('h4', {}, 'Variables'),
     rows([
       ['Variable', 'une valeur qui porte un nom : on l\'écrit à un endroit du diagramme, on la lit à un autre, sans fil entre les deux'],
       ['Clic sur le chevron ▾, ou double-clic', 'liste les variables : en choisir une, ou saisir un nom (un nom existant désigne la même variable)'],
       ['Clic droit sur une variable', 'la fait passer de la lecture (broche à droite) à l\'écriture (broche à gauche)'],
-      ['Portée, dans les propriétés', 'locale au VI, entrée ou sortie du VI (ses broches quand un autre VI l\'appelle)'],
+      ['Portée, dans les propriétés', 'locale au VI, entrée ou sortie du VI (ses broches quand un autre VI l\'appelle) ; elle vaut pour tous les accès de la variable'],
+      ['« Entrée et sortie du VI »', 'le VI la reçoit, la modifie et la rend : l\'appel la reçoit à gauche et la redonne à droite, sur la même ligne ; le C++ la passe par référence'],
       ['« Variables globales », dans l\'arborescence', 'la page du projet où se déclarent les variables et les constantes communes à tous ses VI'],
       ['Onglet numéroté sur un bloc', 'son rang d\'exécution dans le cadre : sans fil entre eux, les blocs s\'exécutent de gauche à droite, puis de haut en bas'],
+      ['« Affichage », dans les propriétés d\'un entier', 'montre une constante ou une variable entière en décimal, en hexadécimal (0x0FFF) ou en binaire (0b0101_1010) ; un entier se saisit dans les trois'],
+    ]),
+    h('h4', {}, 'Sous-VI'),
+    rows([
+      ['Tirer un cadre sur le fond, clic gauche enfoncé', 'sélectionne les blocs qu\'il touche ; Maj + clic en ajoute ou en retire un'],
+      ['Clic droit sur la sélection, « Créer un sous-VI à partir de la sélection… »', 'les blocs partent dans un nouveau VI, et un appel prend leur place : les fils coupés deviennent ses entrées et ses sorties'],
+      ['Variable du VI que la sélection lit ou écrit', 'elle reste dans le VI : sa valeur entre dans le sous-VI, ou en sort, par un accès posé contre l\'appel'],
+      ['Bloc resté dehors entre deux blocs de la sélection', 'la sélection est refusée, avec son nom : ajoutez-le, ou retirez ce qu\'il alimente'],
+      ['Message orange après la création', 'ce que le sous-VI change : un ordre d\'exécution, l\'ordre des sorties du VI, l\'effet d\'une erreur ; Ctrl+Z revient en arrière'],
+    ]),
+    h('h4', {}, 'Nœud de code C++'),
+    rows([
+      ['« Nœud de code C++ », parmi les structures', 'un bloc dont on écrit le corps en C++ : ses entrées et ses sorties sont des variables du code'],
+      ['Double-clic sur le nœud', 'ouvre son texte ; Tab indente, Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne'],
+      ['Clic droit sur le nœud', 'ajoute une entrée ou une sortie, lui donne un titre'],
+      ['Clic droit sur une de ses broches', 'change son nom (le texte suit) ou son type, la monte, la descend, la retire'],
+      ['Coin bas droit', 'le redimensionne'],
+      ['« return », dans le texte', 'termine le code du nœud, pas le VI ; une ligne « #include <…> » remonte en tête du fichier'],
+      ['Erreur du compilateur', 'revient sur le bloc d\'où vient la ligne fautive et, pour un nœud de code, sur la ligne de son texte ; un clic sur l\'erreur l\'ouvre à cet endroit'],
     ]),
     h('h4', {}, 'Structures'),
     rows([
@@ -420,6 +451,28 @@ document.addEventListener('keydown', (e) => {
   const doc = activeDoc();
   if (!doc) return;
 
+  // Un fil câblé au clic : Échap l'abandonne, Retour arrière retire son dernier point d'ancrage, Suppr
+  // supprime le fil qu'on a décroché d'une entrée. Un raccourci qui changerait le diagramme
+  // l'abandonne d'abord.
+  if (view.wiring) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      view.cancelWiring();
+      return;
+    }
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      view.dropAnchor();
+      return;
+    }
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      view.deleteWiring();
+      return;
+    }
+    if (mod || e.key.startsWith('Arrow')) view.cancelWiring();
+  }
+
   if (mod && key === 'z' && !e.shiftKey) {
     e.preventDefault();
     doc.undo();
@@ -476,8 +529,10 @@ window.addEventListener('blur', () => {
   view.spaceDown = false;
 });
 
+// Fermer la fenêtre avec des modifications en cours, ou pendant qu'un programme tourne (il s'arrêterait
+// avec Filaire, quand l'outil s'arrête avec sa fenêtre), demande confirmation.
 window.addEventListener('beforeunload', (e) => {
-  if (S.tabs.some((d) => d.dirty)) {
+  if (S.tabs.some((d) => d.dirty) || S.job?.running) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -488,6 +543,7 @@ window.addEventListener('beforeunload', (e) => {
 // ---------------------------------------------------------------------------------------------
 
 settleRunLabel();
+startPresence();
 
 (async () => {
   try {

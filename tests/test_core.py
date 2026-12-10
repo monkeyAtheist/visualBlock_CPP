@@ -159,7 +159,8 @@ def test_exemple_variables(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["Lot conforme", "défauts relevés = 0", "maximum (V) = 5.2"]
     gen = tmp_path / "DemoVariables" / "build" / "gen"
-    assert sorted(os.listdir(gen)) == ["CMakeLists.txt", "fl_globals.cpp", "fl_globals.h", "fl_runtime.h", "main.cpp", "vi_Limites.cpp", "vi_Limites.h", "vi_Main.cpp", "vi_Main.h"]
+    assert sorted(os.listdir(gen)) == ["CMakeLists.txt", "fl_files.h", "fl_globals.cpp", "fl_globals.h", "fl_runtime.h", "fl_text.h",
+                                       "main.cpp", "vi_Limites.cpp", "vi_Limites.h", "vi_Main.cpp", "vi_Main.h"]
     limites = (gen / "vi_Limites.cpp").read_text(encoding="utf-8")
     assert "    const bool ge_n4 = mesure_V >= flg::limite_basse_V;\n" in limites
     # Seul le cas Faux de la condition agit : « if (!…) », sans branche vide.
@@ -316,7 +317,7 @@ def test_chaines_accents_et_echappements(tmp_path):
         node("n1", "const.string", 0, 0, value=text),
         node("n2", "console.print", 200, 0),
         node("n3", "str.length", 200, 80),
-        node("n4", "indicator", 400, 80, label="longueur (octets)", dataType="auto"),
+        node("n4", "indicator", 400, 80, label="longueur (caractères)", dataType="auto"),
         node("n5", "const.f64", 0, 160, value=-3.25),
         node("n6", "num.neg", 100, 160),                    # -(-3.25) : le littéral négatif est parenthésé
         node("n7", "str.from_num", 200, 160),
@@ -335,7 +336,8 @@ def test_chaines_accents_et_echappements(tmp_path):
     code, out, d = run_project(tmp_path, vis)
     assert code == 0, out
     lines = program_output(out)
-    assert lines == [text, "false", "valeur : 3.25", f"longueur (octets) = {len(text.encode('utf-8'))}"]
+    # Depuis la 0.11, la longueur se compte en caractères : « é », « ° » et « — » en font un chacun.
+    assert lines == [text, "false", "valeur : 3.25", f"longueur (caractères) = {len(text)}"]
     assert "-(-3.25)" in open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
 
 

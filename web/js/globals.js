@@ -6,7 +6,7 @@ import { h, scopeGlyph } from './util.js';
 import {
   on, proj, projectInfo, activePage, activeDoc, openVi, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError,
 } from './store.js';
-import { BASE_TYPES, typeClass, splitType, makeType, convertValue, parseValue, defaultValue, valueHint } from './types.js';
+import { BASE_TYPES, INT_BASES, typeClass, splitType, makeType, convertValue, parseValue, defaultValue, valueHint, isIntegerType } from './types.js';
 import { textInput, select, valueField, rebuild, SHAPES } from './fields.js';
 import { toast, askConfirm } from './dialogs.js';
 
@@ -128,7 +128,10 @@ function row(project, g, analysis) {
   // type. Ce qui dépend du type se calcule donc au moment de l'écriture, sur la variable telle qu'elle
   // est alors. La nature et la forme se changent séparément : chacune garde de l'autre ce qui vient
   // peut-être d'être choisi. La valeur convertie part de celle qui vient peut-être d'être saisie.
-  const retype = (type) => (now) => ({ type, default: convertValue(now.default ?? defaultValue(now.type), type) });
+  // Un type qui n'est plus entier perd sa base d'affichage.
+  const retype = (type) => (now) => ({
+    type, default: convertValue(now.default ?? defaultValue(now.type), type), ...(isIntegerType(type) ? {} : { base: undefined }),
+  });
   const rebase = (b) => change((now) => retype(makeType(b, splitType(now.type).rank))(now));
   const reshape = (r) => change((now) => retype(makeType(splitType(now.type).base, Number(r)))(now));
   // La valeur saisie se lit de même avec le type du moment. Lue avec celui du champ affiché, « 1 2,5 »
@@ -163,7 +166,7 @@ function row(project, g, analysis) {
           textInput('g-name-' + g.id, g.name, (text) => rename(project, g, text)))),
       h('td', {}, select('g-type-' + g.id, base, BASE_TYPES, rebase)),
       h('td', {}, select('g-shape-' + g.id, String(rank), shapes, reshape)),
-      h('td', { class: 'g-value', title: valueHint(g.type) || null }, valueField('g-default-' + g.id, g.type, value, ticked, schedule, typed)),
+      h('td', { class: 'g-value', title: valueHint(g.type) || null }, valueField('g-default-' + g.id, g.type, value, ticked, schedule, typed, g.base)),
       h('td', { class: 'g-const' }, constant),
       h('td', { class: 'g-usage', rowspan: '2' }, usage(project, g, analysis)),
       h('td', { class: 'g-actions', rowspan: '2' },
@@ -172,6 +175,11 @@ function row(project, g, analysis) {
       h('td', { class: 'g-more', colspan: '5' },
         h('div', { class: 'g-more-line' },
           description,
+          // Un entier s'affiche en décimal, en hexadécimal ou en binaire.
+          isIntegerType(g.type)
+            ? h('label', { class: 'g-base' }, 'Affichage',
+              select('g-base-' + g.id, g.base || '', INT_BASES, (b) => change({ base: b || undefined })))
+            : null,
           ident ? h('code', { class: 'g-ident', title: 'Son nom dans le code C++ généré' }, ident) : null))));
 }
 

@@ -7,7 +7,8 @@ import {
   continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED,
 } from './structures.js';
 import { baseOf, rankOf, isConcrete, formatValue } from './types.js';
-import { blockInputs, repeatOf } from './blocks.js';
+import { blockInputs, blockOutputs, repeatOf } from './blocks.js';
+import { codePins, CODE_MIN_W, CODE_MIN_H, CODE_HEAD, CODE_LINE, CODE_PAD } from './code.js';
 
 const ceil10 = (v) => Math.ceil(v / 10) * 10;
 
@@ -194,6 +195,46 @@ export function describeNode(node, ctx) {
     return g;
   }
 
+  // Nœud de code C++ : le bandeau du titre, puis trois colonnes. À gauche le nom des entrées, à
+  // droite celui des sorties, au milieu le texte, coupé à ce que le cadre laisse voir.
+  if (node.type === 'code') {
+    const pin = (p) => ({ id: p.id, name: String(p.name ?? ''), declared: p.type, type: isConcrete(p.type) ? p.type : 'unknown' });
+    const ins = codePins(node, 'inputs').map((p) => ({ ...pin(p), coerced: isCoerced(p.id) }));
+    const outs = codePins(node, 'outputs').map(pin);
+    const title = String(props.title ?? '').trim() || 'Code C++';
+    const shownTitle = truncate(title, 'nt-title', 260);
+    const gutter = (list) => (list.length ? Math.ceil(Math.max(...list.map((p) => textWidth(p.name || '?', 'nt-code')))) + 18 : 8);
+    const gutterL = gutter(ins);
+    const gutterR = gutter(outs);
+    const rows = Math.max(ins.length, outs.length, 1);
+    const minW = ceil10(Math.max(CODE_MIN_W, gutterL + gutterR + 80, textWidth(shownTitle, 'nt-title') + 52));
+    const minH = ceil10(Math.max(CODE_MIN_H, CODE_HEAD + rows * 20 + 10));
+    const w = Math.max(minW, ceil10(node.w || 280));
+    const h = Math.max(minH, ceil10(node.h || 140));
+    ins.forEach((p, i) => {
+      p.x = 0;
+      p.y = 30 + i * 20;
+    });
+    outs.forEach((p, i) => {
+      p.x = w;
+      p.y = 30 + i * 20;
+    });
+    // Le texte : ce qui tient dans la zone, une tabulation valant quatre espaces.
+    const all = String(props.text ?? '').replace(/\r/g, '').split('\n');
+    while (all.length > 1 && all[all.length - 1] === '') all.pop();
+    const areaW = w - gutterL - gutterR;
+    const cols = Math.max(4, Math.floor((areaW - 2 * CODE_PAD) / textWidth('0', 'nt-code')));
+    const fits = Math.max(1, Math.floor((h - CODE_HEAD - CODE_PAD) / CODE_LINE));
+    const lines = all.slice(0, fits).map((line) => {
+      const flat = line.replace(/\t/g, '    ');
+      return flat.length > cols ? flat.slice(0, cols - 1) + '…' : flat;
+    });
+    return {
+      kind: 'code', title, shownTitle, w, h, minW, minH, gutterL, gutterR, lines, lineCount: all.length, hidden: all.length - lines.length,
+      empty: all.every((line) => !line.trim()), inputs: ins, outputs: outs,
+    };
+  }
+
   if (node.type === 'comment') {
     const lines = String(props.text ?? '').split('\n');
     const w = Math.max(40, ...lines.map((l) => textWidth(l, 'nt-comment'))) + 14;
@@ -213,8 +254,8 @@ export function describeNode(node, ctx) {
     title = props.vi || 'Sous-VI';
     style = 'subvi';
     missing = !iface;
-    ins = (iface?.inputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type }));
-    outs = (iface?.outputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type }));
+    ins = (iface?.inputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type, inout: !!t.inout }));
+    outs = (iface?.outputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type, inout: !!t.inout }));
   } else {
     const def = ctx.blocks?.byId.get(node.type);
     if (!def) {
@@ -226,14 +267,16 @@ export function describeNode(node, ctx) {
     title = def.name;
     style = def.style || 'block';
     symbol = def.symbol || '';
-    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type }));     // l'entrée répétable, en autant d'exemplaires que le nœud en demande
-    outs = (def.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type }));
+    // Le groupe répété, en autant d'exemplaires que le nœud en demande ; une sortie qui se répète avec
+    // lui se range en face de la première entrée de son exemplaire.
+    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
+    outs = blockOutputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
     resizable = !!repeatOf(def);
 
     if (style === 'const') {
       const param = def.params?.[0];
       const type = outs[0]?.type || 'f64';
-      const full = formatValue(type, props.value ?? param?.default);
+      const full = formatValue(type, props.value ?? param?.default, props.base);   // un entier, dans sa base d'affichage
       const text = truncate(full, 'nt-value', 220);
       const w = clamp(ceil10(textWidth(text, 'nt-value') + 14), 30, 240);
       return {
@@ -261,7 +304,30 @@ export function describeNode(node, ctx) {
     return { kind: 'operator', title, symbol: shown, symbolClass: cls, w, h, inputs: ins, outputs: outs, resizable };
   }
 
-  const rows = Math.max(ins.length, outs.length, 1);
+  // Une entrée et sortie a ses deux broches sur la même ligne : des appels mis à la suite se relient
+  // par des fils droits. La sortie d'un exemplaire d'un groupe répété se range en face de la première
+  // entrée de cet exemplaire. Les autres sorties prennent, dans l'ordre, les lignes qui restent.
+  const inRow = new Map(ins.map((p, i) => [p.id, i]));
+  const copyRow = new Map();
+  ins.forEach((p, i) => {
+    if (p.copy && !copyRow.has(p.copy)) copyRow.set(p.copy, i);
+  });
+  const taken = new Set();
+  for (const p of outs) {
+    const row = p.inout ? inRow.get(p.id) : p.copy ? copyRow.get(p.copy) : undefined;
+    if (row !== undefined && !taken.has(row)) {
+      p.row = row;
+      taken.add(row);
+    }
+  }
+  let free = 0;
+  for (const p of outs) {
+    if (p.row !== undefined) continue;
+    while (taken.has(free)) free++;
+    p.row = free;
+    taken.add(free);
+  }
+  const rows = Math.max(ins.length, 1, ...outs.map((p) => p.row + 1));
   const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
   const titleW = textWidth(title, 'nt-title') + (style === 'subvi' ? 36 : 18);
@@ -270,9 +336,9 @@ export function describeNode(node, ctx) {
     p.x = 0;
     p.y = 30 + i * 20;
   });
-  outs.forEach((p, i) => {
+  outs.forEach((p) => {
     p.x = w;
-    p.y = 30 + i * 20;
+    p.y = 30 + p.row * 20;
   });
   return { kind: style === 'subvi' ? 'subvi' : 'block', title, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
 }
@@ -403,6 +469,104 @@ export function simplifyRoute(a, cotes) {
     }
   }
   return c;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fil tiré au clic, et ses points d'ancrage
+// ---------------------------------------------------------------------------------------------
+//
+// Un fil se tire depuis une de ses broches, ou depuis un point d'un autre fil, et passe par les
+// points que l'on clique en chemin. Chacun est rejoint par un coude : d'abord dans la direction où
+// va le fil, puis à angle droit ; le fil repart de là à angle droit de son arrivée, si bien qu'il
+// tourne à chaque point d'ancrage. Depuis une broche, il part à l'horizontale ; depuis un fil,
+// perpendiculairement à lui.
+//
+// Les points se calculent dans le sens où l'on tire le fil ; un fil tiré depuis une entrée est
+// retourné avant d'être enregistré, ses cotes allant toujours de la source à la destination.
+
+// Prolonge le tracé (pts, dans le sens où on le tire) jusqu'au point (x, y). dir : direction du
+// segment suivant ('h' ou 'v') ; rend celle qui suivra.
+export function legTo(pts, dir, x, y) {
+  const [px, py] = pts[pts.length - 1];
+  if (x === px && y === py) return dir;
+  if (dir === 'h') {
+    if (x !== px) pts.push([x, py]);
+    if (y !== py) pts.push([x, y]);
+    return y !== py ? 'h' : 'v';
+  }
+  if (y !== py) pts.push([px, y]);
+  if (x !== px) pts.push([x, y]);
+  return x !== px ? 'v' : 'h';
+}
+
+// Dernier coude, jusqu'au bout où le fil aboutit : end = { x, y, dir, from }. dir est la direction du
+// segment qui y arrive ; from, pour une broche, le côté par lequel on l'aborde ('left' pour une
+// entrée, que le fil atteint par la gauche ; 'right' pour une sortie, quand on tire depuis une entrée).
+export function finishTo(pts, dir, end) {
+  const [px, py] = pts[pts.length - 1];
+  const between = (a, b) => (Math.abs(b - a) >= 20 ? Math.round((a + b) / 20) * 10 : (a + b) / 2);
+  if (end.dir === 'h') {
+    if (dir === 'v') {
+      if (py !== end.y) pts.push([px, end.y]);
+    } else if (py !== end.y) {
+      // Un tronçon vertical entre les deux, assez loin de la broche pour l'aborder du bon côté.
+      let xm = between(px, end.x);
+      if (end.from === 'left') xm = Math.min(xm, end.x - 10);
+      if (end.from === 'right') xm = Math.max(xm, end.x + 10);
+      pts.push([xm, py], [xm, end.y]);
+    }
+  } else if (dir === 'h') {
+    if (px !== end.x) pts.push([end.x, py]);
+  } else if (px !== end.x) {
+    const ym = between(py, end.y);
+    pts.push([px, ym], [end.x, ym]);
+  }
+  pts.push([end.x, end.y]);
+  return pts;
+}
+
+// Cotes d'un tracé donné par ses sommets, de la source (a.x1, a.y1) à la destination (a.x2, a.y2) :
+// les segments de longueur nulle disparaissent, ceux qui se prolongent n'en font qu'un, et le tracé
+// commence et finit à l'horizontale. null s'il faudrait plus de cotes qu'un fil n'en porte.
+export function pointsToCotes(a, pts) {
+  const segs = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[i + 1];
+    if (x1 === x2 && y1 === y2) continue;
+    const dir = y1 === y2 ? 'h' : 'v';
+    if (segs.length && segs[segs.length - 1].dir === dir) continue;   // il se prolonge
+    segs.push({ dir, level: dir === 'h' ? y1 : x1 });
+  }
+  if (!segs.length || segs[0].dir !== 'h') segs.unshift({ dir: 'h', level: a.y1 });
+  if (segs[segs.length - 1].dir !== 'h') segs.push({ dir: 'h', level: a.y2 });
+  const cotes = simplifyRoute(a, clampRoute(a, segs.slice(1, -1).map((sg) => sg.level)));
+  return cotes.length > ROUTE_MAX ? null : cotes;
+}
+
+// Point d'un tracé (ses sommets) le plus proche de (x, y), sur la grille de 5 le long de son segment :
+// { x, y, seg, dir } — dir est la direction du segment. null pour un tracé vide.
+export function nearestOnPath(pts, x, y) {
+  let best = null;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [x1, y1] = pts[k];
+    const [x2, y2] = pts[k + 1];
+    if (x1 === x2 && y1 === y2) continue;
+    const horizontal = y1 === y2;
+    const lo = horizontal ? Math.min(x1, x2) : Math.min(y1, y2);
+    const hi = horizontal ? Math.max(x1, x2) : Math.max(y1, y2);
+    const along = Math.min(hi, Math.max(lo, Math.round((horizontal ? x : y) / 5) * 5));
+    const px = horizontal ? along : x1;
+    const py = horizontal ? y1 : along;
+    const dist = Math.hypot(px - x, py - y);
+    if (!best || dist < best.dist) best = { x: px, y: py, seg: k, dir: horizontal ? 'h' : 'v', dist };
+  }
+  return best;
+}
+
+// Tracé SVG d'une suite de sommets, coins arrondis comme ceux des fils.
+export function polylinePath(pts) {
+  return linePath(pts);
 }
 
 // Points où un fil se sépare en deux, à distinguer d'un simple croisement. Les fils d'une même

@@ -2,6 +2,7 @@
 /out/
 /filaire
 /filaire.exe
+/filaire-console.exe
 *.obj
 *.o
 

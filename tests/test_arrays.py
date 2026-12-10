@@ -627,7 +627,7 @@ def test_formats_de_fichier(tmp_path):
         code, out = cli("check", d)
         assert code == 0 and "1 VI, aucune erreur" in out, out
     # Format inconnu : le VI est écarté avec un avertissement, et le projet ne s'exécute pas sans lui.
-    rewrite(10)
+    rewrite(99)
     code, out = cli("check", d)
     assert "Main.vi.json : format de VI plus récent que cette version de l'outil" in out and "0 VI" in out
     code, out = cli("run", d)

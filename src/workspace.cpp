@@ -401,6 +401,11 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
             err = "La variable globale « " + name + " » : « const » vaut vrai ou faux.";
             return false;
         }
+        const std::string base = gj["base"].asString();
+        if (gj.has("base") && !gj["base"].isNull() && base != "" && base != "hex" && base != "bin") {
+            err = "La variable globale « " + name + " » : « base » vaut hex ou bin.";
+            return false;
+        }
         Variable g;
         g.id = id;
         g.name = name;
@@ -409,6 +414,7 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
         if (gj.has("default") && !gj["default"].isNull()) g.def = gj["default"];
         g.constant = gj["const"].asBool(false);
         g.description = trim(gj["description"].asString());
+        if (!base.empty() && parseType(type).base == Base::I32) g.base = base;   // l'affichage d'un entier
         list.push_back(std::move(g));
     }
 
@@ -619,6 +625,11 @@ Json exampleList()
     return list;
 }
 
+fs::path userConfigPath()
+{
+    return userConfigFile();
+}
+
 std::string lastWorkspace()
 {
     return loadUserConfig()["workspace"].asString();
@@ -705,6 +716,46 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     for (const fs::path& src : project.userSources) out.request.sources.push_back("../blocs/" + fromPath(src.filename()));
     out.executable = builtExecutable(out.request);
     return true;
+}
+
+std::vector<Diagnostic> compileDiagnostics(const PreparedBuild& build, const std::string& output)
+{
+    const std::size_t kMax = 40;   // au-delà, une erreur en entraîne surtout d'autres
+    std::vector<Diagnostic> out;
+    std::set<std::string> seen;
+    for (const CompilerMessage& m : parseCompilerOutput(output)) {
+        SourcePlace place = locate(build.generated, m.at.file, m.at.line, m.at.column);
+        bool elsewhere = false;   // signalé ailleurs que dans le code du nœud : le message garde son emplacement
+        if (place.node.empty()) {
+            elsewhere = !m.at.file.empty();
+            for (const SourceRef& ref : m.related) {
+                const SourcePlace other = locate(build.generated, ref.file, ref.line, ref.column);
+                if (other.node.empty()) continue;
+                place = other;
+                break;
+            }
+        }
+        Diagnostic d;
+        d.compiler = true;
+        d.severity = m.error ? "error" : "warning";
+        d.message = m.text;
+        if (elsewhere) {
+            std::string file = m.at.file;
+            std::replace(file.begin(), file.end(), '\\', '/');
+            d.message = file + ":" + std::to_string(m.at.line) + " : " + m.text;
+        }
+        if (!place.node.empty()) {
+            d.vi = place.vi;
+            d.node = place.node;
+            d.line = place.line;
+            d.column = place.column;
+        }
+        const std::string key = d.severity + "\n" + d.vi + "\n" + d.node + "\n" + std::to_string(d.line) + "\n" + d.message;
+        if (!seen.insert(key).second) continue;
+        out.push_back(d);
+        if (out.size() >= kMax) break;
+    }
+    return out;
 }
 
 }  // namespace fl

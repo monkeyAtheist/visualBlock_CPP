@@ -1,0 +1,29 @@
+{
+  "format": 10,
+  "description": "Statistiques d'une série de mesures, écrites en C++.\nLes deux cadres marqués « C++ » sont des nœuds de code : leurs broches sont les variables du texte.",
+  "variables": [
+    {"id": "v1", "name": "mesures (V)", "type": "f64[]", "scope": "in", "default": [4.98, 5.02, 5.11, 4.87, 5.05]},
+    {"id": "v2", "name": "moyenne (V)", "type": "auto", "scope": "out"},
+    {"id": "v3", "name": "écart type (V)", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n20", "type": "comment", "x": 40, "y": 20, "props": {"text": "Exemple : nœud de code C++. Un double-clic sur un cadre « C++ » ouvre son texte ;\nsi le compilateur le refuse, l'erreur revient sur la ligne fautive."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 130, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "code", "x": 230, "y": 110, "w": 540, "h": 270, "props": {"title": "Statistiques", "text": "#include <cmath>\n\n// Moyenne et écart type d'une série de mesures.\nif (mesures.empty()) return;   // sorties à zéro\n\ndouble somme = 0;\nfor (double m : mesures) somme += m;\nmoyenne = somme / mesures.size();\n\ndouble carres = 0;\nfor (double m : mesures) {\n    const double ecart = m - moyenne;\n    carres += ecart * ecart;\n}\necart_type = std::sqrt(carres / mesures.size());", "inputs": [{"id": "p1", "name": "mesures", "type": "f64[]"}], "outputs": [{"id": "p2", "name": "moyenne", "type": "f64"}, {"id": "p3", "name": "ecart_type", "type": "f64"}]}},
+      {"id": "n3", "type": "var", "x": 920, "y": 130, "props": {"var": "v2", "access": "write"}},
+      {"id": "n4", "type": "var", "x": 920, "y": 150, "props": {"var": "v3", "access": "write"}},
+      {"id": "n7", "type": "const.f64", "x": 790, "y": 270, "props": {"value": 0.1}},
+      {"id": "n6", "type": "code", "x": 920, "y": 230, "w": 540, "h": 80, "props": {"title": "Verdict", "text": "if (ecart_type <= limite) texte = \"Série régulière\";\nelse texte = \"Série dispersée\";", "inputs": [{"id": "p1", "name": "ecart_type", "type": "f64"}, {"id": "p2", "name": "limite", "type": "f64"}], "outputs": [{"id": "p3", "name": "texte", "type": "string"}]}},
+      {"id": "n8", "type": "console.print", "x": 1520, "y": 230}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "p1"]},
+      {"id": "w2", "from": ["n2", "p2"], "to": ["n3", "in"]},
+      {"id": "w3", "from": ["n2", "p3"], "to": ["n4", "in"]},
+      {"id": "w4", "from": ["n2", "p3"], "to": ["n6", "p1"]},
+      {"id": "w5", "from": ["n7", "out"], "to": ["n6", "p2"]},
+      {"id": "w6", "from": ["n6", "p3"], "to": ["n8", "x"]}
+    ]
+  }
+}

@@ -68,8 +68,8 @@ def test_une_reponse_qui_ne_convient_pas_est_redemandee(tmp_path):
     lines = program_output(out)
     assert lines == [
         "Nom : Tension (V) : Un nombre est attendu, par exemple 12 ou 3,5.",
-        "Tension (V) : Voies : Un nombre entier est attendu, par exemple 12 ou -3.",        # 2,5 n'est pas un entier
-        "Voies : Un nombre entier est attendu, par exemple 12 ou -3.",                      # trop grand pour 32 bits
+        "Tension (V) : Voies : Un nombre entier est attendu, par exemple 12, -3 ou 0x1F.",  # 2,5 n'est pas un entier
+        "Voies : Un nombre entier est attendu, par exemple 12, -3 ou 0x1F.",                # trop grand pour 32 bits
         "Voies : Continuer ? Répondez par oui ou par non (o ou n).",
         "Continuer ? ",                                                                    # une ligne vide est un texte comme un autre
         "1000", "-7", "false",
@@ -195,6 +195,26 @@ def test_api_saisie_transmise_au_programme_en_cours():
 
         # Le jeton est exigé comme partout.
         assert srv.request("POST", "/api/job/input", {"text": "x\n"}, token=False)[0] in (401, 403)
+
+
+def test_api_la_saisie_s_inscrit_avant_la_reponse_du_programme():
+    """Le programme répond à une ligne en quelques microsecondes. La ligne saisie s'inscrit dans la console
+    avant de lui être envoyée : sans cela sa réponse pouvait la précéder (0.9.0, vu une fois sur une machine
+    chargée). Trente demandes de suite, chacune attendue avant d'y répondre."""
+    loop = struct("n2", "for", 160, 40, 460, 140, frames=[(
+        [const("n3", "string", "? ", 20, 40), node("n4", "console.ask_text", 150, 40), show("n5", 330, 40)],
+        [wire(10, ("n3", "out"), ("n4", "p")), wire(11, ("n4", "out"), ("n5", "x"))])])
+    with Server() as srv:
+        make_project(srv.workspace, {"Main": ([const("n1", "i32", 30, 40, 40), loop], [wire(1, ("n1", "out"), ("n2", "n"))])}, name="Echo")
+        assert srv.post("/api/build", {"project": "Echo", "run": True})[0] == 200
+        entries = []
+        for k in range(30):
+            # wait_for repart de zéro à chaque appel : les entrées déjà lues sont relues, c'est sans importance ici.
+            wait_for(srv, lambda st, es: st["input"] and console_text(es).count("? ") == k + 1)
+            assert srv.post("/api/job/input", {"text": f"ligne {k}\n"})[0] == 200
+        st, entries = srv.wait_job()
+        assert st["ok"], st
+        assert console_text(entries) == "".join(f"? ligne {k}\nligne {k}\n" for k in range(30))
 
 
 def test_api_fin_de_saisie():

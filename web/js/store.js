@@ -96,7 +96,8 @@ export async function ensureProject(name) {
   const p = proj(name);
   if (!p.blocks) {
     const data = await api.blocks(name);
-    p.blocks = { list: data.blocks, categories: data.categories, byId: new Map(data.blocks.map((b) => [b.id, b])) };
+    // reserved : les noms qu'une broche de nœud de code ne peut pas porter (mots du C++, noms pris).
+    p.blocks = { list: data.blocks, categories: data.categories, byId: new Map(data.blocks.map((b) => [b.id, b])), reserved: new Set(data.reserved || []) };
   }
   return p;
 }
@@ -255,11 +256,57 @@ export async function runCheck(project) {
   try {
     const result = await api.check(project, overridesFor(project));
     if (seq !== p.seq) return;   // une vérification plus récente est déjà partie
+    // Un diagnostic sur le texte d'un nœud de code dit sa ligne.
+    p.checked = (result.diagnostics || []).map((d) => (d.line > 0 ? { ...d, message: `Ligne ${d.line} : ${d.message}` } : d));
     p.analysis = result;
+    mergeDiagnostics(project);
     emit('analysis', project);
   } catch (err) {
     if (seq === p.seq) reportError(err);
   }
+}
+
+// --- Erreurs du compilateur -----------------------------------------------------------------------
+//
+// Le serveur rend au diagramme ce que le compilateur a signalé : chaque message vient avec son VI, son
+// bloc et, pour un nœud de code C++, la ligne de son texte. Ces diagnostics se joignent à ceux de la
+// vérification : partout où une erreur se montre (liste, bloc, propriétés), ils se montrent aussi.
+//
+// Ils décrivent le diagramme tel qu'il a été compilé. Ceux d'un VI modifié depuis sont donc écartés,
+// plutôt que de laisser une erreur sur un bloc qu'on vient de corriger ; ceux qui n'appartiennent à
+// aucun VI (un fichier du dossier « blocs », l'édition de liens) restent jusqu'à la compilation suivante.
+
+function mergeDiagnostics(project) {
+  const p = proj(project);
+  if (!p.analysis) return;
+  const c = p.compiled;
+  const fresh = (c?.diagnostics || []).filter((d) => {
+    if (!d.vi) return true;
+    const doc = docs().find((x) => x.project === project && x.name === d.vi);
+    if (!doc) return true;
+    if (!(d.vi in c.versions)) c.versions[d.vi] = doc.version;   // ouvert depuis : il est tel qu'il a été compilé
+    return doc.version === c.versions[d.vi];
+  });
+  p.analysis.diagnostics = (p.checked || []).concat(fresh);
+}
+
+// Les VI ouverts du projet, tels qu'ils partent à la compilation : c'est à eux que ses erreurs se rapporteront.
+function compiledVersions(project) {
+  const versions = {};
+  for (const d of docs()) {
+    if (d.project === project) versions[d.name] = d.version;
+  }
+  return versions;
+}
+
+function setCompiled(project, diagnostics, versions) {
+  const p = proj(project);
+  p.compiled = diagnostics ? {
+    versions,
+    diagnostics: diagnostics.map((d) => ({ ...d, message: (d.line > 0 ? `Compilation, ligne ${d.line} : ` : 'Compilation : ') + d.message })),
+  } : null;
+  mergeDiagnostics(project);
+  emit('analysis', project);
 }
 
 // --- Compilation et exécution -------------------------------------------------------------------
@@ -287,7 +334,8 @@ export async function build(run) {
       await runCheck(project);
       return;
     }
-    S.job = { running: true, next: 0, phase: 'compile', run };
+    S.job = { running: true, next: 0, phase: 'compile', run, project, versions: compiledVersions(project), compiled: false };
+    setCompiled(project, null);   // les erreurs de la compilation précédente ne valent plus
     emit('job');
     pollJob();
   } catch (err) {
@@ -301,6 +349,11 @@ async function pollJob() {
     const st = await api.job(S.job.next);
     for (const entry of st.entries) emit('console', entry);
     S.job.next = st.next;
+    // La compilation est finie, réussie ou non : ce que le compilateur a signalé va aux blocs.
+    if (st.compiled && !S.job.compiled) {
+      S.job.compiled = true;
+      setCompiled(S.job.project, st.diagnostics || [], S.job.versions);
+    }
     // input : le programme en cours peut recevoir une saisie (voir sendInput).
     if (S.job.phase !== st.phase || S.job.input !== !!st.input) {
       S.job.phase = st.phase;
@@ -449,6 +502,15 @@ export async function createVi(project, name) {
   await api.createVi(project, name);
   await loadState();
   await openVi(project, name);
+}
+
+// Crée un VI avec son contenu, sans l'ouvrir (sous-VI tiré d'une sélection). Le fichier est écrit
+// aussitôt et le projet revérifié : l'interface du VI est connue avant que rien ne l'appelle.
+export async function createViWith(project, name, data) {
+  await api.createVi(project, name);
+  await api.saveVi(project, name, data);
+  await loadState();
+  await runCheck(project);
 }
 
 export async function renameVi(project, oldName, newName) {

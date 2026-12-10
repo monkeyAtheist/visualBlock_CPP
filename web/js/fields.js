@@ -3,7 +3,7 @@
 
 import { h } from './util.js';
 import {
-  isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline,
+  isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline, INT_BASES,
 } from './types.js';
 
 export const SHAPES = [['0', 'Valeur simple'], ['1', 'Tableau'], ['2', 'Tableau à 2 dimensions']];
@@ -71,7 +71,8 @@ export function select(key, value, options, onCommit) {
 // onText : si elle est donnée, un champ de texte lui remet la saisie telle quelle au lieu de la lire.
 // C'est alors à l'appelant de la lire, avec le type que la valeur aura quand il l'écrira : celui du
 // champ est le type du dernier dessin, qui peut avoir changé depuis (page des variables globales).
-export function valueField(key, type, value, onCommit, onInvalid = () => {}, onText = null) {
+// intBase : base d'affichage d'un entier (« hex », « bin ») ; la saisie admet toujours les trois.
+export function valueField(key, type, value, onCommit, onInvalid = () => {}, onText = null, intBase = '') {
   if (type === 'bool') {
     const box = h('input', { type: 'checkbox', 'data-key': key });
     box.checked = !!value;
@@ -82,8 +83,8 @@ export function valueField(key, type, value, onCommit, onInvalid = () => {}, onT
     });
     return h('span', { class: 'insp-check' }, box, text);
   }
-  if (!isEditable(type)) return h('span', { class: 'insp-static' }, formatValue(type, value));   // affiché, non modifiable ici
-  const el = textInput(key, valueText(type, value), (text) => {
+  if (!isEditable(type)) return h('span', { class: 'insp-static' }, formatValue(type, value, intBase));   // affiché, non modifiable ici
+  const el = textInput(key, valueText(type, value, intBase), (text) => {
     if (onText) {
       onText(text);
       return;
@@ -95,8 +96,15 @@ export function valueField(key, type, value, onCommit, onInvalid = () => {}, onT
     }
     onCommit(parsed.value);
   }, isMultiline(type));
-  if (type === 'f64' || type === 'i32') el.inputMode = 'decimal';
+  if (type === 'f64' || (type === 'i32' && !intBase)) el.inputMode = 'decimal';
   return el;
+}
+
+// Base d'affichage d'un entier : décimal, hexadécimal ou binaire.
+export function intBaseField(key, base, onCommit) {
+  return field('Affichage', select(key, base || '', INT_BASES, onCommit),
+    'Hexadécimal : 0x0FFF ; binaire : 0b0101_1010 ; un entier négatif s\'y montre par son motif de 32 bits. '
+    + 'Une valeur se saisit dans l\'une ou l\'autre base, quel que soit l\'affichage.');
 }
 
 // Type d'une variable : sa nature (flottant, entier…) et sa forme (valeur simple, tableau).

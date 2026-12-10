@@ -51,7 +51,15 @@ def constants(page, values, x=80, y=60, step=50):
 
 def grip_drag(page, node, dy, back=None):
     """Tire la poignée sous un bloc de dy pixels (puis, s'il est donné, jusqu'à « back » avant de lâcher)."""
-    box = block(page, node).locator(".count-grip .hit").bounding_box()
+    # Le diagramme est redessiné au retour de chaque vérification : la poignée trouvée peut être remplacée
+    # avant d'être mesurée (bounding_box rend alors None). On la reprend jusqu'à pouvoir la mesurer.
+    box = None
+    for _ in range(40):
+        box = block(page, node).locator(".count-grip .hit").bounding_box()
+        if box:
+            break
+        page.wait_for_timeout(50)
+    assert box, f"poignée de {node} introuvable"
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     block(page, node).hover()
     page.mouse.move(x, y)
@@ -409,3 +417,98 @@ def test_sous_menus(app):
         assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= size["width"] and box["y"] + box["height"] <= size["height"], box
     sub.locator(".menu-item", has_text="Une séquence").click()
     expect(page.locator(".node.k-structure")).to_have_count(2)
+
+
+# --- blocs à exemplaires (0.12) ------------------------------------------------------------------
+
+def test_indexer_un_tableau_a_plusieurs_indices(app):
+    """« Indexer un tableau » gagne des indices par sa poignée, son menu ou ses propriétés : chacun a sa
+    sortie, en face de lui. Un indice non câblé prend celui qui suit le précédent ; retirer un indice
+    retire aussi le fil qui partait de sa sortie."""
+    from test_ui_extraction import output, prepared
+    from test_core import node, wire as link
+    from test_variables import show
+
+    srv, page = app
+    nodes = [node("n1", "const.f64_array", 40, 40, value=[10, 11, 12, 13]), node("n2", "arr.index", 220, 40),
+             node("n3", "const.i32", 100, 140, value=1), show("n4", 460, 40), show("n5", 460, 120), show("n6", 460, 200)]
+    wires = [link(1, ("n1", "out"), ("n2", "a")), link(2, ("n3", "out"), ("n2", "i")), link(3, ("n2", "out"), ("n4", "x"))]
+    prepared(srv, page, "Indices", {"Main": (nodes, wires)})
+    assert pins_of(page, "n2") == ["a", "i", "out"]
+
+    grip_drag(page, "n2", 45)                         # deux indices de plus : un tous les 20 px
+    assert pins_of(page, "n2") == ["a", "i", "i2", "i3", "out", "out2", "out3"]
+    # Chaque sortie est en face de son indice.
+    for k in ("", "2", "3"):
+        assert box_of(pin(page, "n2", "i" + k))["y"] == box_of(page.locator(f'.pin.out[data-node="n2"][data-pin="out{k}"] .dot'))["y"]
+    wire(page, ("n2", "out2"), ("n5", "x"))
+    wire(page, ("n2", "out3"), ("n6", "x"))
+    assert output(page) == ["11", "12", "13"]
+
+    block(page, "n2").locator("> text").first.click()
+    expect(page.locator('#inspector .insp-label', has_text="Nombre d'indices")).to_have_count(1)
+    expect(page.locator('#inspector [data-key="inputs"]')).to_have_text("3")
+    block(page, "n2").click(button="right")
+    expect(page.locator(".menu > .menu-item", has_text="Ajouter un indice")).to_have_count(1)
+    page.locator(".menu > .menu-item", has_text="Retirer le dernier indice").click()
+    expect(page.locator(".toast", has_text="Un fil n'a pas pu suivre")).to_be_visible()
+    assert pins_of(page, "n2") == ["a", "i", "i2", "out", "out2"]
+    save(page)
+    vi = saved_vi(srv, "Indices", "Main")
+    assert vi["format"] == 12 and node_of(vi, "n2")["props"] == {"repeat": 2}
+    assert not any(w["from"] == ["n2", "out3"] for w in vi["diagram"]["wires"])
+    undo(page)
+    assert pins_of(page, "n2") == ["a", "i", "i2", "i3", "out", "out2", "out3"]
+
+
+def test_remplacer_garde_les_exemplaires(app):
+    """« Remplacer par… » d'un bloc à exemplaires vers un autre : le nouveau en prend autant qu'il en faut
+    pour garder les fils, entrées et sorties."""
+    from test_ui_extraction import prepared
+    from test_core import node, wire as link
+    from test_variables import show
+
+    srv, page = app
+    nodes = [node("n1", "const.i32", 40, 40, value=0xA5), node("n2", "bits.test", 220, 40, repeat=3),
+             show("n3", 460, 40), show("n4", 460, 120), show("n5", 460, 200)]
+    wires = [link(1, ("n1", "out"), ("n2", "x")), link(2, ("n2", "out"), ("n3", "x")), link(3, ("n2", "out2"), ("n4", "x")),
+             link(4, ("n2", "out3"), ("n5", "x"))]
+    prepared(srv, page, "Champs", {"Main": (nodes, wires)})
+    menu(page, "n2", "Remplacer par…")
+    plate(page).locator('.pose-item[title="Extraire un champ"]').click()
+    expect(page.locator(".pose")).to_have_count(0)
+    assert pins_of(page, "n2") == ["x", "pos", "width", "pos2", "width2", "pos3", "width3", "out", "out2", "out3"]
+    save(page)
+    vi = saved_vi(srv, "Champs", "Main")
+    assert node_of(vi, "n2") == {"id": "n2", "type": "bits.field", "x": 220, "y": 40, "props": {"repeat": 3}}
+    assert sorted(w["from"][1] for w in vi["diagram"]["wires"] if w["from"][0] == "n2") == ["out", "out2", "out3"]
+
+
+def test_ajouter_plusieurs_elements(app):
+    """« Ajouter un élément » parle de ses éléments, et non de ses entrées : « Nombre d'éléments » dans les
+    propriétés, « Ajouter un élément » dans le menu. Sa sortie reste en face du tableau ; les éléments
+    viennent à la fin dans l'ordre de leurs entrées."""
+    from test_ui_extraction import output, prepared
+    from test_core import node, wire as link
+    from test_variables import show
+
+    srv, page = app
+    nodes = [node("n1", "const.f64_array", 40, 40, value=[1, 2]), node("n2", "arr.append", 220, 40),
+             node("n3", "const.f64", 100, 120, value=3), node("n4", "const.f64", 100, 170, value=4), show("n5", 460, 40)]
+    wires = [link(1, ("n1", "out"), ("n2", "a")), link(2, ("n3", "out"), ("n2", "x")), link(3, ("n2", "out"), ("n5", "x"))]
+    prepared(srv, page, "Ajouts", {"Main": (nodes, wires)})
+    assert pins_of(page, "n2") == ["a", "x", "out"]
+    block(page, "n2").click(button="right")
+    expect(page.locator(".menu > .menu-item", has_text="Retirer le dernier élément")).to_be_disabled()
+    page.locator(".menu > .menu-item", has_text="Ajouter un élément").click()
+    page.wait_for_timeout(120)
+    assert pins_of(page, "n2") == ["a", "x", "x2", "out"]
+    assert box_of(pin(page, "n2", "a"))["y"] == box_of(page.locator('.pin.out[data-node="n2"][data-pin="out"] .dot'))["y"]
+    wire(page, ("n4", "out"), ("n2", "x2"))
+    assert output(page) == ["[1, 2, 3, 4]"]
+    block(page, "n2").locator("> text").first.click()
+    expect(page.locator('#inspector .insp-label', has_text="Nombre d'éléments")).to_have_count(1)
+    expect(page.locator('#inspector [data-key="inputs"]')).to_have_text("2")
+    save(page)
+    vi = saved_vi(srv, "Ajouts", "Main")
+    assert vi["format"] == 12 and node_of(vi, "n2")["props"] == {"repeat": 2}

@@ -3,9 +3,10 @@
 #   cmake -S . -B out -DCMAKE_BUILD_TYPE=Release
 #   cmake --build out
 #
-# Aucune dépendance : C++17 et la bibliothèque standard (plus Winsock sous Windows).
+# Aucune dépendance : C++17 et la bibliothèque standard (plus Winsock et les bibliothèques du système
+# sous Windows).
 cmake_minimum_required(VERSION 3.10)
-project(filaire VERSION 0.9.0 LANGUAGES CXX)
+project(filaire VERSION 0.13.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,8 +16,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_executable(filaire
+# Les sources sont compilées une fois ; sous Windows, elles donnent deux exécutables : filaire,
+# l'application fenêtrée (l'éditeur dans sa fenêtre, sans console), et filaire-console.
+add_library(filaire_objets OBJECT
   src/analysis.cpp
+  src/app.cpp
   src/blocks.cpp
   src/codegen.cpp
   src/embedded_assets.cpp
@@ -34,19 +38,33 @@ add_executable(filaire
 
 if(MSVC)
   # /utf-8 : les sources contiennent des messages accentués.
-  target_compile_options(filaire PRIVATE /utf-8 /W3)
-  target_compile_definitions(filaire PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(filaire_objets PRIVATE /utf-8 /W3)
+  target_compile_definitions(filaire_objets PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-  target_compile_options(filaire PRIVATE -Wall -Wextra)
+  target_compile_options(filaire_objets PRIVATE -Wall -Wextra)
 endif()
 
 find_package(Threads REQUIRED)
-target_link_libraries(filaire PRIVATE Threads::Threads)
 
+set(FILAIRE_CIBLES filaire)
+add_executable(filaire $<TARGET_OBJECTS:filaire_objets>)
 if(WIN32)
-  target_link_libraries(filaire PRIVATE ws2_32 shell32)
-  if(MINGW)
-    # Exécutable autonome, sans les DLL de MinGW.
-    target_link_options(filaire PRIVATE -static)
+  set_target_properties(filaire PROPERTIES WIN32_EXECUTABLE ON)
+  if(MSVC)
+    # main() reste le point d'entrée de l'application fenêtrée.
+    target_link_options(filaire PRIVATE /ENTRY:mainCRTStartup)
   endif()
+  add_executable(filaire-console $<TARGET_OBJECTS:filaire_objets>)
+  list(APPEND FILAIRE_CIBLES filaire-console)
 endif()
+
+foreach(cible ${FILAIRE_CIBLES})
+  target_link_libraries(${cible} PRIVATE Threads::Threads)
+  if(WIN32)
+    target_link_libraries(${cible} PRIVATE ws2_32 shell32 user32 advapi32)
+    if(MINGW)
+      # Exécutable autonome, sans les DLL de MinGW.
+      target_link_options(${cible} PRIVATE -static)
+    endif()
+  endif()
+endforeach()

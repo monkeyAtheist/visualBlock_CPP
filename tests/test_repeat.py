@@ -255,16 +255,16 @@ def test_definitions_refusees(tmp_path):
     cases = [
         (dict(expr="$a + $b"), "l'entrée répétable « b » s'écrit « $*b »"),
         (dict(expr="$a"), "l'entrée répétable « b » n'y figure pas"),
-        (dict(expr="$a + $*a{ + } + $*b"), "« $*a » ne désigne pas l'entrée répétable du bloc"),
+        (dict(expr="$a + $*a{ + } + $*b"), "« $*a » ne désigne pas une entrée répétable du bloc"),
         (dict(inputs=[{"id": "a", "name": "a", "type": "f64", "repeat": True}, {"id": "b", "name": "b", "type": "f64"}], expr="$*a + $b"),
-         "seule la dernière entrée d'un bloc peut être répétable"),
+         "les entrées répétables d'un bloc sont les dernières, à la suite (« a »)"),
         (dict(inputs=[{"id": "a", "name": "a", "type": "f64"}, {"id": "b", "name": "b", "type": "f64", "repeat": 1}]), "va de 2 à 32"),
         (dict(inputs=[{"id": "a", "name": "a", "type": "f64"}, {"id": "b", "name": "b", "type": "f64", "repeat": 64}]), "va de 2 à 32"),
         (dict(inputs=[{"id": "a", "name": "a", "type": "f64"}, {"id": "b", "name": "b", "type": "f64", "repeat": {"max": 4, "default": 9}}]), "par défaut va de 1 au maximum"),
         (dict(inputs=[{"id": "a", "name": "a", "type": "f64"}, {"id": "b", "name": "b", "type": "f64", "repeat": "oui"}]), "« repeat » attend true"),
         (dict(inputs=[{"id": "b2", "name": "a", "type": "f64"}, {"id": "b", "name": "b", "type": "f64", "repeat": True}], expr="$b2 + $*b{ + }"),
-         "« b2 » serait pris pour un exemplaire de l'entrée répétable « b »"),
-        (dict(outputs=[{"id": "out", "name": "s", "type": "f64", "repeat": True}]), "seule une entrée peut être répétable"),
+         "« b2 » serait pris pour un exemplaire de la broche répétée « b »"),
+        (dict(outputs=[{"id": "out", "name": "s", "type": "f64", "repeat": 3}]), "une sortie se répète avec le groupe : « repeat » y vaut true"),
         (dict(params=[{"id": "repeat", "name": "n", "type": "i32", "default": 1}]), "« repeat » est réservé"),
     ]
     for k, (changes, message) in enumerate(cases):

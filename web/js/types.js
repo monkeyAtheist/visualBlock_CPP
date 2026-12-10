@@ -66,6 +66,46 @@ export function cppType(type) {
   return s;
 }
 
+// --- Entiers en hexadécimal et en binaire ------------------------------------------------------
+
+// Bases d'affichage d'un entier : sur le diagramme, dans les propriétés, et à la fin du programme.
+export const INT_BASES = [['', 'Décimal'], ['hex', 'Hexadécimal'], ['bin', 'Binaire']];
+
+// Le type est-il fait d'entiers : I32, tableau d'I32… ?
+export function isIntegerType(type) {
+  return isConcrete(type) && splitType(type).base === 'i32';
+}
+
+// Un entier dans sa base d'affichage : 0x0FFF (un nombre pair de chiffres, deux au moins),
+// 0b0101_1010 (des groupes de quatre chiffres) ; un entier négatif, par son motif de 32 bits. Le
+// programme écrit de même (flrt::shown_int).
+export function intText(value, base) {
+  const n = Math.round(Number(value) || 0) | 0;
+  if (base !== 'hex' && base !== 'bin') return String(n);
+  const step = base === 'hex' ? 2 : 4;
+  let digits = (n >>> 0).toString(base === 'hex' ? 16 : 2).toUpperCase();
+  while (digits.length % step) digits = '0' + digits;
+  return base === 'hex' ? '0x' + digits : '0b' + digits.replace(/(.{4})(?=.)/g, '$1_');
+}
+
+// Lit un entier comme le programme lit ses options (flrt::parse_i32) : espaces autour, signe
+// facultatif, 0x pour l'hexadécimal, 0b pour le binaire, « _ » entre deux chiffres. Hors du décimal,
+// un nombre sans signe est un motif de 32 bits : 0xFFFFFFFF vaut -1. Renvoie { ok, value }.
+export function parseInteger(text) {
+  const m = /^\s*([+-]?)(0[xX](?=[0-9A-Za-z_])|0[bB](?=[0-9A-Za-z_]))?([0-9A-Za-z_]+)\s*$/.exec(String(text));
+  if (!m) return { ok: false };
+  const radix = !m[2] ? 10 : /x/i.test(m[2]) ? 16 : 2;
+  const body = m[3];
+  if (/^_|_$|__/.test(body)) return { ok: false };
+  const digits = body.replace(/_/g, '');
+  const valid = radix === 16 ? /^[0-9a-fA-F]+$/ : radix === 2 ? /^[01]+$/ : /^[0-9]+$/;
+  if (!valid.test(digits)) return { ok: false };
+  const big = BigInt((radix === 16 ? '0x' : radix === 2 ? '0b' : '') + digits);
+  if (m[1] === '-') return big <= 2147483648n ? { ok: true, value: Number(-big) } : { ok: false };
+  if (radix === 10 || m[1] === '+') return big <= 2147483647n ? { ok: true, value: Number(big) } : { ok: false };
+  return big <= 4294967295n ? { ok: true, value: Number(BigInt.asIntN(32, big)) } : { ok: false };
+}
+
 // --- Valeurs -----------------------------------------------------------------------------------
 
 // Valeur de départ d'un type : 0, faux, chaîne vide, tableau vide.
@@ -75,23 +115,24 @@ export function defaultValue(type) {
   return base === 'bool' ? false : base === 'string' ? '' : 0;
 }
 
-function formatScalar(base, value) {
+function formatScalar(base, value, intBase) {
   switch (base) {
     case 'bool': return value ? 'VRAI' : 'FAUX';
     case 'string': return '"' + String(value ?? '').replace(/\n/g, '↵') + '"';
-    case 'i32': return String(Math.round(Number(value) || 0));
+    case 'i32': return intText(value, intBase);
     default: return String(Number(value) || 0);
   }
 }
 
-// Texte affiché sur le diagramme pour une constante : 2.5, "abc", VRAI, [1; 2.5; 4].
-export function formatValue(type, value) {
+// Texte affiché sur le diagramme pour une constante : 2.5, "abc", VRAI, [1; 2.5; 4], 0x0FFF.
+// intBase : base d'affichage d'un entier, « hex » ou « bin » ; décimal par défaut.
+export function formatValue(type, value, intBase = '') {
   const { base, rank } = splitType(type);
-  if (!rank) return formatScalar(base, value);
+  if (!rank) return formatScalar(base, value, intBase);
   const items = Array.isArray(value) ? value : [];
   if (!items.length) return '[ ]';
-  if (rank > 1) return '[' + items.map((row) => formatValue(makeType(base, rank - 1), row)).join(' ') + ']';
-  return '[' + items.map((v) => (base === 'bool' ? (v ? 'V' : 'F') : formatScalar(base, v))).join('; ') + ']';
+  if (rank > 1) return '[' + items.map((row) => formatValue(makeType(base, rank - 1), row, intBase)).join(' ') + ']';
+  return '[' + items.map((v) => (base === 'bool' ? (v ? 'V' : 'F') : formatScalar(base, v, intBase))).join('; ') + ']';
 }
 
 // Les valeurs de ce type se saisissent-elles au clavier ? Oui jusqu'à deux dimensions, sauf pour un
@@ -118,18 +159,20 @@ export function valueHint(type) {
   return 'Valeurs séparées par un espace ou un point-virgule.';
 }
 
-// Texte de saisie d'une valeur, celui que parseValue relit : « 2.5 », « 1; 2.5; 4 ».
-export function valueText(type, value) {
+// Texte de saisie d'une valeur, celui que parseValue relit : « 2.5 », « 1; 2.5; 4 », « 0x0FFF ».
+export function valueText(type, value, intBase = '') {
   const { base, rank } = splitType(type);
   if (!rank) {
     if (base === 'string') return String(value ?? '');
     if (base === 'bool') return value ? 'vrai' : 'faux';
+    if (base === 'i32') return intText(value ?? 0, intBase);
     return String(value ?? 0);
   }
   const items = Array.isArray(value) ? value : [];
-  if (rank > 1) return items.map((row) => valueText(makeType(base, rank - 1), row)).join('\n');
+  if (rank > 1) return items.map((row) => valueText(makeType(base, rank - 1), row, intBase)).join('\n');
   if (base === 'string') return items.map((v) => String(v ?? '').replace(/\n/g, ' ')).join('\n');
   if (base === 'bool') return items.map((v) => (v ? 'V' : 'F')).join('; ');
+  if (base === 'i32') return items.map((v) => intText(v, intBase)).join('; ');
   return items.map((v) => String(Number(v) || 0)).join('; ');
 }
 
@@ -144,6 +187,11 @@ function parseScalar(base, text) {
     if (TRUE_WORDS.has(k)) return { ok: true, value: true };
     if (FALSE_WORDS.has(k)) return { ok: true, value: false };
     return { ok: false };
+  }
+  if (base === 'i32') {
+    // 0x1F, 0b0101_1010, -0x10 : comme dans le programme. Un nombre à virgule s'arrondit, plus bas.
+    const integer = parseInteger(word);
+    if (integer.ok || /^[+-]?0[xXbB]/.test(word)) return integer;
   }
   const n = Number(word.replace(',', '.'));   // la virgule décimale est acceptée
   if (word === '' || Number.isNaN(n)) return { ok: false };

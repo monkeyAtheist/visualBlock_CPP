@@ -109,11 +109,12 @@ export function splitArgs(line) {
 }
 
 // Signes de portée d'une variable, dessinés plutôt que tirés d'une police : leur rendu ne dépend
-// pas du système. Sur 11 × 11 : flèche vers une barre (entrée), partant d'une barre (sortie), globe
-// (globale), signe égal cerclé (constante).
+// pas du système. Sur 11 × 11 : flèche vers une barre (entrée), partant d'une barre (sortie), qui
+// traverse une barre (entrée et sortie), globe (globale), signe égal cerclé (constante).
 export const SCOPE_GLYPHS = {
   in: 'M0 5h7M4.5 2l3 3l-3 3M10.5 0v10',
   out: 'M0.5 0v10M3.5 5h7M8 2l3 3l-3 3',
+  inout: 'M0 5h10M7.5 2l3 3l-3 3M4 0v10',
   global: 'M5.5 0.5a5 5 0 1 0 0.01 0zM0.5 5.5h10M5.5 0.5v10',
   const: 'M5.5 0.5a5 5 0 1 0 0.01 0zM2.5 4h6M2.5 7h6',
 };

@@ -23,9 +23,10 @@ import {
   STRUCT, STRUCT_MIN_W, minHeight, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart,
   caseKind, borderSlots, passageSpan, throughFrames,
 } from './structures.js';
-import { splitType, isConcrete, MAX_RANK } from './types.js';
+import { splitType, isConcrete, isIntegerType, MAX_RANK } from './types.js';
 import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
+import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur.
@@ -34,13 +35,19 @@ export function setGlobalsProvider(fn) {
   globalsOf = fn;
 }
 
-export const SCOPES = { local: 'locale', in: 'entrée du VI', out: 'sortie du VI', global: 'globale' };
+export const SCOPES = { local: 'locale', in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', global: 'globale' };
+
+// Portées qu'une variable du VI peut avoir. Une entrée (in, inout) a toujours un type déclaré.
+const VI_SCOPES = new Set(['local', 'in', 'out', 'inout']);
+export const isInputScope = (scope) => scope === 'in' || scope === 'inout';
 
 function normalizeVariable(v) {
-  const scope = v.scope === 'in' || v.scope === 'out' ? v.scope : 'local';
-  const type = isConcrete(v.type) ? v.type : (scope === 'in' ? 'f64' : 'auto');   // une entrée a toujours un type déclaré
+  const scope = VI_SCOPES.has(v.scope) ? v.scope : 'local';
+  const type = isConcrete(v.type) ? v.type : (isInputScope(scope) ? 'f64' : 'auto');
   const out = { id: String(v.id), name: String(v.name ?? '').trim(), type, scope };
   if (v.default !== undefined && v.default !== null) out.default = v.default;
+  // Un entier affiché en hexadécimal ou en binaire garde sa base d'un enregistrement à l'autre.
+  if ((v.base === 'hex' || v.base === 'bin') && isIntegerType(type)) out.base = v.base;
   return out;
 }
 
@@ -60,6 +67,15 @@ function normalizeDiagram(d) {
 
 function normalizeNode(n) {
   const node = { id: n.id, type: n.type, x: n.x || 0, y: n.y || 0, props: n.props || {} };
+  if (node.type === 'code') {
+    // Nœud de code C++ : ses dimensions, et des listes de broches qui en soient (voir code.js).
+    node.w = Math.max(CODE_MIN_W, n.w || 280);
+    node.h = Math.max(CODE_MIN_H, n.h || 140);
+    node.props.text = String(node.props.text ?? '');
+    for (const side of ['inputs', 'outputs']) {
+      node.props[side] = codePins(node, side).map((p) => ({ id: p.id, name: String(p.name ?? ''), type: String(p.type ?? '') }));
+    }
+  }
   if (isStructure(node)) {
     node.w = Math.max(STRUCT_MIN_W, n.w || 240);
     node.h = Math.max(minHeight(node), n.h || 160);
@@ -372,6 +388,10 @@ export class Doc {
 
   addNode(type, x, y, props = {}, scope = null) {
     const node = { id: this.nextId('n'), type, x, y, props };
+    if (type === 'code') {
+      node.w = 280;
+      node.h = 140;
+    }
     if (isStructure(node)) {
       node.w = 240;
       node.h = Math.max(160, minHeight(node) + 20);
@@ -516,13 +536,13 @@ export class Doc {
     }
   }
 
-  addVariable({ id, name, type, scope, default: def }) {
+  addVariable({ id, name, type, scope, default: def, base }) {
     const taken = new Set([...this.variables.map((v) => v.id), ...this.globals().map((g) => g.id)]);
     let fresh = id && !taken.has(id) ? id : null;
     for (let k = 1; !fresh; k++) {
       if (!taken.has('v' + k)) fresh = 'v' + k;
     }
-    const v = normalizeVariable({ id: fresh, name, type, scope, default: def });
+    const v = normalizeVariable({ id: fresh, name, type, scope, default: def, base });
     this.variables.push(v);
     return v;
   }
@@ -547,7 +567,7 @@ export class Doc {
     if (named) return named.id;
     // Une globale d'un autre projet n'existe pas ici : elle devient une variable locale.
     const scope = def.scope === 'global' ? 'local' : def.scope;
-    return this.addVariable({ id: def.id, name: def.name, type: def.type, scope, default: def.default }).id;
+    return this.addVariable({ id: def.id, name: def.name, type: def.type, scope, default: def.default, base: def.base }).id;
   }
 
   // Définitions des variables auxquelles accèdent des nœuds (cadres imbriqués compris), pour les
@@ -577,19 +597,24 @@ export class Doc {
     this.touch();
   }
 
-  // Règle le nombre d'exemplaires de l'entrée répétable d'un bloc (def : sa définition). Les fils qui
-  // arrivaient sur un exemplaire retiré tombent ; renvoie leur nombre, pour que l'éditeur l'annonce.
+  // Règle le nombre d'exemplaires du groupe répété d'un bloc (def : sa définition). Les fils qui
+  // arrivaient sur un exemplaire retiré, ou en partaient, tombent ; renvoie leur nombre, pour que
+  // l'éditeur l'annonce.
   setRepeat(node, def, count) {
     const r = repeatOf(def);
     if (!r) return 0;
     const wanted = clamp(Math.round(count), 1, r.max);
     if (wanted === r.initial) delete node.props[REPEAT_PROP];     // la valeur d'origine ne s'écrit pas
     else node.props[REPEAT_PROP] = wanted;
-    const gone = new Set();
-    for (let k = wanted + 1; k <= r.max; k++) gone.add(repeatedPinId(r.pin.id, k));
+    const ins = new Set();
+    const outs = new Set();
+    for (let k = wanted + 1; k <= r.max; k++) {
+      for (const p of r.pins) ins.add(repeatedPinId(p.id, k));
+      for (const p of r.outs) outs.add(repeatedPinId(p.id, k));
+    }
     const e = this.entry(node.id);
     const before = e.diagram.wires.length;
-    e.diagram.wires = e.diagram.wires.filter((w) => !(w.to[0] === node.id && gone.has(w.to[1])));
+    e.diagram.wires = e.diagram.wires.filter((w) => !(w.to[0] === node.id && ins.has(w.to[1])) && !(w.from[0] === node.id && outs.has(w.from[1])));
     this.touch();
     this.cleanSelection();
     return before - e.diagram.wires.length;
@@ -625,6 +650,62 @@ export class Doc {
     this.touch();
     this.cleanSelection();
     return lost;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Nœud de code C++ : ses broches (voir code.js)
+  // ------------------------------------------------------------------------------------------
+
+  // Ajoute une broche : side vaut 'inputs' ou 'outputs'. Rend la broche.
+  addCodePin(node, side, name, type) {
+    const pin = { id: freePinId(node), name, type };
+    node.props[side] = [...codePins(node, side), pin];
+    this.touch();
+    return pin;
+  }
+
+  // Retire une broche et les fils qui y tenaient ; renvoie leur nombre.
+  removeCodePin(node, id) {
+    for (const side of ['inputs', 'outputs']) node.props[side] = codePins(node, side).filter((p) => p.id !== id);
+    const e = this.entry(node.id);
+    const before = e.diagram.wires.length;
+    e.diagram.wires = e.diagram.wires.filter((w) => !(w.to[0] === node.id && w.to[1] === id) && !(w.from[0] === node.id && w.from[1] === id));
+    this.touch();
+    this.cleanSelection();
+    return before - e.diagram.wires.length;
+  }
+
+  // Renomme une broche. Le nom est celui de la variable dans le texte : le texte suit.
+  renameCodePin(node, id, name) {
+    for (const side of ['inputs', 'outputs']) {
+      const pin = codePins(node, side).find((p) => p.id === id);
+      if (!pin || pin.name === name) continue;
+      node.props.text = renameInCode(node.props.text, pin.name, name);
+      pin.name = name;
+    }
+    this.touch();
+  }
+
+  // Change le type d'une broche. Les fils restent : l'analyse dira ceux qui ne conviennent plus.
+  setCodePinType(node, id, type) {
+    for (const side of ['inputs', 'outputs']) {
+      const pin = codePins(node, side).find((p) => p.id === id);
+      if (pin) pin.type = type;
+    }
+    this.touch();
+  }
+
+  // Déplace une broche d'un rang vers le haut (-1) ou vers le bas (+1) sur son bord.
+  moveCodePin(node, id, delta) {
+    for (const side of ['inputs', 'outputs']) {
+      const list = codePins(node, side);
+      const k = list.findIndex((p) => p.id === id);
+      const to = k + delta;
+      if (k < 0 || to < 0 || to >= list.length) continue;
+      [list[k], list[to]] = [list[to], list[k]];
+      node.props[side] = list;
+    }
+    this.touch();
   }
 
   // Retire les variables du VI auxquelles plus aucun nœud n'accède.

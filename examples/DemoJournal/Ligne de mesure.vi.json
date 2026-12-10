@@ -1,0 +1,45 @@
+{
+  "format": 11,
+  "description": "Une ligne du journal : l'heure de la mesure, à la milliseconde, puis la voie, la tension (virgule décimale, comme l'attend Excel en français) et le registre d'état en hexadécimal, séparés par des points-virgules.",
+  "variables": [
+    {"id": "v1", "name": "voie", "type": "i32", "scope": "in", "default": 1},
+    {"id": "v2", "name": "tension (V)", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v3", "name": "état", "type": "i32", "scope": "in", "default": 0, "base": "hex"},
+    {"id": "v4", "name": "ligne", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "time.now", "x": 20, "y": 30},
+      {"id": "n3", "type": "const.string", "x": 20, "y": 90, "props": {"value": "%Y-%m-%d %H:%M:%S.%L"}},
+      {"id": "n2", "type": "time.format", "x": 230, "y": 30},
+      {"id": "n4", "type": "var", "x": 20, "y": 170, "props": {"var": "v1", "access": "read"}},
+      {"id": "n5", "type": "str.from_num", "x": 230, "y": 160},
+      {"id": "n6", "type": "var", "x": 20, "y": 240, "props": {"var": "v2", "access": "read"}},
+      {"id": "n8", "type": "const.bool", "x": 120, "y": 290, "props": {"value": true}},
+      {"id": "n7", "type": "str.format", "x": 230, "y": 230},
+      {"id": "n9", "type": "var", "x": 20, "y": 360, "props": {"var": "v3", "access": "read"}},
+      {"id": "n11", "type": "const.i32", "x": 120, "y": 410, "props": {"value": 2}},
+      {"id": "n12", "type": "const.bool", "x": 120, "y": 450, "props": {"value": true}},
+      {"id": "n10", "type": "str.from_int", "x": 230, "y": 360},
+      {"id": "n13", "type": "arr.build", "x": 470, "y": 140, "props": {"repeat": 4}},
+      {"id": "n14", "type": "str.join", "x": 690, "y": 140},
+      {"id": "n15", "type": "var", "x": 870, "y": 150, "props": {"var": "v4", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "t"]},
+      {"id": "w2", "from": ["n3", "out"], "to": ["n2", "f"]},
+      {"id": "w3", "from": ["n4", "out"], "to": ["n5", "x"]},
+      {"id": "w4", "from": ["n6", "out"], "to": ["n7", "x"]},
+      {"id": "w5", "from": ["n8", "out"], "to": ["n7", "comma"]},
+      {"id": "w6", "from": ["n9", "out"], "to": ["n10", "x"]},
+      {"id": "w7", "from": ["n11", "out"], "to": ["n10", "digits"]},
+      {"id": "w8", "from": ["n12", "out"], "to": ["n10", "prefix"]},
+      {"id": "w9", "from": ["n2", "out"], "to": ["n13", "e"]},
+      {"id": "w10", "from": ["n5", "out"], "to": ["n13", "e2"]},
+      {"id": "w11", "from": ["n7", "out"], "to": ["n13", "e3"]},
+      {"id": "w12", "from": ["n10", "out"], "to": ["n13", "e4"]},
+      {"id": "w13", "from": ["n13", "out"], "to": ["n14", "a"]},
+      {"id": "w14", "from": ["n14", "out"], "to": ["n15", "in"]}
+    ]
+  }
+}

@@ -633,7 +633,7 @@ def test_globales_d_un_projet_d_avant_la_0_5(tmp_path):
     code, out = cli("check", d)
     assert code == 1 and "globals.json : " in out and "Cette variable n'existe plus" in out
     with open(os.path.join(d, "globals.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 2, "variables": GLOBALS}, f)
+        json.dump({"format": 99, "variables": GLOBALS}, f)
     code, out = cli("check", d)
     assert code == 1 and "globals.json : format plus récent que cette version de l'outil" in out
 
@@ -736,7 +736,7 @@ def test_formats_et_variables(tmp_path):
     code, out = cli("check", d)
     assert code == 1 and "Le type de la variable « x » est indéterminé" in out
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(dict(data, format=10), f)
+        json.dump(dict(data, format=99), f)
     code, out = cli("check", d)
     assert "format de VI plus récent que cette version de l'outil" in out and "0 VI" in out
 

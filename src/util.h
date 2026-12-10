@@ -62,6 +62,10 @@ std::string asciiIdent(const std::string& utf8);
 // Identifiant C++ valide et non réservé, dérivé d'un libellé quelconque.
 std::string cppIdent(const std::string& label, const std::string& fallback = "x");
 bool isCppReserved(const std::string& ident);
+// Vrai si « s » a la forme d'un nom C++ : des lettres sans accent, des chiffres ou « _ », sans chiffre en tête.
+bool isPlainIdent(const std::string& s);
+// Les noms que isCppReserved refuse, triés : l'éditeur s'en sert pour refuser un nom de broche dès sa saisie.
+const std::vector<std::string>& cppReservedWords();
 // Nom de projet ou de VI acceptable comme nom de fichier sur tous les systèmes.
 bool isValidName(const std::string& name, std::string* why = nullptr);
 

@@ -1,6 +1,9 @@
 @echo off
 rem Compile Filaire avec MinGW-w64 : g++ (version 10 ou plus) doit etre dans le PATH.
-rem Produit filaire.exe dans ce dossier. Messages sans accents : la console peut etre en page de code OEM.
+rem Produit deux executables dans ce dossier, faits des memes objets :
+rem   filaire.exe          l'application : l'editeur dans sa fenetre, sans console ;
+rem   filaire-console.exe  la meme chose avec une console, et la ligne de commande (check, build, run...).
+rem Messages sans accents : la console peut etre en page de code OEM.
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
@@ -34,19 +37,39 @@ if not "!GXX!"=="!GXX: =!" (
   )
 )
 
-set "SOURCES="
-for %%F in (src\*.cpp) do set "SOURCES=!SOURCES! %%F"
+if not exist out\obj mkdir out\obj
 
-echo Compilation de filaire.exe avec !GXX!
+echo Compilation de Filaire avec !GXX!
 echo ^(une a deux minutes selon la machine^)...
-"!GXX!" !GXX_OPTS! -std=c++17 -O2 -o filaire.exe !SOURCES! -static -lws2_32
+set "OBJECTS="
+for %%F in (src\*.cpp) do (
+  echo   %%~nxF
+  "!GXX!" !GXX_OPTS! -std=c++17 -O2 -c "%%F" -o "out\obj\%%~nF.o"
+  if errorlevel 1 (
+    echo.
+    echo Echec de la compilation de %%~nxF.
+    exit /b 1
+  )
+  set "OBJECTS=!OBJECTS! out\obj\%%~nF.o"
+)
+
+rem La meme application, liee deux fois : avec une console, puis en application fenetree (-mwindows).
+"!GXX!" !GXX_OPTS! -o filaire-console.exe !OBJECTS! -static -lws2_32
 if errorlevel 1 (
   echo.
-  echo Echec de la compilation.
+  echo Echec de l'edition de liens de filaire-console.exe.
+  exit /b 1
+)
+"!GXX!" !GXX_OPTS! -mwindows -o filaire.exe !OBJECTS! -static -lws2_32
+if errorlevel 1 (
+  echo.
+  echo Echec de l'edition de liens de filaire.exe.
   exit /b 1
 )
 
 echo.
-echo OK : filaire.exe
-echo Lancez-le ^(double-clic ou "filaire"^) : l'editeur s'ouvre dans le navigateur.
+echo OK : filaire.exe et filaire-console.exe
+echo Lancez filaire.exe ^(double-clic^) : l'editeur s'ouvre dans sa fenetre, sans console, et Filaire
+echo s'arrete quand on la ferme. filaire-console.exe garde sa console et ouvre l'editeur dans le
+echo navigateur ; c'est aussi lui qui sert en ligne de commande ^(filaire-console check, build, run...^).
 endlocal

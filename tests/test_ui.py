@@ -92,7 +92,7 @@ def wire(page, src, dst):
     page.wait_for_timeout(60)
 
 
-NEW_VARIABLES = ("Variable", "Entrée du VI", "Sortie du VI")
+NEW_VARIABLES = ("Variable", "Entrée du VI", "Sortie du VI", "Entrée et sortie du VI")
 
 
 def name_variable(page, name=None):

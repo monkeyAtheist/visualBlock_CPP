@@ -15,6 +15,9 @@ Json Diagnostic::toJson() const
     j.set("pin", pin);
     j.set("wire", wire);
     j.set("message", message);
+    if (line > 0) j.set("line", line);
+    if (column > 0) j.set("column", column);
+    if (compiler) j.set("compiler", true);
     return j;
 }
 
@@ -99,6 +102,7 @@ Json ProjectAnalysis::toJson() const
                 tj.set("ident", t.ident);
                 tj.set("type", typeId(t.type));
                 tj.set("written", t.written);   // une entrée où le VI écrit est passée par copie
+                if (t.inout) tj.set("inout", true);   // entrée et sortie : une broche de chaque côté de l'appel
                 arr.push(tj);
             }
             return arr;
@@ -188,6 +192,92 @@ std::string structureName(NodeKind kind)
         default: break;
     }
     return "la condition";
+}
+
+// Ce que le texte d'un nœud de code ne peut pas contenir sans défaire le code qui l'entoure : une
+// accolade, une parenthèse ou un crochet dépareillés, un commentaire « /* » ou une chaîne brute restés
+// ouverts, une dernière ligne finie par « \ ». Le compilateur le dirait aussi, mais en accusant les
+// blocs qui suivent. La lecture est lexicale : commentaires, chaînes, caractères et séparateurs de
+// chiffres (1'000) sont reconnus. Rend le défaut et sa ligne, ou une chaîne vide.
+//
+// Un texte qui porte une directive autre que #include n'est pas vérifié : le préprocesseur peut y
+// retirer ou y ajouter ce qui ne se voit pas.
+std::string codeTextFault(const std::string& text, int& line)
+{
+    const auto isWord = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; };
+    for (const std::string& raw : split(text, '\n')) {
+        std::string s = trim(raw);
+        if (s.empty() || s[0] != '#') continue;
+        s = trim(s.substr(1));
+        if (!startsWith(s, "include")) return std::string();
+    }
+    const auto nameOf = [](char c) {
+        return c == '{' || c == '}' ? "une accolade" : (c == '(' || c == ')' ? "une parenthèse" : "un crochet");
+    };
+    std::vector<std::pair<char, int>> open;   // ce qui est ouvert, et à quelle ligne
+    int ln = 1;
+    const std::size_t n = text.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const char c = text[i];
+        if (c == '\n') {
+            ++ln;
+        } else if (c == '/' && i + 1 < n && text[i + 1] == '/') {
+            while (i + 1 < n && text[i + 1] != '\n') ++i;
+        } else if (c == '/' && i + 1 < n && text[i + 1] == '*') {
+            const std::size_t end = text.find("*/", i + 2);
+            if (end == std::string::npos) {
+                line = ln;
+                return "Le commentaire ouvert par « /* » n'est pas fermé.";
+            }
+            for (std::size_t k = i; k < end; ++k) ln += text[k] == '\n' ? 1 : 0;
+            i = end + 1;
+        } else if (c == '"' && i > 0 && text[i - 1] == 'R') {
+            // Chaîne brute : R"repère( ... )repère", sur autant de lignes qu'on veut.
+            const std::size_t paren = text.find('(', i + 1);
+            const std::string closing = paren == std::string::npos ? std::string() : ")" + text.substr(i + 1, paren - i - 1) + "\"";
+            const std::size_t end = closing.empty() || closing.size() > 18 ? std::string::npos : text.find(closing, paren + 1);
+            if (end == std::string::npos) {
+                line = ln;
+                return "La chaîne brute ouverte par « R\" » n'est pas fermée.";
+            }
+            for (std::size_t k = i; k < end; ++k) ln += text[k] == '\n' ? 1 : 0;
+            i = end + closing.size() - 1;
+        } else if (c == '"' || c == '\'') {
+            // Dans un nombre, une apostrophe sépare des chiffres : 1'000'000, 0xFF'FF. Après un préfixe
+            // (L'a', u8'a'), elle ouvre un caractère : on regarde par quoi commence le mot qui la précède.
+            if (c == '\'' && i > 0 && isWord(text[i - 1])) {
+                std::size_t start = i;
+                while (start > 0 && isWord(text[start - 1])) --start;
+                if (text[start] >= '0' && text[start] <= '9') continue;
+            }
+            // Une chaîne ou un caractère : jusqu'à son guillemet, ou à la fin de la ligne s'il manque.
+            for (++i; i < n && text[i] != c && text[i] != '\n'; ++i)
+                if (text[i] == '\\' && i + 1 < n && text[i + 1] != '\n') ++i;
+            if (i < n && text[i] == '\n') ++ln;
+        } else if (c == '{' || c == '(' || c == '[') {
+            open.push_back({c, ln});
+        } else if (c == '}' || c == ')' || c == ']') {
+            const char wanted = c == '}' ? '{' : (c == ')' ? '(' : '[');
+            line = ln;
+            if (open.empty())
+                return std::string("« ") + c + " » ferme " + nameOf(c) + " que ce code n'a pas " + (c == ']' ? "ouvert." : "ouverte.");
+            if (open.back().first != wanted)
+                return std::string("« ") + c + " » arrive avant la fermeture de « " + open.back().first + " », " +
+                       (open.back().first == '[' ? "ouvert" : "ouverte") + " ligne " + std::to_string(open.back().second) + ".";
+            open.pop_back();
+        }
+    }
+    if (!open.empty()) {
+        line = open.back().second;
+        return std::string("« ") + open.back().first + " » ouvre " + nameOf(open.back().first) + " que ce code ne ferme pas.";
+    }
+    std::string last = text;
+    while (!last.empty() && (last.back() == '\n' || last.back() == '\r' || last.back() == ' ' || last.back() == '\t')) last.pop_back();
+    if (!last.empty() && last.back() == '\\') {
+        line = 1 + static_cast<int>(std::count(last.begin(), last.end(), '\n'));
+        return "La dernière ligne se termine par « \\ » : elle s'attacherait la suite du programme.";
+    }
+    return std::string();
 }
 
 // Un cadre a un contenu dès qu'il porte un fil, ou un nœud autre qu'un commentaire.
@@ -297,6 +387,7 @@ private:
             info.name = g.name;
             info.scope = "global";
             info.def = g.def;
+            info.base = g.base;
             info.constant = g.constant;
             info.type = parseType(g.type);
             if (!isConcrete(info.type)) info.type = Type::F64;
@@ -356,9 +447,10 @@ private:
             info.name = v.name;
             info.scope = v.scope;
             info.def = v.def;
+            info.base = v.base;
             const Type declared = parseType(v.type);
             if (isConcrete(declared)) info.type = declared;
-            else if (v.scope == "in") info.type = Type::F64;    // une entrée a toujours un type déclaré
+            else if (v.scope == "in" || v.scope == kScopeInOut) info.type = Type::F64;    // une entrée a toujours un type déclaré
             else info.automatic = true;
             va.vars[v.id] = info;
         }
@@ -409,11 +501,11 @@ private:
             idents.insert(id);
             return id;
         };
-        for (const char* scope : {"in", "out", "local"}) {
+        for (const char* scope : {"in", "inout", "out", "local"}) {
             for (const Variable& v : vi.variables) {
                 if (v.scope != scope) continue;
                 const bool out = v.scope == "out";
-                const char* fallback = v.scope == "in" ? "entree" : (out ? "sortie" : "variable");
+                const char* fallback = v.scope == "in" ? "entree" : v.scope == kScopeInOut ? "entree_sortie" : (out ? "sortie" : "variable");
                 va.vars[v.id].ident = uniqueIdent(variableIdent(v.name, fallback), out ? "_out" : "");
             }
         }
@@ -438,7 +530,10 @@ private:
             t.ident = info.ident;
             t.type = info.type;
             t.def = v.def;
-            (v.scope == "in" ? va.iface.inputs : va.iface.outputs).push_back(t);
+            t.base = v.base;
+            t.inout = v.scope == kScopeInOut;
+            if (v.scope != "out") va.iface.inputs.push_back(t);
+            if (v.scope != "in") va.iface.outputs.push_back(t);
         }
         for (const Variable& v : vi.variables)
             if (v.scope == "local" && va.vars[v.id].reads + va.vars[v.id].writes > 0) va.locals.push_back(v.id);
@@ -546,8 +641,9 @@ private:
             t.type = v.type;
             t.read = v.liveReads > 0;
             t.written = v.liveWrites > 0;
-            // Une sortie qu'on lit, ou qu'aucune écriture ne remplace à coup sûr, part de sa valeur initiale.
-            t.needsInit = v.liveReads > 0 || !v.surelyWritten;
+            // Une sortie qu'on lit, ou qu'aucune écriture ne remplace à coup sûr, part de sa valeur
+            // initiale. Une entrée et sortie part de ce que l'appelant lui donne.
+            t.needsInit = !t.inout && (v.liveReads > 0 || !v.surelyWritten);
         }
     }
 
@@ -594,6 +690,9 @@ private:
                 }
                 for (const Terminal& t : ci.outputs) info.outputs.push_back(makePin(t.id, t.name, t.type));
             }
+        } else if (n.type == kNodeCode) {
+            info.kind = NodeKind::Code;
+            describeCode(vi, info);
         } else if (n.isStructure()) {
             info.kind = n.type == kNodeWhile ? NodeKind::While
                         : n.type == kNodeFor ? NodeKind::For
@@ -606,16 +705,22 @@ private:
         } else if (const BlockDef* b = project_.blocks.find(n.type)) {
             info.kind = NodeKind::Block;
             info.block = b;
-            info.inputs = b->inputsFor(n.props);     // l'entrée répétable, en autant d'exemplaires que le nœud en demande
-            info.outputs = b->outputs;
+            info.inputs = b->inputsFor(n.props);     // le groupe répété, en autant d'exemplaires que le nœud en demande
+            info.outputs = b->outputsFor(n.props);
             if (const PinDef* repeated = b->repeated()) {
                 if (n.props.has(kPropRepeat)) {
                     const Json& asked = n.props[kPropRepeat];
                     const bool whole = asked.isNumber() && asked.asNumber() == static_cast<double>(asked.asInt(0));
                     if (!whole || asked.asInt(0) < 1 || asked.asInt(0) > repeated->repeatMax) {
-                        const int fixed = static_cast<int>(b->inputs.size()) - 1;
-                        error(vi.name, n.id, "Le nombre d'entrées de « " + b->name + " » va de " + std::to_string(fixed + 1) + " à " +
-                                                 std::to_string(fixed + repeated->repeatMax) + ".");
+                        // Les mots de l'éditeur (blocks.js, inputRange) : un bloc qui nomme ses exemplaires,
+                        // ou dont le groupe a plusieurs entrées ou des sorties, parle de son groupe.
+                        const int fixed = static_cast<int>(b->fixedInputs());
+                        if (fixed + 1 == static_cast<int>(b->inputs.size()) && !b->repeatsOutputs() && !b->raw.has("repeatName"))
+                            error(vi.name, n.id, "Le nombre d'entrées de « " + b->name + " » va de " + std::to_string(fixed + 1) + " à " +
+                                                     std::to_string(fixed + repeated->repeatMax) + ".");
+                        else
+                            error(vi.name, n.id, "Le groupe d'entrées de « " + b->name + " » se répète de 1 à " +
+                                                     std::to_string(repeated->repeatMax) + " fois.");
                     }
                 }
             }
@@ -623,6 +728,51 @@ private:
             error(vi.name, n.id, "Bloc inconnu : « " + n.type + " ».");
         }
         return info;
+    }
+
+    // Broches d'un nœud de code C++ : celles qu'il déclare. Le nom d'une broche est celui de la variable
+    // que le texte emploie : il lui faut la forme d'un nom C++, et ne ressembler à aucun autre du nœud.
+    void describeCode(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        std::set<std::string> ids, names;
+        const auto read = [&](const char* key, std::vector<PinDef>& list) {
+            for (const Json& pj : n.props[key].items()) {
+                const std::string id = pj["id"].asString();
+                const std::string name = pj["name"].asString();
+                if (id.empty() || !ids.insert(id).second) {
+                    error(vi.name, n.id, "Une broche de ce nœud de code n'a pas d'identifiant qui lui soit propre.");
+                    continue;
+                }
+                const Type type = parseType(pj["type"].asString());
+                list.push_back(makePin(id, name, isConcrete(type) ? type : Type::Unknown));
+                if (!isConcrete(type))
+                    error(vi.name, n.id, "La broche « " + name + " » de ce nœud de code n'a pas de type de donnée.", id);
+                if (!isPlainIdent(name))
+                    error(vi.name, n.id,
+                          "« " + name + " » ne peut pas nommer une broche de code C++ : il faut des lettres sans accent, des "
+                          "chiffres ou « _ », sans chiffre en tête.",
+                          id);
+                else if (isCppReserved(name))
+                    error(vi.name, n.id,
+                          "« " + name + " » ne peut pas nommer une broche de code C++ : c'est un mot du langage, ou un nom que des "
+                          "en-têtes courants redéfinissent.",
+                          id);
+                else if (!names.insert(name).second)
+                    error(vi.name, n.id, "Deux broches de ce nœud de code portent le nom « " + name + " ».", id);
+            }
+        };
+        read(kCodeInputs, info.inputs);
+        read(kCodeOutputs, info.outputs);
+
+        std::string text = n.props[kCodeText].asString();
+        text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+        int line = 0;
+        const std::string fault = codeTextFault(text, line);
+        if (!fault.empty()) {
+            error(vi.name, n.id, fault);
+            result_.diagnostics.back().line = line;
+        }
     }
 
     // Broches d'une structure, sur ses deux faces. Le type d'un tunnel se détermine à l'analyse.
@@ -858,6 +1008,7 @@ private:
             case NodeKind::VarWrite: return "la variable « " + pin.name + " »";
             case NodeKind::SubVi: return "l'entrée « " + pin.name + " » du sous-VI « " + info.callee + " »";
             case NodeKind::Block: return "l'entrée « " + pin.name + " » de « " + info.block->name + " »";
+            case NodeKind::Code: return "l'entrée « " + pin.name + " » du nœud de code";
             default: break;
         }
         return "l'entrée « " + pin.name + " »";
@@ -943,6 +1094,22 @@ private:
                 for (const PinDef& pin : info.outputs) info.out[pin.id] = pin.type;
                 if (project_.vis.count(info.callee) && info.callee != vi.name && result_.hasErrors(info.callee))
                     error(vi.name, n.id, "Le sous-VI « " + info.callee + " » contient des erreurs.");
+                return;
+            }
+
+            case NodeKind::Code: {
+                for (const PinDef& pin : info.inputs) {
+                    InputInfo ii = connectionOf(va, n.id, pin, scope);
+                    ii.type = pin.type;
+                    if (!ii.connected) {
+                        error(vi.name, n.id, "L'entrée « " + pin.name + " » de ce nœud de code n'est pas câblée.", pin.id);
+                    } else if (isConcrete(ii.sourceType) && isConcrete(ii.type)) {
+                        if (!convertible(ii.sourceType, ii.type)) mismatch(vi, info, pin, ii.type, ii.sourceType, ii.wire);
+                        else ii.coerced = ii.sourceType != ii.type;
+                    }
+                    info.in[pin.id] = ii;
+                }
+                for (const PinDef& pin : info.outputs) info.out[pin.id] = pin.type;
                 return;
             }
 

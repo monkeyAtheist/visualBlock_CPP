@@ -12,7 +12,8 @@ from test_ui import app, browser, name_variable, new_project, open_vi, place, sa
 from test_ui_mise_en_page import audit
 from test_ui_structures import at, save
 
-FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Chaîne", "Tableau", "Console", "Temps", "Erreurs"]
+FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Console", "Fichiers",
+            "Temps", "Erreurs"]
 
 
 # --- aides ------------------------------------------------------------------------------------
@@ -154,7 +155,7 @@ def test_le_pointeur_traverse_les_tuiles_sans_changer_de_famille(app):
     open_pose(page)
     tile(page, "Variables").hover()
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Variables")
-    target = plate(page).locator(".pose-item", has_text="Sortie du VI")
+    target = plate(page).locator('.pose-item[title="Sortie du VI"]')
     box = target.bounding_box()
     # Un seul geste, découpé en pas rapprochés : il survole Structures, Constantes et Numérique au passage.
     page.mouse.move(box["x"] + 30, box["y"] + box["height"] / 2, steps=12)
@@ -211,7 +212,7 @@ def test_recherche(app):
     page.keyboard.type("timer")
     assert names(pose.locator(".pose-results")) == ["Boucle cadencée"]
     pose.locator(".picker-input").fill("chaine")
-    assert names(pose.locator(".pose-results"))[:3] == ["Chaîne en nombre", "Constante chaîne", "Longueur de chaîne"]   # début du nom, puis début d'un mot
+    assert names(pose.locator(".pose-results"))[:3] == ["Chaîne en nombre", "Chaîne en entier", "Constante chaîne"]   # début du nom, puis début d'un mot
     pose.locator(".picker-input").fill("xyzzy")
     expect(pose.locator(".picker-empty")).to_have_text("Aucun bloc ne correspond.")
 
@@ -238,11 +239,16 @@ def test_tout_au_clavier(app):
         page.keyboard.press("ArrowRight")
     expect(active).to_have_attribute("data-family", "Numérique")
     page.keyboard.press("ArrowDown")
+    expect(active).to_have_attribute("data-family", "Chaîne")
+    page.keyboard.press("ArrowDown")
+    expect(active).to_have_attribute("data-family", "Temps")
+    for _ in range(3):
+        page.keyboard.press("ArrowLeft")
     expect(active).to_have_attribute("data-family", "Tableau")
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Tableau")
-    page.keyboard.press("ArrowLeft")
-    expect(active).to_have_attribute("data-family", "Chaîne")
     page.keyboard.press("ArrowRight")
+    expect(active).to_have_attribute("data-family", "Console")
+    page.keyboard.press("ArrowLeft")
 
     # Entrée : le repère entre dans la plaque. Les flèches y suivent les deux colonnes, d'un sous-groupe
     # à l'autre.
@@ -429,7 +435,7 @@ def test_variables_existantes_sous_vi_et_blocs_du_projet(app):
     # Les variables : celles que l'on crée, puis celles du VI, qu'un clic pose sans rien demander.
     tile(page, "Variables").click()
     expect(plate(page).locator(".pose-head")).to_have_text(["Créer", "Variables existantes"])
-    assert names(plate(page)) == ["Variable", "Entrée du VI", "Sortie du VI", "x", "y", "moyenne"]
+    assert names(plate(page)) == ["Variable", "Entrée du VI", "Sortie du VI", "Entrée et sortie du VI", "x", "y", "moyenne"]
     before = page.locator(".node").count()
     plate(page).locator(".pose-item", has_text=re.compile(r"^.?y$")).click()
     expect(page.locator(".node")).to_have_count(before + 1)

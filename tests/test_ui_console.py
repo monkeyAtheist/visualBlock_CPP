@@ -127,12 +127,14 @@ def test_la_famille_console_dans_le_menu_de_pose(app):
     assert plate(page).locator(".pose-head").all_inner_texts() == ["Afficher", "Demander", "Système"]
     assert names(plate(page)) == ["Afficher", "Afficher sans retour à la ligne", "Demander un texte", "Demander un nombre",
                                   "Demander un entier", "Demander oui ou non", "Attendre la touche Entrée",
-                                  "Exécuter une commande", "Lancer une commande"]
+                                  "Exécuter une commande", "Lancer une commande", "Arguments du programme",
+                                  "Variable d'environnement", "Modifier l'environnement"]
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(page.locator(".pose")).to_have_count(0)
-    # « cmd », « saisie », « clavier » : les mots de l'utilisateur mènent aux blocs.
-    for word, block in (("cmd", "Exécuter une commande"), ("saisie", "Demander un texte"), ("clavier", "Demander un texte")):
+    # « cmd », « saisie », « clavier », « argv », « setenv » : les mots de l'utilisateur mènent aux blocs.
+    for word, block in (("cmd", "Exécuter une commande"), ("saisie", "Demander un texte"), ("clavier", "Demander un texte"),
+                        ("argv", "Arguments du programme"), ("setenv", "Modifier l'environnement")):
         pose = open_pose(page)
         page.keyboard.type(word)
         expect(pose.locator(".pose-item .pose-name").first).to_have_text(block)

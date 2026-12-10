@@ -6,10 +6,33 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 
 ![L'éditeur : le projet d'exemple DemoSequence, après exécution](docs/apercu.png)
 
-« Filaire » est un nom de travail. Version 0.9.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, et maintenant un menu de pose rangé par familles, des blocs dont le nombre d'entrées se règle, et le remplacement d'un bloc par un autre.
+« Filaire » est un nom de travail. Version 0.13.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, et maintenant l'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur.
 
-## Ce que fait la version 0.9.0
+## Ce que fait la version 0.13.0
 
+- **L'éditeur dans sa fenêtre, sans console** : sous Windows, `filaire.exe` est une application. Lancé d'un double-clic, il ouvre l'éditeur dans une fenêtre à lui, sans onglets ni barre d'adresse, et rien d'autre n'apparaît : ni console, ni onglet de navigateur. La fenêtre est celle de Microsoft Edge, présent sur tout Windows (ou de Chrome), lancé en mode application avec un profil propre à Filaire. Fermer la fenêtre arrête Filaire, et le programme en cours avec lui ; une modification non enregistrée, ou un programme qui tourne, fait d'abord demander confirmation.
+- **`filaire-console.exe`** : le même outil, avec sa console, comme jusqu'ici. Il ouvre l'éditeur dans un onglet du navigateur et s'arrête par Ctrl+C ; c'est lui qui sert en ligne de commande (`filaire-console check …`). `build.bat` et `build_msvc.bat` produisent les deux exécutables.
+- **Un seul Filaire par workspace** : relancer `filaire.exe` pendant qu'il tourne ouvre une fenêtre de plus sur le même éditeur, au lieu d'un second serveur qui écrirait les mêmes fichiers.
+- **Au choix** : `--app` ouvre la fenêtre d'application depuis la console, et sous Linux ou macOS avec Chrome, Chromium ou Edge ; `--navigateur` ouvre un onglet du navigateur par défaut.
+
+- **Câbler au clic** : un clic sur une broche, et le fil suit la souris ; un clic sur l'autre broche le pose. Entre les deux, chaque clic dans le vide pose un **point d'ancrage** par où le fil passera, en y tournant : son tracé se choisit pendant qu'on le tire. Retour arrière retire le dernier point, Échap ou le clic droit abandonnent le fil. Le glisser d'une broche à l'autre reste possible.
+- **Se brancher sur un fil** : depuis une entrée, un clic sur un fil existant y branche l'entrée, qui prend la source de ce fil ; le nouveau fil s'en détache à l'endroit cliqué, d'un point de dérivation. Un Ctrl+clic sur un fil (ou « Brancher un fil ici », dans son menu) en fait partir un nouveau. Depuis une sortie, un clic sur un fil lui donne cette source, à partir du point cliqué (0.12.1).
+- **Entrée et sortie d'un VI** : une portée de plus pour une variable du VI. Le VI la reçoit, la modifie et la rend : l'appel a une broche de chaque côté, sur la même ligne, et la fonction C++ la reçoit par référence (`std::vector<double>& points`). Des appels mis à la suite se relient par des fils droits. Quand un VI écrit dans une simple entrée, ce que l'appelant ne voit pas, ses propriétés le disent et proposent d'en faire une entrée et sortie. Un sous-VI tiré d'une sélection qui lit et écrit une variable reçoit une entrée et sortie, au lieu d'une entrée et d'une sortie « (sortie) ».
+- **Blocs à exemplaires** : « Indexer un tableau » prend plusieurs indices, chacun avec sa sortie en face de lui, et un indice non câblé prend celui qui suit le précédent ; de même « Sous-tableau » et « Sous-chaîne », dont un début non câblé reprend où le morceau précédent s'arrête, « Code d'un caractère », « Tester un bit » et « Extraire un champ », qui découpe un registre en champs accolés, et « Rechercher un élément », qui cherche plusieurs éléments. « Remplacer un élément », « Changer un bit », « Inverser un bit » et « Insérer un champ » font plusieurs remplacements à la suite, « Ajouter un élément » plusieurs ajouts. Le nombre se règle comme celui des entrées d'Additionner : menu, propriétés, poignée.
+- **Corrections** : le cadre de sélection ne se dessinait plus pendant qu'on le tirait, même s'il sélectionnait toujours (0.12.0). Un entier affiché en hexadécimal ou en binaire repassait en décimal quand on rouvrait son VI dans l'éditeur, et l'enregistrement le perdait (0.11.0). Un simple clic sur une entrée câblée supprimait son fil sans rien dire : il le décroche maintenant, et le fil suit la souris ; Échap le remet en place, Suppr le supprime.
+
+
+- **Chaînes** : sous-chaîne, recherche, remplacement, découpage et jonction (une ligne de CSV en un geste), espaces retirés, majuscules et minuscules accents compris, nombre écrit avec ses décimales et la virgule décimale, entier en hexadécimal ou dans une autre base et l'inverse, codes des caractères, fin de ligne et tabulation. « Longueur de chaîne » compte maintenant des caractères, et non plus des octets.
+- **Fichiers et chemins** : dossier du projet, de l'exécutable, courant, temporaire, personnel ; construire et découper un chemin, changer l'extension ; lire et écrire un fichier texte ou ses lignes, ajouter une ligne à un journal ; existence, taille, liste d'un dossier selon un motif (`*.csv`), création d'un dossier, copie, déplacement, suppression. Les fichiers d'Excel se lisent tels quels, en UTF-8 comme en Windows-1252, et s'écrivent avec le BOM qu'il attend.
+- **Date et heure** : l'horodatage du moment, à la milliseconde ; écrit au format voulu (`%d/%m/%Y %H:%M:%S.%L`, noms des jours et des mois en français) ; décomposé en année, mois, jour… et recomposé.
+- **Système** : les arguments donnés au programme, et ses variables d'environnement, lues et modifiées. Sous Windows, arguments et options arrivent en UTF-8, accents compris.
+- **Bits** : et, ou, ou exclusif, non, décalages, rotation ; tester, changer ou inverser un bit, extraire ou insérer un champ, compter les bits à 1 ; assembler et découper des octets.
+- **Hexadécimal et binaire** : une constante, une variable ou une globale entière s'affiche en `0x0FFF` ou en `0b0101_1010`, sur le diagramme, dans le C++ généré et à la fin du programme ; un entier se saisit ainsi partout, dans l'éditeur, en option du programme et au clavier.
+- **Exemple `DemoJournal`** : un journal de mesures en CSV, horodaté, relu à la fin.
+
+- **Sous-VI à partir d'une sélection** : on sélectionne des blocs, clic droit, « Créer un sous-VI à partir de la sélection… ». Ils partent dans un nouveau VI et un appel prend leur place ; les fils coupés deviennent ses entrées et ses sorties, les variables qu'ils lisent ou écrivent le suivent. Ce que l'opération changerait au programme est refusé ou annoncé, jamais passé sous silence.
+- **Nœud de code C++** : un bloc dont on écrit le corps sur le diagramme. Ses broches, que l'on ajoute, nomme et type à la main, sont les variables du code : il lit ses entrées, il range ce qu'il rend dans ses sorties.
+- **Erreurs du compilateur rendues aux blocs** : quand g++, clang++ ou MSVC refuse une ligne, l'erreur s'affiche sur le bloc d'où vient cette ligne, dans la liste des erreurs, et, pour un nœud de code, sur la ligne de son texte.
 - **Fils et structures** : un fil relâché sur le bord d'une structure y pose un tunnel ; un fil tiré d'un bloc à un autre en passant dans une structure la traverse, et ce qui le reçoit attend qu'elle ait fini ; celui qui la contourne passe derrière elle, estompé. La valeur qui traverse une boucle se prend à son entrée : elle en sort même si la boucle ne fait aucun tour.
 - **Console interactive** : des blocs demandent un texte, un nombre, un entier, oui ou non ; d'autres lancent une commande du système et rendent ce qu'elle écrit. Sous la console de l'éditeur, un champ envoie au programme en cours ce que l'on y saisit.
 - **Mathématiques** : arc sinus, arc cosinus, arc tangente, fonctions hyperboliques et leurs inverses, logarithme en base N et en base 2, racine cubique et n-ième, hypoténuse, degrés et radians, signe, limiter, « pas un nombre ? ».
@@ -45,24 +68,22 @@ Filaire est écrit en C++17, **sans aucune dépendance** : le compilateur dont i
 
 | Système | Commande | Résultat |
 | --- | --- | --- |
-| Windows, MinGW-w64 (g++ 10 ou plus dans le PATH) | `build.bat` | `filaire.exe` |
-| Windows, Visual Studio | `build_msvc.bat` depuis « x64 Native Tools Command Prompt for VS » | `filaire.exe` |
+| Windows, MinGW-w64 (g++ 10 ou plus dans le PATH) | `build.bat` | `filaire.exe`, l'application, et `filaire-console.exe` |
+| Windows, Visual Studio | `build_msvc.bat` depuis « x64 Native Tools Command Prompt for VS » | `filaire.exe` et `filaire-console.exe` |
 | Linux, macOS | `./build.sh` | `./filaire` |
-| Partout, avec CMake | `cmake -S . -B out` puis `cmake --build out` | `out/filaire` |
+| Partout, avec CMake | `cmake -S . -B out` puis `cmake --build out` | `out/filaire` (et sous Windows `out/filaire-console`) |
 
 Pour obtenir g++ sous Windows : WinLibs, MSYS2 ou w64devkit conviennent ; la page <https://www.mingw-w64.org/downloads/> les recense. WinLibs et w64devkit se décompressent dans un dossier, sans installation.
 
 **GCC et les espaces dans les chemins.** Installez MinGW dans un dossier dont le chemin ne contient pas d'espace : `C:\mingw64` plutôt que `C:\Program Files\mingw64`. Sinon l'édition de liens de GCC échoue avec `ld.exe: cannot find C:/Program` ; c'est un défaut connu de GCC (bogue driver/98175), qui touche n'importe quel programme et pas seulement Filaire. `build.bat` et Filaire le contournent quand Windows fournit un nom court pour le dossier (`C:\PROGRA~1`), en appelant g++ par ce nom court avec `-no-canonical-prefixes` ; un dossier sans espace reste le plus sûr.
 
-**État des plateformes.** Tout est compilé et testé sous Linux, avec g++ 13 et clang++ 18. Sous Windows, les versions 0.2, 0.3 puis 0.6 ont été compilées avec g++ (MinGW-w64, jusqu'à g++ 16.1) et utilisées avec succès : édition, boucles, tableaux, génération, compilation et exécution, dont l'exemple de la boucle cadencée. La version 0.7 n'y a pas encore tourné. Ce qu'elle a de propre à Windows tient en trois points, relus mais pas encore exécutés : la liste des lecteurs dans le choix d'un dossier, l'ouverture d'un dossier dans l'Explorateur, et le fichier de réglages rangé dans `%APPDATA%`. Restent à constater sous Windows : la précision d'une boucle cadencée mesurée de l'intérieur du programme (voir les limites), qu'un programme qui boucle sans fin disparaît bien quand on ferme Filaire, et la voie MSVC (`build_msvc.bat`, compilation des projets avec `cl`), jamais essayée : signalez les messages d'erreur exacts au premier essai.
+**État des plateformes.** Tout est compilé et testé sous Linux, avec g++ 13 et clang++ 18. Sous Windows, les versions 0.2, 0.3, 0.6 puis 0.9.0 ont été compilées avec g++ (MinGW-w64) et utilisées avec succès : édition, boucles, tableaux, génération, compilation et exécution, fils à travers les structures, bloc « Exécuter une commande ». La 0.11.0 et la 0.12.0 y ont été compilées de même, sous Windows sur ARM. La 0.13 l'est moins : son application fenêtrée (sous-système Windows, recherche d'Edge dans le registre, fenêtre d'application, journal, boîte d'erreur) n'a été vérifiée ici que par le contrôle de syntaxe des branches Windows, et sa fenêtre avec Chromium sous Linux. Ce que la 0.10 a de propre à un compilateur : la lecture de ses messages d'erreur. Celle de g++ et de clang++ est vérifiée sur leurs vrais messages, sous Linux ; celle de MSVC ne l'est que sur des messages écrits à la main dans son format. Si une erreur de compilation n'arrive pas sur son bloc, la console la montre toujours telle quelle : signalez alors la ligne exacte. Restent à constater sous Windows : la liste des lecteurs dans le choix d'un dossier et l'ouverture d'un dossier dans l'Explorateur, relues mais dont rien ne dit qu'elles ont servi ; la précision d'une boucle cadencée mesurée de l'intérieur du programme (voir les limites) ; qu'un programme qui boucle sans fin disparaît bien quand on ferme Filaire ; et la voie MSVC (`build_msvc.bat`, compilation des projets avec `cl`), jamais essayée.
 
 ## Premier lancement
 
-```
-filaire
-```
+Sous Windows, double-cliquez sur `filaire.exe`. Ailleurs, lancez `./filaire`, ou `./filaire --app` pour une fenêtre d'application.
 
-Filaire crée un dossier `workspace` à l'endroit où il est lancé, y dépose sept projets d'exemple, puis ouvre l'éditeur dans le navigateur (`http://127.0.0.1:8377/`). La fenêtre de console doit rester ouverte : c'est elle qui fait tourner l'outil. La fermer arrête aussi le programme en cours d'exécution.
+Filaire crée un dossier `workspace` à l'endroit où il est lancé, y dépose les projets d'exemple, puis ouvre l'éditeur. `filaire.exe` l'ouvre dans sa propre fenêtre, sans console : fermer cette fenêtre arrête Filaire, et le programme en cours d'exécution avec lui. `filaire-console.exe`, et `filaire` hors de Windows, l'ouvrent dans le navigateur (`http://127.0.0.1:8377/`) : la fenêtre de console doit alors rester ouverte, c'est elle qui fait tourner l'outil, et la fermer, ou Ctrl+C, l'arrête. Sans console, ce que Filaire y aurait écrit va dans un journal, `%LOCALAPPDATA%\Filaire\filaire.log`, réécrit à chaque lancement, et une erreur au démarrage s'affiche dans une boîte de dialogue.
 
 Pour travailler dans un autre dossier : le menu « ⋯ » du panneau Workspace (« Ouvrir un autre workspace… », « Nouveau workspace… »), ou `filaire D:\mes_projets` au lancement.
 
@@ -79,8 +100,10 @@ Chaque VI ouvert a son **onglet**. Un clic droit sur un onglet, qu'il soit affic
 | `DemoVariables` | Le contrôle d'un lot : une variable relue et réécrite à chaque tour de boucle, deux limites constantes et un compteur de défauts global, partagés avec un sous-VI |
 | `DemoSequence` | La séquence de test d'une alimentation : quatre cadres exécutés dans l'ordre, un fil qui passe d'un cadre au suivant, une condition sur une chaîne, une boucle While qui continue tant que sa condition est vraie, une trace réservée au mode Débogage |
 | `DemoCadence` | Le relevé d'une tension à intervalles réguliers : une boucle cadencée, une erreur levée quand la tension sort des limites, une gestion d'erreur qui la signale et coupe l'alimentation dans tous les cas |
+| `DemoCode` | La moyenne et l'écart type d'une série de mesures, écrits en C++ dans un nœud de code ; un second nœud en tire un verdict |
+| `DemoJournal` | Un journal de mesures en CSV : chaque mesure ajoute une ligne horodatée, faite par un sous-VI, puis le programme relit le fichier |
 
-Les exemples ne sont déposés d'office que dans le workspace du premier lancement. Ils s'ajoutent ensuite un par un, sous le nom de votre choix : menu « ⋯ » du panneau Workspace, « Ajouter un exemple… ». C'est la façon d'obtenir `DemoCadence` dans un workspace créé avant la 0.6, ou une copie neuve d'un exemple que vous avez modifié.
+Les exemples ne sont déposés d'office que dans le workspace du premier lancement. Ils s'ajoutent ensuite un par un, sous le nom de votre choix : menu « ⋯ » du panneau Workspace, « Ajouter un exemple… ». C'est la façon d'obtenir `DemoCode` dans un workspace créé avant la 0.10, ou une copie neuve d'un exemple que vous avez modifié.
 
 ## Poser, régler et remplacer des blocs
 
@@ -111,6 +134,27 @@ Huit blocs acceptent autant d'entrées qu'on leur en donne, de 2 à 17 (de 1 à 
 Les entrées s'ajoutent et se retirent par le bas. Retirer une entrée câblée emporte son fil, et l'éditeur le dit ; Annuler rend l'un et l'autre. Chaque entrée doit être câblée, comme sur tout bloc.
 
 En C++, le bloc reste une seule ligne : `const double add_n4 = a + b + c + d;`, `std::max<double>({a, b, c})`, `std::vector<int32_t>{a, b, c}`.
+
+### Blocs à exemplaires
+
+D'autres blocs se répètent par **exemplaires** : un exemplaire, ce sont quelques entrées et, le cas échéant, leur sortie, qui se rangent sur le bloc les unes sous les autres. Le nombre se règle de la même façon, par le menu (« Ajouter un indice », « Retirer le dernier champ »…), le compteur des propriétés ou la poignée, qui ajoute un exemplaire toutes les 20 px par entrée qu'il compte.
+
+| Bloc | Un exemplaire | Non câblé, à partir du deuxième |
+| --- | --- | --- |
+| Indexer un tableau | un indice et son élément, en face | l'indice qui suit le précédent |
+| Sous-tableau, Sous-chaîne | un début, une longueur et le morceau | le début reprend où le morceau précédent s'arrête |
+| Code d'un caractère | une position et son code | la position qui suit |
+| Tester un bit | une position et son bit | la position qui suit |
+| Extraire un champ | une position, une largeur et le champ | la position reprend où le champ précédent finit |
+| Rechercher un élément | un élément et son indice | (l'élément doit être câblé) |
+| Remplacer un élément | un indice et sa valeur ; une seule sortie | l'indice qui suit |
+| Ajouter un élément | un élément ; une seule sortie | (l'élément doit être câblé) |
+| Changer un bit, Inverser un bit | une position (et sa valeur) ; une seule sortie | la position qui suit |
+| Insérer un champ | une valeur, une position et une largeur ; une seule sortie | la position reprend où le champ précédent finit |
+
+Sans rien câbler, « Indexer un tableau » à trois indices donne donc les trois premiers éléments, et « Extraire un champ » à quatre exemplaires, de largeur 8 par défaut, les quatre octets d'un registre. Une longueur négative va jusqu'au bout : c'est le défaut de « Sous-chaîne », dont la dernière sous-chaîne prend ainsi le reste ; une sous-chaîne qui en suit une autre de longueur négative commence au-delà, et elle est vide. Les blocs à une seule sortie appliquent leurs exemplaires l'un après l'autre, comme autant de blocs à la suite : remplacer deux fois le même indice garde la seconde valeur.
+
+En C++, une sortie par exemplaire, chacune sur sa ligne (`const double index_n2_out2 = flrt::at(mesures, 3);`), ou une seule expression pour les blocs à une sortie (`flrt::replaced(flrt::replaced(t, 0, 1.5), 1, 2.0)`). Un indice qui suit un indice connu seulement à l'exécution se calcule par `flrt::after(i, 1)`, qui reste dans les limites d'un entier 32 bits ; un début qui suit une longueur connue seulement à l'exécution, par `flrt::after(debut, flrt::extent(longueur))`. Un VI dont un de ces blocs a plus d'un exemplaire est au format 12.
 
 ### Remplacer un bloc
 
@@ -161,6 +205,28 @@ Renommer un projet renomme son dossier et son exécutable ; les VI ouverts suive
 
 **Changer de workspace.** « Ouvrir un autre workspace… » parcourt le disque : le dossier affiché est le dossier choisi, et un chemin peut être collé dans le champ du haut. « Nouveau workspace… » crée un dossier, vide : ajoutez-y un projet ou un exemple. Les modifications en cours sont d'abord proposées à l'enregistrement. Filaire retient le workspace quitté et celui où l'on arrive : les précédents sont proposés dans le menu, et l'outil relancé sans dossier reprend le dernier. Ce petit réglage est le seul fichier que Filaire écrit hors du workspace : `%APPDATA%\Filaire\filaire.json` sous Windows, `~/.config/filaire/filaire.json` ailleurs, ou le fichier que désigne la variable d'environnement `FILAIRE_CONFIG`.
 
+## Câbler
+
+Deux façons de poser un fil entre deux broches :
+
+- **au clic** : un clic sur une broche, et le fil suit la souris ; un clic sur l'autre broche le pose. On part indifféremment de la sortie ou de l'entrée.
+- **en tirant** : appuyer sur une broche, tirer jusqu'à l'autre, relâcher.
+
+Pendant qu'un fil suit la souris :
+
+- **un clic dans le vide pose un point d'ancrage** : le fil y passe, en tournant. Il le rejoint par un coude, d'abord dans la direction où il va, puis à angle droit, et en repart à angle droit : un clic à la hauteur où va le fil marque l'endroit où il tourne. Les points se placent sur la grille des blocs ; un fil en porte douze au plus. Le tracé ainsi choisi s'enregistre avec le fil, comme celui que l'on reprend segment par segment (voir plus bas) ;
+- **Retour arrière** retire le dernier point d'ancrage ; **Échap**, le **clic droit**, ou un clic sur la broche de départ abandonnent le fil ; un clic hors de la feuille aussi ;
+- un clic sur une autre broche du même sens fait repartir le fil de celle-ci ;
+- un clic sur le **bord d'une structure** y pose un tunnel, comme quand on y relâche un fil tiré.
+
+**Se brancher sur un fil.** Le fil que l'on tire depuis une entrée peut finir sur un fil existant : l'entrée prend alors la source de ce fil. Le nouveau fil suit l'autre depuis la source et s'en détache à l'endroit cliqué, d'un point de dérivation. Dans l'autre sens, **Ctrl+clic sur un fil** (ou « Brancher un fil ici », dans son menu) en fait partir un nouveau fil, de ce point, avec la même source : un clic sur une entrée le termine.
+
+**Poser une source sur un fil.** Le fil que l'on tire depuis une sortie peut, lui aussi, finir sur un fil existant : ce fil reçoit la nouvelle source, à partir du point cliqué. L'entrée où il arrive la reçoit, comme si l'on avait câblé jusqu'à elle, et l'ancien fil s'en va ; les autres fils de la même sortie qui passent par ce point la reçoivent aussi, puisqu'ils vont du même pas jusque-là. Le nouveau fil suit le tracé choisi jusqu'au point cliqué, puis celui de l'ancien. Pour ne reprendre qu'un fil d'un faisceau, visez-le après l'endroit où il se sépare des autres. Un fil décroché d'une entrée, ou parti d'un fil par Ctrl+clic, porte une source et se pose de même. Un clic sur un fil de la même source que le fil en cours y pose un point d'ancrage.
+
+**Un fil déjà posé** se décroche de son entrée : un clic (ou un appui suivi d'un glisser) sur l'entrée, et le fil suit la souris depuis sa source. Un clic sur une autre entrée l'y rebranche ; Échap le remet en place ; Suppr le supprime, comme le relâcher dans le vide après l'avoir tiré.
+
+Un fil dont on a choisi le tracé par des points d'ancrage, ou qui se branche sur un autre, ne traverse pas les structures qu'il croise : il passe là où on l'a mené. Le geste qui fait traverser une structure (voir « Faire traverser une structure à un fil ») vaut pour un fil sans point d'ancrage.
+
 ## Tracé des fils
 
 Un fil se trace seul : il quitte sa source à l'horizontale, descend ou monte par un tronçon vertical placé à mi-chemin, et rejoint sa destination à l'horizontale. Les fils d'une même sortie partent ensemble et partagent ce tronçon ; un point marque chaque endroit où l'un d'eux s'en sépare.
@@ -203,12 +269,13 @@ La liste s'ouvre d'elle-même quand une variable vient d'être posée ou créée
 | Locale | aucun | N'existe que dans le VI. Elle repart de sa valeur initiale à chaque exécution du VI. |
 | Entrée du VI | flèche vers une barre | Fournie par le VI appelant : une broche à gauche du sous-VI. Dans le VI principal, une option `--nom=valeur` de l'exécutable (`--nom=1,2,3` pour un tableau). |
 | Sortie du VI | flèche partant d'une barre | Rendue au VI appelant : une broche à droite du sous-VI. Dans le VI principal, elle est affichée à la fin. |
+| Entrée et sortie du VI | flèche qui traverse une barre | Les deux : fournie par l'appelant, modifiée par le VI, et rendue à la fin. Une broche de chaque côté du sous-VI, sur la même ligne. Dans le VI principal, une option `--nom=valeur`, et elle est affichée à la fin. |
 | Globale | globe | Appartient au projet : tous les VI lisent et écrivent la même. Elle part de sa valeur initiale au lancement du programme. |
 | Constante du projet | cercle marqué d'un signe égal | Une globale en lecture seule : elle garde la valeur déclarée sur la page du projet. |
 
-Une entrée peut être écrite (le VI travaille alors sur sa copie, l'appelant ne voit rien) et une sortie peut être lue : ce sont des variables comme les autres. La portée d'une variable du VI se choisit entre locale, entrée et sortie ; une globale ne se crée pas depuis un VI.
+Une entrée peut être écrite (le VI travaille alors sur sa copie, l'appelant ne voit rien) et une sortie peut être lue : ce sont des variables comme les autres. Les propriétés d'une écriture dans une entrée le rappellent, et proposent d'en faire une **entrée et sortie** : c'est elle qu'il faut pour un sous-VI qui modifie ce qu'on lui donne, un tableau auquel il ajoute des éléments par exemple. L'appelant câble la broche de droite là où il veut la valeur modifiée, sur un autre appel ou sur l'écriture de sa propre variable : un fil porte une valeur, et rien ne change dans le VI appelant sans un fil ou une écriture qui le dise. En C++, la fonction reçoit la variable par référence, `void vi_Ajout(std::vector<double>& points, double x)`. La portée d'une variable du VI se choisit entre locale, entrée, sortie, et entrée et sortie ; une globale ne se crée pas depuis un VI. Une variable n'a qu'une portée, que tous ses accès partagent : la changer sur un accès la change pour tous.
 
-**Type.** « Automatique » par défaut : la variable prend le type de ce qu'on y écrit, flottant si un entier et un flottant s'y côtoient. Une entrée et une globale ont toujours un type déclaré. Une variable peut être un tableau : son nom est alors entre crochets.
+**Type.** « Automatique » par défaut : la variable prend le type de ce qu'on y écrit, flottant si un entier et un flottant s'y côtoient. Une entrée, une entrée et sortie et une globale ont toujours un type déclaré. Une variable peut être un tableau : son nom est alors entre crochets.
 
 **Dans quel ordre.** C'est la question que posent les variables, puisqu'elles relient deux endroits du diagramme sans fil. La règle est celle de tout le diagramme : dans un cadre, un bloc attend ceux dont il reçoit un fil ; les autres s'exécutent **de gauche à droite, puis de haut en bas**. Donc :
 
@@ -402,6 +469,8 @@ Si aucune ne l'attrape, le programme s'arrête en l'affichant, avec l'endroit d'
 Erreur 2 : tension hors limites (VI « Main », bloc n16)
 ```
 
+Les blocs de base lèvent leurs propres erreurs, avec des codes négatifs : −1 pour une exception C++ (d'un bloc du projet ou d'un nœud de code), −2 quand il n'y a plus rien à lire au clavier, −3 pour un fichier ou un dossier, −4 pour une valeur hors limites (une date, un nom de variable d'environnement). Les codes positifs restent les vôtres.
+
 ### Gestion d'erreur
 
 Une structure à trois cadres, dont un seul est visible à la fois ; les flèches ◂ ▸ de sa légende passent de l'un à l'autre. Son trait de gauche est épais.
@@ -444,11 +513,14 @@ La famille **Console** range ses blocs en trois groupes.
 | **Afficher sans retour à la ligne** | Écrit une valeur et reste sur la ligne : le prochain affichage vient à la suite. |
 | **Demander un texte** | Écrit l'invite, attend une ligne saisie au clavier, la rend. |
 | **Demander un nombre** | De même, et rend un flottant. La virgule décimale est admise comme le point (`3,5`), ainsi que `1e3`. |
-| **Demander un entier** | De même, et rend un entier de 32 bits. |
+| **Demander un entier** | De même, et rend un entier de 32 bits, écrit en décimal, en hexadécimal (`0x1F`) ou en binaire (`0b101`). |
 | **Demander oui ou non** | Rend vrai pour `o`, `oui`, `y`, `yes`, `1`, `v`, `vrai`, `true` ; faux pour `n`, `non`, `no`, `0`, `f`, `faux`, `false`. Majuscules et minuscules se valent. |
 | **Attendre la touche Entrée** | Écrit l'invite (« Appuyez sur Entrée pour continuer… » si rien n'y est câblé) et attend. |
 | **Exécuter une commande** | Confie une commande au système et attend sa fin. Rend ce qu'elle a écrit sur sa sortie standard, sans les retours à la ligne de la fin, et son code de sortie. |
 | **Lancer une commande** | De même, mais ce que la commande écrit s'affiche dans la console, au fur et à mesure. Rend son code de sortie. |
+| **Arguments du programme** | Les arguments donnés au programme sur sa ligne de commande, sans son nom : un tableau de chaînes. |
+| **Variable d'environnement** | La valeur d'une variable d'environnement (`PATH`, `USERNAME`, ou une variable propre au banc), et si elle existe. |
+| **Modifier l'environnement** | Donne une valeur à une variable d'environnement ; une valeur vide la supprime. |
 
 L'entrée « invite » des blocs de saisie est facultative : sans elle, rien n'est écrit avant d'attendre.
 
@@ -464,7 +536,11 @@ L'entrée « invite » des blocs de saisie est facultative : sans elle, rien n'e
 
 **Commandes.** La commande est confiée à `cmd.exe` sous Windows, à `/bin/sh` ailleurs : elle s'écrit comme dans une fenêtre de commandes (`dir /b *.csv`, `ping -n 1 192.168.0.10`, `python mesure.py --voie 2`). Le programme attend qu'elle ait fini. Son code de sortie vaut 0, d'ordinaire, quand tout s'est bien passé ; −1 si elle n'a pas pu être lancée. « Exécuter une commande » ne rend que la sortie standard : ajoutez `2>&1` à la fin de la commande pour y joindre les messages d'erreur. Une commande lancée hérite de l'entrée du programme : si elle lit le clavier, c'est elle qui reçoit ce que vous saisissez.
 
-En C++ : `flrt::ask_f64(invite, "VI « Main », bloc n5")`, `flrt::capture_command(commande, sortie)`, `flrt::run_command(commande)`.
+**Arguments.** Sans le bloc « Arguments du programme », l'exécutable n'accepte en options que les entrées du VI principal (`--nom=valeur`), et refuse le reste. Avec lui, le programme lit ses arguments lui-même : rien n'est refusé, `--help` lui revient, et les entrées du VI principal se règlent toujours par `--nom=valeur`. Dans l'éditeur, ils se saisissent dans le champ « Arguments du programme », au-dessus de la console.
+
+**Environnement.** Une variable modifiée l'est pour le programme et pour les commandes qu'il lance ensuite, pas pour la fenêtre d'où il a été lancé. Un nom vide, ou qui contient « = », lève une erreur de code −4.
+
+En C++ : `flrt::ask_f64(invite, "VI « Main », bloc n5")`, `flrt::capture_command(commande, sortie)`, `flrt::run_command(commande)`, `flrt::program_arguments()`, `flrt::environment_variable(nom, valeur)`.
 
 ## Mathématiques
 
@@ -524,6 +600,8 @@ Clic droit sur un tunnel pour changer d'avis : « Indexer le tableau » ou « Pa
 
 Ces blocs s'adaptent au type des éléments : « Indexer un tableau » rend un flottant pour un tableau de flottants, une rangée pour un tableau à deux dimensions. « Égal ? », « Différent ? » et « Sélectionner » acceptent aussi des tableaux.
 
+« Indexer un tableau », « Sous-tableau », « Rechercher un élément », « Remplacer un élément » et « Ajouter un élément » se répètent par exemplaires : plusieurs éléments, plusieurs morceaux, plusieurs recherches, remplacements ou ajouts pour un seul bloc (voir « Blocs à exemplaires »).
+
 **À savoir.**
 
 - Aucun accès ne sort d'un tableau : lire en dehors donne 0, faux ou une chaîne vide ; remplacer en dehors ne change rien. Somme et moyenne d'un tableau vide valent 0.
@@ -532,6 +610,175 @@ Ces blocs s'adaptent au type des éléments : « Indexer un tableau » rend un f
 - Un registre à décalage peut porter un tableau. Pour accumuler des valeurs, préférez pourtant le tunnel de sortie indexé : « Ajouter un élément » recopie le tableau à chaque tour.
 - Saisie dans l'éditeur : les valeurs se séparent par un espace ou un point-virgule, la virgule décimale est acceptée (`1; 2,5; 4`) ; booléens `V` et `F` ; une chaîne par ligne ; pour deux dimensions, une rangée par ligne.
 - Ligne de commande : `--mesures=1,2.5,4`, et `--mesures=` pour un tableau vide. Un tableau à deux dimensions garde sa valeur initiale.
+
+## Chaînes
+
+Une chaîne est du texte en UTF-8. **Positions et longueurs se comptent en caractères** : « é » est un caractère, bien qu'il occupe deux octets, et la première position est 0. « Taille en octets » donne, elle, la place du texte en mémoire ou dans un fichier.
+
+| Groupe | Blocs |
+| --- | --- |
+| Assembler et découper | Concaténer, **Joindre**, **Découper**, **Sous-chaîne**, **Fin de ligne**, **Tabulation** |
+| Mesurer et rechercher | Longueur de chaîne, **Taille en octets**, **Rechercher**, **Contient ?**, **Commence par ?**, **Finit par ?** |
+| Modifier | **Remplacer**, **Supprimer les espaces**, **Majuscules**, **Minuscules** |
+| Convertir | Nombre en chaîne, Chaîne en nombre, **Entier en chaîne**, **Chaîne en entier**, **Code d'un caractère**, **Caractère d'un code**, **Formater un nombre** |
+
+- « Joindre » met bout à bout les éléments d'un tableau, séparés par « ; » si rien d'autre n'est câblé ; un tableau de nombres ou de booléens s'écrit comme par « Afficher » : `[1.5, 2]` donne `1.5;2`. « Découper » fait l'inverse : deux séparateurs de suite encadrent un morceau vide, comme dans un fichier CSV ; avec un séparateur vide, la chaîne se coupe aux espaces, tabulations et fins de ligne, sans morceau vide.
+- « Sous-chaîne » prend une longueur à partir d'une position, jusqu'au bout si la longueur est négative. Avec plusieurs exemplaires, elle découpe des champs de largeur fixe : un début non câblé reprend où la sous-chaîne précédente s'arrête (câblez alors les longueurs). « Rechercher » rend la position de la première occurrence à partir d'un départ, −1 si la chaîne ne la contient pas. « Remplacer » remplace toutes les occurrences, et rend leur nombre.
+- « Formater un nombre » arrondit au nombre de décimales demandé, de 0 à 17 ; « virgule décimale » écrit `3,14`, ce qu'attend Excel en français.
+- « Entier en chaîne » écrit dans une base de 2 à 36 (16 si rien n'est câblé), en au moins autant de chiffres que demandé, précédé de `0x`, `0b` ou `0o` si on le veut. Hors de la base 10, c'est le motif de 32 bits qui s'écrit : −1 donne `FFFFFFFF` en base 16. « Chaîne en entier » lit le décimal, ou `0x…` et `0b…` en base 0 ; elle rend aussi si la lecture est valide (sinon, l'entier vaut 0).
+- Majuscules et minuscules suivent les alphabets latin (accents, œ, ÿ…), grec et cyrillique, caractère pour caractère.
+- « Fin de ligne » et « Tabulation » fournissent les deux caractères qu'une constante chaîne ne permet pas de saisir.
+- Aucun de ces blocs ne lève d'erreur : une position hors de la chaîne donne une sous-chaîne vide, −1, ou rien.
+
+**Changement de comportement.** « Longueur de chaîne » comptait des octets jusqu'à la 0.10 ; elle compte maintenant des caractères. Un programme qui s'en servait pour mesurer la place d'un texte passe à « Taille en octets ».
+
+## Bits, hexadécimal et binaire
+
+La famille **Bits** travaille sur l'entier 32 bits vu comme son motif, en complément à deux : le bit 0 est celui de poids faible, le bit 31 celui du signe.
+
+| Groupe | Blocs |
+| --- | --- |
+| Opérations | **Et**, **Ou** et **Ou exclusif bit à bit**, dont le nombre d'entrées se règle ; **Non bit à bit**, **Décaler à gauche**, **Décaler à droite**, **Rotation** |
+| Bits et champs | **Tester un bit**, **Changer un bit**, **Inverser un bit**, **Compter les bits à 1**, **Extraire un champ**, **Insérer un champ** |
+| Octets | **Octets en entier**, **Entier en octets** : de l'octet 3, de poids fort, à l'octet 0 |
+
+- Un décalage de 32 rangs ou plus ne laisse rien ; un décalage négatif se fait dans l'autre sens. « Décaler à droite » fait entrer des zéros, ou, si « garder le signe », des copies du bit de signe : −8 donne alors −4.
+- Un champ se désigne par la position de son bit de poids faible et par sa largeur : le champ de 4 bits en position 4 de `0xA5` vaut `0xA`.
+- « Tester un bit », « Changer un bit », « Inverser un bit », « Extraire un champ » et « Insérer un champ » se répètent par exemplaires : un registre se décode en un seul bloc, une position non câblée suivant la précédente (voir « Blocs à exemplaires »).
+- Une position hors de 0 à 31 ne change rien, et un bit qui n'existe pas n'est pas à 1.
+
+**Afficher un entier en hexadécimal ou en binaire.** Dans ses propriétés, une constante entière, une variable entière d'un VI ou une variable globale entière a un choix **Affichage** : décimal, hexadécimal, binaire. La constante se montre alors `0x0FFF` ou `0b0101_1010` sur le diagramme ; la variable, sa valeur initiale ; une sortie du VI principal s'affiche ainsi à la fin du programme (`masque = 0x0FFF`), et le C++ généré écrit la valeur de même (`0x0FFF`, `0b0101'1010`). Un entier négatif se montre par son motif : `0xFFFFFFF0` pour −16. La valeur enregistrée reste un nombre ; « Afficher » écrit toujours en décimal, « Entier en chaîne » dans la base voulue.
+
+**Saisir un entier en hexadécimal ou en binaire**, quel que soit l'affichage : `0x1F`, `0b0101_1010` (le `_` sépare des groupes, entre deux chiffres), `-0x10`. C'est vrai dans l'éditeur, pour une option du programme (`--masque=0xFF`) et pour « Demander un entier ». Écrit sans signe, `0xFFFFFFFF` est le motif de −1 ; un nombre qui ne tient pas sur 32 bits est refusé.
+
+## Fichiers et chemins
+
+La famille **Fichiers** range ses blocs en trois groupes.
+
+| Groupe | Blocs |
+| --- | --- |
+| Chemins | **Dossier du projet**, **Dossier de l'exécutable**, **Dossier courant**, **Dossier temporaire**, **Dossier personnel**, **Chemin absolu**, **Construire un chemin**, **Découper un chemin**, **Changer l'extension** |
+| Lire et écrire | **Lire un fichier texte**, **Lire les lignes**, **Écrire un fichier texte**, **Écrire les lignes**, **Ajouter au fichier** |
+| Dossiers et fichiers | **Existe ?**, **Taille d'un fichier**, **Lister un dossier**, **Créer un dossier**, **Copier un fichier**, **Renommer ou déplacer**, **Supprimer un fichier** |
+
+- **Chemins.** Un chemin est une chaîne, accents compris. « Dossier du projet » est celui du projet quand l'exécutable est à sa place, dans `build/bin` : c'est là que ranger les fichiers qui vont avec le projet. « Construire un chemin » réunit ses morceaux par le séparateur du système (`\` sous Windows) ; un morceau vide est sauté, un chemin absolu repart de lui-même. Un chemin relatif part du dossier courant.
+- **Lire.** Un fichier se lit en entier. Il est lu en UTF-8, ou en UTF-16 s'il commence par l'indiquer, comme ceux qu'écrit PowerShell ; un fichier qui n'est pas de l'UTF-8 valide est lu comme du Windows-1252, l'encodage des « CSV (séparateur : point-virgule) » d'Excel et de l'ancien Bloc-notes. « Lire les lignes » rend un tableau, sans les fins de ligne (`\n` ou `\r\n`).
+- **Écrire.** « Écrire un fichier texte » crée le fichier ou remplace son contenu, avec le texte tel quel ; « Écrire les lignes » y met une ligne par élément d'un tableau, de chaînes ou de nombres ; « Ajouter au fichier » écrit à la fin, créant le fichier s'il le faut, et passe à la ligne si « à la ligne », vrai si rien n'y est câblé : c'est le bloc d'un journal. Les fins de ligne écrites sont des `\n`, que lisent le Bloc-notes, Excel et LabVIEW. « BOM » fait précéder le texte de l'indicateur qu'Excel attend pour lire les accents d'un `.csv` en UTF-8.
+- **Ordre.** Les blocs qui écrivent, ainsi que « Créer un dossier », rendent le chemin reçu : un fil tiré de là vers le bloc suivant fixe l'ordre des opérations. « Copier un fichier » rend le chemin de la copie, « Renommer ou déplacer » le nouveau chemin.
+- **Dossiers.** « Lister un dossier » rend les noms des fichiers et des sous-dossiers qui suivent le motif, triés : `*` pour une suite de caractères, `?` pour un caractère, plusieurs motifs séparés par des points-virgules (`*.csv;*.txt`), majuscules et minuscules confondues. « Créer un dossier » crée aussi ceux qui le contiennent, et ne fait rien s'il existe. « Copier un fichier » et « Renommer ou déplacer » acceptent pour destination un dossier existant, où l'élément garde son nom ; une copie ne remplace un fichier existant que si « remplacer », un déplacement jamais. « Supprimer un fichier » supprime un fichier ou un dossier vide, et rend faux s'il n'y avait rien à supprimer.
+- **Erreurs.** Une opération qui échoue lève une erreur de code −3, dont le message dit quoi, où et pourquoi : « impossible de lire le fichier « C:\essais\mesures.csv » : introuvable ». Une gestion d'erreur l'attrape comme une autre.
+
+## Date et heure
+
+Dans la famille **Temps**, le groupe **Date et heure** compte quatre blocs. Un instant y est un **horodatage** : un flottant, en secondes depuis le 1er janvier 1970 à 0 h UTC, millisecondes comprises. Deux horodatages se soustraient pour donner une durée.
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Horodatage** | L'instant présent. |
+| **Date et heure en texte** | L'instant écrit à l'heure locale, selon un format : `%Y-%m-%d %H:%M:%S` si rien n'est câblé. |
+| **Décomposer une date** | Année, mois, jour, heure, minute, seconde avec ses millisecondes, et jour de la semaine (1 lundi … 7 dimanche), à l'heure locale. |
+| **Composer une date** | L'horodatage d'une date et d'une heure locales. Une valeur hors de sa plage déborde sur la suivante : le mois 13 est le janvier suivant, la minute 90 une heure et demie. |
+
+Les codes du format :
+
+| Code | Donne | Code | Donne |
+| --- | --- | --- | --- |
+| `%Y` | année, `2026` | `%y` | année sur deux chiffres, `26` |
+| `%m` | mois, `01` à `12` | `%d` | jour, `01` à `31` |
+| `%H` | heure, `00` à `23` | `%M` | minute, `00` à `59` |
+| `%S` | seconde, `00` à `59` | `%L` | milliseconde, `000` à `999` |
+| `%A` | nom du jour, `jeudi` | `%B` | nom du mois, `décembre` |
+| `%j` | jour de l'année, `001` à `366` | `%u` | jour de la semaine, `1` (lundi) à `7` |
+| `%F` | `%Y-%m-%d` | `%T` | `%H:%M:%S` |
+| `%%` | `%` | | |
+
+Un autre code est recopié tel quel. Une date que le système ne sait pas convertir (avant 1970 sous Windows, au-delà de l'an 3000…) lève une erreur de code −4.
+
+Le projet d'exemple **`DemoJournal`** réunit ces familles. Chaque mesure ajoute une ligne horodatée à `mesures/journal.csv`, dans le dossier du projet ; la ligne est faite par un sous-VI, avec la tension à virgule décimale et le registre d'état en hexadécimal. Le programme relit ensuite le journal, et retrouve la dernière tension en découpant la dernière ligne :
+
+```
+horodatage;voie;tension (V);état
+2026-12-10 16:02:56.917;1;3,25;0x81
+2026-12-10 16:02:57.017;2;3,27;0x82
+…
+journal = …/DemoJournal/mesures/journal.csv
+lignes lues = 6
+dernière tension (V) = 3.33
+```
+
+## Faire un sous-VI d'une sélection
+
+Un diagramme qui grossit se découpe : on en prend un morceau et on en fait un VI.
+
+1. Sélectionnez les blocs : tirez un cadre sur le fond, clic gauche enfoncé (il prend ce qu'il touche), ou cliquez-les un à un avec Maj. Une structure se sélectionne par son bord, avec tout son contenu.
+2. Clic droit sur la sélection, « **Créer un sous-VI à partir de la sélection…** », et donnez son nom.
+
+Les blocs partent dans le nouveau VI, et un appel à ce VI prend leur place. Un double-clic sur l'appel l'ouvre.
+
+| Ce qui reliait la sélection au reste | Ce que cela devient |
+| --- | --- |
+| Un fil qui y entrait | Une entrée du sous-VI : une seule par source, même si elle alimentait plusieurs blocs |
+| Un fil qui en sortait | Une sortie : une seule par source, même lue par plusieurs blocs |
+| Une borne de la structure qui contient la sélection (`i`, un tunnel, un registre) | Elle reste dehors : c'est l'autre bout du fil |
+| Une variable du VI que la sélection lit | Une entrée, alimentée par une lecture posée devant l'appel |
+| Une variable du VI qu'elle écrit à coup sûr, sans la lire | Une sortie, reçue par une écriture posée derrière l'appel |
+| Une variable qu'elle lit et écrit | Les deux : une entrée, et une sortie nommée « … (sortie) » |
+| Une variable locale que seule la sélection emploie | Elle part avec elle (sauf dans une boucle, où sa valeur doit survivre d'un tour à l'autre) |
+| Une variable globale | Rien : elle est au projet, le sous-VI y accède comme avant |
+
+Le programme doit faire la même chose avant et après. Trois choses tiennent à la place des blocs sur la feuille, et la sélection peut les déranger ; l'éditeur s'en occupe :
+
+- **Un bloc resté dehors entre deux blocs de la sélection** (il reçoit une valeur de l'un et en rend une à l'autre) : réduite à un appel, la sélection ferait une boucle de câblage. Elle est refusée, et le message nomme le bloc : ajoutez-le à la sélection, ou retirez-en ce qu'il alimente.
+- **L'ordre d'exécution.** L'appel se pose à la place du bloc de la sélection qui s'exécutait le premier, ce qui garde l'ordre de tout le reste dans la plupart des cas. Sinon, l'éditeur compare l'ordre d'avant et celui d'après pour les blocs dont l'ordre compte (deux affichages, une écriture et une lecture de la même variable…) : s'il a changé, un message orange dit lesquels, et les repères d'ordre s'affichent. Le message passe au bout d'un moment ; la console le garde.
+- **L'ordre des entrées et des sorties du VI**, qui suit la hauteur de leurs accès : les accès posés autour de l'appel reprennent celle des accès qu'ils remplacent quand il le faut. Si l'ordre change malgré cela, le message le dit.
+
+Un dernier cas est annoncé de la même façon : une sélection qui écrit une variable puis peut lever une erreur, sous une gestion d'erreur. Une sortie de sous-VI n'est rendue qu'à la fin de l'appel : si l'erreur l'interrompt, ce qu'il avait déjà écrit ne ressort pas.
+
+Ctrl+Z défait le remplacement. Le VI créé, lui, reste dans le projet : supprimez-le depuis l'arborescence si vous n'en voulez plus.
+
+## Nœud de code C++
+
+Quand un calcul s'écrit plus vite qu'il ne se câble, ou qu'il vous faut une fonction de la bibliothèque standard, écrivez-le : le **nœud de code C++**, rangé avec les structures, est un bloc dont le corps est du texte.
+
+![L'exemple DemoCode : une faute de frappe dans le texte d'un nœud, et l'erreur du compilateur revenue sur sa ligne](docs/code.png)
+
+- **Ses broches sont les variables du code.** Les entrées sont à gauche, les sorties à droite, et leur nom se lit dans la marge : le texte lit `x`, il écrit dans `y`. Une sortie vaut 0, faux, une chaîne ou un tableau vide tant que le texte n'y a rien rangé.
+- **Écrire** : un double-clic sur le nœud ouvre son texte. Tab indente, Maj+Tab désindente, Entrée garde le retrait de la ligne. Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne. F5, depuis le texte, le valide puis lance le programme.
+- **Ajouter une broche** : clic droit sur le nœud, « Ajouter une entrée… » ou « Ajouter une sortie… » ; ou les boutons de ses propriétés. On choisit son nom et son type (flottant, entier, booléen, chaîne ; valeur simple ou tableau).
+- **Changer une broche** : clic droit dessus, « Nom et type de la broche… ». Si son nom change, le texte suit, là où c'est du code : un commentaire ou une chaîne gardent leurs mots. « Monter » et « Descendre » changent son rang sur le bord ; « Retirer cette broche » emporte son fil.
+- **Le redimensionner** : par son coin bas droit. Ce qui ne tient pas dans le cadre est annoncé en bas (« + 5 lignes ») ; le texte, lui, est entier.
+
+Le nom d'une broche est un nom de variable C++ : des lettres sans accent, des chiffres ou `_`, sans chiffre en tête, et pas un mot du langage (`for`, `double`…) ni un nom que des en-têtes courants redéfinissent (`min`, `max`, `near`…). L'éditeur le refuse à la saisie, avec la raison.
+
+Ce que le texte peut contenir :
+
+| Dans le texte | Effet |
+| --- | --- |
+| Tout ce qui s'écrit dans le corps d'une fonction C++17 | Variables, boucles, conditions, lambdas, appels à la bibliothèque standard |
+| `return;` | Termine le code du nœud, pas le VI : ce qui suit le nœud s'exécute |
+| `#include <cmath>`, `#include "mon_api.h"` | La ligne remonte en tête du fichier généré ; les en-têtes du dossier `blocs` du projet sont trouvés |
+| `throw flrt::Error(12, "pas de réponse");` | Lève une erreur, qu'une gestion d'erreur attrape comme celle du bloc « Lever une erreur » |
+| `static int appels = 0;` | Une variable qui garde sa valeur d'une exécution du nœud à la suivante |
+| `break;` hors d'une boucle du texte | Refusé par le compilateur : le texte ne peut pas interrompre une boucle du diagramme |
+
+Le texte ne voit que ses broches : ni les autres blocs, ni les variables du VI. Pour lire une variable, câblez-la sur une entrée. Les types des broches sont ceux du code généré : `double`, `int32_t`, `bool`, `std::string`, `std::vector<…>` pour un tableau. Une entrée simple est une copie, que le texte peut modifier ; une chaîne ou un tableau en entrée ne se modifient pas.
+
+L'analyse refuse, avec la ligne, ce qui déferait le code autour du nœud : une accolade, une parenthèse ou un crochet dépareillés, un commentaire `/*` resté ouvert. Tout le reste est l'affaire du compilateur.
+
+Le nœud de code est fait pour quelques lignes. Une fonction que plusieurs VI emploient a sa place dans un bloc écrit en C++ (voir « Écrire ses propres blocs en C++ ») : elle se pose alors comme n'importe quel bloc.
+
+### Les erreurs du compilateur
+
+L'analyse de Filaire vérifie le diagramme, pas le C++ que vous écrivez : c'est le compilateur qui le lit. Quand il refuse une ligne, Filaire retrouve le bloc d'où elle vient :
+
+- l'erreur est dans l'onglet **Erreurs**, précédée de « Compilation » ; un clic dessus montre le bloc ;
+- le bloc est marqué comme pour une erreur du diagramme, et son message se lit au survol et dans ses propriétés ;
+- pour un nœud de code, l'erreur dit la **ligne de son texte**, qui est surlignée ; un clic sur l'erreur ouvre le texte, cette ligne sélectionnée ;
+- la console garde la sortie complète du compilateur, telle qu'il l'a écrite.
+
+Cela vaut pour tous les blocs, et d'abord pour les vôtres : une erreur dans le gabarit d'un bloc du projet arrive sur le bloc posé ; une erreur dans un de ses en-têtes aussi, quand le compilateur dit d'où elle vient, et le message garde alors le fichier et la ligne. Ce qui n'appartient à aucun bloc (un fichier `.cpp` du dossier `blocs`, une fonction déclarée mais jamais définie) reste une erreur du projet.
+
+Ces erreurs décrivent le diagramme tel qu'il a été compilé : celles d'un VI s'effacent dès que vous le modifiez, les autres à la compilation suivante. Les avertissements du compilateur suivent le même chemin.
 
 ## Ce qui est généré
 
@@ -543,6 +790,8 @@ gen/vi_Main.h .cpp     une paire de fichiers par VI nécessaire au VI principal
 gen/vi_Moyenne.h .cpp
 gen/fl_globals.h .cpp  les variables globales et les constantes du projet, s'il en a
 gen/fl_runtime.h       petite bibliothèque d'exécution, en-tête seul
+gen/fl_text.h          ses fonctions de chaînes, incluses par les VI qui s'en servent
+gen/fl_files.h         ses chemins et ses fichiers, de même
 gen/CMakeLists.txt     pour recompiler le code généré sans l'outil
 bin/Demo(.exe)         l'exécutable
 ```
@@ -609,7 +858,39 @@ Un tableau est un `std::vector`. Un tunnel d'entrée indexé lit son élément e
 
 Les fonctions `flrt::` des tableaux (`at`, `size`, `sum`, `sorted`…) vérifient leurs indices : aucune ne lit ni n'écrit hors d'un vecteur.
 
-Une entrée du VI est un paramètre de la fonction, une sortie un paramètre par référence, une variable locale une variable déclarée en tête de fonction, une globale une variable de l'espace de noms `flg`. Une écriture est une affectation ; une lecture désigne la variable elle-même, et n'en prend une copie que si une écriture peut survenir avant le dernier usage de la valeur lue. Le VI principal de `DemoVariables` donne :
+Le texte d'un nœud de code C++ devient le corps d'une fonction du fichier, écrite avant celle du VI : une broche, un paramètre. Le nœud lui-même devient une variable par sortie, puis l'appel. Le second nœud de `DemoCode` donne :
+
+```cpp
+namespace {
+
+// Code C++ « Verdict » [n6] : le texte du nœud
+void code_n6(double ecart_type, double limite, std::string& texte)
+{
+    if (ecart_type <= limite) texte = "Série régulière";
+    else texte = "Série dispersée";
+}
+
+}  // namespace
+
+void vi_Main(const std::vector<double>& mesures_V, double& moyenne_V, double& ecart_type_V)
+{
+    …
+    // Code C++ « Verdict » [n6]
+    std::string texte_n6{};
+    code_n6(ecart_type_n2, 0.1, texte_n6);
+```
+
+Le texte est recopié tel quel, avec quatre espaces devant chaque ligne (aucune s'il contient une chaîne brute `R"(…)"`, que des espaces changeraient). C'est une vraie fonction : `return` n'en sort qu'elle, et son nom se retrouve dans un débogueur comme dans les messages du compilateur.
+
+Une entrée du VI est un paramètre de la fonction, une sortie un paramètre par référence, une entrée et sortie un paramètre par référence parmi les entrées, une variable locale une variable déclarée en tête de fonction, une globale une variable de l'espace de noms `flg`. L'appel d'un sous-VI qui a une entrée et sortie lui donne une variable qui part de ce que reçoit la broche de gauche ; la broche de droite la donne après l'appel :
+
+```cpp
+    // Sous-VI « Ajout » [n3]
+    std::vector<double> Ajout_n3_Xtab = points;
+    vi_Ajout(Ajout_n3_Xtab, 2.0);
+```
+
+ Une écriture est une affectation ; une lecture désigne la variable elle-même, et n'en prend une copie que si une écriture peut survenir avant le dernier usage de la valeur lue. Le VI principal de `DemoVariables` donne :
 
 ```cpp
 void vi_Main(const std::vector<double>& mesures_V, int32_t& defauts_releves, double& maximum_V)
@@ -744,6 +1025,8 @@ DemoTableaux --mesures_V=5.1,4.9,5.3 --tolerance_V=0.2
 Demo --help
 ```
 
+Un entier s'y donne aussi en hexadécimal ou en binaire (`--masque=0xFF`, `--masque=0b1010_0000`). Un programme qui se sert du bloc « Arguments du programme » lit lui-même ses arguments : il n'en refuse aucun, et `--help` lui revient.
+
 Sous Windows avec MinGW, l'exécutable est lié statiquement : il ne dépend d'aucune DLL de MinGW.
 
 ## Écrire ses propres blocs en C++
@@ -773,7 +1056,9 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 | `group` | Facultatif : le sous-groupe du bloc dans sa famille (« Trigonométrie »). Les sous-groupes se suivent dans l'ordre où le fichier les cite. |
 | `keywords` | Facultatif : d'autres mots sous lesquels la recherche de la palette trouve le bloc. |
 | `style` | `block` (par défaut), `operator` (petit bloc avec un `symbol`) ou `const`. |
-| `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. La dernière entrée peut être répétable : voir ci-dessous. |
+| `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. Les dernières entrées peuvent être répétables, et une sortie se répéter avec elles : voir ci-dessous. |
+| `repeatName` | Facultatif, pour une entrée répétable ou un groupe répété : le nom d'un exemplaire, `{"one": "un indice", "many": "indices"}`, que reprennent le menu, les propriétés et les messages (« Ajouter un indice », « Nombre d'indices »). Sans lui, un bloc dont seule la dernière entrée se répète parle de ses entrées (« Nombre d'entrées », en comptant les autres), et un groupe, d'exemplaires. |
+| `fold` | Facultatif, pour un groupe répété : l'entrée qui reçoit le résultat de l'exemplaire précédent (voir ci-dessous). |
 | `params` | Valeurs réglées dans les propriétés du bloc plutôt que câblées. |
 | `expr` | Expression C++ d'un bloc à une seule sortie. |
 | `code` | À la place de `expr` : liste d'instructions C++, pour plusieurs sorties ou aucune. |
@@ -796,6 +1081,22 @@ Dans `expr` et `code`, `$nom` désigne une broche ou un paramètre, `$*nom` la l
 ```
 
 Avec trois entrées câblées à `a`, `b` et `c`, l'expression devient `banc::moyenne({a, b, c})`, que reçoit par exemple une fonction `double moyenne(std::initializer_list<double>)`. Les exemplaires partagent le type de la broche ; sur une broche générique, ils s'accordent sur un type commun comme le font deux entrées `num`. `repeat` est réservé : ni une broche ni un paramètre ne peuvent porter ce nom.
+
+**Groupe répété.** Plusieurs entrées, les dernières, peuvent porter `repeat` : elles forment un groupe, qui se répète d'un bloc. La première dit le nombre d'exemplaires (`"repeat": 8`) ; les autres écrivent `"repeat": true`. Sur le bloc, les exemplaires se suivent : `voie`, `gain`, `voie2`, `gain2`… Une sortie qui porte `"repeat": true` se répète avec le groupe, en face de la première entrée de son exemplaire ; le bloc s'écrit alors avec `expr`, calculée pour chaque exemplaire, où `$voie` désigne l'exemplaire de même rang. Une entrée entière du groupe peut porter `"next"` : non câblée, à partir du deuxième exemplaire, elle vaut l'exemplaire précédent plus un pas, un nombre (`"next": 1`, des indices qui se suivent) ou l'exemplaire précédent d'une autre entrée entière du groupe (`"next": "largeur"`, des champs accolés). Ce second pas est une longueur : négative, elle va jusqu'au bout, et l'exemplaire suivant commence au-delà, à la plus grande valeur d'un entier (2147483647).
+
+```json
+{
+  "id": "banc.mesure", "name": "Mesure", "category": "Banc",
+  "inputs": [{"id": "base", "name": "base", "type": "f64"},
+             {"id": "voie", "name": "voie", "type": "i32", "default": 0, "repeat": 8, "next": 1},
+             {"id": "gain", "name": "gain", "type": "f64", "default": 1, "repeat": true}],
+  "outputs": [{"id": "out", "name": "valeur", "type": "f64", "repeat": true}],
+  "repeatName": {"one": "une voie", "many": "voies"},
+  "expr": "$base + $voie * $gain"
+}
+```
+
+Un bloc à une seule sortie qui ne se répète pas peut aussi **replier** son expression sur le groupe : `"fold": "x"` désigne une entrée hors du groupe, qui reçoit au premier exemplaire ce qui est câblé, puis le résultat de l'exemplaire précédent. « Remplacer un élément » s'écrit ainsi `"expr": "flrt::replaced($a, $i, $x)", "fold": "a"`, et ses exemplaires s'appliquent l'un après l'autre. La sortie a le type de cette entrée.
 
 **Lever une erreur depuis un bloc C++.** Un bloc signale un échec comme le fait le diagramme, en lançant une `flrt::Error` : un code, un message, et l'endroit d'où elle vient, que `$ICI` fournit.
 
@@ -823,15 +1124,26 @@ Les blocs de base sont décrits de la même façon, dans `resources/core.blocks.
 ## Ligne de commande
 
 ```
-filaire [serve] [<workspace>] [--port N] [--no-browser]
+filaire [serve] [<workspace>] [--port N] [--app | --navigateur | --no-browser]
 filaire check  <projet>
 filaire gen    <projet>
 filaire build  <projet> [--toolchain gcc|clang|msvc] [--debug]
 filaire run    <projet> [--toolchain ...] [--debug] [-- arguments du programme]
+filaire diagnose <projet> <fichier>
 filaire toolchains
 ```
 
-Sans `<workspace>`, l'éditeur reprend le dernier workspace ouvert depuis son menu, s'il existe encore ; sinon `./workspace`. `<projet>` est le dossier du projet. `check` renvoie un code de sortie non nul s'il trouve une erreur : il s'intègre tel quel dans un script ou une intégration continue. `run` rend le code de sortie du programme : 1 quand il s'est arrêté sur une erreur que rien n'a attrapée. `--debug` compile sans optimisation, avec les symboles, et définit `FL_DEBUG` : les structures de désactivation réglées « selon le mode Débogage » exécutent alors leur cadre Actif.
+Sous Windows, la ligne de commande passe par `filaire-console.exe`. `filaire.exe`, application fenêtrée, n'a pas de console à lui : lancé d'un terminal, il y écrit, mais le terminal ne l'attend pas et rend la main aussitôt.
+
+`--app` ouvre l'éditeur dans une fenêtre d'application (le navigateur installé, Edge, Chrome ou Chromium, en mode application) et arrête Filaire quand elle se ferme ; `--navigateur` l'ouvre dans un onglet du navigateur par défaut ; `--no-browser`, nulle part. Sans option, `filaire.exe` ouvre une fenêtre d'application, `filaire-console.exe` et `filaire` un onglet. Sans `<workspace>`, l'éditeur reprend le dernier workspace ouvert depuis son menu, s'il existe encore ; sinon `./workspace`. `<projet>` est le dossier du projet. `check` renvoie un code de sortie non nul s'il trouve une erreur : il s'intègre tel quel dans un script ou une intégration continue. `run` rend le code de sortie du programme : 1 quand il s'est arrêté sur une erreur que rien n'a attrapée. `--debug` compile sans optimisation, avec les symboles, et définit `FL_DEBUG` : les structures de désactivation réglées « selon le mode Débogage » exécutent alors leur cadre Actif.
+
+Quand la compilation échoue, `build` et `run` font suivre la sortie du compilateur d'une ligne par erreur, rendue au bloc d'où elle vient :
+
+```
+erreur de compilation [Main / n2, ligne 13] : ‘ecrat’ was not declared in this scope
+```
+
+`Main` est le VI, `n2` le repère du bloc, et la ligne celle du texte d'un nœud de code. `diagnose` fait la même lecture sur une sortie de compilateur enregistrée dans un fichier (g++, clang++ ou MSVC), sans rien compiler ni rien écrire : c'est ce qu'il faut quand le code généré est compilé ailleurs, dans un IDE ou sur une autre machine.
 
 Le compilateur est cherché dans le PATH puis, sous Windows, aux emplacements habituels de MinGW ; Visual Studio est repéré par `vswhere`. Les variables d'environnement `FILAIRE_GXX` et `FILAIRE_CLANGXX` imposent un compilateur précis.
 
@@ -846,14 +1158,14 @@ L'éditeur dialogue avec `filaire` par HTTP, sur la machine seulement :
 - hors du workspace, l'API ne fait que trois choses, toutes à votre demande : lister les noms des sous-dossiers d'un dossier (pour choisir un workspace ou un projet à importer), copier dans le workspace un dossier de projet que vous désignez, et écrire le petit fichier qui retient le dernier workspace ouvert ;
 - rien n'est effacé : ce que l'éditeur supprime est déplacé dans le dossier `.corbeille` du workspace.
 
-Filaire compile et exécute du code sur votre machine, comme n'importe quel environnement de développement : n'ouvrez que des workspaces auxquels vous faites confiance, les blocs personnalisés étant du C++ libre.
+Filaire compile et exécute du code sur votre machine, comme n'importe quel environnement de développement : n'ouvrez que des workspaces auxquels vous faites confiance, les blocs personnalisés et les nœuds de code étant du C++ libre : un simple fichier de VI peut en contenir, qui s'exécutera à la première compilation.
 
 ## Développer Filaire
 
 ```
 src/         cœur C++ : JSON, modèle, analyse, génération, compilateurs, processus, serveur
 web/         éditeur : HTML, CSS, modules JavaScript, sans bibliothèque ni étape de build
-resources/   blocs de base (core.blocks.json) et runtime du code généré (fl_runtime.h)
+resources/   blocs de base (core.blocks.json) et runtime du code généré (fl_runtime.h, fl_text.h, fl_files.h)
 examples/    projets déposés dans un workspace neuf
 tests/       tests du cœur, de l'API et de l'éditeur
 docs/        architecture et feuille de route
@@ -879,15 +1191,26 @@ python3 -m pytest tests
 
 `docs/architecture.md` décrit les modules, les formats de fichiers, les règles d'analyse et de génération, et l'API locale.
 
-**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé. Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
+**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé, 10 dès qu'il contient un nœud de code C++, 11 dès qu'une de ses variables entières s'affiche en hexadécimal ou en binaire, 12 dès qu'une de ses variables est entrée et sortie, ou qu'un bloc à exemplaires de la 0.12 (Indexer un tableau, Sous-tableau, Rechercher, Remplacer ou Ajouter un élément, Sous-chaîne, Code d'un caractère, et les blocs de bits) y a plus d'un exemplaire. Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. La 0.10 ajoute le format 10, pour les seuls VI qui contiennent un nœud de code : la 0.9 les signale comme trop récents. Un sous-VI tiré d'une sélection est un VI comme un autre, lisible par les versions qui lisent ce qu'il contient. La 0.11 ajoute le format 11, pour les seuls VI dont une variable entière a une base d'affichage, et le format 2 de `globals.json`, quand une globale en a une : la 0.10 signale les premiers comme trop récents, et ne lit pas les globales du second. Une constante entière affichée en hexadécimal reste lisible par la 0.10, qui la montre en décimal ; les blocs de la 0.11 y sont signalés comme des blocs qu'elle ne connaît pas. Un seul bloc change de comportement : « Longueur de chaîne » compte des caractères, et non plus des octets (voir « Chaînes »). La 0.12 ajoute le format 12 : la 0.11 signale comme trop récents les VI qui ont une entrée et sortie ou un bloc à plusieurs exemplaires, qu'elle ne saurait pas représenter. Les autres gardent leur format ; seule la sortie des blocs à exemplaires y descend d'une ligne, en face de son indice. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
 
 Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à leur première modification, elles sont écrites dans `globals.json` et retirées du manifeste. La version 0.4 ne lit pas `globals.json` : elle verrait alors le projet sans ses globales.
 
-## Limites de la version 0.9.0
+## Limites de la version 0.13.0
 
+- Application : la fenêtre est celle d'Edge ou de Chrome en mode application ; leurs raccourcis y restent actifs (Ctrl+W la ferme, Ctrl+N ouvre une fenêtre du navigateur), et le profil propre à Filaire, `%LOCALAPPDATA%\Filaire\Fenetre`, retient la taille et la place de la fenêtre. Filaire s'arrête quand la dernière page de l'éditeur se ferme : ouvert aussi dans un onglet, il faut fermer les deux. Un navigateur arrêté de force, sans pouvoir prévenir, arrête Filaire une quarantaine de secondes plus tard, et une page muette pendant cinq minutes compte pour fermée. Sans Edge ni Chrome, l'éditeur s'ouvre dans le navigateur par défaut, et Filaire s'arrête de même quand son onglet se ferme. Hors de Windows, `filaire` garde sa console sauf avec `--app`.
+- Câbler au clic : les points d'ancrage valent pour un fil qui va d'une broche à l'autre dans un même cadre ; un fil qui franchit le bord d'une structure (et y gagne des tunnels) se trace seul, tronçon par tronçon. Un fil ancré ne traverse pas les structures d'un geste. Un fil qui se branche sur un autre suit son tracé du moment depuis la source : si l'autre fil change de tracé ensuite, les deux se séparent. Une source posée sur un fil reprend tous les fils de la même sortie qui passent par le point cliqué : pour n'en reprendre qu'un, visez-le après l'endroit où il se sépare des autres.
+- Entrée et sortie d'un VI : l'appel donne au sous-VI une copie de ce que reçoit la broche de gauche, qu'il modifie sur place ; un tableau est donc recopié à chaque appel, comme d'un bloc à l'autre. La valeur ne revient à une variable de l'appelant que par un fil, de la broche de droite à une écriture.
+- Blocs à exemplaires : leurs exemplaires s'ajoutent et se retirent par le bas, comme les entrées d'Additionner. Un exemplaire non câblé suit le précédent d'un pas fixe ou d'une longueur : pas d'autre règle. Un bloc à plusieurs sorties, comme « Remplacer » d'une chaîne, qui rend aussi le nombre de remplacements, n'a pas d'exemplaires. La sortie d'« Indexer un tableau », de « Sous-tableau », de « Rechercher un élément », de « Sous-chaîne », de « Code d'un caractère », de « Tester un bit » et d'« Extraire un champ » se range désormais en face de son indice, de son élément ou de sa position : dans un diagramme existant, elle descend d'une ligne, et ses fils suivent.
+- Chaînes : positions et longueurs comptent les caractères Unicode, pas ce que l'œil voit : un « é » écrit en deux temps (un e suivi de l'accent combinant, ce que font certains systèmes) en compte deux. Majuscules et minuscules suivent une correspondance simple, caractère pour caractère, des alphabets latin, grec et cyrillique : « ß » reste « ß », « Σ » devient toujours « σ ». Pas encore d'expressions régulières ; « Remplacer » remplace toutes les occurrences.
+- Fichiers : un fichier se lit et s'écrit d'un coup, en entier ; pas encore de fichier ouvert que l'on lit ou complète morceau par morceau, ni de fichier binaire. Un fichier qui n'est pas de l'UTF-8 valide est lu tout entier comme du Windows-1252, y compris un fichier UTF-8 abîmé d'un seul octet. Les fins de ligne écrites sont des `\n`. « Lister un dossier » ne descend pas dans les sous-dossiers, et trie dans l'ordre alphabétique simple (`mesure10` avant `mesure2`). Une copie ne garde ni la date ni les attributs du fichier. Sous Windows, les chemins passent par `_wfopen` et `GetModuleFileNameW`, vérifiés ici contre des doublures de ces fonctions, pas encore sous Windows.
+- Date et heure : l'heure locale est celle de la machine, sans fuseau au choix ni date écrite en UTC ; sous Windows, rien avant 1970.
+- Bits : sur l'entier 32 bits signé seulement ; les autres largeurs viendront avec les autres types numériques. Un fil ne porte pas la base d'affichage d'un entier : « Afficher » écrit en décimal, « Entier en chaîne » dans la base voulue.
+- Sous-VI à partir d'une sélection : les blocs doivent être dans le même cadre (le diagramme du VI, ou un cadre d'une structure). Le sous-VI reçoit et rend des valeurs : ce qu'il écrit dans une variable du VI n'y arrive qu'à la fin de l'appel, ce que l'éditeur annonce quand une erreur pourrait l'interrompre. Annuler remet les blocs en place, mais ne supprime pas le VI créé. Les messages qui suivent la création passent au bout de quelques dizaines de secondes : les repères d'ordre restent, eux, affichés.
+- Nœud de code C++ : le texte s'écrit dans un champ simple, sans coloration ni complétion ; il n'a pas d'annulation propre une fois validé, c'est celle du diagramme qui le rend. Ses broches ont les quatre types de base et leurs tableaux. Une entrée ne peut pas rester libre. Le texte ne voit pas les variables du VI ni celles du projet : câblez-les. Une directive du préprocesseur autre que `#include` suspend la vérification des accolades.
+- Erreurs du compilateur : la ligne du texte est donnée pour un nœud de code ; pour un autre bloc, c'est le bloc entier. Une erreur que le compilateur signale sans emplacement (une option refusée, un fichier introuvable) ne se lit que dans la console. Les messages sont ceux du compilateur, dans sa langue. La lecture de ceux de MSVC n'a pas été éprouvée sur un vrai MSVC.
 - Un fil ne traverse d'un geste que les structures posées dans le même cadre que ses deux broches : celles qui se trouvent à l'intérieur d'une structure traversée sont croisées sans être câblées, et le menu du fil les ajoute une à une. Le geste demande une source à gauche de la structure et une destination à sa droite. Rien ne fait ressortir d'un coup un fil d'une structure qu'il traverse : supprimez ses trois tronçons, ou annulez. Dans une séquence à plat, le fil qui traverse passe sur les blocs des cadres qu'il survole.
-- Saisie au clavier : une demande lit une ligne entière ; il n'y a ni saisie d'une touche sans Entrée, ni mot de passe masqué, ni délai d'attente. Les entiers se saisissent en décimal. Sous Windows, `filaire run` ne transmet pas la saisie (l'éditeur et l'exécutable lancé à la main le font). Dans une vraie fenêtre de commandes, la saisie est lue en UTF-8 : les accents saisis sont bien lus dans le Terminal Windows, celui que Windows 11 ouvre par défaut ; dans l'ancienne console de Windows, ils peuvent être perdus, les lettres sans accent et les chiffres ne l'étant jamais.
-- Commandes du système : le programme attend la fin de la commande, sans délai maximal ni moyen de l'interrompre autrement qu'en arrêtant le programme. « Exécuter une commande » garde toute la sortie en mémoire. Sous Windows, ces deux blocs n'ont pas encore été exécutés : ils passent par `_wpopen` et `_wsystem`, précédés de `chcp 65001` pour que les accents de la sortie soient lus tels quels, et ne sont vérifiés ici que contre des doublures de ces fonctions.
+- Saisie au clavier : une demande lit une ligne entière ; il n'y a ni saisie d'une touche sans Entrée, ni mot de passe masqué, ni délai d'attente. Sous Windows, `filaire run` ne transmet pas la saisie (l'éditeur et l'exécutable lancé à la main le font). Dans une vraie fenêtre de commandes, la saisie est lue en UTF-8 : les accents saisis sont bien lus dans le Terminal Windows, celui que Windows 11 ouvre par défaut ; dans l'ancienne console de Windows, ils peuvent être perdus, les lettres sans accent et les chiffres ne l'étant jamais.
+- Commandes du système : le programme attend la fin de la commande, sans délai maximal ni moyen de l'interrompre autrement qu'en arrêtant le programme. « Exécuter une commande » garde toute la sortie en mémoire. Sous Windows, ces deux blocs passent par `_wpopen` et `_wsystem`, précédés de `chcp 65001` pour que les accents de la sortie soient lus tels quels. « Exécuter une commande » y a été compilé et exécuté avec MinGW-w64 ; les accents de sa sortie et « Lancer une commande » restent à constater, et ne sont vérifiés ici que contre des doublures de ces fonctions.
 - La console de l'éditeur ne s'efface pas depuis le programme, et n'interprète pas les couleurs ni les déplacements de curseur.
 - Mathématiques : pas encore de nombres complexes, de vecteurs ni de matrices. Les fonctions s'appliquent à un nombre, pas à un tableau entier.
 - Le menu de pose montre les sous-groupes d'une famille d'un seul tenant : pas de sous-menus emboîtés, ni de blocs favoris à épingler. Les derniers blocs posés et le choix de la présentation sont retenus par le navigateur, pas par le workspace : ils ne suivent pas d'un poste à l'autre. Sous 890 px de large environ, la plaque d'une grande famille recouvre les tuiles au lieu de s'ouvrir à côté, et ne s'ouvre qu'au clic.
@@ -922,28 +1245,25 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de larg
 - Tous les fichiers sont recompilés à chaque build.
 - Les blocs personnalisés se décrivent en éditant le JSON à la main ; après une modification, rechargez la page de l'éditeur pour qu'il relise la bibliothèque.
 - Un fil qui se trace seul n'évite pas les blocs : écartez à la main le segment qui gêne. Un coude ne s'ajoute pas au milieu d'un segment ; les coudes naissent des segments qui touchent une broche. Les fils voisins ne se poussent pas entre eux quand on en déplace un.
-- Sous Windows, les options de type chaîne contenant des accents peuvent être mal décodées par le programme généré.
 
 ## Feuille de route
 
-Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9).
+Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13).
 
 L'ordre ci-dessous a été revu le 9 décembre 2026, avec les demandes de ce jour-là et la boîte à idées du projet. Les bases d'abord : ce qui sert dans tous les programmes passe avant ce qui ouvre un domaine.
 
-1. **Ses propres briques** (0.10). *Sous-VI à partir d'une sélection* : on sélectionne des blocs au lasso, « Créer un sous-VI » ; les fils coupés deviennent ses entrées et ses sorties. *Nœud de code C++* : un bloc dont on déclare les entrées et les sorties et dont on écrit le corps en C++, sur le diagramme. Avec lui, les *erreurs du compilateur renvoyées au bloc* qui les contient.
-2. **Fonctions de base.** Chemins du projet, de l'exécutable et du dossier courant, assemblage et découpe de chemins ; variables d'environnement, arguments du programme ; date et heure ; fichiers texte ; chaînes (format, recherche, découpe) ; opérations sur les bits (et, ou, ou exclusif, non, décalages, masques), entiers affichés et saisis en binaire et en hexadécimal.
-3. **Nombres complexes, vecteurs, matrices.** Un type complexe, avec sa couleur de fil, que les blocs numériques existants acceptent (module, argument, conjugué, parties réelle et imaginaire, forme polaire). Les opérations numériques sur des tableaux entiers. Les vecteurs sont les tableaux à une dimension (produit scalaire, produit vectoriel, norme, angle) ; les matrices, ceux à deux dimensions (produit, transposée, déterminant, inverse, résolution d'un système).
-4. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement ; transformée de Fourier, filtres, fenêtres. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
-5. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
-6. **Clusters, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles.
-7. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante. Liaisons série et instruments.
-8. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
-9. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
-10. **Code textuel.** Après le nœud de code C++ : les fichiers C et C++ d'un projet ouverts dans des onglets de l'éditeur ; des fichiers C++ libres compilés avec le projet, qui appellent les VI et que les VI appellent ; un bloc créé à partir du prototype d'une fonction ; enfin un projet dont le point d'entrée est un `main.cpp` écrit à la main.
-11. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application, puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.
-12. **Image et son.** Acquisition et traitement du son par les interfaces du système ; de l'image par OpenCV, liée comme une bibliothèque externe (étape 7).
-13. **Confort de l'éditeur**, au fil de l'eau : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme) ; sondes sur les fils ; alignement ; tunnels et passages déplaçables ; comparateurs annotés (`x`, `y`, la question « x > y ? » écrite dans le bloc).
-14. Build incrémental.
+1. **Nombres complexes, vecteurs, matrices.** Un type complexe, avec sa couleur de fil, que les blocs numériques existants acceptent (module, argument, conjugué, parties réelle et imaginaire, forme polaire). Les opérations numériques sur des tableaux entiers. Les vecteurs sont les tableaux à une dimension (produit scalaire, produit vectoriel, norme, angle) ; les matrices, ceux à deux dimensions (produit, transposée, déterminant, inverse, résolution d'un système).
+2. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement ; transformée de Fourier, filtres, fenêtres. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
+3. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
+4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre).
+5. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante. Liaisons série et instruments.
+6. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
+7. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
+8. **Code textuel.** Après le nœud de code C++ : les fichiers C et C++ d'un projet ouverts dans des onglets de l'éditeur ; des fichiers C++ libres compilés avec le projet, qui appellent les VI et que les VI appellent ; un bloc créé à partir du prototype d'une fonction ; enfin un projet dont le point d'entrée est un `main.cpp` écrit à la main.
+9. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application (fait en 0.13, à la demande du 10 décembre), puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.
+10. **Image et son.** Acquisition et traitement du son par les interfaces du système ; de l'image par OpenCV, liée comme une bibliothèque externe (étape 5).
+11. **Confort de l'éditeur**, au fil de l'eau : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme) ; sondes sur les fils ; alignement ; tunnels et passages déplaçables ; comparateurs annotés (`x`, `y`, la question « x > y ? » écrite dans le bloc).
+12. Build incrémental.
 
 Hors numérotation, proposée et à confirmer : la **valeur de retour** d'un VI. Marquer une de ses sorties « valeur de retour », pour que la fonction générée la rende (`double vi_Moyenne(double a, double b)`) au lieu de la recevoir par référence ; pour le VI principal, un entier retourné deviendrait le code de sortie du programme.
 

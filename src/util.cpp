@@ -20,7 +20,7 @@
 
 namespace fl {
 
-const char* const kVersion = "0.9.0";
+const char* const kVersion = "0.13.0";
 
 // ---------------------------------------------------------------------------------------------
 // Chemins
@@ -366,7 +366,9 @@ std::string asciiIdent(const std::string& utf8)
     return out;
 }
 
-bool isCppReserved(const std::string& ident)
+namespace {
+
+const std::set<std::string>& reservedWords()
 {
     static const std::set<std::string> words = {
         "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch",
@@ -387,7 +389,30 @@ bool isCppReserved(const std::string& ident)
         // … et de la bibliothèque C, que le runtime inclut toujours.
         "NAN", "INFINITY", "HUGE_VAL", "M_PI", "M_E", "assert", "RAND_MAX", "INT_MAX", "INT_MIN", "EXIT_SUCCESS",
         "EXIT_FAILURE"};
-    return words.count(ident) != 0;
+    return words;
+}
+
+}  // namespace
+
+bool isCppReserved(const std::string& ident)
+{
+    return reservedWords().count(ident) != 0;
+}
+
+const std::vector<std::string>& cppReservedWords()
+{
+    static const std::vector<std::string> list(reservedWords().begin(), reservedWords().end());
+    return list;
+}
+
+bool isPlainIdent(const std::string& s)
+{
+    if (s.empty() || (s[0] >= '0' && s[0] <= '9')) return false;
+    for (const char c : s) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+        if (!ok) return false;
+    }
+    return true;
 }
 
 std::string cppIdent(const std::string& label, const std::string& fallback)

@@ -11,7 +11,7 @@ const overlays = () => document.getElementById('overlays');
 // ---------------------------------------------------------------------------------------------
 
 export function toast(message, kind = 'info', ms) {
-  const el = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' }, message);
+  const el = h('div', { class: 'toast ' + kind, role: kind === 'info' ? 'status' : 'alert' }, message);
   document.getElementById('toasts').append(el);
   setTimeout(() => el.remove(), ms ?? (kind === 'error' ? 8000 : 2600));
 }

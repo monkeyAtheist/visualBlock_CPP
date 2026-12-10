@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "analysis.h"
+#include "app.h"
 #include "codegen.h"
 #include "model.h"
 #include "process.h"
@@ -41,9 +42,13 @@ void usage()
         "Filaire %s — programmation visuelle par blocs, génération de code C++\n"
         "\n"
         "Usage :\n"
-        "  filaire [serve] [<workspace>] [--port N] [--no-browser]\n"
+        "  filaire [serve] [<workspace>] [--port N] [--app | --navigateur | --no-browser]\n"
         "        Lance l'éditeur sur le dossier <workspace>. Par défaut : le dernier workspace ouvert\n"
         "        depuis l'éditeur s'il existe encore, sinon ./workspace.\n"
+        "        --app : dans une fenêtre d'application (Edge, Chrome ou Chromium, sans onglets ni\n"
+        "        barre d'adresse) ; Filaire s'arrête quand elle se ferme. --navigateur : dans un onglet\n"
+        "        du navigateur par défaut. Sous Windows, filaire.exe s'ouvre en fenêtre d'application,\n"
+        "        sans console ; filaire-console.exe dans le navigateur, avec sa console.\n"
         "  filaire check <projet>\n"
         "        Vérifie les VI du projet et affiche les erreurs.\n"
         "  filaire gen <projet>\n"
@@ -52,6 +57,9 @@ void usage()
         "        Génère puis compile l'exécutable dans <projet>/build/bin.\n"
         "  filaire run <projet> [--toolchain ...] [--debug] [-- arguments du programme]\n"
         "        Génère, compile et exécute.\n"
+        "  filaire diagnose <projet> <fichier>\n"
+        "        Lit dans <fichier> la sortie d'un compilateur (g++, clang++ ou MSVC) et rend ses erreurs\n"
+        "        aux blocs du diagramme : utile quand le code généré est compilé ailleurs.\n"
         "  filaire toolchains\n"
         "        Liste les compilateurs détectés.\n"
         "\n"
@@ -67,7 +75,8 @@ void printDiagnostics(const ProjectAnalysis& analysis)
 {
     for (const Diagnostic& d : analysis.diagnostics) {
         std::string where;
-        if (!d.vi.empty()) where = " [" + d.vi + (d.node.empty() ? "" : " / " + d.node) + "]";
+        if (!d.vi.empty())
+            where = " [" + d.vi + (d.node.empty() ? "" : " / " + d.node) + (d.line > 0 ? ", ligne " + std::to_string(d.line) : "") + "]";
         std::printf("%s%s : %s\n", d.severity == "error" ? "erreur" : "avertissement", where.c_str(), d.message.c_str());
     }
 }
@@ -79,8 +88,8 @@ bool anyError(const ProjectAnalysis& analysis)
     return false;
 }
 
-// Exécute une commande en recopiant sa sortie sur la console.
-int runStreaming(const Command& cmd)
+// Exécute une commande en recopiant sa sortie sur la console ; « capture » en reçoit aussi le texte.
+int runStreaming(const Command& cmd, std::string* capture = nullptr)
 {
     Process p;
     std::string err;
@@ -92,8 +101,20 @@ int runStreaming(const Command& cmd)
     while (p.read(chunk)) {
         std::fwrite(chunk.data(), 1, chunk.size(), stdout);
         std::fflush(stdout);
+        if (capture && capture->size() < 2 * 1024 * 1024) *capture += chunk;
     }
     return p.wait();
+}
+
+// Ce que le compilateur a signalé, rendu aux blocs du diagramme : même forme que printDiagnostics,
+// avec la ligne du texte pour un nœud de code C++.
+void printCompileDiagnostics(const PreparedBuild& build, const std::string& output)
+{
+    for (const Diagnostic& d : compileDiagnostics(build, output)) {
+        std::string where;
+        if (!d.vi.empty()) where = " [" + d.vi + " / " + d.node + (d.line > 0 ? ", ligne " + std::to_string(d.line) : "") + "]";
+        std::printf("%s de compilation%s : %s\n", d.severity == "error" ? "erreur" : "avertissement", where.c_str(), d.message.c_str());
+    }
 }
 
 struct Options {
@@ -104,6 +125,7 @@ struct Options {
     int port = 8377;
     bool debug = false;
     bool noBrowser = false;
+    int open = -1;   // OpenMode choisi par --app ou --navigateur ; -1 : selon la console
 };
 
 int commandProject(const std::string& command, const Options& opt)
@@ -130,6 +152,24 @@ int commandProject(const std::string& command, const Options& opt)
     }
 
     PreparedBuild build;
+    if (command == "diagnose") {
+        // Rien n'est écrit : le code est généré en mémoire, pour savoir de quel bloc vient chaque ligne.
+        std::string said;
+        if (opt.positional.size() != 2) {
+            std::fprintf(stderr, "Usage : filaire diagnose <projet> <fichier de la sortie du compilateur>\n");
+            return 2;
+        }
+        if (!generateProject(project, analysis, build.generated, err)) {
+            std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+            return 1;
+        }
+        if (!readFile(toPath(opt.positional[1]), said)) {
+            std::fprintf(stderr, "Erreur : fichier illisible : %s\n", opt.positional[1].c_str());
+            return 1;
+        }
+        printCompileDiagnostics(build, said);
+        return 0;
+    }
     if (!prepareBuild(project, analysis, opt.debug, build, err)) {
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return 1;
@@ -159,7 +199,9 @@ int commandProject(const std::string& command, const Options& opt)
     const Command compile = compileCommand(*toolchain, build.request);
     std::printf("Compilation avec %s\n  %s\n", toolchain->name.c_str(), compile.display().c_str());
     std::fflush(stdout);
-    const int code = runStreaming(compile);
+    std::string said;
+    const int code = runStreaming(compile, &said);
+    printCompileDiagnostics(build, said);
     if (code != 0) {
         std::fprintf(stderr, "Échec de la compilation (code %d).\n", code);
         if (!toolchain->hint.empty()) std::fprintf(stderr, "%s\n", toolchain->hint.c_str());
@@ -197,11 +239,29 @@ int main(int argc, char** argv)
 
     killChildrenOnExit();
 
+    // Sans console (filaire.exe lancé d'un double-clic, ou depuis un terminal) : l'éditeur écrit dans un
+    // journal, et une commande en ligne reprend la console du terminal qui l'a lancée.
+    const bool console = hasConsole();
+    if (!console) {
+        bool commandLine = false;
+        for (const std::string& a : args) {
+            for (const char* k : {"check", "gen", "build", "run", "diagnose", "toolchains", "embed", "--help", "-h", "/?", "--version"}) {
+                if (a == k) commandLine = true;
+            }
+        }
+        if (!commandLine) {
+            logToFile();
+        } else if (!attachParentConsole()) {
+            showError("Cette commande s'utilise dans un terminal : lancez-la avec filaire-console.exe.");
+            return 2;
+        }
+    }
+
     std::string command = "serve";
     Options opt;
     std::size_t i = 0;
     if (!args.empty() && !args[0].empty() && args[0][0] != '-') {
-        static const char* const known[] = {"serve", "check", "gen", "build", "run", "toolchains", "embed"};
+        static const char* const known[] = {"serve", "check", "gen", "build", "run", "diagnose", "toolchains", "embed"};
         for (const char* k : known) {
             if (args[0] == k) {
                 command = k;
@@ -234,6 +294,10 @@ int main(int argc, char** argv)
             opt.debug = true;
         } else if (a == "--no-browser") {
             opt.noBrowser = true;
+        } else if (a == "--app") {
+            opt.open = static_cast<int>(OpenMode::App);
+        } else if (a == "--navigateur" || a == "--browser") {
+            opt.open = static_cast<int>(OpenMode::Browser);
         } else if (a == "--") {
             for (++i; i < args.size(); ++i) opt.programArgs.push_back(args[i]);
         } else if (!a.empty() && a[0] == '-') {
@@ -278,7 +342,13 @@ int main(int argc, char** argv)
         std::string wanted = opt.positional.empty() ? lastWorkspace() : opt.positional[0];
         if (opt.positional.empty() && (wanted.empty() || !fs::is_directory(toPath(wanted), ec))) wanted = "workspace";
         const fs::path root = fs::absolute(toPath(wanted), ec);
-        return runServer(root, opt.port, !opt.noBrowser);
+        ServeOptions serve;
+        serve.port = opt.port;
+        serve.open = opt.open >= 0 ? static_cast<OpenMode>(opt.open) : console ? OpenMode::Browser : OpenMode::App;
+        if (opt.noBrowser) serve.open = OpenMode::None;
+        // Sans console, rien d'autre que la fenêtre ne peut arrêter l'outil.
+        serve.quitWithWindow = serve.open == OpenMode::App || !console;
+        return runServer(root, serve);
     }
     return commandProject(command, opt);
 }

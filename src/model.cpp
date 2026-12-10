@@ -14,9 +14,15 @@ const char* const kProjectFile = "project.json";
 const char* const kGlobalsFile = "globals.json";
 const char* const kNodeVar = "var";
 const char* const kNodeSubVi = "subvi";
+const char* const kScopeInOut = "inout";
 const char* const kAccessRead = "read";
 const char* const kAccessWrite = "write";
 const char* const kNodeComment = "comment";
+const char* const kNodeCode = "code";
+const char* const kCodeText = "text";
+const char* const kCodeInputs = "inputs";
+const char* const kCodeOutputs = "outputs";
+const char* const kCodeTitle = "title";
 const char* const kNodeWhile = "while";
 const char* const kNodeFor = "for";
 const char* const kNodeCase = "case";
@@ -49,8 +55,9 @@ namespace {
 //   d'un VI étaient des nœuds « control » et « indicator » : ils sont convertis à la lecture ;
 //   5 : séquence, désactivation, condition à plusieurs cas, boucle While « continuer si vrai » ;
 //   6 : passage d'un cadre d'une séquence aux suivants ;  7 : boucle cadencée, gestion d'erreur ;
-//   8 : tracé d'un fil choisi à la main (« route »).
-const int kViFormat = 9;
+//   8 : tracé d'un fil choisi à la main (« route ») ;  9 : bloc au nombre d'entrées réglé (« repeat ») ;
+//   10 : nœud de code C++ (« code »).
+const int kViFormat = 12;
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 const double kMaxRouteValue = 100000;
 const std::size_t kMaxFrames = 64;   // cas d'une condition, cadres d'une séquence
@@ -59,6 +66,8 @@ const char* const kLegacyIndicator = "indicator";
 const int kMaxDepth = 32;          // imbrication maximale des structures
 const double kMinStructW = 120;
 const double kMinStructH = 80;
+const double kMinCodeW = 160;      // nœud de code C++
+const double kMinCodeH = 80;
 
 }  // namespace
 
@@ -165,6 +174,10 @@ struct Reader {
                 return false;
             }
             if (n.isStructure() && !structure(nj, n, depth)) return false;
+            if (n.type == kNodeCode) {
+                n.w = std::max(kMinCodeW, nj["w"].asNumber(280));
+                n.h = std::max(kMinCodeH, nj["h"].asNumber(140));
+            }
             out.nodes.push_back(std::move(n));
         }
         for (const Json& wj : d["wires"].items()) {
@@ -259,6 +272,8 @@ bool readVariable(const Json& vj, Variable& v)
     if (vj.has("default")) v.def = vj["default"];
     v.constant = vj["const"].asBool(false);
     v.description = vj["description"].asString();
+    const std::string base = vj["base"].asString();
+    if ((base == "hex" || base == "bin") && parseType(v.type).base == Base::I32) v.base = base;
     return !v.id.empty();
 }
 
@@ -323,7 +338,7 @@ void writeNode(std::string& s, const Node& n, int indent)
     j.set("type", n.type);
     j.set("x", n.x);
     j.set("y", n.y);
-    if (n.isStructure()) {
+    if (n.isStructure() || n.type == kNodeCode) {
         j.set("w", n.w);
         j.set("h", n.h);
     }
@@ -414,7 +429,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
             err = "identifiant de variable en double : " + v.id;
             return false;
         }
-        if (v.scope != "in" && v.scope != "out") v.scope = "local";   // les globales vivent dans le projet
+        if (v.scope != "in" && v.scope != "out" && v.scope != kScopeInOut) v.scope = "local";   // les globales vivent dans le projet
         v.constant = false;   // seule une globale peut être constante ou porter une description
         v.description.clear();
         out.variables.push_back(std::move(v));
@@ -439,6 +454,7 @@ Json Variable::toJson() const
     if (!def.isNull()) j.set("default", def);
     if (constant) j.set("const", true);
     if (!description.empty()) j.set("description", description);
+    if (!base.empty()) j.set("base", base);
     return j;
 }
 
@@ -521,7 +537,9 @@ bool Vi::hasRepeats() const
 {
     const std::function<bool(const Diagram&)> any = [&](const Diagram& d) {
         for (const Node& n : d.nodes) {
-            if (n.frames.empty() && n.type != kNodeVar && n.type != kNodeSubVi && n.type != kNodeComment && n.props.has("repeat")) return true;
+            if (n.frames.empty() && n.type != kNodeVar && n.type != kNodeSubVi && n.type != kNodeComment && n.type != kNodeCode &&
+                n.props.has("repeat"))
+                return true;
             for (const Diagram& frame : n.frames)
                 if (any(frame)) return true;
         }
@@ -530,8 +548,46 @@ bool Vi::hasRepeats() const
     return any(diagram);
 }
 
+bool Vi::hasCode() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeCode; });
+    return found;
+}
+
+bool Vi::hasBases() const
+{
+    for (const Variable& v : variables)
+        if (!v.base.empty()) return true;
+    return false;
+}
+
+// Blocs de base dont les exemplaires datent de la 0.12 : un nœud qui en règle le nombre aurait, lu
+// par une version antérieure, des fils vers des broches qu'elle ne connaît pas.
+bool Vi::hasGroupRepeats() const
+{
+    static const std::set<std::string> grouped = {"arr.index",  "arr.replace", "arr.subset",  "arr.append", "arr.search",
+                                                  "str.sub",    "str.code",    "bits.test",   "bits.set",   "bits.toggle",
+                                                  "bits.field", "bits.set_field"};
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) {
+        if (grouped.count(n.type) && n.props.has(kPropRepeat)) found = true;
+    });
+    return found;
+}
+
+bool Vi::hasInOut() const
+{
+    for (const Variable& v : variables)
+        if (v.scope == kScopeInOut) return true;
+    return false;
+}
+
 int Vi::format() const
 {
+    if (hasInOut() || hasGroupRepeats()) return 12;
+    if (hasBases()) return 11;
+    if (hasCode()) return 10;
     if (hasRepeats()) return 9;
     if (hasRoutes()) return 8;
     if (hasTimeAndErrors()) return 7;
@@ -581,7 +637,10 @@ std::vector<Variable> readGlobals(const Json& list, const std::string& origin, s
 
 std::string globalsText(const std::vector<Variable>& globals)
 {
-    std::string s = "{\n  \"format\": 1,\n  \"variables\": [";
+    // Format 2 : une variable entière s'y affiche dans une base (0.11) ; la 0.10 ne la lirait pas.
+    bool bases = false;
+    for (const Variable& g : globals) bases = bases || !g.base.empty();
+    std::string s = std::string("{\n  \"format\": ") + (bases ? "2" : "1") + ",\n  \"variables\": [";
     for (std::size_t i = 0; i < globals.size(); ++i) {
         Json gj = globals[i].toJson();
         gj.remove("scope");
@@ -622,7 +681,7 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     if (readFile(dir / kGlobalsFile, globalsRaw)) {
         try {
             const Json gj = Json::parse(globalsRaw);
-            if (gj["format"].asInt(1) > 1) out.warnings.push_back(std::string(kGlobalsFile) + " : format plus récent que cette version de l'outil");
+            if (gj["format"].asInt(1) > 2) out.warnings.push_back(std::string(kGlobalsFile) + " : format plus récent que cette version de l'outil");
             else out.globals = readGlobals(gj["variables"], kGlobalsFile, out.warnings);
         } catch (const JsonError& e) {
             out.warnings.push_back(std::string(kGlobalsFile) + " : " + e.what());

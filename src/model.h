@@ -26,6 +26,7 @@ extern const char* const kGlobalsFile;   // "globals.json"
 extern const char* const kNodeVar;         // "var"       : accès à une variable (props.var, props.access)
 extern const char* const kNodeSubVi;       // "subvi"     : appel d'un autre VI du projet (props.vi)
 extern const char* const kNodeComment;     // "comment"   : texte libre, sans effet sur le code
+extern const char* const kNodeCode;        // "code"      : nœud de code C++ (voir plus bas)
 extern const char* const kNodeWhile;       // "while"     : boucle While (au moins une itération)
 extern const char* const kNodeFor;         // "for"       : boucle For (N itérations)
 extern const char* const kNodeCase;        // "case"      : condition, un cadre par cas
@@ -33,6 +34,16 @@ extern const char* const kNodeSequence;    // "sequence"  : séquence, ses cadre
 extern const char* const kNodeDisable;     // "disable"   : désactivation, deux cadres, Actif puis Inactif
 extern const char* const kNodeTimed;       // "timed"     : boucle cadencée, un tour par période
 extern const char* const kNodeTry;         // "try"       : gestion d'erreur, trois cadres (voir kTryBody)
+
+// Nœud de code C++ : le texte saisi dans le nœud (props.text) est recopié dans le code généré. Il
+// communique par ses broches, déclarées dans le nœud :
+//   props.inputs, props.outputs : listes de { "id", "name", "type" } ; l'identifiant est celui de la
+//     broche, stable, et le nom celui de la variable C++ que le texte emploie ;
+//   props.title : son titre, facultatif ;  w, h : ses dimensions sur la feuille.
+extern const char* const kCodeText;        // "text"
+extern const char* const kCodeInputs;      // "inputs"
+extern const char* const kCodeOutputs;     // "outputs"
+extern const char* const kCodeTitle;       // "title"
 
 bool isStructureType(const std::string& type);
 // Boucle : While, For ou cadencée. Elle seule porte des registres à décalage et des tunnels indexés.
@@ -103,9 +114,10 @@ struct Node {
     double y = 0;
     Json props = Json::object();
 
-    // Structures uniquement.
+    // Structures et nœuds de code : dimensions sur la feuille.
     double w = 0;
     double h = 0;
+    // Structures uniquement.
     std::vector<Tunnel> tunnels;
     std::vector<Diagram> frames;   // un diagramme par cadre
 
@@ -165,6 +177,9 @@ void forEachNode(D& diagram, Fn&& fn)
 //   in     : entrée du VI. Sa valeur de départ est fournie par l'appelant (broche d'entrée du
 //            sous-VI, option --nom du programme) ; à défaut, c'est sa valeur initiale ;
 //   out    : sortie du VI. Sa valeur finale est rendue à l'appelant (broche de sortie, affichage) ;
+//   inout  : entrée et sortie à la fois (kScopeInOut). Elle part de la valeur fournie par l'appelant,
+//            et sa valeur finale lui est rendue : l'appel a les deux broches, sur la même ligne, et
+//            la fonction générée la reçoit par référence ;
 //   global : partagée par tous les VI du projet ; déclarée dans globals.json, et nulle part ailleurs.
 //            Une globale peut être constante : elle se lit, elle ne s'écrit pas.
 //
@@ -178,10 +193,12 @@ struct Variable {
     Json def;                   // valeur initiale ; absente : 0, faux, chaîne vide, tableau vide
     bool constant = false;      // globales seulement : lecture seule
     std::string description;    // globales seulement : à quoi elle sert, reprise en commentaire dans le C++
+    std::string base;           // entiers seulement : affichage « hex » (0x0FFF) ou « bin » (0b0101_1010) ; vide : décimal
 
     Json toJson() const;
 };
 
+extern const char* const kScopeInOut;    // "inout" : entrée et sortie du VI
 extern const char* const kAccessRead;    // "read"
 extern const char* const kAccessWrite;   // "write"
 
@@ -206,6 +223,10 @@ struct Vi {
     bool hasTimeAndErrors() const;   // boucle cadencée, gestion d'erreur
     bool hasRoutes() const;       // fil au tracé choisi à la main
     bool hasRepeats() const;      // bloc dont le nombre d'entrées a été réglé
+    bool hasCode() const;         // nœud de code C++
+    bool hasBases() const;        // variable entière affichée en hexadécimal ou en binaire
+    bool hasInOut() const;        // variable à la fois entrée et sortie du VI
+    bool hasGroupRepeats() const; // bloc de base aux exemplaires réglés, dont le groupe date de la 0.12
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

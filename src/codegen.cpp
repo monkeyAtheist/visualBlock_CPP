@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -10,6 +11,11 @@
 namespace fl {
 
 namespace {
+
+// Fonction d'un nœud de code C++ : son nom est ce préfixe suivi de l'identifiant du nœud ; kCodeHead
+// ouvre sa définition (voir emitCode, et marksOf qui s'en sert pour retrouver son texte).
+const char* const kCodePrefix = "code_";
+const char* const kCodeHead = "void ";
 
 std::string banner(const std::string& what)
 {
@@ -56,6 +62,8 @@ std::string paramDecl(const Terminal& t, bool output, bool definition, bool unna
 {
     const std::string type = cppType(t.type);
     if (output) return type + "& " + t.ident;
+    // Une entrée et sortie : la variable de l'appelant, que le VI modifie sur place.
+    if (t.inout) return std::string(definition && unnamed ? "[[maybe_unused]] " : "") + type + "& " + t.ident;
     // Ce qui se copie cher passe par référence, sauf si le VI écrit dans cette entrée : il lui faut sa copie.
     const bool byReference = (t.type == Type::String || t.type.isArray()) && !t.written;
     // Une entrée que le VI ne lit pas, ou qu'il ne lit que pour la confier à un tunnel dont rien ne se sert.
@@ -68,21 +76,54 @@ std::string signature(const ViInterface& iface, bool definition, const std::stri
 {
     std::vector<std::string> params;
     for (const Terminal& t : iface.inputs) params.push_back(paramDecl(t, false, definition, definition && !namedInCode(body, t.ident)));
-    for (const Terminal& t : iface.outputs) params.push_back(paramDecl(t, true, definition, false));
+    for (const Terminal& t : iface.outputs)
+        if (!t.inout) params.push_back(paramDecl(t, true, definition, false));   // une entrée et sortie est déjà parmi les entrées
     return "void " + iface.funcName + "(" + join(params, ", ") + ")";
 }
 
-// Littéral C++ d'une valeur JSON, pour un type donné.
-std::string literal(const Json& v, Type t)
+// Entier écrit dans sa base d'affichage, comme l'éditeur et le programme l'affichent : « 0x0FFF » (un
+// nombre pair de chiffres hexadécimaux, deux au moins), « 0b0101_1010 » (des groupes de quatre
+// chiffres binaires) ; un entier négatif, par son motif de 32 bits. En décimal si la base est vide.
+std::string basedIntText(int v, const std::string& base)
+{
+    if (base != "hex" && base != "bin") return std::to_string(v);
+    const unsigned radix = base == "hex" ? 16u : 2u;
+    unsigned u = static_cast<unsigned>(v);
+    std::string digits;
+    do {
+        digits += "0123456789ABCDEF"[u % radix];
+        u /= radix;
+    } while (u != 0u);
+    const std::size_t step = radix == 16u ? 2 : 4;
+    while (digits.size() % step != 0) digits += '0';
+    std::reverse(digits.begin(), digits.end());
+    if (radix == 16u) return "0x" + digits;
+    std::string grouped = "0b";
+    for (std::size_t k = 0; k < digits.size(); ++k) grouped += (k && k % 4 == 0 ? "_" : "") + std::string(1, digits[k]);
+    return grouped;
+}
+
+// Littéral C++ d'un entier dans sa base d'affichage : 0x0FFF, 0b0101'1010. Un motif négatif est un
+// littéral sans signe, qui ne tient pas dans un int32_t : il y est converti, en complément à deux.
+std::string cppBasedIntLiteral(int v, const std::string& base)
+{
+    if (base != "hex" && base != "bin") return cppIntLiteral(v);
+    std::string text = basedIntText(v, base);
+    std::replace(text.begin(), text.end(), '_', '\'');
+    return v < 0 ? "static_cast<int32_t>(" + text + "u)" : text;
+}
+
+// Littéral C++ d'une valeur JSON, pour un type donné. base : celle d'un entier (« hex », « bin »).
+std::string literal(const Json& v, Type t, const std::string& base = std::string())
 {
     if (t.isArray()) {
         std::vector<std::string> items;
-        for (const Json& e : v.items()) items.push_back(literal(e, t.element()));
+        for (const Json& e : v.items()) items.push_back(literal(e, t.element(), base));
         return cppType(t) + "{" + join(items, ", ") + "}";
     }
     switch (t.base) {
         case Base::Bool: return v.asBool(false) ? "true" : "false";
-        case Base::I32: return cppIntLiteral(v.asInt(0));
+        case Base::I32: return cppBasedIntLiteral(v.asInt(0), base);
         case Base::F64: return cppDoubleLiteral(v.asNumber(0.0));
         case Base::String: return "std::string(" + cppStringLiteral(v.asString()) + ")";
         default: break;
@@ -90,17 +131,17 @@ std::string literal(const Json& v, Type t)
     return "0";
 }
 
-// Valeur telle qu'on l'écrit sur la ligne de commande : « 2.5 », « true », « 1,2,3 ».
-std::string plainValue(const Json& v, Type t)
+// Valeur telle qu'on l'écrit sur la ligne de commande : « 2.5 », « true », « 1,2,3 », « 0x0FFF ».
+std::string plainValue(const Json& v, Type t, const std::string& base = std::string())
 {
     if (t.isArray()) {
         std::vector<std::string> items;
-        for (const Json& e : v.items()) items.push_back(plainValue(e, t.element()));
+        for (const Json& e : v.items()) items.push_back(plainValue(e, t.element(), base));
         return join(items, ",");
     }
     switch (t.base) {
         case Base::Bool: return v.asBool(false) ? "true" : "false";
-        case Base::I32: return std::to_string(v.asInt(0));
+        case Base::I32: return basedIntText(v.asInt(0), base);
         case Base::F64: return Json::numberToString(v.asNumber(0.0));
         default: break;
     }
@@ -119,20 +160,32 @@ std::string unparenthesized(const std::string& expr)
     return expr.substr(1, expr.size() - 2);
 }
 
+// Valeur d'un littéral entier décimal : « 8 », « -1 », « (-1) ». Faux pour toute autre expression.
+bool integerLiteral(const std::string& text, long long& value)
+{
+    const std::string s = unparenthesized(text);
+    std::size_t i = s.size() > 0 && s[0] == '-' ? 1 : 0;
+    if (i >= s.size() || s.size() - i > 12) return false;
+    for (std::size_t k = i; k < s.size(); ++k)
+        if (s[k] < '0' || s[k] > '9') return false;
+    value = std::stoll(s);
+    return true;
+}
+
 // Déclaration d'une variable et de sa valeur initiale : « double x = 0.5; », « std::vector<double> t{1.0, 2.0}; »,
 // et simplement « std::string s; » pour une chaîne ou un tableau vides.
-std::string declaration(const std::string& ident, const Json& def, Type t)
+std::string declaration(const std::string& ident, const Json& def, Type t, const std::string& base = std::string())
 {
     const std::string type = cppType(t);
     if (t.isArray()) {
-        const std::string items = literal(def, t).substr(type.size());   // « {1.0, 2.0} »
+        const std::string items = literal(def, t, base).substr(type.size());   // « {1.0, 2.0} »
         return type + " " + ident + (items == "{}" ? std::string() : items) + ";";
     }
     if (t == Type::String) {
         const std::string text = def.asString();
         return type + " " + ident + (text.empty() ? std::string() : " = " + cppStringLiteral(text)) + ";";
     }
-    return type + " " + ident + " = " + unparenthesized(literal(def, t)) + ";";
+    return type + " " + ident + " = " + unparenthesized(literal(def, t, base)) + ";";
 }
 
 std::string convert(const std::string& expr, Type from, Type to)
@@ -193,7 +246,7 @@ public:
             if (v.liveReads + v.liveWrites == 0) continue;   // aucun accès câblé : rien ne s'en sert
             if (fresh_) line("// Variables locales");
             // Une variable écrite mais jamais lue ne sert à rien ; le compilateur le signalerait.
-            line(std::string(v.liveReads == 0 ? "[[maybe_unused]] " : "") + declaration(v.ident, v.def, v.type));
+            line(std::string(v.liveReads == 0 ? "[[maybe_unused]] " : "") + declaration(v.ident, v.def, v.type, v.base));
         }
         // Sorties : valeur initiale, sauf si une écriture la remplace à coup sûr avant toute lecture.
         bool outputs = false;
@@ -204,7 +257,7 @@ public:
                 line("// Valeur initiale des sorties");
             }
             outputs = true;
-            line(t.ident + " = " + unparenthesized(literal(t.def, t.type)) + ";");
+            line(t.ident + " = " + unparenthesized(literal(t.def, t.type, t.base)) + ";");
         }
         emitScope(va_.order, std::string());
         markUnused();
@@ -226,7 +279,8 @@ public:
         }
         const auto describe = [](const std::vector<Terminal>& list) {
             std::vector<std::string> parts;
-            for (const Terminal& t : list) parts.push_back(commentText(t.name) + " (" + cppType(t.type) + ")");
+            for (const Terminal& t : list)
+                parts.push_back(commentText(t.name) + " (" + cppType(t.type) + (t.inout ? ", entrée et sortie" : "") + ")");
             return parts.empty() ? std::string("aucune") : join(parts, ", ");
         };
         h += "//   Entrées : " + describe(iface.inputs) + "\n";
@@ -244,12 +298,44 @@ public:
         for (const std::string& inc : local) c += "#include " + inc + "\n";
         if (usesGlobals_) c += "#include \"fl_globals.h\"\n";
         for (const std::string& callee : calleeHeaders_) c += "#include \"" + callee + "\"\n";
-        c += "\n" + signature(iface, true, body_) + "\n{\n" + body_ + "}\n";
+        c += "\n";
+        // Les fonctions des nœuds de code, propres à ce fichier.
+        if (!functions_.empty()) c += "namespace {\n\n" + functions_ + "}  // namespace\n\n";
+        c += signature(iface, true, body_) + "\n{\n" + body_ + "}\n";
 
         std::vector<GeneratedFile> files;
         files.push_back({iface.funcName + ".h", h});
         files.push_back({iface.funcName + ".cpp", c});
+        files.back().vi = vi_.name;
+        files.back().marks = marksOf(c);
         return files;
+    }
+
+    // Repères du fichier, relevés sur son texte une fois celui-ci définitif. Le commentaire qui précède
+    // chaque bloc se termine par son identifiant entre crochets ; celui de la fonction d'un nœud de code
+    // porte cet identifiant suivi de deux-points, et son texte commence deux lignes après sa signature.
+    std::vector<SourceMark> marksOf(const std::string& content) const
+    {
+        std::vector<SourceMark> marks;
+        const std::vector<std::string> lines = split(content, '\n');
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            const std::string text = trim(lines[i]);
+            if (!startsWith(text, "// ")) continue;
+            const std::size_t open = text.rfind(" [");
+            const std::size_t close = open == std::string::npos ? std::string::npos : text.find(']', open);
+            if (close == std::string::npos) continue;
+            const std::string id = text.substr(open + 2, close - open - 2);
+            if (!va_.nodes.count(id)) continue;
+            marks.push_back({static_cast<int>(i) + 1, id, 0, 0});
+            // « // Code C++ [n5] : le texte du nœud », puis la signature, l'accolade, et le texte.
+            const auto code = codeTexts_.find(id);
+            if (close + 1 == text.size() || code == codeTexts_.end() || i + 2 >= lines.size() ||
+                !startsWith(lines[i + 1], kCodeHead + std::string(kCodePrefix) + id + "("))
+                continue;
+            marks.push_back({static_cast<int>(i) + 4, id, code->second.first, code->second.second});
+            i += 2 + static_cast<std::size_t>(code->second.first);   // son texte n'est pas lu : il peut contenir n'importe quoi
+        }
+        return marks;
     }
 
 private:
@@ -380,7 +466,9 @@ private:
                 const NodeInfo& info = it->second;
                 if (wiredWrite(info)) own.writes.insert(info.var);
                 if (wiredWrite(info) || (info.kind == NodeKind::VarRead && !info.var.empty() && info.usedOut.count("out"))) own.touches.insert(info.var);
-                own.calls = info.kind == NodeKind::SubVi;
+                // Un nœud de code ne voit que ses broches ; mais son texte est libre, et rien n'interdit
+                // d'y nommer une globale : il est compté comme un appel, par prudence.
+                own.calls = info.kind == NodeKind::SubVi || info.kind == NodeKind::Code;
             }
             // Le cadre écarté d'une structure de désactivation n'est pas généré : il ne change rien.
             for (std::size_t f = 0; f < n.frames.size(); ++f) {
@@ -480,6 +568,59 @@ private:
         return literal(ii.def, ii.type);   // entrée non câblée : valeur par défaut
     }
 
+    // Exemplaire de rang k d'une entrée du groupe répété, parmi les broches du nœud.
+    static const PinDef* groupInput(const NodeInfo& info, const std::string& origin, int k)
+    {
+        for (const PinDef& p : info.inputs)
+            if (p.origin == origin && p.copy == k) return &p;
+        return nullptr;
+    }
+
+    // Opérande d'une entrée du groupe répété. Non câblée, à partir du deuxième exemplaire, une entrée
+    // qui porte « next » vaut l'exemplaire précédent plus son pas : des indices qui se suivent, des
+    // champs accolés. Un pas pris sur une entrée est une longueur, celle du morceau précédent : négative,
+    // elle va jusqu'au bout (une sous-chaîne de longueur −1), et ce qui suit commence au-delà, à la plus
+    // grande valeur d'un entier. La somme s'écrit telle quelle quand tout y est connu ; sinon
+    // flrt::after la calcule, en la gardant dans les limites d'un entier 32 bits.
+    std::string groupOperand(const NodeInfo& info, const PinDef& pin) const
+    {
+        const auto it = info.in.find(pin.id);
+        if (it == info.in.end() || it->second.connected || !pin.chained || pin.copy < 2) return operand(info, pin);
+        const std::string beyond = literal(Json(static_cast<double>((std::numeric_limits<int32_t>::max)())), Type::I32);
+        long long constant = 0;
+        std::vector<std::string> terms;
+        std::string base;
+        for (int k = pin.copy;; --k) {
+            // L'exemplaire k vaut l'exemplaire k − 1, plus le pas pris à l'exemplaire k − 1.
+            const PinDef* prev = groupInput(info, pin.origin, k - 1);
+            if (!prev) return operand(info, pin);
+            constant += pin.nextStep;
+            if (!pin.nextPin.empty()) {
+                if (const PinDef* step = groupInput(info, pin.nextPin, k - 1)) {
+                    const std::string value = groupOperand(info, *step);
+                    long long v = 0;
+                    if (!integerLiteral(value, v)) terms.push_back("flrt::extent(" + unparenthesized(value) + ")");
+                    else if (v < 0) return beyond;    // jusqu'au bout : rien ne vient après
+                    else constant += v;
+                }
+            }
+            if (info.in.at(prev->id).connected || prev->copy == 1) {
+                base = operand(info, *prev);
+                break;
+            }
+        }
+        long long start = 0;
+        if (terms.empty() && integerLiteral(base, start)) {
+            const long long sum = std::max<long long>(std::numeric_limits<int32_t>::min(),
+                                                      std::min<long long>(std::numeric_limits<int32_t>::max(), start + constant));
+            return literal(Json(static_cast<double>(sum)), Type::I32);
+        }
+        std::string call = "flrt::after(" + unparenthesized(base);
+        for (const std::string& t : terms) call += ", " + t;
+        if (constant != 0) call += ", " + std::to_string(constant);
+        return call + ")";
+    }
+
     // --- Nœuds ---
 
     // Émet les nœuds d'un diagramme dans l'ordre d'exécution. owner : structure dont c'est un cadre.
@@ -532,12 +673,24 @@ private:
                 const ViInterface& ci = analysis_.vis.at(info.callee).iface;
                 heading("Sous-VI « " + info.callee + " »", n);
                 std::vector<std::string> args;
-                for (const Terminal& t : ci.inputs) {
-                    for (const PinDef& pin : info.inputs)
-                        if (pin.id == t.id) args.push_back(operand(info, pin));
-                }
                 const std::string base = asciiIdent(info.callee);
+                for (const Terminal& t : ci.inputs) {
+                    for (const PinDef& pin : info.inputs) {
+                        if (pin.id != t.id) continue;
+                        if (!t.inout) {
+                            args.push_back(operand(info, pin));
+                            continue;
+                        }
+                        // Entrée et sortie : une variable de l'appel part de ce que reçoit la broche de
+                        // gauche ; le VI la modifie, et la broche de droite la donne.
+                        const std::string var = newVar(base + "_" + n.id + "_" + t.ident);
+                        line(std::string(cppType(t.type)) + " " + var + " = " + unparenthesized(operand(info, pin)) + ";");
+                        args.push_back(var);
+                        vars_[n.id + "." + t.id] = var;
+                    }
+                }
                 for (const Terminal& t : ci.outputs) {
+                    if (t.inout) continue;
                     const std::string var = newVar(base + "_" + n.id + "_" + t.ident);
                     line(std::string(cppType(t.type)) + " " + var + "{};");
                     args.push_back(var);
@@ -547,6 +700,10 @@ private:
                 calleeHeaders_.insert(ci.funcName + ".h");
                 return;
             }
+
+            case NodeKind::Code:
+                emitCode(info);
+                return;
 
             case NodeKind::Block:
                 emitBlock(info);
@@ -584,6 +741,10 @@ private:
         for (const std::string& inc : b.includes) includes_.insert(inc);
 
         std::map<std::string, std::string> outVars;
+        // Expression calculée exemplaire par exemplaire (sortie répétée, repli) : « $y » désigne
+        // l'exemplaire de rang « current », et l'entrée de repli, le résultat du précédent.
+        int current = 1;
+        std::string accumulator;
         const auto resolve = [&](const std::string& name, std::string& value) {
             if (name == "T") {
                 value = cppType(info.generic);
@@ -594,18 +755,27 @@ private:
                 return true;
             }
             if (!name.empty() && name[0] == '*') {
-                // Tous les exemplaires de l'entrée répétable, dans l'ordre des broches du nœud.
-                const PinDef* repeated = b.repeated();
-                if (!repeated || name.substr(1) != repeated->id) return false;
+                // Tous les exemplaires d'une entrée répétable, dans l'ordre des broches du nœud.
+                const PinDef* declared = b.input(name.substr(1));
+                if (!declared || !declared->repeats) return false;
                 value.clear();
-                for (std::size_t i = b.inputs.size() - 1; i < info.inputs.size(); ++i) {
+                for (const PinDef& p : info.inputs) {
+                    if (p.origin != declared->id) continue;
                     if (!value.empty()) value.push_back(kListSeparator);
-                    value += operand(info, info.inputs[i]);
+                    value += groupOperand(info, p);
                 }
                 return true;
             }
             if (const PinDef* p = b.input(name)) {
-                value = operand(info, *p);
+                if (p->repeats) {
+                    const PinDef* copy = groupInput(info, p->id, current);
+                    if (!copy) return false;
+                    value = groupOperand(info, *copy);
+                } else if (!b.fold.empty() && name == b.fold && current > 1) {
+                    value = accumulator;
+                } else {
+                    value = operand(info, *p);
+                }
                 return true;
             }
             if (b.output(name)) {
@@ -613,7 +783,8 @@ private:
                 return true;
             }
             if (const ParamDef* p = b.param(name)) {
-                value = literal(n.props.has(p->id) ? n.props[p->id] : p->def, p->type);
+                // Une constante entière s'écrit dans la base où l'éditeur l'affiche (props.base).
+                value = literal(n.props.has(p->id) ? n.props[p->id] : p->def, p->type, n.props["base"].asString());
                 return true;
             }
             return false;
@@ -624,7 +795,29 @@ private:
 
         if (!b.expr.empty()) {
             const PinDef& out = b.outputs[0];
-            expandTemplate(b.expr, resolve, expanded, unknown);
+            if (b.repeatsOutputs()) {
+                // Une sortie par exemplaire du groupe, l'expression calculée pour chacun.
+                heading(b.name, n);
+                for (const PinDef& copy : info.outputs) {
+                    current = copy.copy;
+                    expandTemplate(b.expr, resolve, expanded, unknown);
+                    const std::string var = newVar(idPart + "_" + n.id + (copy.copy > 1 ? "_" + copy.id : std::string()));
+                    const std::string unused = info.usedOut.count(copy.id) ? "" : "[[maybe_unused]] ";
+                    line(unused + "const " + std::string(cppType(info.out.at(copy.id))) + " " + var + " = " + expanded + ";");
+                    vars_[n.id + "." + copy.id] = var;
+                }
+                return;
+            }
+            if (!b.fold.empty()) {
+                // Repli : chaque exemplaire s'applique au résultat du précédent, comme des blocs à la suite.
+                const int count = b.repeatCount(n.props);
+                for (current = 1; current <= count; ++current) {
+                    expandTemplate(b.expr, resolve, expanded, unknown);
+                    accumulator = expanded;
+                }
+            } else {
+                expandTemplate(b.expr, resolve, expanded, unknown);
+            }
             if (b.isInline) {
                 // Constante : l'expression est recopiée chez les blocs qui l'utilisent.
                 const bool isParamOnly = b.expr.size() > 1 && b.expr[0] == '$' && b.param(b.expr.substr(1)) != nullptr;
@@ -665,6 +858,95 @@ private:
             expandTemplate(tpl, resolve, expanded, unknown);
             line(expanded);
         }
+    }
+
+    // --- Nœud de code C++ ---
+    //
+    // Le texte du nœud devient le corps d'une fonction du fichier, écrite avant celle du VI :
+    //
+    //   // Code C++ « Gain » [n5] : le texte du nœud
+    //   void code_n5(double x, const std::vector<double>& t, double& y)     une broche, un paramètre
+    //   {
+    //       ...le texte...
+    //   }
+    //
+    // et le nœud, dans la fonction du VI, une variable par sortie puis l'appel :
+    //
+    //   // Code C++ « Gain » [n5]
+    //   double y_n5{};
+    //   code_n5(v_n2, mesures, y_n5);
+    //
+    // Une vraie fonction, donc : le texte ne voit que ses broches (aucun nom du code généré ne peut le
+    // gêner, ni lui en masquer un), « return » ne quitte que le nœud, et un « break » hors d'une boucle
+    // du texte est refusé par le compilateur au lieu d'interrompre une boucle du diagramme. Elle porte
+    // un nom, que le débogueur et les messages du compilateur reprennent. Une entrée simple est passée
+    // par copie : le texte peut s'en servir comme d'une variable ; une chaîne ou un tableau, par
+    // référence constante.
+    //
+    // Une ligne « #include <...> » du texte ne peut pas rester dans une fonction : elle remonte en
+    // tête du fichier, et un commentaire la remplace pour que les lignes gardent leur numéro.
+    void emitCode(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const std::string title = trim(n.props[kCodeTitle].asString());
+        const std::string what = title.empty() ? "Code C++" : "Code C++ « " + title + " »";
+        const std::string function = kCodePrefix + n.id;
+        heading(what, n);
+        std::vector<std::string> params, args;
+        for (const PinDef& pin : info.inputs) {
+            const bool byReference = pin.type == Type::String || pin.type.isArray();
+            params.push_back((byReference ? "const " + cppType(pin.type) + "& " : cppType(pin.type) + " ") + pin.name);
+            args.push_back(unparenthesized(operand(info, pin)));
+        }
+        for (const PinDef& pin : info.outputs) {
+            const std::string var = newVar(pin.name + "_" + n.id);
+            line(cppType(pin.type) + " " + var + "{};");
+            params.push_back(cppType(pin.type) + "& " + pin.name);
+            args.push_back(var);
+            vars_[n.id + "." + pin.id] = var;
+        }
+        line(function + "(" + join(args, ", ") + ");");
+
+        std::string text = n.props[kCodeText].asString();
+        text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+        while (!text.empty() && text.back() == '\n') text.pop_back();
+        // Une chaîne brute peut s'étendre sur plusieurs lignes : y ajouter des espaces la changerait.
+        const bool verbatim = text.find("R\"") != std::string::npos;
+        const std::string pad = verbatim ? std::string() : std::string(4, ' ');
+        const std::vector<std::string> lines = text.empty() ? std::vector<std::string>() : split(text, '\n');
+        std::string& f = functions_;
+        f += "// " + commentText(what) + " [" + n.id + "] : le texte du nœud\n";
+        f += kCodeHead + function + "(" + join(params, ", ") + ")\n{\n";
+        for (const std::string& raw : lines) {
+            std::string include;
+            if (includeOf(raw, include)) {
+                includes_.insert(include);
+                f += pad + "// #include " + include + " : en tête du fichier\n";
+            } else {
+                f += (trim(raw).empty() ? std::string() : pad + raw) + "\n";
+            }
+        }
+        f += "}\n\n";
+        codeTexts_[n.id] = {static_cast<int>(lines.size()), static_cast<int>(pad.size())};
+    }
+
+    // Reconnaît une ligne « #include <x> » ou « #include "x" » ; rend ce qui suit le mot.
+    static bool includeOf(const std::string& rawLine, std::string& target)
+    {
+        std::string s = trim(rawLine);
+        if (s.empty() || s[0] != '#') return false;
+        s = trim(s.substr(1));
+        if (!startsWith(s, "include")) return false;
+        s = trim(s.substr(7));
+        if (s.size() < 3) return false;
+        const char close = s[0] == '<' ? '>' : (s[0] == '"' ? '"' : '\0');
+        const std::size_t end = close == '\0' ? std::string::npos : s.find(close, 1);
+        if (end == std::string::npos || end < 2) return false;
+        // Rien d'autre sur la ligne qu'un commentaire.
+        const std::string rest = trim(s.substr(end + 1));
+        if (!rest.empty() && !startsWith(rest, "//")) return false;
+        target = s.substr(0, end + 1);
+        return true;
     }
 
     // --- Structures ---
@@ -1307,6 +1589,8 @@ private:
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
     std::map<std::string, Effects> effects_;           // par nœud : ce que son exécution peut changer
     std::map<std::string, const Diagram*> frameOf_;   // diagramme qui contient chaque nœud
+    std::map<std::string, std::pair<int, int>> codeTexts_;   // par nœud de code : lignes de son texte, espaces ajoutées devant
+    std::string functions_;                     // fonctions des nœuds de code, écrites avant celle du VI
     std::string body_;
     std::string owner_;                         // structure dont on émet un cadre ; vide au niveau du VI
     int depth_ = 1;                             // niveau d'indentation
@@ -1386,10 +1670,10 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
         if (!trim(g.description).empty()) note += " : " + commentText(g.description);
         if (v.constant) {
             const bool scalar = !v.type.isArray() && !(v.type == Type::String);
-            constants += std::string("inline ") + (scalar ? "constexpr " : "const ") + declaration(name, v.def, v.type) + note + "\n";
+            constants += std::string("inline ") + (scalar ? "constexpr " : "const ") + declaration(name, v.def, v.type, v.base) + note + "\n";
         } else {
             declared += "extern " + cppType(v.type) + " " + name + ";" + note + "\n";
-            defined += declaration(name, v.def, v.type) + "\n";
+            defined += declaration(name, v.def, v.type, v.base) + "\n";
         }
     }
 
@@ -1409,6 +1693,32 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     return {{"fl_globals.h", h}, {"fl_globals.cpp", c}};
 }
 
+SourcePlace locate(const GeneratedProject& generated, const std::string& file, int line, int column)
+{
+    SourcePlace place;
+    std::string name = file;
+    const std::size_t slash = name.find_last_of("/\\");
+    if (slash != std::string::npos) name = name.substr(slash + 1);
+    for (const GeneratedFile& f : generated.files) {
+        // Sous Windows, le compilateur peut rendre le nom dans une autre casse que celle du fichier.
+        if (f.vi.empty() || toLowerAscii(f.name) != toLowerAscii(name)) continue;
+        place.vi = f.vi;
+        const SourceMark* found = nullptr;
+        for (const SourceMark& m : f.marks) {
+            if (m.line > line) break;
+            found = &m;
+        }
+        if (!found) return place;
+        place.node = found->node;
+        if (found->textLines > 0 && line < found->line + found->textLines) {
+            place.line = line - found->line + 1;
+            place.column = std::max(0, column - found->indent);
+        }
+        return place;
+    }
+    return place;
+}
+
 std::string executableName(const Project& project)
 {
     const std::string id = asciiIdent(project.name);
@@ -1421,10 +1731,25 @@ std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnaly
     return gen.run();
 }
 
+// Vrai si le programme lit lui-même ses arguments : un VI qu'il exécute contient le bloc « Arguments
+// du programme ».
+static bool readsOwnArguments(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+{
+    for (const std::string& vi : analysis.closure(viName)) {
+        bool found = false;
+        forEachNode(project.vis.at(vi).diagram, [&](const Node& n) {
+            if (n.type == "sys.args") found = true;
+        });
+        if (found) return true;
+    }
+    return false;
+}
+
 GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
 {
     const ViInterface& iface = analysis.vis.at(viName).iface;
     const std::string exe = executableName(project);
+    const bool ownArguments = readsOwnArguments(project, analysis, viName);
 
     std::string s = banner("point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " ».");
     s += "#include <cstdio>\n#include <string>\n\n";
@@ -1432,7 +1757,13 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
     s += "#include \"fl_runtime.h\"\n#include \"" + iface.funcName + ".h\"\n\n";
     s += "int main(int argc, char** argv)\n{\n";
     s += "    flrt::init_console();\n";
-    s += "    flrt::Args args(argc, argv);\n";
+    if (ownArguments) {
+        s += "    // Le programme lit ses arguments (bloc « Arguments du programme ») : ce qui n'est pas une\n";
+        s += "    // entrée du VI principal lui revient, --help compris.\n";
+        s += "    flrt::Args args(argc, argv, true);\n";
+    } else {
+        s += "    flrt::Args args(argc, argv);\n";
+    }
 
     // Aide : une ligne par entrée.
     std::string usage = "Usage : " + exe;
@@ -1442,7 +1773,7 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
     s += "        std::puts(" + cppStringLiteral(usage) + ");\n";
     for (const Terminal& t : iface.inputs) {
         if (argReader(t.type).empty()) continue;
-        std::string def = plainValue(t.def, t.type);
+        std::string def = plainValue(t.def, t.type, t.base);
         if (t.type == Type::String) def = "\"" + def + "\"";
         else if (t.type.isArray() && def.empty()) def = "tableau vide";
         s += "        std::puts(" + cppStringLiteral("  --" + t.ident + "   " + t.name + " (" + typeLabel(t.type) + ", défaut : " + def + ")") + ");\n";
@@ -1453,8 +1784,9 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
         s += "\n    // Entrées du VI principal : valeur initiale, modifiable par --nom=valeur.\n";
         for (const Terminal& t : iface.inputs) {
             const std::string reader = argReader(t.type);
-            const std::string value = literal(t.def, t.type);
-            s += "    const " + cppType(t.type) + " " + t.ident + " = " +
+            const std::string value = literal(t.def, t.type, t.base);
+            // Une entrée et sortie est modifiée par le VI, puis affichée avec les sorties.
+            s += "    " + std::string(t.inout ? "" : "const ") + cppType(t.type) + " " + t.ident + " = " +
                  (reader.empty() ? value : "args." + reader + "(" + cppStringLiteral(t.ident) + ", " + value + ")") + ";\n";
         }
     }
@@ -1462,12 +1794,13 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
 
     std::vector<std::string> callArgs;
     for (const Terminal& t : iface.inputs) callArgs.push_back(t.ident);
-    if (!iface.outputs.empty()) {
-        s += "\n    // Sorties du VI principal.\n";
-        for (const Terminal& t : iface.outputs) {
-            s += "    " + std::string(cppType(t.type)) + " " + t.ident + "{};\n";
-            callArgs.push_back(t.ident);
-        }
+    bool declared = false;
+    for (const Terminal& t : iface.outputs) {
+        if (t.inout) continue;
+        if (!declared) s += "\n    // Sorties du VI principal.\n";
+        declared = true;
+        s += "    " + std::string(cppType(t.type)) + " " + t.ident + "{};\n";
+        callArgs.push_back(t.ident);
     }
     s += "\n    try {\n        " + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
     s += "    } catch (...) {\n";
@@ -1475,7 +1808,13 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
     s += "    }\n";
     if (!iface.outputs.empty()) {
         s += "\n";
-        for (const Terminal& t : iface.outputs) s += "    flrt::show(" + cppStringLiteral(t.name) + ", " + t.ident + ");\n";
+        for (const Terminal& t : iface.outputs) {
+            // Une sortie entière s'affiche dans sa base : « masque = 0x0FFF ».
+            if (!t.base.empty() && t.type.base == Base::I32)
+                s += "    flrt::show_based(" + cppStringLiteral(t.name) + ", " + t.ident + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
+            else
+                s += "    flrt::show(" + cppStringLiteral(t.name) + ", " + t.ident + ");\n";
+        }
     }
     s += "    return 0;\n}\n";
     return {"main.cpp", s};
@@ -1513,12 +1852,16 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         }
     }
 
-    std::string runtime;
-    if (!loadResource("resources/fl_runtime.h", runtime)) {
-        err = "ressource interne manquante : fl_runtime.h";
-        return false;
+    // La bibliothèque d'exécution : fl_runtime.h, inclus partout ; fl_text.h et fl_files.h, par les
+    // blocs de chaînes et de fichiers qui s'en servent.
+    for (const char* header : {"fl_runtime.h", "fl_text.h", "fl_files.h"}) {
+        std::string text;
+        if (!loadResource(std::string("resources/") + header, text)) {
+            err = std::string("ressource interne manquante : ") + header;
+            return false;
+        }
+        out.files.push_back({header, text});
     }
-    out.files.push_back({"fl_runtime.h", runtime});
     out.files.push_back({"CMakeLists.txt", cmakeLists(project, out)});
     return true;
 }

@@ -7,23 +7,30 @@
 // sur la feuille de chaque nœud dessiné.
 
 import { h, s, clamp, snap, clone, SCOPE_GLYPHS } from './util.js';
-import { S, emit, proj, openVi, openGlobals, reportError, Refusal } from './store.js';
-import { describeNode, wirePath, routeWires, encodeRoute, moveSegment, simplifyRoute } from './geometry.js';
+import { S, emit, proj, projectInfo, openVi, openGlobals, createViWith, runCheck, reportError, Refusal } from './store.js';
 import {
-  typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline,
+  describeNode, wirePath, routeWires, encodeRoute, moveSegment, simplifyRoute, legTo, finishTo, pointsToCotes, nearestOnPath, polylinePath,
+} from './geometry.js';
+import {
+  BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline,
 } from './types.js';
 import {
   STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
   frameWord, caseKind, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight,
 } from './structures.js';
-import { showMenu, showVariablePicker, closeMenu, askText, askConfirm, toast } from './dialogs.js';
+import { showMenu, showVariablePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
+import { field, textInput, typeFields } from './fields.js';
+import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, CODE_HEAD, CODE_LINE, CODE_PAD, CODE_TAB } from './code.js';
 import { showPose, rememberPosed } from './pose.js';
 import { catalog } from './catalog.js';
 import { repeatOf, inputRange, REPEAT_PROP } from './blocks.js';
-import { SCOPES } from './doc.js';
+import { SCOPES, isInputScope } from './doc.js';
+import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
 
 const ROOT = { owner: null, frame: 0 };
 const ceil10 = (v) => Math.ceil(v / 10) * 10;
+const MAX_ANCHORS = 12;     // points d'ancrage d'un fil : son tracé doit tenir dans les cotes d'un fil
+const sameEnd = (a, b) => !!a && !!b && a.node === b.node && a.pin === b.pin && (a.side || 'outer') === (b.side || 'outer') && a.dir === b.dir;
 
 // Retirer une structure sans son contenu : le libellé dit ce qui reste sur la feuille.
 const UNWRAP = {
@@ -49,6 +56,8 @@ export class DiagramView {
     this.ctx = null;           // blocs et analyse du VI affiché, le temps d'un dessin
     this.marks = null;         // diagnostics rangés par nœud, broche et fil
     this.drag = null;
+    this.wiring = null;        // fil câblé au clic : il suit la souris jusqu'au clic qui le termine
+    this.swallowMenu = false;  // le clic droit qui vient d'abandonner un fil n'ouvre pas de menu
     this.dropTarget = null;    // structure qui recevra les blocs en cours de déplacement
     this.armed = null;         // bloc pris dans la palette, en attente d'un clic sur la feuille
     this.mouse = null;         // dernière position du pointeur, en coordonnées de la feuille
@@ -130,25 +139,9 @@ export class DiagramView {
   // une globale les appels de sous-VI qui s'en servent. (Tous les nœuds, si showOrder est actif.)
   orderMarks() {
     const marks = new Map();
-    const analysis = this.ctx.analysis;
     const seq = this.ctx.vi?.sequence;
     if (!seq) return marks;
-
-    // Globales touchées par un VI, directement ou par ses sous-VI : id -> il y écrit.
-    const touched = new Map();
-    const globalsOf = (name) => {
-      if (touched.has(name)) return touched.get(name);
-      const out = new Map();
-      touched.set(name, out);   // posé d'avance : une récursion s'arrête là
-      const va = analysis?.vis?.[name];
-      for (const [id, v] of Object.entries(va?.vars || {})) {
-        if (v.scope === 'global' && v.reads + v.writes > 0) out.set(id, v.writes > 0);
-      }
-      for (const callee of va?.callees || []) {
-        for (const [id, write] of globalsOf(callee)) out.set(id, out.get(id) || write);
-      }
-      return out;
-    };
+    const globalsOf = this.calleeGlobals();
 
     const visit = (diagram) => {
       const here = new Map();   // variable -> { nodes, write }
@@ -180,6 +173,38 @@ export class DiagramView {
     };
     visit(this.doc);
     return marks;
+  }
+
+  // Globales touchées par un VI, directement ou par ses sous-VI, d'après la dernière vérification :
+  // rend une fonction nom -> Map(identifiant -> il y écrit).
+  calleeGlobals() {
+    const analysis = this.ctx.analysis;
+    const touched = new Map();
+    const globalsOf = (name) => {
+      if (touched.has(name)) return touched.get(name);
+      const out = new Map();
+      touched.set(name, out);   // posé d'avance : une récursion s'arrête là
+      const va = analysis?.vis?.[name];
+      for (const [id, v] of Object.entries(va?.vars || {})) {
+        if (v.scope === 'global' && v.reads + v.writes > 0) out.set(id, v.writes > 0);
+      }
+      for (const callee of va?.callees || []) {
+        for (const [id, write] of globalsOf(callee)) out.set(id, out.get(id) || write);
+      }
+      return out;
+    };
+    return globalsOf;
+  }
+
+  // De quoi nommer un nœud dans un message.
+  titleOf(node) {
+    if (!node) return 'un bloc';
+    if (node.type === 'var') return `${this.doc.resolve(node.props.var)?.name || 'variable'} (${node.props.access === 'write' ? 'écriture' : 'lecture'})`;
+    if (node.type === 'subvi') return node.props.vi;
+    if (isStructure(node)) return STRUCT[node.type].title;
+    if (isCode(node)) return this.measure(node).title;
+    const g = this.measure(node);
+    return g.kind === 'const' ? g.text : (this.blockDef(node)?.name || node.type);
   }
 
   diagnostics() {
@@ -239,6 +264,7 @@ export class DiagramView {
 
   render() {
     const doc = this.doc;
+    this.checkWiring();
     this.gDiagram.replaceChildren();
     this.geo.clear();
     this.pos.clear();
@@ -251,10 +277,16 @@ export class DiagramView {
     }
 
     this.ctx = this.context();
-    const marks = { errors: new Map(), warnings: new Map(), wires: new Map(), pins: new Set(), hidden: new Map() };
+    const marks = { errors: new Map(), warnings: new Map(), wires: new Map(), pins: new Set(), hidden: new Map(), lines: new Map() };
     for (const d of this.diagnostics()) {
       if (d.wire) marks.wires.set(d.wire, d.message);
       if (!d.node) continue;
+      if (d.line > 0) {
+        // Ligne du texte d'un nœud de code : la plus grave des marques qu'elle reçoit.
+        if (!marks.lines.has(d.node)) marks.lines.set(d.node, new Map());
+        const lines = marks.lines.get(d.node);
+        if (d.severity === 'error' || !lines.has(d.line)) lines.set(d.line, d.severity);
+      }
       const map = d.severity === 'error' ? marks.errors : marks.warnings;
       if (!map.has(d.node)) map.set(d.node, []);
       map.get(d.node).push(d.message);
@@ -274,6 +306,13 @@ export class DiagramView {
     this.updateChrome();
   }
 
+  // Le fil câblé au clic suppose le VI et la broche d'où il part : un autre VI affiché, ou une
+  // annulation qui retire la broche, l'abandonnent.
+  checkWiring() {
+    const d = this.wiring;
+    if (d && (d.doc !== this.doc || !this.doc?.node(d.from.node) || (d.branch && !this.doc.wireEntry(d.branch.wire)))) this.wiring = null;
+  }
+
   // Dessine un diagramme : celui du VI, ou le cadre « frame » de la structure « owner ».
   // (ox, oy) : position de son origine sur la feuille.
   renderScope(diagram, owner, ox, oy, frame = 0) {
@@ -288,7 +327,7 @@ export class DiagramView {
     const ordered = [...diagram.nodes].sort((a, b) => Number(isStructure(b)) - Number(isStructure(a)));
     for (const node of ordered) gNodes.append(this.drawNode(node, this.geo.get(node.id), ox, oy));
 
-    const hidden = this.drag?.type === 'wire' ? this.drag.detached?.id : null;
+    const hidden = this.liveWire()?.detached?.id ?? null;
     const routed = [];
     for (const wire of diagram.wires) {
       if (wire.id === hidden) continue;
@@ -395,6 +434,43 @@ export class DiagramView {
         el.append(s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }));
         g.lines.forEach((line, i) => el.append(s('text', { class: 'nt-comment', x: 7, y: 15 + i * 16, text: line })));
         break;
+      case 'code': {
+        // Le bandeau du titre ; à gauche et à droite, la marge où se lisent les noms des broches ;
+        // au milieu, le texte. Une ligne que le compilateur ou l'analyse a signalée est surlignée.
+        const textX = g.gutterL + CODE_PAD;
+        const faults = this.marks.lines.get(node.id);
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('rect', { class: 'gutter', x: 1, y: CODE_HEAD, width: g.gutterL - 1, height: g.h - CODE_HEAD - 1 }),
+          s('rect', { class: 'gutter', x: g.w - g.gutterR, y: CODE_HEAD, width: g.gutterR - 1, height: g.h - CODE_HEAD - 1 }),
+          s('path', { class: 'head', d: `M1 20V3a2 2 0 0 1 2-2H${g.w - 3}a2 2 0 0 1 2 2V20z` }),
+          s('text', { class: 'nt-title', x: 8, y: 14, text: g.shownTitle }),
+          s('text', { class: 'nt-tag', x: g.w - 8, y: 14, text: 'C++' }));
+        const text = s('g', { class: 'code-text' }, s('title', { text: 'Double-clic : modifier le code' }));
+        g.lines.forEach((line, i) => {
+          const fault = faults?.get(i + 1);
+          if (fault) {
+            text.append(s('rect', {
+              class: 'code-fault ' + fault, x: g.gutterL, y: CODE_HEAD + 3 + i * CODE_LINE, width: g.w - g.gutterL - g.gutterR, height: CODE_LINE,
+            }));
+          }
+          if (line) text.append(s('text', { class: 'nt-code', x: textX, y: CODE_HEAD + 15 + i * CODE_LINE, 'xml:space': 'preserve', text: line }));
+        });
+        if (g.empty) text.append(s('text', { class: 'nt-code hint', x: textX, y: CODE_HEAD + 15, text: '// double-clic : écrire le code' }));
+        if (g.hidden > 0) {
+          // Des lignes ne se voient pas : une marque en bas, rouge s'il s'y trouve une erreur.
+          const below = [...(faults || [])].some(([line, severity]) => line > g.lines.length && severity === 'error');
+          text.append(s('text', { class: 'nt-code more' + (below ? ' error' : ''), x: g.w - g.gutterR - CODE_PAD - 8, y: g.h - 5, text: `+ ${g.hidden} ${g.hidden === 1 ? 'ligne' : 'lignes'}` }));
+        }
+        el.append(text);
+        for (const p of g.inputs) el.append(s('text', { class: 'nt-code pin-name', x: 9, y: p.y + 4, text: p.name || '?' }));
+        for (const p of g.outputs) el.append(s('text', { class: 'nt-code pin-name end', x: g.w - 9, y: p.y + 4, text: p.name || '?' }));
+        el.append(s('g', { class: 'resize', 'data-node': node.id },
+          s('title', { text: 'Tirer pour redimensionner' }),
+          s('rect', { class: 'hit', x: g.w - 12, y: g.h - 12, width: 18, height: 18 }),
+          s('path', { d: `M${g.w - 9} ${g.h - 3}L${g.w - 3} ${g.h - 3}L${g.w - 3} ${g.h - 9}z` })));
+        break;
+      }
       default:
         el.append(
           s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
@@ -649,8 +725,8 @@ export class DiagramView {
 
   renderOverlay() {
     this.gOver.replaceChildren();
-    const d = this.drag;
-    if (d?.type === 'wire') {
+    const d = this.liveWire();
+    if (d) {
       const from = this.pinAbs(d.from);
       if (from) {
         let x = d.x;
@@ -666,10 +742,19 @@ export class DiagramView {
           x = edge.x + (d.edge.kind === 'in' ? 0 : d.edge.node.w);
           y = clamp(snap(d.y), edge.y + 20, edge.y + d.edge.node.h - 20);
         }
-        const path = d.from.dir === 'out' ? wirePath(from.x, from.y, x, y) : wirePath(x, y, from.x, from.y);
-        this.gOver.append(s('path', { class: 'rubber ' + typeClass(from.type) + (d.target || edge ? ' ok' : ''), d: path }));
-        if (d.target) this.gOver.append(s('circle', { class: 'snap-ring', cx: x, cy: y, r: 8 }));
+        if (d.wireTarget) {
+          x = d.wireTarget.cut.x;
+          y = d.wireTarget.cut.y;
+        }
+        const ok = !!(d.target || edge || d.wireTarget);
+        this.gOver.append(s('path', { class: 'rubber ' + typeClass(from.type) + (ok ? ' ok' : ''), d: this.wiringPath(d, from, x, y, !!edge) }));
+        if (d.target || d.wireTarget) this.gOver.append(s('circle', { class: 'snap-ring', cx: x, cy: y, r: 8 }));
+        // Une source posée sur un fil : à partir du point visé, ce fil et ceux qui le suivent la portent.
+        for (const t of d.wireTarget?.mode === 'feed' ? d.wireTarget.taken : []) {
+          this.gOver.append(s('path', { class: 'rubber ok ' + typeClass(from.type), d: polylinePath(t.suffix) }));
+        }
         if (edge) this.gOver.append(s('rect', { class: 'tunnel-ghost ' + typeClass(from.type), x: x - 6, y: y - 6, width: 12, height: 12 }));
+        for (const [ax, ay] of d.anchors) this.gOver.append(s('rect', { class: 'anchor-mark ' + typeClass(from.type), x: ax - 3, y: ay - 3, width: 6, height: 6 }));
         // Structures que le fil traverserait s'il était relâché maintenant : leur bord s'allume, et
         // les deux tunnels se montrent là où ils seraient posés.
         for (const el of this.gDiagram.querySelectorAll('.k-structure.through')) el.classList.remove('through');
@@ -683,10 +768,11 @@ export class DiagramView {
             s('rect', { class: 'tunnel-ghost ' + typeClass(from.type), x: o.x + node.w - 6, y: yout - 6, width: 12, height: 12 }));
         }
       }
-    } else if (d?.type === 'marquee') {
+    } else if (this.drag?.type === 'marquee') {
+      const m = this.drag;
       this.gOver.append(s('rect', {
-        class: 'marquee', x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1),
-        width: Math.abs(d.x1 - d.x0), height: Math.abs(d.y1 - d.y0),
+        class: 'marquee', x: Math.min(m.x0, m.x1), y: Math.min(m.y0, m.y1),
+        width: Math.abs(m.x1 - m.x0), height: Math.abs(m.y1 - m.y0),
       }));
     }
     if (this.armed && this.mouse) {
@@ -919,6 +1005,10 @@ export class DiagramView {
 
   // Plus petite taille qui contient encore le contenu de tous les cadres et les bornes des bords.
   minSize(node) {
+    if (isCode(node)) {
+      const g = describeNode(node, this.ctx || this.context());   // et non le dernier dessin : ses broches viennent peut-être de changer
+      return { w: g.minW, h: g.minH };
+    }
     const box = this.contentBox(node);
     let w = Math.max(STRUCT_MIN_W, this.legendWidth(node) + 30, box ? box.x1 : 0);
     if (isFlat(node)) {
@@ -1022,6 +1112,10 @@ export class DiagramView {
 
   bind() {
     const svg = this.svg;
+    // Un clic ailleurs que sur la feuille (palette, barre d'outils…) abandonne le fil câblé au clic.
+    document.addEventListener('pointerdown', (e) => {
+      if (this.wiring && !svg.contains(e.target)) this.cancelWiring();
+    }, true);
     svg.addEventListener('pointerdown', (e) => this.onDown(e));
     svg.addEventListener('pointermove', (e) => this.onMove(e));
     svg.addEventListener('pointerup', (e) => this.onUp(e));
@@ -1076,6 +1170,18 @@ export class DiagramView {
       this.capture(e);
       return;
     }
+    // Un fil câblé au clic suit la souris : un clic gauche le termine sur une broche, un bord ou un
+    // fil, ou y pose un point d'ancrage ; le clic droit l'abandonne, sans ouvrir de menu.
+    if (this.wiring) {
+      if (e.button === 2) {
+        this.cancelWiring();
+        this.swallowMenu = true;
+      } else if (e.button === 0) {
+        e.preventDefault();
+        this.wiringClick(e, w);
+      }
+      return;
+    }
     if (e.button !== 0) return;
 
     // Un double-clic, c'est deux appuis de suite sur le même bloc, au même endroit : tout autre appui
@@ -1120,7 +1226,8 @@ export class DiagramView {
     }
 
     if (countEl) {
-      // Poignée d'un bloc au nombre d'entrées réglable : une entrée de plus ou de moins tous les 20 px.
+      // Poignée d'un bloc au nombre d'entrées réglable : une entrée de plus ou de moins tous les 20 px
+      // (un exemplaire du groupe tous les 20 px par entrée qu'il compte).
       const node = doc.node(countEl.dataset.node);
       const range = inputRange(this.blockDef(node), node.props);
       if (!range) return;
@@ -1203,6 +1310,12 @@ export class DiagramView {
       return;
     }
 
+    if (wireEl && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
+      // Ctrl+appui sur un fil : un nouveau fil en part, de ce point, avec la même source.
+      this.startBranch(wireEl.dataset.id, w, e);
+      return;
+    }
+
     if (wireEl) {
       const id = wireEl.dataset.id;
       if (additive) {
@@ -1239,7 +1352,8 @@ export class DiagramView {
     this.mouse = w;
     const d = this.drag;
     if (!d) {
-      if (this.armed) this.renderOverlay();
+      if (this.wiring) this.followWiring(e, w, this.wiring);
+      else if (this.armed) this.renderOverlay();
       return;
     }
     switch (d.type) {
@@ -1272,7 +1386,7 @@ export class DiagramView {
       case 'count': {
         // Pendant le geste, seul le nombre d'exemplaires change : les fils d'une entrée retirée ne
         // tombent qu'au lâcher, si elle l'est toujours (voir onUp).
-        const count = clamp(d.start + Math.round((w.y - d.sy) / 20), d.range.min, d.range.max);
+        const count = clamp(d.start + Math.round((w.y - d.sy) / (20 * d.range.per)), d.range.min, d.range.max);
         if (!d.moved) {
           if (count === d.start) return;
           d.moved = true;
@@ -1361,14 +1475,8 @@ export class DiagramView {
         break;
       }
       case 'wire': {
-        d.x = w.x;
-        d.y = w.y;
-        d.alt = e.altKey;
-        d.target = this.pinUnder(e.clientX, e.clientY, d.from);
-        d.apart = d.target ? null : this.apartUnder(e.clientX, e.clientY, d.from);
-        d.edge = d.target ? null : this.edgeUnder(e.clientX, e.clientY, d.from);
-        this.trackThrough(d, w);
-        this.renderOverlay();
+        if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) >= 4) d.moved = true;
+        this.followWiring(e, w, d);
         break;
       }
       default:
@@ -1453,6 +1561,13 @@ export class DiagramView {
       }
     } else if (d.type === 'wire') {
       d.alt = e.altKey;
+      // Un simple clic sur une broche (ou un Ctrl+clic sur un fil) : le fil suit la souris, et le clic
+      // suivant le termine ou y pose un point d'ancrage.
+      if (!d.moved && !d.target && !d.edge && !d.wireTarget) {
+        this.wiring = d;
+        this.renderOverlay();
+        return;
+      }
       this.finishWire(d);
     }
   }
@@ -1517,8 +1632,11 @@ export class DiagramView {
     return this.doc.diagram(this.doc.endpointScope(ep)).wires.find(arrives) || null;
   }
 
+  // Un fil part d'une broche. Le pointeur enfoncé, il se tire jusqu'à une autre ; relâché sans avoir
+  // bougé, il suit la souris jusqu'au clic suivant (voir wiringClick).
   startWire(pinEl, w, e) {
-    let from = this.pinOf(pinEl);
+    const origin = this.pinOf(pinEl);
+    let from = origin;
     let detached = null;
     let detachedFrom = null;
     if (from.dir === 'in') {
@@ -1530,10 +1648,252 @@ export class DiagramView {
         from = this.endOf(existing.from, 'out', this.doc.endpointScope(from));
       }
     }
-    this.drag = { type: 'wire', from, detached, detachedFrom, x: w.x, y: w.y, target: null, visited: new Set(), edge: null };
+    this.drag = this.newWire({ from, origin, detached, detachedFrom }, w, e);
     this.capture(e);
     if (detached) this.render();
     else this.renderOverlay();
+  }
+
+  // Un fil part d'un point d'un autre fil, avec la même source : un branchement (Ctrl+clic sur le fil,
+  // ou son menu). Son tracé suivra celui de l'autre fil jusqu'à ce point.
+  startBranch(wireId, w, e, sticky = false) {
+    const doc = this.doc;
+    const entry = doc.wireEntry(wireId);
+    const line = this.lines.get(wireId);
+    if (!entry || !line?.pts) return;
+    const pts = line.pts.map(([x, y]) => [x + line.ox, y + line.oy]);
+    const near = nearestOnPath(pts, w.x, w.y);
+    if (!near) return;
+    const from = this.endOf(entry.wire.from, 'out', { owner: entry.owner, frame: entry.frame });
+    const cut = { ...near, prefix: pts.slice(0, near.seg + 1) };
+    const d = this.newWire({ from, origin: null, branch: { wire: wireId, cut } }, w, e);
+    if (sticky) {
+      this.wiring = d;
+    } else {
+      this.drag = d;
+      this.capture(e);
+    }
+    this.renderOverlay();
+  }
+
+  newWire(fields, w, e) {
+    return {
+      type: 'wire', doc: this.doc, detached: null, detachedFrom: null, branch: null, ...fields,
+      x: w.x, y: w.y, cx: e?.clientX ?? 0, cy: e?.clientY ?? 0, moved: false,
+      target: null, edge: null, apart: null, wireTarget: null, anchors: [], visited: new Set(),
+    };
+  }
+
+  // Le fil en cours : tiré, pointeur enfoncé, ou câblé au clic.
+  liveWire() {
+    return this.drag?.type === 'wire' ? this.drag : this.wiring;
+  }
+
+  // Le pointeur bouge pendant qu'un fil se câble : ce qu'il vise.
+  followWiring(e, w, d) {
+    d.x = w.x;
+    d.y = w.y;
+    d.alt = e.altKey;
+    d.target = this.pinUnder(e.clientX, e.clientY, d.from);
+    d.apart = d.target ? null : this.apartUnder(e.clientX, e.clientY, d.from);
+    d.edge = d.target ? null : this.edgeUnder(e.clientX, e.clientY, d.from);
+    d.wireTarget = d.target || d.edge ? null : this.wireUnder(e.clientX, e.clientY, w, d);
+    if (!d.anchors.length && !d.branch) this.trackThrough(d, w);
+    this.renderOverlay();
+  }
+
+  // Clic pendant qu'un fil suit la souris : sur une broche, un bord ou un fil où il peut aboutir, il
+  // s'y termine ; sur la broche d'où il part, il est abandonné ; sur une autre broche de même sens,
+  // un nouveau fil part d'elle ; ailleurs, le clic pose un point d'ancrage par où le fil passera.
+  wiringClick(e, w) {
+    const d = this.wiring;
+    this.followWiring(e, w, d);
+    const pinEl = e.target.closest?.('.pin');
+    const ep = pinEl && this.svg.contains(pinEl) ? this.pinOf(pinEl) : null;
+    if (ep && d.origin && sameEnd(ep, d.origin)) {
+      this.cancelWiring();    // la broche d'où il part (ou, décroché, celle où il était) : rien ne change
+      return;
+    }
+    if (d.target || d.edge || d.wireTarget) {
+      d.alt = e.altKey;
+      this.wiring = null;
+      this.finishWire(d);
+      return;
+    }
+    if (d.apart) {
+      this.tellApart(d.apart);
+      return;
+    }
+    if (ep) {
+      this.cancelWiring();
+      this.startWire(pinEl, w, e);
+      return;
+    }
+    this.addAnchor(d, w);
+  }
+
+  // Un point d'ancrage : le fil y passera, en tournant. Sur la grille des blocs, pour qu'un fil
+  // ancré à la hauteur d'une broche y arrive droit.
+  addAnchor(d, w) {
+    const p = [snap(w.x), snap(w.y)];
+    const last = d.anchors[d.anchors.length - 1];
+    if (last && last[0] === p[0] && last[1] === p[1]) return;    // un double-clic ne pose qu'un point
+    if (d.anchors.length >= MAX_ANCHORS) {
+      toast(`Un fil passe par ${MAX_ANCHORS} points d'ancrage au plus : cliquez sur une broche pour le terminer.`, 'info', 5000);
+      return;
+    }
+    d.anchors.push(p);
+    d.visited.clear();    // un tracé choisi ne traverse pas de structure
+    this.renderOverlay();
+  }
+
+  // Retour arrière : le dernier point d'ancrage s'en va.
+  dropAnchor() {
+    const d = this.wiring;
+    if (!d) return;
+    d.anchors.pop();
+    this.renderOverlay();
+  }
+
+  // Suppr : un fil décroché d'une entrée est supprimé ; un fil nouveau, abandonné.
+  deleteWiring() {
+    const d = this.wiring;
+    if (!d?.detached || d.doc !== this.doc || !this.doc.wireEntry(d.detached.id)) {
+      this.cancelWiring();
+      return;
+    }
+    this.wiring = null;
+    this.doc.change(() => this.doc.removeWires([d.detached.id]));
+  }
+
+  // Échap, clic droit : le fil en cours est abandonné ; celui qu'on avait décroché reste en place.
+  cancelWiring() {
+    const d = this.wiring;
+    if (!d) return;
+    this.wiring = null;
+    for (const el of this.gDiagram.querySelectorAll('.k-structure.through')) el.classList.remove('through');
+    if (d.detached && this.doc === d.doc) this.render();
+    else this.renderOverlay();
+  }
+
+  // D'où part le tracé du fil en cours, et dans quelle direction : la broche, à l'horizontale ; ou le
+  // point de branchement, perpendiculairement au fil d'où il part.
+  wiringStart(d) {
+    if (d.branch) {
+      const c = d.branch.cut;
+      return { x: c.x, y: c.y, dir: c.dir === 'h' ? 'v' : 'h' };
+    }
+    const p = this.pinAbs(d.from);
+    return p ? { x: p.x, y: p.y, dir: 'h' } : null;
+  }
+
+  // Bout où le fil en cours aboutirait, pour le dernier coude : la broche visée (abordée du côté où
+  // elle se câble), le point d'un fil, le bord d'une structure.
+  wiringEnd(d, x, y, onEdge) {
+    if (d.wireTarget) {
+      const c = d.wireTarget.cut;
+      return { x: c.x, y: c.y, dir: c.dir === 'h' ? 'v' : 'h' };
+    }
+    if (d.target || onEdge) return { x, y, dir: 'h', from: d.from.dir === 'out' ? 'left' : 'right' };
+    return null;
+  }
+
+  // Tracé SVG du fil en cours, de son départ au point (x, y) : la broche ou le bord visés, ou le
+  // pointeur. Sans point d'ancrage, le fil tiré pointeur enfoncé se trace comme il se tracera seul ;
+  // le fil câblé au clic montre le coude que le prochain clic poserait.
+  wiringPath(d, from, x, y, onEdge) {
+    const end = this.wiringEnd(d, x, y, onEdge);
+    if (!d.anchors.length && !d.branch && !d.wireTarget && (end || d !== this.wiring)) {
+      return d.from.dir === 'out' ? wirePath(from.x, from.y, x, y) : wirePath(x, y, from.x, from.y);
+    }
+    const start = this.wiringStart(d);
+    const pts = [[start.x, start.y]];
+    let dir = start.dir;
+    for (const [ax, ay] of d.anchors) dir = legTo(pts, dir, ax, ay);
+    if (end) finishTo(pts, dir, end);
+    else legTo(pts, dir, snap(x), snap(y));
+    return polylinePath(pts);
+  }
+
+  // Tracé choisi par les points d'ancrage (et le branchement) du fil que l'on vient de terminer, de
+  // la source « out » à la destination « inp » : { a, cotes } dans le repère de la feuille, ou null
+  // s'il se trace seul, ou si ce tracé ne tient pas dans les cotes d'un fil.
+  // a, b : positions de la source et de la destination ; end : celle du bout où le fil a abouti.
+  anchoredRoute(d, a, b, end) {
+    if (!d.anchors.length && !d.branch && !d.wireTarget) return null;
+    const start = this.wiringStart(d);
+    if (!a || !b || !start || !end) return null;
+    const pts = [[start.x, start.y]];
+    let dir = start.dir;
+    for (const [x, y] of d.anchors) dir = legTo(pts, dir, x, y);
+    finishTo(pts, dir, this.wiringEnd(d, end.x, end.y, true));
+    // Tiré depuis une entrée, le tracé est retourné ; un branchement suit l'autre fil depuis la source.
+    let full = d.from.dir === 'out' ? pts : pts.reverse();
+    const cut = d.branch?.cut || d.wireTarget?.cut;
+    if (cut) full = [...cut.prefix, ...full];
+    const ends = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+    const cotes = pointsToCotes(ends, full);
+    return cotes ? { a: ends, cotes } : null;
+  }
+
+  // Fil sous le pointeur, sur lequel le fil en cours peut aboutir. Tiré depuis une entrée, il prend
+  // la source de ce fil et s'en détache au point visé (mode « tap » : { id, mode, source, cut }).
+  // Portant une source (tiré depuis une sortie, décroché d'une entrée, ou branché sur un autre fil), il
+  // donne cette source au fil visé, à partir du point visé : l'entrée où il arrive la reçoit, et
+  // celles des fils de la même sortie qui passent par ce point aussi (mode « feed » : { id, mode,
+  // cut, taken }, taken listant ces fils et la fin de leur tracé, du point visé à leur entrée).
+  wireUnder(clientX, clientY, w, d) {
+    const el = document.elementFromPoint(clientX, clientY)?.closest?.('.wire');
+    if (!el || !this.svg.contains(el)) return null;
+    const id = el.dataset.id;
+    const entry = this.doc.wireEntry(id);
+    const line = this.lines.get(id);
+    if (!entry || !line?.pts || id === d.detached?.id || id === d.branch?.wire) return null;
+    const scope = { owner: entry.owner, frame: entry.frame };
+    const source = this.endOf(entry.wire.from, 'out', scope);
+    const pts = line.pts.map(([x, y]) => [x + line.ox, y + line.oy]);
+    const near = nearestOnPath(pts, w.x, w.y);
+    if (!near) return null;
+    const cut = { ...near, prefix: pts.slice(0, near.seg + 1) };
+    if (d.from.dir === 'in' && !d.detached) {
+      return this.doc.route(source, d.from) ? { id, mode: 'tap', source, cut } : null;
+    }
+    if (d.from.dir !== 'out' || sameEnd(source, d.from)) return null;   // sa propre source : un point d'ancrage
+    const taken = this.wiresThrough(entry, near).filter((t) => this.doc.route(d.from, t.inp));
+    return taken.length ? { id, mode: 'feed', cut, taken } : null;
+  }
+
+  // Fils de la même sortie que le fil « entry » dont le tracé passe par le point p : { wire, inp,
+  // suffix }, suffix allant de p à leur entrée. Les fils d'une sortie se suivent jusqu'à ce qu'ils se
+  // séparent : ceux qui passent par p sont ceux qui le traversent, en aval.
+  wiresThrough(entry, p) {
+    const scope = { owner: entry.owner, frame: entry.frame };
+    const out = [];
+    for (const wire of this.doc.diagram(scope).wires) {
+      if (wire.from[0] !== entry.wire.from[0] || wire.from[1] !== entry.wire.from[1]) continue;
+      const line = this.lines.get(wire.id);
+      if (!line?.pts) continue;
+      const pts = line.pts.map(([x, y]) => [x + line.ox, y + line.oy]);
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [x1, y1] = pts[k];
+        const [x2, y2] = pts[k + 1];
+        const on = (y1 === y2 && p.y === y1 && p.x >= Math.min(x1, x2) && p.x <= Math.max(x1, x2))
+          || (x1 === x2 && p.x === x1 && p.y >= Math.min(y1, y2) && p.y <= Math.max(y1, y2));
+        if (!on) continue;
+        out.push({ wire, inp: this.endOf(wire.to, 'in', scope), suffix: [[p.x, p.y], ...pts.slice(k + 1)] });
+        break;
+      }
+    }
+    return out;
+  }
+
+  // Ce fil ne se pose pas entre ces deux cadres : on dit pourquoi.
+  tellApart({ owner, from, to }) {
+    toast(owner.type === 'sequence'
+      ? `Un fil ne remonte pas vers un cadre précédent : le cadre ${to + 1} s'exécute avant le cadre ${from + 1}.`
+      : owner.type === 'case' ? 'Deux cas d\'une condition ne se relient pas par un fil : un seul s\'exécute.'
+        : owner.type === 'try' ? 'Les cadres d\'une gestion d\'erreur ne se relient pas par un fil : ce qu\'ils partagent entre par un tunnel, ou passe par une variable.'
+          : 'Les deux cadres d\'une désactivation ne se relient pas par un fil : un seul s\'exécute.', 'error');
   }
 
   // Broche sous le pointeur, si un fil peut la relier à la broche de départ (au besoin en traversant
@@ -1614,7 +1974,7 @@ export class DiagramView {
   // Ce que le fil en cours traverserait s'il était relâché maintenant : sur la broche visée, ou à
   // défaut là où se trouve le pointeur. Alt maintenue : rien, le fil passe derrière les structures.
   throughPreview(d, from, at) {
-    if (d.alt || d.edge || !d.visited.size) return [];
+    if (d.alt || d.edge || !d.visited.size || d.anchors.length || d.branch || d.wireTarget) return [];
     const doc = this.doc;
     const scope = doc.endpointScope(d.from);
     if (d.target && !doc.sameScope(scope, doc.endpointScope(d.target))) return [];
@@ -1649,6 +2009,12 @@ export class DiagramView {
     };
     const made = d.from.dir === 'out' ? doc.connect(d.from, end, hint) : doc.connect(end, d.from, hint);
     if (made) {
+      // Le tracé choisi mène au tunnel, quand le fil y va tout droit depuis sa broche.
+      const t = { x: this.pos.get(node.id).x + (kind === 'in' ? 0 : node.w), y: top + tunnel.y };
+      const direct = d.from.dir === 'out' ? made.from[0] === d.from.node && made.from[1] === d.from.pin
+        : made.to[0] === d.from.node && made.to[1] === d.from.pin && made.from[0] === node.id && made.from[1] === tunnel.id;
+      const route = direct && !inside ? (d.from.dir === 'out' ? this.anchoredRoute(d, a, t, t) : this.anchoredRoute(d, t, a, t)) : null;
+      if (route?.cotes.length) made.route = encodeRoute(route.a, route.cotes);
       doc.commit();
       return;
     }
@@ -1660,15 +2026,22 @@ export class DiagramView {
 
   finishWire(d) {
     const doc = this.doc;
+    if (doc !== d.doc) return;   // le VI affiché a changé entre-temps
     if (!d.target && d.edge) {
       this.finishOnEdge(d);
       return;
     }
-    if (d.target) {
-      const out = d.from.dir === 'out' ? d.from : d.target;
-      const inp = d.from.dir === 'out' ? d.target : d.from;
+    if (!d.target && d.wireTarget?.mode === 'feed') {
+      this.finishFeed(d);
+      return;
+    }
+    if (d.target || d.wireTarget) {
+      // Branché sur un fil : la destination prend la source de ce fil.
+      const other = d.target || d.wireTarget.source;
+      const out = d.from.dir === 'out' ? d.from : other;
+      const inp = d.from.dir === 'out' ? other : d.from;
       const back = d.detachedFrom;
-      if (back && back.node === inp.node && back.pin === inp.pin && back.side === inp.side) {
+      if (back && back.node === inp.node && back.pin === inp.pin && back.side === inp.side && !d.anchors.length && sameEnd(out, d.from)) {
         this.render();   // reposé là où il était
         return;
       }
@@ -1681,11 +2054,18 @@ export class DiagramView {
         ...this.passHint(),
       };
       // Le pointeur est passé dans des structures posées entre les deux broches : le fil les traverse.
+      // Un tracé choisi (points d'ancrage, branchement) ne traverse rien : il passe où on l'a mené.
       const scope = doc.endpointScope(out);
-      const through = d.alt || !doc.sameScope(scope, doc.endpointScope(inp)) ? [] : this.throughList(d.visited, scope, a, b, [out.node, inp.node]);
+      const chosen = d.anchors.length || d.branch || d.wireTarget;
+      const through = chosen || d.alt || !doc.sameScope(scope, doc.endpointScope(inp)) ? [] : this.throughList(d.visited, scope, a, b, [out.node, inp.node]);
+      const reached = d.target ? this.pinAbs(d.target) : d.wireTarget?.cut;
+      const route = this.anchoredRoute(d, a, b, reached);
       doc.change(() => {
         if (d.detached) doc.removeWires([d.detached.id]);
         const made = through.length ? doc.thread(out, inp, through, hint) : doc.connect(out, inp, hint);
+        // Le tracé choisi vaut pour un fil qui va tout droit de la source à la destination, dans un
+        // même cadre ; celui qui franchit des bords se trace seul, tunnel après tunnel.
+        if (made && route?.cotes.length && made.from[0] === out.node && made.from[1] === out.pin) made.route = encodeRoute(route.a, route.cotes);
         // Câbler le sélecteur d'une condition lui donne la nature de ce qu'il reçoit, et ses cas
         // suivent, tant que rien de ce qui y a été saisi ne s'y perd. Sinon l'erreur de type le dit,
         // et le réglage se fait dans les propriétés.
@@ -1695,18 +2075,50 @@ export class DiagramView {
       });
     } else if (d.apart) {
       // Ce fil ne se pose pas : on dit pourquoi. Un fil décroché pour l'occasion retrouve sa place.
-      const { owner, from, to } = d.apart;
-      toast(owner.type === 'sequence'
-        ? `Un fil ne remonte pas vers un cadre précédent : le cadre ${to + 1} s'exécute avant le cadre ${from + 1}.`
-        : owner.type === 'case' ? 'Deux cas d\'une condition ne se relient pas par un fil : un seul s\'exécute.'
-          : owner.type === 'try' ? 'Les cadres d\'une gestion d\'erreur ne se relient pas par un fil : ce qu\'ils partagent entre par un tunnel, ou passe par une variable.'
-            : 'Les deux cadres d\'une désactivation ne se relient pas par un fil : un seul s\'exécute.', 'error');
+      this.tellApart(d.apart);
       this.render();
     } else if (d.detached) {
       doc.change(() => doc.removeWires([d.detached.id]));
     } else {
       this.render();
     }
+  }
+
+  // Une source posée sur un fil : les entrées des fils qui passent par le point visé la reçoivent,
+  // comme si l'on avait câblé jusqu'à chacune (le fil qu'elles avaient s'en va). Chaque nouveau fil
+  // suit le tracé choisi jusqu'au point visé, puis celui du fil qu'il remplace.
+  finishFeed(d) {
+    const doc = this.doc;
+    const out = d.from;
+    const a = this.pinAbs(out);
+    const start = this.wiringStart(d);
+    const { cut, taken } = d.wireTarget;
+    let head = null;
+    if (a && start) {
+      head = [[start.x, start.y]];
+      let dir = start.dir;
+      for (const [x, y] of d.anchors) dir = legTo(head, dir, x, y);
+      finishTo(head, dir, this.wiringEnd(d, cut.x, cut.y, true));
+      if (d.branch) head = [...d.branch.cut.prefix, ...head];
+    }
+    doc.change(() => {
+      if (d.detached) doc.removeWires([d.detached.id]);
+      for (const t of taken) {
+        const b = this.pinAbs(t.inp);
+        const hint = {
+          srcY: a?.y, dstY: b?.y, srcType: a?.type, dstType: b?.declared ?? b?.type,
+          typeOf: (ep) => this.pinAbs({ ...ep, dir: 'out' })?.type,
+          literal: true,
+          ...this.passHint(),
+        };
+        const made = doc.connect(out, t.inp, hint);
+        // Le tracé choisi vaut pour un fil qui va tout droit de la source à l'entrée, dans un même cadre.
+        if (!made || !head || !b || made.from[0] !== out.node || made.from[1] !== out.pin) continue;
+        const ends = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+        const cotes = pointsToCotes(ends, [...head, ...t.suffix.slice(1)]);
+        if (cotes?.length) made.route = encodeRoute(ends, cotes);
+      }
+    });
   }
 
   // Fils qu'un changement de cadre n'a pas permis de refaire (voir Doc.reparent) : on le dit.
@@ -1806,9 +2218,9 @@ export class DiagramView {
       const access = props.access === 'write' ? 'write' : 'read';
       // Accès à une variable qui existe déjà, ou à une variable créée pour l'occasion.
       if (props.var && doc.resolve(props.var)) return { var: props.var, access };
-      const scope = props.scope === 'in' || props.scope === 'out' ? props.scope : 'local';
-      const type = isConcrete(props.dataType) ? props.dataType : (scope === 'in' ? 'f64' : 'auto');
-      const base = { local: 'Variable', in: 'Entrée', out: 'Sortie' }[scope];
+      const scope = ['in', 'out', 'inout'].includes(props.scope) ? props.scope : 'local';
+      const type = isConcrete(props.dataType) ? props.dataType : (isInputScope(scope) ? 'f64' : 'auto');
+      const base = { local: 'Variable', in: 'Entrée', out: 'Sortie', inout: 'Entrée-sortie' }[scope];
       const v = doc.addVariable({
         name: doc.uniqueVariableName(String(props.name || base).trim() || base), type, scope,
         default: isConcrete(type) ? defaultValue(type) : undefined,
@@ -1816,6 +2228,7 @@ export class DiagramView {
       return { var: v.id, access };
     }
     if (item.type === 'comment') return { text: props.text ?? 'Commentaire' };
+    if (item.type === 'code') return { ...starterCode(), ...props };
     if (item.type === 'subvi') return { vi: props.vi };
     if (isStructure(item)) return {};
     const def = proj(doc.project).blocks?.byId.get(item.type);
@@ -1923,6 +2336,87 @@ export class DiagramView {
       this.growChain(scope.owner);
     });
     emit('selection');
+  }
+
+  // Fait de la sélection un sous-VI : ses blocs partent dans un nouveau VI du projet, enregistré
+  // aussitôt, et un appel prend leur place (voir extract.js). Une seule annulation rend le diagramme ;
+  // le VI créé reste, et se supprime comme un autre.
+  async extractSubVi() {
+    const doc = this.doc;
+    const ids = [...doc.sel.nodes];
+    if (!ids.length) return;
+    this.render();   // les types et les places que lit le plan sont ceux du dernier dessin
+    const scope = doc.scopeOf(ids[0]);
+    const ranks = this.ctx.vi?.sequence || {};
+    const plan = planExtraction(doc, ids, {
+      pin: (end, dir) => this.localPin(end, dir, scope.owner, scope.frame),
+      size: (node) => this.measure(node),
+      varType: (id) => this.ctx.variable(id)?.type || 'unknown',
+      rank: (id) => ranks[id],
+      title: (node) => this.titleOf(node),
+      calleeGlobals: this.calleeGlobals(),
+      blocks: this.ctx.blocks,
+    });
+    if (plan.error) {
+      toast(plan.error, 'error');
+      return;
+    }
+    const order = (iface) => ({ inputs: (iface?.inputs || []).map((t) => t.id).join(' '), outputs: (iface?.outputs || []).map((t) => t.id).join(' ') });
+    const ifaceBefore = order(this.ctx.vi?.interface);
+    const taken = projectInfo(doc.project)?.vis || [];
+    const name = await askText({
+      title: plan.ids.length > 1 ? `Créer un sous-VI à partir de ${plan.ids.length} blocs` : 'Créer un sous-VI à partir de ce bloc',
+      label: 'Nom du sous-VI',
+      okLabel: 'Créer le sous-VI',
+      validate: (v) => nameError(v) || (taken.some((x) => x.toLowerCase() === v.toLowerCase()) ? 'Un VI porte déjà ce nom dans ce projet.' : null),
+    });
+    if (!name) return;
+    const version = doc.version;
+    await createViWith(doc.project, name, buildSubVi(doc, plan, name, this.ctx.blocks).toJson());
+    if (this.doc !== doc || doc.version !== version) {
+      toast(`Le diagramme a changé entre-temps : le VI « ${name} » est créé, mais la sélection n'a pas été remplacée.`, 'error');
+      return;
+    }
+    this.ctx = this.context();   // l'interface du nouveau VI vient d'arriver avec la vérification
+    doc.change(() => {
+      const call = applyExtraction(doc, plan, name, (node) => describeNode(node, this.ctx));
+      this.select([call.id]);
+      this.growChain(scope.owner);
+    });
+    emit('selection');
+    // L'ordre d'exécution, avant et après : ce qui a changé se dit, et se montre.
+    await runCheck(doc.project);
+    const analysis = proj(doc.project).analysis;
+    const inside = analysis?.vis?.[name]?.sequence || {};
+    const after = analysis?.vis?.[doc.name]?.sequence || {};
+    const remarks = [];
+    const change = orderChanges(plan, (id) => inside[id], (id) => after[id])[0];
+    if (change) {
+      const what = change.where === 'inside' ? `Dans « ${name} », « ${change.a} » et « ${change.b} » ne s'exécutent plus dans le même ordre qu'ici.`
+        : change.where === 'outside' ? `« ${change.a} » et « ${change.b} » ne s'exécutent plus dans le même ordre.`
+          : `« ${change.a} » s'exécutait ${change.before ? 'avant' : 'après'} « ${change.b} », qui est maintenant dans « ${name} » : c'est l'inverse à présent.`;
+      if (this.doc === doc) this.setShowOrder(true);
+      remarks.push(`l'ordre d'exécution a changé. ${what} Les repères d'ordre sont affichés : déplacez les blocs, ou annulez.`);
+    }
+    // Les entrées et les sorties du VI se rangent d'après la place de leurs accès : elle a pu changer.
+    const ifaceAfter = order(analysis?.vis?.[doc.name]?.interface);
+    if (analysis?.vis?.[doc.name] && (ifaceAfter.inputs !== ifaceBefore.inputs || ifaceAfter.outputs !== ifaceBefore.outputs)) {
+      const which = ifaceAfter.outputs !== ifaceBefore.outputs ? (ifaceAfter.inputs !== ifaceBefore.inputs ? 'entrées et les sorties' : 'sorties') : 'entrées';
+      remarks.push(`les ${which} de « ${doc.name} » ne sont plus dans le même ordre : c'est la hauteur de leurs accès sur la feuille qui le décide. Déplacez-les, ou annulez.`);
+    }
+    // Une sortie de sous-VI n'est rendue qu'à la fin de l'appel : une erreur levée en route l'emporte.
+    const lost = plan.vars.filter((m) => m.mode === 'out' || m.mode === 'inout').map((m) => `« ${m.v.name} »`);
+    if (plan.raises && plan.guarded && lost.length) {
+      remarks.push(`une erreur n'y aura plus le même effet. Si elle est levée dans « ${name} », ce qu'il aura déjà écrit dans ${lost.join(', ')} ne ressortira pas : une sortie de sous-VI n'est rendue qu'à la fin de l'appel.`);
+    }
+    if (!remarks.length) {
+      toast(`Sous-VI « ${name} » créé. Un double-clic sur le bloc l'ouvre.`);
+      return;
+    }
+    // Le message passe ; la console le garde.
+    const said = `Sous-VI « ${name} » créé, mais ${remarks[0]}${remarks.slice(1).map((r) => ' De plus, ' + r).join('')}`;
+    toast(said, 'warning', 15000 + 10000 * remarks.length);
+    emit('console', { k: 'info', t: said });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -2034,6 +2528,8 @@ export class DiagramView {
       this.pickVariable(id);
     } else if (g.kind === 'comment') {
       this.editInline(node, g, 'text');
+    } else if (g.kind === 'code') {
+      this.editCode(node);
     } else if (node.type === 'case' && caseKind(node) !== 'bool') {
       this.editCaseValues(node, shownFrame(node));
     }
@@ -2279,7 +2775,7 @@ export class DiagramView {
     // La nouvelle variable est locale, et reprend le type de celle que l'accès quitte : ce qui y est
     // câblé reste valable.
     const create = (name) => doc.change(() => {
-      const made = doc.addVariable({ name, type: current ? current.type : 'auto', scope: 'local', default: current?.default });
+      const made = doc.addVariable({ name, type: current ? current.type : 'auto', scope: 'local', default: current?.default, base: current?.base });
       node.props.var = made.id;
     });
     // Une globale appartient au projet : elle se renomme sur sa page, pas depuis un VI. Un nom
@@ -2317,7 +2813,7 @@ export class DiagramView {
     // Un tableau se saisit comme il s'affiche : « 1; 2.5; 4 » (une chaîne par ligne pour des chaînes).
     const lines = field === 'value' && rankOf(g.type) > 0 && isMultiline(g.type);
     const multiline = field === 'text' || lines;
-    const current = field === 'value' ? valueText(g.type, node.props.value ?? defaultValue(g.type)) : String(node.props[field] ?? '');
+    const current = field === 'value' ? valueText(g.type, node.props.value ?? defaultValue(g.type), node.props.base) : String(node.props[field] ?? '');
     const input = h(multiline ? 'textarea' : 'input', {
       class: 'inline-edit' + (g.type ? ' ' + typeClass(g.type) : '') + (lines ? ' values' : ''),
       spellcheck: 'false',
@@ -2352,6 +2848,11 @@ export class DiagramView {
 
     this.editor = { input, commit };
     input.addEventListener('keydown', (e) => {
+      // Enregistrer, compiler, exécuter : la saisie est d'abord validée, puis le raccourci suit son cours.
+      if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && ['s', 'b'].includes(e.key.toLowerCase()))) {
+        this.closeEditor(true);
+        return;
+      }
       e.stopPropagation();
       if (e.key === 'Escape') this.closeEditor(false);
       else if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) this.closeEditor(true);
@@ -2371,11 +2872,196 @@ export class DiagramView {
   }
 
   // ------------------------------------------------------------------------------------------
+  // Nœud de code C++
+  // ------------------------------------------------------------------------------------------
+
+  // Le texte se modifie sur place, dans un champ posé sur sa zone. Tab indente, Maj+Tab désindente,
+  // Entrée garde le retrait de la ligne ; Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne.
+  // line : ligne où placer le curseur (celle d'une erreur) ; à défaut, la fin du texte.
+  editCode(node, line = 0) {
+    this.closeEditor(true);
+    const doc = this.doc;
+    const v = doc.view;
+    const g = this.geo.get(node.id);
+    const o = this.pos.get(node.id);
+    if (!g || !o) return;
+    const input = h('textarea', {
+      class: 'inline-edit cpp', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', wrap: 'off', 'aria-label': 'Code C++ du nœud',
+      style: {
+        left: Math.round(v.x + (o.x + g.gutterL) * v.k) + 'px',
+        top: Math.round(v.y + (o.y + CODE_HEAD) * v.k) + 'px',
+        width: Math.max(220, Math.round((g.w - g.gutterL - g.gutterR) * v.k)) + 'px',
+        height: Math.max(84, Math.round((g.h - CODE_HEAD) * v.k)) + 'px',
+        fontSize: Math.max(11, 12 * v.k) + 'px',
+        lineHeight: Math.max(15, CODE_LINE * v.k) + 'px',
+        padding: `${Math.round(2 * v.k)}px ${Math.round((CODE_PAD - 2) * v.k)}px`,
+      },
+    });
+    input.value = String(node.props.text ?? '');
+
+    const commit = () => {
+      const text = input.value.replace(/\r/g, '');
+      if (text === String(node.props.text ?? '')) return;
+      doc.change(() => {
+        node.props.text = text;
+      });
+    };
+    // Insère comme si c'était tapé : l'annulation du champ (Ctrl+Z) le défait.
+    const insert = (text, start = input.selectionStart, end = input.selectionEnd) => {
+      input.setSelectionRange(start, end);
+      if (!document.execCommand?.('insertText', false, text)) input.setRangeText(text, start, end, 'end');
+    };
+    const lineStart = (at) => input.value.lastIndexOf('\n', at - 1) + 1;
+    const indent = (less) => {
+      const { selectionStart: a, selectionEnd: b, value } = input;
+      if (a === b && !less) {
+        insert(CODE_TAB);
+        return;
+      }
+      // Les lignes touchées par la sélection gagnent ou perdent un retrait.
+      const from = lineStart(a);
+      const lines = value.slice(from, b).split('\n');
+      const out = lines.map((l) => (less ? l.replace(/^( {1,4}|\t)/, '') : (l ? CODE_TAB + l : l)));
+      insert(out.join('\n'), from, b);
+      const first = out[0].length - lines[0].length;
+      input.setSelectionRange(Math.max(from, a + first), from + out.join('\n').length);
+    };
+    const newline = () => {
+      const at = input.selectionStart;
+      const current = input.value.slice(lineStart(at), at);
+      const lead = /^[ \t]*/.exec(current)[0];
+      insert('\n' + lead + (/[{(\[]\s*$/.test(current) ? CODE_TAB : ''));
+    };
+
+    this.editor = { input, commit };
+    input.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      // Enregistrer, compiler, exécuter : le texte est d'abord validé, puis le raccourci suit son cours.
+      if (e.key === 'F5' || (mod && (key === 's' || key === 'b'))) {
+        this.closeEditor(true);
+        return;
+      }
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        this.closeEditor(false);
+      } else if (e.key === 'Enter' && mod) {
+        this.closeEditor(true);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        indent(e.shiftKey);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        newline();
+      }
+    });
+    input.addEventListener('blur', () => this.closeEditor(true));
+    this.wrap.append(input);
+    input.focus();
+    const rows = input.value.split('\n');
+    if (line >= 1 && line <= rows.length) {
+      const start = rows.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+      input.setSelectionRange(start, start + rows[line - 1].length);
+      input.scrollTop = Math.max(0, (line - 3) * parseFloat(input.style.lineHeight));
+    } else {
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
+
+  // Ouvre le texte d'un nœud de code sur une ligne, une fois le nœud dessiné là où la vue vient de l'amener.
+  editCodeAt(id, line) {
+    this.render();
+    const node = this.doc?.node(id);
+    if (isCode(node) && this.geo.has(id)) this.editCode(node, line);
+  }
+
+  // Ajoute une broche à un nœud de code (pin absent), ou modifie son nom et son type. Le nom est
+  // celui de la variable dans le texte : s'il change, le texte suit.
+  async editCodePin(node, side, pin = null) {
+    const doc = this.doc;
+    const reserved = proj(doc.project).blocks?.reserved;
+    const others = allCodePins(node).filter((p) => p.id !== pin?.id).map((p) => p.name);
+    const entry = side === 'inputs';
+    const state = { name: pin?.name ?? freePinName(node, side), type: isConcrete(pin?.type) ? pin.type : 'f64' };
+    const message = h('div', { class: 'field-error', role: 'alert' });
+    const result = await askForm({
+      title: pin ? `Broche « ${pin.name} »` : (entry ? 'Ajouter une entrée au nœud de code' : 'Ajouter une sortie au nœud de code'),
+      okLabel: pin ? 'Valider' : 'Ajouter',
+      build: (refresh) => [
+        field('Nom', textInput('pin-name', state.name, (value) => {
+          state.name = value.trim();
+        }), entry ? 'La variable C++ par laquelle le code lit cette valeur.' : 'La variable C++ où le code range ce qu\'il rend.'),
+        typeFields(state.type, BASE_TYPES, (type) => {
+          state.type = type;
+          refresh();
+        }),
+        message,
+      ],
+      submit: () => {
+        const name = (document.querySelector('.dialog [data-key="pin-name"]')?.value ?? state.name).trim();
+        const error = pinNameError(name, others, reserved);
+        if (error) {
+          message.textContent = error;
+          return undefined;
+        }
+        return { name, type: state.type };
+      },
+    });
+    if (!result || this.doc !== doc || !doc.node(node.id)) return;
+    doc.change(() => {
+      if (!pin) {
+        doc.addCodePin(node, side, result.name, result.type);
+      } else {
+        doc.renameCodePin(node, pin.id, result.name);
+        doc.setCodePinType(node, pin.id, result.type);
+      }
+      // Une broche de plus peut demander un cadre plus haut, un nom plus long un cadre plus large.
+      const min = this.minSize(node);
+      node.w = Math.max(node.w, min.w);
+      node.h = Math.max(node.h, min.h);
+      this.growChain(doc.entry(node.id).owner);
+    });
+    emit('selection');
+  }
+
+  removeCodePin(node, id) {
+    this.doc.change(() => this.doc.removeCodePin(node, id));
+    emit('selection');
+  }
+
+  async setCodeTitle(node) {
+    const doc = this.doc;
+    const title = await askText({
+      title: 'Titre du nœud de code', label: 'Titre (vide : « Code C++ »)', value: String(node.props.title ?? ''), validate: () => null,
+    });
+    if (typeof title !== 'string' || this.doc !== doc || !doc.node(node.id)) return;
+    this.applyCodeTitle(node, title);
+  }
+
+  applyCodeTitle(node, title) {
+    const doc = this.doc;
+    const wanted = String(title ?? '').trim();
+    if (wanted === String(node.props.title ?? '')) return;
+    doc.change(() => {
+      if (wanted) node.props.title = wanted;
+      else delete node.props.title;
+      node.w = Math.max(node.w, this.minSize(node).w);
+      this.growChain(doc.entry(node.id).owner);
+    });
+    emit('selection');
+  }
+
+  // ------------------------------------------------------------------------------------------
   // Menus contextuels
   // ------------------------------------------------------------------------------------------
 
   onContext(e) {
     e.preventDefault();
+    if (this.swallowMenu || this.wiring) {
+      this.swallowMenu = false;
+      this.cancelWiring();
+      return;
+    }
     if (!this.doc) return;
     const doc = this.doc;
     this.disarm();
@@ -2408,6 +3094,17 @@ export class DiagramView {
         danger: true,
         action: () => doc.change(() => doc.removeTunnel(owner, tunnel.id)),
       } : null;
+      // Broche d'un nœud de code : elle se renomme, change de type, de rang, ou se retire.
+      const side = ep.dir === 'out' ? 'outputs' : 'inputs';
+      const mine = isCode(owner) ? codePins(owner, side) : [];
+      const rank = mine.findIndex((p) => p.id === ep.pin);
+      const codePin = rank < 0 ? [] : [
+        '-',
+        { label: 'Nom et type de la broche…', action: () => this.editCodePin(owner, side, mine[rank]).catch(reportError) },
+        { label: 'Monter', disabled: rank === 0, action: () => doc.change(() => doc.moveCodePin(owner, ep.pin, -1)) },
+        { label: 'Descendre', disabled: rank === mine.length - 1, action: () => doc.change(() => doc.moveCodePin(owner, ep.pin, 1)) },
+        { label: 'Retirer cette broche', danger: true, action: () => this.removeCodePin(owner, ep.pin) },
+      ];
       if (ep.dir === 'out') {
         // Dans une séquence : la valeur peut passer aux cadres suivants (c'est la seule façon de le
         // faire quand la séquence est empilée, où un fil ne se tire pas d'un cadre à l'autre).
@@ -2420,6 +3117,7 @@ export class DiagramView {
           onward ? { label: 'Passer cette valeur aux cadres suivants', action: () => this.passOn(ep, onward) } : null,
           removeTunnel ? '-' : null,
           removeTunnel,
+          ...codePin,
         ]);
       } else {
         const wired = this.wireInto(ep);
@@ -2432,6 +3130,7 @@ export class DiagramView {
           wired || removeTunnel ? '-' : null,
           wired ? { label: 'Supprimer le fil', danger: true, action: () => doc.change(() => doc.removeWires([wired.id])) } : null,
           removeTunnel,
+          ...codePin,
         ]);
       }
       return;
@@ -2452,10 +3151,16 @@ export class DiagramView {
       const block = !many && (node.type === 'subvi' || !!this.blockDef(node));
       const range = !many ? inputRange(this.blockDef(node), node.props) : null;
       const loops = !many && isLoop(node) ? ['while', 'for', 'timed'].filter((t) => t !== node.type) : [];
+      const code = !many && isCode(node);
       showMenu(e.clientX, e.clientY, [
+        code ? { label: 'Modifier le code', hint: 'double-clic', action: () => this.editCode(node) } : null,
+        code ? { label: 'Ajouter une entrée…', action: () => this.editCodePin(node, 'inputs').catch(reportError) } : null,
+        code ? { label: 'Ajouter une sortie…', action: () => this.editCodePin(node, 'outputs').catch(reportError) } : null,
+        code ? { label: 'Titre…', action: () => this.setCodeTitle(node).catch(reportError) } : null,
+        code ? '-' : null,
         block ? { label: 'Remplacer par…', action: () => this.replaceWith(id, e.clientX, e.clientY) } : null,
-        range ? { label: 'Ajouter une entrée', disabled: range.count >= range.max, action: () => this.setInputCount(id, range.count + 1) } : null,
-        range ? { label: 'Retirer la dernière entrée', disabled: range.count <= range.min, action: () => this.setInputCount(id, range.count - 1) } : null,
+        range ? { label: range.add, disabled: range.count >= range.max, action: () => this.setInputCount(id, range.count + 1) } : null,
+        range ? { label: range.remove, disabled: range.count <= range.min, action: () => this.setInputCount(id, range.count - 1) } : null,
         block ? '-' : null,
         loops.length ? { label: 'Remplacer par', items: loops.map((t) => ({ label: 'Une ' + STRUCT[t].title.toLowerCase(), action: () => this.changeLoop(id, t) })) } : null,
         variable ? {
@@ -2483,6 +3188,7 @@ export class DiagramView {
           ],
         },
         { label: 'Désactiver ce code', action: () => this.wrapSelection('disable') },
+        { label: many ? 'Créer un sous-VI à partir de la sélection…' : 'Créer un sous-VI à partir de ce bloc…', action: () => this.extractSubVi().catch(reportError) },
         '-',
         { label: 'Dupliquer', hint: 'Ctrl+D', action: () => this.duplicate() },
         { label: 'Copier', hint: 'Ctrl+C', action: () => this.copy() },
@@ -2510,6 +3216,7 @@ export class DiagramView {
         })),
         crossed.length > 1 ? { label: 'Faire passer par toutes ces structures', action: () => this.threadWire(id, crossed) } : null,
         crossed.length ? '-' : null,
+        many ? null : { label: 'Brancher un fil ici', hint: 'Ctrl+clic', action: () => this.startBranch(id, w, null, true) },
         {
           label: 'Tracé automatique',
           disabled: !chosen.length,
@@ -2612,7 +3319,7 @@ export class DiagramView {
     if (!node) return;
     const all = catalog(doc);
     const own = all.find((it) => it.type === node.type && (node.type !== 'subvi' || it.props?.vi === node.props.vi));
-    const items = all.filter((it) => it !== own && it.type !== 'var' && it.type !== 'comment' && !isStructure(it));
+    const items = all.filter((it) => it !== own && it.type !== 'var' && it.type !== 'comment' && it.type !== 'code' && !isStructure(it));
     const name = node.type === 'subvi' ? node.props.vi : this.blockDef(node)?.name || node.type;
     showPose(x, y, items, (item) => {
       this.replaceNode(id, item);
@@ -2631,10 +3338,13 @@ export class DiagramView {
     const def = proj(doc.project).blocks?.byId.get(item.type);
     const props = item.type === 'subvi' ? { vi: item.props.vi } : {};
     for (const p of def?.params || []) props[p.id] = node.props[p.id] !== undefined && this.blockDef(node)?.params?.some((q) => q.id === p.id && q.type === p.type) ? node.props[p.id] : p.default;
+    // Autant d'exemplaires qu'il en faut pour recevoir toutes les entrées et toutes les sorties d'avant.
     const r = repeatOf(def);
     if (r) {
-      const fixed = def.inputs.length - 1;
-      const wanted = clamp(before.inputs.length - fixed, 1, r.max);
+      const fixedOuts = (def.outputs || []).length - r.outs.length;
+      const forIns = Math.ceil((before.inputs.length - r.first) / r.size);
+      const forOuts = r.outs.length ? Math.ceil((before.outputs.length - fixedOuts) / r.outs.length) : 1;
+      const wanted = clamp(Math.max(forIns, forOuts), 1, r.max);
       if (Math.max(wanted, r.initial) !== r.initial) props[REPEAT_PROP] = wanted;
     }
     const after = describeNode({ ...node, type: item.type, props }, this.ctx || this.context());

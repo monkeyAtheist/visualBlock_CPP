@@ -37,4 +37,27 @@ struct BuildRequest {
 Command compileCommand(const Toolchain& toolchain, const BuildRequest& request);
 fs::path builtExecutable(const BuildRequest& request);   // buildDir/bin/<exe>[.exe]
 
+// --- Lecture de la sortie du compilateur ---
+
+// Emplacement cité par le compilateur : un fichier, nommé comme il le nomme, et une ligne.
+struct SourceRef {
+    std::string file;
+    int line = 0;
+    int column = 0;   // 0 : il ne la donne pas
+};
+
+// Une erreur ou un avertissement relevé dans la sortie du compilateur ou de l'éditeur de liens.
+struct CompilerMessage {
+    bool error = true;                // faux : un avertissement
+    SourceRef at;                     // où il est signalé ; fichier vide quand rien ne le dit (édition de liens)
+    std::string text;                 // le message seul, sans emplacement ni « error: »
+    // Autres emplacements cités à son propos : d'où le code fautif est appelé ou instancié. Une erreur
+    // signalée dans un en-tête se rattache par là à la ligne du programme qui la provoque.
+    std::vector<SourceRef> related;
+};
+
+// Reconnaît les messages de g++ et de clang++ (« fichier:ligne:colonne: error: … »), de MSVC
+// (« fichier(ligne): error C2065: … ») et des éditeurs de liens. Ce qui n'est pas reconnu est ignoré.
+std::vector<CompilerMessage> parseCompilerOutput(const std::string& output);
+
 }  // namespace fl

@@ -515,7 +515,7 @@ def test_fil_dans_une_structure_se_selectionne(app):
 
     # Clic droit : le menu du fil, pas celui de la boucle.
     page.mouse.click(*wire_at(page, "w1", 0.3), button="right")
-    assert [t.split("\n")[0] for t in page.locator(".menu-item").all_inner_texts()] == ["Tracé automatique", "Supprimer le fil"]
+    assert [t.split("\n")[0] for t in page.locator(".menu-item").all_inner_texts()] == ["Brancher un fil ici", "Tracé automatique", "Supprimer le fil"]
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)
 

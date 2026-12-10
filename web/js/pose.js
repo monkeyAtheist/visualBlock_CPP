@@ -61,11 +61,11 @@ export function rememberPosed(item) {
 
 // Ordre des tuiles. Une famille que cette liste ne connaît pas (la catégorie d'une bibliothèque de
 // blocs du projet) vient après, dans l'ordre où le catalogue la présente.
-const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Chaîne', 'Tableau', 'Console', 'Temps', 'Erreurs', 'Sous-VI'];
+const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Console', 'Fichiers', 'Temps', 'Erreurs', 'Sous-VI'];
 
 // Pictogrammes, dessinés à l'encre sur 32 × 32 comme les symboles d'un plan. La couleur n'y dit que
-// le type que la famille manipule : orange pour les nombres, vert pour les booléens, magenta pour les
-// chaînes.
+// le type que la famille manipule : orange pour les nombres, bleu pour les entiers, vert pour les
+// booléens, magenta pour les chaînes.
 const text = (x, y, size, content, cls) => s('text', { x, y, 'font-size': size, 'text-anchor': 'middle', class: cls || null }, content);
 const ICONS = {
   Variables: () => [s('rect', { x: 4.5, y: 10.5, width: 23, height: 12, rx: 1.5 }), text(16, 20.6, 12, 'x', 'it')],
@@ -79,6 +79,14 @@ const ICONS = {
   Numérique: () => [text(10, 14.5, 13, '+', 't-f64'), text(22, 14.5, 13, '−', 't-f64'), text(10, 27, 13, '×', 't-f64'), text(22, 27, 13, '÷', 't-f64')],
   Comparaison: () => [text(13.5, 23.5, 21, '≥'), s('rect', { x: 23.5, y: 13.5, width: 5, height: 5, class: 't-bool solid' })],
   Booléen: () => [s('path', { d: 'M10.5 8.5h5.5a7.5 7.5 0 0 1 0 15h-5.5zM5 12.5h5.5M5 19.5h5.5M23.5 16h4.5', class: 't-bool' })],
+  // Quatre bits d'un registre, et le sens d'un décalage.
+  Bits: () => [
+    s('rect', { x: 3.5, y: 8.5, width: 5.5, height: 7, class: 't-i32 solid' }),
+    s('rect', { x: 10, y: 8.5, width: 5.5, height: 7, class: 't-i32' }),
+    s('rect', { x: 16.5, y: 8.5, width: 5.5, height: 7, class: 't-i32 solid' }),
+    s('rect', { x: 23, y: 8.5, width: 5.5, height: 7, class: 't-i32 solid' }),
+    s('path', { d: 'M6 22.5h19M21.5 19l3.5 3.5-3.5 3.5' }),
+  ],
   Chaîne: () => [text(16, 21, 13, '“ab”', 't-string')],
   Tableau: () => [
     s('path', { d: 'M9.5 7.5h-4v17h4M22.5 7.5h4v17h-4', class: 'thick' }),
@@ -87,6 +95,12 @@ const ICONS = {
     s('rect', { x: 19, y: 13.5, width: 3.5, height: 5, class: 'solid' }),
   ],
   Console: () => [s('rect', { x: 4.5, y: 7.5, width: 23, height: 17 }), s('path', { d: 'M9 12.5l4 3.5-4 3.5M15.5 20h7' })],
+  // Une feuille au coin corné, et ses lignes de texte.
+  Fichiers: () => [
+    s('path', { d: 'M7.5 4.5h11l6 6v17h-17z' }),
+    s('path', { d: 'M18.5 4.5v6h6' }),
+    s('path', { d: 'M11 15.5h10M11 19.5h10M11 23.5h6', class: 't-string' }),
+  ],
   Temps: () => [s('circle', { cx: 16, cy: 17.5, r: 8.5 }), s('path', { d: 'M16 12.5v5l3.5 2.5M13.5 5.5h5M16 5.5v3.5' })],
   Erreurs: () => [s('path', { d: 'M16 6.5l11 18.5h-22z' }), s('path', { d: 'M16 13v6M16 21.6v0.4', class: 'thick' })],
   'Sous-VI': () => [

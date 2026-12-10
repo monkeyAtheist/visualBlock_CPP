@@ -91,6 +91,10 @@ Json exampleList();
 
 // Dernier workspace ouvert depuis l'éditeur, ou une chaîne vide.
 std::string lastWorkspace();
+
+// Fichier des réglages de l'utilisateur (FILAIRE_CONFIG, sinon %APPDATA%\Filaire\filaire.json ou
+// ~/.config/filaire/filaire.json) ; chemin vide si l'environnement ne permet pas d'en avoir un.
+fs::path userConfigPath();
 // Les autres workspaces connus qui existent encore, du plus récent au plus ancien.
 std::vector<std::string> recentWorkspaces(const fs::path& current);
 // Note que l'éditeur vient de passer du workspace « previous » au workspace « current ».
@@ -105,5 +109,12 @@ struct PreparedBuild {
 // Écrit le code généré dans <projet>/build/gen (en retirant les fichiers périmés) et prépare la
 // compilation. L'analyse doit provenir du même projet.
 bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err);
+
+// Ce que le compilateur a signalé pendant ce build, rendu au diagramme. Une erreur dans le code d'un
+// VI va au nœud dont vient la ligne, et pour un nœud de code C++ à la ligne de son texte ; une erreur
+// signalée dans un en-tête va au nœud qui la provoque, quand le compilateur dit d'où elle vient ; le
+// reste (un bloc C++ du projet, l'édition de liens) est un diagnostic du projet, où le message garde
+// le fichier et la ligne. « output » est la sortie complète du compilateur.
+std::vector<Diagnostic> compileDiagnostics(const PreparedBuild& build, const std::string& output);
 
 }  // namespace fl

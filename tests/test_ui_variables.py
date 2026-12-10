@@ -570,7 +570,7 @@ def test_globales_dans_les_vi(app):
     select(page, "n1")
     assert page.locator("#inspector .insp-facts dd").all_inner_texts() == ["entier (I32)", "5"]
     place(page, "Variable", 160, 300, "brouillon")    # n5 : une variable du VI n'a que trois portées
-    assert [o.get_attribute("value") for o in inspector(page, "var-scope").locator("option").all()] == ["local", "in", "out"]
+    assert [o.get_attribute("value") for o in inspector(page, "var-scope").locator("option").all()] == ["local", "in", "out", "inout"]
     name_of(page, "n5").click()
     page.keyboard.press("Delete")
     page.locator("#canvas").click(position={"x": 760, "y": 60})

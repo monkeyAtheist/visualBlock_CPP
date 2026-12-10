@@ -7,6 +7,8 @@ docs/projets.png : le panneau Workspace, le menu d'un projet ouvert.
 docs/menu.png : le menu de pose, la tuile « Numérique » survolée et sa plaque ouverte à côté.
 docs/traversee.png : trois boucles et trois fils, l'un qui traverse, l'autre qui passe derrière, le
 troisième en cours de tirage, la boucle allumée et ses tunnels annoncés.
+docs/code.png : le projet d'exemple DemoCode, une faute de frappe glissée dans le texte de son premier nœud
+de code, et l'erreur du compilateur revenue sur sa ligne.
 
 Usage : python3 tests/apercu.py
 """
@@ -164,5 +166,27 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "traversee.png")
     page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 20, "width": 840, "height": 590})
     drop(page)
+    print("capture écrite :", out)
+
+    # Nœud de code C++ : une variable mal orthographiée dans le texte, F5, et l'onglet Erreurs.
+    page = browser.new_context(viewport={"width": 1900, "height": 900}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    show(page, "DemoCode")
+    page.wait_for_selector(".node.k-code")
+    page.locator('.node[data-id="n2"]').dblclick()
+    text = page.locator("textarea.inline-edit.cpp")
+    text.fill(text.input_value().replace("carres += ecart * ecart;", "carres += ecart * ecrat;"))
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out >> text=Échec de la compilation", timeout=60000)
+    page.locator('button[data-tab="errors"]').click()
+    page.locator("#pane-errors .diag.error").wait_for()
+    page.mouse.click(*at(page, 600, 500))              # la feuille prend le clavier, rien n'est sélectionné
+    page.keyboard.press("f")                           # tout le diagramme dans la feuille
+    page.evaluate("document.activeElement.blur()")     # sans le liseré de la feuille qui a le clavier
+    page.wait_for_timeout(300)
+    canvas = page.locator("#canvas").bounding_box()
+    out = os.path.join(ROOT, "docs", "code.png")
+    page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 60, "width": canvas["width"], "height": 900 - canvas["y"] - 60 - 110})
     print("capture écrite :", out)
     browser.close()

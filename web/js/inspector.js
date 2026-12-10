@@ -3,15 +3,17 @@
 import { h, put, scopeGlyph } from './util.js';
 import { S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, setMain, reportError } from './store.js';
 import {
-  BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, cppType, valueHint, convertValue, defaultValue, formatValue,
+  BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, cppType, valueHint, convertValue, defaultValue, formatValue, isIntegerType,
 } from './types.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseValuesText, parseCaseValues,
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH,
 } from './structures.js';
-import { field, textInput, select, valueField, typeFields, rebuild } from './fields.js';
+import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
 import { toast } from './dialogs.js';
 import { inputRange } from './blocks.js';
+import { isInputScope } from './doc.js';
+import { codePins } from './code.js';
 
 let view = null;
 let pending = 0;
@@ -19,14 +21,22 @@ let pending = 0;
 const AUTO = ['auto', 'Automatique (ce qu\'on y écrit)'];
 
 // Une variable, dite en toutes lettres selon sa portée.
-const SCOPE_NAME = { local: 'variable locale', in: 'entrée du VI', out: 'sortie du VI', global: 'variable globale du projet' };
+const SCOPE_NAME = { local: 'variable locale', in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', global: 'variable globale du projet' };
 // Où se trouve un accès, dans la liste des accès d'une variable : court, la colonne est étroite.
 const IN_STRUCT = { while: 'boucle While', for: 'boucle For', case: 'condition', disable: 'désactivation', timed: 'boucle cadencée', try: 'gestion d\'erreur' };
 // Une globale ne figure pas parmi ces choix : elle se déclare sur la page du projet, pas depuis un VI.
-const SCOPE_CHOICES = [['local', 'Locale à ce VI'], ['in', 'Entrée du VI'], ['out', 'Sortie du VI']];
+const SCOPE_CHOICES = [['local', 'Locale à ce VI'], ['in', 'Entrée du VI'], ['out', 'Sortie du VI'], ['inout', 'Entrée et sortie du VI']];
+// Ce que dit la portée, sous son champ. Elle appartient à la variable : tous ses accès la partagent.
+const SCOPE_HINT = {
+  local: 'N\'existe que dans ce VI.',
+  in: 'Fournie par le VI appelant. Ce que le VI y écrit ne lui revient pas.',
+  out: 'Rendue au VI appelant.',
+  inout: 'Fournie par le VI appelant, et rendue à la fin, modifiée : l\'appel la reçoit à gauche et la redonne à droite.',
+};
 const INITIAL_HINT = {
   local: 'Valeur de la variable au début de chaque exécution du VI.',
   in: 'Utilisée quand l\'entrée n\'est pas câblée, ou quand l\'option n\'est pas donnée en ligne de commande.',
+  inout: 'Utilisée quand l\'entrée n\'est pas câblée, ou quand l\'option n\'est pas donnée en ligne de commande.',
   out: 'Valeur rendue si rien n\'est écrit dans la sortie.',
 };
 
@@ -291,8 +301,9 @@ function renderVi(root, doc) {
       'Ce VI n\'a ni entrée ni sortie. Posez une variable « Entrée du VI » ou « Sortie du VI » pour lui en donner : elles deviennent les broches du VI quand un autre l\'appelle.'));
   }
   put(root,
-    pinList('Entrées', tip(inputs), '⇥', null, focusFirst),
-    pinList('Sorties', tip(outputs), '↦', null, focusFirst),
+    // Une entrée et sortie figure dans les deux listes, sous son propre signe.
+    pinList('Entrées', tip(inputs), (p) => (p.inout ? scopeGlyph('inout', 11) : '⇥'), null, focusFirst),
+    pinList('Sorties', tip(outputs), (p) => (p.inout ? scopeGlyph('inout', 11) : '↦'), null, focusFirst),
     pinList('Variables locales', tip(locals), 'x', null, focusFirst));
 
   // Les globales dont ce VI se sert. Elles se déclarent sur la page du projet, pas ici.
@@ -305,10 +316,11 @@ function renderVi(root, doc) {
 
   if (vi) {
     // Ce qui se copie cher passe par référence, sauf une entrée dans laquelle le VI écrit.
+    // Une entrée et sortie : la variable de l'appelant, par référence.
     const byReference = (t) => (t.type === 'string' || splitType(t.type).rank > 0) && !t.written;
     const params = [
-      ...inputs.map((t) => (byReference(t) ? `const ${cppType(t.type)}& ` : cppType(t.type) + ' ') + t.ident),
-      ...outputs.map((t) => cppType(t.type) + '& ' + t.ident),
+      ...inputs.map((t) => (t.inout ? `${cppType(t.type)}& ` : byReference(t) ? `const ${cppType(t.type)}& ` : cppType(t.type) + ' ') + t.ident),
+      ...outputs.filter((t) => !t.inout).map((t) => cppType(t.type) + '& ' + t.ident),
     ];
     put(root,
       h('div', { class: 'insp-sub' }, 'Fonction C++ générée'),
@@ -398,7 +410,7 @@ function renderVariable(root, doc, node) {
       h('div', { class: 'insp-sub' }, v.const ? 'Constante du projet' : 'Variable globale du projet'),
       h('dl', { class: 'insp-facts' },
         h('dt', {}, 'Type'), h('dd', {}, typeLabel(v.type)),
-        h('dt', {}, v.const ? 'Valeur' : 'Valeur initiale'), h('dd', {}, formatValue(v.type, v.default ?? defaultValue(v.type))),
+        h('dt', {}, v.const ? 'Valeur' : 'Valeur initiale'), h('dd', {}, formatValue(v.type, v.default ?? defaultValue(v.type), v.base)),
         v.description ? [h('dt', {}, 'Description'), h('dd', {}, v.description)] : null),
       h('p', { class: 'insp-hint' }, v.const
         ? 'Sa valeur est fixée dans le projet : un VI la lit, aucun ne la change.'
@@ -425,7 +437,7 @@ function renderVariable(root, doc, node) {
     change({ name });
   };
   const setScope = (scope) => {
-    if (scope === 'in' && !isConcrete(v.type)) {
+    if (isInputScope(scope) && !isConcrete(v.type)) {
       // Une entrée a un type déclaré : celui que la variable avait jusque-là, si on le connaît.
       const type = isConcrete(shown) ? shown : 'f64';
       change({ scope, type, default: convertValue(v.default, type) });
@@ -433,20 +445,30 @@ function renderVariable(root, doc, node) {
       change({ scope });
     }
   };
-  const setType = (type) => change(isConcrete(type) ? { type, default: convertValue(v.default, type) } : { type });
+  // Un type qui n'est plus entier perd sa base d'affichage.
+  const setType = (type) => change({
+    ...(isConcrete(type) ? { type, default: convertValue(v.default, type) } : { type }),
+    ...(isIntegerType(type) ? {} : { base: undefined }),
+  });
 
   put(root,
     h('div', { class: 'insp-sub' }, accesses.length > 1 ? `Définition, commune à ses ${accesses.length} accès` : 'Définition'),
     field('Nom', textInput('var-name', v.name, rename),
       'Deux variables de même nom n\'en font qu\'une : saisir le nom d\'une autre, c\'est la rejoindre.'),
     field('Portée', select('var-scope', v.scope, SCOPE_CHOICES, setScope),
-      v.scope === 'local' ? 'N\'existe que dans ce VI.' : v.scope === 'in' ? 'Fournie par le VI appelant.' : 'Rendue au VI appelant.'),
-    typeFields(v.type, v.scope === 'in' ? BASE_TYPES : [AUTO, ...BASE_TYPES], setType),
+      SCOPE_HINT[v.scope] + (accesses.length > 1 ? ` Elle vaut pour ses ${accesses.length} accès.` : '')),
+    // Le VI écrit dans son entrée : l'appelant ne le verra pas. C'est souvent une sortie qui était voulue.
+    write && v.scope === 'in' ? h('div', { class: 'insp-note' },
+      h('p', {}, 'Ce que le VI écrit dans son entrée reste dans ce VI : l\'appelant ne le voit pas. Pour le lui rendre, faites-en une entrée et sortie.'),
+      h('button', { class: 'btn', 'data-key': 'make-inout', onclick: () => setScope('inout') }, 'En faire une entrée et sortie')) : null,
+    typeFields(v.type, isInputScope(v.scope) ? BASE_TYPES : [AUTO, ...BASE_TYPES], setType),
     !isConcrete(v.type) ? h('p', { class: 'insp-hint' }, isConcrete(shown) ? `Actuellement : ${typeLabel(shown)}.` : 'Pas encore connu : câblez une écriture.') : null,
     isConcrete(shown)
-      ? field('Valeur initiale', valueField('var-default', shown, v.default ?? defaultValue(shown), (value) => change({ default: value }), schedule),
+      ? field('Valeur initiale', valueField('var-default', shown, v.default ?? defaultValue(shown), (value) => change({ default: value }), schedule, null, v.base),
         [valueHint(shown), INITIAL_HINT[v.scope]].filter(Boolean).join(' '))
-      : null);
+      : null,
+    // Un entier déclaré comme tel s'affiche dans la base choisie : ici, et à la fin du programme.
+    isIntegerType(v.type) ? intBaseField('var-base', v.base, (b) => change({ base: b || undefined })) : null);
 
   accessList(root, doc, node, v, shown, accesses);
 }
@@ -480,6 +502,16 @@ function renderNode(root, doc, node) {
       fields.push(h('div', { class: 'insp-actions' },
         h('button', { class: 'btn', onclick: () => openVi(doc.project, node.props.vi).catch(reportError) }, 'Ouvrir ce VI')));
     }
+  } else if (node.type === 'code') {
+    title = 'Nœud de code C++';
+    kind = 'Un bloc dont on écrit le corps en C++';
+    description = 'Chaque broche est une variable du code : il lit ses entrées, il range ce qu\'il rend dans ses sorties. « return » termine le code du nœud, pas le VI. Une ligne « #include <…> » est remontée en tête du fichier.';
+    fields.push(
+      field('Titre', textInput('code-title', node.props.title ?? '', (v) => view.applyCodeTitle(node, v)), 'Facultatif. Il se lit sur le bandeau du nœud et dans le code généré.'),
+      h('div', { class: 'insp-actions' },
+        h('button', { class: 'btn', 'data-key': 'code-edit', onclick: () => view.editCode(node) }, 'Modifier le code'),
+        h('button', { class: 'btn', 'data-key': 'code-input', onclick: () => view.editCodePin(node, 'inputs').catch(reportError) }, 'Ajouter une entrée'),
+        h('button', { class: 'btn', 'data-key': 'code-output', onclick: () => view.editCodePin(node, 'outputs').catch(reportError) }, 'Ajouter une sortie')));
   } else if (isStructure(node)) {
     const info = STRUCT[node.type];
     title = info.title;
@@ -501,9 +533,16 @@ function renderNode(root, doc, node) {
   } else if (def) {
     for (const param of def.params || []) {
       const value = node.props[param.id] ?? param.default;
-      fields.push(field(param.name, valueField(param.id, param.type, value, (v) => set(param.id, v), schedule), valueHint(param.type)));
+      fields.push(field(param.name, valueField(param.id, param.type, value, (v) => set(param.id, v), schedule, null, node.props.base), valueHint(param.type)));
+      // Une constante entière : sa base d'affichage, sur le diagramme et dans le code généré.
+      if (isIntegerType(param.type)) {
+        fields.push(intBaseField('int-base', node.props.base, (b) => doc.change(() => {
+          if (b) node.props.base = b;
+          else delete node.props.base;
+        })));
+      }
     }
-    // Bloc au nombre d'entrées réglable : un compteur, avec ses deux boutons.
+    // Bloc au nombre d'entrées réglable, ou à groupe répété : un compteur, avec ses deux boutons.
     const range = inputRange(def, node.props);
     if (range) {
       const step = (delta, label, title) => h('button', {
@@ -512,11 +551,11 @@ function renderNode(root, doc, node) {
         onclick: () => view.setInputCount(node.id, range.count + delta),
       }, label);
       fields.push(h('div', { class: 'insp-field' },
-        h('span', { class: 'insp-label' }, 'Nombre d\'entrées'),
+        h('span', { class: 'insp-label' }, range.label),
         h('div', { class: 'insp-count' },
-          step(-1, '−', 'Retirer la dernière entrée'),
+          step(-1, '−', range.remove),
           h('span', { class: 'insp-count-value', 'data-key': 'inputs' }, String(range.count)),
-          step(1, '+', 'Ajouter une entrée')),
+          step(1, '+', range.add)),
         h('span', { class: 'insp-hint' }, `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`)));
     }
     if (def.library && def.library !== 'core') kind += ` (bibliothèque « ${def.library} »)`;
@@ -535,6 +574,14 @@ function renderNode(root, doc, node) {
     const option = (pin) => indexingToggle(doc, node, pin);
     put(root, pinList('Bord gauche', g.inputs, '▸', option), pinList('Bord droit', g.outputs, '◂', option),
       node.type === 'sequence' ? pinList('Passages d\'un cadre aux suivants', passages(doc, node), '›') : null);
+  } else if (g && node.type === 'code') {
+    // Un clic sur une broche ouvre son nom et son type.
+    const edit = (side) => (p) => {
+      const pin = codePins(node, side).find((x) => x.id === p.id);
+      if (pin) view.editCodePin(node, side, pin).catch(reportError);
+    };
+    const tip = (list) => list.map((p) => ({ ...p, tip: 'Changer le nom ou le type de cette broche' }));
+    put(root, pinList('Entrées', tip(g.inputs), '▸', null, edit('inputs')), pinList('Sorties', tip(g.outputs), '◂', null, edit('outputs')));
   } else if (g) {
     put(root, pinList('Entrées', g.inputs, '▸'), pinList('Sorties', g.outputs, '◂'));
   }

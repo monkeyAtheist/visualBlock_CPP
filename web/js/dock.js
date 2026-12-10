@@ -285,6 +285,8 @@ function renderProjectErrors(root, project, titled) {
         try {
           await openVi(project, d.vi);
           if (d.node) view.focusNode(d.node);
+          // Une ligne d'un nœud de code : son texte s'ouvre, la ligne sélectionnée.
+          if (d.node && d.line > 0) view.editCodeAt(d.node, d.line);
         } catch (err) {
           reportError(err);
         }

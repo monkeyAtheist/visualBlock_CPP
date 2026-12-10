@@ -27,6 +27,7 @@
 #include <csignal>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -233,7 +234,20 @@ void HttpServer::serve(const HttpHandler& handler)
 {
     handler_ = handler;
     int failures = 0;
-    while (failures < 100) {
+    while (failures < 100 && !stopping_) {
+        // L'attente d'une connexion est découpée en quarts de seconde : stop() est vue aussitôt.
+        fd_set ready;
+        FD_ZERO(&ready);
+        FD_SET(static_cast<NativeSocket>(socket_), &ready);
+        struct timeval tick;
+        tick.tv_sec = 0;
+        tick.tv_usec = 250000;
+        const int n = ::select(static_cast<int>(socket_) + 1, &ready, nullptr, nullptr, &tick);
+        if (n == 0) continue;
+        if (n < 0) {
+            ++failures;
+            continue;
+        }
         const NativeSocket client = ::accept(static_cast<NativeSocket>(socket_), nullptr, nullptr);
         if (client == kInvalidSocket) {
             ++failures;
@@ -244,6 +258,27 @@ void HttpServer::serve(const HttpHandler& handler)
         setReceiveTimeout(client, 15);
         std::thread([this, client] { handleConnection(static_cast<long long>(client)); }).detach();
     }
+}
+
+bool portAnswers(int port)
+{
+    if (port <= 0 || port > 65535) return false;
+#if FL_WINDOWS
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+    const NativeSocket s = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (s == kInvalidSocket) return false;
+    makePrivate(s);
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<unsigned short>(port));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // La boucle locale répond tout de suite : une connexion acceptée ou refusée, sans attente.
+    const bool ok = ::connect(s, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0;
+    closeSocket(s);
+    return ok;
 }
 
 void HttpServer::handleConnection(long long clientValue)

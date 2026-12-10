@@ -28,4 +28,7 @@ int setsockopt(SOCKET, int, int, const char*, int);
 int shutdown(SOCKET, int);
 int closesocket(SOCKET);
 unsigned short htons(unsigned short);
+// Attente d'une connexion découpée (0.13) : fd_set, timeval, FD_ZERO, FD_SET et select viennent de la
+// glibc (sys/select.h, que <cstdlib> inclut), avec les mêmes noms que ceux de Winsock.
+int connect(SOCKET, const struct sockaddr*, int);
 unsigned long htonl(unsigned long);

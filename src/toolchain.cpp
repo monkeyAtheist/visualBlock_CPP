@@ -1,5 +1,7 @@
 #include "toolchain.h"
 
+#include <cstdlib>
+
 #if FL_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -236,6 +238,166 @@ Command compileCommand(const Toolchain& toolchain, const BuildRequest& request)
     c.args.push_back("-static");
 #endif
     return c;
+}
+
+namespace {
+
+bool allDigits(const std::string& s)
+{
+    if (s.empty() || s.size() > 7) return false;
+    for (const char c : s)
+        if (c < '0' || c > '9') return false;
+    return true;
+}
+
+// « mot: reste » ou « mot : reste » en tête de text : retire le mot et rend vrai.
+bool takeWord(std::string& text, const char* word)
+{
+    const std::string w = word;
+    if (text.compare(0, w.size(), w) != 0) return false;
+    std::size_t i = w.size();
+    if (i < text.size() && text[i] == ' ') ++i;
+    if (i >= text.size() || text[i] != ':') return false;
+    text = trim(text.substr(i + 1));
+    return true;
+}
+
+enum class LineKind { None, Error, Warning, Note, Context };
+
+// Nature de ce qui suit l'emplacement, à la façon de g++ et de clang++ ; text ne garde que le message.
+// Selon la langue du système, g++ écrit « error » ou « erreur », « warning » ou « attention ».
+LineKind classify(std::string& text)
+{
+    for (const char* w : {"fatal error", "erreur fatale", "error", "erreur"})
+        if (takeWord(text, w)) return LineKind::Error;
+    for (const char* w : {"warning", "attention", "avertissement"})
+        if (takeWord(text, w)) return LineKind::Warning;
+    if (takeWord(text, "note")) return LineKind::Note;
+    // « fichier:12:5:   required from here » : la ligne du programme d'où vient l'erreur qui suit.
+    if (text.find("required from") != std::string::npos || text.find("requis depuis") != std::string::npos ||
+        text.find("requis par") != std::string::npos)
+        return LineKind::Context;
+    return LineKind::None;
+}
+
+// « chemin:ligne[:colonne]: reste ». Le chemin peut porter une lettre de lecteur (« C:\... »).
+bool gnuLocation(const std::string& line, SourceRef& ref, std::string& rest)
+{
+    for (std::size_t colon = line.find(':'); colon != std::string::npos; colon = line.find(':', colon + 1)) {
+        const std::size_t end = line.find(':', colon + 1);
+        if (colon == 0 || end == std::string::npos) return false;
+        const std::string number = line.substr(colon + 1, end - colon - 1);
+        if (!allDigits(number)) continue;
+        ref.file = line.substr(0, colon);
+        ref.line = std::atoi(number.c_str());
+        ref.column = 0;
+        std::size_t after = end + 1;
+        const std::size_t end2 = line.find(':', after);
+        if (end2 != std::string::npos && allDigits(line.substr(after, end2 - after))) {
+            ref.column = std::atoi(line.substr(after, end2 - after).c_str());
+            after = end2 + 1;
+        }
+        rest = trim(line.substr(after));
+        return ref.line > 0 && trim(ref.file) == ref.file;
+    }
+    return false;
+}
+
+// « chemin(ligne[,colonne]): error C2065: reste », à la façon de MSVC.
+bool msvcLocation(const std::string& line, SourceRef& ref, std::string& rest)
+{
+    for (std::size_t open = line.find('('); open != std::string::npos; open = line.find('(', open + 1)) {
+        const std::size_t close = line.find(')', open + 1);
+        if (open == 0 || close == std::string::npos) return false;
+        std::string inside = line.substr(open + 1, close - open - 1);
+        std::string column;
+        const std::size_t comma = inside.find(',');
+        if (comma != std::string::npos) {
+            column = inside.substr(comma + 1);
+            inside = inside.substr(0, comma);
+        }
+        std::size_t after = close + 1;
+        while (after < line.size() && line[after] == ' ') ++after;
+        if (!allDigits(inside) || (!column.empty() && !allDigits(column)) || after >= line.size() || line[after] != ':') continue;
+        ref.file = line.substr(0, open);
+        ref.line = std::atoi(inside.c_str());
+        ref.column = column.empty() ? 0 : std::atoi(column.c_str());
+        rest = trim(line.substr(after + 1));
+        return ref.line > 0;
+    }
+    return false;
+}
+
+// « error C2065: reste », « fatal error LNK1120: reste », « warning C4244: reste », « note: reste ».
+LineKind classifyMsvc(std::string& text)
+{
+    LineKind kind = LineKind::None;
+    for (const char* w : {"fatal error", "error", "warning", "note"}) {
+        const std::string word = w;
+        if (text.compare(0, word.size(), word) != 0) continue;
+        kind = word == "warning" ? LineKind::Warning : (word == "note" ? LineKind::Note : LineKind::Error);
+        text = text.substr(word.size());
+        break;
+    }
+    if (kind == LineKind::None) return kind;
+    const std::size_t colon = text.find(':');
+    if (colon == std::string::npos) return LineKind::None;
+    // Entre le mot et les deux-points : rien, ou le code du message (« C2065 », « LNK2019 »).
+    const std::string code = trim(text.substr(0, colon));
+    for (const char c : code)
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return LineKind::None;
+    text = trim(text.substr(colon + 1));
+    return kind;
+}
+
+}  // namespace
+
+std::vector<CompilerMessage> parseCompilerOutput(const std::string& output)
+{
+    std::vector<CompilerMessage> messages;
+    std::vector<SourceRef> pending;   // emplacements cités avant le message qu'ils concernent (g++)
+    const auto add = [&](LineKind kind, const SourceRef& at, const std::string& text) {
+        CompilerMessage m;
+        m.error = kind == LineKind::Error;
+        m.at = at;
+        m.text = text;
+        m.related = pending;
+        pending.clear();
+        messages.push_back(m);
+    };
+    for (std::string line : split(output, '\n')) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        SourceRef ref;
+        std::string rest;
+        LineKind kind = LineKind::None;
+        if (gnuLocation(line, ref, rest)) kind = classify(rest);
+        if (kind == LineKind::None && msvcLocation(line, ref, rest)) kind = classifyMsvc(rest);
+        if (kind == LineKind::Error || kind == LineKind::Warning) {
+            add(kind, ref, rest);
+        } else if (kind == LineKind::Note) {
+            if (!messages.empty()) messages.back().related.push_back(ref);
+        } else if (kind == LineKind::Context) {
+            pending.push_back(ref);
+        } else {
+            // Éditeur de liens : pas de ligne à citer, mais un message à garder.
+            std::size_t at = std::string::npos;
+            for (const char* key : {"undefined reference to ", "multiple definition of ", "référence indéfinie vers ", "définitions multiples de "})
+                if (at == std::string::npos) at = line.find(key);
+            if (at != std::string::npos) {
+                add(LineKind::Error, SourceRef(), line.substr(at));
+                continue;
+            }
+            for (const char* key : {" : fatal error LNK", " : error LNK"}) {
+                const std::size_t pos = line.find(key);
+                if (pos == std::string::npos) continue;
+                std::string text = line.substr(pos + 3);
+                if (classifyMsvc(text) == LineKind::Error) add(LineKind::Error, SourceRef(), text);
+                break;
+            }
+        }
+    }
+    return messages;
 }
 
 }  // namespace fl

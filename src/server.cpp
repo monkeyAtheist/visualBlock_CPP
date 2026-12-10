@@ -4,7 +4,10 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <atomic>
 #include <exception>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -13,12 +16,27 @@
 #include <thread>
 
 #include "analysis.h"
+#include "app.h"
 #include "codegen.h"
 #include "http.h"
 #include "process.h"
 #include "resources.h"
 #include "toolchain.h"
 #include "workspace.h"
+
+#if FL_WINDOWS
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "shell32.lib")
+#endif
+#endif
 
 namespace fl {
 
@@ -61,6 +79,105 @@ std::string takeIncompleteUtf8Tail(std::string& chunk)
     return tail;
 }
 
+// Pages de l'éditeur ouvertes. Quand l'outil s'arrête avec sa fenêtre, il le fait quand la dernière
+// s'est fermée : une page se signale en arrivant (« hello »), toutes les 30 secondes et quand elle
+// redevient visible, et dit au revoir en partant (« bye ») ; un rechargement dit au revoir puis bonjour,
+// d'où un délai de grâce. Filets : une page muette depuis longtemps compte pour fermée (un navigateur
+// tué ne dit pas au revoir) ; le navigateur lancé pour la fenêtre s'est arrêté et personne ne s'est
+// signalé depuis ; aucune page n'est jamais venue. Les durées se règlent par l'environnement (tests).
+class Presence {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    Presence()
+        : grace_(envMillis("FILAIRE_PRESENCE_GRACE_MS", 5000)),
+          expiry_(envMillis("FILAIRE_PRESENCE_EXPIRY_MS", 300000)),
+          first_(envMillis("FILAIRE_PRESENCE_FIRST_MS", 120000)),
+          gone_(envMillis("FILAIRE_PRESENCE_GONE_MS", 40000)),
+          handoff_(envMillis("FILAIRE_PRESENCE_HANDOFF_MS", 5000)),
+          start_(Clock::now()),
+          lastTick_(start_)
+    {
+    }
+
+    void hello(const std::string& id)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        pages_[id] = Clock::now();
+        seen_ = true;
+        lastHello_ = Clock::now();
+    }
+
+    void bye(const std::string& id)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (pages_.erase(id) && pages_.empty()) emptySince_ = Clock::now();
+    }
+
+    // Le navigateur lancé pour la fenêtre s'est arrêté au bout de lifetime ms. Tout de suite après son
+    // lancement, ce n'est pas la fenêtre qui s'est fermée : un navigateur déjà ouvert sur le même profil
+    // a reçu l'adresse, et le processus lancé s'est retiré.
+    void browserExited(long long lifetime)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (lifetime < handoff_.count()) return;
+        browserGone_ = true;
+        browserGoneAt_ = Clock::now();
+    }
+
+    std::size_t pages()
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        return pages_.size();
+    }
+
+    // Appelée régulièrement (quatre fois par seconde) : faut-il s'arrêter ?
+    bool shouldQuit()
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        const Clock::time_point now = Clock::now();
+        // L'ordinateur sort de veille : le temps écoulé ne dit rien des pages, qui dormaient aussi.
+        if (now - lastTick_ > std::chrono::seconds(5)) {
+            for (auto& p : pages_) p.second = now;
+            lastHello_ = now;
+            emptySince_ = now;
+            browserGoneAt_ = now;
+        }
+        lastTick_ = now;
+        for (auto it = pages_.begin(); it != pages_.end();) {
+            if (now - it->second > expiry_) {
+                it = pages_.erase(it);
+                if (pages_.empty()) emptySince_ = now;
+            } else {
+                ++it;
+            }
+        }
+        if (!seen_) return now - start_ > first_;
+        if (pages_.empty() && now - emptySince_ >= grace_) return true;
+        return browserGone_ && lastHello_ <= browserGoneAt_ && now - browserGoneAt_ >= gone_;
+    }
+
+private:
+    static std::chrono::milliseconds envMillis(const char* name, long long def)
+    {
+        const std::string v = getEnv(name);
+        char* end = nullptr;
+        const long long n = v.empty() ? def : std::strtoll(v.c_str(), &end, 10);
+        return std::chrono::milliseconds(n > 0 ? n : def);
+    }
+
+    std::mutex mu_;
+    std::map<std::string, Clock::time_point> pages_;
+    const std::chrono::milliseconds grace_, expiry_, first_, gone_, handoff_;
+    const Clock::time_point start_;
+    Clock::time_point lastTick_;
+    Clock::time_point lastHello_{};
+    Clock::time_point emptySince_{};
+    Clock::time_point browserGoneAt_{};
+    bool seen_ = false;
+    bool browserGone_ = false;
+};
+
 class JobRunner {
 public:
     ~JobRunner()
@@ -91,6 +208,8 @@ public:
             ok_ = false;
             exitCode_ = 0;
             phase_ = "compile";
+            compiled_ = false;
+            diagnostics_ = Json::array();
             id = ++id_;
         }
         thread_ = std::thread([this, build, toolchain, run, args, runDir] { work(build, toolchain, run, args, runDir); });
@@ -118,10 +237,15 @@ public:
             proc = proc_;
             if (eof) inputClosed_ = true;
         }
-        // Hors du verrou : l'écriture peut attendre que le programme lise.
+        // La saisie s'inscrit dans la console avant de partir : le programme peut y répondre en quelques
+        // microsecondes, et sa réponse arriverait sinon avant la ligne à laquelle elle répond.
+        // L'écriture se fait hors du verrou : elle peut attendre que le programme lise.
         if (!text.empty()) {
-            if (!proc->write(text)) return false;
             add("in", text);
+            if (!proc->write(text)) {
+                add("info", "(saisie non transmise : le programme ne lit plus)");
+                return false;
+            }
         }
         if (eof) {
             proc->closeInput();
@@ -147,6 +271,9 @@ public:
         j.set("input", running_ && phase_ == "run" && proc_ != nullptr && !inputClosed_);   // une saisie peut être envoyée
         j.set("ok", ok_);
         j.set("exitCode", exitCode_);
+        // Une fois la compilation finie, réussie ou non : ce que le compilateur a signalé, rendu aux blocs.
+        j.set("compiled", compiled_);
+        if (compiled_) j.set("diagnostics", diagnostics_);
         j.set("entries", entries);
         j.set("next", static_cast<int>(entries_.size()));
         return j;
@@ -184,8 +311,9 @@ private:
         return cancelled_;
     }
 
-    // Exécute une commande en relayant sa sortie. Renvoie false si elle n'a pas pu démarrer.
-    bool runProcess(const Command& cmd, int& exitCode)
+    // Exécute une commande en relayant sa sortie, dont « capture » reçoit aussi le texte. Renvoie
+    // false si elle n'a pas pu démarrer.
+    bool runProcess(const Command& cmd, int& exitCode, std::string* capture = nullptr)
     {
         auto proc = std::make_shared<Process>();
         std::string err;
@@ -200,6 +328,7 @@ private:
         }
         std::string chunk, carry;
         while (proc->read(chunk)) {
+            if (capture && capture->size() < kMaxOutputBytes) *capture += chunk;
             chunk = carry + chunk;
             carry = takeIncompleteUtf8Tail(chunk);
             add("out", chunk);
@@ -221,11 +350,26 @@ private:
         add("info", "Compilation avec " + toolchain.name + "…");
         add("cmd", compile.display());
         int code = 0;
-        const bool compiled = runProcess(compile, code);
+        std::string said;
+        const bool compiled = runProcess(compile, code, &said);
         if (cancelled()) {
             add("err", "Compilation arrêtée.");
             finish(false, -1);
             return;
+        }
+        if (compiled) {
+            Json list = Json::array();
+            int placed = 0;   // erreurs rendues à un bloc du diagramme
+            for (const Diagnostic& d : compileDiagnostics(build, said)) {
+                list.push(d.toJson());
+                placed += d.severity == "error" && !d.node.empty() ? 1 : 0;
+            }
+            if (placed > 0)
+                add("info", placed == 1 ? "L'erreur du compilateur est signalée sur son bloc : voir l'onglet Erreurs."
+                                        : "Les erreurs du compilateur sont signalées sur leurs blocs : voir l'onglet Erreurs.");
+            std::lock_guard<std::mutex> lock(mu_);
+            diagnostics_ = list;
+            compiled_ = true;
         }
         if (!compiled) {
             finish(false, -1);
@@ -282,6 +426,8 @@ private:
     bool ok_ = false;
     int exitCode_ = 0;
     std::string phase_ = "idle";
+    bool compiled_ = false;      // la compilation de la tâche en cours est finie, réussie ou non
+    Json diagnostics_ = Json::array();   // ce qu'elle a signalé, rendu aux blocs (voir compileDiagnostics)
     bool inputClosed_ = false;   // la saisie du programme en cours a été déclarée terminée
     std::shared_ptr<Process> proc_;
 };
@@ -314,6 +460,8 @@ const char* mimeType(const std::string& path)
 
 class App {
 public:
+    void setPresence(std::shared_ptr<Presence> p) { presence_ = std::move(p); }
+
     explicit App(fs::path root) : ws_(std::move(root)) {}
 
     bool init(std::string& err)
@@ -511,6 +659,8 @@ private:
         for (const std::string& p : recentWorkspaces(ws_.root())) recent.push(Json(p));
         j.set("recentWorkspaces", recent);
         j.set("platform", platformName());
+        // L'outil s'arrête quand la dernière page se ferme : l'aide le dit.
+        j.set("quitWithWindow", presence_ != nullptr);
         Json tcs = Json::array();
         for (const Toolchain& t : toolchains_) tcs.push(t.toJson());
         j.set("toolchains", tcs);
@@ -608,10 +758,23 @@ private:
 
         if (get && path == "/api/state") {
             out = stateJson();
+        } else if (post && path == "/api/presence") {
+            if (presence_) {
+                const std::string id = body["id"].asString();
+                if (body["event"].asString() == "bye") presence_->bye(id);
+                else presence_->hello(id);
+            }
+        } else if (get && path == "/api/presence") {
+            out.set("watching", presence_ != nullptr);
+            out.set("pages", static_cast<int>(presence_ ? presence_->pages() : 0));
         } else if (get && path == "/api/blocks") {
             Project p;
             if (!ws_.load(req.param("project"), p, err)) fail(404, err);
             out = p.blocks.toJson();
+            // Les noms qu'une broche de nœud de code ne peut pas porter : l'éditeur les refuse dès la saisie.
+            Json reserved = Json::array();
+            for (const std::string& word : cppReservedWords()) reserved.push(Json(word));
+            out.set("reserved", reserved);
         } else if (get && path == "/api/vi") {
             std::string text;
             if (!ws_.readVi(req.param("project"), req.param("vi"), text, err)) fail(404, err);
@@ -691,6 +854,11 @@ private:
             const fs::path previous = ws_.root();
             ws_ = next;
             rememberWorkspace(ws_.root(), previous);
+            // L'inscription de l'application suit le workspace : un lancement sur l'ancien n'aboutit plus ici.
+            if (presence_) {
+                unregisterInstance(previous);
+                registerInstance(ws_.root(), port_);
+            }
             out = stateJson();
         } else if (post && path == "/api/project/main") {
             if (!ws_.setMainVi(body["project"].asString(), body["vi"].asString(), err)) fail(400, err);
@@ -773,6 +941,7 @@ private:
 
     Workspace ws_;
     std::vector<Toolchain> toolchains_;
+    std::shared_ptr<Presence> presence_;   // non nul quand l'outil s'arrête avec la dernière page (voir Presence)
     std::string token_;
     int port_ = 0;
     std::mutex mu_;
@@ -782,29 +951,58 @@ private:
 void openInBrowser(const std::string& url)
 {
 #if FL_WINDOWS
-    const std::string cmd = "start \"\" \"" + url + "\"";
-#elif defined(__APPLE__)
+    ShellExecuteW(nullptr, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#else
+#if defined(__APPLE__)
     const std::string cmd = "open '" + url + "' >/dev/null 2>&1 &";
 #else
     const std::string cmd = "xdg-open '" + url + "' >/dev/null 2>&1 &";
 #endif
     const int ignored = std::system(cmd.c_str());
     (void)ignored;
+#endif
+}
+
+// Ouvre l'éditeur à cette adresse : dans une fenêtre d'application si on le demande et qu'un navigateur
+// le permet, sinon dans un onglet du navigateur par défaut. onExit : voir openAppWindow.
+void openEditor(const std::string& url, OpenMode mode, std::function<void(long long)> onExit)
+{
+    if (mode == OpenMode::None) return;
+    if (mode == OpenMode::App) {
+        std::string err;
+        if (openAppWindow(findAppBrowser(), url, std::move(onExit), err)) return;
+        std::printf("Fenêtre d'application impossible (%s) : l'éditeur s'ouvre dans le navigateur.\n", err.c_str());
+        std::fflush(stdout);
+    }
+    openInBrowser(url);
 }
 
 }  // namespace
 
-int runServer(const fs::path& workspaceRoot, int port, bool openBrowser)
+int runServer(const fs::path& workspaceRoot, const ServeOptions& options)
 {
+    // Filaire tourne déjà sur ce workspace : une fenêtre de plus sur lui, plutôt qu'un second serveur
+    // qui écrirait les mêmes fichiers.
+    if (options.quitWithWindow) {
+        const int running = runningInstance(workspaceRoot);
+        if (running > 0) {
+            const std::string url = "http://127.0.0.1:" + std::to_string(running) + "/";
+            std::printf("Filaire tourne déjà sur ce workspace : %s\n", url.c_str());
+            std::fflush(stdout);
+            openEditor(url, options.open, nullptr);
+            return 0;
+        }
+    }
+
     App app(workspaceRoot);
     std::string err;
     if (!app.init(err)) {
-        std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+        showError(err);
         return 1;
     }
     HttpServer server;
-    if (!server.listen(port, err)) {
-        std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+    if (!server.listen(options.port, err)) {
+        showError(err);
         return 1;
     }
     app.setPort(server.port());
@@ -820,11 +1018,36 @@ int runServer(const fs::path& workspaceRoot, int port, bool openBrowser)
         std::printf("  Compilateurs : %s\n", join(names, ", ").c_str());
     }
     std::printf("  Éditeur      : %s\n", url.c_str());
-    std::printf("Laissez cette fenêtre ouverte ; Ctrl+C pour quitter.\n");
+    if (options.quitWithWindow) std::printf("Filaire s'arrête quand la fenêtre de l'éditeur se ferme.\n");
+    else std::printf("Laissez cette fenêtre ouverte ; Ctrl+C pour quitter.\n");
     std::fflush(stdout);
 
-    if (openBrowser) openInBrowser(url);
+    // La présence est partagée : le thread qui attend la fin du navigateur peut survivre à l'outil.
+    std::shared_ptr<Presence> presence;
+    std::atomic<bool> served{false};
+    std::thread watcher;
+    if (options.quitWithWindow) {
+        // Inscrite : un second lancement de l'application sur ce workspace ouvre sa fenêtre ici.
+        registerInstance(workspaceRoot, server.port());
+        presence = std::make_shared<Presence>();
+        app.setPresence(presence);
+        watcher = std::thread([presence, &server, &served] {
+            while (!served && !presence->shouldQuit()) std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            server.stop();
+        });
+    }
+    openEditor(url, options.open, [presence](long long lifetime) {
+        if (presence) presence->browserExited(lifetime);
+    });
     server.serve([&app](const HttpRequest& req, HttpResponse& res) { app.handle(req, res); });
+    served = true;
+    if (watcher.joinable()) {
+        unregisterInstance(app.workspace().root());
+        // serve() rend la main après stop() : le programme en cours s'arrête avec l'outil (~App).
+        watcher.join();
+        std::printf("Fenêtre de l'éditeur fermée : Filaire s'arrête.\n");
+        std::fflush(stdout);
+    }
     return 0;
 }
 

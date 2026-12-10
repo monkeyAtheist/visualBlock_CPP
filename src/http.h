@@ -2,6 +2,7 @@
 // Une connexion = une requête = un thread ; largement suffisant pour une interface locale.
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <string>
@@ -37,15 +38,21 @@ public:
     // Écoute sur 127.0.0.1. Si le port est pris, essaie les suivants (jusqu'à port + 20).
     bool listen(int port, std::string& err);
     int port() const { return port_; }
-    // Boucle d'acceptation ; ne rend la main que si l'écoute échoue.
+    // Boucle d'acceptation ; rend la main quand stop() a été appelée, ou si l'écoute échoue.
     void serve(const HttpHandler& handler);
+    // Arrête la boucle d'acceptation (depuis un autre thread) ; les requêtes en cours finissent.
+    void stop() { stopping_ = true; }
 
 private:
     void handleConnection(long long client);
 
     long long socket_ = -1;
     int port_ = 0;
+    std::atomic<bool> stopping_{false};
     HttpHandler handler_;
 };
+
+// Un serveur écoute-t-il sur ce port de la boucle locale ? (connexion acceptée en moins d'une seconde)
+bool portAnswers(int port);
 
 }  // namespace fl

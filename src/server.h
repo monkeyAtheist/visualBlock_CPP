@@ -9,7 +9,21 @@
 
 namespace fl {
 
-// Lance le serveur sur le workspace indiqué et ne rend la main qu'en cas d'erreur.
-int runServer(const fs::path& workspaceRoot, int port, bool openBrowser);
+// Où s'ouvre l'éditeur : nulle part, dans un onglet du navigateur par défaut, ou dans une fenêtre
+// d'application (le navigateur installé en mode application, voir app.h).
+enum class OpenMode { None, Browser, App };
+
+struct ServeOptions {
+    int port = 8377;
+    OpenMode open = OpenMode::Browser;
+    // L'outil s'arrête quand la dernière page de l'éditeur se ferme (fenêtre d'application, ou pas de
+    // console pour l'arrêter) ; il s'inscrit (instances.json), et un second lancement de ce genre sur le
+    // même workspace ouvre une fenêtre de plus sur lui au lieu d'un second serveur.
+    bool quitWithWindow = false;
+};
+
+// Lance le serveur sur le workspace indiqué. Rend la main en cas d'erreur, ou quand la dernière page
+// de l'éditeur s'est fermée (quitWithWindow).
+int runServer(const fs::path& workspaceRoot, const ServeOptions& options);
 
 }  // namespace fl

@@ -19,20 +19,28 @@ struct Diagnostic {
     std::string pin;
     std::string wire;
     std::string message;
+    // Nœud de code C++ : ligne de son texte que le diagnostic concerne, à partir de 1 ; 0 s'il n'en
+    // désigne aucune. La colonne n'est donnée que par un compilateur.
+    int line = 0;
+    int column = 0;
+    bool compiler = false;  // diagnostic venu du compilateur (voir compileDiagnostics) et non de l'analyse
 
     Json toJson() const;
 };
 
-// Entrée ou sortie d'un VI : une de ses variables de portée « in » ou « out ».
+// Entrée ou sortie d'un VI : une de ses variables de portée « in » ou « out ». Une variable de portée
+// « inout » figure dans les deux listes, avec le même identifiant : l'appel a une broche de chaque côté.
 struct Terminal {
     std::string id;      // identifiant de la variable ; sert d'identifiant de broche quand le VI est appelé en sous-VI
     std::string name;
     std::string ident;   // identifiant C++ (paramètre de la fonction générée)
     Type type = Type::Unknown;
     Json def;            // valeur initiale
+    std::string base;    // entier affiché en « hex » ou en « bin » ; vide : décimal
     bool read = true;          // le VI lit cette variable (lecture câblée)
     bool written = false;      // le VI y écrit (écriture câblée) : une entrée est alors passée par copie
     bool needsInit = false;    // sortie à mettre à sa valeur initiale en tête de fonction
+    bool inout = false;        // entrée et sortie à la fois : un seul paramètre, passé par référence
 };
 
 struct ViInterface {
@@ -45,11 +53,12 @@ struct ViInterface {
 struct VarInfo {
     std::string id;
     std::string name;
-    std::string scope;              // "local", "in", "out" ou "global"
+    std::string scope;              // "local", "in", "out", "inout" ou "global"
     Type type = Type::Unknown;      // type résolu
     bool automatic = false;         // type déduit de ce qu'on y écrit
     std::string ident;              // identifiant C++ : paramètre, variable locale, ou flg::nom
     Json def;                       // valeur initiale
+    std::string base;               // entier écrit en « hex » ou en « bin » ; vide : décimal
     bool constant = false;          // globale en lecture seule
     int reads = 0;                  // accès en lecture (dans le VI ; dans tout le projet pour ProjectAnalysis::globals)
     int writes = 0;                 // accès en écriture
@@ -70,7 +79,7 @@ struct InputInfo {
     Json def;
 };
 
-enum class NodeKind { Invalid, Block, VarRead, VarWrite, SubVi, Comment, While, For, Case, Sequence, Disable, Timed, Try };
+enum class NodeKind { Invalid, Block, VarRead, VarWrite, SubVi, Comment, Code, While, For, Case, Sequence, Disable, Timed, Try };
 
 inline bool isStructure(NodeKind k)
 {

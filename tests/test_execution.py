@@ -660,5 +660,5 @@ def test_formats_5_et_6(tmp_path):
         assert formats == {"Seq": 5, "Cas": 5, "Bool": 2, "Texte": 5, "Off": 5, "Tant": 5, "Fil": 6}
         assert srv.post("/api/check", {"project": "P", "overrides": {}})[1]["diagnostics"] == []
         # Un format à venir est refusé, et dit pourquoi.
-        code, data = srv.post("/api/vi/save", {"project": "P", "vi": "Seq", "data": {"format": 10, "diagram": {"nodes": [], "wires": []}}})
+        code, data = srv.post("/api/vi/save", {"project": "P", "vi": "Seq", "data": {"format": 99, "diagram": {"nodes": [], "wires": []}}})
         assert code == 400 and "plus récent" in data["error"]

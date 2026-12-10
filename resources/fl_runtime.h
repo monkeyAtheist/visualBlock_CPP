@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <exception>
 #include <limits>
 #include <stdexcept>
@@ -34,6 +35,15 @@
 extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int);
 extern "C" __declspec(dllimport) int __stdcall SetConsoleCP(unsigned int);
 extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long);
+#if defined(FLRT_MAIN)
+// La ligne de commande en UTF-16 (voir Args) : argv est dans la page de codes du système.
+extern "C" __declspec(dllimport) wchar_t* __stdcall GetCommandLineW(void);
+extern "C" __declspec(dllimport) wchar_t** __stdcall CommandLineToArgvW(const wchar_t*, int*);
+extern "C" __declspec(dllimport) void* __stdcall LocalFree(void*);
+#if defined(_MSC_VER)
+#pragma comment(lib, "shell32.lib")   // CommandLineToArgvW ; MinGW lie cette bibliothèque d'office
+#endif
+#endif
 #else
 #include <sched.h>
 #include <sys/wait.h>
@@ -103,6 +113,26 @@ inline int32_t next_index(int32_t i)
     return i < (std::numeric_limits<int32_t>::max)() ? i + 1 : i;
 }
 
+// Valeur d'une entrée non câblée d'un bloc à exemplaires, quand elle suit la précédente : a + pas…
+// (l'indice qui suit, la position du champ suivant). La somme est faite sur 64 bits, puis ramenée
+// dans les limites d'un entier 32 bits : un indice démesuré reste hors du tableau, sans débordement.
+template <typename... Steps>
+inline int32_t after(int32_t a, Steps... steps)
+{
+    long long sum = a;
+    ((sum += static_cast<long long>(steps)), ...);
+    if (sum > (std::numeric_limits<int32_t>::max)()) return (std::numeric_limits<int32_t>::max)();
+    if (sum < (std::numeric_limits<int32_t>::min)()) return (std::numeric_limits<int32_t>::min)();
+    return static_cast<int32_t>(sum);
+}
+
+// Pas pris sur une longueur (celle du morceau précédent) : une longueur négative va jusqu'au bout,
+// et ce qui suit commence au-delà. 2^40 dépasse tout entier 32 bits, quoi qu'on y ajoute dans after.
+inline long long extent(int32_t length)
+{
+    return length < 0 ? 1LL << 40 : length;
+}
+
 inline std::string to_string(double x)
 {
     char buf[48];
@@ -139,6 +169,168 @@ inline double to_f64(const std::string& s)
     return std::strtod(s.c_str(), nullptr);
 }
 
+// --- Entiers en base 2, 8, 16… ---
+
+// Un entier écrit dans une base de 2 à 36 (chiffres 0-9 puis A-Z). En base 10, avec son signe ;
+// dans une autre base, par son motif de 32 bits en complément à deux : -1 s'écrit FFFFFFFF en base
+// 16. digits : nombre minimal de chiffres, complété de zéros à gauche (32 au plus).
+inline std::string in_base(int32_t x, int32_t base, int32_t digits = 0)
+{
+    if (base < 2 || base > 36) base = 10;
+    const std::size_t width = static_cast<std::size_t>(digits < 0 ? 0 : (digits > 32 ? 32 : digits));
+    const bool negative = base == 10 && x < 0;
+    uint32_t u = negative ? 0u - static_cast<uint32_t>(x) : static_cast<uint32_t>(x);
+    const uint32_t b = static_cast<uint32_t>(base);
+    std::string s;
+    do {
+        const uint32_t d = u % b;
+        s += static_cast<char>(d < 10u ? '0' + d : 'A' + (d - 10u));
+        u /= b;
+    } while (u != 0u);
+    while (s.size() < width) s += '0';
+    if (negative) s += '-';
+    return std::string(s.rbegin(), s.rend());
+}
+
+// Un entier tel qu'on l'affiche dans une base : 0x0FFF en hexadécimal (un nombre pair de chiffres,
+// deux au moins), 0b0101_1010 en binaire (des groupes de quatre), le décimal sinon. L'éditeur
+// l'affiche de même (intText, dans types.js).
+inline std::string shown_int(int32_t x, int32_t base)
+{
+    if (base != 16 && base != 2) return std::to_string(x);
+    std::string digits = in_base(x, base);
+    const std::size_t step = base == 16 ? 2u : 4u;
+    while (digits.size() % step != 0u) digits.insert(digits.begin(), '0');
+    if (base == 16) return "0x" + digits;
+    std::string grouped = "0b";
+    for (std::size_t k = 0; k < digits.size(); ++k) {
+        if (k != 0u && k % 4u == 0u) grouped += '_';
+        grouped += digits[k];
+    }
+    return grouped;
+}
+
+inline std::string shown_value(int32_t x, int32_t base) { return shown_int(x, base); }
+
+template <typename T>
+inline std::string shown_value(const std::vector<T>& a, int32_t base)
+{
+    std::string s = "[";
+    for (std::size_t k = 0; k < a.size(); ++k) s += (k ? ", " : "") + shown_value(a[k], base);
+    return s + "]";
+}
+
+// Lecture d'un entier. Espaces admis autour, signe facultatif, « _ » admis entre deux chiffres.
+// base 0 : décimal, ou hexadécimal avec le préfixe 0x, binaire avec 0b ; de 2 à 36 : cette base,
+// dont le préfixe (0x, 0b, 0o) est admis. Hors du décimal, un nombre écrit sans signe est un motif
+// de 32 bits : 0xFFFFFFFF vaut -1 ; avec un signe, c'est une valeur : -0x10 vaut -16. Faux si le
+// texte n'est pas un entier ou ne tient pas sur 32 bits.
+// L'éditeur lit les valeurs saisies de la même façon (parseInteger, dans types.js).
+inline bool parse_i32(const std::string& text, int32_t& x, int32_t base = 0)
+{
+    if (base != 0 && (base < 2 || base > 36)) return false;
+    std::size_t i = 0;
+    std::size_t n = text.size();
+    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (i < n && blank(text[i])) ++i;
+    while (n > i && blank(text[n - 1])) --n;
+    bool negative = false;
+    const bool sign = i < n && (text[i] == '+' || text[i] == '-');
+    if (sign) negative = text[i++] == '-';
+    const auto prefixed = [&](char lower) {
+        return n - i > 2 && text[i] == '0' && (text[i + 1] == lower || text[i + 1] == static_cast<char>(lower - 32));
+    };
+    if ((base == 0 || base == 16) && prefixed('x')) {
+        base = 16;
+        i += 2;
+    } else if ((base == 0 || base == 2) && prefixed('b')) {
+        base = 2;
+        i += 2;
+    } else if (base == 8 && prefixed('o')) {
+        i += 2;
+    } else if (base == 0) {
+        base = 10;
+    }
+    uint64_t value = 0;
+    bool digit = false;        // le dernier caractère lu est un chiffre
+    bool separated = false;    // le dernier caractère lu est « _ »
+    for (; i < n; ++i) {
+        const char c = text[i];
+        if (c == '_') {
+            if (!digit) return false;
+            digit = false;
+            separated = true;
+            continue;
+        }
+        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : c >= 'A' && c <= 'Z' ? c - 'A' + 10 : 99;
+        if (d >= base) return false;
+        value = value * static_cast<uint64_t>(base) + static_cast<uint64_t>(d);
+        if (value > 0xFFFFFFFFull) return false;
+        digit = true;
+        separated = false;
+    }
+    if (!digit || separated) return false;
+    if (base == 10 || sign) {
+        if (value > (negative ? 0x80000000ull : 0x7FFFFFFFull)) return false;
+        x = static_cast<int32_t>(negative ? -static_cast<int64_t>(value) : static_cast<int64_t>(value));
+        return true;
+    }
+    x = static_cast<int32_t>(value <= 0x7FFFFFFFull ? static_cast<int64_t>(value) : static_cast<int64_t>(value) - 4294967296LL);
+    return true;
+}
+
+// --- UTF-8 ---
+
+// Ajoute à « out » le caractère de code « cp » en UTF-8 ; un code invalide donne U+FFFD.
+inline void append_utf8(std::string& out, uint32_t cp)
+{
+    if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) cp = 0xFFFDu;
+    if (cp < 0x80u) {
+        out += static_cast<char>(cp);
+    } else if (cp < 0x800u) {
+        out += static_cast<char>(0xC0u | (cp >> 6));
+        out += static_cast<char>(0x80u | (cp & 0x3Fu));
+    } else if (cp < 0x10000u) {
+        out += static_cast<char>(0xE0u | (cp >> 12));
+        out += static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+        out += static_cast<char>(0x80u | (cp & 0x3Fu));
+    } else {
+        out += static_cast<char>(0xF0u | (cp >> 18));
+        out += static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu));
+        out += static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+        out += static_cast<char>(0x80u | (cp & 0x3Fu));
+    }
+}
+
+// Lit le caractère qui commence à l'octet i et avance i jusqu'au suivant. Une séquence invalide
+// compte pour un caractère d'un octet, U+FFFD.
+inline uint32_t next_char(const std::string& s, std::size_t& i)
+{
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    const int more = c < 0x80u ? 0 : (c >> 5) == 0x6u ? 1 : (c >> 4) == 0xEu ? 2 : (c >> 3) == 0x1Eu ? 3 : -1;
+    uint32_t cp = more == 0 ? c : more == 1 ? (c & 0x1Fu) : more == 2 ? (c & 0x0Fu) : (c & 0x07u);
+    bool ok = more >= 0 && i + static_cast<std::size_t>(more) < s.size();
+    for (int k = 1; ok && k <= more; ++k) {
+        const unsigned char t = static_cast<unsigned char>(s[i + static_cast<std::size_t>(k)]);
+        if ((t >> 6) != 0x2u) ok = false;
+        cp = (cp << 6) | (t & 0x3Fu);
+    }
+    if (!ok || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) {
+        ++i;
+        return 0xFFFDu;
+    }
+    i += static_cast<std::size_t>(more) + 1u;
+    return cp;
+}
+
+// Nombre de caractères d'une chaîne UTF-8, comptés comme next_char les lit.
+inline int32_t char_count(const std::string& s)
+{
+    int32_t n = 0;
+    for (std::size_t i = 0; i < s.size() && n < (std::numeric_limits<int32_t>::max)(); ++n) next_char(s, i);
+    return n;
+}
+
 // ----------------------------------------------------------------------------------------
 // Affichage
 // ----------------------------------------------------------------------------------------
@@ -158,6 +350,21 @@ template <typename T>
 inline void show(const char* label, const T& x)
 {
     write_line(std::string(label) + " = " + to_string(x));
+}
+
+// De même pour une sortie entière affichée dans une base : « masque = 0x0FFF ».
+template <typename T>
+inline void show_based(const char* label, const T& x, int32_t base)
+{
+    write_line(std::string(label) + " = " + shown_value(x, base));
+}
+
+// Arguments du programme, tels qu'ils ont été donnés, sans le nom du programme, en UTF-8 : main() les
+// y range (voir Args), le bloc « Arguments du programme » les lit.
+inline std::vector<std::string>& program_arguments()
+{
+    static std::vector<std::string> arguments;
+    return arguments;
 }
 
 // ----------------------------------------------------------------------------------------
@@ -216,6 +423,101 @@ inline double nth_root(double x, double n)
 {
     if (x < 0 && std::fabs(std::fmod(n, 2.0)) == 1.0) return -std::pow(-x, 1.0 / n);
     return std::pow(x, 1.0 / n);
+}
+
+// ----------------------------------------------------------------------------------------
+// Bits : l'entier 32 bits vu comme son motif, en complément à deux. Tout se calcule sur des
+// entiers non signés : un décalage de 32 bits ou plus, ou de signe contraire, reste défini. Le bit
+// 0 est celui de poids faible.
+// ----------------------------------------------------------------------------------------
+
+inline uint32_t pattern_of(int32_t x) { return static_cast<uint32_t>(x); }
+
+inline int32_t from_pattern(uint32_t u)
+{
+    return static_cast<int32_t>(u <= 0x7FFFFFFFu ? static_cast<int64_t>(u) : static_cast<int64_t>(u) - 4294967296LL);
+}
+
+// Décalage à gauche de n bits, vers la droite si n est négatif ; des zéros entrent.
+inline int32_t shift_left(int32_t x, int32_t n)
+{
+    if (n <= -32 || n >= 32) return 0;
+    return from_pattern(n >= 0 ? pattern_of(x) << n : pattern_of(x) >> -n);
+}
+
+// Décalage à droite de n bits, vers la gauche si n est négatif. Entrent des zéros, ou des copies du
+// bit de signe si keep_sign : -8 décalé de 1 donne alors -4.
+inline int32_t shift_right(int32_t x, int32_t n, bool keep_sign)
+{
+    if (n < 0) return n <= -32 ? 0 : shift_left(x, -n);
+    const bool fill = keep_sign && x < 0;
+    if (n >= 32) return fill ? -1 : 0;
+    return from_pattern(fill ? ~(~pattern_of(x) >> n) : pattern_of(x) >> n);
+}
+
+// Rotation de n bits vers la gauche, vers la droite si n est négatif : ce qui sort d'un côté
+// rentre de l'autre.
+inline int32_t rotated(int32_t x, int32_t n)
+{
+    const int32_t k = ((n % 32) + 32) % 32;
+    if (k == 0) return x;
+    return from_pattern((pattern_of(x) << k) | (pattern_of(x) >> (32 - k)));
+}
+
+// Masque des « width » bits de poids faible.
+inline uint32_t low_bits(int32_t width)
+{
+    return width <= 0 ? 0u : width >= 32 ? 0xFFFFFFFFu : (1u << width) - 1u;
+}
+
+// Champ de « width » bits à partir du bit « pos » ; 0 si pos est hors de 0..31.
+inline int32_t bit_field(int32_t x, int32_t pos, int32_t width)
+{
+    if (pos < 0 || pos >= 32) return 0;
+    return from_pattern((pattern_of(x) >> pos) & low_bits(width));
+}
+
+// x dont le champ de « width » bits à partir du bit « pos » est remplacé par les bits de poids faible
+// de « value ». Hors de 0..31, ou d'une largeur nulle, x tel quel.
+inline int32_t with_bit_field(int32_t x, int32_t value, int32_t pos, int32_t width)
+{
+    if (pos < 0 || pos >= 32 || width <= 0) return x;
+    const uint32_t mask = low_bits(width) << pos;
+    return from_pattern((pattern_of(x) & ~mask) | ((pattern_of(value) << pos) & mask));
+}
+
+inline bool bit_set(int32_t x, int32_t pos) { return pos >= 0 && pos < 32 && ((pattern_of(x) >> pos) & 1u) != 0u; }
+
+inline int32_t with_bit(int32_t x, int32_t pos, bool on)
+{
+    if (pos < 0 || pos >= 32) return x;
+    return from_pattern(on ? pattern_of(x) | (1u << pos) : pattern_of(x) & ~(1u << pos));
+}
+
+inline int32_t toggled_bit(int32_t x, int32_t pos)
+{
+    return pos < 0 || pos >= 32 ? x : from_pattern(pattern_of(x) ^ (1u << pos));
+}
+
+inline int32_t ones_count(int32_t x)
+{
+    int32_t n = 0;
+    for (uint32_t u = pattern_of(x); u != 0u; u &= u - 1u) ++n;
+    return n;
+}
+
+// Octet k (0 : poids faible, 3 : poids fort), de 0 à 255.
+inline int32_t byte_of(int32_t x, int32_t k)
+{
+    return k < 0 || k > 3 ? 0 : static_cast<int32_t>((pattern_of(x) >> (8 * k)) & 0xFFu);
+}
+
+// Entier fait de quatre octets, du poids fort au poids faible ; seuls les 8 bits de poids faible de
+// chacun comptent.
+inline int32_t from_bytes(int32_t b3, int32_t b2, int32_t b1, int32_t b0)
+{
+    return from_pattern(((pattern_of(b3) & 0xFFu) << 24) | ((pattern_of(b2) & 0xFFu) << 16) | ((pattern_of(b1) & 0xFFu) << 8) |
+                        (pattern_of(b0) & 0xFFu));
 }
 
 // Nombre aléatoire uniforme dans [0, 1[ : générateur splitmix64, graine tirée de l'horloge.
@@ -736,18 +1038,14 @@ inline double ask_f64(const std::string& prompt, const char* where)
     }
 }
 
-// « Demander un entier » : redemande tant que la réponse n'est pas un entier de 32 bits.
+// « Demander un entier » : redemande tant que la réponse n'est pas un entier de 32 bits. Il s'écrit
+// en décimal, ou en hexadécimal (0x1F) ou en binaire (0b101), comme les options (parse_i32).
 inline int32_t ask_i32(const std::string& prompt, const char* where)
 {
     for (;;) {
-        const std::string text = ask_text(prompt, where);
-        const char* begin = text.c_str();
-        char* end = nullptr;
-        const long long x = std::strtoll(begin, &end, 10);
-        while (end != begin && (*end == ' ' || *end == '\t')) ++end;
-        if (end != begin && *end == '\0' && x >= (std::numeric_limits<int32_t>::min)() && x <= (std::numeric_limits<int32_t>::max)())
-            return static_cast<int32_t>(x);
-        write_line("Un nombre entier est attendu, par exemple 12 ou -3.");
+        int32_t x = 0;
+        if (parse_i32(ask_text(prompt, where), x)) return x;
+        write_line("Un nombre entier est attendu, par exemple 12, -3 ou 0x1F.");
     }
 }
 
@@ -824,6 +1122,26 @@ inline std::wstring widened(const std::string& s)
     return out;
 }
 
+// UTF-16 -> UTF-8, pour ce que rendent les fonctions de Windows à caractères larges. Une moitié de
+// paire isolée donne U+FFFD. (Lu sous Linux par les tests, où wchar_t a 32 bits, un caractère hors
+// du plan de base y arrive entier : il est pris tel quel.)
+inline std::string narrowed(const wchar_t* w)
+{
+    std::string out;
+    for (std::size_t i = 0; w && w[i] != 0; ++i) {
+        uint32_t cp = static_cast<uint32_t>(w[i]);
+        if (cp >= 0xD800u && cp <= 0xDBFFu) {
+            const uint32_t low = static_cast<uint32_t>(w[i + 1]);
+            if (low >= 0xDC00u && low <= 0xDFFFu) {
+                cp = 0x10000u + ((cp - 0xD800u) << 10) + (low - 0xDC00u);
+                ++i;
+            }
+        }
+        append_utf8(out, cp);
+    }
+    return out;
+}
+
 // Sous Windows, une commande passe par cmd.exe. Deux précautions tiennent en un préfixe : la console
 // est mise en UTF-8 le temps de la commande, pour que les accents de ce qu'elle écrit soient lus
 // tels quels ; et la ligne ne commence plus par un guillemet, que cmd.exe retirerait avec le dernier.
@@ -877,25 +1195,218 @@ inline int32_t capture_command(const Text& command, std::string& output)
     return exit_code(status);
 }
 
+// ----------------------------------------------------------------------------------------
+// Variables d'environnement
+// ----------------------------------------------------------------------------------------
+
+// Code des erreurs de valeur : date hors limites, nom de variable d'environnement incorrect.
+constexpr int32_t kBadValue = -4;
+
+// « Variable d'environnement » : vrai si elle existe ; sa valeur dans « value », vide sinon. Sous
+// Windows, lue en UTF-16 : getenv la rendrait dans la page de codes du système. Ces deux fonctions
+// sont des modèles pour la même raison que run_command.
+template <typename Name>
+inline bool environment_variable(const Name& name, std::string& value)
+{
+    value.clear();
+    if (name.empty() || name.find('=') != std::string::npos) return false;
+#if defined(_WIN32)
+    const wchar_t* found = _wgetenv(widened(name).c_str());
+    if (found) value = narrowed(found);
+#else
+    const char* found = std::getenv(name.c_str());
+    if (found) value = found;
+#endif
+    return found != nullptr;
+}
+
+// « Modifier l'environnement » : la variable change pour le programme et pour les commandes qu'il lance
+// ensuite. Une valeur vide la supprime : Windows ne connaît pas de variable vide.
+template <typename Name, typename Value>
+inline void set_environment_variable(const Name& name, const Value& value, const char* where)
+{
+    if (name.empty() || name.find('=') != std::string::npos)
+        throw Error(kBadValue, "nom de variable d'environnement incorrect : « " + name + " »", where);
+#if defined(_WIN32)
+    const int failed = _wputenv(widened(name + "=" + value).c_str());
+#else
+    const int failed = value.empty() ? unsetenv(name.c_str()) : setenv(name.c_str(), value.c_str(), 1);
+#endif
+    if (failed != 0) throw Error(kBadValue, "la variable d'environnement « " + name + " » n'a pas pu être définie", where);
+}
+
+// ----------------------------------------------------------------------------------------
+// Date et heure. Un instant est un horodatage : des secondes depuis le 1er janvier 1970 à 0 h UTC,
+// fractions comprises. Il se décompose et se compose à l'heure locale de la machine.
+// ----------------------------------------------------------------------------------------
+
+// « Horodatage » : l'instant présent.
+inline double timestamp_now()
+{
+    return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+// Un instant à l'heure locale, à la milliseconde près.
+struct LocalDate {
+    std::tm fields{};          // tm_year : année - 1900, tm_mon : 0 à 11, tm_wday : 0 dimanche … 6 samedi
+    int32_t millisecond = 0;
+};
+
+// Instant -> heure locale, arrondi à la milliseconde. Hors des années 1 à 5000 environ, ou de ce
+// que le système sait convertir (rien avant 1970 sous Windows), lève une erreur de code -4.
+inline LocalDate local_date(double t, const char* where)
+{
+    const auto refuse = [&]() { return Error(kBadValue, "date hors limites : " + to_string(t), where); };
+    if (!(t > -6.3e10 && t < 1e11)) throw refuse();
+    const double ms = std::nearbyint(t * 1000.0);
+    const double whole = std::floor(ms / 1000.0);
+    if (whole < static_cast<double>((std::numeric_limits<std::time_t>::min)()) ||
+        whole > static_cast<double>((std::numeric_limits<std::time_t>::max)()))
+        throw refuse();
+    LocalDate d;
+    d.millisecond = static_cast<int32_t>(ms - whole * 1000.0);
+    const std::time_t seconds = static_cast<std::time_t>(whole);
+#if defined(_MSC_VER)
+    const bool ok = localtime_s(&d.fields, &seconds) == 0;
+#else
+    const std::tm* converted = std::localtime(&seconds);
+    if (converted) d.fields = *converted;
+    const bool ok = converted != nullptr;
+#endif
+    if (!ok) throw refuse();
+    return d;
+}
+
+// Entier écrit en décimal sur « width » chiffres au moins, complété de zéros à gauche.
+inline std::string zero_padded(long long x, std::size_t width)
+{
+    std::string digits = std::to_string(x < 0 ? -x : x);
+    if (digits.size() < width) digits.insert(0, width - digits.size(), '0');
+    return x < 0 ? "-" + digits : digits;
+}
+
+// « Date et heure en texte ». Les codes du format sont ceux de strftime, en français, sans passer
+// par la bibliothèque C : selon la version de Windows, elle ignore une partie des codes, voire
+// arrête le programme sur un code qu'elle ne connaît pas.
+//   %Y année   %y année sur deux chiffres   %m mois   %d jour   %H heure   %M minute   %S seconde
+//   %L milliseconde   %j jour de l'année   %u jour de la semaine (1 lundi … 7 dimanche)
+//   %A nom du jour   %B nom du mois   %F pour %Y-%m-%d   %T pour %H:%M:%S   %% pour %
+// Un autre code est recopié tel quel.
+inline std::string date_text(double t, const std::string& format, const char* where)
+{
+    static const char* const days[] = {"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"};
+    static const char* const months[] = {"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+                                         "septembre", "octobre", "novembre", "décembre"};
+    const LocalDate d = local_date(t, where);
+    const std::tm& f = d.fields;
+    const long long year = static_cast<long long>(f.tm_year) + 1900;
+    std::string out;
+    for (std::size_t i = 0; i < format.size(); ++i) {
+        if (format[i] != '%' || i + 1 == format.size()) {
+            out += format[i];
+            continue;
+        }
+        switch (format[++i]) {
+        case 'Y': out += zero_padded(year, 4); break;
+        case 'y': out += zero_padded(((year % 100) + 100) % 100, 2); break;
+        case 'm': out += zero_padded(f.tm_mon + 1, 2); break;
+        case 'd': out += zero_padded(f.tm_mday, 2); break;
+        case 'H': out += zero_padded(f.tm_hour, 2); break;
+        case 'M': out += zero_padded(f.tm_min, 2); break;
+        case 'S': out += zero_padded(f.tm_sec, 2); break;
+        case 'L': out += zero_padded(d.millisecond, 3); break;
+        case 'j': out += zero_padded(f.tm_yday + 1, 3); break;
+        case 'u': out += std::to_string(f.tm_wday == 0 ? 7 : f.tm_wday); break;
+        case 'A': out += days[((f.tm_wday % 7) + 7) % 7]; break;
+        case 'B': out += months[((f.tm_mon % 12) + 12) % 12]; break;
+        case 'F': out += zero_padded(year, 4) + "-" + zero_padded(f.tm_mon + 1, 2) + "-" + zero_padded(f.tm_mday, 2); break;
+        case 'T': out += zero_padded(f.tm_hour, 2) + ":" + zero_padded(f.tm_min, 2) + ":" + zero_padded(f.tm_sec, 2); break;
+        case '%': out += '%'; break;
+        default:
+            out += '%';
+            out += format[i];
+        }
+    }
+    return out;
+}
+
+// « Décomposer une date » : l'instant à l'heure locale. weekday : 1 lundi … 7 dimanche.
+inline void split_date(double t, int32_t& year, int32_t& month, int32_t& day, int32_t& hour, int32_t& minute, double& second,
+                       int32_t& weekday, const char* where)
+{
+    const LocalDate d = local_date(t, where);
+    year = d.fields.tm_year + 1900;
+    month = d.fields.tm_mon + 1;
+    day = d.fields.tm_mday;
+    hour = d.fields.tm_hour;
+    minute = d.fields.tm_min;
+    second = d.fields.tm_sec + d.millisecond / 1000.0;
+    weekday = d.fields.tm_wday == 0 ? 7 : d.fields.tm_wday;
+}
+
+// « Composer une date » : l'instant d'une date et d'une heure locales. Une valeur hors de sa plage
+// déborde sur la suivante, comme sur un calendrier : le mois 13 est janvier de l'année d'après, la
+// minute 90 une heure et demie.
+inline double make_date(int32_t year, int32_t month, int32_t day, int32_t hour, int32_t minute, double second, const char* where)
+{
+    const auto refuse = [&]() {
+        return Error(kBadValue, "date hors limites : " + std::to_string(year) + "-" + std::to_string(month) + "-" + std::to_string(day), where);
+    };
+    const auto reasonable = [](int32_t x) { return x > -100000000 && x < 100000000; };
+    if (!reasonable(year) || !reasonable(month) || !reasonable(day) || !reasonable(hour) || !reasonable(minute) ||
+        !(second > -1e9 && second < 1e9))
+        throw refuse();
+    const double whole = std::floor(second);
+    std::tm f{};
+    f.tm_year = year - 1900;
+    f.tm_mon = month - 1;
+    f.tm_mday = day;
+    f.tm_hour = hour;
+    f.tm_min = minute;
+    f.tm_sec = static_cast<int>(whole);
+    f.tm_isdst = -1;   // heure d'été ou non : au système d'en juger
+    const std::time_t t = std::mktime(&f);
+    if (t == static_cast<std::time_t>(-1)) throw refuse();
+    return static_cast<double>(t) + (second - whole);
+}
+
 #if defined(FLRT_MAIN)
 
 // ----------------------------------------------------------------------------------------
 // Arguments de la ligne de commande : --nom=valeur pour chaque entrée du VI principal
 // ----------------------------------------------------------------------------------------
 
+// own : le programme lit lui-même ses arguments (bloc « Arguments du programme »). Ce qui n'est pas
+// une entrée du VI principal est alors à lui : ni « argument inattendu », ni « argument inconnu », et
+// --help ne lui est pas pris.
 class Args {
 public:
-    Args(int argc, char** argv)
+    Args(int argc, char** argv, bool own = false) : own_(own)
     {
-        for (int i = 1; i < argc; ++i) {
-            const std::string a = argv[i];
-            if (a == "--help" || a == "-h" || a == "/?") {
+        std::vector<std::string> all;
+#if defined(_WIN32)
+        // La ligne de commande telle que Windows l'a reçue, en UTF-16 : argv, lui, est dans la page
+        // de codes du système, où un caractère qui n'y figure pas est perdu.
+        int count = 0;
+        wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count);
+        if (wide) {
+            for (int i = 1; i < count; ++i) all.push_back(narrowed(wide[i]));
+            LocalFree(wide);
+        } else {
+            for (int i = 1; i < argc; ++i) all.push_back(argv[i]);
+        }
+#else
+        for (int i = 1; i < argc; ++i) all.push_back(argv[i]);
+#endif
+        program_arguments() = all;
+        for (const std::string& a : all) {
+            if (!own_ && (a == "--help" || a == "-h" || a == "/?")) {
                 help_ = true;
             } else if (a.size() > 2 && a.compare(0, 2, "--") == 0) {
                 const std::size_t eq = a.find('=');
                 if (eq == std::string::npos) values_[a.substr(2)] = "true";
                 else values_[a.substr(2, eq - 2)] = a.substr(eq + 1);
-            } else {
+            } else if (!own_) {
                 errors_.push_back("argument inattendu : " + a);
             }
         }
@@ -913,18 +1424,17 @@ public:
         return x;
     }
 
+    // Entier : décimal, 0x pour l'hexadécimal, 0b pour le binaire, « _ » entre les chiffres (parse_i32).
     int32_t get_i32(const char* name, int32_t def)
     {
         const std::string* v = find(name);
         if (!v) return def;
-        char* end = nullptr;
-        const long long x = std::strtoll(v->c_str(), &end, 10);
-        if (end == v->c_str() || *end != '\0' || x < (std::numeric_limits<int32_t>::min)() ||
-            x > (std::numeric_limits<int32_t>::max)()) {
+        int32_t x = 0;
+        if (!parse_i32(*v, x)) {
             bad(name, *v, "entier 32 bits attendu");
             return def;
         }
-        return static_cast<int32_t>(x);
+        return x;
     }
 
     bool get_bool(const char* name, bool def)
@@ -958,13 +1468,7 @@ public:
     std::vector<int32_t> get_i32_array(const char* name, const std::vector<int32_t>& def)
     {
         return array<int32_t>(name, def, [this](const char* n, const std::string& item, int32_t& x) {
-            char* end = nullptr;
-            const long long v = std::strtoll(item.c_str(), &end, 10);
-            if (end != item.c_str() && *end == '\0' && v >= (std::numeric_limits<int32_t>::min)() &&
-                v <= (std::numeric_limits<int32_t>::max)()) {
-                x = static_cast<int32_t>(v);
-                return true;
-            }
+            if (parse_i32(item, x)) return true;
             bad(n, item, "entier 32 bits attendu");
             return false;
         });
@@ -992,7 +1496,7 @@ public:
     bool ok()
     {
         for (const auto& kv : values_)
-            if (!used_.count(kv.first)) errors_.push_back("argument inconnu : --" + kv.first);
+            if (!own_ && !used_.count(kv.first)) errors_.push_back("argument inconnu : --" + kv.first);
         for (const std::string& e : errors_) std::fprintf(stderr, "Erreur : %s\n", e.c_str());
         return errors_.empty();
     }
@@ -1036,6 +1540,7 @@ private:
     std::set<std::string> used_;
     std::vector<std::string> errors_;
     bool help_ = false;
+    bool own_ = false;
 };
 
 // Une erreur que rien n'a attrapée : à appeler dans le bloc catch de main(). Affiche l'erreur et

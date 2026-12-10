@@ -90,8 +90,8 @@ def test_arborescence_projet_actif_et_sous_vi(app):
     appellent. Seul le projet actif est déplié à la première visite."""
     srv, page = app
     assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
-                          ["P", "DemoBlocsCpp"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoSequence"],
-                          ["P", "DemoTableaux"], ["P", "DemoVariables"]]
+                          ["P", "DemoBlocsCpp"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoCode"], ["P", "DemoJournal"],
+                          ["P", "DemoSequence"], ["P", "DemoTableaux"], ["P", "DemoVariables"]]
     active(page, "Demo")
     expect(page.locator("#tree-panel h2")).to_have_text("Workspace")
     expect(page.locator("#workspace-path")).to_contain_text(srv.workspace)
@@ -246,10 +246,16 @@ def test_clic_droit_dans_l_arborescence(app):
     workspace = ["Nouveau projet…", "Ajouter un exemple…", "Importer un projet…", "Ouvrir un autre workspace…", "Nouveau workspace…",
                  "Ouvrir le dossier du workspace", "Ouvrir la corbeille", "Afficher les VI en liste simple"]
     assert items(page.locator("#workspace-path")) == workspace
+    # Sous la dernière ligne. Le projet actif est replié d'abord : déplié, avec les neuf exemples, la liste
+    # remplit le panneau, et il n'y a plus de place sous la dernière ligne.
+    project_row(page, "Demo").locator(".tree-name").click()
+    expect(project_row(page, "Demo").locator(".twisty")).to_have_text("▸")
     box = box_of(page.locator("#tree"))
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] - 6, button="right")     # sous la dernière ligne
     assert [t.split("\n")[0] for t in page.locator(".menu .menu-item").all_inner_texts()] == workspace
     page.keyboard.press("Escape")
+    project_row(page, "Demo").locator(".tree-name").click()
+    expect(project_row(page, "Demo").locator(".twisty")).to_have_text("▾")
 
     # Le menu du navigateur ne s'ouvre sur rien de ce panneau.
     prevented = page.evaluate(
@@ -358,7 +364,7 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     srv, page = app
     ws = srv.workspace
     workspace_menu(page, "Ajouter un exemple…")
-    expect(page.locator(".example-row")).to_have_count(7)
+    expect(page.locator(".example-row")).to_have_count(9)
     expect(page.locator(".example-row.chosen .example-name")).to_have_text("Demo")
     expect(page.locator(".dialog input[type=text]")).to_have_value("Demo 2")          # « Demo » est pris
     page.locator('.example-row[data-example="DemoCadence"]').click()
@@ -464,7 +470,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".menu-item", has_text="ws").click()
     page.locator(".dialog button", has_text="Continuer sans enregistrer").click()
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(7)
+    expect(page.locator(".tree-row.project")).to_have_count(9)
     expect(page.locator(".tab.active")).to_have_attribute("title", "Demo / Main")     # le VI principal du projet actif
     assert len(saved_vi(srv, os.path.join("..", "bancs", "Demo"), "Main")["diagram"]["nodes"]) == 15     # rien n'a été enregistré
 
@@ -481,7 +487,7 @@ def test_nouveau_workspace_et_retour(app):
     expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)
     expect(page.locator('.folder-row[data-name="ws"] .folder-tag')).to_have_text("workspace")
     page.locator('.folder-row[data-name="ws"]').click()
-    expect(page.locator(".dialog .folder-note")).to_have_text("7 projets dans ce dossier.")
+    expect(page.locator(".dialog .folder-note")).to_have_text("9 projets dans ce dossier.")
     page.locator('.folder-row[data-name="DemoBoucles"]').click()
     expect(page.locator(".dialog .folder-note")).to_contain_text("celui d'un projet")
     submit(page)
@@ -489,7 +495,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".dialog button", has_text="Dossier parent").click()
     submit(page)
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(7)
+    expect(page.locator(".tree-row.project")).to_have_count(9)
 
     # Rechargée, la page reste sur ce workspace et rouvre les onglets qui étaient les siens.
     open_vi(page, "Moyenne")

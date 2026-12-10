@@ -95,6 +95,30 @@ LPWSTR GetCommandLineW();
 HLOCAL LocalFree(HLOCAL);
 DWORD GetLogicalDrives();
 
+// Fenêtre d'application et console (0.13).
+typedef void* HWND;
+typedef long LONG;
+typedef LONG LSTATUS;
+typedef struct HKEY__* HKEY;
+#define HKEY_CURRENT_USER (reinterpret_cast<HKEY>(static_cast<long long>(0x80000001)))
+#define HKEY_LOCAL_MACHINE (reinterpret_cast<HKEY>(static_cast<long long>(0x80000002)))
+#define RRF_RT_REG_SZ 0x00000002
+#define ERROR_SUCCESS 0L
+#define ATTACH_PARENT_PROCESS (static_cast<DWORD>(-1))
+#define MB_OK 0x00000000L
+#define MB_ICONERROR 0x00000010L
+#define PROCESS_QUERY_LIMITED_INFORMATION 0x1000
+#define STILL_ACTIVE 259
+LSTATUS RegGetValueW(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, void*, LPDWORD);
+HWND GetConsoleWindow();
+BOOL AttachConsole(DWORD);
+int MessageBoxW(HWND, LPCWSTR, LPCWSTR, UINT);
+HANDLE OpenProcess(DWORD, BOOL, DWORD);
+DWORD GetCurrentProcessId();
+#include <cstdio>
+std::FILE* _wfreopen(const wchar_t*, const wchar_t*, std::FILE*);
+std::FILE* _wfopen(const wchar_t*, const wchar_t*);
+
 // Le vrai <windows.h> fait aussi des macros de mots ordinaires (far, near, ERROR, DELETE…) : les sources de
 // l'outil sont lus avec elles, pour que rien ne s'y heurte.
 #include "macros_hostiles.h"

@@ -2,7 +2,7 @@
   "format": 1,
   "library": "core",
   "title": "Blocs de base",
-  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Chaîne", "Tableau", "Console", "Temps", "Erreurs"],
+  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Console", "Fichiers", "Temps", "Erreurs"],
   "blocks": [
     {
       "id": "const.f64", "name": "Constante numérique", "category": "Constantes", "style": "const",
@@ -424,31 +424,279 @@
     },
 
     {
-      "id": "str.concat", "name": "Concaténer", "category": "Chaîne", "style": "block",
+      "id": "bits.and", "name": "Et bit à bit", "category": "Bits", "group": "Opérations", "style": "operator", "symbol": "&", "keywords": "and masque bitwise",
+      "description": "Chaque bit du résultat est à 1 s'il l'est dans toutes les entrées : x & 0xFF garde l'octet de poids faible. Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "y", "name": "y", "type": "i32", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x & y", "type": "i32"}],
+      "expr": "$x & $*y{ & }"
+    },
+    {
+      "id": "bits.or", "name": "Ou bit à bit", "category": "Bits", "group": "Opérations", "style": "operator", "symbol": "|", "keywords": "or bitwise",
+      "description": "Chaque bit du résultat est à 1 s'il l'est dans l'une au moins des entrées. Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "y", "name": "y", "type": "i32", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x | y", "type": "i32"}],
+      "expr": "$x | $*y{ | }"
+    },
+    {
+      "id": "bits.xor", "name": "Ou exclusif bit à bit", "category": "Bits", "group": "Opérations", "style": "operator", "symbol": "^", "keywords": "xor bitwise",
+      "description": "Chaque bit du résultat est à 1 s'il l'est dans un nombre impair d'entrées. Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "y", "name": "y", "type": "i32", "repeat": true}],
+      "outputs": [{"id": "out", "name": "x ^ y", "type": "i32"}],
+      "expr": "$x ^ $*y{ ^ }"
+    },
+    {
+      "id": "bits.not", "name": "Non bit à bit", "category": "Bits", "group": "Opérations", "style": "operator", "symbol": "~", "keywords": "not complément inverser bitwise",
+      "description": "Tous les bits inversés : ~0 vaut -1, soit 0xFFFFFFFF.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}],
+      "outputs": [{"id": "out", "name": "~x", "type": "i32"}],
+      "expr": "~$x"
+    },
+    {
+      "id": "bits.shl", "name": "Décaler à gauche", "category": "Bits", "group": "Opérations", "style": "block", "keywords": "shift décalage << multiplier",
+      "description": "Les bits de x décalés de n rangs vers le poids fort ; des zéros entrent à droite. Un n négatif décale vers la droite. Au-delà de 31 rangs, il ne reste rien.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "n", "name": "rangs", "type": "i32", "default": 1}],
+      "outputs": [{"id": "out", "name": "x << n", "type": "i32"}],
+      "expr": "flrt::shift_left($x, $n)"
+    },
+    {
+      "id": "bits.shr", "name": "Décaler à droite", "category": "Bits", "group": "Opérations", "style": "block", "keywords": "shift décalage >> diviser arithmétique logique",
+      "description": "Les bits de x décalés de n rangs vers le poids faible. Entrent à gauche des zéros, ou, si « garder le signe », des copies du bit de signe : -8 donne alors -4. Un n négatif décale vers la gauche.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "n", "name": "rangs", "type": "i32", "default": 1}, {"id": "signe", "name": "garder le signe", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "x >> n", "type": "i32"}],
+      "expr": "flrt::shift_right($x, $n, $signe)"
+    },
+    {
+      "id": "bits.rotate", "name": "Rotation", "category": "Bits", "group": "Opérations", "style": "block", "keywords": "rotate rol ror circulaire",
+      "description": "Les bits de x tournés de n rangs vers le poids fort : ce qui sort à gauche rentre à droite. Un n négatif tourne vers la droite.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "n", "name": "rangs", "type": "i32", "default": 1}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "i32"}],
+      "expr": "flrt::rotated($x, $n)"
+    },
+    {
+      "id": "bits.test", "name": "Tester un bit", "category": "Bits", "group": "Bits et champs", "style": "block", "keywords": "bit lire état flag drapeau",
+      "description": "Vrai si le bit de cette position est à 1. Le bit 0 est celui de poids faible, le bit 31 celui du signe. Le nombre de bits testés se règle, chacun avec sa sortie : une position non câblée prend celle qui suit la précédente.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "pos", "name": "position", "type": "i32", "default": 0, "repeat": 32, "next": 1}],
+      "outputs": [{"id": "out", "name": "à 1 ?", "type": "bool", "repeat": true}],
+      "repeatName": {"one": "un bit", "many": "bits"},
+      "expr": "flrt::bit_set($x, $pos)"
+    },
+    {
+      "id": "bits.set", "name": "Changer un bit", "category": "Bits", "group": "Bits et champs", "style": "block", "keywords": "bit mettre forcer écrire set clear flag drapeau",
+      "description": "x dont le bit de cette position est mis à 1, ou à 0 si « à 1 » est faux. Hors de 0 à 31, x tel quel. Le nombre de bits changés se règle : une position non câblée prend celle qui suit la précédente.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "pos", "name": "position", "type": "i32", "default": 0, "repeat": 32, "next": 1}, {"id": "on", "name": "à 1", "type": "bool", "default": true, "repeat": true}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "i32"}],
+      "repeatName": {"one": "un bit", "many": "bits"},
+      "expr": "flrt::with_bit($x, $pos, $on)",
+      "fold": "x"
+    },
+    {
+      "id": "bits.toggle", "name": "Inverser un bit", "category": "Bits", "group": "Bits et champs", "style": "block", "keywords": "bit basculer toggle flip",
+      "description": "x dont le bit de cette position passe de 0 à 1, ou de 1 à 0. Le nombre de bits inversés se règle : une position non câblée prend celle qui suit la précédente.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "pos", "name": "position", "type": "i32", "default": 0, "repeat": 32, "next": 1}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "i32"}],
+      "repeatName": {"one": "un bit", "many": "bits"},
+      "expr": "flrt::toggled_bit($x, $pos)",
+      "fold": "x"
+    },
+    {
+      "id": "bits.count", "name": "Compter les bits à 1", "category": "Bits", "group": "Bits et champs", "style": "block", "keywords": "popcount poids hamming parité",
+      "description": "Nombre de bits à 1 dans x, de 0 à 32.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}],
+      "outputs": [{"id": "out", "name": "bits à 1", "type": "i32"}],
+      "expr": "flrt::ones_count($x)"
+    },
+    {
+      "id": "bits.field", "name": "Extraire un champ", "category": "Bits", "group": "Bits et champs", "style": "block", "keywords": "champ bits masque registre extraire lire",
+      "description": "Les bits de « position » à « position + largeur − 1 », ramenés au poids faible : le champ de 4 bits en position 4 de 0xA5 vaut 0xA. Le nombre de champs se règle, chacun avec sa sortie : une position non câblée commence où le champ précédent finit, et un registre se découpe en champs accolés.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "pos", "name": "position", "type": "i32", "default": 0, "repeat": 32, "next": "width"}, {"id": "width", "name": "largeur", "type": "i32", "default": 8, "repeat": true}],
+      "outputs": [{"id": "out", "name": "champ", "type": "i32", "repeat": true}],
+      "repeatName": {"one": "un champ", "many": "champs"},
+      "expr": "flrt::bit_field($x, $pos, $width)"
+    },
+    {
+      "id": "bits.set_field", "name": "Insérer un champ", "category": "Bits", "group": "Bits et champs", "style": "block", "keywords": "champ bits masque registre écrire",
+      "description": "x dont les bits de « position » à « position + largeur − 1 » sont remplacés par les bits de poids faible de « valeur ». Les autres bits ne changent pas. Le nombre de champs se règle : une position non câblée commence où le champ précédent finit.",
+      "inputs": [{"id": "x", "name": "x", "type": "i32"}, {"id": "v", "name": "valeur", "type": "i32", "repeat": 32}, {"id": "pos", "name": "position", "type": "i32", "default": 0, "repeat": true, "next": "width"}, {"id": "width", "name": "largeur", "type": "i32", "default": 8, "repeat": true}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "i32"}],
+      "repeatName": {"one": "un champ", "many": "champs"},
+      "expr": "flrt::with_bit_field($x, $v, $pos, $width)",
+      "fold": "x"
+    },
+    {
+      "id": "bits.join_bytes", "name": "Octets en entier", "category": "Bits", "group": "Octets", "style": "block", "keywords": "octets bytes assembler trame",
+      "description": "L'entier fait de quatre octets, du poids fort au poids faible. De chacun, seuls les 8 bits de poids faible comptent.",
+      "inputs": [{"id": "b3", "name": "octet 3 (fort)", "type": "i32", "default": 0}, {"id": "b2", "name": "octet 2", "type": "i32", "default": 0}, {"id": "b1", "name": "octet 1", "type": "i32", "default": 0}, {"id": "b0", "name": "octet 0 (faible)", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "entier", "type": "i32"}],
+      "expr": "flrt::from_bytes($b3, $b2, $b1, $b0)"
+    },
+    {
+      "id": "bits.split_bytes", "name": "Entier en octets", "category": "Bits", "group": "Octets", "style": "block", "keywords": "octets bytes découper trame",
+      "description": "Les quatre octets de l'entier, de 0 à 255, du poids fort au poids faible.",
+      "inputs": [{"id": "x", "name": "entier", "type": "i32"}],
+      "outputs": [{"id": "b3", "name": "octet 3 (fort)", "type": "i32"}, {"id": "b2", "name": "octet 2", "type": "i32"}, {"id": "b1", "name": "octet 1", "type": "i32"}, {"id": "b0", "name": "octet 0 (faible)", "type": "i32"}],
+      "code": ["$b3 = flrt::byte_of($x, 3);", "$b2 = flrt::byte_of($x, 2);", "$b1 = flrt::byte_of($x, 1);", "$b0 = flrt::byte_of($x, 0);"]
+    },
+
+    {
+      "id": "str.concat", "name": "Concaténer", "category": "Chaîne", "group": "Assembler et découper", "style": "block",
       "description": "Ses entrées mises bout à bout, de haut en bas. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
       "inputs": [{"id": "a", "name": "chaîne 1", "type": "string"}, {"id": "b", "name": "chaîne 2", "type": "string", "repeat": true}],
       "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
       "expr": "$a + $*b{ + }"
     },
     {
-      "id": "str.length", "name": "Longueur de chaîne", "category": "Chaîne", "style": "block",
-      "description": "Nombre d'octets de la chaîne (UTF-8).",
+      "id": "str.join", "name": "Joindre", "category": "Chaîne", "group": "Assembler et découper", "style": "block", "keywords": "join implode csv réunir assembler ligne",
+      "description": "Les éléments du tableau, écrits comme par « Afficher » et séparés par le séparateur : [1, 2.5] joint par « ; » donne « 1;2.5 ».",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "sep", "name": "séparateur", "type": "string", "default": ";"}],
+      "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
+      "expr": "flrt::joined($a, $sep)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.split", "name": "Découper", "category": "Chaîne", "group": "Assembler et découper", "style": "block", "keywords": "split explode csv séparer morceaux champs",
+      "description": "Les morceaux de la chaîne entre les séparateurs : « a;;b » donne « a », « », « b ». Avec un séparateur vide, la chaîne se coupe aux espaces, tabulations et fins de ligne, sans morceau vide.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "sep", "name": "séparateur", "type": "string", "default": ";"}],
+      "outputs": [{"id": "out", "name": "morceaux", "type": "string[]"}],
+      "expr": "flrt::split_text($s, $sep)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.sub", "name": "Sous-chaîne", "category": "Chaîne", "group": "Assembler et découper", "style": "block", "keywords": "substring extraire milieu gauche droite mid",
+      "description": "« longueur » caractères à partir de la position « début » (0 pour le premier) ; jusqu'au bout si la longueur est négative. Le nombre de sous-chaînes se règle, chacune avec sa sortie : un début non câblé reprend où la précédente s'arrête, pour découper des champs de largeur fixe.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "start", "name": "début", "type": "i32", "default": 0, "repeat": 16, "next": "count"}, {"id": "count", "name": "longueur", "type": "i32", "default": -1, "repeat": true}],
+      "outputs": [{"id": "out", "name": "sous-chaîne", "type": "string", "repeat": true}],
+      "repeatName": {"one": "une sous-chaîne", "many": "sous-chaînes"},
+      "expr": "flrt::substring($s, $start, $count)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.newline", "name": "Fin de ligne", "category": "Chaîne", "group": "Assembler et découper", "style": "operator", "symbol": "↵", "keywords": "retour à la ligne saut newline lf",
+      "description": "Le caractère de fin de ligne (\\n), pour composer un texte de plusieurs lignes.",
+      "outputs": [{"id": "out", "name": "fin de ligne", "type": "string"}],
+      "expr": "std::string(\"\\n\")", "inline": true
+    },
+    {
+      "id": "str.tab", "name": "Tabulation", "category": "Chaîne", "group": "Assembler et découper", "style": "operator", "symbol": "⇥", "keywords": "tab tabulation séparateur",
+      "description": "Le caractère de tabulation (\\t), séparateur de colonnes que reconnaît Excel.",
+      "outputs": [{"id": "out", "name": "tabulation", "type": "string"}],
+      "expr": "std::string(\"\\t\")", "inline": true
+    },
+    {
+      "id": "str.length", "name": "Longueur de chaîne", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "taille nombre de caractères len",
+      "description": "Nombre de caractères de la chaîne : « é » compte pour un, bien qu'il occupe deux octets en UTF-8.",
       "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
       "outputs": [{"id": "out", "name": "longueur", "type": "i32"}],
+      "expr": "flrt::char_count($s)"
+    },
+    {
+      "id": "str.bytes", "name": "Taille en octets", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "octets utf-8 taille mémoire",
+      "description": "Nombre d'octets de la chaîne, codée en UTF-8 : « été » en occupe 5.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "octets", "type": "i32"}],
       "expr": "static_cast<int32_t>($s.size())"
     },
     {
-      "id": "str.from_num", "name": "Nombre en chaîne", "category": "Chaîne", "style": "block",
+      "id": "str.find", "name": "Rechercher", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "find chercher position indexof trouver",
+      "description": "Position de la première occurrence du motif à partir de la position de départ ; -1 si la chaîne ne le contient pas.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "motif", "type": "string"}, {"id": "from", "name": "départ", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "position", "type": "i32"}],
+      "expr": "flrt::find_text($s, $what, $from)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.contains", "name": "Contient ?", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "contains inclut présent chercher",
+      "description": "Vrai si la chaîne contient le motif.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "motif", "type": "string"}],
+      "outputs": [{"id": "out", "name": "contient ?", "type": "bool"}],
+      "expr": "flrt::contains($s, $what)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.starts", "name": "Commence par ?", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "startswith préfixe début",
+      "description": "Vrai si la chaîne commence par le texte donné.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "début", "type": "string"}],
+      "outputs": [{"id": "out", "name": "oui ?", "type": "bool"}],
+      "expr": "flrt::starts_with($s, $what)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.ends", "name": "Finit par ?", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "endswith suffixe fin extension",
+      "description": "Vrai si la chaîne finit par le texte donné.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "fin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "oui ?", "type": "bool"}],
+      "expr": "flrt::ends_with($s, $what)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.replace", "name": "Remplacer", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "replace substituer chercher remplacer",
+      "description": "Chaque occurrence du motif, de gauche à droite, remplacée par le texte donné ; rend aussi leur nombre. Un motif vide ne remplace rien.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "motif", "type": "string"}, {"id": "by", "name": "par", "type": "string", "default": ""}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}, {"id": "n", "name": "remplacements", "type": "i32"}],
+      "code": ["$out = flrt::replaced($s, $what, $by, $n);"], "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.trim", "name": "Supprimer les espaces", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "trim strip blancs nettoyer",
+      "description": "La chaîne sans les espaces, tabulations et fins de ligne du début et de la fin.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::trimmed($s)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.upper", "name": "Majuscules", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "upper capitales casse",
+      "description": "La chaîne en majuscules, accents compris : « été » donne « ÉTÉ ». Alphabets latin, grec et cyrillique.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::to_upper($s)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.lower", "name": "Minuscules", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "lower casse",
+      "description": "La chaîne en minuscules, accents compris. Alphabets latin, grec et cyrillique.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::to_lower($s)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.from_num", "name": "Nombre en chaîne", "category": "Chaîne", "group": "Convertir", "style": "block",
+      "description": "Le nombre écrit comme par « Afficher » : 2.5, 1e-06.",
       "inputs": [{"id": "x", "name": "nombre", "type": "num"}],
       "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
       "expr": "flrt::to_string($x)"
     },
     {
-      "id": "str.to_num", "name": "Chaîne en nombre", "category": "Chaîne", "style": "block",
+      "id": "str.to_num", "name": "Chaîne en nombre", "category": "Chaîne", "group": "Convertir", "style": "block",
       "description": "Renvoie 0 si la chaîne ne commence pas par un nombre.",
       "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
       "outputs": [{"id": "out", "name": "nombre", "type": "f64"}],
       "expr": "flrt::to_f64($s)"
+    },
+    {
+      "id": "str.from_int", "name": "Entier en chaîne", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "hexadécimal binaire octal base hex bin format",
+      "description": "L'entier écrit dans une base de 2 à 36, en au moins autant de chiffres que demandé. Hors de la base 10, c'est son motif de 32 bits : -1 s'écrit FFFFFFFF en base 16. Le préfixe ajoute 0x, 0b ou 0o en base 16, 2 ou 8.",
+      "inputs": [{"id": "x", "name": "entier", "type": "i32"}, {"id": "base", "name": "base", "type": "i32", "default": 16}, {"id": "digits", "name": "chiffres", "type": "i32", "default": 0}, {"id": "prefix", "name": "préfixe", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
+      "expr": "flrt::int_text($x, $base, $digits, $prefix)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.to_int", "name": "Chaîne en entier", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "hexadécimal binaire base hex bin parse lire",
+      "description": "L'entier écrit dans la chaîne, et s'il est valide. Base 0 : décimal, ou hexadécimal avec 0x, binaire avec 0b. Le signe, des espaces autour et « _ » entre les chiffres sont admis ; hors de la base 10, 0xFFFFFFFF vaut -1.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "base", "name": "base", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "entier", "type": "i32"}, {"id": "ok", "name": "valide ?", "type": "bool"}],
+      "code": ["$ok = flrt::text_int($s, $base, $out);"], "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.code", "name": "Code d'un caractère", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "ascii unicode ord code point",
+      "description": "Le code Unicode du caractère à cette position (65 pour A, 233 pour é) ; -1 s'il n'y a pas de caractère à cette position. Le nombre de positions se règle, chacune avec sa sortie : une position non câblée prend celle qui suit la précédente.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "pos", "name": "position", "type": "i32", "default": 0, "repeat": 16, "next": 1}],
+      "outputs": [{"id": "out", "name": "code", "type": "i32", "repeat": true}],
+      "repeatName": {"one": "une position", "many": "positions"},
+      "expr": "flrt::char_code($s, $pos)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.char", "name": "Caractère d'un code", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "ascii unicode chr",
+      "description": "Le caractère de ce code Unicode, en chaîne : 65 donne « A ». Un code qui n'en est pas un donne « � ».",
+      "inputs": [{"id": "code", "name": "code", "type": "i32"}],
+      "outputs": [{"id": "out", "name": "caractère", "type": "string"}],
+      "expr": "flrt::char_of($code)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.format", "name": "Formater un nombre", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "format décimales arrondi printf virgule précision",
+      "description": "Le nombre écrit avec autant de chiffres après la virgule (de 0 à 17), arrondi au plus proche : 3.14159 avec 2 décimales donne 3.14, ou 3,14 avec la virgule décimale.",
+      "inputs": [{"id": "x", "name": "nombre", "type": "f64"}, {"id": "places", "name": "décimales", "type": "i32", "default": 2}, {"id": "comma", "name": "virgule décimale", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
+      "expr": "flrt::fixed_text($x, $places, $comma)", "includes": ["\"fl_text.h\""]
     },
 
     {
@@ -509,24 +757,29 @@
     },
     {
       "id": "arr.index", "name": "Indexer un tableau", "category": "Tableau", "group": "Lire", "style": "block",
-      "description": "Élément d'indice donné (le premier porte l'indice 0). En dehors du tableau : la valeur par défaut du type (0, faux, chaîne vide).",
-      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "i", "name": "indice", "type": "i32", "default": 0}],
-      "outputs": [{"id": "out", "name": "élément", "type": "any"}],
+      "description": "Élément d'indice donné (le premier porte l'indice 0). En dehors du tableau : la valeur par défaut du type (0, faux, chaîne vide). Le nombre d'indices se règle, chacun avec sa sortie : un indice non câblé prend celui qui suit le précédent.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "i", "name": "indice", "type": "i32", "default": 0, "repeat": 16, "next": 1}],
+      "outputs": [{"id": "out", "name": "élément", "type": "any", "repeat": true}],
+      "repeatName": {"one": "un indice", "many": "indices"},
       "expr": "flrt::at($a, $i)"
     },
     {
       "id": "arr.replace", "name": "Remplacer un élément", "category": "Tableau", "group": "Modifier", "style": "block",
-      "description": "Copie du tableau dont l'élément d'indice donné est remplacé. En dehors du tableau : le tableau est renvoyé tel quel.",
-      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "i", "name": "indice", "type": "i32", "default": 0}, {"id": "x", "name": "nouvel élément", "type": "any"}],
+      "description": "Copie du tableau dont l'élément d'indice donné est remplacé. En dehors du tableau : le tableau est renvoyé tel quel. Le nombre de remplacements se règle, faits dans l'ordre : un indice non câblé prend celui qui suit le précédent.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "i", "name": "indice", "type": "i32", "default": 0, "repeat": 16, "next": 1}, {"id": "x", "name": "nouvel élément", "type": "any", "repeat": true}],
       "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
-      "expr": "flrt::replaced($a, $i, $x)"
+      "repeatName": {"one": "un remplacement", "many": "remplacements"},
+      "expr": "flrt::replaced($a, $i, $x)",
+      "fold": "a"
     },
     {
       "id": "arr.append", "name": "Ajouter un élément", "category": "Tableau", "group": "Modifier", "style": "block",
-      "description": "Copie du tableau avec un élément de plus à la fin.",
-      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "x", "name": "élément", "type": "any"}],
+      "description": "Copie du tableau avec un élément de plus à la fin. Le nombre d'éléments ajoutés se règle : ils viennent à la fin dans l'ordre de leurs entrées.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "x", "name": "élément", "type": "any", "repeat": 16}],
       "outputs": [{"id": "out", "name": "tableau", "type": "any[]"}],
-      "expr": "flrt::appended($a, $x)"
+      "repeatName": {"one": "un élément", "many": "éléments"},
+      "expr": "flrt::appended($a, $x)",
+      "fold": "a"
     },
     {
       "id": "arr.concat", "name": "Concaténer des tableaux", "category": "Tableau", "group": "Modifier", "style": "block",
@@ -537,9 +790,10 @@
     },
     {
       "id": "arr.subset", "name": "Sous-tableau", "category": "Tableau", "group": "Lire", "style": "block",
-      "description": "« longueur » éléments à partir de l'indice « début », dans les limites du tableau.",
-      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "start", "name": "début", "type": "i32", "default": 0}, {"id": "count", "name": "longueur", "type": "i32", "default": 1}],
-      "outputs": [{"id": "out", "name": "sous-tableau", "type": "any[]"}],
+      "description": "« longueur » éléments à partir de l'indice « début », dans les limites du tableau. Le nombre de sous-tableaux se règle, chacun avec sa sortie : un début non câblé reprend où le précédent s'arrête, et le tableau se découpe en morceaux qui se suivent.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "start", "name": "début", "type": "i32", "default": 0, "repeat": 16, "next": "count"}, {"id": "count", "name": "longueur", "type": "i32", "default": 1, "repeat": true}],
+      "outputs": [{"id": "out", "name": "sous-tableau", "type": "any[]", "repeat": true}],
+      "repeatName": {"one": "un sous-tableau", "many": "sous-tableaux"},
       "expr": "flrt::subset($a, $start, $count)"
     },
     {
@@ -579,9 +833,10 @@
     },
     {
       "id": "arr.search", "name": "Rechercher un élément", "category": "Tableau", "group": "Lire", "style": "block",
-      "description": "Indice de la première occurrence de l'élément ; -1 si le tableau ne le contient pas.",
-      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "x", "name": "élément", "type": "any"}],
-      "outputs": [{"id": "out", "name": "indice", "type": "i32"}],
+      "description": "Indice de la première occurrence de l'élément ; -1 si le tableau ne le contient pas. Le nombre d'éléments cherchés se règle, chacun avec son indice.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}, {"id": "x", "name": "élément", "type": "any", "repeat": 16}],
+      "outputs": [{"id": "out", "name": "indice", "type": "i32", "repeat": true}],
+      "repeatName": {"one": "un élément", "many": "éléments"},
       "expr": "flrt::index_of($a, $x)"
     },
     {
@@ -652,18 +907,207 @@
       "outputs": [{"id": "code", "name": "code", "type": "i32"}],
       "code": ["$code = flrt::run_command($cmd);"]
     },
+    {
+      "id": "sys.args", "name": "Arguments du programme", "category": "Console", "group": "Système", "style": "block", "keywords": "argv ligne de commande paramètres options",
+      "description": "Les arguments donnés au programme sur sa ligne de commande, sans son nom. Le programme qui s'en sert lit lui-même ses arguments : ceux qui ne sont pas des entrées du VI principal ne sont plus refusés, et --help ne lui est plus pris.",
+      "outputs": [{"id": "out", "name": "arguments", "type": "string[]"}],
+      "expr": "flrt::program_arguments()"
+    },
+    {
+      "id": "sys.getenv", "name": "Variable d'environnement", "category": "Console", "group": "Système", "style": "block", "keywords": "env getenv environnement path",
+      "description": "La valeur d'une variable d'environnement, et si elle existe : PATH, USERNAME, ou une variable propre au banc de test.",
+      "inputs": [{"id": "name", "name": "nom", "type": "string"}],
+      "outputs": [{"id": "value", "name": "valeur", "type": "string"}, {"id": "found", "name": "existe ?", "type": "bool"}],
+      "code": ["$found = flrt::environment_variable($name, $value);"]
+    },
+    {
+      "id": "sys.setenv", "name": "Modifier l'environnement", "category": "Console", "group": "Système", "style": "block", "keywords": "définir variable d'environnement env setenv putenv supprimer",
+      "description": "Donne une valeur à une variable d'environnement, pour le programme et les commandes qu'il lance ensuite. Une valeur vide la supprime. Lève une erreur (code −4) si le nom est vide ou contient « = ».",
+      "inputs": [{"id": "name", "name": "nom", "type": "string"}, {"id": "value", "name": "valeur", "type": "string", "default": ""}],
+      "code": ["flrt::set_environment_variable($name, $value, $ICI);"]
+    },
 
     {
-      "id": "time.wait", "name": "Attendre (ms)", "category": "Temps", "style": "block",
+      "id": "path.project", "name": "Dossier du projet", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "répertoire chemin projet dossier",
+      "description": "Le dossier du projet, si l'exécutable est à sa place dans build/bin ; sinon, le dossier de l'exécutable. Pour des fichiers rangés avec le projet.",
+      "outputs": [{"id": "out", "name": "dossier", "type": "string"}],
+      "expr": "flrt::project_folder($ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.exe", "name": "Dossier de l'exécutable", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "répertoire chemin application programme",
+      "description": "Le dossier qui contient l'exécutable du programme.",
+      "outputs": [{"id": "out", "name": "dossier", "type": "string"}],
+      "expr": "flrt::executable_folder($ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.current", "name": "Dossier courant", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "répertoire de travail cwd pwd",
+      "description": "Le dossier de travail, d'où partent les chemins relatifs.",
+      "outputs": [{"id": "out", "name": "dossier", "type": "string"}],
+      "expr": "flrt::current_folder($ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.temp", "name": "Dossier temporaire", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "temp tmp répertoire",
+      "description": "Le dossier des fichiers temporaires du système.",
+      "outputs": [{"id": "out", "name": "dossier", "type": "string"}],
+      "expr": "flrt::temporary_folder($ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.home", "name": "Dossier personnel", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "home utilisateur profil userprofile",
+      "description": "Le dossier de l'utilisateur : C:\\Users\\nom sous Windows.",
+      "outputs": [{"id": "out", "name": "dossier", "type": "string"}],
+      "expr": "flrt::home_folder($ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.absolute", "name": "Chemin absolu", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "absolu complet normaliser relatif",
+      "description": "Le chemin complet, à partir du dossier courant s'il est relatif, sans . ni ..",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "chemin absolu", "type": "string"}],
+      "expr": "flrt::absolute_path($p, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.join", "name": "Construire un chemin", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "join combiner assembler chemin dossier fichier",
+      "description": "Les morceaux réunis par le séparateur du système (\\ sous Windows). Un morceau vide est sauté ; un chemin absolu repart de lui-même. Leur nombre se règle.",
+      "inputs": [{"id": "a", "name": "morceau 1", "type": "string", "default": ""}, {"id": "b", "name": "morceau 2", "type": "string", "default": "", "repeat": true}],
+      "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
+      "expr": "flrt::path_join({$a, $*b})", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.split", "name": "Découper un chemin", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "dirname basename extension nom dossier parent",
+      "description": "Le dossier qui contient le chemin, le nom du fichier, ce nom sans son extension, et l'extension avec son point : C:\\data\\essai.csv donne C:\\data, essai.csv, essai et .csv.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "folder", "name": "dossier", "type": "string"}, {"id": "name", "name": "nom", "type": "string"}, {"id": "base", "name": "nom sans extension", "type": "string"}, {"id": "ext", "name": "extension", "type": "string"}],
+      "code": ["flrt::path_split($p, $folder, $name, $base, $ext);"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "path.with_ext", "name": "Changer l'extension", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "extension suffixe renommer",
+      "description": "Le chemin avec une autre extension, donnée avec ou sans son point ; une extension vide la retire.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "ext", "name": "extension", "type": "string", "default": ".txt"}],
+      "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
+      "expr": "flrt::with_extension($p, $ext)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.read", "name": "Lire un fichier texte", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "lire fichier texte contenu read open",
+      "description": "Tout le texte du fichier. Il est lu en UTF-8, ou en UTF-16 s'il commence par l'indiquer ; un fichier qui n'est pas en UTF-8 valide est lu comme du Windows-1252, ce qu'enregistre Excel. Lève une erreur (code −3) si le fichier ne peut pas être lu.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "texte", "type": "string"}],
+      "expr": "flrt::read_text_file($p, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.read_lines", "name": "Lire les lignes", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "lire lignes fichier csv tableau read",
+      "description": "Les lignes du fichier, sans leurs fins de ligne, lues comme par « Lire un fichier texte ». Lève une erreur (code −3) si le fichier ne peut pas être lu.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "lignes", "type": "string[]"}],
+      "expr": "flrt::read_lines($p, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.write", "name": "Écrire un fichier texte", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "écrire enregistrer sauvegarder fichier write",
+      "description": "Crée le fichier, ou remplace son contenu, avec le texte en UTF-8. « BOM » le fait précéder de l'indicateur qu'Excel attend pour lire les accents d'un fichier .csv. Rend le chemin, pour enchaîner. Lève une erreur (code −3) en cas d'échec.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "text", "name": "texte", "type": "string"}, {"id": "bom", "name": "BOM", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
+      "code": ["flrt::write_text_file($p, $text, $bom, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.write_lines", "name": "Écrire les lignes", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "écrire lignes enregistrer tableau csv write",
+      "description": "Crée le fichier, ou remplace son contenu : une ligne par élément du tableau, écrit comme par « Afficher ». « BOM » : voir « Écrire un fichier texte ». Rend le chemin. Lève une erreur (code −3) en cas d'échec.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "lines", "name": "lignes", "type": "any[]"}, {"id": "bom", "name": "BOM", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
+      "code": ["flrt::write_lines($p, $lines, $bom, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.append", "name": "Ajouter au fichier", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "ajouter journal log append écrire ligne",
+      "description": "Écrit le texte à la fin du fichier, créé s'il n'existe pas, suivi d'une fin de ligne si « à la ligne ». Pour tenir un journal. Rend le chemin. Lève une erreur (code −3) en cas d'échec.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "text", "name": "texte", "type": "string"}, {"id": "line", "name": "à la ligne", "type": "bool", "default": true}],
+      "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
+      "code": ["flrt::append_to_file($p, $text, $line, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.exists", "name": "Existe ?", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "existe présent fichier dossier test",
+      "description": "Si le chemin désigne un fichier, ou un dossier. Les deux sont faux s'il n'y a rien.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "file", "name": "fichier ?", "type": "bool"}, {"id": "folder", "name": "dossier ?", "type": "bool"}],
+      "code": ["flrt::path_exists($p, $file, $folder);"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.size", "name": "Taille d'un fichier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "taille octets poids size",
+      "description": "La taille du fichier, en octets. Lève une erreur (code −3) s'il n'existe pas.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "octets", "type": "f64"}],
+      "expr": "flrt::file_size($p, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.list", "name": "Lister un dossier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "lister contenu dossier fichiers dir ls glob",
+      "description": "Les noms des fichiers et des sous-dossiers qui suivent le motif, triés : * pour une suite quelconque de caractères, ? pour un caractère, plusieurs motifs séparés par « ; » (*.csv;*.txt), sans distinguer majuscules et minuscules. Lève une erreur (code −3) si le dossier ne peut pas être lu.",
+      "inputs": [{"id": "p", "name": "dossier", "type": "string"}, {"id": "pattern", "name": "motif", "type": "string", "default": "*"}],
+      "outputs": [{"id": "files", "name": "fichiers", "type": "string[]"}, {"id": "folders", "name": "dossiers", "type": "string[]"}],
+      "code": ["flrt::list_folder($p, $pattern, $files, $folders, $ICI);"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.mkdir", "name": "Créer un dossier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "mkdir répertoire créer dossier",
+      "description": "Crée le dossier, et ceux qui le contiennent s'il le faut ; ne fait rien s'il existe déjà. Rend le chemin. Lève une erreur (code −3) en cas d'échec.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
+      "code": ["flrt::make_folder($p, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.copy", "name": "Copier un fichier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "copier dupliquer copy sauvegarde",
+      "description": "Copie le fichier vers la destination : le chemin de la copie, ou un dossier où la mettre sous le même nom. Une copie existante n'est remplacée que si « remplacer ». Rend le chemin de la copie. Lève une erreur (code −3) en cas d'échec.",
+      "inputs": [{"id": "from", "name": "source", "type": "string"}, {"id": "to", "name": "destination", "type": "string"}, {"id": "replace", "name": "remplacer", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "copie", "type": "string"}],
+      "expr": "flrt::copy_file($from, $to, $replace, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.move", "name": "Renommer ou déplacer", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "renommer déplacer move rename",
+      "description": "Donne au fichier ou au dossier un nouveau chemin, ou le met dans un dossier existant. La destination ne doit pas exister. Rend le nouveau chemin. Lève une erreur (code −3) en cas d'échec.",
+      "inputs": [{"id": "from", "name": "source", "type": "string"}, {"id": "to", "name": "destination", "type": "string"}],
+      "outputs": [{"id": "out", "name": "nouveau chemin", "type": "string"}],
+      "expr": "flrt::move_path($from, $to, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+    {
+      "id": "file.delete", "name": "Supprimer un fichier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "supprimer effacer delete remove",
+      "description": "Supprime le fichier, ou le dossier s'il est vide. Rend faux s'il n'y avait rien à supprimer. Lève une erreur (code −3) si la suppression échoue, par exemple pour un dossier qui n'est pas vide.",
+      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "outputs": [{"id": "out", "name": "supprimé ?", "type": "bool"}],
+      "expr": "flrt::remove_path($p, $ICI)", "includes": ["\"fl_files.h\""]
+    },
+
+    {
+      "id": "time.wait", "name": "Attendre (ms)", "category": "Temps", "group": "Attente et durée", "style": "block",
       "description": "Suspend l'exécution pendant la durée indiquée.",
       "inputs": [{"id": "ms", "name": "durée (ms)", "type": "i32", "default": 100}],
       "code": ["flrt::wait_ms($ms);"]
     },
     {
-      "id": "time.tick", "name": "Compteur (ms)", "category": "Temps", "style": "block",
+      "id": "time.tick", "name": "Compteur (ms)", "category": "Temps", "group": "Attente et durée", "style": "block",
       "description": "Millisecondes écoulées depuis le premier appel.",
       "outputs": [{"id": "out", "name": "ms", "type": "i32"}],
       "expr": "flrt::tick_ms()"
+    },
+    {
+      "id": "time.now", "name": "Horodatage", "category": "Temps", "group": "Date et heure", "style": "block", "keywords": "maintenant now date heure timestamp instant",
+      "description": "L'instant présent, en secondes depuis le 1er janvier 1970 à 0 h UTC, millisecondes comprises. Deux horodatages se soustraient pour mesurer une durée.",
+      "outputs": [{"id": "out", "name": "horodatage (s)", "type": "f64"}],
+      "expr": "flrt::timestamp_now()"
+    },
+    {
+      "id": "time.format", "name": "Date et heure en texte", "category": "Temps", "group": "Date et heure", "style": "block", "keywords": "date heure format strftime horodatage texte",
+      "description": "L'instant écrit à l'heure locale selon le format : %Y année, %m mois, %d jour, %H heure, %M minute, %S seconde, %L milliseconde, %A nom du jour, %B nom du mois, %j jour de l'année, %u jour de la semaine (1 lundi), %F pour %Y-%m-%d, %T pour %H:%M:%S, %% pour %.",
+      "inputs": [{"id": "t", "name": "horodatage (s)", "type": "f64"}, {"id": "f", "name": "format", "type": "string", "default": "%Y-%m-%d %H:%M:%S"}],
+      "outputs": [{"id": "out", "name": "texte", "type": "string"}],
+      "expr": "flrt::date_text($t, $f, $ICI)"
+    },
+    {
+      "id": "time.split", "name": "Décomposer une date", "category": "Temps", "group": "Date et heure", "style": "block", "keywords": "date heure année mois jour calendrier",
+      "description": "L'instant à l'heure locale : année, mois (1 à 12), jour, heure, minute, seconde avec ses millisecondes, et jour de la semaine (1 lundi … 7 dimanche). Lève une erreur (code −4) hors des dates que le système sait convertir (rien avant 1970 sous Windows).",
+      "inputs": [{"id": "t", "name": "horodatage (s)", "type": "f64"}],
+      "outputs": [{"id": "year", "name": "année", "type": "i32"}, {"id": "month", "name": "mois", "type": "i32"}, {"id": "day", "name": "jour", "type": "i32"}, {"id": "hour", "name": "heure", "type": "i32"}, {"id": "minute", "name": "minute", "type": "i32"}, {"id": "second", "name": "seconde", "type": "f64"}, {"id": "weekday", "name": "jour de la semaine", "type": "i32"}],
+      "code": ["flrt::split_date($t, $year, $month, $day, $hour, $minute, $second, $weekday, $ICI);"]
+    },
+    {
+      "id": "time.make", "name": "Composer une date", "category": "Temps", "group": "Date et heure", "style": "block", "keywords": "date heure calendrier construire mktime",
+      "description": "L'horodatage d'une date et d'une heure locales. Une valeur hors de sa plage déborde sur la suivante, comme sur un calendrier : le mois 13 est le janvier suivant, la minute 90 vaut une heure et demie. Lève une erreur (code −4) hors des dates que le système sait convertir.",
+      "inputs": [{"id": "year", "name": "année", "type": "i32", "default": 2000}, {"id": "month", "name": "mois", "type": "i32", "default": 1}, {"id": "day", "name": "jour", "type": "i32", "default": 1}, {"id": "hour", "name": "heure", "type": "i32", "default": 0}, {"id": "minute", "name": "minute", "type": "i32", "default": 0}, {"id": "second", "name": "seconde", "type": "f64", "default": 0}],
+      "outputs": [{"id": "out", "name": "horodatage (s)", "type": "f64"}],
+      "expr": "flrt::make_date($year, $month, $day, $hour, $minute, $second, $ICI)"
     },
 
     {

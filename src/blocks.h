@@ -2,11 +2,21 @@
 // Un bloc est décrit en JSON : broches typées, paramètres, et un gabarit C++ (« expr » ou « code »).
 // Les blocs de base et les blocs d'un projet (dossier « blocs ») passent par le même chemin.
 //
-// Entrée répétable. La dernière entrée d'un bloc peut être déclarée répétable (« repeat ») : chaque
-// nœud en porte alors de 1 à N exemplaires, autant que le dit sa propriété « repeat ». Le premier
-// exemplaire garde l'identifiant de la broche, les suivants y ajoutent leur rang : y, y2, y3… Dans
-// le gabarit, « $*y » donne tous les exemplaires séparés par des virgules, « $*y{ + } » par ce qui
-// est entre accolades.
+// Entrées répétables. Les dernières entrées d'un bloc peuvent être déclarées répétables (« repeat ») :
+// elles forment un groupe, dont chaque nœud porte de 1 à N exemplaires, autant que le dit sa
+// propriété « repeat ». Le premier exemplaire garde les identifiants des broches, les suivants y
+// ajoutent leur rang : y, y2, y3… Les exemplaires se suivent sur le nœud : indice, valeur, indice 2,
+// valeur 2… Dans le gabarit, « $*y » donne tous les exemplaires de y séparés par des virgules,
+// « $*y{ + } » par ce qui est entre accolades.
+//
+// Une sortie peut se répéter avec le groupe (« repeat » sur la sortie, bloc à « expr ») : l'expression
+// est alors calculée pour chaque exemplaire, où « $y » désigne l'exemplaire de même rang. Un bloc
+// peut aussi replier son expression sur le groupe (« fold » : une entrée hors du groupe) : chaque
+// exemplaire s'applique au résultat du précédent, comme plusieurs blocs à la suite.
+//
+// Une entrée du groupe peut porter « next » : non câblée, à partir du deuxième exemplaire, elle vaut
+// l'exemplaire précédent plus un pas, un nombre ou l'exemplaire précédent d'une autre entrée du
+// groupe (« next »: 1 pour des indices qui se suivent, « next »: "largeur" pour des champs accolés).
 #pragma once
 
 #include <functional>
@@ -78,6 +88,14 @@ struct PinDef {
     Json def;
     int repeatMax = 0;         // entrée répétable : nombre maximal d'exemplaires ; 0 pour une broche ordinaire
     int repeatDefault = 1;     // exemplaires d'un nœud qui n'en dit rien
+    bool repeats = false;      // broche du groupe répété : entrée répétable, ou sortie qui se répète avec elles
+    std::string nextPin;       // « next » : non câblé, l'exemplaire k vaut l'exemplaire k − 1, plus nextStep,
+    int nextStep = 0;          //   plus l'exemplaire k − 1 de l'entrée nextPin (si elle est donnée)
+    bool chained = false;      // l'entrée porte « next »
+    // Sur un nœud : exemplaire d'une broche du groupe. origin est l'identifiant de la broche déclarée,
+    // copy son rang (1 pour celle qui garde l'identifiant) ; 0 pour une broche hors du groupe.
+    std::string origin;
+    int copy = 0;
 };
 
 const int kMaxRepeat = 32;                 // plafond du nombre d'exemplaires d'une entrée répétable
@@ -109,18 +127,25 @@ struct BlockDef {
     std::vector<std::string> code;       // ou instructions C++
     std::vector<std::string> includes;   // en-têtes nécessaires, ex. "<cmath>" ou "\"mon_bloc.h\""
     bool isInline = false;               // l'expression est recopiée chez les consommateurs (constantes)
+    std::string fold;                    // entrée qui reçoit le résultat de l'exemplaire précédent du groupe
     Json raw;                            // description d'origine, transmise à l'éditeur
 
     const PinDef* input(const std::string& pinId) const;
     const PinDef* output(const std::string& pinId) const;
     const ParamDef* param(const std::string& paramId) const;
 
-    // L'entrée répétable du bloc, s'il en a une : c'est alors la dernière.
+    // La première entrée du groupe répété, s'il y en a un : elle en porte le nombre d'exemplaires.
     const PinDef* repeated() const;
-    // Nombre d'exemplaires de cette entrée pour un nœud aux propriétés données (1 si le bloc n'en a pas).
+    // Nombre d'entrées hors du groupe (celles qui précèdent).
+    std::size_t fixedInputs() const;
+    // Vrai si une sortie se répète avec le groupe.
+    bool repeatsOutputs() const;
+    // Nombre d'exemplaires du groupe pour un nœud aux propriétés données (1 si le bloc n'en a pas).
     int repeatCount(const Json& props) const;
-    // Entrées d'un nœud : celles du bloc, l'entrée répétable en autant d'exemplaires que le nœud en demande.
+    // Entrées d'un nœud : celles du bloc, le groupe en autant d'exemplaires que le nœud en demande.
     std::vector<PinDef> inputsFor(const Json& props) const;
+    // Sorties d'un nœud : celles qui se répètent avec le groupe, en autant d'exemplaires.
+    std::vector<PinDef> outputsFor(const Json& props) const;
 };
 
 class BlockLibrary {
