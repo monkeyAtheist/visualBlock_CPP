@@ -278,9 +278,13 @@ export function describeNode(node, ctx) {
       const type = outs[0]?.type || 'f64';
       const full = formatValue(type, props.value ?? param?.default, props.base);   // un entier, dans sa base d'affichage
       const text = truncate(full, 'nt-value', 220);
-      const w = clamp(ceil10(textWidth(text, 'nt-value') + 14), 30, 240);
+      // Câblée sur une entrée qui attend certaines valeurs (choices.js) : un chevron en ouvre la liste,
+      // à l'écart de la broche de sortie comme celui d'une variable.
+      const choices = ctx.choices ? ctx.choices(node, type) : [];
+      const tw = textWidth(text, 'nt-value');
+      const w = choices.length ? clamp(ceil10(tw + 34), 50, 260) : clamp(ceil10(tw + 14), 30, 240);
       return {
-        kind: 'const', type, text, full, w, h: 20, inputs: [],
+        kind: 'const', type, text, full, w, h: 20, inputs: [], choices, pickX: choices.length ? w - 17 : 0,
         outputs: [{ id: outs[0]?.id || 'out', name: 'valeur', type, x: w, y: 10 }],
       };
     }

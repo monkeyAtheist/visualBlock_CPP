@@ -1,6 +1,7 @@
 #include "blocks.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace fl {
@@ -97,6 +98,16 @@ bool convertible(Type from, Type to)
 {
     if (from == to) return true;
     return from.rank == to.rank && numericBase(from) && numericBase(to);
+}
+
+bool isValueOf(Type t, const Json& v)
+{
+    if (t.rank != 0) return false;
+    if (t.base == Base::String) return v.isString();
+    if (!v.isNumber()) return false;
+    const double x = v.asNumber();
+    if (t.base == Base::I32) return x == std::floor(x) && x >= -2147483648.0 && x <= 2147483647.0;
+    return t.base == Base::F64 || t.base == Base::Num;
 }
 
 const PinDef* BlockDef::input(const std::string& pinId) const
@@ -297,6 +308,17 @@ std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, st
             p.hasDefault = true;
             p.def = j["default"];
         }
+        if (j.has("values")) {
+            if (!isInput) return "« values » ne vaut que pour une entrée (« " + p.id + " »)";
+            const Json& values = j["values"];
+            if (!values.isArray() || values.size() == 0) return "« values » attend une liste de valeurs (broche « " + p.id + " »)";
+            for (const Json& v : values.items()) {
+                if (!isValueOf(p.type, v))
+                    return "« values » : " + v.dumpInline() + " n'est pas une valeur de la broche « " + p.id + " » (" + typeLabel(p.type) + ")";
+                const bool seen = std::any_of(p.values.begin(), p.values.end(), [&](const Json& w) { return w.dumpInline() == v.dumpInline(); });
+                if (!seen) p.values.push_back(v);
+            }
+        }
         if (j.has("repeat") && !(j["repeat"].isBool() && !j["repeat"].asBool(false))) {
             p.repeats = true;
             if (!isInput) {
@@ -362,6 +384,8 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     b.expr = j["expr"].asString();
     b.isInline = j["inline"].asBool(false);
     b.fold = j["fold"].asString();
+    if (j.has("map") && !j["map"].isBool()) return "« map » vaut true ou false";
+    b.map = j["map"].asBool(false);
     if (b.id.empty()) return "bloc sans identifiant";
     for (const char c : b.id) {
         const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
@@ -453,6 +477,20 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
         if (b.expr.empty() || b.outputs.size() != 1 || b.repeatsOutputs())
             return "« fold » demande « expr » et une seule sortie, qui ne se répète pas";
         if (acc->type != b.outputs[0].type) return "« fold » : la sortie a le type de l'entrée « " + b.fold + " »";
+    }
+
+    // Élément par élément : une expression qui calcule une valeur simple à partir de valeurs simples,
+    // que le générateur applique à chaque élément des tableaux reçus (flrt::map_n).
+    if (b.map) {
+        if (b.expr.empty() || b.isInline || b.outputs.size() != 1 || b.repeatsOutputs() || !b.fold.empty())
+            return "« map » demande « expr » et une seule sortie, qui ne se répète pas, sans « fold » ni « inline »";
+        if (b.inputs.empty()) return "« map » demande au moins une entrée";
+        for (const PinDef& p : b.inputs) {
+            const bool numeric = p.type.base == Base::I32 || p.type.base == Base::F64 || p.type.base == Base::Num;
+            if (p.type.rank != 0 || !numeric) return "« map » : l'entrée « " + p.id + " » doit être un nombre simple (i32, f64 ou num)";
+            if (p.chained) return "« map » et « next » ne vont pas ensemble (« " + p.id + " »)";
+        }
+        if (b.outputs[0].type.rank != 0) return "« map » : la sortie doit être une valeur simple";
     }
 
     // Un type générique en sortie doit pouvoir être déduit des entrées.

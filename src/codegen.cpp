@@ -199,6 +199,18 @@ std::string convert(const std::string& expr, Type from, Type to)
 
 bool isSimpleToken(const std::string& s);
 
+// Vrai si le texte contient le mot, entier : « e1 » est dans « e1 + e2 », pas dans « e10 ».
+bool citesWord(const std::string& text, const std::string& word)
+{
+    const auto part = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; };
+    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1)) {
+        const bool before = at > 0 && part(text[at - 1]);
+        const bool after = at + word.size() < text.size() && part(text[at + word.size()]);
+        if (!before && !after) return true;
+    }
+    return false;
+}
+
 // Négation d'une expression booléenne : « !x », « !(a > b) ».
 std::string negated(const std::string& expr)
 {
@@ -792,6 +804,56 @@ private:
 
         const std::string idPart = b.id.substr(b.id.rfind('.') == std::string::npos ? 0 : b.id.rfind('.') + 1);
         std::string expanded, unknown;
+
+        if (!b.expr.empty() && info.mapRank > 0) {
+            // Élément par élément (« map ») : l'expression devient le corps d'une fonction des éléments,
+            // que flrt::map_n applique aux tableaux reçus ; une valeur simple vaut pour chaque élément.
+            //   const std::vector<double> add_n3 = flrt::map_n([](double e0, double e1) -> double { return e0 + e1; }, x, 2.0);
+            const PinDef& out = b.outputs[0];
+            std::map<std::string, std::string> element;   // broche -> paramètre de la fonction
+            std::vector<std::string> params;
+            std::vector<std::string> args;
+            for (const PinDef& p : info.inputs) {
+                const std::string name = "e" + std::to_string(params.size());
+                element[p.id] = name;
+                params.push_back(std::string(cppType(Type(info.in.at(p.id).type.base, 0))) + " " + name);
+                args.push_back(unparenthesized(operand(info, p)));
+            }
+            const auto resolveElement = [&](const std::string& name, std::string& value) {
+                if (!name.empty() && name[0] == '*') {
+                    const PinDef* declared = b.input(name.substr(1));
+                    if (!declared || !declared->repeats) return false;
+                    value.clear();
+                    for (const PinDef& p : info.inputs) {
+                        if (p.origin != declared->id) continue;
+                        if (!value.empty()) value.push_back(kListSeparator);
+                        value += element[p.id];
+                    }
+                    return true;
+                }
+                if (const PinDef* p = b.input(name)) {
+                    const PinDef* copy = p->repeats ? groupInput(info, p->id, 1) : p;
+                    if (!copy) return false;
+                    value = element[copy->id];
+                    return true;
+                }
+                return resolve(name, value);
+            };
+            expandTemplate(b.expr, resolveElement, expanded, unknown);
+            // Une entrée que l'expression ne cite pas garde son paramètre (elle compte pour la taille du
+            // résultat), marqué pour que le compilateur ne le signale pas.
+            for (std::size_t k = 0; k < params.size(); ++k) {
+                if (!citesWord(expanded, "e" + std::to_string(k))) params[k] = "[[maybe_unused]] " + params[k];
+            }
+            const Type result = info.out.at(out.id);
+            const std::string var = newVar(idPart + "_" + n.id);
+            heading(b.name, n);
+            const std::string unused = info.usedOut.count(out.id) ? "" : "[[maybe_unused]] ";
+            line(unused + "const " + std::string(cppType(result)) + " " + var + " = flrt::map_n([](" + join(params, ", ") + ") -> " +
+                 cppType(Type(result.base, 0)) + " { return " + unparenthesized(expanded) + "; }, " + join(args, ", ") + ");");
+            vars_[n.id + "." + out.id] = var;
+            return;
+        }
 
         if (!b.expr.empty()) {
             const PinDef& out = b.outputs[0];
@@ -1852,9 +1914,9 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         }
     }
 
-    // La bibliothèque d'exécution : fl_runtime.h, inclus partout ; fl_text.h et fl_files.h, par les
-    // blocs de chaînes et de fichiers qui s'en servent.
-    for (const char* header : {"fl_runtime.h", "fl_text.h", "fl_files.h"}) {
+    // La bibliothèque d'exécution : fl_runtime.h, inclus partout ; fl_text.h, fl_files.h et fl_algebra.h,
+    // par les blocs de chaînes, de fichiers et d'algèbre qui s'en servent.
+    for (const char* header : {"fl_runtime.h", "fl_text.h", "fl_files.h", "fl_algebra.h"}) {
         std::string text;
         if (!loadResource(std::string("resources/") + header, text)) {
             err = std::string("ressource interne manquante : ") + header;

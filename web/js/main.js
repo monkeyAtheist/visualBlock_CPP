@@ -203,6 +203,7 @@ function showHelp() {
       ['Depuis une sortie, clic sur un fil', 'donne cette source au fil, à partir de cet endroit : l\'entrée où il arrive la reçoit, comme celles des fils qui passent par là'],
       ['Ctrl + clic sur un fil', 'en fait partir un nouveau fil, de ce point, avec la même source (aussi dans le menu du fil)'],
       ['Clic droit sur une broche', 'crée une constante ou une variable déjà reliée'],
+      ['Constante sur une entrée qui attend certaines valeurs', 'les cas d\'une condition, même dans un sous-VI : la constante créée prend la première et ouvre leur liste ; son chevron ▾, ou un double-clic, la rouvre ; une autre valeur se saisit toujours'],
       ['Tirer un segment de fil', 'le déplace en travers de sa direction : on choisit ainsi par où passe le fil, et ce tracé suit les blocs'],
       ['Tirer le segment qui touche une broche', 'laisse un bout contre la broche et ajoute deux coudes : le fil contourne ce qui le gênait'],
       ['Alt + tirer un segment', 'ne déplace que le fil saisi, quand plusieurs fils d\'une même sortie suivent ce tronçon'],
@@ -309,7 +310,9 @@ function showHelp() {
       ['Tunnel évidé [ ] sur une boucle', 'indexe : en entrée, un élément du tableau par itération ; en sortie, les valeurs de toutes les itérations'],
       ['Clic droit sur un tunnel', 'active ou retire l\'indexation'],
       ['Boucle For sans N', 's\'arrête au bout du plus court des tableaux indexés'],
-      ['Double-clic sur une constante tableau', 'saisit ses valeurs : 1; 2,5; 4'],
+      ['Double-clic sur une constante tableau', 'saisit ses valeurs : 1; 2,5; 4 ; une matrice, une rangée par ligne'],
+      ['Tableau câblé sur un bloc numérique', 'le bloc s\'applique à chaque élément : un tableau et un nombre, ou deux tableaux, élément par élément, à la taille du plus court'],
+      ['Famille « Algèbre »', 'vecteurs et matrices : produits, norme, transposée, déterminant, inverse, résolution d\'un système'],
     ]),
     h('h4', {}, 'Console et onglets'),
     rows([

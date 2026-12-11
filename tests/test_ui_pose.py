@@ -12,8 +12,8 @@ from test_ui import app, browser, name_variable, new_project, open_vi, place, sa
 from test_ui_mise_en_page import audit
 from test_ui_structures import at, save
 
-FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Console", "Fichiers",
-            "Temps", "Erreurs"]
+FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Console",
+            "Fichiers", "Temps", "Erreurs"]
 
 
 # --- aides ------------------------------------------------------------------------------------
@@ -241,13 +241,13 @@ def test_tout_au_clavier(app):
     page.keyboard.press("ArrowDown")
     expect(active).to_have_attribute("data-family", "Chaîne")
     page.keyboard.press("ArrowDown")
-    expect(active).to_have_attribute("data-family", "Temps")
+    expect(active).to_have_attribute("data-family", "Fichiers")
     for _ in range(3):
         page.keyboard.press("ArrowLeft")
     expect(active).to_have_attribute("data-family", "Tableau")
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Tableau")
     page.keyboard.press("ArrowRight")
-    expect(active).to_have_attribute("data-family", "Console")
+    expect(active).to_have_attribute("data-family", "Algèbre")
     page.keyboard.press("ArrowLeft")
 
     # Entrée : le repère entre dans la plaque. Les flèches y suivent les deux colonnes, d'un sous-groupe

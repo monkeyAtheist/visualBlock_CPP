@@ -425,6 +425,56 @@ inline double nth_root(double x, double n)
     return std::pow(x, 1.0 / n);
 }
 
+// --- Élément par élément ---
+//
+// Un bloc numérique appliqué à des tableaux : f reçoit un élément de chaque tableau, au même indice,
+// et une valeur simple telle quelle. Le résultat a la forme des tableaux, et la taille du plus court,
+// comme dans LabVIEW ; un tableau de tableaux se parcourt de même, rangée par rangée.
+//     flrt::map_n([](double a, double b) -> double { return a + b; }, mesures, 0.5)
+template <typename T>
+struct is_vector : std::false_type {};
+template <typename T, typename A>
+struct is_vector<std::vector<T, A>> : std::true_type {};
+
+template <typename T>
+inline std::size_t map_size(const T&)
+{
+    return static_cast<std::size_t>(-1);
+}
+template <typename T>
+inline std::size_t map_size(const std::vector<T>& v)
+{
+    return v.size();
+}
+
+template <typename T>
+inline const T& map_item(const T& x, std::size_t)
+{
+    return x;
+}
+// Un élément d'un tableau : par référence, sauf pour std::vector<bool>, dont les éléments n'en ont pas.
+template <typename T>
+inline typename std::vector<T>::const_reference map_item(const std::vector<T>& v, std::size_t k)
+{
+    return v[k];
+}
+
+template <typename F, typename... A>
+inline auto map_n(const F& f, const A&... a)
+{
+    if constexpr ((is_vector<A>::value || ...)) {
+        std::size_t n = static_cast<std::size_t>(-1);
+        ((n = (std::min)(n, map_size(a))), ...);
+        using R = decltype(map_n(f, map_item(a, 0)...));
+        std::vector<R> out;
+        out.reserve(n);
+        for (std::size_t k = 0; k < n; ++k) out.push_back(map_n(f, map_item(a, k)...));
+        return out;
+    } else {
+        return f(a...);
+    }
+}
+
 // ----------------------------------------------------------------------------------------
 // Bits : l'entier 32 bits vu comme son motif, en complément à deux. Tout se calcule sur des
 // entiers non signés : un décalage de 32 bits ou plus, ou de signe contraire, reste défini. Le bit

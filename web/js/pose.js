@@ -61,7 +61,7 @@ export function rememberPosed(item) {
 
 // Ordre des tuiles. Une famille que cette liste ne connaît pas (la catégorie d'une bibliothèque de
 // blocs du projet) vient après, dans l'ordre où le catalogue la présente.
-const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Console', 'Fichiers', 'Temps', 'Erreurs', 'Sous-VI'];
+const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Algèbre', 'Console', 'Fichiers', 'Temps', 'Erreurs', 'Sous-VI'];
 
 // Pictogrammes, dessinés à l'encre sur 32 × 32 comme les symboles d'un plan. La couleur n'y dit que
 // le type que la famille manipule : orange pour les nombres, bleu pour les entiers, vert pour les
@@ -93,6 +93,14 @@ const ICONS = {
     s('rect', { x: 9.5, y: 13.5, width: 3.5, height: 5, class: 'solid' }),
     s('rect', { x: 14.3, y: 13.5, width: 3.5, height: 5, class: 'solid' }),
     s('rect', { x: 19, y: 13.5, width: 3.5, height: 5, class: 'solid' }),
+  ],
+  // Une matrice entre ses crochets : l'identité, sa diagonale pleine.
+  Algèbre: () => [
+    s('path', { d: 'M9.5 6.5h-4v19h4M22.5 6.5h4v19h-4' }),
+    s('rect', { x: 9.5, y: 10, width: 5, height: 5, class: 't-f64 solid' }),
+    s('rect', { x: 17.5, y: 10, width: 5, height: 5, class: 't-f64' }),
+    s('rect', { x: 9.5, y: 17, width: 5, height: 5, class: 't-f64' }),
+    s('rect', { x: 17.5, y: 17, width: 5, height: 5, class: 't-f64 solid' }),
   ],
   Console: () => [s('rect', { x: 4.5, y: 7.5, width: 23, height: 17 }), s('path', { d: 'M9 12.5l4 3.5-4 3.5M15.5 20h7' })],
   // Une feuille au coin corné, et ses lignes de texte.

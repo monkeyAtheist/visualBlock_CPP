@@ -1,0 +1,79 @@
+// choices.js — les valeurs qu'attend une entrée (0.14), pour les proposer à la constante qu'on y câble.
+//
+// Une entrée attend des valeurs quand elles sont connues d'avance. Le sélecteur d'une condition attend
+// celles de ses cas. L'entrée d'un sous-VI attend celles que le cœur a trouvées dans ce sous-VI : les cas
+// des conditions dont elle pilote le sélecteur, de près ou de loin (voir expectedValues, analysis.cpp).
+// L'entrée d'un bloc attend celles que sa définition déclare (« values »). Un tunnel d'entrée attend ce
+// qu'attendent, dans les cadres, les broches qu'il alimente.
+//
+// Ce n'est qu'une aide à la saisie : une constante peut toujours prendre une autre valeur, que la
+// condition enverra à son cas par défaut.
+
+import { isStructure } from './structures.js';
+import { blockInputs } from './blocks.js';
+import { splitType } from './types.js';
+
+const MAX_DEPTH = 32;
+
+// Une valeur attendue convient-elle à une constante de ce type ? Une chaîne pour une chaîne, un nombre
+// pour un flottant, un entier pour un entier. Rien pour un booléen (deux valeurs, déjà sous la main) ni
+// pour un tableau.
+export function fitsType(type, value) {
+  const { base, rank } = splitType(type);
+  if (rank) return false;
+  if (base === 'string') return typeof value === 'string';
+  if (base === 'i32') return Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
+  if (base === 'f64') return typeof value === 'number' && Number.isFinite(value);
+  return false;
+}
+
+// Les valeurs d'une liste, sans doublon, dans l'ordre de leur première apparition.
+function unique(values) {
+  const seen = new Set();
+  return values.filter((v) => {
+    const key = typeof v + ':' + v;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Valeurs attendues par l'entrée pin du nœud nodeId, vue de dehors. ctx : contexte du dessin (blocs du
+// projet et analyse, voir context() dans diagram.js).
+export function expectedAt(doc, ctx, nodeId, pin, depth = 0) {
+  const node = doc.node(nodeId);
+  if (!node || depth > MAX_DEPTH) return [];
+  if (node.type === 'case' && pin === 'sel') return unique((node.frames || []).flatMap((f) => f.values || []));
+  if (node.type === 'subvi') {
+    const inputs = ctx.analysis?.vis?.[node.props?.vi]?.interface?.inputs || [];
+    return inputs.find((t) => t.id === pin)?.values || [];
+  }
+  if (isStructure(node)) {
+    const tunnel = node.tunnels?.find((t) => t.id === pin);
+    if (!tunnel || tunnel.kind !== 'in' || tunnel.mode === 'index') return [];
+    const found = [];
+    for (const frame of node.frames || []) {
+      for (const w of frame.wires) {
+        if (w.from[0] === node.id && w.from[1] === pin && w.to[0] !== node.id) found.push(...expectedAt(doc, ctx, w.to[0], w.to[1], depth + 1));
+      }
+    }
+    return unique(found);
+  }
+  const def = ctx.blocks?.byId?.get(node.type);
+  if (!def) return [];
+  const values = blockInputs(def, node.props || {}).find((p) => p.id === pin)?.values;
+  return Array.isArray(values) ? unique(values) : [];
+}
+
+// Valeurs à proposer pour la constante node, de type type : celles qu'attendent les entrées où sa sortie
+// est câblée, du type de la constante.
+export function constantChoices(doc, ctx, node, type) {
+  const entry = doc.entry(node.id);
+  if (!entry || splitType(type).rank) return [];
+  const found = [];
+  for (const w of entry.diagram.wires) {
+    // Vers la face intérieure de la structure qui la contient : un tunnel de sortie, qui n'attend rien.
+    if (w.from[0] === node.id && w.to[0] !== entry.owner?.id) found.push(...expectedAt(doc, ctx, w.to[0], w.to[1]));
+  }
+  return unique(found).filter((v) => fitsType(type, v));
+}

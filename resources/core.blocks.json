@@ -2,7 +2,7 @@
   "format": 1,
   "library": "core",
   "title": "Blocs de base",
-  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Console", "Fichiers", "Temps", "Erreurs"],
+  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Console", "Fichiers", "Temps", "Erreurs"],
   "blocks": [
     {
       "id": "const.f64", "name": "Constante numérique", "category": "Constantes", "style": "const",
@@ -50,27 +50,27 @@
       "description": "Somme de ses entrées. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
       "outputs": [{"id": "out", "name": "x + y", "type": "num"}],
-      "expr": "$x + $*y{ + }"
+      "map": true, "expr": "$x + $*y{ + }"
     },
     {
       "id": "num.sub", "name": "Soustraire", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num"}],
       "outputs": [{"id": "out", "name": "x − y", "type": "num"}],
-      "expr": "$x - $y"
+      "map": true, "expr": "$x - $y"
     },
     {
       "id": "num.mul", "name": "Multiplier", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "×",
       "description": "Produit de ses entrées. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
       "outputs": [{"id": "out", "name": "x × y", "type": "num"}],
-      "expr": "$x * $*y{ * }"
+      "map": true, "expr": "$x * $*y{ * }"
     },
     {
       "id": "num.div", "name": "Diviser", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "÷",
       "description": "Division flottante : le résultat est toujours un DBL. Pour la division entière, utiliser « Quotient et reste ».",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
       "outputs": [{"id": "out", "name": "x ÷ y", "type": "f64"}],
-      "expr": "$x / $y"
+      "map": true, "expr": "$x / $y"
     },
     {
       "id": "num.quotrem", "name": "Quotient et reste", "category": "Numérique", "group": "Opérations", "style": "block",
@@ -83,25 +83,25 @@
       "id": "num.inc", "name": "Incrémenter", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "+1",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "x + 1", "type": "num"}],
-      "expr": "$x + 1"
+      "map": true, "expr": "$x + 1"
     },
     {
       "id": "num.dec", "name": "Décrémenter", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−1",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "x − 1", "type": "num"}],
-      "expr": "$x - 1"
+      "map": true, "expr": "$x - 1"
     },
     {
       "id": "num.neg", "name": "Opposé", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−x",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "−x", "type": "num"}],
-      "expr": "-$x"
+      "map": true, "expr": "-$x"
     },
     {
       "id": "num.abs", "name": "Valeur absolue", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "|x|",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "|x|", "type": "num"}],
-      "expr": "std::abs($x)", "includes": ["<cmath>", "<cstdlib>"]
+      "map": true, "expr": "std::abs($x)", "includes": ["<cmath>", "<cstdlib>"]
     },
     {
       "id": "num.minmax", "name": "Max et min", "category": "Numérique", "group": "Opérations", "style": "block",
@@ -115,221 +115,221 @@
       "description": "−1 pour un nombre négatif, 1 pour un nombre positif, 0 pour zéro.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "signe", "type": "num"}],
-      "expr": "flrt::sign<$T>($x)"
+      "map": true, "expr": "flrt::sign<$T>($x)"
     },
     {
       "id": "num.clamp", "name": "Limiter", "category": "Numérique", "group": "Opérations", "style": "block", "keywords": "borner saturer clamp écrêter limites plage",
       "description": "Ramène x entre deux limites : en dessous de la limite basse il vaut la limite basse, au-dessus de la limite haute la limite haute.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "lo", "name": "limite basse", "type": "num"}, {"id": "hi", "name": "limite haute", "type": "num"}],
       "outputs": [{"id": "out", "name": "x limité", "type": "num"}],
-      "expr": "flrt::clamped<$T>($x, $lo, $hi)"
+      "map": true, "expr": "flrt::clamped<$T>($x, $lo, $hi)"
     },
     {
       "id": "num.inv", "name": "Inverse", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "1/x", "keywords": "réciproque diviser",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "1/x", "type": "f64"}],
-      "expr": "1.0 / $x"
+      "map": true, "expr": "1.0 / $x"
     },
     {
       "id": "num.square", "name": "Carré", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "x²", "keywords": "puissance 2 square",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "x²", "type": "num"}],
-      "expr": "$x * $x"
+      "map": true, "expr": "$x * $x"
     },
     {
       "id": "num.sqrt", "name": "Racine carrée", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "√",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "√x", "type": "f64"}],
-      "expr": "std::sqrt($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::sqrt($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.cbrt", "name": "Racine cubique", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "∛", "keywords": "cbrt racine 3",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "∛x", "type": "f64"}],
-      "expr": "std::cbrt($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::cbrt($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.root", "name": "Racine n-ième", "category": "Numérique", "group": "Puissances et logarithmes", "style": "block", "keywords": "racine nième root radical",
       "description": "Le nombre qui, élevé à la puissance n, donne x. Pour x négatif, elle existe quand n est un entier impair.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "n", "name": "n", "type": "f64", "default": 2}],
       "outputs": [{"id": "out", "name": "racine", "type": "f64"}],
-      "expr": "flrt::nth_root($x, $n)"
+      "map": true, "expr": "flrt::nth_root($x, $n)"
     },
     {
       "id": "num.pow", "name": "Puissance", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "xʸ",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
       "outputs": [{"id": "out", "name": "x^y", "type": "f64"}],
-      "expr": "std::pow($x, $y)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::pow($x, $y)", "includes": ["<cmath>"]
     },
     {
       "id": "num.exp", "name": "Exponentielle", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "eˣ",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "e^x", "type": "f64"}],
-      "expr": "std::exp($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::exp($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.ln", "name": "Logarithme népérien", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "ln",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "ln x", "type": "f64"}],
-      "expr": "std::log($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::log($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.log10", "name": "Logarithme décimal", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "log",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "log x", "type": "f64"}],
-      "expr": "std::log10($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::log10($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.log2", "name": "Logarithme binaire", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "log₂", "keywords": "log2 base 2 bits",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "log₂ x", "type": "f64"}],
-      "expr": "std::log2($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::log2($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.logn", "name": "Logarithme en base N", "category": "Numérique", "group": "Puissances et logarithmes", "style": "block", "keywords": "log base quelconque logn",
       "description": "Logarithme de x dans la base donnée : la puissance à laquelle élever la base pour obtenir x.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "b", "name": "base", "type": "f64", "default": 10}],
       "outputs": [{"id": "out", "name": "log", "type": "f64"}],
-      "expr": "std::log($x) / std::log($b)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::log($x) / std::log($b)", "includes": ["<cmath>"]
     },
     {
       "id": "num.sin", "name": "Sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "sin",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "sin x", "type": "f64"}],
-      "expr": "std::sin($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::sin($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.cos", "name": "Cosinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "cos",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "cos x", "type": "f64"}],
-      "expr": "std::cos($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::cos($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.tan", "name": "Tangente", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "tan",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "tan x", "type": "f64"}],
-      "expr": "std::tan($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::tan($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.asin", "name": "Arc sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "asin", "keywords": "arcsin arcsinus asin sinus inverse",
       "description": "Angle en radians, de −π/2 à π/2, dont x est le sinus. Hors de [−1, 1], le résultat n'est pas un nombre.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "asin x (rad)", "type": "f64"}],
-      "expr": "std::asin($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::asin($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.acos", "name": "Arc cosinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "acos", "keywords": "arccos arccosinus acos cosinus inverse",
       "description": "Angle en radians, de 0 à π, dont x est le cosinus. Hors de [−1, 1], le résultat n'est pas un nombre.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "acos x (rad)", "type": "f64"}],
-      "expr": "std::acos($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::acos($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.atan", "name": "Arc tangente", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "atan", "keywords": "arctan arctangente atan tangente inverse",
       "description": "Angle en radians, de −π/2 à π/2, dont x est la tangente.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "atan x (rad)", "type": "f64"}],
-      "expr": "std::atan($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::atan($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.atan2", "name": "Arc tangente (y, x)", "category": "Numérique", "group": "Trigonométrie", "style": "block",
       "description": "Angle en radians du point (x, y).",
       "inputs": [{"id": "y", "name": "y", "type": "f64"}, {"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "angle (rad)", "type": "f64"}],
-      "expr": "std::atan2($y, $x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::atan2($y, $x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.hypot", "name": "Hypoténuse", "category": "Numérique", "group": "Trigonométrie", "style": "block", "keywords": "norme distance module pythagore hypot",
       "description": "√(x² + y²) : la longueur de l'hypoténuse d'un triangle rectangle, la distance du point (x, y) à l'origine.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
       "outputs": [{"id": "out", "name": "√(x² + y²)", "type": "f64"}],
-      "expr": "std::hypot($x, $y)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::hypot($x, $y)", "includes": ["<cmath>"]
     },
     {
       "id": "num.deg2rad", "name": "Degrés en radians", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "°→rad", "keywords": "degré radian conversion angle",
       "inputs": [{"id": "x", "name": "x (°)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "radians", "type": "f64"}],
-      "expr": "$x * 0.017453292519943295"
+      "map": true, "expr": "$x * 0.017453292519943295"
     },
     {
       "id": "num.rad2deg", "name": "Radians en degrés", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "rad→°", "keywords": "degré radian conversion angle",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "degrés", "type": "f64"}],
-      "expr": "$x * 57.29577951308232"
+      "map": true, "expr": "$x * 57.29577951308232"
     },
     {
       "id": "num.sinh", "name": "Sinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "sinh", "keywords": "sh sinh",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "sinh x", "type": "f64"}],
-      "expr": "std::sinh($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::sinh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.cosh", "name": "Cosinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "cosh", "keywords": "ch cosh",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "cosh x", "type": "f64"}],
-      "expr": "std::cosh($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::cosh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.tanh", "name": "Tangente hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "tanh", "keywords": "th tanh",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "tanh x", "type": "f64"}],
-      "expr": "std::tanh($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::tanh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.asinh", "name": "Argument sinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "asinh", "keywords": "argsh asinh arsinh inverse",
       "description": "Le nombre dont x est le sinus hyperbolique.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "asinh x", "type": "f64"}],
-      "expr": "std::asinh($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::asinh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.acosh", "name": "Argument cosinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "acosh", "keywords": "argch acosh arcosh inverse",
       "description": "Le nombre positif dont x est le cosinus hyperbolique. En dessous de 1, le résultat n'est pas un nombre.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "acosh x", "type": "f64"}],
-      "expr": "std::acosh($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::acosh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.atanh", "name": "Argument tangente hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "atanh", "keywords": "argth atanh artanh inverse",
       "description": "Le nombre dont x est la tangente hyperbolique. Hors de ]−1, 1[, le résultat n'est pas un nombre fini.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "atanh x", "type": "f64"}],
-      "expr": "std::atanh($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::atanh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.round", "name": "Arrondir", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "≈",
       "description": "Arrondi à l'entier le plus proche (résultat flottant).",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "arrondi", "type": "f64"}],
-      "expr": "std::nearbyint($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::nearbyint($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.floor", "name": "Arrondir vers −∞", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "⌊x⌋",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "⌊x⌋", "type": "f64"}],
-      "expr": "std::floor($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::floor($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.ceil", "name": "Arrondir vers +∞", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "⌈x⌉",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "⌈x⌉", "type": "f64"}],
-      "expr": "std::ceil($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::ceil($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.to_i32", "name": "Vers entier (I32)", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "I32",
       "description": "Conversion en entier 32 bits, arrondie au plus proche et saturée.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "I32", "type": "i32"}],
-      "expr": "flrt::to_i32($x)"
+      "map": true, "expr": "flrt::to_i32($x)"
     },
     {
       "id": "num.to_f64", "name": "Vers flottant (DBL)", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "DBL",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "DBL", "type": "f64"}],
-      "expr": "static_cast<double>($x)"
+      "map": true, "expr": "static_cast<double>($x)"
     },
     {
       "id": "num.random", "name": "Nombre aléatoire (0–1)", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "rnd",
@@ -386,14 +386,14 @@
       "description": "Vrai si la valeur n'est pas un nombre : un arc sinus hors de [−1, 1], le logarithme d'un nombre négatif, 0 divisé par 0.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "pas un nombre ?", "type": "bool"}],
-      "expr": "std::isnan($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::isnan($x)", "includes": ["<cmath>"]
     },
     {
       "id": "cmp.isfinite", "name": "Nombre fini ?", "category": "Comparaison", "style": "operator", "symbol": "fini?", "keywords": "infini inf valide isfinite",
       "description": "Vrai si la valeur est un nombre ordinaire : ni infinie, ni « pas un nombre ».",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "fini ?", "type": "bool"}],
-      "expr": "std::isfinite($x)", "includes": ["<cmath>"]
+      "map": true, "expr": "std::isfinite($x)", "includes": ["<cmath>"]
     },
 
     {
@@ -845,6 +845,127 @@
       "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}],
       "outputs": [{"id": "out", "name": "chaîne", "type": "string"}],
       "expr": "flrt::to_string($a)"
+    },
+
+    {
+      "id": "alg.dot", "name": "Produit scalaire", "category": "Algèbre", "group": "Vecteurs", "style": "block",
+      "keywords": "scalaire dot produit vecteur",
+      "description": "Somme des produits des éléments de même indice : u₀·v₀ + u₁·v₁ + … Des vecteurs de tailles différentes lèvent une erreur (code −5).",
+      "inputs": [{"id": "u", "name": "u", "type": "f64[]"}, {"id": "v", "name": "v", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "u · v", "type": "f64"}],
+      "expr": "flrt::dot_product($u, $v, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.cross", "name": "Produit vectoriel", "category": "Algèbre", "group": "Vecteurs", "style": "block",
+      "keywords": "vectoriel cross produit vecteur normal",
+      "description": "Vecteur perpendiculaire à u et à v, de longueur ‖u‖·‖v‖·sin θ, pour deux vecteurs de 3 éléments ; d'autres tailles lèvent une erreur (code −5).",
+      "inputs": [{"id": "u", "name": "u", "type": "f64[]"}, {"id": "v", "name": "v", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "u × v", "type": "f64[]"}],
+      "expr": "flrt::cross_product($u, $v, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.norm", "name": "Norme", "category": "Algèbre", "group": "Vecteurs", "style": "block",
+      "keywords": "norme longueur module euclidienne vecteur",
+      "description": "Longueur du vecteur : la racine de la somme des carrés de ses éléments ; 0 pour un vecteur vide.",
+      "inputs": [{"id": "v", "name": "v", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "‖v‖", "type": "f64"}],
+      "expr": "flrt::vector_norm($v)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.unit", "name": "Vecteur unitaire", "category": "Algèbre", "group": "Vecteurs", "style": "block",
+      "keywords": "unitaire normaliser direction vecteur",
+      "description": "Le vecteur divisé par sa norme : même direction, longueur 1. Un vecteur nul lève une erreur (code −6).",
+      "inputs": [{"id": "v", "name": "v", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "v / ‖v‖", "type": "f64[]"}],
+      "expr": "flrt::unit_vector($v, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.angle", "name": "Angle entre deux vecteurs", "category": "Algèbre", "group": "Vecteurs", "style": "block",
+      "keywords": "angle vecteurs radians",
+      "description": "Angle de u à v, en radians, de 0 à π. Des tailles différentes lèvent une erreur (code −5), un vecteur nul aussi (code −6).",
+      "inputs": [{"id": "u", "name": "u", "type": "f64[]"}, {"id": "v", "name": "v", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "angle (rad)", "type": "f64"}],
+      "expr": "flrt::angle_between($u, $v, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.matrix", "name": "Constante matrice", "category": "Algèbre", "group": "Matrices", "style": "const",
+      "keywords": "matrice constante tableau 2D deux dimensions",
+      "description": "Matrice de flottants (DBL) : une rangée par ligne, ses valeurs séparées par un espace ou un point-virgule.",
+      "params": [{"id": "value", "name": "Valeurs", "type": "f64[][]", "default": [[1, 0], [0, 1]]}],
+      "outputs": [{"id": "out", "name": "matrice", "type": "f64[][]"}],
+      "expr": "$value"
+    },
+    {
+      "id": "alg.matmul", "name": "Produit de matrices", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "produit multiplication matrices",
+      "description": "A · B : A doit avoir autant de colonnes que B a de rangées, sinon une erreur est levée (code −5).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}, {"id": "b", "name": "B", "type": "f64[][]"}],
+      "outputs": [{"id": "out", "name": "A · B", "type": "f64[][]"}],
+      "expr": "flrt::mat_mul($a, $b, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.matvec", "name": "Matrice fois vecteur", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "produit matrice vecteur multiplication",
+      "description": "A · v : le vecteur doit avoir autant d'éléments que A a de colonnes, sinon une erreur est levée (code −5).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}, {"id": "v", "name": "v", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "A · v", "type": "f64[]"}],
+      "expr": "flrt::mat_vec($a, $v, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.transpose", "name": "Transposée", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "transposer transposée matrice",
+      "description": "Les rangées deviennent les colonnes.",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "outputs": [{"id": "out", "name": "Aᵀ", "type": "f64[][]"}],
+      "expr": "flrt::transposed($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.identity", "name": "Matrice identité", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "identité unité matrice",
+      "description": "Matrice n × n, des 1 sur la diagonale et des 0 ailleurs ; vide pour n ≤ 0.",
+      "inputs": [{"id": "n", "name": "n", "type": "i32", "default": 3}],
+      "outputs": [{"id": "out", "name": "Iₙ", "type": "f64[][]"}],
+      "expr": "flrt::identity_matrix($n)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.shape", "name": "Dimensions d'une matrice", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "dimensions taille rangées colonnes matrice",
+      "description": "Nombre de rangées et de colonnes. Des rangées de longueurs différentes lèvent une erreur (code −5).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "outputs": [{"id": "rows", "name": "rangées", "type": "i32"}, {"id": "cols", "name": "colonnes", "type": "i32"}],
+      "code": ["$rows = flrt::rows_of($a);", "$cols = flrt::columns_of($a, $ICI);"], "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.trace", "name": "Trace", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "trace diagonale somme matrice",
+      "description": "Somme des éléments de la diagonale d'une matrice carrée ; une autre lève une erreur (code −5).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "outputs": [{"id": "out", "name": "tr A", "type": "f64"}],
+      "expr": "flrt::matrix_trace($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.det", "name": "Déterminant", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "déterminant matrice",
+      "description": "Déterminant d'une matrice carrée, par élimination de Gauss : 0 pour une matrice singulière, 1 pour une matrice vide. Une matrice qui n'est pas carrée lève une erreur (code −5).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "outputs": [{"id": "out", "name": "det A", "type": "f64"}],
+      "expr": "flrt::determinant($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.inverse", "name": "Matrice inverse", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "inverse inverser matrice",
+      "description": "A⁻¹, telle que A · A⁻¹ soit l'identité, par élimination de Gauss-Jordan. Une matrice qui n'est pas carrée lève une erreur (code −5), une matrice singulière aussi (code −6).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "outputs": [{"id": "out", "name": "A⁻¹", "type": "f64[][]"}],
+      "expr": "flrt::inverse_matrix($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.solve", "name": "Résoudre un système", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "résoudre système linéaire équations gauss",
+      "description": "Le vecteur x tel que A · x = b, pour une matrice carrée, par élimination de Gauss. Des dimensions qui ne s'accordent pas lèvent une erreur (code −5), une matrice singulière aussi (code −6).",
+      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}, {"id": "b", "name": "b", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "x", "type": "f64[]"}],
+      "expr": "flrt::solve_system($a, $b, $ICI)", "includes": ["\"fl_algebra.h\""]
     },
 
     {

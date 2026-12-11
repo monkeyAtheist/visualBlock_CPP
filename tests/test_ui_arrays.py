@@ -95,16 +95,15 @@ def test_boucle_for_indexee_a_la_souris(app):
     expect(page.locator(".term.tunnel.indexed")).to_have_count(2)
     expect(inspector(page, "index-" + t_in)).to_be_checked()
 
-    # Sans indexation en entrée, le tableau entier arrive sur la multiplication et plus rien ne fixe
-    # le nombre d'itérations : deux erreurs, annulables d'un geste.
+    # Sans indexation en entrée, le tableau entier arrive sur la multiplication, qui s'applique à chacun
+    # de ses éléments (0.15) ; mais plus rien ne fixe le nombre d'itérations : une erreur, annulable d'un geste.
     page.mouse.click(*spot(page, "n2", t_in, "outer"), button="right")
     page.locator(".menu-item", has_text="Passer le tableau entier").click()
     expect(page.locator(".term.tunnel.indexed")).to_have_count(1)
     page.locator(".dock-tabs button", has_text="Erreurs").click()
-    expect(page.locator(".diag.error .diag-msg")).to_have_count(3)
+    expect(page.locator(".diag.error .diag-msg")).to_have_count(1)
     messages = " ".join(page.locator(".diag.error .diag-msg").all_inner_texts())
     assert "Le nombre d'itérations (N) de la boucle For n'est pas câblé." in messages
-    assert "attendu numérique, reçu tableau de flottants (DBL)" in messages
     page.locator("#canvas").focus()
     page.keyboard.press("Control+z")
     expect(page.locator(".term.tunnel.indexed")).to_have_count(2)

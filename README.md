@@ -6,9 +6,14 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 
 ![L'éditeur : le projet d'exemple DemoSequence, après exécution](docs/apercu.png)
 
-« Filaire » est un nom de travail. Version 0.13.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, et maintenant l'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur.
+« Filaire » est un nom de travail. Version 0.15.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, l'éditeur dans sa propre fenêtre de la 0.13, sans console ni onglet de navigateur, les valeurs attendues de la 0.14 (la constante câblée sur l'entrée d'un sous-VI qui pilote une condition propose les cas de celle-ci), et maintenant le calcul sur des tableaux entiers, les vecteurs et les matrices.
 
-## Ce que fait la version 0.13.0
+## Ce que fait la version 0.15.0
+
+- **Calcul sur des tableaux entiers** : les blocs numériques s'appliquent aussi à un tableau, élément par élément. « Additionner » un tableau et un nombre ajoute le nombre à chaque élément ; deux tableaux s'additionnent élément par élément, à la taille du plus court, comme dans LabVIEW ; une matrice aussi, rangée par rangée. « Sinus », « Racine carrée », « Arrondir » et les autres font de même. La sortie est un tableau de même forme, et son fil s'épaissit.
+- **Vecteurs et matrices** : une nouvelle famille, « Algèbre ». Pour les vecteurs : produit scalaire, produit vectoriel, norme, vecteur unitaire, angle entre deux vecteurs. Pour les matrices : constante matrice, produit de matrices, matrice fois vecteur, transposée, matrice identité, dimensions, trace, déterminant, matrice inverse et résolution d'un système A · x = b. Des dimensions qui ne s'accordent pas lèvent une erreur (code −5), une matrice singulière ou un vecteur nul aussi (code −6).
+
+- **Valeurs attendues** : une entrée qui attend certaines valeurs les propose à la constante qu'on y câble. Le sélecteur d'une condition attend les valeurs de ses cas ; l'entrée d'un sous-VI, celles des conditions qu'elle pilote dans ce sous-VI, même par un tunnel ou à travers un autre sous-VI ; l'entrée d'un bloc écrit en C++, celles que sa définition déclare. « Créer une constante » sur une telle entrée pose la constante avec la première valeur et ouvre leur liste ; son chevron ▾, ou un double-clic, la rouvre. Une autre valeur se saisit toujours : la condition l'envoie à son cas par défaut.
 
 - **L'éditeur dans sa fenêtre, sans console** : sous Windows, `filaire.exe` est une application. Lancé d'un double-clic, il ouvre l'éditeur dans une fenêtre à lui, sans onglets ni barre d'adresse, et rien d'autre n'apparaît : ni console, ni onglet de navigateur. La fenêtre est celle de Microsoft Edge, présent sur tout Windows (ou de Chrome), lancé en mode application avec un profil propre à Filaire. Fermer la fenêtre arrête Filaire, et le programme en cours avec lui ; une modification non enregistrée, ou un programme qui tourne, fait d'abord demander confirmation.
 - **`filaire-console.exe`** : le même outil, avec sa console, comme jusqu'ici. Il ouvre l'éditeur dans un onglet du navigateur et s'arrête par Ctrl+C ; c'est lui qui sert en ligne de commande (`filaire-console check …`). `build.bat` et `build_msvc.bat` produisent les deux exécutables.
@@ -407,6 +412,18 @@ Câblez un entier ou une chaîne sur le sélecteur d'une condition : elle devien
 - Un flottant câblé sur un sélecteur entier est arrondi au plus proche. Les chaînes se comparent exactement, majuscules et accents compris.
 - Câbler un autre type sur le sélecteur d'une condition déjà remplie ne la convertit que si rien ne s'y perd. Sinon l'erreur de type le signale, et le choix reste dans les propriétés ; revenir à un booléen ne garde que les deux premiers cas, et le demande avant d'en supprimer qui contiennent des blocs.
 
+### Valeurs attendues
+
+Les valeurs des cas d'une condition sont celles qu'attend son sélecteur. Filaire les propose à la constante qu'on y câble, et plus loin : à la constante câblée sur l'appel d'un sous-VI dont une entrée pilote la condition. Un sous-VI `Choix` dont l'entrée `mode` aiguille entre les cas `"marche"`, `"arrêt"` et `"pause"` attend ces trois valeurs, et la constante posée sur son appel les propose.
+
+- **Créer la constante** : clic droit sur l'entrée, « Créer une constante ». Elle prend la première valeur attendue, et leur liste s'ouvre sous elle : un clic, ou les flèches et Entrée, en choisit une autre.
+- **Changer de valeur** : la constante porte un chevron ▾, comme une variable ; un clic dessus, ou un double-clic sur la constante, rouvre la liste.
+- **Une autre valeur** se saisit toujours, dans le champ en tête de la liste : la saisie filtre les valeurs, et la dernière ligne, « Utiliser « … » », prend ce qui est écrit. La condition envoie une valeur qu'aucun cas ne cite à son cas par défaut.
+- **Jusqu'où** : l'entrée peut atteindre le sélecteur par un tunnel d'entrée, dans une boucle ou une autre structure, ou par l'entrée d'un autre sous-VI qui l'attend lui-même ; elle attend alors les valeurs de toutes les conditions qu'elle pilote, dans l'ordre où elles se présentent. Une valeur transformée en chemin (par « Majuscules », par exemple) n'est plus la même : elle n'est plus suivie.
+- **Blocs écrits en C++** : leur définition peut déclarer les valeurs qu'attend une entrée (`values`, voir « Écrire ses propres blocs en C++ »). Un sous-VI dont une entrée y est câblée les attend aussi.
+
+Ce n'est qu'une aide à la saisie : le programme généré est le même qu'avant.
+
 ### Désactivation
 
 Elle met une partie du diagramme de côté, comme on met du code en commentaire. Sélectionnez des blocs, clic droit, « Désactiver ce code » : ils se retrouvent dans le cadre **Actif** d'une structure désactivée, hachurés. Ils restent sur le diagramme et restent vérifiés, mais rien n'en est généré ; une erreur qui s'y trouve devient un avertissement, précédé de « Code désactivé », et n'empêche plus de compiler.
@@ -469,7 +486,7 @@ Si aucune ne l'attrape, le programme s'arrête en l'affichant, avec l'endroit d'
 Erreur 2 : tension hors limites (VI « Main », bloc n16)
 ```
 
-Les blocs de base lèvent leurs propres erreurs, avec des codes négatifs : −1 pour une exception C++ (d'un bloc du projet ou d'un nœud de code), −2 quand il n'y a plus rien à lire au clavier, −3 pour un fichier ou un dossier, −4 pour une valeur hors limites (une date, un nom de variable d'environnement). Les codes positifs restent les vôtres.
+Les blocs de base lèvent leurs propres erreurs, avec des codes négatifs : −1 pour une exception C++ (d'un bloc du projet ou d'un nœud de code), −2 quand il n'y a plus rien à lire au clavier, −3 pour un fichier ou un dossier, −4 pour une valeur hors limites (une date, un nom de variable d'environnement), −5 pour des dimensions de vecteurs ou de matrices qui ne s'accordent pas, −6 pour une matrice singulière ou un vecteur nul. Les codes positifs restent les vôtres.
 
 ### Gestion d'erreur
 
@@ -563,7 +580,9 @@ En gras, ceux de la 0.9. S'y ajoutent la constante **e** (famille Constantes) et
 - **Hors de son domaine, une fonction ne lève pas d'erreur** : elle rend « pas un nombre » (arc sinus de 2, logarithme de −1, racine carrée de −8), ou l'infini (inverse de 0). « Pas un nombre ? » et « Nombre fini ? » permettent de le tester, et « Lever une erreur si » d'en faire une erreur.
 - Dans le menu de pose et la palette, les noms d'usage mènent aux blocs : « arcsin », « asin », « sh », « argth », « log base », « clamp ».
 
-Les nombres complexes, les vecteurs et les matrices sont à la feuille de route.
+**Sur des tableaux.** Ces blocs s'appliquent aussi à des tableaux de nombres, élément par élément (0.15) : voir « Calcul sur des tableaux entiers », plus bas. Seuls Quotient et reste, Max et min et Nombre aléatoire ne le font pas.
+
+Les nombres complexes sont à la feuille de route ; les vecteurs et les matrices ont leur famille, « Algèbre ».
 
 ## Tableaux
 
@@ -606,10 +625,42 @@ Ces blocs s'adaptent au type des éléments : « Indexer un tableau » rend un f
 
 - Aucun accès ne sort d'un tableau : lire en dehors donne 0, faux ou une chaîne vide ; remplacer en dehors ne change rien. Somme et moyenne d'un tableau vide valent 0.
 - Un tableau d'entiers se convertit en tableau de flottants, et inversement, élément par élément ; la conversion est signalée comme les autres.
-- Les blocs numériques (« Additionner », « Multiplier »…) n'acceptent pas de tableau : on passe par une boucle, indexée en entrée et en sortie.
+- Les blocs numériques (« Additionner », « Multiplier », « Sinus »…) s'appliquent à un tableau élément par élément : voir la section suivante.
 - Un registre à décalage peut porter un tableau. Pour accumuler des valeurs, préférez pourtant le tunnel de sortie indexé : « Ajouter un élément » recopie le tableau à chaque tour.
 - Saisie dans l'éditeur : les valeurs se séparent par un espace ou un point-virgule, la virgule décimale est acceptée (`1; 2,5; 4`) ; booléens `V` et `F` ; une chaîne par ligne ; pour deux dimensions, une rangée par ligne.
 - Ligne de commande : `--mesures=1,2.5,4`, et `--mesures=` pour un tableau vide. Un tableau à deux dimensions garde sa valeur initiale.
+
+### Calcul sur des tableaux entiers
+
+Un bloc numérique qui reçoit un tableau de nombres là où il attend un nombre s'applique à chacun de ses éléments, et rend un tableau de même forme (0.15). Sans boucle :
+
+| Câblé | Rendu |
+| --- | --- |
+| « Multiplier » `[1; 2; 3]` et `2` | `[2, 4, 6]` : le nombre vaut pour chaque élément |
+| « Additionner » `[1; 2; 3; 4]` et `[10; 20; 30]` | `[11, 22, 33]` : élément par élément, à la taille du plus court |
+| « Sinus » `[0; 1,5707963267949]` | `[0, 1]` |
+| « Additionner » une matrice et `0,5` | la matrice, chaque élément augmenté de 0,5 |
+
+- Tous les blocs de la famille Numérique le font, sauf Quotient et reste, Max et min et Nombre aléatoire ; de même « Pas un nombre ? » et « Nombre fini ? », qui rendent un tableau de booléens. Les comparaisons (« Supérieur ? »…) et les blocs booléens ne le font pas : « Égal ? » compare deux tableaux en entier.
+- Les tableaux câblés sur un même bloc ont le même nombre de dimensions : un vecteur et une matrice lèvent une erreur de type. Leurs tailles peuvent différer : le résultat a celle du plus court, rangée par rangée pour une matrice, comme dans LabVIEW.
+- Les types suivent les mêmes règles qu'avec des nombres : des entiers donnent des entiers, un entier et un flottant donnent des flottants ; « Diviser » et « Racine carrée » rendent toujours des flottants.
+- Le C++ généré applique l'expression du bloc à chaque élément, par `flrt::map_n`, sans boucle visible ni copie de plus : `flrt::map_n([](double e0, double e1) -> double { return e0 + e1; }, mesures, 0.5)`.
+
+## Algèbre
+
+La famille **Algèbre** (0.15) traite les tableaux de flottants comme des vecteurs, à une dimension, et comme des matrices, à deux dimensions, rangée par rangée.
+
+| Groupe | Blocs |
+| --- | --- |
+| Vecteurs | Produit scalaire, Produit vectoriel (en trois dimensions), Norme, Vecteur unitaire, Angle entre deux vecteurs (en radians) |
+| Matrices | Constante matrice, Produit de matrices, Matrice fois vecteur, Transposée, Matrice identité, Dimensions d'une matrice, Trace, Déterminant, Matrice inverse, Résoudre un système |
+
+- **Constante matrice** : un double-clic la saisit, une rangée par ligne, ses valeurs séparées par un espace ou un point-virgule (`4 7`, puis `2; 6`). Une matrice peut aussi venir d'une variable de type « tableau à deux dimensions ».
+- **Dimensions** : une matrice a des rangées de même longueur. Des dimensions qui ne s'accordent pas lèvent une erreur de **code −5**, dont le message dit le calcul et les dimensions reçues : « produit de matrices : 2 × 3 par 2 × 2 (la première doit avoir autant de colonnes que la seconde a de rangées) ». Contrairement à un indice hors d'un tableau, il n'y a pas là de résultat raisonnable à rendre en silence.
+- **Calcul impossible** : l'inverse d'une matrice singulière, la solution d'un système qui n'en a pas d'unique, la direction d'un vecteur nul lèvent une erreur de **code −6**. Le déterminant d'une matrice singulière vaut simplement 0.
+- **Méthode** : élimination de Gauss avec recherche partielle du pivot, pour le déterminant, l'inverse (Gauss-Jordan) et la résolution. Une matrice est tenue pour singulière quand un pivot ne dépasse pas n · ε fois son plus grand coefficient.
+- Une gestion d'erreur attrape ces erreurs comme les autres : son cadre « En cas d'erreur » lit le code et le message.
+- Les fonctions sont dans `fl_algebra.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ peut s'en servir (`flrt::solve_system`, `flrt::determinant`…).
 
 ## Chaînes
 
@@ -1056,9 +1107,10 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 | `group` | Facultatif : le sous-groupe du bloc dans sa famille (« Trigonométrie »). Les sous-groupes se suivent dans l'ordre où le fichier les cite. |
 | `keywords` | Facultatif : d'autres mots sous lesquels la recherche de la palette trouve le bloc. |
 | `style` | `block` (par défaut), `operator` (petit bloc avec un `symbol`) ou `const`. |
-| `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. Les dernières entrées peuvent être répétables, et une sortie se répéter avec elles : voir ci-dessous. |
+| `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. Une entrée avec `values` (`["DC", "AC"]`, des valeurs de son type) les propose à la constante qu'on y câble, sans interdire d'en saisir une autre. Les dernières entrées peuvent être répétables, et une sortie se répéter avec elles : voir ci-dessous. |
 | `repeatName` | Facultatif, pour une entrée répétable ou un groupe répété : le nom d'un exemplaire, `{"one": "un indice", "many": "indices"}`, que reprennent le menu, les propriétés et les messages (« Ajouter un indice », « Nombre d'indices »). Sans lui, un bloc dont seule la dernière entrée se répète parle de ses entrées (« Nombre d'entrées », en comptant les autres), et un groupe, d'exemplaires. |
 | `fold` | Facultatif, pour un groupe répété : l'entrée qui reçoit le résultat de l'exemplaire précédent (voir ci-dessous). |
+| `map` | Facultatif : `true` pour un bloc à une seule sortie, défini par `expr`, dont les entrées sont des nombres simples (`i32`, `f64`, `num`). Il s'applique alors aussi à des tableaux, élément par élément, comme les blocs de la famille Numérique : `"map": true, "expr": "$g * $x"` multiplie chaque élément d'un tableau par le gain. |
 | `params` | Valeurs réglées dans les propriétés du bloc plutôt que câblées. |
 | `expr` | Expression C++ d'un bloc à une seule sortie. |
 | `code` | À la place de `expr` : liste d'instructions C++, pour plusieurs sorties ou aucune. |
@@ -1195,8 +1247,11 @@ python3 -m pytest tests
 
 Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à leur première modification, elles sont écrites dans `globals.json` et retirées du manifeste. La version 0.4 ne lit pas `globals.json` : elle verrait alors le projet sans ses globales.
 
-## Limites de la version 0.13.0
+## Limites de la version 0.15.0
 
+- Calcul sur des tableaux : les blocs de la famille Numérique (et « Pas un nombre ? », « Nombre fini ? ») seulement ; ni les comparaisons, ni les blocs booléens, ni les bits. Les tableaux câblés sur un même bloc ont le même nombre de dimensions ; leurs tailles peuvent différer, le résultat prend celle du plus court, sans le signaler.
+- Algèbre : des flottants seulement (un tableau d'entiers est converti) ; une matrice est un tableau de tableaux, recopié d'un bloc à l'autre comme les autres tableaux ; la résolution d'un système demande une matrice carrée (pas de moindres carrés) ; ni valeurs propres, ni décompositions. Les nombres complexes restent à venir.
+- Valeurs attendues : elles se suivent par les fils et les tunnels d'entrée, pas à travers une variable, un registre à décalage, un passage de séquence ni un bloc qui transforme la valeur. Seules les constantes simples (chaîne, entier, flottant) ont une liste ; le panneau des propriétés ne la montre pas. Une chaîne de plusieurs lignes se modifie dans son champ habituel.
 - Application : la fenêtre est celle d'Edge ou de Chrome en mode application ; leurs raccourcis y restent actifs (Ctrl+W la ferme, Ctrl+N ouvre une fenêtre du navigateur), et le profil propre à Filaire, `%LOCALAPPDATA%\Filaire\Fenetre`, retient la taille et la place de la fenêtre. Filaire s'arrête quand la dernière page de l'éditeur se ferme : ouvert aussi dans un onglet, il faut fermer les deux. Un navigateur arrêté de force, sans pouvoir prévenir, arrête Filaire une quarantaine de secondes plus tard, et une page muette pendant cinq minutes compte pour fermée. Sans Edge ni Chrome, l'éditeur s'ouvre dans le navigateur par défaut, et Filaire s'arrête de même quand son onglet se ferme. Hors de Windows, `filaire` garde sa console sauf avec `--app`.
 - Câbler au clic : les points d'ancrage valent pour un fil qui va d'une broche à l'autre dans un même cadre ; un fil qui franchit le bord d'une structure (et y gagne des tunnels) se trace seul, tronçon par tronçon. Un fil ancré ne traverse pas les structures d'un geste. Un fil qui se branche sur un autre suit son tracé du moment depuis la source : si l'autre fil change de tracé ensuite, les deux se séparent. Une source posée sur un fil reprend tous les fils de la même sortie qui passent par le point cliqué : pour n'en reprendre qu'un, visez-le après l'endroit où il se sépare des autres.
 - Entrée et sortie d'un VI : l'appel donne au sous-VI une copie de ce que reçoit la broche de gauche, qu'il modifie sur place ; un tableau est donc recopié à chaque appel, comme d'un bloc à l'autre. La valeur ne revient à une variable de l'appelant que par un fil, de la broche de droite à une écriture.
@@ -1239,7 +1294,7 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de larg
 - Le programme généré s'exécute sur un seul fil d'exécution : les variables globales ne sont pas protégées contre des accès simultanés, qui n'existent pas encore.
 - Pas encore de clusters ni d'autres types numériques. Les blocs numériques ne s'appliquent pas à un tableau entier : il faut une boucle.
 - Les tableaux sont recopiés d'un bloc à l'autre ; c'est sans importance pour des séries de mesures, à garder en tête pour de très gros volumes.
-- Une constante tableau n'a qu'une dimension ; une variable peut en avoir deux. En ligne de commande, seuls les tableaux à une dimension se donnent, et une chaîne d'un tableau ne peut pas contenir de virgule.
+- Une constante tableau n'a qu'une dimension, hormis la constante matrice de la famille « Algèbre », qui en a deux ; une variable peut en avoir deux. En ligne de commande, seuls les tableaux à une dimension se donnent, et une chaîne d'un tableau ne peut pas contenir de virgule.
 - Les tunnels entrent à gauche et sortent à droite, et ne se déplacent pas le long du bord : supprimez le fil et retirez-le si l'emplacement ne convient plus.
 - Pas de face-avant graphique : les programmes sont en console.
 - Tous les fichiers sont recompilés à chaque build.
@@ -1248,16 +1303,16 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de larg
 
 ## Feuille de route
 
-Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13).
+Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13), valeurs attendues proposées à une constante (0.14), calcul sur des tableaux entiers, vecteurs et matrices (0.15).
 
 L'ordre ci-dessous a été revu le 9 décembre 2026, avec les demandes de ce jour-là et la boîte à idées du projet. Les bases d'abord : ce qui sert dans tous les programmes passe avant ce qui ouvre un domaine.
 
-1. **Nombres complexes, vecteurs, matrices.** Un type complexe, avec sa couleur de fil, que les blocs numériques existants acceptent (module, argument, conjugué, parties réelle et imaginaire, forme polaire). Les opérations numériques sur des tableaux entiers. Les vecteurs sont les tableaux à une dimension (produit scalaire, produit vectoriel, norme, angle) ; les matrices, ceux à deux dimensions (produit, transposée, déterminant, inverse, résolution d'un système).
+1. **Nombres complexes, vecteurs, matrices.** Les opérations numériques sur des tableaux entiers, les vecteurs (produit scalaire, produit vectoriel, norme, angle) et les matrices (produit, transposée, déterminant, inverse, résolution d'un système) sont faits en 0.15. Reste un type complexe, avec sa couleur de fil, que les blocs numériques existants acceptent (module, argument, conjugué, parties réelle et imaginaire, forme polaire).
 2. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement ; transformée de Fourier, filtres, fenêtres. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
 3. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
-4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre).
+4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre). Une énumération proposera ses valeurs à la constante qu'on lui câble, comme le font depuis la 0.14 les cas d'une condition.
 5. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante. Liaisons série et instruments.
-6. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
+6. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Un nœud de propriété piloté par une entrée proposera les valeurs que prend la propriété, comme les cas d'une condition depuis la 0.14 (demandé le 11 décembre). Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
 7. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
 8. **Code textuel.** Après le nœud de code C++ : les fichiers C et C++ d'un projet ouverts dans des onglets de l'éditeur ; des fichiers C++ libres compilés avec le projet, qui appellent les VI et que les VI appellent ; un bloc créé à partir du prototype d'une fonction ; enfin un projet dont le point d'entrée est un `main.cpp` écrit à la main.
 9. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application (fait en 0.13, à la demande du 10 décembre), puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.

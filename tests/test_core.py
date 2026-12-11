@@ -159,7 +159,7 @@ def test_exemple_variables(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["Lot conforme", "défauts relevés = 0", "maximum (V) = 5.2"]
     gen = tmp_path / "DemoVariables" / "build" / "gen"
-    assert sorted(os.listdir(gen)) == ["CMakeLists.txt", "fl_files.h", "fl_globals.cpp", "fl_globals.h", "fl_runtime.h", "fl_text.h",
+    assert sorted(os.listdir(gen)) == ["CMakeLists.txt", "fl_algebra.h", "fl_files.h", "fl_globals.cpp", "fl_globals.h", "fl_runtime.h", "fl_text.h",
                                        "main.cpp", "vi_Limites.cpp", "vi_Limites.h", "vi_Main.cpp", "vi_Main.h"]
     limites = (gen / "vi_Limites.cpp").read_text(encoding="utf-8")
     assert "    const bool ge_n4 = mesure_V >= flg::limite_basse_V;\n" in limites

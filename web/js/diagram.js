@@ -13,12 +13,14 @@ import {
 } from './geometry.js';
 import {
   BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline,
+  formatValue,
 } from './types.js';
 import {
   STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
   frameWord, caseKind, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight,
 } from './structures.js';
-import { showMenu, showVariablePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
+import { showMenu, showVariablePicker, showValuePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
+import { expectedAt, constantChoices, fitsType } from './choices.js';
 import { field, textInput, typeFields } from './fields.js';
 import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, CODE_HEAD, CODE_LINE, CODE_PAD, CODE_TAB } from './code.js';
 import { showPose, rememberPosed } from './pose.js';
@@ -129,7 +131,10 @@ export class DiagramView {
       return { id: v.id, name: v.name, type, declared: v.type, scope: v.scope, constant: !!v.const };
     };
     // debug : le mode Débogage est coché, ce qui décide du cadre d'une désactivation qui le suit.
-    return { blocks: p.blocks, analysis: p.analysis, vi, coerced: new Set(vi?.coerced || []), variable, debug: !!S.info?.settings?.debug };
+    const ctx = { blocks: p.blocks, analysis: p.analysis, vi, coerced: new Set(vi?.coerced || []), variable, debug: !!S.info?.settings?.debug };
+    // Valeurs qu'attendent les entrées où une constante est câblée (choices.js).
+    ctx.choices = (node, type) => constantChoices(doc, ctx, node, type);
+    return ctx;
   }
 
   // Rang d'exécution à afficher sur les nœuds. Sans fil entre eux, les nœuds d'un cadre s'exécutent
@@ -408,6 +413,12 @@ export class DiagramView {
           s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
           s('text', { class: 'nt-value', x: 7, y: 14, text: g.text }),
           s('title', { text: g.full }));
+        if (g.pickX) {
+          el.append(s('g', { class: 'var-pick value-pick', 'data-node': node.id },
+            s('title', { text: 'Choisir une des valeurs attendues' }),
+            s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: g.h - 2 }),
+            s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
+        }
         break;
       case 'operator':
         el.append(
@@ -1267,10 +1278,12 @@ export class DiagramView {
     }
 
     if (pickEl && !additive) {
-      // Le chevron d'une variable : la liste des variables, sous le bloc.
+      // Le chevron d'une variable : la liste des variables, sous le bloc ; celui d'une constante : les
+      // valeurs qu'attend l'entrée où elle est câblée.
       this.select([pickEl.dataset.node]);
       this.updateSelectionClasses();
-      this.pickVariableSoon(pickEl.dataset.node);
+      if (pickEl.classList.contains('value-pick')) this.pickValueSoon(pickEl.dataset.node);
+      else this.pickVariableSoon(pickEl.dataset.node);
       return;
     }
 
@@ -2523,7 +2536,8 @@ export class DiagramView {
         node.props.value = !node.props.value;
       });
     } else if (g.kind === 'const') {
-      if (isEditable(g.type)) this.editInline(node, g, 'value');
+      if (g.choices?.length) this.pickValue(id);
+      else if (isEditable(g.type)) this.editInline(node, g, 'value');
     } else if (g.kind === 'var') {
       this.pickVariable(id);
     } else if (g.kind === 'comment') {
@@ -2802,6 +2816,45 @@ export class DiagramView {
   pickVariableSoon(id) {
     setTimeout(() => {
       if (this.doc?.node(id)) this.pickVariable(id);
+    }, 0);
+  }
+
+  // Liste des valeurs qu'attendent les entrées où la constante est câblée, sous la constante : en
+  // choisir une, ou en saisir une autre, comme dans son champ.
+  pickValue(id) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const o = this.pos.get(id);
+    const g = this.geo.get(id);
+    if (!node || !o || g?.kind !== 'const') return;
+    const current = node.props.value ?? defaultValue(g.type);
+    // Une chaîne de plusieurs lignes ne tient pas dans le champ de la liste : elle garde son éditeur.
+    if (!g.choices?.length || (typeof current === 'string' && current.includes('\n'))) {
+      if (isEditable(g.type)) this.editInline(node, g, 'value');
+      return;
+    }
+    this.closeEditor(true);
+    const r = this.svg.getBoundingClientRect();
+    const v = doc.view;
+    const base = node.props.base;
+    showValuePicker(r.left + v.x + o.x * v.k, r.top + v.y + (o.y + g.h + 3) * v.k, {
+      type: g.type,
+      text: valueText(g.type, current, base),
+      current,
+      values: g.choices.map((value) => ({ value, label: formatValue(g.type, value, base), text: valueText(g.type, value, base) })),
+      parse: (text) => parseValue(g.type, text),
+      onPick: (value) => {
+        if (JSON.stringify(value) === JSON.stringify(node.props.value)) return;
+        doc.change(() => {
+          node.props.value = value;
+        });
+      },
+    });
+  }
+
+  pickValueSoon(id) {
+    setTimeout(() => {
+      if (this.doc?.node(id)) this.pickValue(id);
     }, 0);
   }
 
@@ -3121,10 +3174,19 @@ export class DiagramView {
         ]);
       } else {
         const wired = this.wireInto(ep);
+        // Une entrée qui attend certaines valeurs (choices.js) : la constante prend la première, et la
+        // liste s'ouvre pour en choisir une autre ou en saisir une.
+        const ctx = this.ctx || this.context();
+        const expected = ep.side === 'inner' ? [] : expectedAt(doc, ctx, ep.node, ep.pin).filter((v) => fitsType(type, v));
+        const constantItem = expected.length ? { type: constant, props: { value: expected[0] }, pickValue: true } : { type: constant, props: {} };
+        // Assez loin de l'entrée pour qu'aucune des valeurs proposées, chevron compris, ne la recouvre.
+        const constantDx = expected.length
+          ? -Math.max(90, ...expected.map((value) => describeNode({ id: '', type: constant, props: { value } }, ctx).w + 40))
+          : -90;
         showMenu(e.clientX, e.clientY, [
           indexing,
           indexing ? '-' : null,
-          constant ? { label: 'Créer une constante', action: () => this.attach({ type: constant, props: {} }, ep, -90) } : null,
+          constant ? { label: 'Créer une constante', action: () => this.attach(constantItem, ep, constantDx) } : null,
           { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'local', name, dataType: type } }, ep, -110) },
           { label: 'Créer une entrée du VI', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'in', name, dataType: type } }, ep, -110) },
           wired || removeTunnel ? '-' : null,
@@ -3440,5 +3502,6 @@ export class DiagramView {
     });
     emit('selection');
     if (item.type === 'var') this.pickVariableSoon(created.id);
+    else if (item.pickValue) this.pickValueSoon(created.id);
   }
 }

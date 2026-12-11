@@ -103,6 +103,11 @@ Json ProjectAnalysis::toJson() const
                 tj.set("type", typeId(t.type));
                 tj.set("written", t.written);   // une entrée où le VI écrit est passée par copie
                 if (t.inout) tj.set("inout", true);   // entrée et sortie : une broche de chaque côté de l'appel
+                if (!t.values.empty()) {
+                    Json values = Json::array();
+                    for (const Json& v : t.values) values.push(v);
+                    tj.set("values", values);
+                }
                 arr.push(tj);
             }
             return arr;
@@ -342,6 +347,14 @@ public:
             for (int k = 2; !funcNames.insert(name).second; ++k) name = base + "_" + std::to_string(k);
             result_.vis[kv.first].iface.funcName = name;
         }
+        // Valeurs attendues par les entrées : une fois toutes les interfaces connues, celles des sous-VI
+        // servant à leurs appelants.
+        for (auto& kv : result_.vis) {
+            for (Terminal& t : kv.second.iface.inputs) {
+                for (const Json& v : expectedValues(kv.first, t.id))
+                    if (isValueOf(t.type, v)) t.values.push_back(v);
+            }
+        }
         for (const auto& kv : project_.vis) visit(kv.first);
         for (auto& kv : result_.vis) kv.second.ok = !result_.hasErrors(kv.first);
     }
@@ -537,6 +550,67 @@ private:
         }
         for (const Variable& v : vi.variables)
             if (v.scope == "local" && va.vars[v.id].reads + va.vars[v.id].writes > 0) va.locals.push_back(v.id);
+    }
+
+    // Valeurs attendues par l'entrée varId d'un VI : où que la variable soit lue, ce que sa valeur va
+    // piloter. Le sélecteur d'une condition attend les valeurs de ses cas ; l'entrée d'un sous-VI, celles
+    // que ce sous-VI attend ; l'entrée d'un bloc, celles que sa définition déclare (« values »). La valeur
+    // se suit à travers les tunnels d'entrée des structures, pas à travers un calcul : ce qu'un bloc en
+    // fait n'est plus elle. Dans l'ordre où on les rencontre, sans doublon. Un VI qui s'appelle lui-même
+    // ne s'attend pas : un appel déjà en cours de parcours ne rend rien.
+    std::vector<Json> expectedValues(const std::string& viName, const std::string& varId)
+    {
+        const std::string key = viName + '\n' + varId;
+        const auto done = expected_.find(key);
+        if (done != expected_.end()) return done->second;
+        std::vector<Json> out;
+        const auto vit = project_.vis.find(viName);
+        if (vit == project_.vis.end() || !expecting_.insert(key).second) return out;
+        collectExpected(vit->second.diagram, varId, out);
+        expecting_.erase(key);
+        expected_[key] = out;
+        return out;
+    }
+
+    // Les lectures de la variable, à toutes les profondeurs.
+    void collectExpected(const Diagram& d, const std::string& varId, std::vector<Json>& out)
+    {
+        for (const Node& n : d.nodes) {
+            if (n.type == kNodeVar && !isWrite(n) && n.props["var"].asString() == varId) followExpected(d, n.id, "out", out);
+            for (const Diagram& f : n.frames) collectExpected(f, varId, out);
+        }
+    }
+
+    // Les broches qu'alimente la sortie pin du nœud node, dans le diagramme d (la face intérieure d'une
+    // structure quand node est la structure dont d est un cadre).
+    void followExpected(const Diagram& d, const std::string& node, const std::string& pin, std::vector<Json>& out)
+    {
+        const auto add = [&out](const Json& v) {
+            const std::string text = v.dumpInline();
+            if (std::none_of(out.begin(), out.end(), [&](const Json& w) { return w.dumpInline() == text; })) out.push_back(v);
+        };
+        for (const Wire& w : d.wires) {
+            if (w.from.node != node || w.from.pin != pin) continue;
+            const Node* target = d.findNode(w.to.node);
+            if (!target) continue;   // la face intérieure de la structure qui contient d : un tunnel de sortie
+            if (target->type == kNodeCase && w.to.pin == kPinSelector) {
+                for (const Diagram& f : target->frames) {
+                    if (!f.values.isArray()) continue;
+                    for (const Json& v : f.values.items()) add(v);
+                }
+            } else if (target->type == kNodeSubVi) {
+                for (const Json& v : expectedValues(target->props["vi"].asString(), w.to.pin)) add(v);
+            } else if (target->isStructure()) {
+                const Tunnel* t = target->findTunnel(w.to.pin);
+                if (!t || t->kind != "in" || t->indexing) continue;
+                for (const Diagram& f : target->frames) followExpected(f, target->id, t->id, out);
+            } else if (const BlockDef* b = project_.blocks.find(target->type)) {
+                for (const PinDef& p : b->inputsFor(target->props)) {
+                    if (p.id != w.to.pin) continue;
+                    for (const Json& v : p.values) add(v);
+                }
+            }
+        }
     }
 
     // Parcours en profondeur : un VI est analysé après les sous-VI qu'il appelle.
@@ -1138,6 +1212,13 @@ private:
         bool hasGeneric = false;
         bool numeric = false;
         bool conflict = false;
+        // Élément par élément (« map », 0.15) : une entrée simple reçoit aussi un tableau de nombres, dont
+        // chaque élément est traité comme la valeur attendue ; la sortie est un tableau de même forme. Les
+        // tableaux reçus ont tous le même nombre de dimensions : extra le dit, entrée par entrée.
+        const bool mapped = info.block->map;
+        std::map<std::string, int> extra;
+        std::set<std::string> badRank;   // entrées dont le tableau n'a pas le nombre de dimensions des autres : déjà signalées
+        int mapRank = 0;
         // Toutes les entrées génériques attendent-elles la même chose (deux valeurs, deux tableaux) ?
         bool symmetric = true;
         int genericRank = -1;
@@ -1150,11 +1231,28 @@ private:
             InputInfo ii = connectionOf(va, n.id, pin, scope);
             if (!ii.connected && !ii.hasDefault)
                 error(vi.name, n.id, "L'entrée « " + pin.name + " » de « " + info.block->name + " » n'est pas câblée.", pin.id);
+            Type received = ii.sourceType;   // ce que voit la broche : l'élément d'un tableau reçu élément par élément
+            if (mapped && ii.connected && isConcrete(received) && received.rank > 0 &&
+                (received.base == Base::I32 || received.base == Base::F64)) {
+                if (mapRank == 0) mapRank = received.rank;
+                if (received.rank != mapRank) {
+                    error(vi.name, n.id,
+                          "Les tableaux câblés sur « " + info.block->name + " » doivent avoir le même nombre de dimensions (" +
+                              std::to_string(mapRank) + " et " + std::to_string(received.rank) + " reçus).",
+                          pin.id, ii.wire);
+                    conflict = true;
+                    badRank.insert(pin.id);
+                    received = Type::Unknown;
+                } else {
+                    extra[pin.id] = received.rank;
+                    received = Type(received.base, 0);
+                }
+            }
             if (isGeneric(pin.type)) {
                 hasGeneric = true;
                 if (pin.type.base == Base::Num) numeric = true;
-                if (ii.connected && isConcrete(ii.sourceType)) {
-                    const Type source = ii.sourceType;
+                if (ii.connected && isConcrete(received)) {
+                    const Type source = received;
                     const Type bound = source.rank >= pin.type.rank ? Type(source.base, source.rank - pin.type.rank) : Type::Unknown;
                     if (bound == Type::Unknown || (pin.type.base == Base::Num && !isNumeric(bound))) {
                         mismatch(vi, info, pin, pin.type, source, ii.wire);
@@ -1192,11 +1290,17 @@ private:
         for (const PinDef& pin : info.inputs) {
             InputInfo& ii = info.in[pin.id];
             ii.type = resolved(pin.type);
-            if (!ii.connected || !isConcrete(ii.sourceType) || !isConcrete(ii.type)) continue;
+            // Un tableau reçu élément par élément : la broche en attend un de même forme, de son type.
+            if (const auto it = extra.find(pin.id); it != extra.end() && isConcrete(ii.type)) ii.type = Type(ii.type.base, it->second);
+            if (badRank.count(pin.id) || !ii.connected || !isConcrete(ii.sourceType) || !isConcrete(ii.type)) continue;
             if (!convertible(ii.sourceType, ii.type)) mismatch(vi, info, pin, ii.type, ii.sourceType, ii.wire);
             else ii.coerced = ii.sourceType != ii.type;
         }
-        for (const PinDef& pin : info.outputs) info.out[pin.id] = resolved(pin.type);
+        info.mapRank = conflict ? 0 : mapRank;
+        for (const PinDef& pin : info.outputs) {
+            const Type t = resolved(pin.type);
+            info.out[pin.id] = info.mapRank > 0 && isConcrete(t) ? Type(t.base, t.rank + info.mapRank) : t;
+        }
     }
 
     // Cas d'une condition sur un entier ou une chaîne : chacun a ses valeurs, un seul est le cas par
@@ -1668,6 +1772,8 @@ private:
     const std::set<std::string>* conditional_ = nullptr;              // ceux du VI en cours d'analyse
     std::map<std::string, Type> inferred_;   // passe en cours : type commun de ce qu'on écrit dans chaque variable automatique
     int deadDepth_ = 0;                      // > 0 : on analyse le cadre écarté d'une structure de désactivation
+    std::map<std::string, std::vector<Json>> expected_;   // « VI\nvariable » : valeurs attendues par cette entrée
+    std::set<std::string> expecting_;                     // celles dont le parcours est en cours
 };
 
 }  // namespace

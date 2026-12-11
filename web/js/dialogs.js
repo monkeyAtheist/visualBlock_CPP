@@ -286,6 +286,97 @@ export function showVariablePicker(x, y, opts) {
   input.select();
 }
 
+// Valeurs qu'attend l'entrée où une constante est câblée (0.14), sous la constante. Le champ montre sa
+// valeur ; la liste, les valeurs attendues. Taper filtre la liste, et une valeur qui n'y est pas reste
+// permise : la dernière ligne la propose. opts : { type, text, current, values: [{ value, label, text }],
+// parse(text) → { ok, value }, onPick(value) }.
+export function showValuePicker(x, y, opts) {
+  closeMenu();
+  const label = 'Valeur';
+  const input = h('input', { type: 'text', class: 'picker-input', spellcheck: 'false', autocomplete: 'off', 'aria-label': label, placeholder: label });
+  input.value = opts.text;
+  const list = h('div', { class: 'picker-list', role: 'listbox' });
+  const box = h('div', { class: 'menu picker value-picker' }, input, list);
+  const same = (a, b) => typeof a === typeof b && a === b;
+  let rows = [];
+  let index = -1;
+  let typed = false;   // tant que rien n'est saisi, toutes les valeurs sont proposées
+
+  const run = (row) => {
+    closeMenu();
+    row.action();
+  };
+  const render = () => {
+    const text = input.value;
+    const query = typed ? normalize(text.trim()) : '';
+    const parsed = opts.parse(text);
+    const exact = parsed.ok ? opts.values.find((v) => same(v.value, parsed.value)) : null;
+    rows = opts.values
+      .filter((v) => !query || normalize(v.text).includes(query))
+      .map((v) => ({ item: v, action: () => opts.onPick(v.value) }));
+    const free = typed && parsed.ok && !exact
+      ? { label: `Utiliser « ${text} »`, sym: '✎', hint: 'hors liste', action: () => opts.onPick(parsed.value) }
+      : null;
+    if (free) rows.push(free);
+    // Ligne active : la valeur actuelle tant que rien n'est saisi (aucune si elle n'est pas dans la
+    // liste : Entrée la garde), puis la valeur saisie, qu'elle soit dans la liste ou non.
+    if (index < 0) {
+      index = !typed ? rows.findIndex((r) => r.item && same(r.item.value, opts.current))
+        : exact ? rows.findIndex((r) => r.item === exact)
+          : free ? rows.length - 1 : -1;
+    }
+    index = Math.min(index, rows.length - 1);
+
+    list.replaceChildren();
+    if (!query && rows.some((r) => r.item)) list.append(h('div', { class: 'picker-group' }, 'Valeurs attendues'));
+    rows.forEach((row, i) => {
+      if (row === free && rows.length > 1) list.append(h('div', { class: 'menu-sep' }));
+      const v = row.item;
+      const isCurrent = !!v && same(v.value, opts.current);
+      list.append(h('button', {
+        class: 'menu-item' + (i === index ? ' active' : '') + (isCurrent ? ' current' : ''),
+        role: 'option',
+        tabindex: '-1',
+        onclick: () => run(row),
+      },
+      v ? h('span', { class: 'var-dot ' + typeClass(opts.type) }) : h('span', { class: 'sym' }, row.sym),
+      h('span', { class: 'var-name' }, v ? v.label : row.label),
+      h('span', { class: 'menu-hint' }, v ? (isCurrent ? 'actuelle' : '') : row.hint)));
+    });
+    if (!rows.length) {
+      list.append(h('div', { class: 'picker-empty' }, parsed.ok ? 'Aucune valeur attendue ne correspond.' : 'Ce n\'est pas une valeur de ce type.'));
+    }
+    list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  };
+
+  input.addEventListener('input', () => {
+    typed = true;
+    index = -1;
+    render();
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      index = Math.min(rows.length - 1, index + 1);
+      render();
+      e.preventDefault();
+    } else if (e.key === 'ArrowUp') {
+      index = Math.max(0, index - 1);
+      render();
+      e.preventDefault();
+    } else if (e.key === 'Enter') {
+      if (rows[index]) run(rows[index]);
+      else closeMenu();
+      e.preventDefault();
+    }
+  });
+
+  render();
+  placeOverlay(box, x, y);
+  installOverlay(box);
+  input.focus();
+  input.select();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Boîtes de dialogue
 // ---------------------------------------------------------------------------------------------

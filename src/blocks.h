@@ -67,6 +67,9 @@ std::string typeLabel(Type t);          // libellé lisible en français : « ta
 std::string cppType(Type t);            // type C++ correspondant : « std::vector<double> »
 
 constexpr bool isNumeric(Type t) { return t.rank == 0 && (t.base == Base::I32 || t.base == Base::F64); }
+// Vrai si v est une valeur simple de type t : une chaîne pour une chaîne, un nombre pour un nombre (un
+// entier représentable pour un entier). Jamais pour un booléen ni pour un tableau.
+bool isValueOf(Type t, const Json& v);
 constexpr bool isGeneric(Type t) { return t.base == Base::Num || t.base == Base::Any; }
 constexpr bool isConcrete(Type t)
 {
@@ -96,6 +99,9 @@ struct PinDef {
     // copy son rang (1 pour celle qui garde l'identifiant) ; 0 pour une broche hors du groupe.
     std::string origin;
     int copy = 0;
+    // Entrée qui attend l'une de quelques valeurs (« values ») : l'éditeur les propose à la constante
+    // qu'on y câble, sans interdire d'en saisir une autre. Les exemplaires d'un groupe les gardent.
+    std::vector<Json> values;
 };
 
 const int kMaxRepeat = 32;                 // plafond du nombre d'exemplaires d'une entrée répétable
@@ -128,6 +134,7 @@ struct BlockDef {
     std::vector<std::string> includes;   // en-têtes nécessaires, ex. "<cmath>" ou "\"mon_bloc.h\""
     bool isInline = false;               // l'expression est recopiée chez les consommateurs (constantes)
     std::string fold;                    // entrée qui reçoit le résultat de l'exemplaire précédent du groupe
+    bool map = false;                    // « map » : s'applique aussi à des tableaux, élément par élément (0.15)
     Json raw;                            // description d'origine, transmise à l'éditeur
 
     const PinDef* input(const std::string& pinId) const;

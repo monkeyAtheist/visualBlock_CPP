@@ -287,3 +287,16 @@ def test_changer_de_workspace_deplace_l_inscription(app_run, tmp_path):
     cmd = [BINARY, "serve", str(autre), "--port", str(free_port()), "--app", *DEV_ARGS]
     done = subprocess.run(cmd, capture_output=True, text=True, env=run.env, timeout=10)
     assert done.returncode == 0 and "tourne déjà sur ce workspace" in done.stdout, done.stdout + done.stderr
+    # La fenêtre s'ouvre sur l'instance. Attendre que ce faux navigateur soit noté : la fin du test l'arrête.
+    assert f"--app=http://127.0.0.1:{run.port}/" in run.launches(2)[1]["args"]
+
+    old = AppRun(tmp_path)   # l'ancien workspace, qui n'est plus inscrit : un serveur à lui
+    old.start()
+    try:
+        assert old.port != run.port and old.alive()
+        old.page("hello", "x")
+        old.page("bye", "x")
+        assert old.wait_exit(5) == 0
+    finally:
+        old.stop()
+    assert run.alive()

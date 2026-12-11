@@ -41,6 +41,9 @@ struct Terminal {
     bool written = false;      // le VI y écrit (écriture câblée) : une entrée est alors passée par copie
     bool needsInit = false;    // sortie à mettre à sa valeur initiale en tête de fonction
     bool inout = false;        // entrée et sortie à la fois : un seul paramètre, passé par référence
+    // Entrée : les valeurs que le VI attend (0.14), celles des cas d'une condition dont elle pilote le
+    // sélecteur. L'éditeur les propose à la constante câblée sur l'appel ; le code n'en dépend pas.
+    std::vector<Json> values;
 };
 
 struct ViInterface {
@@ -106,6 +109,7 @@ struct NodeInfo {
     std::vector<PinDef> inputs;             // broches effectives du nœud
     std::vector<PinDef> outputs;
     Type generic = Type::Unknown;           // type générique résolu (num / any)
+    int mapRank = 0;                        // bloc « map » qui reçoit des tableaux : leur nombre de dimensions (0.15)
     std::map<std::string, InputInfo> in;    // par identifiant de broche d'entrée
     std::map<std::string, Type> out;        // type de chaque sortie
     std::set<std::string> usedOut;          // sorties d'où part au moins un fil

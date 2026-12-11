@@ -538,7 +538,7 @@ def test_types_de_tableaux_incompatibles(tmp_path):
     mots = b.const("string_array", ["a"])
     x = b.const("f64", 1)
     drapeaux = b.const("bool_array", [True])
-    b.show("r1", b.block("num.add", {"x": a, "y": x}))
+    b.show("r1", b.block("num.add", {"x": mots, "y": x}))   # un tableau de nombres s'additionne élément par élément (0.15)
     b.show("r2", b.block("arr.size", {"a": x}))
     b.show("r3", b.block("arr.sum", {"a": mots}))
     b.show("r4", b.block("arr.concat", {"a": a, "b": mots}))
@@ -552,7 +552,7 @@ def test_types_de_tableaux_incompatibles(tmp_path):
     code, out = check(tmp_path, {"Main": b.vi()})
     assert code == 1
     for message in (
-        "Types incompatibles sur l'entrée « x » de « Additionner » : attendu numérique, reçu tableau de flottants (DBL).",
+        "Types incompatibles sur l'entrée « x » de « Additionner » : attendu numérique, reçu tableau de chaînes.",
         "Types incompatibles sur l'entrée « tableau » de « Taille du tableau » : attendu tableau, reçu flottant (DBL).",
         "Types incompatibles sur l'entrée « tableau » de « Somme des éléments » : attendu tableau de nombres, reçu tableau de chaînes.",
         "Types incompatibles : les entrées de ce bloc doivent être de même nature (tableau de flottants (DBL) et tableau de chaînes reçus).",
