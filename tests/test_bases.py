@@ -50,7 +50,7 @@ def test_constantes_variables_et_sorties_dans_leur_base(tmp_path):
     cpp = generated(d)
     # Une constante simple se recopie là où elle sert ; un tableau a sa variable.
     for literal in ("flrt::print(0xFF);", "flrt::print(static_cast<int32_t>(0xFFFFFFFFu));", "flrt::print(0b0101'1010);",
-                    "= std::vector<int32_t>{0x01, 0xFF};", "flrt::print(7);", "int32_t motif = 0b0101;"):
+                    " i32_array_n7{0x01, 0xFF};", "flrt::print(7);", "int32_t motif = 0b0101;"):
         assert literal in cpp, literal
     main = open(os.path.join(d, "build", "gen", "main.cpp"), encoding="utf-8").read()
     assert 'args.get_i32("masque", 0x10)' in main

@@ -112,8 +112,9 @@ export function intBaseField(key, base, onCommit) {
 export function typeFields(type, natures, onChange) {
   const { base, rank } = splitType(type);
   const concrete = isConcrete(type);
-  const fields = [field('Type', select('dataType', concrete ? base : 'auto', natures, (v) => onChange(v === 'auto' ? 'auto' : makeType(v, rank))))];
-  if (concrete) {
+  // Une matrice (0.19) ne forme pas de tableau : elle n'a pas de forme à choisir.
+  const fields = [field('Type', select('dataType', concrete ? base : 'auto', natures, (v) => onChange(v === 'auto' ? 'auto' : makeType(v, v === 'mat' ? 0 : rank))))];
+  if (concrete && base !== 'mat') {
     const shapes = rank > 2 ? [...SHAPES, [String(rank), `Tableau à ${rank} dimensions`]] : SHAPES;
     fields.push(field('Forme', select('shape', String(rank), shapes, (v) => onChange(makeType(base, Number(v))))));
   }

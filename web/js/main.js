@@ -3,7 +3,7 @@
 import { h, s, wheelSideways } from './util.js';
 import {
   S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, setActive, closeTab, closeTabs, saveDoc,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal,
+  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc,
 } from './store.js';
 import { api } from './api.js';
 import { startPresence } from './presence.js';
@@ -12,6 +12,7 @@ import { initSidebar, showInTree } from './sidebar.js';
 import { initInspector } from './inspector.js';
 import { initDock, showDockTab } from './dock.js';
 import { initGlobalsPage } from './globals.js';
+import { initMacrosPage } from './macros.js';
 import { showInfo, showMenu } from './dialogs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +22,7 @@ initSidebar(view);
 initInspector(view);
 initDock(view);
 initGlobalsPage(view);
+initMacrosPage();
 
 // ---------------------------------------------------------------------------------------------
 // Onglets
@@ -86,7 +88,7 @@ function tabMenu(tab, x, y) {
       disabled: !tab.dirty,
       action: () => saveDoc(tab).then(() => setStatus('Enregistré', 'good')).catch(reportError),
     } : null,
-    { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null) },
+    { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null, vi ? undefined : tab.kind) },
     { label: 'Ouvrir le dossier du projet', action: () => reveal('project', tab.project).catch(reportError) },
   ]);
 }
@@ -177,7 +179,7 @@ function renderToolchains() {
 }
 
 async function save() {
-  const doc = activeDoc();
+  const doc = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros (0.28)
   if (!doc || !doc.dirty) return;
   try {
     await saveDoc(doc);
@@ -208,6 +210,7 @@ function showHelp() {
       ['Tirer le segment qui touche une broche', 'laisse un bout contre la broche et ajoute deux coudes : le fil contourne ce qui le gênait'],
       ['Alt + tirer un segment', 'ne déplace que le fil saisi, quand plusieurs fils d\'une même sortie suivent ce tronçon'],
       ['Clic droit sur un fil', '« Tracé automatique » lui rend le tracé qu\'il prend seul'],
+      ['Clic sur un fil', 'ses propriétés disent ce qu\'il porte, son type, d\'où il part et où il arrive, ses autres destinations, et ce qu\'il devient dans le C++'],
       ['Double-clic sur un bloc', 'modifie une valeur, bascule un booléen, ouvre un sous-VI'],
       ['Glisser un VI de la liste des projets', 'l\'appelle comme sous-VI'],
     ]),
@@ -248,6 +251,11 @@ function showHelp() {
       ['Portée, dans les propriétés', 'locale au VI, entrée ou sortie du VI (ses broches quand un autre VI l\'appelle) ; elle vaut pour tous les accès de la variable'],
       ['« Entrée et sortie du VI »', 'le VI la reçoit, la modifie et la rend : l\'appel la reçoit à gauche et la redonne à droite, sur la même ligne ; le C++ la passe par référence'],
       ['« Variables globales », dans l\'arborescence', 'la page du projet où se déclarent les variables et les constantes communes à tous ses VI'],
+      ['« Macros », dans l\'arborescence', 'la page des #define du projet, que voient tous ses VI : pour la compilation conditionnelle, et des valeurs que le bloc « Valeur d\'une macro » lit'],
+      ['Clic droit sur un VI, « Macros du VI »', 'la page de ses propres macros, qui s\'enregistrent avec lui (Ctrl+S) et s\'annulent avec lui (Ctrl+Z)'],
+      ['Sur une page des macros', 'macros, macros-fonctions NOM(a, b) et directives #ifdef, #ifndef, #if, #elif, #else, #endif, #undef, #error ; « ⋯ » insère dessous, entoure d\'une condition, retire ; la colonne « Compilée » dit ce qui compte'],
+      ['« #ifdef », « #ifndef », « #if », parmi les structures', 'une désactivation selon une condition : son cadre Actif est compilé si la macro est définie, ou la condition vraie ; « Placer dans » y met une sélection'],
+      ['« Appeler une macro », parmi les constantes', 'appelle une macro-fonction : une entrée par paramètre, autant que voulu pour « ... »'],
       ['Onglet numéroté sur un bloc', 'son rang d\'exécution dans le cadre : sans fil entre eux, les blocs s\'exécutent de gauche à droite, puis de haut en bas'],
       ['« Affichage », dans les propriétés d\'un entier', 'montre une constante ou une variable entière en décimal, en hexadécimal (0x0FFF) ou en binaire (0b0101_1010) ; un entier se saisit dans les trois'],
     ]),
@@ -263,6 +271,7 @@ function showHelp() {
     rows([
       ['« Nœud de code C++ », parmi les structures', 'un bloc dont on écrit le corps en C++ : ses entrées et ses sorties sont des variables du code'],
       ['Double-clic sur le nœud', 'ouvre son texte ; Tab indente, Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne'],
+      ['Ctrl+Espace, dans le texte', 'propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI ; Entrée ou Tab insère'],
       ['Clic droit sur le nœud', 'ajoute une entrée ou une sortie, lui donne un titre'],
       ['Clic droit sur une de ses broches', 'change son nom (le texte suit) ou son type, la monte, la descend, la retire'],
       ['Coin bas droit', 'le redimensionne'],
@@ -279,6 +288,8 @@ function showHelp() {
       ['Clic droit sur un fil qui croise une structure', '« Faire passer par… » l\'y câble après coup'],
       ['Clic droit sur une sélection', '« Placer dans » une boucle, une condition, une séquence ; ou « Désactiver ce code »'],
       ['Clic droit sur le bord d\'une structure', 'ses réglages : registre à décalage d\'une boucle, cas d\'une condition, cadres d\'une séquence'],
+      ['Clic droit sur un tunnel de boucle', '« Remplacer par un registre à décalage » : le tunnel d\'entrée et le tunnel de sortie qui en dépend n\'en font qu\'un, fils gardés'],
+      ['Registre « sur une variable »', 'la boucle lit la variable au début de chaque tour et l\'écrit à la fin, sans copie (clic droit sur le registre, ou propriétés de la boucle)'],
       ['« Retirer …, garder son contenu », dans ce menu', 'retire le cadre et laisse ses blocs sur la feuille, reliés en direct ; Suppr supprime tout'],
       ['Flèches ◂ ▸ de la légende', 'affichent le cas ou le cadre précédent, suivant'],
       ['Coin bas droit d\'une structure', 'la redimensionne'],
@@ -312,7 +323,20 @@ function showHelp() {
       ['Boucle For sans N', 's\'arrête au bout du plus court des tableaux indexés'],
       ['Double-clic sur une constante tableau', 'saisit ses valeurs : 1; 2,5; 4 ; une matrice, une rangée par ligne'],
       ['Tableau câblé sur un bloc numérique', 'le bloc s\'applique à chaque élément : un tableau et un nombre, ou deux tableaux, élément par élément, à la taille du plus court'],
+      ['Tableaux câblés sur Et, Ou, Non', 'de même, élément par élément ; « Tous vrais ? » et « Au moins un vrai ? » résument un tableau de booléens'],
+      ['Deux tableaux sur « Égal ? », « Supérieur ? »…', 'comparés en entier, dans l\'ordre du dictionnaire ; « Égal élément par élément ? » rend un tableau de booléens'],
       ['Famille « Algèbre »', 'vecteurs et matrices : produits, norme, transposée, déterminant, inverse, résolution d\'un système'],
+      ['Famille « Analyse »', 'séries de mesures : dérivées, intégrales, statistiques, interpolation, ajustements ; gradient, divergence, rotationnel d\'un champ sur une grille'],
+      ['Famille « Signal »', 'signaux de test et bruit, transformée de Fourier et spectre, fenêtres, filtres de Butterworth, moyenne glissante, filtre médian, convolution et corrélation'],
+    ]),
+    h('h4', {}, 'Matrices, propriétés et méthodes'),
+    rows([
+      ['Fil double, brun', 'porte une matrice : une valeur à part entière, toutes ses rangées de même longueur, qui ne forme pas de tableau'],
+      ['Additionner, Soustraire, Multiplier, Diviser une matrice', 'le calcul matriciel : A + B, A × B le produit, A × v, k × A, A ÷ k ; A + k ajoute k à chaque élément'],
+      ['Matrice câblée sur un autre bloc numérique', 'calcule sur chacun de ses éléments : le résultat est un tableau'],
+      ['Tableau à deux dimensions sur une entrée de matrice', 'converti (un point sur l\'entrée) ; une matrice sur une entrée de tableau aussi'],
+      ['« Propriétés d\'une matrice », « d\'un complexe »', 'une sortie par propriété : Lignes, Colonnes, Déterminant…, Partie réelle, Module… ; choisies dans les propriétés du nœud, une de plus en l\'étirant'],
+      ['« Méthode d\'une matrice », « d\'un complexe »', 'Transposer, Inverser, Résoudre, Élément…, Conjugué, Puissance : la méthode se choisit dans les propriétés du nœud'],
     ]),
     h('h4', {}, 'Console et onglets'),
     rows([
@@ -451,6 +475,14 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (editing || document.querySelector('.backdrop, .menu')) return;
+  // La page des macros d'un VI (0.28) : Ctrl+Z et Ctrl+Y y annulent et rétablissent dans le VI.
+  const page = !activeDoc() ? editedDoc() : null;
+  if (page && mod && (key === 'z' || key === 'y')) {
+    e.preventDefault();
+    if (key === 'z' && !e.shiftKey) page.undo();
+    else page.redo();
+    return;
+  }
   const doc = activeDoc();
   if (!doc) return;
 

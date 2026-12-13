@@ -6,9 +6,86 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 
 ![L'éditeur : le projet d'exemple DemoSequence, après exécution](docs/apercu.png)
 
-« Filaire » est un nom de travail. Version 0.15.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, l'éditeur dans sa propre fenêtre de la 0.13, sans console ni onglet de navigateur, les valeurs attendues de la 0.14 (la constante câblée sur l'entrée d'un sous-VI qui pilote une condition propose les cas de celle-ci), et maintenant le calcul sur des tableaux entiers, les vecteurs et les matrices.
+« Filaire » est un nom de travail. Version 0.28.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, l'éditeur dans sa propre fenêtre de la 0.13, sans console ni onglet de navigateur, les valeurs attendues de la 0.14 (la constante câblée sur l'entrée d'un sous-VI qui pilote une condition propose les cas de celle-ci), le calcul sur des tableaux entiers, les vecteurs et les matrices de la 0.15, les comparaisons de tableaux, en entier ou élément par élément, et les booléens sur des tableaux de la 0.16, les nombres complexes de la 0.17, les VI à entrée répétable et le code généré plus léger de la 0.18, la matrice devenue une classe, avec ses opérateurs, et les nœuds de propriétés et de méthodes de la 0.19, la fiche d'un fil et les registres à décalage qui travaillent sur une variable de la 0.20, les VI à sortie répétable de la 0.21, les formes variadiques de l'entrée et de la sortie répétables de la 0.22, les portes logiques, « Afficher » à plusieurs entrées et les structures qui n'écartent plus que ce qu'elles recouvriraient de la 0.23, les formats à la manière de `printf` et de `scanf`, avec onze blocs de chaînes de plus, de la 0.24, les macros (`#define`) du projet et des VI, avec la compilation conditionnelle (`#if`, `#ifdef`, `#ifndef`), de la 0.25, la famille « Analyse » de la 0.26 (dérivées et intégrales de mesures, champs sur une grille, statistiques, interpolation et ajustements), la famille « Signal » de la 0.27 (signaux de test, transformée de Fourier et spectre, fenêtres, filtres, convolution et corrélation), et maintenant les macros-fonctions et les directives (`#ifdef`, `#if`, `#else`, `#endif`…) sur les pages des macros du projet et de chaque VI, le bloc « Appeler une macro », la norme C++20 au choix, et les blocs booléens dessinés en portes logiques par défaut.
 
-## Ce que fait la version 0.15.0
+## Ce que fait la version 0.28.0
+
+- **Une page des macros pour chaque VI** : clic droit sur un VI dans l'arborescence, « Macros du VI », ou ses propriétés (un clic sur le fond du diagramme), « Ouvrir les macros du VI ». C'est la page des macros du projet, à côté de l'onglet du VI : ses macros s'enregistrent avec lui (Ctrl+S, depuis la page même) et s'annulent avec lui (Ctrl+Z), et l'onglet « Code C++ » y montre le fichier du VI, ses macros en tête.
+- **Des directives sur les pages des macros** : `#ifdef`, `#ifndef`, `#if`, `#elif`, `#else`, `#endif`, `#undef` et `#error`, par « Ajouter une directive ▾ » ou le menu « ⋯ » d'une ligne, qui insère dessous, entoure la ligne d'une condition, monte, descend, retire une condition avec ou sans son contenu. Ce qu'entoure une condition est décalé et relié par un filet ; la colonne « Compilée » dit, d'après la vérification, si chaque ligne compte toujours, jamais, ou selon le mode Débogage (`FL_DEBUG` est défini avant la première ligne). Une macro vaut ainsi 4 sur le banc simulé et 16 sur le banc réel, et un `#error` arrête la compilation d'une configuration interdite.
+- **Des macros-fonctions** : `CARRE(x)`, `PLUS_GRAND(a, b)`, leurs paramètres et leur corps, sur une ou plusieurs lignes (Filaire écrit lui-même les `\` de fin de ligne). `#x` fait une chaîne du paramètre x, `a##b` colle deux morceaux en un nom. Une case en fait une instruction, écrite `do { … } while (0)`, qui se suit d'un point-virgule comme une autre. `...` en dernier paramètre la rend variadique : `__VA_ARGS__` y désigne les arguments en plus, et `__VA_OPT__(,)` n'écrit la virgule que s'il y en a (C++20). Elles servent d'abord dans un nœud de code C++.
+- **« Appeler une macro »**, dans la famille Constantes : une macro-fonction vue comme un bloc, une entrée par paramètre, de 0 à 16 pour « ... » (sa poignée, son menu, ses propriétés). Il rend une valeur du type de sa première entrée, ou du type que la page des macros lui donne (« Son appel rend »), ou rien pour une instruction : `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);`, `TRACER(titre, x);`. Le chevron de son titre choisit une autre macro.
+- **#ifdef, #ifndef et #if dans le menu de pose**, parmi les structures (le groupe « Compilation conditionnelle »), et dans « Placer dans » : la désactivation selon une condition de la 0.25, posée avec sa directive. La macro testée, ou la condition, se saisit aussitôt.
+- **Ctrl+Espace dans un nœud de code C++** propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI, `FL_DEBUG`. La liste suit ce que l'on tape ; Entrée ou Tab insère, une macro-fonction avec ses parenthèses, le curseur entre elles.
+- **La norme du C++ d'un projet** : C++17, comme avant, ou C++20, dans le menu du projet (« Norme du C++ ») ou dans les propriétés de sa page des macros. Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique.
+- **Des macros vérifiées ligne par ligne** : un paramètre en double ou mal placé, un `#` qui ne précède pas un paramètre, un `##` au bord du corps, `__VA_ARGS__` hors d'une macro variadique, `__VA_OPT__` en C++17, un `//` qui emporterait la suite d'un corps de plusieurs lignes, un `#else` sans `#if`, un `#if` sans `#endif`, une condition qui ne se lit pas, une macro définie deux fois sur un même chemin de compilation. Chaque faute est attachée à sa ligne, marquée sur la page ; un clic dans l'onglet Erreurs y mène.
+- **Les blocs booléens dessinés en portes logiques, par défaut** : Et, Ou, Non… ont désormais la forme de leur porte dès la première ouverture. « Dessiner les blocs booléens avec leur symbole », dans le menu d'un bloc booléen ou du workspace, les rend à leurs pastilles ; un workspace qui l'avait choisi les garde.
+
+- **Une famille « Signal »** (0.27), après Analyse dans le menu de pose : vingt blocs de traitement du signal, en C++ sans dépendance (`fl_signal.h`), dont les résultats sont comparés à ceux de numpy et de scipy.
+- **Signaux de test** (0.27) : Sinusoïde, Signal carré (son rapport cyclique), Signal triangulaire et Dents de scie, pris à une fréquence d'échantillonnage fe, la phase en degrés ; Bruit blanc gaussien et Bruit blanc uniforme, dont une graine redonne toujours la même suite, quel que soit le compilateur.
+- **Fourier et spectre** (0.27) : la Transformée de Fourier et son inverse, rapides pour toutes les tailles ; Fenêtrer (Hann, Hamming, Blackman, Flat top, Rectangulaire, le gain corrigé), dont l'entrée « fenêtre » propose les cinq fenêtres à la constante qu'on y crée ; le Spectre d'amplitude d'un signal réel ; la Fréquence dominante, qui mesure la fréquence et l'amplitude d'une sinusoïde au millième de raie près, même entre deux raies.
+- **Filtres** (0.27) : passe-bas, passe-haut, passe-bande et coupe-bande de Butterworth, de l'ordre 1 à 10, causaux comme une chaîne d'acquisition ou sans déphasage, appliqués dans les deux sens ; Moyenne glissante, Filtre médian (contre les pics isolés), Retirer la tendance.
+- **Convolution et corrélation** (0.27) : la Convolution complète, un filtre à réponse impulsionnelle finie par exemple, et la Corrélation croisée, avec le décalage de son plus haut pic : le retard d'un signal sur un autre. Les grandes suites passent par la transformée de Fourier.
+- **Des erreurs qui disent quoi** (0.27) : une fréquence d'échantillonnage qui n'est pas positive, une coupure hors de 0 à fe / 2, un ordre hors de 1 à 10, une fenêtre inconnue, une largeur de filtre médian paire lèvent une erreur de code −4, dont le message cite le bloc et la valeur en cause.
+- **Un R² juste pour des ordonnées constantes** (0.27) : l'ajustement polynomial de valeurs toutes égales rendait en 0.26 un R² de 0, ses résidus n'étant nuls qu'à l'arrondi près ; il rend 1, comme l'ajustement linéaire.
+
+- **Une famille « Analyse »** (0.26), après Algèbre dans le menu de pose : vingt-quatre blocs pour calculer sur des mesures, en C++ sans dépendance (`fl_analysis.h`), dont les résultats sont comparés à ceux de numpy et de scipy.
+- **Dérivées et intégrales d'une série** (0.26) : Dérivée à pas constant (différences centrées, comme `numpy.gradient`), Dérivée selon des abscisses (des mesures prises à des instants quelconques), Intégrale par les trapèzes, Intégrale selon des abscisses, Intégrale de Simpson, Intégrale cumulée (d'une vitesse, la position ; d'un courant, la charge), Écarts successifs et Somme cumulée.
+- **Champs sur une grille** (0.26) : Gradient, Divergence, Rotationnel et Laplacien d'un champ échantillonné sur une grille régulière, un tableau à deux dimensions ou une matrice : la rangée i est à l'ordonnée i · dy, la colonne j à l'abscisse j · dx.
+- **Statistiques** (0.26) : Écart type et variance (sur un échantillon ou sur une population), Médiane, Centile (les quartiles, un seuil à 95 %), Valeur efficace, Histogramme (effectifs et centres des classes), Covariance et corrélation.
+- **Interpolation et ajustement** (0.26) : Interpoler (une table d'étalonnage), Interpoler par une spline cubique, Ajustement linéaire (pente, ordonnée à l'origine, R²), Ajustement polynomial (ses coefficients et le R²), Évaluer un polynôme, Ajustement exponentiel (y = a · e^(b · x), une charge ou une décharge).
+- **Un tableau de x** (0.26) : « Interpoler », « Interpoler par une spline » et « Évaluer un polynôme » acceptent aussi un tableau sur leur entrée x, et rendent le tableau des y ; la courbe ou les coefficients passent entiers. Un bloc du projet `"map": true` y a droit aussi : une entrée déclarée tableau passe telle quelle, la même pour chaque élément.
+- **Des erreurs qui disent quoi** (0.26) : un pas nul, des abscisses en désordre (code −4), deux séries de tailles différentes, un champ aux rangées inégales (−5), une droite par des points de même abscisse (−6) lèvent une erreur dont le message cite le calcul et les valeurs en cause ; une gestion d'erreur l'attrape.
+
+- **Une page « Macros » par projet** (0.25), sous « Variables globales » dans l'arborescence : une ligne par `#define`, son nom en capitales, sa valeur (vide pour une macro seulement définie, comme `SIMULATION`), à quoi elle sert, et une case pour la désactiver sans la retirer. Chaque modification part aussitôt dans `macros.json` ; le code les écrit dans `fl_macros.h`, que chaque VI du projet inclut. L'onglet « Code C++ » le montre tel qu'il sera généré.
+- **Des macros propres à un VI** (0.25), dans ses propriétés (un clic sur le fond du diagramme), sur leur page depuis la 0.28. Elles sont définies en tête de son fichier, après ses inclusions : lui seul les voit. Elles s'enregistrent avec le VI et se défont par « Annuler ».
+- **La compilation conditionnelle** (0.25) : une structure de désactivation peut suivre une **condition** sur les macros, comme elle suit le mode Débogage. `defined(SIMULATION)` devient `#ifdef SIMULATION`, `!defined(TRACE)` `#ifndef TRACE`, et `NB_VOIES > 4 && defined(BANC_B)` un `#if` : le cadre Actif est compilé quand elle est vraie, le cadre Inactif sinon, et les deux restent dans le code, entre `#if` et `#else`. Menu de la structure, « Activer selon une condition (#if)… », ou l'état « Selon une condition » dans ses propriétés. La pastille de la légende montre la directive, et le cadre que la condition écarte est hachuré, d'après les macros du moment. `FL_DEBUG` y est une macro comme une autre : `defined(FL_DEBUG) || defined(BAVARD)`.
+- **Valeur d'une macro** (0.25), dans la famille Constantes : un nœud qui lit la valeur d'une macro, un nombre, une chaîne entre guillemets ou un booléen, avec le type de cette valeur. Changer la macro sur sa page change la valeur partout où elle est lue.
+- **Des macros vérifiées** (0.25) : un nom mal formé, en double, réservé (`FL_…`, `NAN`…), une valeur sur deux lignes, une condition qui ne se lit pas, une macro qui se cite elle-même, un calcul qui déborde, une variable ou une globale qui s'écrirait comme une macro en C++ : chacun est une erreur, dite là où elle est.
+
+- **Formater**, à la manière de `sprintf` (0.24) : un nœud dont le format mêle du texte et des conversions, `Tension : %.2f V (%s)`. Chaque conversion devient une entrée de son type, et le bloc rend la chaîne. Le format s'écrit sur le bloc même, d'un double-clic sur sa bande, ou dans ses propriétés, qui listent les conversions : `%d`, `%5d`, `%05d`, `%-5d`, `%+d`, `%u`, `%x`, `%X`, `%#x`, `%o`, `%f`, `%.2f`, `%8.3f`, `%e`, `%g`, `%s`, `%-10s`, `%.3s`, `%c`, `%%`, et `\n` ou `\t` dans le texte. Sa description les donne aussi.
+- **Afficher selon un format** (0.24), à la manière de `printf`, dans la famille Console : la même chose, écrite sur la sortie standard, sans retour à la ligne ajouté (`\n` dans le format).
+- **Lire selon un format** (0.24), à la manière de `sscanf` : chaque conversion du format devient une sortie de son type. Elle reconnaît `%d`, `%i` (qui lit aussi `0x…`), `%x`, `%o`, `%f`, `%s` (un mot), `%c` et `%3c`, `%[a-z]` et `%[^,]` (des jeux de caractères), `%*d` (lire sans ranger) et la largeur (`%5s`). La sortie « lus » dit combien de valeurs ont été lues, et « reste » ce qui suit : `T=%f;H=%d` lit `T=21.5;H=40`.
+- **Des formats sûrs** (0.24) : chaque format est vérifié dès qu'on l'écrit. Ce que le C laisse indéfini (`%n`, `%p`, une largeur `*`, `%#d`…) est refusé, chaque conversion reçoit une valeur de son type, et une lecture ne déborde jamais d'une chaîne. Le C++ reste celui qu'on écrirait : `flrt::format("Tension : %.2f V", u)`, `flrt::scan(ligne, "%d;%f", reste, n, x)`.
+- **Onze blocs de chaînes de plus** (0.24) : Répéter (une ligne de tirets), Compléter (aligner des nombres en colonne), Insérer, Retirer, Inverser la chaîne, Rechercher depuis la fin, Compter, Égales sans la casse ?, Est un nombre ?, Supprimer les espaces au début, et à la fin.
+
+- **Agrandir une structure n'écarte plus que ce qu'elle recouvrirait** (0.23) : un bloc sur son chemin glisse juste assez pour garder un pas de grille d'écart, et pousse de même ce qui se trouve sur le sien ; le reste ne bouge plus. Jusqu'ici, tout ce qui se trouvait à droite ou au-dessous s'écartait d'autant, même au loin : agrandir une désactivation faisait descendre les blocs de la même colonne. Il en va de même quand une structure grandit d'elle-même (un cadre ajouté à une séquence, un bloc posé près de son bord).
+- **« Placer dans › Une désactivation »** (0.23) rejoint les autres structures du menu d'une sélection, à côté de « Désactiver ce code », qui fait de même.
+- **Non-et, Non-ou, Non-ou exclusif** (0.23) : trois blocs booléens de plus. Les deux premiers ont, comme « Et » et « Ou », autant d'entrées que l'on veut ; tous s'appliquent aussi à des tableaux de booléens, élément par élément.
+- **Les blocs booléens en portes logiques** (0.23, par défaut depuis la 0.28) : Et, Ou, Ou exclusif, Non et les trois nouveaux ont la forme de leur porte (formes ANSI), avec une bulle au bout pour ceux qui nient. Clic droit sur l'un d'eux, ou menu du workspace (⋯), « Dessiner les blocs booléens avec leur symbole » les rend à leur pastille. Le réglage vaut pour tout le workspace et ne change que le dessin.
+- **« Afficher » s'étire** (0.23) : sa poignée, son menu ou ses propriétés lui donnent d'autres entrées, chacune de son type. Ses valeurs s'écrivent sur la même ligne, séparées d'une espace : « Tension : », 3.3 et « V » donnent `Tension : 3.3 V`. « Afficher sans retour à la ligne » de même. Avec une seule entrée, le C++ reste celui d'avant.
+- **Blocs du projet** (0.23) : `"own": true` donne à une entrée générique son propre type, au lieu du type commun des broches génériques du bloc (chaque exemplaire d'une entrée répétable a le sien) ; `"gate"` donne à un bloc de style opérateur la forme d'une porte logique.
+
+- **Une fonction variadique, au choix** (0.22) : sous la case « Entrée répétable », le champ « Fonction C++ » choisit ce que devient la fonction du VI. « Tableau (std::vector) », la forme des versions précédentes, reste celle par défaut. « Liste variable du C (...) » fait une fonction à la manière de `printf` : `void vi_Somme(double& total, int32_t nombre_valeurs, ...)`, que le VI parcourt avec `va_arg`. « Modèle variadique du C++ (template) » fait un modèle défini dans son en-tête : `template <typename... T> void vi_Somme(double& total, const T&... liste_valeurs)`, dont la liste se déplie une fois en tête du VI et dont le nombre est `sizeof...`. Le diagramme reste le même : c'est l'aide au codage textuel qui change.
+- **Trois nœuds d'arguments** (0.22), dans la famille Variables de la palette : « Nombre d'arguments » donne le nombre de valeurs reçues, « Argument suivant » la valeur suivante, une à chaque exécution, et « Écrire l'argument suivant » écrit la sortie répétable suivante. Dans une boucle For dont « Nombre d'arguments » donne le nombre de tours, ils font la boucle d'une fonction variadique écrite à la main. Ils marchent sous les trois formes.
+- **Des sorties à la manière de `scanf`** (0.22) : une sortie répétable seule peut, elle aussi, prendre la liste du C (`void vi_Lire(int32_t nombre_resultats, ...)`, appelée `vi_Lire(3, &a, &b, &c)`) ou le modèle (une référence par sortie). Le VI connaît alors le nombre de sorties de l'appel.
+- **Correction** (0.22) : un VI à entrée répétable rouvert dans l'éditeur perdait sa case « Entrée répétable », et l'enregistrer la retirait (depuis la 0.18). Elle reste désormais, avec sa forme.
+
+- **VI à sortie répétable** (0.21) : dans les propriétés d'une sortie du VI, la case « Sortie répétable » en fait un tableau dont chaque élément sort par sa propre sortie sur l'appel (« carrés », « carrés 2 », « carrés 3 »…). Avec une entrée répétable, l'appel a une sortie en face de chaque entrée, comme les indices et les éléments d'« Indexer un tableau » : un VI « Carrés » reçoit trois valeurs et rend trois carrés, chacun en face de sa valeur. Seule, elle se règle comme une entrée répétable : la poignée sous le bloc, son menu (« Ajouter une sortie « résultats » ») ou le compteur de ses propriétés, de 1 à 16, deux sur un appel tout juste posé. Au-delà de la taille du tableau que rend le VI, une sortie donne la valeur nulle du type.
+- **Dans le C++** (0.21), le VI rend un `std::vector`, et chaque sortie de l'appel en prend l'élément de son rang, sur sa ligne : `const double Carres_s_carres_2 = flrt::at(Carres_s_carres, 1);`. Une sortie d'où ne part aucun fil ne s'écrit pas.
+
+- **La fiche d'un fil** (0.20) : un clic sur un fil montre, dans les propriétés, ce qu'il porte. Son type ; la donnée, c'est-à-dire la sortie ou la variable d'où elle vient, en remontant les tunnels et les registres ; d'où il part et où il arrive ; la conversion qu'il subit à l'arrivée ; les autres destinations de sa source ; et ce qu'il devient dans le C++ généré : le nom de la variable qui porte la valeur, ou l'expression écrite là où elle sert.
+- **Un tunnel devient un registre à décalage** (0.20) : clic droit sur un tunnel de boucle, « Remplacer par un registre à décalage ». Les fils restent : ce qui entrait par le tunnel devient la valeur initiale du registre, ce qui sortait lit sa valeur finale. Un tunnel d'entrée et le tunnel de sortie dont la valeur en dépend ne font qu'un registre ; seul, un tunnel d'entrée donne un registre qui reporte sa valeur telle quelle d'un tour à l'autre, jusqu'à ce qu'on câble autre chose à sa droite.
+- **Un registre qui travaille sur une variable** (0.20) : plutôt que sur une copie, la boucle lit la variable au début de chaque tour et l'écrit à la fin. Une lecture et une écriture de la variable dans la boucle n'ont plus lieu d'être : le registre les résume, et l'ordre ne dépend plus de leur place. Quand une variable entre dans la boucle par un tunnel, le menu de celui-ci propose « Remplacer par un registre sur « total » » ; un registre se règle aussi par son menu (« Travailler sur « total » elle-même », « Travailler sur une copie », « Travailler sur une variable… ») ou dans les propriétés de la boucle. Dans le C++, c'est la variable elle-même : `total = add_n5;` à la fin du tour, sans copie.
+
+- **La matrice, une classe** (0.19) : « matrice (DBL) » est un type à part entière, `flrt::Matrix` dans le code généré, distinct du tableau à deux dimensions ; son fil est double et brun. « Additionner », « Soustraire », « Multiplier », « Diviser » et « Opposé » calculent sur des matrices comme on l'écrit à la main : `A + B`, `A - B`, `A * B` (le produit matriciel), `A * v` (un vecteur), `k * A`, `A / k`, et `A + k` ajoute k à chaque élément, comme dans MATLAB. Les blocs de la famille Algèbre prennent et rendent des matrices : `A.transposed()`, `A.det()`, `A.inverse()`, `A.solve(b)`.
+- **Tableaux et matrices se convertissent** (0.19) : un tableau à deux dimensions câblé sur une entrée de matrice y devient une matrice, une matrice câblée sur une entrée de tableau un tableau, avec le point de conversion habituel ; « Tableau en matrice » et « Matrice en tableau » le font explicitement. Un bloc numérique qui ne fait pas de calcul matriciel (« Sinus », « Racine carrée ») s'applique à chaque élément d'une matrice et rend un tableau. Les diagrammes de la 0.15 à la 0.18 restent bons.
+- **Nœuds de propriétés et de méthodes** (0.19) : « Propriétés d'une matrice » a une sortie par propriété choisie (Lignes, Colonnes, Carrée ?, Trace, Déterminant), et s'étire pour en lire davantage ; « Méthode d'une matrice » appelle Transposer, Inverser, Résoudre, Élément, Ligne, Colonne ou En tableau. De même pour un complexe : Partie réelle, Partie imaginaire, Module, Argument ; Conjugué, Puissance. Le code les écrit `m.rows()`, `m.inverse()`, `z.real()`.
+- **Variables de type matrice** (0.19), entrées et sorties de VI comprises : la valeur initiale se saisit une rangée par ligne.
+- **Correction de la console** (0.19) : deux lignes validées coup sur coup dans le champ de saisie arrivent au programme dans l'ordre. Elles pouvaient s'inverser, et le programme lisait alors la seconde avant la première.
+
+- **VI à entrée répétable** (0.18) : dans les propriétés d'une entrée du VI, la case « Entrée répétable » en fait un tableau dont chaque valeur arrive par sa propre entrée sur l'appel. L'appel s'étire alors comme « Additionner » : la poignée sous le bloc, son menu (« Ajouter une entrée « valeurs » ») ou le compteur de ses propriétés, de 1 à 16 entrées, deux sur un appel tout juste posé. Le VI lit les valeurs reçues dans le tableau. En C++, il reçoit un `std::vector`, et l'appel s'écrit `vi_Somme({a, b, c})`.
+- **Un code généré plus léger** (0.18) : un complexe s'écrit `flrt::Complex`, le `std::complex<double>` de la bibliothèque standard sous un nom court ; une constante tableau n'écrit son type qu'une fois, `const std::vector<double> t{1.0, 2.0};`, et des chaînes s'y écrivent sans `std::string` ; une constante matrice s'écrit, depuis la 0.19, `const flrt::Matrix matrix_n3{{1.0, 0.0}, {0.0, 1.0}};`.
+
+- **Nombres complexes** : un type de plus, « Complexe (CDB) », dont le fil est violet. La « Constante complexe » se saisit comme on l'écrit (`1+2i`, `-0,5i`, `3`) ; « i (unité imaginaire) » est dans la famille Constantes. Les blocs numériques qui ont un sens pour un complexe le calculent : Additionner, Soustraire, Multiplier, Diviser, Opposé, Carré, Inverse, Racine carrée, Puissance, Exponentielle, les logarithmes népérien, décimal et en base N, la trigonométrie et les fonctions hyperboliques (Arc tangente (y, x) et Hypoténuse mises à part), Somme des éléments et Moyenne. Un entier ou un flottant câblé avec un complexe en devient un.
+- **Le groupe « Complexes »** de la famille Numérique : Re/Im en complexe, Polaire en complexe, Partie réelle, Partie imaginaire, Module, Argument, Conjugué. Sur des tableaux aussi, élément par élément : Re/Im en complexe fait un tableau de complexes de deux tableaux de flottants.
+- **Ce qui n'a pas de sens pour un complexe le dit** : « Inférieur ? », « Supérieur ? » et les autres comparaisons d'ordre, « Trier » (les complexes n'ont pas d'ordre), les arrondis, Valeur absolue (c'est « Module »), un indice. Un complexe ne devient pas un réel sans le dire : on prend sa partie réelle ou son module.
+- Variables, globales, constantes du projet, entrées et sorties d'un VI peuvent être complexes, et les tableaux aussi ; le programme les écrit `1+2i`, `[1+2i, 3-4i]`. Un projet sans complexe n'en paie rien à la compilation.
+
+- **Comparer deux tableaux en entier** : « Égal ? », « Différent ? », « Inférieur ? », « Inférieur ou égal ? », « Supérieur ? » et « Supérieur ou égal ? » rendent un booléen. Les tableaux se rangent comme les mots du dictionnaire : élément par élément jusqu'au premier qui diffère, et un tableau qui commence comme l'autre est le plus petit. C'est l'ordre de `std::vector` en C++ et le mode « comparer des ensembles » de LabVIEW ; il est maintenant écrit et éprouvé.
+- **Égal élément par élément ?** : un nouveau bloc de la famille Comparaison. Deux tableaux, ou un tableau et une valeur, donnent un tableau de booléens, vrai là où les éléments sont égaux, à la taille du plus court. Nombres (entiers et flottants mêlés), chaînes et booléens, matrices comprises.
+- **Booléens sur des tableaux** : « Et », « Ou », « Ou exclusif » et « Non » s'appliquent à des tableaux de booléens, élément par élément, comme les blocs numériques depuis la 0.15. Deux nouveaux blocs les résument : « Tous vrais ? » et « Au moins un vrai ? ».
+- **Blocs du projet** : `"map": true` admet maintenant des entrées booléennes, des chaînes et des entrées génériques (`any`).
+- **Feuille de route** : les fichiers de macros, dessinées avec leurs propres outils, et l'équivalent de `__FILE__`, `__LINE__`, `__FUNCTION__`, `__DATE__` et `__TIME__` pour la gestion d'erreur y sont inscrits (étape 9).
 
 - **Calcul sur des tableaux entiers** : les blocs numériques s'appliquent aussi à un tableau, élément par élément. « Additionner » un tableau et un nombre ajoute le nombre à chaque élément ; deux tableaux s'additionnent élément par élément, à la taille du plus court, comme dans LabVIEW ; une matrice aussi, rangée par rangée. « Sinus », « Racine carrée », « Arrondir » et les autres font de même. La sortie est un tableau de même forme, et son fil s'épaissit.
 - **Vecteurs et matrices** : une nouvelle famille, « Algèbre ». Pour les vecteurs : produit scalaire, produit vectoriel, norme, vecteur unitaire, angle entre deux vecteurs. Pour les matrices : constante matrice, produit de matrices, matrice fois vecteur, transposée, matrice identité, dimensions, trace, déterminant, matrice inverse et résolution d'un système A · x = b. Des dimensions qui ne s'accordent pas lèvent une erreur (code −5), une matrice singulière ou un vecteur nul aussi (code −6).
@@ -118,7 +195,7 @@ Un clic droit sur un endroit libre de la feuille ouvre le menu de pose ; ce que 
 
 - **Son nom.** Le curseur est déjà dans le champ : quelques lettres, puis Entrée, posent le premier résultat. La recherche regarde le nom d'abord (son début, puis le début d'un mot, puis le reste), ensuite les mots-clés du bloc, le nom de sa famille et celui de son sous-groupe : « timer » trouve la boucle cadencée, « trigo » les fonctions trigonométriques. Les accents ne comptent pas.
 - **Les derniers posés.** Sous le champ, les six blocs posés le plus récemment, que ce soit par ce menu ou depuis la palette de gauche.
-- **Sa famille.** Une tuile par famille : Variables, Structures, Constantes, Numérique, Comparaison, Booléen, Chaîne, Tableau, Console, Temps, Erreurs, Sous-VI, puis une tuile par catégorie des bibliothèques de blocs du projet. La plaque de la famille s'ouvre à côté des tuiles dès que le pointeur s'attarde sur l'une d'elles, ou au clic ; ses blocs y sont rangés en sous-groupes, et la ligne du bas dit ce que fait le bloc survolé. Un clic sur un bloc le pose.
+- **Sa famille.** Une tuile par famille : Variables, Structures, Constantes, Numérique, Comparaison, Booléen, Bits, Chaîne, Tableau, Algèbre, Console, Fichiers, Temps, Erreurs, Sous-VI, puis une tuile par catégorie des bibliothèques de blocs du projet. La plaque de la famille s'ouvre à côté des tuiles dès que le pointeur s'attarde sur l'une d'elles, ou au clic ; ses blocs y sont rangés en sous-groupes, et la ligne du bas dit ce que fait le bloc survolé. Un clic sur un bloc le pose.
 
 Les deux boutons à droite du champ choisissent la présentation : **tuiles**, ou **liste repliable**, une section par famille. Le choix, et les sections dépliées, se retiennent d'une fois sur l'autre.
 
@@ -130,7 +207,7 @@ La palette de la colonne de gauche range les blocs de la même façon ; on y pre
 
 ### Nombre d'entrées d'un bloc
 
-Huit blocs acceptent autant d'entrées qu'on leur en donne, de 2 à 17 (de 1 à 16 pour Construire un tableau) : **Additionner**, **Multiplier**, **Max et min**, **Et**, **Ou**, **Concaténer**, **Concaténer des tableaux** et **Construire un tableau**. Plus besoin d'en mettre plusieurs en cascade. Trois façons de régler ce nombre :
+Ces blocs acceptent autant d'entrées qu'on leur en donne, de 2 à 17 (de 1 à 16 pour Construire un tableau, Afficher et Afficher sans retour à la ligne) : **Additionner**, **Multiplier**, **Max et min**, **Et**, **Ou**, **Non-et**, **Non-ou**, **Concaténer**, **Concaténer des tableaux**, **Construire un tableau**, **Construire un chemin**, **Afficher** et **Afficher sans retour à la ligne**. Plus besoin d'en mettre plusieurs en cascade. Les entrées d'« Afficher » ont chacune leur type : une chaîne, puis un nombre, puis un tableau (0.23). Trois façons de régler ce nombre :
 
 - le menu du bloc (clic droit) : « Ajouter une entrée », « Retirer la dernière entrée » ;
 - ses propriétés : le compteur « Nombre d'entrées » ;
@@ -138,7 +215,7 @@ Huit blocs acceptent autant d'entrées qu'on leur en donne, de 2 à 17 (de 1 à 
 
 Les entrées s'ajoutent et se retirent par le bas. Retirer une entrée câblée emporte son fil, et l'éditeur le dit ; Annuler rend l'un et l'autre. Chaque entrée doit être câblée, comme sur tout bloc.
 
-En C++, le bloc reste une seule ligne : `const double add_n4 = a + b + c + d;`, `std::max<double>({a, b, c})`, `std::vector<int32_t>{a, b, c}`.
+En C++, le bloc reste une seule ligne : `const double add_n4 = a + b + c + d;`, `std::max<double>({a, b, c})`, `std::vector<int32_t>{a, b, c}`, `flrt::print(titre, mesure, unite);`.
 
 ### Blocs à exemplaires
 
@@ -245,6 +322,15 @@ Ce tracé se reprend à la main, segment par segment :
 
 Le tracé choisi suit les blocs. Ses cotes sont comptées depuis les broches du fil, celles du début depuis la source et celles de la fin depuis la destination : déplacer un bloc emporte les coudes qui sont de son côté, déplacer les deux ensemble emporte tout. Une copie des blocs garde le tracé de leurs fils. Si la destination passe à gauche de la source, un tracé à un seul tronçon vertical ne tient plus : le fil se trace seul tant que c'est le cas, et retrouve son tracé ensuite. Recâbler un fil, c'est en poser un autre, qui se trace seul.
 
+**Fiche d'un fil** (0.20). Un clic sur un fil le sélectionne, et ses propriétés disent ce qu'il porte :
+
+- son **type**, à la couleur du fil ;
+- la **donnée** : la sortie qui la produit (« « x + 1 » (Incrémenter) »), la variable lue ou celle d'un registre, une constante, ou le numéro d'itération d'une boucle, en remontant les tunnels et les registres jusqu'à ce qui la produit ; « un élément de… » pour un tunnel indexé ;
+- d'où il **part** et où il **arrive** : le bloc et sa broche, ou la borne de la structure (« tunnel d'entrée de la boucle For ») ;
+- la **conversion** qu'il subit à l'arrivée, quand un point la signale sur la broche ;
+- les **autres destinations** de la même source ;
+- ce qu'il devient **dans le C++** : le nom de la variable qui porte la valeur (`add_n5`, `i_n2`, `total`), ou l'expression écrite là où la valeur sert. Le code n'existe que pour un VI sans erreur ; un fil d'un cadre qui n'est pas généré (désactivé) n'y figure pas.
+
 Le tracé s'enregistre dans le VI (`"route"` sur le fil). C'est du dessin : il ne change rien au code généré. Un VI qui en porte un passe au format 8, que les versions d'avant la 0.7 refusent d'ouvrir plutôt que d'en perdre le tracé ; un VI sans tracé choisi garde le format qu'il avait.
 
 ## Variables
@@ -278,6 +364,20 @@ La liste s'ouvre d'elle-même quand une variable vient d'être posée ou créée
 | Globale | globe | Appartient au projet : tous les VI lisent et écrivent la même. Elle part de sa valeur initiale au lancement du programme. |
 | Constante du projet | cercle marqué d'un signe égal | Une globale en lecture seule : elle garde la valeur déclarée sur la page du projet. |
 
+**Entrée répétable** (0.18). Une entrée du VI peut recevoir un nombre de valeurs choisi à chaque appel, comme « Additionner » : dans ses propriétés, cochez « Entrée répétable ». La variable devient un tableau ; sur l'appel, chacune de ses valeurs a sa propre entrée (« valeurs », « valeurs 2 », « valeurs 3 »…), de 1 à 16, deux sur un appel tout juste posé, et leur nombre se règle par la poignée sous le bloc, son menu ou le compteur de ses propriétés. Le VI lit dans le tableau les valeurs reçues, dans l'ordre des entrées. Une entrée non câblée prend l'élément de même rang de la valeur initiale, ou zéro. L'entrée répétable vient toujours la dernière sur l'appel ; un VI n'en a qu'une. Dans le VI principal, elle se donne comme un tableau : `--valeurs=1,2,3`. En C++, le VI reçoit un `const std::vector<double>&`, et l'appel écrit ses valeurs entre accolades : `vi_Somme(2.0, {a, b, 3.0}, total)`.
+
+**Sortie répétable** (0.21). Une sortie du VI peut, de même, rendre un nombre de valeurs choisi à chaque appel : dans ses propriétés, cochez « Sortie répétable ». La variable devient un tableau ; sur l'appel, chacun de ses éléments a sa propre sortie (« carrés », « carrés 2 »…), dans l'ordre du tableau. Si le VI a aussi une entrée répétable, les deux vont par paires, comme dans « Indexer un tableau » : l'appel a autant de sorties que d'entrées, chacune en face de la sienne, et le VI rend en général un tableau de la taille de celui qu'il reçoit. Sinon, l'appel règle le nombre de ses sorties comme celui d'une entrée répétable, de 1 à 16, deux sur un appel tout juste posé ; le VI n'en sait rien : il rend un tableau, dont l'appel montre les premiers éléments. Au-delà de la taille du tableau rendu, une sortie donne la valeur nulle du type (0, faux, chaîne vide). La sortie répétable vient toujours la dernière sur l'appel ; un VI n'en a qu'une. En C++, la fonction reçoit le tableau par référence, `void vi_Carres(const std::vector<double>& valeurs, std::vector<double>& carres)`, et l'appel lit chaque élément sur sa ligne : `const double Carres_s_carres_2 = flrt::at(Carres_s_carres, 1);`.
+
+**Fonction C++ d'une entrée ou d'une sortie répétable** (0.22). Sous la case « Entrée répétable », le champ « Fonction C++ » choisit la forme de la fonction du VI, pour l'aide au codage textuel : le diagramme ne change pas, l'appel non plus.
+
+- « Tableau (std::vector) », la forme par défaut : le VI reçoit un `const std::vector<double>&`, et l'appel écrit ses valeurs entre accolades.
+- « Liste variable du C (...) » : la fonction reçoit le nombre de valeurs, puis les valeurs, comme `printf` : `void vi_Somme(double& total, int32_t nombre_valeurs, ...)`, appelée `vi_Somme(total, 3, 1.5, 2.0, 0.0)`. Le VI n'y voit pas de tableau : il prend ses valeurs une à une avec « Argument suivant », qui s'écrit `va_arg`, et leur nombre avec « Nombre d'arguments ». Une lecture câblée de la variable est une erreur. La liste du C ne transmet que des entiers, des flottants et des booléens.
+- « Modèle variadique du C++ (template) » : la fonction est un modèle, défini dans l'en-tête du VI, `template <typename... T> void vi_Somme(double& total, const T&... liste_valeurs)`. La liste se déplie une fois en tête du VI, qui la lit comme un tableau, et « Nombre d'arguments » s'écrit `sizeof...(liste_valeurs)`.
+
+Une sortie répétable suit la forme de l'entrée répétable : sous la liste du C, l'appel donne après les valeurs l'adresse de chaque sortie, que « Écrire l'argument suivant » remplit ; sous le modèle, elle reste un tableau. Seule, elle a son propre champ : sous la liste du C, la fonction reçoit le nombre de sorties et leurs adresses, comme `scanf` (`vi_Lire(3, &a, &b, &c)`) ; sous le modèle, une référence par sortie (`T&... liste_resultats`), que le VI remplit à la fin de ce qu'il a écrit. Dans les deux cas, il connaît le nombre de sorties de l'appel. Le VI principal garde la forme tableau : il reçoit ses valeurs de la ligne de commande.
+
+**Nœuds d'arguments** (0.22), dans la famille Variables de la palette, sous « Arguments » : « Nombre d'arguments » (le nombre de valeurs de l'entrée répétable, ou de sorties répétables si le VI n'a qu'elles), « Argument suivant » (la valeur suivante de l'entrée répétable, une à chaque exécution du nœud ; au-delà de leur nombre, la valeur nulle du type) et « Écrire l'argument suivant » (la sortie répétable suivante). Ils marchent sous les trois formes ; leur ordre est numéroté sur le diagramme quand il y en a plusieurs. Ils ne passent pas dans un sous-VI tiré d'une sélection, qui ne recevrait pas ce que l'appel donne à ce VI.
+
 Une entrée peut être écrite (le VI travaille alors sur sa copie, l'appelant ne voit rien) et une sortie peut être lue : ce sont des variables comme les autres. Les propriétés d'une écriture dans une entrée le rappellent, et proposent d'en faire une **entrée et sortie** : c'est elle qu'il faut pour un sous-VI qui modifie ce qu'on lui donne, un tableau auquel il ajoute des éléments par exemple. L'appelant câble la broche de droite là où il veut la valeur modifiée, sur un autre appel ou sur l'écriture de sa propre variable : un fil porte une valeur, et rien ne change dans le VI appelant sans un fil ou une écriture qui le dise. En C++, la fonction reçoit la variable par référence, `void vi_Ajout(std::vector<double>& points, double x)`. La portée d'une variable du VI se choisit entre locale, entrée, sortie, et entrée et sortie ; une globale ne se crée pas depuis un VI. Une variable n'a qu'une portée, que tous ses accès partagent : la changer sur un accès la change pour tous.
 
 **Type.** « Automatique » par défaut : la variable prend le type de ce qu'on y écrit, flottant si un entier et un flottant s'y côtoient. Une entrée, une entrée et sortie et une globale ont toujours un type déclaré. Une variable peut être un tableau : son nom est alors entre crochets.
@@ -286,7 +386,7 @@ Une entrée peut être écrite (le VI travaille alors sur sa copie, l'appelant n
 
 - une lecture placée à gauche d'une écriture lit l'ancienne valeur ; placée à droite, la nouvelle ;
 - une structure compte pour un bloc, à la place de son coin haut gauche : une lecture placée à droite d'une boucle voit ce que la boucle a écrit ;
-- dans une boucle, chaque tour relit la variable : on y retrouve ce que le tour précédent a écrit, comme avec un registre à décalage ;
+- dans une boucle, chaque tour relit la variable : on y retrouve ce que le tour précédent a écrit, comme avec un registre à décalage. Un registre qui travaille sur la variable (0.20, voir « Structures ») fait la même chose en un seul endroit : il la lit au début de chaque tour et l'écrit à la fin ;
 - le fil qui part d'une lecture garde la valeur lue, même si la variable change avant qu'on s'en serve.
 
 Filaire **numérote les blocs dont l'ordre compte** : dès que plusieurs blocs d'un même cadre touchent à une variable et que l'un d'eux y écrit, chacun porte un petit repère avec son rang d'exécution dans le cadre. Cela vaut pour les structures qui contiennent un accès, et pour les appels de sous-VI qui touchent à une globale. La touche **O** numérote tous les blocs. Quand l'ordre voulu n'est pas celui de la disposition, une **séquence** le fixe sans rien déplacer (voir « Séquence » plus bas) ; un fil l'impose aussi.
@@ -340,6 +440,32 @@ Une structure qui a plusieurs diagrammes n'en montre qu'un à la fois : son nom 
 
 **Registre à décalage.** C'est la mémoire d'une boucle, pour un cumul, un maximum ou un état : la valeur câblée sur la borne de droite pendant une itération ressort par la borne de gauche à l'itération suivante. À gauche et dehors se câble la valeur initiale ; sans elle, le registre part de 0, faux ou chaîne vide à chaque exécution de la boucle. À droite et dehors se lit la valeur finale. Un registre s'ajoute par un clic droit sur le bord de la boucle. Son type est celui de la valeur initiale, élargi en flottant si la valeur renvoyée est flottante.
 
+**Remplacer un tunnel par un registre.** Clic droit sur un tunnel de boucle, ni indexé ni registre, « Remplacer par un registre à décalage ». Les fils sont gardés : ce qui entrait par le tunnel devient la valeur initiale du registre, et ce que donnait un tunnel de sortie, sa valeur finale. Un tunnel d'entrée et le seul tunnel de sortie dont la valeur en dépend, directement ou à travers des blocs, deviennent un seul registre, à la hauteur du premier ; depuis un tunnel de sortie, c'est le seul tunnel d'entrée dont il dépend. Un tunnel d'entrée sans tunnel de sortie qui lui réponde donne un registre relié à lui-même : il reporte sa valeur telle quelle, jusqu'à ce qu'on câble autre chose à sa droite.
+
+**Registre sur une variable** (0.20). Un registre travaille d'ordinaire sur une copie : il part de sa valeur initiale, et la variable qui la donnait ne change pas pendant la boucle. Il peut aussi travailler sur la variable elle-même : la boucle la lit au début de chaque tour, ce que donne la borne de gauche, et y écrit à la fin la valeur câblée à droite. Ce qu'un sous-VI lit d'une globale, ou une lecture de la variable placée dans la boucle, change donc à chaque tour ; après la boucle, la variable a sa valeur finale, que la borne de droite donne aussi dehors. Le registre n'a pas de valeur initiale à câbler : le nom de la variable se lit à sa place, devant la borne de gauche, et ses bornes sont pleines.
+
+- **Pour l'obtenir** : sur le tunnel d'entrée d'une variable lue, « Remplacer par un registre sur « total » » ; sur un registre alimenté par une lecture de variable, « Travailler sur « total » elle-même » ; sur n'importe quel registre, « Travailler sur une variable… », qui ouvre la liste des variables et permet d'en créer une ; ou, dans les propriétés de la boucle, « Le registre travaille sur ». La lecture qui alimentait le registre s'en va si elle ne servait qu'à cela.
+- **Pour revenir à une copie** : « Travailler sur une copie de « total » ». Une lecture de la variable vient se poser à gauche de la boucle, sur la valeur initiale du registre : il part de la même valeur, mais ne change plus la variable.
+- **Ordre.** Le registre lit au début du tour, avant tout ce que contient la boucle, et écrit à la fin, après tout le reste. Une écriture de la variable dans la boucle est donc remplacée, en fin de tour, par ce que le registre y écrit ; relié à lui-même, le registre n'écrit rien, et la variable garde ce que le tour y a mis. Dans le cadre qui contient la boucle, celle-ci compte comme une lecture et une écriture de la variable : les repères d'ordre la numérotent avec les autres accès.
+- **Ce qui est refusé** : une constante du projet (le registre y écrirait), une valeur initiale câblée quand même (un fichier écrit à la main), un registre sans rien à sa droite, une valeur dont le type ne convient pas à la variable. Une variable automatique prend aussi le type de ce que le registre y écrit.
+- **Retirer la boucle** en gardant son contenu laisse les accès que le registre résumait : une lecture au début, une écriture à la fin, et une lecture après la boucle pour ce qu'il donnait dehors. **En faire un sous-VI** emporte la variable si seul le registre s'en servait ; sinon elle devient une entrée et sortie du sous-VI.
+
+En C++, la boucle lit et écrit la variable elle-même. Elle n'en prend une copie au début du tour que si son contenu peut aussi y écrire (une écriture, ou un sous-VI pour une globale), puisque le registre donne la valeur du début du tour :
+
+```cpp
+    // Boucle For [n2]
+    // Registre sur « total » : la boucle la lit au début de chaque tour, et l'écrit à la fin
+    for (int32_t i_n2 = 0; i_n2 < N; ++i_n2) {
+        // Incrémenter [n4]
+        const int32_t inc_n4 = i_n2 + 1;
+
+        // Additionner [n5]
+        const int32_t add_n5 = total + inc_n4;
+
+        total = add_n5;
+    }
+```
+
 **Dans l'éditeur.**
 
 - Glisser un bloc dans un cadre l'y fait entrer, le glisser dehors l'en sort ; ses fils sont refaits à travers les bords. Le cadre visé est mis en évidence pendant le déplacement.
@@ -347,7 +473,7 @@ Une structure qui a plusieurs diagrammes n'en montre qu'un à la fois : son nom 
 - Clic droit sur une sélection : « Placer dans une boucle », « dans une condition », « dans une séquence », « dans une boucle cadencée », « dans une gestion d'erreur », ou « Désactiver ce code ».
 - Clic droit sur le bord d'une structure : ce qui lui est propre, registre à décalage d'une boucle, cas d'une condition, cadres d'une séquence, état d'une désactivation. Le clic droit à l'intérieur d'un cadre, lui, cherche un bloc à y poser.
 - Le même menu sépare deux suppressions. « Supprimer avec son contenu » (touche Suppr) retire tout. « Retirer la boucle, garder son contenu » ne retire que le cadre : les blocs restent à leur place sur la feuille, et les fils qui passaient par un tunnel, un registre à décalage ou un passage sont refaits en direct. Une boucle et une séquence gardent tout leur contenu (une séquence empilée est d'abord mise à plat, pour que ses cadres ne se recouvrent pas) ; une condition, une désactivation et une gestion d'erreur gardent le cadre affiché, et l'éditeur prévient avant de supprimer les autres s'ils ne sont pas vides. Les fils reliés aux bornes propres à la structure (`i`, `N`, condition d'arrêt, sélecteur) n'ont plus d'objet : l'éditeur dit combien il en a retiré. Un tunnel indexé reliait un tableau à un élément : son fil est gardé, et la liste d'erreurs dira si les types s'accordent encore.
-- Une structure se déplace par son bord ou sa légende et se redimensionne par son coin bas droit. Elle s'agrandit d'elle-même quand son contenu approche du bord, en écartant ses voisins.
+- Une structure se déplace par son bord ou sa légende et se redimensionne par son coin bas droit. Elle s'agrandit d'elle-même quand son contenu approche du bord. Qu'on l'agrandisse ou qu'elle grandisse, elle n'écarte que ce qu'elle recouvrirait (0.23) : un bloc sur son chemin glisse juste assez pour garder un pas de grille d'écart, et pousse de même ce qui se trouve sur le sien ; le reste ne bouge pas. Pendant le geste, réduire la structure ramène chacun à sa place.
 - Clic droit sur un tunnel, un passage ou un registre pour le supprimer avec ses fils. Un tunnel que plus aucun fil ne touche disparaît tout seul. Les tunnels se placent d'eux-mêmes à l'écart des bornes `i` et d'arrêt.
 - Une variable se lit et s'écrit dans n'importe quelle structure, à n'importe quelle profondeur, sans tunnel. Une sortie du VI écrite dans une boucle garde la dernière valeur écrite.
 
@@ -426,21 +552,112 @@ Ce n'est qu'une aide à la saisie : le programme généré est le même qu'avant
 
 ### Désactivation
 
-Elle met une partie du diagramme de côté, comme on met du code en commentaire. Sélectionnez des blocs, clic droit, « Désactiver ce code » : ils se retrouvent dans le cadre **Actif** d'une structure désactivée, hachurés. Ils restent sur le diagramme et restent vérifiés, mais rien n'en est généré ; une erreur qui s'y trouve devient un avertissement, précédé de « Code désactivé », et n'empêche plus de compiler.
+Elle met une partie du diagramme de côté, comme on met du code en commentaire. Sélectionnez des blocs, clic droit, « Désactiver ce code » ou « Placer dans › Une désactivation » : ils se retrouvent dans le cadre **Actif** d'une structure désactivée, hachurés. Ils restent sur le diagramme et restent vérifiés, mais rien n'en est généré ; une erreur qui s'y trouve devient un avertissement, précédé de « Code désactivé », et n'empêche plus de compiler.
 
 | État | Ce qui s'exécute |
 | --- | --- |
 | Désactivée | Le cadre Inactif : vide le plus souvent, ou ce qui doit remplacer le code mis de côté. |
 | Activée | Le cadre Actif. |
 | Selon le mode Débogage | Le cadre Actif quand la case « Débogage » de la barre d'outils est cochée (`--debug` en ligne de commande), le cadre Inactif sinon. |
+| Selon une condition (0.25) | Le cadre Actif quand la condition, sur les macros du projet et du VI, est vraie à la compilation ; le cadre Inactif sinon. Voir « Macros et compilation conditionnelle ». |
 
-Un clic sur l'état, dans la légende, active ou désactive la structure ; les trois états sont dans ses propriétés et dans le menu de son bord. Le cadre qui ne s'exécute pas est hachuré : en état « selon Débogage », le hachurage suit la case de la barre d'outils.
+Un clic sur l'état, dans la légende, active ou désactive la structure ; les quatre états sont dans ses propriétés et dans le menu de son bord. Le cadre qui ne s'exécute pas est hachuré : en état « selon Débogage », le hachurage suit la case de la barre d'outils ; selon une condition, il suit la valeur de la condition, et un clic sur la pastille rouvre celle-ci.
 
-Un tunnel de sortie se câble dans le cadre qui s'exécute, et dans les deux quand l'état suit le mode Débogage. Les deux cadres ne se relient pas par un fil.
+Un tunnel de sortie se câble dans le cadre qui s'exécute, et dans les deux quand l'état suit le mode Débogage ou une condition. Les deux cadres ne se relient pas par un fil.
 
 ### Boucle While : arrêter ou continuer
 
 La boucle While s'arrête quand sa condition est vraie. « Continuer si vrai », dans ses propriétés ou dans le menu de son bord, en inverse le sens : la borne devient une flèche verte qui reboucle, et la boucle tourne tant que la condition est vraie.
+
+## Macros et compilation conditionnelle
+
+Une macro est un `#define` (0.25). Elle sert d'abord à choisir, à la compilation, entre deux versions d'une partie du programme : le banc réel ou sa simulation, une trace ou non, quatre voies ou huit. Elle peut aussi porter une valeur que les VI lisent, ou, macro-fonction (0.28), un bout de code que les nœuds de code et le bloc « Appeler une macro » emploient.
+
+**Les macros du projet** se déclarent sur sa page **« Macros »**, sous « Variables globales » dans l'arborescence (ou menu du projet, « Macros »). Une ligne par entrée, dans l'ordre où le préprocesseur les lit :
+
+| Colonne | Ce qu'on y règle |
+| --- | --- |
+| Active | Décochée, la macro reste sur la page, mais n'est plus définie : elle s'écrit en commentaire dans `fl_macros.h`. C'est la façon de basculer une compilation conditionnelle sans rien perdre. Un `#undef` et un `#error` se décochent de même. |
+| Macro ou directive | Le nom d'une macro, en capitales, chiffres et `_`, sans chiffre au début : `SIMULATION`, `NB_VOIES`. `FL_` est réservé à Filaire, comme les noms que le C++ définit déjà (`NAN`, `EOF`…) et `T`, que le code généré emploie. Pour une macro-fonction, ses paramètres entre parenthèses ; pour une directive, son mot, `#ifdef`. |
+| Valeur, corps ou condition | La valeur d'une macro : vide pour une macro seulement définie, qui se teste par `defined(…)` ; sinon une ligne, `8`, `0x10`, `2.5`, `"banc B"`, `true`, `(NB_VOIES * 2)`. Le corps d'une macro-fonction, sur une ou plusieurs lignes. Ce que teste une directive : la macro de `#ifdef`, la condition de `#if`, le message de `#error`. |
+| À quoi elle sert | Reprise en commentaire au-dessus du `#define`. |
+| Compilée | D'après la dernière vérification : « toujours », « jamais » (la ligne est alors grisée), « en Débogage » ou « hors Débogage ». |
+
+« Ajouter une macro », « Ajouter une macro-fonction » et « Ajouter une directive ▾ » ajoutent à la fin ; le menu « ⋯ » d'une ligne insère dessous, entoure la ligne d'une condition (ou toute la condition qu'elle ouvre), la change en macro-fonction ou en macro simple, la monte, la descend ou la retire. Une condition se retire avec son contenu, ou seule, son contenu restant en place. Chaque modification est enregistrée aussitôt dans `macros.json`, à la racine du projet, sans passer par « Enregistrer » ni par « Annuler ». Le code les écrit dans `fl_macros.h`, que chaque VI du projet inclut après la bibliothèque d'exécution ; l'onglet « Code C++ » de la page le montre.
+
+**Les macros d'un VI** (0.25) ont leur propre page depuis la 0.28 : clic droit sur le VI dans l'arborescence, « Macros du VI », ou ses propriétés, « Ouvrir les macros du VI ». Elles sont définies en tête de son fichier, après ses inclusions, à la suite de celles du projet : lui seul les voit, et les en-têtes qu'il inclut ne les voient pas. Elles font partie du VI : sa page modifie le VI, qui s'enregistre (Ctrl+S, depuis la page même) et s'annule (Ctrl+Z) comme pour un changement du diagramme ; fermer le VI ferme la page. Une macro du VI ne reprend pas le nom d'une macro du projet, que son `#define` redéfinirait, et un VI ne retire (`#undef`) que ses propres macros.
+
+### Directives
+
+Une page des macros se lit dans l'ordre, comme le préprocesseur lit `fl_macros.h` (0.28) :
+
+| Directive | Ce qu'elle fait |
+| --- | --- |
+| `#ifdef SIMULATION` | les lignes qui suivent comptent si la macro est définie, jusqu'au `#else`, au `#elif` ou au `#endif` qui lui répond |
+| `#ifndef SIMULATION` | de même, si elle ne l'est pas |
+| `#if NB_VOIES > 4` | de même, si la condition est vraie |
+| `#elif NB_VOIES > 2` | sinon, si cette condition-ci est vraie |
+| `#else` | sinon |
+| `#endif` | fin de la condition |
+| `#undef TRACE` | la macro n'est plus définie à partir d'ici |
+| `#error trop de voies` | la compilation s'arrête là, avec ce message |
+
+Les conditions s'emboîtent (32 au plus) ; leur contenu est décalé sur la page, et dans le code (`#  define`). `#ifdef` et `#ifndef` testent aussi une macro du compilateur ou du système : `_WIN32`, `__linux__`, `__APPLE__`, et `__cplusplus` vaut 201703 ou 202002 selon la norme du projet. `FL_DEBUG` est définie avant la première ligne quand « Débogage » est coché : l'analyse lit donc la liste deux fois, sans puis avec elle, et la colonne « Compilée » dit ce qu'il en est. Un `#error` atteint dans les deux modes est une erreur ; dans un seul, un avertissement, puisque l'autre compile. Une macro définie deux fois sur un même chemin est une erreur, sauf dans deux branches d'une condition, ou après un `#undef`.
+
+```
+// banc simulé
+#define SIMULATION
+#ifdef SIMULATION
+#  define NB_VOIES 4
+#else
+#  define NB_VOIES 16
+#endif
+#if NB_VOIES > 8
+#  error trop de voies pour ce banc
+#endif
+```
+
+### Macros-fonctions
+
+Une macro-fonction (0.28) a des paramètres : `#define CARRE(x) ((x) * (x))`. Sur sa page, ses paramètres se saisissent entre ses parenthèses, séparés par des virgules ; son corps, sur une ou plusieurs lignes, Filaire écrivant les `\` de fin de ligne. Dans le corps :
+
+- `#x` fait une chaîne du paramètre x (`TEXTE(bonjour)` donne `"bonjour"`), `a##b` colle deux morceaux en un nom (`COLLER(va, leur)` donne `valeur`) ;
+- `...` en dernier paramètre rend la macro variadique : `__VA_ARGS__` désigne les arguments en plus, et `__VA_OPT__(,)` n'écrit ce qu'il entoure que s'il y en a, ce qui demande le C++20 ;
+- « Instruction : do { … } while (0) » enveloppe le corps, pour que la macro s'emploie comme une instruction, suivie d'un point-virgule, même dans un `if` sans accolades ;
+- un commentaire `/* … */` va partout, mais `//` n'a pas sa place dans un corps de plusieurs lignes : il emporterait tout ce qui le suit, le corps n'étant qu'une ligne une fois écrit.
+
+```
+#define ECHANGER(a, b) \
+    do { \
+        auto t_ = a; \
+        a = b; \
+        b = t_; \
+    } while (0)
+#define TRACER(titre, ...) do { flrt::print(titre __VA_OPT__(,) __VA_ARGS__); } while (0)
+```
+
+Elle s'emploie dans un nœud de code C++, où Ctrl+Espace la propose, ou par le bloc **« Appeler une macro »**, dans la famille Constantes. Celui-ci a une entrée par paramètre (a1, a2… dans le VI enregistré) et, pour `...`, de 0 à 16 entrées (v, v2…), que règlent sa poignée, son menu ou ses propriétés. Chaque entrée reçoit ce qu'on lui câble, de tout type. Ce que rend l'appel se choisit sur la page des macros (« Son appel rend ») : par défaut, une valeur du type de la première entrée, `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);` ; un type donné, flottant, entier, booléen ou chaîne ; rien, et le bloc est une instruction, `TRACER(titre, x);`. Une instruction ne rend jamais rien. Un argument dont une virgule n'est pas entre parenthèses (`std::array<int32_t, 2>{3, 8}`) est mis entre parenthèses, pour rester un seul argument.
+
+**La norme du C++** d'un projet (0.28) se choisit dans son menu (« Norme du C++ ») ou dans les propriétés de sa page des macros : C++17, par défaut, ou C++20. `project.json` ne la nomme que pour le C++20 (`"standard": "c++20"`). Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique, comme pour le C++20, pour que `__VA_ARGS__` y suive la norme.
+
+### Compilation conditionnelle dans un VI
+
+**La compilation conditionnelle** d'un diagramme passe par la structure de désactivation : son état « Selon une condition » retient le cadre Actif quand la condition est vraie, le cadre Inactif sinon. Les deux cadres sont générés, entre `#if` et `#else` ; un cadre vide n'écrit rien.
+
+| Condition | Directive générée |
+| --- | --- |
+| `defined(SIMULATION)`, ou `defined SIMULATION` | `#ifdef SIMULATION` |
+| `!defined(TRACE)` | `#ifndef TRACE` |
+| `NB_VOIES > 4 && defined(BANC_B)` | `#if NB_VOIES > 4 && defined(BANC_B)` |
+| la même, quand seul le cadre Inactif a du code | `#if !(NB_VOIES > 4 && defined(BANC_B))` |
+
+Une condition se lit comme le préprocesseur la lit : `defined`, `!`, `&&`, `||`, les comparaisons, `+ - * / %`, des parenthèses, des entiers en décimal, en hexadécimal (`0x…`), en binaire (`0b…`) ou en octal (`017`), `true` et `false`. Une macro y vaut sa valeur, développée si elle en cite d'autres ; une macro qui n'est pas définie vaut 0 ; une macro-fonction n'y a pas de valeur, mais `defined(CARRE)` se teste. `FL_DEBUG` est définie quand « Débogage » est coché : `defined(FL_DEBUG) || defined(BAVARD)` est une condition comme une autre. Elle se lit au bout des macros du projet et du VI, dans les deux modes.
+
+Pour la poser (0.28) : « #ifdef », « #ifndef » ou « #if » dans le menu de pose, parmi les structures, ou « Placer dans › #ifdef… » sur une sélection ; pour #ifdef et #ifndef, la boîte ne demande que la macro testée. Ou, comme en 0.25, menu de la structure, « Activer selon une condition (#if)… », ou l'état « Selon une condition » dans ses propriétés. La pastille de la légende montre ensuite la directive (`#ifdef SIMULATION`) ; un clic dessus rouvre la condition, que les propriétés montrent aussi, avec ce qu'elle vaut en ce moment. Le cadre qu'elle écarte est hachuré, d'après les macros du projet et du VI et la case « Débogage » : décocher une macro sur sa page change le hachurage du VI.
+
+**Valeur d'une macro**, dans la famille Constantes, lit la valeur d'une macro dans le diagramme : un entier (ou une expression entière, `(NB_VOIES * 2)`), un flottant, une chaîne entre guillemets ou un booléen. Sa sortie a le type de cette valeur. Le chevron du nœud, son double-clic ou ses propriétés choisissent la macro ; le C++ l'écrit telle quelle, `(NB_VOIES)`, ou `std::string(NOM)` pour une chaîne. Depuis la 0.28, sa valeur peut changer avec le mode Débogage, pas son type ; et elle doit être définie dans les deux modes.
+
+Ce que l'analyse refuse, chaque fois avec un message : un nom mal formé, une valeur sur deux lignes ou finie par `\`, une macro définie deux fois sur un même chemin, une condition vide ou qui ne se lit pas, une macro sans valeur dans un calcul (`SIMULATION > 1`), une macro-fonction dans une condition, une macro qui se cite elle-même, un calcul qui dépasse les entiers de 64 bits, une division par zéro, une « Valeur d'une macro » sans macro, d'une macro inconnue, désactivée, définie dans un seul mode ou dans une branche jamais compilée, sans valeur, ou dont la valeur n'est ni un nombre, ni une chaîne, ni un booléen. Pour une macro-fonction : un paramètre sans nom, en double, réservé (`__x`, `_X`), `...` ailleurs qu'en dernier, un `#` qui ne précède pas un paramètre, un `##` au bord du corps, `__VA_ARGS__` ou `__VA_OPT__` hors d'une macro variadique, `__VA_OPT__` en C++17, un `//` dans un corps de plusieurs lignes, une ligne finie par `\`, une instruction dont le corps ne finit pas par `;`. Pour les directives : un `#else`, un `#elif` ou un `#endif` sans `#if`, un `#elif` après `#else`, un `#if` sans son `#endif`, un `#ifdef` sans nom. Une variable ou une globale qui s'écrirait en C++ comme une macro (de quelque branche que ce soit) est aussi une erreur : le `#define` la remplacerait dans le code. Dans l'onglet Erreurs, un clic sur une faute d'une ligne ouvre sa page et l'éclaire.
 
 ## Temps et erreurs
 
@@ -526,8 +743,9 @@ La famille **Console** range ses blocs en trois groupes.
 
 | Bloc | Ce qu'il fait |
 | --- | --- |
-| **Afficher** | Écrit une valeur, suivie d'un retour à la ligne. |
-| **Afficher sans retour à la ligne** | Écrit une valeur et reste sur la ligne : le prochain affichage vient à la suite. |
+| **Afficher** | Écrit une valeur, suivie d'un retour à la ligne. Étiré (0.23), il écrit ses valeurs, chacune de son type, sur la même ligne, séparées d'une espace. |
+| **Afficher sans retour à la ligne** | Écrit une valeur et reste sur la ligne : le prochain affichage vient à la suite. Étiré, il écrit ses valeurs séparées d'une espace. |
+| **Afficher selon un format** | Écrit un texte mis en forme à la manière de `printf` : `Voie %d : %.2f V\n` (0.24, voir « Formats » dans « Chaînes »). |
 | **Demander un texte** | Écrit l'invite, attend une ligne saisie au clavier, la rend. |
 | **Demander un nombre** | De même, et rend un flottant. La virgule décimale est admise comme le point (`3,5`), ainsi que `1e3`. |
 | **Demander un entier** | De même, et rend un entier de 32 bits, écrit en décimal, en hexadécimal (`0x1F`) ou en binaire (`0b101`). |
@@ -561,7 +779,7 @@ En C++ : `flrt::ask_f64(invite, "VI « Main », bloc n5")`, `flrt::capture_comma
 
 ## Mathématiques
 
-La famille **Numérique** compte 45 blocs, en cinq groupes.
+La famille **Numérique** compte 52 blocs, en six groupes.
 
 | Groupe | Blocs |
 | --- | --- |
@@ -570,6 +788,7 @@ La famille **Numérique** compte 45 blocs, en cinq groupes.
 | Trigonométrie | Sinus, Cosinus, Tangente, **Arc sinus**, **Arc cosinus**, **Arc tangente**, Arc tangente (y, x), **Hypoténuse**, **Degrés en radians**, **Radians en degrés** |
 | Hyperboliques | **Sinus**, **Cosinus** et **Tangente hyperboliques**, et leurs inverses : **Argument sinus**, **cosinus** et **tangente hyperbolique** |
 | Arrondis et conversions | Arrondir, Arrondir vers −∞, Arrondir vers +∞, Vers entier (I32), Vers flottant (DBL) |
+| Complexes | Re/Im en complexe, Polaire en complexe, Partie réelle, Partie imaginaire, Module, Argument, Conjugué (0.17) |
 
 En gras, ceux de la 0.9. S'y ajoutent la constante **e** (famille Constantes) et, dans la famille Comparaison, **Pas un nombre ?** et **Nombre fini ?**.
 
@@ -582,7 +801,33 @@ En gras, ceux de la 0.9. S'y ajoutent la constante **e** (famille Constantes) et
 
 **Sur des tableaux.** Ces blocs s'appliquent aussi à des tableaux de nombres, élément par élément (0.15) : voir « Calcul sur des tableaux entiers », plus bas. Seuls Quotient et reste, Max et min et Nombre aléatoire ne le font pas.
 
-Les nombres complexes sont à la feuille de route ; les vecteurs et les matrices ont leur famille, « Algèbre ».
+Les vecteurs et les matrices ont leur famille, « Algèbre ».
+
+### Booléens et portes logiques
+
+La famille **Booléen** compte Et, Ou, Ou exclusif, Non, et depuis la 0.23 **Non-et**, **Non-ou** et **Non-ou exclusif** (vrai quand ses deux entrées sont égales), plus « Tous vrais ? » et « Au moins un vrai ? » pour un tableau. Et, Ou, Non-et et Non-ou ont autant d'entrées que l'on veut ; tous s'appliquent aussi à des tableaux de booléens, élément par élément. En C++ : `!(a && b && c)`, `a == b`.
+
+**Dessinés en portes logiques** (0.23, par défaut depuis la 0.28). Les sept blocs ont la forme de leur porte (formes ANSI) : le D du « et », le bouclier du « ou », sa double courbe pour le « ou exclusif », le triangle du « non », et une bulle au bout de ceux qui nient. Clic droit sur un bloc booléen, ou menu du workspace (⋯) : « Dessiner les blocs booléens avec leur symbole » revient aux pastilles ET, OU, NON-ET…, et « Dessiner les blocs booléens en portes logiques » aux portes. Le réglage vaut pour tout le workspace (`filaire.workspace.json` : `"gates": false` pour les pastilles ; absent, ce sont les portes), se retrouve au prochain lancement, et ne change que le dessin : le VI et son code restent les mêmes. Un workspace de la 0.23 à la 0.27 qui n'avait jamais choisi passe donc aux portes ; celui qui était revenu aux pastilles (`"gates": false`) les garde.
+
+### Nombres complexes
+
+Un complexe est un nombre de plus (0.17), « Complexe (CDB) » comme dans LabVIEW : `flrt::Complex` dans le code généré, autre nom de `std::complex<double>` (0.18). Son fil est violet, épais pour un tableau de complexes.
+
+| Câblé | Rendu |
+| --- | --- |
+| « Multiplier » `1+2i` et « i » | `-2+1i` |
+| « Racine carrée » `-4+0i` | `0+2i` ; d'un flottant −4, « pas un nombre » |
+| « Additionner » `1+2i` et l'entier `3` | `4+2i` : l'entier devient un complexe |
+| « Module » `3-4i` | `5` |
+| « Re/Im en complexe » `[1; 2]` et `[0,5; -1]` | `[1+0.5i, 2-1i]` |
+| « Exponentielle » d'un tableau de complexes | un tableau de complexes, élément par élément |
+
+- **D'où vient un complexe.** De la « Constante complexe » (double-clic pour la saisir : `1+2i`, `3-0,5i`, `2i`, `-i`, `4` ; `j` vaut `i`, la virgule décimale est acceptée), de « i (unité imaginaire) », de « Re/Im en complexe » (des parties réelle et imaginaire) et de « Polaire en complexe » (d'un module et d'un argument en radians), ou d'une variable de type « Complexe (CDB) ». Un tableau de complexes se saisit dans la valeur initiale d'une variable : `1+2i; 3-4i`, sans espace dans un complexe.
+- **Les blocs qui calculent en complexes** : Additionner, Soustraire, Multiplier, Diviser, Opposé, Carré, Inverse, Racine carrée, Puissance, Exponentielle, Logarithme népérien, décimal et en base N, Sinus, Cosinus, Tangente et leurs inverses, les six fonctions hyperboliques, Somme des éléments et Moyenne. Ils le font dès qu'un complexe arrive sur l'une de leurs entrées ; leurs autres entrées numériques et leur sortie deviennent complexes. Racine carrée, logarithmes et fonctions inverses prennent la détermination principale, comme le C++ et Python : la racine de −4 vaut 2i.
+- **« Égal ? »**, « Différent ? », « Égal élément par élément ? », « Sélectionner », les blocs de tableau qui ne rangent pas (Construire, Indexer, Rechercher…) et « Afficher » acceptent des complexes.
+- **Ce qui les refuse, avec un message** : les comparaisons d'ordre et « Trier » (les complexes n'ont pas d'ordre), les arrondis, Valeur absolue (prendre « Module »), Signe, Limiter, Max et min, Arc tangente (y, x), Hypoténuse, les bits, un indice, une variable flottante. Un complexe ne devient jamais un réel sans le dire : « Partie réelle » ou « Module ».
+- Le programme écrit un complexe `1+2i`, `0.5-3i`, `-1+0i`, chaque partie comme un flottant.
+
 
 ## Tableaux
 
@@ -617,7 +862,7 @@ Clic droit sur un tunnel pour changer d'avis : « Indexer le tableau » ou « Pa
 | Calculer | Somme des éléments, Moyenne, Max et min du tableau (avec leurs indices) |
 | Afficher | Tableau en chaîne ; « Afficher » et les sorties du VI principal écrivent `[1, 2.5, 4]` |
 
-Ces blocs s'adaptent au type des éléments : « Indexer un tableau » rend un flottant pour un tableau de flottants, une rangée pour un tableau à deux dimensions. « Égal ? », « Différent ? » et « Sélectionner » acceptent aussi des tableaux.
+Ces blocs s'adaptent au type des éléments : « Indexer un tableau » rend un flottant pour un tableau de flottants, une rangée pour un tableau à deux dimensions. « Sélectionner » accepte aussi des tableaux, et les comparaisons les comparent, en entier ou élément par élément (voir « Comparer des tableaux »).
 
 « Indexer un tableau », « Sous-tableau », « Rechercher un élément », « Remplacer un élément » et « Ajouter un élément » se répètent par exemplaires : plusieurs éléments, plusieurs morceaux, plusieurs recherches, remplacements ou ajouts pour un seul bloc (voir « Blocs à exemplaires »).
 
@@ -639,28 +884,116 @@ Un bloc numérique qui reçoit un tableau de nombres là où il attend un nombre
 | « Multiplier » `[1; 2; 3]` et `2` | `[2, 4, 6]` : le nombre vaut pour chaque élément |
 | « Additionner » `[1; 2; 3; 4]` et `[10; 20; 30]` | `[11, 22, 33]` : élément par élément, à la taille du plus court |
 | « Sinus » `[0; 1,5707963267949]` | `[0, 1]` |
-| « Additionner » une matrice et `0,5` | la matrice, chaque élément augmenté de 0,5 |
+| « Additionner » un tableau à deux dimensions et `0,5` | le tableau, chaque élément augmenté de 0,5 |
 
-- Tous les blocs de la famille Numérique le font, sauf Quotient et reste, Max et min et Nombre aléatoire ; de même « Pas un nombre ? » et « Nombre fini ? », qui rendent un tableau de booléens. Les comparaisons (« Supérieur ? »…) et les blocs booléens ne le font pas : « Égal ? » compare deux tableaux en entier.
-- Les tableaux câblés sur un même bloc ont le même nombre de dimensions : un vecteur et une matrice lèvent une erreur de type. Leurs tailles peuvent différer : le résultat a celle du plus court, rangée par rangée pour une matrice, comme dans LabVIEW.
+- Tous les blocs de la famille Numérique le font, sauf Quotient et reste, Max et min et Nombre aléatoire ; de même « Pas un nombre ? » et « Nombre fini ? », qui rendent un tableau de booléens, et, depuis la 0.16, « Et », « Ou », « Ou exclusif », « Non » et « Égal élément par élément ? ». Les autres comparaisons (« Égal ? », « Supérieur ? »…) comparent deux tableaux en entier : voir la section suivante.
+- Les tableaux câblés sur un même bloc ont le même nombre de dimensions : un tableau à une dimension et un tableau à deux lèvent une erreur de type. Leurs tailles peuvent différer : le résultat a celle du plus court, rangée par rangée pour un tableau à deux dimensions, comme dans LabVIEW.
+- Une matrice (0.19) n'est pas un tableau : « Additionner », « Multiplier » et les autres opérations y font le calcul matriciel (voir Algèbre) ; les autres blocs numériques s'appliquent à chacun de ses éléments, comme à un tableau à deux dimensions, et rendent un tableau.
 - Les types suivent les mêmes règles qu'avec des nombres : des entiers donnent des entiers, un entier et un flottant donnent des flottants ; « Diviser » et « Racine carrée » rendent toujours des flottants.
 - Le C++ généré applique l'expression du bloc à chaque élément, par `flrt::map_n`, sans boucle visible ni copie de plus : `flrt::map_n([](double e0, double e1) -> double { return e0 + e1; }, mesures, 0.5)`.
 
+### Comparer des tableaux
+
+Deux façons, comme dans LabVIEW (0.16) : en entier, ou élément par élément.
+
+| Câblé | Rendu |
+| --- | --- |
+| « Égal ? » `[1; 2; 3]` et `[1; 2; 3]` | `true` : les deux tableaux en entier |
+| « Inférieur ? » `[1; 2; 3]` et `[1; 2,5]` | `true` : le premier élément qui diffère décide, 2 < 2,5 |
+| « Inférieur ? » `[1; 2]` et `[1; 2; 0]` | `true` : un tableau qui commence comme l'autre est le plus petit |
+| « Égal élément par élément ? » `[1; 2; 3]` et `[1; 5; 3; 9]` | `[true, false, true]`, à la taille du plus court |
+| « Égal élément par élément ? » `["ok"; "ko"; "ok"]` et `"ok"` | `[true, false, true]` |
+| « Tous vrais ? » `[true, false, true]` | `false` |
+
+- **En entier** : « Égal ? », « Différent ? », « Inférieur ? », « Inférieur ou égal ? », « Supérieur ? » et « Supérieur ou égal ? » rendent un booléen. Les tableaux se rangent comme les mots du dictionnaire : élément par élément jusqu'au premier qui diffère ; si l'un s'arrête avant, il est le plus petit. C'est l'ordre de `std::vector` en C++, et le mode « comparer des ensembles » de LabVIEW. Les deux tableaux ont le même nombre de dimensions et des éléments de même nature : des nombres (entiers et flottants mêlés), des chaînes (dans l'ordre de leurs octets UTF-8, qui est celui des caractères), des booléens (faux avant vrai). Un tableau et une valeur simple lèvent une erreur de type.
+- **Élément par élément** : « Égal élément par élément ? » rend un tableau de booléens, de la forme des tableaux et de la taille du plus court, comme les blocs numériques ; une valeur simple vaut pour chaque élément. Deux valeurs simples donnent un booléen, comme « Égal ? ». « Non » de son résultat donne « différent », élément par élément.
+- **Booléens** : « Et », « Ou », « Ou exclusif » et « Non » s'appliquent à des tableaux de booléens, élément par élément : « Et » de deux résultats d'« Égal élément par élément ? » dit où les deux égalités tiennent à la fois. « Tous vrais ? » (vrai pour un tableau vide) et « Au moins un vrai ? » (faux pour un tableau vide) résument un tableau de booléens.
+- Un « pas un nombre » n'est égal à rien, pas même à lui-même : élément par élément, il donne faux, et deux tableaux qui en contiennent un sont différents. Pour « Inférieur ? » et les autres, il ne départage pas les deux tableaux : la comparaison passe à l'élément suivant, comme en C++.
+
 ## Algèbre
 
-La famille **Algèbre** (0.15) traite les tableaux de flottants comme des vecteurs, à une dimension, et comme des matrices, à deux dimensions, rangée par rangée.
+La famille **Algèbre** (0.15) traite les tableaux de flottants comme des vecteurs, à une dimension, et, depuis la 0.19, les matrices comme une classe : « matrice (DBL) » est un type à part entière, `flrt::Matrix` dans le code généré, distinct du tableau à deux dimensions. Son fil est double et brun.
 
 | Groupe | Blocs |
 | --- | --- |
 | Vecteurs | Produit scalaire, Produit vectoriel (en trois dimensions), Norme, Vecteur unitaire, Angle entre deux vecteurs (en radians) |
-| Matrices | Constante matrice, Produit de matrices, Matrice fois vecteur, Transposée, Matrice identité, Dimensions d'une matrice, Trace, Déterminant, Matrice inverse, Résoudre un système |
+| Matrices | Constante matrice, Produit de matrices, Matrice fois vecteur, Transposée, Matrice identité, Dimensions d'une matrice, Trace, Déterminant, Matrice inverse, Résoudre un système, Tableau en matrice, Matrice en tableau ; Propriétés d'une matrice, Méthode d'une matrice |
 
-- **Constante matrice** : un double-clic la saisit, une rangée par ligne, ses valeurs séparées par un espace ou un point-virgule (`4 7`, puis `2; 6`). Une matrice peut aussi venir d'une variable de type « tableau à deux dimensions ».
-- **Dimensions** : une matrice a des rangées de même longueur. Des dimensions qui ne s'accordent pas lèvent une erreur de **code −5**, dont le message dit le calcul et les dimensions reçues : « produit de matrices : 2 × 3 par 2 × 2 (la première doit avoir autant de colonnes que la seconde a de rangées) ». Contrairement à un indice hors d'un tableau, il n'y a pas là de résultat raisonnable à rendre en silence.
+- **Constante matrice** : un double-clic la saisit, une rangée par ligne, ses valeurs séparées par un espace ou un point-virgule (`4 7`, puis `2; 6`) ; toutes les rangées ont la même longueur. Une variable peut aussi être une matrice : le type « Matrice (DBL) », sans forme à choisir.
+- **Le calcul matriciel, par les blocs de la famille Numérique** : quand une matrice arrive sur « Additionner », « Soustraire », « Multiplier », « Diviser » ou « Opposé », le bloc fait le calcul matriciel, que le code écrit comme on l'écrirait à la main.
+
+| Câblé | Rendu | Code généré |
+| --- | --- | --- |
+| « Additionner » A et B | la somme, de mêmes dimensions | `A + B` |
+| « Multiplier » A et B | le produit matriciel | `A * B` |
+| « Multiplier » A et un tableau v | le vecteur A · v | `A * v` |
+| « Multiplier » `2` et A, « Diviser » A et `2` | chaque élément multiplié, divisé | `2.0 * A`, `A / 2.0` |
+| « Additionner » A et `0,5` | chaque élément augmenté de 0,5, comme dans MATLAB | `A + 0.5` |
+| « Opposé » de A | chaque élément changé de signe | `-A` |
+
+- « Multiplier » à plusieurs entrées calcule de gauche à droite : `A * B * 2.0`. Un vecteur ne se multiplie qu'à droite d'une matrice ; on ne divise une matrice que par un nombre ; un complexe ne s'y combine pas (il n'y a pas de matrice de complexes) : l'analyse le dit avant de compiler.
+- **Conversions** : un tableau à deux dimensions (de flottants ou d'entiers) câblé sur une entrée qui attend une matrice y est converti, et une matrice câblée sur une entrée de tableau aussi : « Indexer un tableau » en rend une rangée, « Taille d'un tableau » le nombre de rangées. Un point sur l'entrée le signale, comme toute conversion. « Tableau en matrice » et « Matrice en tableau » le font explicitement. Un autre bloc numérique (« Sinus », « Racine carrée »…) s'applique à chaque élément d'une matrice et rend un tableau. Une matrice ne forme pas de tableau : pas de tableau de matrices, ni de tunnel indexé sur une matrice.
+- **Dimensions** : des dimensions qui ne s'accordent pas lèvent une erreur de **code −5**, dont le message dit le calcul et les dimensions reçues : « produit de matrices : 2 × 3 par 2 × 2 (la première doit avoir autant de colonnes que la seconde a de rangées) ». Contrairement à un indice hors d'un tableau, il n'y a pas là de résultat raisonnable à rendre en silence. Un tableau aux rangées de longueurs différentes ne devient pas une matrice : erreur −5 aussi.
 - **Calcul impossible** : l'inverse d'une matrice singulière, la solution d'un système qui n'en a pas d'unique, la direction d'un vecteur nul lèvent une erreur de **code −6**. Le déterminant d'une matrice singulière vaut simplement 0.
+- **D'où vient l'erreur** : un bloc qui appelle une méthode dit d'où vient son erreur (« VI « Main », bloc n7 ») ; un opérateur (`A + B`) ne le peut pas : son message dit l'opération et les dimensions.
 - **Méthode** : élimination de Gauss avec recherche partielle du pivot, pour le déterminant, l'inverse (Gauss-Jordan) et la résolution. Une matrice est tenue pour singulière quand un pivot ne dépasse pas n · ε fois son plus grand coefficient.
 - Une gestion d'erreur attrape ces erreurs comme les autres : son cadre « En cas d'erreur » lit le code et le message.
-- Les fonctions sont dans `fl_algebra.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ peut s'en servir (`flrt::solve_system`, `flrt::determinant`…).
+- La classe est dans `fl_algebra.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ peut s'en servir (`flrt::Matrix`, `m.rows()`, `m(i, j)`, `m.det()`, `m.solve(b)`, `flrt::Matrix::identity(3)`…).
+
+### Propriétés et méthodes
+
+Un nœud de propriétés lit ce qu'une valeur a ; un nœud de méthode lui applique une opération (0.19). Ils se trouvent dans la famille de leur type de valeur : « Propriétés d'une matrice » et « Méthode d'une matrice » dans Algèbre, « Propriétés d'un complexe » et « Méthode d'un complexe » dans Numérique, groupe Complexes. Leur bandeau est jaune pâle, comme dans LabVIEW.
+
+| Type de valeur | Propriétés | Méthodes |
+| --- | --- | --- |
+| Matrice | Lignes, Colonnes, Carrée ?, Trace, Déterminant | Transposer, Inverser, Résoudre (b), Élément (ligne, colonne), Ligne (indice), Colonne (indice), En tableau |
+| Complexe | Partie réelle, Partie imaginaire, Module, Argument | Conjugué, Puissance (exposant) |
+
+- **Un nœud de propriétés** a une sortie par propriété, deux quand il vient d'être posé. Chacune se choisit dans les propriétés du nœud ; on en ajoute en l'étirant par la poignée sous le bloc, par son menu (« Ajouter une propriété ») ou par le compteur. Une propriété ne figure qu'une fois sur un nœud.
+- **Un nœud de méthode** a l'entrée de la valeur, puis celles de la méthode, et ses sorties ; la méthode se choisit dans les propriétés du nœud. Les fils des broches qui disparaissent tombent, en le disant.
+- Le type de valeur d'un nœud se change aussi dans ses propriétés. Un tableau à deux dimensions câblé sur le nœud d'une matrice y est converti ; une autre valeur est refusée.
+- Le code les écrit comme on les écrirait à la main : `const int32_t rows_n5 = matrix_n3.rows();`, `matrix_n3.inverse(…)`, `std::abs(z)`. Ces nœuds sont pensés pour servir tels quels aux classes de la feuille de route (étape 7).
+
+## Analyse
+
+La famille **Analyse** (0.26) calcule sur des mesures : des séries, c'est-à-dire des tableaux de flottants, et des champs, des tableaux à deux dimensions. Un tableau d'entiers y est converti. Ses vingt-quatre blocs suivent les résultats de numpy et de scipy, auxquels ils sont comparés.
+
+| Groupe | Blocs |
+| --- | --- |
+| Dérivées et intégrales | Écarts successifs, Somme cumulée, Dérivée, Dérivée selon des abscisses, Intégrale, Intégrale selon des abscisses, Intégrale de Simpson, Intégrale cumulée |
+| Champs sur une grille | Gradient d'un champ, Divergence d'un champ, Rotationnel d'un champ, Laplacien d'un champ |
+| Statistiques | Écart type et variance, Médiane, Centile, Valeur efficace, Histogramme, Covariance et corrélation |
+| Interpolation et ajustement | Interpoler, Interpoler par une spline, Ajustement linéaire, Ajustement polynomial, Évaluer un polynôme, Ajustement exponentiel |
+
+- **Une série à pas constant** : les blocs qui ont une entrée « pas » (1 par défaut) supposent des mesures régulières, une toutes les « pas » secondes, par exemple. La **dérivée** prend des différences centrées, `(y[k+1] − y[k−1]) / (2 · pas)`, et d'un seul côté aux deux bouts : elle a la taille de la série. L'**intégrale** suit les trapèzes, ou les paraboles de **Simpson**, exactes pour un polynôme de degré 3 ; pour un nombre pair de valeurs, le dernier intervalle suit la parabole des trois dernières. L'**intégrale cumulée** commence à 0.
+- **Une série prise à des instants quelconques** : « Dérivée selon des abscisses » et « Intégrale selon des abscisses » reçoivent les instants avec les mesures. Pour dériver, ils doivent croître, ou décroître, strictement.
+- **Un champ sur une grille** : un tableau à deux dimensions, ou une matrice, dont toutes les rangées ont la même longueur. La rangée i est à l'ordonnée `i · dy`, la colonne j à l'abscisse `j · dx`, comme les pixels d'une image. Le **gradient** rend ∂f/∂x, calculé le long des rangées, et ∂f/∂y, le long des colonnes ; la **divergence** d'un champ de vecteurs (Fx, Fy), ∂Fx/∂x + ∂Fy/∂y ; le **rotationnel** d'un champ plan, sa composante selon z, ∂Fy/∂x − ∂Fx/∂y ; le **laplacien**, ∂²f/∂x² + ∂²f/∂y², qui demande trois points par axe.
+- **Statistiques** : l'écart type d'un échantillon divise par n − 1 (l'entrée « échantillon », vraie par défaut), celui d'une population entière par n. Le centile interpole entre les deux valeurs qui l'encadrent : 50 donne la médiane, 25 et 75 les quartiles. L'histogramme répartit les valeurs en classes égales, du minimum au maximum, le maximum comptant dans la dernière ; les valeurs qui ne sont pas des nombres finis n'y comptent pas. Une série vide donne 0 ; une série qui contient un « pas un nombre » donne une médiane et des centiles qui n'en sont pas.
+- **Interpoler** : une courbe donnée par ses points, des abscisses qui croissent strictement, et un x. Entre deux points, la droite qui les joint, ou la spline cubique naturelle, une courbe lisse qui passe par chaque point ; hors de la courbe, la valeur du bout le plus proche. x peut être un tableau, et même un tableau à deux dimensions : chacun de ses éléments est interpolé.
+- **Ajuster** : la droite, le polynôme ou l'exponentielle les plus proches des points, au sens des moindres carrés, avec leur coefficient de détermination R², 1 pour un ajustement exact ; pour des ordonnées toutes égales, où il n'est pas défini, 1 si l'ajustement les suit (à l'arrondi près), 0 sinon. Les coefficients d'un polynôme vont du terme constant au plus haut degré, `c0 + c1 x + c2 x² + …` : « Évaluer un polynôme » les reprend. L'exponentielle s'ajuste sur ln y : ses ordonnées doivent être positives ; pour une décroissance, b est négatif, et la constante de temps vaut −1/b.
+- **Erreurs** : un pas nul, des abscisses en désordre, un nombre de classes ou un degré hors de leurs bornes lèvent une erreur de code −4 ; deux séries de tailles différentes, une courbe vide, un champ aux rangées inégales, deux composantes de dimensions différentes, une erreur de code −5, comme en algèbre ; une droite ou un polynôme que les points ne suffisent pas à fixer, une erreur de code −6. Le message dit le calcul et les valeurs en cause : « dérivée : le pas doit être un nombre non nul (0 reçu) ».
+- Les fonctions sont dans `fl_analysis.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ peut s'en servir (`flrt::derivative(y, h)`, `flrt::linear_fit(x, y, pente, origine, r2)`…).
+
+## Signal
+
+La famille **Signal** (0.27) traite des signaux : des tableaux de flottants échantillonnés à une fréquence fe, en hertz, et leurs spectres, des tableaux de complexes. Un tableau d'entiers y est converti, et un signal réel entre tel quel dans la transformée de Fourier. Ses vingt blocs suivent numpy et scipy, auxquels ils sont comparés.
+
+| Groupe | Blocs |
+| --- | --- |
+| Signaux de test | Sinusoïde, Signal carré, Signal triangulaire, Dents de scie, Bruit blanc gaussien, Bruit blanc uniforme |
+| Fourier et spectre | Transformée de Fourier, Transformée de Fourier inverse, Fenêtrer, Spectre d'amplitude, Fréquence dominante |
+| Filtres | Filtre passe-bas, Filtre passe-haut, Filtre passe-bande, Filtre coupe-bande, Moyenne glissante, Filtre médian, Retirer la tendance |
+| Convolution et corrélation | Convolution, Corrélation croisée |
+
+- **Signaux de test** : n échantillons pris à la fréquence fe, l'échantillon k à l'instant k / fe. La fréquence est en hertz, la phase en degrés. Le signal triangulaire et les dents de scie partent de 0 en montant, comme la sinusoïde ; le signal carré vaut +A pendant la première part de chaque période, son rapport cyclique, −A ensuite. Le bruit gaussien a une moyenne nulle et l'écart type donné, le bruit uniforme reste entre −A et A. Une graine non nulle redonne la même suite à chaque exécution, sous tous les compilateurs ; 0 en tire une nouvelle à chaque appel.
+- **La transformée de Fourier** suit `numpy.fft.fft` : la raie k est à la fréquence k · fe / N, et celles qui suivent N / 2 sont les fréquences négatives. Toutes les tailles sont rapides : une puissance de 2 par l'algorithme de Cooley-Tukey, une autre par celui de Bluestein. L'inverse divise par N ; « Partie réelle » en tire un signal réel.
+- **Le spectre d'amplitude** d'un signal réel n'a qu'un côté : N / 2 + 1 raies, de 0 à fe / 2, espacées de fe / N. Une sinusoïde d'amplitude A qui tombe sur une raie y donne A ; entre deux raies, son énergie fuit sur les voisines et le pic baisse, jusqu'à 36 %. **Fenêtrer** d'abord réduit cette fuite : Hann pour l'usage courant, Blackman pour voir une raie faible près d'une forte, Flat top pour mesurer une amplitude, à 0,2 % près. Le gain est corrigé par défaut : divisé par la moyenne de la fenêtre, le signal garde l'amplitude de ses sinusoïdes. L'entrée « fenêtre » propose les cinq fenêtres à la constante qu'on y crée, comme le sélecteur d'une condition propose ses cas.
+- **La fréquence dominante** mesure la sinusoïde la plus forte : la moyenne retirée et le signal fenêtré par Hann, la raie la plus haute et la plus haute de ses voisines donnent la position du pic entre elles. Fréquence et amplitude sont justes au millième de raie près, même entre deux raies, sur un signal qu'il ne faut pas fenêtrer avant.
+- **Les filtres de Butterworth** suivent `scipy.signal.butter`, en cellules du second ordre : un gain plat dans la bande passante, −3 dB à la coupure, puis 20 dB par décade et par ordre. L'ordre va de 1 à 10 ; il double pour un passe-bande ou un coupe-bande, comme dans scipy. Causal, le filtre agit comme une chaîne d'acquisition et retarde le signal. **Sans déphasage**, il passe dans un sens puis dans l'autre, comme `scipy.signal.sosfiltfilt`, le signal prolongé à chaque bout : aucun retard, mais un gain élevé au carré, −6 dB à la coupure. Un coupe-bande de 49 à 51 Hz retire le 50 Hz du secteur.
+- **Moyenne glissante, filtre médian, tendance** : la moyenne glissante, causale, porte sur les dernières valeurs ; le filtre médian, sur des valeurs centrées, efface un pic isolé sans adoucir un front. Aux deux bouts, leurs fenêtres sont tronquées. « Retirer la tendance » soustrait la droite des moindres carrés, comme `scipy.signal.detrend`.
+- **Convolution et corrélation** : la convolution complète a n + m − 1 valeurs, comme `numpy.convolve`. La corrélation croisée suit `numpy.correlate` en mode « full » : la valeur d'indice m − 1 est celle du décalage 0, et le décalage rendu, celui du plus haut pic, est le retard de x sur y, en échantillons. Au-delà de quelques centaines de milliers d'opérations, les deux passent par la transformée de Fourier.
+- **Erreurs** : une fréquence d'échantillonnage qui n'est pas positive, une coupure hors de 0 à fe / 2, un ordre hors de 1 à 10, un rapport cyclique hors de 0 à 100 %, un nom de fenêtre inconnu, une largeur nulle ou, pour le filtre médian, paire, lèvent une erreur de code −4. Le message dit le bloc et la valeur : « filtre passe-bas : la fréquence de coupure doit être strictement entre 0 et fe / 2 = 500 Hz (600 reçue) ».
+- Les fonctions sont dans `fl_signal.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ peut s'en servir (`flrt::lowpass(x, fe, fc, ordre, false)`, `flrt::fourier(x)`…).
 
 ## Chaînes
 
@@ -668,10 +1001,11 @@ Une chaîne est du texte en UTF-8. **Positions et longueurs se comptent en carac
 
 | Groupe | Blocs |
 | --- | --- |
-| Assembler et découper | Concaténer, **Joindre**, **Découper**, **Sous-chaîne**, **Fin de ligne**, **Tabulation** |
-| Mesurer et rechercher | Longueur de chaîne, **Taille en octets**, **Rechercher**, **Contient ?**, **Commence par ?**, **Finit par ?** |
-| Modifier | **Remplacer**, **Supprimer les espaces**, **Majuscules**, **Minuscules** |
-| Convertir | Nombre en chaîne, Chaîne en nombre, **Entier en chaîne**, **Chaîne en entier**, **Code d'un caractère**, **Caractère d'un code**, **Formater un nombre** |
+| Assembler et découper | Concaténer, **Joindre**, **Découper**, **Sous-chaîne**, **Répéter**, **Fin de ligne**, **Tabulation** |
+| Mesurer et rechercher | Longueur de chaîne, **Taille en octets**, **Rechercher**, **Contient ?**, **Commence par ?**, **Finit par ?**, **Rechercher depuis la fin**, **Compter**, **Égales sans la casse ?** |
+| Modifier | **Remplacer**, **Supprimer les espaces**, **au début**, **à la fin**, **Majuscules**, **Minuscules**, **Compléter**, **Insérer**, **Retirer**, **Inverser la chaîne** |
+| Convertir | Nombre en chaîne, Chaîne en nombre, **Est un nombre ?**, **Entier en chaîne**, **Chaîne en entier**, **Code d'un caractère**, **Caractère d'un code**, **Formater un nombre** |
+| Formats | **Formater**, **Lire selon un format** ; et dans la famille Console, **Afficher selon un format** (voir plus bas) |
 
 - « Joindre » met bout à bout les éléments d'un tableau, séparés par « ; » si rien d'autre n'est câblé ; un tableau de nombres ou de booléens s'écrit comme par « Afficher » : `[1.5, 2]` donne `1.5;2`. « Découper » fait l'inverse : deux séparateurs de suite encadrent un morceau vide, comme dans un fichier CSV ; avec un séparateur vide, la chaîne se coupe aux espaces, tabulations et fins de ligne, sans morceau vide.
 - « Sous-chaîne » prend une longueur à partir d'une position, jusqu'au bout si la longueur est négative. Avec plusieurs exemplaires, elle découpe des champs de largeur fixe : un début non câblé reprend où la sous-chaîne précédente s'arrête (câblez alors les longueurs). « Rechercher » rend la position de la première occurrence à partir d'un départ, −1 si la chaîne ne la contient pas. « Remplacer » remplace toutes les occurrences, et rend leur nombre.
@@ -679,7 +1013,35 @@ Une chaîne est du texte en UTF-8. **Positions et longueurs se comptent en carac
 - « Entier en chaîne » écrit dans une base de 2 à 36 (16 si rien n'est câblé), en au moins autant de chiffres que demandé, précédé de `0x`, `0b` ou `0o` si on le veut. Hors de la base 10, c'est le motif de 32 bits qui s'écrit : −1 donne `FFFFFFFF` en base 16. « Chaîne en entier » lit le décimal, ou `0x…` et `0b…` en base 0 ; elle rend aussi si la lecture est valide (sinon, l'entier vaut 0).
 - Majuscules et minuscules suivent les alphabets latin (accents, œ, ÿ…), grec et cyrillique, caractère pour caractère.
 - « Fin de ligne » et « Tabulation » fournissent les deux caractères qu'une constante chaîne ne permet pas de saisir.
+- « Compléter » allonge une chaîne jusqu'à une largeur, en caractères, par un caractère de remplissage : à droite, ou à gauche pour aligner à droite. « 42 », 6, « 0 », à gauche, donne `000042`. « Répéter » écrit une chaîne n fois : « - » et 40, un trait. « Insérer » glisse un motif avant une position ; « Retirer » enlève des caractères à partir d'une position, jusqu'au bout pour une longueur négative. « Compter » rend le nombre d'occurrences d'un motif, comme « Remplacer » les trouve ; « Rechercher depuis la fin », la position de la dernière. « Est un nombre ? » dit si une saisie se lit comme « Chaîne en nombre » la lirait (0.24).
 - Aucun de ces blocs ne lève d'erreur : une position hors de la chaîne donne une sous-chaîne vide, −1, ou rien.
+
+### Formats, à la manière de printf et de scanf
+
+Trois nœuds ont un **format**, une propriété qui mêle du texte et des conversions (0.24). Chaque conversion y devient une broche de son type, dans l'ordre : une entrée pour **Formater** (la chaîne mise en forme, comme `sprintf`) et pour **Afficher selon un format** (la même, écrite sur la sortie standard, comme `printf`), une sortie pour **Lire selon un format** (des valeurs lues dans une chaîne, comme `sscanf`). Le format se lit sur le bloc, dans une bande sous le titre : un double-clic l'y modifie, ou ses propriétés, qui listent les conversions et disent ce qui ne va pas. Les broches suivent le format ; une broche qui disparaît emporte son fil, et l'éditeur le dit.
+
+| Écrire | Ce que fait la conversion |
+| --- | --- |
+| `%d`, `%5d`, `%05d`, `%-5d`, `%+d` | un entier ; sur 5 caractères au moins ; complété de zéros ; calé à gauche ; avec son signe |
+| `%u`, `%x`, `%X`, `%#x`, `%o` | un entier sans signe, en hexadécimal, avec `0x` devant, en octal |
+| `%f`, `%.2f`, `%8.3f`, `%e`, `%g` | un flottant ; avec 2 décimales ; sur 8 caractères dont 3 décimales ; en notation scientifique ; la plus courte des deux |
+| `%s`, `%-10s`, `%.3s` | une chaîne ; calée à gauche sur 10 ; ses 3 premiers octets |
+| `%c` | un caractère, d'après son code (233 donne é) |
+| `%%`, `\n`, `\t`, `\\`, `\"` | le signe %, un retour à la ligne, une tabulation, une barre, un guillemet |
+
+| Lire | Ce que lit la conversion |
+| --- | --- |
+| `%d`, `%i`, `%x`, `%o`, `%u` | un entier ; `%i` reconnaît aussi `0x…` et `0…` ; en hexadécimal ; en octal |
+| `%f` (`%e`, `%g`, `%lf`) | un flottant, écrit avec un point |
+| `%s`, `%5s` | un mot, jusqu'à la prochaine espace ; de 5 caractères au plus |
+| `%c`, `%3c` | un caractère ; trois |
+| `%[a-z0-9_]`, `%[^,]` | les caractères du jeu ; tous sauf la virgule |
+| `%*d` | une valeur lue sans être rangée, et sans sortie |
+| une espace, un autre caractère | toutes les espaces du texte, ou aucune ; ce même caractère |
+
+« Lire selon un format » a aussi deux sorties : **lus**, le nombre de valeurs lues, et **reste**, ce qui suit dans le texte. La lecture s'arrête à la première conversion qui échoue, ou au premier caractère du format qui manque : `T=%f;P=%d` sur `T=21.5;H=40` lit 21.5, puis s'arrête sur le `H` ; lus vaut 1, reste `H=40`, et la seconde valeur reste à 0.
+
+Les modificateurs de longueur du C (`%ld`, `%lf`, `%hhd`…) sont admis et sans effet : un entier est un `int32_t`, un flottant un `double`. Ce que le C laisse indéfini est refusé : `%n`, `%p`, une largeur ou une précision `*` (écrivez-la dans le format), `#` sur `%d`, `0` sur `%s`, une précision sur `%c`. En C++, `flrt::format("Tension : %.2f V", u)` appelle `snprintf` avec les valeurs de leur type (`%c` passe par `flrt::char_of`, `%x` reçoit un `uint32_t`) ; `flrt::scan(texte, "%d;%f", reste, n, x)` remplit les variables du programme, une chaîne pour `%s`, `%c` et `%[…]`, sans dépassement possible.
 
 **Changement de comportement.** « Longueur de chaîne » comptait des octets jusqu'à la 0.10 ; elle compte maintenant des caractères. Un programme qui s'en servait pour mesurer la place d'un texte passe à « Taille en octets ».
 
@@ -840,9 +1202,13 @@ gen/main.cpp           point d'entrée : lit les options, appelle vi_Main, affic
 gen/vi_Main.h .cpp     une paire de fichiers par VI nécessaire au VI principal
 gen/vi_Moyenne.h .cpp
 gen/fl_globals.h .cpp  les variables globales et les constantes du projet, s'il en a
+gen/fl_macros.h        les macros du projet, s'il en a (0.25)
 gen/fl_runtime.h       petite bibliothèque d'exécution, en-tête seul
 gen/fl_text.h          ses fonctions de chaînes, incluses par les VI qui s'en servent
 gen/fl_files.h         ses chemins et ses fichiers, de même
+gen/fl_algebra.h       ses vecteurs et ses matrices, de même
+gen/fl_analysis.h      son calcul sur des mesures, de même (0.26)
+gen/fl_signal.h        son traitement du signal, de même (0.27)
 gen/CMakeLists.txt     pour recompiler le code généré sans l'outil
 bin/Demo(.exe)         l'exécutable
 ```
@@ -939,6 +1305,48 @@ Une entrée du VI est un paramètre de la fonction, une sortie un paramètre par
     // Sous-VI « Ajout » [n3]
     std::vector<double> Ajout_n3_Xtab = points;
     vi_Ajout(Ajout_n3_Xtab, 2.0);
+```
+
+L'appel d'un sous-VI à sortie répétable (0.21) reçoit le tableau, puis lit sur sa ligne l'élément de chaque sortie câblée, la valeur nulle du type au-delà de la taille :
+
+```cpp
+    // Sous-VI « Carres » [s]
+    std::vector<double> Carres_s_carres{};
+    vi_Carres({1.5, static_cast<double>(2), 5.0}, Carres_s_carres);
+    const double Carres_s_carres_1 = flrt::at(Carres_s_carres, 0);
+    const double Carres_s_carres_2 = flrt::at(Carres_s_carres, 1);
+```
+
+Sous la liste variable du C (0.22), le VI « Somme » qui ajoute les valeurs reçues, dans une boucle For que « Nombre d'arguments » règle et où « Argument suivant » donne chaque valeur :
+
+```cpp
+void vi_Somme(double& total, int32_t& nombre, int32_t nombre_valeurs, ...)
+{
+    // Liste variable du C : les valeurs reçues, l'une après l'autre (va_arg)
+    va_list valeurs;
+    va_start(valeurs, nombre_valeurs);
+    flrt::VaEnd fin_valeurs(valeurs);   // va_end à la sortie du VI, même sur une erreur
+    int32_t rang_valeurs = 0;   // rang de la prochaine valeur de « valeurs »
+
+    // Boucle For [n2]
+    double reg_n2_t1 = 0.0;   // registre à décalage
+    for (int32_t i_n2 = 0; i_n2 < nombre_valeurs; ++i_n2) {
+        // Argument suivant [nx]
+        const double suivant_nx = rang_valeurs++ < nombre_valeurs ? va_arg(valeurs, double) : 0.0;
+        …
+```
+
+Et sous le modèle variadique, dans `vi_Somme.h` :
+
+```cpp
+template <typename... T>
+void vi_Somme(double& total, int32_t& nombre, const T&... liste_valeurs)
+{
+    // Modèle variadique : la liste reçue, dépliée une fois ; le VI la lit comme un tableau
+    const std::vector<double> valeurs{static_cast<double>(liste_valeurs)...};
+    …
+    nombre = static_cast<int32_t>(sizeof...(liste_valeurs));
+}
 ```
 
  Une écriture est une affectation ; une lecture désigne la variable elle-même, et n'en prend une copie que si une écriture peut survenir avant le dernier usage de la valeur lue. Le VI principal de `DemoVariables` donne :
@@ -1106,17 +1514,21 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 | `name`, `category`, `description` | Ce que montrent la palette et le menu de pose. `category` est la famille du bloc : une catégorie nouvelle y gagne sa tuile. |
 | `group` | Facultatif : le sous-groupe du bloc dans sa famille (« Trigonométrie »). Les sous-groupes se suivent dans l'ordre où le fichier les cite. |
 | `keywords` | Facultatif : d'autres mots sous lesquels la recherche de la palette trouve le bloc. |
-| `style` | `block` (par défaut), `operator` (petit bloc avec un `symbol`) ou `const`. |
+| `style` | `block` (par défaut), `operator` (petit bloc avec un `symbol`) ou `const`. Un opérateur peut porter `chip`, une forme plus courte du symbole pour la pastille de la palette (`"¬ET"` pour `"NON-ET"`), et `gate`, la porte logique dont il prend la forme quand le workspace les dessine (0.23). |
 | `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. Une entrée avec `values` (`["DC", "AC"]`, des valeurs de son type) les propose à la constante qu'on y câble, sans interdire d'en saisir une autre. Les dernières entrées peuvent être répétables, et une sortie se répéter avec elles : voir ci-dessous. |
 | `repeatName` | Facultatif, pour une entrée répétable ou un groupe répété : le nom d'un exemplaire, `{"one": "un indice", "many": "indices"}`, que reprennent le menu, les propriétés et les messages (« Ajouter un indice », « Nombre d'indices »). Sans lui, un bloc dont seule la dernière entrée se répète parle de ses entrées (« Nombre d'entrées », en comptant les autres), et un groupe, d'exemplaires. |
 | `fold` | Facultatif, pour un groupe répété : l'entrée qui reçoit le résultat de l'exemplaire précédent (voir ci-dessous). |
-| `map` | Facultatif : `true` pour un bloc à une seule sortie, défini par `expr`, dont les entrées sont des nombres simples (`i32`, `f64`, `num`). Il s'applique alors aussi à des tableaux, élément par élément, comme les blocs de la famille Numérique : `"map": true, "expr": "$g * $x"` multiplie chaque élément d'un tableau par le gain. |
+| `complex` | Facultatif : `true` pour un bloc qui calcule aussi sur des nombres complexes (0.17). Quand un complexe arrive sur l'une de ses entrées `f64` ou `num`, ces entrées et ses sorties `f64` ou `num` deviennent complexes ; son expression doit donc valoir pour `std::complex<double>`. Sans lui, un complexe y est refusé. |
+| `ordered` | Facultatif : `true` pour un bloc qui range ses valeurs (« Inférieur ? », « Trier ») : ses entrées `any` refusent alors les complexes, qui n'ont pas d'ordre (0.17). |
+| `matrix` | Facultatif : `true` pour un bloc qui fait le calcul matriciel quand une matrice arrive sur l'une de ses entrées (0.19), comme « Additionner » et « Multiplier » : son expression (`$x + $*y{ + }`) s'écrit alors avec les opérateurs de `flrt::Matrix`, et l'analyse suit les règles de ces opérateurs. |
+| `map` | Facultatif : `true` pour un bloc à une seule sortie, défini par `expr`, dont les entrées sont des valeurs simples (`i32`, `f64`, `num`, et depuis la 0.16 `bool`, `string`, `any`). Il s'applique alors aussi à des tableaux, élément par élément, comme les blocs de la famille Numérique : `"map": true, "expr": "$g * $x"` multiplie chaque élément d'un tableau par le gain. Un tableau n'est reçu ainsi que si son élément convient à l'entrée : des nombres pour une entrée numérique, des booléens ou des chaînes pour la leur, toute valeur simple pour `any`. |
 | `params` | Valeurs réglées dans les propriétés du bloc plutôt que câblées. |
 | `expr` | Expression C++ d'un bloc à une seule sortie. |
 | `code` | À la place de `expr` : liste d'instructions C++, pour plusieurs sorties ou aucune. |
+| `expr` d'une sortie | À la place des deux : chaque sortie a son expression (0.19), `{"id": "rows", "type": "i32", "expr": "$a.rows()"}`, et le code la déclare comme une constante. |
 | `includes` | En-têtes nécessaires, écrits `<ainsi>` ou `"ainsi"`. |
 
-Types : `bool`, `i32`, `f64`, `string`, suivis de `[]` pour un tableau (`f64[]`, `i32[][]`), et deux types génériques. Avec `num`, les broches concernées prennent le type numérique commun des entrées câblées ; avec `any`, elles acceptent n'importe quel type, le même pour toutes. `any[]` désigne un tableau dont l'élément est ce type commun, `num[]` un tableau de nombres : « Ajouter un élément » déclare ainsi `any[]` pour son tableau et `any` pour son élément.
+Types : `bool`, `i32`, `f64`, `string`, `c64` (un complexe, depuis la 0.17), `mat` (une matrice, depuis la 0.19, qui ne forme pas de tableau), suivis de `[]` pour un tableau (`f64[]`, `i32[][]`), et deux types génériques. Avec `num`, les broches concernées prennent le type numérique commun des entrées câblées ; avec `any`, elles acceptent n'importe quel type, le même pour toutes. `any[]` désigne un tableau dont l'élément est ce type commun, `num[]` un tableau de nombres : « Ajouter un élément » déclare ainsi `any[]` pour son tableau et `any` pour son élément.
 
 Dans `expr` et `code`, `$nom` désigne une broche ou un paramètre, `$*nom` la liste des exemplaires d'une entrée répétable, `$T` le type C++ retenu pour les broches génériques (celui de l'élément pour une broche `any[]`), `$ICI` une chaîne qui dit où se trouve le bloc (« VI « Mesure », bloc n7 »), et `$$` un `$`. Les entrées arrivent déjà converties au type de la broche ; les sorties sont des variables locales déjà déclarées. Un tableau est un `std::vector<T>` ; une entrée tableau se lit, elle ne se modifie pas.
 
@@ -1132,7 +1544,9 @@ Dans `expr` et `code`, `$nom` désigne une broche ou un paramètre, `$*nom` la l
 }
 ```
 
-Avec trois entrées câblées à `a`, `b` et `c`, l'expression devient `banc::moyenne({a, b, c})`, que reçoit par exemple une fonction `double moyenne(std::initializer_list<double>)`. Les exemplaires partagent le type de la broche ; sur une broche générique, ils s'accordent sur un type commun comme le font deux entrées `num`. `repeat` est réservé : ni une broche ni un paramètre ne peuvent porter ce nom.
+Avec trois entrées câblées à `a`, `b` et `c`, l'expression devient `banc::moyenne({a, b, c})`, que reçoit par exemple une fonction `double moyenne(std::initializer_list<double>)`. Les exemplaires partagent le type de la broche ; sur une broche générique, ils s'accordent sur un type commun comme le font deux entrées `num`. Une entrée générique qui porte `"own": true` (0.23) a au contraire son propre type, celui qu'elle reçoit, et chacun de ses exemplaires le sien : c'est ce qui permet à « Afficher » de recevoir une chaîne puis un nombre, avec un gabarit qui les accepte tous (`flrt::print($*x)`, une fonction variadique). `own` ne vaut que pour une entrée `any` ou `num`.
+
+**Forme de porte logique** (0.23). Un bloc de style `operator` peut porter `"gate"` : `and`, `or`, `xor`, `not`, `nand`, `nor` ou `xnor`. Quand le workspace dessine les blocs booléens en portes logiques, il prend la forme de cette porte au lieu de sa pastille. `repeat` est réservé : ni une broche ni un paramètre ne peuvent porter ce nom.
 
 **Groupe répété.** Plusieurs entrées, les dernières, peuvent porter `repeat` : elles forment un groupe, qui se répète d'un bloc. La première dit le nombre d'exemplaires (`"repeat": 8`) ; les autres écrivent `"repeat": true`. Sur le bloc, les exemplaires se suivent : `voie`, `gain`, `voie2`, `gain2`… Une sortie qui porte `"repeat": true` se répète avec le groupe, en face de la première entrée de son exemplaire ; le bloc s'écrit alors avec `expr`, calculée pour chaque exemplaire, où `$voie` désigne l'exemplaire de même rang. Une entrée entière du groupe peut porter `"next"` : non câblée, à partir du deuxième exemplaire, elle vaut l'exemplaire précédent plus un pas, un nombre (`"next": 1`, des indices qui se suivent) ou l'exemplaire précédent d'une autre entrée entière du groupe (`"next": "largeur"`, des champs accolés). Ce second pas est une longueur : négative, elle va jusqu'au bout, et l'exemplaire suivant commence au-delà, à la plus grande valeur d'un entier (2147483647).
 
@@ -1217,7 +1631,7 @@ Filaire compile et exécute du code sur votre machine, comme n'importe quel envi
 ```
 src/         cœur C++ : JSON, modèle, analyse, génération, compilateurs, processus, serveur
 web/         éditeur : HTML, CSS, modules JavaScript, sans bibliothèque ni étape de build
-resources/   blocs de base (core.blocks.json) et runtime du code généré (fl_runtime.h, fl_text.h, fl_files.h)
+resources/   blocs de base (core.blocks.json) et runtime du code généré (fl_runtime.h, fl_text.h, fl_files.h, fl_algebra.h, fl_analysis.h, fl_signal.h)
 examples/    projets déposés dans un workspace neuf
 tests/       tests du cœur, de l'API et de l'éditeur
 docs/        architecture et feuille de route
@@ -1243,14 +1657,18 @@ python3 -m pytest tests
 
 `docs/architecture.md` décrit les modules, les formats de fichiers, les règles d'analyse et de génération, et l'API locale.
 
-**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé, 10 dès qu'il contient un nœud de code C++, 11 dès qu'une de ses variables entières s'affiche en hexadécimal ou en binaire, 12 dès qu'une de ses variables est entrée et sortie, ou qu'un bloc à exemplaires de la 0.12 (Indexer un tableau, Sous-tableau, Rechercher, Remplacer ou Ajouter un élément, Sous-chaîne, Code d'un caractère, et les blocs de bits) y a plus d'un exemplaire. Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. La 0.10 ajoute le format 10, pour les seuls VI qui contiennent un nœud de code : la 0.9 les signale comme trop récents. Un sous-VI tiré d'une sélection est un VI comme un autre, lisible par les versions qui lisent ce qu'il contient. La 0.11 ajoute le format 11, pour les seuls VI dont une variable entière a une base d'affichage, et le format 2 de `globals.json`, quand une globale en a une : la 0.10 signale les premiers comme trop récents, et ne lit pas les globales du second. Une constante entière affichée en hexadécimal reste lisible par la 0.10, qui la montre en décimal ; les blocs de la 0.11 y sont signalés comme des blocs qu'elle ne connaît pas. Un seul bloc change de comportement : « Longueur de chaîne » compte des caractères, et non plus des octets (voir « Chaînes »). La 0.12 ajoute le format 12 : la 0.11 signale comme trop récents les VI qui ont une entrée et sortie ou un bloc à plusieurs exemplaires, qu'elle ne saurait pas représenter. Les autres gardent leur format ; seule la sortie des blocs à exemplaires y descend d'une ligne, en face de son indice. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
+**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé, 10 dès qu'il contient un nœud de code C++, 11 dès qu'une de ses variables entières s'affiche en hexadécimal ou en binaire, 12 dès qu'une de ses variables est entrée et sortie, ou qu'un bloc à exemplaires de la 0.12 (Indexer un tableau, Sous-tableau, Rechercher, Remplacer ou Ajouter un élément, Sous-chaîne, Code d'un caractère, et les blocs de bits) y a plus d'un exemplaire, 13 dès qu'un registre à décalage y travaille sur une variable, 14 dès qu'une de ses sorties est répétable, 15 dès qu'une entrée ou une sortie répétable y prend la liste variable du C ou le modèle variadique, ou qu'un nœud d'arguments y est posé, 16 dès qu'il contient un nœud de format (Formater, Afficher ou Lire selon un format), 17 dès qu'il a ses propres macros, une désactivation selon une condition ou un nœud « Valeur d'une macro », 18 dès qu'une de ses macros est une macro-fonction ou une directive, ou qu'il contient un nœud « Appeler une macro ». Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. La 0.10 ajoute le format 10, pour les seuls VI qui contiennent un nœud de code : la 0.9 les signale comme trop récents. Un sous-VI tiré d'une sélection est un VI comme un autre, lisible par les versions qui lisent ce qu'il contient. La 0.11 ajoute le format 11, pour les seuls VI dont une variable entière a une base d'affichage, et le format 2 de `globals.json`, quand une globale en a une : la 0.10 signale les premiers comme trop récents, et ne lit pas les globales du second. Une constante entière affichée en hexadécimal reste lisible par la 0.10, qui la montre en décimal ; les blocs de la 0.11 y sont signalés comme des blocs qu'elle ne connaît pas. Un seul bloc change de comportement : « Longueur de chaîne » compte des caractères, et non plus des octets (voir « Chaînes »). La 0.12 ajoute le format 12 : la 0.11 signale comme trop récents les VI qui ont une entrée et sortie ou un bloc à plusieurs exemplaires, qu'elle ne saurait pas représenter. Les autres gardent leur format ; seule la sortie des blocs à exemplaires y descend d'une ligne, en face de son indice. La 0.20 ajoute le format 13 : la 0.19 signale comme trop récents les VI dont un registre travaille sur une variable, qu'elle prendrait pour un registre sans valeur initiale. La 0.21 ajoute le format 14 : la 0.20 signale comme trop récents les VI dont une sortie est répétable ; une entrée répétable seule ne change pas le format, comme en 0.18. La 0.22 ajoute le format 15 : la 0.21 signale comme trop récents les VI qui ont une forme variadique ou un nœud d'arguments. La 0.23 n'ajoute aucun format : ses blocs (Non-et, Non-ou, Non-ou exclusif) sont, pour une version antérieure, des blocs qu'elle ne connaît pas, et les fils vers les entrées en plus d'un « Afficher » étiré y sont des erreurs. La 0.24 ajoute le format 16 : la 0.23 signale comme trop récents les VI qui contiennent un nœud de format ; ses blocs de chaînes y sont inconnus. La 0.25 ajoute le format 17 : la 0.24 signale comme trop récents les VI qui ont des macros, une désactivation selon une condition ou un nœud « Valeur d'une macro ». Elle ignore `macros.json`, dont les macros manqueraient au code qu'elle génère. La 0.26 n'ajoute pas de format : un VI qui emploie un bloc de la famille Analyse, ouvert par la 0.25, y montre un bloc inconnu. La 0.27 non plus : ouvert par la 0.26, un VI qui emploie un bloc de la famille Signal y montre un bloc inconnu. La 0.28 ajoute le format 18, et le format 2 de `macros.json` quand une macro du projet est une macro-fonction ou une directive : la 0.27 signale les premiers comme trop récents, et ignore le second, dont les macros manqueraient au code qu'elle génère. Un projet en C++20 garde sa clé `"standard"` dans `project.json`, que la 0.27 ignore : elle le compile en C++17. Le dessin en portes logiques devient celui par défaut : un `filaire.workspace.json` sans la clé `"gates"` les montre, et seul `"gates": false` garde les pastilles. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
 
 Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à leur première modification, elles sont écrites dans `globals.json` et retirées du manifeste. La version 0.4 ne lit pas `globals.json` : elle verrait alors le projet sans ses globales.
 
-## Limites de la version 0.15.0
+## Limites de la version 0.28.0
 
-- Calcul sur des tableaux : les blocs de la famille Numérique (et « Pas un nombre ? », « Nombre fini ? ») seulement ; ni les comparaisons, ni les blocs booléens, ni les bits. Les tableaux câblés sur un même bloc ont le même nombre de dimensions ; leurs tailles peuvent différer, le résultat prend celle du plus court, sans le signaler.
-- Algèbre : des flottants seulement (un tableau d'entiers est converti) ; une matrice est un tableau de tableaux, recopié d'un bloc à l'autre comme les autres tableaux ; la résolution d'un système demande une matrice carrée (pas de moindres carrés) ; ni valeurs propres, ni décompositions. Les nombres complexes restent à venir.
+- Calcul sur des tableaux : les blocs de la famille Numérique, « Pas un nombre ? », « Nombre fini ? », les blocs booléens et « Égal élément par élément ? » ; pas les bits, et pas encore de « Supérieur ? » élément par élément (les comparaisons d'ordre comparent les tableaux en entier). Les tableaux câblés sur un même bloc ont le même nombre de dimensions ; leurs tailles peuvent différer, le résultat prend celle du plus court, sans le signaler.
+- Entrée et sortie répétables : une de chaque par VI, toujours les dernières de l'appel, de 1 à 16 exemplaires, tous du même type ; ensemble, elles ont le même nombre d'exemplaires. Sous la forme tableau, un VI qui n'a qu'une sortie répétable ne sait pas combien de sorties l'appel montre. La liste variable du C ne transmet que des entiers, des flottants et des booléens ; le VI principal garde la forme tableau ; sous le modèle variadique, une sortie répétable qui va avec l'entrée reste un tableau.
+- Registre sur une variable : sur une variable du VI ou une globale qui n'est pas une constante ; il n'a pas de valeur initiale. La fiche d'un fil ne montre pas encore la valeur qu'il porte pendant l'exécution (les sondes sont à l'étape 12), et son C++ demande un VI sans erreur.
+- Nombres complexes : en double précision seulement (pas de complexe en simple précision) ; pas de constante tableau de complexes (une variable ou « Construire un tableau » en tiennent lieu) ; une entrée complexe du VI principal garde sa valeur initiale, elle ne se donne pas sur la ligne de commande ; ni l'algèbre, ni les bits, ni la saisie au clavier ne connaissent les complexes. Les fonctions prennent la détermination principale, et une valeur posée sur une coupure (un réel négatif pour la racine carrée) suit le signe de sa partie imaginaire, comme le C++.
+- Algèbre : des flottants seulement (un tableau d'entiers est converti) ; pas de matrice de complexes ni d'entiers, pas de tableau de matrices ; une matrice se recopie d'un bloc à l'autre comme un tableau ; la résolution d'un système demande une matrice carrée (pas de moindres carrés) ; ni valeurs propres, ni décompositions. Une erreur levée par un opérateur (`A + B`) ne dit pas de quel bloc elle vient, seulement l'opération et les dimensions. Une entrée matrice du VI principal garde sa valeur initiale : elle ne se donne pas sur la ligne de commande.
+- Propriétés et méthodes : pour les matrices et les complexes seulement ; pas encore pour les chaînes, les tableaux ni les classes que l'on écrirait soi-même (étape 7). Une propriété se lit, elle ne s'écrit pas.
 - Valeurs attendues : elles se suivent par les fils et les tunnels d'entrée, pas à travers une variable, un registre à décalage, un passage de séquence ni un bloc qui transforme la valeur. Seules les constantes simples (chaîne, entier, flottant) ont une liste ; le panneau des propriétés ne la montre pas. Une chaîne de plusieurs lignes se modifie dans son champ habituel.
 - Application : la fenêtre est celle d'Edge ou de Chrome en mode application ; leurs raccourcis y restent actifs (Ctrl+W la ferme, Ctrl+N ouvre une fenêtre du navigateur), et le profil propre à Filaire, `%LOCALAPPDATA%\Filaire\Fenetre`, retient la taille et la place de la fenêtre. Filaire s'arrête quand la dernière page de l'éditeur se ferme : ouvert aussi dans un onglet, il faut fermer les deux. Un navigateur arrêté de force, sans pouvoir prévenir, arrête Filaire une quarantaine de secondes plus tard, et une page muette pendant cinq minutes compte pour fermée. Sans Edge ni Chrome, l'éditeur s'ouvre dans le navigateur par défaut, et Filaire s'arrête de même quand son onglet se ferme. Hors de Windows, `filaire` garde sa console sauf avec `--app`.
 - Câbler au clic : les points d'ancrage valent pour un fil qui va d'une broche à l'autre dans un même cadre ; un fil qui franchit le bord d'une structure (et y gagne des tunnels) se trace seul, tronçon par tronçon. Un fil ancré ne traverse pas les structures d'un geste. Un fil qui se branche sur un autre suit son tracé du moment depuis la source : si l'autre fil change de tracé ensuite, les deux se séparent. Une source posée sur un fil reprend tous les fils de la même sortie qui passent par le point cliqué : pour n'en reprendre qu'un, visez-le après l'endroit où il se sépare des autres.
@@ -1267,9 +1685,15 @@ Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à le
 - Saisie au clavier : une demande lit une ligne entière ; il n'y a ni saisie d'une touche sans Entrée, ni mot de passe masqué, ni délai d'attente. Sous Windows, `filaire run` ne transmet pas la saisie (l'éditeur et l'exécutable lancé à la main le font). Dans une vraie fenêtre de commandes, la saisie est lue en UTF-8 : les accents saisis sont bien lus dans le Terminal Windows, celui que Windows 11 ouvre par défaut ; dans l'ancienne console de Windows, ils peuvent être perdus, les lettres sans accent et les chiffres ne l'étant jamais.
 - Commandes du système : le programme attend la fin de la commande, sans délai maximal ni moyen de l'interrompre autrement qu'en arrêtant le programme. « Exécuter une commande » garde toute la sortie en mémoire. Sous Windows, ces deux blocs passent par `_wpopen` et `_wsystem`, précédés de `chcp 65001` pour que les accents de la sortie soient lus tels quels. « Exécuter une commande » y a été compilé et exécuté avec MinGW-w64 ; les accents de sa sortie et « Lancer une commande » restent à constater, et ne sont vérifiés ici que contre des doublures de ces fonctions.
 - La console de l'éditeur ne s'efface pas depuis le programme, et n'interprète pas les couleurs ni les déplacements de curseur.
-- Mathématiques : pas encore de nombres complexes, de vecteurs ni de matrices. Les fonctions s'appliquent à un nombre, pas à un tableau entier.
+- Mathématiques : en I32, DBL et CDB seulement (pas de simple précision, ni d'entiers de 8, 16 ou 64 bits).
 - Le menu de pose montre les sous-groupes d'une famille d'un seul tenant : pas de sous-menus emboîtés, ni de blocs favoris à épingler. Les derniers blocs posés et le choix de la présentation sont retenus par le navigateur, pas par le workspace : ils ne suivent pas d'un poste à l'autre. Sous 890 px de large environ, la plaque d'une grande famille recouvre les tuiles au lieu de s'ouvrir à côté, et ne s'ouvre qu'au clic.
-- Les entrées d'un bloc s'ajoutent et se retirent par le bas : on n'en insère pas une au milieu. « Ou exclusif », les comparaisons et « Afficher » gardent leurs entrées fixes.
+- Les entrées d'un bloc s'ajoutent et se retirent par le bas : on n'en insère pas une au milieu. « Ou exclusif », « Non-ou exclusif » et les comparaisons gardent leurs entrées fixes. « Afficher » étiré sépare ses valeurs d'une espace, sans autre choix ; le bloc « Formater » (0.24) composera une ligne à la manière de `printf`.
+- Le dessin en portes logiques vaut pour tout le workspace : il ne se règle pas bloc par bloc, et la palette garde les pastilles.
+- Formats : le format est une propriété du nœud, pas une entrée ; il ne se calcule donc pas pendant l'exécution (« Formater un nombre » prend, lui, ses décimales sur une entrée). `%s` attend une chaîne : un nombre s'écrit par `%d`, `%f` ou `%g`, un booléen par « Afficher ». La largeur et la précision de `%s` comptent des octets, comme en C, et non des caractères (« Compléter » compte, lui, des caractères). « Lire selon un format » lit les nombres avec un point, et son jeu `%[…]` compare des octets : un caractère accentué ne s'y écrit pas.
+- Macros : une condition calcule sur des entiers, comme le préprocesseur ; une macro qui vaut un flottant ou une chaîne ne s'y emploie pas, et les opérateurs de bits (`&`, `|`, `<<`…) et `?:` n'y sont pas encore. Une macro du VI n'est vue que de lui : un sous-VI ne voit que celles du projet. Les macros ne se donnent pas encore sur la ligne de commande ni par projet de build (`-DNOM`) : pour changer de configuration, on coche ou décoche une macro sur sa page. Une désactivation selon une condition se vérifie dans ses deux cadres, quelle que soit la condition ; le code de son cadre écarté est compilé par le compilateur seulement quand la condition le retient. Un sous-VI tiré d'une sélection ne reprend pas les macros du VI d'où il vient.
+- Macros-fonctions et directives (0.28) : les pages des macros n'ont ni `#include`, ni `#pragma`, ni `#line`, ni `#warning`. L'analyse ne connaît pas les macros d'un compilateur (`__GNUC__`, `_MSC_VER`, `__clang__`) : une condition qui les teste les voit non définies, pour le hachurage et la colonne « Compilée » ; le compilateur, lui, les connaît. `_WIN32`, `__linux__` et `__APPLE__` sont ceux du système où tourne Filaire. Le corps d'une macro-fonction n'est vérifié que pour `#`, `##`, `__VA_ARGS__` et `__VA_OPT__` : une autre faute ne se voit qu'à la compilation de son emploi, sur le nœud de code ou le bloc qui l'appelle. « Appeler une macro » passe des valeurs : une macro qui écrit dans son argument (`ECHANGER(a, b)`) ne s'emploie que dans un nœud de code. L'éditeur dessine ses broches d'après la dernière définition écrite de la macro ; l'analyse, qui lit les directives, dit si les deux modes ne s'accordent pas. La complétion ne s'ouvre que par Ctrl+Espace, et ne propose ni les mots du C++ ni les fonctions de sa bibliothèque.
+- Analyse : les champs sont à deux dimensions ; le gradient, la divergence et le rotationnel d'un champ à trois dimensions viendront à la demande. Les blocs calculent sur des mesures, pas sur des formules : dériver ou intégrer une fonction, ou en chercher un zéro, demande de passer un VI en paramètre, ce qui viendra avec les références (étape 3). Hors de sa courbe, « Interpoler » rend la valeur du bout, sans prolonger. L'ajustement exponentiel se fait sur ln y, ce qui donne plus de poids aux petites valeurs ; un ajustement non linéaire quelconque (Levenberg-Marquardt) n'y est pas.
+- Signal : un signal est un tableau, sa fréquence d'échantillonnage une entrée de chaque bloc ; pas encore de type « forme d'onde » qui porte l'instant du premier échantillon et le pas avec les valeurs, ni de graphe pour le voir (étape 6). Les filtres sont ceux de Butterworth, sans Tchebychev, Bessel ni filtre elliptique, et ils partent du repos à chaque appel : un signal découpé en blocs successifs, dans une boucle, ne se filtre pas d'un bloc au suivant sans discontinuité. La fréquence dominante mesure une seule sinusoïde, sans sa phase ni les harmoniques d'une distorsion. Pas de spectre de puissance, de densité spectrale ni de spectrogramme ; la transformée de Fourier n'a pas de forme réservée aux signaux réels, qui irait deux fois plus vite.
 - « Remplacer par… » suit les identifiants des broches, puis leur ordre : il ne cherche pas quelle broche du nouveau bloc aurait le bon type. Une variable, une structure autre qu'une boucle, un commentaire ne se remplacent pas ainsi.
 
 Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de large ; sous 860 px le panneau des propriétés est masqué, et sous 600 px la colonne des projets. Rien d'autre ne disparaît : ce qui ne tient pas se coupe par des points de suspension et se lit au survol, ou défile (onglets, fichiers du code généré, à la molette).
@@ -1292,9 +1716,9 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de larg
 - Une variable globale ne se règle pas en ligne de commande, et n'est pas affichée à la fin du programme : passez par une entrée ou une sortie du VI principal. Une variable d'un VI ne devient pas globale d'un clic : déclarez la globale sur la page du projet, puis choisissez-la sur chaque accès.
 - La page des variables globales n'a pas d'annulation : une suppression s'y confirme, et se refait à la main.
 - Le programme généré s'exécute sur un seul fil d'exécution : les variables globales ne sont pas protégées contre des accès simultanés, qui n'existent pas encore.
-- Pas encore de clusters ni d'autres types numériques. Les blocs numériques ne s'appliquent pas à un tableau entier : il faut une boucle.
+- Pas encore de clusters ni d'autres types numériques.
 - Les tableaux sont recopiés d'un bloc à l'autre ; c'est sans importance pour des séries de mesures, à garder en tête pour de très gros volumes.
-- Une constante tableau n'a qu'une dimension, hormis la constante matrice de la famille « Algèbre », qui en a deux ; une variable peut en avoir deux. En ligne de commande, seuls les tableaux à une dimension se donnent, et une chaîne d'un tableau ne peut pas contenir de virgule.
+- Une constante tableau n'a qu'une dimension ; une variable peut en avoir deux, et la constante matrice de la famille « Algèbre » donne une matrice. En ligne de commande, seuls les tableaux à une dimension se donnent, et une chaîne d'un tableau ne peut pas contenir de virgule.
 - Les tunnels entrent à gauche et sortent à droite, et ne se déplacent pas le long du bord : supprimez le fil et retirez-le si l'emplacement ne convient plus.
 - Pas de face-avant graphique : les programmes sont en console.
 - Tous les fichiers sont recompilés à chaque build.
@@ -1303,22 +1727,25 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de larg
 
 ## Feuille de route
 
-Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13), valeurs attendues proposées à une constante (0.14), calcul sur des tableaux entiers, vecteurs et matrices (0.15).
+Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13), valeurs attendues proposées à une constante (0.14), calcul sur des tableaux entiers, vecteurs et matrices (0.15), comparaisons de tableaux en entier ou élément par élément, booléens sur des tableaux (0.16), nombres complexes (0.17), VI à entrée répétable et code généré allégé (0.18), la matrice en classe, avec ses opérateurs, et les nœuds de propriétés et de méthodes (0.19, à la demande du 11 décembre), la fiche d'un fil, le tunnel remplacé par un registre et le registre qui travaille sur une variable (0.20, à la demande du 12 décembre), les VI à sortie répétable, seule ou en face de l'entrée répétable (0.21, même demande), les formes variadiques de l'entrée et de la sortie répétables, liste du C et modèle du C++, et les nœuds d'arguments (0.22, même demande), une structure qui n'écarte que ce qu'elle recouvrirait, « Placer dans › Une désactivation », Non-et, Non-ou et Non-ou exclusif, les blocs booléens dessinés en portes logiques et « Afficher » à plusieurs entrées (0.23, demande du 12 décembre au soir), les nœuds de format, à la manière de `printf` et de `scanf`, et onze blocs de chaînes (0.24, même demande), la page des macros du projet, les macros d'un VI, la désactivation selon une condition (`#if`, `#ifdef`, `#ifndef`) et la valeur d'une macro (0.25, même demande), la famille Analyse : dérivées et intégrales d'une série, champs sur une grille, statistiques, interpolation et ajustements (0.26, première moitié de l'étape 2), la famille Signal : signaux de test, transformée de Fourier, fenêtres, spectre, filtres de Butterworth, convolution et corrélation (0.27, fin de l'étape 2), les pages des macros d'un VI, les directives et les macros-fonctions, variadiques ou instructions, le bloc « Appeler une macro », #ifdef, #ifndef et #if dans le menu de pose, la complétion d'un nœud de code, la norme C++20 et les portes logiques par défaut (0.28, demande du 13 décembre).
+
+Les demandes du 12 décembre après-midi sont faites : la fiche d'un fil et les registres sur une variable (0.20), les sorties répétables (0.21), les formes variadiques (0.22). Celles du soir : la 0.23 (agrandissement des structures, désactivation dans « Placer dans », portes logiques, « Afficher » étiré), la 0.24 (blocs de chaînes, dont « Formater », « Afficher selon un format » et « Lire selon un format », à la manière de `sprintf`, `printf` et `sscanf`, les formats dans leur description), la 0.25 (les `#define` dans une page du projet et dans un VI, la compilation conditionnelle par la désactivation selon une condition). Toutes sont faites. L'étape 2 est faite : la 0.26 en a fait le calcul sur des mesures, la 0.27 le signal (transformée de Fourier, fenêtres, filtres). Les demandes du 13 décembre sont faites par la 0.28 : les portes logiques par défaut, une page des macros pour chaque VI, les `#ifdef` et `#ifndef` visibles (sur les pages des macros comme dans le menu de pose), les macros-fonctions avec leur encapsulation `do { … } while (0)`, variadiques (`__VA_ARGS__`, `__VA_OPT__`), `#` et `##`, utiles aussi au codage textuel. Vient ensuite l'étape 3, l'exécution parallèle.
 
 L'ordre ci-dessous a été revu le 9 décembre 2026, avec les demandes de ce jour-là et la boîte à idées du projet. Les bases d'abord : ce qui sert dans tous les programmes passe avant ce qui ouvre un domaine.
 
-1. **Nombres complexes, vecteurs, matrices.** Les opérations numériques sur des tableaux entiers, les vecteurs (produit scalaire, produit vectoriel, norme, angle) et les matrices (produit, transposée, déterminant, inverse, résolution d'un système) sont faits en 0.15. Reste un type complexe, avec sa couleur de fil, que les blocs numériques existants acceptent (module, argument, conjugué, parties réelle et imaginaire, forme polaire).
-2. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement ; transformée de Fourier, filtres, fenêtres. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
+1. **Nombres complexes, vecteurs, matrices** : fait. Les opérations numériques sur des tableaux entiers, les vecteurs (produit scalaire, produit vectoriel, norme, angle) et les matrices (produit, transposée, déterminant, inverse, résolution d'un système) en 0.15 ; le type complexe, avec sa couleur de fil, que les blocs numériques acceptent, et le groupe « Complexes » (module, argument, conjugué, parties réelle et imaginaire, forme polaire) en 0.17 ; la matrice devenue une classe, ses opérateurs, et les nœuds de propriétés et de méthodes en 0.19.
+2. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement : faits en 0.26, la famille Analyse. Transformée de Fourier, spectre, fenêtres, filtres, convolution et corrélation : faits en 0.27, la famille Signal. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
 3. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
 4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre). Une énumération proposera ses valeurs à la constante qu'on lui câble, comme le font depuis la 0.14 les cas d'une condition.
 5. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante. Liaisons série et instruments.
 6. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Un nœud de propriété piloté par une entrée proposera les valeurs que prend la propriété, comme les cas d'une condition depuis la 0.14 (demandé le 11 décembre). Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
 7. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
 8. **Code textuel.** Après le nœud de code C++ : les fichiers C et C++ d'un projet ouverts dans des onglets de l'éditeur ; des fichiers C++ libres compilés avec le projet, qui appellent les VI et que les VI appellent ; un bloc créé à partir du prototype d'une fonction ; enfin un projet dont le point d'entrée est un `main.cpp` écrit à la main.
-9. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application (fait en 0.13, à la demande du 10 décembre), puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.
-10. **Image et son.** Acquisition et traitement du son par les interfaces du système ; de l'image par OpenCV, liée comme une bibliothèque externe (étape 5).
-11. **Confort de l'éditeur**, au fil de l'eau : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme) ; sondes sur les fils ; alignement ; tunnels et passages déplaçables ; comparateurs annotés (`x`, `y`, la question « x > y ? » écrite dans le bloc).
-12. Build incrémental.
+9. **Macros** (demandées le 11 décembre). Un fichier de macros dans le projet, dont chaque macro se dessine avec ses propres outils : paramètres, paramètres variadiques (`...` et `__VA_ARGS__`), encapsulation dans `do { … } while (0)`, passage en chaîne (`#x`) et collage (`a ## b`), compilation conditionnelle. Le fichier devient un en-tête de `#define`, que les VI appellent par un bloc, et qui peut servir hors de Filaire. Avec elles, l'équivalent de `__FILE__`, `__LINE__`, `__FUNCTION__`, `__DATE__` et `__TIME__` pour la gestion d'erreur : le VI et le bloc où l'on se trouve, la date et l'heure de la compilation ; dans une macro, ceux de l'endroit où elle est appelée. Ces blocs d'emplacement peuvent venir avant les macros, seuls : ils servent dès « Lever une erreur ». Les `#define` simples, dans une page du projet ou dans un VI, et une désactivation conditionnelle (`#if`, `#ifdef`, `#ifndef`, à la manière de la Conditional Disable de LabVIEW) sont faits en 0.25 (demandés le 12 décembre), avec le nœud « Valeur d'une macro ».
+10. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application (fait en 0.13, à la demande du 10 décembre), puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.
+11. **Image et son.** Acquisition et traitement du son par les interfaces du système ; de l'image par OpenCV, liée comme une bibliothèque externe (étape 5).
+12. **Confort de l'éditeur**, au fil de l'eau : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme) ; sondes sur les fils ; alignement ; tunnels et passages déplaçables ; comparateurs annotés (`x`, `y`, la question « x > y ? » écrite dans le bloc).
+13. Build incrémental.
 
 Hors numérotation, proposée et à confirmer : la **valeur de retour** d'un VI. Marquer une de ses sorties « valeur de retour », pour que la fonction générée la rende (`double vi_Moyenne(double a, double b)`) au lieu de la recevoir par référence ; pour le VI principal, un entier retourné deviendrait le code de sortie du programme.
 

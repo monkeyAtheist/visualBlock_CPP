@@ -22,6 +22,8 @@
   --t-i32: #2160c4;
   --t-bool: #2b9a48;
   --t-string: #c83a96;
+  --t-c64: #6a4cc2;
+  --t-mat: #a4470d;
   --t-unknown: #8a94a0;
 
   --font: Bahnschrift, "DIN Alternate", "DIN 2014", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -55,6 +57,8 @@ button:disabled { cursor: default; }
 .t-i32 { --tc: var(--t-i32); }
 .t-bool { --tc: var(--t-bool); }
 .t-string { --tc: var(--t-string); }
+.t-c64 { --tc: var(--t-c64); }
+.t-mat { --tc: var(--t-mat); }
 .t-unknown, .t-num, .t-any { --tc: var(--t-unknown); }
 
 .scroll { position: relative; overflow: auto; min-height: 0; }
@@ -464,6 +468,56 @@ table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12
 .g-actions { text-align: right; }
 .g-delete { padding: 1px 7px; font-size: 14px; line-height: 1.2; color: var(--slate); }
 .g-delete:hover { color: var(--err); border-color: var(--err); }
+
+/* Page des macros (0.25) : même tableau que les globales, une ligne par entrée. Depuis la 0.28, ses
+   macros-fonctions et ses directives : ce qu'entoure une condition est décalé d'un cran, et un filet par
+   cran relie les lignes de la condition, comme les accolades d'un bloc de code. */
+.page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+table.macros { min-width: 980px; }
+table.macros .c-active { width: 56px; }
+table.macros .c-name { width: 25%; }
+table.macros .c-value { width: 31%; }
+table.macros .c-live { width: 96px; }
+table.macros .c-actions { width: 118px; }
+table.macros th:nth-child(1) { text-align: center; }
+table.macros tr.m-row { border-bottom: 1px solid var(--line-2); }
+table.macros tr.m-row:hover { background: #f4f6f8; }
+table.macros td { padding: 6px 8px; vertical-align: middle; }
+table.macros tr.m-fn td { vertical-align: top; }
+table.macros td.m-active { text-align: center; }
+table.macros .field.mono { font-family: var(--mono); font-size: 12.5px; }
+table.macros textarea.field.mono { display: block; resize: vertical; line-height: 1.45; white-space: pre; overflow-x: auto; }
+table.macros tr.off .field.mono { color: var(--slate-2); text-decoration: line-through; }
+table.macros td.m-what {
+  padding-left: calc(8px + 18px * var(--depth, 0));
+  background-image: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 18px);
+  background-size: calc(18px * var(--depth, 0)) 100%;
+  background-position: 12px 0;
+  background-repeat: no-repeat;
+}
+.m-directive { display: inline-block; padding: 1px 7px; border: 1px solid var(--ink-2); border-radius: 3px; background: #fff; font: 600 12.5px var(--mono); color: var(--ink); }
+tr.m-dir .m-directive[title] { cursor: help; }
+.m-explain { color: var(--slate); font-style: italic; }
+.m-signature { display: grid; grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 2px; }
+.m-paren { font: 600 13px var(--mono); color: var(--slate); }
+.m-body { display: grid; gap: 5px; }
+.m-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--ink-2); font-size: 12px; }
+.m-option { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.m-option select.field { width: auto; padding-top: 1px; padding-bottom: 1px; font-size: 12px; }
+table.macros td.m-live { color: var(--slate); font-size: 12px; white-space: nowrap; }
+table.macros tr.dead td { color: var(--slate-2); }
+table.macros tr.dead .field, table.macros tr.dead .m-directive { opacity: .6; }
+table.macros tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+table.macros tr.flash { background: #fff6cc; transition: background .3s; }
+table.macros td.m-actions { text-align: right; white-space: nowrap; }
+table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-right: 4px; }
+.page-faults { max-width: 78ch; margin: 14px 0 0; padding-left: 18px; color: var(--err); }
+.page-faults li.warning { color: var(--warn); }
+.insp-macros { display: grid; gap: 4px; margin: 4px 0 2px; }
+.insp-macro { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 5px; }
+.insp-macro .field { font: 12px var(--mono); }
+.insp-macro.off .field { color: var(--slate-2); text-decoration: line-through; }
+.tree-row.macros .macro-icon { font: 700 11px var(--mono); color: var(--slate); text-align: center; }
 button.link { padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -539,9 +593,34 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .order rect { fill: var(--ink); }
 .order text { font: 700 9px var(--font); fill: #fff; text-anchor: middle; }
 .k-const > .body { fill: #fff; fill: color-mix(in srgb, var(--tc) 6%, #fff); stroke: var(--tc); stroke-width: 1.4; }
+/* Valeur d'une macro (0.25) : un cartouche de constante, le dièse devant le nom en chasse fixe. */
+.k-macro > .body { fill: #fff; fill: color-mix(in srgb, var(--tc) 6%, #fff); stroke: var(--tc); stroke-width: 1.4; stroke-dasharray: 4 2; }
+.nt-hash { font: 700 11px var(--mono); fill: var(--slate); }
+.nt-macro { font: 11.5px var(--mono); fill: var(--ink); }
+.k-macro.missing > .nt-macro { fill: var(--err); }
 .k-operator > .body { fill: #f5f7f9; }
+/* Porte logique (0.23) : le corps comme un opérateur ; les traits qui mènent les entrées au dos d'un
+   « ou », et la seconde courbe d'un « ou exclusif ». */
+.k-gate > .body { fill: #f5f7f9; stroke-linejoin: round; }
+/* Nœud de format (0.24) : la bande du format, sous le titre, en chasse fixe. */
+.k-format .format-strip .strip { fill: #fbf7ec; stroke: var(--line); stroke-width: 0.8; }
+.k-format .format-strip:hover .strip { stroke: var(--ink); }
+.nt-format { font: 11.5px var(--mono); fill: var(--ink); }
+.nt-format.empty { fill: var(--slate-2); font-style: italic; }
+.inline-edit.format-edit { font-family: var(--mono); }
+.insp-formats { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0 10px; font-size: 12px; }
+.insp-formats dt { font-family: var(--mono); color: var(--ink); }
+.insp-formats dd { margin: 0; color: var(--slate); }
+.insp-formats dt.word { font-family: inherit; }
+.insp-field input[data-key="format"] { font-family: var(--mono); }
+.k-gate > .gate-stub, .k-gate > .gate-back { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.node.k-gate.error > .gate-stub, .node.k-gate.error > .gate-back { stroke: var(--err); }
 
 .k-subvi > .head { fill: var(--ink); }
+/* Nœud de propriétés ou de méthode (0.19) : le jaune pâle des nœuds de propriétés de LabVIEW. */
+.k-member > .body { fill: #fdfaea; }
+.k-member > .head { fill: #efe3a8; }
+.member-glyph { font: 700 13px var(--font); fill: var(--ink-2); }
 .k-subvi > .nt-title { fill: #fff; }
 .vi-glyph { fill: none; stroke: var(--hi); stroke-width: 1.3; }
 
@@ -640,6 +719,11 @@ textarea.inline-edit.cpp {
 .term .brackets { fill: none; stroke: var(--tc); stroke-width: 1.3; }
 /* Passage d'une séquence : évidé, avec un chevron tourné vers les cadres suivants. */
 .term .pass-glyph { fill: none; stroke: var(--tc); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* Registre sur une variable (0.20) : plein, la flèche en réserve, et le nom de la variable devant lui. */
+.term.shift.bound rect { fill: var(--tc); }
+.term.shift.bound path { fill: #fff; }
+.term text.shift-var { font: 600 11px var(--font); fill: var(--ink); text-anchor: end; }
+.term text.shift-var.missing { fill: var(--err); }
 .term.bad .pass-glyph { stroke: var(--err); }
 /* Le trait d'un passage à travers les cadres qu'il ne fait que traverser : celui d'un fil. */
 .through { pointer-events: none; }
@@ -967,6 +1051,26 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 /* Ligne qui se clique : montre la variable sur le diagramme, ou ouvre sa fiche. */
 button.insp-pin.pick { width: calc(100% + 8px); margin: 0 -4px; padding: 2px 4px; border: 0; border-radius: 2px; background: transparent; text-align: left; }
 button.insp-pin.pick:hover { background: var(--panel-2); }
+/* Complétion dans un nœud de code (0.28) : sous le curseur, la liste de ce que le code peut nommer. */
+.code-complete {
+  position: absolute;
+  z-index: 30;
+  min-width: 220px;
+  max-width: 420px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 3px 0;
+  border: 1px solid var(--ink-2);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(24, 34, 46, .18);
+  font: 12px var(--mono);
+}
+.cc-item { display: flex; justify-content: space-between; gap: 16px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
+.cc-item.active { background: var(--ink); color: #fff; }
+.cc-hint { color: var(--slate); font: 11px var(--font); }
+.cc-item.active .cc-hint { color: #c9d1da; }
+
 .insp-code {
   margin: 0;
   padding: 7px 8px;
@@ -983,6 +1087,11 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .insp-note { margin: 6px 0 10px; padding: 6px 8px; border-left: 3px solid var(--slate); background: #fff; font-size: 12px; color: var(--ink-2); }
 .insp-note p { margin: 0 0 6px; }
 .insp-ref { margin-top: 16px; color: var(--slate); font-size: 11.5px; }
+/* Fiche d'un fil (0.20) : ce qu'il porte, d'où il part, où il arrive, ce qu'il devient en C++. */
+.insp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 10px; margin: 4px 0 10px; font-size: 12.5px; }
+.insp-facts dt { color: var(--slate); font-size: 11.5px; padding-top: 1px; }
+.insp-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.insp-cpp { display: block; font: 12px var(--mono); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; overflow-wrap: anywhere; }
 
 /* ----------------------------------------------------------------------------------------------
    Menus, dialogues, messages
@@ -1093,6 +1202,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .pose-icon .thick { stroke-width: 2.3; }
 .pose-icon [class*="t-"] { stroke: var(--tc); }
 .pose-icon .solid[class*="t-"] { fill: var(--tc); }
+.pose-icon .area[class*="t-"] { fill: var(--tc); fill-opacity: 0.22; stroke: none; }
 .pose-icon text { fill: var(--ink); stroke: none; font-family: var(--font); font-weight: 700; }
 .pose-icon text[class*="t-"] { fill: var(--tc); stroke: none; }
 .pose-icon text.it { font-style: italic; }

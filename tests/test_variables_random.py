@@ -5,7 +5,9 @@ C'est la règle d'exécution des variables qui est vérifiée : dans un cadre, u
 il reçoit un fil, les autres s'exécutent de gauche à droite puis de haut en bas ; une lecture donne
 la valeur de la variable à l'instant où elle s'exécute ; une boucle relit et réécrit à chaque tour ;
 une variable locale repart de sa valeur initiale à chaque exécution du VI ; une globale est commune
-à tous les VI. Les données ne traversent ici le bord d'une structure que par des variables.
+à tous les VI. Les données ne traversent ici le bord d'une structure que par des variables, et par
+le registre qu'une boucle sur trois fait travailler sur une variable (0.20) : il la lit au début de
+chaque tour, y écrit à la fin, et donne sa valeur dans la boucle et après elle.
 
 Le C++ est produit deux fois : normalement (une lecture ne copie la variable que si elle peut changer
 avant le dernier usage de la valeur) et avec FILAIRE_LECTURES=copie (toujours une copie).
@@ -39,6 +41,7 @@ class Builder:
         self.variables = variables      # identifiants lisibles et inscriptibles
         self.helpers = helpers          # sous-VI que ce VI peut appeler
         self.count = 0
+        self.taps = {}                  # par cadre (sa liste de nœuds) : la valeur après la boucle des registres qui y sont posés
 
     def fresh(self):
         self.count += 1
@@ -56,6 +59,11 @@ class Builder:
             pick = self.rng.random()
             if owner and owner["loop"] and pick < 0.25:
                 return [owner["id"], "i"]
+            if owner and owner.get("reg") and pick < 0.45:
+                return [owner["id"], owner["reg"]]          # le registre : la variable au début du tour
+            taps = self.taps.get(id(frame[0]))
+            if taps and pick > 0.88:
+                return self.rng.choice(taps)                # un registre, dehors : la variable après la boucle
             nid = self.fresh()
             x, y = self.at()
             if pick < 0.8:
@@ -89,8 +97,13 @@ class Builder:
             elif k < 0.76 and depth < 2:
                 count = self.fresh()
                 nodes.append(node(count, "const.i32", x, y, value=self.rng.randrange(0, 4)))
-                inner = self.frame({"id": nid, "loop": True}, depth + 1)
-                nodes.append(struct(nid, "for", x, y, 300, 200, frames=[inner]))
+                reg = self.rng.choice(self.variables) if self.rng.random() < 0.35 else None
+                inner = self.frame({"id": nid, "loop": True, "reg": "r1" if reg else None}, depth + 1)
+                loop = struct(nid, "for", x, y, 300, 200, frames=[inner])
+                if reg:
+                    loop["tunnels"] = [{"id": "r1", "kind": "shift", "y": 60, "var": reg}]
+                    self.taps.setdefault(id(frame[0]), []).append([nid, "r1"])   # la liste des nœuds du cadre vit, elle
+                nodes.append(loop)
                 wires.append(make_wire(len(wires) + 1, [count, "out"], [nid, "n"]))
             elif k < 0.9 and depth < 2:
                 test = self.fresh()
@@ -104,6 +117,9 @@ class Builder:
                 nodes.append(node(nid, "subvi", x, y, vi=self.rng.choice(self.helpers)))
             else:
                 nodes.append(node(nid, "var", x, y, var=self.rng.choice(self.variables), access="read"))   # lecture que rien n'utilise
+        if owner and owner.get("reg"):
+            # Ce que le registre écrit dans sa variable à la fin de chaque tour (parfois sa propre valeur).
+            wires.append(make_wire(len(wires) + 1, self.expr(frame, owner, 2), [owner["id"], owner["reg"]]))
         for k, w in enumerate(wires):
             w["id"] = f"w{k + 1}"
         return frame
@@ -184,16 +200,20 @@ class Interpreter:
         else:
             self.globals[var] = value
 
-    def run(self, diagram, store, owner, index):
+    def run(self, diagram, store, owner, index, regs=None):
+        """Exécute un cadre ; rend la valeur de chaque sortie. regs : valeur des registres de la boucle owner."""
         _, wires = diagram
         values = {}
         incoming = {(w["to"][0], w["to"][1]): w["from"] for w in wires}
 
+        def source(src):
+            if owner and src[0] == owner:
+                return index if src[1] == "i" else regs[src[1]]
+            return values[(src[0], src[1])]
+
         def value(nid, pin):
             src = incoming.get((nid, pin))
-            if src is None:
-                return None
-            return index if owner and src[0] == owner else values[(src[0], src[1])]
+            return None if src is None else source(src)
 
         for n in order_of(diagram):
             t, nid, props = n["type"], n["id"], n.get("props", {})
@@ -217,8 +237,21 @@ class Interpreter:
                 self.lines.append(str(value(nid, "x")))
             elif t == "for":
                 frame = (n["frames"][0]["nodes"], n["frames"][0]["wires"])
+                on = {tn["id"]: tn["var"] for tn in n.get("tunnels", []) if tn.get("var")}
+                back = {w["to"][1]: w["from"] for w in frame[1] if w["to"][0] == nid}
                 for i in range(max(0, value(nid, "n"))):
-                    self.run(frame, store, nid, i)
+                    turn = {tid: self.get(store, v) for tid, v in on.items()}     # au début du tour
+                    inside = self.run(frame, store, nid, i, turn)
+                    news = {}
+                    for tid in on:                                                 # à la fin du tour
+                        src = back[tid]
+                        if src == [nid, tid]:
+                            continue      # relié à lui-même : il n'écrit rien, la variable garde ce que le tour y a mis
+                        news[tid] = (i if src[1] == "i" else turn[src[1]]) if src[0] == nid else inside[(src[0], src[1])]
+                    for tid, value_ in news.items():
+                        self.put(store, on[tid], value_)
+                for tid, v in on.items():
+                    values[(nid, tid)] = self.get(store, v)                        # après la boucle
             elif t == "case":
                 f = n["frames"][0 if value(nid, "sel") else 1]
                 self.run((f["nodes"], f["wires"]), store, nid, None)
@@ -226,6 +259,7 @@ class Interpreter:
                 self.call(props["vi"])
             else:
                 raise AssertionError(t)
+        return values
 
 
 def expected(globals_, vis, entree=None):

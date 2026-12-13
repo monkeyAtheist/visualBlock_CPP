@@ -1,4 +1,5 @@
-"""Vecteurs et matrices (0.15) : fl_algebra.h et les blocs de la famille Algèbre.
+"""Vecteurs et matrices (0.15) : fl_algebra.h et les blocs de la famille Algèbre. La matrice y est une
+classe depuis la 0.19, flrt::Matrix, avec ses opérateurs et ses méthodes.
 
 Les fonctions du runtime sont comparées à numpy sur des vecteurs et des matrices tirés au hasard, de 0 à
 6 éléments ou rangées, dont des matrices singulières et des dimensions qui ne s'accordent pas ; puis chaque
@@ -31,6 +32,7 @@ BENCH = r"""
 #include "fl_algebra.h"
 
 using flrt::Matrix;
+using flrt::Rows;
 using flrt::Vector;
 
 static std::size_t count(std::istringstream& in)
@@ -49,11 +51,13 @@ static Vector vec(std::istringstream& in)
     return v;
 }
 
+// Une matrice lue rangée par rangée ; des rangées de longueurs différentes (« J ») lèvent l'erreur −5 en
+// devenant une matrice, comme un tableau câblé sur une entrée de matrice.
 static Matrix mat(std::istringstream& in)
 {
     std::string tag;
     in >> tag;
-    Matrix m;
+    Rows m;
     if (tag == "M") {
         const std::size_t r = count(in);
         const std::size_t c = count(in);
@@ -67,7 +71,7 @@ static Matrix mat(std::istringstream& in)
             for (double& x : row) in >> x;
         }
     }
-    return m;
+    return Matrix(m, "banc");
 }
 
 static void print(double x)
@@ -84,9 +88,9 @@ static void print(const Vector& v)
 
 static void print(const Matrix& m)
 {
-    std::printf("M %zu %zu", m.size(), m.empty() ? std::size_t{0} : m[0].size());
-    for (const auto& row : m)
-        for (const double x : row) std::printf(" %.17g", x);
+    std::printf("M %d %d", m.rows(), m.cols());
+    for (int i = 0; i < m.rows(); ++i)
+        for (int j = 0; j < m.cols(); ++j) std::printf(" %.17g", m(i, j));
     std::printf("\n");
 }
 
@@ -103,15 +107,18 @@ int main()
             else if (op == "norm") print(flrt::vector_norm(vec(in)));
             else if (op == "unit") print(flrt::unit_vector(vec(in), "banc"));
             else if (op == "angle") { const Vector u = vec(in); print(flrt::angle_between(u, vec(in), "banc")); }
-            else if (op == "mul") { const Matrix a = mat(in); print(flrt::mat_mul(a, mat(in), "banc")); }
-            else if (op == "mv") { const Matrix a = mat(in); print(flrt::mat_vec(a, vec(in), "banc")); }
-            else if (op == "trans") print(flrt::transposed(mat(in), "banc"));
-            else if (op == "ident") print(flrt::identity_matrix(static_cast<int32_t>(count(in))));
-            else if (op == "shape") { const Matrix a = mat(in); std::printf("S %d %d\n", flrt::rows_of(a), flrt::columns_of(a, "banc")); }
-            else if (op == "tr") print(flrt::matrix_trace(mat(in), "banc"));
-            else if (op == "det") print(flrt::determinant(mat(in), "banc"));
-            else if (op == "inv") print(flrt::inverse_matrix(mat(in), "banc"));
-            else if (op == "solve") { const Matrix a = mat(in); print(flrt::solve_system(a, vec(in), "banc")); }
+            else if (op == "mul") { const Matrix a = mat(in); print(a * mat(in)); }
+            else if (op == "mv") { const Matrix a = mat(in); print(a * vec(in)); }
+            else if (op == "trans") print(mat(in).transposed());
+            else if (op == "ident") print(Matrix::identity(static_cast<int32_t>(count(in))));
+            else if (op == "shape") { const Matrix a = mat(in); std::printf("S %d %d\n", a.rows(), a.cols()); }
+            else if (op == "tr") print(mat(in).trace("banc"));
+            else if (op == "det") print(mat(in).det("banc"));
+            else if (op == "inv") print(mat(in).inverse("banc"));
+            else if (op == "solve") { const Matrix a = mat(in); print(a.solve(vec(in), "banc")); }
+            else if (op == "add") { const Matrix a = mat(in); print(a + mat(in)); }
+            else if (op == "sub") { const Matrix a = mat(in); print(a - mat(in)); }
+            else if (op == "scale") { const Matrix a = mat(in); double k = 0; in >> k; print(k * a / 2.0); }
         } catch (const flrt::Error& e) {
             std::printf("E %d %s\n", static_cast<int>(e.code), e.message.c_str());
         }
@@ -170,7 +177,7 @@ def test_banc_contre_numpy(tmp_path):
     for _ in range(600):
         n = rng.randint(0, 6)
         op = rng.choice(["dot", "cross", "norm", "unit", "angle", "mul", "mv", "trans", "ident", "shape", "tr", "det", "inv", "solve",
-                         "det", "inv", "solve"])
+                         "det", "inv", "solve", "add", "sub", "scale"])
         if op in ("dot", "angle"):
             u = [value() for _ in range(n)]
             v = [value() for _ in range(n if rng.random() < 0.85 else rng.randint(0, 6))]
@@ -196,6 +203,18 @@ def test_banc_contre_numpy(tmp_path):
             cases.append((f"mv {wmat(a)} {wvec(v)}", (op, a, v)))
         elif op == "ident":
             cases.append((f"ident {n}", (op, n)))
+        elif op in ("add", "sub"):
+            r, c = rng.randint(0, 5), rng.randint(0, 5)
+            a = matrix(r, c)
+            b = matrix(r, c) if rng.random() < 0.8 else matrix(rng.randint(0, 5), rng.randint(0, 5))
+            if r > 1 and rng.random() < 0.1:
+                b = matrix(r, c)
+                b[rng.randrange(r)].append(1.0)   # des rangées de longueurs différentes
+            cases.append((f"{op} {wmat(a)} {wmat(b)}", (op, a, b)))
+        elif op == "scale":
+            a = matrix(rng.randint(0, 5), rng.randint(0, 5))
+            k = value()
+            cases.append((f"scale {wmat(a)} {k!r}", (op, a, k)))
         elif op in ("trans", "shape", "tr"):
             a = matrix(n, n if op == "tr" and rng.random() < 0.8 else rng.randint(0, 5))
             if n > 1 and rng.random() < 0.15:
@@ -217,7 +236,9 @@ def test_banc_contre_numpy(tmp_path):
     for (sent, (op, *args)), line in zip(cases, lines):
         got = parse(line)
         where = f"{sent} -> {line}"
-        rect = all(len(r) == len(args[0][0]) for r in args[0]) if op in ("mul", "mv", "trans", "shape", "tr", "det", "inv", "solve") and args[0] else True
+        rect = all(len(r) == len(args[0][0]) for r in args[0]) if op in ("mul", "mv", "trans", "shape", "tr", "det", "inv", "solve", "add", "sub", "scale") and args[0] else True
+        if op in ("add", "sub") and args[1]:
+            rect = rect and all(len(r) == len(args[1][0]) for r in args[1])
 
         def expect_error(code, text):
             assert got[0] == "E" and got[1] == code and text in got[2], where
@@ -258,6 +279,21 @@ def test_banc_contre_numpy(tmp_path):
         elif not rect:
             expect_error(-5, "les rangées de la matrice n'ont pas toutes la même longueur")
             continue
+        elif op in ("add", "sub"):
+            a, b = args
+            shape = (len(a), len(a[0]) if a else 0)
+            if shape != (len(b), len(b[0]) if b else 0):
+                expect_error(-5, "(il faut les mêmes dimensions)")
+                continue
+            sign = 1.0 if op == "add" else -1.0
+            want = [[x + sign * y for x, y in zip(ra, rb)] for ra, rb in zip(a, b)]
+            assert got[0] == "M" and got[2] == shape, where
+            assert all(close(x, y) for gr, wr in zip(got[1], want) for x, y in zip(gr, wr)), where
+        elif op == "scale":
+            a, k = args
+            want = (np.array(a).reshape(len(a), len(a[0]) if a else 0) * k / 2.0).tolist()
+            assert got[0] == "M" and got[2] == (len(a), len(a[0]) if a else 0), where
+            assert all(close(x, y) for gr, wr in zip(got[1], want) for x, y in zip(gr, wr)), where
         elif op == "mul":
             a, b = args
             k = len(a[0]) if a else 0
@@ -343,7 +379,8 @@ def test_les_blocs_dans_un_programme(tmp_path):
         node("tr", "alg.trace", 200, 700), show("s13", 400, 700),
         node("mv", "alg.matvec", 200, 760), show("s14", 400, 760),
         node("un", "alg.unit", 200, 820), show("s15", 400, 820),
-        const("k", "i32", 4, 20, 880), node("e1", "num.mul", 200, 880), node("e2", "num.sqrt", 200, 940), show("s16", 400, 940),
+        const("k", "i32", 4, 20, 880), node("e1", "num.mul", 200, 880), node("e3", "alg.to_array", 200, 910),
+        node("e2", "num.sqrt", 200, 940), show("s16", 400, 940),
     ]
     wires = [
         wire(1, ("A", "out"), ("m1", "a")), wire(2, ("B", "out"), ("m1", "b")), wire(3, ("m1", "out"), ("s1", "x")),
@@ -360,9 +397,10 @@ def test_les_blocs_dans_un_programme(tmp_path):
         wire(28, ("A", "out"), ("tr", "a")), wire(29, ("tr", "out"), ("s13", "x")),
         wire(30, ("A", "out"), ("mv", "a")), wire(31, ("b", "out"), ("mv", "v")), wire(32, ("mv", "out"), ("s14", "x")),
         wire(33, ("b", "out"), ("un", "v")), wire(34, ("un", "out"), ("s15", "x")),
-        # Un bloc numérique sur une matrice, élément par élément, puis sur le résultat.
-        wire(35, ("A", "out"), ("e1", "x")), wire(36, ("k", "out"), ("e1", "y")), wire(37, ("e1", "out"), ("e2", "x")),
-        wire(38, ("e2", "out"), ("s16", "x")),
+        # Une matrice multipliée par un nombre (0.19 : par l'opérateur de flrt::Matrix), puis convertie en
+        # tableau pour un calcul élément par élément.
+        wire(35, ("A", "out"), ("e1", "x")), wire(36, ("k", "out"), ("e1", "y")), wire(37, ("e1", "out"), ("e3", "m")),
+        wire(39, ("e3", "out"), ("e2", "x")), wire(38, ("e2", "out"), ("s16", "x")),
     ]
     code, out, d = run_project(tmp_path, {"Main": (nodes, wires)})
     assert code == 0, out
@@ -388,11 +426,15 @@ def test_une_matrice_singuliere_attrapee(tmp_path):
 
 def test_types_et_dimensions_dans_l_analyse(tmp_path):
     """Un vecteur sur une entrée de matrice, une matrice sur une entrée de vecteur : erreurs de type, avant
-    de compiler. Un vecteur d'entiers est converti."""
+    de compiler. Un vecteur d'entiers est converti. Une constante matrice aux rangées de longueurs
+    différentes est refusée (0.19)."""
     nodes = [node("u", "const.f64_array", 20, 20, value=[1, 2]), node("d", "alg.det", 160, 20), show("s1", 320, 20),
-             node("A", "alg.matrix", 20, 100, value=[[1]]), node("n", "alg.norm", 160, 100), show("s2", 320, 100)]
-    wires = [wire(1, ("u", "out"), ("d", "a")), wire(2, ("d", "out"), ("s1", "x")), wire(3, ("A", "out"), ("n", "v")), wire(4, ("n", "out"), ("s2", "x"))]
+             node("A", "alg.matrix", 20, 100, value=[[1]]), node("n", "alg.norm", 160, 100), show("s2", 320, 100),
+             node("J", "alg.matrix", 20, 180, value=[[1, 2], [3]]), show("s3", 320, 180)]
+    wires = [wire(1, ("u", "out"), ("d", "a")), wire(2, ("d", "out"), ("s1", "x")), wire(3, ("A", "out"), ("n", "v")), wire(4, ("n", "out"), ("s2", "x")),
+             wire(5, ("J", "out"), ("s3", "x"))]
     code, out = check(tmp_path, {"Main": (nodes, wires)})
     assert code == 1
-    assert "Types incompatibles sur l'entrée « A » de « Déterminant » : attendu tableau à 2 dimensions de flottants (DBL), reçu tableau de flottants (DBL)." in out
-    assert "Types incompatibles sur l'entrée « v » de « Norme » : attendu tableau de flottants (DBL), reçu tableau à 2 dimensions de flottants (DBL)." in out
+    assert "Types incompatibles sur l'entrée « A » de « Déterminant » : attendu matrice (DBL), reçu tableau de flottants (DBL)." in out
+    assert "Types incompatibles sur l'entrée « v » de « Norme » : attendu tableau de flottants (DBL), reçu matrice (DBL)." in out
+    assert "erreur [Main / J] : Les lignes de cette matrice n'ont pas toutes la même longueur." in out

@@ -99,7 +99,7 @@ const PURE_BLOCKS = new Set(['num.quotrem', 'num.minmax', 'arr.minmax', 'bits.sp
 function footprint(node, tools) {
   const fp = { reads: new Set(), writes: new Set() };
   const add = (n) => {
-    if (n.type === 'comment') return;
+    if (n.type === 'comment' || n.type === 'macro') return;   // une valeur de macro (0.25) est une constante
     if (n.type === 'var') {
       (n.props.access === 'write' ? fp.writes : fp.reads).add(n.props.var);
     } else if (n.type === 'subvi') {
@@ -107,6 +107,13 @@ function footprint(node, tools) {
       for (const [id, written] of tools.calleeGlobals(n.props.vi)) (written ? fp.writes : fp.reads).add(id);
     } else if (n.frames) {
       if (n.type === 'timed') fp.writes.add(WORLD);   // elle attend
+      for (const t of n.tunnels || []) {
+        if (t.var) {
+          // Registre sur une variable (0.20) : la boucle la lit et l'écrit.
+          fp.reads.add(t.var);
+          fp.writes.add(t.var);
+        }
+      }
       for (const frame of n.frames) frame.nodes.forEach(add);
     } else {
       const def = tools.blocks?.byId.get(n.type);
@@ -125,7 +132,7 @@ const RAISES = new Set(['err.raise', 'err.raise_if', 'console.ask_text', 'consol
 const QUIET = new Set(['console.print', 'console.write', 'console.pause', 'sys.exec', 'sys.run', 'sys.args', 'sys.getenv', 'time.wait', 'time.tick', 'time.now', 'file.exists']);
 
 function mayRaise(node, tools) {
-  if (node.type === 'comment' || node.type === 'var') return false;
+  if (node.type === 'comment' || node.type === 'var' || node.type === 'macro') return false;
   if (node.type === 'subvi') return true;
   if (node.frames) return node.frames.some((frame) => frame.nodes.some((n) => mayRaise(n, tools)));
   const def = tools.blocks?.byId.get(node.type);
@@ -138,12 +145,17 @@ function mayRaise(node, tools) {
 // l'ordre de la table. Rend { inputs, outputs } : des listes d'identifiants.
 export function interfaceOrder(doc) {
   const place = new Map();
+  const seen = (id, at) => {
+    const best = place.get(id);
+    if (!best || at[0] < best[0] || (at[0] === best[0] && at[1] < best[1])) place.set(id, at);
+  };
   for (const e of doc.index().nodes.values()) {
-    if (e.node.type !== 'var') continue;
     const o = doc.origin(e.owner);
-    const at = [o.y + e.node.y, o.x + e.node.x];
-    const best = place.get(e.node.props.var);
-    if (!best || at[0] < best[0] || (at[0] === best[0] && at[1] < best[1])) place.set(e.node.props.var, at);
+    if (e.node.type === 'var') seen(e.node.props.var, [o.y + e.node.y, o.x + e.node.x]);
+    // Un registre sur une variable (0.20) compte comme un accès, à sa hauteur sur le bord de la boucle.
+    for (const t of e.node.tunnels || []) {
+      if (t.var) seen(t.var, [o.y + e.node.y + t.y, o.x + e.node.x]);
+    }
   }
   const ranked = doc.variables.map((v, k) => ({ v, key: place.has(v.id) ? [0, ...place.get(v.id), k] : [1, 0, 0, k] }));
   ranked.sort((a, b) => a.key.find((x, i) => x !== b.key[i]) - b.key.find((x, i) => x !== a.key[i]) || 0);
@@ -183,6 +195,13 @@ export function planExtraction(doc, ids, tools) {
   const diagram = doc.diagram(scope);
   const nodes = diagram.nodes.filter((n) => chosen.has(n.id));
   if (!nodes.some((n) => n.type !== 'comment')) return { error: 'Sélectionnez au moins un bloc à mettre dans le sous-VI.' };
+  // Les nœuds d'arguments (0.22) lisent et écrivent ce que l'appel donne à ce VI : dans un sous-VI, ils
+  // n'auraient plus rien à lire.
+  const ARGS = new Set(['argcount', 'argnext', 'argwrite']);
+  const hasArgs = (list) => list.some((n) => ARGS.has(n.type) || (n.frames || []).some((f) => hasArgs(f.nodes || [])));
+  if (hasArgs(nodes)) {
+    return { error: 'La sélection lit les arguments de ce VI (« Argument suivant », « Nombre d\'arguments » ou « Écrire l\'argument suivant ») : ils ne passent pas dans un sous-VI, qui ne recevrait pas ce que l\'appel donne à celui-ci.' };
+  }
 
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const n of nodes) {
@@ -266,15 +285,20 @@ export function planExtraction(doc, ids, tools) {
   // Variables du VI auxquelles la sélection accède, à toutes les profondeurs.
   // top : hauteur de son accès le plus haut dans la sélection, dans le cadre de la sélection.
   const uses = new Map();
+  const note = (id, y, read, write) => {
+    const use = uses.get(id) || { count: 0, reads: false, writes: false, top: Infinity };
+    use.count++;
+    use.reads = use.reads || read;
+    use.writes = use.writes || write;
+    use.top = Math.min(use.top, y);
+    uses.set(id, use);
+  };
   const walk = (list, oy) => {
     for (const n of list) {
-      if (n.type === 'var' && doc.variable(n.props.var)) {
-        const use = uses.get(n.props.var) || { count: 0, reads: false, writes: false, top: Infinity };
-        use.count++;
-        if (n.props.access === 'write') use.writes = true;
-        else use.reads = true;
-        use.top = Math.min(use.top, oy + n.y);
-        uses.set(n.props.var, use);
+      if (n.type === 'var' && doc.variable(n.props.var)) note(n.props.var, oy + n.y, n.props.access !== 'write', n.props.access === 'write');
+      // Un registre qui travaille sur une variable (0.20) la lit au début de chaque tour, et l'écrit.
+      for (const t of n.tunnels || []) {
+        if (t.var && doc.variable(t.var)) note(t.var, oy + n.y + t.y, true, true);
       }
       for (const frame of n.frames || []) walk(frame.nodes, oy + n.y);
     }
@@ -284,7 +308,7 @@ export function planExtraction(doc, ids, tools) {
   const vars = [];
   for (const [id, use] of uses) {
     const v = doc.variable(id);
-    if (v.scope === 'local' && !looping && doc.accesses(id).length === use.count) {
+    if (v.scope === 'local' && !looping && doc.usesOf(id) === use.count) {
       vars.push({ v, mode: 'move', top: use.top });
       continue;
     }
@@ -360,6 +384,9 @@ export function buildSubVi(doc, plan, name, blocks) {
   const rename = (list) => {
     for (const n of list) {
       if (n.type === 'var' && local.has(n.props.var)) n.props.var = local.get(n.props.var);
+      for (const t of n.tunnels || []) {
+        if (t.var && local.has(t.var)) t.var = local.get(t.var);   // registre sur une variable (0.20)
+      }
       for (const frame of n.frames || []) rename(frame.nodes);
     }
   };

@@ -31,6 +31,15 @@ def run_exe(d, *args):
 HOSTILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "winstub", "macros_hostiles.h")
 
 
+def project_standard(d):
+    """La norme du C++ d'un projet (0.28) : celle de son project.json, le C++17 à défaut."""
+    try:
+        with open(os.path.join(d, "project.json"), encoding="utf-8") as f:
+            return json.load(f).get("standard", "c++17")
+    except (OSError, ValueError):
+        return "c++17"
+
+
 def strict(d, *defines):
     """Le code généré et le runtime se compilent sans le moindre avertissement, avec g++ et clang++.
     defines : symboles à définir (-DFL_DEBUG pour le mode Débogage).
@@ -39,7 +48,8 @@ def strict(d, *defines):
     comme dans un projet dont un bloc C++ l'inclut avant le runtime. Les en-têtes standard sont lus
     d'abord : c'est notre code qui doit résister à ces macros, pas la bibliothèque de g++."""
     gen = os.path.join(d, "build", "gen")
-    flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", *defines, "-I", gen, "-c", "-o", os.devnull]
+    std = "-std=" + project_standard(d)   # la norme du projet (0.28)
+    flags = [std, "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", *defines, "-I", gen, "-c", "-o", os.devnull]
     standard = set()
     for path in glob.glob(os.path.join(gen, "*")):
         if path.endswith((".h", ".hpp", ".cpp")):
@@ -52,7 +62,7 @@ def strict(d, *defines):
         for compiler in ("g++", "clang++"):
             r = subprocess.run([compiler, *flags, source], capture_output=True, text=True, timeout=120)
             assert r.returncode == 0, f"{compiler} {os.path.basename(source)} :\n{r.stderr}"
-        r = subprocess.run(["g++", "-std=c++17", "-fsyntax-only", *defines, "-I", gen, "-include", before, "-include", HOSTILE, source],
+        r = subprocess.run(["g++", std, "-fsyntax-only", *defines, "-I", gen, "-include", before, "-include", HOSTILE, source],
                            capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, f"après les macros de <windows.h>, {os.path.basename(source)} :\n{r.stderr}"
 
@@ -257,7 +267,8 @@ def test_parcours_d_un_tableau_a_deux_dimensions(tmp_path):
     assert "            const double elem_n4_t1 = flrt::at(elem_n2_t1, i_n4);\n" in cpp
     # Un tableau à deux dimensions ne se lit pas sur la ligne de commande : sa valeur par défaut est conservée.
     main = generated(d, "main.cpp")
-    assert "const std::vector<std::vector<double>> matrice = std::vector<std::vector<double>>{std::vector<double>{1.0, 2.0, 3.0}, std::vector<double>{4.5}, std::vector<double>{}};" in main
+    # Le type une seule fois, les rangées entre accolades (0.18).
+    assert "const std::vector<std::vector<double>> matrice{{1.0, 2.0, 3.0}, {4.5}, {}};" in main
     assert "--matrice" not in main
     strict(d)
 
@@ -349,9 +360,10 @@ def test_blocs_de_tableau(tmp_path):
         "trouvé = 0", "introuvable = -1", "texte = [true, false]",
     ]
     cpp = generated(d)
-    assert "    const std::vector<double> f64_array_n1 = std::vector<double>{3.0, 1.5, 2.0};\n" in cpp
-    assert "    const std::vector<std::string> string_array_n3 = std::vector<std::string>{std::string(\"b\"), std::string(\"a\")};\n" in cpp
-    assert "    const std::vector<double> f64_array_n5 = std::vector<double>{};\n" in cpp
+    # Une constante tableau : son type une seule fois, ses chaînes sans std::string (0.18).
+    assert "    const std::vector<double> f64_array_n1{3.0, 1.5, 2.0};\n" in cpp
+    assert "    const std::vector<std::string> string_array_n3{\"b\", \"a\"};\n" in cpp
+    assert "    const std::vector<double> f64_array_n5{};\n" in cpp
     assert " = flrt::at(f64_array_n1, 1);\n" in cpp
     assert "const int32_t sum_" in cpp and "const double mean_" in cpp
     assert "const std::vector<std::vector<double>> init_" in cpp

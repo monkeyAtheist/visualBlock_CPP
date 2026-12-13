@@ -4,6 +4,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -24,12 +25,18 @@ struct Diagnostic {
     int line = 0;
     int column = 0;
     bool compiler = false;  // diagnostic venu du compilateur (voir compileDiagnostics) et non de l'analyse
+    // Une ligne d'une liste de macros (0.28) : son rang, dans celle du projet (vi vide) ou celle du VI ;
+    // -1 sinon. La page des macros marque la ligne.
+    int macro = -1;
 
     Json toJson() const;
 };
 
 // Entrée ou sortie d'un VI : une de ses variables de portée « in » ou « out ». Une variable de portée
 // « inout » figure dans les deux listes, avec le même identifiant : l'appel a une broche de chaque côté.
+const int kViRepeatMax = 16;       // entrée ou sortie répétable d'un VI : nombre d'exemplaires de l'appel, au plus
+const int kViRepeatDefault = 2;    // et sur un appel tout juste posé
+
 struct Terminal {
     std::string id;      // identifiant de la variable ; sert d'identifiant de broche quand le VI est appelé en sous-VI
     std::string name;
@@ -41,6 +48,12 @@ struct Terminal {
     bool written = false;      // le VI y écrit (écriture câblée) : une entrée est alors passée par copie
     bool needsInit = false;    // sortie à mettre à sa valeur initiale en tête de fonction
     bool inout = false;        // entrée et sortie à la fois : un seul paramètre, passé par référence
+    // Entrée répétable (0.18) : un tableau, dont chaque élément arrive par sa propre entrée sur l'appel ;
+    // elle vient toujours la dernière des entrées. kViRepeatMax entrées au plus, kViRepeatDefault d'abord.
+    // Sortie répétable (0.21) : un tableau, dont chaque élément sort par sa propre sortie de l'appel, la
+    // dernière des sorties ; avec une entrée répétable, l'appel en a autant que d'entrées, chacune en face
+    // de la sienne. Une de chaque au plus par VI.
+    bool repeats = false;
     // Entrée : les valeurs que le VI attend (0.14), celles des cas d'une condition dont elle pilote le
     // sélecteur. L'éditeur les propose à la constante câblée sur l'appel ; le code n'en dépend pas.
     std::vector<Json> values;
@@ -50,6 +63,12 @@ struct ViInterface {
     std::vector<Terminal> inputs;    // entrées, de haut en bas sur la feuille
     std::vector<Terminal> outputs;   // sorties, de haut en bas
     std::string funcName;            // nom de la fonction C++ et des fichiers générés : vi_<Nom>
+    // Forme de la fonction pour l'entrée et la sortie répétables (0.22) : vide, des tableaux
+    // (std::vector) ; « c », la liste variable du C (int32_t nombre, ...) ; « template », le modèle
+    // variadique du C++, défini dans l'en-tête.
+    std::string form;
+    const Terminal* repeatedInput() const;
+    const Terminal* repeatedOutput() const;
 };
 
 // Une variable vue d'un VI : une des siennes, ou une globale du projet qu'il utilise.
@@ -82,7 +101,10 @@ struct InputInfo {
     Json def;
 };
 
-enum class NodeKind { Invalid, Block, VarRead, VarWrite, SubVi, Comment, Code, While, For, Case, Sequence, Disable, Timed, Try };
+enum class NodeKind {
+    Invalid, Block, VarRead, VarWrite, SubVi, Comment, Code, While, For, Case, Sequence, Disable, Timed, Try,
+    ArgCount, ArgNext, ArgWrite   // arguments de l'entrée et de la sortie répétables du VI (0.22)
+};
 
 inline bool isStructure(NodeKind k)
 {
@@ -104,8 +126,10 @@ struct NodeInfo {
     const Node* node = nullptr;
     NodeKind kind = NodeKind::Invalid;
     const BlockDef* block = nullptr;        // pour Block
+    std::shared_ptr<const BlockDef> own;    // nœud de propriétés ou de méthode (0.19) : la définition faite pour lui
     std::string callee;                     // pour SubVi
     std::string var;                        // pour VarRead et VarWrite : identifiant de la variable
+    std::string argVar;                     // pour ArgCount, ArgNext, ArgWrite : la variable répétable du VI (0.22)
     std::vector<PinDef> inputs;             // broches effectives du nœud
     std::vector<PinDef> outputs;
     Type generic = Type::Unknown;           // type générique résolu (num / any)
@@ -127,6 +151,9 @@ struct NodeInfo {
     std::vector<char> frameLive;            // par cadre : il est généré (faux pour le cadre écarté d'une désactivation)
     CaseKind caseKind = CaseKind::Bool;     // pour Case
     bool catches = false;                   // pour Try : le cadre « En cas d'erreur » a un contenu, il attrape l'erreur
+    // Boucle : ses registres qui travaillent sur une variable (0.20), registre -> variable. Un tel
+    // registre lit la variable au début de chaque tour et y écrit à la fin ; il n'a pas de copie.
+    std::map<std::string, std::string> registerVars;
 };
 
 struct ViAnalysis {
@@ -139,12 +166,17 @@ struct ViAnalysis {
     std::map<std::string, VarInfo> vars;    // variables du VI et globales qu'il utilise, par identifiant
     std::vector<std::string> locals;        // variables locales utilisées, dans l'ordre de la table
     std::map<std::string, int> sequence;    // rang d'exécution de chaque nœud dans son cadre, à partir de 1 (commentaires exclus)
+    // Désactivations « selon une condition » (0.25) : la valeur de leur condition, sans puis avec FL_DEBUG.
+    std::map<std::string, std::pair<bool, bool>> conditions;
+    // Les lignes de ses macros (0.28) : chacune est-elle compilée, sans puis avec FL_DEBUG ?
+    std::vector<std::pair<bool, bool>> macroLive;
 };
 
 struct ProjectAnalysis {
     std::map<std::string, ViAnalysis> vis;
     std::map<std::string, VarInfo> globals;   // variables globales du projet, par identifiant
     std::vector<Diagnostic> diagnostics;
+    std::vector<std::pair<bool, bool>> macroLive;   // les lignes des macros du projet : compilées sans, puis avec FL_DEBUG (0.28)
 
     bool hasErrors(const std::string& vi) const;
     // VI nécessaires à l'exécution de « root », appelés avant appelants. Vide si root est inconnu.

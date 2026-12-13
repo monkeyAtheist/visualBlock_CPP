@@ -19,8 +19,12 @@ Type parseType(const std::string& s)
     else if (name == "i32") base = Base::I32;
     else if (name == "f64") base = Base::F64;
     else if (name == "string") base = Base::String;
+    else if (name == "c64") base = Base::Complex;
+    else if (name == "mat") base = Base::Matrix;
     else if (name == "num") base = Base::Num;
     else if (name == "any") base = Base::Any;
+    // Une matrice ne forme pas de tableau (0.19) : « mat[] » n'est pas un type.
+    if (base == Base::Matrix && rank > 0) return Type::Unknown;
     return base == Base::Unknown ? Type::Unknown : Type(base, rank);
 }
 
@@ -32,6 +36,8 @@ std::string typeId(Type t)
         case Base::I32: s = "i32"; break;
         case Base::F64: s = "f64"; break;
         case Base::String: s = "string"; break;
+        case Base::Complex: s = "c64"; break;
+        case Base::Matrix: s = "mat"; break;
         case Base::Num: s = "num"; break;
         case Base::Any: s = "any"; break;
         case Base::Unknown: return "unknown";
@@ -48,6 +54,8 @@ std::string typeLabel(Type t)
             case Base::I32: return "entier (I32)";
             case Base::F64: return "flottant (DBL)";
             case Base::String: return "chaîne";
+            case Base::Complex: return "complexe (CDB)";
+            case Base::Matrix: return "matrice (DBL)";
             case Base::Num: return "numérique";
             case Base::Any: return "quelconque";
             case Base::Unknown: break;
@@ -60,6 +68,8 @@ std::string typeLabel(Type t)
         case Base::I32: return s + " d'entiers (I32)";
         case Base::F64: return s + " de flottants (DBL)";
         case Base::String: return s + " de chaînes";
+        case Base::Complex: return s + " de complexes (CDB)";
+        case Base::Matrix: return s + " de matrices";
         case Base::Num: return s + " de nombres";
         default: break;
     }
@@ -74,6 +84,8 @@ std::string cppType(Type t)
         case Base::I32: s = "int32_t"; break;
         case Base::F64: s = "double"; break;
         case Base::String: s = "std::string"; break;
+        case Base::Complex: s = "flrt::Complex"; break;   // std::complex<double> (fl_runtime.h, 0.18)
+        case Base::Matrix: s = "flrt::Matrix"; break;     // fl_algebra.h (0.19)
         default: break;
     }
     for (int k = 0; k < t.rank; ++k) s = "std::vector<" + s + ">";
@@ -91,13 +103,21 @@ Type unify(Type a, Type b)
 {
     if (a == b) return a;
     if (a.rank == b.rank && numericBase(a) && numericBase(b)) return Type(Base::F64, a.rank);
+    // Un complexe et un réel : un complexe (0.17).
+    const bool ca = a.base == Base::Complex, cb = b.base == Base::Complex;
+    if (a.rank == b.rank && (ca || numericBase(a)) && (cb || numericBase(b))) return Type(Base::Complex, a.rank);
+    // Une matrice et un tableau à deux dimensions de nombres : une matrice (0.19).
+    if ((a == Type::Matrix && isTable(b)) || (isTable(a) && b == Type::Matrix)) return Type::Matrix;
     return Type::Unknown;
 }
 
 bool convertible(Type from, Type to)
 {
     if (from == to) return true;
-    return from.rank == to.rank && numericBase(from) && numericBase(to);
+    if (to == Type::Matrix) return isTable(from);
+    if (from == Type::Matrix) return to == Type(Base::F64, 2);
+    if (from.rank != to.rank) return false;
+    return numericBase(from) && (numericBase(to) || to.base == Base::Complex);
 }
 
 bool isValueOf(Type t, const Json& v)
@@ -308,6 +328,17 @@ std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, st
             p.hasDefault = true;
             p.def = j["default"];
         }
+        if (j.has("expr")) {
+            if (isInput) return "« expr » ne vaut que pour une sortie (« " + p.id + " »)";
+            p.expr = j["expr"].asString();
+            if (p.expr.empty()) return "« expr » attend l'expression de la sortie (« " + p.id + " »)";
+        }
+        if (j.has("own")) {
+            if (!j["own"].isBool()) return "« own » vaut true ou false (broche « " + p.id + " »)";
+            p.own = j["own"].asBool();
+            if (p.own && (!isInput || !isGeneric(p.type)))
+                return "« own » ne vaut que pour une entrée générique, « any » ou « num » (broche « " + p.id + " »)";
+        }
         if (j.has("values")) {
             if (!isInput) return "« values » ne vaut que pour une entrée (« " + p.id + " »)";
             const Json& values = j["values"];
@@ -386,6 +417,12 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     b.fold = j["fold"].asString();
     if (j.has("map") && !j["map"].isBool()) return "« map » vaut true ou false";
     b.map = j["map"].asBool(false);
+    if (j.has("complex") && !j["complex"].isBool()) return "« complex » vaut true ou false";
+    b.complex = j["complex"].asBool(false);
+    if (j.has("ordered") && !j["ordered"].isBool()) return "« ordered » vaut true ou false";
+    b.ordered = j["ordered"].asBool(false);
+    if (j.has("matrix") && !j["matrix"].isBool()) return "« matrix » vaut true ou false";
+    b.matrix = j["matrix"].asBool(false);
     if (b.id.empty()) return "bloc sans identifiant";
     for (const char c : b.id) {
         const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
@@ -393,7 +430,8 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     }
     // Les types de nœuds qui ne sont pas des blocs, y compris ceux des VI d'avant la 0.4.
     for (const char* reserved :
-         {"var", "control", "indicator", "subvi", "comment", "code", "while", "for", "case", "sequence", "disable", "timed", "try"})
+         {"var", "control", "indicator", "subvi", "comment", "code", "while", "for", "case", "sequence", "disable", "timed", "try",
+          "prop", "method"})
         if (b.id == reserved) return "identifiant réservé";
 
     std::set<std::string> names;
@@ -428,7 +466,18 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
 
     const bool hasExpr = !b.expr.empty();
     const bool hasCode = !b.code.empty();
-    if (hasExpr == hasCode) return "un bloc doit définir soit « expr », soit « code »";
+    // Chaque sortie a sa propre expression (0.19) : à la place de « expr » et de « code ».
+    std::size_t outputExprs = 0;
+    for (const PinDef& p : b.outputs) outputExprs += p.expr.empty() ? 0 : 1;
+    if (outputExprs > 0) {
+        if (outputExprs != b.outputs.size()) return "une sortie a son « expr » : chacune doit avoir le sien";
+        if (hasExpr || hasCode) return "des sorties qui ont chacune leur « expr » se passent de « expr » et de « code »";
+        for (const PinDef& p : b.outputs)
+            if (p.repeats) return "une sortie qui se répète prend l'« expr » du bloc (« " + p.id + " »)";
+        if (b.isInline || !b.fold.empty() || b.map) return "des sorties qui ont chacune leur « expr » ne vont ni avec « inline », ni avec « fold », ni avec « map »";
+    } else if (hasExpr == hasCode) {
+        return "un bloc doit définir soit « expr », soit « code »";
+    }
     if (hasExpr && b.outputs.size() != 1) return "« expr » exige exactement une sortie";
     if (b.isInline && !hasExpr) return "« inline » exige « expr »";
     if (b.isInline && !b.inputs.empty()) return "un bloc « inline » ne peut pas avoir d'entrée";
@@ -480,16 +529,21 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     }
 
     // Élément par élément : une expression qui calcule une valeur simple à partir de valeurs simples,
-    // que le générateur applique à chaque élément des tableaux reçus (flrt::map_n).
+    // que le générateur applique à chaque élément des tableaux reçus (flrt::map_n). Une entrée est
+    // un nombre, un booléen, une chaîne, ou générique (num, any). Une entrée déclarée tableau, d'un type
+    // précis, passe telle quelle, la même pour chaque élément (0.26) : la courbe d'« Interpoler ».
     if (b.map) {
         if (b.expr.empty() || b.isInline || b.outputs.size() != 1 || b.repeatsOutputs() || !b.fold.empty())
             return "« map » demande « expr » et une seule sortie, qui ne se répète pas, sans « fold » ni « inline »";
         if (b.inputs.empty()) return "« map » demande au moins une entrée";
+        bool simple = false;
         for (const PinDef& p : b.inputs) {
-            const bool numeric = p.type.base == Base::I32 || p.type.base == Base::F64 || p.type.base == Base::Num;
-            if (p.type.rank != 0 || !numeric) return "« map » : l'entrée « " + p.id + " » doit être un nombre simple (i32, f64 ou num)";
+            if (p.type.rank != 0 && (isGeneric(p.type) || p.repeats))
+                return "« map » : l'entrée tableau « " + p.id + " » doit avoir un type précis, et ne pas se répéter";
             if (p.chained) return "« map » et « next » ne vont pas ensemble (« " + p.id + " »)";
+            if (p.type.rank == 0) simple = true;
         }
+        if (!simple) return "« map » demande au moins une entrée qui soit une valeur simple";
         if (b.outputs[0].type.rank != 0) return "« map » : la sortie doit être une valeur simple";
     }
 
@@ -542,6 +596,8 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     if (hasExpr && !expandTemplate(b.expr, resolve, unused, unknown)) return templateError(unknown);
     for (const std::string& line : b.code)
         if (!expandTemplate(line, resolve, unused, unknown)) return templateError(unknown);
+    for (const PinDef& p : b.outputs)
+        if (!p.expr.empty() && !expandTemplate(p.expr, resolve, unused, unknown)) return templateError(unknown);
     for (const std::string& id : group) {
         if (b.output(id) || cited.count(id)) continue;
         return perCopy ? "gabarit : l'entrée répétable « " + id + " » n'y figure pas (« $" + id + " »)"
@@ -553,7 +609,101 @@ std::string readBlock(const Json& j, const std::string& library, BlockDef& b)
     return std::string();
 }
 
+// Propriétés et méthodes d'un type de valeur (0.19). Une propriété : une sortie, et son expression ;
+// une méthode : ses entrées, ses sorties, une expression (une sortie) ou celle de chaque sortie. « $o »
+// désigne la valeur câblée, « $ICI » l'endroit du nœud.
+std::string readClass(const Json& j, ClassDef& c)
+{
+    if (!j.isObject()) return "une classe doit être un objet JSON";
+    c.type = parseType(j["type"].asString());
+    c.name = j["name"].asString();
+    c.noun = j["noun"].asString();
+    c.of = j["of"].asString();
+    c.category = j["category"].asString("Divers");
+    c.group = j["group"].asString();
+    if (!isConcrete(c.type) || c.type.rank != 0) return "« type » attend un type de valeur simple (« mat », « c64 »…)";
+    if (c.name.empty() || c.noun.empty() || c.of.empty()) return "« name », « noun » et « of » sont obligatoires";
+    for (const Json& inc : j["includes"].items()) {
+        const std::string s = inc.asString();
+        const bool angle = s.size() > 2 && s.front() == '<' && s.back() == '>';
+        const bool quoted = s.size() > 2 && s.front() == '"' && s.back() == '"';
+        if (!angle && !quoted) return "« includes » attend des en-têtes écrits <ainsi> ou \"ainsi\"";
+    }
+    const auto member = [&](const Json& m, bool method, MemberDef& out) -> std::string {
+        out.id = m["id"].asString();
+        out.name = m["name"].asString(out.id);
+        out.description = m["description"].asString();
+        if (!validIdChars(out.id)) return "identifiant de membre invalide « " + out.id + " »";
+        std::set<std::string> names{"o"};
+        if (method) {
+            std::string err = readPins(m["inputs"], true, out.inputs, names);
+            if (err.empty()) err = readPins(m["outputs"], false, out.outputs, names);
+            if (!err.empty()) return err + " (« " + out.id + " »)";
+            if (out.outputs.empty()) return "la méthode « " + out.id + " » n'a pas de sortie";
+        } else {
+            PinDef p;
+            p.id = out.id;
+            p.name = out.name;
+            p.type = parseType(m["type"].asString());
+            if (!isConcrete(p.type)) return "la propriété « " + out.id + " » a un type inconnu";
+            out.outputs.push_back(p);
+        }
+        for (const PinDef& p : out.inputs)
+            if (isGeneric(p.type) || p.repeats || p.chained) return "une entrée de méthode a un type concret, sans exemplaires (« " + p.id + " »)";
+        for (const PinDef& p : out.outputs)
+            if (isGeneric(p.type) || p.repeats) return "une sortie de membre a un type concret, sans exemplaires (« " + p.id + " »)";
+        out.expr = m["expr"].asString();
+        std::size_t own = 0;
+        for (const PinDef& p : out.outputs) own += p.expr.empty() ? 0 : 1;
+        if (own > 0 && (own != out.outputs.size() || !out.expr.empty()))
+            return "« " + out.id + " » : une expression pour le membre, ou une pour chacune de ses sorties";
+        if (own == 0 && (out.expr.empty() || out.outputs.size() != 1))
+            return "« " + out.id + " » : une expression, pour une seule sortie";
+        const auto resolve = [&](const std::string& name, std::string& value) {
+            value.clear();
+            return name == "ICI" || names.count(name) != 0 || (!method && name == "o");
+        };
+        std::string unused, unknown;
+        if (!out.expr.empty() && !expandTemplate(out.expr, resolve, unused, unknown)) return "gabarit : nom inconnu « $" + unknown + " »";
+        for (const PinDef& p : out.outputs)
+            if (!p.expr.empty() && !expandTemplate(p.expr, resolve, unused, unknown)) return "gabarit : nom inconnu « $" + unknown + " »";
+        return std::string();
+    };
+    std::set<std::string> ids;
+    for (const Json& m : j["properties"].items()) {
+        MemberDef d;
+        const std::string err = member(m, false, d);
+        if (!err.empty()) return err;
+        if (!ids.insert("p:" + d.id).second) return "propriété « " + d.id + " » décrite deux fois";
+        c.properties.push_back(d);
+    }
+    for (const Json& m : j["methods"].items()) {
+        MemberDef d;
+        const std::string err = member(m, true, d);
+        if (!err.empty()) return err;
+        if (!ids.insert("m:" + d.id).second) return "méthode « " + d.id + " » décrite deux fois";
+        c.methods.push_back(d);
+    }
+    if (c.properties.empty() && c.methods.empty()) return "une classe sans propriété ni méthode";
+    c.raw = j;
+    return std::string();
+}
+
 }  // namespace
+
+const MemberDef* ClassDef::property(const std::string& id) const
+{
+    for (const MemberDef& m : properties)
+        if (m.id == id) return &m;
+    return nullptr;
+}
+
+const MemberDef* ClassDef::method(const std::string& id) const
+{
+    for (const MemberDef& m : methods)
+        if (m.id == id) return &m;
+    return nullptr;
+}
 
 void BlockLibrary::addFromJson(const Json& doc, const std::string& origin, std::vector<std::string>& errors)
 {
@@ -583,6 +733,26 @@ void BlockLibrary::addFromJson(const Json& doc, const std::string& origin, std::
         index_[b.id] = blocks_.size();
         blocks_.push_back(std::move(b));
     }
+    for (const Json& j : doc["classes"].items()) {
+        ClassDef c;
+        const std::string err = readClass(j, c);
+        if (!err.empty()) {
+            errors.push_back(origin + " : classe « " + j["type"].asString("?") + " » ignorée — " + err);
+            continue;
+        }
+        if (findClass(c.type)) {
+            errors.push_back(origin + " : classe « " + j["type"].asString("?") + " » ignorée — type déjà décrit");
+            continue;
+        }
+        classes_.push_back(std::move(c));
+    }
+}
+
+const ClassDef* BlockLibrary::findClass(Type t) const
+{
+    for (const ClassDef& c : classes_)
+        if (c.type == t) return &c;
+    return nullptr;
 }
 
 const BlockDef* BlockLibrary::find(const std::string& id) const
@@ -597,9 +767,12 @@ Json BlockLibrary::toJson() const
     for (const std::string& c : categories_) cats.push(c);
     Json arr = Json::array();
     for (const BlockDef& b : blocks_) arr.push(b.raw);
+    Json classes = Json::array();
+    for (const ClassDef& c : classes_) classes.push(c.raw);
     Json out = Json::object();
     out.set("categories", cats);
     out.set("blocks", arr);
+    out.set("classes", classes);
     return out;
 }
 

@@ -12,6 +12,9 @@
 //
 // Un tunnel porte sa nature (kind) : 'in', 'out', 'shift' (registre à décalage d'une boucle), ou
 // 'pass' pour le passage d'une séquence : un cadre y câble une valeur, les cadres suivants la lisent.
+// Un registre peut travailler sur une variable (var : son identifiant, 0.20) au lieu d'une copie : il
+// la lit au début de chaque tour et y écrit à la fin. Il compte alors parmi les usages de la variable
+// (voir registersOn), sans être un accès : ce n'est pas un nœud « var ».
 //
 // Les variables du VI sont dans doc.variables : { id, name, type, scope, default }. Un nœud « var » est
 // un accès à l'une d'elles, ou à une variable globale du projet : props.var donne son identifiant,
@@ -27,6 +30,7 @@ import { splitType, isConcrete, isIntegerType, MAX_RANK } from './types.js';
 import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
+import { DIRECTIVES } from './macrolist.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur.
@@ -48,6 +52,12 @@ function normalizeVariable(v) {
   if (v.default !== undefined && v.default !== null) out.default = v.default;
   // Un entier affiché en hexadécimal ou en binaire garde sa base d'un enregistrement à l'autre.
   if ((v.base === 'hex' || v.base === 'bin') && isIntegerType(type)) out.base = v.base;
+  // Une entrée ou une sortie répétable (0.18, 0.21) le reste, avec sa forme variadique (0.22). Jusqu'à
+  // la 0.21, la case se perdait à la réouverture du VI, et l'enregistrer la retirait.
+  if (v.repeat === true && (scope === 'in' || scope === 'out')) {
+    out.repeat = true;
+    if (v.form === 'c' || v.form === 'template') out.form = v.form;
+  }
   return out;
 }
 
@@ -67,6 +77,7 @@ function normalizeDiagram(d) {
 
 function normalizeNode(n) {
   const node = { id: n.id, type: n.type, x: n.x || 0, y: n.y || 0, props: n.props || {} };
+  if (node.type === 'format' || node.type === 'printf' || node.type === 'scan') node.props.format = String(node.props.format ?? '');   // 0.24
   if (node.type === 'code') {
     // Nœud de code C++ : ses dimensions, et des listes de broches qui en soient (voir code.js).
     node.w = Math.max(CODE_MIN_W, n.w || 280);
@@ -82,6 +93,7 @@ function normalizeNode(n) {
     node.tunnels = (n.tunnels || []).map((t) => {
       const tunnel = { id: t.id, kind: t.kind, y: t.y || 0 };
       if (t.mode === 'index' && t.kind !== 'shift') tunnel.mode = 'index';
+      if (t.kind === 'shift' && typeof t.var === 'string' && t.var) tunnel.var = t.var;
       return tunnel;
     });
     // Un cadre pour une boucle, deux pour une désactivation ; une condition en a au moins deux, une
@@ -170,6 +182,30 @@ function rankNeeded(type) {
   return { rank, exact: base !== 'any' };
 }
 
+// Macro d'un VI (0.25) : { name, value, description, active }. Le nom et la valeur se vérifient à
+// l'analyse ; une macro en cours de saisie, au nom vide, reste dans la liste.
+// Une ligne d'une liste de macros sous sa forme enregistrée, sans ses champs vides : une macro (0.25), une
+// macro-fonction ou une directive (0.28), dans l'ordre des clés qu'écrit le cœur.
+export function normalizeMacro(m) {
+  if (m.directive) {
+    const out = { directive: String(m.directive) };
+    const key = DIRECTIVES[m.directive]?.text;
+    if (key) out[key] = String(m[key] ?? '');
+    if (m.description) out.description = String(m.description);
+    if (m.active === false && DIRECTIVES[m.directive]?.switchable) out.active = false;
+    return out;
+  }
+  const out = { name: String(m.name || '') };
+  const fn = Array.isArray(m.params);
+  if (fn) out.params = m.params.map(String);
+  if (m.value) out.value = String(m.value);
+  if (fn && m.statement) out.statement = true;
+  if (fn && m.result) out.result = String(m.result);
+  if (m.description) out.description = String(m.description);
+  if (m.active === false) out.active = false;
+  return out;
+}
+
 export class Doc {
   constructor(project, name, data) {
     this.project = project;
@@ -179,6 +215,7 @@ export class Doc {
     this.nodes = root.nodes;
     this.wires = root.wires;
     this.variables = (data?.variables || []).filter((v) => v && v.id).map(normalizeVariable);
+    this.macros = (Array.isArray(data?.macros) ? data.macros : []).filter((m) => m && typeof m === 'object').map(normalizeMacro);
     this.converted = !!data?.converted;   // lu dans un format antérieur : voir DiagramView.settleConverted
     this.repaired = dropStrayWires(this, null);
     this.dirty = this.repaired > 0;
@@ -193,7 +230,9 @@ export class Doc {
   toJson() {
     // Le cœur réécrit le numéro de format d'après le contenu (voir Vi::format) : celui qui est donné
     // ici dit seulement qu'il n'y a rien à convertir.
-    return { format: 6, description: this.description, variables: this.variables, diagram: { nodes: this.nodes, wires: this.wires } };
+    const out = { format: 6, description: this.description, variables: this.variables, diagram: { nodes: this.nodes, wires: this.wires } };
+    if (this.macros.length) out.macros = this.macros;   // 0.25
+    return out;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -201,15 +240,16 @@ export class Doc {
   // ------------------------------------------------------------------------------------------
 
   snapshot() {
-    return JSON.stringify([this.description, this.nodes, this.wires, this.variables]);
+    return JSON.stringify([this.description, this.nodes, this.wires, this.variables, this.macros]);
   }
 
   restore(text) {
-    const [description, nodes, wires, variables] = JSON.parse(text);
+    const [description, nodes, wires, variables, macros] = JSON.parse(text);
     this.description = description;
     this.nodes = nodes;
     this.wires = wires;
     this.variables = variables || [];
+    this.macros = macros || [];
     this.touch();
     this.cleanSelection();
   }
@@ -455,12 +495,16 @@ export class Doc {
     const ids = new Map(fixed.map((id) => [id, id]));
     const adopted = new Map();   // variable d'origine -> variable de ce VI
 
+    const adopt = (id) => {
+      if (!adopted.has(id)) adopted.set(id, this.adoptVariable(defs[id], id));
+      return adopted.get(id);
+    };
     const keep = (list) => list.filter((n) => {
       if (!accept(n)) return false;
       ids.set(n.id, 'n' + nextNode++);
-      if (n.type === 'var') {
-        if (!adopted.has(n.props.var)) adopted.set(n.props.var, this.adoptVariable(defs[n.props.var], n.props.var));
-        n.props.var = adopted.get(n.props.var);
+      if (n.type === 'var') n.props.var = adopt(n.props.var);
+      for (const t of n.tunnels || []) {
+        if (t.var) t.var = adopt(t.var);   // registre sur une variable (0.20)
       }
       for (const frame of n.frames || []) frame.nodes = keep(frame.nodes);
       return true;
@@ -556,6 +600,22 @@ export class Doc {
     return list;
   }
 
+  // Registres à décalage qui travaillent sur une variable (0.20) : [{ node, tunnel }], node étant la boucle.
+  registersOn(id) {
+    const list = [];
+    for (const e of this.index().nodes.values()) {
+      for (const t of e.node.tunnels || []) {
+        if (t.kind === 'shift' && t.var === id) list.push({ node: e.node, tunnel: t });
+      }
+    }
+    return list;
+  }
+
+  // Une variable sert tant qu'un nœud y accède ou qu'un registre travaille sur elle.
+  usesOf(id) {
+    return this.accesses(id).length + this.registersOn(id).length;
+  }
+
   // Variable de ce VI à laquelle doit accéder un nœud venu d'ailleurs (collé, dupliqué), d'après la
   // définition qu'il avait là-bas. Même identifiant et même nom : c'est la même. Sinon, un nom, une
   // variable : celle qui porte déjà ce nom ici ; à défaut, elle est créée à l'identique.
@@ -574,11 +634,16 @@ export class Doc {
   // emporter avec eux dans le presse-papiers.
   definitionsFor(nodes) {
     const defs = {};
+    const take = (id) => {
+      if (defs[id]) return;
+      const v = this.resolve(id);
+      if (v) defs[v.id] = clone(v);
+    };
     const walk = (list) => {
       for (const n of list) {
-        if (n.type === 'var' && !defs[n.props.var]) {
-          const v = this.resolve(n.props.var);
-          if (v) defs[v.id] = clone(v);
+        if (n.type === 'var') take(n.props.var);
+        for (const t of n.tunnels || []) {
+          if (t.var) take(t.var);   // registre sur une variable (0.20)
         }
         for (const frame of n.frames || []) walk(frame.nodes);
       }
@@ -603,7 +668,7 @@ export class Doc {
   setRepeat(node, def, count) {
     const r = repeatOf(def);
     if (!r) return 0;
-    const wanted = clamp(Math.round(count), 1, r.max);
+    const wanted = clamp(Math.round(count), r.min, r.max);
     if (wanted === r.initial) delete node.props[REPEAT_PROP];     // la valeur d'origine ne s'écrit pas
     else node.props[REPEAT_PROP] = wanted;
     const ins = new Set();
@@ -615,6 +680,44 @@ export class Doc {
     const e = this.entry(node.id);
     const before = e.diagram.wires.length;
     e.diagram.wires = e.diagram.wires.filter((w) => !(w.to[0] === node.id && ins.has(w.to[1])) && !(w.from[0] === node.id && outs.has(w.from[1])));
+    this.touch();
+    this.cleanSelection();
+    return before - e.diagram.wires.length;
+  }
+
+  // Nœud de propriétés (0.19) : ses propriétés, dans l'ordre. Les fils d'une propriété retirée tombent ;
+  // renvoie leur nombre.
+  setItems(node, items) {
+    node.props.items = items;
+    const keep = new Set(items);
+    const e = this.entry(node.id);
+    const before = e.diagram.wires.length;
+    e.diagram.wires = e.diagram.wires.filter((w) => !(w.from[0] === node.id && !keep.has(w.from[1])));
+    this.touch();
+    this.cleanSelection();
+    return before - e.diagram.wires.length;
+  }
+
+  // Une propriété en remplace une autre, à sa place : ses fils la suivent.
+  setItem(node, k, id) {
+    const items = [...(node.props.items || [])];
+    const old = items[k];
+    if (old === undefined || old === id || items.includes(id)) return;
+    items[k] = id;
+    node.props.items = items;
+    for (const w of this.entry(node.id).diagram.wires) {
+      if (w.from[0] === node.id && w.from[1] === old) w.from = [node.id, id];
+    }
+    this.touch();
+  }
+
+  // Nœud de propriétés ou de méthode : d'autres propriétés (props), d'autres broches (pins : les
+  // identifiants des entrées et des sorties qui restent). Les fils des autres tombent ; renvoie leur nombre.
+  setMember(node, props, pins) {
+    node.props = props;
+    const e = this.entry(node.id);
+    const before = e.diagram.wires.length;
+    e.diagram.wires = e.diagram.wires.filter((w) => !(w.to[0] === node.id && !pins.ins.has(w.to[1])) && !(w.from[0] === node.id && !pins.outs.has(w.from[1])));
     this.touch();
     this.cleanSelection();
     return before - e.diagram.wires.length;
@@ -713,6 +816,9 @@ export class Doc {
     const used = new Set();
     for (const { node } of this.index().nodes.values()) {
       if (node.type === 'var') used.add(node.props.var);
+      for (const t of node.tunnels || []) {
+        if (t.var) used.add(t.var);   // registre sur une variable (0.20)
+      }
     }
     this.variables = this.variables.filter((v) => used.has(v.id));
   }
@@ -754,6 +860,153 @@ export class Doc {
     if (!tunnel || tunnel.kind === 'shift') return;
     if (indexing) tunnel.mode = 'index';
     else delete tunnel.mode;
+  }
+
+  // --- Registres à décalage (0.20) ---
+
+  // Bornes intérieures d'une boucle dont dépend ce qui arrive sur sa destination intérieure « pin » :
+  // on remonte les fils de son cadre, à travers les blocs qu'ils relient.
+  innerSources(node, pin) {
+    const frame = node.frames[0];
+    const found = new Set();
+    const seen = new Set();
+    const pending = frame.wires.filter((w) => w.to[0] === node.id && w.to[1] === pin).map((w) => w.from);
+    while (pending.length) {
+      const [src, srcPin] = pending.pop();
+      if (src === node.id) {
+        found.add(srcPin);
+        continue;
+      }
+      if (seen.has(src)) continue;
+      seen.add(src);
+      for (const w of frame.wires) {
+        if (w.to[0] === src) pending.push(w.from);
+      }
+    }
+    return found;
+  }
+
+  // Tunnel qui forme un registre avec « tunnel » : pour un tunnel d'entrée, le seul tunnel de sortie
+  // dont la valeur en dépend ; pour un tunnel de sortie, le seul tunnel d'entrée dont il dépend. Les
+  // tunnels indexés n'en sont pas. null s'il n'y en a aucun, ou plusieurs.
+  registerPartner(node, tunnel) {
+    const plain = (kind) => node.tunnels.filter((t) => t.kind === kind && t.mode !== 'index');
+    if (tunnel.kind === 'in') {
+      const outs = plain('out').filter((t) => this.innerSources(node, t.id).has(tunnel.id));
+      return outs.length === 1 ? outs[0] : null;
+    }
+    const ins = new Set(plain('in').map((t) => t.id));
+    const deps = [...this.innerSources(node, tunnel.id)].filter((id) => ins.has(id));
+    return deps.length === 1 ? node.tunnels.find((t) => t.id === deps[0]) : null;
+  }
+
+  // Remplace un tunnel de boucle, ni indexé ni registre, par un registre à décalage, en gardant les
+  // fils : ce qui entrait par un tunnel d'entrée devient la valeur initiale du registre, ce que donnait
+  // un tunnel de sortie, sa valeur finale. Un tunnel d'entrée et le tunnel de sortie qui en dépend ne
+  // font qu'un registre, à la hauteur du premier. Sans rien à sa droite, le registre reçoit sa propre
+  // valeur : il la reporte telle quelle. Rend le registre, ou null.
+  tunnelToRegister(node, id) {
+    const tunnel = node.tunnels?.find((t) => t.id === id);
+    if (!tunnel || !isLoop(node) || tunnel.mode === 'index' || (tunnel.kind !== 'in' && tunnel.kind !== 'out')) return null;
+    const partner = this.registerPartner(node, tunnel);
+    const input = tunnel.kind === 'in' ? tunnel : partner;
+    const output = tunnel.kind === 'out' ? tunnel : partner;
+    const kept = input || output;
+    const frame = node.frames[0];
+    const outside = this.entry(node.id).diagram;
+    if (input && output) {
+      // Le registre prend l'identifiant du tunnel d'entrée : ce qui touchait le tunnel de sortie passe à lui.
+      for (const w of frame.wires) {
+        if (w.to[0] === node.id && w.to[1] === output.id) {
+          w.to = [node.id, input.id];
+          delete w.route;
+        }
+      }
+      for (const w of outside.wires) {
+        if (w.from[0] === node.id && w.from[1] === output.id) {
+          w.from = [node.id, input.id];
+          delete w.route;
+        }
+      }
+    }
+    node.tunnels = node.tunnels.filter((t) => t !== input && t !== output);
+    const register = { id: kept.id, kind: 'shift', y: this.freeSlot(node, 'both', kept.y) };
+    node.tunnels.push(register);
+    if (!frame.wires.some((w) => w.to[0] === node.id && w.to[1] === register.id)) {
+      frame.wires.push({ id: this.nextId('w'), from: [node.id, register.id], to: [node.id, register.id] });
+    }
+    this.touch();
+    return register;
+  }
+
+  // Lecture de variable qui alimente, dehors, la valeur initiale du registre « id » : le nœud, ou null.
+  registerFeed(node, id) {
+    const outside = this.entry(node.id)?.diagram;
+    const w = outside?.wires.find((x) => x.to[0] === node.id && x.to[1] === id);
+    const src = w && outside.nodes.find((n) => n.id === w.from[0]);
+    return src?.type === 'var' && src.props.access !== 'write' ? src : null;
+  }
+
+  // Fait travailler un registre sur une variable : il n'a plus de valeur initiale à câbler. La lecture
+  // de cette variable qui l'alimentait s'en va si elle ne servait qu'à cela.
+  bindRegister(node, id, varId) {
+    const t = node.tunnels?.find((x) => x.id === id && x.kind === 'shift');
+    if (!t || !isLoop(node) || !varId || this.resolve(varId)?.const) return false;
+    const outside = this.entry(node.id).diagram;
+    const feed = this.registerFeed(node, id);
+    outside.wires = outside.wires.filter((w) => !(w.to[0] === node.id && w.to[1] === id));
+    if (feed && feed.props.var === varId && !outside.wires.some((w) => w.from[0] === feed.id)) {
+      outside.nodes = outside.nodes.filter((n) => n !== feed);
+    }
+    t.var = varId;
+    this.touch();
+    return true;
+  }
+
+  // Fait travailler un registre sur une copie. Pour qu'il parte de la même valeur, sa valeur initiale
+  // devient une lecture de la variable, posée en (x, y) dans le cadre de la boucle. Rend ce nœud.
+  unbindRegister(node, id, x, y) {
+    const t = node.tunnels?.find((v) => v.id === id && v.kind === 'shift');
+    if (!t?.var) return null;
+    const varId = t.var;
+    delete t.var;
+    this.touch();
+    if (!this.resolve(varId)) return null;   // variable disparue : rien à lire
+    const scope = this.scopeOf(node.id);
+    const read = this.addNode('var', x, y, { var: varId, access: 'read' }, scope);
+    this.addWire([read.id, 'out'], [node.id, id], scope);
+    return read;
+  }
+
+  // Remplace chaque registre qui travaille sur une variable par les accès qu'il résume : une lecture au
+  // début de la boucle, une écriture à la fin, et une lecture après elle pour ce qu'il donnait dehors.
+  // Sert avant de retirer la boucle ou d'en faire un sous-VI : ce sont des opérations sur des nœuds.
+  expandRegisters(node) {
+    const scope = this.scopeOf(node.id);
+    const outside = this.entry(node.id).diagram;
+    const frame = node.frames?.[0];
+    for (const t of [...(node.tunnels || [])]) {
+      if (t.kind !== 'shift' || !t.var) continue;
+      const inner = { owner: node, frame: 0 };
+      const read = this.addNode('var', 10, t.y - 10, { var: t.var, access: 'read' }, inner);
+      const write = this.addNode('var', Math.max(80, node.w - 100), t.y - 10, { var: t.var, access: 'write' }, inner);
+      for (const w of frame.wires) {
+        if (w.from[0] === node.id && w.from[1] === t.id) w.from = [read.id, 'out'];
+        if (w.to[0] === node.id && w.to[1] === t.id) w.to = [write.id, 'in'];
+      }
+      // Relié à lui-même, le registre n'écrivait rien : l'écriture d'une valeur lue juste avant non plus.
+      frame.wires = frame.wires.filter((w) => !(w.from[0] === read.id && w.to[0] === write.id));
+      if (!frame.wires.some((w) => w.to[0] === write.id)) frame.nodes = frame.nodes.filter((n) => n !== write);
+      if (!frame.wires.some((w) => w.from[0] === read.id)) frame.nodes = frame.nodes.filter((n) => n !== read);
+      const after = outside.wires.filter((w) => w.from[0] === node.id && w.from[1] === t.id);
+      if (after.length) {
+        const late = this.addNode('var', node.x + node.w + 20, node.y + t.y - 10, { var: t.var, access: 'read' }, scope);
+        for (const w of after) w.from = [late.id, 'out'];
+      }
+      outside.wires = outside.wires.filter((w) => !(w.to[0] === node.id && w.to[1] === t.id));
+      node.tunnels = node.tunnels.filter((x) => x !== t);
+    }
+    this.touch();
   }
 
   // Retire un tunnel ou un registre, avec les fils qui y arrivent des deux côtés du bord.
@@ -1348,6 +1601,7 @@ export class Doc {
   unwrap(node, frames) {
     const e = this.entry(node.id);
     if (!e || !node.frames) return { nodes: [], lost: 0 };
+    if (node.tunnels?.some((t) => t.var)) this.expandRegisters(node);   // ses accès restent, eux (0.20)
     const parent = e.diagram;
     const kept = frames.map((k) => node.frames[k]).filter(Boolean);
     const ours = (end) => end[0] === node.id;

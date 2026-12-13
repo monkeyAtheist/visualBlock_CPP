@@ -30,8 +30,11 @@ namespace fl {
 
 // Types de données. Un type a une base et un rang : 0 pour une valeur simple, 1 pour un tableau,
 // 2 pour un tableau de tableaux… Num et Any sont des bases génériques : elles n'existent que dans
-// les définitions de blocs et sont résolues en type concret pour chaque nœud du diagramme.
-enum class Base { Unknown, Bool, I32, F64, String, Num, Any };
+// les définitions de blocs et sont résolues en type concret pour chaque nœud du diagramme. Complex
+// (0.17) : un nombre complexe (« c64 », CDB dans LabVIEW), flrt::Complex dans le code généré, autre nom
+// de std::complex<double>.
+// Matrix : une matrice de flottants (0.19), une valeur à part entière, qui ne forme pas de tableau.
+enum class Base { Unknown, Bool, I32, F64, String, Num, Any, Complex, Matrix };
 
 struct Type {
     Base base = Base::Unknown;
@@ -41,7 +44,7 @@ struct Type {
     constexpr Type(Base b, int r = 0) : base(b), rank(r) {}
 
     // Valeurs simples, sous leurs noms d'usage : Type::F64, Type::Bool…
-    static const Type Unknown, Bool, I32, F64, String, Num, Any;
+    static const Type Unknown, Bool, I32, F64, String, Num, Any, Complex, Matrix;
 
     constexpr bool isArray() const { return rank > 0; }
     constexpr Type element() const { return Type(base, rank > 0 ? rank - 1 : 0); }   // ce que contient un tableau
@@ -55,6 +58,8 @@ inline constexpr Type Type::F64{Base::F64};
 inline constexpr Type Type::String{Base::String};
 inline constexpr Type Type::Num{Base::Num};
 inline constexpr Type Type::Any{Base::Any};
+inline constexpr Type Type::Complex{Base::Complex};
+inline constexpr Type Type::Matrix{Base::Matrix};
 
 constexpr bool operator==(Type a, Type b) { return a.base == b.base && a.rank == b.rank; }
 constexpr bool operator!=(Type a, Type b) { return !(a == b); }
@@ -66,21 +71,27 @@ std::string typeId(Type t);             // forme inverse de parseType ; "unknown
 std::string typeLabel(Type t);          // libellé lisible en français : « tableau de flottants (DBL) »
 std::string cppType(Type t);            // type C++ correspondant : « std::vector<double> »
 
-constexpr bool isNumeric(Type t) { return t.rank == 0 && (t.base == Base::I32 || t.base == Base::F64); }
+constexpr bool isNumeric(Type t) { return t.rank == 0 && (t.base == Base::I32 || t.base == Base::F64); }   // un nombre réel
 // Vrai si v est une valeur simple de type t : une chaîne pour une chaîne, un nombre pour un nombre (un
 // entier représentable pour un entier). Jamais pour un booléen ni pour un tableau.
 bool isValueOf(Type t, const Json& v);
 constexpr bool isGeneric(Type t) { return t.base == Base::Num || t.base == Base::Any; }
 constexpr bool isConcrete(Type t)
 {
-    return t.base == Base::Bool || t.base == Base::I32 || t.base == Base::F64 || t.base == Base::String;
+    return t.base == Base::Bool || t.base == Base::I32 || t.base == Base::F64 || t.base == Base::String || t.base == Base::Complex ||
+           t.base == Base::Matrix;
 }
+// Un tableau à deux dimensions de nombres réels : ce qui devient une matrice (0.19).
+constexpr bool isTable(Type t) { return t.rank == 2 && (t.base == Base::I32 || t.base == Base::F64); }
 
 // Type commun de deux valeurs ; Unknown si elles sont incompatibles. Entier et flottant donnent
-// flottant, et de même pour deux tableaux de même rang : i32[] et f64[] donnent f64[].
+// flottant, et de même pour deux tableaux de même rang : i32[] et f64[] donnent f64[]. Un complexe et
+// un nombre réel donnent un complexe (0.17).
 Type unify(Type a, Type b);
 // Vrai si une valeur de type « from » peut alimenter une broche de type concret « to » : même type,
-// ou conversion numérique, élément par élément pour un tableau.
+// ou conversion numérique, élément par élément pour un tableau. Un réel devient un complexe ; un
+// complexe ne devient pas un réel sans le dire (« Partie réelle », « Module »). Un tableau à deux
+// dimensions de nombres devient une matrice, et une matrice un tableau de flottants (0.19).
 bool convertible(Type from, Type to);
 
 struct PinDef {
@@ -95,6 +106,9 @@ struct PinDef {
     std::string nextPin;       // « next » : non câblé, l'exemplaire k vaut l'exemplaire k − 1, plus nextStep,
     int nextStep = 0;          //   plus l'exemplaire k − 1 de l'entrée nextPin (si elle est donnée)
     bool chained = false;      // l'entrée porte « next »
+    // Entrée générique qui a son propre type (« own », 0.23) : elle ne partage pas T avec les autres
+    // broches génériques du bloc ; chaque exemplaire d'un groupe répété a le sien (« Afficher »).
+    bool own = false;
     // Sur un nœud : exemplaire d'une broche du groupe. origin est l'identifiant de la broche déclarée,
     // copy son rang (1 pour celle qui garde l'identifiant) ; 0 pour une broche hors du groupe.
     std::string origin;
@@ -102,6 +116,9 @@ struct PinDef {
     // Entrée qui attend l'une de quelques valeurs (« values ») : l'éditeur les propose à la constante
     // qu'on y câble, sans interdire d'en saisir une autre. Les exemplaires d'un groupe les gardent.
     std::vector<Json> values;
+    // Sortie calculée par sa propre expression (0.19) : « "expr": "$a.rows()" » sur chaque sortie d'un
+    // bloc qui en a plusieurs, plutôt que des instructions « code ».
+    std::string expr;
 };
 
 const int kMaxRepeat = 32;                 // plafond du nombre d'exemplaires d'une entrée répétable
@@ -135,6 +152,10 @@ struct BlockDef {
     bool isInline = false;               // l'expression est recopiée chez les consommateurs (constantes)
     std::string fold;                    // entrée qui reçoit le résultat de l'exemplaire précédent du groupe
     bool map = false;                    // « map » : s'applique aussi à des tableaux, élément par élément (0.15)
+    bool complex = false;                // « complex » : calcule aussi sur des nombres complexes (0.17)
+    bool ordered = false;                // « ordered » : range ses valeurs, ce qui écarte les complexes (0.17)
+    bool matrix = false;                 // « matrix » : calcule sur des matrices, par les opérateurs du C++ (0.19)
+    bool macroArgs = false;              // appel d'une macro (0.28) : un argument dont une virgule n'est pas entre parenthèses s'y met
     Json raw;                            // description d'origine, transmise à l'éditeur
 
     const PinDef* input(const std::string& pinId) const;
@@ -155,16 +176,45 @@ struct BlockDef {
     std::vector<PinDef> outputsFor(const Json& props) const;
 };
 
+// Ce qu'un type de valeur offre aux nœuds de propriétés et de méthodes (0.19) : ses propriétés, une
+// sortie chacune, et ses méthodes, avec leurs entrées et leurs sorties. « $o » désigne, dans leurs
+// expressions, la valeur câblée sur le nœud.
+struct MemberDef {
+    std::string id;
+    std::string name;
+    std::string description;
+    std::vector<PinDef> inputs;    // une méthode : ses entrées, après la valeur elle-même
+    std::vector<PinDef> outputs;   // une propriété : une seule sortie ; une méthode : les siennes
+    std::string expr;              // une sortie : l'expression ; plusieurs : celle de chaque sortie
+};
+
+struct ClassDef {
+    Type type = Type::Unknown;
+    std::string name;              // « Matrice »
+    std::string noun;              // la valeur câblée, nom de l'entrée du nœud : « matrice »
+    std::string of;                // complément : « d'une matrice »
+    std::string category;          // famille et groupe des nœuds dans le menu de pose
+    std::string group;
+    std::vector<MemberDef> properties;
+    std::vector<MemberDef> methods;
+    Json raw;
+
+    const MemberDef* property(const std::string& id) const;
+    const MemberDef* method(const std::string& id) const;
+};
+
 class BlockLibrary {
 public:
     // Ajoute les blocs d'un document JSON. Les blocs invalides sont ignorés et signalés dans errors.
     void addFromJson(const Json& doc, const std::string& origin, std::vector<std::string>& errors);
     const BlockDef* find(const std::string& id) const;
     const std::vector<BlockDef>& all() const { return blocks_; }
-    Json toJson() const;   // { "categories": [...], "blocks": [...] } pour l'éditeur
+    const ClassDef* findClass(Type t) const;   // propriétés et méthodes d'un type de valeur (0.19)
+    Json toJson() const;   // { "categories": [...], "blocks": [...], "classes": [...] } pour l'éditeur
 
 private:
     std::vector<BlockDef> blocks_;
+    std::vector<ClassDef> classes_;
     std::map<std::string, std::size_t> index_;
     std::vector<std::string> categories_;
 };

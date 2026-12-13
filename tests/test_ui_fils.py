@@ -100,7 +100,7 @@ def test_tirer_un_segment_de_fil(app):
     assert selected(page) == ([], ["w1"])
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     assert corners(page, "w1")[1][0] == mx
-    expect(page.locator("#inspector .insp-text").nth(1)).to_contain_text("Un fil se déplace segment par segment")
+    expect(page.locator('#inspector [data-key="wire-route"]')).to_contain_text("Un fil se déplace segment par segment")
     expect(page.locator('#inspector [data-key="auto-route"]')).to_have_count(0)
 
     # Glisser le long du segment, ou le reposer où il était, ne change rien non plus : le VI n'a
@@ -122,7 +122,7 @@ def test_tirer_un_segment_de_fil(app):
     pull(page, "w1", 1, dx=62)
     assert corners(page, "w1") == [[x1, y1], [mx + 60, y1], [mx + 60, y2], [x2, y2]]
     assert selected(page) == ([], ["w1"])
-    expect(page.locator("#inspector .insp-text").nth(1)).to_contain_text("Ce fil suit un tracé choisi à la main.")
+    expect(page.locator('#inspector [data-key="wire-route"]')).to_contain_text("Ce fil suit un tracé choisi à la main.")
     save(page)
     vi = saved_vi(srv, "Fils", "Main")
     assert vi["format"] == 8 and routes(vi) == {"w1": [mx + 60 - x1]}                # compté depuis la source

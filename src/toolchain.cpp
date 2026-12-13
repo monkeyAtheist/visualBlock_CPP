@@ -206,7 +206,9 @@ Command compileCommand(const Toolchain& toolchain, const BuildRequest& request)
 
     if (toolchain.id == "msvc") {
         // cl.exe n'est utilisable qu'après vcvars64.bat : les deux sont enchaînés dans le même cmd.exe.
-        std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1 && cl /nologo /std:c++17 /EHsc /utf-8";
+        std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1 && cl /nologo /std:" + request.standard + " /EHsc /utf-8";
+        // Le préprocesseur conforme (0.28) : __VA_OPT__, et __VA_ARGS__ transmis comme le font les autres compilateurs.
+        if (request.conformingPreprocessor) line += " /Zc:preprocessor";
         line += request.debug ? " /Od /Zi /DFL_DEBUG" : " /O2";
         for (const std::string& dir : request.includeDirs) line += " /I\"" + toBackslashes(dir) + "\"";
         line += " /Fo\"obj\\\\\" /Fd\"obj\\\\\" /Fe\"" + toBackslashes(exeRel) + "\"";
@@ -218,7 +220,7 @@ Command compileCommand(const Toolchain& toolchain, const BuildRequest& request)
     c.exe = toolchain.exe;
     c.pathPrepend = toolchain.binDir;
     c.args = toolchain.extraArgs;
-    c.args.push_back("-std=c++17");
+    c.args.push_back("-std=" + request.standard);
     if (request.debug) {
         c.args.push_back("-g");
         c.args.push_back("-O0");

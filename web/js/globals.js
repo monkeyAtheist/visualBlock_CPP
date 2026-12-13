@@ -23,6 +23,8 @@ function schedule() {
   if (pending) return;
   pending = setTimeout(() => {
     pending = 0;
+    // La page des macros (0.25) partage cet emplacement : un rendu à vide y suspendrait le champ qui a le focus.
+    if (activePage()?.kind !== 'globals') return;
     const root = document.getElementById('page');
     rebuild(root, render);
     if (focusName) {
@@ -40,7 +42,8 @@ function schedule() {
 async function show(project, vi, id) {
   try {
     await openVi(project, vi);
-    const first = activeDoc()?.accesses(id)[0];
+    const doc = activeDoc();
+    const first = doc?.accesses(id)[0] || doc?.registersOn(id)[0]?.node;   // ou la boucle d'un registre (0.20)
     if (first) view.focusNode(first.id);
   } catch (err) {
     reportError(err);
@@ -132,8 +135,9 @@ function row(project, g, analysis) {
   const retype = (type) => (now) => ({
     type, default: convertValue(now.default ?? defaultValue(now.type), type), ...(isIntegerType(type) ? {} : { base: undefined }),
   });
-  const rebase = (b) => change((now) => retype(makeType(b, splitType(now.type).rank))(now));
-  const reshape = (r) => change((now) => retype(makeType(splitType(now.type).base, Number(r)))(now));
+  // Une matrice (0.19) ne forme pas de tableau : elle n'a pas de forme.
+  const rebase = (b) => change((now) => retype(makeType(b, b === 'mat' ? 0 : splitType(now.type).rank))(now));
+  const reshape = (r) => change((now) => (splitType(now.type).base === 'mat' ? {} : retype(makeType(splitType(now.type).base, Number(r)))(now)));
   // La valeur saisie se lit de même avec le type du moment. Lue avec celui du champ affiché, « 1 2,5 »
   // saisi aussitôt après le passage à « Tableau » était refusé, et perdu.
   const typed = (text) => change((now) => {
@@ -165,7 +169,7 @@ function row(project, g, analysis) {
           h('span', { class: 'pin-chip ' + typeClass(g.type), title: g.const ? 'Constante' : 'Variable globale' }, scopeGlyph(g.const ? 'const' : 'global', 14)),
           textInput('g-name-' + g.id, g.name, (text) => rename(project, g, text)))),
       h('td', {}, select('g-type-' + g.id, base, BASE_TYPES, rebase)),
-      h('td', {}, select('g-shape-' + g.id, String(rank), shapes, reshape)),
+      h('td', {}, base === 'mat' ? null : select('g-shape-' + g.id, String(rank), shapes, reshape)),
       h('td', { class: 'g-value', title: valueHint(g.type) || null }, valueField('g-default-' + g.id, g.type, value, ticked, schedule, typed, g.base)),
       h('td', { class: 'g-const' }, constant),
       h('td', { class: 'g-usage', rowspan: '2' }, usage(project, g, analysis)),
@@ -184,9 +188,10 @@ function row(project, g, analysis) {
 }
 
 function render(root) {
-  root.replaceChildren();
+  // La page des macros (0.25) partage le même emplacement : seule la page affichée y écrit.
   const page = activePage();
   if (!page || page.kind !== 'globals') return;
+  root.replaceChildren();
   const project = page.project;
   const globals = projectInfo(project)?.globals || [];
   const analysis = proj(project).analysis;

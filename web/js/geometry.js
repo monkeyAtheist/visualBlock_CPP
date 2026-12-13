@@ -4,13 +4,17 @@
 import { textWidth, clamp } from './util.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameLabel, frameRuns, caseKind, disableState,
-  continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED,
+  continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED, conditionDirective,
 } from './structures.js';
 import { baseOf, rankOf, isConcrete, formatValue } from './types.js';
-import { blockInputs, blockOutputs, repeatOf } from './blocks.js';
+import { blockInputs, blockOutputs, repeatOf, subviDef, memberDef } from './blocks.js';
 import { codePins, CODE_MIN_W, CODE_MIN_H, CODE_HEAD, CODE_LINE, CODE_PAD } from './code.js';
+import { FORMAT_NODES, formatDef } from './formats.js';
 
 const ceil10 = (v) => Math.ceil(v / 10) * 10;
+
+// Directive d'une désactivation selon une condition (0.25), sur sa pastille : coupée au-delà de 30 signes.
+const clipDirective = (text) => (text.length > 30 ? text.slice(0, 29) + '…' : text);
 
 function truncate(text, cls, maxWidth) {
   if (textWidth(text, cls) <= maxWidth) return text;
@@ -45,7 +49,9 @@ function describeStructure(node, ctx) {
     // Séquence à plat : ses bandes, de gauche à droite.
     bands: flat ? node.frames.map((f, k) => ({ x: frameStart(node, k), w: f.w })) : null,
     // Désactivation : son état, et si le cadre affiché est celui qu'elle écarte.
-    state, stateText: state ? DISABLE_SHORT[state] : null, idle: !flat && !frameRuns(node, shown, ctx.debug),
+    // Selon une condition (0.25) : la directive elle-même, #ifdef SIMULATION, coupée si elle est longue.
+    state, stateText: state === 'macro' ? clipDirective(conditionDirective(node.props?.condition)) : state ? DISABLE_SHORT[state] : null,
+    idle: !flat && !frameRuns(node, shown, ctx.debug, ctx.vi?.conditions?.[node.id]),
     inputs: [], outputs: [], innerOut: [], innerIn: [], terminals: [],
     through: [],   // passages : le trait qui traverse les cadres entre celui qui écrit et celui qui lit
   };
@@ -135,6 +141,18 @@ function describeStructure(node, ctx) {
       if (flat && span.to > span.from + 1) {
         g.through.push({ x1: frameStart(node, span.from + 1), x2: frameStart(node, span.to), y: t.y, type: inner });
       }
+    } else if (isLoop(node) && t.var) {
+      // Registre sur une variable (0.20) : pas de valeur initiale à câbler, la variable en tient lieu.
+      // Son nom se lit à gauche de la boucle, devant le registre.
+      const v = ctx.variable?.(t.var) || null;
+      const full = v ? (v.name || 'sans nom') : 'variable introuvable';
+      const vt = v && isConcrete(v.type) ? v.type : type;
+      pin(g.innerOut, t.id, `Registre sur « ${full} » : sa valeur au début du tour`, vt, 7, t.y);
+      pin(g.innerIn, t.id, `Registre sur « ${full} » : la valeur à y écrire à la fin du tour`, vt, w - 7, t.y, { coerced: innerCoerced(t.id) });
+      pin(g.outputs, t.id, `Registre sur « ${full} » : sa valeur après la boucle`, vt, w + 7, t.y);
+      g.terminals.push(
+        { kind: 'shift', pin: t.id, x: 0, y: t.y, type: vt, arrow: 'down', bound: true, label: truncate(full, 'nt-var', 140), full, missing: !v, scope: v?.scope || 'local' },
+        { kind: 'shift', pin: t.id, x: w, y: t.y, type: vt, arrow: 'up', bound: true });
     } else if (isLoop(node)) {
       pin(g.inputs, t.id, 'Registre à décalage, valeur initiale', type, -7, t.y, { coerced: outerCoerced(t.id) });
       pin(g.innerOut, t.id, 'Registre à décalage, valeur de l\'itération précédente', type, 7, t.y);
@@ -155,6 +173,67 @@ function describeStructure(node, ctx) {
 // Décrit un nœud : nature, dimensions, textes et position des broches (relative au nœud).
 // ctx = { blocks, analysis, vi, coerced, variable } où vi est l'analyse du VI affiché et variable(id)
 // renvoie la variable désignée par un accès : { name, type, declared, scope }, type étant résolu.
+// Nœuds d'arguments (0.22) : ils agissent sur l'entrée et la sortie répétables du VI où ils sont posés.
+export const ARG_NODES = {
+  argcount: {
+    title: 'Nombre d\'arguments', inputs: [], outputs: [{ id: 'out', name: 'nombre', type: 'i32' }],
+    description: 'Le nombre de valeurs que l\'appel donne à l\'entrée répétable du VI, ou, s\'il n\'a qu\'une sortie répétable, le nombre de sorties qu\'il en attend. En C++ : le paramètre du nombre (liste variable du C), sizeof... (modèle variadique), ou la taille du tableau.',
+  },
+  argnext: {
+    title: 'Argument suivant', inputs: [], outputs: [{ id: 'out', name: 'valeur', type: 'unknown' }],
+    description: 'La valeur suivante de l\'entrée répétable du VI : la première à sa première exécution, puis les autres dans l\'ordre. Au-delà de leur nombre, la valeur nulle du type. En C++, sous la forme « liste variable du C » : va_arg.',
+  },
+  argwrite: {
+    title: 'Écrire l\'argument suivant', inputs: [{ id: 'in', name: 'valeur', type: 'unknown' }], outputs: [],
+    description: 'Écrit la valeur reçue dans la sortie répétable suivante de l\'appel : la première à sa première exécution, puis les autres. Sous la forme « liste variable du C », à l\'adresse que l\'appel a donnée, comme scanf.',
+  },
+};
+
+// Nœud de format (0.24) : sa bande du format occupe la rangée sous le titre ; les broches suivent.
+export const FORMAT_TOP = 40;
+
+// Portes logiques (0.23) : le corps de chacune, et la bulle de celles qui nient leur résultat.
+export const GATES = {
+  and: { body: 'and', bubble: false },
+  or: { body: 'or', bubble: false },
+  xor: { body: 'xor', bubble: false },
+  not: { body: 'buffer', bubble: true },
+  nand: { body: 'and', bubble: true },
+  nor: { body: 'or', bubble: true },
+  xnor: { body: 'xor', bubble: true },
+};
+
+// Tracé d'une porte de forme g (describeNode) : son corps, la seconde courbe du « ou exclusif », la
+// bulle d'une négation, et les traits qui mènent chaque entrée jusqu'à un dos creusé. Formes ANSI.
+export function gateOutline(g) {
+  const tip = g.w - (g.bubble ? 9 : 0);
+  const top = 1;
+  const bottom = g.h - 1;
+  const mid = g.h / 2;
+  const x0 = g.body === 'xor' ? 7 : 1;
+  const len = tip - x0;
+  const depth = len * 0.16;                                  // creux du dos d'un « ou »
+  const back = (x, y) => x + 4 * depth * ((y - top) / (bottom - top)) * (1 - (y - top) / (bottom - top));
+  const r = (v) => Math.round(v * 100) / 100;
+  let body;
+  if (g.body === 'and') {
+    const flat = x0 + len * 0.42;
+    body = `M${x0} ${top}H${r(flat)}A${r(tip - flat)} ${r(mid - top)} 0 0 1 ${r(flat)} ${bottom}H${x0}Z`;
+  } else if (g.body === 'buffer') {
+    body = `M${x0} ${top}L${tip} ${mid}L${x0} ${bottom}Z`;
+  } else {
+    const c = r(x0 + len * 0.62);
+    body = `M${x0} ${top}Q${c} ${top} ${tip} ${mid}Q${c} ${bottom} ${x0} ${bottom}Q${r(x0 + 2 * depth)} ${mid} ${x0} ${top}Z`;
+  }
+  const curved = g.body === 'or' || g.body === 'xor';
+  return {
+    body,
+    back: g.body === 'xor' ? `M1 ${top}Q${r(1 + 2 * depth)} ${mid} 1 ${bottom}` : null,
+    bubble: g.bubble ? { cx: g.w - 4.5, cy: mid, r: 4.2 } : null,
+    stubs: curved ? g.inputs.map((p) => `M0 ${p.y}H${r(back(x0, p.y))}`) : [],
+  };
+}
+
 export function describeNode(node, ctx) {
   if (isStructure(node)) return describeStructure(node, ctx);
   const props = node.props || {};
@@ -173,7 +252,7 @@ export function describeNode(node, ctx) {
     const v = ctx.variable?.(props.var) || null;
     const write = props.access === 'write';
     const type = v ? v.type : 'unknown';
-    const rank = Math.min(rankOf(type), 2);
+    const rank = Math.min(rankOf(type), 2);   // une matrice n'est pas entre crochets : elle n'est pas un tableau
     const full = v ? (v.name || 'sans nom') : 'variable introuvable';
     const name = truncate(full, 'nt-var', 220);
     const scope = v ? v.scope : 'local';
@@ -235,6 +314,38 @@ export function describeNode(node, ctx) {
     };
   }
 
+  // Valeur d'une macro (0.25) : le nom de la macro, précédé d'un dièse, dans un cartouche de constante à
+  // la couleur du type de sa valeur ; le chevron ouvre la liste des macros.
+  if (node.type === 'macro') {
+    const full = String(props.name ?? '').trim();
+    const name = truncate(full || 'macro ?', 'nt-macro', 220);
+    const type = resolved('out', 'unknown');
+    const w = Math.max(60, ceil10(22 + textWidth(name, 'nt-macro') + 26));
+    return {
+      kind: 'macro', type, name, full, w, h: 20, pickX: w - 17, missing: !full, inputs: [],
+      outputs: [{ id: 'out', name: full || 'valeur', type, x: w, y: 10 }],
+    };
+  }
+
+  if (ARG_NODES[node.type]) {
+    // Nœuds d'arguments (0.22) : de petits blocs, dont le type est celui de l'élément de l'entrée ou de
+    // la sortie répétable du VI, que l'analyse donne.
+    const a = ARG_NODES[node.type];
+    const ins = a.inputs.map((p) => ({ ...p, declared: p.type, type: resolved(p.id, p.type), coerced: isCoerced(p.id) }));
+    const outs = a.outputs.map((p) => ({ ...p, type: resolved(p.id, p.type) }));
+    const pinW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')), ...outs.map((p) => textWidth(p.name, 'nt-pin')));
+    const w = Math.max(80, ceil10(Math.max(textWidth(a.title, 'nt-title') + 18, pinW + 36)));
+    ins.forEach((p) => {
+      p.x = 0;
+      p.y = 30;
+    });
+    outs.forEach((p) => {
+      p.x = w;
+      p.y = 30;
+    });
+    return { kind: 'block', title: a.title, w, h: 40, inputs: ins, outputs: outs };
+  }
+
   if (node.type === 'comment') {
     const lines = String(props.text ?? '').split('\n');
     const w = Math.max(40, ...lines.map((l) => textWidth(l, 'nt-comment'))) + 14;
@@ -248,14 +359,46 @@ export function describeNode(node, ctx) {
   let outs;
   let missing = false;
   let resizable = false;      // bloc dont le nombre d'entrées se règle : une poignée sous le bloc
+  let gate = null;            // forme de porte logique du bloc, s'il en a une (« gate » du catalogue)
 
-  if (node.type === 'subvi') {
+  if (node.type === 'prop' || node.type === 'method') {
+    // Nœud de propriétés ou de méthode (0.19) : un bloc fait d'après ce que le type de valeur offre. Un
+    // nœud de propriétés s'étire : une propriété de plus par rangée.
+    const def = memberDef(node, ctx.blocks);
+    title = def ? def.name : node.type === 'prop' ? 'Propriétés' : 'Méthode';
+    style = 'member';
+    missing = !def;
+    ins = (def?.inputs || [{ id: 'o', name: 'valeur', type: 'unknown' }]).map((p) => ({ id: p.id, name: p.name, type: p.type }));
+    outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type }));
+    resizable = node.type === 'prop' && !!def;
+  } else if (FORMAT_NODES[node.type]) {
+    // Nœud de format (0.24) : une broche par conversion de son format, que montre une bande sous le titre.
+    const def = formatDef(node);
+    title = def.title;
+    style = 'format';
+    ins = def.inputs.map((p) => ({ ...p }));
+    outs = def.outputs.map((p) => ({ ...p }));
+  } else if (node.type === 'subvi') {
     const iface = ctx.analysis?.vis?.[props.vi]?.interface;
     title = props.vi || 'Sous-VI';
     style = 'subvi';
     missing = !iface;
-    ins = (iface?.inputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type, inout: !!t.inout }));
-    outs = (iface?.outputs || []).map((t) => ({ id: t.id, name: t.name, type: t.type, inout: !!t.inout }));
+    // Une entrée répétable (0.18) : autant d'entrées que l'appel en demande, et la poignée pour en changer.
+    // Une sortie répétable (0.21) : autant de sorties, chacune en face de son entrée s'il y en a.
+    const def = subviDef(iface);
+    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, inout: !!p.inout, copy: p.copy }));
+    outs = blockOutputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, inout: !!p.inout, copy: p.copy }));
+    resizable = !!repeatOf(def);
+  } else if (node.type === 'macrocall') {
+    // Appeler une macro (0.28) : un bloc fait d'après la macro-fonction (macrolist.js), ses paramètres en
+    // entrées, les arguments de « ... » en groupe répété ; son titre, le nom de la macro après un dièse.
+    const def = ctx.macroCall ? ctx.macroCall(node) : null;
+    title = String(props.name ?? '').trim() || 'macro ?';
+    style = 'macrocall';
+    missing = !def;
+    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
+    outs = blockOutputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
+    resizable = !!repeatOf(def);
   } else {
     const def = ctx.blocks?.byId.get(node.type);
     if (!def) {
@@ -267,6 +410,7 @@ export function describeNode(node, ctx) {
     title = def.name;
     style = def.style || 'block';
     symbol = def.symbol || '';
+    gate = GATES[def.gate] ? def.gate : null;
     // Le groupe répété, en autant d'exemplaires que le nœud en demande ; une sortie qui se répète avec
     // lui se range en face de la première entrée de son exemplaire.
     ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
@@ -296,16 +440,44 @@ export function describeNode(node, ctx) {
   if (style === 'operator') {
     const rows = Math.max(ins.length, outs.length, 1);
     const h = Math.max(40, rows * 20);
-    const shown = symbol || title;
-    const cls = shown.length > 2 ? 'nt-symbol small' : 'nt-symbol';
-    const w = Math.max(40, ceil10(textWidth(shown, cls) + 18));
     const place = (list, x) => list.forEach((p, i) => {
       p.x = x;
       p.y = (h - (list.length - 1) * 20) / 2 + i * 20;
     });
+    if (gate && ctx.gates) {
+      // Dessiné en porte logique (0.23), si le workspace le demande : la forme dit la fonction. Une porte
+      // haute, à beaucoup d'entrées, s'allonge un peu ; la bulle d'une négation s'ajoute au bout.
+      const { body, bubble } = GATES[gate];
+      const w = (body === 'buffer' ? 30 : Math.max(50, ceil10(h * 0.6))) + (bubble ? 10 : 0);
+      place(ins, 0);
+      place(outs, w);
+      return { kind: 'gate', title, gate, body, bubble, w, h, inputs: ins, outputs: outs, resizable };
+    }
+    const shown = symbol || title;
+    const cls = shown.length > 2 ? 'nt-symbol small' : 'nt-symbol';
+    const w = Math.max(40, ceil10(textWidth(shown, cls) + 18));
     place(ins, 0);
     place(outs, w);
     return { kind: 'operator', title, symbol: shown, symbolClass: cls, w, h, inputs: ins, outputs: outs, resizable };
+  }
+
+  if (style === 'format') {
+    // Le titre, la bande du format (double-clic : le modifier), puis une rangée par broche.
+    const raw = String(props.format ?? '');
+    const shown = truncate(raw, 'nt-format', 300);
+    const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
+    const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
+    const w = Math.max(100, ceil10(Math.max(textWidth(title, 'nt-title') + 18, inW + outW + 36, textWidth(shown, 'nt-format') + 24)));
+    ins.forEach((p, i) => {
+      p.x = 0;
+      p.y = FORMAT_TOP + 10 + i * 20;
+    });
+    outs.forEach((p, i) => {
+      p.x = w;
+      p.y = FORMAT_TOP + 10 + i * 20;
+    });
+    const rows = Math.max(ins.length, outs.length, 1);
+    return { kind: 'format', title, format: shown, full: raw, w, h: FORMAT_TOP + rows * 20, inputs: ins, outputs: outs };
   }
 
   // Une entrée et sortie a ses deux broches sur la même ligne : des appels mis à la suite se relient
@@ -334,7 +506,7 @@ export function describeNode(node, ctx) {
   const rows = Math.max(ins.length, 1, ...outs.map((p) => p.row + 1));
   const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
-  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' ? 36 : 18);
+  const titleW = textWidth(title, 'nt-title') + (style === 'subvi' ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
   const w = Math.max(80, ceil10(Math.max(titleW, inW + outW + 36)));
   ins.forEach((p, i) => {
     p.x = 0;
@@ -344,7 +516,11 @@ export function describeNode(node, ctx) {
     p.x = w;
     p.y = 30 + p.row * 20;
   });
-  return { kind: style === 'subvi' ? 'subvi' : 'block', title, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
+  if (style === 'macrocall') {
+    // Le chevron du titre ouvre la liste des macros-fonctions, comme celui d'une valeur de macro.
+    return { kind: 'macrocall', title, full: String(props.name ?? '').trim(), w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable, pickX: w - 12 };
+  }
+  return { kind: style === 'subvi' || style === 'member' ? style : 'block', title, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
 }
 
 // ---------------------------------------------------------------------------------------------

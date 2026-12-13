@@ -6,7 +6,7 @@
 # Aucune dépendance : C++17 et la bibliothèque standard (plus Winsock et les bibliothèques du système
 # sous Windows).
 cmake_minimum_required(VERSION 3.10)
-project(filaire VERSION 0.15.0 LANGUAGES CXX)
+project(filaire VERSION 0.28.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,8 @@ add_library(filaire_objets OBJECT
   src/blocks.cpp
   src/codegen.cpp
   src/embedded_assets.cpp
+  src/formats.cpp
+  src/macros.cpp
   src/http.cpp
   src/json.cpp
   src/main.cpp

@@ -2,8 +2,10 @@
 
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, overridesFor, reportError, sendInput,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, overridesFor,
+  reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
+import { focusMacroRow } from './macros.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
 
@@ -157,6 +159,15 @@ function consoleAdd(entry) {
 const typed = [];        // dernières lignes envoyées, pour les rappeler avec les flèches
 let recall = -1;
 
+// Les lignes partent l'une après l'autre, dans l'ordre où elles ont été validées : deux requêtes lancées
+// ensemble peuvent arriver au serveur dans l'autre ordre, et le programme lirait alors la seconde ligne
+// avant la première (0.19). La fin de saisie suit le même chemin.
+let inputQueue = Promise.resolve(true);
+function queueInput(text, eof = false) {
+  inputQueue = inputQueue.then(() => sendInput(text, eof));
+  return inputQueue;
+}
+
 // La rangée sous la console : un champ, « Envoyer », « Fin de saisie ». Elle ne sert que pendant
 // qu'un programme s'exécute ; ce qui y est saisi part vers son entrée standard, ligne par ligne.
 function consoleForm() {
@@ -165,12 +176,16 @@ function consoleForm() {
     'aria-label': 'Saisie destinée au programme en cours',
   });
   const send = async () => {
+    // Le champ se vide aussitôt : ce qu'on y tape ensuite n'est pas effacé quand la ligne est partie.
     const text = field.value;
-    if (!(await sendInput(text + '\n'))) return;
+    field.value = '';
+    recall = -1;
+    if (!(await queueInput(text + '\n'))) {
+      if (!field.value) field.value = text;   // la ligne n'est pas partie : elle reste à envoyer
+      return;
+    }
     if (text && typed[0] !== text) typed.unshift(text);
     typed.length = Math.min(typed.length, 50);
-    recall = -1;
-    field.value = '';
   };
   field.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -180,7 +195,7 @@ function consoleForm() {
       e.preventDefault();
     } else if (e.key.toLowerCase() === 'd' && e.ctrlKey && !field.value) {
       e.preventDefault();
-      sendInput('', true);
+      queueInput('', true);
     }
   });
   return h('form', {
@@ -197,7 +212,7 @@ function consoleForm() {
   h('button', {
     type: 'button', class: 'mini', id: 'console-eof',
     title: 'Dit au programme qu\'il n\'y a plus rien à lire (Ctrl+D dans le champ vide)',
-    onclick: () => sendInput('', true),
+    onclick: () => queueInput('', true),
   }, 'Fin de saisie'));
 }
 
@@ -277,10 +292,27 @@ function renderProjectErrors(root, project, titled) {
   // Les erreurs d'abord, puis les avertissements ; à l'intérieur, le VI affiché en premier.
   const rank = (d) => (d.severity === 'error' ? 0 : 2) + (d.vi === doc?.name && doc?.project === project ? 0 : 1);
   for (const d of [...diags].sort((a, b) => rank(a) - rank(b))) {
+    // Une faute du projet : celle d'une macro mène à la page des macros (0.25), celle d'une globale à la leur.
+    // Une faute d'une ligne d'une liste de macros (0.28) mène à cette ligne, sur la page du projet ou du VI.
+    const row = typeof d.macro === 'number' ? d.macro : -1;
+    const page = row >= 0 ? 'macros' : d.vi ? null : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
     root.append(h('button', {
       class: 'diag ' + d.severity,
-      title: d.vi ? 'Afficher le bloc concerné' : '',
+      title: row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.vi ? 'Afficher le bloc concerné'
+        : page === 'macros' ? 'Ouvrir la page des macros' : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
       onclick: async () => {
+        if (row >= 0) {
+          try {
+            if (d.vi) await openViMacrosByName(project, d.vi);
+            else openMacros(project);
+            focusMacroRow(row);
+          } catch (err) {
+            reportError(err);
+          }
+          return;
+        }
+        if (page === 'macros') openMacros(project);
+        else if (page) openGlobals(project);
         if (!d.vi) return;
         try {
           await openVi(project, d.vi);
@@ -305,10 +337,10 @@ const refreshCodeSoon = debounce(() => {
 }, 120);
 
 async function refreshCode() {
-  const doc = activeDoc();
   const page = activePage();
+  const doc = activeDoc() || pageDoc(page);   // les macros d'un VI (0.28) : le code de ce VI, qui les définit
   const root = pane('code');
-  if (!doc && page?.kind !== 'globals') {
+  if (!doc && page?.kind !== 'globals' && page?.kind !== 'macros') {
     codeFiles = [];
     root.replaceChildren(h('div', { class: 'dock-note' }, 'Aucun VI ouvert.'));
     renderTools();
@@ -317,9 +349,11 @@ async function refreshCode() {
   const seq = ++codeSeq;
   try {
     // La page des variables globales montre les deux fichiers qui les portent.
+    // La page des macros (0.25), fl_macros.h.
     const res = doc
       ? await api.codegen(doc.project, doc.name, overridesFor(doc.project))
-      : await api.codegenGlobals(page.project, overridesFor(page.project));
+      : page.kind === 'macros' ? await api.codegenMacros(page.project, overridesFor(page.project))
+        : await api.codegenGlobals(page.project, overridesFor(page.project));
     if (seq !== codeSeq) return;
     codeFiles = res.files || [];
     if (!res.ok) {
@@ -328,8 +362,9 @@ async function refreshCode() {
       return;
     }
     if (!codeFiles.some((f) => f.name === codeFile)) {
-      // Pour un VI, son source ; pour les variables globales, l'en-tête qui les déclare.
-      const source = doc ? codeFiles.find((f) => f.name.endsWith('.cpp') && f.name !== 'main.cpp') : null;
+      // Pour un VI, le fichier qui porte son code : son source, ou son en-tête s'il est un modèle variadique
+      // (0.22) ; pour les variables globales, l'en-tête qui les déclare.
+      const source = doc ? codeFiles.find((f) => f.code) || codeFiles.find((f) => f.name.endsWith('.cpp') && f.name !== 'main.cpp') : null;
       codeFile = (source || codeFiles[0])?.name || '';
     }
     renderCode();

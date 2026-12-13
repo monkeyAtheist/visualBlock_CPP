@@ -1,19 +1,25 @@
 // inspector.js — colonne de droite : propriétés du bloc sélectionné, ou du VI si rien n'est sélectionné.
 
 import { h, put, scopeGlyph } from './util.js';
-import { S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, setMain, reportError } from './store.js';
 import {
-  BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, cppType, valueHint, convertValue, defaultValue, formatValue, isIntegerType,
+  S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, pageDoc, setMain, setStandard, reportError, overridesFor,
+} from './store.js';
+import { api } from './api.js';
+import {
+  BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, makeType, cppType, valueHint, convertValue, defaultValue, formatValue, isIntegerType,
 } from './types.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseValuesText, parseCaseValues,
-  disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH,
+  disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
 } from './structures.js';
 import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
 import { toast } from './dialogs.js';
-import { inputRange } from './blocks.js';
+import { inputRange, subviDef, memberDef, itemRange } from './blocks.js';
 import { isInputScope } from './doc.js';
 import { codePins } from './code.js';
+import { ARG_NODES } from './geometry.js';
+import { FORMAT_NODES, formatDef } from './formats.js';
+import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
 
 let view = null;
 let pending = 0;
@@ -62,13 +68,84 @@ function render(root) {
   const doc = activeDoc();
   if (!doc) {
     if (activePage()?.kind === 'globals') renderGlobalsPage(root, activePage().project);
+    else if (activePage()?.kind === 'macros') renderMacrosPage(root, activePage());
     else put(root, h('div', { class: 'insp-empty' }, 'Les propriétés du bloc sélectionné s\'affichent ici.'));
     return;
   }
   const nodes = [...doc.sel.nodes].map((id) => doc.node(id)).filter(Boolean);
   if (nodes.length === 1 && doc.sel.wires.size === 0) renderNode(root, doc, nodes[0]);
+  else if (nodes.length === 0 && doc.sel.wires.size === 1) renderWire(root, doc, [...doc.sel.wires][0]);
   else if (nodes.length + doc.sel.wires.size > 0) renderSelection(root, doc, nodes.length, doc.sel.wires.size);
   else renderVi(root, doc);
+}
+
+// --- Fiche d'un fil (0.20) -----------------------------------------------------------------------
+
+// Expressions C++ des valeurs du VI affiché, pour la fiche d'un fil : demandées au serveur quand une
+// fiche en a besoin, et de nouveau quand le VI ou sa vérification ont changé.
+const cpp = { doc: null, version: -1, analysis: null, values: null, error: '', pending: false };
+
+function cppValues(doc) {
+  const analysis = proj(doc.project).analysis;
+  if (cpp.doc === doc && cpp.version === doc.version && cpp.analysis === analysis) return cpp;
+  if (cpp.pending || !analysis) return null;
+  cpp.pending = true;
+  const asked = { doc, version: doc.version, analysis };
+  api.codegen(doc.project, doc.name, overridesFor(doc.project), true)
+    .then((res) => Object.assign(cpp, asked, { values: res.ok ? (res.values || {}) : null, error: res.ok ? '' : (res.error || '') }))
+    .catch((err) => Object.assign(cpp, asked, { values: null, error: err.message }))
+    .finally(() => {
+      cpp.pending = false;
+      schedule();
+    });
+  return null;
+}
+
+// Ce que le fil devient dans le C++ : le nom de sa variable, ou l'expression écrite là où elle sert.
+function cppFact(doc, key) {
+  const got = cppValues(doc);
+  if (!got) return h('span', { class: 'insp-hint' }, 'Génération du code…');
+  if (!got.values) return h('span', { class: 'insp-hint' }, 'Pas de code : le VI contient des erreurs.');
+  const expr = got.values[key];
+  if (expr === undefined) return h('span', { class: 'insp-hint' }, 'Absent du code : il est dans un cadre qui n\'est pas généré.');
+  const name = /^[A-Za-z_][A-Za-z0-9_:]*$/.test(expr);
+  const shown = expr.length > 160 ? expr.slice(0, 159) + '…' : expr;
+  return [h('code', { class: 'insp-cpp', 'data-key': 'wire-cpp' }, shown),
+    h('span', { class: 'insp-hint' }, name ? 'La variable qui porte la valeur.' : 'L\'expression, écrite là où la valeur sert.')];
+}
+
+function renderWire(root, doc, id) {
+  const info = view.wireInfo(id);
+  if (!info) {
+    renderSelection(root, doc, 0, 1);
+    return;
+  }
+  const type = isConcrete(info.type) ? info.type : 'unknown';
+  const wire = doc.wireEntry(id)?.wire;
+  const fact = (label, value, key) => [h('dt', {}, label), h('dd', { 'data-key': key || null }, value)];
+  put(root,
+    h('h2', { class: 'insp-title' }, 'Fil'),
+    h('p', { class: 'insp-kind' }, h('span', { class: 'pin-chip ' + typeClass(type) }, ''), ' ',
+      type === 'unknown' ? 'Type pas encore connu' : typeLabel(type).replace(/^./, (c) => c.toUpperCase())),
+    h('dl', { class: 'insp-facts' },
+      fact('Donnée', info.data || '—', 'wire-data'),
+      fact('Part de', info.from, 'wire-from'),
+      fact('Arrive à', info.to, 'wire-to'),
+      info.coercedTo ? fact('Conversion', `en ${typeLabel(info.coercedTo)}, à l'arrivée`, 'wire-coerced') : null,
+      info.others.length ? fact('Va aussi à', info.others.join(' ; '), 'wire-others') : null,
+      info.broken ? null : fact('Dans le C++', cppFact(doc, info.key))),
+    h('p', { class: 'insp-text', 'data-key': 'wire-route' },
+      'Un fil se déplace segment par segment : tirez un tronçon vertical de côté, un tronçon horizontal vers le haut ou le bas. '
+      + (wire?.route ? 'Ce fil suit un tracé choisi à la main.' : '')),
+    h('div', { class: 'insp-actions' },
+      wire?.route ? h('button', {
+        class: 'btn',
+        'data-key': 'auto-route',
+        onclick: () => doc.change(() => {
+          delete wire.route;
+        }),
+      }, 'Tracé automatique') : null,
+      h('button', { class: 'btn danger', onclick: () => view.deleteSelection() }, 'Supprimer')));
 }
 
 // Liste de broches ou de variables : { name, type, coerced }.
@@ -213,10 +290,23 @@ function structureFields(doc, node) {
   if (node.type === 'disable') {
     const state = disableState(node);
     const debug = !!S.info?.settings?.debug;
+    const cond = proj(doc.project).analysis?.vis?.[doc.name]?.conditions?.[node.id];
     fields.push(field('État', select('state', state, DISABLE_STATES, (v) => view.setDisableState(node, v)),
       state === 'debug' ? `Le cadre Actif s'exécute quand « Débogage » est coché dans la barre d'outils, le cadre Inactif sinon. En ce moment : ${debug ? 'Actif' : 'Inactif'}.`
-        : 'Le cadre écarté reste sur le diagramme, hachuré : il est vérifié, mais rien n\'en est généré.'));
-    fields.push(field('Cadre affiché', select('shown', String(shown), frames.map(([k, name]) => [k, name + (frameRuns(node, Number(k), debug) ? '' : ' (écarté)')]),
+        : state === 'macro' ? 'Le cadre Actif est compilé quand la condition est vraie, le cadre Inactif sinon : les deux sont générés, entre #if et #else.'
+          : 'Le cadre écarté reste sur le diagramme, hachuré : il est vérifié, mais rien n\'en est généré.'));
+    if (state === 'macro') {
+      // La condition (0.25), et ce qu'elle vaut avec les macros du projet et du VI.
+      const now = Array.isArray(cond) ? (cond[debug ? 1 : 0] ? 'vraie : le cadre Actif est compilé' : 'fausse : le cadre Inactif est compilé') : null;
+      fields.push(field('Condition', textInput('condition', node.props?.condition || '', (v) => {
+        if (!v.trim()) return;
+        doc.change(() => {
+          node.props.condition = v.trim();
+        });
+      }), h('span', {}, h('code', {}, conditionDirective(node.props?.condition)), now ? ` — en ce moment ${now}.` : '.',
+        ' defined(NOM) teste une macro ; !, &&, ||, les comparaisons et les opérations entières se combinent.')));
+    }
+    fields.push(field('Cadre affiché', select('shown', String(shown), frames.map(([k, name]) => [k, name + (frameRuns(node, Number(k), debug, cond) ? '' : ' (écarté)')]),
       (v) => view.showFrame(node, Number(v)))));
   }
 
@@ -274,6 +364,67 @@ function renderGlobalsPage(root, project) {
       h('code', {}, 'fl_globals.h'), ' et ', h('code', {}, 'fl_globals.cpp'), ' tels qu\'ils seront générés.'));
 }
 
+// Page des macros d'un projet (0.25), ou d'un VI (0.28) : ce qu'elle compte, à quoi servent ses lignes ;
+// pour le projet, la norme du C++, que demande __VA_OPT__.
+function renderMacrosPage(root, page) {
+  const project = page.project;
+  const macros = page.vi ? pageDoc(page)?.macros || [] : projectInfo(project)?.macros || [];
+  const defines = macros.filter((m) => !m.directive);
+  const functions = defines.filter((m) => Array.isArray(m.params)).length;
+  const off = defines.filter((m) => m.active === false).length;
+  const directives = macros.length - defines.length;
+  const counts = [
+    defines.length ? `${defines.length === 1 ? '1 macro' : defines.length + ' macros'}${functions ? `, dont ${functions === 1 ? '1 macro-fonction' : functions + ' macros-fonctions'}` : ''}` : null,
+    off ? `${off === 1 ? '1 désactivée' : off + ' désactivées'}` : null,
+    directives ? `${directives === 1 ? '1 directive' : directives + ' directives'}` : null,
+  ].filter(Boolean);
+  put(root,
+    h('h2', { class: 'insp-title' }, page.vi ? 'Macros du VI' : 'Macros'),
+    h('p', { class: 'insp-kind' }, page.vi ? `VI « ${page.vi} » du projet « ${project} »` : `Projet « ${project} »`),
+    h('p', { class: 'insp-text' }, !macros.length ? 'Aucune macro pour l\'instant.' : counts.join(' ; ') + '.'));
+  if (!page.vi) {
+    // La norme du C++ des programmes du projet (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
+    const info = projectInfo(project);
+    put(root, field('Norme du C++', select('cpp-standard', info?.standard || 'c++17', [['c++17', 'C++17'], ['c++20', 'C++20']],
+      (v) => setStandard(project, v).catch(reportError)), 'Celle des programmes du projet. Le C++20 permet __VA_OPT__ dans une macro variadique.'));
+  }
+  put(root,
+    h('div', { class: 'insp-sub' }, 'Compilation conditionnelle'),
+    h('p', { class: 'insp-text' }, 'Sur cette page, #ifdef, #ifndef, #if, #elif, #else et #endif entourent les macros qu\'ils choisissent ; la colonne « Compilée » '
+      + 'dit lesquelles comptent. Dans un VI, une structure de désactivation « selon une condition » retient son cadre Actif quand la condition est vraie, '
+      + 'son cadre Inactif sinon : ', h('code', {}, 'defined(SIMULATION)'), ' devient ', h('code', {}, '#ifdef SIMULATION'), ', ',
+      h('code', {}, '!defined(TRACE)'), ' devient ', h('code', {}, '#ifndef TRACE'), '. FL_DEBUG est défini quand « Débogage » est coché.'),
+    h('div', { class: 'insp-sub' }, 'Macro-fonction'),
+    h('p', { class: 'insp-text' }, 'Ses paramètres, puis son corps : ', h('code', {}, '#x'), ' fait une chaîne du paramètre x, ', h('code', {}, 'a##b'),
+      ' colle deux morceaux en un nom. « ... » en dernier paramètre la rend variadique : ', h('code', {}, '__VA_ARGS__'), ' désigne ses arguments en plus, et ',
+      h('code', {}, '__VA_OPT__(,)'), ' n\'écrit la virgule que s\'il y en a (C++20). Une instruction s\'écrit do { … } while (0), pour se suivre d\'un point-virgule '
+      + 'comme une autre. Elle s\'emploie dans un nœud de code C++, ou s\'appelle par le bloc « Appeler une macro ».'),
+    h('div', { class: 'insp-sub' }, 'Valeur d\'une macro'),
+    h('p', { class: 'insp-text' }, 'Une macro qui vaut un nombre (8, 2.5), une chaîne ("banc") ou un booléen se lit dans un VI par le bloc « Valeur d\'une macro », '
+      + 'de la famille Constantes.'),
+    h('div', { class: 'insp-sub' }, 'Dans le code C++'),
+    h('p', { class: 'insp-text' }, page.vi
+      ? ['L\'onglet « Code C++ » montre le fichier du VI : ses macros sont en tête, après ses inclusions.']
+      : ['L\'onglet « Code C++ » montre ', h('code', {}, 'fl_macros.h'), ', que chaque VI du projet inclut. Un VI peut aussi avoir ses propres macros, '
+        + 'sur sa page : clic droit sur le VI dans l\'arborescence, « Macros du VI ».']));
+}
+
+// Macros du VI (0.25) : des #define écrits en tête de son fichier, que lui seul voit. Depuis la 0.28, elles
+// se modifient sur leur page, comme celles du projet ; l'inspecteur en dit le nombre et y mène.
+function viMacros(root, doc) {
+  const n = doc.macros.length;
+  const defines = doc.macros.filter((m) => !m.directive).length;
+  const text = !n ? 'Aucune. Une macro du VI n\'est vue que de lui ; celles du projet, de tous ses VI.'
+    : [defines ? `${defines === 1 ? '1 macro' : defines + ' macros'}` : null, n - defines ? `${n - defines === 1 ? '1 directive' : (n - defines) + ' directives'}` : null]
+      .filter(Boolean).join(', ') + '.';
+  put(root,
+    h('div', { class: 'insp-sub' }, 'Macros du VI'),
+    h('p', { class: 'insp-hint', 'data-key': 'vi-macros' }, text),
+    h('div', { class: 'insp-actions' },
+      h('button', { class: 'btn', 'data-key': 'vm-open', onclick: () => openViMacros(doc) }, 'Ouvrir les macros du VI'),
+      h('button', { class: 'btn', onclick: () => openMacros(doc.project) }, 'Macros du projet')));
+}
+
 function renderVi(root, doc) {
   const analysis = proj(doc.project).analysis;
   const vi = analysis?.vis?.[doc.name];
@@ -292,7 +443,8 @@ function renderVi(root, doc) {
   const outputs = vi?.interface.outputs || [];
   const locals = doc.variables.filter((v) => v.scope === 'local').map((v) => ({ id: v.id, name: v.name, type: shownType(doc, v) }));
   const focusFirst = (p) => {
-    const first = doc.accesses(p.id)[0];
+    // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20).
+    const first = doc.accesses(p.id)[0] || doc.registersOn(p.id)[0]?.node;
     if (first) view.focusNode(first.id);
   };
   const tip = (list) => list.map((p) => ({ ...p, tip: 'Montrer cette variable sur le diagramme' }));
@@ -307,24 +459,32 @@ function renderVi(root, doc) {
     pinList('Variables locales', tip(locals), 'x', null, focusFirst));
 
   // Les globales dont ce VI se sert. Elles se déclarent sur la page du projet, pas ici.
-  const globals = (info?.globals || []).filter((g) => !doc.variable(g.id) && doc.accesses(g.id).length)
+  const globals = (info?.globals || []).filter((g) => !doc.variable(g.id) && doc.usesOf(g.id))
     .map((g) => ({ id: g.id, name: g.name, type: g.type, constant: !!g.const }));
   put(root,
     pinList('Variables globales utilisées', tip(globals), (g) => scopeGlyph(g.constant ? 'const' : 'global', 11), null, focusFirst),
     h('div', { class: 'insp-actions' },
       h('button', { class: 'btn', onclick: () => openGlobals(doc.project) }, 'Ouvrir les variables globales')));
+  viMacros(root, doc);
 
   if (vi) {
     // Ce qui se copie cher passe par référence, sauf une entrée dans laquelle le VI écrit.
-    // Une entrée et sortie : la variable de l'appelant, par référence.
+    // Une entrée et sortie : la variable de l'appelant, par référence. Sous une forme variadique (0.22),
+    // ce qui se répète vient le dernier : le nombre et « ... », ou le paquet du modèle.
     const byReference = (t) => (t.type === 'string' || splitType(t.type).rank > 0) && !t.written;
+    const form = vi.interface?.form || '';
+    const rin = inputs.find((t) => t.repeat);
+    const rout = outputs.find((t) => t.repeat);
     const params = [
-      ...inputs.map((t) => (t.inout ? `${cppType(t.type)}& ` : byReference(t) ? `const ${cppType(t.type)}& ` : cppType(t.type) + ' ') + t.ident),
-      ...outputs.filter((t) => !t.inout).map((t) => cppType(t.type) + '& ' + t.ident),
+      ...inputs.filter((t) => !(t.repeat && form))
+        .map((t) => (t.inout ? `${cppType(t.type)}& ` : byReference(t) ? `const ${cppType(t.type)}& ` : cppType(t.type) + ' ') + t.ident),
+      ...outputs.filter((t) => !t.inout && !(t.repeat && (form === 'c' || (form === 'template' && !rin)))).map((t) => cppType(t.type) + '& ' + t.ident),
     ];
+    if (form === 'c') params.push(`int32_t nombre_${(rin || rout).ident}, ...`);
+    if (form === 'template') params.push(rin ? `const T&... liste_${rin.ident}` : `T&... liste_${rout.ident}`);
     put(root,
       h('div', { class: 'insp-sub' }, 'Fonction C++ générée'),
-      h('pre', { class: 'insp-code' }, `void ${vi.funcName}(${params.join(', ')})`));
+      h('pre', { class: 'insp-code', 'data-key': 'vi-signature' }, (form === 'template' ? 'template <typename... T>\n' : '') + `void ${vi.funcName}(${params.join(', ')})`));
   }
 
   // Réglage d'affichage de la feuille : il n'appartient pas au VI et ne s'enregistre pas.
@@ -353,20 +513,27 @@ function accessList(root, doc, node, v, shown, accesses) {
     put(root, h('p', { class: 'insp-diag ' + d.severity }, d.message));
   }
 
-  // Les autres accès : une variable remplace un fil, encore faut-il retrouver ses deux bouts.
-  if (accesses.length > 1) {
+  // Les autres accès : une variable remplace un fil, encore faut-il retrouver ses deux bouts. Les
+  // registres qui travaillent sur elle (0.20) en sont, portés par leur boucle.
+  const registers = v ? doc.registersOn(v.id) : [];
+  if (accesses.length + registers.length > 1) {
     const sequence = proj(doc.project).analysis?.vis?.[doc.name]?.sequence || {};
-    const rows = accesses.map((n) => {
+    const where = (n) => {
       const at = doc.entry(n.id);
       const owner = at?.owner;
       // Dans une séquence, c'est le cadre qui dit quand l'accès a lieu.
-      const where = !owner ? 'sur la feuille' : owner.type === 'sequence' ? `cadre ${at.frame + 1}` : (IN_STRUCT[owner.type] || 'structure');
-      return {
-        id: n.id, type: shown, name: (n.props.access === 'write' ? 'Écriture' : 'Lecture') + (n.id === node.id ? ' (ce bloc)' : ''),
-        note: where + (sequence[n.id] ? `, n° ${sequence[n.id]}` : ''), write: n.props.access === 'write',
-        tip: 'Montrer cet accès sur le diagramme',
-      };
-    });
+      return (!owner ? 'sur la feuille' : owner.type === 'sequence' ? `cadre ${at.frame + 1}` : (IN_STRUCT[owner.type] || 'structure'))
+        + (sequence[n.id] ? `, n° ${sequence[n.id]}` : '');
+    };
+    const rows = accesses.map((n) => ({
+      id: n.id, type: shown, name: (n.props.access === 'write' ? 'Écriture' : 'Lecture') + (n.id === node.id ? ' (ce bloc)' : ''),
+      note: where(n), write: n.props.access === 'write',
+      tip: 'Montrer cet accès sur le diagramme',
+    })).concat(registers.map((r) => ({
+      id: r.node.id, type: shown, name: `Registre de la ${IN_STRUCT[r.node.type] || 'boucle'}`,
+      note: 'lecture et écriture à chaque tour' + (sequence[r.node.id] ? `, n° ${sequence[r.node.id]}` : ''), write: true,
+      tip: 'Montrer cette boucle sur le diagramme',
+    })));
     put(root, pinList('Accès à cette variable', rows, (r) => (r.write ? '◂' : '▸'), null, (r) => view.focusNode(r.id)),
       h('p', { class: 'insp-hint' }, 'Sans fil entre eux, les blocs d\'un même cadre s\'exécutent de gauche à droite, puis de haut en bas : le numéro donne leur rang.'));
   }
@@ -380,6 +547,7 @@ function renderVariable(root, doc, node) {
   const write = node.props.access === 'write';
   const all = doc.allVariables();
   const accesses = v ? doc.accesses(v.id) : [];
+  const uses = v ? doc.usesOf(v.id) : 0;   // accès, et registres qui travaillent sur elle (0.20)
 
   put(root,
     h('h2', { class: 'insp-title' }, v ? (v.name || 'Variable sans nom') : 'Variable introuvable'),
@@ -430,6 +598,7 @@ function renderVariable(root, doc, node) {
     if (other) {
       doc.change(() => {
         for (const n of doc.accesses(v.id)) n.props.var = other.id;
+        for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
       });
       toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe (Ctrl+Z pour annuler).`, 'info', 6000);
       return;
@@ -437,12 +606,14 @@ function renderVariable(root, doc, node) {
     change({ name });
   };
   const setScope = (scope) => {
+    // Seules une entrée et une sortie se répètent : une variable qui devient autre chose perd la case.
+    const repeat = scope === 'in' || scope === 'out' ? {} : { repeat: undefined, form: undefined };
     if (isInputScope(scope) && !isConcrete(v.type)) {
       // Une entrée a un type déclaré : celui que la variable avait jusque-là, si on le connaît.
       const type = isConcrete(shown) ? shown : 'f64';
-      change({ scope, type, default: convertValue(v.default, type) });
+      change({ scope, type, default: convertValue(v.default, type), ...repeat });
     } else {
-      change({ scope });
+      change({ scope, ...repeat });
     }
   };
   // Un type qui n'est plus entier perd sa base d'affichage.
@@ -452,11 +623,11 @@ function renderVariable(root, doc, node) {
   });
 
   put(root,
-    h('div', { class: 'insp-sub' }, accesses.length > 1 ? `Définition, commune à ses ${accesses.length} accès` : 'Définition'),
+    h('div', { class: 'insp-sub' }, uses > 1 ? `Définition, commune à ses ${uses} accès` : 'Définition'),
     field('Nom', textInput('var-name', v.name, rename),
       'Deux variables de même nom n\'en font qu\'une : saisir le nom d\'une autre, c\'est la rejoindre.'),
     field('Portée', select('var-scope', v.scope, SCOPE_CHOICES, setScope),
-      SCOPE_HINT[v.scope] + (accesses.length > 1 ? ` Elle vaut pour ses ${accesses.length} accès.` : '')),
+      SCOPE_HINT[v.scope] + (uses > 1 ? ` Elle vaut pour ses ${uses} accès.` : '')),
     // Le VI écrit dans son entrée : l'appelant ne le verra pas. C'est souvent une sortie qui était voulue.
     write && v.scope === 'in' ? h('div', { class: 'insp-note' },
       h('p', {}, 'Ce que le VI écrit dans son entrée reste dans ce VI : l\'appelant ne le voit pas. Pour le lui rendre, faites-en une entrée et sortie.'),
@@ -468,9 +639,82 @@ function renderVariable(root, doc, node) {
         [valueHint(shown), INITIAL_HINT[v.scope]].filter(Boolean).join(' '))
       : null,
     // Un entier déclaré comme tel s'affiche dans la base choisie : ici, et à la fin du programme.
-    isIntegerType(v.type) ? intBaseField('var-base', v.base, (b) => change({ base: b || undefined })) : null);
+    isIntegerType(v.type) ? intBaseField('var-base', v.base, (b) => change({ base: b || undefined })) : null,
+    v.scope === 'in' || v.scope === 'out' ? repeatField(v, shown, change) : null,
+    v.repeat && (v.scope === 'in' || v.scope === 'out') ? formField(doc, v, change) : null);
 
   accessList(root, doc, node, v, shown, accesses);
+}
+
+// Entrée répétable d'un VI (0.18) : l'appel a une entrée par valeur, qu'on ajoute comme celles
+// d'Additionner ; le VI les reçoit dans un tableau. Sortie répétable (0.21) : l'appel a une sortie par
+// élément du tableau que le VI rend, en face de chaque entrée répétable s'il en a une. La cocher fait de
+// la variable un tableau ; une sortie au type automatique le reste, si ce qu'on y écrit en est déjà un.
+function repeatField(v, shown, change) {
+  const out = v.scope === 'out';
+  const box = h('input', { type: 'checkbox', 'data-key': 'var-repeat' });
+  box.checked = !!v.repeat;
+  // Une matrice ne forme pas de tableau (0.19) : elle ne se répète pas.
+  if (splitType(isConcrete(v.type) ? v.type : shown).base === 'mat' && !v.repeat) box.disabled = true;
+  box.addEventListener('change', () => {
+    if (!box.checked) {
+      change({ repeat: undefined, form: undefined });
+      return;
+    }
+    if (!isConcrete(v.type) && (!isConcrete(shown) || splitType(shown).rank > 0)) {
+      change({ repeat: true });
+      return;
+    }
+    const from = isConcrete(v.type) ? v.type : shown;
+    const { base, rank } = splitType(from);
+    const type = rank ? from : makeType(base, 1);
+    change({ repeat: true, type, default: convertValue(v.default, type) });
+  });
+  return field('Appel', h('label', { class: 'insp-check' }, box, h('span', {}, out ? 'Sortie répétable' : 'Entrée répétable')), out
+    ? 'L\'appel du VI a une sortie par élément de ce tableau, en face de chaque entrée répétable s\'il en a une, comme les éléments d\'« Indexer un tableau ». Au-delà de la taille du tableau, une sortie donne la valeur nulle du type.'
+    : 'L\'appel du VI a une entrée par valeur, qu\'on ajoute comme celles d\'Additionner ; le VI les reçoit dans ce tableau.');
+}
+
+// Forme de la fonction C++ pour ce qui se répète (0.22) : un tableau, la liste variable du C, ou le modèle
+// variadique. Celle de l'entrée répétable vaut pour le VI ; une sortie répétable n'en a une à elle que
+// si le VI n'a pas d'entrée répétable.
+const FORMS = [['', 'Tableau (std::vector)'], ['c', 'Liste variable du C (...)'], ['template', 'Modèle variadique du C++ (template)']];
+const FORM_HINT = {
+  in: {
+    '': 'Le VI reçoit un std::vector, et l\'appel écrit ses valeurs entre accolades. « Argument suivant » et « Nombre d\'arguments » le parcourent aussi.',
+    c: 'La fonction reçoit le nombre de valeurs, puis les valeurs : void f(int32_t nombre, ...). Le VI les lit une à une avec « Argument suivant » (va_arg), et « Nombre d\'arguments » donne leur nombre. Des entiers, des flottants ou des booléens seulement.',
+    template: 'La fonction est un modèle, template <typename... T>, défini dans son en-tête : « Nombre d\'arguments » y est sizeof..., et le VI lit la liste dépliée comme un tableau.',
+  },
+  out: {
+    '': 'Le VI rend un std::vector, dont l\'appel montre les premiers éléments : il ne sait pas combien de sorties l\'appel montre.',
+    c: 'La fonction reçoit le nombre de sorties, puis leurs adresses, comme scanf : « Écrire l\'argument suivant » écrit chacune, et « Nombre d\'arguments » donne leur nombre.',
+    template: 'La fonction reçoit une référence par sortie, T&... : « Nombre d\'arguments » donne leur nombre, et le VI les remplit à la fin de ce que « Écrire l\'argument suivant » a écrit.',
+  },
+};
+
+function formField(doc, v, change) {
+  if (v.scope === 'out') {
+    const input = doc.variables.find((x) => x.scope === 'in' && x.repeat);
+    if (input) return h('p', { class: 'insp-hint', 'data-key': 'var-form-input' }, `Elle suit la forme de l'entrée répétable « ${input.name} » : une sortie en face de chaque entrée.`);
+  }
+  const form = v.form || '';
+  return field('Fonction C++', select('var-form', form, FORMS, (f) => change({ form: f || undefined })), FORM_HINT[v.scope][form]);
+}
+
+// Compteur du nombre d'entrées d'un bloc, ou des entrées répétées d'un appel : ses deux boutons.
+function countField(range, node) {
+  const step = (delta, label, title) => h('button', {
+    type: 'button', class: 'btn count-step', title, 'aria-label': title, 'data-key': delta < 0 ? 'inputs-less' : 'inputs-more',
+    disabled: (delta < 0 ? range.count <= range.min : range.count >= range.max) ? true : null,
+    onclick: () => view.setInputCount(node.id, range.count + delta),
+  }, label);
+  return h('div', { class: 'insp-field' },
+    h('span', { class: 'insp-label' }, range.label),
+    h('div', { class: 'insp-count' },
+      step(-1, '−', range.remove),
+      h('span', { class: 'insp-count-value', 'data-key': 'inputs' }, String(range.count)),
+      step(1, '+', range.add)),
+    h('span', { class: 'insp-hint' }, `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`));
 }
 
 function renderNode(root, doc, node) {
@@ -490,7 +734,11 @@ function renderNode(root, doc, node) {
   let description = def?.description || '';
   const fields = [];
 
-  if (node.type === 'comment') {
+  if (ARG_NODES[node.type]) {
+    title = ARG_NODES[node.type].title;
+    kind = 'Argument de l\'entrée ou de la sortie répétable du VI';
+    description = ARG_NODES[node.type].description;
+  } else if (node.type === 'comment') {
     title = 'Commentaire';
     kind = 'Sans effet sur le code généré';
     fields.push(field('Texte', textInput('text', node.props.text ?? '', (v) => set('text', v), true)));
@@ -499,8 +747,95 @@ function renderNode(root, doc, node) {
     kind = 'Appel d\'un VI du projet';
     description = g?.missing ? 'Ce VI n\'existe plus dans le projet.' : 'Chaque entrée du VI appelé est une broche à gauche, chaque sortie une broche à droite.';
     if (!g?.missing) {
+      // Une entrée répétable : le nombre de ses entrées sur cet appel (0.18).
+      const range = inputRange(subviDef(p.analysis?.vis?.[node.props.vi]?.interface), node.props);
+      if (range) fields.push(countField(range, node));
       fields.push(h('div', { class: 'insp-actions' },
         h('button', { class: 'btn', onclick: () => openVi(doc.project, node.props.vi).catch(reportError) }, 'Ouvrir ce VI')));
+    }
+  } else if (node.type === 'macro') {
+    // Valeur d'une macro (0.25) : la macro lue, parmi celles du projet et du VI qui ont une valeur.
+    title = 'Valeur d\'une macro';
+    kind = 'Constante définie par un #define';
+    description = 'Lit la valeur d\'une macro : un nombre, une chaîne ou un booléen. Le type de la sortie est celui de la valeur. '
+      + 'Changer la macro sur sa page change cette valeur partout où elle est lue, à la compilation.';
+    const all = visibleMacros(projectInfo(doc.project)?.macros, doc.macros, false);   // sans les directives ni les macros-fonctions (0.28)
+    const options = all.filter((m) => m.name && m.value && m.active !== false).map((m) => [m.name, `${m.name} = ${m.value} (${m.of})`]);
+    const current = String(node.props.name || '');
+    if (current && !options.some(([v]) => v === current)) options.unshift([current, `${current} (introuvable ou sans valeur)`]);
+    if (!current) options.unshift(['', 'Choisir une macro…']);
+    fields.push(field('Macro', select('macro-name', current, options, (v) => set('name', v)),
+      options.length > (current ? 0 : 1) ? null : 'Aucune macro n\'a de valeur : donnez-en une sur la page des macros du projet, ou dans les propriétés du VI.'));
+    fields.push(h('div', { class: 'insp-actions' },
+      h('button', { class: 'btn', onclick: () => openMacros(doc.project) }, 'Macros du projet'),
+      h('button', { class: 'btn', onclick: () => openViMacros(doc) }, 'Macros du VI')));
+  } else if (node.type === 'macrocall') {
+    // Appeler une macro (0.28) : la macro-fonction appelée, ce que son appel rend, et le nombre des
+    // arguments de « ... » pour une macro variadique.
+    const all = visibleMacros(projectInfo(doc.project)?.macros, doc.macros, true);
+    const current = String(node.props.name || '');
+    const m = all.find((x) => x.name === current);
+    title = 'Appeler une macro';
+    kind = 'Macro-fonction définie par un #define';
+    description = 'Une entrée par paramètre de la macro, que l\'appel reçoit tel qu\'on le câble ; « ... » en dernier paramètre en donne autant que voulu.';
+    const options = all.filter((x) => x.active !== false).map((x) => [x.name, `${signatureOf(x)} (${x.of})`]);
+    if (current && !options.some(([v]) => v === current)) options.unshift([current, `${current} (introuvable)`]);
+    if (!current) options.unshift(['', 'Choisir une macro…']);
+    fields.push(field('Macro', select('macrocall-name', current, options, (v) => view.setMacroName(node.id, v)),
+      options.length > (current ? 0 : 1) ? null : 'Aucune macro-fonction : déclarez-en une sur la page des macros du projet, ou sur celle du VI.'));
+    if (m) {
+      const result = macroResult(m);
+      const body = String(m.value || '').split('\n');
+      fields.push(h('pre', { class: 'insp-code', 'data-key': 'macrocall-define' },
+        `#define ${signatureOf(m)}${m.statement ? ' do { … } while (0)' : body.length > 1 ? ' …' : body[0] ? ' ' + body[0] : ''}`));
+      fields.push(h('p', { class: 'insp-hint', 'data-key': 'macrocall-result' }, result === 'none' ? 'Une instruction : l\'appel ne rend rien, et s\'écrit suivi d\'un point-virgule.'
+        : result === 'first' ? 'L\'appel rend une valeur du type de sa première entrée.' : `L'appel rend ${typeLabel(result)}.`));
+    }
+    const range = view.countRange(node);
+    if (range) fields.push(countField(range, node));
+    fields.push(h('div', { class: 'insp-actions' },
+      h('button', { class: 'btn', onclick: () => openMacros(doc.project) }, 'Macros du projet'),
+      h('button', { class: 'btn', onclick: () => openViMacros(doc) }, 'Macros du VI')));
+  } else if (FORMAT_NODES[node.type]) {
+    // Nœud de format (0.24) : le format, que l'on modifie ici ou d'un double-clic sur sa bande ; ses
+    // conversions en font les broches. La description dit lesquelles il connaît.
+    const meta = FORMAT_NODES[node.type];
+    const fd = formatDef(node);
+    title = meta.title;
+    kind = meta.kind;
+    description = meta.summary;
+    fields.push(field('Format', textInput('format', node.props.format ?? '', (v) => view.setFormat(node.id, v)),
+      fd.error ? `Ce format n'est pas valable : ${fd.error}.`
+        : node.type === 'scan' ? `${fd.outputs.length - 2} ${fd.outputs.length - 2 > 1 ? 'valeurs lues' : 'valeur lue'}, chacune par une sortie.`
+          : `${fd.inputs.length} ${fd.inputs.length > 1 ? 'conversions' : 'conversion'}, chacune par une entrée.`));
+    fields.push(h('dl', { class: 'insp-formats', 'data-key': 'format-help' },
+      meta.conversions.flatMap(([spec, what]) => [h('dt', { class: /^[%\\]/.test(spec) ? null : 'word' }, spec), h('dd', {}, what)])));
+  } else if (node.type === 'prop' || node.type === 'method') {
+    // Nœud de propriétés ou de méthode (0.19) : le type de valeur, puis les propriétés choisies, une par
+    // rangée, ou la méthode.
+    const md = memberDef(node, p.blocks);
+    const cls = md?.cls || null;
+    const prop = node.type === 'prop';
+    title = prop ? 'Nœud de propriétés' : 'Nœud de méthode';
+    kind = cls ? (prop ? `Propriétés ${cls.of}` : `Méthode ${cls.of}`) : 'Type de valeur inconnu';
+    description = prop
+      ? 'Chaque propriété choisie est une sortie, lue sur la valeur que reçoit l\'entrée. Étirez le nœud pour en lire davantage. Le code généré les écrit comme on les écrirait à la main : m.rows(), z.real().'
+      : 'La méthode s\'applique à la valeur que reçoit la première entrée ; ses autres entrées et ses sorties suivent. Le code généré l\'écrit comme on l\'écrirait à la main : m.inverse().';
+    const classes = (p.blocks?.classes || []).map((c) => [c.type, c.name]);
+    fields.push(field('Type de valeur', select('member-class', node.props.class || '', classes, (t) => view.setMemberClass(node.id, t))));
+    if (cls && prop) {
+      const items = node.props.items || [];
+      items.forEach((id, k) => {
+        const others = new Set(items.filter((x, j) => j !== k));
+        const choices = (cls.properties || []).filter((m) => !others.has(m.id)).map((m) => [m.id, m.name]);
+        const about = (cls.properties || []).find((m) => m.id === id)?.description;
+        fields.push(field(`Propriété ${k + 1}`, select('prop-' + k, id, choices, (v) => view.setMemberItem(node.id, k, v)), about));
+      });
+      const range = itemRange(node, p.blocks);
+      if (range) fields.push(countField(range, node));
+    } else if (cls) {
+      const methods = (cls.methods || []).map((m) => [m.id, m.name]);
+      fields.push(field('Méthode', select('member-method', node.props.method || '', methods, (v) => view.setMemberMethod(node.id, v)), md.method?.description));
     }
   } else if (node.type === 'code') {
     title = 'Nœud de code C++';
@@ -529,6 +864,18 @@ function renderNode(root, doc, node) {
           'Un registre à décalage reporte une valeur d\'une itération à la suivante : ce qui est câblé à droite ressort à gauche au tour suivant.'),
         h('div', { class: 'insp-actions' },
           h('button', { class: 'btn', onclick: () => view.addShiftRegister(node) }, 'Ajouter un registre à décalage')));
+      // Chaque registre travaille sur une copie de sa valeur initiale, ou sur une variable (0.20).
+      const registers = (node.tunnels || []).filter((t) => t.kind === 'shift').sort((a, b) => a.y - b.y);
+      registers.forEach((t, k) => {
+        const choices = [['', 'Une copie de sa valeur initiale'],
+          ...doc.allVariables().filter((v) => !v.const).map((v) => [v.id, `La variable « ${v.name} »`])];
+        if (t.var && !choices.some(([id]) => id === t.var)) choices.push([t.var, 'Une variable qui n\'existe plus']);
+        fields.push(field(registers.length > 1 ? `Registre ${k + 1}, travaille sur` : 'Le registre travaille sur',
+          select('register-' + t.id, t.var || '', choices, (id) => (id ? view.bindRegister(node, t.id, id) : view.unbindRegister(node, t.id))),
+          k === registers.length - 1
+            ? 'Sur une variable, la boucle la lit au début de chaque tour et l\'écrit à la fin. Sur une copie, la variable ne change pas pendant la boucle.'
+            : null));
+      });
     }
   } else if (def) {
     for (const param of def.params || []) {
@@ -544,20 +891,7 @@ function renderNode(root, doc, node) {
     }
     // Bloc au nombre d'entrées réglable, ou à groupe répété : un compteur, avec ses deux boutons.
     const range = inputRange(def, node.props);
-    if (range) {
-      const step = (delta, label, title) => h('button', {
-        type: 'button', class: 'btn count-step', title, 'aria-label': title, 'data-key': delta < 0 ? 'inputs-less' : 'inputs-more',
-        disabled: (delta < 0 ? range.count <= range.min : range.count >= range.max) ? true : null,
-        onclick: () => view.setInputCount(node.id, range.count + delta),
-      }, label);
-      fields.push(h('div', { class: 'insp-field' },
-        h('span', { class: 'insp-label' }, range.label),
-        h('div', { class: 'insp-count' },
-          step(-1, '−', range.remove),
-          h('span', { class: 'insp-count-value', 'data-key': 'inputs' }, String(range.count)),
-          step(1, '+', range.add)),
-        h('span', { class: 'insp-hint' }, `De ${range.min} à ${range.max}. Sur le diagramme : la poignée sous le bloc, ou son menu.`)));
-    }
+    if (range) fields.push(countField(range, node));
     if (def.library && def.library !== 'core') kind += ` (bibliothèque « ${def.library} »)`;
   } else {
     kind = 'Bloc inconnu';

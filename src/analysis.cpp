@@ -1,5 +1,8 @@
 #include "analysis.h"
 
+#include "formats.h"
+#include "macros.h"
+
 #include <algorithm>
 #include <set>
 #include <tuple>
@@ -18,6 +21,7 @@ Json Diagnostic::toJson() const
     if (line > 0) j.set("line", line);
     if (column > 0) j.set("column", column);
     if (compiler) j.set("compiler", true);
+    if (macro >= 0) j.set("macro", macro);
     return j;
 }
 
@@ -64,6 +68,21 @@ Json variableJson(const VarInfo& v)
 }
 }  // namespace
 
+namespace {
+// Les lignes d'une liste de macros (0.28) : [sans FL_DEBUG, avec FL_DEBUG] chacune.
+Json livesJson(const std::vector<std::pair<bool, bool>>& lives)
+{
+    Json out = Json::array();
+    for (const auto& l : lives) {
+        Json pair = Json::array();
+        pair.push(l.first);
+        pair.push(l.second);
+        out.push(pair);
+    }
+    return out;
+}
+}  // namespace
+
 Json ProjectAnalysis::toJson() const
 {
     Json diags = Json::array();
@@ -103,6 +122,13 @@ Json ProjectAnalysis::toJson() const
                 tj.set("type", typeId(t.type));
                 tj.set("written", t.written);   // une entrée où le VI écrit est passée par copie
                 if (t.inout) tj.set("inout", true);   // entrée et sortie : une broche de chaque côté de l'appel
+                if (t.repeats) {
+                    // Entrée répétable (0.18) : comme l'entrée répétable d'un bloc, pour l'éditeur (blocks.js).
+                    Json r = Json::object();
+                    r.set("max", kViRepeatMax);
+                    r.set("default", kViRepeatDefault);
+                    tj.set("repeat", r);
+                }
                 if (!t.values.empty()) {
                     Json values = Json::array();
                     for (const Json& v : t.values) values.push(v);
@@ -115,6 +141,7 @@ Json ProjectAnalysis::toJson() const
         Json iface = Json::object();
         iface.set("inputs", terminals(va.iface.inputs));
         iface.set("outputs", terminals(va.iface.outputs));
+        if (!va.iface.form.empty()) iface.set("form", va.iface.form);   // forme variadique (0.22)
 
         Json order = Json::array();
         for (const std::string& id : va.order) order.push(id);
@@ -139,6 +166,16 @@ Json ProjectAnalysis::toJson() const
         vj.set("order", order);
         vj.set("vars", vars);
         vj.set("sequence", sequence);
+        // Désactivations selon une condition (0.25) : [sans FL_DEBUG, avec FL_DEBUG].
+        Json conditions = Json::object();
+        for (const auto& ck : va.conditions) {
+            Json pair = Json::array();
+            pair.push(ck.second.first);
+            pair.push(ck.second.second);
+            conditions.set(ck.first, pair);
+        }
+        if (!va.conditions.empty()) vj.set("conditions", conditions);
+        if (!va.macroLive.empty()) vj.set("macroLive", livesJson(va.macroLive));
         visJson.set(kv.first, vj);
     }
 
@@ -149,7 +186,22 @@ Json ProjectAnalysis::toJson() const
     out.set("diagnostics", diags);
     out.set("vis", visJson);
     out.set("globals", globalsJson);
+    if (!macroLive.empty()) out.set("macroLive", livesJson(macroLive));
     return out;
+}
+
+const Terminal* ViInterface::repeatedInput() const
+{
+    for (const Terminal& t : inputs)
+        if (t.repeats) return &t;
+    return nullptr;
+}
+
+const Terminal* ViInterface::repeatedOutput() const
+{
+    for (const Terminal& t : outputs)
+        if (t.repeats) return &t;
+    return nullptr;
 }
 
 namespace {
@@ -159,6 +211,23 @@ const PinDef* findPin(const std::vector<PinDef>& pins, const std::string& id)
     for (const PinDef& p : pins)
         if (p.id == id) return &p;
     return nullptr;
+}
+
+// Une valeur de matrice, telle qu'un VI l'enregistre : un tableau de lignes de nombres, toutes de même
+// longueur (0.19).
+bool isMatrixValue(const Json& v)
+{
+    if (!v.isArray()) return false;
+    std::size_t cols = 0;
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        const Json& row = v.at(i);
+        if (!row.isArray()) return false;
+        if (i == 0) cols = row.size();
+        else if (row.size() != cols) return false;
+        for (const Json& x : row.items())
+            if (!x.isNumber()) return false;
+    }
+    return true;
 }
 
 PinDef makePin(const std::string& id, const std::string& name, Type type)
@@ -338,6 +407,20 @@ public:
         }
 
         buildGlobals();
+        // Les macros du projet, puis celles de chaque VI à leur suite, lues sans puis avec FL_DEBUG (0.28).
+        projectWorlds_ = checkMacros("", project_.macros, predefinedMacros(project_.standard, false), predefinedMacros(project_.standard, true),
+                                     result_.macroLive);
+        // fl_globals.h, que les VI incluent après fl_macros.h, déclare toutes les globales : aucune ne peut
+        // s'écrire comme une macro active du projet, quelle que soit la branche qui la définit.
+        const std::set<std::string> projectNames = macroNames(project_.macros);
+        for (const auto& gk : result_.globals) {
+            const std::string bare = gk.second.ident.substr(gk.second.ident.rfind(':') + 1);
+            if (projectNames.count(bare))
+                error("", "", "La variable globale « " + gk.second.name + " » s'écrit « " + bare +
+                                  " » en C++, comme une macro du projet : le #define la remplacerait dans le code. Renommez l'une ou l'autre.");
+        }
+        for (const auto& kv : project_.vis)
+            viWorlds_[kv.first] = checkMacros(kv.first, kv.second.macros, projectWorlds_.first, projectWorlds_.second, result_.vis[kv.first].macroLive);
         std::set<std::string> funcNames;
         for (const auto& kv : project_.vis) {
             buildInterface(kv.second);
@@ -356,6 +439,7 @@ public:
             }
         }
         for (const auto& kv : project_.vis) visit(kv.first);
+        for (const auto& kv : project_.vis) checkMacroClashes(kv.second);
         for (auto& kv : result_.vis) kv.second.ok = !result_.hasErrors(kv.first);
     }
 
@@ -404,6 +488,8 @@ private:
             info.constant = g.constant;
             info.type = parseType(g.type);
             if (!isConcrete(info.type)) info.type = Type::F64;
+            if (info.type == Type::Matrix && !isMatrixValue(g.def))
+                error("", "", "La valeur initiale de la variable globale « " + g.name + " » n'est pas une matrice : ses lignes doivent avoir la même longueur.");
             if (g.name.empty()) error("", "", "Une variable globale du projet n'a pas de nom.");
             else if (!names.insert(g.name).second) error("", "", "Deux variables globales du projet portent le nom « " + g.name + " ».");
             const std::string base = variableIdent(g.name, "globale");
@@ -414,19 +500,100 @@ private:
         }
     }
 
+    // Macros du projet (vi vide) ou d'un VI (0.25) : un nom permis, une valeur d'une ligne. Depuis la 0.28,
+    // la liste se lit dans l'ordre, ses directives emboîtées, deux fois : sans FL_DEBUG à partir de plain,
+    // avec à partir de debug. Une macro n'est définie qu'une fois sur un même chemin, et une macro d'un VI
+    // ne reprend pas le nom d'une macro du projet. Rend ce qui est défini au bout de la liste, dans les deux
+    // mondes, et dit dans lives quelles lignes sont compilées.
+    std::pair<MacroSet, MacroSet> checkMacros(const std::string& vi, const std::vector<Macro>& macros, const MacroSet& plain,
+                                              const MacroSet& debug, std::vector<std::pair<bool, bool>>& lives)
+    {
+        const bool project = vi.empty();
+        const std::string of = project ? "du projet" : "du VI";
+        const auto what = [&](std::size_t k) {
+            const Macro& m = macros[k];
+            if (!m.isDefine()) return "Le #" + m.directive + " (ligne " + std::to_string(k + 1) + " des macros " + of + ")";
+            return m.name.empty() ? "Une macro " + of + " (ligne " + std::to_string(k + 1) + ")" : "La macro « " + m.name + " » " + of;
+        };
+        for (std::size_t k = 0; k < macros.size(); ++k)
+            for (const std::string& e : macroEntryErrors(macros[k], project_.standard)) macroDiag("error", vi, k, what(k) + " : " + e + ".");
+        for (const auto& e : macroNestingErrors(macros)) macroDiag("error", vi, e.first, what(e.first) + " : " + e.second + ".");
+
+        const MacroRun a = runMacros(macros, plain, project);
+        const MacroRun b = runMacros(macros, debug, project);
+        lives.clear();
+        for (std::size_t k = 0; k < macros.size(); ++k) lives.push_back({a.live[k] != 0, b.live[k] != 0});
+        // Une faute des deux lectures se dit une fois ; celle d'une seule, avec son mode.
+        std::map<std::pair<std::size_t, std::string>, int> faults;
+        for (const auto& f : a.faults) faults[f] |= 1;
+        for (const auto& f : b.faults) faults[f] |= 2;
+        for (const auto& f : faults) {
+            std::string message = f.first.second;
+            if (f.second == 1) message += " (sans FL_DEBUG : hors du mode Débogage)";
+            if (f.second == 2) message += " (avec FL_DEBUG : en mode Débogage)";
+            macroDiag("error", vi, f.first.first, message);
+        }
+        // #error : la compilation s'y arrêterait. Atteint dans les deux modes, c'est une erreur ; dans un
+        // seul, un avertissement, qui laisse compiler dans l'autre.
+        std::map<std::size_t, int> reached;
+        for (const std::size_t k : a.errors) reached[k] |= 1;
+        for (const std::size_t k : b.errors) reached[k] |= 2;
+        for (const auto& r : reached) {
+            const std::string text = trim(macros[r.first].value);
+            const std::string message = "Le #error de la ligne " + std::to_string(r.first + 1) + " des macros " + of + " est atteint" +
+                                        (r.second == 2 ? " en mode Débogage" : r.second == 1 ? " hors du mode Débogage" : "") +
+                                        " : la compilation s'y arrêterait" + (text.empty() ? "." : " (« " + text + " »).");
+            macroDiag(r.second == 3 ? "error" : "warning", vi, r.first, message);
+        }
+        return {a.defined, b.defined};
+    }
+
+    void macroDiag(const std::string& severity, const std::string& vi, std::size_t k, const std::string& message)
+    {
+        report(severity, vi, "", "", "", message);
+        result_.diagnostics.back().macro = static_cast<int>(k);
+    }
+
+    // Le #define d'une macro remplace son nom partout dans le code : une variable du VI, ou une globale
+    // qu'il emploie, ne peut pas porter le même nom en C++.
+    void checkMacroClashes(const Vi& vi)
+    {
+        // Toutes les branches comptent : la macro que définit l'une ou l'autre remplacerait la variable.
+        const std::set<std::string> projectNames = macroNames(project_.macros);
+        std::set<std::string> macros = macroNames(vi.macros);
+        macros.insert(projectNames.begin(), projectNames.end());
+        if (macros.empty()) return;
+        const ViAnalysis& va = result_.vis[vi.name];
+        std::set<std::string> said;
+        for (const auto& vk : va.vars) {
+            const std::string& ident = vk.second.ident;
+            const std::size_t colon = ident.rfind(':');
+            const std::string bare = colon == std::string::npos ? ident : ident.substr(colon + 1);
+            if (!macros.count(bare) || !said.insert(bare).second) continue;
+            // Une globale qui s'écrit comme une macro du projet : déjà dite, au niveau du projet.
+            if (colon != std::string::npos && projectNames.count(bare)) continue;
+            error(vi.name, "", "La variable « " + vk.second.name + " » s'écrit « " + bare +
+                                   " » en C++, comme une macro : le #define la remplacerait dans le code. Renommez l'une ou l'autre.");
+        }
+    }
+
     // Accès à une variable, avec sa position sur la feuille (les coordonnées d'un nœud sont relatives
     // au cadre qui le contient).
+    // Un registre qui travaille sur une variable (0.20) compte pour deux accès, une lecture et une
+    // écriture, portés par sa boucle à la hauteur du registre.
     struct Access {
         const Node* node;
         double x;
         double y;
         bool conditional;   // dans une boucle For, une condition ou un cadre lié au mode de build : peut ne pas s'exécuter
+        std::string var;    // identifiant de la variable
+        bool write;
     };
 
     void collectAccesses(const Diagram& d, double ox, double oy, bool conditional, ViAnalysis& va, std::vector<Access>& out)
     {
         for (const Node& n : d.nodes) {
-            if (n.type == kNodeVar) out.push_back({&n, ox + n.x, oy + n.y, conditional});
+            if (n.type == kNodeVar) out.push_back({&n, ox + n.x, oy + n.y, conditional, n.props["var"].asString(), isWrite(n)});
             else if (n.type == kNodeSubVi) {
                 const std::string callee = n.props["vi"].asString();
                 if (!callee.empty() && std::find(va.callees.begin(), va.callees.end(), callee) == va.callees.end())
@@ -437,10 +604,16 @@ private:
             // un cadre qui dépend du mode de build. Dans une gestion d'erreur, seul « Dans tous les cas »
             // s'exécute à coup sûr : une erreur peut interrompre « Essayer », et l'autre cadre l'attend.
             const bool sure = n.type == kNodeWhile || n.type == kNodeTimed || n.type == kNodeSequence ||
-                              (n.type == kNodeDisable && disableState(n) != kDisableDebug);
+                              (n.type == kNodeDisable && disableState(n) != kDisableDebug && disableState(n) != kDisableMacro);
             for (std::size_t f = 0; f < n.frames.size(); ++f) {
                 const bool runs = sure || (n.type == kNodeTry && f == kTryFinally);
                 collectAccesses(n.frames[f], ox + n.x, oy + n.y, conditional || !runs, va, out);
+            }
+            for (const Tunnel& t : n.tunnels) {
+                if (t.var.empty() || t.kind != "shift") continue;
+                const bool inside = conditional || !sure;   // une boucle For peut ne faire aucun tour
+                out.push_back({&n, ox + n.x, oy + n.y + t.y, inside, t.var, false});
+                out.push_back({&n, ox + n.x, oy + n.y + t.y, inside, t.var, true});
             }
         }
     }
@@ -465,6 +638,8 @@ private:
             if (isConcrete(declared)) info.type = declared;
             else if (v.scope == "in" || v.scope == kScopeInOut) info.type = Type::F64;    // une entrée a toujours un type déclaré
             else info.automatic = true;
+            if (declared == Type::Matrix && !isMatrixValue(v.def))
+                error(vi.name, "", "La valeur initiale de la variable « " + v.name + " » n'est pas une matrice : ses lignes doivent avoir la même longueur.");
             va.vars[v.id] = info;
         }
 
@@ -472,7 +647,7 @@ private:
         std::map<std::string, std::tuple<double, double, std::string>> place;
         for (const Access& a : accesses) {
             if (a.conditional) conditional.insert(a.node->id);
-            const std::string id = a.node->props["var"].asString();
+            const std::string& id = a.var;
             auto it = va.vars.find(id);
             if (it == va.vars.end()) {
                 const auto git = result_.globals.find(id);
@@ -483,8 +658,8 @@ private:
                 it = va.vars.insert({id, info}).first;
             }
             VarInfo& v = it->second;
-            ++(isWrite(*a.node) ? v.writes : v.reads);
-            if (v.scope == "global") ++(isWrite(*a.node) ? result_.globals[id].writes : result_.globals[id].reads);
+            ++(a.write ? v.writes : v.reads);
+            if (v.scope == "global") ++(a.write ? result_.globals[id].writes : result_.globals[id].reads);
             const auto key = std::make_tuple(a.y, a.x, a.node->id);
             const auto pit = place.find(id);
             if (pit == place.end() || key < pit->second) {
@@ -533,6 +708,30 @@ private:
             else ranked.push_back({std::make_tuple(0, std::get<0>(pit->second), std::get<1>(pit->second), k), &v});
         }
         std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        // Une entrée répétable (0.18) et une sortie répétable (0.21) : une de chaque au plus par VI, et
+        // des tableaux. Le type d'une sortie automatique n'est connu qu'après l'analyse de son diagramme :
+        // c'est alors qu'on vérifie qu'il en est un (analyzeVi, à la mise à jour de l'interface).
+        const Variable* repeated = nullptr;
+        const Variable* repeatedOut = nullptr;
+        for (const Variable& v : vi.variables) {
+            if (!v.repeat) continue;
+            const std::string& node = va.vars[v.id].firstNode;
+            const bool out = v.scope == "out";
+            if (v.scope != "in" && !out)
+                error(vi.name, node, "« " + v.name + " » ne peut pas être répétable : seules une entrée et une sortie du VI le sont "
+                                     "(ni une entrée et sortie, ni une variable locale).");
+            else if (!out && !va.vars[v.id].type.isArray())
+                error(vi.name, node, "L'entrée répétable « " + v.name + " » doit être un tableau : le VI y lit les valeurs reçues, "
+                                     "une par entrée de l'appel.");
+            else if (out && isConcrete(va.vars[v.id].type) && !va.vars[v.id].type.isArray())
+                error(vi.name, node, notArrayOutput(v.name));
+            else if (out && repeatedOut)
+                error(vi.name, node, "Un VI n'a qu'une sortie répétable : « " + repeatedOut->name + " » et « " + v.name + " » le sont toutes deux.");
+            else if (!out && repeated)
+                error(vi.name, node, "Un VI n'a qu'une entrée répétable : « " + repeated->name + " » et « " + v.name + " » le sont toutes deux.");
+            else
+                (out ? repeatedOut : repeated) = &v;
+        }
         for (const auto& r : ranked) {
             const Variable& v = *r.second;
             if (v.scope == "local") continue;
@@ -545,9 +744,33 @@ private:
             t.def = v.def;
             t.base = v.base;
             t.inout = v.scope == kScopeInOut;
+            t.repeats = &v == repeated || &v == repeatedOut;
             if (v.scope != "out") va.iface.inputs.push_back(t);
             if (v.scope != "in") va.iface.outputs.push_back(t);
         }
+        // Forme de la fonction (0.22) : celle de l'entrée répétable, ou de la sortie répétable seule. Le
+        // VI principal reçoit ses valeurs de la ligne de commande, en un tableau ; la liste variable du C
+        // ne transmet que des scalaires que le C sait promouvoir.
+        const Variable* carrier = repeated ? repeated : repeatedOut;
+        va.iface.form = carrier ? carrier->form : std::string();
+        if (!va.iface.form.empty()) {
+            const std::string& node = va.vars[carrier->id].firstNode;
+            const Type element = va.vars[carrier->id].type.element();
+            if (vi.name == project_.mainVi) {
+                error(vi.name, node, "Le VI principal reçoit ses valeurs de la ligne de commande, en un tableau : « " + carrier->name +
+                                         " » y garde la forme tableau.");
+                va.iface.form.clear();
+            } else if (va.iface.form == "c" && repeated && element != Type::Bool && element != Type::I32 && element != Type::F64) {
+                error(vi.name, node, "La liste variable du C ne transmet que des entiers, des flottants et des booléens : les valeurs de « " +
+                                         carrier->name + " » sont de type " + typeLabel(element) +
+                                         ". Choisissez la forme tableau ou le modèle variadique.");
+                va.iface.form.clear();
+            }
+        }
+        // L'entrée répétable vient la dernière, et la sortie répétable aussi : l'appel s'étire par le bas,
+        // comme Additionner.
+        std::stable_partition(va.iface.inputs.begin(), va.iface.inputs.end(), [](const Terminal& t) { return !t.repeats; });
+        std::stable_partition(va.iface.outputs.begin(), va.iface.outputs.end(), [](const Terminal& t) { return !t.repeats; });
         for (const Variable& v : vi.variables)
             if (v.scope == "local" && va.vars[v.id].reads + va.vars[v.id].writes > 0) va.locals.push_back(v.id);
     }
@@ -678,9 +901,35 @@ private:
             if (info.kind == NodeKind::SubVi && !info.callee.empty() &&
                 std::find(va.liveCallees.begin(), va.liveCallees.end(), info.callee) == va.liveCallees.end())
                 va.liveCallees.push_back(info.callee);
+            // Registre sur une variable (0.20) : il la lit si sa valeur sert, dedans ou après la boucle, et
+            // il y écrit si une autre valeur que la sienne lui revient à droite.
+            for (const auto& rv : info.registerVars) {
+                const auto var = va.vars.find(rv.second);
+                if (var == va.vars.end()) continue;
+                ++alive[rv.second];
+                if (info.innerUsed.count(rv.first) || info.usedOut.count(rv.first)) ++var->second.liveReads;
+                if (info.innerIn.empty()) continue;
+                const auto next = info.innerIn[0].find(rv.first);
+                if (next != info.innerIn[0].end() && next->second.connected &&
+                    !(next->second.source.node == info.node->id && next->second.source.pin == rv.first))
+                    ++var->second.liveWrites;
+            }
+            // Nœuds d'arguments (0.22) : « Argument suivant » et « Nombre d'arguments » lisent l'entrée
+            // répétable ; « Écrire l'argument suivant », câblé, écrit dans la sortie répétable.
+            if (!info.argVar.empty() && va.vars.count(info.argVar)) {
+                ++alive[info.argVar];
+                const bool input = va.iface.repeatedInput() && va.iface.repeatedInput()->id == info.argVar;
+                if ((info.kind == NodeKind::ArgNext || info.kind == NodeKind::ArgCount) && input) ++va.vars[info.argVar].liveReads;
+                if (info.kind == NodeKind::ArgWrite && info.in.count("in") && info.in.at("in").connected) ++va.vars[info.argVar].liveWrites;
+            }
             if (info.var.empty()) continue;
-            if (info.kind == NodeKind::VarRead && info.usedOut.count("out")) ++va.vars[info.var].liveReads;
-            if (info.kind == NodeKind::VarWrite && info.in.count("in") && info.in.at("in").connected) ++va.vars[info.var].liveWrites;
+            const bool liveRead = info.kind == NodeKind::VarRead && info.usedOut.count("out");
+            const bool liveWrite = info.kind == NodeKind::VarWrite && info.in.count("in") && info.in.at("in").connected;
+            if (liveRead) ++va.vars[info.var].liveReads;
+            if (liveWrite) ++va.vars[info.var].liveWrites;
+            // Sous la liste du C (0.22), un accès câblé à l'entrée ou à la sortie répétable la prendrait pour
+            // un tableau ; un accès sans fil, qui ne fait rien, reste permis : il donne accès à ses propriétés.
+            if (liveRead || liveWrite) refuseListAccess(vi, *info.node, info.var, liveRead ? "out" : "in");
         }
         for (const auto& kv : va.vars) {
             if (kv.second.scope != "global") continue;
@@ -718,6 +967,14 @@ private:
             // Une sortie qu'on lit, ou qu'aucune écriture ne remplace à coup sûr, part de sa valeur
             // initiale. Une entrée et sortie part de ce que l'appelant lui donne.
             t.needsInit = !t.inout && (v.liveReads > 0 || !v.surelyWritten);
+            // Sortie répétable (0.21) : un tableau, dont l'appel montre les éléments un par un. Une sortie
+            // automatique dont on ne connaît pas le type a déjà son erreur ; une autre qui n'est pas un
+            // tableau cesse d'être répétable, pour que ses appels ne disent pas une seconde fois la même chose.
+            if (t.repeats && !t.type.isArray()) {
+                if (isConcrete(t.type)) error(vi.name, v.firstNode, notArrayOutput(v.name));
+                t.repeats = false;
+                if (!va.iface.repeatedInput()) va.iface.form.clear();
+            }
         }
     }
 
@@ -744,6 +1001,8 @@ private:
             }
         } else if (n.type == kNodeComment) {
             info.kind = NodeKind::Comment;
+        } else if (n.type == kNodeArgCount || n.type == kNodeArgNext || n.type == kNodeArgWrite) {
+            describeArgs(vi, info);
         } else if (n.type == kNodeSubVi) {
             info.kind = NodeKind::SubVi;
             info.callee = n.props["vi"].asString();
@@ -756,17 +1015,62 @@ private:
                     error(vi.name, n.id, "Appel récursif : un VI ne peut pas s'appeler lui-même, directement ou non (« " +
                                              info.callee + " »).");
                 const ViInterface& ci = result_.vis[info.callee].iface;
+                // Un seul nombre d'exemplaires pour l'appel : celui de l'entrée répétable, que suit la sortie
+                // répétable, une sortie en face de chaque entrée ; ou celui de la sortie répétable seule.
+                const Terminal* carrier = nullptr;
+                for (const Terminal& t : ci.inputs)
+                    if (t.repeats) carrier = &t;
+                const bool paired = carrier != nullptr;
+                for (const Terminal& t : ci.outputs)
+                    if (t.repeats && !carrier) carrier = &t;
+                const int count = carrier ? viRepeatCount(vi, n, *carrier, info.callee, !paired) : 0;
                 for (const Terminal& t : ci.inputs) {
+                    if (t.repeats) {
+                        // Entrée répétable (0.18) : une broche par élément, autant que le nœud en demande ;
+                        // non câblée, elle prend l'élément de même rang de la valeur initiale, ou zéro.
+                        for (int k = 1; k <= count; ++k) {
+                            PinDef p = makePin(repeatedPinId(t.id, k), repeatedPinName(t.name, k), t.type.element());
+                            p.hasDefault = true;
+                            if (t.def.isArray() && static_cast<std::size_t>(k - 1) < t.def.size()) p.def = t.def.at(static_cast<std::size_t>(k - 1));
+                            p.origin = t.id;
+                            p.copy = k;
+                            p.repeats = true;
+                            info.inputs.push_back(p);
+                        }
+                        continue;
+                    }
                     PinDef p = makePin(t.id, t.name, t.type);
                     p.hasDefault = true;   // entrée non câblée : valeur initiale de la variable
                     p.def = t.def;
                     info.inputs.push_back(p);
                 }
-                for (const Terminal& t : ci.outputs) info.outputs.push_back(makePin(t.id, t.name, t.type));
+                for (const Terminal& t : ci.outputs) {
+                    if (t.repeats) {
+                        // Sortie répétable (0.21) : une broche par élément du tableau que rend le VI, au-delà
+                        // de sa taille la valeur nulle du type, comme « Indexer un tableau ».
+                        for (int k = 1; k <= count; ++k) {
+                            PinDef p = makePin(repeatedPinId(t.id, k), repeatedPinName(t.name, k), t.type.element());
+                            p.origin = t.id;
+                            p.copy = k;
+                            p.repeats = true;
+                            info.outputs.push_back(p);
+                        }
+                        continue;
+                    }
+                    info.outputs.push_back(makePin(t.id, t.name, t.type));
+                }
             }
         } else if (n.type == kNodeCode) {
             info.kind = NodeKind::Code;
             describeCode(vi, info);
+        } else if (n.type == kNodeProp || n.type == kNodeMethod) {
+            describeMember(vi, info);
+        } else if (n.type == kNodeFormat || n.type == kNodePrintf || n.type == kNodeScan) {
+            describeFormat(vi, info);
+        } else if (n.type == kNodeMacro) {
+            describeMacro(vi, info);
+        } else if (n.type == kNodeMacroCall) {
+            describeMacroCall(vi, info);
         } else if (n.isStructure()) {
             info.kind = n.type == kNodeWhile ? NodeKind::While
                         : n.type == kNodeFor ? NodeKind::For
@@ -779,6 +1083,9 @@ private:
         } else if (const BlockDef* b = project_.blocks.find(n.type)) {
             info.kind = NodeKind::Block;
             info.block = b;
+            for (const ParamDef& p : b->params)
+                if (p.type == Type::Matrix && !isMatrixValue(n.props.has(p.id) ? n.props[p.id] : p.def))
+                    error(vi.name, n.id, "Les lignes de cette matrice n'ont pas toutes la même longueur.");
             info.inputs = b->inputsFor(n.props);     // le groupe répété, en autant d'exemplaires que le nœud en demande
             info.outputs = b->outputsFor(n.props);
             if (const PinDef* repeated = b->repeated()) {
@@ -802,6 +1109,369 @@ private:
             error(vi.name, n.id, "Bloc inconnu : « " + n.type + " ».");
         }
         return info;
+    }
+
+    // Sous la forme « liste variable du C » (0.22), l'entrée répétable n'est pas un tableau du VI, ni la
+    // sortie répétable : le VI lit l'une et écrit l'autre par les nœuds d'arguments.
+    bool refuseListAccess(const Vi& vi, const Node& n, const std::string& varId, const std::string& pin = std::string())
+    {
+        const ViInterface& iface = result_.vis[vi.name].iface;
+        if (iface.form != "c") return false;
+        const Terminal* in = iface.repeatedInput();
+        const Terminal* out = iface.repeatedOutput();
+        if (in && in->id == varId)
+            error(vi.name, n.id, "Sous la forme « liste variable du C », « " + in->name + " » ne se lit pas comme un tableau : « Argument suivant » "
+                                 "donne ses valeurs une à une, et « Nombre d'arguments » leur nombre.", pin);
+        else if (out && out->id == varId)
+            error(vi.name, n.id, "Sous la forme « liste variable du C », « " + out->name + " » ne s'écrit pas comme un tableau : « Écrire "
+                                 "l'argument suivant » en écrit les éléments un à un, à l'adresse que l'appel a donnée.", pin);
+        else
+            return false;
+        return true;
+    }
+
+    // Nœuds d'arguments (0.22) : le nombre de valeurs de l'entrée répétable du VI (ou de ses sorties
+    // répétables, s'il n'a qu'elles), la valeur suivante, l'écriture de la sortie suivante. Le type de
+    // l'élément d'une sortie automatique se lit à chaque passe de l'analyse.
+    void describeArgs(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const ViAnalysis& va = result_.vis[vi.name];
+        const Terminal* in = va.iface.repeatedInput();
+        const Terminal* out = va.iface.repeatedOutput();
+        const auto elementOf = [&](const Terminal* t) {
+            const auto it = va.vars.find(t->id);
+            return it == va.vars.end() ? Type::Unknown : it->second.type.element();
+        };
+        if (n.type == kNodeArgCount) {
+            info.kind = NodeKind::ArgCount;
+            info.outputs.push_back(makePin("out", "nombre", Type::I32));
+            const Terminal* t = in ? in : out;
+            if (!t)
+                error(vi.name, n.id, "« Nombre d'arguments » compte les valeurs de l'entrée répétable du VI, ou ses sorties répétables : "
+                                     "ce VI n'en a pas.");
+            else if (!in && va.iface.form.empty())
+                error(vi.name, n.id, "« Nombre d'arguments » ne connaît pas le nombre de sorties de l'appel : sous la forme tableau, le VI "
+                                     "rend un tableau sans le savoir. Choisissez la liste variable du C ou le modèle variadique pour « " +
+                                     t->name + " ».");
+            else
+                info.argVar = t->id;
+        } else if (n.type == kNodeArgNext) {
+            info.kind = NodeKind::ArgNext;
+            info.outputs.push_back(makePin("out", "valeur", in ? elementOf(in) : Type::Unknown));
+            if (!in) error(vi.name, n.id, "« Argument suivant » lit l'entrée répétable du VI : ce VI n'en a pas.");
+            else info.argVar = in->id;
+        } else {
+            info.kind = NodeKind::ArgWrite;
+            info.inputs.push_back(makePin("in", "valeur", out ? elementOf(out) : Type::Unknown));
+            if (!out) error(vi.name, n.id, "« Écrire l'argument suivant » écrit la sortie répétable du VI : ce VI n'en a pas.");
+            else info.argVar = out->id;
+        }
+    }
+
+    // Nœud de propriétés ou de méthode (0.19) : un bloc fait pour lui, d'après ce que le type de valeur
+    // offre (classes de la bibliothèque). Son entrée « o » reçoit la valeur ; un nœud de propriétés a une
+    // sortie par propriété choisie (props.items), calculée par sa propre expression ; un nœud de méthode,
+    // les entrées et les sorties de la méthode (props.method). Il passe ensuite pour un bloc ordinaire :
+    // typage, conversions, code.
+    void describeMember(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const bool method = n.type == kNodeMethod;
+        auto b = std::make_shared<BlockDef>();
+        info.kind = NodeKind::Block;
+        info.own = b;
+        info.block = b.get();
+        b->library = "core";
+        const std::string asked = n.props["class"].asString();
+        const ClassDef* c = project_.blocks.findClass(parseType(asked));
+        if (!c) {
+            b->id = method ? "method" : "prop";
+            b->name = method ? "Méthode" : "Propriétés";
+            b->inputs.push_back(makePin("o", "valeur", Type::Any));
+            info.inputs = b->inputs;
+            error(vi.name, n.id,
+                  std::string(method ? "Ce nœud de méthode" : "Ce nœud de propriétés") + " ne désigne aucun type de valeur qui en ait (« " +
+                      asked + " ») : une matrice ou un complexe.");
+            return;
+        }
+        b->category = c->category;
+        for (const Json& inc : c->raw["includes"].items()) b->includes.push_back(inc.asString());
+        b->inputs.push_back(makePin("o", c->noun, c->type));
+        if (!method) {
+            b->id = "prop";
+            b->name = "Propriétés " + c->of;
+            std::set<std::string> seen;
+            for (const Json& item : n.props["items"].items()) {
+                const std::string id = item.asString();
+                const MemberDef* m = c->property(id);
+                if (!m) {
+                    error(vi.name, n.id, "« " + id + " » n'est pas une propriété " + c->of + ".");
+                    continue;
+                }
+                if (!seen.insert(id).second) {
+                    error(vi.name, n.id, "La propriété « " + m->name + " » figure deux fois sur ce nœud.");
+                    continue;
+                }
+                PinDef out = m->outputs[0];
+                out.id = id;
+                out.name = m->name;
+                out.expr = m->expr;
+                b->outputs.push_back(out);
+            }
+            if (n.props["items"].size() == 0) error(vi.name, n.id, "Ce nœud de propriétés n'en montre aucune : choisissez-en une.");
+        } else {
+            const std::string id = n.props["method"].asString();
+            const MemberDef* m = c->method(id);
+            b->id = "method." + (m ? id : std::string("aucune"));
+            b->name = m ? m->name : "Méthode " + c->of;
+            if (!m) {
+                error(vi.name, n.id,
+                      id.empty() ? "Ce nœud de méthode n'en désigne aucune : choisissez-en une."
+                                 : "« " + id + " » n'est pas une méthode " + c->of + ".");
+            } else {
+                for (const PinDef& p : m->inputs) b->inputs.push_back(p);
+                b->outputs = m->outputs;
+                b->expr = m->expr;
+            }
+        }
+        info.inputs = b->inputs;
+        info.outputs = b->outputs;
+    }
+
+    // Nœuds de format (0.24) : un bloc fait d'après leur format, une broche par conversion, du type qu'elle
+    // demande. Un format faux est signalé ; les conversions lues avant la faute gardent leurs broches, et
+    // leurs fils, le temps de le corriger. Le gabarit appelle le runtime (fl_text.h) : flrt::format,
+    // flrt::print_format ou flrt::scan, avec le format en littéral, déjà vérifié.
+    void describeFormat(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const bool scan = n.type == kNodeScan;
+        const bool print = n.type == kNodePrintf;
+        auto b = std::make_shared<BlockDef>();
+        info.kind = NodeKind::Block;
+        info.own = b;
+        info.block = b.get();
+        b->library = "core";
+        b->id = n.type;
+        b->name = scan ? "Lire selon un format" : print ? "Afficher selon un format" : "Formater";
+        b->category = print ? "Console" : "Chaîne";
+        b->includes.push_back("\"fl_text.h\"");
+        ParsedFormat f;
+        std::string err;
+        if (!parseFormat(n.props["format"].asString(), scan, f, err))
+            error(vi.name, n.id, "Le format de « " + b->name + " » n'est pas valable : " + err + ".");
+        // Une conversion écrite deux fois porte son rang dans le nom de sa broche : « %d (1) », « %d (2) ».
+        std::map<std::string, int> seen, total;
+        for (const FormatConv& c : f.convs)
+            if (c.assign) ++total[c.spec];
+        std::vector<std::string> args;
+        int k = 0;
+        for (const FormatConv& c : f.convs) {
+            if (!c.assign) continue;
+            ++k;
+            const std::string id = "v" + std::to_string(k);
+            const std::string name = total[c.spec] > 1 ? c.spec + " (" + std::to_string(++seen[c.spec]) + ")" : c.spec;
+            PinDef p = makePin(id, name, c.type);
+            if (scan) {
+                b->outputs.push_back(p);
+                args.push_back("$" + id);
+            } else {
+                b->inputs.push_back(p);
+                // %c reçoit le code d'un caractère, écrit en UTF-8 ; %u, %o, %x et %X attendent un non signé.
+                args.push_back(c.letter == 'c' ? "flrt::char_of($" + id + ")"
+                               : std::string("uoxX").find(c.letter) != std::string::npos ? "static_cast<uint32_t>($" + id + ")"
+                                                                                       : "$" + id);
+            }
+        }
+        // Le littéral passe dans un gabarit, où « $ » s'écrit « $$ ».
+        const auto literal = [](const std::string& text) {
+            std::string out;
+            for (const char ch : cppStringLiteral(text)) {
+                if (ch == '$') out += '$';
+                out += ch;
+            }
+            return out;
+        };
+        std::string plain;   // sans conversion : le texte, « %% » réduit
+        for (std::size_t i = 0; i < f.text.size(); ++i) {
+            plain += f.text[i];
+            if (f.text[i] == '%' && i + 1 < f.text.size() && f.text[i + 1] == '%') ++i;
+        }
+        std::string tail;
+        for (const std::string& a : args) tail += ", " + a;
+        if (scan) {
+            b->inputs.insert(b->inputs.begin(), makePin("s", "texte", Type::String));
+            b->outputs.push_back(makePin("n", "lus", Type::I32));
+            b->outputs.push_back(makePin("rest", "reste", Type::String));
+            b->code.push_back("$n = flrt::scan($s, " + literal(f.text) + ", $rest" + tail + ");");
+        } else if (print) {
+            b->code.push_back(args.empty() ? "flrt::write_text(" + literal(plain) + ");"
+                                           : "flrt::print_format(" + literal(f.text) + tail + ");");
+        } else {
+            b->outputs.push_back(makePin("out", "chaîne", Type::String));
+            b->expr = args.empty() ? "std::string(" + literal(plain) + ")" : "flrt::format(" + literal(f.text) + tail + ")";
+        }
+        info.inputs = b->inputs;
+        info.outputs = b->outputs;
+    }
+
+    // Valeur d'une macro (0.25) : un bloc fait pour elle, une sortie du type de sa valeur, que le code lit par
+    // le nom de la macro, entre parenthèses : une valeur comme « 4 + 4 » reste un tout. La macro est celle du
+    // VI, à défaut celle du projet ; désactivée, sans valeur ou d'une valeur qui n'est pas un littéral, elle
+    // ne se lit pas.
+    void describeMacro(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        auto b = std::make_shared<BlockDef>();
+        info.kind = NodeKind::Block;
+        info.own = b;
+        info.block = b.get();
+        b->library = "core";
+        b->id = "macro";
+        b->category = "Constantes";
+        const std::string name = n.props["name"].asString();
+        b->name = name.empty() ? "Valeur d'une macro" : "Valeur de " + name;
+        Type type = Type::Unknown;
+        const MacroDef* def = name.empty() ? nullptr : macroInBothModes(vi, n, name);
+        if (name.empty()) {
+            error(vi.name, n.id, "Ce nœud ne désigne aucune macro : choisissez-en une dans ses propriétés.");
+        } else if (!def) {
+            // Dit par macroInBothModes.
+        } else if (def->function) {
+            error(vi.name, n.id, "« " + name + " » est une macro-fonction : elle s'appelle, par le bloc « Appeler une macro », elle ne se lit pas.");
+        } else if (trim(def->value).empty()) {
+            error(vi.name, n.id, "La macro « " + name + " » n'a pas de valeur : elle se teste (defined), elle ne se lit pas.");
+        } else {
+            // La valeur peut changer avec le mode Débogage, pas son type : le fil qui en part n'en a qu'un.
+            const auto& worlds = viWorlds_[vi.name];
+            type = macroValueType(worlds.first.at(name).value, worlds.first);
+            const Type other = macroValueType(worlds.second.at(name).value, worlds.second);
+            if (type == Type::Unknown || other == Type::Unknown) {
+                const std::string& bad = type == Type::Unknown ? worlds.first.at(name).value : worlds.second.at(name).value;
+                error(vi.name, n.id, "La valeur de la macro « " + name + " » (« " + bad +
+                                         " ») n'est ni un nombre, ni une chaîne, ni un booléen : elle ne se lit pas dans le diagramme.");
+                type = Type::Unknown;
+            } else if (type != other) {
+                error(vi.name, n.id, "La macro « " + name + " » n'a pas le même type de valeur avec et sans le mode Débogage (" + typeLabel(type) +
+                                         ", " + typeLabel(other) + ") : le fil qui en part n'en a qu'un.");
+                type = Type::Unknown;
+            }
+        }
+        b->outputs.push_back(makePin("out", name.empty() ? "valeur" : name, type));
+        // Recopiée chez les blocs qui la lisent, comme une constante ; entre parenthèses, pour qu'une
+        // valeur comme « 4 + 2 » ne se mêle pas à l'expression qui l'emploie.
+        b->isInline = true;
+        if (type != Type::Unknown) b->expr = type == Type::String ? "std::string(" + name + ")" : "(" + name + ")";
+        info.inputs = b->inputs;
+        info.outputs = b->outputs;
+    }
+
+    // La macro « name », vue par le VI au bout de ses macros (0.28) : définie avec et sans FL_DEBUG, celle
+    // de la lecture sans. Sinon nul, et l'erreur est dite : inconnue, désactivée, dans une branche jamais
+    // compilée, ou dans un seul des deux modes.
+    const MacroDef* macroInBothModes(const Vi& vi, const Node& n, const std::string& name)
+    {
+        const auto& worlds = viWorlds_[vi.name];
+        const auto a = worlds.first.find(name);
+        const auto b = worlds.second.find(name);
+        const bool inA = a != worlds.first.end() && !a->second.predefined;
+        const bool inB = b != worlds.second.end() && !b->second.predefined;
+        if (inA && inB) return &a->second;
+        if (inA || inB) {
+            error(vi.name, n.id, "La macro « " + name + " » n'est définie " + (inA ? "que hors du mode Débogage" : "qu'en mode Débogage") +
+                                     " : dans l'autre mode, ce bloc ne compilerait pas. Définissez-la dans les deux branches de sa condition.");
+            return nullptr;
+        }
+        bool inactive = false, written = false;
+        for (const std::vector<Macro>* list : {&project_.macros, &vi.macros}) {
+            for (const Macro& m : *list) {
+                if (!m.isDefine() || m.name != name) continue;
+                written = true;
+                inactive = inactive || !m.active;
+            }
+        }
+        if (inactive) error(vi.name, n.id, "La macro « " + name + " » est désactivée : elle n'est pas définie, et ne se lit donc pas.");
+        else if (written) error(vi.name, n.id, "La macro « " + name + " » n'est définie que dans une branche qui n'est pas compilée (#if, #ifdef…).");
+        else error(vi.name, n.id, "La macro « " + name + " » n'existe ni sur la page des macros du projet, ni dans ce VI.");
+        return nullptr;
+    }
+
+    // Appeler une macro (0.28) : une macro-fonction, vue comme un bloc. Une entrée par paramètre nommé
+    // (a1, a2…), autant d'entrées que le nœud en demande pour « ... » (v, v2…, props.repeat, 0 à 16) ;
+    // chacune reçoit ce qu'on lui câble. Ce que rend l'appel, la macro le dit (macroResult) : rien, et le
+    // bloc est une instruction, « NOM(a, b); » ; le type de la première entrée, ou un type donné, et le
+    // bloc a une sortie, « const double v = NOM(a, b); ».
+    void describeMacroCall(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        auto b = std::make_shared<BlockDef>();
+        info.kind = NodeKind::Block;
+        info.own = b;
+        info.block = b.get();
+        b->library = "core";
+        b->category = "Constantes";
+        b->macroArgs = true;
+        const std::string name = n.props["name"].asString();
+        std::string lower = asciiIdent(name);
+        for (char& c : lower)
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        b->id = lower.empty() ? std::string("macrocall") : "macrocall." + lower;
+        b->name = name.empty() ? "Appeler une macro" : name;
+        const MacroDef* def = name.empty() ? nullptr : macroInBothModes(vi, n, name);
+        if (name.empty()) error(vi.name, n.id, "Ce nœud n'appelle aucune macro : choisissez-en une dans ses propriétés.");
+        if (def && !def->function) {
+            error(vi.name, n.id, "La macro « " + name + " » ne prend pas de paramètres : elle se lit par le bloc « Valeur d'une macro », elle ne s'appelle pas.");
+            def = nullptr;
+        }
+        if (def) {
+            const MacroDef& other = viWorlds_[vi.name].second.at(name);
+            if (other.params != def->params || macroResult(other) != macroResult(*def)) {
+                error(vi.name, n.id, "La macro « " + name + " » n'a pas les mêmes paramètres, ou ne rend pas la même chose, avec et sans le mode Débogage : un seul bloc ne peut l'appeler dans les deux.");
+                def = nullptr;
+            }
+        }
+        if (!def) {
+            info.inputs = b->inputs;
+            info.outputs = b->outputs;
+            return;
+        }
+        const std::string result = macroResult(*def);
+        std::vector<std::string> args;
+        for (std::size_t k = 0; k < def->params.size(); ++k) {
+            if (def->params[k] == "...") break;
+            PinDef pin = makePin("a" + std::to_string(k + 1), def->params[k], Type::Any);
+            pin.own = !(k == 0 && result == "first");   // la première entrée donne son type à la sortie
+            b->inputs.push_back(pin);
+            args.push_back("$" + pin.id);
+        }
+        if (def->params.size() && def->params.back() == "...") {
+            int count = 1;
+            if (n.props.has(kPropRepeat)) {
+                const Json& asked = n.props[kPropRepeat];
+                const bool whole = asked.isNumber() && asked.asNumber() == static_cast<double>(asked.asInt(0));
+                if (!whole || asked.asInt(0) < 0 || asked.asInt(0) > kDefaultMaxRepeat)
+                    error(vi.name, n.id, "Les arguments de « ... » de « " + name + " » vont de 0 à " + std::to_string(kDefaultMaxRepeat) + ".");
+                else count = asked.asInt(0);
+            }
+            for (int k = 1; k <= count; ++k) {
+                PinDef pin = makePin(repeatedPinId("v", k), repeatedPinName("…1", k), Type::Any);
+                pin.own = true;
+                b->inputs.push_back(pin);
+                args.push_back("$" + pin.id);
+            }
+        }
+        const std::string call = name + "(" + join(args, ", ") + ")";
+        if (result == "none") {
+            b->code.push_back(call + ";");
+        } else if (result == "first" && b->inputs.empty()) {
+            error(vi.name, n.id, "La macro « " + name + " » rend le type de sa première entrée, mais n'en a aucune.");
+        } else {
+            b->outputs.push_back(makePin("out", "résultat", result == "first" ? Type::Any : parseType(result)));
+            b->expr = call;
+        }
+        info.inputs = b->inputs;
+        info.outputs = b->outputs;
     }
 
     // Broches d'un nœud de code C++ : celles qu'il déclare. Le nom d'une broche est celui de la variable
@@ -908,10 +1578,13 @@ private:
             } else if (!isLoop) {
                 error(vi.name, n.id, "Un registre à décalage n'a de sens que sur une boucle.", t.id);
             } else {
+                // Un registre sur une variable garde sa broche de valeur initiale : un fil qui y arrive
+                // quand même (fichier écrit à la main) est signalé, plutôt que de disparaître.
                 info.inputs.push_back(makePin(t.id, "registre à décalage", Type::Any));
                 info.innerSources.push_back(makePin(t.id, "registre à décalage", Type::Any));
                 info.innerSinks.push_back(makePin(t.id, "registre à décalage", Type::Any));
                 info.outputs.push_back(makePin(t.id, "registre à décalage", Type::Any));
+                if (!t.var.empty()) info.registerVars[t.id] = t.var;
             }
         }
         info.innerIn.assign(n.frames.size(), {});
@@ -923,6 +1596,22 @@ private:
             const std::string state = disableState(n);
             if (state == kDisableOn) info.frameLive[1] = 0;
             else if (state == kDisableOff) info.frameLive[0] = 0;
+            // Selon une condition (0.25) : les deux cadres comptent, comme selon le mode Débogage ; la valeur
+            // de la condition, avec les macros du projet et du VI, dit à l'éditeur lequel il hachure.
+            if (state == kDisableMacro) {
+                const std::string condition = n.props["condition"].asString();
+                const auto& worlds = viWorlds_[vi.name];
+                bool plain = false, debug = false;
+                std::string err;
+                if (!evalCondition(condition, worlds.first, plain, err)) {
+                    error(vi.name, n.id, trim(condition).empty() ? "Cette désactivation « selon une condition » n'a pas de condition : écrivez-la dans ses propriétés (defined(SIMULATION), NB_VOIES > 4…)."
+                                                              : "La condition de cette désactivation ne se lit pas : " + err + ".");
+                } else if (!evalCondition(condition, worlds.second, debug, err)) {
+                    error(vi.name, n.id, "La condition de cette désactivation ne se lit pas en mode Débogage (avec FL_DEBUG) : " + err + ".");
+                } else {
+                    result_.vis[vi.name].conditions[n.id] = {plain, debug};
+                }
+            }
         }
     }
 
@@ -1083,6 +1772,7 @@ private:
             case NodeKind::SubVi: return "l'entrée « " + pin.name + " » du sous-VI « " + info.callee + " »";
             case NodeKind::Block: return "l'entrée « " + pin.name + " » de « " + info.block->name + " »";
             case NodeKind::Code: return "l'entrée « " + pin.name + " » du nœud de code";
+            case NodeKind::ArgWrite: return "l'entrée « " + pin.name + " » de « Écrire l'argument suivant »";
             default: break;
         }
         return "l'entrée « " + pin.name + " »";
@@ -1107,6 +1797,45 @@ private:
             case NodeKind::VarRead:
                 info.out["out"] = info.var.empty() ? Type::Unknown : va.vars[info.var].type;
                 return;
+
+            case NodeKind::ArgCount:
+            case NodeKind::ArgNext:
+                info.out["out"] = info.outputs[0].type;
+                return;
+
+            case NodeKind::ArgWrite: {
+                // Écrire l'argument suivant (0.22) : un élément de la sortie répétable. Une sortie au type
+                // automatique devient un tableau de ce qu'on y écrit ainsi.
+                const PinDef& pin = info.inputs[0];
+                InputInfo ii = connectionOf(va, n.id, pin, scope);
+                VarInfo* v = info.argVar.empty() ? nullptr : &va.vars[info.argVar];
+                ii.type = v && v->type.isArray() ? v->type.element() : Type::Unknown;
+                if (!ii.connected) {
+                    error(vi.name, n.id, "L'entrée « valeur » de « Écrire l'argument suivant » n'est pas câblée : rien à écrire.", "in");
+                } else if (v && isConcrete(ii.sourceType)) {
+                    bool clash = false;
+                    if (v->automatic && deadDepth_ == 0 && ii.sourceType.rank < 4) {
+                        Type& seen = inferred_[info.argVar];
+                        const Type written(ii.sourceType.base, ii.sourceType.rank + 1);
+                        const Type common = seen == Type::Unknown ? written : unify(seen, written);
+                        if (common == Type::Unknown) {
+                            clash = true;
+                            error(vi.name, n.id,
+                                  "Types incompatibles sur la sortie « " + v->name + " » : elle reçoit ailleurs " + typeLabel(seen) +
+                                      ", ici des éléments de type " + typeLabel(ii.sourceType) + ".",
+                                  "in", ii.wire);
+                        } else {
+                            seen = common;
+                        }
+                    }
+                    if (!clash && isConcrete(ii.type)) {
+                        if (!convertible(ii.sourceType, ii.type)) mismatch(vi, info, pin, ii.type, ii.sourceType, ii.wire);
+                        else ii.coerced = ii.sourceType != ii.type;
+                    }
+                }
+                info.in["in"] = ii;
+                return;
+            }
 
             case NodeKind::VarWrite: {
                 const PinDef& pin = info.inputs[0];
@@ -1203,27 +1932,189 @@ private:
         }
     }
 
+    static std::string notArrayOutput(const std::string& name)
+    {
+        return "La sortie répétable « " + name + " » doit être un tableau : chacun de ses éléments sort par sa propre sortie de l'appel.";
+    }
+
+    // Nombre d'exemplaires d'un appel (propriété « repeat » du nœud) : de 1 à kViRepeatMax,
+    // kViRepeatDefault si le nœud n'en dit rien. t est l'entrée répétable du VI appelé, ou sa sortie
+    // répétable s'il n'a qu'elle (output). Un nombre hors de ces bornes est signalé, dans les mots de
+    // l'éditeur (blocks.js, inputRange) : le nombre d'entrées, ou de sorties.
+    int viRepeatCount(const Vi& vi, const Node& n, const Terminal& t, const std::string& callee, bool output)
+    {
+        if (!n.props.has(kPropRepeat)) return kViRepeatDefault;
+        const Json& asked = n.props[kPropRepeat];
+        const bool whole = asked.isNumber() && asked.asNumber() == static_cast<double>(asked.asInt(0));
+        if (!whole || asked.asInt(0) < 1 || asked.asInt(0) > kViRepeatMax) {
+            error(vi.name, n.id, std::string(output ? "Le nombre de sorties « " : "Le nombre d'entrées « ") + t.name + " » du sous-VI « " +
+                                     callee + " » va de 1 à " + std::to_string(kViRepeatMax) + ".");
+            return !whole || asked.asInt(0) < 1 ? 1 : kViRepeatMax;
+        }
+        return asked.asInt(0);
+    }
+
+    // Un tableau câblé sur une entrée d'un bloc « map » se reçoit élément par élément si son élément
+    // convient à la broche : un nombre pour une broche numérique, un booléen ou une chaîne pour la
+    // leur, toute valeur simple pour « any ». Sinon c'est une erreur de type, qui nomme le tableau.
+    // Un complexe convient à une broche flottante ou numérique d'un bloc « complex », à une broche
+    // complexe, et à « any » (0.17).
+    static bool elementFits(Type pin, Base element, bool complexOk)
+    {
+        const bool number = element == Base::I32 || element == Base::F64;
+        const bool complex = element == Base::Complex;
+        switch (pin.base) {
+            case Base::I32: return number;
+            case Base::F64:
+            case Base::Num: return number || (complexOk && complex);
+            case Base::Bool: return element == Base::Bool;
+            case Base::String: return element == Base::String;
+            case Base::Complex: return number || complex;
+            case Base::Any: return number || complex || element == Base::Bool || element == Base::String;
+            default: return false;
+        }
+    }
+
+    // Matrices (0.19) : un bloc « matrix » (Additionner, Soustraire, Multiplier, Diviser, Opposé) qui reçoit
+    // une matrice calcule par les opérateurs de flrt::Matrix, son expression telle quelle : A + B, A * v,
+    // k * A, A + k. Chaque entrée garde ce qu'elle reçoit, un tableau à deux dimensions devenant une
+    // matrice, un entier un flottant ; le résultat suit les règles du calcul matriciel, de gauche à droite,
+    // et celles de MATLAB pour un nombre ajouté ou retranché : à chaque élément.
+    bool receivesMatrix(const ViAnalysis& va, const NodeInfo& info, const Scope& scope) const
+    {
+        for (const PinDef& pin : info.inputs) {
+            const InputInfo ii = connectionOf(va, info.node->id, pin, scope);
+            if (ii.connected && ii.sourceType == Type::Matrix) return true;
+        }
+        return false;
+    }
+
+    void typeMatrixOperation(const Vi& vi, ViAnalysis& va, NodeInfo& info, const Scope& scope)
+    {
+        const Node& n = *info.node;
+        const std::string& op = info.block->id;
+        const std::string& name = info.block->name;
+        enum class Kind { None, Matrix, Number, Vector };
+        Kind acc = Kind::None;
+        bool failed = false;
+        for (std::size_t k = 0; k < info.inputs.size(); ++k) {
+            const PinDef& pin = info.inputs[k];
+            InputInfo ii = connectionOf(va, n.id, pin, scope);
+            if (!ii.connected) {
+                error(vi.name, n.id, "L'entrée « " + pin.name + " » de « " + name + " » n'est pas câblée.", pin.id);
+                failed = true;
+                info.in[pin.id] = ii;
+                continue;
+            }
+            const Type t = ii.sourceType;
+            Kind kind = Kind::None;
+            if (t == Type::Matrix || isTable(t)) {
+                kind = Kind::Matrix;
+                ii.type = Type::Matrix;
+            } else if (isNumeric(t)) {
+                kind = Kind::Number;
+                ii.type = Type::F64;
+            } else if (t.rank == 1 && (t.base == Base::I32 || t.base == Base::F64)) {
+                kind = Kind::Vector;
+                ii.type = Type(Base::F64, 1);
+            }
+            if (isConcrete(t) && kind == Kind::None) {
+                error(vi.name, n.id,
+                      "« " + name + " » calcule ici sur des matrices : " + inputName(info, pin) + " reçoit " + typeLabel(t) +
+                          (t.base == Base::Complex ? ", et il n'y a pas de matrice de complexes." : ", qui ne s'y combine pas."),
+                      pin.id, ii.wire);
+                failed = true;
+            }
+            if (kind != Kind::None) ii.coerced = ii.sourceType != ii.type;
+            info.in[pin.id] = ii;
+            if (failed || kind == Kind::None) continue;
+            // Ce que donne l'opération jusqu'à cette entrée.
+            const bool matrices = acc == Kind::Matrix && kind == Kind::Matrix;
+            std::string refused;
+            if (op == "num.add" || op == "num.sub") {
+                if (kind == Kind::Vector || acc == Kind::Vector)
+                    refused = "« " + name + " » une matrice et un tableau : il faut deux matrices de mêmes dimensions, ou une matrice et un nombre. "
+                              "Pour un calcul élément par élément, convertissez la matrice en tableau (« Matrice en tableau »).";
+                else if (kind == Kind::Matrix || acc == Kind::Matrix) acc = Kind::Matrix;
+                else acc = Kind::Number;
+            } else if (op == "num.neg") {
+                acc = kind;
+            } else if (op == "num.div") {
+                if (k == 0 && kind != Kind::Matrix)
+                    refused = "« Diviser » ne divise une matrice que par un nombre : x doit être la matrice.";
+                else if (k == 1 && kind != Kind::Number)
+                    refused = "« Diviser » ne divise une matrice que par un nombre (y reçoit " + typeLabel(t) + ").";
+                else acc = Kind::Matrix;
+            } else {   // num.mul : de gauche à droite
+                if (acc == Kind::None) acc = kind;
+                else if (matrices || (acc == Kind::Matrix && kind == Kind::Number) || (acc == Kind::Number && kind == Kind::Matrix)) acc = Kind::Matrix;
+                else if (acc == Kind::Number && kind == Kind::Number) acc = Kind::Number;
+                else if (acc == Kind::Matrix && kind == Kind::Vector) acc = Kind::Vector;
+                else
+                    refused = std::string("« Multiplier » : ") + (acc == Kind::Vector ? "un vecteur se multiplie à droite d'une matrice (A × v), pas à gauche." : "un nombre et un tableau ne se multiplient pas ici, où l'on calcule sur des matrices.");
+            }
+            if (!refused.empty()) {
+                error(vi.name, n.id, refused, pin.id, ii.wire);
+                failed = true;
+            }
+        }
+        info.generic = Type::Matrix;
+        info.mapRank = 0;
+        const Type result = failed ? Type::Unknown
+                            : acc == Kind::Vector ? Type(Base::F64, 1)
+                            : acc == Kind::Number ? Type::F64
+                                                  : Type::Matrix;
+        for (const PinDef& pin : info.outputs) info.out[pin.id] = result;
+    }
+
+    // Une matrice ne forme pas de tableau (0.19) : un bloc qui en ferait un tableau de matrices est refusé.
+    void refuseMatrixArrays(const Vi& vi, NodeInfo& info)
+    {
+        bool found = false;
+        for (auto& kv : info.out)
+            if (kv.second.base == Base::Matrix && kv.second.rank > 0) found = true;
+        for (auto& kv : info.in)
+            if (kv.second.type.base == Base::Matrix && kv.second.type.rank > 0) found = true;
+        if (!found) return;
+        error(vi.name, info.node->id,
+              "Une matrice ne forme pas de tableau : « " + info.block->name +
+                  " » en ferait un tableau de matrices. Convertissez-la en tableau (« Matrice en tableau ») si besoin.");
+        for (auto& kv : info.out) kv.second = Type::Unknown;
+    }
+
     void typeBlock(const Vi& vi, ViAnalysis& va, NodeInfo& info, const Scope& scope)
     {
         const Node& n = *info.node;
+        if (info.block->matrix && receivesMatrix(va, info, scope)) {
+            typeMatrixOperation(vi, va, info, scope);
+            return;
+        }
         // Entrées : connexions, puis résolution de T, la variable de type que partagent les broches
         // génériques du bloc. Une broche « any[] » lie T à l'élément du tableau câblé.
         Type generic = Type::Unknown;
         bool hasGeneric = false;
         bool numeric = false;
         bool conflict = false;
-        // Élément par élément (« map », 0.15) : une entrée simple reçoit aussi un tableau de nombres, dont
-        // chaque élément est traité comme la valeur attendue ; la sortie est un tableau de même forme. Les
-        // tableaux reçus ont tous le même nombre de dimensions : extra le dit, entrée par entrée.
+        // Élément par élément (« map », 0.15) : une entrée simple reçoit aussi un tableau, dont chaque
+        // élément est traité comme la valeur attendue ; la sortie est un tableau de même forme. Les
+        // tableaux reçus ont tous le même nombre de dimensions : extra le dit, entrée par entrée. Depuis
+        // la 0.16, l'élément peut être un booléen ou une chaîne, quand la broche l'admet (elementFits).
         const bool mapped = info.block->map;
+        // Nombres complexes (0.17) : un bloc « complex » qui reçoit un complexe sur une broche flottante
+        // ou numérique calcule en complexes ; ses broches flottantes, entrées et sorties, le deviennent.
+        const bool complexOk = info.block->complex;
+        bool complexArrived = false;
+        bool unordered = false;   // un complexe sur un bloc « ordered » : signalé
         std::map<std::string, int> extra;
+        std::map<std::string, Type> own;   // entrées qui ont leur propre type (« own », 0.23) : ce qu'elles ont reçu
         std::set<std::string> badRank;   // entrées dont le tableau n'a pas le nombre de dimensions des autres : déjà signalées
         int mapRank = 0;
         // Toutes les entrées génériques attendent-elles la même chose (deux valeurs, deux tableaux) ?
         bool symmetric = true;
+        Type genericFrom = Type::Unknown;   // ce qu'a reçu, tel quel, la première entrée qui a fixé T
         int genericRank = -1;
         for (const PinDef& pin : info.inputs) {
-            if (!isGeneric(pin.type)) continue;
+            if (!isGeneric(pin.type) || pin.own) continue;
             if (genericRank >= 0 && pin.type.rank != genericRank) symmetric = false;
             genericRank = pin.type.rank;
         }
@@ -1232,8 +2123,27 @@ private:
             if (!ii.connected && !ii.hasDefault)
                 error(vi.name, n.id, "L'entrée « " + pin.name + " » de « " + info.block->name + " » n'est pas câblée.", pin.id);
             Type received = ii.sourceType;   // ce que voit la broche : l'élément d'un tableau reçu élément par élément
-            if (mapped && ii.connected && isConcrete(received) && received.rank > 0 &&
-                (received.base == Base::I32 || received.base == Base::F64)) {
+            // Une matrice sur une entrée de tableau générique : son tableau à deux dimensions, converti (0.19).
+            if (received == Type::Matrix && isGeneric(pin.type) && pin.type.rank >= 1) received = Type(Base::F64, 2);
+            // Une matrice sur une entrée de nombre d'un bloc qui ne calcule pas sur des matrices : élément par
+            // élément, son tableau, converti, s'il s'applique à des tableaux (« Sinus » d'une matrice) ; de même
+            // sur l'entrée quelconque d'un tel bloc (« Égal élément par élément ? »).
+            const bool numberPin = pin.type.base == Base::Num || isNumeric(pin.type) || pin.type == Type::Complex;
+            if (received == Type::Matrix && ii.connected && (numberPin || (mapped && pin.type == Type::Any))) {
+                if (mapped) {
+                    received = Type(Base::F64, 2);
+                } else {
+                    error(vi.name, n.id,
+                          "« " + info.block->name + " » ne s'applique pas à une matrice. Pour un calcul sur chacun de ses éléments, convertissez-la en tableau (« Matrice en tableau »).",
+                          pin.id, ii.wire);
+                    conflict = true;
+                    received = Type::Unknown;
+                }
+            }
+            // Seule une entrée déclarée valeur simple s'applique élément par élément ; une entrée déclarée
+            // tableau reçoit son tableau entier (0.26).
+            if (mapped && pin.type.rank == 0 && ii.connected && isConcrete(received) && received.rank > 0 &&
+                elementFits(pin.type, received.base, complexOk)) {
                 if (mapRank == 0) mapRank = received.rank;
                 if (received.rank != mapRank) {
                     error(vi.name, n.id,
@@ -1248,26 +2158,46 @@ private:
                     received = Type(received.base, 0);
                 }
             }
-            if (isGeneric(pin.type)) {
+            if (complexOk && pin.type.base == Base::F64 && pin.type.rank == 0 && ii.connected && received == Type::Complex)
+                complexArrived = true;
+            if (pin.own && isGeneric(pin.type)) {
+                // Son propre type : ce qu'elle reçoit, sans l'accorder aux autres entrées du bloc.
+                if (ii.connected && isConcrete(received)) {
+                    const bool fits = received.rank >= pin.type.rank && (pin.type.base != Base::Num || isNumeric(Type(received.base, 0)));
+                    if (fits) own[pin.id] = received;
+                    else mismatch(vi, info, pin, pin.type, received, ii.wire);
+                }
+            } else if (isGeneric(pin.type)) {
                 hasGeneric = true;
                 if (pin.type.base == Base::Num) numeric = true;
                 if (ii.connected && isConcrete(received)) {
                     const Type source = received;
                     const Type bound = source.rank >= pin.type.rank ? Type(source.base, source.rank - pin.type.rank) : Type::Unknown;
-                    if (bound == Type::Unknown || (pin.type.base == Base::Num && !isNumeric(bound))) {
+                    const bool numberOk = isNumeric(bound) || (complexOk && bound == Type::Complex);
+                    if (bound == Type::Unknown || (pin.type.base == Base::Num && !numberOk)) {
                         mismatch(vi, info, pin, pin.type, source, ii.wire);
+                        conflict = true;
+                    } else if (info.block->ordered && bound.base == Base::Complex) {
+                        // Un bloc qui range ses valeurs : les complexes n'ont pas d'ordre. Dit une fois par bloc.
+                        if (!unordered)
+                            error(vi.name, n.id,
+                                  "« " + info.block->name + " » ne s'applique pas à des complexes : ils n'ont pas d'ordre.", pin.id, ii.wire);
+                        unordered = true;
                         conflict = true;
                     } else if (generic == Type::Unknown) {
                         generic = bound;
+                        genericFrom = ii.sourceType;
                     } else {
                         const Type u = unify(generic, bound);
                         if (u == Type::Unknown) {
                             // Ce que cette entrée devrait recevoir pour s'accorder avec les précédentes.
                             const Type expected(generic.base, generic.rank + pin.type.rank);
+                            // Un tableau reçu élément par élément se nomme tel qu'il a été câblé.
+                            const bool asWired = mapped && genericFrom.rank + ii.sourceType.rank > 0;
                             if (symmetric)
                                 error(vi.name, n.id,
                                       std::string("Types incompatibles : les entrées de ce bloc doivent être de même nature (") +
-                                          typeLabel(expected) + " et " + typeLabel(source) + " reçus).",
+                                          typeLabel(asWired ? genericFrom : expected) + " et " + typeLabel(asWired ? ii.sourceType : source) + " reçus).",
                                       pin.id, ii.wire);
                             else mismatch(vi, info, pin, expected, source, ii.wire);
                             conflict = true;
@@ -1281,15 +2211,24 @@ private:
         }
         if (conflict) generic = Type::Unknown;
         else if (hasGeneric && generic == Type::Unknown && numeric) generic = Type::F64;   // un bloc numérique travaille en flottant par défaut
+        // En complexes : le type générique numérique aussi, quand le complexe est arrivé par une broche flottante.
+        const bool complexMode = complexOk && !conflict && (complexArrived || generic.base == Base::Complex);
+        if (complexMode && numeric && (generic.base == Base::I32 || generic.base == Base::F64)) generic = Type(Base::Complex, generic.rank);
         info.generic = generic;
 
         const auto resolved = [&](Type declared) {
+            if (complexMode && declared.base == Base::F64) return Type(Base::Complex, declared.rank);
             if (!isGeneric(declared)) return declared;
             return generic == Type::Unknown ? Type::Unknown : Type(generic.base, generic.rank + declared.rank);
         };
         for (const PinDef& pin : info.inputs) {
             InputInfo& ii = info.in[pin.id];
-            ii.type = resolved(pin.type);
+            if (pin.own && isGeneric(pin.type)) {
+                const auto it = own.find(pin.id);
+                ii.type = it == own.end() ? Type::Unknown : it->second;
+            } else {
+                ii.type = resolved(pin.type);
+            }
             // Un tableau reçu élément par élément : la broche en attend un de même forme, de son type.
             if (const auto it = extra.find(pin.id); it != extra.end() && isConcrete(ii.type)) ii.type = Type(ii.type.base, it->second);
             if (badRank.count(pin.id) || !ii.connected || !isConcrete(ii.sourceType) || !isConcrete(ii.type)) continue;
@@ -1301,6 +2240,7 @@ private:
             const Type t = resolved(pin.type);
             info.out[pin.id] = info.mapRank > 0 && isConcrete(t) ? Type(t.base, t.rank + info.mapRank) : t;
         }
+        refuseMatrixArrays(vi, info);
     }
 
     // Cas d'une condition sur un entier ou une chaîne : chacun a ses valeurs, un seul est le cas par
@@ -1411,6 +2351,12 @@ private:
             if (!builtin && isLoop && t && t->indexing && t->kind == "in" && isConcrete(type)) {
                 if (type.isArray()) {
                     type = type.element();
+                } else if (type == Type::Matrix) {
+                    error(vi.name, n.id,
+                          "Un tunnel d'entrée indexé de " + what + " reçoit une matrice : convertissez-la en tableau (« Matrice en tableau ») "
+                          "pour en parcourir les lignes, ou désactivez l'indexation du tunnel.",
+                          pin.id, info.in[pin.id].wire);
+                    type = Type::Unknown;
                 } else {
                     error(vi.name, n.id,
                           "Un tunnel d'entrée indexé de " + what + " doit recevoir un tableau (reçu " + typeLabel(type) +
@@ -1421,10 +2367,19 @@ private:
             }
             info.innerOut[pin.id] = type;
         }
+        // Un registre sur une variable a le type de la variable : il ne s'élargit pas avec ce qu'on lui
+        // renvoie (une écriture qui ne s'accorde pas est signalée, voir typeVarRegister).
         std::vector<const Tunnel*> shifts;
         if (isLoop) {
-            for (const Tunnel& t : n.tunnels)
-                if (t.kind == "shift") shifts.push_back(&t);
+            for (const Tunnel& t : n.tunnels) {
+                if (t.kind != "shift") continue;
+                if (t.var.empty()) {
+                    shifts.push_back(&t);
+                } else {
+                    const auto v = va.vars.find(t.var);
+                    info.innerOut[t.id] = v == va.vars.end() ? Type::Unknown : v->second.type;
+                }
+            }
         }
 
         // c. Cadres. Le type d'un registre à décalage est le type commun de sa valeur initiale et de la
@@ -1494,6 +2449,8 @@ private:
                 typeOutputTunnel(vi, info, t, what);
             } else if (t.kind == "pass") {
                 if (info.kind == NodeKind::Sequence) typePassage(vi, info, t);
+            } else if (isLoop && !t.var.empty()) {
+                typeVarRegister(vi, va, info, t, what);
             } else if (isLoop) {
                 typeShiftRegister(vi, info, t, what);
             }
@@ -1637,6 +2594,11 @@ private:
             Type result = Type::Unknown;
             if (!ii.connected) {
                 if (used) error(vi.name, n.id, "Un tunnel de sortie de " + what + " n'est pas câblé à l'intérieur.", t.id);
+            } else if (ii.sourceType == Type::Matrix) {
+                error(vi.name, n.id,
+                      "Une matrice ne forme pas de tableau : désactivez l'indexation de ce tunnel de sortie de " + what +
+                          ", ou convertissez la matrice en tableau (« Matrice en tableau »).",
+                      t.id, ii.wire);
             } else if (isConcrete(ii.sourceType)) {
                 if (ii.sourceType.rank >= kMaxRank)
                     error(vi.name, n.id, "Un tunnel de sortie indexé de " + what + " produirait un tableau à trop de dimensions.", t.id, ii.wire);
@@ -1763,6 +2725,74 @@ private:
         info.out[t.id] = type;
     }
 
+    // Registre qui travaille sur une variable (0.20) : il en a le type, et ce qu'on lui câble à droite
+    // s'y écrit à la fin de chaque tour, avec les mêmes règles qu'une écriture. Il part de la valeur
+    // de la variable : rien ne se câble à sa gauche, dehors.
+    void typeVarRegister(const Vi& vi, ViAnalysis& va, NodeInfo& info, const Tunnel& t, const std::string& what)
+    {
+        const Node& n = *info.node;
+        InputInfo& next = info.innerIn[0][t.id];   // valeur à écrire, à droite et à l'intérieur
+        InputInfo& init = info.in[t.id];           // sans objet : signalé s'il est câblé
+        const auto it = va.vars.find(t.var);
+        if (it == va.vars.end()) {
+            error(vi.name, n.id,
+                  "Un registre à décalage de " + what +
+                      " travaille sur une variable qui n'existe plus : choisissez-en une autre, ou faites-le travailler sur une copie.",
+                  t.id);
+            info.out[t.id] = Type::Unknown;
+            return;
+        }
+        VarInfo& v = it->second;
+        const Type type = v.type;
+        next.type = type;
+        init.type = type;
+        info.out[t.id] = type;
+        if (refuseListAccess(vi, n, t.var, t.id)) return;
+        if (init.connected)
+            error(vi.name, n.id,
+                  "Le registre sur la variable « " + v.name + " » part de la valeur de la variable : il ne prend pas de valeur initiale à gauche.",
+                  t.id, init.wire);
+        if (v.constant) {
+            error(vi.name, n.id,
+                  "« " + v.name + " » est une constante du projet : un registre ne peut pas travailler dessus, puisqu'il y écrit à chaque tour. "
+                  "Faites-le travailler sur une copie.",
+                  t.id);
+            return;
+        }
+        if (!next.connected) {
+            error(vi.name, n.id,
+                  "Le registre sur la variable « " + v.name +
+                      " » n'est pas câblé à droite : reliez-y la valeur à écrire dans la variable à la fin de chaque tour.",
+                  t.id);
+            return;
+        }
+        if (next.source.node == n.id && next.source.pin == t.id) return;   // relié à lui-même : la variable ne change pas
+        if (!isConcrete(next.sourceType)) return;
+        bool clash = false;
+        if (v.automatic && deadDepth_ == 0) {
+            // Comme pour une écriture : le type d'une variable automatique se déduit de tout ce qu'on y écrit.
+            Type& seen = inferred_[t.var];
+            const Type common = seen == Type::Unknown ? next.sourceType : unify(seen, next.sourceType);
+            if (common == Type::Unknown) {
+                clash = true;
+                error(vi.name, n.id,
+                      "Types incompatibles sur la variable « " + v.name + " » : elle reçoit ailleurs " + typeLabel(seen) + ", ici " +
+                          typeLabel(next.sourceType) + ".",
+                      t.id, next.wire);
+            } else {
+                seen = common;
+            }
+        }
+        if (!clash && isConcrete(type)) {
+            if (!convertible(next.sourceType, type))
+                error(vi.name, n.id,
+                      "Types incompatibles sur le registre de la variable « " + v.name + " » : la variable est " + typeLabel(type) +
+                          ", la valeur renvoyée " + typeLabel(next.sourceType) + ".",
+                      t.id, next.wire);
+            else next.coerced = next.sourceType != type;
+        }
+    }
+
     const Project& project_;
     ProjectAnalysis& result_;
     std::map<std::string, int> state_;   // 0 : à faire, 1 : en cours, 2 : fait
@@ -1774,6 +2804,10 @@ private:
     int deadDepth_ = 0;                      // > 0 : on analyse le cadre écarté d'une structure de désactivation
     std::map<std::string, std::vector<Json>> expected_;   // « VI\nvariable » : valeurs attendues par cette entrée
     std::set<std::string> expecting_;                     // celles dont le parcours est en cours
+    // Ce que définissent les macros (0.28), sans puis avec FL_DEBUG : au bout de la liste du projet, et au
+    // bout de celle de chaque VI, lue à sa suite.
+    std::pair<MacroSet, MacroSet> projectWorlds_;
+    std::map<std::string, std::pair<MacroSet, MacroSet>> viWorlds_;
 };
 
 }  // namespace

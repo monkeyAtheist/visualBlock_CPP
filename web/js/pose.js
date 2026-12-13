@@ -44,6 +44,8 @@ function writePref(key, value) {
 function recentKey(item) {
   if (item.type === 'var') return item.props?.var ? null : 'var:' + (item.props?.scope || 'local');
   if (item.type === 'subvi') return 'subvi:' + item.props?.vi;
+  if (item.type === 'prop' || item.type === 'method') return item.type + ':' + item.props?.class;
+  if (item.type === 'disable' && item.props?.ask) return 'disable:' + item.props.ask;   // #ifdef, #ifndef, #if (0.28)
   return item.type;
 }
 
@@ -61,7 +63,7 @@ export function rememberPosed(item) {
 
 // Ordre des tuiles. Une famille que cette liste ne connaît pas (la catégorie d'une bibliothèque de
 // blocs du projet) vient après, dans l'ordre où le catalogue la présente.
-const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Algèbre', 'Console', 'Fichiers', 'Temps', 'Erreurs', 'Sous-VI'];
+const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Algèbre', 'Analyse', 'Signal', 'Console', 'Fichiers', 'Temps', 'Erreurs', 'Sous-VI'];
 
 // Pictogrammes, dessinés à l'encre sur 32 × 32 comme les symboles d'un plan. La couleur n'y dit que
 // le type que la famille manipule : orange pour les nombres, bleu pour les entiers, vert pour les
@@ -101,6 +103,18 @@ const ICONS = {
     s('rect', { x: 17.5, y: 10, width: 5, height: 5, class: 't-f64' }),
     s('rect', { x: 9.5, y: 17, width: 5, height: 5, class: 't-f64' }),
     s('rect', { x: 17.5, y: 17, width: 5, height: 5, class: 't-f64 solid' }),
+  ],
+  // Une courbe de mesures sur ses axes, l'aire sous sa fin : dériver, intégrer, ajuster (0.26).
+  Analyse: () => [
+    s('path', { d: 'M16.5 10.6c3.4 0 4.6 6.4 7.5 6.4 1.6 0 2.4-1.6 3-2.6V26H16.5z', class: 't-f64 area' }),
+    s('path', { d: 'M5.5 4.5V26.5H28.5' }),
+    s('path', { d: 'M7.5 23.5c3.6 0 4.8-12.9 9-12.9 3.4 0 4.6 6.4 7.5 6.4 1.6 0 2.4-1.6 3-2.6', class: 't-f64' }),
+  ],
+  // Une sinusoïde et, sous elle, les raies de son spectre : générer, analyser, filtrer (0.27).
+  Signal: () => [
+    s('path', { d: 'M4 11c1.8-4.7 4.2-4.7 6 0s4.2 4.7 6 0 4.2-4.7 6 0 4.2 4.7 6 0', class: 't-f64' }),
+    s('path', { d: 'M4.5 27.5H27.5' }),
+    s('path', { d: 'M9.5 27.5v-3M16 27.5v-7.5M22.5 27.5v-4.5', class: 't-f64 thick' }),
   ],
   Console: () => [s('rect', { x: 4.5, y: 7.5, width: 23, height: 17 }), s('path', { d: 'M9 12.5l4 3.5-4 3.5M15.5 20h7' })],
   // Une feuille au coin corné, et ses lignes de texte.

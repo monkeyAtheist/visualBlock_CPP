@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +29,12 @@
 #if defined(FLRT_MAIN)
 #include <map>
 #include <set>
+#endif
+
+// Nombres complexes (0.17) : le code généré définit FLRT_COMPLEX quand le projet en emploie ; un
+// projet qui n'en a pas ne paie pas <complex>.
+#if defined(FLRT_COMPLEX)
+#include <complex>
 #endif
 
 #if defined(_WIN32)
@@ -142,6 +149,17 @@ inline std::string to_string(double x)
 inline std::string to_string(int32_t x) { return std::to_string(x); }
 inline std::string to_string(bool x) { return x ? "true" : "false"; }
 inline std::string to_string(const std::string& s) { return s; }
+
+#if defined(FLRT_COMPLEX)
+// Un nombre complexe : le std::complex<double> de la bibliothèque standard, sous un nom court (0.18).
+using Complex = std::complex<double>;
+
+// Nombre complexe : 1+2i, 0.5-3i ; chaque partie s'écrit comme un flottant.
+inline std::string to_string(const Complex& z)
+{
+    return to_string(z.real()) + (std::signbit(z.imag()) ? "-" : "+") + to_string(std::fabs(z.imag())) + "i";
+}
+#endif
 
 // Tableau : [1, 2.5, 3] ; les chaînes y sont entre guillemets, les tableaux de tableaux s'emboîtent.
 template <typename T>
@@ -345,6 +363,19 @@ inline void write_line(const std::string& s)
 template <typename T>
 inline void print(const T& x) { write_line(to_string(x)); }
 
+// Plusieurs valeurs, chacune de son type (« Afficher » étiré, 0.23) : à la suite, séparées d'une espace,
+// comme le print de Python.
+template <typename T, typename U, typename... More>
+inline std::string to_string(const T& x, const U& y, const More&... more)
+{
+    std::string s = to_string(x) + ' ' + to_string(y);
+    ((s += ' ', s += to_string(more)), ...);
+    return s;
+}
+
+template <typename T, typename U, typename... More>
+inline void print(const T& x, const U& y, const More&... more) { write_line(to_string(x, y, more...)); }
+
 // Affichage d'une sortie du VI principal : « nom = valeur ».
 template <typename T>
 inline void show(const char* label, const T& x)
@@ -424,6 +455,15 @@ inline double nth_root(double x, double n)
     if (x < 0 && std::fabs(std::fmod(n, 2.0)) == 1.0) return -std::pow(-x, 1.0 / n);
     return std::pow(x, 1.0 / n);
 }
+
+#if defined(FLRT_COMPLEX)
+// Complexe de module r et d'argument t (en radians) : r·(cos t + i·sin t), un module négatif compris
+// (std::polar ne le garantit pas).
+inline Complex from_polar(double r, double t)
+{
+    return Complex(r * std::cos(t), r * std::sin(t));
+}
+#endif
 
 // --- Élément par élément ---
 //
@@ -615,6 +655,28 @@ inline T at(const std::vector<T>& a, int32_t i)
     return a[static_cast<std::size_t>(i)];
 }
 
+// « Écrire l'argument suivant » (0.22), sous la forme tableau ou le modèle variadique : l'élément de rang i
+// de la sortie répétable, que le tableau s'allonge pour recevoir s'il le faut.
+template <typename T>
+inline void put(std::vector<T>& a, int32_t i, const typename same<T>::type& x)
+{
+    if (i < 0) return;
+    if (static_cast<std::size_t>(i) >= a.size()) a.resize(static_cast<std::size_t>(i) + 1);
+    a[static_cast<std::size_t>(i)] = x;
+}
+
+// Liste variable du C (0.22) : va_end à la sortie du VI, qu'il en sorte normalement ou sur une erreur.
+class VaEnd {
+public:
+    explicit VaEnd(va_list& list) : list_(list) {}
+    ~VaEnd() { va_end(list_); }
+    VaEnd(const VaEnd&) = delete;
+    VaEnd& operator=(const VaEnd&) = delete;
+
+private:
+    va_list& list_;
+};
+
 template <typename T>
 inline std::vector<T> replaced(std::vector<T> a, int32_t i, const typename same<T>::type& x)
 {
@@ -688,6 +750,17 @@ inline double mean(const std::vector<T>& a)
     return s / static_cast<double>(a.size());
 }
 
+#if defined(FLRT_COMPLEX)
+// Moyenne de complexes : un complexe ; 0 pour un tableau vide.
+inline Complex mean(const std::vector<Complex>& a)
+{
+    if (a.empty()) return Complex();
+    Complex s;
+    for (const Complex& x : a) s += x;
+    return s / static_cast<double>(a.size());
+}
+#endif
+
 // Ordre des valeurs, les « pas un nombre » rangés à la fin : un tri reste défini quoi qu'il arrive.
 template <typename T>
 inline bool before(const T& x, const T& y)
@@ -738,6 +811,22 @@ inline int32_t index_of(const std::vector<T>& a, const typename same<T>::type& x
     for (std::size_t k = 0; k < a.size(); ++k)
         if (a[k] == x) return static_cast<int32_t>(k);
     return -1;
+}
+
+// Tous les éléments sont-ils vrais ? Vrai pour un tableau vide, comme « Et » sans entrée fausse.
+inline bool all_true(const std::vector<bool>& a)
+{
+    for (const bool x : a)
+        if (!x) return false;
+    return true;
+}
+
+// L'un au moins des éléments est-il vrai ? Faux pour un tableau vide.
+inline bool any_true(const std::vector<bool>& a)
+{
+    for (const bool x : a)
+        if (x) return true;
+    return false;
 }
 
 // ----------------------------------------------------------------------------------------

@@ -100,7 +100,7 @@ def test_construire_un_tableau(tmp_path):
     wires[1]["to"] = ["n50", "e2"]
     code, out, d = run_project(tmp_path, {"Main": (nodes, wires)})
     assert code == 0 and program_output(out) == ["[4, 5]"], out
-    assert "const std::vector<int32_t> build_n50 = std::vector<int32_t>{4, 5};" in generated(d)
+    assert "const std::vector<int32_t> build_n50{4, 5};" in generated(d)
     assert json.load(open(os.path.join(d, "Main.vi.json"), encoding="utf-8"))["format"] < 9      # rien n'y est réglé
 
     # Une seule entrée ; quatre, de types mélangés ; et des tableaux, qui donnent un tableau de tableaux.

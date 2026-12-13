@@ -86,8 +86,9 @@ def test_ce_qui_reste_refuse(tmp_path):
 
 
 def test_un_bloc_du_projet(tmp_path):
-    """Un bloc du projet qui porte « map » s'applique aux tableaux ; « map » mal employé écarte le bloc,
-    avec la raison."""
+    """Un bloc du projet qui porte « map » s'applique aux tableaux, de nombres ou de chaînes ; une entrée
+    déclarée tableau, d'un type précis, y passe entière (0.26) ; « map » mal employé écarte le bloc, avec la
+    raison."""
     lib = {"format": 1, "library": "banc", "blocks": [
         {"id": "banc.gain", "name": "Gain", "category": "Banc", "map": True,
          "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "g", "name": "gain", "type": "f64", "default": 2}],
@@ -98,26 +99,37 @@ def test_un_bloc_du_projet(tmp_path):
          "outputs": [{"id": "out", "name": "o", "type": "f64"}], "code": ["$out = $x;"]},
         {"id": "banc.tab", "name": "Tableau", "map": True, "inputs": [{"id": "x", "name": "x", "type": "f64[]"}],
          "outputs": [{"id": "out", "name": "o", "type": "f64"}], "expr": "$x[0]"},
+        {"id": "banc.table", "name": "Table", "map": True,
+         "inputs": [{"id": "t", "name": "table", "type": "f64[]"}, {"id": "k", "name": "k", "type": "i32"}],
+         "outputs": [{"id": "out", "name": "t[k]", "type": "f64"}], "expr": "$t[static_cast<std::size_t>($k)]"},
+        {"id": "banc.gen", "name": "Générique", "map": True,
+         "inputs": [{"id": "t", "name": "t", "type": "num[]"}, {"id": "x", "name": "x", "type": "f64"}],
+         "outputs": [{"id": "out", "name": "o", "type": "f64"}], "expr": "$x"},
         {"id": "banc.texte", "name": "Texte", "map": True, "inputs": [{"id": "x", "name": "x", "type": "string"}],
-         "outputs": [{"id": "out", "name": "o", "type": "string"}], "expr": "$x"},
+         "outputs": [{"id": "out", "name": "o", "type": "string"}], "expr": "$x + \"!\""},
         {"id": "banc.oui", "name": "Oui", "map": "oui", "inputs": [{"id": "x", "name": "x", "type": "f64"}],
          "outputs": [{"id": "out", "name": "o", "type": "f64"}], "expr": "$x"},
         {"id": "banc.rien", "name": "Rien", "map": True, "outputs": [{"id": "out", "name": "o", "type": "f64"}], "expr": "1.0"},
     ]}
     nodes = [node("c1", "const.f64_array", 20, 20, value=[1, 2.5]), node("g1", "banc.gain", 200, 20), show("s1", 400, 20),
-             node("d1", "banc.deux", 200, 80), show("s2", 400, 80)]
+             node("d1", "banc.deux", 200, 80), show("s2", 400, 80),
+             node("c2", "const.string_array", 20, 140, value=["a", "b"]), node("t1", "banc.texte", 200, 140), show("s3", 400, 140),
+             node("c3", "const.i32_array", 20, 200, value=[1, 0, 1]), node("k1", "banc.table", 200, 200), show("s4", 400, 200)]
     wires = [wire(1, ("c1", "out"), ("g1", "x")), wire(2, ("g1", "out"), ("s1", "x")), wire(3, ("c1", "out"), ("d1", "x")),
-             wire(4, ("d1", "out"), ("s2", "x"))]
+             wire(4, ("d1", "out"), ("s2", "x")), wire(5, ("c2", "out"), ("t1", "x")), wire(6, ("t1", "out"), ("s3", "x")),
+             wire(7, ("c1", "out"), ("k1", "t")), wire(8, ("c3", "out"), ("k1", "k")), wire(9, ("k1", "out"), ("s4", "x"))]
     code, out, d = run_project(tmp_path, {"Main": (nodes, wires)}, blocs={"banc.blocks.json": lib})
     assert code == 0, out
-    assert program_output(out) == ["[2, 5]", "[2, 2]"]
+    # Une chaîne aussi, depuis la 0.16.
+    # La table passe entière, et chaque indice y est lu (0.26).
+    assert program_output(out) == ["[2, 5]", "[2, 2]", '["a!", "b!"]', "[2.5, 1, 2.5]"]
     # Une entrée que l'expression ne cite pas compte pour la taille du résultat ; son paramètre est marqué.
     assert "flrt::map_n([]([[maybe_unused]] double e0) -> double { return 2.0; }, f64_array_c1)" in generated(d)
     strict(d)
     for message in (
         "bloc « banc.code » ignoré — « map » demande « expr » et une seule sortie, qui ne se répète pas, sans « fold » ni « inline »",
-        "bloc « banc.tab » ignoré — « map » : l'entrée « x » doit être un nombre simple (i32, f64 ou num)",
-        "bloc « banc.texte » ignoré — « map » : l'entrée « x » doit être un nombre simple (i32, f64 ou num)",
+        "bloc « banc.tab » ignoré — « map » demande au moins une entrée qui soit une valeur simple",
+        "bloc « banc.gen » ignoré — « map » : l'entrée tableau « t » doit avoir un type précis, et ne pas se répéter",
         "bloc « banc.oui » ignoré — « map » vaut true ou false",
         "bloc « banc.rien » ignoré — « map » demande au moins une entrée",
     ):

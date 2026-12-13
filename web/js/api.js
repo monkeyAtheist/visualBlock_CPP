@@ -56,10 +56,14 @@ export const api = {
   openWorkspace: (path, create) => request('POST', '/api/workspace/open', { path, create: !!create }),
   reveal: (what, project) => request('POST', '/api/reveal', { what, project }),
   setMain: (project, vi) => request('POST', '/api/project/main', { project, vi }),
+  setStandard: (project, standard) => request('POST', '/api/project/standard', { project, standard }),   // norme du C++ (0.28)
   setGlobals: (project, globals) => request('POST', '/api/project/globals', { project, globals }),
+  setMacros: (project, macros) => request('POST', '/api/project/macros', { project, macros }),   // 0.25
   check: (project, overrides) => request('POST', '/api/check', { project, overrides }),
-  codegen: (project, vi, overrides) => request('POST', '/api/codegen', { project, vi, overrides }),
+  // values (0.20) : l'expression C++ de chaque valeur du VI, pour la fiche d'un fil.
+  codegen: (project, vi, overrides, values = false) => request('POST', '/api/codegen', { project, vi, overrides, values }),
   codegenGlobals: (project, overrides) => request('POST', '/api/codegen', { project, globals: true, overrides }),
+  codegenMacros: (project, overrides) => request('POST', '/api/codegen', { project, macros: true, overrides }),
   build: (params) => request('POST', '/api/build', params),
   job: (since) => request('GET', '/api/job?' + q({ since })),
   stopJob: () => request('POST', '/api/job/stop', {}),

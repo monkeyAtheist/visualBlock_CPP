@@ -32,6 +32,8 @@ struct BuildRequest {
     std::vector<std::string> includeDirs;   // relatifs à buildDir
     std::string exeName;                    // sans extension
     bool debug = false;
+    std::string standard = "c++17";         // norme du C++ du projet : « c++17 » ou « c++20 » (0.28)
+    bool conformingPreprocessor = false;    // MSVC : /Zc:preprocessor, pour les macros variadiques (0.28)
 };
 
 Command compileCommand(const Toolchain& toolchain, const BuildRequest& request);

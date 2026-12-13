@@ -118,6 +118,32 @@ def test_un_champ_en_cours_de_saisie_garde_le_clavier(app):
     assert "Ada\n12\n" in finished(page)
 
 
+def test_les_lignes_partent_dans_l_ordre(app):
+    """Deux lignes validées coup sur coup arrivent au programme dans cet ordre, même quand la première
+    requête part en retard : l'éditeur attend qu'elle soit reçue pour envoyer la suivante (0.19). Sans
+    cela, le programme lisait « 12 » pour le nom, puis attendait encore un nombre."""
+    srv, page = app
+    page.evaluate("""() => {
+        const orig = window.fetch;
+        let first = true;
+        window.fetch = async (url, opts) => {
+            if (String(url).includes('/api/job/input') && first) {
+                first = false;
+                await new Promise((res) => setTimeout(res, 300));
+            }
+            return orig(url, opts);
+        };
+    }""")
+    dialogue(page)
+    start(page)
+    page.wait_for_selector("#console-form.open.waiting", timeout=60000)
+    page.locator("#console-in").fill("Ada")
+    page.keyboard.press("Enter")
+    page.locator("#console-in").fill("12")
+    page.keyboard.press("Enter")
+    assert "Nom : Ada\nTension (V) : 12\n" in finished(page)
+
+
 def test_la_famille_console_dans_le_menu_de_pose(app):
     srv, page = app
     new_project(page, "Famille")
@@ -125,7 +151,7 @@ def test_la_famille_console_dans_le_menu_de_pose(app):
     tile(page, "Console").click()
     expect(plate(page)).to_be_visible()
     assert plate(page).locator(".pose-head").all_inner_texts() == ["Afficher", "Demander", "Système"]
-    assert names(plate(page)) == ["Afficher", "Afficher sans retour à la ligne", "Demander un texte", "Demander un nombre",
+    assert names(plate(page)) == ["Afficher", "Afficher sans retour à la ligne", "Afficher selon un format", "Demander un texte", "Demander un nombre",
                                   "Demander un entier", "Demander oui ou non", "Attendre la touche Entrée",
                                   "Exécuter une commande", "Lancer une commande", "Arguments du programme",
                                   "Variable d'environnement", "Modifier l'environnement"]

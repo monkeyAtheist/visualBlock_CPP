@@ -7,13 +7,17 @@
 // sur la feuille de chaque nœud dessiné.
 
 import { h, s, clamp, snap, clone, SCOPE_GLYPHS } from './util.js';
-import { S, emit, proj, projectInfo, openVi, openGlobals, createViWith, runCheck, reportError, Refusal } from './store.js';
+import {
+  S, emit, proj, projectInfo, openVi, openGlobals, openMacros, openViMacros, createViWith, runCheck, reportError, Refusal, saveSettings, gatesOn,
+} from './store.js';
 import {
   describeNode, wirePath, routeWires, encodeRoute, moveSegment, simplifyRoute, legTo, finishTo, pointsToCotes, nearestOnPath, polylinePath,
+  ARG_NODES, GATES, gateOutline,
 } from './geometry.js';
+import { FORMAT_NODES, formatDef } from './formats.js';
 import {
   BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline,
-  formatValue,
+  formatValue, lineRank,
 } from './types.js';
 import {
   STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
@@ -25,9 +29,16 @@ import { field, textInput, typeFields } from './fields.js';
 import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, CODE_HEAD, CODE_LINE, CODE_PAD, CODE_TAB } from './code.js';
 import { showPose, rememberPosed } from './pose.js';
 import { catalog } from './catalog.js';
-import { repeatOf, inputRange, REPEAT_PROP } from './blocks.js';
+import { repeatOf, inputRange, subviDef, REPEAT_PROP, memberDef, classOf, itemRange, resizeItems, blockInputs, blockOutputs } from './blocks.js';
+import { macroCallDef, findMacro, visibleMacros, signatureOf } from './macrolist.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
+
+// Une structure, pour la nommer dans une phrase : « le tunnel d'entrée de la boucle For » (fiche d'un fil, 0.20).
+const STRUCT_OF = {
+  while: 'la boucle While', for: 'la boucle For', timed: 'la boucle cadencée', case: 'la condition', sequence: 'la séquence',
+  disable: 'la désactivation', try: 'la gestion d\'erreur',
+};
 
 const ROOT = { owner: null, frame: 0 };
 const ceil10 = (v) => Math.ceil(v / 10) * 10;
@@ -44,6 +55,91 @@ const UNWRAP = {
   disable: 'Retirer la désactivation, garder ce cadre',
   try: 'Retirer la gestion d\'erreur, garder ce cadre',
 };
+
+
+// Une structure qui grandit n'écarte que ce qu'elle viendrait recouvrir (0.23). Un bloc sur son chemin
+// glisse juste assez pour garder un pas de grille d'écart (ou l'écart plus petit qu'il avait déjà), et
+// pousse de même ce qui se trouve sur son propre chemin ; tout le reste demeure. Jusqu'à la 0.22, tout ce
+// qui se trouvait à droite ou au-dessous s'écartait d'autant, même au loin.
+const PUSH_GAP = 10;
+
+// Ce dont doit glisser le bloc it, du côté side de la boîte from devenue to, pour ne pas être recouvert :
+// 0 s'il n'est pas au-delà de ce côté, ou pas sur le chemin (ni à la hauteur, ni dans la largeur de to).
+function pushNeed(it, from, to, side) {
+  const across = side === 'right' || side === 'left'
+    ? it.y < to.y + to.h && it.y + it.h > to.y
+    : it.x < to.x + to.w && it.x + it.w > to.x;
+  if (!across) return 0;
+  let room;
+  let need;
+  if (side === 'right') {
+    room = it.x - (from.x + from.w);
+    need = to.x + to.w - it.x;
+  } else if (side === 'left') {
+    room = from.x - (it.x + it.w);
+    need = it.x + it.w - to.x;
+  } else if (side === 'bottom') {
+    room = it.y - (from.y + from.h);
+    need = to.y + to.h - it.y;
+  } else {
+    room = from.y - (it.y + it.h);
+    need = it.y + it.h - to.y;
+  }
+  if (room < 0) return 0;
+  need += Math.min(PUSH_GAP, room);
+  return need > 0 ? ceil10(need) : 0;
+}
+
+// items : les voisins relevés avant l'agrandissement ({ n, x, y, w, h }) ; from et to : la boîte de la
+// structure avant et après. Un bloc en diagonale, que le coin viendrait toucher, glisse dans le sens qui le
+// déplace le moins, et le garde tant que dure le geste (it.axis). Rend le déplacement de chaque bloc écarté.
+function pushAside(items, from, to) {
+  const moves = new Map();
+  const put = (it, dx, dy) => {
+    const cur = moves.get(it) || { dx: 0, dy: 0 };
+    const next = {
+      dx: Math.abs(dx) > Math.abs(cur.dx) ? dx : cur.dx,
+      dy: Math.abs(dy) > Math.abs(cur.dy) ? dy : cur.dy,
+    };
+    if (next.dx === cur.dx && next.dy === cur.dy) return false;
+    moves.set(it, next);
+    return true;
+  };
+  for (const it of items) {
+    const dx = pushNeed(it, from, to, 'right') || -pushNeed(it, from, to, 'left');
+    const dy = pushNeed(it, from, to, 'bottom') || -pushNeed(it, from, to, 'top');
+    if (!dx && !dy) {
+      it.axis = null;
+      continue;
+    }
+    if (!dx || !dy) it.axis = dx ? 'x' : 'y';
+    else if (it.axis !== 'x' && it.axis !== 'y') it.axis = Math.abs(dx) <= Math.abs(dy) ? 'x' : 'y';
+    put(it, it.axis === 'x' ? dx : 0, it.axis === 'y' ? dy : 0);
+  }
+  // De proche en proche : un bloc écarté pousse ce qui se trouve sur son propre chemin.
+  let changed = moves.size > 0;
+  for (let pass = 0; changed && pass <= items.length; pass++) {
+    changed = false;
+    for (const [p, m] of [...moves]) {
+      const at = { x: p.x + m.dx, y: p.y + m.dy, w: p.w, h: p.h };
+      for (const it of items) {
+        if (it === p) continue;
+        const dx = m.dx > 0 ? pushNeed(it, p, at, 'right') : m.dx < 0 ? -pushNeed(it, p, at, 'left') : 0;
+        const dy = m.dy > 0 ? pushNeed(it, p, at, 'bottom') : m.dy < 0 ? -pushNeed(it, p, at, 'top') : 0;
+        if ((dx || dy) && put(it, dx, dy)) changed = true;
+      }
+    }
+  }
+  return moves;
+}
+// Pose chaque voisin relevé à sa place d'origine, plus le déplacement que pushAside lui a donné.
+function placeAside(items, moves) {
+  for (const it of items) {
+    const m = moves.get(it);
+    it.n.x = it.x + (m ? m.dx : 0);
+    it.n.y = it.y + (m ? m.dy : 0);
+  }
+}
 
 export class DiagramView {
   constructor(wrap) {
@@ -113,7 +209,7 @@ export class DiagramView {
     for (const { node } of doc.index().nodes.values()) {
       if (node.type !== 'var' || node.props.access === 'write') continue;
       const g = describeNode(node, this.ctx);
-      node.x -= Math.max(0, g.w - (50 + 10 * rankOf(g.type)));
+      node.x -= Math.max(0, g.w - (50 + 10 * lineRank(g.type)));
     }
   }
 
@@ -131,7 +227,13 @@ export class DiagramView {
       return { id: v.id, name: v.name, type, declared: v.type, scope: v.scope, constant: !!v.const };
     };
     // debug : le mode Débogage est coché, ce qui décide du cadre d'une désactivation qui le suit.
-    const ctx = { blocks: p.blocks, analysis: p.analysis, vi, coerced: new Set(vi?.coerced || []), variable, debug: !!S.info?.settings?.debug };
+    // gates : les blocs booléens se dessinent en portes logiques (réglage du workspace, 0.23, par défaut depuis la 0.28).
+    const ctx = {
+      blocks: p.blocks, analysis: p.analysis, vi, coerced: new Set(vi?.coerced || []), variable,
+      debug: !!S.info?.settings?.debug, gates: gatesOn(),
+    };
+    // Appeler une macro (0.28) : la macro-fonction appelée, vue comme un bloc.
+    ctx.macroCall = (node) => this.macroCallDefOf(node, doc);
     // Valeurs qu'attendent les entrées où une constante est câblée (choices.js).
     ctx.choices = (node, type) => constantChoices(doc, ctx, node, type);
     return ctx;
@@ -164,6 +266,13 @@ export class DiagramView {
             if (!this.doc.variable(id)) note(id, n.id, write);
           }
         }
+        for (const t of n.tunnels || []) {
+          if (t.var) note(t.var, n.id, true);   // registre sur une variable (0.20) : la boucle la lit et l'écrit
+        }
+        // « Argument suivant » prend la valeur suivante, « Écrire l'argument suivant » la sortie suivante
+        // (0.22) : à plusieurs, leur ordre dit laquelle chacun prend.
+        if (n.type === 'argnext') note('\u0000argnext', n.id, true);
+        if (n.type === 'argwrite') note('\u0000argwrite', n.id, true);
         for (const frame of n.frames || []) {
           for (const [id, e] of visit(frame)) note(id, n.id, e.write);
         }
@@ -209,7 +318,123 @@ export class DiagramView {
     if (isStructure(node)) return STRUCT[node.type].title;
     if (isCode(node)) return this.measure(node).title;
     const g = this.measure(node);
+    if (g.kind === 'member') return g.title;
+    if (g.kind === 'macro') return g.full ? `macro ${g.full}` : 'valeur d\'une macro';   // 0.25
+    if (g.kind === 'macrocall') return g.full ? `appel de ${g.full}` : 'appel d\'une macro';   // 0.28
     return g.kind === 'const' ? g.text : (this.blockDef(node)?.name || node.type);
+  }
+
+  // --- Fiche d'un fil (0.20) ---
+
+  // Une borne de structure, en clair : « tunnel d'entrée de la boucle For ». side : 'inner' ou
+  // 'outer' ; dir : 'out' si la borne fournit la valeur au fil, 'in' si elle la reçoit.
+  terminalLabel(node, pin, side, dir) {
+    const of = STRUCT_OF[node.type] || 'la structure';
+    const t = node.tunnels?.find((x) => x.id === pin);
+    if (!t) {
+      const g = this.measure(node);
+      const list = side === 'inner' ? (dir === 'out' ? g.innerOut : g.innerIn) : (dir === 'out' ? g.outputs : g.inputs);
+      const p = (list || []).find((x) => x.id === pin);
+      return `${(p?.name || pin).split(' :')[0]} de ${of}`;
+    }
+    const indexed = t.mode === 'index' ? ' indexé' : '';
+    if (t.kind === 'in') return `tunnel d'entrée${indexed} de ${of}`;
+    if (t.kind === 'out') return `tunnel de sortie${indexed} de ${of}`;
+    if (t.kind === 'pass') return `passage de ${of}`;
+    const reg = t.var ? `registre sur « ${this.doc.resolve(t.var)?.name || '?'} » de ${of}` : `registre à décalage de ${of}`;
+    if (side === 'outer') return dir === 'in' ? `valeur initiale du ${reg}` : `${reg}, après la boucle`;
+    if (dir === 'out') return `${reg}, ${t.var ? 'valeur au début du tour' : 'valeur du tour précédent'}`;
+    return `${reg}, ${t.var ? 'valeur écrite à la fin du tour' : 'valeur pour le tour suivant'}`;
+  }
+
+  // Une extrémité de fil, en clair : le bloc et sa broche, ou la borne de la structure. owner : la
+  // structure dont le fil est dans un cadre (sa face intérieure s'y désigne par son identifiant).
+  endLabel(end, dir, owner) {
+    if (owner && end[0] === owner.id) return this.terminalLabel(owner, end[1], 'inner', dir);
+    const node = this.doc.node(end[0]);
+    if (!node) return 'un bloc disparu';
+    if (isStructure(node)) return this.terminalLabel(node, end[1], 'outer', dir);
+    if (node.type === 'var') return `${dir === 'out' ? 'lecture' : 'écriture'} de « ${this.doc.resolve(node.props.var)?.name || '?'} »`;
+    const g = this.measure(node);
+    if (g.kind === 'const') return `constante ${g.text}`;
+    if (g.kind === 'macro') return `macro ${g.full || '?'}`;
+    const p = ((dir === 'out' ? g.outputs : g.inputs) || []).find((x) => x.id === end[1]);
+    const title = this.titleOf(node);
+    return p?.name ? `${title}, ${dir === 'out' ? 'sortie' : 'entrée'} « ${p.name} »` : title;
+  }
+
+  // Ce que porte un fil : ce qui produit sa valeur, en remontant les tunnels et les registres.
+  dataLabel(end, owner, depth = 0) {
+    if (depth > 12) return null;
+    const doc = this.doc;
+    const variable = (id) => `la variable « ${doc.resolve(id)?.name || '?'} »`;
+    if (owner && end[0] === owner.id) {
+      const t = owner.tunnels?.find((x) => x.id === end[1]);
+      if (!t) {
+        // Borne propre à la structure (i, N, temps écoulé…) : ce qu'elle donne, d'après sa bulle d'aide.
+        const p = (this.measure(owner).innerOut || []).find((x) => x.id === end[1]);
+        const about = (p?.name || '').split(' : ')[1];
+        return about || this.terminalLabel(owner, end[1], 'inner', 'out');
+      }
+      if (t.var) return variable(t.var);
+      if (t.kind === 'pass') {
+        for (const frame of owner.frames) {
+          const w = frame.wires.find((x) => x.to[0] === owner.id && x.to[1] === t.id);
+          if (w) return this.dataLabel(w.from, owner, depth + 1);
+        }
+        return null;
+      }
+      const at = doc.entry(owner.id);
+      const w = at.diagram.wires.find((x) => x.to[0] === owner.id && x.to[1] === t.id);
+      const origin = w ? this.dataLabel(w.from, at.owner, depth + 1) : null;
+      if (t.kind === 'shift') return origin ? `${origin}, reportée d'un tour à l'autre` : 'la valeur du registre à décalage';
+      return origin && t.mode === 'index' ? `un élément de ${origin}` : origin;
+    }
+    const node = doc.node(end[0]);
+    if (!node) return null;
+    if (node.type === 'var') return variable(node.props.var);
+    if (isStructure(node)) {
+      const t = node.tunnels?.find((x) => x.id === end[1]);
+      if (t?.var) return variable(t.var);
+      for (const frame of node.frames) {
+        const w = frame.wires.find((x) => x.to[0] === node.id && x.to[1] === end[1]);
+        if (!w) continue;
+        const inner = this.dataLabel(w.from, node, depth + 1);
+        return inner && t?.mode === 'index' ? `les valeurs réunies de ${inner}` : inner;
+      }
+      return null;
+    }
+    const g = this.measure(node);
+    if (g.kind === 'const') return `la constante ${g.text}`;
+    if (g.kind === 'macro') return `la valeur de la macro ${g.full || '?'}`;
+    const p = (g.outputs || []).find((x) => x.id === end[1]);
+    return p?.name ? `« ${p.name} » (${this.titleOf(node)})` : this.titleOf(node);
+  }
+
+  // Fiche d'un fil : { type, data, from, to, coercedTo, others, key, broken }, ou null. key désigne sa
+  // valeur dans le C++ généré (voir l'aperçu du code, « values »).
+  wireInfo(id) {
+    const doc = this.doc;
+    const e = doc?.wireEntry(id);
+    if (!e) return null;
+    const { wire, owner, frame, diagram } = e;
+    const a = this.localPin(wire.from, 'out', owner, frame);
+    const b = this.localPin(wire.to, 'in', owner, frame);
+    const inner = (end) => !!owner && end[0] === owner.id;
+    const g = this.geo.get(wire.to[0]) || (doc.node(wire.to[0]) ? this.measure(doc.node(wire.to[0])) : null);
+    const target = g ? this.pinList(g, { node: wire.to[0], pin: wire.to[1], dir: 'in', side: inner(wire.to) ? 'inner' : 'outer', frame })
+      .find((q) => q.id === wire.to[1] && (q.frame === undefined || q.frame === frame)) : null;
+    return {
+      type: a?.type || 'unknown',
+      data: this.dataLabel(wire.from, owner),
+      from: this.endLabel(wire.from, 'out', owner),
+      to: this.endLabel(wire.to, 'in', owner),
+      coercedTo: target?.coerced ? target.type : null,
+      others: diagram.wires.filter((w) => w.id !== wire.id && w.from[0] === wire.from[0] && w.from[1] === wire.from[1])
+        .map((w) => this.endLabel(w.to, 'in', owner)),
+      key: inner(wire.from) ? `${owner.id}:${wire.from[1]}` : `${wire.from[0]}.${wire.from[1]}`,
+      broken: !!(a?.missing || b?.missing),
+    };
   }
 
   diagnostics() {
@@ -351,7 +576,7 @@ export class DiagramView {
     }
     for (const j of junctions) {
       const type = netType.get(j.net);
-      gWires.append(s('circle', { class: 'junction ' + typeClass(type), cx: j.x, cy: j.y, r: 3.2 + Math.min(rankOf(type), 2) }));
+      gWires.append(s('circle', { class: 'junction ' + typeClass(type), cx: j.x, cy: j.y, r: 3.2 + Math.min(lineRank(type), 2) }));
     }
     return s('g', {}, gWires, gNodes);
   }
@@ -408,6 +633,34 @@ export class DiagramView {
             s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
         break;
       }
+      case 'macro':
+        // Valeur d'une macro (0.25) : comme une constante, le dièse devant son nom.
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('text', { class: 'nt-hash', x: 7, y: 14, text: '#' }),
+          s('text', { class: 'nt-macro', x: 18, y: 14, text: g.name }),
+          s('title', { text: g.full ? `Valeur de la macro ${g.full}` : 'Valeur d\'une macro : choisissez-la' }),
+          s('g', { class: 'var-pick macro-pick', 'data-node': node.id },
+            s('title', { text: 'Choisir une autre macro' }),
+            s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: g.h - 2 }),
+            s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
+        break;
+      case 'macrocall':
+        // Appeler une macro (0.28) : un bloc, le dièse devant le nom de la macro ; le chevron du titre en
+        // choisit une autre.
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('path', { class: 'head', d: `M1 20V3a2 2 0 0 1 2-2H${g.w - 3}a2 2 0 0 1 2 2V20z` }),
+          s('text', { class: 'nt-hash', x: 7, y: 14, text: '#' }),
+          s('text', { class: 'nt-title nt-macro', x: 18, y: 14, text: g.title }),
+          s('title', { text: g.full ? `Appel de la macro ${g.full}` : 'Appeler une macro : choisissez-la' }),
+          s('g', { class: 'var-pick macro-pick', 'data-node': node.id },
+            s('title', { text: 'Choisir une autre macro' }),
+            s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: 18 }),
+            s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
+        for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
+        for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
+        break;
       case 'const':
         el.append(
           s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
@@ -426,8 +679,31 @@ export class DiagramView {
           s('text', { class: g.symbolClass, x: g.w / 2, y: g.h / 2, text: g.symbol }),
           s('title', { text: g.title }));
         break;
+      case 'format':
+        // Nœud de format (0.24) : la bande du format sous le titre ; double-clic pour le modifier.
+        el.append(
+          s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
+          s('path', { class: 'head', d: `M1 20V3a2 2 0 0 1 2-2H${g.w - 3}a2 2 0 0 1 2 2V20z` }),
+          s('text', { class: 'nt-title', x: 8, y: 14, text: g.title }),
+          s('g', { class: 'format-strip', 'data-node': node.id },
+            s('title', { text: (g.full ? g.full + '\n' : '') + 'Double-clic : modifier le format' }),
+            s('rect', { class: 'strip', x: 4, y: 23, width: g.w - 8, height: 15, rx: 2 }),
+            s('text', { class: 'nt-format' + (g.full ? '' : ' empty'), x: 8, y: 34.5, 'xml:space': 'preserve', text: g.full ? g.format : 'format vide' })));
+        for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
+        for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
+        break;
+      case 'gate': {
+        // Porte logique (0.23) : les traits d'entrée sous le corps, la bulle d'une négation au bout.
+        const o = gateOutline(g);
+        for (const d of o.stubs) el.append(s('path', { class: 'gate-stub', d }));
+        if (o.back) el.append(s('path', { class: 'gate-back', d: o.back }));
+        el.append(s('path', { class: 'body', d: o.body, 'data-gate': g.gate }), s('title', { text: g.title }));
+        if (o.bubble) el.append(s('circle', { class: 'body bubble', ...o.bubble }));
+        break;
+      }
       case 'block':
       case 'subvi':
+      case 'member':
         el.append(
           s('rect', { class: 'body', width: g.w, height: g.h, rx: 2 }),
           s('path', { class: 'head', d: `M1 20V3a2 2 0 0 1 2-2H${g.w - 3}a2 2 0 0 1 2 2V20z` }));
@@ -435,6 +711,12 @@ export class DiagramView {
           el.append(
             s('path', { class: 'vi-glyph', d: 'M8 7h4v4h-4zM16 11h4v4h-4zM12 9h2v4h2' }),
             s('text', { class: 'nt-title', x: 26, y: 14, text: g.title }));
+        } else if (g.kind === 'member') {
+          // Nœud de propriétés (trois traits, une rangée par propriété) ou de méthode (un f).
+          el.append(
+            s('text', { class: 'member-glyph', x: 8, y: 14.5, text: node.type === 'prop' ? '≡' : 'ƒ' }),
+            s('text', { class: 'nt-title', x: 22, y: 14, text: g.title }),
+            s('title', { text: (node.type === 'prop' ? 'Propriétés' : 'Méthode') + (g.missing ? ' d\'un type de valeur inconnu' : '') }));
         } else {
           el.append(s('text', { class: 'nt-title', x: 8, y: 14, text: g.title }));
         }
@@ -543,7 +825,7 @@ export class DiagramView {
       // et celui qui lit. Il passe sous leurs blocs.
       ...g.through.map((line) => {
         const d = `M${line.x1} ${line.y}H${line.x2}`;
-        return s('g', { class: 'through ' + typeClass(line.type) }, s('path', { class: 'line', d }), rankOf(line.type) > 1 ? s('path', { class: 'core', d }) : null);
+        return s('g', { class: 'through ' + typeClass(line.type) }, s('path', { class: 'line', d }), lineRank(line.type) > 1 ? s('path', { class: 'core', d }) : null);
       }),
       ...visibleFrames(node).map((k) => this.renderScope(node.frames[k], node, ox + node.x, oy + node.y, k)),
     ];
@@ -593,7 +875,8 @@ export class DiagramView {
       legend.append(s('g', { class: 'state-chip', 'data-node': node.id, transform: `translate(${x} 0)` },
         s('title', { text: g.state === 'off' ? 'Désactivée : le cadre Inactif s\'exécute. Cliquer pour activer.'
           : g.state === 'on' ? 'Activée : le cadre Actif s\'exécute. Cliquer pour désactiver.'
-            : 'Le cadre Actif s\'exécute quand « Débogage » est coché, le cadre Inactif sinon. Cliquer pour désactiver.' }),
+            : g.state === 'macro' ? `Le cadre Actif est compilé quand la condition est vraie : ${node.props?.condition || '(pas de condition)'}. Cliquer pour la modifier.`
+              : 'Le cadre Actif s\'exécute quand « Débogage » est coché, le cadre Inactif sinon. Cliquer pour désactiver.' }),
         s('rect', { class: 'chip-bg', x: 0, y: -8, width: g.stateW, height: 16, rx: 8 }),
         s('text', { class: 'nt-legend', x: g.stateW / 2, y: 4, 'text-anchor': 'middle', text: g.stateText })));
     }
@@ -635,6 +918,9 @@ export class DiagramView {
       el.append(
         s('rect', { x: -7, y: -8, width: 14, height: 16, rx: 1.5 }),
         s('path', { d: t.arrow === 'down' ? 'M-3.5 -2.5h7l-3.5 5z' : 'M-3.5 2.5h7l-3.5 -5z' }));
+      // Registre sur une variable (0.20) : le nom de la variable, dehors, devant la borne de gauche.
+      if (t.bound) el.classList.add('bound');
+      if (t.label !== undefined) el.append(s('text', { class: 'shift-var' + (t.missing ? ' missing' : ''), x: -11, y: 4, text: t.label }));
     } else if (t.kind === 'stop') {
       // Arrêter si vrai : le carré plein d'un bouton d'arrêt. Continuer si vrai : une flèche qui reboucle.
       el.append(
@@ -664,7 +950,7 @@ export class DiagramView {
       el.append(s('rect', { class: 'hit', x, y, width, height, rx: 2 }));
     } else {
       // La broche d'un tableau est plus haute, à l'image du fil épais qui s'y raccorde.
-      const half = rankOf(p.type) ? 5.5 : 3.5;
+      const half = lineRank(p.type) ? 5.5 : 3.5;
       el.append(s('circle', { class: 'hit', r: 9 }), s('rect', { class: 'dot', x: -3.5, y: -half, width: 7, height: half * 2 }));
     }
     if (p.coerced) el.append(s('circle', { class: 'coerce', r: 2.6 }));
@@ -722,7 +1008,7 @@ export class DiagramView {
     if (error || a.missing || b.missing) cls.push('broken');
     const el = s('g', { class: cls.join(' '), 'data-id': wire.id },
       s('path', { class: 'hit', d }), s('path', { class: 'sel', d }), s('path', { class: 'line', d }),
-      rankOf(a.type) > 1 ? s('path', { class: 'core', d }) : null);
+      lineRank(a.type) > 1 ? s('path', { class: 'core', d }) : null);
     // Chaque segment se saisit pour être déplacé en travers de sa direction : le pointeur le dit.
     for (let k = 0; k + 1 < pts.length; k++) {
       const [x1, y1] = pts[k];
@@ -1101,14 +1387,17 @@ export class DiagramView {
     const left = before.x - node.x;
     const top = before.y - node.y;
     if (right <= 0 && bottom <= 0 && left <= 0 && top <= 0) return;
-    for (const other of this.doc.entry(node.id).diagram.nodes) {
-      if (other === node) continue;
-      const g = this.measure(other);
-      if (right > 0 && other.x >= before.x + before.w) other.x += right;
-      else if (left > 0 && other.x + g.w <= before.x) other.x -= left;
-      if (bottom > 0 && other.y >= before.y + before.h) other.y += bottom;
-      else if (top > 0 && other.y + g.h <= before.y) other.y -= top;
-    }
+    // Seul s'écarte ce que la structure agrandie viendrait recouvrir (pushAside).
+    const items = this.neighborBoxes(node);
+    placeAside(items, pushAside(items, before, node));
+  }
+
+  // Les autres blocs du diagramme de node, avec leur place et leur taille du moment.
+  neighborBoxes(node) {
+    return this.doc.entry(node.id).diagram.nodes.filter((n) => n !== node).map((n) => {
+      const g = this.measure(n);
+      return { n, x: n.x, y: n.y, w: g.w, h: g.h };
+    });
   }
 
   // Agrandit, de l'intérieur vers l'extérieur, les structures qui contiennent un cadre modifié.
@@ -1230,9 +1519,11 @@ export class DiagramView {
     }
 
     if (chipEl) {
-      // État d'une désactivation : un clic l'active ou la désactive.
+      // État d'une désactivation : un clic l'active ou la désactive. Selon une condition (0.25), il
+      // ouvre la condition.
       const node = doc.node(chipEl.dataset.node);
-      this.setDisableState(node, disableState(node) === 'off' ? 'on' : 'off');
+      if (disableState(node) === 'macro') this.editCondition(node);
+      else this.setDisableState(node, disableState(node) === 'off' ? 'on' : 'off');
       return;
     }
 
@@ -1240,11 +1531,12 @@ export class DiagramView {
       // Poignée d'un bloc au nombre d'entrées réglable : une entrée de plus ou de moins tous les 20 px
       // (un exemplaire du groupe tous les 20 px par entrée qu'il compte).
       const node = doc.node(countEl.dataset.node);
-      const range = inputRange(this.blockDef(node), node.props);
+      const range = this.countRange(node);
       if (!range) return;
       this.select([node.id]);
       this.updateSelectionClasses();
-      this.drag = { type: 'count', node, sy: w.y, start: range.count, range, had: node.props[REPEAT_PROP], moved: false };
+      const had = node.type === 'prop' ? [...(node.props.items || [])] : node.props[REPEAT_PROP];
+      this.drag = { type: 'count', node, sy: w.y, start: range.count, range, had, moved: false };
       this.capture(e);
       return;
     }
@@ -1256,7 +1548,7 @@ export class DiagramView {
       this.select([node.id]);
       this.updateSelectionClasses();
       const later = node.frames.slice(band + 1).flatMap((frame) => frame.nodes).map((n) => ({ n, x: n.x }));
-      const neighbors = doc.entry(node.id).diagram.nodes.filter((n) => n !== node).map((n) => ({ n, x: n.x }));
+      const neighbors = this.neighborBoxes(node);
       this.drag = { type: 'band', node, band, sx: w.x, w0: node.frames[band].w, nodeW: node.w, min: this.bandMin(node, band), later, neighbors, moved: false };
       this.capture(e);
       return;
@@ -1266,7 +1558,7 @@ export class DiagramView {
       const node = doc.node(resizeEl.dataset.node);
       this.select([node.id]);
       this.updateSelectionClasses();
-      const neighbors = doc.entry(node.id).diagram.nodes.filter((n) => n !== node).map((n) => ({ n, x: n.x, y: n.y }));
+      const neighbors = this.neighborBoxes(node);
       this.drag = { type: 'resize', node, sx: w.x, sy: w.y, w: node.w, h: node.h, min: this.minSize(node), neighbors, moved: false };
       this.capture(e);
       return;
@@ -1283,6 +1575,7 @@ export class DiagramView {
       this.select([pickEl.dataset.node]);
       this.updateSelectionClasses();
       if (pickEl.classList.contains('value-pick')) this.pickValueSoon(pickEl.dataset.node);
+      else if (pickEl.classList.contains('macro-pick')) setTimeout(() => this.pickMacro(pickEl.dataset.node), 0);
       else this.pickVariableSoon(pickEl.dataset.node);
       return;
     }
@@ -1405,7 +1698,7 @@ export class DiagramView {
           d.moved = true;
           doc.begin();
         }
-        d.node.props[REPEAT_PROP] = count - d.range.fixed;
+        this.applyCount(d.node, count, d.had);
         doc.touch();
         this.requestRender();
         break;
@@ -1419,13 +1712,9 @@ export class DiagramView {
         d.node.w = Math.max(d.min.w, snap(d.w + w.x - d.sx));
         d.node.h = Math.max(d.min.h, snap(d.h + w.y - d.sy));
         this.syncBands(d.node);
-        // Ce qui se trouvait à droite ou en dessous s'écarte d'autant, et revient si l'on réduit.
-        const right = Math.max(0, d.node.w - d.w);
-        const bottom = Math.max(0, d.node.h - d.h);
-        for (const it of d.neighbors) {
-          it.n.x = it.x + (it.x >= d.node.x + d.w ? right : 0);
-          it.n.y = it.y + (it.y >= d.node.y + d.h ? bottom : 0);
-        }
+        // Ce que la structure agrandie viendrait recouvrir s'écarte, et revient si l'on réduit (pushAside).
+        const from = { x: d.node.x, y: d.node.y, w: d.w, h: d.h };
+        placeAside(d.neighbors, pushAside(d.neighbors, from, d.node));
         this.requestRender();
         break;
       }
@@ -1441,7 +1730,8 @@ export class DiagramView {
         d.node.w = d.nodeW + delta;
         // Les cadres suivants gardent leur contenu : il se déplace avec eux. Les voisins de droite s'écartent.
         for (const it of d.later) it.n.x = it.x + delta;
-        for (const it of d.neighbors) it.n.x = it.x + (it.x >= d.node.x + d.nodeW ? Math.max(0, delta) : 0);
+        const from = { x: d.node.x, y: d.node.y, w: d.nodeW, h: d.node.h };
+        placeAside(d.neighbors, pushAside(d.neighbors, from, d.node));
         this.requestRender();
         break;
       }
@@ -1524,16 +1814,18 @@ export class DiagramView {
       }
     } else if (d.type === 'count') {
       if (d.moved) {
-        const range = inputRange(this.blockDef(d.node), d.node.props);
+        const range = this.countRange(d.node);
         if (range.count === d.start) {
           // Revenu au nombre de départ : rien n'a changé, rien à enregistrer ni à annuler.
-          if (d.had === undefined) delete d.node.props[REPEAT_PROP];
+          if (d.node.type === 'prop') d.node.props.items = d.had;
+          else if (d.had === undefined) delete d.node.props[REPEAT_PROP];
           else d.node.props[REPEAT_PROP] = d.had;
           doc.undoStack.pop();
           doc.touch();
           this.render();
         } else {
-          const lost = doc.setRepeat(d.node, this.blockDef(d.node), range.count - range.fixed);
+          const lost = d.node.type === 'prop' ? doc.setItems(d.node, d.node.props.items)
+            : doc.setRepeat(d.node, this.repeatDef(d.node), range.count - range.fixed);
           this.growChain(doc.entry(d.node.id).owner);
           doc.commit();
           this.tellDropped(lost);
@@ -2243,7 +2535,10 @@ export class DiagramView {
     if (item.type === 'comment') return { text: props.text ?? 'Commentaire' };
     if (item.type === 'code') return { ...starterCode(), ...props };
     if (item.type === 'subvi') return { vi: props.vi };
+    // #ifdef, #ifndef, #if (0.28) : une désactivation selon une condition, que l'on écrit aussitôt posée.
+    if (item.type === 'disable' && props.state === 'macro') return { state: 'macro', condition: String(props.condition || '') };
     if (isStructure(item)) return {};
+    if (item.type === 'macrocall') return { name: String(props.name || '') };
     const def = proj(doc.project).blocks?.byId.get(item.type);
     for (const p of def?.params || []) {
       if (!(p.id in props)) props[p.id] = p.default;
@@ -2272,6 +2567,8 @@ export class DiagramView {
     rememberPosed(item);     // le menu de pose le proposera parmi les derniers posés
     // Une variable tout juste créée : son nom reste à donner, ou une variable existante à choisir.
     if (item.type === 'var' && !item.props?.var) this.pickVariableSoon(node.id);
+    // Une compilation conditionnelle (0.28) : sa macro, ou sa condition.
+    if (item.type === 'disable' && item.props?.ask) setTimeout(() => this.doc?.node(node.id) && this.editCondition(node, item.props.ask), 0);
     return node;
   }
 
@@ -2315,10 +2612,13 @@ export class DiagramView {
 
   // Entoure la sélection d'une structure : les blocs y entrent, et les fils qui les reliaient au
   // reste du diagramme passent par des tunnels.
-  wrapSelection(type) {
+  // ask (0.28) : « ifdef », « ifndef » ou « if », une désactivation selon une condition, que l'on écrit
+  // aussitôt.
+  wrapSelection(type, ask = '') {
     const doc = this.doc;
     const ids = [...doc.sel.nodes];
     if (!ids.length) return;
+    let made = null;
     const scope = doc.scopeOf(ids[0]);
     let x0 = Infinity;
     let y0 = Infinity;
@@ -2335,7 +2635,8 @@ export class DiagramView {
     this.render();
     doc.change(() => {
       // Marges : la légende en haut, les bornes i et d'arrêt en bas, les tunnels sur les côtés.
-      const box = doc.addNode(type, snap(x0 - 40), snap(y0 - 30), {}, scope);
+      const box = doc.addNode(type, snap(x0 - 40), snap(y0 - 30), ask ? { state: 'macro', condition: '' } : {}, scope);
+      made = box;
       box.w = Math.max(this.minSize(box).w, ceil10(x1 - x0 + 80));
       box.h = Math.max(minHeight(box), ceil10(y1 - y0 + 80));
       if (isFlat(box)) {
@@ -2349,6 +2650,7 @@ export class DiagramView {
       this.growChain(scope.owner);
     });
     emit('selection');
+    if (ask && made) setTimeout(() => this.doc?.node(made.id) && this.editCondition(made, ask), 0);
   }
 
   // Fait de la sélection un sous-VI : ses blocs partent dans un nouveau VI du projet, enregistré
@@ -2522,6 +2824,114 @@ export class DiagramView {
     this.doc.change(() => this.doc.addTunnel(node, 'shift', wanted));
   }
 
+  // --- Registres à décalage : sur un tunnel, sur une variable (0.20) ---
+
+  // Variable que lit, dehors, la source d'un tunnel d'entrée ou d'un registre, si elle peut s'écrire.
+  feedVariable(node, id) {
+    const feed = this.doc.registerFeed(node, id);
+    const v = feed ? this.doc.resolve(feed.props.var) : null;
+    return v && !v.const ? v : null;
+  }
+
+  // Ce que le menu d'un tunnel ou d'un registre de boucle propose pour les registres.
+  registerItems(node, tunnel) {
+    if (!isLoop(node) || !tunnel) return [];
+    if (tunnel.kind === 'in' || tunnel.kind === 'out') {
+      if (tunnel.mode === 'index') return [];
+      const v = tunnel.kind === 'in' ? this.feedVariable(node, tunnel.id) : null;
+      return [
+        { label: 'Remplacer par un registre à décalage', action: () => this.makeRegister(node, tunnel.id, null) },
+        v ? { label: `Remplacer par un registre sur « ${v.name} »`, action: () => this.makeRegister(node, tunnel.id, v.id) } : null,
+      ];
+    }
+    if (tunnel.kind !== 'shift') return [];
+    if (tunnel.var) {
+      const v = this.doc.resolve(tunnel.var);
+      return [
+        { label: v ? `Travailler sur une copie de « ${v.name} »` : 'Travailler sur une copie', action: () => this.unbindRegister(node, tunnel.id) },
+        { label: 'Changer de variable…', action: () => this.pickRegisterVariable(node, tunnel.id) },
+      ];
+    }
+    const v = this.feedVariable(node, tunnel.id);
+    return [
+      v ? { label: `Travailler sur « ${v.name} » elle-même`, action: () => this.bindRegister(node, tunnel.id, v.id) } : null,
+      { label: 'Travailler sur une variable…', action: () => this.pickRegisterVariable(node, tunnel.id) },
+    ];
+  }
+
+  // Remplace un tunnel par un registre (voir Doc.tunnelToRegister), qui travaille sur la variable varId
+  // si elle est donnée.
+  makeRegister(node, id, varId) {
+    const doc = this.doc;
+    const kind = node.tunnels.find((t) => t.id === id)?.kind;
+    let made = null;
+    let paired = false;
+    doc.change(() => {
+      const before = node.tunnels.length;
+      made = doc.tunnelToRegister(node, id);
+      if (!made) return;
+      paired = node.tunnels.length < before;
+      if (varId) doc.bindRegister(node, made.id, varId);
+      this.growChain(doc.entry(node.id).owner);
+    });
+    if (!made) return;
+    const v = varId ? doc.resolve(varId) : null;
+    toast(v ? `Le registre travaille sur « ${v.name} » : la boucle la lit au début de chaque tour et l'écrit à la fin.`
+      : paired ? 'Le tunnel d\'entrée et le tunnel de sortie qui en dépend forment un registre à décalage : ce qui arrive à droite revient à gauche au tour suivant.'
+        : kind === 'in' ? 'Le tunnel est devenu un registre à décalage. Tant que rien d\'autre n\'est câblé à sa droite, il reporte sa valeur telle quelle.'
+          : 'Le tunnel est devenu un registre à décalage. Sa valeur initiale se câble à gauche, dehors ; sans elle, il part de 0.', 'info', 6000);
+  }
+
+  bindRegister(node, id, varId) {
+    const v = this.doc.resolve(varId);
+    if (!v || v.const) return;
+    this.doc.change(() => this.doc.bindRegister(node, id, varId));
+    toast(`Le registre travaille sur « ${v.name} » : la boucle la lit au début de chaque tour et l'écrit à la fin.`, 'info', 6000);
+  }
+
+  // Le registre repasse sur une copie, qui part de la valeur de la variable : une lecture posée à gauche
+  // de la boucle, en face de lui.
+  unbindRegister(node, id) {
+    const doc = this.doc;
+    const t = node.tunnels.find((x) => x.id === id);
+    if (!t?.var) return;
+    const v = doc.resolve(t.var);
+    const w = v ? describeNode({ id: '', type: 'var', x: 0, y: 0, props: { var: v.id, access: 'read' } }, this.ctx || this.context()).w : 0;
+    doc.change(() => doc.unbindRegister(node, id, snap(node.x - w - 40), node.y + t.y - 10));
+    toast(v ? `Le registre travaille sur une copie : il part de la valeur de « ${v.name} », que la boucle ne change plus.`
+      : 'Le registre travaille sur une copie.', 'info', 6000);
+  }
+
+  // Liste des variables, ouverte sous le registre : en choisir une, ou en créer une locale.
+  pickRegisterVariable(node, id) {
+    const doc = this.doc;
+    const t = node.tunnels.find((x) => x.id === id);
+    const o = this.pos.get(node.id);
+    if (!t || !o) return;
+    this.closeEditor(true);
+    const current = t.var ? doc.resolve(t.var) : null;
+    const r = this.svg.getBoundingClientRect();
+    const v = doc.view;
+    const type = this.ctx?.vi?.pins?.[node.id + ':' + id];   // type du registre, d'après la dernière vérification
+    showVariablePicker(r.left + v.x + o.x * v.k, r.top + v.y + (o.y + t.y + 12) * v.k, {
+      current: current ? { id: current.id, name: current.name } : null,
+      // Une constante ne s'écrit pas : un registre ne peut pas travailler dessus.
+      variables: doc.allVariables().filter((item) => !item.const).map((item) => ({ ...item, type: this.ctx.variable(item.id)?.type || 'unknown' })),
+      scopes: { ...SCOPES, const: 'constante' },
+      shared: 0,
+      fixed: true,
+      onManage: () => openGlobals(doc.project),
+      onPick: (other) => this.bindRegister(node, id, other),
+      onCreate: (name) => {
+        doc.change(() => {
+          const made = doc.addVariable({ name, type: isConcrete(type) ? type : 'auto', scope: 'local' });
+          doc.bindRegister(node, id, made.id);
+        });
+        toast(`Le registre travaille sur la nouvelle variable « ${name} » : la boucle la lit au début de chaque tour et l'écrit à la fin.`, 'info', 6000);
+      },
+    });
+  }
+
   // Double-clic : ouvre un sous-VI, bascule un booléen, édite une valeur sur place, ou ouvre la
   // liste des variables.
   activateNode(id) {
@@ -2544,6 +2954,10 @@ export class DiagramView {
       this.editInline(node, g, 'text');
     } else if (g.kind === 'code') {
       this.editCode(node);
+    } else if (g.kind === 'format') {
+      this.editFormat(node);
+    } else if (g.kind === 'macro' || g.kind === 'macrocall') {
+      this.pickMacro(id);
     } else if (node.type === 'case' && caseKind(node) !== 'bool') {
       this.editCaseValues(node, shownFrame(node));
     }
@@ -2713,8 +3127,60 @@ export class DiagramView {
   }
 
   setDisableState(node, state) {
+    // Selon une condition (0.25) : sans condition encore, on la demande d'abord.
+    if (state === 'macro' && !String(node.props?.condition || '').trim()) {
+      this.editCondition(node);
+      return;
+    }
     this.doc.change(() => {
       node.props.state = state;
+    });
+    emit('selection');
+  }
+
+  // Condition d'une désactivation (0.25) : une expression du préprocesseur sur les macros du projet et
+  // du VI. La donner met la désactivation dans l'état « selon une condition ».
+  // ask (0.28) : « ifdef » ou « ifndef », la seule macro testée se demande, et la condition devient
+  // defined(X) ou !defined(X) ; sinon, toute la condition.
+  async editCondition(node, ask = '') {
+    const doc = this.doc;
+    const macros = visibleMacros(projectInfo(doc.project)?.macros, doc.macros, false).concat(visibleMacros(projectInfo(doc.project)?.macros, doc.macros, true))
+      .filter((m) => m.active !== false).map((m) => m.name).filter(Boolean);
+    if (ask === 'ifdef' || ask === 'ifndef') {
+      const was = /^\s*!?\s*defined\s*\(?\s*([A-Za-z_]\w*)\s*\)?\s*$/.exec(node.props?.condition || '');
+      const name = await askText({
+        title: ask === 'ifdef' ? '#ifdef : la macro testée' : '#ifndef : la macro testée',
+        label: (ask === 'ifdef' ? 'Le cadre Actif est compilé si cette macro est définie, le cadre Inactif sinon. '
+          : 'Le cadre Actif est compilé si cette macro n\'est pas définie, le cadre Inactif sinon. ')
+          + (macros.length ? `Macros du projet et du VI : ${macros.join(', ')} ; et FL_DEBUG, défini en mode Débogage.` : 'FL_DEBUG est défini en mode Débogage.'),
+        value: was?.[1] || macros[0] || 'SIMULATION',
+        validate: (v) => (/^[A-Za-z_]\w*$/.test(v) ? null : 'Un nom de macro : lettres, chiffres et _, sans chiffre au début.'),
+      });
+      if (typeof name !== 'string' || !doc.node(node.id)) {
+        emit('selection');
+        return;
+      }
+      doc.change(() => {
+        node.props.condition = ask === 'ifdef' ? `defined(${name})` : `!defined(${name})`;
+        node.props.state = 'macro';
+      });
+      emit('selection');
+      return;
+    }
+    const text = await askText({
+      title: 'Condition de compilation',
+      label: 'Le cadre Actif est compilé quand elle est vraie, le cadre Inactif sinon. Par exemple defined(SIMULATION), '
+        + '!defined(TRACE), NB_VOIES > 4 && defined(BANC_B)' + (macros.length ? `. Macros définies : ${macros.join(', ')}.` : '. Ce projet n\'a pas encore de macro.'),
+      value: node.props?.condition || '',
+      validate: (v) => (v ? (/[\n\\]/.test(v) ? 'La condition tient sur une ligne.' : null) : 'Saisissez une condition.'),
+    });
+    if (typeof text !== 'string' || !doc.node(node.id)) {
+      emit('selection');   // abandonnée : les propriétés remontrent l'état d'avant
+      return;
+    }
+    doc.change(() => {
+      node.props.condition = text;
+      node.props.state = 'macro';
     });
     emit('selection');
   }
@@ -2764,7 +3230,8 @@ export class DiagramView {
         { label: `Afficher le cadre ${frameLabel(node, next)}`, action: () => this.showFrame(node, next) },
         { label: 'Activer', disabled: state === 'on', action: () => this.setDisableState(node, 'on') },
         { label: 'Désactiver', disabled: state === 'off', action: () => this.setDisableState(node, 'off') },
-        { label: 'Activer en mode Débogage seulement', disabled: state === 'debug', action: () => this.setDisableState(node, 'debug') });
+        { label: 'Activer en mode Débogage seulement', disabled: state === 'debug', action: () => this.setDisableState(node, 'debug') },
+        { label: state === 'macro' ? 'Modifier la condition (#if)…' : 'Activer selon une condition (#if)…', action: () => this.editCondition(node) });
     } else if (node.type === 'try') {
       for (let f = 0; f < count; f++) {
         if (f !== k) items.push({ label: `Afficher le cadre « ${frameLabel(node, f)} »`, action: () => this.showFrame(node, f) });
@@ -2799,7 +3266,7 @@ export class DiagramView {
       current: current ? { id: current.id, name: current.name } : null,
       variables: doc.allVariables().map((item) => ({ ...item, type: this.ctx.variable(item.id)?.type || 'unknown' })),
       scopes: { ...SCOPES, const: 'constante' },
-      shared: current ? doc.accesses(current.id).length - 1 : 0,
+      shared: current ? doc.usesOf(current.id) - 1 : 0,
       fixed: global,
       onManage: () => openGlobals(doc.project),
       onPick: (other) => doc.change(() => {
@@ -2852,6 +3319,62 @@ export class DiagramView {
     });
   }
 
+  // Liste des macros (0.25), sous un nœud « Valeur d'une macro » : celles du projet, puis celles du VI.
+  // Une macro sans valeur ou désactivée s'y voit, grisée : elle ne se lit pas. Sous un appel de macro
+  // (0.28), les macros-fonctions ; changer de macro retire les fils des broches qu'elle n'a pas.
+  pickMacro(id) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const o = this.pos.get(id);
+    const g = this.geo.get(id);
+    if (!node || !o || (g?.kind !== 'macro' && g?.kind !== 'macrocall')) return;
+    const calls = g.kind === 'macrocall';
+    const r = this.svg.getBoundingClientRect();
+    const v = doc.view;
+    const entry = (m) => ({
+      label: (m.name === node.props.name ? '✓ ' : '') + (calls ? signatureOf(m) : m.name + (m.value ? ` = ${m.value}` : '')),
+      hint: m.active === false ? 'désactivée' : !calls && !m.value ? 'sans valeur' : m.of,
+      disabled: m.active === false || (!calls && !m.value) || !m.name,
+      action: () => {
+        if (m.name !== node.props.name) this.setMacroName(node.id, m.name);
+      },
+    });
+    const all = visibleMacros(projectInfo(doc.project)?.macros, doc.macros, calls);
+    const items = all.map(entry);
+    if (!items.length) {
+      items.push({ label: calls ? 'Aucune macro-fonction : le projet et ce VI n\'en ont pas' : 'Aucune macro : le projet et ce VI n\'en ont pas', disabled: true });
+    }
+    items.push('-', { label: 'Ouvrir les macros du projet', action: () => openMacros(doc.project) });
+    items.push({ label: 'Ouvrir les macros du VI', action: () => openViMacros(doc) });
+    showMenu(r.left + v.x + o.x * v.k, r.top + v.y + (o.y + (calls ? 20 : g.h) + 3) * v.k, items);
+  }
+
+  // Une autre macro pour un nœud de macro : les fils des broches qui disparaissent tombent (0.28).
+  setMacroName(id, name) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    if (!node) return;
+    let lost = 0;
+    doc.change(() => {
+      const props = { ...node.props, name };
+      if (node.type !== 'macrocall') {
+        node.props = props;
+        return;
+      }
+      const def = this.macroCallDefOf({ ...node, props }, doc);
+      const pins = { ins: new Set(blockInputs(def, props).map((p) => p.id)), outs: new Set(blockOutputs(def, props).map((p) => p.id)) };
+      lost = doc.setMember(node, props, pins);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // La macro-fonction qu'appelle un nœud, vue comme un bloc (macrolist.js) ; null si elle n'existe pas.
+  macroCallDefOf(node, doc = this.doc) {
+    if (!doc || node?.type !== 'macrocall') return null;
+    return macroCallDef(findMacro(projectInfo(doc.project)?.macros, doc.macros, String(node.props?.name || '')));
+  }
+
   pickValueSoon(id) {
     setTimeout(() => {
       if (this.doc?.node(id)) this.pickValue(id);
@@ -2864,7 +3387,7 @@ export class DiagramView {
     const v = doc.view;
     const o = this.pos.get(node.id);
     // Un tableau se saisit comme il s'affiche : « 1; 2.5; 4 » (une chaîne par ligne pour des chaînes).
-    const lines = field === 'value' && rankOf(g.type) > 0 && isMultiline(g.type);
+    const lines = field === 'value' && lineRank(g.type) > 0 && isMultiline(g.type);
     const multiline = field === 'text' || lines;
     const current = field === 'value' ? valueText(g.type, node.props.value ?? defaultValue(g.type), node.props.base) : String(node.props[field] ?? '');
     const input = h(multiline ? 'textarea' : 'input', {
@@ -2916,10 +3439,68 @@ export class DiagramView {
     input.select();
   }
 
+  // Nœud de format (0.24) : le format se modifie sur place, dans un champ posé sur sa bande. Entrée ou
+  // un clic ailleurs valide, Échap abandonne.
+  editFormat(node) {
+    this.closeEditor(true);
+    const g = this.geo.get(node.id);
+    if (!g) return;
+    const v = this.doc.view;
+    const o = this.pos.get(node.id);
+    const input = h('input', {
+      class: 'inline-edit format-edit',
+      spellcheck: 'false',
+      autocomplete: 'off',
+      'aria-label': 'Format',
+      style: {
+        left: Math.round(v.x + (o.x + 3) * v.k) + 'px',
+        top: Math.round(v.y + (o.y + 21) * v.k) + 'px',
+        minWidth: Math.max(160, (g.w - 6) * v.k) + 'px',
+        height: Math.max(22, 19 * v.k) + 'px',
+        fontSize: Math.max(11, 12 * v.k) + 'px',
+      },
+    });
+    input.type = 'text';
+    input.value = String(node.props.format ?? '');
+    this.editor = { input, commit: () => this.setFormat(node.id, input.value) };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && ['s', 'b'].includes(e.key.toLowerCase()))) {
+        this.closeEditor(true);
+        return;
+      }
+      e.stopPropagation();
+      if (e.key === 'Escape') this.closeEditor(false);
+      else if (e.key === 'Enter') this.closeEditor(true);
+    });
+    input.addEventListener('blur', () => this.closeEditor(true));
+    this.wrap.append(input);
+    input.focus();
+    input.select();
+  }
+
+  // Un autre format : les broches suivent ses conversions, chacune à son rang ; les fils des broches
+  // qui disparaissent tombent.
+  setFormat(id, text) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    if (!node || !FORMAT_NODES[node.type] || String(node.props.format ?? '') === text) return;
+    const props = { ...node.props, format: text };
+    const def = formatDef({ ...node, props });
+    const pins = { ins: new Set(def.inputs.map((p) => p.id)), outs: new Set(def.outputs.map((p) => p.id)) };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setMember(node, props, pins);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
   closeEditor(save) {
     const ed = this.editor;
     if (!ed) return;
     this.editor = null;
+    ed.closeComplete?.();   // la liste de complétion d'un nœud de code (0.28)
     if (save) ed.commit();
     ed.input.remove();
   }
@@ -2930,6 +3511,7 @@ export class DiagramView {
 
   // Le texte se modifie sur place, dans un champ posé sur sa zone. Tab indente, Maj+Tab désindente,
   // Entrée garde le retrait de la ligne ; Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne.
+  // Ctrl+Espace (0.28) propose ce que le code peut nommer : ses broches, les macros du projet et du VI.
   // line : ligne où placer le curseur (celle d'une erreur) ; à défaut, la fin du texte.
   editCode(node, line = 0) {
     this.closeEditor(true);
@@ -2986,7 +3568,78 @@ export class DiagramView {
       insert('\n' + lead + (/[{(\[]\s*$/.test(current) ? CODE_TAB : ''));
     };
 
-    this.editor = { input, commit };
+    // Complétion (0.28) : la liste suit le mot que l'on tape ; Entrée ou Tab l'insère, Échap la ferme. Une
+    // macro-fonction s'insère avec ses parenthèses, le curseur entre elles ; une instruction, suivie d'un
+    // point-virgule.
+    let complete = null;   // { box, items, k, from }
+    const closeComplete = () => {
+      complete?.box.remove();
+      complete = null;
+    };
+    const candidates = () => {
+      const all = projectInfo(doc.project)?.macros;
+      return [
+        ...allCodePins(node).filter((p) => p.name).map((p) => ({ label: p.name, insert: p.name, hint: 'broche' })),
+        ...visibleMacros(all, doc.macros, true).filter((m) => m.active !== false && m.name).map((m) => ({
+          label: signatureOf(m), insert: m.name + '(', after: m.statement ? ');' : ')', hint: m.statement ? 'instruction' : 'macro-fonction',
+        })),
+        ...visibleMacros(all, doc.macros, false).filter((m) => m.active !== false && m.name).map((m) => ({
+          label: m.name + (m.value ? ` = ${m.value}` : ''), insert: m.name, hint: 'macro',
+        })),
+        { label: 'FL_DEBUG', insert: 'FL_DEBUG', hint: 'mode Débogage' },
+      ];
+    };
+    const showComplete = (k = 0) => {
+      const at = input.selectionStart;
+      const before = input.value.slice(0, at);
+      const word = /[A-Za-z_]\w*$/.exec(before)?.[0] || '';
+      const low = word.toLowerCase();
+      const items = candidates().filter((c) => c.insert.toLowerCase().startsWith(low) && c.insert !== word);
+      closeComplete();
+      if (!items.length) return;
+      // Sous le curseur : sa ligne et sa colonne, en caractères d'une police à chasse fixe.
+      const style = getComputedStyle(input);
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = `${style.fontSize} ${style.fontFamily}`;
+      const cw = measure.measureText('0').width;
+      const lines = before.split('\n');
+      const col = lines[lines.length - 1].replace(/\t/g, '    ').length - word.length;
+      const x = parseFloat(input.style.left) + parseFloat(style.paddingLeft) + col * cw - input.scrollLeft;
+      const y = parseFloat(input.style.top) + parseFloat(style.paddingTop) + lines.length * parseFloat(style.lineHeight) - input.scrollTop + 2;
+      const box = h('div', { class: 'code-complete', role: 'listbox', 'aria-label': 'Complétion', style: { left: Math.round(x) + 'px', top: Math.round(y) + 'px' } },
+        items.map((c, j) => h('div', {
+          class: 'cc-item' + (j === k ? ' active' : ''), role: 'option', 'aria-selected': j === k ? 'true' : 'false',
+          onmousedown: (e) => {
+            e.preventDefault();   // le champ garde le focus
+            accept(j);
+          },
+        }, h('span', { class: 'cc-label' }, c.label), h('span', { class: 'cc-hint' }, c.hint))));
+      this.wrap.append(box);
+      complete = { box, items, k: Math.min(k, items.length - 1), from: at - word.length };
+    };
+    const moveComplete = (delta) => {
+      const k = (complete.k + delta + complete.items.length) % complete.items.length;
+      complete.box.children[complete.k]?.classList.remove('active');
+      complete.box.children[k]?.classList.add('active');
+      complete.box.children[k]?.scrollIntoView({ block: 'nearest' });
+      complete.k = k;
+    };
+    const accept = (k = complete?.k) => {
+      const c = complete?.items[k];
+      if (!c) return;
+      const from = complete.from;
+      closeComplete();
+      insert(c.insert + (c.after || ''), from, input.selectionStart);
+      if (c.after) {
+        const at = from + c.insert.length;
+        input.setSelectionRange(at, at);
+      }
+    };
+    input.addEventListener('input', () => {
+      if (complete) showComplete(complete.k);
+    });
+
+    this.editor = { input, commit, closeComplete };
     input.addEventListener('keydown', (e) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
@@ -2996,6 +3649,29 @@ export class DiagramView {
         return;
       }
       e.stopPropagation();
+      if (mod && e.key === ' ') {
+        e.preventDefault();
+        showComplete();
+        return;
+      }
+      if (complete) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          moveComplete(e.key === 'ArrowDown' ? 1 : -1);
+          return;
+        }
+        if ((e.key === 'Enter' && !mod) || e.key === 'Tab') {
+          e.preventDefault();
+          accept();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeComplete();
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') closeComplete();
+      }
       if (e.key === 'Escape') {
         this.closeEditor(false);
       } else if (e.key === 'Enter' && mod) {
@@ -3132,8 +3808,13 @@ export class DiagramView {
       // ou un tableau de flottants si elle attend un tableau (y compris un tunnel indexé, vu de dehors).
       const expectsArray = tunnel?.mode === 'index' && tunnel.kind === 'in' && ep.side === 'outer';
       const type = isConcrete(pin.type) ? pin.type : makeType('f64', Math.max(rankOf(pin.declared ?? pin.type), expectsArray ? 1 : 0));
-      const constant = rankOf(type) === 0 ? 'const.' + type : rankOf(type) === 1 ? `const.${splitType(type).base}_array` : null;
+      // Une matrice (0.19) : la constante matrice.
+      const wanted = type === 'mat' ? 'alg.matrix' : rankOf(type) === 0 ? 'const.' + type : rankOf(type) === 1 ? `const.${splitType(type).base}_array` : null;
+      // Pas de constante tableau pour tous les types (un tableau de complexes, 0.17) : rien à proposer.
+      const constant = wanted && this.blockDef({ type: wanted }) ? wanted : null;
       const name = pin.bare ? (ep.pin === 'n' ? 'N' : '') : pin.name;   // les bornes d'une structure n'ont pas de nom à reprendre
+      // Registres (0.20) : un tunnel devient un registre ; un registre travaille sur une copie ou une variable.
+      const registers = this.registerItems(owner, tunnel).filter(Boolean);
       // Tunnel d'une boucle : indexer ou non. (Sur une condition, seul le retrait d'une indexation a un sens.)
       const indexed = tunnel?.mode === 'index';
       const indexing = tunnel && tunnel.kind !== 'shift' && (indexed || isLoop(owner)) ? {
@@ -3164,7 +3845,8 @@ export class DiagramView {
         const onward = this.passTarget(ep);
         showMenu(e.clientX, e.clientY, [
           indexing,
-          indexing ? '-' : null,
+          ...registers,
+          indexing || registers.length ? '-' : null,
           { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'write', scope: 'local', name } }, ep, 40) },
           { label: 'Créer une sortie du VI', action: () => this.attach({ type: 'var', props: { access: 'write', scope: 'out', name } }, ep, 40) },
           onward ? { label: 'Passer cette valeur aux cadres suivants', action: () => this.passOn(ep, onward) } : null,
@@ -3185,7 +3867,8 @@ export class DiagramView {
           : -90;
         showMenu(e.clientX, e.clientY, [
           indexing,
-          indexing ? '-' : null,
+          ...registers,
+          indexing || registers.length ? '-' : null,
           constant ? { label: 'Créer une constante', action: () => this.attach(constantItem, ep, constantDx) } : null,
           { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'local', name, dataType: type } }, ep, -110) },
           { label: 'Créer une entrée du VI', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'in', name, dataType: type } }, ep, -110) },
@@ -3211,9 +3894,12 @@ export class DiagramView {
       const target = variable ? doc.resolve(node.props.var) : null;
       // Bloc de bibliothèque ou appel de sous-VI : il se remplace par un autre ; nombre d'entrées réglable.
       const block = !many && (node.type === 'subvi' || !!this.blockDef(node));
-      const range = !many ? inputRange(this.blockDef(node), node.props) : null;
+      const range = !many ? this.countRange(node) : null;
       const loops = !many && isLoop(node) ? ['while', 'for', 'timed'].filter((t) => t !== node.type) : [];
       const code = !many && isCode(node);
+      // Un bloc booléen qui a une forme de porte logique : le réglage du workspace se change d'ici aussi.
+      const gate = !many && !!GATES[this.blockDef(node)?.gate];
+      const gates = gatesOn();
       showMenu(e.clientX, e.clientY, [
         code ? { label: 'Modifier le code', hint: 'double-clic', action: () => this.editCode(node) } : null,
         code ? { label: 'Ajouter une entrée…', action: () => this.editCodePin(node, 'inputs').catch(reportError) } : null,
@@ -3223,6 +3909,10 @@ export class DiagramView {
         block ? { label: 'Remplacer par…', action: () => this.replaceWith(id, e.clientX, e.clientY) } : null,
         range ? { label: range.add, disabled: range.count >= range.max, action: () => this.setInputCount(id, range.count + 1) } : null,
         range ? { label: range.remove, disabled: range.count <= range.min, action: () => this.setInputCount(id, range.count - 1) } : null,
+        gate ? {
+          label: gates ? 'Dessiner les blocs booléens avec leur symbole' : 'Dessiner les blocs booléens en portes logiques',
+          action: () => saveSettings({ gates: !gates }).catch(reportError),
+        } : null,
         block ? '-' : null,
         loops.length ? { label: 'Remplacer par', items: loops.map((t) => ({ label: 'Une ' + STRUCT[t].title.toLowerCase(), action: () => this.changeLoop(id, t) })) } : null,
         variable ? {
@@ -3247,6 +3937,11 @@ export class DiagramView {
             { label: 'Une condition', action: () => this.wrapSelection('case') },
             { label: 'Une séquence', action: () => this.wrapSelection('sequence') },
             { label: 'Une gestion d\'erreur', action: () => this.wrapSelection('try') },
+            { label: 'Une désactivation', action: () => this.wrapSelection('disable') },
+            '-',
+            { label: '#ifdef…', action: () => this.wrapSelection('disable', 'ifdef') },   // compilation conditionnelle (0.28)
+            { label: '#ifndef…', action: () => this.wrapSelection('disable', 'ifndef') },
+            { label: '#if…', action: () => this.wrapSelection('disable', 'if') },
           ],
         },
         { label: 'Désactiver ce code', action: () => this.wrapSelection('disable') },
@@ -3349,28 +4044,100 @@ export class DiagramView {
     return node && this.doc ? proj(this.doc.project).blocks?.byId.get(node.type) || null : null;
   }
 
+  // Ce qui règle le nombre d'entrées d'un nœud : la définition d'un bloc, ou celle d'un appel de sous-VI
+  // dont une entrée se répète (0.18, blocks.js).
+  repeatDef(node) {
+    if (node?.type === 'subvi' && this.doc) return subviDef(proj(this.doc.project).analysis?.vis?.[node.props.vi]?.interface);
+    if (node?.type === 'macrocall') return this.macroCallDefOf(node);   // les arguments de « ... » (0.28)
+    return this.blockDef(node);
+  }
+
   // Annonce des fils qu'un changement de bloc a laissés sans broche : rien ne se perd sans le dire.
   // (tellLost, plus haut, dit la même chose des fils qu'un changement de cadre n'a pas pu refaire.)
   tellDropped(lost) {
     if (lost > 0) toast(lost === 1 ? 'Un fil n\'a pas pu suivre : il a été retiré.' : `${lost} fils n'ont pas pu suivre : ils ont été retirés.`, 'info', 5000);
   }
 
-  // Règle le nombre total d'entrées d'un bloc dont la dernière entrée est répétable.
+  // Ce que règlent la poignée, le menu et le compteur d'un nœud : les entrées d'un bloc ou d'un appel,
+  // les propriétés d'un nœud de propriétés (0.19).
+  countRange(node) {
+    if (node?.type === 'prop') return this.doc ? itemRange(node, proj(this.doc.project).blocks) : null;
+    return inputRange(this.repeatDef(node), node?.props);
+  }
+
+  // Pendant le geste de la poignée : le nombre d'entrées, ou de propriétés (had : celles du départ).
+  applyCount(node, count, had) {
+    if (node.type === 'prop') {
+      node.props.items = resizeItems(had, count, classOf(proj(this.doc.project).blocks, node.props.class));
+      return;
+    }
+    node.props[REPEAT_PROP] = count - this.countRange(node).fixed;
+  }
+
+  // Règle le nombre total d'entrées d'un bloc dont la dernière entrée est répétable, ou le nombre de
+  // propriétés d'un nœud de propriétés.
   setInputCount(id, count) {
     const doc = this.doc;
     const node = doc.node(id);
-    const def = this.blockDef(node);
-    const range = inputRange(def, node?.props);
+    const def = this.repeatDef(node);
+    const range = this.countRange(node);
     if (!range) return;
     const wanted = clamp(Math.round(count), range.min, range.max);
     if (wanted === range.count) return;
     let lost = 0;
     doc.change(() => {
-      lost = doc.setRepeat(node, def, wanted - range.fixed);
+      if (node.type === 'prop') lost = doc.setItems(node, resizeItems(node.props.items, wanted, classOf(proj(doc.project).blocks, node.props.class)));
+      else lost = doc.setRepeat(node, def, wanted - range.fixed);
       this.growChain(doc.entry(id).owner);
     });
     emit('selection');
     this.tellDropped(lost);
+  }
+
+  // Nœud de propriétés (0.19) : la k-ième propriété en devient une autre ; ses fils la suivent.
+  setMemberItem(id, k, propId) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node || node.type !== 'prop') return;
+    doc.change(() => {
+      doc.setItem(node, k, propId);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+  }
+
+  // Nœud de méthode : une autre méthode ; nœud de propriétés ou de méthode : un autre type de valeur.
+  // Les fils des broches qui disparaissent tombent.
+  setMemberProps(id, props) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node || (node.type !== 'prop' && node.type !== 'method')) return;
+    const def = memberDef({ ...node, props }, proj(doc.project).blocks);
+    const pins = { ins: new Set((def?.inputs || []).map((p) => p.id)), outs: new Set((def?.outputs || []).map((p) => p.id)) };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setMember(node, props, pins);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  setMemberMethod(id, method) {
+    const node = this.doc?.node(id);
+    if (node) this.setMemberProps(id, { ...node.props, method });
+  }
+
+  setMemberClass(id, type) {
+    const node = this.doc?.node(id);
+    const cls = node ? classOf(proj(this.doc.project).blocks, type) : null;
+    if (!cls || node.props.class === type) return;
+    if (node.type === 'prop') {
+      const n = clamp((node.props.items || []).length, 1, (cls.properties || []).length);
+      this.setMemberProps(id, { class: type, items: resizeItems([], n, cls) });
+    } else {
+      this.setMemberProps(id, { class: type, method: cls.methods?.[0]?.id });
+    }
   }
 
   // « Remplacer par… » : le menu de pose, ouvert sur la famille du bloc, où ne figure que ce qui peut
@@ -3381,7 +4148,8 @@ export class DiagramView {
     if (!node) return;
     const all = catalog(doc);
     const own = all.find((it) => it.type === node.type && (node.type !== 'subvi' || it.props?.vi === node.props.vi));
-    const items = all.filter((it) => it !== own && it.type !== 'var' && it.type !== 'comment' && it.type !== 'code' && !isStructure(it));
+    const items = all.filter((it) => it !== own && it.type !== 'var' && it.type !== 'comment' && it.type !== 'code' && !isStructure(it)
+      && it.type !== 'prop' && it.type !== 'method' && !ARG_NODES[it.type]);
     const name = node.type === 'subvi' ? node.props.vi : this.blockDef(node)?.name || node.type;
     showPose(x, y, items, (item) => {
       this.replaceNode(id, item);
@@ -3404,7 +4172,7 @@ export class DiagramView {
     const r = repeatOf(def);
     if (r) {
       const fixedOuts = (def.outputs || []).length - r.outs.length;
-      const forIns = Math.ceil((before.inputs.length - r.first) / r.size);
+      const forIns = r.size ? Math.ceil((before.inputs.length - r.first) / r.size) : 1;
       const forOuts = r.outs.length ? Math.ceil((before.outputs.length - fixedOuts) / r.outs.length) : 1;
       const wanted = clamp(Math.max(forIns, forOuts), 1, r.max);
       if (Math.max(wanted, r.initial) !== r.initial) props[REPEAT_PROP] = wanted;

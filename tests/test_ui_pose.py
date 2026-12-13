@@ -12,8 +12,8 @@ from test_ui import app, browser, name_variable, new_project, open_vi, place, sa
 from test_ui_mise_en_page import audit
 from test_ui_structures import at, save
 
-FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Console",
-            "Fichiers", "Temps", "Erreurs"]
+FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Analyse",
+            "Signal", "Console", "Fichiers", "Temps", "Erreurs"]
 
 
 # --- aides ------------------------------------------------------------------------------------
@@ -79,8 +79,10 @@ def test_une_tuile_par_famille_et_sa_plaque(app):
     tile(page, "Numérique").hover()
     expect(plate(page)).to_be_visible()
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Numérique")
-    expect(plate(page).locator(".pose-count")).to_have_text("45")
-    expect(plate(page).locator(".pose-head")).to_have_text(["Opérations", "Puissances et logarithmes", "Trigonométrie", "Hyperboliques", "Arrondis et conversions"])
+    # 52 blocs, et les nœuds de propriétés et de méthode d'un complexe (0.19).
+    expect(plate(page).locator(".pose-count")).to_have_text("54")
+    expect(plate(page).locator(".pose-head")).to_have_text(["Opérations", "Puissances et logarithmes", "Trigonométrie", "Hyperboliques",
+                                                            "Arrondis et conversions", "Complexes"])
     expect(tile(page, "Numérique")).to_have_class(re.compile(r"\bopen\b"))
     assert inside_window(page, plate(page))
 
@@ -241,7 +243,7 @@ def test_tout_au_clavier(app):
     page.keyboard.press("ArrowDown")
     expect(active).to_have_attribute("data-family", "Chaîne")
     page.keyboard.press("ArrowDown")
-    expect(active).to_have_attribute("data-family", "Fichiers")
+    expect(active).to_have_attribute("data-family", "Signal")    # les familles Analyse (0.26) et Signal (0.27) décalent la troisième rangée
     for _ in range(3):
         page.keyboard.press("ArrowLeft")
     expect(active).to_have_attribute("data-family", "Tableau")
@@ -289,7 +291,7 @@ def test_tout_au_clavier(app):
     expect(plate(page)).to_be_visible()
     page.keyboard.type("sin")
     # Le début du nom d'abord, puis le début d'un mot, puis le reste.
-    assert names(pose.locator(".pose-results")) == ["Sinus", "Sinus hyperbolique", "Arc sinus", "Argument sinus hyperbolique",
+    assert names(pose.locator(".pose-results")) == ["Sinus", "Sinus hyperbolique", "Sinusoïde", "Arc sinus", "Argument sinus hyperbolique",
                                                     "Cosinus", "Arc cosinus", "Cosinus hyperbolique", "Argument cosinus hyperbolique"]
     expect(plate(page)).to_be_hidden()
     page.keyboard.press("Enter")
@@ -432,10 +434,12 @@ def test_variables_existantes_sous_vi_et_blocs_du_projet(app):
     pose = open_pose_on_empty_sheet(page)
     assert pose.locator(".pose-tile-name").all_inner_texts() == FAMILIES + ["Sous-VI"]
 
-    # Les variables : celles que l'on crée, puis celles du VI, qu'un clic pose sans rien demander.
+    # Les variables : celles que l'on crée, les nœuds d'arguments (0.22), puis les variables du VI, qu'un clic
+    # pose sans rien demander.
     tile(page, "Variables").click()
-    expect(plate(page).locator(".pose-head")).to_have_text(["Créer", "Variables existantes"])
-    assert names(plate(page)) == ["Variable", "Entrée du VI", "Sortie du VI", "Entrée et sortie du VI", "x", "y", "moyenne"]
+    expect(plate(page).locator(".pose-head")).to_have_text(["Créer", "Arguments", "Variables existantes"])
+    assert names(plate(page)) == ["Variable", "Entrée du VI", "Sortie du VI", "Entrée et sortie du VI",
+                                  "Nombre d'arguments", "Argument suivant", "Écrire l'argument suivant", "x", "y", "moyenne"]
     before = page.locator(".node").count()
     plate(page).locator(".pose-item", has_text=re.compile(r"^.?y$")).click()
     expect(page.locator(".node")).to_have_count(before + 1)

@@ -2,7 +2,7 @@
   "format": 1,
   "library": "core",
   "title": "Blocs de base",
-  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Console", "Fichiers", "Temps", "Erreurs"],
+  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Analyse", "Signal", "Console", "Fichiers", "Temps", "Erreurs"],
   "blocks": [
     {
       "id": "const.f64", "name": "Constante numérique", "category": "Constantes", "style": "const",
@@ -44,33 +44,46 @@
       "outputs": [{"id": "out", "name": "e", "type": "f64"}],
       "expr": "2.718281828459045", "inline": true
     },
+    {
+      "id": "const.c64", "name": "Constante complexe", "category": "Constantes", "style": "const", "keywords": "complexe imaginaire cdb",
+      "description": "Nombre complexe (CDB) : 1+2i, -0,5i, 3. Sans espace dans le nombre.",
+      "params": [{"id": "value", "name": "Valeur", "type": "c64", "default": [0, 0]}],
+      "outputs": [{"id": "out", "name": "valeur", "type": "c64"}],
+      "expr": "$value", "inline": true
+    },
+    {
+      "id": "const.i", "name": "i (unité imaginaire)", "category": "Constantes", "style": "operator", "symbol": "i", "keywords": "imaginaire unité complexe j",
+      "description": "Le nombre complexe i, dont le carré vaut −1.",
+      "outputs": [{"id": "out", "name": "i", "type": "c64"}],
+      "expr": "flrt::Complex(0.0, 1.0)", "inline": true
+    },
 
     {
       "id": "num.add", "name": "Additionner", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "+",
       "description": "Somme de ses entrées. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
       "outputs": [{"id": "out", "name": "x + y", "type": "num"}],
-      "map": true, "expr": "$x + $*y{ + }"
+      "map": true, "complex": true, "matrix": true, "expr": "$x + $*y{ + }"
     },
     {
       "id": "num.sub", "name": "Soustraire", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num"}],
       "outputs": [{"id": "out", "name": "x − y", "type": "num"}],
-      "map": true, "expr": "$x - $y"
+      "map": true, "complex": true, "matrix": true, "expr": "$x - $y"
     },
     {
       "id": "num.mul", "name": "Multiplier", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "×",
       "description": "Produit de ses entrées. Leur nombre se règle : clic droit sur le bloc, ou poignée sous le bloc.",
       "inputs": [{"id": "x", "name": "x", "type": "num"}, {"id": "y", "name": "y", "type": "num", "repeat": true}],
       "outputs": [{"id": "out", "name": "x × y", "type": "num"}],
-      "map": true, "expr": "$x * $*y{ * }"
+      "map": true, "complex": true, "matrix": true, "expr": "$x * $*y{ * }"
     },
     {
       "id": "num.div", "name": "Diviser", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "÷",
       "description": "Division flottante : le résultat est toujours un DBL. Pour la division entière, utiliser « Quotient et reste ».",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
       "outputs": [{"id": "out", "name": "x ÷ y", "type": "f64"}],
-      "map": true, "expr": "$x / $y"
+      "map": true, "complex": true, "matrix": true, "expr": "$x / $y"
     },
     {
       "id": "num.quotrem", "name": "Quotient et reste", "category": "Numérique", "group": "Opérations", "style": "block",
@@ -95,7 +108,7 @@
       "id": "num.neg", "name": "Opposé", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "−x",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "−x", "type": "num"}],
-      "map": true, "expr": "-$x"
+      "map": true, "complex": true, "matrix": true, "expr": "-$x"
     },
     {
       "id": "num.abs", "name": "Valeur absolue", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "|x|",
@@ -128,19 +141,19 @@
       "id": "num.inv", "name": "Inverse", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "1/x", "keywords": "réciproque diviser",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "1/x", "type": "f64"}],
-      "map": true, "expr": "1.0 / $x"
+      "map": true, "complex": true, "expr": "1.0 / $x"
     },
     {
       "id": "num.square", "name": "Carré", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "x²", "keywords": "puissance 2 square",
       "inputs": [{"id": "x", "name": "x", "type": "num"}],
       "outputs": [{"id": "out", "name": "x²", "type": "num"}],
-      "map": true, "expr": "$x * $x"
+      "map": true, "complex": true, "expr": "$x * $x"
     },
     {
       "id": "num.sqrt", "name": "Racine carrée", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "√",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "√x", "type": "f64"}],
-      "map": true, "expr": "std::sqrt($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::sqrt($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.cbrt", "name": "Racine cubique", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "∛", "keywords": "cbrt racine 3",
@@ -159,25 +172,25 @@
       "id": "num.pow", "name": "Puissance", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "xʸ",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "y", "name": "y", "type": "f64"}],
       "outputs": [{"id": "out", "name": "x^y", "type": "f64"}],
-      "map": true, "expr": "std::pow($x, $y)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::pow($x, $y)", "includes": ["<cmath>"]
     },
     {
       "id": "num.exp", "name": "Exponentielle", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "eˣ",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "e^x", "type": "f64"}],
-      "map": true, "expr": "std::exp($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::exp($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.ln", "name": "Logarithme népérien", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "ln",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "ln x", "type": "f64"}],
-      "map": true, "expr": "std::log($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::log($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.log10", "name": "Logarithme décimal", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "log",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "log x", "type": "f64"}],
-      "map": true, "expr": "std::log10($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::log10($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.log2", "name": "Logarithme binaire", "category": "Numérique", "group": "Puissances et logarithmes", "style": "operator", "symbol": "log₂", "keywords": "log2 base 2 bits",
@@ -190,49 +203,49 @@
       "description": "Logarithme de x dans la base donnée : la puissance à laquelle élever la base pour obtenir x.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}, {"id": "b", "name": "base", "type": "f64", "default": 10}],
       "outputs": [{"id": "out", "name": "log", "type": "f64"}],
-      "map": true, "expr": "std::log($x) / std::log($b)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::log($x) / std::log($b)", "includes": ["<cmath>"]
     },
     {
       "id": "num.sin", "name": "Sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "sin",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "sin x", "type": "f64"}],
-      "map": true, "expr": "std::sin($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::sin($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.cos", "name": "Cosinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "cos",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "cos x", "type": "f64"}],
-      "map": true, "expr": "std::cos($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::cos($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.tan", "name": "Tangente", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "tan",
       "description": "Angle en radians.",
       "inputs": [{"id": "x", "name": "x (rad)", "type": "f64"}],
       "outputs": [{"id": "out", "name": "tan x", "type": "f64"}],
-      "map": true, "expr": "std::tan($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::tan($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.asin", "name": "Arc sinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "asin", "keywords": "arcsin arcsinus asin sinus inverse",
       "description": "Angle en radians, de −π/2 à π/2, dont x est le sinus. Hors de [−1, 1], le résultat n'est pas un nombre.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "asin x (rad)", "type": "f64"}],
-      "map": true, "expr": "std::asin($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::asin($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.acos", "name": "Arc cosinus", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "acos", "keywords": "arccos arccosinus acos cosinus inverse",
       "description": "Angle en radians, de 0 à π, dont x est le cosinus. Hors de [−1, 1], le résultat n'est pas un nombre.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "acos x (rad)", "type": "f64"}],
-      "map": true, "expr": "std::acos($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::acos($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.atan", "name": "Arc tangente", "category": "Numérique", "group": "Trigonométrie", "style": "operator", "symbol": "atan", "keywords": "arctan arctangente atan tangente inverse",
       "description": "Angle en radians, de −π/2 à π/2, dont x est la tangente.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "atan x (rad)", "type": "f64"}],
-      "map": true, "expr": "std::atan($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::atan($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.atan2", "name": "Arc tangente (y, x)", "category": "Numérique", "group": "Trigonométrie", "style": "block",
@@ -264,40 +277,40 @@
       "id": "num.sinh", "name": "Sinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "sinh", "keywords": "sh sinh",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "sinh x", "type": "f64"}],
-      "map": true, "expr": "std::sinh($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::sinh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.cosh", "name": "Cosinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "cosh", "keywords": "ch cosh",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "cosh x", "type": "f64"}],
-      "map": true, "expr": "std::cosh($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::cosh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.tanh", "name": "Tangente hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "tanh", "keywords": "th tanh",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "tanh x", "type": "f64"}],
-      "map": true, "expr": "std::tanh($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::tanh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.asinh", "name": "Argument sinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "asinh", "keywords": "argsh asinh arsinh inverse",
       "description": "Le nombre dont x est le sinus hyperbolique.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "asinh x", "type": "f64"}],
-      "map": true, "expr": "std::asinh($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::asinh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.acosh", "name": "Argument cosinus hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "acosh", "keywords": "argch acosh arcosh inverse",
       "description": "Le nombre positif dont x est le cosinus hyperbolique. En dessous de 1, le résultat n'est pas un nombre.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "acosh x", "type": "f64"}],
-      "map": true, "expr": "std::acosh($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::acosh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.atanh", "name": "Argument tangente hyperbolique", "category": "Numérique", "group": "Hyperboliques", "style": "operator", "symbol": "atanh", "keywords": "argth atanh artanh inverse",
       "description": "Le nombre dont x est la tangente hyperbolique. Hors de ]−1, 1[, le résultat n'est pas un nombre fini.",
       "inputs": [{"id": "x", "name": "x", "type": "f64"}],
       "outputs": [{"id": "out", "name": "atanh x", "type": "f64"}],
-      "map": true, "expr": "std::atanh($x)", "includes": ["<cmath>"]
+      "map": true, "complex": true, "expr": "std::atanh($x)", "includes": ["<cmath>"]
     },
     {
       "id": "num.round", "name": "Arrondir", "category": "Numérique", "group": "Arrondis et conversions", "style": "operator", "symbol": "≈",
@@ -332,6 +345,60 @@
       "map": true, "expr": "static_cast<double>($x)"
     },
     {
+      "id": "num.complex", "name": "Re/Im en complexe", "category": "Numérique", "group": "Complexes", "style": "block",
+      "keywords": "complexe construire cartésien réel imaginaire re im",
+      "description": "Le complexe réel + i·imaginaire.",
+      "inputs": [{"id": "re", "name": "réel", "type": "f64"}, {"id": "im", "name": "imaginaire", "type": "f64", "default": 0}],
+      "outputs": [{"id": "out", "name": "complexe", "type": "c64"}],
+      "map": true, "expr": "flrt::Complex($re, $im)"
+    },
+    {
+      "id": "num.polar", "name": "Polaire en complexe", "category": "Numérique", "group": "Complexes", "style": "block",
+      "keywords": "complexe polaire module argument phase construire",
+      "description": "Le complexe de module et d'argument donnés : module·(cos argument + i·sin argument). L'argument est en radians.",
+      "inputs": [{"id": "r", "name": "module", "type": "f64"}, {"id": "t", "name": "argument", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "complexe", "type": "c64"}],
+      "map": true, "expr": "flrt::from_polar($r, $t)"
+    },
+    {
+      "id": "num.real", "name": "Partie réelle", "category": "Numérique", "group": "Complexes", "style": "operator", "symbol": "Re",
+      "keywords": "complexe réel re",
+      "inputs": [{"id": "z", "name": "z", "type": "c64"}],
+      "outputs": [{"id": "out", "name": "Re z", "type": "f64"}],
+      "map": true, "expr": "std::real($z)"
+    },
+    {
+      "id": "num.imag", "name": "Partie imaginaire", "category": "Numérique", "group": "Complexes", "style": "operator", "symbol": "Im",
+      "keywords": "complexe imaginaire im",
+      "inputs": [{"id": "z", "name": "z", "type": "c64"}],
+      "outputs": [{"id": "out", "name": "Im z", "type": "f64"}],
+      "map": true, "expr": "std::imag($z)"
+    },
+    {
+      "id": "num.modulus", "name": "Module", "category": "Numérique", "group": "Complexes", "style": "operator", "symbol": "|z|",
+      "keywords": "complexe module valeur absolue amplitude magnitude norme",
+      "description": "Module d'un complexe, sa distance à 0 : |3+4i| vaut 5.",
+      "inputs": [{"id": "z", "name": "z", "type": "c64"}],
+      "outputs": [{"id": "out", "name": "|z|", "type": "f64"}],
+      "map": true, "expr": "std::abs($z)"
+    },
+    {
+      "id": "num.arg", "name": "Argument", "category": "Numérique", "group": "Complexes", "style": "operator", "symbol": "arg",
+      "keywords": "complexe argument phase angle",
+      "description": "Argument d'un complexe, l'angle qu'il fait avec l'axe réel, en radians, entre −π et π.",
+      "inputs": [{"id": "z", "name": "z", "type": "c64"}],
+      "outputs": [{"id": "out", "name": "arg z", "type": "f64"}],
+      "map": true, "expr": "std::arg($z)"
+    },
+    {
+      "id": "num.conj", "name": "Conjugué", "category": "Numérique", "group": "Complexes", "style": "operator", "symbol": "conj",
+      "keywords": "complexe conjugué",
+      "description": "Le complexe de même partie réelle et de partie imaginaire opposée.",
+      "inputs": [{"id": "z", "name": "z", "type": "c64"}],
+      "outputs": [{"id": "out", "name": "z̄", "type": "c64"}],
+      "map": true, "expr": "std::conj($z)"
+    },
+    {
       "id": "num.random", "name": "Nombre aléatoire (0–1)", "category": "Numérique", "group": "Opérations", "style": "operator", "symbol": "rnd",
       "description": "Nombre aléatoire uniforme dans [0, 1[.",
       "outputs": [{"id": "out", "name": "aléatoire", "type": "f64"}],
@@ -354,25 +421,33 @@
       "id": "cmp.gt", "name": "Supérieur ?", "category": "Comparaison", "style": "operator", "symbol": ">",
       "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
       "outputs": [{"id": "out", "name": "x > y ?", "type": "bool"}],
-      "expr": "$x > $y"
+      "ordered": true, "expr": "$x > $y"
     },
     {
       "id": "cmp.lt", "name": "Inférieur ?", "category": "Comparaison", "style": "operator", "symbol": "<",
       "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
       "outputs": [{"id": "out", "name": "x < y ?", "type": "bool"}],
-      "expr": "$x < $y"
+      "ordered": true, "expr": "$x < $y"
     },
     {
       "id": "cmp.ge", "name": "Supérieur ou égal ?", "category": "Comparaison", "style": "operator", "symbol": "≥",
       "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
       "outputs": [{"id": "out", "name": "x ≥ y ?", "type": "bool"}],
-      "expr": "$x >= $y"
+      "ordered": true, "expr": "$x >= $y"
     },
     {
       "id": "cmp.le", "name": "Inférieur ou égal ?", "category": "Comparaison", "style": "operator", "symbol": "≤",
       "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
       "outputs": [{"id": "out", "name": "x ≤ y ?", "type": "bool"}],
-      "expr": "$x <= $y"
+      "ordered": true, "expr": "$x <= $y"
+    },
+    {
+      "id": "cmp.eq_each", "name": "Égal élément par élément ?", "category": "Comparaison", "style": "operator", "symbol": "[=]",
+      "keywords": "case par case égalité éléments tableaux masque",
+      "description": "Compare deux tableaux élément par élément, ou chaque élément d'un tableau à une valeur : un tableau de booléens, de la taille du plus court. « Égal ? » compare deux tableaux en entier.",
+      "inputs": [{"id": "x", "name": "x", "type": "any"}, {"id": "y", "name": "y", "type": "any"}],
+      "outputs": [{"id": "out", "name": "x = y ?", "type": "bool"}],
+      "map": true, "expr": "$x == $y"
     },
     {
       "id": "cmp.select", "name": "Sélectionner", "category": "Comparaison", "style": "block",
@@ -397,30 +472,67 @@
     },
 
     {
-      "id": "bool.and", "name": "Et", "category": "Booléen", "style": "operator", "symbol": "ET",
+      "id": "bool.and", "name": "Et", "category": "Booléen", "style": "operator", "symbol": "ET", "gate": "and", "keywords": "and",
       "description": "Vrai si toutes ses entrées sont vraies. Leur nombre se règle.",
       "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool", "repeat": true}],
       "outputs": [{"id": "out", "name": "x et y", "type": "bool"}],
-      "expr": "$x && $*y{ && }"
+      "map": true, "expr": "$x && $*y{ && }"
     },
     {
-      "id": "bool.or", "name": "Ou", "category": "Booléen", "style": "operator", "symbol": "OU",
+      "id": "bool.or", "name": "Ou", "category": "Booléen", "style": "operator", "symbol": "OU", "gate": "or", "keywords": "or",
       "description": "Vrai si l'une au moins de ses entrées est vraie. Leur nombre se règle.",
       "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool", "repeat": true}],
       "outputs": [{"id": "out", "name": "x ou y", "type": "bool"}],
-      "expr": "$x || $*y{ || }"
+      "map": true, "expr": "$x || $*y{ || }"
     },
     {
-      "id": "bool.xor", "name": "Ou exclusif", "category": "Booléen", "style": "operator", "symbol": "OUX",
+      "id": "bool.xor", "name": "Ou exclusif", "category": "Booléen", "style": "operator", "symbol": "OUX", "gate": "xor", "keywords": "xor",
+      "description": "Vrai si ses deux entrées diffèrent : l'une vraie, l'autre fausse.",
       "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool"}],
       "outputs": [{"id": "out", "name": "x ou-x y", "type": "bool"}],
-      "expr": "$x != $y"
+      "map": true, "expr": "$x != $y"
     },
     {
-      "id": "bool.not", "name": "Non", "category": "Booléen", "style": "operator", "symbol": "NON",
+      "id": "bool.not", "name": "Non", "category": "Booléen", "style": "operator", "symbol": "NON", "gate": "not", "keywords": "not inverse",
+      "description": "Le contraire de son entrée.",
       "inputs": [{"id": "x", "name": "x", "type": "bool"}],
       "outputs": [{"id": "out", "name": "non x", "type": "bool"}],
-      "expr": "!$x"
+      "map": true, "expr": "!$x"
+    },
+    {
+      "id": "bool.nand", "name": "Non-et", "category": "Booléen", "style": "operator", "symbol": "NON-ET", "chip": "¬ET", "gate": "nand", "keywords": "nand",
+      "description": "Faux seulement si toutes ses entrées sont vraies : le contraire de « Et ». Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool", "repeat": true}],
+      "outputs": [{"id": "out", "name": "non (x et y)", "type": "bool"}],
+      "map": true, "expr": "!($x && $*y{ && })"
+    },
+    {
+      "id": "bool.nor", "name": "Non-ou", "category": "Booléen", "style": "operator", "symbol": "NON-OU", "chip": "¬OU", "gate": "nor", "keywords": "nor",
+      "description": "Vrai seulement si toutes ses entrées sont fausses : le contraire de « Ou ». Leur nombre se règle.",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool", "repeat": true}],
+      "outputs": [{"id": "out", "name": "non (x ou y)", "type": "bool"}],
+      "map": true, "expr": "!($x || $*y{ || })"
+    },
+    {
+      "id": "bool.xnor", "name": "Non-ou exclusif", "category": "Booléen", "style": "operator", "symbol": "NON-OUX", "chip": "¬OUX", "gate": "xnor", "keywords": "xnor équivalence égalité",
+      "description": "Vrai si ses deux entrées sont égales, toutes deux vraies ou toutes deux fausses : le contraire de « Ou exclusif ».",
+      "inputs": [{"id": "x", "name": "x", "type": "bool"}, {"id": "y", "name": "y", "type": "bool"}],
+      "outputs": [{"id": "out", "name": "x équivaut à y", "type": "bool"}],
+      "map": true, "expr": "$x == $y"
+    },
+    {
+      "id": "bool.all", "name": "Tous vrais ?", "category": "Booléen", "style": "block", "keywords": "et des éléments tableau tous",
+      "description": "Vrai si tous les éléments du tableau sont vrais ; vrai aussi pour un tableau vide.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "bool[]"}],
+      "outputs": [{"id": "out", "name": "tous vrais ?", "type": "bool"}],
+      "expr": "flrt::all_true($a)"
+    },
+    {
+      "id": "bool.any", "name": "Au moins un vrai ?", "category": "Booléen", "style": "block", "keywords": "ou des éléments tableau un seul",
+      "description": "Vrai si l'un au moins des éléments du tableau est vrai ; faux pour un tableau vide.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "bool[]"}],
+      "outputs": [{"id": "out", "name": "un vrai ?", "type": "bool"}],
+      "expr": "flrt::any_true($a)"
     },
 
     {
@@ -567,6 +679,13 @@
       "expr": "flrt::substring($s, $start, $count)", "includes": ["\"fl_text.h\""]
     },
     {
+      "id": "str.repeat", "name": "Répéter", "category": "Chaîne", "group": "Assembler et découper", "style": "block", "keywords": "répéter fois dupliquer ligne de tirets séparateur",
+      "description": "La chaîne écrite n fois à la suite : « - » et 20 donnent une ligne de 20 tirets. Vide pour n nul ou négatif.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "n", "name": "fois", "type": "i32", "default": 2}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::repeated($s, $n)", "includes": ["\"fl_text.h\""]
+    },
+    {
       "id": "str.newline", "name": "Fin de ligne", "category": "Chaîne", "group": "Assembler et découper", "style": "operator", "symbol": "↵", "keywords": "retour à la ligne saut newline lf",
       "description": "Le caractère de fin de ligne (\\n), pour composer un texte de plusieurs lignes.",
       "outputs": [{"id": "out", "name": "fin de ligne", "type": "string"}],
@@ -621,6 +740,27 @@
       "expr": "flrt::ends_with($s, $what)", "includes": ["\"fl_text.h\""]
     },
     {
+      "id": "str.rfind", "name": "Rechercher depuis la fin", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "dernière occurrence rfind fin droite position",
+      "description": "Position de la dernière occurrence du motif, en caractères (0 pour le premier) ; -1 s'il n'y en a pas.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "motif", "type": "string"}],
+      "outputs": [{"id": "out", "name": "position", "type": "i32"}],
+      "expr": "flrt::find_last($s, $what)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.count", "name": "Compter", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "compter occurrences nombre de fois combien",
+      "description": "Le nombre d'occurrences du motif, comptées de gauche à droite sans chevauchement, comme « Remplacer » les trouve ; 0 pour un motif vide.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "motif", "type": "string"}],
+      "outputs": [{"id": "out", "name": "nombre", "type": "i32"}],
+      "expr": "flrt::count_text($s, $what)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.equal_nocase", "name": "Égales sans la casse ?", "category": "Chaîne", "group": "Mesurer et rechercher", "style": "block", "keywords": "égal comparer casse majuscules minuscules insensible",
+      "description": "Vrai si les deux chaînes sont égales une fois en minuscules : « Banc » et « BANC » le sont.",
+      "inputs": [{"id": "a", "name": "chaîne 1", "type": "string"}, {"id": "b", "name": "chaîne 2", "type": "string"}],
+      "outputs": [{"id": "out", "name": "égales ?", "type": "bool"}],
+      "expr": "flrt::to_lower($a) == flrt::to_lower($b)", "includes": ["\"fl_text.h\""]
+    },
+    {
       "id": "str.replace", "name": "Remplacer", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "replace substituer chercher remplacer",
       "description": "Chaque occurrence du motif, de gauche à droite, remplacée par le texte donné ; rend aussi leur nombre. Un motif vide ne remplace rien.",
       "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "what", "name": "motif", "type": "string"}, {"id": "by", "name": "par", "type": "string", "default": ""}],
@@ -633,6 +773,20 @@
       "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
       "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
       "expr": "flrt::trimmed($s)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.trim_start", "name": "Supprimer les espaces au début", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "trim gauche début blancs ltrim",
+      "description": "La chaîne sans les espaces, tabulations et fins de ligne du début.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::trimmed_start($s)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.trim_end", "name": "Supprimer les espaces à la fin", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "trim droite fin blancs rtrim",
+      "description": "La chaîne sans les espaces, tabulations et fins de ligne de la fin.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::trimmed_end($s)", "includes": ["\"fl_text.h\""]
     },
     {
       "id": "str.upper", "name": "Majuscules", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "upper capitales casse",
@@ -649,6 +803,34 @@
       "expr": "flrt::to_lower($s)", "includes": ["\"fl_text.h\""]
     },
     {
+      "id": "str.pad", "name": "Compléter", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "compléter aligner largeur colonne remplir zéros padding justifier",
+      "description": "La chaîne allongée jusqu'à la largeur donnée, en caractères, par le caractère de remplissage : à droite, ou à gauche pour aligner le texte à droite (des nombres en colonne). Une chaîne déjà assez longue reste telle quelle.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "width", "name": "largeur", "type": "i32", "default": 10}, {"id": "fill", "name": "caractère", "type": "string", "default": " "}, {"id": "left", "name": "à gauche ?", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::padded($s, $width, $fill, $left)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.insert", "name": "Insérer", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "insérer ajouter glisser position",
+      "description": "Le motif glissé avant le caractère de la position donnée (0 : au début) ; au-delà de la fin, au bout.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "pos", "name": "position", "type": "i32", "default": 0}, {"id": "what", "name": "motif", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::inserted($s, $pos, $what)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.remove", "name": "Retirer", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "retirer supprimer effacer caractères position couper",
+      "description": "La chaîne sans les « longueur » caractères qui commencent à la position « début » ; jusqu'au bout si la longueur est négative.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}, {"id": "start", "name": "début", "type": "i32", "default": 0}, {"id": "count", "name": "longueur", "type": "i32", "default": 1}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::removed($s, $start, $count)", "includes": ["\"fl_text.h\""]
+    },
+    {
+      "id": "str.reverse", "name": "Inverser la chaîne", "category": "Chaîne", "group": "Modifier", "style": "block", "keywords": "inverser retourner miroir reverse",
+      "description": "Les caractères de la chaîne dans l'ordre inverse : « abc » donne « cba ».",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "résultat", "type": "string"}],
+      "expr": "flrt::reversed_text($s)", "includes": ["\"fl_text.h\""]
+    },
+    {
       "id": "str.from_num", "name": "Nombre en chaîne", "category": "Chaîne", "group": "Convertir", "style": "block",
       "description": "Le nombre écrit comme par « Afficher » : 2.5, 1e-06.",
       "inputs": [{"id": "x", "name": "nombre", "type": "num"}],
@@ -661,6 +843,13 @@
       "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
       "outputs": [{"id": "out", "name": "nombre", "type": "f64"}],
       "expr": "flrt::to_f64($s)"
+    },
+    {
+      "id": "str.is_num", "name": "Est un nombre ?", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "nombre valide vérifier numérique tester",
+      "description": "Vrai si la chaîne, sans ses blancs du début et de la fin, est tout entière un nombre tel que le lit « Chaîne en nombre » : 12, -3.5, 1e3, avec un point.",
+      "inputs": [{"id": "s", "name": "chaîne", "type": "string"}],
+      "outputs": [{"id": "out", "name": "nombre ?", "type": "bool"}],
+      "expr": "flrt::is_number($s)", "includes": ["\"fl_text.h\""]
     },
     {
       "id": "str.from_int", "name": "Entier en chaîne", "category": "Chaîne", "group": "Convertir", "style": "block", "keywords": "hexadécimal binaire octal base hex bin format",
@@ -801,14 +990,14 @@
       "description": "Somme des éléments ; 0 pour un tableau vide.",
       "inputs": [{"id": "a", "name": "tableau", "type": "num[]"}],
       "outputs": [{"id": "out", "name": "somme", "type": "num"}],
-      "expr": "flrt::sum($a)"
+      "complex": true, "expr": "flrt::sum($a)"
     },
     {
       "id": "arr.mean", "name": "Moyenne", "category": "Tableau", "group": "Calculer et convertir", "style": "block",
       "description": "Moyenne arithmétique des éléments ; 0 pour un tableau vide.",
       "inputs": [{"id": "a", "name": "tableau", "type": "num[]"}],
       "outputs": [{"id": "out", "name": "moyenne", "type": "f64"}],
-      "expr": "flrt::mean($a)"
+      "complex": true, "expr": "flrt::mean($a)"
     },
     {
       "id": "arr.minmax", "name": "Max et min du tableau", "category": "Tableau", "group": "Calculer et convertir", "style": "block",
@@ -822,7 +1011,7 @@
       "description": "Copie du tableau, éléments rangés par ordre croissant.",
       "inputs": [{"id": "a", "name": "tableau", "type": "any[]"}],
       "outputs": [{"id": "out", "name": "tableau trié", "type": "any[]"}],
-      "expr": "flrt::sorted($a)"
+      "ordered": true, "expr": "flrt::sorted($a)"
     },
     {
       "id": "arr.reverse", "name": "Inverser", "category": "Tableau", "group": "Modifier", "style": "block",
@@ -890,95 +1079,507 @@
     {
       "id": "alg.matrix", "name": "Constante matrice", "category": "Algèbre", "group": "Matrices", "style": "const",
       "keywords": "matrice constante tableau 2D deux dimensions",
-      "description": "Matrice de flottants (DBL) : une rangée par ligne, ses valeurs séparées par un espace ou un point-virgule.",
-      "params": [{"id": "value", "name": "Valeurs", "type": "f64[][]", "default": [[1, 0], [0, 1]]}],
-      "outputs": [{"id": "out", "name": "matrice", "type": "f64[][]"}],
-      "expr": "$value"
+      "description": "Matrice de flottants (DBL) : une rangée par ligne, ses valeurs séparées par un espace ou un point-virgule ; toutes les rangées ont la même longueur.",
+      "params": [{"id": "value", "name": "Valeurs", "type": "mat", "default": [[1, 0], [0, 1]]}],
+      "outputs": [{"id": "out", "name": "matrice", "type": "mat"}],
+      "expr": "$value", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.matmul", "name": "Produit de matrices", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "produit multiplication matrices",
-      "description": "A · B : A doit avoir autant de colonnes que B a de rangées, sinon une erreur est levée (code −5).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}, {"id": "b", "name": "B", "type": "f64[][]"}],
-      "outputs": [{"id": "out", "name": "A · B", "type": "f64[][]"}],
-      "expr": "flrt::mat_mul($a, $b, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "description": "A · B : A doit avoir autant de colonnes que B a de lignes, sinon une erreur est levée (code −5). « Multiplier » deux matrices fait de même.",
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}, {"id": "b", "name": "B", "type": "mat"}],
+      "outputs": [{"id": "out", "name": "A · B", "type": "mat"}],
+      "expr": "$a * $b", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.matvec", "name": "Matrice fois vecteur", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "produit matrice vecteur multiplication",
       "description": "A · v : le vecteur doit avoir autant d'éléments que A a de colonnes, sinon une erreur est levée (code −5).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}, {"id": "v", "name": "v", "type": "f64[]"}],
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}, {"id": "v", "name": "v", "type": "f64[]"}],
       "outputs": [{"id": "out", "name": "A · v", "type": "f64[]"}],
-      "expr": "flrt::mat_vec($a, $v, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "expr": "$a * $v", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.transpose", "name": "Transposée", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "transposer transposée matrice",
-      "description": "Les rangées deviennent les colonnes.",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
-      "outputs": [{"id": "out", "name": "Aᵀ", "type": "f64[][]"}],
-      "expr": "flrt::transposed($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "description": "Les lignes deviennent les colonnes.",
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}],
+      "outputs": [{"id": "out", "name": "Aᵀ", "type": "mat"}],
+      "expr": "$a.transposed()", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.identity", "name": "Matrice identité", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "identité unité matrice",
       "description": "Matrice n × n, des 1 sur la diagonale et des 0 ailleurs ; vide pour n ≤ 0.",
       "inputs": [{"id": "n", "name": "n", "type": "i32", "default": 3}],
-      "outputs": [{"id": "out", "name": "Iₙ", "type": "f64[][]"}],
-      "expr": "flrt::identity_matrix($n)", "includes": ["\"fl_algebra.h\""]
+      "outputs": [{"id": "out", "name": "Iₙ", "type": "mat"}],
+      "expr": "flrt::Matrix::identity($n)", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.shape", "name": "Dimensions d'une matrice", "category": "Algèbre", "group": "Matrices", "style": "block",
-      "keywords": "dimensions taille rangées colonnes matrice",
-      "description": "Nombre de rangées et de colonnes. Des rangées de longueurs différentes lèvent une erreur (code −5).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
-      "outputs": [{"id": "rows", "name": "rangées", "type": "i32"}, {"id": "cols", "name": "colonnes", "type": "i32"}],
-      "code": ["$rows = flrt::rows_of($a);", "$cols = flrt::columns_of($a, $ICI);"], "includes": ["\"fl_algebra.h\""]
+      "keywords": "dimensions taille lignes rangées colonnes matrice",
+      "description": "Nombre de lignes et de colonnes.",
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}],
+      "outputs": [{"id": "rows", "name": "lignes", "type": "i32", "expr": "$a.rows()"}, {"id": "cols", "name": "colonnes", "type": "i32", "expr": "$a.cols()"}],
+      "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.trace", "name": "Trace", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "trace diagonale somme matrice",
       "description": "Somme des éléments de la diagonale d'une matrice carrée ; une autre lève une erreur (code −5).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}],
       "outputs": [{"id": "out", "name": "tr A", "type": "f64"}],
-      "expr": "flrt::matrix_trace($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "expr": "$a.trace($ICI)", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.det", "name": "Déterminant", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "déterminant matrice",
       "description": "Déterminant d'une matrice carrée, par élimination de Gauss : 0 pour une matrice singulière, 1 pour une matrice vide. Une matrice qui n'est pas carrée lève une erreur (code −5).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}],
       "outputs": [{"id": "out", "name": "det A", "type": "f64"}],
-      "expr": "flrt::determinant($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "expr": "$a.det($ICI)", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.inverse", "name": "Matrice inverse", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "inverse inverser matrice",
       "description": "A⁻¹, telle que A · A⁻¹ soit l'identité, par élimination de Gauss-Jordan. Une matrice qui n'est pas carrée lève une erreur (code −5), une matrice singulière aussi (code −6).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}],
-      "outputs": [{"id": "out", "name": "A⁻¹", "type": "f64[][]"}],
-      "expr": "flrt::inverse_matrix($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}],
+      "outputs": [{"id": "out", "name": "A⁻¹", "type": "mat"}],
+      "expr": "$a.inverse($ICI)", "includes": ["\"fl_algebra.h\""]
     },
     {
       "id": "alg.solve", "name": "Résoudre un système", "category": "Algèbre", "group": "Matrices", "style": "block",
       "keywords": "résoudre système linéaire équations gauss",
       "description": "Le vecteur x tel que A · x = b, pour une matrice carrée, par élimination de Gauss. Des dimensions qui ne s'accordent pas lèvent une erreur (code −5), une matrice singulière aussi (code −6).",
-      "inputs": [{"id": "a", "name": "A", "type": "f64[][]"}, {"id": "b", "name": "b", "type": "f64[]"}],
+      "inputs": [{"id": "a", "name": "A", "type": "mat"}, {"id": "b", "name": "b", "type": "f64[]"}],
       "outputs": [{"id": "out", "name": "x", "type": "f64[]"}],
-      "expr": "flrt::solve_system($a, $b, $ICI)", "includes": ["\"fl_algebra.h\""]
+      "expr": "$a.solve($b, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.from_array", "name": "Tableau en matrice", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "convertir tableau 2D deux dimensions matrice",
+      "description": "Un tableau à deux dimensions devient une matrice ; des rangées de longueurs différentes lèvent une erreur (code −5). Un tableau câblé sur une entrée qui attend une matrice y est converti de même.",
+      "inputs": [{"id": "a", "name": "tableau", "type": "f64[][]"}],
+      "outputs": [{"id": "out", "name": "matrice", "type": "mat"}],
+      "expr": "flrt::Matrix($a, $ICI)", "includes": ["\"fl_algebra.h\""]
+    },
+    {
+      "id": "alg.to_array", "name": "Matrice en tableau", "category": "Algèbre", "group": "Matrices", "style": "block",
+      "keywords": "convertir matrice tableau 2D deux dimensions",
+      "description": "La matrice en tableau à deux dimensions, une rangée par ligne de la matrice : les blocs de tableau s'y appliquent, élément par élément pour les calculs. Une matrice câblée sur une entrée de tableau y est convertie de même.",
+      "inputs": [{"id": "m", "name": "matrice", "type": "mat"}],
+      "outputs": [{"id": "out", "name": "tableau", "type": "f64[][]"}],
+      "expr": "$m.to_array()", "includes": ["\"fl_algebra.h\""]
+    },
+
+    {
+      "id": "ana.diff", "name": "Écarts successifs", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "différence écart variation delta successif diff",
+      "description": "Les écarts entre valeurs voisines : y[1] − y[0], y[2] − y[1]… Le tableau rendu a un élément de moins ; il est vide pour moins de deux valeurs.",
+      "inputs": [{"id": "y", "name": "série", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "écarts", "type": "f64[]"}],
+      "expr": "flrt::successive_differences($y)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.cumsum", "name": "Somme cumulée", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "somme cumulée cumul total courant cumsum",
+      "description": "À chaque indice, la somme des valeurs jusqu'à lui : y[0], y[0] + y[1], y[0] + y[1] + y[2]… Même taille que la série.",
+      "inputs": [{"id": "y", "name": "série", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "sommes", "type": "f64[]"}],
+      "expr": "flrt::cumulative_sum($y)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.deriv", "name": "Dérivée", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "dérivée vitesse pente variation différences finies taux",
+      "description": "Dérivée d'une série de mesures prises à pas constant : différences centrées, (y[k+1] − y[k−1]) / (2 · pas), et d'un seul côté aux deux bouts, comme numpy.gradient. Même taille que la série ; 0 pour une seule valeur. Un pas nul lève une erreur (code −4).",
+      "inputs": [{"id": "y", "name": "série", "type": "f64[]"}, {"id": "h", "name": "pas", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "dérivée", "type": "f64[]"}],
+      "expr": "flrt::derivative($y, $h, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.deriv_xy", "name": "Dérivée selon des abscisses", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "dérivée abscisses instants pas variable non uniforme vitesse",
+      "description": "Dérivée de y par rapport à x, pour des mesures prises à des instants quelconques : différences centrées du second ordre, comme numpy.gradient. Les abscisses doivent croître, ou décroître, strictement (sinon, code −4) ; deux séries de tailles différentes lèvent une erreur (code −5).",
+      "inputs": [{"id": "x", "name": "abscisses", "type": "f64[]"}, {"id": "y", "name": "série", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "dérivée", "type": "f64[]"}],
+      "expr": "flrt::derivative_xy($x, $y, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.integ", "name": "Intégrale", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "intégrale aire trapèzes surface énergie charge",
+      "description": "Aire sous la courbe d'une série prise à pas constant, par la méthode des trapèzes ; 0 pour moins de deux valeurs.",
+      "inputs": [{"id": "y", "name": "série", "type": "f64[]"}, {"id": "h", "name": "pas", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "intégrale", "type": "f64"}],
+      "expr": "flrt::integral($y, $h)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.integ_xy", "name": "Intégrale selon des abscisses", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "intégrale abscisses trapèzes aire pas variable",
+      "description": "Aire sous la courbe de y en fonction de x, par la méthode des trapèzes, pour des mesures prises à des instants quelconques. Deux séries de tailles différentes lèvent une erreur (code −5).",
+      "inputs": [{"id": "x", "name": "abscisses", "type": "f64[]"}, {"id": "y", "name": "série", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "intégrale", "type": "f64"}],
+      "expr": "flrt::integral_xy($x, $y, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.simpson", "name": "Intégrale de Simpson", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "intégrale simpson aire paraboles précise",
+      "description": "Aire sous la courbe d'une série prise à pas constant, par la méthode de Simpson : exacte pour un polynôme de degré 3, plus précise que les trapèzes sur une courbe régulière. Pour un nombre pair de valeurs, le dernier intervalle suit la parabole des trois dernières, comme scipy.integrate.simpson.",
+      "inputs": [{"id": "y", "name": "série", "type": "f64[]"}, {"id": "h", "name": "pas", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "intégrale", "type": "f64"}],
+      "expr": "flrt::simpson($y, $h)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.cumint", "name": "Intégrale cumulée", "category": "Analyse", "group": "Dérivées et intégrales", "style": "block",
+      "keywords": "intégrale cumulée primitive position charge accumulée",
+      "description": "L'intégrale depuis le début jusqu'à chaque point, par les trapèzes : 0, puis l'aire accumulée. Même taille que la série : d'une vitesse, la position ; d'un courant, la charge.",
+      "inputs": [{"id": "y", "name": "série", "type": "f64[]"}, {"id": "h", "name": "pas", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "intégrale cumulée", "type": "f64[]"}],
+      "expr": "flrt::cumulative_integral($y, $h)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.grad", "name": "Gradient d'un champ", "category": "Analyse", "group": "Champs sur une grille", "style": "block",
+      "keywords": "gradient champ grille dérivées partielles carte pente",
+      "description": "Les dérivées partielles d'un champ scalaire échantillonné sur une grille régulière : la rangée i est à l'ordonnée i · dy, la colonne j à l'abscisse j · dx. ∂f/∂x se calcule le long des rangées, ∂f/∂y le long des colonnes, comme « Dérivée ». Des rangées de longueurs inégales lèvent une erreur (code −5), un pas nul aussi (code −4).",
+      "inputs": [{"id": "f", "name": "champ", "type": "f64[][]"}, {"id": "dx", "name": "pas dx", "type": "f64", "default": 1}, {"id": "dy", "name": "pas dy", "type": "f64", "default": 1}],
+      "outputs": [{"id": "gx", "name": "∂f/∂x", "type": "f64[][]"}, {"id": "gy", "name": "∂f/∂y", "type": "f64[][]"}],
+      "code": ["flrt::gradient($f, $dx, $dy, $gx, $gy, $ICI);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.div", "name": "Divergence d'un champ", "category": "Analyse", "group": "Champs sur une grille", "style": "block",
+      "keywords": "divergence champ vecteurs grille flux source",
+      "description": "∂Fx/∂x + ∂Fy/∂y en chaque point de la grille, pour un champ de vecteurs plan donné par ses deux composantes, de mêmes dimensions (sinon, code −5). La grille est celle de « Gradient d'un champ ».",
+      "inputs": [{"id": "fx", "name": "Fx", "type": "f64[][]"}, {"id": "fy", "name": "Fy", "type": "f64[][]"}, {"id": "dx", "name": "pas dx", "type": "f64", "default": 1}, {"id": "dy", "name": "pas dy", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "div F", "type": "f64[][]"}],
+      "expr": "flrt::divergence($fx, $fy, $dx, $dy, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.curl", "name": "Rotationnel d'un champ", "category": "Analyse", "group": "Champs sur une grille", "style": "block",
+      "keywords": "rotationnel champ vecteurs grille tourbillon curl",
+      "description": "La composante selon z du rotationnel d'un champ de vecteurs plan (Fx, Fy) : ∂Fy/∂x − ∂Fx/∂y, en chaque point de la grille de « Gradient d'un champ ». Les deux composantes ont les mêmes dimensions (sinon, code −5).",
+      "inputs": [{"id": "fx", "name": "Fx", "type": "f64[][]"}, {"id": "fy", "name": "Fy", "type": "f64[][]"}, {"id": "dx", "name": "pas dx", "type": "f64", "default": 1}, {"id": "dy", "name": "pas dy", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "rot F", "type": "f64[][]"}],
+      "expr": "flrt::curl($fx, $fy, $dx, $dy, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "ana.laplacian", "name": "Laplacien d'un champ", "category": "Analyse", "group": "Champs sur une grille", "style": "block",
+      "keywords": "laplacien champ grille dérivées secondes diffusion chaleur",
+      "description": "∂²f/∂x² + ∂²f/∂y² en chaque point de la grille de « Gradient d'un champ », par différences centrées : il faut trois points par axe, et aux bords vaut la valeur du point voisin.",
+      "inputs": [{"id": "f", "name": "champ", "type": "f64[][]"}, {"id": "dx", "name": "pas dx", "type": "f64", "default": 1}, {"id": "dy", "name": "pas dy", "type": "f64", "default": 1}],
+      "outputs": [{"id": "out", "name": "Δf", "type": "f64[][]"}],
+      "expr": "flrt::laplacian($f, $dx, $dy, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "stat.std", "name": "Écart type et variance", "category": "Analyse", "group": "Statistiques", "style": "block",
+      "keywords": "écart type variance dispersion moyenne sigma statistique",
+      "description": "Moyenne, écart type et variance. Sur un échantillon (vrai, par défaut), la variance divise par n − 1, comme pour une série de mesures ; sur une population entière (faux), par n. Tout vaut 0 pour une série vide, et la dispersion pour une seule valeur d'un échantillon.",
+      "inputs": [{"id": "x", "name": "série", "type": "f64[]"}, {"id": "sample", "name": "échantillon", "type": "bool", "default": true}],
+      "outputs": [{"id": "mean", "name": "moyenne", "type": "f64"}, {"id": "sd", "name": "écart type", "type": "f64"}, {"id": "var", "name": "variance", "type": "f64"}],
+      "code": ["flrt::deviation($x, $sample, $mean, $sd, $var);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "stat.median", "name": "Médiane", "category": "Analyse", "group": "Statistiques", "style": "block",
+      "keywords": "médiane milieu valeur centrale statistique",
+      "description": "La valeur du milieu de la série triée ; pour un nombre pair de valeurs, la moyenne des deux du milieu. Moins sensible qu'une moyenne aux mesures aberrantes. 0 pour une série vide ; « pas un nombre » si la série en contient un.",
+      "inputs": [{"id": "x", "name": "série", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "médiane", "type": "f64"}],
+      "expr": "flrt::median($x)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "stat.percentile", "name": "Centile", "category": "Analyse", "group": "Statistiques", "style": "block",
+      "keywords": "centile percentile quantile quartile seuil statistique",
+      "description": "La valeur sous laquelle se trouvent p % des mesures, par interpolation entre les deux qui l'encadrent, comme numpy.percentile : 50 donne la médiane, 25 et 75 les quartiles. p est ramené entre 0 et 100. 0 pour une série vide ; « pas un nombre » si la série en contient un.",
+      "inputs": [{"id": "x", "name": "série", "type": "f64[]"}, {"id": "p", "name": "p (%)", "type": "f64", "default": 50}],
+      "outputs": [{"id": "out", "name": "centile", "type": "f64"}],
+      "expr": "flrt::percentile($x, $p)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "stat.rms", "name": "Valeur efficace", "category": "Analyse", "group": "Statistiques", "style": "block",
+      "keywords": "valeur efficace rms quadratique moyenne signal alternatif",
+      "description": "La racine de la moyenne des carrés (RMS) : pour un signal alternatif, la valeur continue qui dissiperait la même puissance. 0 pour une série vide.",
+      "inputs": [{"id": "x", "name": "série", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "valeur efficace", "type": "f64"}],
+      "expr": "flrt::rms($x)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "stat.histogram", "name": "Histogramme", "category": "Analyse", "group": "Statistiques", "style": "block",
+      "keywords": "histogramme répartition classes distribution effectifs statistique",
+      "description": "Répartit les valeurs en « classes » intervalles égaux, du minimum au maximum de la série : le nombre de valeurs dans chacune, et son centre. Le maximum compte dans la dernière classe, comme numpy.histogram ; les valeurs qui ne sont pas des nombres finis ne comptent pas. Un nombre de classes hors de 1 à 1 000 000 lève une erreur (code −4).",
+      "inputs": [{"id": "x", "name": "série", "type": "f64[]"}, {"id": "n", "name": "classes", "type": "i32", "default": 10}],
+      "outputs": [{"id": "counts", "name": "effectifs", "type": "i32[]"}, {"id": "centers", "name": "centres", "type": "f64[]"}],
+      "code": ["flrt::histogram($x, $n, $counts, $centers, $ICI);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "stat.correl", "name": "Covariance et corrélation", "category": "Analyse", "group": "Statistiques", "style": "block",
+      "keywords": "covariance corrélation pearson lien dépendance statistique",
+      "description": "La covariance des deux séries (sur un échantillon, divisée par n − 1) et leur coefficient de corrélation de Pearson, de −1 à 1 : proche de 1, y croît avec x ; de −1, il décroît ; de 0, pas de lien linéaire. 0 et 0 pour moins de deux points, une corrélation de 0 si une série est constante. Deux séries de tailles différentes lèvent une erreur (code −5).",
+      "inputs": [{"id": "x", "name": "x", "type": "f64[]"}, {"id": "y", "name": "y", "type": "f64[]"}],
+      "outputs": [{"id": "cov", "name": "covariance", "type": "f64"}, {"id": "r", "name": "corrélation", "type": "f64"}],
+      "code": ["flrt::covariance($x, $y, $cov, $r, $ICI);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "fit.interp", "name": "Interpoler", "category": "Analyse", "group": "Interpolation et ajustement", "style": "block",
+      "keywords": "interpoler interpolation linéaire table étalonnage courbe",
+      "description": "La valeur en x de la courbe donnée par ses points, par interpolation linéaire entre les deux qui l'encadrent : une table d'étalonnage, par exemple. Hors de la courbe, la valeur du bout le plus proche. x peut être un tableau : chacun de ses éléments est interpolé. Les abscisses doivent croître strictement (code −4) ; des tailles différentes, ou une courbe vide, lèvent une erreur (code −5).",
+      "inputs": [{"id": "xs", "name": "abscisses", "type": "f64[]"}, {"id": "ys", "name": "ordonnées", "type": "f64[]"}, {"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "y", "type": "f64"}],
+      "map": true, "expr": "flrt::interpolate($xs, $ys, $x, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "fit.spline", "name": "Interpoler par une spline", "category": "Analyse", "group": "Interpolation et ajustement", "style": "block",
+      "keywords": "spline cubique interpolation lisse courbe étalonnage",
+      "description": "Comme « Interpoler », par une spline cubique naturelle : une courbe lisse qui passe par chaque point, comme scipy.interpolate.CubicSpline (bc_type « natural ») ; deux points donnent une droite. Hors de la courbe, la valeur du bout le plus proche. x peut être un tableau.",
+      "inputs": [{"id": "xs", "name": "abscisses", "type": "f64[]"}, {"id": "ys", "name": "ordonnées", "type": "f64[]"}, {"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "y", "type": "f64"}],
+      "map": true, "expr": "flrt::spline($xs, $ys, $x, $ICI)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "fit.linear", "name": "Ajustement linéaire", "category": "Analyse", "group": "Interpolation et ajustement", "style": "block",
+      "keywords": "ajustement linéaire régression droite moindres carrés pente",
+      "description": "La droite y = pente · x + ordonnée à l'origine la plus proche des points, par les moindres carrés, et son coefficient de détermination R² (1 pour des points alignés). Il faut au moins deux points d'abscisses différentes (code −6) ; deux séries de tailles différentes lèvent une erreur (code −5).",
+      "inputs": [{"id": "x", "name": "x", "type": "f64[]"}, {"id": "y", "name": "y", "type": "f64[]"}],
+      "outputs": [{"id": "slope", "name": "pente", "type": "f64"}, {"id": "intercept", "name": "ordonnée à l'origine", "type": "f64"}, {"id": "r2", "name": "R²", "type": "f64"}],
+      "code": ["flrt::linear_fit($x, $y, $slope, $intercept, $r2, $ICI);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "fit.poly", "name": "Ajustement polynomial", "category": "Analyse", "group": "Interpolation et ajustement", "style": "block",
+      "keywords": "ajustement polynomial régression polynôme moindres carrés courbe",
+      "description": "Le polynôme de degré donné le plus proche des points, par les moindres carrés : ses coefficients, du terme constant au plus haut degré (c0 + c1 x + c2 x² + …), et le R². « Évaluer un polynôme » le calcule ensuite en tout x. Le degré va de 0 à 20 (code −4) ; il faut au moins degré + 1 points d'abscisses assez distinctes (code −6).",
+      "inputs": [{"id": "x", "name": "x", "type": "f64[]"}, {"id": "y", "name": "y", "type": "f64[]"}, {"id": "deg", "name": "degré", "type": "i32", "default": 2}],
+      "outputs": [{"id": "coefs", "name": "coefficients", "type": "f64[]"}, {"id": "r2", "name": "R²", "type": "f64"}],
+      "code": ["flrt::polynomial_fit($x, $y, $deg, $coefs, $r2, $ICI);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "fit.polyval", "name": "Évaluer un polynôme", "category": "Analyse", "group": "Interpolation et ajustement", "style": "block",
+      "keywords": "polynôme évaluer valeur horner coefficients",
+      "description": "La valeur en x du polynôme c0 + c1 x + c2 x² + …, dont les coefficients viennent par exemple d'« Ajustement polynomial ». x peut être un tableau. Sans coefficient, 0.",
+      "inputs": [{"id": "c", "name": "coefficients", "type": "f64[]"}, {"id": "x", "name": "x", "type": "f64"}],
+      "outputs": [{"id": "out", "name": "y", "type": "f64"}],
+      "map": true, "expr": "flrt::polynomial_value($c, $x)", "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "fit.exp", "name": "Ajustement exponentiel", "category": "Analyse", "group": "Interpolation et ajustement", "style": "block",
+      "keywords": "ajustement exponentiel décroissance constante de temps condensateur moindres carrés",
+      "description": "La courbe y = a · e^(b · x) la plus proche des points, par les moindres carrés sur ln y : une charge, une décharge, une décroissance. Pour une décroissance, b est négatif et la constante de temps vaut −1/b. Les ordonnées doivent être positives (code −4) ; il faut deux points d'abscisses différentes (code −6). Le R² se calcule sur y.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64[]"}, {"id": "y", "name": "y", "type": "f64[]"}],
+      "outputs": [{"id": "a", "name": "a", "type": "f64"}, {"id": "b", "name": "b", "type": "f64"}, {"id": "r2", "name": "R²", "type": "f64"}],
+      "code": ["flrt::exponential_fit($x, $y, $a, $b, $r2, $ICI);"], "includes": ["\"fl_analysis.h\""]
+    },
+
+    {
+      "id": "sig.sine", "name": "Sinusoïde", "category": "Signal", "group": "Signaux de test", "style": "block",
+      "keywords": "sinusoïde sinus cosinus signal onde générer test",
+      "description": "n échantillons de A · sin(2π f t + φ), pris à la fréquence d'échantillonnage fe (t = k / fe, en secondes) : la fréquence f en hertz, la phase φ en degrés. Une fe qui n'est pas un nombre positif lève une erreur (code −4).",
+      "inputs": [{"id": "a", "name": "amplitude", "type": "f64", "default": 1}, {"id": "f", "name": "fréquence", "type": "f64", "default": 10}, {"id": "ph", "name": "phase", "type": "f64", "default": 0}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "n", "name": "échantillons", "type": "i32", "default": 1000}],
+      "outputs": [{"id": "out", "name": "signal", "type": "f64[]"}],
+      "expr": "flrt::sine_wave($a, $f, $ph, $fe, $n, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.square", "name": "Signal carré", "category": "Signal", "group": "Signaux de test", "style": "block",
+      "keywords": "carré créneau rectangulaire impulsions pwm rapport cyclique horloge signal générer",
+      "description": "n échantillons d'un signal carré d'amplitude A : +A pendant la première part de chaque période, le rapport cyclique en pour cent, −A ensuite. Fréquence en hertz, phase en degrés et fe comme pour « Sinusoïde ». Un rapport cyclique hors de 0 à 100 lève une erreur (code −4).",
+      "inputs": [{"id": "a", "name": "amplitude", "type": "f64", "default": 1}, {"id": "f", "name": "fréquence", "type": "f64", "default": 10}, {"id": "ph", "name": "phase", "type": "f64", "default": 0}, {"id": "duty", "name": "rapport cyclique", "type": "f64", "default": 50}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "n", "name": "échantillons", "type": "i32", "default": 1000}],
+      "outputs": [{"id": "out", "name": "signal", "type": "f64[]"}],
+      "expr": "flrt::square_wave($a, $f, $ph, $duty, $fe, $n, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.triangle", "name": "Signal triangulaire", "category": "Signal", "group": "Signaux de test", "style": "block",
+      "keywords": "triangle triangulaire signal onde générer",
+      "description": "n échantillons d'un signal triangulaire d'amplitude A, en phase avec la sinusoïde de même fréquence : 0 au début de la période, A au quart, 0 à la moitié, −A aux trois quarts. Mêmes entrées que « Sinusoïde ».",
+      "inputs": [{"id": "a", "name": "amplitude", "type": "f64", "default": 1}, {"id": "f", "name": "fréquence", "type": "f64", "default": 10}, {"id": "ph", "name": "phase", "type": "f64", "default": 0}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "n", "name": "échantillons", "type": "i32", "default": 1000}],
+      "outputs": [{"id": "out", "name": "signal", "type": "f64[]"}],
+      "expr": "flrt::triangle_wave($a, $f, $ph, $fe, $n, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.sawtooth", "name": "Dents de scie", "category": "Signal", "group": "Signaux de test", "style": "block",
+      "keywords": "dents de scie rampe balayage signal onde générer",
+      "description": "n échantillons d'un signal en dents de scie d'amplitude A : 0 au début de la période, une montée régulière jusqu'à A à la moitié, où il retombe à −A, puis remonte vers 0. Mêmes entrées que « Sinusoïde ».",
+      "inputs": [{"id": "a", "name": "amplitude", "type": "f64", "default": 1}, {"id": "f", "name": "fréquence", "type": "f64", "default": 10}, {"id": "ph", "name": "phase", "type": "f64", "default": 0}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "n", "name": "échantillons", "type": "i32", "default": 1000}],
+      "outputs": [{"id": "out", "name": "signal", "type": "f64[]"}],
+      "expr": "flrt::sawtooth_wave($a, $f, $ph, $fe, $n, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.gauss", "name": "Bruit blanc gaussien", "category": "Signal", "group": "Signaux de test", "style": "block",
+      "keywords": "bruit blanc gaussien normal aléatoire hasard simulation",
+      "description": "n valeurs tirées au hasard selon une loi normale de moyenne nulle et d'écart type donné : le bruit d'une mesure, à ajouter à un signal de test. Une graine non nulle donne toujours la même suite, quel que soit le compilateur ; 0, une suite nouvelle à chaque appel.",
+      "inputs": [{"id": "sd", "name": "écart type", "type": "f64", "default": 1}, {"id": "n", "name": "échantillons", "type": "i32", "default": 1000}, {"id": "seed", "name": "graine", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "bruit", "type": "f64[]"}],
+      "expr": "flrt::gaussian_noise($sd, $n, $seed)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.uniform", "name": "Bruit blanc uniforme", "category": "Signal", "group": "Signaux de test", "style": "block",
+      "keywords": "bruit blanc uniforme aléatoire hasard simulation",
+      "description": "n valeurs tirées au hasard, uniformément entre −A et A. Une graine non nulle donne toujours la même suite, quel que soit le compilateur ; 0, une suite nouvelle à chaque appel.",
+      "inputs": [{"id": "a", "name": "amplitude", "type": "f64", "default": 1}, {"id": "n", "name": "échantillons", "type": "i32", "default": 1000}, {"id": "seed", "name": "graine", "type": "i32", "default": 0}],
+      "outputs": [{"id": "out", "name": "bruit", "type": "f64[]"}],
+      "expr": "flrt::uniform_noise($a, $n, $seed)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.fft", "name": "Transformée de Fourier", "category": "Signal", "group": "Fourier et spectre", "style": "block",
+      "keywords": "fft fourier transformée spectre fréquences dft",
+      "description": "La transformée de Fourier discrète, X[k] = Σ x[n] · e^(−2iπ kn / N), comme numpy.fft.fft, rapide pour toutes les tailles. Un signal réel s'y câble directement. La raie k est à la fréquence k · fe / N ; celles qui suivent N / 2 sont les fréquences négatives.",
+      "inputs": [{"id": "x", "name": "signal", "type": "c64[]"}],
+      "outputs": [{"id": "out", "name": "spectre", "type": "c64[]"}],
+      "expr": "flrt::fourier($x)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.ifft", "name": "Transformée de Fourier inverse", "category": "Signal", "group": "Fourier et spectre", "style": "block",
+      "keywords": "ifft fourier inverse transformée reconstruire",
+      "description": "La transformée inverse, divisée par N, comme numpy.fft.ifft : le signal dont le spectre est la transformée. Pour retrouver un signal réel, sa « Partie réelle ».",
+      "inputs": [{"id": "x", "name": "spectre", "type": "c64[]"}],
+      "outputs": [{"id": "out", "name": "signal", "type": "c64[]"}],
+      "expr": "flrt::inverse_fourier($x)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.window", "name": "Fenêtrer", "category": "Signal", "group": "Fourier et spectre", "style": "block",
+      "keywords": "fenêtre fenêtrage hann hanning hamming blackman flat top fuite spectrale",
+      "description": "Le signal multiplié par une fenêtre, avant un spectre : elle réduit la fuite d'une sinusoïde qui ne tombe pas sur une raie. Hann pour l'usage courant, Hamming, Blackman pour voir une raie faible près d'une forte, Flat top pour mesurer une amplitude, Rectangulaire pour ne rien changer ; des fenêtres périodiques, comme scipy.signal.get_window. Corrigé (vrai, par défaut), le signal est divisé par le gain cohérent de la fenêtre, sa valeur moyenne, pour qu'une sinusoïde garde son amplitude dans le spectre. Un nom inconnu lève une erreur (code −4).",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "w", "name": "fenêtre", "type": "string", "default": "Hann", "values": ["Hann", "Hamming", "Blackman", "Flat top", "Rectangulaire"]}, {"id": "corr", "name": "corriger le gain", "type": "bool", "default": true}],
+      "outputs": [{"id": "out", "name": "signal fenêtré", "type": "f64[]"}],
+      "expr": "flrt::windowed($x, $w, $corr, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.spectrum", "name": "Spectre d'amplitude", "category": "Signal", "group": "Fourier et spectre", "style": "block",
+      "keywords": "spectre amplitude fft fréquences raies analyse spectrale",
+      "description": "Le spectre d'un signal réel, d'un seul côté : N / 2 + 1 raies, de 0 à fe / 2, espacées de fe / N, et leurs fréquences. Une sinusoïde d'amplitude A qui tombe sur une raie y donne A ; entre deux raies, moins : fenêtrer le signal avant, par Flat top pour mesurer une amplitude, ou employer « Fréquence dominante ».",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}],
+      "outputs": [{"id": "amp", "name": "amplitudes", "type": "f64[]"}, {"id": "freq", "name": "fréquences", "type": "f64[]"}],
+      "code": ["flrt::amplitude_spectrum($x, $fe, $amp, $freq, $ICI);"], "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.tone", "name": "Fréquence dominante", "category": "Signal", "group": "Fourier et spectre", "style": "block",
+      "keywords": "fréquence dominante fondamentale ton pur mesurer amplitude raie pic",
+      "description": "La fréquence et l'amplitude de la sinusoïde la plus forte du signal, au millième de raie près même entre deux raies, comme on mesure un son pur. La moyenne est retirée et le signal fenêtré par Hann : ne pas le fenêtrer avant. 0 et 0 pour un signal constant ; NaN si une valeur n'est pas un nombre fini.",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}],
+      "outputs": [{"id": "f", "name": "fréquence", "type": "f64"}, {"id": "a", "name": "amplitude", "type": "f64"}],
+      "code": ["flrt::dominant_frequency($x, $fe, $f, $a, $ICI);"], "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.lowpass", "name": "Filtre passe-bas", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "filtre passe-bas butterworth lissage antirepliement coupure iir",
+      "description": "Filtre de Butterworth d'ordre 1 à 10, comme scipy.signal.butter : il garde les fréquences sous la coupure, atténue de 3 dB à la coupure, puis de 20 dB par décade et par ordre. Causal, comme une chaîne d'acquisition, il retarde le signal. Sans déphasage (vrai), il est appliqué dans les deux sens, comme scipy.signal.sosfiltfilt : aucun retard, et le gain au carré (−6 dB à la coupure). La coupure doit être strictement entre 0 et fe / 2 (code −4).",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "fc", "name": "coupure", "type": "f64", "default": 100}, {"id": "order", "name": "ordre", "type": "i32", "default": 2}, {"id": "zp", "name": "sans déphasage", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "signal filtré", "type": "f64[]"}],
+      "expr": "flrt::lowpass($x, $fe, $fc, $order, $zp, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.highpass", "name": "Filtre passe-haut", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "filtre passe-haut butterworth dérive continu coupure iir",
+      "description": "Filtre de Butterworth d'ordre 1 à 10 : il retire les fréquences sous la coupure, la composante continue et les dérives lentes, et atténue de 3 dB à la coupure. Causal, ou sans déphasage, comme « Filtre passe-bas ». La coupure doit être strictement entre 0 et fe / 2 (code −4).",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "fc", "name": "coupure", "type": "f64", "default": 100}, {"id": "order", "name": "ordre", "type": "i32", "default": 2}, {"id": "zp", "name": "sans déphasage", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "signal filtré", "type": "f64[]"}],
+      "expr": "flrt::highpass($x, $fe, $fc, $order, $zp, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.bandpass", "name": "Filtre passe-bande", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "filtre passe-bande butterworth bande fréquences iir",
+      "description": "Filtre de Butterworth qui ne garde que les fréquences entre la fréquence basse et la fréquence haute, à −3 dB à chacune. Son ordre est le double de celui donné (1 à 10), comme dans scipy.signal.butter. Causal, ou sans déphasage, comme « Filtre passe-bas ». Les deux fréquences doivent être strictement entre 0 et fe / 2, la basse sous la haute (code −4).",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "f1", "name": "f basse", "type": "f64", "default": 20}, {"id": "f2", "name": "f haute", "type": "f64", "default": 200}, {"id": "order", "name": "ordre", "type": "i32", "default": 2}, {"id": "zp", "name": "sans déphasage", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "signal filtré", "type": "f64[]"}],
+      "expr": "flrt::bandpass($x, $fe, $f1, $f2, $order, $zp, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.bandstop", "name": "Filtre coupe-bande", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "filtre coupe-bande réjecteur notch secteur butterworth iir",
+      "description": "Filtre de Butterworth qui retire les fréquences entre la fréquence basse et la fréquence haute : le 50 Hz du secteur, par exemple, entre 49 et 51 Hz. Ordre double, causal ou sans déphasage, et mêmes contrôles que « Filtre passe-bande ».",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "fe", "name": "fe", "type": "f64", "default": 1000}, {"id": "f1", "name": "f basse", "type": "f64", "default": 49}, {"id": "f2", "name": "f haute", "type": "f64", "default": 51}, {"id": "order", "name": "ordre", "type": "i32", "default": 2}, {"id": "zp", "name": "sans déphasage", "type": "bool", "default": false}],
+      "outputs": [{"id": "out", "name": "signal filtré", "type": "f64[]"}],
+      "expr": "flrt::bandstop($x, $fe, $f1, $f2, $order, $zp, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.movavg", "name": "Moyenne glissante", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "moyenne glissante mobile lissage filtre",
+      "description": "Chaque valeur remplacée par la moyenne des « largeur » dernières, moins au début du signal : un lissage causal, qui retarde le signal d'une demi-largeur. Une largeur inférieure à 1 lève une erreur (code −4).",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "width", "name": "largeur", "type": "i32", "default": 5}],
+      "outputs": [{"id": "out", "name": "signal filtré", "type": "f64[]"}],
+      "expr": "flrt::moving_average($x, $width, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.median", "name": "Filtre médian", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "filtre médian pics parasites impulsions aberrantes lissage",
+      "description": "Chaque valeur remplacée par la médiane des « largeur » valeurs centrées sur elle, moins aux deux bouts : il efface les pics isolés sans adoucir les fronts. La largeur doit être un nombre impair positif (code −4).",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "width", "name": "largeur", "type": "i32", "default": 5}],
+      "outputs": [{"id": "out", "name": "signal filtré", "type": "f64[]"}],
+      "expr": "flrt::median_filter($x, $width, $ICI)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.detrend", "name": "Retirer la tendance", "category": "Signal", "group": "Filtres", "style": "block",
+      "keywords": "tendance dérive droite retirer detrend linéaire offset",
+      "description": "Le signal moins sa droite des moindres carrés, comme scipy.signal.detrend : la composante continue et une dérive lente retirées.",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "signal", "type": "f64[]"}],
+      "expr": "flrt::detrended($x)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.convolve", "name": "Convolution", "category": "Signal", "group": "Convolution et corrélation", "style": "block",
+      "keywords": "convolution produit filtre réponse impulsionnelle fir",
+      "description": "La convolution complète du signal par la réponse h, y[k] = Σ x[j] · h[k − j] : n + m − 1 valeurs, comme numpy.convolve. Un filtre à réponse impulsionnelle finie, par exemple. Rapide pour les grandes suites, par la transformée de Fourier. Vide si l'une des deux l'est.",
+      "inputs": [{"id": "x", "name": "signal", "type": "f64[]"}, {"id": "h", "name": "réponse", "type": "f64[]"}],
+      "outputs": [{"id": "out", "name": "convolution", "type": "f64[]"}],
+      "expr": "flrt::convolution($x, $h)", "includes": ["\"fl_signal.h\""]
+    },
+
+    {
+      "id": "sig.xcorr", "name": "Corrélation croisée", "category": "Signal", "group": "Convolution et corrélation", "style": "block",
+      "keywords": "corrélation croisée intercorrélation retard décalage délai écho",
+      "description": "c[k] = Σ x[j + k] · y[j], pour k de −(m − 1) à n − 1, comme numpy.correlate en mode « full » : le décalage 0 est à l'indice m − 1. Le décalage rendu est celui du plus haut pic, le premier s'il y en a plusieurs : de combien d'échantillons x est en retard sur y, négatif s'il est en avance. Rapide pour les grandes suites.",
+      "inputs": [{"id": "x", "name": "x", "type": "f64[]"}, {"id": "y", "name": "y", "type": "f64[]"}],
+      "outputs": [{"id": "c", "name": "corrélation", "type": "f64[]"}, {"id": "lag", "name": "décalage", "type": "i32"}],
+      "code": ["flrt::cross_correlation($x, $y, $c, $lag);"], "includes": ["\"fl_signal.h\""]
     },
 
     {
       "id": "console.print", "name": "Afficher", "category": "Console", "group": "Afficher", "style": "block",
-      "description": "Écrit la valeur sur la sortie standard, suivie d'un retour à la ligne.",
-      "inputs": [{"id": "x", "name": "valeur", "type": "any"}],
-      "code": ["flrt::print($x);"]
+      "description": "Écrit la valeur sur la sortie standard, suivie d'un retour à la ligne. Le bloc s'étire (poignée sous le bloc, ou clic droit) : ses valeurs, chacune de son type, s'écrivent alors sur la même ligne, séparées d'une espace.",
+      "inputs": [{"id": "x", "name": "valeur", "type": "any", "repeat": true, "own": true}],
+      "code": ["flrt::print($*x);"]
     },
     {
       "id": "console.write", "name": "Afficher sans retour à la ligne", "category": "Console", "group": "Afficher", "style": "block", "keywords": "écrire write invite même ligne",
-      "description": "Écrit la valeur sur la sortie standard et reste sur la même ligne : le prochain affichage vient à la suite.",
-      "inputs": [{"id": "x", "name": "valeur", "type": "any"}],
-      "code": ["flrt::write_text(flrt::to_string($x));"]
+      "description": "Écrit la valeur sur la sortie standard et reste sur la même ligne : le prochain affichage vient à la suite. Le bloc s'étire : ses valeurs, chacune de son type, s'écrivent séparées d'une espace.",
+      "inputs": [{"id": "x", "name": "valeur", "type": "any", "repeat": true, "own": true}],
+      "code": ["flrt::write_text(flrt::to_string($*x));"]
     },
     {
       "id": "console.ask_text", "name": "Demander un texte", "category": "Console", "group": "Demander", "style": "block", "keywords": "saisie saisir clavier lire entrée input read ligne chaîne",
@@ -1242,6 +1843,49 @@
       "description": "Lève l'erreur quand la condition est vraie ; sinon ne fait rien.",
       "inputs": [{"id": "si", "name": "condition", "type": "bool"}, {"id": "code", "name": "code", "type": "i32", "default": 1}, {"id": "message", "name": "message", "type": "string"}],
       "code": ["if ($si) throw flrt::Error($code, $message, $ICI);"]
+    }
+  ],
+  "classes": [
+    {
+      "type": "mat", "name": "Matrice", "noun": "matrice", "of": "d'une matrice", "category": "Algèbre", "group": "Matrices",
+      "includes": ["\"fl_algebra.h\""],
+      "properties": [
+        {"id": "rows", "name": "Lignes", "type": "i32", "expr": "$o.rows()", "description": "Nombre de lignes."},
+        {"id": "cols", "name": "Colonnes", "type": "i32", "expr": "$o.cols()", "description": "Nombre de colonnes."},
+        {"id": "square", "name": "Carrée ?", "type": "bool", "expr": "$o.is_square()", "description": "Vrai si la matrice a autant de lignes que de colonnes."},
+        {"id": "trace", "name": "Trace", "type": "f64", "expr": "$o.trace($ICI)", "description": "Somme de la diagonale ; une matrice qui n'est pas carrée lève une erreur (code −5)."},
+        {"id": "det", "name": "Déterminant", "type": "f64", "expr": "$o.det($ICI)", "description": "Déterminant ; une matrice qui n'est pas carrée lève une erreur (code −5)."}
+      ],
+      "methods": [
+        {"id": "transpose", "name": "Transposer", "outputs": [{"id": "out", "name": "transposée", "type": "mat"}], "expr": "$o.transposed()",
+         "description": "Les lignes deviennent les colonnes."},
+        {"id": "inverse", "name": "Inverser", "outputs": [{"id": "out", "name": "inverse", "type": "mat"}], "expr": "$o.inverse($ICI)",
+         "description": "L'inverse d'une matrice carrée ; une matrice singulière lève une erreur (code −6)."},
+        {"id": "solve", "name": "Résoudre", "inputs": [{"id": "b", "name": "b", "type": "f64[]"}], "outputs": [{"id": "out", "name": "x", "type": "f64[]"}],
+         "expr": "$o.solve($b, $ICI)", "description": "Le vecteur x tel que A · x = b."},
+        {"id": "element", "name": "Élément", "inputs": [{"id": "i", "name": "ligne", "type": "i32"}, {"id": "j", "name": "colonne", "type": "i32"}],
+         "outputs": [{"id": "out", "name": "élément", "type": "f64"}], "expr": "$o($i, $j)", "description": "L'élément de la ligne i et de la colonne j, à partir de 0 ; hors de la matrice, 0."},
+        {"id": "row", "name": "Ligne", "inputs": [{"id": "i", "name": "indice", "type": "i32"}], "outputs": [{"id": "out", "name": "ligne", "type": "f64[]"}],
+         "expr": "$o.row($i)", "description": "Une ligne, à partir de 0 ; hors de la matrice, un tableau vide."},
+        {"id": "col", "name": "Colonne", "inputs": [{"id": "j", "name": "indice", "type": "i32"}], "outputs": [{"id": "out", "name": "colonne", "type": "f64[]"}],
+         "expr": "$o.col($j)", "description": "Une colonne, à partir de 0 ; hors de la matrice, un tableau vide."},
+        {"id": "to_array", "name": "En tableau", "outputs": [{"id": "out", "name": "tableau", "type": "f64[][]"}], "expr": "$o.to_array()",
+         "description": "La matrice en tableau à deux dimensions."}
+      ]
+    },
+    {
+      "type": "c64", "name": "Complexe", "noun": "complexe", "of": "d'un complexe", "category": "Numérique", "group": "Complexes",
+      "properties": [
+        {"id": "re", "name": "Partie réelle", "type": "f64", "expr": "$o.real()"},
+        {"id": "im", "name": "Partie imaginaire", "type": "f64", "expr": "$o.imag()"},
+        {"id": "modulus", "name": "Module", "type": "f64", "expr": "std::abs($o)"},
+        {"id": "arg", "name": "Argument", "type": "f64", "expr": "std::arg($o)", "description": "En radians, de −π à π."}
+      ],
+      "methods": [
+        {"id": "conj", "name": "Conjugué", "outputs": [{"id": "out", "name": "conjugué", "type": "c64"}], "expr": "std::conj($o)"},
+        {"id": "pow", "name": "Puissance", "inputs": [{"id": "n", "name": "exposant", "type": "f64"}], "outputs": [{"id": "out", "name": "puissance", "type": "c64"}],
+         "expr": "std::pow($o, $n)", "description": "Le complexe élevé à une puissance réelle."}
+      ]
     }
   ]
 }

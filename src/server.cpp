@@ -674,6 +674,7 @@ private:
             std::string err;
             if (ws_.load(name, p, err)) {
                 pj.set("main", p.mainVi);
+                pj.set("standard", p.standard);   // norme du C++ (0.28)
                 Json globals = Json::array();
                 for (const Variable& g : p.globals) {
                     Json gj = g.toJson();
@@ -681,6 +682,9 @@ private:
                     globals.push(gj);
                 }
                 pj.set("globals", globals);
+                Json macros = Json::array();   // macros du projet (0.25)
+                for (const Macro& m : p.macros) macros.push(m.toJson());
+                pj.set("macros", macros);
                 Json vis = Json::array();
                 // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI.
                 Json calls = Json::object();
@@ -864,10 +868,15 @@ private:
             if (!ws_.setMainVi(body["project"].asString(), body["vi"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/project/globals") {
             if (!ws_.setGlobals(body["project"].asString(), body["globals"], err)) fail(400, err);
+        } else if (post && path == "/api/project/macros") {
+            if (!ws_.setMacros(body["project"].asString(), body["macros"], err)) fail(400, err);
+        } else if (post && path == "/api/project/standard") {
+            if (!ws_.setStandard(body["project"].asString(), body["standard"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());
             if (body.has("debug")) s.set("debug", body["debug"].asBool());
+            if (body.has("gates")) s.set("gates", body["gates"].asBool());   // blocs booléens en portes logiques (0.23)
             if (!ws_.saveSettings(s, err)) fail(400, err);
             out.set("settings", s);
         } else if (post && path == "/api/toolchains/refresh") {
@@ -885,6 +894,18 @@ private:
             loadWithOverrides(body["project"].asString(), body["overrides"], p);
             const std::string vi = body["vi"].asString();
             const ProjectAnalysis analysis = analyzeProject(p);
+            if (body["macros"].asBool(false)) {
+                // fl_macros.h, pour la page des macros (0.25).
+                Json files = Json::array();
+                const GeneratedFile f = generateMacros(p);
+                Json fj = Json::object();
+                fj.set("name", f.name);
+                fj.set("content", f.content);
+                files.push(fj);
+                out.set("files", files);
+                res.body = out.dump();
+                return;
+            }
             if (body["globals"].asBool(false)) {
                 // Les deux fichiers des variables globales, pour la page qui les déclare.
                 Json files = Json::array();
@@ -902,13 +923,22 @@ private:
             if (it == analysis.vis.end()) fail(404, "VI introuvable : « " + vi + " ».");
             Json files = Json::array();
             if (it->second.ok) {
-                std::vector<GeneratedFile> generated = generateVi(p, analysis, vi);
+                // values (0.20) : l'expression C++ de chaque valeur, pour la fiche d'un fil.
+                std::map<std::string, std::string> values;
+                const bool wantValues = body["values"].asBool(false);
+                std::vector<GeneratedFile> generated = generateVi(p, analysis, vi, wantValues ? &values : nullptr);
                 if (vi == p.mainVi) generated.push_back(generateMain(p, analysis, vi));
                 for (const GeneratedFile& f : generated) {
                     Json fj = Json::object();
                     fj.set("name", f.name);
                     fj.set("content", f.content);
+                    if (!f.vi.empty()) fj.set("code", true);   // le fichier qui porte le code du VI : son en-tête pour un modèle variadique (0.22)
                     files.push(fj);
+                }
+                if (wantValues) {
+                    Json vj = Json::object();
+                    for (const auto& kv : values) vj.set(kv.first, kv.second);
+                    out.set("values", vj);
                 }
             } else {
                 out.set("ok", false);

@@ -313,7 +313,7 @@ def test_entourer_redimensionner_dupliquer(app):
     after = saved_vi(srv, "Entourer", "Main")["diagram"]["nodes"]
     bigger = [n for n in after if n["id"] == "n4"][0]
     assert (bigger["w"], bigger["h"]) == (loop["w"] + 60, loop["h"] + 40)
-    # Ce qui se trouvait à droite de la boucle s'est écarté d'autant ; le reste n'a pas bougé.
+    # La sortie, à un pas de grille de la boucle, a glissé d'autant pour garder cet écart ; le reste n'a pas bougé.
     x = lambda nodes, i: [n["x"] for n in nodes if n["id"] == i][0]
     assert x(after, "n3") == x(before, "n3") + 60 and x(after, "n1") == x(before, "n1")
     corner = box_of(page.locator('.node[data-id="n4"] > .resize .hit'))

@@ -54,6 +54,10 @@ public:
     // [{id, name, type, default, const, description}]. Refuse une liste incohérente, ou le retrait
     // d'une globale qu'un VI enregistré utilise encore.
     bool setGlobals(const std::string& project, const Json& globals, std::string& err);
+    // Macros du projet (0.25), écrites dans macros.json ; le fichier disparaît avec la dernière.
+    bool setMacros(const std::string& project, const Json& macros, std::string& err);
+    // Norme du C++ des programmes du projet (0.28) : « c++17 » ou « c++20 », dans project.json.
+    bool setStandard(const std::string& project, const std::string& standard, std::string& err);
 
     // Texte du VI dans le format courant : un VI d'un format antérieur est converti à la lecture.
     bool readVi(const std::string& project, const std::string& vi, std::string& text, std::string& err) const;

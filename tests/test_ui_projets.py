@@ -31,7 +31,7 @@ def vis_of(page, project):
     for row in rows[start + 1:]:
         if row[0] == "P":
             break
-        if row[1] != "globals":
+        if row[1] not in ("globals", "macros"):
             out.append((row[1], row[2]))
     return out
 
@@ -89,7 +89,7 @@ def test_arborescence_projet_actif_et_sous_vi(app):
     """Le workspace, ses projets, et sous chacun ses VI : les sous-VI se rangent sous les VI qui les
     appellent. Seul le projet actif est déplié à la première visite."""
     srv, page = app
-    assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
+    assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "macros", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
                           ["P", "DemoBlocsCpp"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoCode"], ["P", "DemoJournal"],
                           ["P", "DemoSequence"], ["P", "DemoTableaux"], ["P", "DemoVariables"]]
     active(page, "Demo")
@@ -240,11 +240,14 @@ def test_clic_droit_dans_l_arborescence(app):
         return labels
 
     assert items(project_row(page, "DemoBoucles")) == [
-        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Renommer…", "Dupliquer…", "Ouvrir le dossier du projet", "Supprimer…"]
+        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Macros", "Norme du C++", "Renommer…", "Dupliquer…", "Ouvrir le dossier du projet",
+        "Supprimer…"]
     assert items(page.locator('.tree-row.globals[data-project="Demo"]')) == ["Ouvrir", "Ajouter une variable globale"]
-    assert items(vi_row(page, "Demo", "Moyenne")) == ["Ouvrir", "Définir comme VI principal", "Renommer…", "Dupliquer…", "Supprimer…"]
+    assert items(page.locator('.tree-row.macros[data-project="Demo"]')) == ["Ouvrir", "Ajouter une macro"]   # 0.25
+    assert items(vi_row(page, "Demo", "Moyenne")) == ["Ouvrir", "Définir comme VI principal", "Macros du VI", "Renommer…", "Dupliquer…", "Supprimer…"]
     workspace = ["Nouveau projet…", "Ajouter un exemple…", "Importer un projet…", "Ouvrir un autre workspace…", "Nouveau workspace…",
-                 "Ouvrir le dossier du workspace", "Ouvrir la corbeille", "Afficher les VI en liste simple"]
+                 "Ouvrir le dossier du workspace", "Ouvrir la corbeille", "Afficher les VI en liste simple",
+                 "Dessiner les blocs booléens avec leur symbole"]
     assert items(page.locator("#workspace-path")) == workspace
     # Sous la dernière ligne. Le projet actif est replié d'abord : déplié, avec les neuf exemples, la liste
     # remplit le panneau, et il n'y a plus de place sous la dernière ligne.

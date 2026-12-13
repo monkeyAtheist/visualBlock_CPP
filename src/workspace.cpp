@@ -367,6 +367,51 @@ bool Workspace::setMainVi(const std::string& project, const std::string& vi, std
     return writeManifest(project, manifest, err);
 }
 
+bool Workspace::setStandard(const std::string& project, const std::string& standard, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    if (standard != "c++17" && standard != "c++20") {
+        err = "Norme du C++ inconnue : « " + standard + " » (c++17 ou c++20).";
+        return false;
+    }
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    // Le C++17 est la norme d'un projet qui n'en dit rien : project.json ne la nomme que pour le C++20.
+    if (standard == "c++17") manifest.remove("standard");
+    else manifest.set("standard", standard);
+    return writeManifest(project, manifest, err);
+}
+
+bool Workspace::setMacros(const std::string& project, const Json& macros, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    if (!macros.isArray()) {
+        err = "Liste de macros attendue.";
+        return false;
+    }
+    // Le nom et la valeur se vérifient à l'analyse, qui dit ce qui ne va pas sur la page des macros : la
+    // liste s'écrit telle quelle, une macro en cours de saisie comprise.
+    std::vector<std::string> warnings;
+    const std::vector<Macro> list = readMacros(macros, kMacrosFile, warnings);
+    if (!warnings.empty()) {
+        // Une directive inconnue (0.28) se nomme ; sinon, c'est une macro sans nom.
+        for (const Json& mj : macros.items())
+            if (mj.isObject() && mj.has("directive") && !isMacroDirective(mj["directive"].asString())) {
+                err = "La directive « #" + mj["directive"].asString() + " » n'existe pas dans une liste de macros.";
+                return false;
+            }
+        err = "Une macro doit avoir un nom.";
+        return false;
+    }
+    const fs::path file = projectDir(project) / kMacrosFile;
+    if (list.empty()) {
+        std::error_code ec;
+        fs::remove(file, ec);
+        return true;
+    }
+    return writeFile(file, macrosText(list), &err);
+}
+
 bool Workspace::setGlobals(const std::string& project, const Json& globals, std::string& err)
 {
     if (!checkProject(project, err)) return false;
@@ -428,6 +473,8 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
             bool used = false;
             forEachNode(vi.diagram, [&](const Node& n) {
                 used = used || (n.type == kNodeVar && n.props["var"].asString() == g.id && !vi.findVariable(g.id));
+                // Un registre à décalage qui travaille sur elle (0.20) l'utilise aussi.
+                for (const Tunnel& t : n.tunnels) used = used || (t.var == g.id && !vi.findVariable(g.id));
             });
             if (used) {
                 err = "La variable globale « " + g.name + " » est encore utilisée par le VI « " + vi.name + " ».";
@@ -710,6 +757,13 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     out.request.buildDir = buildDir;
     out.request.exeName = out.generated.exeName;
     out.request.debug = debug;
+    // La norme du projet (0.28) ; le préprocesseur conforme de MSVC dès qu'une macro est variadique, ou en C++20.
+    out.request.standard = project.standard;
+    bool variadic = project.standard == "c++20";
+    for (const Macro& m : project.macros) variadic = variadic || m.variadic();
+    for (const auto& kv : project.vis)
+        for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
+    out.request.conformingPreprocessor = variadic;
     out.request.includeDirs.push_back("gen");
     if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
     for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);

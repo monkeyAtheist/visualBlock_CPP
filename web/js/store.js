@@ -19,6 +19,10 @@ export const S = {
   job: { running: false, next: 0, phase: 'idle', run: false },
 };
 
+// Les blocs booléens se dessinent en portes logiques (réglage du workspace, 0.23) : par défaut depuis la
+// 0.28 ; seul un « gates » à faux, choisi dans un menu, les remet à leur symbole.
+export const gatesOn = () => S.info?.settings?.gates !== false;
+
 export function proj(name) {
   let p = S.projects.get(name);
   if (!p) {
@@ -39,11 +43,35 @@ export class GlobalsPage {
   }
 }
 
+// Page des macros d'un projet (0.25) : ses #define, enregistrés dans macros.json. Page des macros d'un
+// VI (0.28) : celles de son document, qui s'enregistrent et s'annulent avec lui (Ctrl+S, Ctrl+Z) ; elle
+// suit le VI quand il change de nom, et se ferme avec lui.
+export class MacrosPage {
+  constructor(project, vi = null) {
+    this.kind = 'macros';
+    this.project = project;
+    this.vi = vi;
+    this.dirty = false;
+  }
+
+  get name() {
+    return this.vi ? 'Macros ' + (/^[aeiouyhàâéèêëîïôûù]/i.test(this.vi) ? 'd\'' : 'de ') + this.vi : 'Macros';
+  }
+}
+
+// Le document du VI dont une page montre les macros (0.28) ; null pour la page du projet, ou si le VI
+// n'est plus ouvert.
+export const pageDoc = (page) => (page?.vi ? S.tabs.find((d) => isDoc(d) && d.project === page.project && d.name === page.vi) || null : null);
+const viMacrosOf = (t, doc) => !isDoc(t) && t.kind === 'macros' && t.vi && t.project === doc.project && t.vi === doc.name;
+
 export const isDoc = (tab) => tab instanceof Doc;
 export const docs = () => S.tabs.filter(isDoc);
 export const activeTab = () => S.tabs[S.active] || null;
 export const activeDoc = () => (isDoc(activeTab()) ? activeTab() : null);
 export const activePage = () => (activeTab() && !isDoc(activeTab()) ? activeTab() : null);
+// Le document que modifient Ctrl+S et Ctrl+Z : celui de l'onglet, ou celui du VI dont la page montre les
+// macros (0.28).
+export const editedDoc = () => activeDoc() || pageDoc(activePage());
 // Deux projets comptent à tout moment. Le projet affiché est celui de l'onglet que l'on regarde :
 // la liste d'erreurs et le code C++ sont les siens. Le projet actif est celui du workspace que
 // compilent et exécutent F5 et Ctrl+B, quel que soit l'onglet affiché ; il se choisit dans
@@ -97,7 +125,10 @@ export async function ensureProject(name) {
   if (!p.blocks) {
     const data = await api.blocks(name);
     // reserved : les noms qu'une broche de nœud de code ne peut pas porter (mots du C++, noms pris).
-    p.blocks = { list: data.blocks, categories: data.categories, byId: new Map(data.blocks.map((b) => [b.id, b])), reserved: new Set(data.reserved || []) };
+    p.blocks = {
+      list: data.blocks, categories: data.categories, byId: new Map(data.blocks.map((b) => [b.id, b])), reserved: new Set(data.reserved || []),
+      classes: data.classes || [],   // propriétés et méthodes des types de valeur (0.19)
+    };
   }
   return p;
 }
@@ -106,7 +137,7 @@ function saveSession() {
   try {
     localStorage.setItem('filaire.session', JSON.stringify({
       workspace: S.info?.workspace,
-      tabs: S.tabs.map((d) => (isDoc(d) ? [d.project, d.name] : [d.project, null, d.kind])),
+      tabs: S.tabs.map((d) => (isDoc(d) ? [d.project, d.name] : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
       active: S.active,
     }));
   } catch { /* stockage indisponible : la session ne sera simplement pas restaurée */ }
@@ -118,9 +149,19 @@ export async function restoreSession() {
     session = JSON.parse(localStorage.getItem('filaire.session') || 'null');
   } catch { session = null; }
   if (session?.workspace && session.workspace !== S.info.workspace) session = null;   // onglets d'un autre workspace
-  for (const [project, name, kind] of session?.tabs || []) {
+  for (const [project, name, kind, vi] of session?.tabs || []) {
     if (kind === 'globals') {
       if (projectInfo(project)) openGlobals(project, false);
+    } else if (kind === 'macros' && vi) {
+      // Les macros d'un VI (0.28) : son document s'ouvre avec elles.
+      if (projectInfo(project)?.vis.includes(vi)) {
+        try {
+          await openVi(project, vi, false);
+          openViMacros(pageDoc({ project, vi }), false);
+        } catch { /* VI disparu entre-temps */ }
+      }
+    } else if (kind === 'macros') {
+      if (projectInfo(project)) openMacros(project, false);
     } else if (projectInfo(project)?.vis.includes(name)) {
       try {
         await openVi(project, name, false);
@@ -134,6 +175,34 @@ export async function restoreSession() {
   // Première ouverture : le VI principal du projet actif, à défaut celui du premier projet qui a un VI.
   const first = [projectInfo(activeProject()), ...S.info.projects].find((p) => p?.vis.length);
   if (first) await openVi(first.name, first.vis.includes(first.main) ? first.main : first.vis[0]);
+}
+
+export function openMacros(project, activate = true) {
+  let i = S.tabs.findIndex((t) => !isDoc(t) && t.kind === 'macros' && !t.vi && t.project === project);
+  if (i < 0) {
+    S.tabs.push(new MacrosPage(project));
+    i = S.tabs.length - 1;
+  }
+  if (activate) setActive(i);
+}
+
+// Les macros d'un VI ouvert (0.28), dans leur page, à côté de son onglet.
+export function openViMacros(doc, activate = true) {
+  if (!doc) return;
+  let i = S.tabs.findIndex((t) => viMacrosOf(t, doc));
+  if (i < 0) {
+    S.tabs.splice(S.tabs.indexOf(doc) + 1, 0, new MacrosPage(doc.project, doc.name));
+    i = S.tabs.indexOf(doc) + 1;
+    if (S.active >= i) S.active++;   // l'onglet affiché reste le même
+  }
+  if (activate) setActive(i);
+  else saveSession();
+}
+
+// Les macros d'un VI, ouvert ou non : son document s'ouvre d'abord, sans être affiché.
+export async function openViMacrosByName(project, vi) {
+  await openVi(project, vi, false);
+  openViMacros(pageDoc({ project, vi }));
 }
 
 export function openGlobals(project, activate = true) {
@@ -171,6 +240,11 @@ export function setActive(i) {
 export async function closeTab(i) {
   const d = S.tabs[i];
   if (!d) return;
+  // Un VI se ferme avec la page de ses macros (0.28), qui n'aurait plus rien à modifier.
+  if (isDoc(d) && S.tabs.some((t) => viMacrosOf(t, d))) {
+    await closeTabs([d]);
+    return;
+  }
   if (d.dirty) {
     const discard = await askConfirm({
       title: 'Fermer sans enregistrer ?',
@@ -192,6 +266,7 @@ export async function closeTab(i) {
 // tous : refusée, ils restent ouverts et les autres se ferment quand même.
 export async function closeTabs(tabs) {
   tabs = tabs.filter((d) => S.tabs.includes(d));
+  const pages = S.tabs.filter((t) => tabs.some((d) => isDoc(d) && viMacrosOf(t, d)) && !tabs.includes(t));
   const dirty = tabs.filter((d) => d.dirty);
   let kept = [];
   if (dirty.length) {
@@ -206,6 +281,8 @@ export async function closeTabs(tabs) {
     if (!discard) kept = dirty;
   }
   const closing = tabs.filter((d) => !kept.includes(d) && S.tabs.includes(d));
+  // Les pages des macros des VI qui se ferment se ferment avec eux (0.28).
+  closing.push(...pages.filter((t) => closing.some((d) => isDoc(d) && viMacrosOf(t, d))));
   if (!closing.length) return;
   const wasActive = S.tabs[S.active];
   const at = S.active;
@@ -519,6 +596,7 @@ export async function renameVi(project, oldName, newName) {
   await api.renameVi(project, oldName, newName);
   for (let i = 0; i < S.tabs.length; i++) {
     const d = S.tabs[i];
+    if (!isDoc(d) && d.kind === 'macros' && d.project === project && d.vi === oldName) d.vi = newName;   // la page de ses macros le suit (0.28)
     if (!isDoc(d) || d.project !== project) continue;
     const name = d.name === oldName ? newName : d.name;
     const fresh = new Doc(project, name, await api.vi(project, name));
@@ -533,16 +611,26 @@ export async function renameVi(project, oldName, newName) {
 
 export async function deleteVi(project, name) {
   await api.deleteVi(project, name);
-  const i = S.tabs.findIndex((d) => isDoc(d) && d.project === project && d.name === name);
+  const gone = (d) => (isDoc(d) ? d.name === name : d.kind === 'macros' && d.vi === name) && d.project === project;   // le VI et ses macros (0.28)
+  const i = S.tabs.findIndex(gone);
   if (i >= 0) {
     const wasActive = S.tabs[S.active];
-    S.tabs.splice(i, 1);
+    S.tabs = S.tabs.filter((d) => !gone(d));
     let next = S.tabs.indexOf(wasActive);
     if (next < 0) next = Math.min(i, S.tabs.length - 1);
     S.active = next;
     emit('active');
     saveSession();
   }
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
+// La norme du C++ des programmes d'un projet (0.28) : « c++17 » ou « c++20 ».
+export async function setStandard(project, standard) {
+  await api.setStandard(project, standard);
+  const info = projectInfo(project);
+  if (info) info.standard = standard;   // le menu du projet le dit aussitôt, sans attendre l'état relu
   await loadState();
   scheduleCheck(project, 0);
 }
@@ -607,9 +695,45 @@ export function updateGlobal(project, id, patch) {
 export async function removeGlobal(project, id) {
   // Le serveur refuse le retrait d'une globale qu'un VI enregistré utilise ; les VI ouverts et
   // modifiés, eux, ne sont connus que d'ici.
-  const user = docs().find((d) => d.project === project && !d.variable(id) && d.accesses(id).length);
+  const user = docs().find((d) => d.project === project && !d.variable(id) && d.usesOf(id));
   if (user) throw new Refusal(`Cette variable globale est encore utilisée par le VI « ${user.name} ».`);
   await queueGlobals(project, (globals) => globals.filter((g) => g.id !== id));
+}
+
+// --- Macros du projet (0.25) ---------------------------------------------------------------------
+// Comme les globales : chaque modification part aussitôt vers macros.json, une écriture après l'autre.
+const macrosQueue = new Map();
+
+function queueMacros(project, compute) {
+  const run = async () => {
+    const macros = compute(projectInfo(project)?.macros || []);
+    await api.setMacros(project, macros);
+    const info = projectInfo(project);
+    if (info) info.macros = macros;
+    await loadState();
+    scheduleCheck(project, 0);
+  };
+  const next = (macrosQueue.get(project) || Promise.resolve()).catch(() => {}).then(run);
+  macrosQueue.set(project, next);
+  return next;
+}
+
+// Toute la liste à la fois (0.28) : compute la reçoit et rend la nouvelle (ajouts, déplacements…).
+export function changeMacros(project, compute) {
+  return queueMacros(project, compute);
+}
+
+export function addMacro(project, macro) {
+  return queueMacros(project, (macros) => [...macros, macro]);
+}
+
+// k : rang de la macro ; patch : les champs à changer.
+export function updateMacro(project, k, patch) {
+  return queueMacros(project, (macros) => macros.map((m, j) => (j === k ? { ...m, ...patch } : m)));
+}
+
+export function removeMacro(project, k) {
+  return queueMacros(project, (macros) => macros.filter((m, j) => j !== k));
 }
 
 export async function saveSettings(values) {

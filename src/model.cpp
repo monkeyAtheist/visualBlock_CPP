@@ -12,6 +12,7 @@ namespace fl {
 const char* const kViExt = ".vi.json";
 const char* const kProjectFile = "project.json";
 const char* const kGlobalsFile = "globals.json";
+const char* const kMacrosFile = "macros.json";
 const char* const kNodeVar = "var";
 const char* const kNodeSubVi = "subvi";
 const char* const kScopeInOut = "inout";
@@ -19,6 +20,16 @@ const char* const kAccessRead = "read";
 const char* const kAccessWrite = "write";
 const char* const kNodeComment = "comment";
 const char* const kNodeCode = "code";
+const char* const kNodeProp = "prop";
+const char* const kNodeMethod = "method";
+const char* const kNodeArgCount = "argcount";
+const char* const kNodeArgNext = "argnext";
+const char* const kNodeArgWrite = "argwrite";
+const char* const kNodeFormat = "format";
+const char* const kNodePrintf = "printf";
+const char* const kNodeScan = "scan";
+const char* const kNodeMacro = "macro";
+const char* const kNodeMacroCall = "macrocall";
 const char* const kCodeText = "text";
 const char* const kCodeInputs = "inputs";
 const char* const kCodeOutputs = "outputs";
@@ -33,6 +44,7 @@ const char* const kNodeTry = "try";
 const char* const kDisableOn = "on";
 const char* const kDisableOff = "off";
 const char* const kDisableDebug = "debug";
+const char* const kDisableMacro = "macro";
 const char* const kPinIndex = "i";
 const char* const kPinCount = "n";
 const char* const kPinStop = "stop";
@@ -56,8 +68,14 @@ namespace {
 //   5 : séquence, désactivation, condition à plusieurs cas, boucle While « continuer si vrai » ;
 //   6 : passage d'un cadre d'une séquence aux suivants ;  7 : boucle cadencée, gestion d'erreur ;
 //   8 : tracé d'un fil choisi à la main (« route ») ;  9 : bloc au nombre d'entrées réglé (« repeat ») ;
-//   10 : nœud de code C++ (« code »).
-const int kViFormat = 12;
+//   10 : nœud de code C++ (« code ») ;  11 : variable entière affichée en hexadécimal ou en binaire ;
+//   12 : entrée et sortie d'un VI, bloc de base aux exemplaires réglés ;
+//   13 : registre à décalage qui travaille sur une variable (« var » sur le tunnel, 0.20) ;
+//   14 : sortie répétable (« repeat » sur une variable de portée « out », 0.21) ;
+//   15 : forme variadique d'une entrée ou d'une sortie répétable (« form »), nœuds d'arguments (0.22) ;
+//   16 : nœuds de format (0.24) ;  17 : macros du VI, désactivation selon une condition, valeur d'une macro (0.25) ;
+//   18 : macro-fonction et directive dans les macros du VI, appel d'une macro (0.28).
+const int kViFormat = 18;
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 const double kMaxRouteValue = 100000;
 const std::size_t kMaxFrames = 64;   // cas d'une condition, cadres d'une séquence
@@ -106,7 +124,7 @@ std::size_t maxFrames(const std::string& type)
 std::string disableState(const Node& n)
 {
     const std::string state = n.props["state"].asString();
-    return state == kDisableOn || state == kDisableDebug ? state : std::string(kDisableOff);
+    return state == kDisableOn || state == kDisableDebug || state == kDisableMacro ? state : std::string(kDisableOff);
 }
 
 bool continuesWhileTrue(const Node& n)
@@ -227,6 +245,14 @@ struct Reader {
                 err = "tunnel mal formé dans la structure " + n.id + " (« kind » vaut in, out, shift ou pass)";
                 return false;
             }
+            if (tj.has("var")) {
+                // Registre sur une variable (0.20) : seul un registre à décalage en porte une.
+                if (t.kind != "shift" || !tj["var"].isString() || tj["var"].asString().empty()) {
+                    err = "tunnel mal formé dans la structure " + n.id + " (« var » ne se porte que sur un registre à décalage, et nomme une variable)";
+                    return false;
+                }
+                t.var = tj["var"].asString();
+            }
             if (isReservedPin(t.id)) {
                 err = "identifiant de tunnel réservé : " + t.id;
                 return false;
@@ -274,6 +300,9 @@ bool readVariable(const Json& vj, Variable& v)
     v.description = vj["description"].asString();
     const std::string base = vj["base"].asString();
     if ((base == "hex" || base == "bin") && parseType(v.type).base == Base::I32) v.base = base;
+    v.repeat = vj["repeat"].asBool(false);
+    v.form = vj["form"].asString();
+    if (v.form != "c" && v.form != "template") v.form.clear();   // une autre valeur : le tableau
     return !v.id.empty();
 }
 
@@ -354,6 +383,7 @@ void writeNode(std::string& s, const Node& n, int indent)
         tj.set("kind", t.kind);
         tj.set("y", t.y);
         if (t.indexing) tj.set("mode", "index");
+        if (!t.var.empty()) tj.set("var", t.var);
         tunnels.push(tj);
     }
     j.set("tunnels", tunnels);
@@ -434,6 +464,8 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         v.description.clear();
         out.variables.push_back(std::move(v));
     }
+    std::vector<std::string> ignored;   // une macro mal formée : écartée, l'analyse dit ce qui manque
+    out.macros = readMacros(j["macros"], "macros", ignored);
     out.diagram = Diagram();
     Reader reader;
     if (!reader.diagram(j["diagram"], out.diagram, 0)) {
@@ -455,6 +487,8 @@ Json Variable::toJson() const
     if (constant) j.set("const", true);
     if (!description.empty()) j.set("description", description);
     if (!base.empty()) j.set("base", base);
+    if (repeat) j.set("repeat", true);
+    if (!form.empty()) j.set("form", form);
     return j;
 }
 
@@ -583,8 +617,75 @@ bool Vi::hasInOut() const
     return false;
 }
 
+// Un registre qui travaille sur une variable serait lu par une version antérieure comme un registre
+// sans valeur initiale : le VI changerait de sens sans rien dire.
+bool Vi::hasVarRegisters() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) {
+        for (const Tunnel& t : n.tunnels) found = found || !t.var.empty();
+    });
+    return found;
+}
+
+// Une sortie répétable : une version antérieure refuserait la variable, et les appels du VI auraient
+// des fils partant de sorties qu'elle ne connaît pas.
+bool Vi::hasRepeatOutputs() const
+{
+    for (const Variable& v : variables)
+        if (v.repeat && v.scope == "out") return true;
+    return false;
+}
+
+// Une forme variadique changerait, lue par une version antérieure, la fonction que le VI devient ; les
+// nœuds d'arguments y seraient des blocs inconnus.
+bool Vi::hasVariadic() const
+{
+    for (const Variable& v : variables)
+        if (!v.form.empty()) return true;
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeArgCount || n.type == kNodeArgNext || n.type == kNodeArgWrite; });
+    return found;
+}
+
+// Un nœud de format serait, pour une version antérieure, un bloc inconnu.
+bool Vi::hasFormats() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeFormat || n.type == kNodePrintf || n.type == kNodeScan; });
+    return found;
+}
+
+// Une macro du VI, une désactivation selon une condition ou une valeur de macro : une version antérieure
+// ne les connaîtrait pas.
+bool Vi::hasMacros() const
+{
+    if (!macros.empty()) return true;
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) {
+        found = found || n.type == kNodeMacro || (n.type == kNodeDisable && disableState(n) == kDisableMacro);
+    });
+    return found;
+}
+
+// Une macro-fonction ou une directive du VI, un appel de macro : la 0.25 ne les lirait pas.
+bool Vi::hasModernMacros() const
+{
+    for (const Macro& m : macros)
+        if (m.modern()) return true;
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeMacroCall; });
+    return found;
+}
+
 int Vi::format() const
 {
+    if (hasModernMacros()) return 18;
+    if (hasMacros()) return 17;
+    if (hasFormats()) return 16;
+    if (hasVariadic()) return 15;
+    if (hasRepeatOutputs()) return 14;
+    if (hasVarRegisters()) return 13;
     if (hasInOut() || hasGroupRepeats()) return 12;
     if (hasBases()) return 11;
     if (hasCode()) return 10;
@@ -603,6 +704,11 @@ std::string Vi::toText() const
     if (!variables.empty()) {
         s += "  \"variables\": [";
         for (std::size_t i = 0; i < variables.size(); ++i) s += (i ? ",\n    " : "\n    ") + variables[i].toJson().dumpInline();
+        s += "\n  ],\n";
+    }
+    if (!macros.empty()) {
+        s += "  \"macros\": [";
+        for (std::size_t i = 0; i < macros.size(); ++i) s += (i ? ",\n    " : "\n    ") + macros[i].toJson().dumpInline();
         s += "\n  ],\n";
     }
     s += "  \"diagram\": {\n";
@@ -633,6 +739,100 @@ std::vector<Variable> readGlobals(const Json& list, const std::string& origin, s
         out.push_back(std::move(g));
     }
     return out;
+}
+
+bool isMacroDirective(const std::string& directive)
+{
+    static const char* const known[] = {"ifdef", "ifndef", "if", "elif", "else", "endif", "undef", "error"};
+    for (const char* k : known)
+        if (directive == k) return true;
+    return false;
+}
+
+namespace {
+// La clé du texte d'une directive : le nom (#ifdef X), la condition (#if …), le message (#error …).
+const char* directiveKey(const std::string& directive)
+{
+    if (directive == "ifdef" || directive == "ifndef" || directive == "undef") return "name";
+    if (directive == "if" || directive == "elif") return "condition";
+    if (directive == "error") return "message";
+    return nullptr;
+}
+}  // namespace
+
+Json Macro::toJson() const
+{
+    Json j = Json::object();
+    if (!directive.empty()) {
+        j.set("directive", directive);
+        if (const char* key = directiveKey(directive)) j.set(key, std::string(key) == "name" ? name : value);
+        if (!description.empty()) j.set("description", description);
+        if (!active && (directive == "undef" || directive == "error")) j.set("active", false);
+        return j;
+    }
+    j.set("name", name);
+    if (function) {
+        Json ps = Json::array();
+        for (const std::string& p : params) ps.push(Json(p));
+        j.set("params", ps);
+    }
+    if (!value.empty()) j.set("value", value);
+    if (statement) j.set("statement", true);
+    if (!result.empty()) j.set("result", result);
+    if (!description.empty()) j.set("description", description);
+    if (!active) j.set("active", false);
+    return j;
+}
+
+std::vector<Macro> readMacros(const Json& list, const std::string& origin, std::vector<std::string>& warnings)
+{
+    std::vector<Macro> out;
+    for (const Json& mj : list.items()) {
+        if (mj.isObject() && mj.has("directive")) {
+            // Une directive (0.28) : son texte, s'il en a un, peut être vide le temps de la saisie.
+            const std::string directive = mj["directive"].asString();
+            if (!isMacroDirective(directive)) {
+                warnings.push_back(origin + " : la directive « " + directive + " » n'existe pas, elle est écartée");
+                continue;
+            }
+            Macro m;
+            m.directive = directive;
+            if (const char* key = directiveKey(directive)) (std::string(key) == "name" ? m.name : m.value) = mj[key].asString();
+            m.description = mj["description"].asString();
+            m.active = (directive == "undef" || directive == "error") ? mj["active"].asBool(true) : true;
+            out.push_back(std::move(m));
+            continue;
+        }
+        if (!mj.isObject() || !mj["name"].isString()) {
+            warnings.push_back(origin + " : une macro sans nom est écartée");
+            continue;
+        }
+        Macro m;
+        m.name = mj["name"].asString();
+        m.value = mj["value"].asString();
+        m.description = mj["description"].asString();
+        m.active = mj["active"].asBool(true);
+        if (mj.has("params")) {
+            // Macro-fonction (0.28) : ses paramètres, un texte chacun, vérifiés à l'analyse.
+            m.function = true;
+            for (const Json& p : mj["params"].items()) m.params.push_back(p.asString());
+            m.statement = mj["statement"].asBool(false);
+            m.result = mj["result"].asString();
+        }
+        out.push_back(std::move(m));
+    }
+    return out;
+}
+
+std::string macrosText(const std::vector<Macro>& macros)
+{
+    // Format 2 (0.28) : une macro-fonction ou une directive, que la 0.25 ne lirait pas.
+    bool modern = false;
+    for (const Macro& m : macros) modern = modern || m.modern();
+    std::string s = std::string("{\n  \"format\": ") + (modern ? "2" : "1") + ",\n  \"macros\": [";
+    for (std::size_t i = 0; i < macros.size(); ++i) s += (i ? ",\n    " : "\n    ") + macros[i].toJson().dumpInline();
+    s += macros.empty() ? "]\n}\n" : "\n  ]\n}\n";
+    return s;
 }
 
 std::string globalsText(const std::vector<Variable>& globals)
@@ -675,6 +875,12 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     out.name = manifest["name"].asString(fromPath(dir.filename()));
     out.type = manifest["type"].asString("exe");
     out.mainVi = manifest["main"].asString();
+    // Norme du C++ des programmes (0.28) : le C++17 à défaut.
+    out.standard = manifest["standard"].asString("c++17");
+    if (out.standard != "c++17" && out.standard != "c++20") {
+        out.warnings.push_back("project.json : la norme « " + out.standard + " » n'est pas connue (c++17 ou c++20) : le C++17 est retenu");
+        out.standard = "c++17";
+    }
 
     // Variables globales : le fichier dédié, ou à défaut la liste d'un project.json d'avant la 0.5.
     std::string globalsRaw;
@@ -690,6 +896,18 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
             out.warnings.push_back("project.json : sa liste « globals » est ignorée, les variables globales sont dans globals.json");
     } else {
         out.globals = readGlobals(manifest["globals"], kProjectFile, out.warnings);
+    }
+
+    // Macros du projet (0.25).
+    std::string macrosRaw;
+    if (readFile(dir / kMacrosFile, macrosRaw)) {
+        try {
+            const Json mj = Json::parse(macrosRaw);
+            if (mj["format"].asInt(1) > 2) out.warnings.push_back(std::string(kMacrosFile) + " : format plus récent que cette version de l'outil");
+            else out.macros = readMacros(mj["macros"], kMacrosFile, out.warnings);
+        } catch (const JsonError& e) {
+            out.warnings.push_back(std::string(kMacrosFile) + " : " + e.what());
+        }
     }
 
     // Blocs de base, puis blocs du projet.

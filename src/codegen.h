@@ -15,6 +15,7 @@
 //   - le VI principal reçoit un main.cpp : entrées lues sur la ligne de commande, sorties affichées.
 #pragma once
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,10 +61,16 @@ struct GeneratedProject {
 };
 
 // En-tête et source d'un VI. Le VI doit être sans erreur (ViAnalysis::ok).
-std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
+// values, s'il est donné (0.20, pour la fiche d'un fil dans l'éditeur), reçoit l'expression C++ de
+// chaque valeur du VI telle que le code l'écrit : « nœud.broche » pour une sortie (ou ce qui sort d'une
+// structure), « nœud:broche » pour ce qu'une structure donne à ses cadres.
+std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
+                                      std::map<std::string, std::string>* values = nullptr);
 
 // fl_globals.h et fl_globals.cpp : les variables globales et les constantes du projet.
 std::vector<GeneratedFile> generateGlobals(const Project& project, const ProjectAnalysis& analysis);
+// fl_macros.h : les macros du projet (0.25), incluses par chaque VI quand le projet en a.
+GeneratedFile generateMacros(const Project& project);
 
 // main.cpp exécutant le VI indiqué.
 GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);

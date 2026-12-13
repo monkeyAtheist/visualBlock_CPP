@@ -673,8 +673,10 @@ def test_condition_sur_une_chaine(app):
     assert case["props"]["selector"] == "string"
     assert [(f.get("values"), f.get("default")) for f in case["frames"]] == [(["marche", "arrêt, net"], None), ([], True)]
 
-    # Un troisième cas avec un bloc, puis retour à un booléen : il faut le confirmer.
+    # Un troisième cas avec un bloc, puis retour à un booléen : il faut le confirmer. Les propriétés
+    # montrent d'abord le nouveau cas : saisies plus tôt, les valeurs iraient au cas encore affiché.
     page.locator('#inspector [data-key="case-add"]').click()
+    expect(page.locator('#inspector [data-key="shown"]')).to_have_value("2")
     values = page.locator('#inspector [data-key="case-values"]')
     values.fill("pause")
     values.press("Enter")

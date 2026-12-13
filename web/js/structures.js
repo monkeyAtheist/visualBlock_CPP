@@ -28,7 +28,7 @@ export const STRUCT = {
   disable: {
     title: 'Désactivation',
     frames: 2,
-    description: 'Met du code de côté sans le supprimer, comme on commente du code. Activée, elle exécute son cadre Actif ; désactivée, son cadre Inactif. Elle peut aussi suivre le mode Débogage.',
+    description: 'Met du code de côté sans le supprimer, comme on commente du code. Activée, elle exécute son cadre Actif ; désactivée, son cadre Inactif. Elle peut aussi suivre le mode Débogage, ou une condition sur les macros du projet : c\'est la compilation conditionnelle, #if, #ifdef, #ifndef.',
   },
   timed: {
     title: 'Boucle cadencée',
@@ -230,20 +230,39 @@ export const DISABLE_STATES = [
   ['off', 'Désactivée : cadre Inactif'],
   ['on', 'Activée : cadre Actif'],
   ['debug', 'Selon le mode Débogage'],
+  ['macro', 'Selon une condition (#if)'],
 ];
-export const DISABLE_SHORT = { off: 'désactivée', on: 'activée', debug: 'selon Débogage' };
+export const DISABLE_SHORT = { off: 'désactivée', on: 'activée', debug: 'selon Débogage', macro: 'selon une condition' };
 
 export function disableState(node) {
   const state = node.props?.state;
-  return state === 'on' || state === 'debug' ? state : 'off';
+  return state === 'on' || state === 'debug' || state === 'macro' ? state : 'off';
+}
+
+// La directive qu'une condition donne en C++ (0.25) : defined(X) s'écrit #ifdef X, !defined(X) #ifndef X,
+// le reste #if. Le cœur fait de même (conditionDirective).
+export function conditionDirective(condition) {
+  const c = String(condition || '').trim();
+  let m = /^defined\s*\(\s*([A-Za-z_]\w*)\s*\)$/.exec(c) || /^defined\s+([A-Za-z_]\w*)$/.exec(c);
+  if (m) return '#ifdef ' + m[1];
+  m = /^!\s*defined\s*\(\s*([A-Za-z_]\w*)\s*\)$/.exec(c) || /^!\s*defined\s+([A-Za-z_]\w*)$/.exec(c);
+  if (m) return '#ifndef ' + m[1];
+  return c ? '#if ' + c : '#if ?';
 }
 
 // Ce cadre s'exécute-t-il, ou est-il écarté ? Seul un cadre d'une désactivation peut l'être.
-export function frameRuns(node, k, debug) {
+// cond (0.25) : pour une désactivation selon une condition, la valeur que l'analyse lui trouve,
+// [sans FL_DEBUG, avec FL_DEBUG] ; sans elle (condition fautive, analyse en cours), les deux comptent.
+export function frameRuns(node, k, debug, cond) {
   if (node.type !== 'disable') return true;
   const state = disableState(node);
   // Selon le mode Débogage : le cadre Actif quand il est coché. Sans le savoir, les deux comptent.
   if (state === 'debug') return debug === undefined || debug === (k === 0);
+  if (state === 'macro') {
+    if (!Array.isArray(cond)) return true;
+    if (debug === undefined) return cond[0] !== cond[1] || cond[0] === (k === 0);
+    return !!cond[debug ? 1 : 0] === (k === 0);
+  }
   return (state === 'on') === (k === 0);
 }
 

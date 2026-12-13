@@ -372,7 +372,8 @@ def test_sous_menus(app):
     parent.hover()
     sub = page.locator(".menu.sub")
     expect(sub).to_be_visible()
-    assert sub.locator(".menu-item").all_inner_texts() == ["Une boucle While", "Une boucle For", "Une boucle cadencée", "Une condition", "Une séquence", "Une gestion d'erreur"]
+    assert sub.locator(".menu-item").all_inner_texts() == ["Une boucle While", "Une boucle For", "Une boucle cadencée", "Une condition", "Une séquence", "Une gestion d'erreur", "Une désactivation",
+                                                           "#ifdef…", "#ifndef…", "#if…"]   # compilation conditionnelle (0.28)
     assert sub.bounding_box()["x"] >= parent.bounding_box()["x"] + parent.bounding_box()["width"] - 8
     page.locator(".menu > .menu-item", has_text="Dupliquer").hover()
     expect(page.locator(".menu.sub")).to_have_count(0)

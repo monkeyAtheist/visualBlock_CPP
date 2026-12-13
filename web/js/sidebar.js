@@ -6,9 +6,9 @@
 
 import { h, clamp, scopeGlyph, symClass } from './util.js';
 import {
-  S, on, proj, docs, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, createProject, createVi, renameVi, deleteVi,
+  S, on, proj, docs, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, openMacros, createProject, createVi, renameVi, deleteVi,
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
-  saveDoc, reveal, reportError,
+  saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, openViMacrosByName,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
 import { pickFolder, askExample, freeName, baseName } from './workspace.js';
@@ -304,6 +304,11 @@ function workspaceMenu(x, y) {
         renderTree();
       },
     },
+    {
+      // Réglage du workspace (0.23) : Et, Ou, Non… dessinés en portes logiques, par défaut (0.28), ou avec leur symbole.
+      label: gatesOn() ? 'Dessiner les blocs booléens avec leur symbole' : 'Dessiner les blocs booléens en portes logiques',
+      action: () => saveSettings({ gates: !gatesOn() }).catch(reportError),
+    },
   ]);
 }
 
@@ -320,6 +325,14 @@ function projectMenu(p, x, y) {
     '-',
     { label: 'Nouveau VI…', action: () => newVi(p.name) },
     { label: 'Variables globales', action: () => openGlobals(p.name) },
+    { label: 'Macros', action: () => openMacros(p.name) },
+    {
+      // La norme du C++ de ses programmes (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
+      label: 'Norme du C++',
+      items: [['c++17', 'C++17'], ['c++20', 'C++20']].map(([v, label]) => ({
+        label: ((p.standard || 'c++17') === v ? '✓ ' : '') + label, action: () => run(setStandard(p.name, v)),
+      })),
+    },
     '-',
     { label: 'Renommer…', action: () => renameProjectDialog(p.name) },
     { label: 'Dupliquer…', action: () => duplicateProjectDialog(p.name) },
@@ -343,10 +356,25 @@ function globalsMenu(p, x, y) {
   ]);
 }
 
+// Les macros du projet (0.25) : ouvrir leur page, ou y ajouter une macro.
+function macrosMenu(p, x, y) {
+  showMenu(x, y, [
+    { label: 'Ouvrir', action: () => openMacros(p.name) },
+    {
+      label: 'Ajouter une macro',
+      action: () => {
+        openMacros(p.name);
+        setTimeout(() => document.querySelector('#page [data-key="m-add"]')?.click(), 0);
+      },
+    },
+  ]);
+}
+
 function viMenu(p, vi, x, y) {
   showMenu(x, y, [
     { label: 'Ouvrir', action: () => run(openVi(p.name, vi)) },
     { label: 'Définir comme VI principal', disabled: p.main === vi, action: () => run(setMain(p.name, vi)) },
+    { label: 'Macros du VI', action: () => run(openViMacrosByName(p.name, vi)) },   // 0.28
     '-',
     { label: 'Renommer…', action: () => renameViDialog(p.name, vi) },
     { label: 'Dupliquer…', action: () => duplicateViDialog(p.name, vi) },
@@ -439,16 +467,16 @@ function rootsOf(p, calls) {
   return roots;
 }
 
-// Montre dans l'arborescence la ligne d'un VI (ou, sans nom de VI, celle des variables globales du
-// projet) : le projet se déplie, les sous-VI repliés sur le chemin aussi, la ligne vient à l'écran et
-// clignote une fois.
-export function showInTree(project, vi = null) {
+// Montre dans l'arborescence la ligne d'un VI (ou, sans nom de VI, celle de la page du projet : ses
+// variables globales, ou ses macros) : le projet se déplie, les sous-VI repliés sur le chemin aussi, la
+// ligne vient à l'écran et clignote une fois.
+export function showInTree(project, vi = null, pageKind = 'globals') {
   expanded.add(project);
   for (const key of [...collapsed]) if (key.startsWith(project + '\n')) collapsed.delete(key);
   saveTree();
   renderTree();
   const rows = [...document.querySelectorAll('#tree .tree-row.vi')].filter((row) => row.dataset.project === project);
-  const row = vi ? rows.find((r) => r.dataset.vi === vi) : rows.find((r) => r.classList.contains('globals'));
+  const row = vi ? rows.find((r) => r.dataset.vi === vi) : rows.find((r) => r.dataset.page === pageKind);
   if (!row) return;
   row.scrollIntoView({ block: 'center' });
   row.classList.add('flash');
@@ -532,6 +560,23 @@ export function renderTree() {
     h('span', { class: 'tree-name' }, 'Variables globales'),
     count ? h('span', { class: 'tree-count' }, String(count)) : null,
     moreButton('Actions sur les variables globales', (x, y) => globalsMenu(p, x, y))));
+    // Ses macros (0.25), sur une page à elles aussi.
+    const macroCount = (p.macros || []).length;
+    root.append(h('div', {
+      class: 'tree-row vi macros' + (page?.kind === 'macros' && !page.vi && page.project === p.name ? ' active' : ''),
+      dataset: { project: p.name, page: 'macros' },
+      title: 'Macros du projet : les #define que voient tous ses VI, pour la compilation conditionnelle',
+      onclick: () => openMacros(p.name),
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        macrosMenu(p, e.clientX, e.clientY);
+      },
+    },
+    h('span', { class: 'twisty' }),
+    h('span', { class: 'vi-icon macro-icon' }, '#'),
+    h('span', { class: 'tree-name' }, 'Macros'),
+    macroCount ? h('span', { class: 'tree-count' }, String(macroCount)) : null,
+    moreButton('Actions sur les macros', (x, y) => macrosMenu(p, x, y))));
 
     const analysis = proj(p.name).analysis;
     const calls = flat ? new Map() : callsOf(p);

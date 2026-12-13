@@ -146,7 +146,9 @@ def new_project(page, name):
     page.locator("#btn-new-project").click()
     page.locator(".dialog input").fill(name)
     page.locator(".dialog button[type=submit]").click()
-    expect(page.locator(".tab.active .tab-name")).to_have_text("Main")
+    # L'onglet actif peut déjà s'appeler « Main » (celui du projet ouvert avant) : on attend celui du
+    # nouveau projet, sans quoi, sur un serveur lent, les premiers blocs iraient dans l'ancien.
+    expect(page.locator(".tab.active")).to_have_attribute("title", f"{name} / Main")
     page.wait_for_timeout(200)
 
 

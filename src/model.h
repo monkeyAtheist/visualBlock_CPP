@@ -21,6 +21,7 @@ namespace fl {
 extern const char* const kViExt;         // ".vi.json"
 extern const char* const kProjectFile;   // "project.json"
 extern const char* const kGlobalsFile;   // "globals.json"
+extern const char* const kMacrosFile;    // "macros.json" : macros du projet (0.25)
 
 // Types de nœuds traités directement par l'outil (tous les autres sont des blocs de bibliothèque).
 extern const char* const kNodeVar;         // "var"       : accès à une variable (props.var, props.access)
@@ -34,6 +35,20 @@ extern const char* const kNodeSequence;    // "sequence"  : séquence, ses cadre
 extern const char* const kNodeDisable;     // "disable"   : désactivation, deux cadres, Actif puis Inactif
 extern const char* const kNodeTimed;       // "timed"     : boucle cadencée, un tour par période
 extern const char* const kNodeTry;         // "try"       : gestion d'erreur, trois cadres (voir kTryBody)
+extern const char* const kNodeProp;        // "prop"      : propriétés d'une valeur (props.class, props.items), 0.19
+extern const char* const kNodeMethod;      // "method"    : méthode d'une valeur (props.class, props.method), 0.19
+// Arguments de l'entrée et de la sortie répétables du VI (0.22) : leur nombre, la valeur suivante, et
+// l'écriture de la sortie suivante. Sous la forme « liste variable du C », c'est ainsi seulement que le VI
+// les lit et les écrit.
+extern const char* const kNodeArgCount;    // "argcount"  : « Nombre d'arguments »
+extern const char* const kNodeArgNext;     // "argnext"   : « Argument suivant »
+extern const char* const kNodeArgWrite;    // "argwrite"  : « Écrire l'argument suivant »
+// Nœuds de format (0.24) : leur format (props.format) en fait les broches, une par conversion (formats.h).
+extern const char* const kNodeFormat;      // "format"    : « Formater », une chaîne mise en forme (snprintf)
+extern const char* const kNodePrintf;      // "printf"    : « Afficher selon un format » (printf)
+extern const char* const kNodeScan;        // "scan"      : « Lire selon un format » (sscanf)
+extern const char* const kNodeMacro;       // "macro"     : « Valeur d'une macro » (props.name), 0.25
+extern const char* const kNodeMacroCall;   // "macrocall" : « Appeler une macro » (props.name, props.repeat), 0.28
 
 // Nœud de code C++ : le texte saisi dans le nœud (props.text) est recopié dans le code généré. Il
 // communique par ses broches, déclarées dans le nœud :
@@ -57,6 +72,7 @@ std::size_t maxFrames(const std::string& type);
 extern const char* const kDisableOn;       // "on"    : le cadre Actif s'exécute
 extern const char* const kDisableOff;      // "off"   : le cadre Inactif s'exécute (valeur par défaut)
 extern const char* const kDisableDebug;    // "debug" : Actif dans un build de débogage (FL_DEBUG), Inactif sinon
+extern const char* const kDisableMacro;    // "macro" : Actif si props.condition est vraie à la compilation (#if), Inactif sinon (0.25)
 
 // Cadres d'une gestion d'erreur, dans l'ordre : ce qu'on essaie ; ce qu'on fait si une erreur y est
 // levée ; ce qu'on fait dans tous les cas, erreur ou non, avant de continuer.
@@ -91,17 +107,23 @@ bool isReservedPin(const std::string& id);
 //
 // Sur une boucle, un tunnel peut indexer ("mode": "index") : en entrée il reçoit un tableau et en
 // donne un élément par itération ; en sortie il réunit en un tableau la valeur de chaque itération.
+//
+// Un registre à décalage peut travailler sur une variable ("var" : son identifiant, 0.20) plutôt que
+// sur une copie : il lit la variable au début de chaque tour et y écrit, à la fin, la valeur câblée
+// à droite. Il n'a pas de valeur initiale à câbler ; à droite et dehors, la valeur de la variable
+// après la boucle.
 struct Tunnel {
     std::string id;     // identifiant de broche, unique dans la structure
     std::string kind;   // "in", "out", "shift", ou "pass" : passage d'un cadre d'une séquence aux suivants
     double y = 0;       // position le long du bord, relative au coin haut gauche de la structure
     bool indexing = false;
+    std::string var;    // registre sur une variable : son identifiant ; vide, le registre travaille sur une copie
 };
 
 struct Diagram;
 struct Node;
 
-// État normalisé d'une structure de désactivation : kDisableOn, kDisableOff ou kDisableDebug.
+// État normalisé d'une structure de désactivation : kDisableOn, kDisableOff, kDisableDebug ou kDisableMacro.
 std::string disableState(const Node& n);
 // Boucle While dont la condition se lit « continuer si vrai » (props.condition = "continue"), au
 // lieu de « arrêter si vrai ».
@@ -194,9 +216,55 @@ struct Variable {
     bool constant = false;      // globales seulement : lecture seule
     std::string description;    // globales seulement : à quoi elle sert, reprise en commentaire dans le C++
     std::string base;           // entiers seulement : affichage « hex » (0x0FFF) ou « bin » (0b0101_1010) ; vide : décimal
+    // Entrée répétable (0.18) : l'appel a une entrée par élément du tableau, qu'on ajoute comme celles
+    // d'Additionner. Sortie répétable (0.21) : l'appel a une sortie par élément, en face de chaque entrée
+    // répétable s'il y en a une, comme les éléments d'« Indexer un tableau ».
+    bool repeat = false;
+    // Forme de la fonction C++ pour ses valeurs (0.22) : vide, un tableau (std::vector) ; « c », la liste
+    // variable du C (... et va_list) ; « template », le modèle variadique du C++. Celle de l'entrée
+    // répétable vaut pour le VI ; celle d'une sortie répétable, quand le VI n'a pas d'entrée répétable.
+    std::string form;
 
     Json toJson() const;
 };
+
+// Macro (0.25) : un #define du projet (macros.json) ou d'un VI (clé « macros »). Son nom est un
+// identifiant C ; sa valeur, un texte d'une ligne, vide pour une macro seulement définie. Une macro
+// désactivée reste dans la liste et s'écrit en commentaire : c'est ainsi qu'on bascule une compilation
+// conditionnelle sans rien effacer.
+//
+// Depuis la 0.28, une entrée de la liste est aussi :
+//   - une macro-fonction, NOM(a, b) : ses paramètres (« params », « ... » en dernier pour une macro
+//     variadique) et son corps, qui peut tenir sur plusieurs lignes ; « statement » l'enveloppe dans
+//     do { … } while (0), pour qu'elle s'emploie comme une instruction ; « result » dit ce que rend son
+//     appel dans un diagramme (« Appeler une macro ») ;
+//   - une directive : #ifdef, #ifndef et #undef d'un nom, #if et #elif d'une condition, #else, #endif,
+//     #error d'un message. Les directives conditionnelles s'emboîtent dans l'ordre de la liste.
+struct Macro {
+    std::string directive;              // "" : un #define ; sinon ifdef, ifndef, if, elif, else, endif, undef, error
+    std::string name;                   // #define, #ifdef, #ifndef, #undef
+    std::string value;                  // #define : sa valeur, son corps ; #if et #elif : la condition ; #error : le message
+    std::string description;
+    bool active = true;                 // #define, #undef et #error : décochés, ils s'écrivent en commentaire
+    bool function = false;              // macro-fonction (0.28)
+    std::vector<std::string> params;    // ses paramètres ; « ... » en dernier pour une macro variadique
+    bool statement = false;             // son corps s'écrit do { … } while (0)
+    std::string result;                 // ce que rend son appel : "" (selon la macro), "first", "none" ou un type
+
+    bool isDefine() const { return directive.empty(); }
+    bool variadic() const { return function && !params.empty() && params.back() == "..."; }
+    // Ce qu'une version d'avant la 0.28 ne lirait pas : une macro-fonction, une directive.
+    bool modern() const { return !directive.empty() || function || statement || !result.empty(); }
+    Json toJson() const;
+};
+
+// Les directives d'une liste de macros (0.28), dans leur forme écrite (« ifdef » pour #ifdef).
+bool isMacroDirective(const std::string& directive);
+
+// Lit une liste de macros ; les entrées mal formées sont écartées et signalées dans warnings.
+std::vector<Macro> readMacros(const Json& list, const std::string& origin, std::vector<std::string>& warnings);
+// Texte du fichier macros.json : une macro par ligne.
+std::string macrosText(const std::vector<Macro>& macros);
 
 extern const char* const kScopeInOut;    // "inout" : entrée et sortie du VI
 extern const char* const kAccessRead;    // "read"
@@ -206,6 +274,7 @@ struct Vi {
     std::string name;          // nom du fichier sans extension
     std::string description;
     std::vector<Variable> variables;   // locales, entrées et sorties du VI
+    std::vector<Macro> macros;         // macros du VI (0.25), définies en tête de son fichier
     Diagram diagram;
     bool converted = false;            // lu dans un format antérieur : commandes et indicateurs convertis
 
@@ -227,6 +296,12 @@ struct Vi {
     bool hasBases() const;        // variable entière affichée en hexadécimal ou en binaire
     bool hasInOut() const;        // variable à la fois entrée et sortie du VI
     bool hasGroupRepeats() const; // bloc de base aux exemplaires réglés, dont le groupe date de la 0.12
+    bool hasVarRegisters() const; // registre à décalage qui travaille sur une variable (0.20)
+    bool hasRepeatOutputs() const;   // sortie répétable (0.21)
+    bool hasVariadic() const;     // forme variadique, ou nœud d'arguments (0.22)
+    bool hasFormats() const;      // nœud de format (0.24)
+    bool hasMacros() const;       // macro du VI, désactivation selon une condition, valeur d'une macro (0.25)
+    bool hasModernMacros() const; // macro-fonction ou directive du VI, appel d'une macro (0.28)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 
@@ -236,6 +311,8 @@ struct Project {
     std::string type = "exe";
     std::string mainVi;
     std::vector<Variable> globals;         // variables globales, communes à tous les VI
+    std::vector<Macro> macros;             // macros du projet (macros.json, 0.25), vues de tous les VI
+    std::string standard = "c++17";        // norme du C++ des programmes : « c++17 » ou « c++20 » (0.28)
     std::map<std::string, Vi> vis;         // triés par nom
     BlockLibrary blocks;                   // blocs de base + blocs du projet
     std::vector<fs::path> userSources;     // blocs/*.cpp et *.c, compilés avec le programme
