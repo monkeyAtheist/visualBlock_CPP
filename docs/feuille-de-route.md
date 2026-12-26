@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62, vue web à la main) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -135,14 +135,37 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
 ou une vue web — « soit l'un soit l'autre ». La vue web a son éditeur visuel (« UI designer ») et son code HTML, CSS
 et JavaScript, modifiable à la main.
 
-**Contenu, en deux ou trois versions.**
-1. Le programme sert une page écrite à la main, rangée dans le projet, à la place de la face-avant ; une petite
-   interface JavaScript lit, écrit et écoute les variables du VI principal ; un exemple.
-2. L'éditeur visuel : poser des éléments, les lier aux variables ; il écrit du HTML lisible.
-3. L'aller-retour entre l'éditeur visuel et le code repris à la main ; thèmes.
+**Décidé le 26 décembre, par carte.** Pour une vue web, c'est le modèle du designer qui fait foi (`vue.ihm.json`), non le
+HTML sur le disque : le designer enregistre un fichier neutre, auquel on ajoute du CSS, du JavaScript et des blocs de HTML.
+Une page reprise à la main ne revient pas dans le designer ; une IHM SDL reste possible à partir du même modèle.
+Le même jour, à « Voulez-vous que je lance son développement ? » (la première étape) : « Oui tu peux commencer ».
 
-**Où.** Le serveur du programme sert déjà des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) ;
-l'éditeur de code de la 0.31 (`web/js/editor.js`) sert pour le HTML, le CSS et le JavaScript.
+**Contenu, en deux ou trois versions.**
+1. **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/view.cpp`, `web/js/filaire.js`, l'exemple
+   `DemoVueWeb`). Le projet choisit son IHM (`"ihm"` dans `project.json` ; le menu du projet, la boîte « Nouveau projet ») ;
+   le programme sert une page écrite à la main, rangée dans `ihm/<vue>/`, à la place de la face-avant ; `filaire.js` lit,
+   règle et écoute les variables du VI principal ; les erreurs de la vue sont dans l'onglet « Erreurs ».
+2. L'éditeur visuel (« UI designer ») : un onglet « Vue » à trois volets — palette, canevas, propriétés ; il pose des
+   éléments (`items`, ceux de la face-avant, plus l'image et le bloc de HTML) dans le modèle de la vue et les lie aux
+   variables ; la page du programme dessine le modèle, comme `ihm.js` dessine une face-avant. Il n'écrit pas de HTML :
+   c'est la décision du 26 décembre. Une entrée « IHM » sous le projet, dans l'arborescence, l'ouvre.
+3. Ce que l'on ajoute à la main à une vue dessinée : une feuille de style et un script à côté du modèle, édités dans
+   l'éditeur de code ; « Reprendre la page à la main », qui écrit le HTML de la vue une fois pour toutes ; les thèmes.
+   L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
+
+**Ce que la première étape laisse.** Une page que l'on verrait changer sans recompiler le programme (elle est compilée
+dedans) ; plusieurs vues dans un projet, et le choix entre elles ; les variables globales du projet sur une vue ; une vue
+pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux de `code/`.
+
+**Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : la
+première étape n'y a rien changé. `src/view.cpp` lit la vue et écrit ses fichiers dans le programme ; `web/js/filaire.js`
+est ce que la page appelle. L'éditeur de code de la 0.31 (`web/js/editor.js`) servira pour le CSS et le JavaScript, dont
+la coloration est à ajouter.
+
+**À lui demander avant l'éditeur visuel.** Si une seule vue par programme suffit pour commencer ; si des positions en
+pixels, mises à l'échelle de la fenêtre (le réglage de la 0.62), suffisent, ou s'il veut une mise en page qui se réarrange ;
+si les variables globales doivent se lier. Et, pour SDL, qu'il a mis à l'étude : ce qu'il en attend (un programme sans
+navigateur, une vraie fenêtre, la vitesse, du dessin libre), et s'il admet une bibliothèque tierce dans ces programmes-là.
 
 ### Lot 7 — le build avancé
 

@@ -828,10 +828,13 @@ async function openMain(project) {
 
 // Un projet qui arrive dans le workspace (créé, pris dans les exemples, importé ou copié) devient
 // le projet actif : le serveur s'en charge, et l'éditeur ouvre son VI principal.
-export async function createProject(name) {
+export async function createProject(name, ihm = 'none') {
   await api.createProject(name);
+  // L'IHM du programme, choisie dans la boîte « Nouveau projet » ; rend ce que l'outil en dit (« created » : sa vue web).
+  const res = ihm !== 'none' ? await api.setIhm(name, ihm) : null;
   await loadState();
   await openMain(name);
+  return res;
 }
 
 export async function addExample(example, name) {
@@ -1035,6 +1038,32 @@ export async function setOutput(project, type) {
   if (info) info.type = type;
   await loadState();
   scheduleCheck(project, 0);
+}
+
+// L'IHM du programme d'un projet : 'none' (aucune : la console), 'panel' (la face-avant du VI principal) ou 'web' (la vue
+// web du projet). Hors la vue web, c'est la face-avant du VI principal qui dit si elle est l'IHM : ouvert, ce VI fait foi,
+// enregistré ou non.
+export function projectIhm(project) {
+  const info = projectInfo(project);
+  if (!info) return 'none';
+  if (info.ihm && info.ihm !== 'panel' && info.ihm !== 'none') return info.ihm;
+  const main = docs().find((d) => d.project === project && !d.cls && d.name === info.main);
+  return (main ? main.ihm?.on : info.ihm === 'panel') ? 'panel' : 'none';
+}
+
+// Choisit l'IHM du programme. « Face avant » et « Aucune » se disent dans le VI principal : ouvert, il est réglé ici (le
+// geste s'annule comme un autre) ; fermé, l'outil réécrit son fichier. La vue web s'écrit dans project.json ; choisie pour
+// la première fois, son dossier est créé avec une page de départ, et la réponse le dit (« created » : ihm/principale).
+export async function setProjectIhm(project, kind) {
+  const info = projectInfo(project);
+  const main = docs().find((d) => d.project === project && !d.cls && d.name === info?.main);
+  if (main && kind !== 'web' && !!main.ihm?.on !== (kind === 'panel')) main.change(() => main.setIhm({ on: kind === 'panel' }));
+  await saveProject(project);   // le serveur lit le VI principal sur le disque
+  const res = await api.setIhm(project, kind);
+  if (info) info.ihm = kind;    // le menu du projet et la face-avant le disent aussitôt
+  await loadState();
+  scheduleCheck(project, 0);
+  return res;
 }
 
 // Un VI que la bibliothèque du projet exporte, ou n'exporte plus.

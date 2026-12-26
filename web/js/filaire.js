@@ -1,0 +1,629 @@
+// filaire.js — ce par quoi la page d'une vue web lit, règle et écoute les variables du programme.
+//
+// Un programme dont le projet a choisi une vue web sert lui-même la page de cette vue, sur 127.0.0.1, et l'ouvre dans sa
+// fenêtre. Il y ajoute ce fichier, que la page charge avant ses propres scripts :
+//
+//   <script src="filaire.js"></script>
+//   <script>
+//     filaire.ecouter('tension', (v) => { afficheur.textContent = v.toFixed(2); });   // à chaque changement
+//     glissiere.oninput = () => filaire.ecrire('consigne', glissiere.value);           // régler une commande
+//     bouton.onclick = () => filaire.appuyer('relever');                               // un bouton armé
+//     filaire.pret.then(() => console.log(filaire.lire('tension')));                   // la dernière valeur connue
+//   </script>
+//
+// Les variables sont celles que la vue lie (vue.json, écrit à la compilation) : les entrées du VI principal sont des
+// commandes, que la page règle ; ses sorties, des indicateurs, qu'elle lit ; une variable locale a le rôle que le modèle
+// de la vue lui donne. On les nomme par leur nom, tel qu'il est écrit dans l'éditeur, ou par leur identifiant.
+//
+//   filaire.pret                     une promesse, tenue quand le programme a donné ses premières valeurs
+//   filaire.variables                les variables liées : [{ nom, id, role ('commande' ou 'indicateur'), type }]
+//   filaire.lire(nom)                la dernière valeur connue ; undefined avant « pret »
+//   filaire.ecouter(nom, f)          appelle f(valeur, nom) à chaque changement, et d'abord avec la valeur connue ;
+//                                    rend une fonction qui arrête l'écoute
+//   filaire.ecrire(nom, valeur)      règle une commande ; une promesse, rompue si le programme refuse la valeur
+//   filaire.appuyer(nom)             un bouton armé : vrai, puis faux dès que le diagramme l'a lu
+//   filaire.tenir(nom), relacher(nom)   un bouton tenu : vrai tant qu'on le tient, faux une fois lu et relâché
+//   filaire.suivre(nom, f, { points })  appelle f(valeur, instant, rang) pour chaque écriture d'un nombre, sans en
+//                                    perdre : le programme garde les « points » dernières (1 024 d'office), de quoi
+//                                    tracer une courbe. instant : les secondes écoulées depuis le départ du diagramme ;
+//                                    rang : le numéro de l'écriture, compté depuis que le programme les garde (depuis la
+//                                    première, pour qui suit dès le chargement de la page) ; un saut dit que le
+//                                    diagramme a écrit plus vite que la page ne lit
+//   filaire.fini                     une promesse, tenue quand le diagramme a fini : { code, erreur }
+//
+// Les valeurs sont celles de JavaScript : un nombre (NaN et les infinis compris), un booléen, un texte, un tableau ; une
+// énumération par le nom de sa valeur ; un cluster en objet, un champ par nom ; un complexe en { re, im } ; un entier de 64
+// bits en nombre tant qu'il y tient exactement, en BigInt au-delà ; un dictionnaire en objet.
+//
+// La page n'a rien d'autre à faire : ce fichier dit au programme qu'elle est là et quand elle s'en va (c'est la fermeture
+// de la fenêtre qui arrête le programme), met la fenêtre à sa taille, montre les boîtes de dialogue du diagramme
+// (« Message », « Question », « Saisir une valeur ») et l'erreur que rien n'a attrapée.
+//
+// Un script ordinaire, sans module ni dépendance : « filaire » existe dès qu'il est lu.
+
+(() => {
+  'use strict';
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // Parler au programme
+  // ----------------------------------------------------------------------------------------------------------------
+
+  // Le jeton de l'exécution : le programme le donne dans l'adresse de la page. Il est gardé pour la durée de la fenêtre :
+  // une autre page de la vue, ouverte par un lien, le retrouve.
+  const garde = (() => {
+    try {
+      return window.sessionStorage;
+    } catch {
+      return null;
+    }
+  })();
+  const jeton = new URLSearchParams(location.search).get('t') || garde?.getItem('filaire-jeton') || '';
+  if (jeton) garde?.setItem('filaire-jeton', jeton);
+  // Qui est cette page, pour le programme : il sait ainsi laquelle arrive, laquelle s'en va.
+  const page = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  // Elle numérote ce qu'elle dit de sa présence (bonjour, demande d'état, au revoir) : parti avant un autre, un message peut
+  // arriver après lui, et le rang dit au programme lequel est le dernier.
+  let envoyes = 0;
+  let partie = false;   // elle s'en va : elle l'a dit, et ne demande plus rien
+
+  const avecJeton = (chemin) => chemin + (chemin.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(jeton);
+
+  async function demande(chemin, corps) {
+    const reponse = await fetch(avecJeton(chemin), corps === undefined ? { cache: 'no-store' } : { method: 'POST', body: JSON.stringify(corps), cache: 'no-store' });
+    return reponse.json();
+  }
+
+  const pause = (ms) => new Promise((suite) => setTimeout(suite, ms));
+
+  // L'icône de la fenêtre. Celle de la page, si elle en nomme une (<link rel="icon" href="…">) : placée en tête, la nôtre
+  // cède à toute autre. À défaut le fichier favicon.ico de la vue, s'il y en a un (vue.json le dit). À défaut celle-ci.
+  // Sans elle, le navigateur demanderait au programme un favicon.ico qu'il n'a pas.
+  const icone = document.createElement('link');
+  icone.rel = 'icon';
+  icone.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2318222E'/%3E%3Cpath d='M8 10h8v12h8' fill='none' stroke='%23E07A10' stroke-width='3'/%3E%3Crect x='4' y='7' width='6' height='6' fill='%23fff'/%3E%3Crect x='22' y='19' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E";
+  document.head?.prepend(icone);
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // Les valeurs : celles du programme (ce qui voyage), celles de la page (ce que JavaScript manie)
+  // ----------------------------------------------------------------------------------------------------------------
+  //
+  // La forme d'une variable est dans vue.json : 'b' un booléen, 'n' un nombre, 'g' un entier de 64 bits, 's' un texte,
+  // 'c' un complexe, 'm' une matrice, 'i' une image, 'a' un son ; { t } un tableau, { d } un dictionnaire, { e } une
+  // énumération ([nom, entier]…), { o } un cluster ([identifiant, nom, forme]…).
+
+  const octets = (hex) => Uint8Array.from(hex.match(/../g) || [], (h) => parseInt(h, 16));
+
+  function versPage(forme, v) {
+    if (v === null || v === undefined) return v;
+    if (forme === 'n') return typeof v === 'string' ? Number(v) : v;               // « NaN », « Infinity », « -Infinity »
+    if (forme === 'g') return typeof v === 'string' ? BigInt(v) : v;               // au-delà de 2^53
+    if (forme === 's') return typeof v === 'object' && typeof v.hex === 'string' ? octets(v.hex) : v;   // des octets qui ne sont pas un texte
+    if (forme === 'c') return Array.isArray(v) ? { re: versPage('n', v[0]), im: versPage('n', v[1]) } : v;
+    if (forme === 'm') return Array.isArray(v) ? v.map((ligne) => (Array.isArray(ligne) ? ligne.map((x) => versPage('n', x)) : ligne)) : v;
+    if (!forme || typeof forme !== 'object') return v;
+    if (forme.t) return Array.isArray(v) ? v.map((x) => versPage(forme.t, x)) : v;
+    if (forme.d) return typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([cle, x]) => [cle, versPage(forme.d, x)])) : v;
+    if (forme.e) {
+      const valeur = forme.e.find((paire) => paire[1] === v);
+      return valeur ? valeur[0] : v;
+    }
+    if (forme.o) {
+      const objet = {};
+      for (const [id, nom, f] of forme.o) {
+        if (typeof v === 'object' && id in v) objet[nom] = versPage(f, v[id]);
+      }
+      return objet;
+    }
+    return v;
+  }
+
+  const nombre = (v, quoi) => {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : typeof v === 'bigint' ? Number(v) : v;
+    if (typeof n !== 'number' || (Number.isNaN(n) && typeof v === 'string' && v.trim() !== 'NaN')) throw new TypeError(`${quoi} : un nombre est attendu`);
+    return Number.isNaN(n) ? 'NaN' : n === Infinity ? 'Infinity' : n === -Infinity ? '-Infinity' : n;
+  };
+
+  function versProgramme(forme, v, quoi) {
+    const refus = (attendu) => {
+      throw new TypeError(`${quoi} : ${attendu}`);
+    };
+    if (forme === 'b') return typeof v === 'boolean' ? v : refus('un booléen est attendu, true ou false');
+    if (forme === 'n') return nombre(v, quoi);
+    if (forme === 'g') {
+      if (typeof v === 'bigint') return String(v);
+      if (typeof v === 'number' && Number.isInteger(v)) return v;
+      if (typeof v === 'string' && /^\s*-?\d+\s*$/.test(v)) return v.trim();
+      return refus('un entier est attendu');
+    }
+    if (forme === 's') {
+      if (v instanceof Uint8Array) return { hex: Array.from(v, (o) => o.toString(16).padStart(2, '0')).join('') };
+      return typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint' ? String(v) : refus('un texte est attendu');
+    }
+    if (forme === 'c') {
+      if (Array.isArray(v) && v.length === 2) return [nombre(v[0], quoi), nombre(v[1], quoi)];
+      if (v && typeof v === 'object' && 're' in v) return [nombre(v.re, quoi), nombre(v.im ?? 0, quoi)];
+      return [nombre(v, quoi), 0];
+    }
+    if (forme === 'm') return Array.isArray(v) && v.every(Array.isArray) ? v.map((ligne) => ligne.map((x) => nombre(x, quoi))) : refus('une matrice est attendue, un tableau de lignes');
+    if (forme === 'i' || forme === 'a') return refus(forme === 'i' ? 'une image ne se règle pas depuis la page' : 'un son ne se règle pas depuis la page');
+    if (!forme || typeof forme !== 'object') return v;
+    if (forme.t) return Array.isArray(v) ? v.map((x, k) => versProgramme(forme.t, x, `${quoi}[${k}]`)) : refus('un tableau est attendu');
+    if (forme.d) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return refus('un dictionnaire est attendu, un objet');
+      return Object.fromEntries((v instanceof Map ? [...v] : Object.entries(v)).map(([cle, x]) => [String(cle), versProgramme(forme.d, x, `${quoi}[${cle}]`)]));
+    }
+    if (forme.e) {
+      const valeur = forme.e.find((paire) => paire[0] === v);
+      if (valeur) return valeur[1];
+      return typeof v === 'number' && Number.isInteger(v) ? v : refus(`une valeur de l'énumération est attendue (${forme.e.map((paire) => paire[0]).join(', ')})`);
+    }
+    if (forme.o) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return refus('un cluster est attendu, un objet');
+      const objet = {};
+      const connus = new Set(forme.o.map((champ) => champ[1]));
+      for (const cle of Object.keys(v)) {
+        if (!connus.has(cle)) refus(`le champ « ${cle} » n'existe pas (${[...connus].join(', ')})`);
+      }
+      for (const [id, nom, f] of forme.o) {
+        if (nom in v) objet[id] = versProgramme(f, v[nom], `${quoi}.${nom}`);
+      }
+      return objet;
+    }
+    return v;
+  }
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // Les variables
+  // ----------------------------------------------------------------------------------------------------------------
+
+  let vue = null;                  // vue.json
+  // { id, nom, role, type, forme, valeur, connue } ; fil : ce que vaut « valeur » telle qu'elle voyage, en JSON ; recu : ce
+  // que le programme en a dit en dernier, de même.
+  const variables = [];
+  const ecoutes = new Map();       // nom donné par la page -> les fonctions qui écoutent
+  const suivis = new Map();        // nom donné par la page -> { points, fonctions }
+  const vus = new Map();           // identifiant -> le nombre d'écritures tracées déjà rendues
+  // Ce que la page a réglé : tant que le programme n'a pas dit avoir pris un réglage, ce qu'il rend de cette commande est
+  // plus ancien que lui, et la page garde le sien.
+  const miens = new Map();         // identifiant -> la version du programme à partir de laquelle il connaît le réglage
+  const tours = new Map();         // identifiant -> le rang du dernier réglage envoyé
+  const tardifs = new Map();       // identifiant -> un état arrivé avant la réponse au réglage : { version, fil }
+  // Les réglages qui attendent que le programme ait déclaré leur commande : repris à chaque état, et quand il n'est plus là.
+  const attentes = [];
+  let absent = false;              // le programme ne répond plus
+
+  function reprendre() {
+    for (const suite of attentes.splice(0)) suite();
+  }
+
+  // La variable de ce nom ; à défaut, de cet identifiant.
+  const trouver = (cle) => variables.find((v) => v.nom === cle) || variables.find((v) => v.id === cle) || null;
+
+  function exiger(cle) {
+    const v = trouver(cle);
+    if (!v) throw new Error(`filaire : la vue ne lie pas de variable « ${cle} » (${variables.map((x) => x.nom).join(', ') || 'aucune'})`);
+    return v;
+  }
+
+  function prevenir(v) {
+    for (const [cle, fonctions] of ecoutes) {
+      if (trouver(cle) !== v) continue;
+      for (const f of [...fonctions]) {
+        try {
+          f(v.valeur, v.nom);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    }
+  }
+
+  // Ce que le programme dit d'une variable.
+  function recevoir(v, fil) {
+    const texte = JSON.stringify(fil);
+    v.recu = texte;
+    if (texte === v.fil && v.connue) return;   // la même valeur : rien n'a changé pour qui écoute
+    v.fil = texte;
+    v.connue = true;
+    v.valeur = versPage(v.forme, fil);
+    prevenir(v);
+  }
+
+  function appliquer(etat) {
+    for (const [id, fil] of Object.entries(etat.values)) {
+      const v = variables.find((x) => x.id === id);
+      if (!v) continue;
+      if (v.role === 'commande' && miens.has(id) && !(etat.version >= miens.get(id))) {
+        tardifs.set(id, { version: etat.version, fil });   // peut-être plus récent que le réglage, dont la réponse n'est pas encore là
+        continue;
+      }
+      recevoir(v, fil);
+    }
+    // Les écritures tracées : p = [instant, valeur, instant, valeur…], « at » le rang de la première. Ce qu'on a déjà est passé.
+    for (const [id, part] of Object.entries(etat.trails && typeof etat.trails === 'object' ? etat.trails : {})) {
+      const v = variables.find((x) => x.id === id);
+      if (!v || !part || !Array.isArray(part.p)) continue;
+      const paires = Math.floor(part.p.length / 2);
+      const debut = Number(part.at) || 0;
+      const deja = vus.get(id) || 0;
+      for (let k = Math.max(0, deja - debut); k < paires; k++) {
+        const valeur = part.p[2 * k + 1] === null ? NaN : Number(part.p[2 * k + 1]);
+        for (const [cle, suivi] of suivis) {
+          if (trouver(cle) !== v) continue;
+          for (const f of [...suivi.fonctions]) {
+            try {
+              f(valeur, Number(part.p[2 * k]), debut + k);
+            } catch (err) {
+              console.error(err);
+            }
+          }
+        }
+      }
+      vus.set(id, Math.max(deja, debut + paires));
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // Ce que la page voit du programme : ses boîtes de dialogue, son erreur, sa fin
+  // ----------------------------------------------------------------------------------------------------------------
+
+  // L'habillage de ce que ce fichier montre lui-même. Il repart de l'habillage du navigateur (« all: revert ») : les règles
+  // que la page donne à ses propres boutons, à ses titres, à ses champs ne déforment pas une boîte de dialogue. Il est placé
+  // en tête de la page : pour l'habiller autrement, sa feuille de style nomme « dialog.filaire-boite » et « #filaire-etat ».
+  let habille = false;
+  function habiller() {
+    if (habille) return;
+    habille = true;
+    const style = document.createElement('style');
+    style.textContent = [
+      'dialog.filaire-boite, dialog.filaire-boite * { all: revert; box-sizing: border-box; }',
+      'dialog.filaire-boite { width: min(430px, calc(100vw - 32px)); padding: 16px 18px; border: 1px solid #8a94a3; border-radius: 6px;',
+      '  background: #fff; color: #18222e; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); }',
+      'dialog.filaire-boite::backdrop { background: rgba(24, 34, 46, 0.35); }',
+      'dialog.filaire-boite form { margin: 0; }',
+      'dialog.filaire-boite h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }',
+      'dialog.filaire-boite p { margin: 0 0 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }',
+      'dialog.filaire-boite input { width: 100%; margin: 0 0 6px; padding: 5px 7px; border: 1px solid #8a94a3; border-radius: 3px; background: #fff; color: inherit; font: inherit; }',
+      'dialog.filaire-boite .filaire-refus { min-height: 1.45em; margin: 0 0 6px; color: #b3261e; font-size: 12.5px; }',
+      'dialog.filaire-boite .filaire-boutons { display: flex; justify-content: flex-end; gap: 8px; }',
+      'dialog.filaire-boite button { min-width: 76px; padding: 5px 12px; border: 1px solid #8a94a3; border-radius: 3px; background: #fff; color: inherit; font: inherit; cursor: pointer; }',
+      'dialog.filaire-boite button[type=submit] { border-color: #18222e; background: #18222e; color: #fff; }',
+      '#filaire-etat { all: revert; box-sizing: border-box; position: fixed; right: 8px; bottom: 8px; z-index: 2147483647; max-width: calc(100vw - 16px); padding: 3px 10px; border: 0;',
+      '  border-radius: 3px; background: #18222e; color: #fff; font: 12px/1.45 system-ui, "Segoe UI", sans-serif; text-align: left; white-space: pre-wrap; cursor: pointer; }',
+      '#filaire-etat.erreur { background: #b3261e; }',
+    ].join('\n');
+    document.head.prepend(style);
+  }
+
+  // Une ligne en bas de la fenêtre ; un clic l'efface.
+  function dire(texte, erreur = false) {
+    habiller();
+    let ligne = document.getElementById('filaire-etat');
+    if (!ligne) {
+      ligne = document.createElement('button');
+      ligne.type = 'button';
+      ligne.id = 'filaire-etat';
+      ligne.addEventListener('click', () => ligne.remove());
+      document.body.append(ligne);
+    }
+    ligne.textContent = texte;
+    ligne.classList.toggle('erreur', erreur);
+  }
+
+  // Ce qu'une saisie doit être quand le programme attend un nombre (comme dialogbox.js, pour la face-avant).
+  const SAISIES = {
+    f64: [/^\s*[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?\s*$/, 'Un nombre est attendu, par exemple 12 ou 3,5.'],
+    i32: [/^\s*[+-]?(0[xX][0-9a-fA-F_]+|0[bB][01_]+|\d[\d_]*)\s*$/, 'Un nombre entier est attendu, par exemple 12, -3 ou 0x1F.'],
+  };
+
+  let montree = 0;      // la boîte montrée, ou la dernière à laquelle on a répondu
+  let ouverte = null;   // celle qui est ouverte
+
+  function fermerBoite() {
+    if (!ouverte) return;
+    ouverte.close();
+    ouverte.remove();
+    ouverte = null;
+  }
+
+  // La boîte que le programme attend qu'on referme : d = { id, kind, title, text, buttons, value, check, cancel }.
+  function ouvrirBoite(d) {
+    habiller();
+    const creer = (nom, attributs = {}, texte = '') => Object.assign(document.createElement(nom), attributs, texte ? { textContent: texte } : {});
+    const boite = creer('dialog', { className: 'filaire-boite' });
+    const fiche = creer('form', { method: 'dialog' });
+    const saisie = d.kind === 'input' ? creer('input', { type: 'text', value: d.value || '', autocomplete: 'off', spellcheck: false }) : null;
+    const refus = saisie ? creer('div', { className: 'filaire-refus' }) : null;
+    const boutons = creer('div', { className: 'filaire-boutons' });
+    const libelles = Array.isArray(d.buttons) && d.buttons.length ? d.buttons : ['OK'];
+    const repondre = (bouton) => {
+      if (ouverte === boite) fermerBoite();
+      demande('/answer', { id: d.id, button: bouton, text: saisie ? saisie.value : '' }).catch(() => { /* le programme n'est plus là */ });
+    };
+    // Le premier bouton est celui de la touche Entrée, à droite.
+    libelles.slice(1).reverse().forEach((libelle, k) => {
+      const bouton = creer('button', { type: 'button' }, libelle);
+      bouton.addEventListener('click', () => repondre(libelles.length - 1 - k));
+      boutons.append(bouton);
+    });
+    const premier = creer('button', { type: 'submit' }, libelles[0]);
+    boutons.append(premier);
+    if (d.title) fiche.append(creer('h3', {}, d.title));
+    fiche.append(creer('p', {}, d.text || ''));
+    if (saisie) fiche.append(saisie, refus);
+    fiche.append(boutons);
+    fiche.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const regle = saisie && SAISIES[d.check];
+      if (regle && !regle[0].test(saisie.value)) {
+        refus.textContent = regle[1];
+        saisie.focus();
+        saisie.select();
+        return;
+      }
+      repondre(0);
+    });
+    // Échap referme la boîte qui le permet, sans réponse ; les autres attendent la leur.
+    boite.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      if (d.cancel) repondre(-1);
+    });
+    boite.append(fiche);
+    document.body.append(boite);
+    boite.showModal();
+    // Entrée vaut le premier bouton : c'est lui qui a le clavier, ou la saisie, dont la valeur proposée est choisie.
+    if (saisie) saisie.select();
+    else premier.focus();
+    return boite;
+  }
+
+  function montrerBoite(d) {
+    if (!d) {
+      if (montree) fermerBoite();
+      montree = 0;
+      return;
+    }
+    if (d.id === montree) return;   // déjà montrée, ou déjà répondue : le programme n'a pas encore lu la réponse
+    montree = d.id;
+    fermerBoite();
+    ouverte = ouvrirBoite(d);
+  }
+
+  // Ferme la fenêtre. Un onglet ordinaire ne se laisse pas fermer par sa page : elle dit alors qu'on peut le faire.
+  let fermeture = false;
+  function fermer(pourquoi) {
+    if (fermeture) return;
+    fermeture = true;
+    window.close();
+    setTimeout(() => dire(`${pourquoi} Vous pouvez fermer cette fenêtre.`), 400);
+  }
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // La vie de la page
+  // ----------------------------------------------------------------------------------------------------------------
+
+  let tenirPret = null;
+  let romprePret = null;
+  let tenirFini = null;
+  let enLigne = false;    // le programme a donné ses premières valeurs
+  let salue = false;      // la page s'est présentée
+  let termine = false;    // le diagramme a fini
+  const pret = new Promise((tenir, rompre) => {
+    tenirPret = tenir;
+    romprePret = rompre;
+  });
+  pret.catch(() => { /* dit à la page, en bas de sa fenêtre, et à qui attend la promesse */ });
+  const fini = new Promise((tenir) => {
+    tenirFini = tenir;
+  });
+
+  // Les indicateurs dont le programme garde chaque écriture, et combien : { identifiant : longueur }.
+  function traces() {
+    const t = {};
+    for (const [cle, suivi] of suivis) {
+      const v = trouver(cle);
+      if (v && suivi.fonctions.size) t[v.id] = Math.max(t[v.id] || 0, suivi.points);
+    }
+    return t;
+  }
+
+  const saluer = () => demande('/hello', { page, n: envoyes++, traced: traces(), dialogs: true });
+
+  // La fenêtre à la taille que la vue lui donne, au pixel près — sauf si elle s'est ouverte agrandie ou en plein écran,
+  // ce que cela déferait. Une fenêtre d'application se laisse redimensionner par sa page ; un onglet ordinaire, non.
+  function tailler() {
+    if (vue.start === 'maximized' || vue.start === 'fullscreen' || !(vue.w > 0 && vue.h > 0)) return;
+    const dw = vue.w - window.innerWidth;
+    const dh = vue.h - window.innerHeight;
+    if (!dw && !dh) return;
+    try {
+      window.resizeTo(window.outerWidth + dw, window.outerHeight + dh);
+    } catch { /* la fenêtre garde sa taille */ }
+  }
+
+  async function vivre() {
+    const reponse = await fetch('/vue.json', { cache: 'no-store' });
+    if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
+    vue = await reponse.json();
+    for (const x of Array.isArray(vue.variables) ? vue.variables : []) {
+      variables.push({ id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, valeur: undefined, connue: false, fil: '', recu: '' });
+    }
+    for (const cle of new Set([...ecoutes.keys(), ...suivis.keys()])) {
+      if (!trouver(cle)) console.warn(`filaire : la vue ne lie pas de variable « ${cle} »`);
+    }
+    // Le document entier d'abord : ses scripts ont dit ce qu'ils suivent, son titre est lu.
+    if (document.readyState === 'loading') await new Promise((suite) => document.addEventListener('DOMContentLoaded', suite, { once: true }));
+    if (!document.title) document.title = vue.title || 'Programme';
+    if (vue.icon && document.querySelectorAll('link[rel~="icon"]').length === 1) icone.href = vue.icon;
+    tailler();
+    // L'au revoir se prépare avant le bonjour : une fenêtre fermée à peine ouverte le dit aussi.
+    window.addEventListener('pagehide', () => {
+      partie = true;
+      navigator.sendBeacon(avecJeton('/bye'), JSON.stringify({ page, n: envoyes++ }));
+    });
+    // Remise telle quelle par le navigateur (il l'avait gardée de côté) : elle a dit au revoir, elle repart de zéro.
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) location.reload();
+    });
+    const bonjour = await saluer();
+    if (!bonjour || bonjour.ok !== true) throw new Error(bonjour?.error === 'jeton refusé' ? 'le programme refuse le jeton de cette page : ouvrez-la par l\'adresse qu\'il donne' : bonjour?.error || 'le programme ne répond pas');
+    salue = true;
+
+    let depuis = 0;
+    let manques = 0;
+    for (;;) {
+      if (partie) return;
+      let etat = null;
+      try {
+        etat = await demande(`/state?since=${depuis}&page=${page}&n=${envoyes++}`);
+      } catch { /* le programme ne répond pas */ }
+      if (partie) return;
+      if (!etat || !etat.values) {
+        // Deux demandes sans réponse : le programme n'est plus là, sa fenêtre non plus.
+        if (++manques >= 2) {
+          absent = true;
+          reprendre();
+          fermerBoite();
+          fermer(termine ? 'Le programme a fini.' : 'Le programme s\'est arrêté.');
+          return;
+        }
+        await pause(300);
+        continue;
+      }
+      manques = 0;
+      depuis = etat.version;
+      appliquer(etat);
+      if (!enLigne) {
+        enLigne = true;
+        tenirPret(api);
+      }
+      if (!etat.error || !termine) montrerBoite(etat.dialog || null);
+      if (etat.done && !termine) {
+        // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues.
+        termine = true;
+        fermerBoite();
+        if (etat.error) dire('Le programme s\'est arrêté sur une erreur.\n' + etat.error, true);
+        tenirFini({ code: etat.code, erreur: etat.error || '' });
+      }
+      reprendre();
+      if (etat.closing) fermer('Le programme a fini.');
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------------------------------
+  // Ce que la page appelle
+  // ----------------------------------------------------------------------------------------------------------------
+
+  // Règle une commande. action : { latch, held } pour un bouton armé, { release } quand il est relâché.
+  async function regler(cle, valeur, action = {}) {
+    await pret;
+    const v = exiger(cle);
+    if (v.role !== 'commande') throw new Error(`filaire : « ${v.nom} » est un indicateur : le programme l'écrit, la page ne le règle pas`);
+    // Une variable locale n'existe dans le programme qu'une fois le diagramme parti, et il a pu donner ses premières valeurs
+    // juste avant : il refuserait de régler une commande qu'il n'a pas encore. Le réglage attend qu'il en ait dit la valeur.
+    while (!v.recu && !termine && !absent && !partie) {
+      await new Promise((suite) => {
+        attentes.push(suite);
+      });
+    }
+    const id = v.id;
+    const tour = (tours.get(id) || 0) + 1;
+    tours.set(id, tour);
+    let message = { id, release: true };
+    if (!action.release) {
+      const fil = versProgramme(v.forme, valeur, `filaire : « ${v.nom} »`);
+      message = { id, value: fil, latch: !!action.latch, held: !!action.held };
+      // La page voit son réglage aussitôt ; ce que le programme en dit ne vaut qu'à partir du moment où il l'a pris.
+      miens.set(id, Infinity);
+      v.valeur = versPage(v.forme, fil);
+      v.connue = true;
+      v.fil = JSON.stringify(fil);
+      prevenir(v);
+    }
+    const dernier = () => tours.get(id) === tour;   // seule la réponse au dernier réglage compte : un plus ancien est déjà recouvert
+    let reponse = null;
+    try {
+      reponse = await demande('/set', message);
+    } catch {
+      if (dernier()) miens.delete(id);
+      throw new Error('filaire : le programme ne répond plus');
+    }
+    if (!reponse.ok) {
+      // Refusé : la commande garde, dans le programme, la valeur qu'elle avait, et la page y revient.
+      if (dernier()) {
+        miens.delete(id);
+        const tard = tardifs.get(id);
+        tardifs.delete(id);
+        if (tard) recevoir(v, tard.fil);
+        else if (v.recu) recevoir(v, JSON.parse(v.recu));
+      }
+      throw new Error(`filaire : « ${v.nom} » : ${reponse.error || 'réglage refusé'}`);
+    }
+    if (dernier() && Number.isFinite(reponse.version)) {
+      miens.set(id, reponse.version);
+      // Un état qui connaissait déjà ce réglage est arrivé avant cette réponse (un bouton armé, lu aussitôt) : il vaut.
+      const tard = tardifs.get(id);
+      tardifs.delete(id);
+      if (tard && tard.version >= reponse.version) recevoir(v, tard.fil);
+    }
+    return v.valeur;
+  }
+
+  function inscrire(table, cle, f, creer) {
+    if (typeof cle !== 'string' || typeof f !== 'function') throw new TypeError('filaire : un nom de variable et une fonction sont attendus');
+    if (vue && !trouver(cle)) console.warn(`filaire : la vue ne lie pas de variable « ${cle} »`);
+    if (!table.has(cle)) table.set(cle, creer());
+    return table.get(cle);
+  }
+
+  const api = {
+    pret,
+    fini,
+    get variables() {
+      return variables.map((v) => ({ nom: v.nom, id: v.id, role: v.role, type: v.type }));
+    },
+    get projet() {
+      return vue ? vue.project : '';
+    },
+    get fenetre() {
+      return vue ? { titre: vue.title, largeur: vue.w, hauteur: vue.h } : null;
+    },
+    lire(cle) {
+      return trouver(cle)?.valeur;
+    },
+    ecouter(cle, f) {
+      const fonctions = inscrire(ecoutes, cle, f, () => new Set());
+      fonctions.add(f);
+      // La valeur déjà connue, d'abord : qui écoute n'a pas à la lire à part.
+      const v = trouver(cle);
+      if (v && v.connue) {
+        queueMicrotask(() => {
+          if (fonctions.has(f)) f(v.valeur, v.nom);
+        });
+      }
+      return () => fonctions.delete(f);
+    },
+    ecrire: (cle, valeur) => regler(cle, valeur),
+    appuyer: (cle) => regler(cle, true, { latch: true }),
+    tenir: (cle) => regler(cle, true, { latch: true, held: true }),
+    relacher: (cle) => regler(cle, undefined, { release: true }),
+    suivre(cle, f, options = {}) {
+      const points = Math.max(1, Math.min(65536, Math.round(Number(options.points) || 1024)));
+      const suivi = inscrire(suivis, cle, f, () => ({ points, fonctions: new Set() }));
+      suivi.points = Math.max(suivi.points, points);
+      suivi.fonctions.add(f);
+      // Demandé après le bonjour : la page se présente à nouveau, pour que le programme garde aussi ces écritures-là.
+      if (salue && !partie) saluer().catch(() => { /* le programme n'est plus là */ });
+      return () => suivi.fonctions.delete(f);
+    },
+  };
+  window.filaire = api;
+
+  vivre().catch((err) => {
+    const message = 'filaire : ' + (err && err.message ? err.message : err);
+    console.error(message);
+    romprePret(new Error(message));
+    if (document.body) dire(message, true);
+    else document.addEventListener('DOMContentLoaded', () => dire(message, true), { once: true });
+  });
+})();

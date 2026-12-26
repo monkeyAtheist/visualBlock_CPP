@@ -19,12 +19,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 41 (`examples/`) |
-| Sujets de l'aide | 48 (`web/js/help.js`) |
-| Cœur C++ | 47 fichiers, 32 500 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Exemples | 42 (`examples/`) |
+| Sujets de l'aide | 49 (`web/js/help.js`) |
+| Cœur C++ | 49 fichiers, 34 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 46 modules, 28 000 lignes (`web/js/`) |
-| Essais | 169 suites pytest, un peu plus de 2 000 essais, 84 000 lignes ; quatre essais node (`tests/`) |
+| Éditeur | 47 fichiers, 28 000 lignes (`web/js/` : 46 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
+| Essais | 171 suites pytest, un peu plus de 2 000 essais, 86 000 lignes ; quatre essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -49,6 +49,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
+- **La vue web, première étape** (après la 0.62.0, pas encore dans une version livrée) : l'IHM du programme se choisit par
+  projet — aucune, la face-avant du VI principal, ou une page web écrite à la main, rangée dans `ihm/`, que le programme sert
+  à sa fenêtre et qui lit et règle ses variables par `filaire.js` (`DemoVueWeb`). L'éditeur visuel de la vue n'existe pas
+  encore. Essayée sous Linux dans Chromium, et sous Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 
 Le détail, version par version, est dans `README.md` et `docs/architecture.md`.
 
@@ -66,6 +70,27 @@ bibliothèque d'importation, son `.def`, la `.lib`, appelées par un programme c
 **Pas vérifié** : MSVC. Ses lignes de commande (`cl /LD`, `lib`) sont écrites et comparées à ce qu'on en attend, jamais
 exécutées ; un vrai Windows ; un programme de Visual Studio qui appelle une DLL faite par MinGW (l'en-tête dit comment).
 Ce qui reste du lot 7 : `docs/feuille-de-route.md`.
+
+## Après la 0.62, pas encore dans une version : la vue web, première étape
+
+Le lot 6 de la feuille de route, ouvert le 26 décembre 2026. Ce jour-là l'utilisateur a choisi, par carte, ce qui fait foi
+pour une vue web — « Le modèle du designer », contre « Le HTML sur le disque » — puis, à la question « Voulez-vous que je
+lance son développement ? » (celui de la première étape, « une page web liée aux variables du programme »), il a répondu :
+« Oui tu peux commencer ». `docs/face-avant.md` garde les deux. Fait sur une branche à part, sans changer le numéro de version :
+- `project.json` dit l'IHM du programme (`"ihm": {"kind": "web", "view": "principale"}`) ; sans la clé, rien ne change ;
+- la vue est un dossier du projet, `ihm/principale` : son modèle (`vue.ihm.json` : la fenêtre, la page, les variables locales
+  liées), sa page et ses fichiers, écrits à la main ; le programme les emporte et les sert à sa fenêtre, en un seul exe ;
+- `filaire.js`, que le programme fournit à la page : lire, régler, écouter les variables du VI principal, suivre chaque écriture ;
+- dans l'éditeur : « IHM du programme » dans le menu du projet et dans la boîte « Nouveau projet », une page de départ,
+  les erreurs de la vue dans l'onglet « Erreurs », un sujet d'aide ;
+- l'exemple `DemoVueWeb`.
+
+Vérifié : sous Linux (g++ 13, clang++ 18), la page jouée par Chromium, et un Chromium lancé par le programme lui-même, sans
+écran (`tests/test_vue_web.py`, `tests/test_ui_vue_web.py`) ; sous Wine avec MinGW-w64 croisé, l'outil de Windows qui lit la
+vue et le programme qui la sert (`tests/test_windows.py`).
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; la fenêtre d'une vue sur un écran (agrandie, en plein écran : ce sont les
+réglages de la 0.62, que la vue reprend sans que l'essai à l'écran ait été refait pour elle).
+Ce qui reste du lot 6, à commencer par l'éditeur visuel : `docs/feuille-de-route.md`.
 
 ## Ce qui a tourné, et où
 
@@ -109,6 +134,7 @@ donne sous un vrai Windows.
 - La face-avant : une par VI, que l'on affiche en basculant (onglet, raccourci, icône), pas une fenêtre volante ;
   elle sert d'abord de labo (23 décembre, 23 h 04).
 - L'IHM d'un programme : aucune, la face-avant de son VI principal, ou une vue web — l'une ou l'autre (23 h 24).
+- Pour une vue web, c'est le modèle du designer qui fait foi, non le HTML sur le disque (26 décembre, par carte).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
 - Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
 - La zone d'affichage de l'IHM : « la partie de la face avant qu'elle montre » (25 décembre, 1 h 23).
@@ -119,6 +145,11 @@ donne sous un vrai Windows.
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
 - **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme
   un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
+- **La vue web** (26 décembre) : cinq questions du document de conception attendent sa réponse — ce qu'il attend de SDL ;
+  s'il admet une bibliothèque tierce dans les programmes SDL ; si une seule vue par programme suffit ; si des positions en
+  pixels, mises à l'échelle de la fenêtre, suffisent ; si les variables globales doivent se lier dès la première version.
+  Les trois dernières pèsent sur l'éditeur visuel, l'étape suivante. Et une règle changée en faisant la première étape, à lui
+  dire : les entrées et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle.
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.
@@ -160,7 +191,7 @@ donne sous un vrai Windows.
 | `docs/architecture.md` | comment c'est fait, module par module ; les essais ; l'histoire et les raisons de chaque version (§ 12) |
 | `docs/verifications.md` | ce que chaque version a vérifié avant d'être livrée |
 | `docs/feuille-de-route.md` | les lots à venir et leur contenu |
-| `docs/face-avant.md` | la face-avant : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
+| `docs/face-avant.md` | la face-avant et la vue web : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
 | `docs/claude-code.md` | ouvrir ce projet dans Claude Code, sur le PC et sur le web |
 | `tools/README.md` | vérifier et empaqueter une version |
 | `docs/instruments*.md`, `docs/macros-dessinees.md` | les instruments et leurs profils ; l'étude des macros dessinées |

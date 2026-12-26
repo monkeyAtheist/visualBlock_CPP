@@ -67,6 +67,8 @@ programme » et ses poignées, les deux indicateurs laissés dehors, et la fiche
 docs/ihm-boite.png : la fenêtre du programme DemoIHM à son ouverture : la boîte « Saisir une valeur » demande le nom de l'opérateur (0.61).
 docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la tension, le voyant, le graphe déroulant, trois relevés (0.61).
 docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
+docs/vue-web.png : la fenêtre du programme DemoVueWeb pendant qu'il tourne : sa page écrite à la main, la consigne montée d'une
+marche que la courbe suit, trois relevés (la vue web, après la 0.62).
 
 Usage : python3 tests/apercu.py
 """
@@ -938,6 +940,42 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
         fenetre.locator('#ihm-zone[data-scale="1"]').wait_for()
         element("v4").locator(".fe-key").click()                                     # « Arrêter » : le message de fin, puis la fenêtre se ferme
         fenetre.locator(".prog-dialog .prog-text", has_text="Essai terminé").wait_for()
+        fenetre.keyboard.press("Enter")
+        fenetre.close(run_before_unload=True)
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+    # La vue web (après la 0.62) : la fenêtre du programme DemoVueWeb, dont l'IHM est une page écrite à la main. Deux pixels par
+    # point : la courbe est tracée dans un canevas, qui suit la finesse de l'écran.
+    code, res = srv.post("/api/build", {"project": "DemoVueWeb", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoVueWeb", "build", "bin", "DemoVueWeb" + (".exe" if os.name == "nt" else ""))], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 820, "height": 500}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("dialog.filaire-boite input").fill("Zoé")
+        fenetre.keyboard.press("Enter")
+        fenetre.locator("#operateur", has_text="Zoé").wait_for()
+        fenetre.wait_for_function("filaire.lire('tours') >= 30", timeout=60000)
+        fenetre.locator("#consigne").fill("6.5")                                     # une marche, que la courbe suit
+        fenetre.locator("#consigne-lue", has_text="6,50 V").wait_for()
+        for n in (1, 2, 3):
+            fenetre.wait_for_function(f"filaire.lire('tours') >= {30 + 12 * n}", timeout=60000)
+            fenetre.locator("#relever").click()
+            fenetre.locator(f"#releves li >> nth={n - 1}").wait_for()
+        fenetre.wait_for_function("filaire.lire('tours') >= 80", timeout=60000)
+        fenetre.mouse.move(810, 494)
+        fenetre.wait_for_timeout(150)
+        out = os.path.join(ROOT, "docs", "vue-web.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter").click()                                          # le message de fin, puis la fenêtre se ferme
+        fenetre.locator("dialog.filaire-boite p", has_text="Essai terminé").wait_for()
         fenetre.keyboard.press("Enter")
         fenetre.close(run_before_unload=True)
         programme.wait(20)

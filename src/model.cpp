@@ -8,11 +8,13 @@
 
 #include "dll.h"
 #include "resources.h"
+#include "view.h"
 
 namespace fl {
 
 const char* const kViExt = ".vi.json";
 const char* const kProjectFile = "project.json";
+const int kProjectFormat = 2;   // 2 : le projet choisit une vue web (« ihm ») ; 1 sinon
 const char* const kGlobalsFile = "globals.json";
 const char* const kMacrosFile = "macros.json";
 const char* const kTypesFile = "types.json";
@@ -1812,6 +1814,17 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
         out.warnings.push_back("project.json : la norme « " + out.standard + " » n'est pas connue (c++17 ou c++20) : le C++17 est retenu");
         out.standard = "c++17";
     }
+    // L'IHM du programme que le projet choisit : une vue web, lue avec lui (view.h). Sans cette clé, c'est la face-avant du
+    // VI principal qui dit si elle est l'IHM du programme.
+    if (const Json& ihm = manifest["ihm"]; ihm.isObject()) {
+        out.ihmKind = ihm["kind"].asString();
+        out.ihmView = ihm["view"].asString(kViewName);
+        if (out.hasView()) out.view = loadView(dir, out.ihmView);
+    }
+    // Le manifeste passe au format 2 quand il choisit une vue web, et alors seulement : une version qui ne la connaît pas
+    // le dit, plutôt que de construire le programme sans son IHM.
+    if (manifest["format"].asInt(1) > kProjectFormat)
+        out.warnings.push_back("project.json : format plus récent que cette version de l'outil. Ce qu'elle n'y connaît pas est ignoré.");
 
     // Variables globales : le fichier dédié, ou à défaut la liste d'un project.json d'avant la 0.5.
     std::string globalsRaw;

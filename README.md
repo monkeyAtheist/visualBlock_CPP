@@ -652,6 +652,7 @@ Chaque VI ouvert a son **onglet**. Un clic droit sur un onglet, qu'il soit affic
 | `DemoGatt` | Un cardiofréquencemètre BLE connecté par son nom : ses caractéristiques, son nom et sa batterie lus, dix mesures reçues par notification et décodées, puis la déconnexion |
 | `DemoFaceAvant` | La face-avant : « Banc », un banc de mesure simulé qui se pilote pendant qu'il tourne (interrupteur, glissière, liste, boutons armés, voyant, relevés) ; « Convertir », un sous-VI que l'on exécute seul ; le programme du projet, lui, écrit 1,5 V dans trois unités et finit |
 | `DemoGraphes` | Les graphes de la face-avant : « Main », une sinusoïde dans du bruit et son spectre, deux signaux (leurs valeurs et leur pas) ; « Oscilloscope », un signal rafraîchi à chaque tour, sa valeur efficace et sa crête sur un graphe déroulant ; « Constellation », un graphe XY orthonormé |
+| `DemoVueWeb` | Une vue web : un banc de mesure dont l'IHM est une page écrite à la main (`ihm/principale/index.html`, sa feuille de style, son script), que le programme ouvre dans sa fenêtre à la place de la face-avant ; elle règle la consigne et la tolérance, montre la tension et son voyant, trace la courbe dans un canevas et arrête le programme, par `filaire.js` |
 
 Les exemples ne sont déposés d'office que dans le workspace du premier lancement. Ils s'ajoutent ensuite un par un, sous le nom de votre choix : menu « ⋯ » du panneau Workspace, « Ajouter un exemple… ». C'est la façon d'obtenir `DemoCode` dans un workspace créé avant la 0.10, ou une copie neuve d'un exemple que vous avez modifié.
 
@@ -743,7 +744,7 @@ Le panneau **Workspace**, en haut à gauche, montre le dossier ouvert et ce qu'i
 | Sur | Actions |
 | --- | --- |
 | le workspace (bouton « ⋯ », ou clic droit hors d'une ligne) | Nouveau projet, Ajouter un exemple, Importer un projet ; Ouvrir un autre workspace, Nouveau workspace, workspaces récents ; Ouvrir le dossier du workspace, Ouvrir la corbeille |
-| un projet | Définir comme projet actif ; Nouveau VI, Variables globales ; Nouveau fichier C/C++, Ajouter des fichiers C/C++ ; Renommer, Dupliquer, Ouvrir le dossier du projet ; Supprimer |
+| un projet | Définir comme projet actif ; Nouveau VI, Variables globales ; Nouveau fichier C/C++, Ajouter des fichiers C/C++ ; IHM du programme (Aucune, Face avant du VI principal, Vue web ; Ouvrir le dossier de la vue web) ; Renommer, Dupliquer, Ouvrir le dossier du projet ; Supprimer |
 | Variables globales | Ouvrir, Ajouter une variable globale |
 | un VI | Ouvrir, Définir comme VI principal ; Renommer, Dupliquer ; Supprimer |
 | un fichier C ou C++ (dossier `code/`) | Ouvrir, Nouveau fichier C/C++, Ouvrir le dossier code ; Renommer, Supprimer. Sous un en-tête, chacune de ses fonctions se glisse sur un diagramme |
@@ -1076,7 +1077,7 @@ La face-avant du VI principal peut être l'IHM du programme compilé (0.61) : au
 
 ![La fenêtre du programme de l'exemple DemoIHM, pendant qu'il tourne : 790 sur 420 pixels, sans barre d'outils ni grille. À gauche, le cadre « Commandes » : l'opérateur, « Zoé » ; la glissière « consigne », à 5,00 V ; la tolérance, 0,1 V ; les boutons « Relever » et « Arrêter ». À droite, le cadre « Mesures » : la tension, le voyant « dans la tolérance », allumé en vert ; le graphe déroulant « tension au fil des mesures », qui oscille autour de 5 V ; la liste des trois relevés.](docs/ihm-fenetre.png)
 
-**La choisir.** Sur la face-avant du VI principal, cochez « IHM du programme », dans la barre ou dans la fiche (aucun élément choisi). Un sous-VI n'a pas cette case : seule l'IHM du VI principal du projet compte. Décochée, le programme redevient un programme de console ; ses réglages restent pour la prochaine fois.
+**La choisir.** Sur la face-avant du VI principal, cochez « IHM du programme », dans la barre ou dans la fiche (aucun élément choisi) ; ou bien, d'un clic droit sur le projet, « IHM du programme », « Face avant du VI principal ». Un sous-VI n'a pas cette case : seule l'IHM du VI principal du projet compte. Décochée, le programme redevient un programme de console ; ses réglages restent pour la prochaine fois.
 
 ![La face-avant du VI principal de DemoIHM, en mode « Modifier ». Dans la barre, la case « IHM du programme », cochée. Sur la feuille, un cadre en tirets entoure les cadres « Commandes » et « Mesures » : son étiquette dit « Fenêtre du programme, 790 × 420 », et il a trois poignées. Sous le cadre, un texte, « Hors du cadre : pour le labo », et deux indicateurs, « écart » et « tours ». À droite, la fiche : « Cette face-avant est l'IHM du programme », cochée ; le titre de la fenêtre, « Banc de mesure » ; la largeur, la hauteur, la gauche et le haut de la zone ; « Ajuster aux éléments » ; « Au démarrage : Fenêtre à la taille de la zone » ; « Contenu de la fenêtre : À l'échelle de la fenêtre » ; « À la fin du diagramme : La fenêtre se ferme » ; « À la fermeture de la fenêtre : « arrêter » passe à vrai ».](docs/ihm.png)
 
@@ -1139,6 +1140,72 @@ Ces blocs servent aussi hors d'une IHM. Quand le VI s'exécute depuis sa face-av
 **Sans console.** Sous Windows, un programme à IHM est une application fenêtrée : lancé d'un double-clic, il n'ouvre pas de console noire. Il n'en reste pas moins un exe ordinaire, qui tient en un fichier : la page de sa fenêtre est compilée dedans. Il lui faut Edge ou Chrome sur la machine où il tourne — Edge est sur tout Windows 10 ou 11.
 
 **Ce que la fenêtre ne fait pas.** Ses éléments gardent leur place et leur taille : agrandir la fenêtre n'agrandit pas la face-avant. Une seule fenêtre, une seule zone. Deux exemplaires du même programme, lancés en même temps, partagent le profil de leur fenêtre : chacun a la sienne, et fermer l'une n'arrête que le sien. La page ne parle qu'à cette machine : l'IHM ne s'ouvre pas depuis un autre poste.
+
+### Une vue web à la place de la face-avant
+
+*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, la page jouée dans Chromium, et sous Wine avec MinGW-w64 pour l'outil et le programme ; jamais dans Edge ni sous un vrai Windows. C'est une première étape : la page s'écrit à la main ; l'éditeur visuel de la vue vient ensuite.*
+
+L'IHM du programme peut être une **page web que vous écrivez** — du HTML, du CSS, du JavaScript — au lieu de la face-avant du VI principal. Le programme l'ouvre de la même façon : une fenêtre d'Edge ou de Chrome sans onglets ni barre d'adresse, une page compilée dans l'exécutable et servie par lui, sur ce PC seulement. C'est l'une ou l'autre : aucune IHM, la face-avant, ou la vue web. La face-avant de chaque VI, celle du VI principal comprise, reste là pour le labo.
+
+![La fenêtre du programme de l'exemple DemoVueWeb, pendant qu'il tourne. En haut, « Banc de mesure » et l'opérateur, « Zoé ». À gauche, les commandes : la glissière de la consigne, à 6,50 V ; le champ de la tolérance, 0,10 ; les boutons « Relever » et « Arrêter ». À droite, les mesures : la tension en grands chiffres, 6,529 V ; le voyant vert, « dans la tolérance » ; la courbe de la tension au fil des mesures, qui monte d'une marche, de 5 à 6,5 V, là où la consigne a été réglée, et la consigne en pointillé ; trois relevés. En bas, l'écart à la consigne, +0,029 V, et « 82 mesures ».](docs/vue-web.png)
+
+**La choisir.** Clic droit sur le projet, « IHM du programme » : « Aucune » (un programme de console), « Face avant du VI principal » ou « Vue web ». Le même choix est dans la boîte « Nouveau projet ». La première fois, « Vue web » crée le dossier `ihm/principale` du projet, avec une page de départ qui montre les variables liées et règle les commandes : de quoi voir tourner le programme avant d'écrire sa page. « Ouvrir le dossier de la vue web », dans le même menu, y mène. Revenir à « Face avant du VI principal » ou à « Aucune » ne supprime rien : la vue reste dans son dossier, et se reprend telle quelle. Sur la face-avant du VI principal, la case « IHM du programme » n'est plus cochée tant que le projet a sa vue web ; la cocher, c'est revenir à la face-avant.
+
+**Le dossier de la vue.**
+
+| Fichier | Ce qu'il est |
+| --- | --- |
+| `vue.ihm.json` | Le modèle de la vue : la fenêtre, la page, les variables locales liées |
+| `index.html` | La page |
+| le reste | Ce que la page demande : feuilles de style, scripts, images, polices, dans des sous-dossiers au besoin |
+
+Tout ce que contient ce dossier entre dans l'exécutable à la compilation : huit mégaoctets au plus, et des noms sans accent ni espace (des lettres, des chiffres, « - », « _ », « . »), que la page écrit tels qu'ils sont, majuscules comprises. La page ne change donc qu'en relançant le programme (F5), qui se recompile.
+
+**Les variables.** Comme sur une face-avant : chaque entrée du VI principal est une **commande**, que la page règle et que le diagramme lit ; chaque sortie, un **indicateur**, que le diagramme écrit et que la page lit. Il n'y a rien à déclarer pour elles. Une variable locale du VI principal se lie en la nommant dans le modèle :
+
+```json
+{
+  "format": 1,
+  "window": {"title": "Banc de mesure", "w": 820, "h": 500, "end": "close", "stop": "arrêter"},
+  "page": "index.html",
+  "vars": [{"var": "écart"}, {"var": "seuil", "role": "control"}]
+}
+```
+
+`window` porte les réglages de la fiche d'une IHM : `title` (le nom du projet, s'il manque), `w` et `h` (la taille de la page, en pixels), `start` (`maximized`, la fenêtre agrandie ; `fullscreen`, le plein écran), `end` (`close` : la fenêtre se ferme à la fin du diagramme), `stop` (la commande booléenne que la fermeture de la fenêtre met à vrai). Dans `vars`, une variable locale sans `role` est un indicateur ; `"role": "control"` en fait une commande. Les variables globales du projet ne se lient pas, ni une référence ou un objet.
+
+**`filaire.js`.** Le programme fournit ce script à la page, qui le charge avant les siens. Il n'est pas dans le dossier de la vue, et n'a pas à y être.
+
+```html
+<script src="filaire.js"></script>
+<script>
+  filaire.ecouter('tension', (v) => { afficheur.textContent = v.toFixed(2); });
+  glissiere.oninput = () => filaire.ecrire('consigne', Number(glissiere.value));
+  bouton.onclick = () => filaire.appuyer('relever');
+</script>
+```
+
+| | |
+| --- | --- |
+| `filaire.ecouter(nom, f)` | Appelle `f(valeur)` à chaque changement de la variable, et d'abord avec sa valeur du moment. Rend une fonction qui arrête l'écoute |
+| `filaire.lire(nom)` | La dernière valeur connue |
+| `filaire.ecrire(nom, valeur)` | Règle une commande. Rend une promesse, rompue avec la raison si le programme refuse la valeur — un texte pour un nombre, un entier hors des bornes de son type : la commande garde alors la valeur qu'elle avait |
+| `filaire.appuyer(nom)` | Un bouton : la commande booléenne passe à vrai, et revient à faux dès que le diagramme l'a lue. `filaire.tenir(nom)` et `filaire.relacher(nom)` : vraie tant qu'on la tient |
+| `filaire.suivre(nom, f)` | Appelle `f(valeur, instant, rang)` pour chaque écriture d'un nombre, sans en perdre, là où `ecouter` ne donne que la dernière : de quoi tracer une courbe. L'instant est en secondes, depuis le départ du diagramme |
+| `filaire.pret`, `filaire.fini` | Deux promesses : le programme a donné ses premières valeurs ; le diagramme a fini (`{ code, erreur }`) |
+| `filaire.variables` | Les variables liées : leur nom, leur rôle (`commande`, `indicateur`), leur type |
+
+Une variable se nomme par son nom, tel qu'il est écrit dans l'éditeur, accents compris. Les valeurs sont celles de JavaScript : un nombre, un booléen, un texte, un tableau ; un objet pour un cluster, un champ par nom ; le nom de sa valeur pour une énumération ; `{ re, im }` pour un complexe ; un `BigInt` pour un entier de 64 bits qui ne tient pas dans un nombre.
+
+La page n'a rien d'autre à faire. `filaire.js` dit au programme qu'elle est là et quand elle s'en va, met la fenêtre à sa taille et à son titre, et montre ce que le diagramme demande : les boîtes de dialogue (« Message », « Question », « Saisir une valeur »), les demandes de la console, l'erreur que rien n'attrape. Ce que dit « Le programme et sa fenêtre », plus haut, vaut pour une vue : le diagramme part quand la page s'est présentée ; fermer la fenêtre arrête le programme, ou met sa commande d'arrêt à vrai ; à la fin du diagramme la fenêtre reste, ou se ferme. Une vue peut avoir plusieurs pages, reliées par des liens ordinaires : chacune charge `filaire.js`.
+
+**Ce qui ne va pas** se lit dans l'onglet « Erreurs », comme une erreur du diagramme : un modèle illisible, une page absente, un fichier au nom accentué, une variable que le VI principal n'a pas, un rôle qui contredit la variable, une commande d'arrêt qui n'est pas une commande booléenne.
+
+**En ligne de commande.** `filaire build <projet>` compile le programme avec sa vue ; `--sans-ihm` compile le programme de console, sans elle. `--face <VI>` reste le VI seul, avec sa face-avant.
+
+**L'exemple `DemoVueWeb`** est un banc de mesure : sa page, écrite à la main, demande le nom de l'opérateur, règle une consigne et une tolérance, montre la tension et un voyant, trace la courbe dans un canevas, garde les relevés et arrête le programme.
+
+**Ce qui n'y est pas encore.** L'éditeur visuel — une palette, un canevas, des propriétés —, qui posera des éléments dans ce même modèle ; une page que l'on verrait changer sans recompiler ; plusieurs vues dans un projet ; les variables globales ; une vue pour un VI exécuté seul.
 
 ### Valeurs initiales
 
@@ -4706,6 +4773,7 @@ Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à le
 
 ## Limites de la version 0.62.0
 
+- Vue web (première étape, après la 0.62) : la page jouée dans Chromium, sous Linux, et le programme compilé pour Windows exécuté sous Wine ; **jamais dans Edge, ni sous un vrai Windows, ni avec MSVC.** La page s'écrit à la main : l'éditeur visuel n'existe pas encore. Elle est compilée dans le programme, qu'il faut relancer pour la voir changer ; huit mégaoctets au plus ; des noms de fichiers sans accent ni espace. Une seule vue par projet se choisit dans l'éditeur. Les variables globales du projet ne se lient pas à une vue. `filaire.js` ne met pas la page à l'échelle de la fenêtre : c'est l'affaire de sa feuille de style.
 - Fichiers C et C++ du projet : compilés et exécutés sous Linux, et sous Wine par l'outil compilé pour Windows ; **jamais sous un vrai Windows, ni avec MSVC.** Pas encore : les pointeurs autres que `const char*`, les `struct`, `enum` et classes de vos fichiers, les surcharges (la première déclarée est le bloc), les sous-dossiers de `code/`, un `main.cpp` écrit à la main. Filaire lit les déclarations lui-même, sans développer vos macros : une fonction déclarée par une macro ne devient pas un bloc.
 - Fils détachés (0.62) : **le défaut des fils de MinGW-w64 n'a été vu que sous Wine**, avec le MinGW-w64 11 (GCC 13) de la machine des essais ; ce qu'il donne sous Windows, avec votre g++ 16.1, n'est pas connu. Filaire ne s'y expose plus pour ses propres fils. Un nœud de code C++ qui détache lui-même un fil (`std::thread(f).detach()`) y reste exposé avec un MinGW d'avant le correctif d'octobre 2026 : y préférer une tâche de Filaire, ou `join()`. Le serveur de la face-avant donne toujours un fil à chaque requête ; une réserve de fils n'a pas été faite.
 - Fenêtre de l'IHM (0.62) : **la fenêtre agrandie et le plein écran n'ont été exécutés qu'avec Chromium, sous Linux.** Edge se fait demander le plein écran autrement que Chrome (`--kiosk <adresse> --edge-kiosk-type=fullscreen`) : ces options sont celles de sa documentation, jamais exécutées ici. Si Edge les refusait, la fenêtre s'ouvrirait autrement qu'annoncé, ou pas du tout — le programme le dit alors au bout d'une minute, et s'arrête, code 3. Dans le plein écran d'Edge, la page n'a peut-être pas le droit de fermer sa fenêtre : à la fin du diagramme, le programme la ferme lui-même au bout d'une seconde. Le plein écran occupe l'écran où le navigateur ouvre sa fenêtre : on ne le choisit pas. Hors du plein écran, pas de fenêtre sans croix, de taille fixe, ou qu'on ne déplace pas. À l'échelle, la disposition ne change pas : les éléments ne se réarrangent pas pour une fenêtre d'une autre forme, il reste des marges. Le menu du clic droit d'un graphe et le bandeau d'état (« Programme terminé ») gardent leur taille. Sans Edge ni Chrome, l'onglet du navigateur par défaut ne s'agrandit pas et ne passe pas en plein écran.
@@ -4829,7 +4897,7 @@ L'ordre ci-dessous a été revu le 9 décembre 2026, avec les demandes de ce jou
 3. **Exécution parallèle.** Les tâches et les variables partagées protégées : faites en 0.29. Les files d'attente, les notificateurs, les verrous, les sémaphores, les barrières, l'arrêt propre d'une tâche et la section exclusive : faits en 0.33. Les boucles For dont les tours s'exécutent en même temps, les verrous lecteurs-écrivain, les compteurs atomiques, et la détection des interblocages pendant l'exécution (qui attend quoi, et où) : faits en 0.34. L'étape est finie.
 4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre). Une énumération proposera ses valeurs à la constante qu'on lui câble, comme le font depuis la 0.14 les cas d'une condition. Les clusters sont faits en 0.38 ; les énumérations, la condition sur une énumération et les autres types numériques, en 0.39 ; les dictionnaires, en 0.56. Restent les ensembles et la condition sur des intervalles.
 5. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante : le chargement d'une DLL pendant l'exécution est avancé, à la demande du 15 décembre : il vient après les types et la famille « Système » (voir plus bas). Les instruments (port série, TCP, VISA) sont faits en 0.30 ; les communications suivent (voir plus bas).
-6. **Face-avant** : commencée en 0.59 (la face-avant de chaque VI, ses commandes et ses indicateurs, l'exécution d'un VI seul), poursuivie en 0.60 (les graphes), en 0.61 (la face-avant du VI principal comme IHM du programme compilé, et les boîtes de dialogue) et en 0.62 (la fenêtre de cette IHM : agrandie ou en plein écran, son contenu à l'échelle). Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Un nœud de propriété piloté par une entrée proposera les valeurs que prend la propriété, comme les cas d'une condition depuis la 0.14 (demandé le 11 décembre). Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
+6. **Face-avant** : commencée en 0.59 (la face-avant de chaque VI, ses commandes et ses indicateurs, l'exécution d'un VI seul), poursuivie en 0.60 (les graphes), en 0.61 (la face-avant du VI principal comme IHM du programme compilé, et les boîtes de dialogue) et en 0.62 (la fenêtre de cette IHM : agrandie ou en plein écran, son contenu à l'échelle). Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Un nœud de propriété piloté par une entrée proposera les valeurs que prend la propriété, comme les cas d'une condition depuis la 0.14 (demandé le 11 décembre). Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui. **Fait après la 0.62** : le choix de l'IHM du programme par projet, et une vue web écrite à la main, liée aux variables du VI principal (« Une vue web à la place de la face-avant ») ; son éditeur visuel est l'étape suivante.
 7. **Classes** (avancées le 15 décembre). La classe simple est faite en 0.41 : une carte par classe sur la page « Types » (nom, attributs et leur portée) ; dans l'arbre du projet, son constructeur, son destructeur et ses méthodes, chacun avec son diagramme ; les nœuds Instancier, Appeler, Désassembler, Assembler, Détruire et Cet objet ; un fil qui porte une référence. La 0.42 ramène la famille à cinq blocs fixes, avec « Méthode » et « Propriétés », et les accesseurs ; la 0.43 crée les getter et setter d'une case à cocher ; la 0.44 fait l'héritage, la portée protégée, les méthodes virtuelles et virtuelles pures, les classes abstraites et les interfaces ; la 0.45, plusieurs constructeurs et la surcharge des méthodes et des fonctions ; la 0.46, celle des opérateurs ; la 0.47, les membres de classe, les méthodes constantes, les classes finales et à instance unique. L'étape est faite.
 8. **Code textuel.** Après le nœud de code C++, **fait** : des fichiers C et C++ libres ouverts dans des onglets et compilés avec le projet, qui appellent les VI et que les VI appellent, un bloc par fonction déclarée. Restent les `struct` et les pointeurs de ces fonctions, et un projet dont le point d'entrée est un `main.cpp` écrit à la main.
 9. **Macros** (demandées le 11 décembre). Un fichier de macros dans le projet, dont chaque macro se dessine avec ses propres outils : paramètres, paramètres variadiques (`...` et `__VA_ARGS__`), encapsulation dans `do { … } while (0)`, passage en chaîne (`#x`) et collage (`a ## b`), compilation conditionnelle. Le fichier devient un en-tête de `#define`, que les VI appellent par un bloc, et qui peut servir hors de Filaire. Avec elles, l'équivalent de `__FILE__`, `__LINE__`, `__FUNCTION__`, `__DATE__` et `__TIME__` pour la gestion d'erreur : le VI et le bloc où l'on se trouve, la date et l'heure de la compilation ; dans une macro, ceux de l'endroit où elle est appelée. Ces blocs d'emplacement peuvent venir avant les macros, seuls : ils servent dès « Lever une erreur ». L'étude des macros dessinées (0.31, `docs/macros-dessinees.md`) recommande pour cela un VI générique, à la manière des VI malléables de LabVIEW, qui devient un modèle de fonction C++, et deux nœuds, le lieu de l'appel et le texte de l'argument. Les `#define` simples, dans une page du projet ou dans un VI, et une désactivation conditionnelle (`#if`, `#ifdef`, `#ifndef`, à la manière de la Conditional Disable de LabVIEW) sont faits en 0.25 (demandés le 12 décembre), avec le nœud « Valeur d'une macro ».

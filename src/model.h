@@ -10,9 +10,11 @@
 //   <workspace>/<Projet>/code/               fichiers C et C++ libres du projet (codefiles.h)
 //   <workspace>/<Projet>/blocs/              blocs C++ du projet (*.blocks.json, *.h, *.cpp)
 //   <workspace>/<Projet>/dll/                bibliothèques (DLL) du projet (0.49) : <nom>.json, <nom>.h, et la DLL (dll.h)
+//   <workspace>/<Projet>/ihm/<vue>/          une vue web du projet : son modèle, vue.ihm.json, sa page et ses fichiers (view.h)
 //   <workspace>/<Projet>/build/              produits : gen/ (C++ généré), bin/ (exécutable)
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -28,6 +30,7 @@ namespace fl {
 extern const char* const kViExt;         // ".vi.json"
 extern const int kViFormat;              // le format des VI que cette version écrit (model.cpp dit leur histoire)
 extern const char* const kProjectFile;   // "project.json"
+extern const int kProjectFormat;         // le plus récent format de project.json que cette version lit : 2
 extern const char* const kGlobalsFile;   // "globals.json"
 extern const char* const kMacrosFile;    // "macros.json" : macros du projet (0.25)
 extern const char* const kTypesFile;     // "types.json" : types nommés du projet, les clusters (0.38)
@@ -541,6 +544,32 @@ struct TypeDef {
 
 struct DllLibrary;
 
+// Une vue web du projet (view.h) : le dossier ihm/<nom>, dont le modèle, vue.ihm.json, dit la fenêtre, la page écrite à la
+// main et les variables du VI principal qu'elle lit et règle. Le programme sert ses fichiers à sa fenêtre, à la place de la
+// face-avant du VI principal.
+struct ViewVar {
+    std::string var;    // une variable du VI principal : son identifiant (« v3 »), ou son nom
+    std::string role;   // pour une variable locale : « control » (la page la règle) ou « indicator » ; vide : un indicateur
+};
+struct ViewFile {
+    std::string path;   // son chemin dans le dossier de la vue, celui que la page demande : « images/fond.png »
+    std::uintmax_t size = 0;
+};
+struct View {
+    std::string name;                    // le nom de la vue, celui de son dossier
+    fs::path dir;                        // <projet>/ihm/<nom>
+    int format = 1;
+    std::string page;                    // la page écrite à la main : « index.html »
+    bool hasItems = false;               // le modèle décrit des éléments, que seul l'éditeur visuel (à venir) sait dessiner
+    // La fenêtre, normalisée comme celle d'une face-avant (Vi::ihm) : « title », « w » et « h » en pixels, « start »
+    // (« maximized », « fullscreen »), « fit » (« scale »), « end » (« close »), « stop » (une commande booléenne).
+    Json window;
+    std::vector<ViewVar> vars;           // « vars » : les variables locales liées, et leur rôle
+    std::vector<ViewFile> files;         // les fichiers que le programme servira, triés ; le modèle n'en est pas
+    std::vector<std::string> problems;   // ce qui empêche de s'en servir : le dossier manque, le modèle ne se lit pas…
+    std::vector<std::string> remarks;    // ce qui y a été écarté, sans l'empêcher
+};
+
 struct Project {
     std::string name;
     fs::path dir;
@@ -548,6 +577,12 @@ struct Project {
     std::vector<std::string> exports;      // les VI qu'une bibliothèque exporte, par leur nom (« exports » de project.json)
     bool isLibrary() const { return type != "exe"; }
     std::string mainVi;
+    // L'IHM du programme que le projet choisit (« ihm » de project.json) : « web », une vue web, celle de ihm/<ihmView> ;
+    // vide : la face-avant du VI principal si elle se dit l'IHM du programme (panel.ihm.on), sinon aucune.
+    std::string ihmKind;
+    std::string ihmView;
+    View view;                             // la vue web, lue avec le projet ; sans nom si le projet n'en a pas
+    bool hasView() const { return ihmKind == "web"; }
     std::vector<Variable> globals;         // variables globales, communes à tous les VI
     std::vector<TypeDef> types;            // types nommés du projet (types.json, 0.38)
     std::vector<Macro> macros;             // macros du projet (macros.json, 0.25), vues de tous les VI

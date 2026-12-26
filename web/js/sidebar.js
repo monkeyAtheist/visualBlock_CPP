@@ -10,7 +10,7 @@ import {
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
   saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, setOutput, setExported, openViMacrosByName, classMembers, memberKey,
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
-  projectFiles, openFile, createFile, renameFile, deleteFile,
+  projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
 import { pickFolder, askExample, freeName, baseName } from './workspace.js';
@@ -108,15 +108,56 @@ const projectNames = () => S.info.projects.map((p) => p.name);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const run = (promise) => promise.catch(reportError);
 
+// Les IHM qu'un programme peut avoir, telles que le menu du projet et la boîte « Nouveau projet » les nomment.
+const IHMS = [['none', 'Aucune'], ['panel', 'Face avant du VI principal'], ['web', 'Vue web']];
+const IHM_HINTS = {
+  none: 'Le programme parle dans la console.',
+  panel: 'Le programme ouvre la face-avant de son VI principal dans une fenêtre à lui.',
+  web: 'Le programme ouvre dans sa fenêtre une page web du projet, liée aux variables de son VI principal. Sa page de départ est créée dans ihm/principale.',
+};
+
 async function newProject() {
-  const name = await askText({
+  let ihm = 'none';
+  const input = h('input', { type: 'text', class: 'field', value: '', spellcheck: 'false', autocomplete: 'off', dataset: { key: 'np-name' } });
+  const message = h('div', { class: 'field-error', role: 'alert' });
+  const hint = h('span', { class: 'insp-hint', dataset: { key: 'np-ihm-hint' } }, IHM_HINTS[ihm]);
+  const choice = h('select', {
+    class: 'field', dataset: { key: 'np-ihm' },
+    onchange: (e) => {
+      ihm = e.target.value;
+      hint.textContent = IHM_HINTS[ihm];
+    },
+  }, IHMS.map(([v, label]) => h('option', { value: v }, label)));
+  const made = await askForm({
     title: 'Nouveau projet',
-    label: 'Nom du projet (ce sera aussi le nom de son dossier et de l\'exécutable)',
     okLabel: 'Créer le projet',
-    validate: (v) => nameError(v) || (projectNames().some((n) => sameName(n, v)) ? 'Un projet porte déjà ce nom.' : null),
+    build: () => [
+      h('label', { class: 'dialog-label' }, h('span', {}, 'Nom du projet (ce sera aussi le nom de son dossier et de l\'exécutable)'), input),
+      message,
+      // L'IHM du programme : elle se change ensuite par le menu du projet.
+      h('label', { class: 'dialog-label' }, h('span', {}, 'IHM du programme'), choice, hint),
+    ],
+    submit: () => {
+      const v = input.value.trim();
+      const err = nameError(v) || (projectNames().some((n) => sameName(n, v)) ? 'Un projet porte déjà ce nom.' : null);
+      if (err) {
+        message.textContent = err;
+        input.focus();
+        return undefined;
+      }
+      return { name: v, ihm };
+    },
   });
-  if (name) await run(createProject(name));
+  if (made) viewCreated(await run(createProject(made.name, made.ihm)));
 }
+
+// La vue web, choisie pour la première fois, vient avec sa page de départ : on dit où elle est.
+function viewCreated(res) {
+  if (!res?.created) return;
+  toast(`La vue web du projet est créée dans ${res.created} : sa page, index.html, s'écrit à la main. « IHM du programme », dans le menu du projet, ouvre son dossier.`, 'info', 9000);
+}
+
+const chooseIhm = async (project, kind) => viewCreated(await run(setProjectIhm(project, kind)));
 
 async function addExampleDialog() {
   try {
@@ -407,6 +448,15 @@ function projectMenu(p, x, y) {
       items: [['c++17', 'C++17'], ['c++20', 'C++20']].map(([v, label]) => ({
         label: ((p.standard || 'c++17') === v ? '✓ ' : '') + label, action: () => run(setStandard(p.name, v)),
       })),
+    },
+    {
+      // Ce que le programme montre : rien (la console), la face-avant de son VI principal, ou la vue web du projet.
+      label: 'IHM du programme',
+      items: [
+        ...IHMS.map(([v, label]) => ({ label: (projectIhm(p.name) === v ? '✓ ' : '') + label, action: () => chooseIhm(p.name, v) })),
+        '-',
+        { label: 'Ouvrir le dossier de la vue web', disabled: projectIhm(p.name) !== 'web', action: () => run(reveal('view', p.name)) },
+      ],
     },
     '-',
     { label: 'Renommer…', action: () => renameProjectDialog(p.name) },

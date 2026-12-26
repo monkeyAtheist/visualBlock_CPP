@@ -43,6 +43,7 @@ add_library(filaire_objets OBJECT
   src/server.cpp
   src/toolchain.cpp
   src/util.cpp
+  src/view.cpp
   src/workspace.cpp
 )
 

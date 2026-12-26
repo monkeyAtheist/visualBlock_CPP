@@ -1,7 +1,8 @@
 """Sous Windows, pour de bon (0.61) : des programmes générés par Filaire, compilés pour Windows par un MinGW-w64 croisé
 (x86_64-w64-mingw32-g++) et exécutés par Wine. Les branches Windows du runtime s'exécutent enfin : les arguments relus par
 GetCommandLineW, Winsock, le serveur de la face-avant, la fenêtre d'un programme à IHM lancée par CreateProcessW, le
-profil du navigateur sous %LOCALAPPDATA%, un programme sans console (-mwindows).
+profil du navigateur sous %LOCALAPPDATA%, un programme sans console (-mwindows) ; un programme dont l'IHM est une vue web,
+dont l'outil de Windows lit le dossier.
 
 Ce que ces essais auraient vu : la 0.59 et la 0.60 refusaient « --filaire-face » sous Windows (« argument inconnu »,
 corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne le montrait.
@@ -43,6 +44,9 @@ from test_core import cli, make_project, node, wire
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_variables import const, show
+from test_vue_web import MODELE as MODELE_VUE
+from test_vue_web import PAGE as PAGE_VUE
+from test_vue_web import POINT_PNG, vue
 
 GXX = shutil.which("x86_64-w64-mingw32-g++")
 WINE = shutil.which("wine64") or ("/usr/lib/wine/wine64" if os.path.exists("/usr/lib/wine/wine64") else None)
@@ -355,6 +359,68 @@ def test_des_fichiers_libres(tmp_path, outil):
     ligne = (tmp_path / "DemoFichiers" / "code" / "mesures.cpp").read_text(encoding="utf-8").count("\n")
     code, out = filaire(outil, "build", "DemoFichiers", cwd=tmp_path)
     assert code == 1 and f"[code/mesures.cpp, ligne {ligne}]" in out and "absente" in out, out[-1500:]
+
+
+def test_une_vue_web(tmp_path, outil, lance):
+    """Un projet dont l'IHM est une vue web. L'outil de Windows lit le dossier de la vue — sa page, une feuille de style
+    dans un sous-dossier, dont les fins de ligne restent celles du disque, une image — et génère les fichiers de celui de
+    Linux, à l'octet près : les chemins de la vue y sont écrits avec « / ». Le programme qu'il compile, sans console, sert
+    sa vue, filaire.js et vue.json ; il vit et finit comme un programme dont la face-avant est l'IHM. Par l'éditeur que
+    sert l'outil de Windows, un projet reçoit sa vue de départ : les fichiers de l'outil, tels quels."""
+    fichiers = {"index.html": PAGE_VUE, "css/style.css": "p { color: #18222e; }\r\n", "images/point.png": POINT_PNG}
+    for cote in ("w", "l"):
+        vue(projet(tmp_path / cote, {"Main": boucle()}, nom="Compteur"), MODELE_VUE, fichiers)
+    code, out = filaire(outil, "check", "Compteur", cwd=tmp_path / "w")
+    assert code == 0 and "aucune erreur" in out, out
+    code, out = filaire(outil, "gen", "Compteur", cwd=tmp_path / "w")
+    assert code == 0, out
+    assert cli("gen", str(tmp_path / "l" / "Compteur"))[0] == 0
+    w, l = tmp_path / "w" / "Compteur" / "build" / "gen", tmp_path / "l" / "Compteur" / "build" / "gen"
+    assert sorted(os.listdir(w)) == sorted(os.listdir(l)) and "fl_ihm_page.cpp" in os.listdir(l)
+    for f in os.listdir(l):
+        assert (w / f).read_bytes() == (l / f).read_bytes(), f
+    assert '{"css/style.css", "text/css; charset=utf-8", ' in (w / "fl_ihm_page.cpp").read_text(encoding="utf-8")
+    code, out = filaire(outil, "build", "Compteur", cwd=tmp_path / "w")
+    assert code == 0 and " -mwindows" in out and "-o bin/Compteur.exe" in out, out[-1500:]
+    exe = str(tmp_path / "w" / "Compteur" / "build" / "bin" / "Compteur.exe")
+    assert sous_systeme(exe) == 2
+    p = lance(exe, "--gain=3", cwd=tmp_path / "w" / "Compteur", FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.brut("GET", "/") == (200, PAGE_VUE.encode("utf-8"))
+    assert p.brut("GET", "/css/style.css") == (200, b"p { color: #18222e; }\r\n") and p.brut("GET", "/images/point.png") == (200, POINT_PNG)
+    with open(os.path.join(ROOT, "web", "js", "filaire.js"), "rb") as f:
+        assert p.brut("GET", "/filaire.js") == (200, f.read())
+    modele = json.loads(p.brut("GET", "/vue.json")[1].decode("utf-8"))
+    assert (modele["title"], modele["stop"], [v["id"] for v in modele["variables"]]) == ("Compteur web", "arreter", ["gain", "arreter", "pas", "total", "produit", "tours", "seuil", "memo"])
+    assert p.brut("GET", "/panel.json")[0] == 404 and p.brut("GET", "/vue.ihm.json")[0] == 404 and p.brut("GET", "/css\\style.css")[0] == 404
+    assert p.demande("POST", "/hello", {"page": "p1", "traced": {"tours": 8}, "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("tours", 0) >= 3 and "seuil" in q.valeurs)
+    assert p.valeurs["gain"] == 3 and p.valeurs["seuil"] == 1000000
+    assert p.demande("POST", "/set", {"id": "gain", "value": 10})[1]["ok"] is True
+    assert p.demande("POST", "/set", {"id": "seuil", "value": 2000000})[1]["ok"] is True               # une variable locale, liée en commande
+    assert p.demande("POST", "/set", {"id": "memo", "value": 1})[1]["ok"] is False                    # un indicateur
+    p.attend(lambda q: q.valeurs.get("gain") == 10 and q.valeurs.get("seuil") == 2000000 and q.valeurs.get("produit", 0) >= 100)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    tours = int(p.sorties[1].split(" = ")[1])
+    assert p.sorties == [p.sorties[0], f"tours = {tours}", f"total = {100 + tours}"] and tours >= 3
+    # L'éditeur : « Vue web », choisie pour un projet qui n'en a pas.
+    neuf = projet(tmp_path / "w", {"Main": boucle()}, nom="Neuf")
+    with ServeurWindows(outil, str(tmp_path / "w")) as srv:
+        assert srv.post("/api/project/ihm", {"project": "Neuf", "kind": "web"}) == (200, {"ok": True, "rewritten": False, "created": "ihm/principale"})
+        for f in ("index.html", "vue.ihm.json"):
+            with open(os.path.join(ROOT, "resources", "vue", f), "rb") as attendu, open(os.path.join(neuf, "ihm", "principale", f), "rb") as ecrit:
+                assert ecrit.read() == attendu.read(), f
+        with open(os.path.join(neuf, "project.json"), "rb") as f:
+            manifeste = f.read()
+        assert b"\r" not in manifeste and json.loads(manifeste)["ihm"] == {"kind": "web", "view": "principale"}
+        etat = next(x for x in srv.get("/api/state")[1]["projects"] if x["name"] == "Neuf")
+        assert (etat["ihm"], etat["view"]) == ("web", "principale")
+        assert srv.post("/api/project/ihm", {"project": "Neuf", "kind": "panel"}) == (200, {"ok": True, "rewritten": True})
+        with open(os.path.join(neuf, "Main.vi.json"), "rb") as f:
+            vi = f.read()
+        assert b"\r" not in vi and json.loads(vi)["panel"]["ihm"]["on"] is True and os.path.exists(os.path.join(neuf, "ihm", "principale", "index.html"))
+    code, out = filaire(outil, "check", "Neuf", cwd=tmp_path / "w")
+    assert code == 0 and "aucune erreur" in out, out
 
 
 def test_bibliotheque_windows(tmp_path, outil):

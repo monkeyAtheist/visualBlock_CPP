@@ -65,6 +65,8 @@ export const api = {
   setOutput: (project, type) => request('POST', '/api/project/output', { project, type }),   // programme, DLL ou bibliothèque statique
   setExported: (project, vi, exported) => request('POST', '/api/project/export', { project, vi, exported }),
   setStandard: (project, standard) => request('POST', '/api/project/standard', { project, standard }),   // norme du C++ (0.28)
+  // L'IHM du programme : « none », « panel » (la face-avant du VI principal) ou « web » (la vue web) ; le dossier de la vue.
+  setIhm: (project, kind) => request('POST', '/api/project/ihm', { project, kind }),
   setGlobals: (project, globals) => request('POST', '/api/project/globals', { project, globals }),
   // Instruments (0.30) : la bibliothèque des profils, et la console.
   instruments: () => request('GET', '/api/instruments'),
