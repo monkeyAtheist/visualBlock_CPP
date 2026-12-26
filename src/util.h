@@ -39,6 +39,17 @@ std::string getEnv(const std::string& name);
 std::string homeDir();
 // Points de départ pour parcourir le disque : les lecteurs sous Windows (« C:\\ »…), « / » ailleurs.
 std::vector<std::string> fileRoots();
+// Les dossiers que l'utilisateur connaît, pour le navigateur de fichiers : son Bureau (« desktop »), ses Documents
+// (« documents »), ses Téléchargements (« downloads »), là où le système dit qu'ils sont — le Bureau d'un compte que
+// OneDrive sauvegarde est dans OneDrive, celui d'un Linux en français s'appelle « Bureau ». Seuls ceux qui existent.
+struct UserFolder {
+    std::string id;
+    std::string path;   // UTF-8, séparateurs natifs
+};
+std::vector<UserFolder> userFolders();
+// Un fichier ou un dossier que l'explorateur du système ne montre pas : son nom commence par un point ou par « $ » ;
+// sous Windows, il porte aussi l'attribut « caché » ou « système » (AppData, ntuser.dat, desktop.ini).
+bool isHiddenEntry(const fs::path& p);
 // Date et heure locales sous une forme qui convient à un nom de fichier : « 2026-12-08 18.45.12 ».
 std::string fileStamp();
 // Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide.
@@ -68,6 +79,9 @@ bool isPlainIdent(const std::string& s);
 const std::vector<std::string>& cppReservedWords();
 // Nom de projet ou de VI acceptable comme nom de fichier sur tous les systèmes.
 bool isValidName(const std::string& name, std::string* why = nullptr);
+// Nom acceptable pour un dossier que l'on crée, sur tous les systèmes : ce que isValidName exige d'un nom de fichier,
+// sans ce qu'elle exige d'un nom de projet (une lettre ou un chiffre sans accent, pas de point en tête).
+bool isValidFolderName(const std::string& name, std::string* why = nullptr);
 
 // --- Littéraux C++ ---
 std::string cppStringLiteral(const std::string& s);   // "..." avec échappements

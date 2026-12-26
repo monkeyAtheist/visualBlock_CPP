@@ -58,7 +58,11 @@ export const api = {
   examples: () => request('GET', '/api/examples'),
   addExample: (example, name) => request('POST', '/api/project/example', { example, name }),
   importProject: (path, name) => request('POST', '/api/project/import', { path, name }),
-  listFolder: (path) => request('GET', '/api/fs/list?' + q({ path: path || '' })),
+  // Le disque, pour le navigateur de fichiers : le contenu d'un dossier (marks : y reconnaître projets et workspaces ;
+  // hidden : montrer aussi ce que le système cache), les emplacements d'où partir, un nouveau dossier.
+  listFolder: (path, { marks = false, hidden = false } = {}) => request('GET', '/api/fs/list?' + q({ path: path || '', marks: marks ? '1' : '0', hidden: hidden ? '1' : '0' })),
+  places: () => request('GET', '/api/fs/places'),
+  makeFolder: (path, name) => request('POST', '/api/fs/mkdir', { path, name }),
   openWorkspace: (path, create) => request('POST', '/api/workspace/open', { path, create: !!create }),
   reveal: (what, project) => request('POST', '/api/reveal', { what, project }),
   setMain: (project, vi) => request('POST', '/api/project/main', { project, vi }),

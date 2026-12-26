@@ -28,6 +28,8 @@ import {
 } from './structures.js';
 import { showMenu, showVariablePicker, showValuePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
 import { expectedAt, constantChoices, fitsType } from './choices.js';
+import { pathAt, sourcePath, variablePath } from './paths.js';
+import { pickPath, browseLabel, BROWSE_TIPS } from './pathpick.js';
 import { field, textInput, typeFields } from './fields.js';
 import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, CODE_HEAD, CODE_LINE, CODE_PAD } from './code.js';
 import { showPose, rememberPosed } from './pose.js';
@@ -303,6 +305,8 @@ export class DiagramView {
     ctx.macroCall = (node) => this.macroCallDefOf(node, doc);
     // Valeurs qu'attendent les entrées où une constante est câblée (choices.js).
     ctx.choices = (node, type) => constantChoices(doc, ctx, node, type);
+    // Le chemin qu'attendent les entrées où une constante ou la lecture d'une variable est câblée (paths.js).
+    ctx.paths = (node) => sourcePath(doc, ctx, node);
     return ctx;
   }
 
@@ -699,6 +703,7 @@ export class DiagramView {
             s('title', { text: 'Choisir une autre variable, ou changer son nom' }),
             s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: g.h - 2 }),
             s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
+        if (g.browse) el.append(this.browseGlyph(node, g));
         break;
       }
       case 'macro':
@@ -740,6 +745,7 @@ export class DiagramView {
             s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: g.h - 2 }),
             s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
         }
+        if (g.browse) el.append(this.browseGlyph(node, g));
         break;
       case 'operator':
         el.append(
@@ -1624,6 +1630,7 @@ export class DiagramView {
     const gripEl = e.target.closest('.band-grip');
     const resizeEl = e.target.closest('.resize');
     const pickEl = e.target.closest('.var-pick');
+    const browseEl = e.target.closest('.path-pick');
     const pinEl = e.target.closest('.pin');
     // Un fil tiré dans une structure est dessiné dans l'élément de celle-ci : c'est lui qui est visé,
     // pas la structure qui l'entoure.
@@ -1688,6 +1695,14 @@ export class DiagramView {
 
     if (pinEl) {
       this.startWire(pinEl, w, e);
+      return;
+    }
+
+    if (browseEl && !additive) {
+      // Le petit dossier d'une constante ou d'une variable qu'attend un chemin : le navigateur de fichiers.
+      this.select([browseEl.dataset.node]);
+      this.updateSelectionClasses();
+      this.browsePathSoon(browseEl.dataset.node);
       return;
     }
 
@@ -3619,6 +3634,107 @@ export class DiagramView {
     }, 0);
   }
 
+  // Le petit dossier d'une valeur qu'attend un chemin (paths.js), à droite d'une constante ou de la lecture d'une
+  // variable : il ouvre le navigateur de fichiers.
+  browseGlyph(node, g) {
+    const x = g.browseX;
+    return s('g', { class: 'path-pick', 'data-node': node.id },
+      s('title', { text: BROWSE_TIPS[g.browse.kind] + (g.kind === 'var' ? ' : la valeur initiale de la variable' : '') }),
+      s('rect', { class: 'hit', x: x - 7.5, y: 1, width: 15, height: g.h - 2 }),
+      s('path', { d: `M${x - 5.5} 5.5h3.9l1.3 1.7h5.8v6.8h-11z` }));
+  }
+
+  // Ce qu'un nœud offre de parcourir : { found, value, write }, ou null. Une constante chaîne câblée sur une entrée
+  // qui attend un chemin : sa valeur. La lecture d'une variable du VI ainsi câblée : la valeur initiale de la variable.
+  pathTarget(id) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const g = node ? this.measure(node) : null;
+    if (!g?.browse) return null;
+    if (g.kind === 'var') return this.variableTarget(node.props.var);
+    return {
+      found: g.browse,
+      value: node.props.value ?? '',
+      write: (text) => {
+        // La broche et son fil restent où ils étaient : la constante s'étend vers la gauche.
+        node.props.value = text;
+        node.x -= describeNode(node, this.ctx || this.context()).w - g.w;
+        this.growChain(doc.entry(id).owner);
+      },
+      after: () => this.keepInView(id),
+    };
+  }
+
+  // Une constante qui vient de s'étendre vers la gauche reste à l'écran : la feuille glisse de ce qui en dépasserait.
+  keepInView(id) {
+    const doc = this.doc;
+    const o = this.pos.get(id);
+    if (!doc || !o) return;
+    const v = doc.view;
+    const left = v.x + o.x * v.k;
+    if (left >= 20) return;
+    v.x = Math.round(v.x + 20 - left);
+    this.applyView();
+  }
+
+  // La valeur initiale d'une variable du VI que lisent des entrées qui attendent un chemin : elle doit convenir à
+  // toutes celles que la variable nourrit.
+  variableTarget(varId) {
+    const doc = this.doc;
+    const v = doc?.variable(varId);
+    const found = v ? variablePath(doc, this.ctx || this.context(), v.id) : null;
+    if (!found) return null;
+    return {
+      found,
+      value: v.default ?? '',
+      write: (text) => {
+        v.default = text;
+      },
+    };
+  }
+
+  browsePath(id) {
+    this.browseFor(() => this.pathTarget(id));
+  }
+
+  browseVariable(varId) {
+    this.browseFor(() => this.variableTarget(varId));
+  }
+
+  // target() rend ce que l'on parcourt, tel qu'il est au moment de l'appel : le diagramme peut avoir changé pendant
+  // que la boîte était ouverte.
+  browseFor(target) {
+    const doc = this.doc;
+    const at = target();
+    if (!at) return;
+    this.closeEditor(true);
+    pickPath(doc.project, at.found, at.value).then((text) => {
+      const now = text === null || this.doc !== doc ? null : target();
+      if (!now || text === now.value) return;
+      doc.change(() => now.write(text));
+      now.after?.();
+    }).catch(reportError);
+  }
+
+  // Différé : le clic en cours rendrait le focus à la feuille, par-dessus la boîte.
+  browsePathSoon(id) {
+    setTimeout(() => {
+      if (this.doc?.node(id)) this.browsePath(id);
+    }, 0);
+  }
+
+  // Choisir sur le disque le chemin qu'attend une entrée, et poser devant elle la constante qui le porte : assez loin
+  // pour que la constante, son petit dossier compris, ne recouvre pas l'entrée.
+  attachPath(ep, found) {
+    const doc = this.doc;
+    pickPath(doc.project, found, '').then((text) => {
+      if (text === null || this.doc !== doc || !doc.node(ep.node)) return;
+      const props = { value: text };
+      const w = describeNode({ id: '', type: 'const.string', props }, this.ctx || this.context()).w;
+      this.attach({ type: 'const.string', props }, ep, -(w + 60));
+    }).catch(reportError);
+  }
+
   editInline(node, g, field) {
     this.closeEditor(true);
     const doc = this.doc;
@@ -4068,6 +4184,8 @@ export class DiagramView {
         const constantDx = offered.length
           ? -Math.max(90, ...offered.map((value) => describeNode({ id: '', type: constant, props: { ...constantType, value } }, ctx).w + 40))
           : -90;
+        // Une entrée qui attend un chemin (paths.js) : le choisir sur le disque pose la constante qui le porte.
+        const wanted = ep.side !== 'inner' && constant === 'const.string' ? pathAt(doc, ctx, ep.node, ep.pin) : null;
         showMenu(e.clientX, e.clientY, [
           ...shownLine,
           shownField,
@@ -4075,6 +4193,7 @@ export class DiagramView {
           indexing,
           ...registers,
           indexing || registers.length ? '-' : null,
+          wanted ? { label: browseLabel(wanted.kind), action: () => this.attachPath(ep, wanted) } : null,
           constant ? {
             label: session ? 'Ouvrir un instrument' : obtain ? obtain.label : 'Créer une constante',
             action: () => this.attach(constantItem, ep, session || obtain ? -180 : constantDx),
@@ -4089,8 +4208,9 @@ export class DiagramView {
             .map((base) => ({ label: OBTAIN_BLOCKS[base].label, action: () => this.attach({ type: OBTAIN_BLOCKS[base].block, props: {} }, ep, -180) })),
           cluster ? { label: `Assembler ${cluster.name}`, action: () => this.attach({ type: 'bundle', props: clusterProps }, ep, -240) } : null,
           ...(objectItems?.in || []),
-          { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'local', name, dataType: type } }, ep, -110) },
-          { label: 'Créer une entrée du VI', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'in', name, dataType: type } }, ep, -110) },
+          // Devant une entrée qui attend un chemin, la lecture porte un petit dossier de plus : elle se pose plus loin.
+          { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'local', name, dataType: type } }, ep, wanted ? -130 : -110) },
+          { label: 'Créer une entrée du VI', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'in', name, dataType: type } }, ep, wanted ? -130 : -110) },
           wired || removeTunnel ? '-' : null,
           wired ? { label: 'Supprimer le fil', danger: true, action: () => doc.change(() => doc.removeWires([wired.id])) } : null,
           removeTunnel,
@@ -4124,7 +4244,11 @@ export class DiagramView {
       // « Propriétés » d'un objet (0.42) : la ligne sous le pointeur, puis toutes à la fois.
       const objprop = !many && node.type === 'objprop';
       const shownLine = objprop ? this.objPropLineItems(node, this.objPropIndexAt(node, w)) : [];
+      // Une constante ou une variable qu'attend un chemin (paths.js) : le navigateur de fichiers, comme par son petit dossier.
+      const browsed = !many ? this.measure(node).browse : null;
       showMenu(e.clientX, e.clientY, [
+        browsed ? { label: browseLabel(browsed.kind), action: () => this.browsePathSoon(id) } : null,
+        browsed ? '-' : null,
         ...shownLine,
         objprop ? { label: 'Tout changer en lecture', action: () => this.objPropAll(node, false) } : null,
         objprop ? { label: 'Tout changer en écriture', action: () => this.objPropAll(node, true) } : null,

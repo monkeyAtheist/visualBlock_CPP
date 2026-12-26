@@ -56,6 +56,9 @@ const TOPICS = [
       ['Poignée sous un tel bloc', 'se tire vers le bas pour ajouter des entrées, vers le haut pour en retirer'],
       ['« Placer dans », dans ce menu', 'entoure la sélection d\'une boucle, d\'une condition, d\'une séquence ou d\'une gestion d\'erreur'],
       ['Clic droit sur le bord d\'une boucle, « Remplacer par »', 'en fait une boucle While, For ou cadencée ; tunnels, registres et contenu restent'],
+      ['Petit dossier à droite d\'une constante ou d\'une variable de texte', 'elle nourrit une entrée qui attend un chemin (« Lire un fichier texte », « Enregistrer une image », « Lister un dossier »…) : un clic ouvre le navigateur de fichiers, sur un fichier existant, un fichier à écrire ou un dossier selon l\'entrée, avec les sortes de fichiers qu\'elle lit ; pour une variable, c\'est sa valeur initiale'],
+      ['Clic droit sur une telle entrée, « Choisir un fichier… »', 'pose la constante et y écrit le chemin choisi ; « Parcourir… », dans la fiche de la constante ou de la variable, fait de même'],
+      ['« Écrire le chemin depuis le dossier du projet », dans ce navigateur', 'pour un fichier rangé dans le projet : « data\\mesures.csv » plutôt que le chemin complet, qui suit le projet d\'une machine à l\'autre ; le programme doit alors être lancé depuis le dossier du projet, comme le fait Filaire'],
     ],
   },
   {
@@ -65,6 +68,8 @@ const TOPICS = [
       ['Clic droit sur un projet', 'en fait le projet actif, le renomme, le duplique, ouvre son dossier, le supprime'],
       ['Clic droit sur un VI', 'l\'ouvre, en fait le VI principal, le renomme, le duplique, le supprime'],
       ['Bouton « ⋯ » du panneau Workspace', 'ajoute un exemple, importe un projet, ouvre ou crée un autre workspace'],
+      ['Importer un projet, ouvrir ou créer un workspace', 'ouvrent le navigateur de fichiers : à gauche le workspace, votre dossier, le Bureau, les Documents, les Téléchargements, les dossiers récents et les lecteurs ; en haut le chemin, dont chaque dossier se clique ; un projet et un workspace portent leur marque dans la liste'],
+      ['Dans le navigateur de fichiers', 'double-clic ou Entrée ouvre un dossier, Retour arrière remonte, Alt+← et Alt+→ reviennent sur vos pas ; Ctrl+L saisit ou colle un chemin ; taper le début d\'un nom y saute, « Filtrer ce dossier » n\'en garde que ce qui le contient ; les colonnes trient ; « Nouveau dossier » (Ctrl+Maj+N) ; « Éléments cachés » montre ce que le système cache'],
       ['Chevron ▸ devant un VI', 'montre ou replie les sous-VI qu\'il appelle'],
       ['Supprimer', 'déplace dans la corbeille du workspace, le dossier « .corbeille » : rien n\'est effacé'],
       S.info?.quitWithWindow
@@ -719,6 +724,7 @@ const TOPICS = [
       ['Fiche d\'un bouton, « Action mécanique »', 'comme dans LabVIEW : commutation (la valeur bascule et reste) ou armement (elle revient à faux quand le diagramme l\'a lue) ; à l\'appui, au relâchement, ou jusqu\'au relâchement'],
       ['Fiche d\'un nombre', 'minimum, maximum, pas, unité, décimales ; « Prise en compte » : pendant la saisie, ou à la validation'],
       ['Un graphe', 'un indicateur peut en être un : voir « Graphes »'],
+      ['Petit dossier à droite d\'une commande de texte', 'elle nourrit une entrée qui attend un chemin : il le fait choisir sur le disque ; dans l\'éditeur seulement — la fenêtre d\'un programme à IHM n\'a que le champ'],
     ],
   },
   {

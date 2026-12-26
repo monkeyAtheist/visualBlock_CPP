@@ -103,6 +103,8 @@ typedef struct HKEY__* HKEY;
 #define HKEY_CURRENT_USER (reinterpret_cast<HKEY>(static_cast<long long>(0x80000001)))
 #define HKEY_LOCAL_MACHINE (reinterpret_cast<HKEY>(static_cast<long long>(0x80000002)))
 #define RRF_RT_REG_SZ 0x00000002
+#define RRF_RT_REG_EXPAND_SZ 0x00000004
+#define RRF_NOEXPAND 0x10000000
 #define ERROR_SUCCESS 0L
 #define ATTACH_PARENT_PROCESS (static_cast<DWORD>(-1))
 #define MB_OK 0x00000000L
@@ -110,6 +112,7 @@ typedef struct HKEY__* HKEY;
 #define PROCESS_QUERY_LIMITED_INFORMATION 0x1000
 #define STILL_ACTIVE 259
 LSTATUS RegGetValueW(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, void*, LPDWORD);
+DWORD ExpandEnvironmentStringsW(LPCWSTR, LPWSTR, DWORD);   // les dossiers de l'utilisateur, pour le navigateur de fichiers
 HWND GetConsoleWindow();
 BOOL AttachConsole(DWORD);
 int MessageBoxW(HWND, LPCWSTR, LPCWSTR, UINT);
@@ -423,6 +426,8 @@ BOOL GetDiskFreeSpaceExW(LPCWSTR, PULARGE_INTEGER, PULARGE_INTEGER, PULARGE_INTE
 #define FORMAT_MESSAGE_FROM_SYSTEM 0x00001000
 #define INVALID_FILE_ATTRIBUTES (static_cast<DWORD>(-1))
 #define FILE_ATTRIBUTE_DIRECTORY 0x00000010
+#define FILE_ATTRIBUTE_HIDDEN 0x00000002
+#define FILE_ATTRIBUTE_SYSTEM 0x00000004
 HMODULE LoadLibraryExW(LPCWSTR, HANDLE, DWORD);
 UINT SetErrorMode(UINT);
 DWORD FormatMessageW(DWORD, const void*, DWORD, DWORD, LPWSTR, DWORD, void*);

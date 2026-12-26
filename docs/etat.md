@@ -23,8 +23,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Sujets de l'aide | 49 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 34 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 47 fichiers, 28 000 lignes (`web/js/` : 46 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
-| Essais | 171 suites pytest, un peu plus de 2 000 essais, 86 000 lignes ; quatre essais node (`tests/`) |
+| Éditeur | 50 fichiers, 29 000 lignes (`web/js/` : 49 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
+| Essais | 174 suites pytest, un peu plus de 2 000 essais, 88 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -53,6 +53,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   projet — aucune, la face-avant du VI principal, ou une page web écrite à la main, rangée dans `ihm/`, que le programme sert
   à sa fenêtre et qui lit et règle ses variables par `filaire.js` (`DemoVueWeb`). L'éditeur visuel de la vue n'existe pas
   encore. Essayée sous Linux dans Chromium, et sous Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
+  parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
+  un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
+  de la variable ou de la commande qui la nourrit. Essayé sous Linux dans Chromium, et sous Wine pour ce que l'outil lit du
+  disque ; ni dans Edge, ni sous un vrai Windows.
 
 Le détail, version par version, est dans `README.md` et `docs/architecture.md`.
 
@@ -91,6 +96,40 @@ vue et le programme qui la sert (`tests/test_windows.py`).
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC ; la fenêtre d'une vue sur un écran (agrandie, en plein écran : ce sont les
 réglages de la 0.62, que la vue reprend sans que l'essai à l'écran ait été refait pour elle).
 Ce qui reste du lot 6, à commencer par l'éditeur visuel : `docs/feuille-de-route.md`.
+
+## Après la 0.62, pas encore dans une version : le navigateur de fichiers
+
+Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
+ailleurs : « il faudrait rajouter un vrai file browser pour les projets (importer, créer etc...) car actuellement le système
+me semble un peu archaique. Il faudrait également que lorsque l'on place un bloc comme lire un fichier texte et que l'on
+place une variable il faudrait un petit logo sur le coté droit pour pouvoir ouvrir un file browser pour sélectionner un
+fichier et il faudrait faire ça pour tous les blocs qui serait concerner par ce genre d'amélioration. »
+Fait sur une branche à part, sans changer le numéro de version ni le format des VI :
+- un navigateur de fichiers dessiné par l'éditeur (`web/js/filebrowser.js`), que le serveur renseigne (`/api/fs/list`,
+  `/api/fs/places`, `/api/fs/mkdir`) : les emplacements (le workspace, le dossier personnel, le Bureau, les Documents et les
+  Téléchargements là où le système les range, les dossiers récents, les lecteurs), le chemin en fil d'Ariane, que l'on peut
+  aussi saisir ou coller, la liste avec dates et tailles, triée par ses en-têtes, « Nouveau dossier », le clavier ;
+- pour les projets : « Importer un projet », « Ouvrir un autre workspace » et « Nouveau workspace » passent par lui ; un
+  projet et un workspace y portent leur marque ;
+- pour les blocs : 45 entrées de 42 blocs du catalogue disent qu'elles attendent un chemin (`"path"` : 20 fichiers à lire,
+  8 à écrire, 5 dossiers, 12 « l'un ou l'autre » ; `"files"` : les sortes de fichiers proposées). La constante ou la variable
+  câblée sur une telle entrée porte un petit dossier à sa droite ; le menu de l'entrée commence par « Choisir un fichier… » ;
+  la fiche a « Parcourir… » ; sur la face-avant, la commande a le même bouton. À travers un tunnel et par un sous-VI aussi ;
+- la valeur écrite est le chemin complet, ou, si on coche la case, le chemin depuis le dossier du projet.
+
+Vérifié : sous Linux (g++ 13.3), l'éditeur joué par Chromium (`tests/test_ui_navigateur_fichiers.py`, `test_ui_chemins.py`,
+`test_ui_projets.py`, `test_ui_mise_en_page.py`), le serveur (`test_api.py`), le catalogue et l'analyse (`test_chemins.py`) ;
+sous Node, les chemins de Windows que l'éditeur découpe — lecteurs, partages du réseau, casse (`tests/chemins.test.mjs`) ;
+contre le faux Windows, la branche qui lit le registre (`tests/banc_dossiers_windows.cpp`) ; et sous Wine, avec MinGW-w64
+croisé, l'outil de Windows lui-même : ses emplacements d'après le registre, `C:\` et `Z:\`, des noms accentués, les fichiers
+cachés (`tests/test_windows.py`).
+**Pas vérifié** : un vrai Windows. Le poste de l'utilisateur range son Bureau dans OneDrive : c'est le cas qui a été joué,
+par un faux registre puis par celui de Wine, jamais chez lui. Ni Edge, ni MSVC, ni un lecteur du réseau.
+**Choisi sans lui, et modifiable** : le navigateur est dessiné par Filaire, plutôt que d'être la boîte de Windows. La question
+lui a été posée par carte, sans réponse quand le travail a commencé ; l'option conseillée a été suivie. La boîte de Windows
+peut s'ajouter ensuite, à côté ou à la place (`docs/architecture.md` § 12, « Notes de conception : navigateur de fichiers »).
+Ce qui n'est pas fait : le même bouton dans la fenêtre d'un programme compilé, et les blocs « Choisir un fichier » — c'est
+le lot 3 de `docs/feuille-de-route.md`, auquel ce navigateur peut servir ; les variables globales.
 
 ## Ce qui a tourné, et où
 
@@ -150,6 +189,10 @@ donne sous un vrai Windows.
   pixels, mises à l'échelle de la fenêtre, suffisent ; si les variables globales doivent se lier dès la première version.
   Les trois dernières pèsent sur l'éditeur visuel, l'étape suivante. Et une règle changée en faisant la première étape, à lui
   dire : les entrées et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle.
+- **Le navigateur de fichiers** (26 décembre) : deux questions attendent sa réponse — si « un vrai file browser pour les
+  projets » voulait dire ces boîtes (importer, ouvrir, créer), comme on l'a lu, ou un panneau des fichiers du projet dans
+  l'éditeur ; et s'il veut la boîte de Windows, à la place de celle de Filaire ou à côté. À constater chez lui : ses
+  emplacements (son Bureau est dans OneDrive), ses lecteurs, un chemin collé depuis l'Explorateur.
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.

@@ -32,6 +32,8 @@ import { ARG_NODES, CALL_NODES } from './geometry.js';
 import { FORMAT_NODES, formatDef } from './formats.js';
 import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
 import { renderFaceInspector } from './face.js';
+import { wishSentence } from './paths.js';
+import { BROWSE_TIPS } from './pathpick.js';
 
 // La valeur d'une liste de choix (0.30), dans le type de sa propriété : la liste ne rend que du texte.
 const choiceValue = (type, text) => (isRealBase(type) ? Number(text) : type === 'bool' ? text === 'true' : text);
@@ -977,12 +979,23 @@ function renderVariable(root, doc, node) {
       ? field('Valeur initiale', valueField('var-default', shown, v.default ?? defaultValue(shown), (value) => change({ default: value }), schedule, null, v.base),
         [valueHint(shown), INITIAL_HINT[v.scope]].filter(Boolean).join(' '))
       : null,
+    // Lue par une entrée qui attend un chemin (paths.js) : sa valeur initiale se choisit sur le disque.
+    !generic && shown === 'string' ? browseLine(view.variableTarget(v.id), () => view.browseVariable(v.id)) : null,
     // Un entier déclaré comme tel s'affiche dans la base choisie : ici, et à la fin du programme.
     isIntegerType(v.type) ? intBaseField('var-base', v.base, (b) => change({ base: b || undefined })) : null,
     v.scope === 'in' || v.scope === 'out' ? repeatField(v, shown, change) : null,
     v.repeat && (v.scope === 'in' || v.scope === 'out') ? formField(doc, v, change) : null);
 
   accessList(root, doc, node, v, shown, accesses);
+}
+
+// « Parcourir… », sous une valeur qu'attend un chemin (paths.js) : le navigateur de fichiers, réglé pour les entrées
+// que la valeur nourrit. target : ce que la vue du diagramme offre de parcourir, ou null.
+function browseLine(target, browse) {
+  if (!target) return null;
+  return h('div', { class: 'insp-browse' },
+    h('button', { class: 'btn', 'data-key': 'browse-path', title: BROWSE_TIPS[target.found.kind], onclick: browse }, 'Parcourir…'),
+    h('span', { class: 'insp-hint' }, wishSentence(target.found)));
 }
 
 // Entrée répétable d'un VI (0.18) : l'appel a une entrée par valeur, qu'on ajoute comme celles
@@ -1444,6 +1457,8 @@ function renderNode(root, doc, node) {
         continue;
       }
       fields.push(field(param.name, valueField(param.id, type, value, (v) => set(param.id, v), schedule, null, node.props.base), valueHint(type)));
+      // Une constante câblée sur une entrée qui attend un chemin (paths.js) : il se choisit sur le disque.
+      if (def.style === 'const' && param.id === 'value' && type === 'string') fields.push(browseLine(view.pathTarget(node.id), () => view.browsePath(node.id)));
       // Une constante entière : sa base d'affichage, sur le diagramme et dans le code généré.
       if (isIntegerType(type)) {
         fields.push(intBaseField('int-base', node.props.base, (b) => doc.change(() => {
