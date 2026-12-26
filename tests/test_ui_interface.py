@@ -10,6 +10,8 @@ Ce que la suite garde :
 - la fenêtre d'un programme à IHM, qui charge la même feuille de style, reste claire ;
 - les préférences suivent l'utilisateur d'un workspace à l'autre, et un fichier retouché à la main ne casse rien ;
 - chaque commande des menus fait ce que fait son bouton ou son raccourci ; ce qui ne peut pas se faire est grisé ;
+- « Enregistrer », « Annuler » et « Rétablir » suivent leur bouton de la barre d'outils, et font en plus ce que font les
+  touches sur la page des macros d'un VI ;
 - chaque réglage des paramètres s'applique tout de suite, et se retient là où il le dit ;
 - les graphes, dessinés sur un canevas, prennent le thème ;
 - rien ne déborde, de 1920 à 700 pixels de large, la fenêtre des paramètres ou un menu ouverts.
@@ -485,6 +487,65 @@ def test_les_menus_font_ce_que_font_les_boutons_et_le_clavier(app):  # noqa: F81
     fermer_les_menus(page)
     expect(entree(page, "affichage", "m-face")).to_be_disabled()
     fermer_les_menus(page)
+
+
+# Réveille un bouton de la barre d'outils, comme le ferait une page que la barre sait annuler ou enregistrer : il n'est plus
+# grisé, la barre ne le regrise pas (elle le fait à chaque événement de l'état), et son clic se note.
+REVEILLER = """(id) => {
+  const b = document.getElementById(id);
+  b.removeAttribute('disabled');
+  Object.defineProperty(b, 'disabled', { get: () => false, set: () => {}, configurable: true });
+  b.addEventListener('click', () => { window.__parLeBouton = id; }, { once: true });
+}"""
+RENDORMIR = "(id) => { const b = document.getElementById(id); delete b.disabled; b.disabled = true; }"
+
+
+def test_enregistrer_et_annuler_suivent_la_barre_d_outils(app):  # noqa: F811
+    """« Enregistrer », « Annuler » et « Rétablir » du menu suivent leur bouton de la barre d'outils, et y ajoutent ce que font
+    les touches et pas les boutons : sur la page des macros d'un VI, où les boutons sont grisés, le menu annule et enregistre
+    dans ce VI. Une page que la barre sait annuler sans que le menu la connaisse l'est par le menu, par le bouton : l'essai en
+    joue une, en réveillant les boutons d'une page qui n'a rien à annuler."""
+    srv, page = app
+    open_vi(page, "Main")
+    blocs = page.locator(".node").count()
+    assert blocs > 3
+    projet = page.locator("#sel-project").input_value()
+    entree(page, "edition", "m-select-all").click()
+    entree(page, "edition", "m-delete").click()
+    expect(page.locator(".node")).to_have_count(0)
+
+    # La page des macros de ce VI : la barre n'y annule ni n'y enregistre rien, le menu le fait dans le VI, comme les touches.
+    page.locator(f'.tree-row.vi[data-project="{projet}"][data-vi="Main"]').first.click(button="right")
+    page.locator(".menu-item").filter(has_text=re.compile(r"^Macros du VI")).click()
+    expect(page.locator(".tab.active .tab-name")).to_have_text("Macros de Main")
+    for bouton in ("btn-undo", "btn-redo", "btn-save"):
+        expect(page.locator("#" + bouton)).to_be_disabled()
+    deroule = menu(page, "edition")
+    expect(deroule.locator('[data-key="m-redo"]')).to_be_disabled()
+    deroule.locator('[data-key="m-undo"]').click()
+    expect(entree(page, "edition", "m-redo")).to_be_enabled()
+    fermer_les_menus(page)
+    entree(page, "fichier", "m-save").click()
+    expect(page.locator("#status")).to_have_text("Enregistré")
+    expect(entree(page, "fichier", "m-save")).to_be_disabled()
+    fermer_les_menus(page)
+    open_vi(page, "Main", projet)
+    expect(page.locator(".node")).to_have_count(blocs)
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+
+    # Une page sans rien à annuler : les trois entrées sont grisées. Leur bouton réveillé, elles ne le sont plus, et passent par lui.
+    page.locator(f'.tree-row.vi[data-project="{projet}"][data-page="globals"]').click()
+    expect(page.locator("#page")).to_be_visible()
+    for titre, cle, bouton in (("edition", "m-undo", "btn-undo"), ("edition", "m-redo", "btn-redo"), ("fichier", "m-save", "btn-save")):
+        expect(entree(page, titre, cle)).to_be_disabled()
+        fermer_les_menus(page)
+        page.evaluate(REVEILLER, bouton)
+        entree(page, titre, cle).click()
+        expect(page.locator(".menu")).to_have_count(0)
+        assert page.evaluate("window.__parLeBouton") == bouton
+        page.evaluate(RENDORMIR, bouton)
+        expect(entree(page, titre, cle)).to_be_disabled()
+        fermer_les_menus(page)
 
 
 def test_f1_et_ctrl_virgule(app):  # noqa: F811

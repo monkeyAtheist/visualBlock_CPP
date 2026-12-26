@@ -72,6 +72,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
   fichiers de code), l'aide, les instruments, les boîtes, le menu de pose.
 - **La barre de menus** : Fichier, Édition, Affichage, Projet, Exécution, Outils, Aide. Elle n'invente aucune commande :
   ce sont celles de la barre d'outils, des menus de l'arborescence et du clavier, rangées, chacune avec son raccourci.
+  « Enregistrer », « Annuler » et « Rétablir » y suivent leur bouton de la barre d'outils : ce que la barre sait faire dans
+  un onglet, le menu le fait aussi (c'est ce qui le branchera, sans retouche, sur l'onglet de la vue dessinée).
 - **La barre d'outils** : les commandes de tous les instants, en pictogrammes dessinés pour Filaire ; leur nom se lit
   au survol. La flèche « Exécuter » garde son nom, la liste des projets et celle des compilateurs aussi.
 - **La barre d'état**, en bas : le workspace, le projet actif et ce que l'analyse en dit (« exécutable », « 2 erreurs »),

@@ -6,7 +6,7 @@
 
 import { h } from './util.js';
 import {
-  S, activeDoc, activeTab, activePage, activeProject, projectInfo, editedDoc, build, stopJob, saveSettings, setActiveProject, reportError,
+  S, activeDoc, activeTab, activeProject, projectInfo, editedDoc, build, stopJob, saveSettings, setActiveProject, reportError,
   closeTab, closeTabs, showFace, gatesOn, loadState,
 } from './store.js';
 import { api } from './api.js';
@@ -26,13 +26,21 @@ let open = null;      // le titre dont le menu est déroulé
 const run = (promise) => Promise.resolve(promise).catch(reportError);
 const diagramShown = () => !!activeDoc() && !activeDoc().face;
 
+// « Enregistrer », « Annuler » et « Rétablir » suivent d'abord leur bouton de la barre d'outils : ce que la barre sait
+// enregistrer ou annuler dans l'onglet affiché l'est aussi par le menu, par ce bouton, sans que ce module ait à connaître la
+// sorte de page. Le menu y ajoute ce que font les touches et pas les boutons : la page des macros d'un VI enregistre et
+// annule dans son VI (0.28).
+const button = (id) => document.getElementById(id);
+const live = (id) => !button(id).disabled;
+const press = (id, otherwise) => (live(id) ? button(id).click() : otherwise());
+
 function fileMenu() {
   const tab = activeTab();
   const dirty = S.tabs.filter((d) => d.dirty);
   return [
     ...workspaceItems(),
     '-',
-    { key: 'm-save', label: 'Enregistrer', hint: 'Ctrl+S', disabled: !(activePage()?.kind === 'file' ? activePage() : editedDoc())?.dirty, action: () => actions.save() },
+    { key: 'm-save', label: 'Enregistrer', hint: 'Ctrl+S', disabled: !live('btn-save') && !editedDoc()?.dirty, action: () => press('btn-save', actions.save) },
     { key: 'm-save-all', label: 'Tout enregistrer', disabled: !dirty.length, action: () => actions.saveAll() },
     '-',
     { key: 'm-close-tab', label: 'Fermer l\'onglet', hint: 'clic milieu', disabled: !tab, action: () => closeTab(S.active) },
@@ -43,12 +51,11 @@ function fileMenu() {
 }
 
 function editMenu() {
-  const doc = activeDoc();
-  const undoable = doc || editedDoc();   // la page des macros d'un VI annule dans son VI
+  const undoable = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros
   const on = diagramShown();
   return [
-    { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !undoable?.undoStack.length, action: () => undoable.undo() },
-    { key: 'm-redo', label: 'Rétablir', hint: 'Ctrl+Y', disabled: !undoable?.redoStack.length, action: () => undoable.redo() },
+    { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !live('btn-undo') && !undoable?.undoStack.length, action: () => press('btn-undo', () => undoable.undo()) },
+    { key: 'm-redo', label: 'Rétablir', hint: 'Ctrl+Y', disabled: !live('btn-redo') && !undoable?.redoStack.length, action: () => press('btn-redo', () => undoable.redo()) },
     '-',
     { key: 'm-cut', label: 'Couper', hint: 'Ctrl+X', disabled: !on, action: () => view.cut() },
     { key: 'm-copy', label: 'Copier', hint: 'Ctrl+C', disabled: !on, action: () => view.copy() },

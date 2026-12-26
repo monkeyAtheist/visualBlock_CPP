@@ -151,7 +151,7 @@ garde son message, la carte et sa réponse. Fait sur une branche à part, sans c
 fichiers sont repris : 83 suites — les 72 de l'éditeur (`test_ui_*`) et onze voisines (l'API, l'application, les chemins,
 la fenêtre des programmes, la face-avant, les graphes, les instruments) — rejouées une à une sur une copie figée, 509 essais,
 aucun échec, 1 sauté (il lui faut un écran virtuel et `openbox`, absents de la machine). Parmi elles
-`tests/test_ui_interface.py`, 21 essais : le thème clair à ses valeurs d'avant, les contrastes du sombre, aucune couleur
+`tests/test_ui_interface.py`, 21 essais alors : le thème clair à ses valeurs d'avant, les contrastes du sombre, aucune couleur
 écrite hors des deux palettes, les préférences retenues et refusées, les menus à la souris et au clavier, la barre d'état,
 les panneaux, les paramètres, sept tailles de fenêtre. `tools/controles.sh`, sans remarque : g++ et clang++ avec `-Wshadow`,
 les branches Windows contre le faux Windows, les en-têtes, ESLint, les cinq essais node, et l'outil compilé pour Windows par
