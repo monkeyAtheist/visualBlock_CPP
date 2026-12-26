@@ -18,7 +18,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et `web/js/filaire.js`, le script que les programmes à vue web servent à leur page |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
 | `examples/` | 42 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 174 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tests/` | 175 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
@@ -89,6 +89,10 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - **Un fil ne se détache que derrière sa porte** : `fl::ihm::launchDetached` (runtime), `flrt::link_detail::launch_detached`
   (`fl_link.h`), `fl::launchDetached` (outil) — jamais `std::thread(f).detach()`, que les fils de MinGW-w64 font payer
   (`docs/architecture.md` § 8, « Un fil par requête »). `tests/test_fenetre.py` le refuse.
+- **Les couleurs de l'éditeur** : `web/style.css` a deux palettes, `:root` (clair) et `:root[data-theme="dark"]` (sombre).
+  Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa valeur dans les deux. Pas de
+  `@media (prefers-color-scheme)` : la fenêtre d'un programme charge la même feuille et reste claire.
+  `tests/test_ui_interface.py` le refuse ; un écran nouveau se regarde dans les deux thèmes.
 - **Les essais de l'éditeur** (Playwright) : attendre ce qu'on lit (`expect(...)`), et lire en une fois ce qui va
   ensemble (`page.evaluate`) — la fiche est redessinée de façon différée, un graphe se dessine à l'image suivante.
 - **Les essais de fautes** (`FAUTES`, dans `tests/test_*_transport.py`) changent un texte de la source et attendent
@@ -110,5 +114,6 @@ les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `
 | Comment est fait tel module ? | `docs/architecture.md` (§ 3 le cœur, § 4 les formats, § 6 la génération, § 9 l'éditeur) |
 | Pourquoi tel choix ? | `docs/architecture.md` § 12, « Ce que la 0.xx a tranché » |
 | Qu'a demandé l'utilisateur pour la face-avant, pour la vue web ? | `docs/face-avant.md` |
+| Qu'a-t-il demandé et choisi pour l'interface de l'éditeur (thème, menus, paramètres) ? | `docs/interface.md` |
 | Que voit l'utilisateur ? | `README.md`, le mode d'emploi |
 | Comment vérifier, empaqueter ? | `tools/README.md` |

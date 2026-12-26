@@ -203,6 +203,11 @@ eq(P.tableText([]), '');
 eq(P.COLORS.length, 8);
 eq(new Set(P.COLORS).size, 8);
 eq([P.colorOf(0), P.colorOf(7), P.colorOf(8), P.colorOf(40)], [P.COLORS[0], P.COLORS[7], P.GREY, P.GREY], 'au-delà de la huitième, une courbe est grise : les couleurs ne se recyclent pas');
+// Sur un fond sombre : les mêmes teintes dans le même ordre, à un autre pas ; le gris reste le gris.
+eq(P.COLORS_DARK.length, 8);
+eq(new Set([...P.COLORS, ...P.COLORS_DARK]).size, 16, 'aucune couleur du thème clair ne sert telle quelle sur un fond sombre');
+eq([P.colorOf(0, true), P.colorOf(7, true), P.colorOf(8, true)], [P.COLORS_DARK[0], P.COLORS_DARK[7], P.GREY]);
+eq([P.colorOf(3, false), P.colorOf(3)], [P.COLORS[3], P.COLORS[3]], 'sans le dire, c\'est le thème clair');
 eq(new Set(P.MARKS).size, 8);
 
 console.log(`graphes : ${checks} contrôles, types, courbes, échelles, allègement, pointeur, trace, colonnes.`);

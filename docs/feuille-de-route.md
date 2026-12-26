@@ -214,6 +214,14 @@ pas sur une ligne plus longue que le champ). Fait après la 0.62, à sa demande 
 demande : un panneau des fichiers du projet, le petit dossier d'une variable globale, la boîte de Windows. À regarder au passage : l'aide de signature, qui ne se replace pas
 quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
 
+**Fait le 26 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : le
+thème sombre, la barre de menus, la barre d'outils à pictogrammes, la barre d'état, les panneaux qui se replient, la fenêtre
+« Paramètres ». **Décidé le 26 décembre, par carte** : cette direction, « Continuer ainsi », contre des pictogrammes avec
+leur nom ou la barre d'avant. Ce qui reste de ce côté : regarder le thème sombre sous son Windows, dans la fenêtre d'Edge ;
+faire prendre les deux palettes à l'éditeur visuel de la vue web, mené sur une autre branche (le navigateur de fichiers,
+fusionné le même soir, les prend déjà). À lui demander avant de l'entreprendre, car rien de cela n'est demandé : un thème pour la fenêtre des
+programmes à IHM, qui reste claire ; des raccourcis à redéfinir ; l'échelle de l'interface.
+
 ### Lot 10 — les restes
 
 Les ensembles (des clés sans valeur) ; la condition sur des intervalles ; la valeur de retour d'un VI

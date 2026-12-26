@@ -20,11 +20,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
 | Exemples | 42 (`examples/`) |
-| Sujets de l'aide | 49 (`web/js/help.js`) |
+| Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 34 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 50 fichiers, 29 000 lignes (`web/js/` : 49 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
-| Essais | 174 suites pytest, un peu plus de 2 000 essais, 88 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 56 fichiers, 30 000 lignes (`web/js/` : 55 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
+| Essais | 175 suites pytest, un peu plus de 2 000 essais, 88 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -46,6 +46,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   caméra, son, Wi-Fi, Bluetooth et BLE.
 - **L'éditeur** : menu de pose par familles, câblage au clic, fils déplaçables, traversée des structures,
   pages Types, Variables globales, Macros, Bibliothèques ; éditeur de code avec coloration et complétion ; aide.
+- **L'interface de l'éditeur** (après la 0.62.0, pas encore dans une version livrée) : un thème sombre (clair, sombre, ou
+  comme le système), une barre de menus, une barre d'outils à pictogrammes, une barre d'état, des panneaux qui se replient,
+  une fenêtre « Paramètres ». Essayée sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
@@ -131,6 +134,44 @@ peut s'ajouter ensuite, à côté ou à la place (`docs/architecture.md` § 12, 
 Ce qui n'est pas fait : le même bouton dans la fenêtre d'un programme compilé, et les blocs « Choisir un fichier » — c'est
 le lot 3 de `docs/feuille-de-route.md`, auquel ce navigateur peut servir ; les variables globales.
 
+## Après la 0.62, pas encore dans une version : l'interface de l'éditeur
+
+Demandée le 26 décembre 2026 : « il serait bien également d'améliorer l'interface de l'application (prévoir un dark mode, un
+menu de paramètres, une interface plus érgonomique, plus proche d'un vrai programme professionnel ». La direction lui a été
+montrée le jour même en cinq captures, avec une carte à trois choix ; il a choisi « Continuer ainsi ». `docs/interface.md`
+garde son message, la carte et sa réponse. Fait sur une branche à part, sans changer le numéro de version :
+- un thème sombre, au choix (clair, sombre, comme le système), que suivent le diagramme, la face-avant et ses graphes, les
+  pages, l'aide, les instruments ; le thème clair garde ses couleurs, à la valeur près ;
+- une barre de menus (Fichier, Édition, Affichage, Projet, Exécution, Outils, Aide), qui range les commandes existantes avec
+  leurs raccourcis ; une barre d'outils à pictogrammes ; une barre d'état ; les trois panneaux autour de la feuille, qui se replient ;
+- une fenêtre « Paramètres » (Ctrl+,) ; F1 pour l'aide ; un sujet d'aide, « Fenêtre, thème et paramètres » ;
+- les préférences (thème, police, grille) retenues pour la personne, d'un workspace à l'autre, dans son fichier de réglages.
+
+**Vérifié le 26 décembre, sous Linux** (g++ 13.3, clang++ 18.1, Chromium), sur l'arbre où `main` et son navigateur de
+fichiers sont repris : 83 suites — les 72 de l'éditeur (`test_ui_*`) et onze voisines (l'API, l'application, les chemins,
+la fenêtre des programmes, la face-avant, les graphes, les instruments) — rejouées une à une sur une copie figée, 509 essais,
+aucun échec, 1 sauté (il lui faut un écran virtuel et `openbox`, absents de la machine). Parmi elles
+`tests/test_ui_interface.py`, 21 essais alors : le thème clair à ses valeurs d'avant, les contrastes du sombre, aucune couleur
+écrite hors des deux palettes, les préférences retenues et refusées, les menus à la souris et au clavier, la barre d'état,
+les panneaux, les paramètres, sept tailles de fenêtre. `tools/controles.sh`, sans remarque : g++ et clang++ avec `-Wshadow`,
+les branches Windows contre le faux Windows, les en-têtes, ESLint, les cinq essais node, et l'outil compilé pour Windows par
+MinGW-w64 13 (croisé) — compilé, non exécuté. Les ressources ré-embarquées : `tests/test_embedded.py`, et quatre suites sur
+le binaire autonome (`FILAIRE_DEV=0`). Les 45 captures du mode d'emploi sont refaites ; les 40 de la 0.62 ont
+été comparées aux anciennes point par point, et les quinze qui s'en écartent de plus de 0,25 % regardées une à une.
+Ajouté après cette passe : un vingt-deuxième essai de `tests/test_ui_interface.py` (« Enregistrer », « Annuler » et
+« Rétablir » du menu suivent leur bouton de la barre d'outils), joué avec toute sa suite, ressources du disque puis embarquées.
+
+**Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows ; MSVC ; l'outil compilé pour Windows par
+MinGW-w64 n'a pas été exécuté, ni sous Wine ni sous Windows ; « Comme le système » ailleurs que dans un Chromium à qui l'essai
+dicte le réglage ; le sombre avec la police de l'utilisateur — ni Bahnschrift ni Segoe UI ne sont sur la machine des essais, où les deux polices
+de l'interface ont le même repli.
+
+Ce que cela coûte : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille. Les essais de l'éditeur et les
+captures du mode d'emploi se font depuis dans une fenêtre plus haute (`FENETRE`, `tests/test_ui.py` ; `taille`, `tests/apercu.py`).
+
+Trouvé au passage, et corrigé : dans la barre de la face-avant d'un VI qui n'est pas le VI principal, le mot « null »
+s'affichait à la place de la case « IHM du programme » (présent dans la 0.62.0).
+
 ## Ce qui a tourné, et où
 
 C'est la partie à lire avant d'affirmer que quelque chose marche.
@@ -174,6 +215,8 @@ donne sous un vrai Windows.
   elle sert d'abord de labo (23 décembre, 23 h 04).
 - L'IHM d'un programme : aucune, la face-avant de son VI principal, ou une vue web — l'une ou l'autre (23 h 24).
 - Pour une vue web, c'est le modèle du designer qui fait foi, non le HTML sur le disque (26 décembre, par carte).
+- L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
+  thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
 - Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
 - La zone d'affichage de l'IHM : « la partie de la face avant qu'elle montre » (25 décembre, 1 h 23).
@@ -193,6 +236,9 @@ donne sous un vrai Windows.
   projets » voulait dire ces boîtes (importer, ouvrir, créer), comme on l'a lu, ou un panneau des fichiers du projet dans
   l'éditeur ; et s'il veut la boîte de Windows, à la place de celle de Filaire ou à côté. À constater chez lui : ses
   emplacements (son Bureau est dans OneDrive), ses lecteurs, un chemin collé depuis l'Explorateur.
+- **L'interface de l'éditeur** (26 décembre) : il l'a choisie sur des captures prises sous Linux. À constater chez lui, dans
+  la fenêtre d'Edge : le thème sombre, « Comme le système », la police technique sur fond sombre. Et une règle prise sans
+  lui, à lui dire : la fenêtre d'un programme à IHM reste claire, quel que soit le thème de l'éditeur.
 - **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
   laisser en cluster ; sa réaction n'est pas connue.
 - **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.

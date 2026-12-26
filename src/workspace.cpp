@@ -2138,6 +2138,67 @@ void rememberWorkspace(const fs::path& current, const fs::path& previous)
     writeFile(file, cfg.dump(2), &ignored);
 }
 
+namespace {
+
+// Une préférence de l'utilisateur : ce qu'elle admet (rien : un booléen) et ce qu'elle vaut tant que rien n'est retenu.
+struct PrefKind {
+    const char* key;
+    std::vector<std::string> allowed;
+    Json fallback;
+};
+
+const std::vector<PrefKind>& prefKinds()
+{
+    static const std::vector<PrefKind> kinds = {
+        {"theme", {"light", "dark", "system"}, Json("light")},
+        {"font", {"technique", "systeme"}, Json("technique")},
+        {"grid", {}, Json(true)},
+    };
+    return kinds;
+}
+
+bool prefAdmits(const PrefKind& kind, const Json& v)
+{
+    if (kind.allowed.empty()) return v.isBool();
+    return v.isString() && std::find(kind.allowed.begin(), kind.allowed.end(), v.asString()) != kind.allowed.end();
+}
+
+}  // namespace
+
+Json userPrefs()
+{
+    const Json cfg = loadUserConfig();
+    const Json& stored = cfg["prefs"];
+    Json prefs = Json::object();
+    // Le fichier s'écrit aussi à la main : une valeur qu'on ne connaît pas vaut celle d'office, et ne va pas dans la page.
+    for (const PrefKind& kind : prefKinds()) {
+        const bool kept = stored.isObject() && stored.has(kind.key) && prefAdmits(kind, stored[kind.key]);
+        prefs.set(kind.key, kept ? stored[kind.key] : kind.fallback);
+    }
+    return prefs;
+}
+
+bool saveUserPrefs(const Json& values, std::string& err)
+{
+    Json prefs = userPrefs();
+    for (const PrefKind& kind : prefKinds()) {
+        if (!values.has(kind.key)) continue;
+        if (!prefAdmits(kind, values[kind.key])) {
+            err = std::string("préférence « ") + kind.key + (kind.allowed.empty() ? " » : un booléen est attendu" : " » : valeur inconnue");
+            return false;
+        }
+        prefs.set(kind.key, values[kind.key]);
+    }
+    const fs::path file = userConfigFile();
+    if (file.empty()) {
+        err = "aucun dossier où retenir les préférences";
+        return false;
+    }
+    Json cfg = loadUserConfig();
+    cfg.set("prefs", prefs);
+    return writeFile(file, cfg.dump(2), &err);   // crée le dossier s'il manque
+}
+
 std::string faceRunDir(const PreparedBuild& build)
 {
     return "build/face/" + build.request.exeName;

@@ -1,0 +1,137 @@
+// statusbar.js — la barre d'état, au bas de la fenêtre : où l'on est (le workspace, le projet actif et son état), ce qui
+// vient de se passer (le message de main.js, #status), avec quoi l'on compile, les panneaux affichés, le thème.
+// Chaque élément se clique : il mène à ce qu'il nomme.
+
+import { h } from './util.js';
+import { S, on, proj, activeProject, projectInfo, reveal, reportError, saveSettings } from './store.js';
+import { icon } from './icons.js';
+import { showMenu } from './dialogs.js';
+import { baseName } from './workspace.js';
+import { showDockTab } from './dock.js';
+import { showInTree } from './sidebar.js';
+import { showSettings } from './settings.js';
+import { THEMES, prefs, setPrefs, nextTheme } from './theme.js';
+import { PANELS, panelShown, togglePanel, setPanel } from './panels.js';
+
+const $ = (id) => document.getElementById(id);
+const run = (promise) => Promise.resolve(promise).catch(reportError);
+
+function renderWorkspace() {
+  const el = $('sb-workspace');
+  const path = S.info?.workspace || '';
+  el.replaceChildren(icon('folder', 14), h('span', {}, path ? baseName(path) : ''));
+  el.title = path ? `Workspace : ${path}\nCliquez pour ouvrir son dossier` : '';
+  el.setAttribute('aria-label', path ? `Workspace ${baseName(path)} : ouvrir son dossier` : 'Workspace');
+}
+
+// Le projet actif et ce que l'analyse en dit : exécutable, ou tant d'erreurs ; pendant un travail, ce qu'il fait.
+function renderProject() {
+  const el = $('sb-project');
+  const name = activeProject();
+  el.hidden = !name;
+  if (!name) return;
+  const analysis = proj(name).analysis;
+  const errors = analysis ? analysis.diagnostics.filter((d) => d.severity === 'error').length : 0;
+  const warnings = analysis ? analysis.diagnostics.filter((d) => d.severity === 'warning').length : 0;
+  const library = (projectInfo(name)?.type || 'exe') !== 'exe';
+  let state = '';
+  let kind = '';
+  if (S.job.running) {
+    state = S.job.phase === 'run' ? 'en cours d\'exécution' : 'compilation…';
+    kind = 'busy';
+  } else if (!analysis) {
+    state = '';
+  } else if (errors) {
+    state = errors === 1 ? '1 erreur' : `${errors} erreurs`;
+    kind = 'bad';
+  } else {
+    state = (library ? 'compilable' : 'exécutable') + (warnings ? (warnings === 1 ? ', 1 avertissement' : `, ${warnings} avertissements`) : '');
+    kind = 'good';
+  }
+  el.className = 'sb-item ' + kind;
+  el.replaceChildren(icon(kind === 'bad' ? 'error' : kind === 'good' ? 'check' : 'chip', 14),
+    h('span', {}, h('b', {}, name), state ? ' — ' : '', state ? h('span', { class: 'sb-state' }, state) : null));
+  el.title = errors ? `Projet actif : ${name}. Cliquez pour voir ses erreurs` : `Projet actif : ${name}. Cliquez pour le montrer dans l'arborescence`;
+}
+
+function renderToolchain() {
+  const el = $('sb-toolchain');
+  const list = S.info?.toolchains || [];
+  const wanted = S.info?.settings?.toolchain;
+  const current = list.find((t) => t.id === wanted) || list[0] || null;
+  const debug = !!S.info?.settings?.debug;
+  el.replaceChildren(h('span', {}, current ? `${current.name} · ${debug ? 'Débogage' : 'Optimisé'}` : 'Aucun compilateur'));
+  el.title = current ? `Compilateur : ${current.name}${current.path ? ' (' + current.path + ')' : ''}. ${debug ? 'Sans optimisation, avec les symboles de débogage' : 'Avec optimisation'}.\nCliquez pour changer`
+    : 'Aucun compilateur C++ trouvé : cliquez pour ouvrir les paramètres';
+}
+
+function toolchainMenu(e) {
+  const list = S.info?.toolchains || [];
+  if (!list.length) {
+    showSettings('compilation');
+    return;
+  }
+  const wanted = S.info?.settings?.toolchain;
+  const current = list.some((t) => t.id === wanted) ? wanted : list[0].id;
+  const debug = !!S.info?.settings?.debug;
+  const r = e.currentTarget.getBoundingClientRect();
+  const items = [
+    { head: 'Compilateur' },
+    ...list.map((t) => ({ label: t.name, checked: t.id === current, action: () => run(saveSettings({ toolchain: t.id })) })),
+    '-',
+    { label: 'Débogage', checked: debug, action: () => run(saveSettings({ debug: !debug })) },
+    '-',
+    { label: 'Paramètres de compilation…', action: () => showSettings('compilation') },
+  ];
+  showMenu(r.left, r.top - 2, items, { above: true });
+}
+
+function renderPanels() {
+  $('sb-panels').replaceChildren(...PANELS.map(([name, label, glyph]) => h('button', {
+    class: 'sb-item ic', type: 'button', 'data-panel': name, 'aria-pressed': String(panelShown(name)), 'aria-label': label,
+    title: `${label} : ${panelShown(name) ? 'cacher' : 'montrer'}`,
+    onclick: () => togglePanel(name),
+  }, icon(glyph, 15))));
+}
+
+function renderTheme() {
+  const el = $('sb-theme');
+  const [value, label, glyph] = THEMES.find(([v]) => v === prefs().theme) || THEMES[0];
+  const next = THEMES.find(([v]) => v === nextTheme());
+  el.replaceChildren(icon(glyph, 14));
+  el.dataset.theme = value;
+  el.setAttribute('aria-label', `Thème : ${label}`);
+  el.title = `Thème : ${label}. Cliquez pour passer à « ${next[1]} »`;
+}
+
+export function initStatusbar() {
+  $('sb-workspace').addEventListener('click', () => run(reveal('workspace')));
+  $('sb-project').addEventListener('click', () => {
+    const name = activeProject();
+    if (!name) return;
+    const analysis = proj(name).analysis;
+    if (analysis?.diagnostics.some((d) => d.severity === 'error')) {
+      setPanel('dock', true);
+      showDockTab('errors');
+    } else {
+      setPanel('left', true);
+      showInTree(name, projectInfo(name)?.main || null);
+    }
+  });
+  $('sb-toolchain').addEventListener('click', toolchainMenu);
+  $('sb-theme').addEventListener('click', () => run(setPrefs({ theme: nextTheme() })));
+
+  on('state', () => {
+    renderWorkspace();
+    renderProject();
+    renderToolchain();
+    renderTheme();
+    $('sb-version').textContent = S.info?.version ? `Filaire ${S.info.version}` : '';
+  });
+  on('analysis', renderProject);
+  on('job', renderProject);
+  on('prefs', renderTheme);
+  on('panels', renderPanels);
+  renderPanels();
+  renderTheme();
+}

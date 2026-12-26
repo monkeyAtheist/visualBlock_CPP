@@ -14,6 +14,9 @@ paths:
   Lire en une fois ce qui va ensemble (`page.evaluate` qui rend toutes les valeurs) : la fiche de droite est
   reconstruite de façon différée, puis une seconde fois quand l'analyse du VI revient ; un élément lu entre-temps
   n'est plus dans la page. Un graphe se dessine à l'image suivante : attendre ses attributs `data-*`.
+- **La fenêtre des essais de l'éditeur** est `FENETRE` (`tests/test_ui.py`, 1440 × 954) : les gestes sont écrits en pixels
+  d'écran, pour une feuille de 588 pixels de haut. Une suite qui ouvre sa propre page la prend. Une barre de plus dans
+  l'éditeur, et c'est `FENETRE` qui grandit, pas les gestes qui changent (`tests/apercu.py` fait de même : `taille`).
 - **Délais** : un essai qui mesure une durée donne une fourchette large, et dit pourquoi ; les délais du programme
   se règlent par l'environnement (`FILAIRE_IHM_GRACE_MS`…), pas en attendant plus longtemps.
 - **Windows** : ce qui ne s'exécute que sous Windows se compile contre `tests/winstub/` (un faux `windows.h`, un faux
