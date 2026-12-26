@@ -158,6 +158,8 @@ les branches Windows contre le faux Windows, les en-têtes, ESLint, les cinq ess
 MinGW-w64 13 (croisé) — compilé, non exécuté. Les ressources ré-embarquées : `tests/test_embedded.py`, et quatre suites sur
 le binaire autonome (`FILAIRE_DEV=0`). Les 45 captures du mode d'emploi sont refaites ; les 40 de la 0.62 ont
 été comparées aux anciennes point par point, et les quinze qui s'en écartent de plus de 0,25 % regardées une à une.
+Ajouté après cette passe : un vingt-deuxième essai de `tests/test_ui_interface.py` (« Enregistrer », « Annuler » et
+« Rétablir » du menu suivent leur bouton de la barre d'outils), joué avec toute sa suite, ressources du disque puis embarquées.
 
 **Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows ; MSVC ; l'outil compilé pour Windows par
 MinGW-w64 n'a pas été exécuté, ni sous Wine ni sous Windows ; « Comme le système » ailleurs que dans un Chromium à qui l'essai

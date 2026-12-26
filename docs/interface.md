@@ -117,3 +117,14 @@ et la barre de menus comme la barre d'état sont des modules à part.
 - **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
 - **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut.
+- **La rencontre avec l'éditeur visuel de la vue web** (la PR 6, ouverte le même soir sur les mêmes fichiers ; celle des deux
+  qui sera fusionnée en second reprend `main`). Les deux branches ont été réunies à part le 26 décembre (celle-ci et
+  `fc561be`), compilées et jouées : six conflits où les deux côtés se gardent (`web/js/main.js`, `tests/apercu.py`,
+  `CLAUDE.md`, `docs/architecture.md`, `docs/etat.md`), `src/embedded_assets.cpp` à régénérer ; ESLint sans remarque ;
+  `test_ui_vue_dessinee.py` (19 essais), `test_ui_vue_web.py` (19) et `test_ui_interface.py` (22) passent ; le menu
+  enregistre, annule et rétablit dans l'onglet « Vue web » sans retouche, puisqu'il suit la barre d'outils. À faire à la
+  fusion : dans `web/vue.css`, trois `background: #fff` (`.vd-var`, `.vd-sym`, `.vd-hand`) à lire dans la palette
+  (`var(--surface)`, blanc en clair) — en sombre, les symboles de sa palette ne se lisent pas sans cela (essayé : le clair
+  ne bouge pas d'un point) ; sa capture `docs/vue-dessinee.png` à rejouer avec `taille` ; la suite complète de l'éditeur.
+  L'onglet « Vue web » suit le thème de l'éditeur, comme la face-avant, et la fenêtre du programme reste claire. Ses
+  commandes (« Poser les entrées et les sorties », « Devant », « Derrière », « Aligner ») n'ont pas d'entrée de menu.
