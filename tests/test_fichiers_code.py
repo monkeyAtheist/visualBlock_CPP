@@ -4,6 +4,8 @@ leur écriture par le serveur. L'exemple compilé en .exe par l'outil de Windows
 
     python3 -m pytest tests/test_fichiers_code.py
 """
+import ctypes
+import json
 import os
 import shutil
 import subprocess
@@ -57,6 +59,25 @@ def test_l_exemple(tmp_path):
     out = str(tmp_path / "cmake")
     subprocess.run(["cmake", "-S", os.path.join(d, "build", "gen"), "-B", out], check=True, capture_output=True, timeout=120)
     subprocess.run(["cmake", "--build", out], check=True, capture_output=True, timeout=300)
+
+
+def test_dans_une_bibliotheque(tmp_path):
+    """Le même projet, sorti en bibliothèque : ses fichiers libres y entrent, et le VI exporté les appelle."""
+    d = str(tmp_path / "DemoFichiers")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoFichiers"), d)
+    with open(os.path.join(d, "project.json"), "w", encoding="utf-8") as f:
+        json.dump({"format": 1, "name": "DemoFichiers", "type": "dll", "main": "Main", "exports": ["Main"]}, f)
+    code, out = cli("build", d)
+    assert code == 0, out
+    lib = ctypes.CDLL(os.path.join(d, "build", "bin", "libDemoFichiers.so"))
+    moyenne, energie = ctypes.c_double(), ctypes.c_double()
+    tableau, nombre, resume, controle = ctypes.c_void_p(), ctypes.c_size_t(), ctypes.c_void_p(), ctypes.c_uint32()
+    rendu = lib.DemoFichiers_Main(*(ctypes.byref(x) for x in (moyenne, tableau, nombre, energie, resume, controle)))
+    assert (rendu, moyenne.value, nombre.value, energie.value, controle.value) == (0, 5, 4, 120, 44790)
+    lib.DemoFichiers_free(tableau)
+    lib.DemoFichiers_free(resume)
+    code, out = cli("build", d, "--sortie", "lib")
+    assert code == 0 and "code_mesures.o" in out, out
 
 
 def test_les_types(tmp_path):

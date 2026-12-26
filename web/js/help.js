@@ -772,6 +772,24 @@ const TOPICS = [
     ],
   },
   {
+    id: 'bibliotheque', group: 'Projet', title: 'Produire une DLL ou une .lib',
+    intro: [
+      'Un projet produit un programme, ou une bibliothèque que d\'autres programmes appellent, écrits en C, en C++ ou dans un langage qui sait appeler du C. Chaque VI exporté y devient une fonction C, `Projet_VI`. (Pour appeler la DLL d\'un autre depuis un diagramme : « Bibliothèques ».)',
+    ],
+    rows: [
+      ['Clic droit sur le projet, « Sortie »', 'programme (.exe), bibliothèque (.dll) ou bibliothèque statique (.lib) ; aussi dans les propriétés du VI principal'],
+      ['« Exporter ce VI »', 'dans les propriétés d\'un VI, ou son menu dans l\'arborescence, quand le projet produit une bibliothèque ; le nom de sa fonction C s\'affiche dessous'],
+      ['Compiler', 'met la bibliothèque dans `build/bin`, avec son en-tête `Projet.h` : il déclare les fonctions, et dit comment s\'y lier'],
+      ['Ce qui s\'exporte', 'les nombres, les booléens et les énumérations (des `int32_t`), les chaînes (en UTF-8), les tableaux à une dimension de nombres ou de booléens. Un cluster, une image, un objet, un VI générique : non, et un message le dit'],
+      ['L\'ordre des paramètres', 'celui du tableau des variables du VI, les entrées puis les sorties. Le changer, renommer le VI, ajouter une entrée : le programme qui l\'appelle est à recompiler'],
+      ['Les erreurs', 'une fonction rend 0, ou un code d\'erreur ; `Projet_last_error()` donne le message, `Projet_last_error_code()` le code levé par le VI'],
+      ['Une chaîne, un tableau rendus', 'sont à libérer par `Projet_free`, et rien d\'autre'],
+      ['.dll ou .lib', 'une .lib entre dans le programme, qui doit être compilé avec le même compilateur ; une DLL va à côté de lui, et tous les compilateurs savent l\'appeler'],
+      ['Essayer un VI', 'une bibliothèque ne s\'exécute pas seule : ouvrez la face-avant du VI (Ctrl+E), puis « Exécuter ce VI »'],
+      ['Exemple « DemoBibliotheque »', 'trois VI exportés, et `programme/appel.cpp`, un petit programme C++ qui les appelle'],
+    ],
+  },
+  {
     id: 'programme', group: 'Projet', title: 'Le programme',
     intro: [
       'L\'exécutable lance le VI principal du projet. Chaque entrée de ce VI devient une option de la ligne de commande, `--nom=valeur` (`--nom=1,2,3` pour un tableau) ; chaque sortie est affichée à la fin. « Définir comme VI principal », dans les propriétés d\'un autre VI, en change.',

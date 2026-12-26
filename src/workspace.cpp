@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "dll.h"
+#include "library.h"
 #include "resources.h"
 
 namespace fl {
@@ -656,6 +657,63 @@ bool Workspace::setStandard(const std::string& project, const std::string& stand
     // Le C++17 est la norme d'un projet qui n'en dit rien : project.json ne la nomme que pour le C++20.
     if (standard == "c++17") manifest.remove("standard");
     else manifest.set("standard", standard);
+    return writeManifest(project, manifest, err);
+}
+
+bool Workspace::setOutput(const std::string& project, const std::string& type, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    if (type != "exe" && type != "dll" && type != "lib") {
+        err = "Sortie inconnue : « " + type + " » (exe, dll ou lib).";
+        return false;
+    }
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    manifest.set("type", type);   // les VI exportés restent notés : revenir à une bibliothèque les retrouve
+    return writeManifest(project, manifest, err);
+}
+
+namespace {
+
+// La liste « exports » de project.json, où « from » devient « to » (vide : il en sort). Rend vrai si elle a changé.
+bool changeExports(Json& manifest, const std::string& from, const std::string& to)
+{
+    Json list = Json::array();
+    bool changed = false;
+    for (const Json& e : manifest["exports"].items()) {
+        if (e.asString() != from) {
+            list.push(e);
+            continue;
+        }
+        changed = true;
+        if (!to.empty()) list.push(Json(to));
+    }
+    if (!changed) return false;
+    if (list.size() > 0) manifest.set("exports", list);
+    else manifest.remove("exports");
+    return true;
+}
+
+}  // namespace
+
+bool Workspace::setExported(const std::string& project, const std::string& vi, bool exported, std::string& err)
+{
+    if (!checkProject(project, err) || !checkName(vi, "VI", err)) return false;
+    std::error_code ec;
+    if (exported && !fs::is_regular_file(viPath(project, vi), ec)) {
+        err = "VI introuvable : « " + vi + " ».";
+        return false;
+    }
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    if (!exported) return !changeExports(manifest, vi, std::string()) || writeManifest(project, manifest, err);
+    Json list = Json::array();
+    for (const Json& e : manifest["exports"].items()) {
+        if (e.asString() == vi) return true;
+        list.push(e);
+    }
+    list.push(Json(vi));
+    manifest.set("exports", list);
     return writeManifest(project, manifest, err);
 }
 
@@ -1762,9 +1820,13 @@ bool Workspace::deleteVi(const std::string& project, const std::string& vi, std:
     if (!moveToTrash(viPath(project, vi), label, kViExt, err)) return false;
     Json manifest;
     std::string ignored;
-    if (parseJsonFile(projectDir(project) / kProjectFile, manifest, ignored) && manifest["main"].asString() == vi) {
-        manifest.set("main", "");
-        return writeManifest(project, manifest, err);
+    if (parseJsonFile(projectDir(project) / kProjectFile, manifest, ignored)) {
+        bool changed = changeExports(manifest, vi, std::string());
+        if (manifest["main"].asString() == vi) {
+            manifest.set("main", "");
+            changed = true;
+        }
+        if (changed) return writeManifest(project, manifest, err);
     }
     return true;
 }
@@ -1885,9 +1947,13 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
         }
     }
     Json manifest;
-    if (parseJsonFile(projectDir(project) / kProjectFile, manifest, loadErr) && manifest["main"].asString() == oldName) {
-        manifest.set("main", newName);
-        return writeManifest(project, manifest, err);
+    if (parseJsonFile(projectDir(project) / kProjectFile, manifest, loadErr)) {
+        bool changed = changeExports(manifest, oldName, newName);
+        if (manifest["main"].asString() == oldName) {
+            manifest.set("main", newName);
+            changed = true;
+        }
+        if (changed) return writeManifest(project, manifest, err);
     }
     return true;
 }
@@ -1997,6 +2063,7 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     out = PreparedBuild();
     if (!generateProject(project, analysis, out.generated, err, face, ihm)) return false;
     if (!face.empty()) out.stamp = out.generated.exeName + ".json";
+    else if (out.generated.output != "exe") out.stamp = "compilation_" + out.generated.output + ".json";   // chaque sortie a la sienne
 
     const fs::path buildDir = project.dir / "build";
     const fs::path genDir = buildDir / "gen";
@@ -2032,6 +2099,7 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
 
     out.request.buildDir = buildDir;
     out.request.exeName = out.generated.exeName;
+    out.request.output = out.generated.output;
     out.request.debug = debug;
     // La norme du projet (0.28) ; le préprocesseur conforme de MSVC dès qu'une macro est variadique, ou en C++20.
     out.request.standard = project.standard;
@@ -2060,6 +2128,16 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     for (const CodeFile& f : project.codeFiles)
         if (f.kind != CodeKind::Header) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
     out.executable = builtExecutable(out.request);
+    if (out.generated.output != "exe") {
+        // L'en-tête d'une bibliothèque, à côté d'elle : c'est lui que l'on donne avec elle.
+        out.header = out.executable.parent_path() / toPath(out.generated.exeName + ".h");
+        for (const GeneratedFile& f : out.generated.files) {
+            if (f.name != libraryFile(project) + ".h") continue;
+            std::string current;
+            if (readFile(out.header, current) && current == f.content) break;
+            if (!writeFile(out.header, f.content, &err)) return false;
+        }
+    }
     // Les DLL du dossier dll/ (0.49) : à côté de l'exécutable, où le programme les cherche d'abord. Une copie déjà
     // identique (même taille, même date) n'est pas refaite : elle peut être tenue par le programme qui tourne.
     for (const auto& copy : out.generated.copies) {

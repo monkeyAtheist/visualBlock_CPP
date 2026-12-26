@@ -2,6 +2,7 @@
 
 #include "dll.h"
 #include "formats.h"
+#include "library.h"
 #include "macros.h"
 
 #include <algorithm>
@@ -438,6 +439,17 @@ Json ProjectAnalysis::toJson() const
         out.set("types", typesJson);
     }
     if (!macroLive.empty()) out.set("macroLive", livesJson(macroLive));
+    // Une bibliothèque : ce que chaque VI devient, ou pourquoi il ne s'exporte pas ; la fiche du VI le montre.
+    if (!exportable.empty()) {
+        Json exportsJson = Json::object();
+        for (const auto& kv : exportable) {
+            Json ej = Json::object();
+            ej.set("name", kv.second.first);
+            if (!kv.second.second.empty()) ej.set("why", kv.second.second);
+            exportsJson.set(kv.first, ej);
+        }
+        out.set("exportable", exportsJson);
+    }
     return out;
 }
 
@@ -720,6 +732,8 @@ public:
 
         if (project_.vis.empty()) {
             report("warning", "", "", "", "", "Le projet ne contient aucun VI.");
+        } else if (project_.isLibrary()) {
+            // Une bibliothèque n'a pas besoin d'un VI principal : elle exporte des VI (checkExports).
         } else if (project_.mainVi.empty()) {
             report("error", "", "", "", "", "Aucun VI principal n'est défini pour ce projet.");
         } else if (!project_.vis.count(project_.mainVi)) {
@@ -6664,11 +6678,32 @@ private:
 
 }  // namespace
 
+// Les VI qu'une bibliothèque exporte : il en faut un, et chacun doit avoir un équivalent en C (library.h).
+static void checkExports(const Project& project, ProjectAnalysis& result)
+{
+    if (!project.isLibrary()) return;
+    const auto error = [&](const std::string& message) {
+        Diagnostic d;
+        d.severity = "error";
+        d.message = message;
+        result.diagnostics.push_back(d);
+    };
+    for (const auto& kv : project.vis)
+        if (!kv.second.isMember()) result.exportable[kv.first] = {exportName(project, result, kv.first), exportRefusal(project, result, kv.first)};
+    if (project.exports.empty())
+        error("Le projet produit une bibliothèque, et n'exporte aucun VI : cochez « Exporter ce VI » dans les propriétés de ceux que d'autres programmes appelleront.");
+    for (const std::string& vi : project.exports) {
+        const std::string why = exportRefusal(project, result, vi);
+        if (!why.empty()) error(why);
+    }
+}
+
 ProjectAnalysis analyzeProject(const Project& project)
 {
     ProjectAnalysis result;
     Analyzer analyzer(project, result);
     analyzer.run();
+    checkExports(project, result);
     return result;
 }
 

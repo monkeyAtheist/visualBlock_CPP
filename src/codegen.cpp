@@ -11,6 +11,7 @@
 #include <set>
 
 #include "dll.h"
+#include "library.h"
 #include "macros.h"
 #include "resources.h"
 
@@ -4093,7 +4094,10 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += std::string("set(CMAKE_CXX_STANDARD ") + (cxx20 ? "20" : "17") + ")\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n";
     // -fwrapv (0.39) : un entier signé qui déborde reboucle, comme la compilation par Filaire le demande (toolchain.cpp).
     s += std::string("if(MSVC)\n  add_compile_options(/utf-8") + (variadic ? " /Zc:preprocessor" : "") + ")\nelse()\n  add_compile_options(-fwrapv)\nendif()\n\n";
-    s += "add_executable(" + gen.exeName + "\n";
+    // Une bibliothèque : CMake nomme lui-même ses fichiers ; sous Windows, la DLL prend le nom que lui donne Filaire, sans « lib ».
+    s += gen.output == "dll"   ? "add_library(" + gen.exeName + " SHARED\n"
+         : gen.output == "lib" ? "add_library(" + gen.exeName + " STATIC\n"
+                               : "add_executable(" + gen.exeName + "\n";
     for (const std::string& src : gen.sources) s += "  " + src + "\n";
     for (const fs::path& p : project.userSources) s += "  \"../../blocs/" + fromPath(p.filename()) + "\"\n";
     for (const CodeFile& f : project.codeFiles)
@@ -4103,6 +4107,11 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     if (project.hasUserBlocksDir) s += " ../../blocs";
     if (!project.codeFiles.empty()) s += " ../../" + std::string(kCodeDir);
     s += ")\n";
+    if (gen.output != "exe") {
+        s += "set_target_properties(" + gen.exeName + " PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)\n";
+        s += "if(WIN32)\n  set_target_properties(" + gen.exeName + " PROPERTIES PREFIX \"\")\nendif()\n";
+        if (gen.output == "dll") s += "if(MINGW)\n  target_link_options(" + gen.exeName + " PRIVATE -static)\nendif()\n";
+    }
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
     if (usesTasks(project) || gen.video || gen.sound || gen.panel) {
@@ -5107,9 +5116,19 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     out = GeneratedProject();
     // Le VI d'où part le programme : le VI principal, ou celui qu'on exécute seul depuis sa face-avant (0.59).
     const std::string root = face.empty() ? project.mainVi : face;
+    const bool library = face.empty() && project.isLibrary();
     if (!face.empty()) {
         err = faceRefusal(project, analysis, face);
         if (!err.empty()) return false;
+    } else if (library) {
+        if (project.exports.empty()) {
+            err = "Le projet produit une bibliothèque, et n'exporte aucun VI.";
+            return false;
+        }
+        for (const std::string& vi : project.exports) {
+            err = exportRefusal(project, analysis, vi);
+            if (!err.empty()) return false;
+        }
     } else if (project.mainVi.empty() || !project.vis.count(project.mainVi)) {
         err = "Le projet n'a pas de VI principal valide.";
         return false;
@@ -5118,7 +5137,16 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         err = "Les types du projet contiennent des erreurs : corrigez-les avant de générer le code.";
         return false;
     }
-    std::vector<std::string> needed = analysis.closure(root);
+    std::vector<std::string> needed;
+    if (library) {
+        std::set<std::string> seen;
+        for (const std::string& vi : project.exports)
+            for (const std::string& callee : analysis.closure(vi))
+                if (seen.insert(callee).second) needed.push_back(callee);
+        out.output = project.type;
+    } else {
+        needed = analysis.closure(root);
+    }
     // Les VI qu'un fichier libre (code/) inclut par leur en-tête, vi_Nom.h : il les appelle, le programme les contient.
     std::set<std::string> fromCode;
     for (const CodeFile& f : project.codeFiles)
@@ -5139,7 +5167,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
 
     // L'IHM du programme (0.61) : la face-avant du VI principal, dans la fenêtre du programme. Son point d'entrée est celui
     // d'un VI exécuté seul, qui ouvre lui-même sa fenêtre.
-    const bool window = face.empty() && ihm && project.vis.at(root).ihmOn();
+    const bool window = face.empty() && !library && ihm && project.vis.at(root).ihmOn();
     if (window) {
         const std::string refusal = faceRefusal(project, analysis, root);
         if (!refusal.empty()) {
@@ -5187,7 +5215,20 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         faceMain.panelJson = ihmPanel(project, analysis, root);
     }
     for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
-    out.files.push_back(mainFile(project, analysis, root, out.ssh, faced ? &faceMain : nullptr));
+    if (library && out.ssh) {
+        err = "Une bibliothèque ne peut pas se servir de SSH : pour donner un mot de passe à ssh, Filaire relance le programme lui-même, "
+              "et celui qui appelle la bibliothèque n'est pas à lui.";
+        return false;
+    }
+    if (library) {
+        std::string defines;
+        if (usesComplex(analysis)) defines += kComplexDefine;
+        if (usesDicts(analysis)) defines += kDictDefine;
+        if (usesTasks(project)) defines += kTasksDefine;
+        out.files.push_back(librarySource(project, analysis, defines));
+    } else {
+        out.files.push_back(mainFile(project, analysis, root, out.ssh, faced ? &faceMain : nullptr));
+    }
     out.sources.push_back(out.files.back().name);
     for (GeneratedFile& f : viFiles) {
         if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
@@ -5377,6 +5418,21 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
             out.files.push_back({name, text});
         }
         out.sources.push_back("link_transport.cpp");
+    }
+    if (library) {
+        // Ce que la bibliothèque statique demande au programme qui la prend : les mêmes bibliothèques que l'édition de liens
+        // d'un programme de Filaire (toolchain.cpp).
+        std::vector<std::string> windows, other;
+        if (out.instruments || out.links) windows.push_back("-lws2_32");
+        if (out.web) windows.push_back("-lwinhttp");
+        if (out.image) windows.push_back("-lgdi32");
+        if (out.system || out.panel || out.image) windows.push_back("-luser32");
+        if (out.system || out.panel) windows.push_back("-ladvapi32");
+        if (out.panel || out.image) windows.push_back("-lshell32");
+        if (usesTasks(project) || out.video || out.sound || out.panel) other.push_back("-pthread");
+        if (out.instruments || out.web || out.dll || out.sound) other.push_back("-ldl");
+        if (!bring({"fl_export.h"})) return false;
+        out.files.push_back(libraryHeader(project, analysis, join(windows, " "), join(other, " ")));
     }
     out.files.push_back({"CMakeLists.txt", cmakeLists(project, out)});
     return true;

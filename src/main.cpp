@@ -67,6 +67,9 @@ void usage()
         "        à la place de celui du VI principal ; ses entrées se donnent de même, par --nom=valeur.\n"
         "        --sans-ihm : le programme console, même si la face-avant du VI principal est l'IHM du programme\n"
         "        (il ouvre sinon sa fenêtre, et finit quand elle se ferme).\n"
+        "        --sortie exe|dll|lib (gen, build, run) : un programme, une DLL ou une bibliothèque statique, à la\n"
+        "        place de ce que dit le projet. Une bibliothèque exporte les VI choisis dans l'éditeur, en\n"
+        "        fonctions C ; son en-tête est à côté d'elle, dans build/bin.\n"
         "  filaire diagnose <projet> <fichier>\n"
         "        Lit dans <fichier> la sortie d'un compilateur (g++, clang++ ou MSVC) et rend ses erreurs\n"
         "        aux blocs du diagramme : utile quand le code généré est compilé ailleurs.\n"
@@ -146,6 +149,7 @@ struct Options {
     bool debug = false;
     bool rebuild = false;   // --rebuild : recompiler même si rien n'a changé (0.34.1)
     std::string face;       // --face <VI> : le programme de ce VI exécuté seul, comme depuis sa face-avant (0.59)
+    std::string output;     // --sortie exe|dll|lib : à la place de la sortie du projet
     bool noIhm = false;     // --sans-ihm : le programme console, quoi que dise la face-avant du VI principal (0.61)
     bool noBrowser = false;
     int open = -1;   // OpenMode choisi par --app ou --navigateur ; -1 : selon la console
@@ -163,6 +167,11 @@ int commandProject(const std::string& command, const Options& opt)
     std::string err;
     if (!loadProject(dir, project, err)) {
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
+        return 1;
+    }
+    if (!opt.output.empty()) project.type = opt.output;
+    if (command == "run" && project.isLibrary() && opt.face.empty()) {
+        std::fprintf(stderr, "Erreur : ce projet produit une bibliothèque, qui ne s'exécute pas seule. --face <VI> exécute un VI, --sortie exe le VI principal.\n");
         return 1;
     }
     const ProjectAnalysis analysis = analyzeProject(project);
@@ -260,7 +269,8 @@ int commandProject(const std::string& command, const Options& opt)
         }
         recordBuild(build, fingerprint, *toolchain, said);
     }
-    std::printf("Exécutable : %s\n", nativePath(build.executable).c_str());
+    std::printf("%s : %s\n", build.header.empty() ? "Exécutable" : "Bibliothèque", nativePath(build.executable).c_str());
+    if (!build.header.empty()) std::printf("En-tête : %s\n", nativePath(build.header).c_str());
     if (command == "build") return 0;
 
     std::fflush(stdout);
@@ -349,6 +359,12 @@ int main(int argc, char** argv)
             opt.rebuild = true;
         } else if (a == "--face") {
             opt.face = next("--face");
+        } else if (a == "--sortie") {
+            opt.output = next("--sortie");
+            if (opt.output != "exe" && opt.output != "dll" && opt.output != "lib") {
+                std::fprintf(stderr, "Erreur : sortie inconnue « %s » (exe, dll ou lib).\n", opt.output.c_str());
+                return 2;
+            }
         } else if (a == "--sans-ihm") {
             opt.noIhm = true;
         } else if (a == "--no-browser") {

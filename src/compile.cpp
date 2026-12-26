@@ -430,6 +430,11 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
 
     // Une seule commande fait tout (MSVC) : sa sortie est relayée à mesure.
     const auto linkOrAll = [&] {
+        // Une archive déjà là garderait les objets qui n'en sont plus : elle est refaite.
+        if (build.request.output == "lib") {
+            std::error_code ignored;
+            fs::remove(build.executable, ignored);
+        }
         say(sink.command, plan.link.display());
         std::string output;
         result.code = impl_->runOne(plan.link, output, result.started, result.error, &sink.output);

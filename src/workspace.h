@@ -82,6 +82,9 @@ public:
     bool createOperator(const std::string& project, const std::string& cls, const std::string& op, std::string& name, std::string& err);
     // Norme du C++ des programmes du projet (0.28) : « c++17 » ou « c++20 », dans project.json.
     bool setStandard(const std::string& project, const std::string& standard, std::string& err);
+    // Ce que le projet produit : « exe », « dll » ou « lib », et les VI qu'une bibliothèque exporte, dans project.json.
+    bool setOutput(const std::string& project, const std::string& type, std::string& err);
+    bool setExported(const std::string& project, const std::string& vi, bool exported, std::string& err);
 
     // Les bibliothèques (0.49), dans dll/ : une définition, <nom>.json, et son en-tête, <nom>.h. Une nouvelle commence
     // sans fonction, avec le fichier de sa DLL sous Windows (« ftd2xx.dll ») et un en-tête qui dit quoi y mettre.
@@ -158,7 +161,8 @@ void rememberWorkspace(const fs::path& current, const fs::path& previous);
 struct PreparedBuild {
     GeneratedProject generated;
     BuildRequest request;
-    fs::path executable;
+    fs::path executable;   // ce que la compilation produit : le programme, ou la bibliothèque
+    fs::path header;       // l'en-tête d'une bibliothèque, à côté d'elle ; vide pour un programme
     // La marque de sa dernière compilation réussie, dans <projet>/build : « compilation.json » pour le programme du projet,
     // « face_<VI>.json » pour un VI exécuté seul (0.59). Chacun garde la sienne.
     std::string stamp = "compilation.json";

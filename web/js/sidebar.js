@@ -8,7 +8,7 @@ import { h, s, clamp, scopeGlyph, symClass } from './util.js';
 import {
   S, on, proj, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, openMacros, openTypes, createProject, createVi, renameVi, deleteVi,
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
-  saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, openViMacrosByName, classMembers, memberKey,
+  saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, setOutput, setExported, openViMacrosByName, classMembers, memberKey,
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
   projectFiles, openFile, createFile, renameFile, deleteFile,
 } from './store.js';
@@ -395,6 +395,13 @@ function projectMenu(p, x, y) {
     { label: 'Nouveau fichier C/C++…', action: () => newFile(p.name) },
     { label: 'Ajouter des fichiers C/C++…', action: () => addFiles(p.name) },
     {
+      // Ce qu'il produit ; une bibliothèque exporte les VI que leur menu, ou leur fiche, désigne.
+      label: 'Sortie',
+      items: [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']].map(([v, label]) => ({
+        label: ((p.type || 'exe') === v ? '✓ ' : '') + label, action: () => run(setOutput(p.name, v)),
+      })),
+    },
+    {
       // La norme du C++ de ses programmes (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
       label: 'Norme du C++',
       items: [['c++17', 'C++17'], ['c++20', 'C++20']].map(([v, label]) => ({
@@ -583,6 +590,8 @@ function viMenu(p, vi, x, y) {
     { label: 'Ouvrir', action: () => run(openVi(p.name, vi)) },
     { label: 'Ouvrir sa face-avant', hint: 'Ctrl+E', action: () => run(openFace(p.name, vi)) },   // 0.59
     { label: 'Définir comme VI principal', disabled: p.main === vi, action: () => run(setMain(p.name, vi)) },
+    (p.type || 'exe') === 'exe' ? null
+      : { label: (p.exports || []).includes(vi) ? '✓ Exporter ce VI' : 'Exporter ce VI', action: () => run(setExported(p.name, vi, !(p.exports || []).includes(vi))) },
     { label: 'Macros du VI', action: () => run(openViMacrosByName(p.name, vi)) },   // 0.28
     '-',
     { label: 'Ajouter une surcharge', action: () => run(createOverload(p.name, vi)) },   // 0.45

@@ -544,7 +544,9 @@ struct DllLibrary;
 struct Project {
     std::string name;
     fs::path dir;
-    std::string type = "exe";
+    std::string type = "exe";              // ce que le projet produit : « exe », « dll » ou « lib » (une bibliothèque statique)
+    std::vector<std::string> exports;      // les VI qu'une bibliothèque exporte, par leur nom (« exports » de project.json)
+    bool isLibrary() const { return type != "exe"; }
     std::string mainVi;
     std::vector<Variable> globals;         // variables globales, communes à tous les VI
     std::vector<TypeDef> types;            // types nommés du projet (types.json, 0.38)

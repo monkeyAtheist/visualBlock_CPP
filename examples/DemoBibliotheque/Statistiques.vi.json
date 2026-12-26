@@ -1,0 +1,40 @@
+{
+  "format": 4,
+  "description": "Moyenne, minimum et maximum d'une série de mesures. Une série vide lève l'erreur 10.",
+  "variables": [
+    {"id": "mes", "name": "mesures", "type": "f64[]", "scope": "in", "default": [5, 5.125, 4.875, 5.25]},
+    {"id": "moy", "name": "moyenne", "type": "f64", "scope": "out"},
+    {"id": "min", "name": "minimum", "type": "f64", "scope": "out"},
+    {"id": "max", "name": "maximum", "type": "f64", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Exporté par la bibliothèque : une erreur levée ici devient un code de retour, et son message se lit par DemoBibliotheque_last_error()."}},
+      {"id": "r1", "type": "var", "x": 40, "y": 200, "props": {"var": "mes", "access": "read"}},
+      {"id": "t", "type": "arr.size", "x": 200, "y": 90},
+      {"id": "z", "type": "const.i32", "x": 200, "y": 140, "props": {"value": 0}},
+      {"id": "e", "type": "cmp.eq", "x": 340, "y": 100},
+      {"id": "k", "type": "const.i32", "x": 340, "y": 150, "props": {"value": 10}},
+      {"id": "m", "type": "const.string", "x": 300, "y": 190, "props": {"value": "la série de mesures est vide"}},
+      {"id": "l", "type": "err.raise_if", "x": 480, "y": 90},
+      {"id": "a", "type": "arr.mean", "x": 300, "y": 260},
+      {"id": "b", "type": "arr.minmax", "x": 300, "y": 330},
+      {"id": "o1", "type": "var", "x": 520, "y": 270, "props": {"var": "moy", "access": "write"}},
+      {"id": "o2", "type": "var", "x": 520, "y": 390, "props": {"var": "min", "access": "write"}},
+      {"id": "o3", "type": "var", "x": 520, "y": 330, "props": {"var": "max", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["t", "a"]},
+      {"id": "w2", "from": ["t", "out"], "to": ["e", "x"]},
+      {"id": "w3", "from": ["z", "out"], "to": ["e", "y"]},
+      {"id": "w4", "from": ["e", "out"], "to": ["l", "si"]},
+      {"id": "w5", "from": ["k", "out"], "to": ["l", "code"]},
+      {"id": "w6", "from": ["m", "out"], "to": ["l", "message"]},
+      {"id": "w7", "from": ["r1", "out"], "to": ["a", "a"]},
+      {"id": "w8", "from": ["r1", "out"], "to": ["b", "a"]},
+      {"id": "w9", "from": ["a", "out"], "to": ["o1", "in"]},
+      {"id": "w10", "from": ["b", "min"], "to": ["o2", "in"]},
+      {"id": "w11", "from": ["b", "max"], "to": ["o3", "in"]}
+    ]
+  }
+}

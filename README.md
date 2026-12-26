@@ -2126,6 +2126,32 @@ La famille **Système** (0.48) dit ce qu'est la machine où tourne le programme,
 
 **En C++** : `flrt::system_window_find(texte, rang, "title", "contains", false, fenetre, "VI « Main », bloc n4")`, `flrt::system_type(texte, 0, …)`, `flrt::system_press("Ctrl+S", "Appuyer", …)`. Le transport, `system_transport.cpp`, appelle user32 (`EnumWindows`, `SendInput`, `SetForegroundWindow`…), advapi32 pour le registre ; le programme se déclare attentif à l'échelle de chaque écran, pour lire de vrais pixels.
 
+## Produire une DLL ou une bibliothèque statique
+
+*Fait après la 0.62, pas encore dans une version numérotée. Vérifié sous Linux, et sous Wine avec MinGW-w64 ; jamais avec MSVC ni sous un vrai Windows.*
+
+Un projet produit un programme, ou une **bibliothèque** que d'autres programmes appellent : une DLL, ou une bibliothèque statique (`.lib`). Chaque VI **exporté** y devient une fonction C, que savent appeler le C, le C++ et tout langage qui appelle du C. (Le sens inverse, appeler la DLL d'un autre depuis un diagramme, est le chapitre suivant.)
+
+**Choisir.** Clic droit sur le projet, « Sortie » : programme (.exe), bibliothèque (.dll), bibliothèque statique (.lib) ; le même choix est dans les propriétés du VI principal. Puis, dans les propriétés de chaque VI à offrir (ou son menu dans l'arborescence) : « Exporter ce VI ». La fiche montre le nom de sa fonction, `Projet_VI`, ou dit pourquoi il ne s'exporte pas. Une bibliothèque n'a pas besoin de VI principal.
+
+**Compiler.** « Compiler » (ou F5, qui n'exécute rien ici) met dans `build/bin` la bibliothèque et son en-tête, `Projet.h`. Avec MinGW : `Projet.dll`, `libProjet.dll.a` (pour s'y lier avec MinGW) et `Projet.def` (dont Visual Studio tire sa bibliothèque d'importation : la commande est dans l'en-tête) ; ou `Projet.lib`. La DLL se suffit : aucune DLL de MinGW n'est à livrer avec elle. En ligne de commande : `filaire build <projet> --sortie dll`.
+
+**Ce qui s'exporte.** Les nombres ; les booléens et les énumérations, des `int32_t` ; les chaînes, des `char*` en UTF-8 ; les tableaux à une dimension de nombres ou de booléens, un pointeur et un nombre d'éléments. Une sortie est un pointeur, et peut être `NULL` si l'on n'en veut pas. Un cluster, une matrice, une image, un objet, un tableau de chaînes, un VI générique : pas encore, et la vérification le dit. Les paramètres suivent le tableau des variables du VI, les entrées puis les sorties.
+
+**Erreurs et mémoire.** Une fonction rend `PROJET_OK` (0), `PROJET_ERROR` (le VI a levé une erreur : `Projet_last_error()` donne son message, `Projet_last_error_code()` son code) ou `PROJET_ARGUMENT` (un argument ne convient pas). Une chaîne ou un tableau rendu est à libérer par `Projet_free`, et par rien d'autre.
+
+**.dll ou .lib ?** Une DLL va à côté du programme, et tous les compilateurs savent l'appeler. Une `.lib` entre dans le programme, qui doit alors être compilé par le même compilateur C++ : celle de MinGW ne va pas avec Visual Studio.
+
+**Essayer un VI.** Une bibliothèque ne s'exécute pas seule : ouvrez la face-avant du VI (Ctrl+E), « Exécuter ce VI ».
+
+**L'exemple `DemoBibliotheque`** exporte trois VI ; `programme/appel.cpp` est un petit programme C++ qui les appelle, avec en tête la commande qui le compile.
+
+```cpp
+double moyenne = 0, maximum = 0;
+if (DemoBibliotheque_Statistiques(mesures, 4, &moyenne, nullptr, &maximum) != DEMOBIBLIOTHEQUE_OK)
+    std::printf("erreur : %s\n", DemoBibliotheque_last_error());
+```
+
 ## Bibliothèques (DLL)
 
 Une **bibliothèque** (0.49) est une DLL que le programme appelle : le pilote d'un instrument, la bibliothèque d'un fournisseur, une DLL écrite par votre équipe, ou celle du système. Elle se déclare dans le projet avec son en-tête `.h`, celui que le fournisseur livre avec elle ; chaque fonction cochée sur sa page devient un bloc. Le programme la charge pendant l'exécution, comme le nœud « Appeler une fonction de bibliothèque » de LabVIEW, mais sans configurer chaque fonction à la main : l'en-tête dit presque tout.

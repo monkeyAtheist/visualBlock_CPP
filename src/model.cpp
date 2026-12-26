@@ -1799,6 +1799,12 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
     }
     out.name = manifest["name"].asString(fromPath(dir.filename()));
     out.type = manifest["type"].asString("exe");
+    if (out.type != "exe" && out.type != "dll" && out.type != "lib") {
+        out.warnings.push_back("project.json : la sortie « " + out.type + " » n'est pas connue (exe, dll ou lib) : un programme (exe) est retenu");
+        out.type = "exe";
+    }
+    for (const Json& e : manifest["exports"].items())
+        if (e.isString() && std::find(out.exports.begin(), out.exports.end(), e.asString()) == out.exports.end()) out.exports.push_back(e.asString());
     out.mainVi = manifest["main"].asString();
     // Norme du C++ des programmes (0.28) : le C++17 à défaut.
     out.standard = manifest["standard"].asString("c++17");
