@@ -1840,7 +1840,7 @@
     {
       "id": "system.disk", "name": "Espace disque", "category": "Système", "group": "Ce PC", "style": "block", "keywords": "disque espace libre taille capacité lecteur volume go plein",
       "description": "La taille du disque où se trouve un chemin (« C:\\ », « D:\\Mesures », « /home »), en Go (1 Go = 1 073 741 824 octets), et ce que ce programme peut encore y écrire. Un chemin vide : le disque du dossier courant. Lève une erreur (code −13) si le chemin n'existe pas.",
-      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": ""}],
+      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": "", "path": "folder"}],
       "outputs": [{"id": "total", "name": "total (Go)", "type": "f64"}, {"id": "free", "name": "libre (Go)", "type": "f64"}],
       "code": ["flrt::system_disk($path, $total, $free, $ICI);"], "includes": ["\"fl_system.h\""]
     },
@@ -2046,7 +2046,7 @@
     {
       "id": "path.absolute", "name": "Chemin absolu", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "absolu complet normaliser relatif",
       "description": "Le chemin complet, à partir du dossier courant s'il est relatif, sans . ni ..",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "any"}],
       "outputs": [{"id": "out", "name": "chemin absolu", "type": "string"}],
       "expr": "flrt::absolute_path($p, $ICI)", "includes": ["\"fl_files.h\""]
     },
@@ -2060,105 +2060,105 @@
     {
       "id": "path.split", "name": "Découper un chemin", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "dirname basename extension nom dossier parent",
       "description": "Le dossier qui contient le chemin, le nom du fichier, ce nom sans son extension, et l'extension avec son point : C:\\data\\essai.csv donne C:\\data, essai.csv, essai et .csv.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "any"}],
       "outputs": [{"id": "folder", "name": "dossier", "type": "string"}, {"id": "name", "name": "nom", "type": "string"}, {"id": "base", "name": "nom sans extension", "type": "string"}, {"id": "ext", "name": "extension", "type": "string"}],
       "code": ["flrt::path_split($p, $folder, $name, $base, $ext);"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "path.with_ext", "name": "Changer l'extension", "category": "Fichiers", "group": "Chemins", "style": "block", "keywords": "extension suffixe renommer",
       "description": "Le chemin avec une autre extension, donnée avec ou sans son point ; une extension vide la retire.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "ext", "name": "extension", "type": "string", "default": ".txt"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "any"}, {"id": "ext", "name": "extension", "type": "string", "default": ".txt"}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "expr": "flrt::with_extension($p, $ext)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.read", "name": "Lire un fichier texte", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "lire fichier texte contenu read open",
       "description": "Tout le texte du fichier. Il est lu en UTF-8, ou en UTF-16 s'il commence par l'indiquer ; un fichier qui n'est pas en UTF-8 valide est lu comme du Windows-1252, ce qu'enregistre Excel. Lève une erreur (code −3) si le fichier ne peut pas être lu.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers texte|*.txt;*.csv;*.tsv;*.log;*.dat"}],
       "outputs": [{"id": "out", "name": "texte", "type": "string"}],
       "expr": "flrt::read_text_file($p, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.read_lines", "name": "Lire les lignes", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "lire lignes fichier csv tableau read",
       "description": "Les lignes du fichier, sans leurs fins de ligne, lues comme par « Lire un fichier texte ». Lève une erreur (code −3) si le fichier ne peut pas être lu.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers texte|*.txt;*.csv;*.tsv;*.log;*.dat"}],
       "outputs": [{"id": "out", "name": "lignes", "type": "string[]"}],
       "expr": "flrt::read_lines($p, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.write", "name": "Écrire un fichier texte", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "écrire enregistrer sauvegarder fichier write",
       "description": "Crée le fichier, ou remplace son contenu, avec le texte en UTF-8. « BOM » le fait précéder de l'indicateur qu'Excel attend pour lire les accents d'un fichier .csv. Rend le chemin, pour enchaîner. Lève une erreur (code −3) en cas d'échec.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "text", "name": "texte", "type": "string"}, {"id": "bom", "name": "BOM", "type": "bool", "default": false}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "save", "files": "Fichiers texte|*.txt;*.csv;*.tsv;*.log;*.dat"}, {"id": "text", "name": "texte", "type": "string"}, {"id": "bom", "name": "BOM", "type": "bool", "default": false}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "code": ["flrt::write_text_file($p, $text, $bom, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.write_lines", "name": "Écrire les lignes", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "écrire lignes enregistrer tableau csv write",
       "description": "Crée le fichier, ou remplace son contenu : une ligne par élément du tableau, écrit comme par « Afficher ». « BOM » : voir « Écrire un fichier texte ». Rend le chemin. Lève une erreur (code −3) en cas d'échec.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "lines", "name": "lignes", "type": "any[]"}, {"id": "bom", "name": "BOM", "type": "bool", "default": false}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "save", "files": "Fichiers texte|*.txt;*.csv;*.tsv;*.log;*.dat"}, {"id": "lines", "name": "lignes", "type": "any[]"}, {"id": "bom", "name": "BOM", "type": "bool", "default": false}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "code": ["flrt::write_lines($p, $lines, $bom, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.append", "name": "Ajouter au fichier", "category": "Fichiers", "group": "Lire et écrire", "style": "block", "keywords": "ajouter journal log append écrire ligne",
       "description": "Écrit le texte à la fin du fichier, créé s'il n'existe pas, suivi d'une fin de ligne si « à la ligne ». Pour tenir un journal. Rend le chemin. Lève une erreur (code −3) en cas d'échec.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "text", "name": "texte", "type": "string"}, {"id": "line", "name": "à la ligne", "type": "bool", "default": true}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "save", "files": "Fichiers texte|*.txt;*.csv;*.tsv;*.log;*.dat"}, {"id": "text", "name": "texte", "type": "string"}, {"id": "line", "name": "à la ligne", "type": "bool", "default": true}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "code": ["flrt::append_to_file($p, $text, $line, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.exists", "name": "Existe ?", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "existe présent fichier dossier test",
       "description": "Si le chemin désigne un fichier, ou un dossier. Les deux sont faux s'il n'y a rien.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "any"}],
       "outputs": [{"id": "file", "name": "fichier ?", "type": "bool"}, {"id": "folder", "name": "dossier ?", "type": "bool"}],
       "code": ["flrt::path_exists($p, $file, $folder);"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.size", "name": "Taille d'un fichier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "taille octets poids size",
       "description": "La taille du fichier, en octets. Lève une erreur (code −3) s'il n'existe pas.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open"}],
       "outputs": [{"id": "out", "name": "octets", "type": "f64"}],
       "expr": "flrt::file_size($p, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.list", "name": "Lister un dossier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "lister contenu dossier fichiers dir ls glob",
       "description": "Les noms des fichiers et des sous-dossiers qui suivent le motif, triés : * pour une suite quelconque de caractères, ? pour un caractère, plusieurs motifs séparés par « ; » (*.csv;*.txt), sans distinguer majuscules et minuscules. Lève une erreur (code −3) si le dossier ne peut pas être lu.",
-      "inputs": [{"id": "p", "name": "dossier", "type": "string"}, {"id": "pattern", "name": "motif", "type": "string", "default": "*"}],
+      "inputs": [{"id": "p", "name": "dossier", "type": "string", "path": "folder"}, {"id": "pattern", "name": "motif", "type": "string", "default": "*"}],
       "outputs": [{"id": "files", "name": "fichiers", "type": "string[]"}, {"id": "folders", "name": "dossiers", "type": "string[]"}],
       "code": ["flrt::list_folder($p, $pattern, $files, $folders, $ICI);"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.mkdir", "name": "Créer un dossier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "mkdir répertoire créer dossier",
       "description": "Crée le dossier, et ceux qui le contiennent s'il le faut ; ne fait rien s'il existe déjà. Rend le chemin. Lève une erreur (code −3) en cas d'échec.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "any"}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "code": ["flrt::make_folder($p, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.copy", "name": "Copier un fichier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "copier dupliquer copy sauvegarde",
       "description": "Copie le fichier vers la destination : le chemin de la copie, ou un dossier où la mettre sous le même nom. Une copie existante n'est remplacée que si « remplacer ». Rend le chemin de la copie. Lève une erreur (code −3) en cas d'échec.",
-      "inputs": [{"id": "from", "name": "source", "type": "string"}, {"id": "to", "name": "destination", "type": "string"}, {"id": "replace", "name": "remplacer", "type": "bool", "default": false}],
+      "inputs": [{"id": "from", "name": "source", "type": "string", "path": "open"}, {"id": "to", "name": "destination", "type": "string", "path": "any"}, {"id": "replace", "name": "remplacer", "type": "bool", "default": false}],
       "outputs": [{"id": "out", "name": "copie", "type": "string"}],
       "expr": "flrt::copy_file($from, $to, $replace, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.move", "name": "Renommer ou déplacer", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "renommer déplacer move rename",
       "description": "Donne au fichier ou au dossier un nouveau chemin, ou le met dans un dossier existant. La destination ne doit pas exister. Rend le nouveau chemin. Lève une erreur (code −3) en cas d'échec.",
-      "inputs": [{"id": "from", "name": "source", "type": "string"}, {"id": "to", "name": "destination", "type": "string"}],
+      "inputs": [{"id": "from", "name": "source", "type": "string", "path": "any"}, {"id": "to", "name": "destination", "type": "string", "path": "any"}],
       "outputs": [{"id": "out", "name": "nouveau chemin", "type": "string"}],
       "expr": "flrt::move_path($from, $to, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "file.delete", "name": "Supprimer un fichier", "category": "Fichiers", "group": "Dossiers et fichiers", "style": "block", "keywords": "supprimer effacer delete remove",
       "description": "Supprime le fichier, ou le dossier s'il est vide. Rend faux s'il n'y avait rien à supprimer. Lève une erreur (code −3) si la suppression échoue, par exemple pour un dossier qui n'est pas vide.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "any"}],
       "outputs": [{"id": "out", "name": "supprimé ?", "type": "bool"}],
       "expr": "flrt::remove_path($p, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "ini.read", "name": "Lire une clé INI", "category": "Fichiers", "group": "Fichiers INI", "style": "block", "keywords": "ini configuration réglages paramètres config cfg clé section lire valeur profil",
       "description": "La valeur de la clé dans la section du fichier INI, du type de la valeur par défaut que vous câblez : une chaîne, un flottant, un entier ou un booléen. Si la clé n'y est pas, rend la valeur par défaut, et « trouvée ? » faux. Section et clé se reconnaissent sans distinguer majuscules et minuscules ; la section vide désigne les clés écrites avant la première section. Un flottant s'écrit 2.5 ou 2,5 ; un entier en décimal, en hexadécimal (0x1F) ou en binaire (0b101) ; un booléen true ou false, vrai ou faux, oui ou non, on ou off, 1 ou 0. La valeur se lit sans ses blancs ni les guillemets qui l'entourent. Lève une erreur (code −3) si le fichier ne peut pas être lu, (code −4) si la valeur n'est pas du type attendu.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "section", "name": "section", "type": "string"}, {"id": "key", "name": "clé", "type": "string"}, {"id": "fallback", "name": "par défaut", "type": "any"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers INI|*.ini;*.cfg"}, {"id": "section", "name": "section", "type": "string"}, {"id": "key", "name": "clé", "type": "string"}, {"id": "fallback", "name": "par défaut", "type": "any"}],
       "outputs": [{"id": "out", "name": "valeur", "type": "any"}, {"id": "found", "name": "trouvée ?", "type": "bool"}],
       "scalar": true,
       "code": ["$out = flrt::ini_read<$T>($p, $section, $key, $fallback, $found, $ICI);"], "includes": ["\"fl_files.h\""]
@@ -2166,7 +2166,7 @@
     {
       "id": "ini.write", "name": "Écrire une clé INI", "category": "Fichiers", "group": "Fichiers INI", "style": "block", "keywords": "ini configuration réglages paramètres config cfg clé section écrire enregistrer valeur profil",
       "description": "Donne à la clé de la section la valeur câblée : une chaîne, un flottant, un entier ou un booléen. Seule la ligne de la clé change ; une clé nouvelle se place après la dernière de sa section, une section nouvelle à la fin du fichier, créé s'il n'existe pas. Les commentaires, l'ordre des lignes, les fins de ligne et l'encodage du fichier restent tels quels. Un flottant s'écrit avec un point et assez de chiffres pour se relire à l'identique ; un booléen, true ou false ; une chaîne entourée de blancs ou de guillemets, entre guillemets. Rend le chemin, pour enchaîner. Lève une erreur (code −3) si le fichier ne peut pas être écrit, (code −4) pour une chaîne de plusieurs lignes ou un nom de section ou de clé incorrect.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "section", "name": "section", "type": "string"}, {"id": "key", "name": "clé", "type": "string"}, {"id": "value", "name": "valeur", "type": "any"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "save", "files": "Fichiers INI|*.ini;*.cfg"}, {"id": "section", "name": "section", "type": "string"}, {"id": "key", "name": "clé", "type": "string"}, {"id": "value", "name": "valeur", "type": "any"}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "scalar": true,
       "code": ["flrt::ini_write<$T>($p, $section, $key, $value, $ICI);", "$out = $p;"], "includes": ["\"fl_files.h\""]
@@ -2174,35 +2174,35 @@
     {
       "id": "ini.sections", "name": "Lister les sections INI", "category": "Fichiers", "group": "Fichiers INI", "style": "block", "keywords": "ini configuration réglages config cfg sections lister noms",
       "description": "Les noms des sections du fichier INI, dans son ordre, chacun une fois, tels qu'ils y sont écrits. La section vide vient en tête quand des clés précèdent la première section. Lève une erreur (code −3) si le fichier ne peut pas être lu.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers INI|*.ini;*.cfg"}],
       "outputs": [{"id": "out", "name": "sections", "type": "string[]"}],
       "expr": "flrt::ini_sections($p, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "ini.keys", "name": "Lister les clés INI", "category": "Fichiers", "group": "Fichiers INI", "style": "block", "keywords": "ini configuration réglages config cfg clés valeurs section lister",
       "description": "Les clés de la section, dans l'ordre du fichier, chacune une fois, et leurs valeurs en texte, sans les blancs ni les guillemets qui les entourent. Deux tableaux vides si la section n'y est pas. Lève une erreur (code −3) si le fichier ne peut pas être lu.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "section", "name": "section", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers INI|*.ini;*.cfg"}, {"id": "section", "name": "section", "type": "string"}],
       "outputs": [{"id": "keys", "name": "clés", "type": "string[]"}, {"id": "values", "name": "valeurs", "type": "string[]"}],
       "code": ["flrt::ini_keys($p, $section, $keys, $values, $ICI);"], "includes": ["\"fl_files.h\""]
     },
     {
       "id": "ini.remove_key", "name": "Supprimer une clé INI", "category": "Fichiers", "group": "Fichiers INI", "style": "block", "keywords": "ini configuration réglages config cfg clé supprimer effacer retirer",
       "description": "Retire du fichier INI la ligne de la clé dans la section, et le reste ne change pas. Rend faux s'il n'y avait rien à supprimer, fichier absent compris. Lève une erreur (code −3) si le fichier ne peut pas être lu ou écrit.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "section", "name": "section", "type": "string"}, {"id": "key", "name": "clé", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers INI|*.ini;*.cfg"}, {"id": "section", "name": "section", "type": "string"}, {"id": "key", "name": "clé", "type": "string"}],
       "outputs": [{"id": "out", "name": "supprimée ?", "type": "bool"}],
       "expr": "flrt::ini_remove_key($p, $section, $key, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "ini.remove_section", "name": "Supprimer une section INI", "category": "Fichiers", "group": "Fichiers INI", "style": "block", "keywords": "ini configuration réglages config cfg section supprimer effacer retirer",
       "description": "Retire du fichier INI la section : son en-tête, les commentaires écrits juste au-dessus, et ses lignes jusqu'à la section suivante. La section vide : les clés écrites avant la première section. Rend faux s'il n'y avait rien à supprimer, fichier absent compris. Lève une erreur (code −3) si le fichier ne peut pas être lu ou écrit.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "section", "name": "section", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers INI|*.ini;*.cfg"}, {"id": "section", "name": "section", "type": "string"}],
       "outputs": [{"id": "out", "name": "supprimée ?", "type": "bool"}],
       "expr": "flrt::ini_remove_section($p, $section, $ICI)", "includes": ["\"fl_files.h\""]
     },
     {
       "id": "json.read", "name": "Lire une valeur JSON", "category": "Fichiers", "group": "Fichiers JSON", "style": "block", "keywords": "json lire valeur emplacement configuration réglages résultats objet tableau pointer",
       "description": "La valeur à l'emplacement du fichier JSON, du type de la valeur par défaut que vous câblez : une chaîne, un flottant, un entier, un booléen, ou un tableau d'une ou deux dimensions de l'un d'eux. Si l'emplacement n'existe pas, ou vaut null, rend la valeur par défaut, et « trouvée ? » faux. Un emplacement désigne une valeur : des noms séparés par des points et des indices entre crochets, comptés depuis 0 (banc.voies[2].gain), ou la forme JSON Pointer (/banc/voies/2/gain) ; vide, le document entier. Un entier est un nombre sans partie décimale ; une chaîne lit aussi le texte JSON d'un objet ou d'un tableau, tel qu'il est écrit. Lève une erreur (code −3) si le fichier ne peut pas être lu, (code −4) s'il n'est pas du JSON valide, ou si la valeur n'est pas du type attendu.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "at", "name": "emplacement", "type": "string", "default": ""}, {"id": "fallback", "name": "par défaut", "type": "any"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers JSON|*.json"}, {"id": "at", "name": "emplacement", "type": "string", "default": ""}, {"id": "fallback", "name": "par défaut", "type": "any"}],
       "outputs": [{"id": "out", "name": "valeur", "type": "any"}, {"id": "found", "name": "trouvée ?", "type": "bool"}],
       "plain": true,
       "code": ["$out = flrt::json_file_read<$T>($p, $at, $fallback, $found, $ICI);"], "includes": ["\"fl_json.h\""]
@@ -2210,7 +2210,7 @@
     {
       "id": "json.write", "name": "Écrire une valeur JSON", "category": "Fichiers", "group": "Fichiers JSON", "style": "block", "keywords": "json écrire enregistrer valeur emplacement configuration réglages résultats objet tableau",
       "description": "Donne à l'emplacement du fichier JSON la valeur câblée : une chaîne, un flottant, un entier, un booléen, ou un tableau d'une ou deux dimensions de l'un d'eux. Seul le texte de la valeur change ; l'indentation, l'ordre des membres, l'écriture des nombres, les fins de ligne et l'encodage du fichier restent tels quels. Ce qui manque sur le chemin est créé : un objet par nom, un tableau par [0] ; un élément s'ajoute à la fin d'un tableau par l'indice qui suit le dernier. Un fichier qui n'existe pas est créé, indenté de deux espaces. Un emplacement désigne une valeur : des noms séparés par des points et des indices entre crochets, comptés depuis 0 (banc.voies[2].gain), ou la forme JSON Pointer (/banc/voies/2/gain) ; vide, le document entier. Rend le chemin, pour enchaîner. Lève une erreur (code −3) si le fichier ne peut pas être lu ou écrit, (code −4) s'il n'est pas du JSON valide, si l'emplacement ne peut pas être créé, ou pour un flottant infini ou NaN.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "at", "name": "emplacement", "type": "string"}, {"id": "value", "name": "valeur", "type": "any"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "save", "files": "Fichiers JSON|*.json"}, {"id": "at", "name": "emplacement", "type": "string"}, {"id": "value", "name": "valeur", "type": "any"}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "plain": true,
       "code": ["flrt::json_file_write<$T>($p, $at, $value, $ICI);", "$out = $p;"], "includes": ["\"fl_json.h\""]
@@ -2218,21 +2218,21 @@
     {
       "id": "json.keys", "name": "Clés JSON", "category": "Fichiers", "group": "Fichiers JSON", "style": "block", "keywords": "json clés noms membres objet lister parcourir",
       "description": "Les noms des membres de l'objet à l'emplacement du fichier JSON, dans l'ordre du fichier, chacun une fois ; aucun si l'emplacement n'est pas un objet. Un emplacement désigne une valeur : des noms séparés par des points et des indices entre crochets, comptés depuis 0 (banc.voies[2].gain), ou la forme JSON Pointer (/banc/voies/2/gain) ; vide, le document entier. Lève une erreur (code −3) si le fichier ne peut pas être lu, (code −4) s'il n'est pas du JSON valide.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "at", "name": "emplacement", "type": "string", "default": ""}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers JSON|*.json"}, {"id": "at", "name": "emplacement", "type": "string", "default": ""}],
       "outputs": [{"id": "out", "name": "clés", "type": "string[]"}],
       "expr": "flrt::json_file_keys($p, $at, $ICI)", "includes": ["\"fl_json.h\""]
     },
     {
       "id": "json.examine", "name": "Examiner une valeur JSON", "category": "Fichiers", "group": "Fichiers JSON", "style": "block", "keywords": "json nature type taille nombre éléments membres existe",
       "description": "Ce qu'est la valeur à l'emplacement du fichier JSON : objet, tableau, chaîne, nombre, booléen ou null, et une chaîne vide si elle n'y est pas ; et sa taille, le nombre de membres d'un objet ou d'éléments d'un tableau, 0 sinon. Un emplacement désigne une valeur : des noms séparés par des points et des indices entre crochets, comptés depuis 0 (banc.voies[2].gain), ou la forme JSON Pointer (/banc/voies/2/gain) ; vide, le document entier. Lève une erreur (code −3) si le fichier ne peut pas être lu, (code −4) s'il n'est pas du JSON valide.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "at", "name": "emplacement", "type": "string", "default": ""}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers JSON|*.json"}, {"id": "at", "name": "emplacement", "type": "string", "default": ""}],
       "outputs": [{"id": "nature", "name": "nature", "type": "string"}, {"id": "size", "name": "taille", "type": "i32"}],
       "code": ["flrt::json_file_examine($p, $at, $nature, $size, $ICI);"], "includes": ["\"fl_json.h\""]
     },
     {
       "id": "json.remove", "name": "Supprimer une valeur JSON", "category": "Fichiers", "group": "Fichiers JSON", "style": "block", "keywords": "json supprimer retirer effacer membre élément",
       "description": "Retire du fichier JSON le membre ou l'élément à l'emplacement, avec sa virgule ; le reste ne change pas. Un nom présent plusieurs fois dans un objet est retiré partout. Un emplacement désigne une valeur : des noms séparés par des points et des indices entre crochets, comptés depuis 0 (banc.voies[2].gain), ou la forme JSON Pointer (/banc/voies/2/gain) ; vide, le document entier. Rend faux s'il n'y avait rien à supprimer, fichier absent compris. Lève une erreur (code −3) si le fichier ne peut pas être lu ou écrit, (code −4) s'il n'est pas du JSON valide, ou pour l'emplacement vide.",
-      "inputs": [{"id": "p", "name": "chemin", "type": "string"}, {"id": "at", "name": "emplacement", "type": "string"}],
+      "inputs": [{"id": "p", "name": "chemin", "type": "string", "path": "open", "files": "Fichiers JSON|*.json"}, {"id": "at", "name": "emplacement", "type": "string"}],
       "outputs": [{"id": "out", "name": "supprimée ?", "type": "bool"}],
       "expr": "flrt::json_file_remove($p, $at, $ICI)", "includes": ["\"fl_json.h\""]
     },
@@ -2284,14 +2284,14 @@
     {
       "id": "image.read", "name": "Lire une image", "category": "Image", "group": "Fichiers et capture", "style": "block", "keywords": "lire ouvrir charger image photo fichier png bmp jpeg jpg bitmap",
       "description": "Lit un fichier PNG, BMP ou JPEG : le format se reconnaît à son contenu, quelle que soit l'extension. Toutes les sortes de PNG (palette, gris, 16 bits, transparence, entrelacé) ; les BMP de 1 à 32 bits, compressés ou non ; les JPEG classiques et progressifs, tournés selon leur orientation EXIF (une photo prise de côté se lit droite). L'image est en RVBA, 8 bits par composante. Un chemin relatif part du dossier courant. Lève une erreur (code −3) si le fichier ne se lit pas (introuvable, accès refusé), et (code −15) si ce n'est pas une image PNG, BMP ou JPEG, ou si elle est abîmée.",
-      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": ""}],
+      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": "", "path": "open", "files": "Images|*.png;*.bmp;*.jpg;*.jpeg"}],
       "outputs": [{"id": "out", "name": "image", "type": "image"}],
       "expr": "flrt::image_read($path, $ICI)", "includes": ["\"fl_image.h\""]
     },
     {
       "id": "image.write", "name": "Écrire une image", "category": "Image", "group": "Fichiers et capture", "style": "block", "keywords": "écrire enregistrer sauver image photo fichier png bmp jpeg jpg qualité compression",
       "description": "Écrit l'image dans un fichier, au format que dit son extension : .png (sans perte, transparence comprise), .bmp (sans perte ; 24 bits, ou 32 bits avec la transparence), .jpg ou .jpeg (avec perte, sans transparence ; qualité de 1 à 100). Remplace le fichier s'il existe. Rend le chemin, pour enchaîner. Lève une erreur (code −15) si l'image est vide ou l'extension inconnue, et (code −3) si le fichier ne s'écrit pas.",
-      "inputs": [{"id": "image", "name": "image", "type": "image"}, {"id": "path", "name": "chemin", "type": "string", "default": ""}, {"id": "quality", "name": "qualité JPEG", "type": "i32", "default": 90}],
+      "inputs": [{"id": "image", "name": "image", "type": "image"}, {"id": "path", "name": "chemin", "type": "string", "default": "", "path": "save", "files": ["Image PNG|*.png", "Image JPEG|*.jpg;*.jpeg", "Image BMP|*.bmp"]}, {"id": "quality", "name": "qualité JPEG", "type": "i32", "default": 90}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "code": ["flrt::image_write($image, $path, $quality, $ICI);", "$out = $path;"], "includes": ["\"fl_image.h\""]
     },
@@ -2540,7 +2540,7 @@
     {
       "id": "video.create", "name": "Créer une vidéo", "category": "Vidéo", "group": "Fichier vidéo", "style": "block", "keywords": "créer écrire enregistrer vidéo film avi mjpeg fichier cadence qualité",
       "description": "Crée une vidéo AVI en MJPEG, que lisent Windows (Films et TV), VLC, FFmpeg et OpenCV : chaque image y est un JPEG de cette qualité (de 1 à 100), à cette cadence (de 0,01 à 1000 images par seconde). Remplace le fichier s'il existe. « Ajouter une image » la remplit ; « Fermer la vidéo » écrit ses index : elle se ferme aussi d'elle-même quand plus rien ne s'en sert, et un programme arrêté en route laisse une vidéo que les lecteurs (et « Ouvrir une vidéo ») lisent jusqu'à sa dernière image. Au-delà d'un gigaoctet, l'extension OpenDML. Lève une erreur (code −3) si le fichier ne se crée pas, et (code −16) pour une cadence ou une qualité hors de ses bornes.",
-      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": ""}, {"id": "fps", "name": "cadence", "type": "f64", "default": 25}, {"id": "quality", "name": "qualité", "type": "i32", "default": 85}],
+      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": "", "path": "save", "files": "Vidéo AVI|*.avi"}, {"id": "fps", "name": "cadence", "type": "f64", "default": 25}, {"id": "quality", "name": "qualité", "type": "i32", "default": 85}],
       "outputs": [{"id": "out", "name": "vidéo", "type": "video"}],
       "expr": "flrt::video_create($path, $fps, $quality, $ICI)", "includes": ["\"fl_video.h\""]
     },
@@ -2554,7 +2554,7 @@
     {
       "id": "video.open", "name": "Ouvrir une vidéo", "category": "Vidéo", "group": "Fichier vidéo", "style": "block", "keywords": "ouvrir lire vidéo film avi mp4 mov wmv fichier",
       "description": "Ouvre une vidéo pour la lire : un AVI en MJPEG (celui de « Créer une vidéo ») ou non compressé partout ; sous Windows, aussi tout ce que Windows sait lire (MP4, MOV, WMV, AVI d'un autre codec), par Media Foundation. Lève une erreur (code −3) si le fichier ne s'ouvre pas, et (code −16) si ce n'est pas une vidéo que ce système lit, ou si elle est abîmée.",
-      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": ""}],
+      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": "", "path": "open", "files": "Vidéos|*.avi;*.mp4;*.mov;*.wmv"}],
       "outputs": [{"id": "out", "name": "vidéo", "type": "video"}],
       "expr": "flrt::video_open($path, $ICI)", "includes": ["\"fl_video.h\""]
     },
@@ -2583,14 +2583,14 @@
     {
       "id": "sound.read", "name": "Lire un son", "category": "Son", "group": "Fichier", "style": "block", "keywords": "lire ouvrir charger son audio fichier wav wave pcm enregistrement musique",
       "description": "Lit un fichier WAV : PCM de 8, 16, 24 ou 32 bits, ou flottants de 32 ou 64 bits, de 1 à 32 voies, à en-tête simple ou étendu (WAVE_FORMAT_EXTENSIBLE), et le RF64 (le WAV de plus de 4 Go). Les échantillons sont rangés en flottants, la pleine échelle de −1 à 1. Un son tient au plus 268 millions d'échantillons (50 minutes de stéréo à 44,1 kHz). Un chemin relatif part du dossier courant. Lève une erreur (code −3) si le fichier ne se lit pas (introuvable, accès refusé), et (code −17) si ce n'est pas un WAV, s'il est abîmé, trop long, ou compressé (A-law, µ-law, ADPCM, MP3…).",
-      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": ""}],
+      "inputs": [{"id": "path", "name": "chemin", "type": "string", "default": "", "path": "open", "files": "Sons WAV|*.wav"}],
       "outputs": [{"id": "out", "name": "son", "type": "sound"}],
       "expr": "flrt::sound_read($path, $ICI)", "includes": ["\"fl_sound.h\""]
     },
     {
       "id": "sound.write", "name": "Écrire un son", "category": "Son", "group": "Fichier", "style": "block", "keywords": "écrire enregistrer sauver son audio fichier wav wave pcm 16 24 bits flottant",
       "description": "Écrit le son dans un fichier WAV, au format choisi : PCM 16 bits (celui d'un CD), 24 bits, ou flottants de 32 bits, sans perte (une valeur au-delà de ±1 y est gardée ; en PCM, elle est écrêtée). Au-delà de deux voies, l'en-tête étendu, les voies placées comme celles d'un 5.1 (six voies) ou d'un 7.1 (huit). Remplace le fichier s'il existe. Rend le chemin, pour enchaîner. Lève une erreur (code −17) si le son est vide ou si le fichier dépasserait 4 Go, et (code −3) si le fichier ne s'écrit pas.",
-      "inputs": [{"id": "sound", "name": "son", "type": "sound"}, {"id": "path", "name": "chemin", "type": "string", "default": ""}, {"id": "format", "name": "format", "type": "string", "default": "16 bits", "values": ["16 bits", "24 bits", "32 bits flottants"]}],
+      "inputs": [{"id": "sound", "name": "son", "type": "sound"}, {"id": "path", "name": "chemin", "type": "string", "default": "", "path": "save", "files": "Son WAV|*.wav"}, {"id": "format", "name": "format", "type": "string", "default": "16 bits", "values": ["16 bits", "24 bits", "32 bits flottants"]}],
       "outputs": [{"id": "out", "name": "chemin", "type": "string"}],
       "expr": "flrt::sound_write($sound, $path, $format, $ICI)", "includes": ["\"fl_sound.h\""]
     },
@@ -2998,7 +2998,7 @@
     {
       "id": "link.process_start", "name": "Lancer un programme", "category": "Liaisons", "group": "Ouvrir", "style": "block", "keywords": "programme processus lancer pipe anonyme entrée sortie standard stdin stdout commande exécuter dialogue script python",
       "description": "Lance un programme et tient son entrée et sa sortie standard, par ses pipes anonymes : « Écrire » lui parle, « Lire » l'écoute, pendant qu'il tourne. La commande passe par l'interpréteur du système (cmd.exe sous Windows, /bin/sh ailleurs), comme « Exécuter une commande » : « python -u mesure.py », « sort », « ping 192.168.1.1 ». Dossier : son dossier de travail ; vide, celui du programme. Sa sortie d'erreur va à la console, ou rejoint sa sortie si la propriété le demande. « Finir l'émission » ferme son entrée, « Attendre la fin du programme » rend son code de sortie, « Arrêter le programme » l'arrête ; fermer la liaison ferme ses pipes sans l'arrêter. Bien des programmes retiennent ce qu'ils écrivent quand leur sortie est un pipe : s'ils ont une option pour l'écrire aussitôt (python -u), donnez-la. Lève une erreur (code −10) si le lancement échoue.",
-      "inputs": [{"id": "command", "name": "commande", "type": "string", "default": ""}, {"id": "directory", "name": "dossier", "type": "string", "default": ""}],
+      "inputs": [{"id": "command", "name": "commande", "type": "string", "default": ""}, {"id": "directory", "name": "dossier", "type": "string", "default": "", "path": "folder"}],
       "outputs": [{"id": "out", "name": "liaison", "type": "link"}],
       "params": [{"id": "merge", "name": "Joindre sa sortie d'erreur à sa sortie", "type": "bool", "default": false}],
       "expr": "flrt::link_process_start($command, $directory, $merge, $ICI)", "includes": ["\"fl_link.h\""]
@@ -3006,7 +3006,7 @@
     {
       "id": "link.process_start_args", "name": "Lancer avec des arguments", "category": "Liaisons", "group": "Ouvrir", "style": "block", "keywords": "programme processus lancer arguments sans interpréteur shell argv exécuter espaces guillemets chemin",
       "description": "Lance un programme sans passer par l'interpréteur du système, et tient son entrée et sa sortie standard comme « Lancer un programme ». Chaque élément du tableau est un argument, que le programme reçoit tel quel, quoi qu'il contienne : des espaces, des guillemets, un « & », un chemin avec des accents. Rien n'y est interprété : ni « > » ni « | » ni « %VARIABLE% » ; pour cela, « Lancer un programme » prend une commande. Programme : un chemin, ou un nom que le système cherche comme il cherche une commande. Un fichier .bat ou .cmd ne se lance pas ainsi. Lève une erreur (code −10) si le programme est introuvable.",
-      "inputs": [{"id": "program", "name": "programme", "type": "string", "default": ""}, {"id": "args", "name": "arguments", "type": "string[]", "default": []}, {"id": "directory", "name": "dossier", "type": "string", "default": ""}],
+      "inputs": [{"id": "program", "name": "programme", "type": "string", "default": "", "path": "open"}, {"id": "args", "name": "arguments", "type": "string[]", "default": []}, {"id": "directory", "name": "dossier", "type": "string", "default": "", "path": "folder"}],
       "outputs": [{"id": "out", "name": "liaison", "type": "link"}],
       "params": [{"id": "merge", "name": "Joindre sa sortie d'erreur à sa sortie", "type": "bool", "default": false}],
       "expr": "flrt::link_process_start_args($program, $args, $directory, $merge, $ICI)", "includes": ["\"fl_link.h\""]
@@ -3258,7 +3258,7 @@
     {
       "id": "ssh.connection", "name": "Connexion SSH", "category": "Liaisons", "group": "SSH", "style": "block", "keywords": "ssh connexion distant hôte serveur machine raspberry linux utilisateur compte mot de passe clé privée port 22 openssh",
       "description": "Désigne une machine à joindre par SSH : l'hôte (un nom ou une adresse, ou « utilisateur@hôte »), le compte, et la façon de s'y présenter. Rien n'est envoyé ici : chaque bloc qui reçoit la connexion se connecte, fait son travail et se déconnecte. Sans mot de passe, ssh se présente avec une clé : celle du fichier donné en « clé » (la clé privée, sans « .pub »), sinon celles qu'il trouve seul (le dossier ~/.ssh, l'agent), et il ne pose aucune question. Avec un mot de passe, ssh le demande à ce programme, qui le lui rend sans l'écrire sur une ligne de commande ni dans un fichier ; cela demande OpenSSH 8.4, ou 8.6 sous Windows. Avec une clé et un mot de passe, celui-ci est aussi la phrase secrète de la clé. Un mot de passe écrit dans le diagramme se lit dans le fichier du projet : préférez une clé, ou lisez-le d'un fichier ou d'une variable d'environnement. Clé de l'hôte : par défaut, un hôte encore inconnu est accepté et retenu, et un hôte dont la clé a changé est refusé. Le port 22 et un utilisateur vide laissent à ssh ce que votre fichier ~/.ssh/config prévoit pour cet hôte. Le programme passe par le client OpenSSH du système (ssh, scp), que Windows 10 et 11 fournissent. Lève une erreur (code −4) si l'hôte, l'utilisateur, le port ou le mot de passe sont incorrects.",
-      "inputs": [{"id": "host", "name": "hôte", "type": "string", "default": ""}, {"id": "user", "name": "utilisateur", "type": "string", "default": ""}, {"id": "password", "name": "mot de passe", "type": "string", "default": ""}, {"id": "key", "name": "clé", "type": "string", "default": ""}],
+      "inputs": [{"id": "host", "name": "hôte", "type": "string", "default": ""}, {"id": "user", "name": "utilisateur", "type": "string", "default": ""}, {"id": "password", "name": "mot de passe", "type": "string", "default": ""}, {"id": "key", "name": "clé", "type": "string", "default": "", "path": "open"}],
       "outputs": [{"id": "out", "name": "connexion", "type": "ssh"}],
       "params": [{"id": "port", "name": "Port", "type": "i32", "default": 22}, {"id": "hostkey", "name": "Clé de l'hôte", "type": "string", "default": "accept-new", "choices": [["accept-new", "Accepter un hôte inconnu, refuser un hôte changé"], ["yes", "Exiger un hôte déjà connu"], ["no", "Ne rien vérifier"]]}, {"id": "timeout", "name": "Délai de connexion (ms)", "type": "i32", "default": 10000}],
       "expr": "flrt::ssh_connection($host, $user, $password, $key, $port, $hostkey, $timeout, $ICI)", "includes": ["\"fl_ssh.h\""]
@@ -3282,7 +3282,7 @@
     {
       "id": "ssh.upload", "name": "Envoyer un fichier (SCP)", "category": "Liaisons", "group": "SSH", "style": "block", "keywords": "ssh scp sftp envoyer copier fichier dossier téléverser upload déposer transférer distant", "waits": true,
       "description": "Copie un fichier de cette machine vers l'hôte. Destination : le chemin d'arrivée sur l'hôte, un fichier ou un dossier existant ; relatif, il part du dossier du compte. Un fichier du même nom est remplacé. Si la propriété le dit, c'est un dossier qui part, avec tout son contenu. Le délai couvre la copie entière, en millisecondes ; −1 : pas de limite. Dans une tâche priée de s'arrêter, la copie est abandonnée sans erreur. Lève une erreur (code −3) si le fichier à envoyer n'existe pas. Lève une erreur (code −10) si la connexion échoue : hôte introuvable ou muet, connexion refusée, clé ou mot de passe refusés, hôte inconnu ou changé, client OpenSSH absent.",
-      "inputs": [{"id": "ssh", "name": "connexion", "type": "ssh"}, {"id": "local", "name": "fichier", "type": "string", "default": ""}, {"id": "remote", "name": "destination", "type": "string", "default": ""}],
+      "inputs": [{"id": "ssh", "name": "connexion", "type": "ssh"}, {"id": "local", "name": "fichier", "type": "string", "default": "", "path": "any"}, {"id": "remote", "name": "destination", "type": "string", "default": ""}],
       "outputs": [{"id": "out", "name": "connexion", "type": "ssh"}],
       "params": [{"id": "recursive", "name": "Un dossier, avec son contenu", "type": "bool", "default": false}, {"id": "timeout", "name": "Délai (ms)", "type": "i32", "default": -1}],
       "code": ["flrt::ssh_upload($ssh, $local, $remote, $recursive, $timeout, $ICI);", "$out = $ssh;"], "includes": ["\"fl_ssh.h\""]
@@ -3290,7 +3290,7 @@
     {
       "id": "ssh.download", "name": "Récupérer un fichier (SCP)", "category": "Liaisons", "group": "SSH", "style": "block", "keywords": "ssh scp sftp récupérer rapatrier copier fichier dossier télécharger download distant journal log", "waits": true,
       "description": "Copie un fichier de l'hôte vers cette machine. Fichier distant : son chemin sur l'hôte ; relatif, il part du dossier du compte. Destination : le fichier à écrire, ou un dossier existant, où il garde son nom. Rend le chemin du fichier écrit. Si la propriété le dit, c'est un dossier qui vient, avec tout son contenu. Le délai couvre la copie entière, en millisecondes ; −1 : pas de limite. Dans une tâche priée de s'arrêter, la copie est abandonnée sans erreur, et le chemin rendu est vide. Lève une erreur (code −3) si le dossier où écrire n'existe pas. Lève une erreur (code −10) si la connexion échoue : hôte introuvable ou muet, connexion refusée, clé ou mot de passe refusés, hôte inconnu ou changé, client OpenSSH absent.",
-      "inputs": [{"id": "ssh", "name": "connexion", "type": "ssh"}, {"id": "remote", "name": "fichier distant", "type": "string", "default": ""}, {"id": "local", "name": "destination", "type": "string", "default": ""}],
+      "inputs": [{"id": "ssh", "name": "connexion", "type": "ssh"}, {"id": "remote", "name": "fichier distant", "type": "string", "default": ""}, {"id": "local", "name": "destination", "type": "string", "default": "", "path": "any"}],
       "outputs": [{"id": "out", "name": "connexion", "type": "ssh"}, {"id": "file", "name": "fichier", "type": "string"}],
       "params": [{"id": "recursive", "name": "Un dossier, avec son contenu", "type": "bool", "default": false}, {"id": "timeout", "name": "Délai (ms)", "type": "i32", "default": -1}],
       "code": ["$file = flrt::ssh_download($ssh, $remote, $local, $recursive, $timeout, $ICI);", "$out = $ssh;"], "includes": ["\"fl_ssh.h\""]
@@ -3383,7 +3383,7 @@
     {
       "id": "web.download", "name": "Télécharger un fichier", "category": "Web", "group": "Requêtes", "style": "block", "keywords": "http https web télécharger download fichier enregistrer disque gros", "waits": true,
       "description": "Écrit dans un fichier ce qu'une adresse répond, à mesure que cela arrive, sans le tenir en mémoire : pour un fichier volumineux, une image, une archive. Fichier : le chemin où l'écrire, ou un dossier existant, où il prend le nom que lui donne l'adresse. Il n'apparaît sous son nom qu'une fois entier, et remplace alors un fichier du même nom. Rend son chemin, sa taille en octets et le code de la réponse. Session : sans fil, les réglages ordinaires (certificat vérifié, redirections suivies, proxy du système) ; sinon ceux de la session, son adresse de base et ses en-têtes. Le délai couvre l'échange entier, en millisecondes ; −1 : pas de limite d'ensemble. Sans limite d'ensemble, la requête n'échoue que si le serveur reste deux minutes sans rien envoyer. Dans une tâche priée de s'arrêter, la requête est abandonnée sans erreur : aucun fichier n'est écrit, et le code vaut 0. Lève une erreur (code −11) si le serveur ne répond pas : hôte introuvable, connexion refusée, délai dépassé, certificat refusé ; et, si la propriété le dit, quand il répond 4xx ou 5xx.",
-      "inputs": [{"id": "web", "name": "session", "type": "web_session", "optional": true}, {"id": "url", "name": "adresse", "type": "string", "default": ""}, {"id": "path", "name": "fichier", "type": "string", "default": ""}],
+      "inputs": [{"id": "web", "name": "session", "type": "web_session", "optional": true}, {"id": "url", "name": "adresse", "type": "string", "default": ""}, {"id": "path", "name": "fichier", "type": "string", "default": "", "path": "any"}],
       "outputs": [{"id": "out", "name": "session", "type": "web_session"}, {"id": "file", "name": "fichier", "type": "string"}, {"id": "size", "name": "taille", "type": "f64"}, {"id": "code", "name": "code", "type": "i32"}],
       "params": [{"id": "strict", "name": "Une réponse 4xx ou 5xx est une erreur", "type": "bool", "default": true}, {"id": "timeout", "name": "Délai (ms)", "type": "i32", "default": -1}],
       "code": ["$file = flrt::web_download($web, $url, $path, $strict, $timeout, $size, $code, $ICI);", "$out = $web;"], "includes": ["\"fl_web.h\""]
@@ -3391,7 +3391,7 @@
     {
       "id": "web.upload", "name": "Envoyer un fichier", "category": "Web", "group": "Requêtes", "style": "block", "keywords": "http https web envoyer upload fichier déposer put post formulaire multipart", "waits": true,
       "description": "Envoie le contenu d'un fichier à une adresse, lu à mesure, et rend ce que le serveur répond. Trois manières, selon ce qu'attend le serveur : PUT ou POST avec le contenu brut du fichier, ou un formulaire comme en envoie une page web (« multipart »), où le fichier est un champ dont on donne le nom. Le type du contenu est celui que dit l'extension du fichier. Session : sans fil, les réglages ordinaires (certificat vérifié, redirections suivies, proxy du système) ; sinon ceux de la session, son adresse de base et ses en-têtes. Le délai couvre l'échange entier, en millisecondes ; −1 : pas de limite d'ensemble. Dans une tâche priée de s'arrêter, la requête est abandonnée sans erreur : le corps rendu est vide, et le code vaut 0. Lève une erreur (code −11) si le serveur ne répond pas : hôte introuvable, connexion refusée, délai dépassé, certificat refusé ; et, si la propriété le dit, quand il répond 4xx ou 5xx.",
-      "inputs": [{"id": "web", "name": "session", "type": "web_session", "optional": true}, {"id": "url", "name": "adresse", "type": "string", "default": ""}, {"id": "path", "name": "fichier", "type": "string", "default": ""}],
+      "inputs": [{"id": "web", "name": "session", "type": "web_session", "optional": true}, {"id": "url", "name": "adresse", "type": "string", "default": ""}, {"id": "path", "name": "fichier", "type": "string", "default": "", "path": "open"}],
       "outputs": [{"id": "out", "name": "session", "type": "web_session"}, {"id": "body", "name": "corps", "type": "string"}, {"id": "code", "name": "code", "type": "i32"}],
       "params": [{"id": "how", "name": "Manière", "type": "string", "default": "put", "choices": [["put", "PUT, le contenu brut"], ["post", "POST, le contenu brut"], ["form", "POST, un formulaire (multipart)"]]}, {"id": "field", "name": "Nom du champ", "type": "string", "default": "file", "when": {"how": ["form"]}}, {"id": "strict", "name": "Une réponse 4xx ou 5xx est une erreur", "type": "bool", "default": true}, {"id": "timeout", "name": "Délai (ms)", "type": "i32", "default": -1}],
       "code": ["$body = flrt::web_upload($web, $url, $path, $how, $field, $strict, $timeout, $code, $ICI);", "$out = $web;"], "includes": ["\"fl_web.h\""]
@@ -3513,14 +3513,14 @@
     {
       "id": "web.reply_file", "name": "Répondre par un fichier", "category": "Web", "group": "Répondre", "style": "block", "keywords": "http web serveur répondre fichier image page télécharger envoyer",
       "description": "Répond par le contenu d'un fichier, lu à mesure, avec le type que dit son extension (.html, .json, .png, .csv…). « trouvé ? » faux : le fichier n'existe pas, et le client a reçu « 404 ».",
-      "inputs": [{"id": "request", "name": "requête", "type": "web_request"}, {"id": "path", "name": "fichier", "type": "string", "default": ""}],
+      "inputs": [{"id": "request", "name": "requête", "type": "web_request"}, {"id": "path", "name": "fichier", "type": "string", "default": "", "path": "open"}],
       "outputs": [{"id": "found", "name": "trouvé ?", "type": "bool"}],
       "expr": "flrt::web_reply_file($request, $path, $ICI)", "includes": ["\"fl_serve.h\""]
     },
     {
       "id": "web.reply_folder", "name": "Répondre depuis un dossier", "category": "Web", "group": "Répondre", "style": "block", "keywords": "http web serveur site statique dossier pages html css javascript fichiers index",
       "description": "Sert un site rangé dans un dossier : répond par le fichier que le chemin de la requête y désigne (« /images/courbe.png »), ou par son « index.html » si c'est un dossier. Rien ne sort du dossier : ni « .. », ni fichier caché, ni nom réservé par le système. « trouvé ? » faux : rien à ce chemin, et le client a reçu « 404 » (« 405 » pour une autre méthode que GET ou HEAD). Lève une erreur (code −3) si le dossier n'existe pas.",
-      "inputs": [{"id": "request", "name": "requête", "type": "web_request"}, {"id": "folder", "name": "dossier", "type": "string", "default": ""}],
+      "inputs": [{"id": "request", "name": "requête", "type": "web_request"}, {"id": "folder", "name": "dossier", "type": "string", "default": "", "path": "folder"}],
       "outputs": [{"id": "found", "name": "trouvé ?", "type": "bool"}],
       "expr": "flrt::web_reply_folder($request, $folder, $ICI)", "includes": ["\"fl_serve.h\""]
     },

@@ -265,6 +265,15 @@ Json ProjectAnalysis::toJson() const
                     for (const Json& v : t.values) values.push(v);
                     tj.set("values", values);
                 }
+                if (!t.path.empty()) {
+                    // L'entrée attend un chemin du disque : comme l'entrée d'un bloc, pour l'éditeur (paths.js).
+                    tj.set("path", t.path);
+                    if (!t.files.empty()) {
+                        Json files = Json::array();
+                        for (const std::string& f : t.files) files.push(f);
+                        tj.set("files", files);
+                    }
+                }
                 arr.push(tj);
             }
             return arr;
@@ -832,8 +841,14 @@ public:
         // servant à leurs appelants.
         for (auto& kv : result_.vis) {
             for (Terminal& t : kv.second.iface.inputs) {
-                for (const Json& v : expectedValues(kv.first, t.id))
+                const Expected wanted = expectedValues(kv.first, t.id);
+                for (const Json& v : wanted.values)
                     if (isValueOf(t.type, v)) t.values.push_back(v);
+                // Un chemin du disque : pour une chaîne seulement, celle que la constante ou la commande d'un appelant donne.
+                if (t.type == Type::String && !t.repeats) {
+                    t.path = wanted.path;
+                    t.files = wanted.files;
+                }
             }
         }
         // Les membres de classe (0.47) : méthodes de classe et constantes, classes finales et à instance unique.
@@ -2507,18 +2522,40 @@ private:
             if (v.scope == "local" && va.vars[v.id].reads + va.vars[v.id].writes > 0) va.locals.push_back(v.id);
     }
 
+    // Ce qu'attendent, d'une valeur, les entrées qu'elle nourrit : des valeurs connues d'avance, ou un chemin du disque.
+    struct Expected {
+        std::vector<Json> values;         // dans l'ordre où on les rencontre, sans doublon
+        std::string path;                 // « open », « save », « folder » ou « any » ; vide : pas un chemin
+        std::vector<std::string> files;   // les sortes de fichiers proposées, sans doublon
+
+        void add(const Json& v)
+        {
+            const std::string text = v.dumpInline();
+            if (std::none_of(values.begin(), values.end(), [&](const Json& w) { return w.dumpInline() == text; })) values.push_back(v);
+        }
+        void addPath(const std::string& kind, const std::vector<std::string>& filters)
+        {
+            if (kind.empty()) return;
+            path = mergePathKinds(path, kind);
+            for (const std::string& f : filters)
+                if (std::find(files.begin(), files.end(), f) == files.end()) files.push_back(f);
+        }
+    };
+
     // Valeurs attendues par l'entrée varId d'un VI : où que la variable soit lue, ce que sa valeur va
     // piloter. Le sélecteur d'une condition attend les valeurs de ses cas ; l'entrée d'un sous-VI, celles
     // que ce sous-VI attend ; l'entrée d'un bloc, celles que sa définition déclare (« values »). La valeur
     // se suit à travers les tunnels d'entrée des structures, pas à travers un calcul : ce qu'un bloc en
     // fait n'est plus elle. Dans l'ordre où on les rencontre, sans doublon. Un VI qui s'appelle lui-même
     // ne s'attend pas : un appel déjà en cours de parcours ne rend rien.
-    std::vector<Json> expectedValues(const std::string& viName, const std::string& varId)
+    // Du même parcours : le chemin du disque que la valeur est, quand elle va à l'entrée d'un bloc qui en attend un
+    // (« path ») ou à celle d'un sous-VI qui l'y mène.
+    Expected expectedValues(const std::string& viName, const std::string& varId)
     {
         const std::string key = viName + '\n' + varId;
         const auto done = expected_.find(key);
         if (done != expected_.end()) return done->second;
-        std::vector<Json> out;
+        Expected out;
         const auto vit = project_.vis.find(viName);
         if (vit == project_.vis.end() || !expecting_.insert(key).second) return out;
         collectExpected(vit->second.diagram, varId, out);
@@ -2528,7 +2565,7 @@ private:
     }
 
     // Les lectures de la variable, à toutes les profondeurs.
-    void collectExpected(const Diagram& d, const std::string& varId, std::vector<Json>& out)
+    void collectExpected(const Diagram& d, const std::string& varId, Expected& out)
     {
         for (const Node& n : d.nodes) {
             if (n.type == kNodeVar && !isWrite(n) && n.props["var"].asString() == varId) followExpected(d, n.id, "out", out);
@@ -2538,12 +2575,8 @@ private:
 
     // Les broches qu'alimente la sortie pin du nœud node, dans le diagramme d (la face intérieure d'une
     // structure quand node est la structure dont d est un cadre).
-    void followExpected(const Diagram& d, const std::string& node, const std::string& pin, std::vector<Json>& out)
+    void followExpected(const Diagram& d, const std::string& node, const std::string& pin, Expected& out)
     {
-        const auto add = [&out](const Json& v) {
-            const std::string text = v.dumpInline();
-            if (std::none_of(out.begin(), out.end(), [&](const Json& w) { return w.dumpInline() == text; })) out.push_back(v);
-        };
         for (const Wire& w : d.wires) {
             if (w.from.node != node || w.from.pin != pin) continue;
             const Node* target = d.findNode(w.to.node);
@@ -2551,10 +2584,12 @@ private:
             if (target->type == kNodeCase && w.to.pin == kPinSelector) {
                 for (const Diagram& f : target->frames) {
                     if (!f.values.isArray()) continue;
-                    for (const Json& v : f.values.items()) add(v);
+                    for (const Json& v : f.values.items()) out.add(v);
                 }
             } else if (target->type == kNodeSubVi) {
-                for (const Json& v : expectedValues(target->props["vi"].asString(), w.to.pin)) add(v);
+                const Expected inner = expectedValues(target->props["vi"].asString(), w.to.pin);
+                for (const Json& v : inner.values) out.add(v);
+                out.addPath(inner.path, inner.files);
             } else if (target->isStructure()) {
                 const Tunnel* t = target->findTunnel(w.to.pin);
                 if (!t || t->kind != "in" || t->indexing) continue;
@@ -2562,7 +2597,8 @@ private:
             } else if (const BlockDef* b = project_.blocks.find(target->type)) {
                 for (const PinDef& p : b->inputsFor(target->props)) {
                     if (p.id != w.to.pin) continue;
-                    for (const Json& v : p.values) add(v);
+                    for (const Json& v : p.values) out.add(v);
+                    out.addPath(p.path, p.files);
                 }
             }
         }
@@ -6641,7 +6677,7 @@ private:
     std::map<std::string, Type> inferred_;   // passe en cours : type commun de ce qu'on écrit dans chaque variable automatique
     int deadDepth_ = 0;                      // > 0 : on analyse le cadre écarté d'une structure de désactivation
     int quietDepth_ = 0;                     // > 0 : un cadre d'une structure de spécialisation que l'analyse ne vérifie pas (0.57)
-    std::map<std::string, std::vector<Json>> expected_;   // « VI\nvariable » : valeurs attendues par cette entrée
+    std::map<std::string, Expected> expected_;            // « VI\nvariable » : ce qu'attendent les entrées que nourrit celle-ci
     std::set<std::string> expecting_;                     // celles dont le parcours est en cours
     // Ce que définissent les macros (0.28), sans puis avec FL_DEBUG : au bout de la liste du projet, et au
     // bout de celle de chaque VI, lue à sa suite.

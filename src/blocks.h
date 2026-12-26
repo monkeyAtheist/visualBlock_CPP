@@ -468,10 +468,24 @@ struct PinDef {
     // Entrée qui attend l'une de quelques valeurs (« values ») : l'éditeur les propose à la constante
     // qu'on y câble, sans interdire d'en saisir une autre. Les exemplaires d'un groupe les gardent.
     std::vector<Json> values;
+    // Entrée qui attend un chemin du disque (« path ») : « open », un fichier qui existe ; « save », un fichier à
+    // écrire ; « folder », un dossier ; « any », un fichier ou un dossier, qu'il existe ou non. L'éditeur offre alors
+    // de parcourir le disque à la constante ou à la commande qui la nourrit ; le code n'en dépend pas. « files » :
+    // les sortes de fichiers proposées, chacune « Nom|motif;motif » (« Images|*.png;*.jpg »).
+    std::string path;
+    std::vector<std::string> files;
     // Sortie calculée par sa propre expression (0.19) : « "expr": "$a.rows()" » sur chaque sortie d'un
     // bloc qui en a plusieurs, plutôt que des instructions « code ».
     std::string expr;
 };
+
+// Les valeurs de « path », et ce qu'attend la valeur qui nourrit deux entrées à la fois : le chemin qui convient à
+// l'une et à l'autre (un fichier à lire et un fichier à écrire : un fichier à écrire, qui peut exister ; un dossier
+// et un fichier : l'un ou l'autre). Une chaîne vide ne demande rien.
+bool isPathKind(const std::string& kind);
+std::string mergePathKinds(const std::string& a, const std::string& b);
+// Une sorte de fichiers bien écrite : « Nom|motif;motif », un nom et au moins un motif, sans rien de vide.
+bool isFileFilter(const std::string& text);
 
 const int kMaxRepeat = 32;                 // plafond du nombre d'exemplaires d'une entrée répétable
 const int kDefaultMaxRepeat = 16;          // « "repeat": true » sans autre précision

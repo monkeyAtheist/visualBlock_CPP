@@ -98,6 +98,15 @@ qui doit ouvrir la boîte. Deux voies :
 
 Dans un programme sans IHM : le chemin se demande à la console, comme les autres boîtes.
 
+**Ce qui existe depuis le 26 décembre** (après la 0.62, sans numéro de version encore). L'explorateur dessiné existe, pour
+l'éditeur : `web/js/filebrowser.js`. Il ne connaît ni l'éditeur ni le serveur : on lui donne trois fonctions qui lisent le
+disque — lister un dossier, donner les emplacements, créer un dossier. La première voie tient donc en ceci : que le
+programme réponde à ces trois demandes (ce que fait l'outil est dans `src/server.cpp` — `listFolder`, `listPlaces`,
+`makeFolder` — et `src/util.cpp`, `userFolders`), et que sa page ouvre la boîte. La fenêtre du programme y gagnerait aussi
+le petit dossier d'une commande de chemin, que la face-avant a déjà dans l'éditeur (`spec.path`, `env.browse` dans
+`web/js/elements.js`). La seconde voie reste ouverte : pour l'éditeur, la boîte dessinée a été prise sans que l'utilisateur
+ait tranché (`docs/etat.md`).
+
 **Où.** `resources/fl_dialog.h`, `resources/panel_transport.cpp` (les boîtes passent par l'état : `dialog`, `/answer`),
 `web/js/dialogbox.js`, `resources/core.blocks.json`.
 
@@ -200,7 +209,9 @@ Des sondes sur les fils (la valeur qui passe, pendant l'exécution : le serveur 
 l'alignement ; les blocs favoris du menu de pose ; l'apparence des blocs VI (couleur, titre, dessin, forme) ;
 un bloc inséré sur un fil ; une entrée ajoutée au milieu d'un bloc ; les comparateurs annotés.
 Fait en 0.62 : la liste de complétion d'un champ de code suit le champ quand il défile (elle se fermait, et ne tenait
-pas sur une ligne plus longue que le champ). À regarder au passage : l'aide de signature, qui ne se replace pas
+pas sur une ligne plus longue que le champ). Fait après la 0.62, à sa demande du 26 décembre : le navigateur de fichiers
+(importer un projet, ouvrir ou créer un workspace, choisir le chemin qu'attend l'entrée d'un bloc). Il en reste, s'il le
+demande : un panneau des fichiers du projet, le petit dossier d'une variable globale, la boîte de Windows. À regarder au passage : l'aide de signature, qui ne se replace pas
 quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
 
 ### Lot 10 — les restes
