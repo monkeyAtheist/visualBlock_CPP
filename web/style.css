@@ -987,6 +987,13 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .var-pick path { fill: var(--slate-2); }
 .var-pick:hover .hit { fill: rgba(var(--veil), 0.1); }
 .var-pick:hover path { fill: var(--ink); }
+/* Le petit dossier d'une valeur qu'attend un chemin, à droite d'une constante ou d'une variable : il ouvre le
+   navigateur de fichiers. Au trait, là où le chevron est plein. */
+.path-pick { cursor: pointer; }
+.path-pick .hit { fill: transparent; }
+.path-pick path { fill: none; stroke: var(--slate-2); stroke-width: 1.2; stroke-linejoin: round; }
+.path-pick:hover .hit { fill: var(--ink); fill-opacity: .1; }
+.path-pick:hover path { stroke: var(--ink); }
 
 /* Rang d'exécution d'un bloc dans son cadre : un repère à l'encre, pris dans le trait du haut. */
 .order rect { fill: var(--ink); }
@@ -1608,6 +1615,8 @@ ul.cf-problems.cf-float {
 .insp-field { display: block; margin: 10px 0; }
 .insp-label { display: block; font-weight: 600; font-size: 12px; margin-bottom: 3px; }
 .insp-hint { display: block; margin-top: 3px; color: var(--slate); font-size: 11.5px; line-height: 1.3; }
+/* « Parcourir… », sous une valeur qu'attend un chemin : le navigateur de fichiers. */
+.insp-browse { margin: -4px 0 10px; }
 .insp-check { display: flex; align-items: center; gap: 7px; }
 .insp-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; font-size: 12.5px; }
 .insp-pin.current .pin-note { font-weight: 600; }
@@ -2036,29 +2045,130 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .ic-error { color: var(--err); }
 .ic-info { color: var(--slate); }
 
-/* Choix d'un dossier du disque : le chemin, des raccourcis, puis les sous-dossiers. */
-.folder-path { display: flex; gap: 6px; }
-.folder-path .field { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
-.folder-jumps { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
-.folder-list { height: min(280px, 38vh); border: 1px solid var(--line); border-radius: 3px; background: var(--paper); padding: 3px; }
-.folder-row {
+/* Le navigateur de fichiers : les emplacements à gauche, le chemin en fil d'Ariane, le contenu du dossier en colonnes,
+   et au pied ce qu'on choisit. Ses couleurs sont toutes celles des variables de la feuille. */
+.dialog.fb {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  border-radius: 2px;
-  padding: 3px 7px;
-  text-align: left;
+  flex-direction: column;
+  width: min(940px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 40px));
+  padding: 0;
 }
-.folder-row:hover, .folder-row:focus-visible { background: var(--panel-2); outline: none; }
-.folder-mark { width: 12px; flex: none; color: var(--slate); font-size: 11px; text-align: center; }
-.folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-row.is-known .folder-name { font-weight: 600; }
-.folder-tag { flex: none; color: var(--slate); font-size: 11.5px; }
-.folder-new { margin-top: 10px; }
-.folder-note { overflow-wrap: anywhere; }
+.fb-head { flex: none; display: flex; align-items: baseline; gap: 12px; padding: 11px 14px 9px; border-bottom: 2px solid var(--ink); }
+.fb-head h3 { flex: none; margin: 0; font-size: 16px; }
+.fb-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--slate); }
+.fb-bar { flex: none; display: flex; align-items: center; gap: 3px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.fb-ic { flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.fb-tool {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid transparent; border-radius: 3px; background: none; color: var(--ink-2);
+}
+.fb-tool:hover:not(:disabled) { border-color: var(--line); background: var(--paper); color: var(--ink); }
+.fb-tool:disabled { color: var(--slate-2); opacity: .55; }
+.fb-path {
+  flex: 1 1 0; min-width: 120px; display: flex; align-items: center; height: 28px; margin: 0 6px 0 4px;
+  border: 1px solid var(--line); border-radius: 3px; background: var(--paper);
+}
+.fb-path:focus-within { outline: 2px solid var(--ink); outline-offset: -1px; }
+.fb-path .fb-tool { width: 26px; height: 26px; border: 0; }
+.fb-crumbs {
+  flex: 1; min-width: 0; display: flex; align-items: center; height: 100%; padding: 0 3px; white-space: nowrap; cursor: text;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+/* Le début du chemin est hors de vue : le bord gauche s'estompe. D'un masque, seule l'opacité compte : l'encre y vaut
+   pour « opaque ». */
+.fb-crumbs.clipped { -webkit-mask-image: linear-gradient(to right, transparent, var(--ink) 26px); mask-image: linear-gradient(to right, transparent, var(--ink) 26px); }
+.fb-crumb {
+  flex: none; max-width: 240px; padding: 2px 5px; border: 0; border-radius: 2px; background: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fb-crumb:hover { background: var(--panel-2); }
+.fb-crumb:focus-visible { outline-offset: -2px; }
+.fb-crumb.here { font-weight: 700; }
+.fb-crumb-sep { flex: none; color: var(--slate-2); }
+.fb-path .fb-path-input, .fb-path .fb-path-input:focus { flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; outline: none; background: none; font: 12px var(--mono); }
+.fb-bar .fb-query { flex: 0 1 190px; width: 190px; min-width: 90px; height: 28px; }
+.fb-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 196px minmax(0, 1fr); }
+.fb-places { padding: 8px 6px 12px; background: var(--panel); border-right: 1px solid var(--line); }
+.fb-places-title { padding: 10px 8px 3px; color: var(--slate); font-size: 11.5px; font-weight: 700; }
+.fb-places-title:first-child { padding-top: 0; }
+.fb-place {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px;
+  border: 0; border-radius: 2px; background: none; color: var(--ink-2); text-align: left;
+}
+.fb-place:hover { background: var(--panel-2); }
+.fb-place:focus-visible { outline-offset: -2px; }
+.fb-place.here { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
+.fb-place-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-pane { display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
+.fb.busy .fb-pane { cursor: progress; }
+/* L'en-tête défile avec la liste et reste en haut : ses colonnes tombent d'aplomb sur celles des lignes, barre de
+   défilement ou non. */
+.fb-cols, .fb-row { display: grid; grid-template-columns: minmax(0, 1fr) 136px 132px 88px; align-items: center; }
+.fb-cols { flex: none; position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--line); }
+.fb-col {
+  display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 8px;
+  border: 0; border-right: 1px solid var(--line-2); border-radius: 0; background: none; color: var(--slate); font-size: 12px; text-align: left; white-space: nowrap;
+}
+.fb-col:hover { background: var(--panel-2); color: var(--ink); }
+.fb-col:focus-visible { outline-offset: -2px; }
+.fb-col.sorted { color: var(--ink); font-weight: 700; }
+.fb-col.fb-c-size { justify-content: flex-end; border-right: 0; }
+.fb-arrow { font-size: 8px; }
+.fb-list { flex: 1 0 auto; padding: 2px 0 10px; outline: none; }
+.fb-list:focus-visible { box-shadow: inset 0 0 0 2px var(--slate-2); }
+.fb-row { scroll-margin-top: 28px; cursor: default; user-select: none; }
+.fb-row > span { padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-row > .fb-c-name { display: flex; align-items: center; gap: 7px; }
+.fb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-row > .fb-c-date, .fb-row > .fb-c-type, .fb-row > .fb-c-size { color: var(--slate); font-size: 12px; }
+.fb-row > .fb-c-size { text-align: right; font-variant-numeric: tabular-nums; }
+.fb-row.dir .fb-ic { fill: var(--panel-2); }
+.fb-row.known .fb-name { font-weight: 700; }
+.fb-row.hid .fb-ic, .fb-row.hid .fb-name { opacity: .55; }
+.fb-row.dim { color: var(--slate-2); }
+.fb-row.dim > span { color: var(--slate-2); }
+.fb-row:hover { background: var(--panel); }
+.fb-row.selected { background: var(--panel-2); }
+/* La sélection, quand le clavier est dans la liste : à l'encre, comme une ligne surlignée d'un explorateur. */
+.fb-list:focus .fb-row.selected { background: var(--ink); color: var(--paper); }
+.fb-list:focus .fb-row.selected > span { color: inherit; }
+.fb-list:focus .fb-row.selected .fb-ic { fill: none; }
+.fb-list:focus .fb-row.selected .fb-tag { border-color: currentColor; color: inherit; }
+.fb-tag { flex: none; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; color: var(--slate); font-size: 11px; font-weight: 400; }
+.fb-row.fb-new-row { background: none; }
+.fb-new-row > .fb-c-name { grid-column: 1 / -1; overflow: visible; }
+.fb-new-row .fb-new-input { flex: 0 1 280px; width: 280px; min-width: 80px; padding: 2px 6px; }
+.fb-empty { padding: 14px 12px; }
+.fb-foot { flex: none; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.fb-line, .fb-chosen { display: flex; align-items: center; gap: 10px; }
+.fb-chosen { align-items: baseline; }
+.fb-label { flex: none; color: var(--ink-2); }
+.fb-line .fb-name-input { flex: 1 1 auto; width: auto; min-width: 0; }
+.fb-line .fb-filter { flex: 0 1 340px; width: 340px; min-width: 110px; }   /* « Fichiers texte (*.txt;*.csv;*.tsv;*.log;*.dat) » s'y lit en entier */
+.fb-chosen-path { min-width: 0; font: 12px var(--mono); overflow-wrap: anywhere; }
+.fb-note { margin-top: 6px; font-size: 12.5px; overflow-wrap: anywhere; }
+.fb-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 7px; }
+.fb-extra:empty { display: none; }
+.fb-error { min-height: 0; overflow-wrap: anywhere; }
+.fb-error:empty { display: none; }
+.fb .dialog-actions { flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.fb-new { display: inline-flex; align-items: center; gap: 6px; }
+.fb-check { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; color: var(--ink-2); white-space: nowrap; }
+.fb-check input { margin: 0; }
+.fb-extra .fb-check { margin-left: 0; white-space: normal; }
+.fb-spacer { flex: 1; }
+/* Fenêtre étroite : le type puis les emplacements s'effacent, la liste garde la place. */
+@media (max-width: 780px) {
+  .fb-cols, .fb-row { grid-template-columns: minmax(0, 1fr) 126px 80px; }
+  .fb-c-type { display: none; }
+}
+@media (max-width: 600px) {
+  .fb-main { grid-template-columns: minmax(0, 1fr); }
+  .fb-places { display: none; }
+  .fb-bar .fb-query { display: none; }
+  .fb-new span { display: none; }
+}
 
 /* Choix d'un projet d'exemple. */
 .example-list { display: grid; gap: 2px; margin-bottom: 12px; max-height: min(380px, 50vh); overflow: auto; }
@@ -2230,6 +2340,15 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-control .fe-box { border-width: 2px; background: color-mix(in srgb, var(--tc) 9%, var(--surface)); }
 .fe-control output.fe-box, .fe-control pre.fe-box { background: var(--surface); border-style: dashed; line-height: 18px; }
 .fe-box:focus { outline: 2px solid var(--hi); outline-offset: 1px; }
+/* Le petit dossier d'une commande dont la valeur est un chemin, à droite de son champ : il ouvre le navigateur de
+   fichiers. L'éditeur seul le pose. */
+.fe-browse {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px;
+  margin-left: -2px; padding: 0; border: 1px solid var(--tc); border-radius: 0; background: var(--paper); color: var(--ink-2); cursor: pointer;
+}
+.fe-browse svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.fe-browse:hover { background: var(--panel-2); color: var(--ink); }
+.fe-browse:focus-visible { outline: 2px solid var(--hi); outline-offset: 1px; }
 .fe-box.invalid { border-color: var(--err); background: var(--invalid); }
 .fe-area { height: 100%; min-height: 56px; overflow: auto; line-height: 1.35; white-space: pre; resize: none; }
 .fe.stale .fe-box, .fe.stale .fe-list, .fe.stale .fe-readout, .fe.stale .fe-state { color: var(--slate-2); }

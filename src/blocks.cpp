@@ -803,6 +803,31 @@ bool expandTemplate(const std::string& tpl, const std::function<bool(const std::
     return true;
 }
 
+bool isPathKind(const std::string& kind)
+{
+    return kind == "open" || kind == "save" || kind == "folder" || kind == "any";
+}
+
+std::string mergePathKinds(const std::string& a, const std::string& b)
+{
+    if (a.empty() || a == b) return b;
+    if (b.empty()) return a;
+    if (a == "folder" || b == "folder" || a == "any" || b == "any") return "any";
+    return "save";   // un fichier à lire ici, à écrire là
+}
+
+bool isFileFilter(const std::string& text)
+{
+    const std::size_t bar = text.find('|');
+    if (bar == std::string::npos || text.find('|', bar + 1) != std::string::npos) return false;
+    if (trim(text.substr(0, bar)).empty()) return false;
+    const std::vector<std::string> patterns = split(text.substr(bar + 1), ';');
+    if (patterns.empty()) return false;
+    for (const std::string& pattern : patterns)
+        if (pattern.empty() || trim(pattern) != pattern) return false;
+    return true;
+}
+
 namespace {
 
 bool validIdChars(const std::string& s)
@@ -880,6 +905,23 @@ std::string readPins(const Json& arr, bool isInput, std::vector<PinDef>& out, st
                 const bool seen = std::any_of(p.values.begin(), p.values.end(), [&](const Json& w) { return w.dumpInline() == v.dumpInline(); });
                 if (!seen) p.values.push_back(v);
             }
+        }
+        if (j.has("path")) {
+            p.path = j["path"].asString();
+            if (!isInput || p.type != Type::String) return "« path » ne vaut que pour une entrée de type chaîne (« " + p.id + " »)";
+            if (!isPathKind(p.path)) return "« path » vaut « open », « save », « folder » ou « any » (broche « " + p.id + " »)";
+        }
+        if (j.has("files")) {
+            // Une sorte de fichiers, ou plusieurs : dans l'ordre où la boîte les propose.
+            const Json& files = j["files"];
+            if (p.path.empty() || p.path == "folder") return "« files » ne vaut qu'avec « path », pour un fichier (broche « " + p.id + " »)";
+            const std::vector<Json> one = {files};
+            for (const Json& f : files.isArray() ? files.items() : one) {
+                if (!f.isString() || !isFileFilter(f.asString()))
+                    return "« files » attend des sortes de fichiers écrites « Nom|*.ext;*.ext » (broche « " + p.id + " »)";
+                if (std::find(p.files.begin(), p.files.end(), f.asString()) == p.files.end()) p.files.push_back(f.asString());
+            }
+            if (p.files.empty()) return "« files » attend au moins une sorte de fichiers (broche « " + p.id + " »)";
         }
         if (j.has("repeat") && !(j["repeat"].isBool() && !j["repeat"].asBool(false))) {
             p.repeats = true;

@@ -12,6 +12,11 @@
 #include <system_error>
 
 #if FL_WINDOWS
+// RegGetValueW date de Windows Vista : des MinGW-w64 anciens visent Windows XP et ne la déclarent pas (voir app.cpp).
+#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0601
+#undef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601
+#endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -19,6 +24,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "advapi32.lib")
+#endif
 #endif
 
 namespace fl {
@@ -157,6 +165,100 @@ std::vector<std::string> fileRoots()
     roots.push_back("/");
 #endif
     return roots;
+}
+
+#if FL_WINDOWS
+namespace {
+// Un dossier de l'utilisateur, tel que « User Shell Folders » le range : c'est là que Windows écrit où sont le Bureau
+// et les Documents, y compris quand OneDrive les a déplacés. La valeur est le plus souvent à développer
+// (« %USERPROFILE%\Documents ») : elle est lue telle quelle, puis développée ici — demander les deux à RegGetValueW,
+// le type REG_EXPAND_SZ et son développement, est refusé.
+std::string shellFolder(const wchar_t* value)
+{
+    wchar_t raw[1024];
+    DWORD size = sizeof raw;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", value,
+                     RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, raw, &size) != ERROR_SUCCESS)
+        return std::string();
+    wchar_t full[2048];
+    const DWORD n = ExpandEnvironmentStringsW(raw, full, static_cast<DWORD>(sizeof full / sizeof full[0]));
+    if (n == 0 || n > sizeof full / sizeof full[0]) return std::string();
+    return narrow(full);
+}
+}  // namespace
+#else
+namespace {
+// Les dossiers de l'utilisateur d'un bureau Linux : « user-dirs.dirs », où chaque ligne dit l'un d'eux
+// (XDG_DESKTOP_DIR="$HOME/Bureau"). Rend le chemin de la clé, ou une chaîne vide.
+std::string xdgFolder(const std::string& text, const std::string& key, const std::string& home)
+{
+    for (const std::string& raw : split(text, '\n')) {
+        const std::string line = trim(raw);
+        if (!startsWith(line, key + "=")) continue;
+        std::string v = trim(line.substr(key.size() + 1));
+        if (v.size() >= 2 && v.front() == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
+        if (startsWith(v, "$HOME")) v = home + v.substr(5);
+        return v.empty() || v[0] != '/' ? std::string() : v;
+    }
+    return std::string();
+}
+}  // namespace
+#endif
+
+std::vector<UserFolder> userFolders()
+{
+    std::vector<UserFolder> out;
+    const std::string home = homeDir();
+    if (home.empty()) return out;
+    // Pour chacun : ce que dit le système, puis les noms d'usage dans le dossier personnel.
+    struct Wanted {
+        const char* id;
+        std::string known;
+        std::vector<std::string> names;
+    };
+#if FL_WINDOWS
+    const std::vector<Wanted> wanted = {
+        {"desktop", shellFolder(L"Desktop"), {"Desktop", "Bureau"}},
+        {"documents", shellFolder(L"Personal"), {"Documents"}},
+        {"downloads", shellFolder(L"{374DE290-123F-4565-9164-39C4925E467B}"), {"Downloads"}},
+    };
+#else
+    std::string dirs;
+    const std::string config = getEnv("XDG_CONFIG_HOME");
+    readFile(toPath(config.empty() ? home + "/.config" : config) / "user-dirs.dirs", dirs);
+    const std::vector<Wanted> wanted = {
+        {"desktop", xdgFolder(dirs, "XDG_DESKTOP_DIR", home), {"Desktop", "Bureau"}},
+        {"documents", xdgFolder(dirs, "XDG_DOCUMENTS_DIR", home), {"Documents"}},
+        {"downloads", xdgFolder(dirs, "XDG_DOWNLOAD_DIR", home), {"Downloads", "Téléchargements"}},
+    };
+#endif
+    for (const Wanted& w : wanted) {
+        std::vector<fs::path> tries;
+        if (!w.known.empty()) tries.push_back(toPath(w.known));
+        for (const std::string& name : w.names) tries.push_back(toPath(home) / toPath(name));
+        for (const fs::path& dir : tries) {
+            std::error_code ec;
+            // Le dossier personnel lui-même n'est pas son Bureau : un système sans bureau le dit ainsi (XDG).
+            if (!fs::is_directory(dir, ec) || fs::equivalent(dir, toPath(home), ec)) continue;
+            out.push_back({w.id, nativePath(dir.lexically_normal())});
+            break;
+        }
+    }
+    return out;
+}
+
+bool isHiddenEntry(const fs::path& p)
+{
+    const fs::path name = p.filename();
+    if (!name.empty()) {
+        const auto first = name.native()[0];
+        if (first == '.' || first == '$') return true;
+    }
+#if FL_WINDOWS
+    const DWORD attrs = GetFileAttributesW(widen(nativePath(p)).c_str());
+    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0) return true;
+#endif
+    return false;
 }
 
 std::string fileStamp()
@@ -427,6 +529,35 @@ std::string cppIdent(const std::string& label, const std::string& fallback)
     return id;
 }
 
+namespace {
+// Ce qu'un nom de fichier ne peut pas contenir, sous Windows comme ailleurs. why : la raison du refus.
+bool nameCharsOk(const std::string& name, std::string* why)
+{
+    for (const char ch : name) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        const char* msg = nullptr;
+        if (c < 0x20 || c == 0x7F) msg = "le nom contient un caractère de contrôle";
+        else if (ch == '<' || ch == '>' || ch == ':' || ch == '"' || ch == '/' || ch == '\\' || ch == '|' || ch == '?' || ch == '*')
+            msg = "caractères interdits dans un nom : < > : \" / \\ | ? *";
+        if (!msg) continue;
+        if (why) *why = msg;
+        return false;
+    }
+    return true;
+}
+
+// Noms de périphériques réservés par Windows (avec ou sans extension).
+bool isDeviceName(const std::string& name)
+{
+    std::string stem = toLowerAscii(name.substr(0, name.find('.')));
+    stem = trim(stem);
+    static const std::set<std::string> devices = {"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5",
+                                                  "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4",
+                                                  "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+    return devices.count(stem) != 0;
+}
+}  // namespace
+
 bool isValidName(const std::string& name, std::string* why)
 {
     const auto fail = [&](const char* msg) {
@@ -437,20 +568,24 @@ bool isValidName(const std::string& name, std::string* why)
     if (name.size() > 96) return fail("le nom est trop long");
     if (name.front() == ' ' || name.back() == ' ') return fail("le nom ne doit pas commencer ni finir par une espace");
     if (name.front() == '.' || name.back() == '.') return fail("le nom ne doit pas commencer ni finir par un point");
-    for (const char ch : name) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        if (c < 0x20 || c == 0x7F) return fail("le nom contient un caractère de contrôle");
-        if (ch == '<' || ch == '>' || ch == ':' || ch == '"' || ch == '/' || ch == '\\' || ch == '|' || ch == '?' || ch == '*')
-            return fail("caractères interdits dans un nom : < > : \" / \\ | ? *");
-    }
+    if (!nameCharsOk(name, why)) return false;
     if (asciiIdent(name).empty()) return fail("le nom doit contenir au moins une lettre ou un chiffre");
-    // Noms de périphériques réservés par Windows (avec ou sans extension).
-    std::string stem = toLowerAscii(name.substr(0, name.find('.')));
-    stem = trim(stem);
-    static const std::set<std::string> devices = {"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5",
-                                                  "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4",
-                                                  "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
-    if (devices.count(stem)) return fail("ce nom est réservé par Windows");
+    if (isDeviceName(name)) return fail("ce nom est réservé par Windows");
+    return true;
+}
+
+bool isValidFolderName(const std::string& name, std::string* why)
+{
+    const auto fail = [&](const char* msg) {
+        if (why) *why = msg;
+        return false;
+    };
+    if (name.empty()) return fail("le nom est vide");
+    if (name.size() > 200) return fail("le nom est trop long");
+    if (name.front() == ' ' || name.back() == ' ') return fail("le nom ne doit pas commencer ni finir par une espace");
+    if (name.back() == '.') return fail("le nom ne doit pas finir par un point");
+    if (!nameCharsOk(name, why)) return false;
+    if (isDeviceName(name)) return fail("ce nom est réservé par Windows");
     return true;
 }
 

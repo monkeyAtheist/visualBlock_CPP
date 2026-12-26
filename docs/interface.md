@@ -85,7 +85,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
 - **Les captures du mode d'emploi** : les quarante de la 0.62 montraient la barre d'outils d'avant. Elles ont été refaites
   le soir même, après son choix, dans une fenêtre plus haute de ce que prennent les deux barres : leurs cadrages sont
   gardés (`tests/apercu.py`). Deux s'y ajoutent : `docs/interface.png`, l'éditeur en sombre et un menu déroulé, et
-  `docs/parametres.png`.
+  `docs/parametres.png`. Les trois du navigateur de fichiers, fusionné dans `main` le même soir et repris par la branche,
+  ont été refaites de même ; ses écrans, regardés en sombre, n'ont demandé aucune retouche.
 - **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
   dans une fenêtre de 1440 × 900. « La feuille seule », au menu « Affichage », replie les trois panneaux d'un coup.
 

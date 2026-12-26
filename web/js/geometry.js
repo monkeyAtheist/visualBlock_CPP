@@ -23,6 +23,19 @@ function truncate(text, cls, maxWidth) {
   return s + '…';
 }
 
+// La place que prend, à gauche de lui, le petit dossier d'une valeur qu'attend un chemin (paths.js) : onze points de
+// dessin, et l'écart qui le sépare d'un chevron.
+const BROWSE_ROOM = 15;
+
+// Un chemin se reconnaît à sa fin, le nom du fichier : c'est son début qui est coupé (« "…mesures\essai.csv" »).
+function truncateHead(text, cls, maxWidth) {
+  if (textWidth(text, cls) <= maxWidth) return text;
+  const lead = text.startsWith('"') ? '"…' : '…';
+  let s = text.slice(lead.length - 1);
+  while (s.length > 1 && textWidth(lead + s, cls) > maxWidth) s = s.slice(1);
+  return lead + s;
+}
+
 // Décrit une structure. Ses broches sont rangées par face :
 //   inputs / outputs    face extérieure, vue du diagramme qui contient la structure ;
 //   innerOut / innerIn  face intérieure, vue du cadre affiché (sources puis destinations).
@@ -304,11 +317,14 @@ export function describeNode(node, ctx) {
     const scope = v ? v.scope : 'local';
     const nameX = 8 + (scope === 'local' ? 0 : 15) + (rank ? 3 + 3 * rank : 0);
     const nameW = Math.ceil(textWidth(name, 'nt-var'));
+    // Lue par une entrée qui attend un chemin (paths.js) : un petit dossier, tout à droite, ouvre le navigateur de
+    // fichiers pour choisir sa valeur initiale. Une globale se règle sur la page du projet : elle n'en a pas.
+    const browse = !write && v && type === 'string' && scope !== 'global' && ctx.paths ? ctx.paths(node) : null;
     // Le chevron se tient à l'écart de la broche de sortie, dont la zone de saisie déborde sur le bloc.
-    const w = Math.max(50, ceil10(nameX + nameW + (rank ? 3 + 3 * rank : 0) + (write ? 19 : 26)));
+    const w = Math.max(50, ceil10(nameX + nameW + (rank ? 3 + 3 * rank : 0) + (write ? 19 : 26) + (browse ? BROWSE_ROOM : 0)));
     const g = {
       kind: 'var', sub: write ? 'write' : 'read', type, scope, constant: !!v?.constant, name, full, nameX, nameW, rank, w, h: 20,
-      pickX: write ? w - 10 : w - 17, missing: !v, inputs: [], outputs: [],
+      pickX: write ? w - 10 : w - 17 - (browse ? BROWSE_ROOM : 0), browse, browseX: browse ? w - 16.5 : 0, missing: !v, inputs: [], outputs: [],
     };
     if (write) {
       g.inputs.push({
@@ -532,14 +548,20 @@ export function describeNode(node, ctx) {
       const param = def.params?.[0];
       const type = outs[0]?.type || 'f64';
       const full = formatValue(type, props.value ?? param?.default, props.base);   // un entier, dans sa base d'affichage
-      const text = truncate(full, 'nt-value', 220);
       // Câblée sur une entrée qui attend certaines valeurs (choices.js) : un chevron en ouvre la liste,
       // à l'écart de la broche de sortie comme celui d'une variable.
       const choices = ctx.choices ? ctx.choices(node, type) : [];
+      // Câblée sur une entrée qui attend un chemin (paths.js) : un petit dossier, tout à droite, ouvre le navigateur
+      // de fichiers ; et d'un chemin trop long, c'est la fin qui se lit.
+      const browse = type === 'string' && ctx.paths ? ctx.paths(node) : null;
+      const text = browse ? truncateHead(full, 'nt-value', 220) : truncate(full, 'nt-value', 220);
       const tw = textWidth(text, 'nt-value');
-      const w = choices.length ? clamp(ceil10(tw + 34), 50, 260) : clamp(ceil10(tw + 14), 30, 240);
+      // Le dossier seul tient dans la place d'un chevron : la constante s'élargit d'autant, pas plus.
+      const room = (choices.length ? 20 : 0) + (browse ? (choices.length ? BROWSE_ROOM : 20) : 0);
+      const w = clamp(ceil10(tw + 14 + room), room ? 50 : 30, 240 + ceil10(room));
       return {
-        kind: 'const', type, text, full, w, h: 20, inputs: [], choices, pickX: choices.length ? w - 17 : 0,
+        kind: 'const', type, text, full, w, h: 20, inputs: [], choices, pickX: choices.length ? w - 17 - (browse ? BROWSE_ROOM : 0) : 0,
+        browse, browseX: browse ? w - 16.5 : 0,
         outputs: [{ id: outs[0]?.id || 'out', name: 'valeur', type, x: w, y: 10 }],
       };
     }

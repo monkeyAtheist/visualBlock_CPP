@@ -13,7 +13,7 @@ import {
   projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
-import { pickFolder, askExample, freeName, baseName } from './workspace.js';
+import { pickProject, pickWorkspace, pickNewWorkspace, askExample, freeName, baseName } from './workspace.js';
 import { catalog } from './catalog.js';
 import { subgroups } from './pose.js';
 import { operatorOf, OPERATORS } from './blocks.js';
@@ -170,7 +170,7 @@ async function addExampleDialog() {
 
 async function importDialog() {
   try {
-    const picked = await pickFolder({ title: 'Importer un projet', okLabel: 'Importer ce projet', mode: 'project' });
+    const picked = await pickProject();
     if (!picked) return;
     // Le projet garde le nom de son dossier, sauf si ce nom est pris ou ne convient pas.
     let name = picked.name;
@@ -366,7 +366,7 @@ async function switchWorkspace(path, create = false) {
 
 async function openWorkspaceDialog() {
   try {
-    const picked = await pickFolder({ title: 'Ouvrir un workspace', okLabel: 'Ouvrir ce dossier', mode: 'workspace' });
+    const picked = await pickWorkspace();
     if (picked && picked.path !== S.info.workspace) await switchWorkspace(picked.path);
   } catch (err) {
     reportError(err);
@@ -375,7 +375,7 @@ async function openWorkspaceDialog() {
 
 async function newWorkspaceDialog() {
   try {
-    const picked = await pickFolder({ title: 'Nouveau workspace', okLabel: 'Créer le workspace', mode: 'create' });
+    const picked = await pickNewWorkspace();
     if (picked) await switchWorkspace(picked.path, true);
   } catch (err) {
     reportError(err);

@@ -4,11 +4,13 @@
 """
 import json
 import os
+import subprocess
+import urllib.parse
 import urllib.request
 
 import pytest
 
-from harness import Server
+from harness import ROOT, Server
 
 
 @pytest.fixture()
@@ -785,39 +787,215 @@ def test_exemples_et_import(srv):
     assert not os.path.exists(os.path.join(ws, "gros"))
 
 
+def lister(srv, path=None, **options):
+    """Le contenu d'un dossier, tel que le navigateur de fichiers le demande : (code, réponse)."""
+    query = dict(options, **({} if path is None else {"path": path}))
+    return srv.get("/api/fs/list" + ("?" + urllib.parse.urlencode(query) if query else ""))
+
+
+def noms(entries):
+    return [e["name"] for e in entries]
+
+
 def test_parcourir_les_dossiers(srv):
+    """Les dossiers, tels que le navigateur de fichiers les demande : sans chemin, le dossier qui contient le workspace ;
+    qui est un projet ou un workspace, sur demande seulement (« marks ») ; rien au-dessus de la racine ; des noms triés ;
+    un chemin qui ne mène nulle part, dit sans code d'erreur HTTP."""
     import shutil
     ws = srv.workspace
-    _, ls = srv.get("/api/fs/list")                                                   # sans chemin : le dossier qui contient le workspace
+    _, ls = lister(srv)                                                               # sans chemin : le dossier qui contient le workspace
     assert ls["path"] == srv.tmp and ls["parent"] == os.path.dirname(srv.tmp)
-    assert ls["dirs"] == [{"name": "ws", "project": False, "workspace": True}]        # il contient des projets
+    assert noms(ls["dirs"]) == ["ws"] and ls["files"] == []
+    assert ls["dirs"][0]["project"] is False and ls["dirs"][0]["workspace"] is False  # qui est quoi ne se dit que sur demande
+    assert lister(srv, marks=1)[1]["dirs"][0]["workspace"] is True                    # il contient des projets
     assert ls["roots"] == ["/"] and ls["home"] == os.environ.get("HOME", "") and not ls["isProject"] and not ls["isWorkspace"]
     # Un workspace vide se reconnaît à ses réglages, dès qu'il en a.
     os.makedirs(os.path.join(srv.tmp, "vide"))
-    assert srv.get("/api/fs/list")[1]["dirs"][0] == {"name": "vide", "project": False, "workspace": False}
+    vide = lister(srv, marks=1)[1]["dirs"][0]
+    assert (vide["name"], vide["project"], vide["workspace"]) == ("vide", False, False)
     with open(os.path.join(srv.tmp, "vide", "filaire.workspace.json"), "w") as f:
         f.write("{}")
-    assert srv.get("/api/fs/list")[1]["dirs"][0] == {"name": "vide", "project": False, "workspace": True}
+    assert lister(srv, marks=1)[1]["dirs"][0]["workspace"] is True
     shutil.rmtree(os.path.join(srv.tmp, "vide"))
 
     srv.post("/api/project/create", {"name": "Jetable"})
     srv.post("/api/project/delete", {"project": "Jetable"})
-    _, ls = srv.get("/api/fs/list?path=" + urllib.request.quote(ws))
+    _, ls = lister(srv, ws, marks=1)
     assert ls["isWorkspace"] and ls["projects"] == 42 and not ls["truncated"]
-    assert [d["name"] for d in ls["dirs"]] == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoOperateurs", "DemoParallele", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVueWeb", "DemoWeb", "DemoWifi"]
+    assert noms(ls["dirs"]) == ["Demo", "DemoBibliotheque", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoFaceAvant", "DemoFichiers", "DemoGatt", "DemoGenerique", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoOperateurs", "DemoParallele", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoVueWeb", "DemoWeb", "DemoWifi"]
     assert all(d["project"] for d in ls["dirs"])                                      # la corbeille, dossier caché, n'y figure pas
-    _, ls = srv.get("/api/fs/list?path=" + urllib.request.quote(os.path.join(ws, "Demo") + os.sep))
+    assert lister(srv, ws)[1]["projects"] == 0                                        # sans « marks », personne n'a regardé dans les dossiers
+    _, ls = lister(srv, os.path.join(ws, "Demo") + os.sep)
     assert ls["isProject"] and ls["path"] == os.path.join(ws, "Demo") and ls["dirs"] == []
-    assert srv.get("/api/fs/list?path=/")[1]["parent"] == ""
+    assert lister(srv, "/")[1]["parent"] == ""
     # Les noms sont triés sans tenir compte de la casse.
     for name in ("b", "A", "c"):
         os.makedirs(os.path.join(srv.tmp, "tri", name))
-    assert [d["name"] for d in srv.get("/api/fs/list?path=" + urllib.request.quote(os.path.join(srv.tmp, "tri")))[1]["dirs"]] == ["A", "b", "c"]
+    assert noms(lister(srv, os.path.join(srv.tmp, "tri"))[1]["dirs"]) == ["A", "b", "c"]
     # Un chemin saisi à la main peut ne mener nulle part : la réponse le dit, sans code d'erreur HTTP.
-    for bad, why in ((os.path.join(ws, "Demo", "project.json"), "Dossier introuvable"), (os.path.join(ws, "Absent"), "Dossier introuvable"),
+    for bad, why in ((os.path.join(ws, "Absent"), "Dossier introuvable"), (os.path.join(ws, "Demo", "project.json", "x"), "Dossier introuvable"),
                      ("relatif", "chemin complet")):
-        code, res = srv.get("/api/fs/list?path=" + urllib.request.quote(bad))
+        code, res = lister(srv, bad)
         assert code == 200 and res["ok"] is False and why in res["error"], bad
+
+
+def test_parcourir_les_fichiers(srv):
+    """Le navigateur de fichiers montre aussi les fichiers : leur taille, leur date, ce qui est caché sur demande."""
+    import time
+    ws = srv.workspace
+    _, ls = lister(srv, os.path.join(ws, "Demo"))
+    assert noms(ls["files"]) == ["Main.vi.json", "Moyenne.vi.json", "project.json"] and ls["dirs"] == []
+    for f in ls["files"]:
+        assert f["size"] == os.path.getsize(os.path.join(ws, "Demo", f["name"]))
+        assert abs(f["mtime"] - os.path.getmtime(os.path.join(ws, "Demo", f["name"]))) < 2      # des secondes depuis 1970
+        assert "hidden" not in f and "project" not in f
+    # La date d'un fichier est la sienne, pas celle du jour ; celle d'un dossier aussi.
+    banc = os.path.join(srv.tmp, "banc")
+    os.makedirs(os.path.join(banc, "Mesures été"))
+    for name, size in (("notes.txt", 420), ("Relevé 2.csv", 0), ("relevé 10.csv", 3), (".caché", 7)):
+        with open(os.path.join(banc, name), "wb") as f:
+            f.write(b"x" * size)
+    old = time.time() - 400 * 86400
+    os.utime(os.path.join(banc, "notes.txt"), (old, old))
+    os.utime(os.path.join(banc, "Mesures été"), (old - 3600, old - 3600))
+    os.makedirs(os.path.join(banc, ".git"))
+    _, ls = lister(srv, banc)
+    assert noms(ls["dirs"]) == ["Mesures été"] and noms(ls["files"]) == ["notes.txt", "relevé 10.csv", "Relevé 2.csv"]   # c'est l'éditeur qui trie 2 avant 10
+    assert [f["size"] for f in ls["files"]] == [420, 3, 0]
+    assert abs(ls["files"][0]["mtime"] - old) < 2 and abs(ls["dirs"][0]["mtime"] - (old - 3600)) < 2
+    # Ce que le système cache (un nom qui commence par un point) ne se montre que si on le demande, et se dit caché.
+    _, ls = lister(srv, banc, hidden=1)
+    assert noms(ls["dirs"]) == [".git", "Mesures été"] and noms(ls["files"]) == [".caché", "notes.txt", "relevé 10.csv", "Relevé 2.csv"]
+    assert ls["dirs"][0]["hidden"] is True and ls["files"][0]["hidden"] is True and "hidden" not in ls["files"][1]
+    # Le chemin d'un fichier donne son dossier, et le nomme : c'est ainsi que l'on retrouve la valeur d'une constante.
+    _, ls = lister(srv, os.path.join(banc, "notes.txt"))
+    assert ls["ok"] and ls["path"] == banc and ls["file"] == "notes.txt" and "notes.txt" in noms(ls["files"])
+    _, ls = lister(srv, os.path.join(banc, ".caché"))                                 # caché ou non, ce fichier-là se montre
+    assert ls["file"] == ".caché" and noms(ls["files"]) == [".caché", "notes.txt", "relevé 10.csv", "Relevé 2.csv"] and noms(ls["dirs"]) == ["Mesures été"]
+    assert "file" not in lister(srv, banc)[1]
+    # Ni un tube ni un lien cassé ne sont des fichiers à choisir ; un lien vers un fichier en est un.
+    os.mkfifo(os.path.join(banc, "tube"))
+    os.symlink(os.path.join(banc, "absent"), os.path.join(banc, "lien cassé"))
+    os.symlink(os.path.join(banc, "notes.txt"), os.path.join(banc, "lien.txt"))
+    assert noms(lister(srv, banc)[1]["files"]) == ["lien.txt", "notes.txt", "relevé 10.csv", "Relevé 2.csv"]
+    # Un dossier énorme est tronqué, et le dit.
+    gros = os.path.join(srv.tmp, "gros")
+    os.makedirs(gros)
+    for k in range(5003):
+        open(os.path.join(gros, f"f{k:04d}.txt"), "w").close()
+    _, ls = lister(srv, gros)
+    assert ls["truncated"] is True and len(ls["files"]) == 5000
+    assert lister(srv, banc)[1]["truncated"] is False
+
+
+def test_les_emplacements_du_navigateur_de_fichiers(monkeypatch, tmp_path):
+    """Le workspace, le dossier personnel, le Bureau, les Documents et les Téléchargements là où le système les range,
+    puis les disques. Le dossier personnel est celui de l'essai : celui de qui lance les essais ne dit rien de sûr."""
+    home = tmp_path / "moi"
+    for name in ("Bureau", "Mes documents", "Downloads", ".config"):
+        (home / name).mkdir(parents=True)
+    # Un bureau en français range ses dossiers sous des noms que user-dirs.dirs donne ; ce qu'il ne dit pas se cherche
+    # sous les noms d'usage.
+    (home / ".config" / "user-dirs.dirs").write_text(
+        '# commentaire\nXDG_DESKTOP_DIR="$HOME/Bureau"\nXDG_DOCUMENTS_DIR="$HOME/Mes documents"\nXDG_MUSIC_DIR="$HOME/Musique"\n', encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    with Server() as srv:
+        code, res = srv.get("/api/fs/places")
+        assert code == 200 and res["ok"] is True and res["sep"] == os.sep
+        assert res["places"] == [
+            {"id": "workspace", "path": srv.workspace},
+            {"id": "home", "path": str(home)},
+            {"id": "desktop", "path": str(home / "Bureau")},
+            {"id": "documents", "path": str(home / "Mes documents")},
+            {"id": "downloads", "path": str(home / "Downloads")},
+            {"id": "root", "path": "/"},
+        ]
+        # Un dossier que user-dirs.dirs annonce et qui n'existe pas n'est pas proposé : on retombe sur le nom d'usage,
+        # ou sur rien. Sans bureau (XDG le dit en donnant le dossier personnel), pas de Bureau.
+        (home / ".config" / "user-dirs.dirs").write_text('XDG_DESKTOP_DIR="$HOME/"\nXDG_DOCUMENTS_DIR="$HOME/Absent"\nXDG_DOWNLOAD_DIR="/nulle/part"\n', encoding="utf-8")
+        (home / "Bureau").rmdir()
+        (home / "Documents").mkdir()
+        assert [(p["id"], p["path"]) for p in srv.get("/api/fs/places")[1]["places"]][2:] == [
+            ("documents", str(home / "Documents")), ("downloads", str(home / "Downloads")), ("root", "/")]
+    # Sans dossier personnel connu, il reste le workspace et les disques.
+    monkeypatch.setenv("HOME", str(tmp_path / "personne"))
+    with Server() as srv:
+        assert [p["id"] for p in srv.get("/api/fs/places")[1]["places"]] == ["workspace", "root"]
+
+
+def test_les_emplacements_sous_windows(tmp_path):
+    """La branche Windows de ces emplacements, exécutée contre un faux Windows (tests/banc_dossiers_windows.cpp) : le Bureau
+    et les Documents là où « User Shell Folders » les range — dans OneDrive quand il les sauvegarde —, lus tels quels puis
+    développés ; les noms d'usage quand le registre ne dit rien ou se trompe ; les lecteurs ; et ce que l'explorateur
+    cache, par son nom ou par ses attributs. Un vrai Windows ne l'a jamais exécutée."""
+    banc = str(tmp_path / "banc")
+    racine = tmp_path / "racine"
+    racine.mkdir()
+    src = os.path.join(ROOT, "src")
+    r = subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-DFL_FAKE_WINDOWS", "-I", os.path.join(ROOT, "tests", "winstub"), "-I", src,
+                        os.path.join(ROOT, "tests", "banc_dossiers_windows.cpp"), os.path.join(src, "util.cpp"), "-Wl,--unresolved-symbols=ignore-all", "-o", banc],
+                       capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0 and r.stderr == "", r.stderr
+    lignes = subprocess.run([banc, str(racine)], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
+    moi = "<racine>/Users/jerry/"
+    cle = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders"
+    assert lignes == [
+        f"onedrive|desktop={moi}OneDrive/Bureau", f"onedrive|documents={moi}OneDrive/Documents", f"onedrive|downloads={moi}Downloads",
+        # Trois lectures du registre, chacune telle quelle : la demander développée est refusé pour une valeur à développer.
+        f"registre|{cle}|Desktop|REG_SZ REG_EXPAND_SZ sans développer",
+        f"registre|{cle}|Personal|REG_SZ REG_EXPAND_SZ sans développer",
+        f"registre|{cle}|{{374DE290-123F-4565-9164-39C4925E467B}}|REG_SZ REG_EXPAND_SZ sans développer",
+        f"en clair|documents={moi}Mes mesures été",
+        f"registre muet|desktop={moi}Bureau", f"registre muet|documents={moi}Documents",
+        f"valeurs sans suite|desktop={moi}Desktop", f"valeurs sans suite|documents={moi}Documents", f"valeurs sans suite|downloads={moi}Downloads",
+        f"le dossier personnel|documents={moi}Documents",
+        f"valeur trop longue|desktop={moi}Desktop",
+        "sans dossier personnel|aucun",
+        "lecteurs|C:\\ D:\\ Z:\\",
+        "caché|C:/Users/jerry/AppData|oui", "caché|C:/Users/jerry/ntuser.dat|oui", "caché|C:/Users/jerry/Bureau/desktop.ini|oui",
+        "caché|C:/Users/jerry/Documents|non", "caché|C:/Users/jerry/Mesures été/relevé.csv|non",
+        "caché|C:/Users/jerry/.gitconfig|oui", "caché|C:/$Recycle.Bin|oui", "caché|C:/Users/jerry/inconnu.txt|non",
+    ]
+
+
+def test_nouveau_dossier_depuis_le_navigateur_de_fichiers(srv):
+    """« Nouveau dossier » : un dossier de ce nom, créé là où le navigateur de fichiers est. Un nom déjà pris, un nom que
+    Windows refuserait, un dossier absent : la réponse le dit, et rien n'est créé."""
+    banc = os.path.join(srv.tmp, "banc")
+    os.makedirs(banc)
+    code, res = srv.post("/api/fs/mkdir", {"path": banc, "name": "  Mesures été  "})  # les espaces autour ne comptent pas
+    assert code == 200 and res == {"ok": True, "path": os.path.join(banc, "Mesures été"), "name": "Mesures été"}
+    assert os.path.isdir(os.path.join(banc, "Mesures été"))
+    # Un nom pris, un nom refusé, un dossier absent : la réponse le dit, sans code d'erreur HTTP — ce ne sont pas des anomalies.
+    code, res = srv.post("/api/fs/mkdir", {"path": banc, "name": "Mesures été"})
+    assert code == 200 and res["ok"] is False and "« Mesures été » existe déjà dans ce dossier" in res["error"]
+    open(os.path.join(banc, "notes"), "w").close()
+    assert "existe déjà" in srv.post("/api/fs/mkdir", {"path": banc, "name": "notes"})[1]["error"]   # un fichier de ce nom aussi
+    # Un dossier n'est pas un projet : un nom sans lettre latine, un nom caché sont permis ; ce que Windows refuse ne l'est pas.
+    for name in ("日本語", ".cache", "2026"):
+        assert srv.post("/api/fs/mkdir", {"path": banc, "name": name})[0] == 200, name
+        assert os.path.isdir(os.path.join(banc, name))
+    for name, why in (("a/b", "caractères interdits"), ("..", "finir par un point"), ("", "le nom est vide"), ("con", "réservé par Windows"),
+                      ("a\\b", "caractères interdits"), ("fin.", "finir par un point"), ("x" * 201, "trop long")):
+        code, res = srv.post("/api/fs/mkdir", {"path": banc, "name": name})
+        assert code == 200 and res["ok"] is False and "Nom de dossier refusé" in res["error"] and why in res["error"], name
+    assert sorted(os.listdir(banc)) == [".cache", "2026", "Mesures été", "notes", "日本語"]
+    code, res = srv.post("/api/fs/mkdir", {"path": os.path.join(banc, "absent"), "name": "x"})
+    assert code == 200 and res["ok"] is False and "Dossier introuvable" in res["error"]
+    assert srv.post("/api/fs/mkdir", {"path": "relatif", "name": "x"})[1]["ok"] is False
+    # Là où l'on ne peut pas écrire, la raison est dite — sauf pour qui a tous les droits, que rien n'arrête.
+    if os.geteuid() != 0:
+        os.chmod(banc, 0o555)
+        try:
+            code, res = srv.post("/api/fs/mkdir", {"path": banc, "name": "interdit"})
+            assert code == 200 and res["ok"] is False and "Impossible de créer « interdit »" in res["error"]
+        finally:
+            os.chmod(banc, 0o755)
+    # Comme tout ce qui écrit, la route exige le jeton ; et l'API ne connaît pas d'autre route sous /api/fs/.
+    assert srv.request("POST", "/api/fs/mkdir", {"path": banc, "name": "sans jeton"}, token=False)[0] == 403
+    assert not os.path.exists(os.path.join(banc, "sans jeton"))
+    assert srv.get("/api/fs/autre")[0] == 404
 
 
 def test_changer_de_workspace(srv):

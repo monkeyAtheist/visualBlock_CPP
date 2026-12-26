@@ -72,6 +72,12 @@ marche que la courbe suit, trois relevés (la vue web, après la 0.62).
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
+docs/chemins.png : un diagramme dont les blocs attendent des chemins : le petit dossier à droite de deux constantes et d'une
+entrée du VI, pas à droite du motif ; la fiche de la constante choisie et son bouton « Parcourir… » (après la 0.62).
+docs/chemins-navigateur.png : le navigateur de fichiers ouvert par ce petit dossier, réglé pour « Lire un fichier texte » : le
+fichier écrit dans la constante y est sélectionné, et la case du bas l'écrit depuis le dossier du projet (après la 0.62).
+docs/navigateur.png : le même navigateur pour « Importer un projet » : les emplacements, deux projets et un workspace qui
+portent leur marque, le projet choisi (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
@@ -80,13 +86,16 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 from playwright.sync_api import sync_playwright
 
 from harness import ROOT, Server, chromium_des_essais
+from test_core import make_project, node, wire
 from test_ui import center, new_project, pin, place, unfold
 from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
+from test_variables import const, rd, var
 
 workspace = "/tmp/filaire/workspace"
 shutil.rmtree("/tmp/filaire", ignore_errors=True)
@@ -1040,4 +1049,105 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "parametres.png")
     page.screenshot(path=out)
     print("capture écrite :", out)
+    # Le navigateur de fichiers (après la 0.62). Un dossier personnel d'essai, pour que ses emplacements s'y voient — le
+    # Bureau, les Documents, les Téléchargements —, et un workspace dans ses Documents : l'outil est lancé une seconde
+    # fois, sur eux. Les dates des fichiers sont fixées : une capture refaite montre les mêmes.
+    maison = "/tmp/filaire/maison"
+    bancs = os.path.join(maison, "Documents", "Bancs")
+    atelier = os.path.join(maison, "Documents", "Filaire")
+
+    def date(chemin, mois, jour, heure, minute):
+        t = time.mktime((2026, mois, jour, heure, minute, 0, 0, 0, -1))
+        os.utime(chemin, (t, t))
+
+    def fichier(chemin, octets, *quand):
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write("1;2;3\n" * (octets // 6))
+        date(chemin, *quand)
+
+    for nom in ("Bureau", "Téléchargements"):
+        os.makedirs(os.path.join(maison, nom))
+    # Des projets à importer : deux exemples sous un autre nom, à côté d'un autre workspace, d'un dossier et de fichiers.
+    for k, (nom, exemple) in enumerate((("Banc thermique", "DemoCadence"), ("Etalonnage des sondes", "DemoBoucles"))):
+        shutil.copytree(os.path.join(ROOT, "examples", exemple), os.path.join(bancs, nom))
+        date(os.path.join(bancs, nom), 12, 14 + 4 * k, 16, 20 + 7 * k)
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoSequence"), os.path.join(bancs, "Essais 2025", "Sequence de test"))
+    date(os.path.join(bancs, "Essais 2025"), 1, 9, 11, 5)
+    fichier(os.path.join(bancs, "Notices", "sonde PT100.txt"), 2400, 12, 9, 8, 30)
+    date(os.path.join(bancs, "Notices"), 12, 9, 8, 30)
+    fichier(os.path.join(bancs, "inventaire.csv"), 5200, 12, 21, 17, 48)
+    fichier(os.path.join(bancs, "lisez-moi.txt"), 900, 10, 2, 9, 12)
+
+    ancien = os.environ.get("HOME")
+    os.environ["HOME"] = maison                    # le serveur hérite de l'environnement à son lancement
+    try:
+        srv2 = Server(workspace=atelier).start()
+    finally:
+        if ancien is None:
+            del os.environ["HOME"]
+        else:
+            os.environ["HOME"] = ancien
+    try:
+        # Un projet dont les blocs attendent des chemins : un fichier à lire, un fichier à écrire, un dossier.
+        projet = make_project(atelier, {"Main": (
+            [const("n1", "string", "donnees/mesures.csv", 70, 70), node("n2", "file.read", 300, 60),
+             const("n3", "string", "rapports/bilan.txt", 300, 130), node("n4", "file.write", 520, 110),
+             rd("n5", "v1", 70, 240), const("n6", "string", "*.csv", 200, 290), node("n7", "file.list", 300, 230),
+             node("n8", "console.print", 520, 230)],
+            [wire(1, ("n1", "out"), ("n2", "p")), wire(2, ("n2", "out"), ("n4", "text")), wire(3, ("n3", "out"), ("n4", "p")),
+             wire(4, ("n5", "out"), ("n7", "p")), wire(5, ("n6", "out"), ("n7", "pattern")), wire(6, ("n7", "files"), ("n8", "x"))],
+            [var("v1", "dossier", "string", "in", "donnees")])}, name="Releves")
+        fichier(os.path.join(projet, "donnees", "2026-11", "mesures.csv"), 15000, 11, 30, 18, 2)
+        date(os.path.join(projet, "donnees", "2026-11"), 11, 30, 18, 2)
+        fichier(os.path.join(projet, "donnees", "etalonnage.csv"), 3100, 12, 4, 10, 15)
+        fichier(os.path.join(projet, "donnees", "mesures.csv"), 18400, 12, 22, 14, 37)
+        fichier(os.path.join(projet, "donnees", "notes du banc.txt"), 1300, 12, 19, 9, 4)
+        fichier(os.path.join(projet, "donnees", "sondes.ini"), 400, 12, 4, 10, 20)     # pas un fichier texte : la boîte le tait
+        os.makedirs(os.path.join(projet, "rapports"))
+
+        page = browser.new_context(viewport=taille(1280, 800)).new_page()
+        page.goto(srv2.url + "/")
+        page.wait_for_selector(".tab.active")
+        show(page, "Releves")
+        page.locator(".tab.active", has_text="Releves").wait_for()
+        page.locator(".path-pick").nth(2).wait_for()                               # deux constantes et une entrée du VI
+        page.locator('.node[data-id="n1"] > .body').click(position={"x": 6, "y": 6})     # sa fiche : « Parcourir… »
+        page.locator('#inspector [data-key="browse-path"]').wait_for()
+        page.mouse.move(640, 560 + HAUT)
+        page.wait_for_timeout(200)
+        out = os.path.join(ROOT, "docs", "chemins.png")
+        page.screenshot(path=out)
+        print("capture écrite :", out)
+
+        # Le petit dossier de la constante : le navigateur, réglé pour « Lire un fichier texte », sur le fichier écrit.
+        page.locator('.path-pick[data-node="n1"]').click()
+        page.locator('.dialog.fb .fb-row.selected[data-name="mesures.csv"]').wait_for()
+        page.locator("[data-key=fb-relative]").check()
+        page.locator(".fb-note", has_text="Sera écrit").wait_for()
+        page.locator(".fb-list").focus()                                           # la sélection, telle qu'on la voit en parcourant
+        page.mouse.move(640, page.viewport_size["height"] - 10)
+        page.wait_for_timeout(200)
+        out = os.path.join(ROOT, "docs", "chemins-navigateur.png")
+        page.screenshot(path=out)
+        print("capture écrite :", out)
+        page.keyboard.press("Escape")
+        page.locator(".dialog.fb").wait_for(state="detached")
+
+        # « Importer un projet » : un projet et un workspace portent leur marque, le projet choisi dit ce qu'il deviendra.
+        page.locator("#btn-workspace-menu").click()
+        page.locator(".menu-item", has_text="Importer un projet").click()
+        page.locator(".dialog.fb .fb-crumb.here").wait_for()
+        page.locator('.fb-place[data-id="documents"]').click()
+        page.locator('.fb-row[data-name="Bancs"]').dblclick()
+        page.locator('.fb-row[data-name="Banc thermique"]').click()
+        page.locator(".fb-note", has_text="est un projet Filaire").wait_for()
+        page.mouse.move(640, page.viewport_size["height"] - 10)
+        page.wait_for_timeout(200)
+        out = os.path.join(ROOT, "docs", "navigateur.png")
+        page.screenshot(path=out)
+        print("capture écrite :", out)
+        page.keyboard.press("Escape")
+    finally:
+        srv2.stop()
     browser.close()

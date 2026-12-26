@@ -251,6 +251,17 @@ def test_tout_se_voit_et_se_clique(loaded, size):
             page.wait_for_timeout(250)
             check(page, size, state, ".dialog")
             close_overlays(page)
+        # Le navigateur de fichiers au complet, tel qu'il s'ouvre pour l'entrée « chemin » d'un bloc : le nom, les sortes
+        # de fichiers, « Écrire le chemin depuis le dossier du projet », « Choisir ce dossier ».
+        page.evaluate("""async (project) => {
+            const { pickPath } = await import('/js/pathpick.js');
+            const wish = { kind: 'any', files: ['Image PNG|*.png', 'Image JPEG|*.jpg;*.jpeg'], where: [{ pin: 'chemin', block: 'Écrire une image' }] };
+            pickPath(project, wish, 'captures du banc/vue de face du montage.png');
+        }""", PROJECT)
+        page.wait_for_selector(".dialog.fb .fb-crumb.here")
+        page.wait_for_selector(".dialog.fb [data-key=fb-relative]")
+        check(page, size, "le choix d'un chemin pour un bloc", ".dialog")
+        close_overlays(page)
         row = page.locator(f'.tree-row.project[data-project="{PROJECT}"]')
         row.scroll_into_view_if_needed()
         for label in ("Renommer", "Dupliquer", "Supprimer"):

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <atomic>
@@ -48,6 +49,8 @@ namespace {
 
 // Longueur maximale d'une saisie envoyée en une fois au programme en cours.
 const std::size_t kMaxInputBytes = 64 * 1024;
+// Ce que le navigateur de fichiers montre d'un dossier, au plus : au-delà, la liste est dite tronquée.
+const std::size_t kMaxListed = 5000;
 
 // ---------------------------------------------------------------------------------------------
 // Tâche de fond : compilation puis, éventuellement, exécution du programme
@@ -650,15 +653,27 @@ private:
         return false;
     }
 
-    // Contenu d'un dossier, pour choisir un workspace ou un projet à importer : ses sous-dossiers,
-    // et ce qui permet de reconnaître un projet (il contient project.json) ou un workspace.
-    // Un chemin saisi à la main peut ne mener nulle part : ce n'est pas une anomalie, et la réponse
-    // le dit ({ ok: false, error }) sans code d'erreur HTTP.
-    Json listFolder(const std::string& wanted)
+    // Contenu d'un dossier, pour le navigateur de fichiers de l'éditeur : ses sous-dossiers et ses fichiers, avec leur
+    // date et, pour un fichier, sa taille. marks : dire aussi, de chaque sous-dossier, s'il est un projet (il contient
+    // project.json) ou un workspace — ce qui se paie d'un regard dans chacun, et ne sert qu'à choisir l'un ou l'autre.
+    // hidden : montrer aussi ce que l'explorateur du système cache. root : le workspace ouvert, d'où l'on part sans chemin.
+    // Un chemin qui désigne un fichier donne son dossier, et « file » le nomme : c'est ainsi qu'on retrouve la valeur
+    // d'une constante. Un chemin saisi à la main peut ne mener nulle part : ce n'est pas une anomalie, et la réponse le
+    // dit ({ ok: false, error }) sans code d'erreur HTTP. Ne touche à rien de ce que le verrou global garde.
+    static Json listFolder(const fs::path& root, const std::string& wanted, bool marks, bool hidden)
     {
         std::error_code ec;
-        const fs::path dir = wanted.empty() ? ws_.root().parent_path() : parseDir(wanted);
+        fs::path dir = wanted.empty() ? root.parent_path() : parseDir(wanted);
         Json j = Json::object();
+        std::string file;
+        if (!dir.empty() && fs::is_regular_file(dir, ec)) {
+            try {
+                file = fromPath(dir.filename());
+            } catch (const std::exception&) {
+                file.clear();
+            }
+            dir = dir.parent_path();
+        }
         if (dir.empty() || !fs::is_directory(dir, ec)) {
             j.set("ok", false);
             j.set("error", dir.empty() ? std::string("Indiquez le chemin complet du dossier.") : "Dossier introuvable : " + nativePath(dir));
@@ -666,35 +681,60 @@ private:
         }
         j.set("ok", true);
         j.set("path", nativePath(dir));
+        if (!file.empty()) j.set("file", file);
         const fs::path parent = dir.parent_path();
         j.set("parent", parent.empty() || parent == dir ? std::string() : nativePath(parent));
         j.set("isProject", fs::is_regular_file(dir / kProjectFile, ec));
-        j.set("isWorkspace", fs::equivalent(dir, ws_.root(), ec));
+        j.set("isWorkspace", fs::equivalent(dir, root, ec));
 
         struct Found {
             std::string name;
+            bool dir;
             bool project;     // contient project.json
             bool workspace;   // contient les réglages d'un workspace
+            bool hidden;
+            double size;      // octets, pour un fichier
+            double mtime;     // secondes depuis 1970 ; 0 si le système ne la donne pas
+        };
+        // C++17 n'a pas de conversion entre l'horloge des fichiers et celle du système : leur écart, pris une fois.
+        const auto skew = std::chrono::system_clock::now().time_since_epoch()
+            - std::chrono::duration_cast<std::chrono::system_clock::duration>(fs::file_time_type::clock::now().time_since_epoch());
+        const auto stamp = [&skew](const fs::directory_entry& e) {
+            std::error_code e3;
+            const fs::file_time_type t = e.last_write_time(e3);
+            if (e3) return 0.0;
+            const auto sys = std::chrono::duration_cast<std::chrono::system_clock::duration>(t.time_since_epoch()) + skew;
+            return static_cast<double>(std::chrono::duration_cast<std::chrono::seconds>(sys).count());
         };
         std::vector<Found> found;
         bool truncated = false;
         for (auto it = fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec);
              !ec && it != fs::directory_iterator(); it.increment(ec)) {
             std::error_code e2;
-            if (!it->is_directory(e2)) continue;
+            const bool isDir = it->is_directory(e2);
+            if (!isDir && !it->is_regular_file(e2)) continue;   // ni un tube, ni un périphérique, ni un lien cassé
             std::string name;
             try {
                 name = fromPath(it->path().filename());
             } catch (const std::exception&) {
                 continue;   // nom qui ne s'écrit pas en UTF-8
             }
-            if (name.empty() || name[0] == '.' || name[0] == '$') continue;   // dossiers cachés et du système
-            if (found.size() >= 1000) {
+            if (name.empty()) continue;
+            const bool isHidden = isHiddenEntry(it->path());   // les dossiers cachés et ceux du système
+            if (isHidden && !hidden && name != file) continue;   // le fichier que le chemin désigne se montre toujours
+            if (found.size() >= kMaxListed) {
                 truncated = true;
                 break;
             }
-            const bool project = fs::is_regular_file(it->path() / kProjectFile, e2);
-            found.push_back({name, project, !project && looksLikeWorkspace(it->path())});
+            Found f{name, isDir, false, false, isHidden, 0, stamp(*it)};
+            if (isDir && marks) {
+                f.project = fs::is_regular_file(it->path() / kProjectFile, e2);
+                f.workspace = !f.project && looksLikeWorkspace(it->path());
+            } else if (!isDir) {
+                const std::uintmax_t size = it->file_size(e2);
+                f.size = e2 ? 0 : static_cast<double>(size);
+            }
+            found.push_back(f);
         }
         std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) {
             const std::string la = toLowerAscii(a.name);
@@ -702,16 +742,24 @@ private:
             return la != lb ? la < lb : a.name < b.name;
         });
         Json dirs = Json::array();
+        Json files = Json::array();
         int projects = 0;
         for (const Found& f : found) {
             Json d = Json::object();
             d.set("name", f.name);
-            d.set("project", f.project);
-            d.set("workspace", f.workspace);
-            dirs.push(d);
+            if (f.dir) {
+                d.set("project", f.project);
+                d.set("workspace", f.workspace);
+            } else {
+                d.set("size", f.size);
+            }
+            d.set("mtime", f.mtime);
+            if (f.hidden) d.set("hidden", true);
+            (f.dir ? dirs : files).push(d);
             if (f.project) ++projects;
         }
         j.set("dirs", dirs);
+        j.set("files", files);
         j.set("projects", projects);
         j.set("truncated", truncated);
 
@@ -720,6 +768,59 @@ private:
         for (const std::string& r : fileRoots()) roots.push(Json(r));
         j.set("roots", roots);
         j.set("home", homeDir());
+        return j;
+    }
+
+    // Les emplacements que le navigateur de fichiers propose d'emblée : le workspace ouvert, le dossier personnel, le
+    // Bureau, les Documents et les Téléchargements là où le système les range, puis les lecteurs. Chacun a son
+    // identifiant ; c'est l'éditeur qui les nomme. « sep » : le séparateur des chemins de cette machine.
+    static Json listPlaces(const fs::path& root)
+    {
+        Json places = Json::array();
+        const auto add = [&places](const std::string& id, const std::string& path) {
+            if (path.empty()) return;
+            Json p = Json::object();
+            p.set("id", id);
+            p.set("path", path);
+            places.push(p);
+        };
+        add("workspace", nativePath(root));
+        std::error_code ec;
+        const std::string home = homeDir();
+        if (!home.empty() && fs::is_directory(toPath(home), ec)) add("home", nativePath(toPath(home)));
+        for (const UserFolder& f : userFolders()) add(f.id, f.path);
+        for (const std::string& r : fileRoots()) add("root", r);
+        Json j = Json::object();
+        j.set("ok", true);
+        j.set("places", places);
+        j.set("sep", std::string(1, static_cast<char>(fs::path::preferred_separator)));
+        return j;
+    }
+
+    // « Nouveau dossier », dans le navigateur de fichiers : un dossier de ce nom dans le dossier montré. Un nom refusé,
+    // un nom déjà pris, un dossier qui n'accepte pas d'écriture ne sont pas des anomalies : la réponse le dit
+    // ({ ok: false, error }) sans code d'erreur HTTP, comme pour un chemin qui ne mène nulle part.
+    static Json makeFolder(const Json& body)
+    {
+        Json j = Json::object();
+        const auto refuse = [&j](const std::string& why) {
+            j.set("ok", false);
+            j.set("error", why);
+            return j;
+        };
+        const fs::path parent = parseDir(body["path"].asString());
+        const std::string name = trim(body["name"].asString());
+        std::error_code ec;
+        if (parent.empty() || !fs::is_directory(parent, ec)) return refuse("Dossier introuvable : " + body["path"].asString());
+        std::string why;
+        if (!isValidFolderName(name, &why)) return refuse("Nom de dossier refusé : " + why + ".");
+        const fs::path target = parent / toPath(name);
+        if (fs::exists(target, ec)) return refuse("« " + name + " » existe déjà dans ce dossier.");
+        if (!fs::create_directory(target, ec) || ec)
+            return refuse("Impossible de créer « " + name + " » dans " + nativePath(parent) + " : ce dossier n'accepte peut-être pas d'écriture.");
+        j.set("ok", true);
+        j.set("path", nativePath(target));
+        j.set("name", name);
         return j;
     }
 
@@ -904,6 +1005,26 @@ private:
             return;
         }
 
+        // Le navigateur de fichiers : un disque peut être lent (un lecteur réseau qui dort, un dossier de dix mille
+        // fichiers), et l'éditeur doit rester servi pendant ce temps. Du workspace, seul le dossier compte : il est pris
+        // sous le verrou, le disque est lu sans lui.
+        if (startsWith(path, "/api/fs/")) {
+            fs::path root;
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                root = ws_.root();
+            }
+            if (get && path == "/api/fs/list")
+                res.body = listFolder(root, req.param("path"), req.param("marks") == "1", req.param("hidden") == "1").dump();
+            else if (get && path == "/api/fs/places")
+                res.body = listPlaces(root).dump();
+            else if (post && path == "/api/fs/mkdir")
+                res.body = makeFolder(Json::parse(req.body.empty() ? "{}" : req.body)).dump();
+            else
+                fail(404, "route inconnue : " + path);
+            return;
+        }
+
         const Json body = post ? Json::parse(req.body.empty() ? "{}" : req.body) : Json::object();
         std::lock_guard<std::mutex> lock(mu_);
         std::string err;
@@ -985,8 +1106,6 @@ private:
             if (!ws_.setActiveProject(body["project"].asString(), err)) fail(400, err);
         } else if (get && path == "/api/examples") {
             out.set("examples", exampleList());
-        } else if (get && path == "/api/fs/list") {
-            out = listFolder(req.param("path"));
         } else if (post && path == "/api/reveal") {
             // Montre dans l'explorateur de fichiers le workspace, un de ses projets ou sa corbeille.
             const std::string what = body["what"].asString();

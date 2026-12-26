@@ -29,6 +29,8 @@ import {
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
 } from './sheet.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX } from './doc.js';
+import { variablePath } from './paths.js';
+import { pickPath, BROWSE_TIPS } from './pathpick.js';
 import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, typeLabel, isIntBase } from './types.js';
 
 const LOOP_MS = 250;   // en continu : le temps laissé entre la fin d'une exécution et la suivante
@@ -65,6 +67,15 @@ const currentOf = (doc, it) => sheetCurrent(doc, it, fieldsOf(doc));
 // Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }.
 export function faceItems(doc) {
   return sheetItems(doc.variables, doc.panel, (v) => typeOf(doc, v), fieldsOf(doc));
+}
+
+// La commande d'une chaîne que lisent, sur le diagramme, des entrées qui attendent un chemin du disque (paths.js) : ce
+// qu'elles attendent, et ce qu'en dit le petit dossier posé à droite de son champ. Rien pour les autres éléments.
+function pathOf(doc, it) {
+  if (it.decor || !it.control || it.type !== 'string') return null;
+  const p = proj(doc.project);
+  const found = variablePath(doc, { blocks: p.blocks, analysis: p.analysis }, it.v.id);
+  return found ? { ...found, tip: BROWSE_TIPS[found.kind] } : null;
 }
 
 // --- Graphes (0.60) : voir sheet.js ---
@@ -125,7 +136,7 @@ export function render(force = false) {
   const items = faceItems(shownDoc);
   // Ce dont dépend le dessin : les éléments, leurs types et leurs réglages, le mode, les types du projet.
   const signature = JSON.stringify([shownDoc.project, shownDoc.name, shownDoc.faceMode,
-    items.map((it) => [it.key, it.type, it.control, it.v?.name, it.v?.base, it.item]), projectInfo(shownDoc.project)?.types,
+    items.map((it) => [it.key, it.type, it.control, it.v?.name, it.v?.base, it.item, pathOf(shownDoc, it)?.kind]), projectInfo(shownDoc.project)?.types,
     isMain(shownDoc) ? shownDoc.ihm : null, webView(shownDoc)]);
   if (!force && signature === drawn) {
     paintSelection();
@@ -141,6 +152,12 @@ function build(items) {
   sheet.classList.toggle('editing', editing);
   els = fillSheet(sheet, items, {
     live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
+    // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers.
+    pathOf: (it) => pathOf(doc, it),
+    browse: (it, value) => pickPath(doc.project, pathOf(doc, it), value).catch((err) => {
+      reportError(err);
+      return null;
+    }),
   });
   if (!els.size) {
     sheet.append(h('div', { class: 'face-empty' },

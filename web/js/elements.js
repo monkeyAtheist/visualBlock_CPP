@@ -10,7 +10,7 @@
 // Une commande a un trait épais et un fond teinté, un indicateur un trait fin et un fond blanc : comme, sur le
 // diagramme, la lecture et l'écriture d'une variable. La couleur est celle du type.
 
-import { h } from './util.js';
+import { h, s } from './util.js';
 import { createGraph } from './graph.js';
 import { plotStyles, seriesOf } from './plot.js';
 import {
@@ -119,6 +119,8 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 
 // ------------------------------------------------------------------------------------------------------------------
 // Un élément. spec : { type, control, style, props, name } ; env : { fields(nomDuType), onInput(message), compact }.
+// Une commande dont la valeur est un chemin du disque : spec.path ({ tip }, ce qu'en dit son petit dossier) et
+// env.browse(valeur), qui le fait choisir et rend une promesse du chemin choisi, ou de null. Seul l'éditeur les donne.
 // Rend { root, set(valeur, périmée), get() }. Un message : { value } ; pour un bouton armé { value: true, latch: true,
 // held } puis { release: true }. Un graphe (0.60) rend aussi « graph » (graph.js) ; env lui donne more() — les autres
 // indicateurs tracés avec lui, [{ name, type, value }] —, view — où il range son zoom et ses courbes cachées, pour les
@@ -604,12 +606,35 @@ function textElement(spec, env, body, root) {
     }
   });
   body.append(input);
+  // Une commande dont la valeur est un chemin : un petit dossier, à droite du champ, le fait choisir sur le disque. Seul
+  // l'éditeur sait le parcourir ; la page d'un programme n'a que le champ. D'un chemin plus long que le champ, c'est la
+  // fin qui se lit : le nom du fichier.
+  const browsed = !tall && type === 'string' && !!spec.path && !!env.browse;
+  const showEnd = () => {
+    if (browsed && document.activeElement !== input) input.scrollLeft = input.scrollWidth;
+  };
+  if (browsed) {
+    const button = h('button', { class: 'fe-browse', type: 'button', title: spec.path.tip || 'Parcourir…', 'aria-label': 'Parcourir…' },
+      s('svg', { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': 'true' }, s('path', { d: 'M1.5 3.5h4.3l1.5 1.8h7.2v7.2h-13z' })));
+    button.addEventListener('click', async () => {
+      const picked = await env.browse(value);
+      if (typeof picked !== 'string' || picked === value) return;
+      value = picked;
+      input.value = picked;
+      input.classList.remove('invalid');
+      showEnd();
+      env.onInput?.({ value });
+    });
+    input.addEventListener('blur', showEnd);
+    body.append(button);
+  }
   return {
     set(v) {
       value = v;
       if (document.activeElement !== input) {
         input.value = text(v);
         input.classList.remove('invalid');
+        if (browsed) queueMicrotask(showEnd);   // une fois le champ sur la feuille : à sa création, il n'y est pas encore
       }
     },
     get: () => value,

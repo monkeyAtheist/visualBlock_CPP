@@ -10,7 +10,8 @@ corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne 
 L'outil lui-même y passe aussi : filaire-console.exe, compilé comme le fait build.bat, vérifie, génère (les mêmes fichiers
 que sous Linux, à l'octet près), compile et exécute un projet, et sert l'éditeur : F5, « Exécuter ce VI » depuis la
 face-avant — ce que fait l'utilisateur. Son compilateur est un g++.exe de substitution (tests/wine/gxx_shim.cpp), qui
-passe la main au compilateur croisé de Linux.
+passe la main au compilateur croisé de Linux. Et le navigateur de fichiers de l'éditeur : les emplacements que nomme le
+registre (le Bureau rangé dans OneDrive), les lecteurs, ce que Windows cache.
 
 Les fils détachés (0.62) : sous Windows, les fils de MinGW-w64 (winpthreads, jusqu'à son correctif d'octobre 2026) recyclent
 la fiche d'un fil que l'on détache alors qu'il a déjà fini, et le fil créé juste après peut ne jamais tourner, ou planter
@@ -34,6 +35,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.parse
 
 import pytest
 
@@ -542,6 +544,111 @@ def test_l_editeur(tmp_path, outil):
         assert page.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
         job, sortie = srv.wait_job(timeout=60)
         assert job["ok"] and any(re.fullmatch(r"tours = \d+", x) for x in dit(entrees + sortie)), dit(sortie)[-6:]
+
+
+DOSSIERS_DE_L_UTILISATEUR = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders"
+
+
+def test_le_navigateur_de_fichiers(tmp_path, outil):
+    """Le navigateur de fichiers de l'éditeur, servi par l'outil de Windows : ses emplacements — le Bureau, les Documents et
+    les Téléchargements que nomme le registre, les lecteurs —, des chemins à barres obliques inverses, des noms accentués à
+    l'aller comme au retour, la date d'un fichier, « Nouveau dossier » et les noms que Windows refuse. Et le Bureau rangé
+    dans OneDrive, comme sur le PC de l'utilisateur : le registre le dit par « %USERPROFILE%\\OneDrive\\Bureau », valeur
+    à développer que l'outil doit lire telle quelle ; tant que ce dossier n'existe pas, le Bureau d'usage reste proposé."""
+    ws = tmp_path / "ws"
+    (ws / "Mesures été").mkdir(parents=True)
+    (ws / "Mesures été" / "relevé.csv").write_text("1;2;3\n", encoding="utf-8")
+    (ws / ".caché").write_text("x", encoding="utf-8")
+    ici = windows(str(ws))
+    with ServeurWindows(outil, str(ws)) as srv:
+        def lister(chemin, **plus):
+            code, res = srv.get("/api/fs/list?" + urllib.parse.urlencode({"path": chemin, **plus}))
+            assert code == 200, (code, res)
+            return res
+
+        def lieux():
+            code, res = srv.get("/api/fs/places")
+            assert code == 200 and res["ok"] is True and res["sep"] == "\\", res
+            return [(x["id"], x["path"]) for x in res["places"]]
+
+        trouves = lieux()
+        maison = dict(trouves)["home"]
+        assert re.fullmatch(r"C:\\users\\[^\\]+", maison), maison
+        assert trouves[:5] == [("workspace", ici), ("home", maison), ("desktop", maison + "\\Desktop"), ("documents", maison + "\\Documents"),
+                               ("downloads", maison + "\\Downloads")], trouves
+        assert {i for i, _ in trouves[5:]} == {"root"} and {"C:\\", "Z:\\"} <= {c for _, c in trouves[5:]}, trouves
+        for _, chemin in trouves:
+            assert lister(chemin)["ok"] is True, chemin
+
+        # Le workspace : ses noms accentués, son fichier caché, le dossier qui le contient.
+        vu = lister(ici, hidden=1)
+        assert (vu["path"], vu["parent"], vu["isWorkspace"], vu["home"]) == (ici, windows(str(tmp_path)), True, maison), vu
+        assert [x["name"] for x in vu["dirs"]] == ["Mesures été"] and [(x["name"], x["size"], x.get("hidden")) for x in vu["files"]] == [(".caché", 1, True)]
+        assert {"C:\\", "Z:\\"} <= set(vu["roots"])
+        assert lister(ici)["files"] == []
+        # Le chemin d'un fichier : son dossier, et lui ; sa taille, sa date.
+        vu = lister(ici + "\\Mesures été\\relevé.csv")
+        assert (vu["path"], vu["file"], vu["parent"]) == (ici + "\\Mesures été", "relevé.csv", ici), vu
+        assert [(x["name"], x["size"]) for x in vu["files"]] == [("relevé.csv", 6)]
+        assert abs(vu["files"][0]["mtime"] - os.path.getmtime(ws / "Mesures été" / "relevé.csv")) < 2, vu["files"]
+        # Un lecteur : rien au-dessus de sa racine. Les barres obliques se lisent aussi ; un lecteur sans barre n'est pas un
+        # chemin complet (l'éditeur l'ajoute : typedPath, tests/chemins.test.mjs).
+        vu = lister("C:\\")
+        assert (vu["path"], vu["parent"]) == ("C:\\", "") and {"users", "windows"} <= {x["name"] for x in vu["dirs"]}, vu
+        assert lister("c:/users/")["path"] == "c:\\users"
+        assert lister("C:") == {"ok": False, "error": "Indiquez le chemin complet du dossier."}
+        assert lister("C:\\absent") == {"ok": False, "error": "Dossier introuvable : C:\\absent"}
+
+        # « Nouveau dossier », et ce que Windows refuse comme nom.
+        assert srv.post("/api/fs/mkdir", {"path": ici, "name": "Relevés d'été"}) == (200, {"ok": True, "path": ici + "\\Relevés d'été", "name": "Relevés d'été"})
+        assert (ws / "Relevés d'été").is_dir()
+        assert srv.post("/api/fs/mkdir", {"path": ici, "name": "Relevés d'été"}) == (200, {"ok": False, "error": "« Relevés d'été » existe déjà dans ce dossier."})
+        for nom, pourquoi in (("CON", "ce nom est réservé par Windows"), ("nul.txt", "ce nom est réservé par Windows"), ("fin.", "le nom ne doit pas finir par un point"),
+                              ("a:b", 'caractères interdits dans un nom : < > : " / \\ | ? *')):
+            assert srv.post("/api/fs/mkdir", {"path": ici, "name": nom}) == (200, {"ok": False, "error": f"Nom de dossier refusé : {pourquoi}."}), nom
+        assert sorted(os.listdir(ws)) == [".caché", "Mesures été", "Relevés d'été"]
+
+        # Le Bureau dans OneDrive.
+        def registre(valeur):
+            code, out, err = wine(outil[1], "reg", "add", DOSSIERS_DE_L_UTILISATEUR, "/v", "Desktop", "/t", "REG_EXPAND_SZ", "/d", valeur, "/f")
+            assert code == 0, (out, err)
+
+        registre("%USERPROFILE%\\OneDrive\\Bureau")
+        try:
+            assert dict(lieux())["desktop"] == maison + "\\Desktop"       # le dossier que dit le registre n'existe pas encore
+            assert srv.post("/api/fs/mkdir", {"path": maison, "name": "OneDrive"})[1]["ok"] is True
+            assert srv.post("/api/fs/mkdir", {"path": maison + "\\OneDrive", "name": "Bureau"})[1]["ok"] is True
+            trouves = lieux()
+            assert trouves[2:5] == [("desktop", maison + "\\OneDrive\\Bureau"), ("documents", maison + "\\Documents"), ("downloads", maison + "\\Downloads")], trouves
+            assert lister(maison + "\\OneDrive\\Bureau")["parent"] == maison + "\\OneDrive"
+        finally:
+            registre("%USERPROFILE%\\Desktop")
+        assert dict(lieux())["desktop"] == maison + "\\Desktop"
+
+
+def test_ce_que_windows_cache(tmp_path, outil):
+    """Les attributs « caché » et « système » d'un fichier ou d'un dossier de Windows, que l'explorateur ne montre pas : le
+    navigateur de fichiers les laisse de côté, et les marque quand on demande à tout voir. Wine garde ces attributs à côté
+    du fichier (attributs étendus) : l'essai est sauté là où le disque n'en veut pas."""
+    ws = tmp_path / "ws"
+    (ws / "Sauvegardes").mkdir(parents=True)
+    for nom in ("visible.txt", "discret.txt", "desktop.ini"):
+        (ws / nom).write_text("x", encoding="utf-8")
+    ici = windows(str(ws))
+    for nom, attribut in (("discret.txt", "+h"), ("desktop.ini", "+s"), ("Sauvegardes", "+h")):
+        code, out, err = wine(outil[1], "attrib", attribut, ici + "\\" + nom)
+        assert code == 0, (nom, out, err)
+    code, out, err = wine(outil[1], "attrib", ici + "\\discret.txt")
+    if code != 0 or "H" not in out.split("Z:")[0]:
+        pytest.skip("Wine ne garde pas l'attribut « caché » sur ce disque (pas d'attributs étendus)")
+    with ServeurWindows(outil, str(ws)) as srv:
+        def lister(**plus):
+            code, res = srv.get("/api/fs/list?" + urllib.parse.urlencode({"path": ici, **plus}))
+            assert code == 200 and res["ok"] is True, (code, res)
+            return [(x["name"], x.get("hidden", False)) for x in res["dirs"]], [(x["name"], x.get("hidden", False)) for x in res["files"]]
+
+        assert lister() == ([], [("visible.txt", False)])
+        assert lister(hidden=1) == ([("Sauvegardes", True)], [("desktop.ini", True), ("discret.txt", True), ("visible.txt", False)])
 
 
 # --- la face-avant d'un VI exécuté seul --------------------------------------------------------------------------------------

@@ -63,6 +63,22 @@ def submit(page, text=None):
     page.locator(".dialog button[type=submit]").click()
 
 
+def shown(page, path):
+    """Attend que le navigateur de fichiers montre ce dossier : on y arrive après une lecture du disque."""
+    expect(page.locator(".fb-crumb.here")).to_have_attribute("data-path", path)
+
+
+def folder_row(page, name):
+    return page.locator(f'.fb-row[data-name="{name}"]')
+
+
+def type_path(page, path):
+    """Saisit (ou colle) un chemin dans le navigateur de fichiers, puis Entrée."""
+    page.locator("[data-key=fb-edit-path]").click()
+    page.locator(".fb-path-input").fill(path)
+    page.locator(".fb-path-input").press("Enter")
+
+
 def active(page, name):
     """Attend que le projet actif soit « name », dans l'arborescence comme dans la barre d'outils."""
     expect(page.locator(".tree-row.project.current")).to_have_attribute("data-project", name)
@@ -437,26 +453,36 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     shutil.copytree(os.path.join(ws, "Demo"), os.path.join(srv.tmp, "ailleurs", "Autre"))
     workspace_menu(page, "Importer un projet…")
     expect(page.locator(".dialog h3")).to_have_text("Importer un projet")
-    expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)         # départ : le dossier qui contient le workspace
-    assert page.locator(".folder-row .folder-name").all_inner_texts() == ["ailleurs", "ws"]
+    shown(page, srv.tmp)                                                              # départ : le dossier qui contient le workspace
+    expect(page.locator(".fb-row .fb-name")).to_have_text(["ailleurs", "ws"])
+    expect(page.locator(".fb-chosen-path")).to_have_text(srv.tmp)
     submit(page)                                                                      # ce dossier n'est pas un projet
     expect(page.locator(".dialog .field-error")).to_contain_text("ce n'est pas un projet Filaire")
-    page.locator('.folder-row[data-name="ailleurs"]').click()
-    expect(page.locator(".folder-row .folder-tag")).to_have_text(["projet", "projet"])
-    page.locator('.folder-row[data-name="Mesure tension"]').click()
-    expect(page.locator(".dialog .folder-note")).to_contain_text("« Mesure tension » est un projet Filaire")
+    # Un dossier qui n'est pas un projet : sélectionné, le bouton l'ouvre ; un projet : le bouton l'importe.
+    folder_row(page, "ailleurs").click()
+    expect(page.locator(".dialog button[type=submit]")).to_have_text("Ouvrir le dossier")
+    expect(page.locator(".dialog .fb-note")).to_contain_text("Choisissez le dossier du projet à importer")
+    submit(page)
+    shown(page, os.path.join(srv.tmp, "ailleurs"))
+    expect(page.locator(".fb-row .fb-tag")).to_have_text(["projet", "projet"])
+    assert page.locator(".fb-row .fb-c-type").all_inner_texts() == ["Projet Filaire", "Projet Filaire"]
+    folder_row(page, "Mesure tension").click()
+    expect(page.locator(".dialog .fb-note")).to_contain_text("« Mesure tension » est un projet Filaire")
+    expect(page.locator(".fb-chosen-path")).to_have_text(ext)
+    expect(page.locator(".dialog button[type=submit]")).to_have_text("Importer ce projet")
     submit(page)
     expect(project_row(page, "Mesure tension")).to_have_count(1)
     active(page, "Mesure tension")
     assert sorted(os.listdir(os.path.join(ws, "Mesure tension"))) == ["Main.vi.json", "Moyenne.vi.json", "project.json"]
     assert "Moyenne = 9.75" in run(page)
 
-    # Le même, une seconde fois : son nom est pris, l'éditeur en propose un autre. Cette fois le
-    # chemin est saisi (ou collé) dans le champ, puis Entrée.
+    # Le même, une seconde fois : son nom est pris, l'éditeur en propose un autre. La boîte repart du dossier du dernier
+    # import ; cette fois le chemin est saisi (ou collé), puis Entrée, et c'est le dossier montré qu'on importe.
     workspace_menu(page, "Importer un projet…")
-    page.locator(".dialog .folder-path input").fill(ext)
-    page.locator(".dialog .folder-path input").press("Enter")
-    expect(page.locator(".dialog .folder-note")).to_contain_text("est un projet Filaire")
+    shown(page, os.path.join(srv.tmp, "ailleurs"))
+    type_path(page, ext)
+    shown(page, ext)
+    expect(page.locator(".dialog .fb-note")).to_contain_text("est un projet Filaire")
     expect(page.locator(".dialog h3")).to_have_text("Importer un projet")             # Entrée n'a pas validé la boîte
     submit(page)
     expect(page.locator(".dialog h3")).to_have_text("Importer « Mesure tension »")
@@ -467,15 +493,16 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     # Un chemin qui n'existe pas : la boîte le dit et reste où elle était. Tout se passe sous srv.tmp : le
     # dossier qui le contient, /tmp, peut être assez encombré pour que sa liste prenne plusieurs secondes.
     workspace_menu(page, "Importer un projet…")
-    page.locator('.folder-row[data-name="ailleurs"]').click()
-    expect(page.locator(".folder-row .folder-name")).to_have_text(["Autre", "Mesure tension"])
-    page.locator(".dialog .folder-path input").fill(os.path.join(srv.tmp, "nulle part"))
-    page.locator(".dialog button", has_text="Aller").click()
+    shown(page, os.path.join(srv.tmp, "ailleurs"))
+    expect(page.locator(".fb-row .fb-name")).to_have_text(["Autre", "Mesure tension"])
+    type_path(page, os.path.join(srv.tmp, "nulle part"))
     expect(page.locator(".dialog .field-error")).to_contain_text("Dossier introuvable")
-    expect(page.locator(".folder-row .folder-name")).to_have_text(["Autre", "Mesure tension"])
-    page.locator(".dialog button", has_text="Dossier parent").click()
-    expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)
+    expect(page.locator(".fb-row .fb-name")).to_have_text(["Autre", "Mesure tension"])
+    page.keyboard.press("Escape")                                                     # quitte la saisie du chemin, pas la boîte
+    page.locator("[data-key=fb-up]").click()
+    shown(page, srv.tmp)
     page.locator(".dialog button", has_text="Annuler").click()
+    expect(page.locator(".dialog")).to_have_count(0)
 
 
 def test_nouveau_workspace_et_retour(app):
@@ -485,12 +512,16 @@ def test_nouveau_workspace_et_retour(app):
     expect(page.locator(".dialog h3")).to_have_text("Nouveau workspace")
     submit(page)
     expect(page.locator(".dialog .field-error")).to_have_text("Saisissez un nom.")
+    expect(page.locator(".dialog .fb-note")).to_contain_text("Le workspace sera un nouveau dossier, créé dans le dossier montré")
+    expect(page.locator(".fb-line .fb-label")).to_have_text("Nom du nouveau workspace")
     submit(page, "ws")
-    expect(page.locator(".dialog .field-error")).to_have_text("Un dossier porte déjà ce nom ici.")
-    page.locator(".dialog .folder-new input").fill("bancs")
-    page.locator(".dialog .folder-new input").blur()
+    expect(page.locator(".dialog .field-error")).to_have_text("Ce nom est déjà pris dans ce dossier.")
+    submit(page, "a/b")
+    expect(page.locator(".dialog .field-error")).to_contain_text("Caractères interdits")
+    page.locator("[data-key=fb-name]").fill("bancs")
     other = os.path.join(srv.tmp, "bancs")
-    expect(page.locator(".dialog .folder-note")).to_have_text("Le workspace sera créé ici : " + other)
+    expect(page.locator(".dialog .fb-note")).to_have_text("Le workspace sera créé ici : " + other)
+    expect(page.locator(".dialog .field-error")).to_have_text("")                     # le refus s'efface dès qu'on reprend la saisie
     submit(page)
 
     # Un workspace neuf est vide : ni projet, ni onglet, rien à compiler.
@@ -540,15 +571,25 @@ def test_nouveau_workspace_et_retour(app):
 
     # Ouvrir un workspace en parcourant le disque : le dossier d'un projet n'en est pas un.
     workspace_menu(page, "Ouvrir un autre workspace…")
-    expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)
-    expect(page.locator('.folder-row[data-name="ws"] .folder-tag')).to_have_text("workspace")
-    page.locator('.folder-row[data-name="ws"]').click()
-    expect(page.locator(".dialog .folder-note")).to_have_text("42 projets dans ce dossier.")
-    page.locator('.folder-row[data-name="DemoBoucles"]').click()
-    expect(page.locator(".dialog .folder-note")).to_contain_text("celui d'un projet")
+    shown(page, srv.tmp)
+    expect(page.locator(".fb-row .fb-name")).to_have_text(["bancs", "config", "ws"])  # « config » : les réglages de l'essai
+    expect(page.locator(".fb-row.known .fb-name")).to_have_text(["bancs", "ws"])
+    expect(page.locator(".fb-row .fb-tag")).to_have_text(["workspace", "workspace"])
+    folder_row(page, "config").click()                                                # un dossier quelconque : le bouton l'ouvre
+    expect(page.locator(".dialog button[type=submit]")).to_have_text("Ouvrir le dossier")
+    folder_row(page, "bancs").click()                                                 # un workspace sélectionné : le bouton l'ouvre
+    expect(page.locator(".dialog button[type=submit]")).to_have_text("Ouvrir ce workspace")
+    expect(page.locator(".dialog .fb-note")).to_have_text("« bancs » est un workspace Filaire.")
+    folder_row(page, "ws").dblclick()
+    shown(page, ws)
+    expect(page.locator(".dialog .fb-note")).to_have_text("42 projets dans ce dossier.")
+    folder_row(page, "DemoBoucles").dblclick()
+    shown(page, os.path.join(ws, "DemoBoucles"))
+    expect(page.locator(".dialog .fb-note")).to_contain_text("celui d'un projet")
     submit(page)
     expect(page.locator(".dialog .field-error")).to_contain_text("remontez d'un dossier")
-    page.locator(".dialog button", has_text="Dossier parent").click()
+    page.locator("[data-key=fb-up]").click()
+    shown(page, ws)
     submit(page)
     expect(page.locator("#workspace-path")).to_contain_text(ws)
     expect(page.locator(".tree-row.project")).to_have_count(42)

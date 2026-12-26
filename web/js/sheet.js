@@ -176,7 +176,8 @@ export function viewOf(live, key) {
 export const rectOf = (box) => ({ x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight });
 
 // Dessine les éléments sur la feuille, et les place. o : { live, fields, editing (leurs poignées), idle (rien ne tourne :
-// un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée) }.
+// un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée) } ; et, dans l'éditeur
+// seulement, pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
 // Rend la table des éléments dessinés : clé -> { handle, it, box, sources }.
 export function fillSheet(sheet, items, o) {
   const els = new Map();
@@ -190,9 +191,10 @@ export function fillSheet(sheet, items, o) {
       node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, it.item.text || '') : (it.item.text || 'Texte'));
     } else {
       const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name }, {
+      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null }, {
         fields: o.fields,
         onInput: (message) => o.onInput(it, message),
+        browse: o.browse ? (value) => o.browse(it, value) : null,
         more: () => moreOf(it, items, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
         trails: () => trailsOf(o.live, it, items, o.fields),
         view: viewOf(o.live, it.key),

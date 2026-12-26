@@ -60,6 +60,11 @@ struct Terminal {
     // Entrée : les valeurs que le VI attend (0.14), celles des cas d'une condition dont elle pilote le
     // sélecteur. L'éditeur les propose à la constante câblée sur l'appel ; le code n'en dépend pas.
     std::vector<Json> values;
+    // Entrée de type chaîne dont la valeur va, dans le VI, à une entrée qui attend un chemin du disque (« path » d'un
+    // bloc, ou d'un sous-VI) : la sorte de chemin, et les sortes de fichiers proposées. L'éditeur offre de parcourir
+    // le disque à ce qui la nourrit ; le code n'en dépend pas.
+    std::string path;
+    std::vector<std::string> files;
     // Entrée dont « Texte de l'argument » (0.55) lit le texte : l'appel donne aussi, en argument caché, ce qui y est câblé.
     bool texted = false;
 };
