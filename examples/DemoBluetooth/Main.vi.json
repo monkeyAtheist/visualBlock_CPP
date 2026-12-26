@@ -1,0 +1,177 @@
+{
+  "format": 16,
+  "description": "VI principal de l'exemple DemoBluetooth : une balise iBeacon lue dans les données d'une annonce ; la médiane de mesures de son RSSI, sa distance par le modèle de la famille Wi-Fi et sa proximité ; puis, s'il y a du Bluetooth, les adaptateurs, les appareils vus, les annonces BLE et les iBeacon parmi elles.",
+  "variables": [
+    {"id": "v1", "name": "UUID", "type": "auto", "scope": "out"},
+    {"id": "v2", "name": "major", "type": "auto", "scope": "out"},
+    {"id": "v3", "name": "minor", "type": "auto", "scope": "out"},
+    {"id": "v4", "name": "puissance à 1 m (dBm)", "type": "auto", "scope": "out"},
+    {"id": "v5", "name": "RSSI médian (dBm)", "type": "auto", "scope": "out"},
+    {"id": "v6", "name": "distance (m)", "type": "auto", "scope": "out"},
+    {"id": "v7", "name": "proximité", "type": "auto", "scope": "out"},
+    {"id": "v8", "name": "adaptateurs", "type": "string[]", "scope": "out"},
+    {"id": "v9", "name": "appareils vus", "type": "i32", "scope": "out"},
+    {"id": "v10", "name": "Bluetooth", "type": "string", "scope": "out"},
+    {"id": "v11", "name": "annonces BLE", "type": "i32", "scope": "out"},
+    {"id": "v12", "name": "iBeacon entendus", "type": "i32", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Une balise iBeacon : les données du fabricant d'une de ses annonces,\ntelles que « Écouter les annonces BLE » les donne. « Lire\nun iBeacon » en tire son UUID, son major, son minor, et sa\npuissance mesurée à 1 m."}},
+      {"id": "k1", "type": "const.string", "x": 40, "y": 140, "props": {"value": "4c0002155e1b2c3d4a5b4c6d8e7f90a1b2c3d4e500030102c5"}},
+      {"id": "b1", "type": "bt.ibeacon", "x": 620, "y": 130},
+      {"id": "o1", "type": "var", "x": 900, "y": 170, "props": {"var": "v1", "access": "write"}},
+      {"id": "o2", "type": "var", "x": 900, "y": 200, "props": {"var": "v2", "access": "write"}},
+      {"id": "o3", "type": "var", "x": 900, "y": 230, "props": {"var": "v3", "access": "write"}},
+      {"id": "o4", "type": "var", "x": 900, "y": 260, "props": {"var": "v4", "access": "write"}},
+      {"id": "c2", "type": "comment", "x": 40, "y": 330, "props": {"text": "Son RSSI, mesuré dix secondes par « Mesurer le RSSI d'un\nappareil » (des mesures enregistrées, dont une aberrante :\nquelqu'un est passé devant). La médiane l'ignore. « Distance\nd'après le RSSI », de la famille Wi-Fi, en tire la distance, la\npuissance à 1 m de la balise servant de RSSI à 1 m ; puis la\nproximité : moins de 0,5 m, de 0,5 à 3 m, au-delà."}},
+      {"id": "k2", "type": "const.f64_array", "x": 40, "y": 480, "props": {"value": [-68, -66, -69, -67, -85, -68, -67, -66, -69, -68]}},
+      {"id": "b2", "type": "stat.median", "x": 620, "y": 470},
+      {"id": "o5", "type": "var", "x": 900, "y": 490, "props": {"var": "v5", "access": "write"}},
+      {"id": "k3", "type": "const.f64", "x": 440, "y": 610, "props": {"value": 2.2}},
+      {"id": "b3", "type": "wifi.distance", "x": 620, "y": 550},
+      {"id": "o6", "type": "var", "x": 900, "y": 570, "props": {"var": "v6", "access": "write"}},
+      {"id": "k4", "type": "const.f64", "x": 900, "y": 620, "props": {"value": 0.5}},
+      {"id": "k5", "type": "const.f64", "x": 900, "y": 700, "props": {"value": 3}},
+      {"id": "b4", "type": "cmp.lt", "x": 1060, "y": 590},
+      {"id": "b5", "type": "cmp.lt", "x": 1060, "y": 670},
+      {"id": "k6", "type": "const.string", "x": 1060, "y": 760, "props": {"value": "immédiate"}},
+      {"id": "k7", "type": "const.string", "x": 1060, "y": 800, "props": {"value": "proche"}},
+      {"id": "k8", "type": "const.string", "x": 1060, "y": 840, "props": {"value": "lointaine"}},
+      {"id": "b6", "type": "cmp.select", "x": 1300, "y": 690},
+      {"id": "b7", "type": "cmp.select", "x": 1500, "y": 590},
+      {"id": "o7", "type": "var", "x": 1700, "y": 610, "props": {"var": "v7", "access": "write"}},
+      {"id": "c3", "type": "comment", "x": 40, "y": 900, "props": {"text": "Le Bluetooth de ce PC, s'il en a : ses adaptateurs ; les appareils\nqu'il voit en 4 s, le plus fort ; les annonces BLE de 2 s, et\nles iBeacon parmi elles (une boucle lit les données de chacune).\nSans Bluetooth, « En cas d'erreur » dit pourquoi."}},
+      {"id": "tr1", "type": "try", "x": 40, "y": 1020, "w": 2200, "h": 960, "props": {"shown": 0}, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "e1", "type": "bt.adapters", "x": 40, "y": 30},
+            {"id": "e2", "type": "var", "x": 330, "y": 50, "props": {"var": "v8", "access": "write"}},
+            {"id": "e3", "type": "const.f64", "x": 330, "y": 110, "props": {"value": 4}},
+            {"id": "e4", "type": "bt.scan", "x": 480, "y": 30},
+            {"id": "e5", "type": "arr.size", "x": 800, "y": 30},
+            {"id": "e28", "type": "const.i32", "x": 950, "y": 71, "props": {"value": 0}},
+            {"id": "e14", "type": "cmp.gt", "x": 1000, "y": 50},
+            {"id": "e6", "type": "var", "x": 1000, "y": 120, "props": {"var": "v9", "access": "write"}},
+            {"id": "e7", "type": "const.i32", "x": 640, "y": 330, "props": {"value": 0}},
+            {"id": "e8", "type": "arr.index", "x": 800, "y": 90},
+            {"id": "e9", "type": "arr.index", "x": 800, "y": 150},
+            {"id": "e10", "type": "arr.index", "x": 800, "y": 210},
+            {"id": "e11", "type": "arr.index", "x": 800, "y": 270},
+            {"id": "e12", "type": "arr.index", "x": 800, "y": 330},
+            {"id": "e25", "type": "cmp.ne", "x": 1000, "y": 420},
+            {"id": "e24", "type": "const.string", "x": 880, "y": 441, "props": {"value": ""}},
+            {"id": "e26", "type": "const.string", "x": 1000, "y": 500, "props": {"value": "catégorie non dite"}},
+            {"id": "e27", "type": "cmp.select", "x": 1200, "y": 350},
+            {"id": "e13", "type": "format", "x": 1400, "y": 120, "props": {"format": "le plus fort : « %s » (%s), %.0f dBm, %s, %s"}},
+            {"id": "e15", "type": "const.string", "x": 1500, "y": 330, "props": {"value": "aucun appareil vu"}},
+            {"id": "e16", "type": "cmp.select", "x": 1800, "y": 140},
+            {"id": "e17", "type": "var", "x": 2000, "y": 160, "props": {"var": "v10", "access": "write"}},
+            {"id": "e18", "type": "const.f64", "x": 300, "y": 580, "props": {"value": 2}},
+            {"id": "e19", "type": "bt.listen", "x": 480, "y": 540},
+            {"id": "e20", "type": "arr.size", "x": 800, "y": 540},
+            {"id": "e21", "type": "var", "x": 1000, "y": 560, "props": {"var": "v11", "access": "write"}},
+            {"id": "l1", "type": "for", "x": 1000, "y": 600, "w": 800, "h": 300, "tunnels": [{"id": "t1", "kind": "in", "y": 69, "mode": "index"}, {"id": "t2", "kind": "shift", "y": 229}], "frames": [
+              {
+                "nodes": [
+                  {"id": "i1", "type": "bt.ibeacon", "x": 60, "y": 40},
+                  {"id": "i2", "type": "const.i32", "x": 345, "y": 40, "props": {"value": 1}},
+                  {"id": "i3", "type": "const.i32", "x": 345, "y": 80, "props": {"value": 0}},
+                  {"id": "i4", "type": "cmp.select", "x": 420, "y": 20},
+                  {"id": "i5", "type": "num.add", "x": 600, "y": 199}
+                ],
+                "wires": [
+                  {"id": "lb1", "from": ["l1", "t1"], "to": ["i1", "data"]},
+                  {"id": "lb2", "from": ["i2", "out"], "to": ["i4", "t"]},
+                  {"id": "lb3", "from": ["i1", "valid"], "to": ["i4", "s"]},
+                  {"id": "lb4", "from": ["i3", "out"], "to": ["i4", "f"]},
+                  {"id": "lb5", "from": ["i4", "out"], "to": ["i5", "x"]},
+                  {"id": "lb6", "from": ["l1", "t2"], "to": ["i5", "y"]},
+                  {"id": "lb7", "from": ["i5", "out"], "to": ["l1", "t2"]}
+                ]
+              }
+            ]},
+            {"id": "e22", "type": "const.i32", "x": 920, "y": 820, "props": {"value": 0}},
+            {"id": "e23", "type": "var", "x": 1860, "y": 820, "props": {"var": "v12", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "ce1", "from": ["e1", "names"], "to": ["e2", "in"]},
+            {"id": "ce2", "from": ["e3", "out"], "to": ["e4", "seconds"]},
+            {"id": "ce3", "from": ["e4", "names"], "to": ["e5", "a"]},
+            {"id": "ce4", "from": ["e5", "out"], "to": ["e14", "x"]},
+            {"id": "ce5", "from": ["e28", "out"], "to": ["e14", "y"]},
+            {"id": "ce6", "from": ["e5", "out"], "to": ["e6", "in"]},
+            {"id": "ce7", "from": ["e4", "names"], "to": ["e8", "a"]},
+            {"id": "ce8", "from": ["e7", "out"], "to": ["e8", "i"]},
+            {"id": "ce9", "from": ["e4", "addresses"], "to": ["e9", "a"]},
+            {"id": "ce10", "from": ["e7", "out"], "to": ["e9", "i"]},
+            {"id": "ce11", "from": ["e4", "rssi"], "to": ["e10", "a"]},
+            {"id": "ce12", "from": ["e7", "out"], "to": ["e10", "i"]},
+            {"id": "ce13", "from": ["e4", "kinds"], "to": ["e11", "a"]},
+            {"id": "ce14", "from": ["e7", "out"], "to": ["e11", "i"]},
+            {"id": "ce15", "from": ["e4", "categories"], "to": ["e12", "a"]},
+            {"id": "ce16", "from": ["e7", "out"], "to": ["e12", "i"]},
+            {"id": "ce17", "from": ["e12", "out"], "to": ["e25", "x"]},
+            {"id": "ce18", "from": ["e24", "out"], "to": ["e25", "y"]},
+            {"id": "ce19", "from": ["e12", "out"], "to": ["e27", "t"]},
+            {"id": "ce20", "from": ["e25", "out"], "to": ["e27", "s"]},
+            {"id": "ce21", "from": ["e26", "out"], "to": ["e27", "f"]},
+            {"id": "ce22", "from": ["e8", "out"], "to": ["e13", "v1"]},
+            {"id": "ce23", "from": ["e9", "out"], "to": ["e13", "v2"]},
+            {"id": "ce24", "from": ["e10", "out"], "to": ["e13", "v3"]},
+            {"id": "ce25", "from": ["e11", "out"], "to": ["e13", "v4"]},
+            {"id": "ce26", "from": ["e27", "out"], "to": ["e13", "v5"]},
+            {"id": "ce27", "from": ["e13", "out"], "to": ["e16", "t"]},
+            {"id": "ce28", "from": ["e14", "out"], "to": ["e16", "s"]},
+            {"id": "ce29", "from": ["e15", "out"], "to": ["e16", "f"]},
+            {"id": "ce30", "from": ["e16", "out"], "to": ["e17", "in"]},
+            {"id": "ce31", "from": ["e18", "out"], "to": ["e19", "seconds"]},
+            {"id": "ce32", "from": ["e19", "times"], "to": ["e20", "a"]},
+            {"id": "ce33", "from": ["e20", "out"], "to": ["e21", "in"]},
+            {"id": "ce34", "from": ["e19", "manufacturer"], "to": ["l1", "t1"]},
+            {"id": "ce35", "from": ["e22", "out"], "to": ["l1", "t2"]},
+            {"id": "ce36", "from": ["l1", "t2"], "to": ["e23", "in"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "h1", "type": "format", "x": 40, "y": 200, "props": {"format": "pas de Bluetooth : %s"}},
+            {"id": "h2", "type": "var", "x": 300, "y": 220, "props": {"var": "v10", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "cr1", "from": ["tr1", "message"], "to": ["h1", "v1"]},
+            {"id": "cr2", "from": ["h1", "out"], "to": ["h2", "in"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["k1", "out"], "to": ["b1", "data"]},
+      {"id": "w2", "from": ["b1", "uuid"], "to": ["o1", "in"]},
+      {"id": "w3", "from": ["b1", "major"], "to": ["o2", "in"]},
+      {"id": "w4", "from": ["b1", "minor"], "to": ["o3", "in"]},
+      {"id": "w5", "from": ["b1", "power"], "to": ["o4", "in"]},
+      {"id": "w6", "from": ["k2", "out"], "to": ["b2", "x"]},
+      {"id": "w7", "from": ["b2", "out"], "to": ["o5", "in"]},
+      {"id": "w8", "from": ["b2", "out"], "to": ["b3", "rssi"]},
+      {"id": "w9", "from": ["b1", "power"], "to": ["b3", "at1m"]},
+      {"id": "w10", "from": ["k3", "out"], "to": ["b3", "n"]},
+      {"id": "w11", "from": ["b3", "out"], "to": ["o6", "in"]},
+      {"id": "w12", "from": ["b3", "out"], "to": ["b4", "x"]},
+      {"id": "w13", "from": ["k4", "out"], "to": ["b4", "y"]},
+      {"id": "w14", "from": ["b3", "out"], "to": ["b5", "x"]},
+      {"id": "w15", "from": ["k5", "out"], "to": ["b5", "y"]},
+      {"id": "w16", "from": ["k7", "out"], "to": ["b6", "t"]},
+      {"id": "w17", "from": ["b5", "out"], "to": ["b6", "s"]},
+      {"id": "w18", "from": ["k8", "out"], "to": ["b6", "f"]},
+      {"id": "w19", "from": ["k6", "out"], "to": ["b7", "t"]},
+      {"id": "w20", "from": ["b4", "out"], "to": ["b7", "s"]},
+      {"id": "w21", "from": ["b6", "out"], "to": ["b7", "f"]},
+      {"id": "w22", "from": ["b7", "out"], "to": ["o7", "in"]}
+    ]
+  }
+}

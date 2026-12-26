@@ -1,0 +1,201 @@
+{
+  "format": 16,
+  "description": "VI principal de l'exemple DemoVideo : un film de 50 images écrit en AVI (MJPEG), relu, son mouvement mesuré image après image, l'image du milieu écrite en PNG ; puis, s'il y a une caméra, deux secondes filmées. Les fichiers vont dans le dossier « sorties » du projet.",
+  "variables": [
+    {"id": "v1", "name": "film", "type": "string", "scope": "out"},
+    {"id": "v2", "name": "écart moyen entre deux images", "type": "auto", "scope": "out"},
+    {"id": "v3", "name": "image du milieu", "type": "auto", "scope": "out"},
+    {"id": "v4", "name": "caméras", "type": "auto", "scope": "out"},
+    {"id": "v5", "name": "caméra", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Le dossier « sorties » du projet, où vont le film, l'image du milieu et,\ns'il y a une caméra, ce qu'elle a filmé."}},
+      {"id": "p1", "type": "path.project", "x": 40, "y": 80},
+      {"id": "s1", "type": "const.string", "x": 40, "y": 130, "props": {"value": "sorties"}},
+      {"id": "p2", "type": "path.join", "x": 200, "y": 70},
+      {"id": "p3", "type": "file.mkdir", "x": 380, "y": 70},
+      {"id": "c2", "type": "comment", "x": 40, "y": 240, "props": {"text": "Écrire : 50 images du sous-VI « Image »,\nà 25 images par seconde, dans un AVI en MJPEG\nque lisent Windows, VLC et OpenCV.\nLa vidéo passe d'un tour de boucle à l'autre\npar un registre ; « Fermer la vidéo » écrit\nses index et rend son chemin."}},
+      {"id": "s2", "type": "const.string", "x": 560, "y": 360, "props": {"value": "film.avi"}},
+      {"id": "f1", "type": "path.join", "x": 720, "y": 320},
+      {"id": "k1", "type": "const.f64", "x": 820, "y": 390, "props": {"value": 25}},
+      {"id": "k2", "type": "const.i32", "x": 820, "y": 420, "props": {"value": 85}},
+      {"id": "f2", "type": "video.create", "x": 920, "y": 320},
+      {"id": "k3", "type": "const.i32", "x": 1160, "y": 270, "props": {"value": 50}},
+      {"id": "l1", "type": "for", "x": 1160, "y": 300, "w": 480, "h": 200, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}], "frames": [
+        {
+          "nodes": [
+            {"id": "i1", "type": "subvi", "x": 60, "y": 90, "props": {"vi": "Image"}},
+            {"id": "i2", "type": "video.write", "x": 260, "y": 40}
+          ],
+          "wires": [
+            {"id": "lw1", "from": ["l1", "i"], "to": ["i1", "v1"]},
+            {"id": "lw2", "from": ["l1", "t1"], "to": ["i2", "video"]},
+            {"id": "lw3", "from": ["i1", "v2"], "to": ["i2", "image"]},
+            {"id": "lw4", "from": ["i2", "out"], "to": ["l1", "t1"]}
+          ]
+        }
+      ]},
+      {"id": "f3", "type": "video.close", "x": 1700, "y": 320},
+      {"id": "c3", "type": "comment", "x": 40, "y": 600, "props": {"text": "Relire : ce que la vidéo dit d'elle-même ;\npuis chaque image, comparée à la précédente\n(l'écart moyen de leurs pixels, de 0 à 255) :\nle carré qui avance. Et l'image du milieu,\nla 25e, écrite en PNG à côté du film."}},
+      {"id": "r1", "type": "video.open", "x": 700, "y": 680},
+      {"id": "r2", "type": "video.info", "x": 900, "y": 680},
+      {"id": "r3", "type": "format", "x": 1140, "y": 850, "props": {"format": "%d × %d, %.0f i/s, %d images, %.1f s, %s"}},
+      {"id": "o1", "type": "var", "x": 1540, "y": 870, "props": {"var": "v1", "access": "write"}},
+      {"id": "k4", "type": "const.i32", "x": 1140, "y": 730, "props": {"value": 0}},
+      {"id": "r4", "type": "video.read", "x": 1220, "y": 680},
+      {"id": "k5", "type": "const.i32", "x": 1440, "y": 740, "props": {"value": 1}},
+      {"id": "r5", "type": "num.sub", "x": 1500, "y": 670},
+      {"id": "l2", "type": "for", "x": 1660, "y": 660, "w": 480, "h": 220, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "shift", "y": 129}, {"id": "t3", "kind": "out", "y": 169, "mode": "index"}], "frames": [
+        {
+          "nodes": [
+            {"id": "j1", "type": "video.read", "x": 60, "y": 40},
+            {"id": "j2", "type": "image.compare", "x": 280, "y": 100}
+          ],
+          "wires": [
+            {"id": "lr1", "from": ["l2", "t1"], "to": ["j1", "video"]},
+            {"id": "lr2", "from": ["j1", "out"], "to": ["l2", "t1"]},
+            {"id": "lr3", "from": ["l2", "t2"], "to": ["j2", "a"]},
+            {"id": "lr4", "from": ["j1", "image"], "to": ["j2", "b"]},
+            {"id": "lr5", "from": ["j1", "image"], "to": ["l2", "t2"]},
+            {"id": "lr6", "from": ["j2", "mean"], "to": ["l2", "t3"]}
+          ]
+        }
+      ]},
+      {"id": "r6", "type": "arr.mean", "x": 2200, "y": 1010},
+      {"id": "o2", "type": "var", "x": 2380, "y": 1030, "props": {"var": "v2", "access": "write"}},
+      {"id": "k6", "type": "const.i32", "x": 2600, "y": 730, "props": {"value": 25}},
+      {"id": "r7", "type": "video.read", "x": 2680, "y": 660},
+      {"id": "r11", "type": "path.split", "x": 2680, "y": 830},
+      {"id": "s3", "type": "const.string", "x": 2740, "y": 950, "props": {"value": "milieu.png"}},
+      {"id": "r8", "type": "path.join", "x": 2920, "y": 830},
+      {"id": "r9", "type": "image.write", "x": 3120, "y": 660},
+      {"id": "o3", "type": "var", "x": 3340, "y": 680, "props": {"var": "v3", "access": "write"}},
+      {"id": "r10", "type": "video.close", "x": 3160, "y": 850},
+      {"id": "c4", "type": "comment", "x": 40, "y": 1100, "props": {"text": "La caméra, s'il y en a une : la première,\nen 640 × 480 si elle le peut ; deux secondes\nfilmées dans sorties/camera.avi.\n« Lire l'image de la caméra » rend la plus\nrécente : une boucle plus lente que la caméra\nsaute des images, et le dit.\nSans caméra, « En cas d'erreur » dit pourquoi."}},
+      {"id": "c5", "type": "video.cameras", "x": 560, "y": 1180},
+      {"id": "o4", "type": "var", "x": 780, "y": 1200, "props": {"var": "v4", "access": "write"}},
+      {"id": "tr1", "type": "try", "x": 560, "y": 1280, "w": 2440, "h": 400, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 269}], "frames": [
+        {
+          "nodes": [
+            {"id": "e1", "type": "const.string", "x": 30, "y": 40, "props": {"value": ""}},
+            {"id": "e2", "type": "const.i32", "x": 30, "y": 70, "props": {"value": 640}},
+            {"id": "e3", "type": "const.i32", "x": 30, "y": 100, "props": {"value": 480}},
+            {"id": "e4", "type": "const.f64", "x": 30, "y": 130, "props": {"value": 0}},
+            {"id": "e5", "type": "video.camera_open", "x": 150, "y": 30},
+            {"id": "e6", "type": "video.camera_info", "x": 360, "y": 30},
+            {"id": "e7", "type": "const.string", "x": 360, "y": 250, "props": {"value": "camera.avi"}},
+            {"id": "e8", "type": "path.join", "x": 520, "y": 240},
+            {"id": "e9", "type": "const.i32", "x": 600, "y": 320, "props": {"value": 85}},
+            {"id": "e10", "type": "video.create", "x": 720, "y": 220},
+            {"id": "e11", "type": "const.i32", "x": 960, "y": 0, "props": {"value": 60}},
+            {"id": "l3", "type": "for", "x": 960, "y": 20, "w": 560, "h": 300, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "shift", "y": 229}, {"id": "t3", "kind": "out", "y": 129, "mode": "index"}], "frames": [
+              {
+                "nodes": [
+                  {"id": "m1", "type": "const.i32", "x": 30, "y": 100, "props": {"value": 2000}},
+                  {"id": "m2", "type": "video.camera_read", "x": 120, "y": 40},
+                  {"id": "m3", "type": "video.write", "x": 360, "y": 160}
+                ],
+                "wires": [
+                  {"id": "lc1", "from": ["l3", "t1"], "to": ["m2", "camera"]},
+                  {"id": "lc2", "from": ["m1", "out"], "to": ["m2", "timeout"]},
+                  {"id": "lc3", "from": ["m2", "out"], "to": ["l3", "t1"]},
+                  {"id": "lc4", "from": ["l3", "t2"], "to": ["m3", "video"]},
+                  {"id": "lc5", "from": ["m2", "image"], "to": ["m3", "image"]},
+                  {"id": "lc6", "from": ["m3", "out"], "to": ["l3", "t2"]},
+                  {"id": "lc7", "from": ["m2", "skipped"], "to": ["l3", "t3"]}
+                ]
+              }
+            ]},
+            {"id": "e13", "type": "video.camera_close", "x": 1580, "y": 40},
+            {"id": "e14", "type": "arr.sum", "x": 1580, "y": 120},
+            {"id": "e12", "type": "video.close", "x": 1580, "y": 230},
+            {"id": "e15", "type": "format", "x": 1780, "y": 30, "props": {"format": "%s : %d × %d à %.0f i/s (%s) ; 60 images dans camera.avi, %d sautées"}},
+            {"id": "e16", "type": "var", "x": 2180, "y": 50, "props": {"var": "v5", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "ce1", "from": ["e1", "out"], "to": ["e5", "which"]},
+            {"id": "ce2", "from": ["e2", "out"], "to": ["e5", "width"]},
+            {"id": "ce3", "from": ["e3", "out"], "to": ["e5", "height"]},
+            {"id": "ce4", "from": ["e4", "out"], "to": ["e5", "fps"]},
+            {"id": "ce5", "from": ["e5", "out"], "to": ["e6", "camera"]},
+            {"id": "ce6", "from": ["tr1", "t1"], "to": ["e8", "a"]},
+            {"id": "ce7", "from": ["e7", "out"], "to": ["e8", "b"]},
+            {"id": "ce8", "from": ["e8", "out"], "to": ["e10", "path"]},
+            {"id": "ce9", "from": ["e6", "fps"], "to": ["e10", "fps"]},
+            {"id": "ce10", "from": ["e9", "out"], "to": ["e10", "quality"]},
+            {"id": "ce11", "from": ["e11", "out"], "to": ["l3", "n"]},
+            {"id": "ce12", "from": ["e5", "out"], "to": ["l3", "t1"]},
+            {"id": "ce13", "from": ["e10", "out"], "to": ["l3", "t2"]},
+            {"id": "ce14", "from": ["l3", "t1"], "to": ["e13", "camera"]},
+            {"id": "ce15", "from": ["l3", "t3"], "to": ["e14", "a"]},
+            {"id": "ce16", "from": ["l3", "t2"], "to": ["e12", "video"]},
+            {"id": "ce17", "from": ["e6", "name"], "to": ["e15", "v1"]},
+            {"id": "ce18", "from": ["e6", "width"], "to": ["e15", "v2"]},
+            {"id": "ce19", "from": ["e6", "height"], "to": ["e15", "v3"]},
+            {"id": "ce20", "from": ["e6", "fps"], "to": ["e15", "v4"]},
+            {"id": "ce21", "from": ["e6", "format"], "to": ["e15", "v5"]},
+            {"id": "ce22", "from": ["e14", "out"], "to": ["e15", "v6"]},
+            {"id": "ce23", "from": ["e15", "out"], "to": ["e16", "in"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "g1", "type": "format", "x": 40, "y": 40, "props": {"format": "pas de caméra : %s"}},
+            {"id": "g2", "type": "var", "x": 300, "y": 60, "props": {"var": "v5", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "cr1", "from": ["tr1", "message"], "to": ["g1", "v1"]},
+            {"id": "cr2", "from": ["g1", "out"], "to": ["g2", "in"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["p1", "out"], "to": ["p2", "a"]},
+      {"id": "w2", "from": ["s1", "out"], "to": ["p2", "b"]},
+      {"id": "w3", "from": ["p2", "out"], "to": ["p3", "p"]},
+      {"id": "w4", "from": ["p3", "out"], "to": ["f1", "a"]},
+      {"id": "w5", "from": ["s2", "out"], "to": ["f1", "b"]},
+      {"id": "w6", "from": ["f1", "out"], "to": ["f2", "path"]},
+      {"id": "w7", "from": ["k1", "out"], "to": ["f2", "fps"]},
+      {"id": "w8", "from": ["k2", "out"], "to": ["f2", "quality"]},
+      {"id": "w9", "from": ["k3", "out"], "to": ["l1", "n"]},
+      {"id": "w10", "from": ["f2", "out"], "to": ["l1", "t1"]},
+      {"id": "w11", "from": ["l1", "t1"], "to": ["f3", "video"]},
+      {"id": "w12", "from": ["f3", "path"], "to": ["r1", "path"]},
+      {"id": "w13", "from": ["r1", "out"], "to": ["r2", "video"]},
+      {"id": "w14", "from": ["r2", "width"], "to": ["r3", "v1"]},
+      {"id": "w15", "from": ["r2", "height"], "to": ["r3", "v2"]},
+      {"id": "w16", "from": ["r2", "fps"], "to": ["r3", "v3"]},
+      {"id": "w17", "from": ["r2", "frames"], "to": ["r3", "v4"]},
+      {"id": "w18", "from": ["r2", "duration"], "to": ["r3", "v5"]},
+      {"id": "w19", "from": ["r2", "codec"], "to": ["r3", "v6"]},
+      {"id": "w20", "from": ["r3", "out"], "to": ["o1", "in"]},
+      {"id": "w21", "from": ["r2", "out"], "to": ["r4", "video"]},
+      {"id": "w22", "from": ["k4", "out"], "to": ["r4", "index"]},
+      {"id": "w23", "from": ["r2", "frames"], "to": ["r5", "x"]},
+      {"id": "w24", "from": ["k5", "out"], "to": ["r5", "y"]},
+      {"id": "w25", "from": ["r5", "out"], "to": ["l2", "n"]},
+      {"id": "w26", "from": ["r4", "out"], "to": ["l2", "t1"]},
+      {"id": "w27", "from": ["r4", "image"], "to": ["l2", "t2"]},
+      {"id": "w28", "from": ["l2", "t3"], "to": ["r6", "a"]},
+      {"id": "w29", "from": ["r6", "out"], "to": ["o2", "in"]},
+      {"id": "w30", "from": ["l2", "t1"], "to": ["r7", "video"]},
+      {"id": "w31", "from": ["k6", "out"], "to": ["r7", "index"]},
+      {"id": "w32", "from": ["f3", "path"], "to": ["r11", "p"]},
+      {"id": "w33", "from": ["r11", "folder"], "to": ["r8", "a"]},
+      {"id": "w34", "from": ["s3", "out"], "to": ["r8", "b"]},
+      {"id": "w35", "from": ["r7", "image"], "to": ["r9", "image"]},
+      {"id": "w36", "from": ["r8", "out"], "to": ["r9", "path"]},
+      {"id": "w37", "from": ["r9", "out"], "to": ["o3", "in"]},
+      {"id": "w38", "from": ["r7", "out"], "to": ["r10", "video"]},
+      {"id": "w39", "from": ["c5", "names"], "to": ["o4", "in"]},
+      {"id": "w40", "from": ["p3", "out"], "to": ["tr1", "t1"]}
+    ]
+  }
+}

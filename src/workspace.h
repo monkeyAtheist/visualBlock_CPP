@@ -56,18 +56,58 @@ public:
     bool setGlobals(const std::string& project, const Json& globals, std::string& err);
     // Macros du projet (0.25), écrites dans macros.json ; le fichier disparaît avec la dernière.
     bool setMacros(const std::string& project, const Json& macros, std::string& err);
+    // Types nommés du projet (0.38) : la liste entière remplace celle de types.json. Un type garde son
+    // identifiant d'un envoi à l'autre : s'il change de nom, tout le projet le suit (variables, globales, champs,
+    // nœuds). Un type encore employé ne se retire pas. Un attribut d'une classe qui change de nom ou de type (0.43)
+    // emmène ses accesseurs : renommés comme lui, la broche qui porte sa valeur renommée et retypée. report, s'il est
+    // donné, reçoit « renamed » (ancienne clé de membre : nouvelle), « changed » (les membres réécrits) et « kept » (les
+    // accesseurs dont le nom n'a pas pu suivre celui de leur attribut).
+    bool setTypes(const std::string& project, const Json& types, std::string& err, Json* report = nullptr);
+    // Crée le getter, ou le setter, de l'attribut fieldId de la classe cls (0.43) : une méthode publique « get_gain »
+    // (« set_gain »), dont le diagramme lit (écrit) l'attribut sur « Cet objet ». name reçoit son nom. Refusé si
+    // l'attribut en a déjà un, ou si le nom est pris.
+    bool createAccessor(const std::string& project, const std::string& cls, const std::string& fieldId, bool setter, std::string& name,
+                        std::string& err);
+    // Redéfinit dans la classe cls la méthode « method » dont elle hérite (0.44), d'un ancêtre ou d'une interface : une
+    // méthode de même nom, aux mêmes entrées et sorties, dont le diagramme exécute celle de la base par « Méthode parente »
+    // (rien, pour une méthode virtuelle pure, qu'il reste à écrire). Refusé si cls a déjà ce membre, ou n'en hérite pas.
+    bool createOverride(const std::string& project, const std::string& cls, const std::string& method, std::string& err);
+    // Une surcharge du VI ou de la méthode vi (0.45) : sa copie, qui en reprend le nom de fonction (« overload »), sous le
+    // nom de fichier libre « Fonction (2) », « Fonction (3) »… ; d'un constructeur, un autre constructeur de sa classe.
+    // name reçoit sa clé. Ses entrées, celles de l'original, restent à changer : deux surcharges diffèrent par elles.
+    bool createOverload(const std::string& project, const std::string& vi, std::string& name, std::string& err);
+    // Un opérateur de la classe (0.46) : une méthode qui définit op (« + »… « < »), nommée d'après lui (« Additionner »,
+    // « Additionner (2) » si ce nom est pris dans la famille de la classe). Son entrée « autre » et sa sortie « résultat »
+    // sont des objets de la classe, la sortie un booléen pour « == » et « < ». name reçoit sa clé.
+    bool createOperator(const std::string& project, const std::string& cls, const std::string& op, std::string& name, std::string& err);
     // Norme du C++ des programmes du projet (0.28) : « c++17 » ou « c++20 », dans project.json.
     bool setStandard(const std::string& project, const std::string& standard, std::string& err);
+
+    // Les bibliothèques (0.49), dans dll/ : une définition, <nom>.json, et son en-tête, <nom>.h. Une nouvelle commence
+    // sans fonction, avec le fichier de sa DLL sous Windows (« ftd2xx.dll ») et un en-tête qui dit quoi y mettre.
+    bool createLibrary(const std::string& project, const std::string& name, const std::string& file, std::string& err);
+    // Écrit la définition (relue, et remise en forme) et, s'il est donné, le texte de l'en-tête.
+    bool saveLibrary(const std::string& project, const std::string& name, const Json& definition, const std::string* header, std::string& err);
+    // Déplace sa définition et son en-tête dans la corbeille du workspace ; sa DLL reste.
+    bool deleteLibrary(const std::string& project, const std::string& name, std::string& err);
 
     // Texte du VI dans le format courant : un VI d'un format antérieur est converti à la lecture.
     bool readVi(const std::string& project, const std::string& vi, std::string& text, std::string& err) const;
     bool saveVi(const std::string& project, const std::string& vi, const Json& data, std::string& err);
-    bool createVi(const std::string& project, const std::string& vi, std::string& err);
+    // Un VI vide ; ou, sous la clé « Classe:membre », un membre de cette classe du projet (0.41), dans le rôle dit
+    // (« method », « constructor », « destructor ») : une classe a au plus un destructeur ; depuis la 0.45, plusieurs
+    // constructeurs. Un nom de fonction qu'une surcharge porte déjà est refusé : « Ajouter une surcharge » la crée.
+    bool createVi(const std::string& project, const std::string& vi, std::string& err, const std::string& role = "method");
     bool duplicateVi(const std::string& project, const std::string& vi, const std::string& newName, std::string& err);
     // Déplace le fichier du VI dans la corbeille du workspace.
     bool deleteVi(const std::string& project, const std::string& vi, std::string& err);
-    // Renomme le fichier et met à jour les appels de sous-VI et le VI principal du projet.
-    bool renameVi(const std::string& project, const std::string& oldName, const std::string& newName, std::string& err);
+    // Renomme le fichier et met à jour les appels de sous-VI et le VI principal du projet. Un membre de classe (0.41)
+    // se renomme dans sa classe, et les nœuds qui l'appellent le suivent, y compris sur un objet d'une classe qui en hérite
+    // (0.44). Une méthode emmène ses redéfinitions, dans les classes qui en dérivent : moved, s'il est donné, reçoit leurs
+    // anciennes et leurs nouvelles clés. Une surcharge (0.45) se renomme seule et devient une fonction à elle, sauf si elle
+    // prend le nom de sa fonction ; le nom d'une autre fonction est refusé.
+    bool renameVi(const std::string& project, const std::string& oldName, const std::string& newName, std::string& err,
+                  std::vector<std::pair<std::string, std::string>>* moved = nullptr);
 
     Json settings() const;
     bool saveSettings(const Json& settings, std::string& err);
@@ -108,11 +148,24 @@ struct PreparedBuild {
     GeneratedProject generated;
     BuildRequest request;
     fs::path executable;
+    // La marque de sa dernière compilation réussie, dans <projet>/build : « compilation.json » pour le programme du projet,
+    // « face_<VI>.json » pour un VI exécuté seul (0.59). Chacun garde la sienne.
+    std::string stamp = "compilation.json";
 };
 
 // Écrit le code généré dans <projet>/build/gen (en retirant les fichiers périmés) et prépare la
 // compilation. L'analyse doit provenir du même projet.
-bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err);
+//
+// face (0.59) : le nom d'un VI à exécuter seul, depuis sa face-avant. Son programme, build/bin/face_<VI>, partage le dossier
+// de génération et les objets du programme du projet : ses fichiers s'ajoutent aux autres, et rien n'est retiré.
+//
+// ihm (0.61) : faux pour le programme console d'un projet dont le VI principal porte une IHM (voir generateProject).
+bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err,
+                  const std::string& face = std::string(), bool ihm = true);
+
+// Le dossier d'une exécution depuis la face-avant (0.59), relatif à celui du projet : « build/face/face_<VI> ». L'outil y
+// écrit init.json (le jeton, les valeurs de départ des commandes), le programme son port.
+std::string faceRunDir(const PreparedBuild& build);
 
 // Ce que le compilateur a signalé pendant ce build, rendu au diagramme. Une erreur dans le code d'un
 // VI va au nœud dont vient la ligne, et pour un nœud de code C++ à la ligne de son texte ; une erreur

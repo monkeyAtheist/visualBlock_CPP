@@ -1,0 +1,25 @@
+{
+  "format": 38,
+  "description": "Le tableau du dernier élément au premier, et sa taille : pour un tableau de n'importe quelles valeurs.",
+  "variables": [
+    {"id": "tableau", "name": "tableau", "type": "any[]", "scope": "in"},
+    {"id": "inverse", "name": "à l'envers", "type": "auto", "scope": "out"},
+    {"id": "taille", "name": "taille", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "« tableau » est un tableau de valeurs génériques : des nombres, des chaînes, des clusters…"}},
+      {"id": "r1", "type": "var", "x": 40, "y": 90, "props": {"var": "tableau", "access": "read"}},
+      {"id": "b1", "type": "arr.reverse", "x": 240, "y": 70},
+      {"id": "o1", "type": "var", "x": 460, "y": 90, "props": {"var": "inverse", "access": "write"}},
+      {"id": "b2", "type": "arr.size", "x": 240, "y": 150},
+      {"id": "o2", "type": "var", "x": 460, "y": 170, "props": {"var": "taille", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["b1", "a"]},
+      {"id": "w2", "from": ["b1", "out"], "to": ["o1", "in"]},
+      {"id": "w3", "from": ["r1", "out"], "to": ["b2", "a"]},
+      {"id": "w4", "from": ["b2", "out"], "to": ["o2", "in"]}
+    ]
+  }
+}

@@ -6,19 +6,453 @@ On dessine un diagramme : des blocs reliés par des fils typés. Filaire en déd
 
 ![L'éditeur : le projet d'exemple DemoSequence, après exécution](docs/apercu.png)
 
-« Filaire » est un nom de travail. Version 0.28.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, l'éditeur dans sa propre fenêtre de la 0.13, sans console ni onglet de navigateur, les valeurs attendues de la 0.14 (la constante câblée sur l'entrée d'un sous-VI qui pilote une condition propose les cas de celle-ci), le calcul sur des tableaux entiers, les vecteurs et les matrices de la 0.15, les comparaisons de tableaux, en entier ou élément par élément, et les booléens sur des tableaux de la 0.16, les nombres complexes de la 0.17, les VI à entrée répétable et le code généré plus léger de la 0.18, la matrice devenue une classe, avec ses opérateurs, et les nœuds de propriétés et de méthodes de la 0.19, la fiche d'un fil et les registres à décalage qui travaillent sur une variable de la 0.20, les VI à sortie répétable de la 0.21, les formes variadiques de l'entrée et de la sortie répétables de la 0.22, les portes logiques, « Afficher » à plusieurs entrées et les structures qui n'écartent plus que ce qu'elles recouvriraient de la 0.23, les formats à la manière de `printf` et de `scanf`, avec onze blocs de chaînes de plus, de la 0.24, les macros (`#define`) du projet et des VI, avec la compilation conditionnelle (`#if`, `#ifdef`, `#ifndef`), de la 0.25, la famille « Analyse » de la 0.26 (dérivées et intégrales de mesures, champs sur une grille, statistiques, interpolation et ajustements), la famille « Signal » de la 0.27 (signaux de test, transformée de Fourier et spectre, fenêtres, filtres, convolution et corrélation), et maintenant les macros-fonctions et les directives (`#ifdef`, `#if`, `#else`, `#endif`…) sur les pages des macros du projet et de chaque VI, le bloc « Appeler une macro », la norme C++20 au choix, et les blocs booléens dessinés en portes logiques par défaut.
+« Filaire » est un nom de travail. Version 0.62.0 : le prototype de bout en bout de la 0.1, les boucles et la condition de la 0.2, les tableaux de la 0.3, les variables de la 0.4, les structures qui règlent l'exécution (séquence, condition à plusieurs cas, désactivation) et la page des variables globales de la 0.5, les fils d'un cadre d'une séquence à un cadre suivant de la 0.5.1, le temps et les erreurs de la 0.6 (boucle cadencée, gestion d'erreur), le workspace et ses projets gérés depuis l'éditeur et les fils dont on choisit le tracé de la 0.7, la mise en page corrigée de la 0.7.1, le menu de pose rangé par familles, les blocs dont le nombre d'entrées se règle et le remplacement d'un bloc par un autre de la 0.8, les fils à travers les structures, la console interactive et les mathématiques de la 0.9, ses propres briques de la 0.10 (un sous-VI tiré d'une sélection, un nœud dont on écrit le code en C++, les erreurs du compilateur rendues au bloc qui les contient), les fonctions de base de la 0.11 (chaînes, fichiers texte et chemins, date et heure, arguments du programme et variables d'environnement, opérations sur les bits, entiers en hexadécimal et en binaire), le câblage au clic de la 0.12, avec ses points d'ancrage et ses branchements sur un fil, les variables à la fois entrée et sortie d'un VI et les blocs à exemplaires, l'éditeur dans sa propre fenêtre de la 0.13, sans console ni onglet de navigateur, les valeurs attendues de la 0.14 (la constante câblée sur l'entrée d'un sous-VI qui pilote une condition propose les cas de celle-ci), le calcul sur des tableaux entiers, les vecteurs et les matrices de la 0.15, les comparaisons de tableaux, en entier ou élément par élément, et les booléens sur des tableaux de la 0.16, les nombres complexes de la 0.17, les VI à entrée répétable et le code généré plus léger de la 0.18, la matrice devenue une classe, avec ses opérateurs, et les nœuds de propriétés et de méthodes de la 0.19, la fiche d'un fil et les registres à décalage qui travaillent sur une variable de la 0.20, les VI à sortie répétable de la 0.21, les formes variadiques de l'entrée et de la sortie répétables de la 0.22, les portes logiques, « Afficher » à plusieurs entrées et les structures qui n'écartent plus que ce qu'elles recouvriraient de la 0.23, les formats à la manière de `printf` et de `scanf`, avec onze blocs de chaînes de plus, de la 0.24, les macros (`#define`) du projet et des VI, avec la compilation conditionnelle (`#if`, `#ifdef`, `#ifndef`), de la 0.25, la famille « Analyse » de la 0.26 (dérivées et intégrales de mesures, champs sur une grille, statistiques, interpolation et ajustements), la famille « Signal » de la 0.27 (signaux de test, transformée de Fourier et spectre, fenêtres, filtres, convolution et corrélation), les macros-fonctions et les directives (`#ifdef`, `#if`, `#else`, `#endif`…) sur les pages des macros du projet et de chaque VI, le bloc « Appeler une macro », la norme C++20 au choix et les portes logiques par défaut de la 0.28, les tâches de la 0.29, qui exécutent une partie du diagramme en même temps que le reste, les instruments de la 0.30, un banc de mesure piloté par un port série, le réseau ou VISA, depuis une console ou depuis un VI, l'éditeur de code de la 0.31, qui colore, complète et contrôle ce qu'on écrit, sur les pages des macros comme dans le nœud de code, avec les fichiers de réglages INI, les fichiers et les textes JSON de la 0.32, la synchronisation entre tâches de la 0.33 (files d'attente, notificateurs, verrous, sémaphores, barrières, jetons d'arrêt et section exclusive), et maintenant la fin de l'exécution parallèle : la boucle For dont les tours s'exécutent en même temps, les verrous lecteurs-écrivain, les compteurs atomiques, et un programme qui, s'il se bloque, dit qui attend quoi. La 0.34.1 y ajoute une exécution qui ne recompile que ce qui a changé ; la 0.35, les liaisons : le port série, TCP, UDP, les pipes nommés et les programmes lancés, lus et écrits en attendant ou en arrière-plan, et une compilation fichier par fichier, sur plusieurs cœurs ; la 0.36, le web : des requêtes HTTP et HTTPS que le programme fait lui-même, sans programme externe, une session, et un serveur HTTP dans le diagramme ; la 0.37, SSH : une commande exécutée sur une autre machine, une liaison tenue avec elle, des fichiers envoyés et repris, par le client OpenSSH du système ; la 0.38, les clusters : des types du projet, qui réunissent plusieurs valeurs sous un nom et deviennent des `struct` dans le C++ ; la 0.39, les nombres et les énumérations : les entiers de 8 à 64 bits, signés ou non, le flottant simple, et des listes de noms qui deviennent des `enum class` ; la 0.40, le champ d'un champ : « Assembler » et « Désassembler » atteignent `limites.min` d'un seul nœud, à toute profondeur ; la 0.41, les classes : des attributs privés ou publics, des méthodes dessinées comme des VI, un constructeur et un destructeur, et un fil qui porte une référence à l'objet ; la 0.42, les nœuds « Méthode » et « Propriétés », à la manière des nœuds Invoke et Property de LabVIEW : une famille « Classe » de cinq blocs, quel que soit le nombre de classes, et les attributs privés lus et écrits par leurs accesseurs ; la 0.43, les getter et setter créés d'une case à cocher, que l'on complète, et qui suivent leur attribut ; la 0.44, l'héritage : des classes dérivées, sur autant de niveaux qu'il faut, la portée protégée, des méthodes virtuelles et virtuelles pures, des classes abstraites et des interfaces, avec des vues allégées, dont les explications ont rejoint l'aide ; la 0.45, la surcharge : plusieurs VI, plusieurs méthodes d'une classe, plusieurs constructeurs, de même nom et aux entrées différentes, que le C++ généré surcharge vraiment ; la 0.46, les opérateurs : `+`, `-`, `*`, `/`, `==` et `<` qu'une classe définit, et que les blocs de calcul et de comparaison appliquent à ses objets ; la 0.47, les membres de classe : attributs, constantes et méthodes de la classe plutôt que de l'objet, méthodes constantes, classes finales et à instance unique ; la 0.48, la famille « Système » : ce PC, son écran, son clavier et sa souris, les fenêtres de Windows, et le clavier et la souris simulés pour d'autres programmes ; la 0.49, les bibliothèques : les fonctions d'une DLL, déclarées par son en-tête `.h`, appelées comme des blocs, ses structures devenues des clusters ; la 0.50, l'image : des images PNG, BMP et JPEG lues, traitées et écrites par le programme lui-même, l'écran et les fenêtres capturés, sans rien à installer ; la 0.51, la caméra et la vidéo : une webcam lue image par image, sous Windows comme sous Linux, des films AVI écrits et relus, et sous Windows les MP4 ; la 0.52, le son : des WAV lus et écrits, le micro enregistré, le haut-parleur qui joue, sous Windows comme sous Linux, sans rien à installer ; la 0.53, le Wi-Fi : les réseaux visibles et le réseau connecté, lus par le programme lui-même sous Windows comme sous Linux, et les calculs du RSSI, de la puissance en milliwatts à la position par trilatération ; la 0.54, le Bluetooth : les appareils classiques et BLE que voit le PC, leur RSSI mesuré sur une durée, et les annonces des balises, dont l'iBeacon, lus par le programme lui-même sous Windows comme sous Linux ; la 0.55, le VI générique : un VI dessiné une fois pour plusieurs types, traduit en modèle de fonction C++, qu'un nœud de code appelle aussi par son nom, et les deux nœuds qui lui disent d'où il est appelé et ce qu'on câble sur ses entrées ; la 0.56, les dictionnaires : des valeurs rangées sous des clés, chaînes ou entières, un type de fil et une famille de neuf blocs, traduits en `std::map` ; la 0.57, la structure de spécialisation : dans un VI générique, un cadre par sorte de type, que chaque appel choisit selon son type T, et qui devient une spécialisation de la fonction C++ ; la 0.58, la connexion à un appareil BLE : un capteur, une montre, une carte faite main, connectés par le programme lui-même sous Windows comme sous Linux, leurs caractéristiques lues et écrites, leurs notifications reçues ; la 0.59, la face-avant : chaque VI a la sienne, une commande par entrée et un indicateur par sortie, et s'exécute seul depuis elle, ses valeurs réglées et lues pendant qu'il tourne ; la 0.60, les graphes de la face-avant : le graphe déroulant, qui garde chaque valeur écrite, le graphe d'un tableau, le graphe XY, et le signal, des valeurs avec leur pas, dont l'axe est en vraies unités ; la 0.61, l'IHM du programme : la face-avant du VI principal dans la fenêtre du programme compilé, sans console, avec ses boîtes de dialogue ; la 0.62, la fenêtre de ce programme : agrandie ou en plein écran dès son ouverture, et son contenu mis à l'échelle de la fenêtre.
 
-## Ce que fait la version 0.28.0
+## Ce que fait la version 0.62.0
 
-- **Une page des macros pour chaque VI** : clic droit sur un VI dans l'arborescence, « Macros du VI », ou ses propriétés (un clic sur le fond du diagramme), « Ouvrir les macros du VI ». C'est la page des macros du projet, à côté de l'onglet du VI : ses macros s'enregistrent avec lui (Ctrl+S, depuis la page même) et s'annulent avec lui (Ctrl+Z), et l'onglet « Code C++ » y montre le fichier du VI, ses macros en tête.
-- **Des directives sur les pages des macros** : `#ifdef`, `#ifndef`, `#if`, `#elif`, `#else`, `#endif`, `#undef` et `#error`, par « Ajouter une directive ▾ » ou le menu « ⋯ » d'une ligne, qui insère dessous, entoure la ligne d'une condition, monte, descend, retire une condition avec ou sans son contenu. Ce qu'entoure une condition est décalé et relié par un filet ; la colonne « Compilée » dit, d'après la vérification, si chaque ligne compte toujours, jamais, ou selon le mode Débogage (`FL_DEBUG` est défini avant la première ligne). Une macro vaut ainsi 4 sur le banc simulé et 16 sur le banc réel, et un `#error` arrête la compilation d'une configuration interdite.
-- **Des macros-fonctions** : `CARRE(x)`, `PLUS_GRAND(a, b)`, leurs paramètres et leur corps, sur une ou plusieurs lignes (Filaire écrit lui-même les `\` de fin de ligne). `#x` fait une chaîne du paramètre x, `a##b` colle deux morceaux en un nom. Une case en fait une instruction, écrite `do { … } while (0)`, qui se suit d'un point-virgule comme une autre. `...` en dernier paramètre la rend variadique : `__VA_ARGS__` y désigne les arguments en plus, et `__VA_OPT__(,)` n'écrit la virgule que s'il y en a (C++20). Elles servent d'abord dans un nœud de code C++.
-- **« Appeler une macro »**, dans la famille Constantes : une macro-fonction vue comme un bloc, une entrée par paramètre, de 0 à 16 pour « ... » (sa poignée, son menu, ses propriétés). Il rend une valeur du type de sa première entrée, ou du type que la page des macros lui donne (« Son appel rend »), ou rien pour une instruction : `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);`, `TRACER(titre, x);`. Le chevron de son titre choisit une autre macro.
-- **#ifdef, #ifndef et #if dans le menu de pose**, parmi les structures (le groupe « Compilation conditionnelle »), et dans « Placer dans » : la désactivation selon une condition de la 0.25, posée avec sa directive. La macro testée, ou la condition, se saisit aussitôt.
-- **Ctrl+Espace dans un nœud de code C++** propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI, `FL_DEBUG`. La liste suit ce que l'on tape ; Entrée ou Tab insère, une macro-fonction avec ses parenthèses, le curseur entre elles.
-- **La norme du C++ d'un projet** : C++17, comme avant, ou C++20, dans le menu du projet (« Norme du C++ ») ou dans les propriétés de sa page des macros. Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique.
-- **Des macros vérifiées ligne par ligne** : un paramètre en double ou mal placé, un `#` qui ne précède pas un paramètre, un `##` au bord du corps, `__VA_ARGS__` hors d'une macro variadique, `__VA_OPT__` en C++17, un `//` qui emporterait la suite d'un corps de plusieurs lignes, un `#else` sans `#if`, un `#if` sans `#endif`, une condition qui ne se lit pas, une macro définie deux fois sur un même chemin de compilation. Chaque faute est attachée à sa ligne, marquée sur la page ; un clic dans l'onglet Erreurs y mène.
-- **Les blocs booléens dessinés en portes logiques, par défaut** : Et, Ou, Non… ont désormais la forme de leur porte dès la première ouverture. « Dessiner les blocs booléens avec leur symbole », dans le menu d'un bloc booléen ou du workspace, les rend à leurs pastilles ; un workspace qui l'avait choisi les garde.
+- **La fenêtre du programme se règle.** Votre retour du 25 décembre à 17 h 46, `DemoIHM` ouvert sous votre Windows — la première fois qu'un programme à IHM de Filaire y tourne : « il faudrait pouvoir paramétrer le mode de fenêtre de l'appli », avec un plein écran où les éléments se redimensionnent d'eux-mêmes. La fiche de l'IHM a deux réglages de plus, « Au démarrage » et « Contenu de la fenêtre ». Faits ici avant le passage à Claude Code, comme vous l'avez choisi à 17 h 52.
+- **« Au démarrage »** : la fenêtre s'ouvre à la taille de la zone (comme en 0.61), **agrandie**, ou en **plein écran**. Le plein écran est le mode « kiosque » d'Edge et de Chrome : la page couvre l'écran, sans barre de titre ni croix ; rien à déplacer, à réduire ou à fermer d'un clic. Alt+F4 ferme la fenêtre, et le programme s'arrête comme à toute fermeture ; un bouton « Arrêter » sur la face-avant, avec « À la fin du diagramme : La fenêtre se ferme », rend la main sans clavier.
+- **« Contenu de la fenêtre »** : **à sa taille**, la zone garde ses pixels ; dans une fenêtre plus grande qu'elle, elle est maintenant au centre (elle restait en haut à gauche : votre seconde capture), et une fenêtre plus petite défile. **À l'échelle de la fenêtre**, la zone grandit et rétrécit avec la fenêtre, ses proportions gardées, au centre de ce qui reste : textes, commandes, voyants et graphes compris. Agrandir la fenêtre, l'ouvrir en plein écran, la redimensionner à la souris : le contenu suit.
+- **Net à toute échelle** : textes et traits sont redessinés à la taille montrée, pas étirés ; un graphe se retrace avec autant de pixels qu'il en occupe, et son pointeur s'y lit comme à sa taille (l'étiquette du point survolé, le rectangle qui agrandit). Les boîtes de dialogue grandissent avec une zone agrandie, sans sortir de la fenêtre ; une zone réduite les laisse à leur taille, pour qu'elles restent lisibles.
+- **Les deux réglages se combinent** : plein écran et à l'échelle, pour un écran d'atelier que la face-avant remplit ; agrandie et à sa taille, pour une face-avant au centre d'un grand écran ; à la taille de la zone et à l'échelle, pour une fenêtre ordinaire dont le contenu suit quand on l'agrandit — c'est le réglage de `DemoIHM`.
+- **Ce que cette fenêtre ne sait pas faire** : une fenêtre de taille ordinaire sans croix, de taille fixe, ou qu'on ne déplace pas. Edge et Chrome ne le proposent pas à leurs fenêtres d'application. Il y faut une fenêtre que le programme crée lui-même, où le moteur d'Edge (WebView2) n'affiche que la page : c'est le lot suivant, à faire sur votre PC, où une fenêtre de Windows s'essaie pour de bon.
+- **Le format 44** : « start » (`maximized`, `fullscreen`) et « fit » (`scale`) s'ajoutent à « ihm » ; un VI qui garde les réglages d'office reste au format 43. Dans le C++ : `ihm.start` dans `main.cpp`, et les options données au navigateur dans `ihm_transport.cpp` — `--start-maximized` ; `--kiosk`, que Chrome reçoit avec `--app`, et Edge avec l'adresse et `--edge-kiosk-type=fullscreen`, comme sa documentation l'écrit. En plein écran, une fenêtre réglée pour se fermer à la fin et qui ne le fait pas d'elle-même est fermée par le programme au bout d'une seconde, et non de trois.
+- **Vérifié** : la fiche, le format, le C++ généré, les options reçues par le navigateur (un banc, et la branche Windows contre son faux Windows), trois fautes de plus posées dans la source du serveur de la fenêtre, toutes vues (trente-quatre) ; la page dans Chromium, à plusieurs tailles de fenêtre : la zone au centre, à l'échelle, les commandes réglées sous le pointeur, le graphe net et lu, les boîtes de dialogue. Et pour de bon : le programme lance un vrai Chromium sur un écran de 1 280 × 800 tenu par un gestionnaire de fenêtres ; sa fenêtre y est agrandie, ou en plein écran, et le reste ; en plein écran, de vraies touches : F11 et Échap n'en font pas sortir, Alt+F4 ferme la fenêtre et le programme finit de lui-même ; les réglages s'y suivent sur le même profil sans que l'un déteigne sur l'autre. **Pas sous Edge** : il n'y en a pas sur la machine des essais, et son plein écran se demande autrement que celui de Chrome ; ses options sont celles de la documentation de Microsoft, écrites et relues, jamais exécutées. Votre Windows sera leur premier essai : si le plein écran ne s'ouvre pas chez vous, c'est là qu'il faudra regarder.
+- **Corrigé : la complétion sur une ligne longue.** Dans un champ de code (un nœud de code, une macro), la liste de complétion se fermait dès que le champ défilait : sur une ligne plus longue que le champ, où chaque lettre le fait défiler, elle disparaissait aussitôt ouverte. Elle suit maintenant le curseur, et ne se ferme que s'il sort de la vue. C'est la vérification de cette version qui l'a montré : un essai de la 0.55, qui tape un nom juste après une ligne trop longue, échouait une fois sur dix. Le défaut n'est pas de cette version : il date de la 0.31, celle de l'éditeur de code.
+- **Corrigé : une demande restée sans réponse sous Windows.** Le serveur d'un programme à IHM, celui d'une face-avant qui s'exécute et celui de l'éditeur donnent un fil à chaque requête, et le détachaient aussitôt créé. Or les fils de MinGW-w64 (sa bibliothèque winpthreads, jusqu'à son correctif d'octobre 2026) ont un défaut : un fil que l'on détache alors qu'il a déjà fini peut empêcher le fil créé juste après de démarrer, ou planter le programme. La requête de ce fil restait alors sans réponse, sa liaison ouverte : de quoi figer la fenêtre d'un programme, ou laisser l'éditeur attendre. C'est la vérification de cette version qui l'a montré, sous Wine : un essai des boîtes de dialogue a échoué une fois ; rejoué des dizaines de fois, rien ; puis, la machine chargée, un lancement sur vingt-cinq. Un fil ne commence maintenant qu'une fois détaché, aux sept endroits où Filaire en détache un : sous la même charge, cinq cents lancements, aucune demande perdue. Le défaut n'est pas de cette version : il a l'âge de ces serveurs, la 0.2 au moins pour l'éditeur, la 0.59 pour la face-avant. **Observé sous Wine seulement** : je ne sais pas dire s'il se produisait sous votre Windows, ni à quelle fréquence. `g++ -v` en dit une partie : « Thread model: posix », ce sont les fils de winpthreads, et un MinGW d'avant octobre 2026 a le défaut. Si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez vous sans raison, c'est un candidat.
+- **Corrigé dans les essais** : celui de la fiche de l'IHM lisait la place de quatre champs en quatre fois, et la fiche, redessinée entre deux lectures, rendait parfois un champ qui n'y était plus (une fois sur six, sur la machine des essais d'aujourd'hui). Il les lit en une fois. Le défaut était dans l'essai, pas dans la fiche.
+- **Pour Claude Code** : le dépôt porte maintenant ce qu'une session de Claude Code doit savoir et ce dont elle a besoin pour vérifier — `CLAUDE.md` à la racine, les outils de vérification dans `tools/`, l'état du projet et la feuille de route dans `docs/`. Voir « Travailler sur Filaire avec Claude Code », à la fin.
+- **Pas encore** : la fenêtre à nous (sans croix, fixe, qu'on ne déplace pas, toujours au premier plan, avec l'icône du programme) ; le sélecteur de fichier ; les nœuds de propriété et la structure d'événements ; la vue web, que vous avez décrite le 23 décembre à 23 h 24 ; plusieurs fenêtres, plusieurs zones ; des éléments qui se réarrangent quand la fenêtre change de forme (à l'échelle, ils gardent leur disposition) ; un menu pour la fenêtre.
+
+- **L'IHM du programme.** (0.61) Comme vous l'avez demandé le 23 décembre à 23 h 04 (« sur le VI principal on puisse choisir si, lorsque l'on build le programme, on affiche la face avant comme IHM ou non », avec ses zones d'affichage), sous la forme retenue à 23 h 24 (une fenêtre Edge ou Chrome), et comme annoncé le 25 décembre vers 1 h 30 après votre « on peut commencer » : la face-avant du VI principal peut être l'IHM du programme compilé. Une case, « IHM du programme », dans la barre de sa face-avant : cochée, le programme n'a plus de console, il ouvre une fenêtre à lui, qui montre cette face-avant. Ses commandes s'y règlent, ses indicateurs et ses graphes y suivent le diagramme, comme dans l'éditeur. C'est le troisième lot de l'étape 6.
+- **La zone d'affichage** (0.61) : la fenêtre ne montre pas toute la face-avant, mais la partie que vous lui donnez, comme convenu le 25 décembre à 1 h 23 : un cadre posé sur la feuille, « Fenêtre du programme ». Ce qui est dans le cadre se voit dans la fenêtre ; ce qui est dehors reste pour le labo, quand le VI s'exécute depuis sa face-avant dans l'éditeur. En mode « Modifier », l'étiquette du cadre le déplace et ses poignées le redimensionnent, à la grille ; la fiche le règle au pixel près, et « Ajuster aux éléments » l'accorde à ce que la face-avant contient. La fenêtre s'ouvre à cette taille, avec le titre que vous lui donnez.
+- **Une fenêtre, pas un navigateur** (0.61) : celle de Microsoft Edge, à défaut de Google Chrome, en mode application : ni onglets, ni barre d'adresse. Edge est sur tout Windows 10 ou 11 : rien à installer à côté de l'exe. Elle a son profil à elle (`%LOCALAPPDATA%\Filaire\IHM\<programme>`), et ne touche ni à vos onglets ni à votre session. Sans Edge ni Chrome, la page s'ouvre dans le navigateur par défaut, dans un onglet ; sans navigateur du tout, le programme le dit et s'arrête (code 3).
+- **Tout est dans l'exe** (0.61) : la page de la fenêtre, ce sont les modules de l'éditeur qui dessinent une face-avant, compilés dans le programme, qui les sert lui-même à sa fenêtre, sur cette machine seulement (127.0.0.1, un port libre, un jeton tiré au hasard). Rien n'est interprété : le diagramme reste une fonction C++, celle du mode labo.
+- **Le programme vit avec sa fenêtre** (0.61) : le diagramme part quand la fenêtre s'est ouverte, et fermer la fenêtre arrête le programme. Sur-le-champ ; ou bien, si vous le réglez ainsi (« À la fermeture de la fenêtre »), une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même, dix secondes au plus, de quoi fermer un fichier ou couper une alimentation. Quand le diagramme a fini, la fenêtre reste sur les résultats, ou se ferme d'elle-même (« À la fin du diagramme »).
+- **Une erreur que rien n'attrape** (0.61) s'affiche dans la fenêtre, qui reste ouverte tant qu'on ne l'a pas fermée : on y lit pourquoi le programme s'est arrêté, sans console.
+- **Les boîtes de dialogue** (0.61) : trois blocs de la famille Console, « Message », « Question » (deux boutons, dont vous écrivez les libellés), « Saisir une valeur » (un champ, « Valider » et « Annuler »). La boîte s'ouvre dans la fenêtre du programme, et le diagramme attend la réponse. Quand le VI s'exécute depuis sa face-avant, dans l'éditeur, elle s'ouvre sur la face-avant ; dans un programme sans IHM, elle passe par la console. Le sélecteur de fichier sera du lot suivant.
+- **Les demandes de la console** (0.61 ; « Demander un texte », « Demander un nombre », « Demander oui ou non », « Attendre la touche Entrée ») deviennent des boîtes dans un programme à IHM, qui n'a pas de console ; là où le programme attend un nombre, la boîte n'accepte qu'un nombre.
+- **F5 et le labo** (0.61) : « Exécuter » (F5) compile le programme et le lance dans sa fenêtre ; ce qu'il écrit (« Afficher ») va dans la console de l'éditeur, et « Arrêter » l'arrête. « Exécuter ce VI », sur la face-avant, reste le mode labo : le VI dans l'éditeur, toute la face-avant, y compris ce qui est hors du cadre. `filaire build <projet> --sans-ihm` compile le programme de console, quoi que dise la face-avant.
+- **Le format 43** (0.61) : les réglages de l'IHM s'enregistrent avec la face-avant du VI (« ihm », dans « panel ») ; un VI qui n'en a pas garde son format. Dans le C++ : `main.cpp` ouvre la fenêtre (`flrt::panel_window`), exécute le diagramme, et finit avec elle (`flrt::panel_close`) ; la page est dans `fl_ihm_page.cpp`, la fenêtre dans `ihm_transport.cpp`, les boîtes dans `fl_dialog.h`. Sous Windows, le programme est lié sans console (`-mwindows`).
+- **Un exemple, `DemoIHM`** (0.61) : un banc de mesure dont le programme a sa fenêtre. Il demande le nom de l'opérateur, mesure une tension autour d'une consigne, dit si elle tient dans la tolérance, trace son évolution et note des relevés ; « Arrêter », ou la fenêtre fermée, finit la boucle, un message résume l'essai, et la fenêtre se ferme. Deux indicateurs, hors du cadre, ne sont là que pour le labo. Exemples : 39.
+- **Corrigé** (0.61) : quand le programme d'un VI s'arrête de lui-même avant d'avoir ouvert sa face-avant, la barre dit « Terminé sur une erreur (code 2) », et non plus « Le VI contient des erreurs », qui envoyait chercher la faute dans le diagramme (votre capture du 25 décembre). Sous Windows, l'outil lancé par un autre programme, sa sortie dans un tube ou un fichier, est une ligne de commande comme une autre (il affichait « Cette commande s'utilise dans un terminal ») ; et `filaire run` y recopie la sortie du programme sans doubler ses fins de ligne.
+- **Vérifié, et pour la première fois sous Windows** (0.61) : votre signalement du 25 décembre a montré ce qui manquait. Un MinGW-w64 croisé et Wine, qui exécute les programmes de Windows, sont installés sur la machine des essais : les branches Windows s'exécutent enfin. Les programmes générés : un VI et sa face-avant (la 0.60.0 y échoue comme chez vous, « argument inconnu », la 0.60.1 et la 0.61 y passent), un programme à IHM, sans console, ses boîtes de dialogue, sa fenêtre lancée par `CreateProcessW` avec son profil. Et l'outil lui-même, compilé comme le fait `build.bat` : il vérifie, génère les mêmes fichiers que sous Linux à l'octet près, compile et exécute un projet, et sert l'éditeur : F5, « Exécuter ce VI ». Les 39 exemples se compilent pour Windows contre les vrais en-têtes, sans avertissement. Wine n'est pas Windows, ce MinGW est un GCC 13 et non votre 16.1, et ni Edge ni Chrome n'y sont : la fenêtre y est un faux navigateur. Votre essai reste le vrai. Sous Linux : le serveur de la fenêtre par un banc (les pages qui arrivent, s'en vont, se rechargent, le navigateur qui s'arrête ou passe la main, la commande d'arrêt, les boîtes), trente et une fautes posées dans la source, toutes vues, le tout sous ASan et UBSan ; la page dans Chromium, et un vrai Chromium lancé par le programme lui-même.
+- **Par rapport à l'annonce du 25 décembre** (0.61) : tout y est : le choix sur le VI principal, la zone, le titre et la taille, la fenêtre ouverte par le programme, sans console, dans un seul exe, la fermeture qui arrête le programme, la fenêtre qui reste à la fin, l'erreur montrée, les trois boîtes de dialogue. En plus : la commande d'arrêt, la fenêtre qui se ferme à la fin, les boîtes sur la face-avant en mode labo, les demandes de la console en boîtes, `--sans-ihm`, les corrections ci-dessus, et les essais sous Windows.
+- **Pas encore** (0.61) : le sélecteur de fichier ; la vue web, que vous avez décrite le 23 décembre à 23 h 24 : une page HTML, CSS et JavaScript composée dans un éditeur visuel, que le programme prendrait pour IHM à la place de la face-avant ; plusieurs fenêtres, plusieurs zones ; une fenêtre dont le contenu suit la taille (fait en 0.62) ; une icône et un menu pour la fenêtre ; une fenêtre native, sans Edge ni Chrome.
+
+- **Sous Windows, un VI s'exécute de nouveau depuis sa face-avant (0.60.1).** Vous l'avez signalé le 25 décembre à 1 h 58 : « Exécuter ce VI » finissait aussitôt sur « Erreur : argument inconnu : --filaire-face » (code 2), et la barre disait à tort « Le VI contient des erreurs ». Sous Windows, un programme relit sa ligne de commande entière, pour en garder les accents ; il y retrouvait l'option par laquelle l'éditeur lui donne le dossier de son exécution, que la face-avant avait déjà prise. La 0.59 et la 0.60 avaient ce défaut : aucun VI ne s'y exécutait depuis sa face-avant sous Windows, et les essais, faits sous Linux, ne passaient pas par là. Un essai rejoue désormais ce démarrage comme sous Windows. Rien d'autre ne change dans cette version : ce qui suit est la 0.60.
+- **Les graphes.** (0.60) Comme vous l'avez demandé le 23 décembre à 23 h 04 (« des blocs graph un peu comme LabVIEW »), sous la forme retenue à 23 h 24 (des tableaux, et un type « signal »), et comme annoncé le 24 décembre vers 12 h 10 après votre « on peut continuer » : sur la face-avant, un indicateur peut être un graphe. C'est le deuxième lot de l'étape 6.
+- **Trois graphes, comme dans LabVIEW** (0.60) : le graphe déroulant, pour un nombre : chaque écriture de sa variable lui ajoute un point ; le graphe, pour un tableau : une courbe, et une courbe par ligne pour un tableau à deux dimensions ou une matrice ; le graphe XY, pour des points : un tableau de complexes (la partie réelle en X, l'imaginaire en Y), des abscisses et des ordonnées réunies dans un cluster, un tableau de points. Ce n'est pas un type à part : c'est une forme de l'indicateur, comme l'afficheur ou la barre, que sa fiche propose quand le type de la variable se trace.
+- **Le graphe déroulant ne perd aucun point** (0.60) : le programme garde lui-même chaque écriture, avec son instant, et la page les reçoit toutes, même quand une boucle écrit cent fois entre deux rafraîchissements. Son historique garde les 1 024 derniers points, ou ce que vous réglez, jusqu'à 65 536 ; son axe X compte les points, ou le temps écoulé ; il continue d'une exécution à la suivante (« En continu » ajoute un point par exécution d'un VI sans boucle), ou s'efface, au choix.
+- **Le signal** (0.60) : des valeurs et leur pas. C'est un cluster du projet, « Signal », à trois champs : `Y`, un tableau de nombres ; `t0`, l'abscisse du premier ; `dt`, l'écart entre deux valeurs. Son graphe a ses abscisses en vraies unités, des secondes ou des hertz, sans rien régler ; un tableau de signaux donne plusieurs courbes, chacune avec son pas. « Ajouter un type ▾ › Signal » l'ajoute au projet, « Ajouter un graphe de signal » aussi ; « Assembler » le construit sur le diagramme. Tout cluster qui a un seul tableau de nombres et un nombre nommé `dt` se trace ainsi.
+- **Plusieurs courbes sur un graphe** (0.60) : « Tracer aussi », dans sa fiche, y ajoute d'autres indicateurs de la face-avant : une consigne et une mesure, une valeur efficace et une crête. La légende les nomme, et un clic sur un nom cache sa courbe. Huit couleurs, toujours dans le même ordre, et une marque de point par courbe ; au-delà de huit, les courbes sont grises.
+- **Les axes et le tracé** (0.60) : le nom de chaque axe ; ses bornes, ou une échelle automatique, aux graduations rondes ; l'origine et le pas d'un tableau, pour un axe en millisecondes sans passer par un signal ; une ligne, des points, ou les deux ; un repère orthonormé pour un graphe XY, où un cercle reste un cercle.
+- **Lire et agrandir** (0.60) : sous le pointeur, un trait suit l'abscisse et une étiquette donne la valeur de chaque courbe ; un rectangle tiré à la souris agrandit ce qu'il entoure, un trait horizontal l'axe X seul, un trait vertical l'axe Y seul ; un double-clic, ou « Échelle auto », revient à tout. Le zoom et les courbes cachées tiennent d'une exécution à la suivante.
+- **Copier, enregistrer** (0.60) : le clic droit sur un graphe copie ses valeurs en colonnes, pour un tableur, et enregistre son image (PNG).
+- **Poser un graphe** (0.60), de trois façons : un clic droit sur une sortie du diagramme, « Tracer sur un graphe… » : la variable est créée et reliée, et le graphe est celui qui convient au type ; « Variables › Graphes », dans le menu des blocs ; un clic droit sur la feuille de la face-avant, « Ajouter un graphe… », qui pose aussi son écriture sur le diagramme. Et tout indicateur dont le type se trace devient un graphe par sa fiche, « Forme ».
+- **De grands tableaux** (0.60) : cent mille points se tracent, ramenés à une colonne par pixel où le plus bas et le plus haut restent visibles ; un état lourd espace les suivants, pour que la page suive.
+- **La console** (0.60) : exécuté depuis sa face-avant, un VI n'y écrit plus les sorties qu'un graphe montre ; un tableau de mille points la noyait, à chaque exécution d'un VI lancé en continu. Et une ligne de plus de 20 000 caractères n'y est montrée qu'à son début : cent mille nombres écrits d'un trait figeaient la page une demi-minute, ce que les essais des graphes ont fait voir.
+- **Ni format nouveau, ni interprète** (0.60) : un graphe est un réglage de son élément (`"style": "graph"`, ses axes, son tracé), que le VI enregistre avec lui. Le format reste le 42, et une 0.59 ouvre le fichier : elle y montre une liste. Dans le C++, la fonction du VI ne change pas : un `flrt::Indicator<T>` garde ses écritures quand l'éditeur le lui demande au lancement, et les rend avec son état.
+- **Un exemple, `DemoGraphes`** (0.60) : « Main », une sinusoïde dans du bruit et son spectre, deux signaux dont l'axe est en secondes et en hertz ; « Oscilloscope », qui tourne : un signal rafraîchi à chaque tour, sa valeur efficace et sa crête sur un graphe déroulant ; « Constellation », des symboles à quatre états dans du bruit, sur un graphe XY orthonormé.
+- **Vérifié** (0.60) : la trace, par le banc de la face-avant : chaque écriture rendue une fois et une seule d'un état au suivant, la longueur tenue, une variable locale qui disparaît avant la fin, 60 000 écritures sans attente pendant que la page lit, sous ASan et UBSan ; six fautes de plus posées dans la source, toutes vues. Ce que l'éditeur calcule pour dessiner (ce qu'un type trace, les courbes, les échelles, l'allègement d'une longue courbe, la trace), sous Node : 149 contrôles. Le cœur : la trace dans un VI compilé, depuis l'outil, la console, l'exemple. L'éditeur, dans Chromium, par douze essais : les formes selon le type ; le tracé lu dans le canevas, là où la courbe doit passer et là où elle ne doit pas ; cent mille points ; autant de points que de tours sur un graphe déroulant ; la lecture, le zoom, la légende ; les valeurs copiées, l'image ; les trois façons de poser un graphe ; l'exemple. **Rien n'a été exécuté sous Windows.**
+- **Par rapport à l'annonce du 24 décembre** (0.60) : tout y est : les trois graphes, le signal, les échelles automatiques ou fixes, la légende, la lecture sous le pointeur, le zoom, la pose depuis la face-avant et depuis le menu des blocs. En plus : « Tracer aussi », la pose depuis une sortie du diagramme, les valeurs copiées, l'image enregistrée. Une précision : le signal est un cluster du projet, non un type de base de Filaire. Il se lit et se construit donc par « Assembler » et « Désassembler », comme tout cluster ; en contrepartie, les blocs de la famille Signal (« Sinusoïde », « Spectre d'amplitude »…) prennent et rendent toujours des tableaux, et c'est à vous d'y joindre le pas.
+- **Pas encore** (0.60) : la face-avant du VI principal comme IHM du programme compilé, dans une fenêtre Edge ou Chrome, et ses zones (0.61) ; une échelle logarithmique ; des curseurs posés sur le graphe, et la mesure entre deux curseurs ; deux axes Y ; un graphe d'intensité (une image), un graphe de booléens ; les blocs de la famille Signal qui prendraient et rendraient un signal ; puis les nœuds de propriété et la structure d'événements, la vue web et son éditeur visuel.
+
+- **La face-avant.** (0.59) Comme vous l'avez demandé le 23 décembre à 23 h 04, d'après le point envoyé vers 23 h 08 et vos réponses de 23 h 24 : chaque VI, chaque sous-VI a sa face-avant, que l'on affiche à la place de son diagramme. Chaque entrée y a sa commande, chaque sortie son indicateur, posés d'office. C'est le premier lot de l'étape 6, la face-avant de chaque VI et le mode « labo » ; les graphes, puis la face-avant du programme compilé, viennent ensuite. Voir « Face-avant ».
+- **Passer d'une face à l'autre** (0.59) : le commutateur « Diagramme | Face-avant » sur la ligne des onglets, Ctrl+E, le pupitre au bout de la ligne d'un VI dans l'explorateur, ou son menu. Pas de fenêtre volante : la face-avant prend la place du diagramme, l'onglet dit laquelle est montrée, et la session s'en souvient.
+- **« Exécuter ce VI »** (0.59) (Ctrl+R), le mode labo : le VI est compilé et lancé seul, ses sous-VI avec lui, avec les valeurs de ses commandes. Pendant qu'il tourne, chaque lecture d'une commande prend sa valeur du moment, et chaque écriture d'une sortie se voit sur son indicateur. « Arrêter » l'interrompt ; « En continu » le relance dès qu'il a fini, pour qu'un VI sans boucle suive ses commandes.
+- **Les éléments** (0.59) : pour un booléen, un bouton, un interrupteur, une case à cocher, un voyant ; pour un nombre, un champ avec ses flèches, une glissière, un afficheur, une barre ; pour une énumération, une liste ; pour un texte, un champ d'une ou de plusieurs lignes ; pour un cluster, un groupe, avec un élément par champ ; pour un tableau, une liste de ses éléments ; pour un tableau, un dictionnaire, une matrice, un complexe à régler, la même écriture que dans une constante. Un élément a la couleur de son type ; une commande a le trait épais et le fond teinté, un indicateur le trait fin.
+- **L'action mécanique d'un bouton** (0.59), demandée le 23 décembre à 23 h 24 : les six de LabVIEW. Commutation à l'appui, au relâchement, jusqu'au relâchement ; armement à l'appui, au relâchement, jusqu'au relâchement, où la valeur revient à faux dès que le diagramme l'a lue. Pour un champ ou une glissière, la valeur est prise pendant la saisie ou à la validation, au choix.
+- **« Modifier »** (0.59) : les éléments se choisissent, se déplacent sur une grille, à la souris ou aux flèches, se redimensionnent, se règlent dans leur fiche : forme, libellé, bornes, pas, unité, décimales, textes, couleur du voyant. Des textes et des cadres rangent la face-avant. Une variable locale du VI s'y pose, en indicateur ou en commande. Tout s'annule et se refait, comme sur le diagramme.
+- **Les valeurs initiales** (0.59) : « Valeurs » prend les valeurs réglées comme valeurs initiales des entrées du VI, ou revient à celles-ci.
+- **Rien n'est interprété** (0.59) : un VI exécuté seul est un vrai programme, `build/bin/face_<VI>`, compilé à côté de celui du projet, qui n'en est pas changé. Il ouvre un petit serveur sur la machine, par lequel l'éditeur lit ses indicateurs et règle ses commandes. `filaire build <projet> --face <VI>` le compile sans l'éditeur ; lancé à la main, il prend ses entrées en options et écrit ses sorties, comme un programme.
+- **Le C++** (0.59) : une commande est un `flrt::Control<T>`, un indicateur un `flrt::Indicator<T>` (`fl_panel.h`) ; la variante du VI est la fonction `flp::vi_<VI>`, dans `face_<VI>.cpp`, où une lecture prend une copie de la commande et une écriture affecte l'indicateur.
+- **Le format 42** (0.59) : un VI où un élément est posé, déplacé ou réglé s'écrit au format 42 (« panel », ses « items ») ; une face-avant laissée telle qu'elle se pose d'office n'enregistre rien, et le VI garde son format.
+- **Ce qui ne s'exécute pas seul** (0.59), et que le bouton dit : un membre de classe (il lui faut un objet), un VI générique (son type vient de l'appel), un VI qui reçoit ses valeurs sous une forme variadique du C++. Une référence (une file d'attente, une liaison, une caméra, un appareil BLE), un objet, une session d'instrument n'ont pas d'élément : le VI les reçoit non créés.
+- **Un exemple, `DemoFaceAvant`** (0.59) : « Banc », un banc de mesure simulé qui tourne jusqu'à « Arrêter » : un interrupteur d'alimentation, une glissière de consigne, la liste de l'unité, le bouton « Relever » qui note la tension, un voyant au-dessus de 9 V, la liste des relevés ; « Convertir », un sous-VI que l'on essaie seul depuis sa face-avant ; et le programme du projet, qui écrit 1,5 V dans trois unités et finit.
+- **Vérifié** (0.59) : le serveur du programme par un banc (`tests/banc_panel.cpp`) : chaque type aller et retour, ce qui est refusé, l'armement, la fin, des requêtes mal formées et 1 800 réglages tirés au hasard contre un modèle, sous ASan et UBSan, et sept fautes posées dans la source, toutes vues. Le cœur de bout en bout : chaque type dans un VI généré, les variables locales, un registre, une référence, les refus, l'outil. L'éditeur dans un navigateur : le commutateur, l'exécution, les valeurs en direct, les six actions mécaniques sur un VI qui tourne, « Modifier », les décors, « En continu ». Chaque VI de chaque exemple a été généré seul : 53 se compilent, 42 sont refusés avec leur raison (des membres de classe et des VI génériques). **Rien n'a été exécuté sous Windows** : le serveur du programme repose sur les liaisons TCP de la 0.35, dont la branche Windows n'est que compilée ici contre des en-têtes factices.
+- **Par rapport au point envoyé** (0.59) : tout le premier lot y est. En plus : « En continu », les textes et les cadres, les valeurs initiales, la barre et la liste. En moins : on ne crée pas une variable depuis la face-avant (elle vit par ses nœuds du diagramme : on la crée là, elle arrive ici).
+- **Pas encore** (0.59) : les graphes et le type « signal » (le lot suivant, 0.60) ; la face-avant du VI principal comme IHM du programme compilé, dans une fenêtre Edge ou Chrome, et ses zones (0.61) ; les nœuds de propriété et la structure d'événements ; la vue web et son éditeur visuel, que vous avez demandés le 23 décembre à 23 h 24 comme l'autre choix d'IHM ; une image montrée ou un son tracé sur la face-avant (seules leurs dimensions et sa durée le sont) ; un tableau réglé case par case.
+
+- **La connexion à un appareil BLE.** (0.58) Comme vous l'avez demandé le 22 décembre à 11 h 01, d'après le plan envoyé le 23 décembre vers 12 h 35 : le programme se connecte à un appareil BLE (un capteur, une montre, un cardiofréquencemètre, une carte faite main), lit et écrit ses caractéristiques et reçoit ses notifications, par lui-même, sans rien à installer, sous Windows comme sous Linux. Deux groupes de plus dans la famille Bluetooth : « Connexion GATT » et « Mesures standard ». Voir « Connexion à un appareil BLE (GATT) ».
+- **Un type de fil, « appareil BLE »** (0.58) : une référence, comme une caméra ou une liaison. « Connecter un appareil BLE » le rend ; les autres blocs le prennent et le rendent, de quoi les enchaîner. Son fil est bleu et fin. C'est aussi le type d'une variable, d'une globale, d'une broche de nœud de code ; il n'a pas de constante, ne forme pas de tableau et ne va pas dans une file d'attente.
+- **Se connecter** (0.58) : par l'adresse de l'appareil (celle que donne « Chercher les appareils Bluetooth ») ou par son nom ; un appareil que le système ne connaît pas encore est d'abord cherché, le temps du délai. Ses services et ses caractéristiques sont lus à la connexion : « Lister les caractéristiques » les donne, avec leur nom en clair pour les standards (« Niveau de batterie », « Mesure de fréquence cardiaque ») et ce qu'elles permettent.
+- **Lire, écrire, recevoir** (0.58) : « Lire une caractéristique » interroge l'appareil, jamais un cache du système ; « Écrire une caractéristique », avec ou sans réponse ; « Activer les notifications » (ou les indications), puis « Attendre une notification », qui rend les valeurs une à une, dans l'ordre, sans en perdre (jusqu'à 10 000 en attente par caractéristique), avec un délai, sans fin ou sans attendre. Une caractéristique se désigne par son UUID, court (« 2A19 ») ou entier.
+- **Les mesures standard** (0.58) : « Décoder la fréquence cardiaque » (la caractéristique 2a37 des ceintures et des montres : les battements par minute, le contact avec la peau, l'énergie dépensée, les intervalles RR) et « Décoder un nombre IEEE 11073 » (le nombre des thermomètres, tensiomètres et glucomètres, sur 32 ou 16 bits).
+- **Se déconnecter** (0.58) : « Déconnecter l'appareil BLE », pour toutes les copies du fil ; une attente dans une autre tâche tourne court. Sinon, l'appareil se déconnecte de lui-même quand plus rien ne s'en sert, à la fin du programme au plus tard. Un appareil déjà connecté avant (par le système, ou par un autre programme) le reste.
+- **Sous Linux** (0.58), par BlueZ, à travers le bus système D-Bus, avec le protocole de la 0.54, écrit dans le programme ; **sous Windows**, par WinRT (Windows 10 version 1703 ou plus récent), cherché à la demande dans `combase.dll`. Rien de plus à lier.
+- **L'erreur −19** (0.58) : un appareil introuvable ou qui ne répond pas à temps ; une caractéristique absente, ou qui ne se lit, ne s'écrit ou ne notifie pas ainsi ; un appareil qui demande un appairage (à faire d'abord dans les paramètres Bluetooth de Windows, ou par `bluetoothctl` sous Linux) ou qui refuse, avec son code d'erreur ATT ; un appareil perdu en cours de route. Une gestion d'erreur l'attrape.
+- **Le C++** (0.58) : `flrt::BleDevice`, et un appel par bloc, `flrt::bt_connect(…)`, `flrt::bt_read(…)`, dans `fl_bluetooth.h` ; `bluetooth_calc.cpp` gagne les noms des caractéristiques et les décodages, `bluetooth_transport.cpp` la connexion, avec BlueZ et avec WinRT.
+- **Le format 41** (0.58) : un VI dont une variable, ou une broche d'un nœud de code, est un appareil BLE s'écrit au format 41 ; les autres gardent le leur, et les blocs ne changent pas le format. Les trente-cinq exemples de la 0.57 génèrent le même C++, au numéro de version près ; seuls les fichiers du Bluetooth que `DemoBluetooth` emporte gagnent la connexion.
+- **Un exemple, `DemoGatt`** (0.58) : un cardiofréquencemètre, connecté par son nom (« Cardio », à remplacer par celui du vôtre) : ses caractéristiques comptées, son nom et sa batterie lus, dix mesures reçues par notification et décodées, puis la déconnexion. Sans Bluetooth ou sans l'appareil, la gestion d'erreur le dit.
+- **Vérifié contre des faux** (0.58) : la branche Linux contre le faux BlueZ de la 0.54, étendu au GATT, sur un vrai bus D-Bus : des connexions refusées ou lentes, des services jamais lus, des appareils qui apparaissent pendant la recherche ou qui se perdent, des lectures et des écritures refusées avec leur code ATT, des rafales de notifications. La branche Windows contre un faux WinRT, écrit d'après la documentation et les IDL de Windows : des opérations qui finissent tard ou sont annulées, des évènements reçus sur un autre fil, et chaque référence COM rendue. Les faux vérifient aussi que le programme ne laisse rien derrière lui : pas de notification jamais arrêtée, pas d'appareil laissé connecté. Les décodages sont comparés, sur 8 000 tirages au hasard, à des modèles écrits à part, en Python ; et des appareils tirés au hasard (leurs services, leurs caractéristiques, leurs refus, leurs notifications), avec des opérations au hasard, passent contre les deux faux, chaque réponse prédite par un modèle écrit à part.
+- **Par rapport au plan annoncé** (0.58) : les valeurs lues, écrites et reçues sont des octets dans une chaîne, et non un tableau d'U8 : ce sont ceux des liaisons de la 0.35, que « Octet », « Octets en nombres », « Octets en hexadécimal » et « Hexadécimal en octets » savent déjà lire et faire, et un texte (le nom d'un appareil) s'y lit tel quel. Le reste suit le plan.
+- **Une correction** (0.58) : le « ? » d'un bloc du Wi-Fi ou du Bluetooth ouvrait l'aide sur les blocs en général ; il ouvre maintenant le sujet de sa famille.
+- **Pas encore** (0.58) : appairer un appareil depuis le programme ; les descripteurs, hors celui des notifications ; faire du PC un appareil BLE (un serveur GATT, une balise qui annonce) ; le port série du Bluetooth classique (RFCOMM). **Rien n'a été exécuté avec un vrai appareil BLE, ni sous Windows** : votre essai de `DemoGatt` avec un cardiofréquencemètre, ou d'un VI qui parle à votre carte, dira le reste. Voir « Limites ».
+
+- **La structure de spécialisation.** (0.57) Comme vous l'avez demandé le 22 décembre à 11 h 01, d'après le plan envoyé le 23 décembre vers 3 h : dans un VI générique, une structure à plusieurs cadres, un par sorte de type. Chaque appel garde le premier cadre qui accepte son type T, dans l'ordre des cadres, à défaut le cadre par défaut. C'est la structure de spécialisation de type de LabVIEW, et en C++ une spécialisation de la fonction par type.
+- **Ce qu'un cadre accepte** (0.57) : des sortes de type (entier, entier signé, entier non signé, flottant, nombre réel, complexe, booléen, chaîne, énumération, cluster, tableau, dictionnaire, image, son, matrice), des types précis (`f64`, `u8`, `f64[]`, `dict<string,f64>`, un cluster ou une énumération du projet), plusieurs à la fois, et « défaut ». Un cadre « u8 » placé avant un cadre « entier » prend les octets à part.
+- **Dans un cadre, T est connu plus précisément** (0.57) : un cadre est vérifié pour les types qui le gardent, et pour eux seuls. Dans un cadre « entier », les blocs de bits acceptent T ; dans un cadre « chaîne », « Majuscules ». Une faute dans le cadre choisi est dite sur l'appel et dans le VI, avec le type et l'appel en cause, comme toute faute d'un VI générique.
+- **La différence avec LabVIEW** (0.57), annoncée avec le plan : LabVIEW garde le premier cadre qui compile, et une faute y fait passer au suivant sans rien dire ; ici le cadre se choisit par ses types, et sa faute est dite. Un type qu'aucun cadre n'accepte, sans cadre par défaut, est une erreur de l'appel ; un cadre sans type, deux cadres par défaut, un type inconnu, la structure hors d'un VI générique, un tunnel de sortie que le cadre choisi ne câble pas aussi.
+- **Dans l'éditeur** (0.57) : « Spécialisation », parmi les structures, avec #ifdef et #if, et dans « Placer dans » ; posée, elle a un cadre pour les entiers et un cadre par défaut. Ses propriétés cochent les sortes de type du cadre affiché, saisissent ses types précis, en font le cadre par défaut, le font essayer plus tôt ou plus tard, et disent le cadre que garde chaque appel. Un double-clic sur la légende saisit les types d'un coup : « entier, flottant, défaut ». La pastille de la légende donne les types des appels qui gardent le cadre affiché ; un cadre qu'aucun appel ne garde n'est pas compilé, et se montre hachuré. Son bord est en tirets et points, cousin de la désactivation.
+- **Le C++** (0.57) : une spécialisation par type, `template <> void vi_Formater<int32_t>(…)`, qui ne contient que le cadre que garde ce type, repéré par un commentaire, `// Structure de spécialisation [sp] : cadre « entier »` ; un seul modèle si tous les types gardent le même cadre. Le choix se fait à la compilation : le programme ne teste rien pendant l'exécution.
+- **Le format 40** (0.57) : un VI qui a une structure de spécialisation s'écrit au format 40 ; les autres gardent le leur. Les trente-quatre exemples de la 0.56 génèrent le même C++, au numéro de version près.
+- **Un exemple, `DemoSpecialisation`** (0.57) : « Formater » met une mesure en une ligne de texte selon son type : un entier en hexadécimal, un flottant avec trois décimales, un booléen OK ou KO, une chaîne entre guillemets, et un tableau par le cadre par défaut.
+- **Par rapport au plan annoncé** (0.57) : tout y est ; en plus, un cadre ajouté prend la première sorte de type qu'aucun autre n'accepte, et un cadre qu'aucun appel ne garde se montre hachuré.
+- **Une correction** (0.57) : après « Créer un sous-VI à partir de la sélection », le message qui dit que l'ordre d'exécution a changé pouvait manquer quand la vérification du projet était lente, l'éditeur lisant alors l'analyse d'avant ; il lit désormais celle de l'état qu'il vient de créer.
+- **Pas encore** (0.57) : plusieurs types (T et U) ; la structure hors d'un VI générique. Rien n'a été exécuté sous Windows : le C++ généré est compilé ici par g++ et clang++, sans avertissement. Voir « Limites ».
+
+- **Les dictionnaires.** (0.56) Comme vous l'avez demandé le 22 décembre à 11 h 01 : un type de fil, « dictionnaire », des valeurs rangées sous des clés, une chaîne ou un entier, toutes les valeurs d'un même type (un nombre, un booléen, une chaîne, un tableau, un cluster, une énumération, une image, un son…), comme un `std::map` en C++ ou une map de LabVIEW. Chaque clé y est une fois, ses entrées se rangent par clé ; il se copie et se compare comme une valeur. Voir « Dictionnaires ».
+- **Une famille à elle, « Dictionnaire »** (0.56), après Tableau, en trois groupes : « Créer » (« Construire un dictionnaire », d'un tableau de clés et d'un tableau de valeurs, et « Constante dictionnaire ») ; « Lire » (« Chercher dans le dictionnaire », avec « trouvée ? » et une valeur par défaut, « Contient la clé ? », « Taille du dictionnaire », « Clés et valeurs », deux tableaux pour une boucle For) ; « Modifier » (« Insérer », avec « remplacée ? », « Retirer », qui rend la valeur retirée, « Fusionner »).
+- **La clé et les valeurs se déduisent** (0.56) de ce qu'on câble : un dictionnaire câblé les fixe, et une clé ou une valeur d'un autre type s'y convertit, avec le point des conversions ; sans dictionnaire, la clé et la valeur reçues font le sien, et « Insérer » sans dictionnaire en crée un. Une clé flottante, deux dictionnaires de types différents à fusionner sont refusés, et l'erreur dit quoi faire.
+- **La constante dictionnaire** (0.56) : ses entrées, une par ligne, « U_alim = 5 », saisies d'un double-clic ou dans sa fiche, où se choisissent sa clé et ses valeurs (des nombres, des booléens, des chaînes). Le nœud les montre dans l'ordre du dictionnaire, celui où le programme les range.
+- **Partout où va une valeur** (0.56) : le type « Dictionnaire » d'une variable, d'une entrée ou d'une sortie de VI, d'une globale ou d'une constante du projet, d'un champ de cluster, d'un attribut de classe, d'une broche de nœud de code, avec sa clé, le type de ses valeurs et leur forme ; sur un registre à décalage, comme T d'un VI générique, et dans les blocs JSON, qui l'écrivent et le relisent comme un objet.
+- **Ce qui ne se fait pas** (0.56), et que la vérification dit : un tableau, une file d'attente de dictionnaires, un dictionnaire de dictionnaires ; un cluster qui contient un dictionnaire, lui, va partout.
+- **Le C++** (0.56) : un `std::map<std::string, double>`, et les fonctions des blocs (`flrt::dict_get`, `flrt::dict_with`…) dans `fl_runtime.h`, qui ne les inclut, avec `<map>`, que pour un projet qui a des dictionnaires (`FLRT_DICT`, comme `FLRT_COMPLEX`) ; « Afficher » écrit `{"I_repos": 0.18, "U_alim": 5}`. Une variable ou une broche de nœud de code qui est un dictionnaire fait un VI au format 39, un champ un `types.json` au format 6. Les trente-trois exemples de la 0.55 génèrent le même C++, au numéro de version près ; seuls `fl_runtime.h` et `fl_json.h` changent, de ce que `FLRT_DICT` seul compile.
+- **Un exemple, `DemoDictionnaire`** (0.56) : des mesures corrigées par le gain de leur voie, le message d'un code d'erreur, les mots d'un texte comptés par un sous-VI sur un registre à décalage, des réglages fusionnés, changés, réduits et écrits en JSON.
+- **Par rapport au plan annoncé** (0.56) : tout y est ; en plus, « Retirer du dictionnaire » rend la valeur retirée, et les entrées d'une variable ou d'une globale de dictionnaire se saisissent comme celles d'une constante.
+- **Pas encore** (0.56) : une clé flottante ou d'énumération ; un tableau, une file d'attente de dictionnaires, un dictionnaire de dictionnaires ; les entrées initiales d'un dictionnaire de clusters, de tableaux ou de complexes, qui part vide. Rien de cela n'a été exécuté sous Windows : le C++ généré est compilé ici par g++ et clang++, sans avertissement. Voir « Limites ».
+
+- **Le VI générique.** (0.55) Comme vous l'avez validé le 21 décembre à 20 h 47 : une entrée, une sortie, une entrée et sortie d'un VI peut être « Nombre générique (T) » ou « Valeur générique (T) », en valeur simple ou en tableau. Le VI, dessiné une fois, sert pour plusieurs types, comme un VI malléable de LabVIEW ; chaque appel déduit T de ce qu'il câble, par la règle des blocs de base. Voir « VI génériques ».
+- **Vérifié pour chaque type employé** (0.55) : une faute du diagramme avec un type est signalée sur l'appel et dans le VI, avec le type et l'appel en cause. Dans le diagramme du VI, ce qui dépend de T reste générique, en gris. La fiche d'un appel dit son type T ; celle du VI, son modèle de fonction et ses instances.
+- **Un modèle de fonction C++** (0.55) : `template <typename T> void vi_Borner(const T& x, …)`, que chaque appel nomme avec son type, `vi_Borner<double>(…)`. Quand le corps est le même pour tous les types, il n'y a qu'un modèle, défini dans le `.cpp`, suivi d'une instanciation par type ; quand le C++ change d'un type à l'autre (une conversion, un littéral), une spécialisation par type. Chaque instance est le code que la vérification a vu.
+- **Depuis un nœud de code** (0.55), un VI du projet s'appelle par le nom de sa fonction, générique ou non, et la complétion le propose ; écrire `vi_Borner<float>(…)` ajoute l'instance `float`, vérifiée comme un appel dessiné.
+- **« Lieu de l'appel » et « Texte de l'argument »** (0.55), dans la famille Variables : le premier donne le VI et le bloc appelants, le fichier et la ligne du C++ de l'appel ; le second ce que l'appel câble sur une entrée, en mots (« constante 2.5 », « variable « tension » »). Le générateur les passe en arguments cachés, pour tout VI.
+- **Le format 38** (0.55) : un VI générique, ou qui a l'un des deux nœuds, s'écrit au format 38 ; les autres gardent le leur. Les trente-deux exemples de la 0.54 génèrent le même C++, au numéro de version près ; seul `fl_runtime.h` change : il gagne le lieu d'un appel et les fonctions qui le mettent en mots.
+- **Un exemple, `DemoGenerique`** (0.55) : « Borner » pour des flottants, des entiers et, depuis un nœud de code, des flottants simples, un seul modèle ; « Verifier », qui l'appelle, écrit hors des limites ce qui a été câblé et d'où vient l'appel ; « Inverser l'ordre » retourne un tableau de chaînes.
+- **Par rapport au plan annoncé** (0.55) : tout y est, avec en plus le tableau de nombres génériques ; les deux types s'appellent « Nombre générique (T) » et « Valeur générique (T) ».
+- **Pas encore** (0.55) : plusieurs types dans un même VI (T et U) ; la structure de spécialisation, un cadre par type ; un T qui serait une référence ou un objet. Rien de cela n'a été exécuté sous Windows : le C++ généré est compilé ici par g++ et clang++, sans avertissement. Voir « Limites ».
+
+- **La famille « Bluetooth ».** (0.54) Comme vous l'avez validé le 21 décembre à 12 h 36 : les appareils Bluetooth que voit le PC, classiques et BLE, leur RSSI, et les annonces des balises, par le programme lui-même, sans rien à installer. Une famille à elle dans le menu de pose, après Wi-Fi, en deux groupes : « Appareils » et « Annonces BLE ». Pas de nouveau type de fil : des chaînes, des nombres, des tableaux. Voir « Bluetooth ».
+- **Les appareils** (0.54), sous Windows par l'API Bluetooth (les appareils classiques) et WinRT (le BLE), sous Linux par BlueZ, le service Bluetooth, à travers le bus système D-Bus, dont le protocole est écrit dans le programme (ni libdbus, ni bluetoothctl) : « Lister les adaptateurs Bluetooth » ; « Chercher les appareils Bluetooth » pendant une durée, du plus fort au plus faible, avec leur nom, leur adresse, leur RSSI en dBm, leur type (classique, BLE, les deux) et leur catégorie (téléphone, ordinateur portable, casque, montre, clavier…, d'après leur classe ou leur apparence) ; « Mesurer le RSSI d'un appareil », désigné par son adresse ou par son nom : chaque mesure de la durée, son instant, et leur médiane.
+- **Les annonces BLE** (0.54) : « Écouter les annonces BLE », une par élément, avec l'adresse et le nom de l'appareil, le RSSI, la puissance d'émission, les données du fabricant et de service en hexadécimal, et les UUID des services annoncés ; « Lire un iBeacon » en tire l'UUID, le major, le minor et la puissance mesurée à 1 m d'une balise.
+- **Les calculs du RSSI** (0.54) sont ceux de la famille Wi-Fi, tels quels : « Lisser le RSSI », « Distance d'après le RSSI », où la puissance à 1 m d'un iBeacon sert de RSSI à 1 m, « Calibrer le modèle », « Position par trilatération ».
+- **Ce que le système fait** (0.54) : sous Windows, le RSSI ne se mesure que pour un appareil BLE (Windows ne le donne pas pour un appareil classique, et le bloc le dit) ; sous Linux, BlueZ ne signale un RSSI que s'il change, et les données d'une annonce à chaque fois. Un téléphone change régulièrement d'adresse BLE : son nom le désigne mieux.
+- **Des messages abîmés au hasard** (0.54) : les messages D-Bus que le programme lit, valides puis abîmés de toutes les façons, dans les deux boutismes, et les annonces BLE et les données d'iBeacon, 2,4 millions de chaque, se lisent sous ASan et UBSan sans rien lire hors de leurs tampons : refusés en disant pourquoi, ou relus, et alors réécrits à l'identique.
+- **L'erreur −19** (0.54) : aucun adaptateur, un adaptateur éteint ou bloqué (le mode avion), pas de bus système D-Bus ou pas de BlueZ, BlueZ ou Windows qui refuse la recherche ou l'écoute, une durée hors de 0 à 3600 s, un appareil à mesurer non désigné, des données qui ne sont pas de l'hexadécimal. Une gestion d'erreur l'attrape.
+- **Le C++** (0.54) : `fl_bluetooth.h`, `bluetooth_calc.cpp` (les adresses, les annonces, l'iBeacon, les catégories et le protocole D-Bus, en C++17) et `bluetooth_transport.cpp` (le système) rejoignent le code généré d'un projet qui s'en sert. L'API Bluetooth et WinRT (`BluetoothApis.dll`, `combase.dll`) sont cherchées à la demande, dans le dossier du système : rien de plus à lier, sous Windows comme sous Linux. Aucun format ne change : les trente et un exemples de la 0.53 génèrent le même C++, au numéro de version près.
+- **Un exemple, `DemoBluetooth`** (0.54) : une balise iBeacon lue dans les données d'une de ses annonces ; la médiane de mesures enregistrées de son RSSI, dont une aberrante, sa distance par le modèle de la famille Wi-Fi et sa proximité ; puis, s'il y a du Bluetooth, les adaptateurs, les appareils vus et le plus fort, deux secondes d'annonces BLE et les iBeacon parmi elles. Sans Bluetooth, la gestion d'erreur le dit, et le reste a marché.
+- **Par rapport au programme annoncé** (0.54) : tout y est ; en plus, la médiane des mesures et « trouvé ? », le type de recherche (tous, classiques, BLE) et l'écoute d'un seul appareil.
+- **Pas encore** (0.54) : se connecter à un appareil, lire ou écrire ses caractéristiques (GATT) ; l'appairage ; faire du PC une balise qui annonce. **Rien n'a été exécuté avec un vrai adaptateur Bluetooth, ni sous Windows** : la branche Linux l'est ici contre un faux BlueZ, sur un vrai bus D-Bus, la branche Windows contre une fausse API Bluetooth et un faux WinRT ; votre essai de `DemoBluetooth`, avec un adaptateur, dira le reste. Voir « Limites ».
+
+- **La famille « Wi-Fi ».** (0.53) Comme vous l'avez validé le 20 décembre à 23 h 17 : les réseaux que voit le PC, et les calculs qu'on fait de leur RSSI, par le programme lui-même, sans rien à installer. Une famille à elle dans le menu de pose, après Son, en trois groupes : « Réseaux », « Puissance et lissage », « Distance et position ». Pas de nouveau type de fil : des chaînes, des nombres, des tableaux. Voir « Wi-Fi ».
+- **Les réseaux** (0.53), sous Windows par Native Wifi, sous Linux par nl80211 (l'interface du noyau, par une socket netlink, sans libnl ni iw) : « Lister les interfaces Wi-Fi » ; « Lister les réseaux Wi-Fi », du plus fort au plus faible, avec leur nom, leur BSSID, leur RSSI en dBm, leur canal, leur bande (2,4, 5, 6 GHz), leur sécurité (de « ouvert » à « WPA3-Entreprise 192 bits ») et l'âge de chaque mesure, après un nouveau balayage attendu jusqu'à sa fin, ou tels que le système les a vus en dernier ; « Réseau Wi-Fi connecté », avec son signal et son débit ; « Mesurer le RSSI » d'un point d'accès désigné par son BSSID, ou d'un réseau par son nom.
+- **Les calculs du RSSI** (0.53) : « dBm en mW » et « mW en dBm » ; « Lisser le RSSI » (moyenne glissante, médiane glissante qui ignore une mesure aberrante, moyenne exponentielle), sur un tableau de mesures, ou pas à pas dans une boucle ; « Distance d'après le RSSI » et « RSSI attendu à une distance », par le modèle log-distance ; « Calibrer le modèle », qui en tire le RSSI à 1 m et l'exposant d'après vos mesures à des distances connues ; « Position par trilatération », d'après les distances de trois points d'accès ou plus. Les conversions et le modèle valent aussi, élément par élément, sur des tableaux.
+- **Ce que le système demande** (0.53) : sous Windows 11 (24H2), lister les réseaux et lire la connexion demandent l'accès à la localisation (Paramètres > Confidentialité et sécurité > Localisation), et le bloc le dit ; sous Linux, un nouveau balayage demande les droits d'administrateur, sans quoi le bloc rend les réseaux que le système a vus récemment, dont l'âge dit de quand date la mesure.
+- **Des trames abîmées au hasard** (0.53) : les éléments d'information des trames, qui viennent des ondes et de n'importe quel point d'accès, et les messages du noyau, 4,8 millions de toutes les sortes, se lisent sous ASan et UBSan sans rien lire hors de leurs tampons ; les listes de réseaux que rend Windows aussi.
+- **L'erreur −18** (0.53) : aucune interface Wi-Fi, une interface éteinte ou sa radio coupée, le service WLAN arrêté, Windows qui refuse l'accès (la localisation), un réglage hors de ses bornes (une fenêtre, un exposant, une distance), trop peu de points d'accès, ou des points alignés. Une gestion d'erreur l'attrape.
+- **Le C++** (0.53) : `fl_wifi.h`, `wifi_calc.cpp` (les trames et les calculs, en C++17) et `wifi_transport.cpp` (le système) rejoignent le code généré d'un projet qui s'en sert. Native Wifi (`wlanapi.dll`) est cherché à la demande : rien de plus à lier, sous Windows comme sous Linux. Aucun format ne change : les trente exemples de la 0.52 génèrent le même C++, au numéro de version près.
+- **Un exemple, `DemoWifi`** (0.53) : le modèle de propagation calibré sur des mesures enregistrées ; une série de mesures lissée, dont une aberrante, par la médiane, puis pas à pas dans une boucle ; la distance de trois points d'accès et la position par trilatération ; puis, s'il y a du Wi-Fi, les interfaces, le réseau le plus fort et le réseau connecté. Sans Wi-Fi, la gestion d'erreur le dit, et le reste a marché.
+- **Par rapport au programme annoncé** (0.53) : tout y est ; en plus, l'âge de chaque mesure, « Mesurer le RSSI » d'un réseau désigné, le calibrage du modèle et le RSSI attendu à une distance.
+- **Pas encore** (0.53) : se connecter à un réseau ou s'en déconnecter ; le Wi-Fi à 60 GHz et le 802.11ah ne sont que nommés ; la position en trois dimensions ; un balayage en continu, derrière le programme. **Rien n'a été exécuté avec une vraie carte Wi-Fi, ni sous Windows** : la branche Windows l'est ici contre un faux Native Wifi, la branche Linux contre un faux noyau ; votre essai de `DemoWifi`, avec une carte Wi-Fi, dira le reste. Voir « Limites ».
+
+- **La famille « Son ».** (0.52) Comme vous l'avez validé le 20 décembre à 16 h 25 : des sons lus, écrits, enregistrés, joués et transformés par le programme lui-même, sans rien à installer. Une famille à elle dans le menu de pose, après Vidéo, en quatre groupes : « Fichier », « Micro et haut-parleur », « Créer et mesurer », « Transformer ». Voir « Son ».
+- **Un nouveau type de fil, « son »** (0.52) : des échantillons, sur une ou plusieurs voies, à une fréquence d'échantillonnage. Une valeur, comme l'image : il se copie (sans recopier ses échantillons, que rien ne change en place), se compare, se range dans une variable, une file d'attente, le champ d'un cluster ou l'attribut d'une classe, passe par une borne à un sous-VI. Un son jamais produit est « son vide ».
+- **Le WAV** (0.52) : « Lire un son » lit le PCM de 8, 16, 24 et 32 bits et les flottants de 32 et 64 bits, de 1 à 32 voies, à en-tête simple ou étendu (WAVE_FORMAT_EXTENSIBLE), le RF64, et le WAV d'une écriture interrompue ; « Écrire un son » écrit du PCM 16 ou 24 bits, ou des flottants de 32 bits sans perte ; au-delà de deux voies, l'en-tête étendu, les voies placées comme celles d'un 5.1 ou d'un 7.1. Ses WAV sont relus par scipy, le module `wave` de Python et FFmpeg ; ceux de FFmpeg et de scipy, par le programme, à l'identique.
+- **Le micro et le haut-parleur** (0.52), sous Windows par WASAPI, sous Linux par ALSA : « Lister les périphériques audio » ; « Enregistrer un son », pendant une durée, à la fréquence et aux voies voulues, quoi que le micro envoie ; « Jouer un son », en attendant la fin, ou tout de suite, le son continuant derrière pendant que le programme avance ; « Arrêter le son ». Une entrée ou une sortie se désigne vide (celle du système), par son numéro, ou par une partie de son nom.
+- **Créer, mesurer, transformer** (0.52) : « Générer un son » (sinus, carré, triangle, dents de scie, bruit blanc, silence) ; « Niveau du son » (la valeur efficace et la crête, en valeur et en dBFS) ; « Propriétés du son » ; « Extraire une partie » ; « Mettre bout à bout », où un son vide laisse l'autre, pour qu'un registre à décalage amasse les sons d'une boucle ; « Changer le volume », en décibels ; « Rééchantillonner », par un filtre de qualité (à −100 dB près), et changer les voies ; « Réunir en stéréo ».
+- **Les tableaux** (0.52) : une voie du son en tableau de flottants, ou la moyenne de ses voies, et un tableau en son : de quoi passer par la famille Signal, « Fréquence dominante », le spectre, les filtres.
+- **Des WAV abîmés au hasard** (0.52), 800 000 de toutes les sortes, se lisent sous ASan et UBSan sans rien lire ni écrire hors de leurs tampons : chacun se lit (et se réécrit à l'identique), ou se refuse en disant ce qui ne va pas.
+- **L'erreur −17** (0.52) : un WAV abîmé ou compressé, un réglage hors de ses bornes, aucun micro ou aucune sortie, un périphérique pris par un autre programme ou débranché, Windows qui refuse le micro (Paramètres > Confidentialité > Microphone), un utilisateur de Linux hors du groupe « audio ». Le fichier lui-même (introuvable, dossier absent) lève l'erreur −3. Une gestion d'erreur l'attrape.
+- **Le C++** (0.52) : `fl_sound.h`, `sound_codecs.cpp` (le WAV et les traitements, en C++17 sans dépendance) et `sound_transport.cpp` (le micro et la sortie) rejoignent le code généré d'un projet qui s'en sert ; un son y est un `flrt::Sound`. WASAPI passe par COM, chargé à la demande, et ALSA (`libasound.so.2`) de même : rien de plus à lier.
+- **Deux formats de plus.** (0.52) Une variable de son (ou d'une file de sons), ou la broche d'un nœud de code qui en est un, fait un VI au format 37 ; les blocs de la famille seuls ne changent pas le format. Un champ ou un attribut de son fait un fichier des types au format 5. Le C++ des projets sans son ne change pas : les vingt-neuf exemples de la 0.51 génèrent le même, au numéro de version près.
+- **Un exemple, `DemoSon`** (0.52) : un la de 440 Hz généré, écrit en WAV dans `sorties/la440.wav` et relu à l'identique ; son niveau, et sa fréquence, mesurée par la famille Signal ; une mélodie de deux notes en stéréo, écrite dans `sorties/melodie.wav` ; puis, s'il y a une carte son, la mélodie jouée et le micro enregistré dans `sorties/micro.wav`. Sans carte son, la gestion d'erreur le dit, et le reste a marché.
+- **Par rapport au programme annoncé** (0.52) : tout y est ; en plus, le RF64, et « vide ? » dans « Propriétés du son ».
+- **Pas encore** (0.52) : le MP3 et les autres formats compressés ; un enregistrement en continu, sans trou entre ses morceaux ; plusieurs sons joués en même temps (un son joué remplace le précédent) ; le volume du système. **Rien n'a été exécuté avec une vraie carte son, ni sous Windows** : la branche Windows l'est ici contre un faux WASAPI, la branche Linux contre un faux ALSA et le périphérique « null » du vrai ; votre essai de `DemoSon`, avec un haut-parleur et un micro, dira le reste. Voir « Limites ».
+
+- **La famille « Vidéo ».** (0.51) Comme vous l'avez validé le 20 décembre à 3 h 42 : une caméra lue image par image, des vidéos écrites et relues, par le programme lui-même, sans rien à installer. Une famille à elle dans le menu de pose, après Image, en deux groupes : « Caméra », « Fichier vidéo ». Voir « Caméra et vidéo ».
+- **Deux nouveaux types de fil, « caméra » et « vidéo »** (0.51), des références, comme une liaison : leurs copies désignent la même caméra, la même vidéo. Elles se rangent dans une variable et passent par une borne à un sous-VI ; jamais ouvertes, elles sont « caméra fermée » et « vidéo fermée ».
+- **La caméra** (0.51), sous Windows par Media Foundation, sous Linux par V4L2 : « Lister les caméras », leurs noms et ce qui les désigne ; « Ouvrir une caméra », la première, un numéro ou une partie de son nom, à la taille et à la cadence demandées, ou aux plus grandes qu'elle offre ; « Lire l'image de la caméra », qui attend une image plus récente que la dernière lue : une boucle plus lente que la caméra prend toujours la plus récente, et dit combien d'images sont passées entre-temps ; « Propriétés de la caméra » ; « Fermer la caméra ». Les webcams USB (UVC), en MJPEG, YUY2, NV12 ou RVB.
+- **La vidéo** (0.51) : « Créer une vidéo » et « Ajouter une image » écrivent un AVI en MJPEG, que lisent Windows, VLC, FFmpeg et OpenCV, à la cadence et à la qualité données (29,97 et 59,94 comprises, celles de la télévision), sans limite de taille : au-delà d'un gigaoctet, l'extension OpenDML. « Ouvrir une vidéo » et « Lire une image de la vidéo » la relisent, image par image ou au rang voulu ; « Propriétés de la vidéo » dit sa taille, sa cadence, ses images, sa durée et son codec ; « Fermer la vidéo » rend son chemin, pour la rouvrir une fois écrite. Sous Windows, un MP4, un MOV ou un WMV se lit aussi, par Media Foundation.
+- **Une écriture interrompue** (0.51 ; le programme arrêté en route) laisse une vidéo lisible jusqu'à ses dernières images : l'en-tête dit la piste dès la première.
+- **Des AVI abîmés au hasard** (0.51), 800 000 de toutes les sortes, se lisent sous ASan et UBSan sans rien lire ni écrire hors de leurs tampons : chacun se lit, ou se refuse en disant ce qui ne va pas. Ce passage a fait corriger trois défauts avant la livraison : une hauteur de −2³¹ dans l'en-tête, une image de 903 octets qui annonçait 64 861 × 2 472 pixels et se décodait en huit secondes, une vidéo qui ne disait pas sa cadence (25 images par seconde désormais, comme chez FFmpeg).
+- **L'erreur −16** (0.51) : aucune caméra, une caméra prise par un autre programme ou débranchée, Windows qui en refuse l'accès (Paramètres > Confidentialité > Caméra), une vidéo abîmée ou d'un format que ce système ne lit pas, une image d'une autre taille que les précédentes. Le fichier lui-même (introuvable, dossier absent) lève l'erreur −3. Une gestion d'erreur l'attrape.
+- **Le C++** (0.51) : `fl_video.h`, `video_transport.cpp` (la caméra, et Media Foundation pour les vidéos qu'il lit) et `video_avi.cpp` (l'AVI) rejoignent le code généré d'un projet qui s'en sert, avec les codecs de l'image ; une caméra y est un `flrt::Camera`, une vidéo un `flrt::Video`. Media Foundation est cherché à la demande : rien de plus à lier.
+- **Un format de plus.** (0.51) Une variable de caméra ou de vidéo, ou la broche d'un nœud de code qui en est une, fait un VI au format 36 ; les blocs de la famille seuls ne changent pas le format. Le C++ des projets sans la famille ne change pas.
+- **Un exemple, `DemoVideo`** (0.51) : le sous-VI « Image » dessine l'image k d'un petit film, un carré qui traverse une mire ; « Main » en écrit 50 dans `sorties/film.avi`, rouvre le film, mesure ce qui bouge d'une image à l'autre par « Comparer deux images », écrit l'image du milieu en PNG ; puis, s'il y a une caméra, en filme deux secondes dans `sorties/camera.avi`. Sans caméra, la gestion d'erreur le dit, et le reste a marché.
+- **En passant** (0.51) : « Lire une image » lit aussi les JPEG des caméras MJPEG, qui omettent leurs tables de Huffman (celles de la norme sont alors sous-entendues). Un JPEG dont l'en-tête annonce plus de pixels que ses données n'en peuvent couvrir (un en-tête abîmé) est refusé d'emblée, plutôt que décodé de longues secondes en gris.
+- **Par rapport au programme annoncé** (0.51) : tout y est ; en plus, le chemin rendu par « Fermer la vidéo », et une vidéo interrompue qui reste lisible.
+- **Pas encore** (0.51) : le son (fait en 0.52) ; écrire un MP4 (H.264) ; régler l'exposition, la mise au point ou la balance des blancs d'une caméra ; plusieurs caméras synchronisées. **Rien n'a été exécuté avec une vraie caméra** : la branche Windows l'est ici contre un faux Media Foundation, la branche Linux contre de fausses caméras V4L2, et votre essai de `DemoVideo` avec une webcam dira le reste. Voir « Limites ».
+
+- **La famille « Image ».** (0.50) Comme vous l'avez validé le 19 décembre à 21 h 58 : des images lues, traitées, écrites et capturées par le programme lui-même, sans rien à installer. Une famille à elle dans le menu de pose, après les Fichiers, en cinq groupes : « Fichiers et capture », « Créer et mesurer », « Transformer », « Retoucher », « Tableaux ». Voir « Image ».
+- **Un nouveau type de fil, « image »** (0.50) : des pixels rouge, vert, bleu et transparence, 8 bits chacun. Une valeur, comme un tableau : elle se copie (sans recopier ses pixels tant qu'aucune copie ne change), se compare, se range dans une variable, une file d'attente, le champ d'un cluster ou l'attribut d'une classe, passe par une borne à un sous-VI. Une image jamais produite est « image vide ».
+- **Les fichiers** (0.50) : « Lire une image » reconnaît le PNG, le BMP et le JPEG à leur contenu, quelle que soit l'extension ; « Écrire une image » choisit le format par l'extension, avec la qualité d'un JPEG. Tout le PNG (palettes, gris, 16 bits, transparence, entrelacé), le BMP de 1 à 32 bits, compressé ou non, le JPEG classique et progressif, une photo prise de côté redressée selon son orientation EXIF.
+- **La capture** (0.50), sous Windows : l'écran principal ou le bureau entier, une zone de l'écran, une fenêtre trouvée par la famille Système, même cachée derrière d'autres ; en vrais pixels, quelle que soit l'échelle réglée dans Windows.
+- **Les traitements** (0.50) : nouvelle image, taille, recadrer, redimensionner (lissé ou au plus proche ; une taille à 0 garde les proportions), pivoter d'un quart de tour, retourner, coller une image dans une autre selon sa transparence, niveaux de gris, seuil (choisi d'après l'image s'il le faut), luminosité et contraste, flou gaussien, contours, négatif, histogramme, comparer deux images (écart moyen, plus grand écart, pixels qui diffèrent, image des écarts), lire et écrire un pixel ; et, pour marquer une zone, dessiner un rectangle ou une ligne.
+- **Les couleurs** (0.50) : un entier U32, 0xAARRGGBB, qu'une constante montre en hexadécimal ; « Couleur (RVBA) » la compose, « Composantes d'une couleur » la décompose.
+- **Les tableaux** (0.50) : l'image en tableau à deux dimensions de gris (U8) ou de couleurs (U32), une ligne par ligne de l'image, et retour : les pixels se calculent avec les blocs de tableaux, d'analyse ou d'algèbre.
+- **« Montrer l'image »** (0.50) l'ouvre dans la visionneuse de Windows (Photos), sans attendre qu'on la ferme.
+- **L'erreur −15** (0.50) : une image vide, un format inconnu ou un fichier abîmé, une taille impossible, une zone ou un pixel hors de l'image, la capture hors de Windows. Le fichier lui-même (introuvable, accès refusé) lève l'erreur −3, comme les autres blocs de fichiers. Une gestion d'erreur l'attrape.
+- **Le C++** (0.50) : `fl_image.h`, `image_codecs.cpp` (les formats et les traitements, en C++17 sans dépendance) et `image_transport.cpp` (la capture et la visionneuse) rejoignent le code généré d'un projet qui s'en sert, et gdi32, user32 et shell32 ses bibliothèques, sous Windows ; une image y est un `flrt::Image`.
+- **Deux formats de plus.** (0.50) Une variable d'image (ou d'une file d'images), ou la broche d'un nœud de code qui en est une, fait un VI au format 35 ; les blocs de la famille seuls ne changent pas le format. Un champ ou un attribut d'image fait un fichier des types au format 4. Le C++ des projets sans image ne change pas.
+- **Un exemple, `DemoImage`** (0.50) : le sous-VI « Mire » dessine une mire (des bandes de couleur et une échelle de gris, par une boucle dont le registre porte l'image, un cadre et ses diagonales) ; « Main » l'écrit en PNG, en BMP et en JPEG dans le dossier « sorties » du projet, la relit et la compare ; en tire les contours, et une composition où une miniature est collée dans un coin ; sous Windows, capture l'écran.
+- **Par rapport au programme annoncé** (0.50) : tout y est ; en plus, « Négatif », « Dessiner un rectangle », « Dessiner une ligne », « Couleur (RVBA) » et « Composantes d'une couleur », et l'image dans un cluster ou un attribut de classe.
+- **Deux défauts de l'éditeur corrigés** (0.50), trouvés en refaisant les captures de ce README : un double clic sur un VI de l'arborescence l'ouvrait dans deux onglets, deux copies du même VI dont l'une, enregistrée, effaçait les modifications de l'autre ; et un VI lent à venir (un gros VI, un dossier sur OneDrive) prenait, en arrivant, la place de la page affichée entre-temps. Un VI ne s'ouvre plus qu'une fois, et le dernier onglet demandé l'emporte.
+- **Pas encore** (0.50) : la caméra, la vidéo et le son (les versions suivantes) ; le GIF, le TIFF et le WebP ; du texte écrit sur une image ; les tableaux d'images. **Rien n'a été exécuté sous Windows** : la capture et la visionneuse le sont ici contre un faux Windows, et votre essai de `DemoImage` dira le reste. Voir « Limites ».
+
+- **Les bibliothèques (DLL).** (0.49) Comme vous l'avez validé le 19 décembre à 11 h 11 : un programme appelle les fonctions d'une DLL comme des blocs, celle d'un pilote d'instrument, d'un fournisseur ou de votre équipe. Elle se déclare dans le projet, par le menu « ⋯ » de celui-ci, « Ajouter une bibliothèque (DLL)… », avec son en-tête `.h`. Voir « Bibliothèques (DLL) ».
+- **Sa page** (0.49) : le fichier de la DLL sous Windows (« ftd2xx.dll ») et sous Linux, la convention d'appel par défaut, le codage des chaînes `char*`, les macros à définir avant de lire l'en-tête ; puis l'en-tête, collé ou importé tel quel ; puis ses fonctions, une case chacune. Chaque modification s'enregistre aussitôt dans le dossier `dll/` du projet : `<nom>.json`, la définition, et `<nom>.h`, l'en-tête.
+- **L'en-tête d'un fournisseur se lit tel quel** (0.49) : `typedef`, `struct`, `enum`, `#define`, `#if`, `#ifdef` et `#else`, `#include` d'un autre en-tête du dossier `dll/`, `#pragma pack`, `extern "C"`, `WINAPI`, `__stdcall`, `__declspec(dllimport)`, les annotations `_In_` et `_Out_writes_(n)` de Windows, les types de `windows.h` (`DWORD`, `HANDLE`, `LPCSTR`…) et de `stdint.h`. Ce que la lecture ne comprend pas se dit sous l'en-tête, ligne par ligne, et le reste se lit quand même. Essayé sur des extraits des en-têtes de FTDI (D2XX), de PEAK (PCAN-Basic) et de NI-DAQmx.
+- **Une case par fonction** (0.49) : cochée, la fonction devient un bloc de la famille « Bibliothèques », rangé sous le nom de sa bibliothèque dans le menu de pose et dans l'arbre du projet, d'où il se glisse sur un diagramme. Une entrée par paramètre que la fonction lit, une sortie par paramètre qu'elle écrit, et son « résultat ». Le commentaire de l'en-tête devient sa description.
+- **Les types du C deviennent des fils** (0.49) : les entiers et les flottants de la 0.39, de même taille ; `BOOL`, `BOOLEAN` et `bool`, un booléen ; `char*` et `wchar_t*`, une chaîne ; un `double*` qu'elle lit ou remplit, un tableau ; `void*`, un `HANDLE`, un pointeur de fonction, une adresse, sur un fil U64, comme dans LabVIEW.
+- **Une `struct` devient un cluster, une `enum` une énumération** (0.49), créés d'office d'après l'en-tête, dans la disposition en mémoire de la DLL (`#pragma pack` compris) ; un `char nom[16]` y est une chaîne, un `unsigned char data[4]` un tableau. Ils se lisent sur la page des types, sans s'y modifier : ils suivent l'en-tête.
+- **Ce que la déclaration ne dit pas, les réglages le disent** (0.49) : un pointeur porte une valeur, un tableau ou une adresse, en entrée, en sortie ou les deux ; un tampon de sortie a une taille fixe, celle que donne un autre paramètre, ou la longueur d'une entrée ; un entier se calcule seul, la longueur d'un tableau d'entrée ou la taille d'un tampon ; une chaîne a son codage, UTF-8 ou ANSI. Les choix d'office suivent les annotations de Windows et les noms des paramètres : `bufferSize` est la taille de `buffer`, `count` qui suit un tableau en est la longueur.
+- **Le résultat se contrôle** (0.49) : non nul, négatif, nul, ou une adresse nulle, au choix, lèvent une erreur, qui porte le résultat, ou le code d'erreur du système (`GetLastError`, `errno`) avec son texte.
+- **Charger, décharger.** (0.49) La bibliothèque se charge au premier appel de l'une de ses fonctions : à côté du programme d'abord, puis là où le système cherche. Trois blocs de plus par bibliothèque : « Charger », depuis un chemin choisi pendant l'exécution s'il le faut, qui rend le chemin de la DLL chargée ; « Décharger » ; « chargée ? ». La DLL rangée dans le dossier `dll/` du projet est copiée à côté du programme à chaque compilation.
+- **L'erreur −14** (0.49) : une DLL introuvable (le message dit où elle a été cherchée), d'une autre architecture que le programme (une DLL 32 bits dans un programme 64 bits, une DLL x64 dans un programme ARM64), dont une dépendance manque, ou sans la fonction ; une taille de tampon impossible. Une gestion d'erreur l'attrape.
+- **Le C++** (0.49) : un en-tête par bibliothèque, `fl_dll_<nom>.h`, ses `struct` dans la disposition de la DLL et une fonction par fonction cochée, qui convertit, appelle, et rend les sorties ; `fl_dll.h` et `dll_transport.cpp` (LoadLibraryW et GetProcAddress sous Windows, dlopen ailleurs) rejoignent le code généré. Le `CMakeLists.txt` généré copie aussi la DLL.
+- **Pas de format de plus.** (0.49) Les blocs d'une bibliothèque ne changent pas le format d'un VI ; le dossier `dll/` est nouveau, et une version antérieure l'ignore (les blocs de ses fonctions y seraient inconnus). Le C++ des projets sans bibliothèque ne change pas.
+- **Un exemple, `DemoDll`** (0.49) : la bibliothèque C du système, `msvcrt.dll` sous Windows, `libc.so.6` et `libm.so.6` sous Linux, rien à installer. `strlen`, `div` et son `div_t` devenu un cluster, `strncpy` et son tampon de sortie, `getenv`, `wcslen` et sa chaîne de caractères larges, `atoi`, `pow`, `sqrt`, `frexp` et sa sortie par pointeur ; la bibliothèque chargée, puis déchargée ; une bibliothèque absente, dont l'erreur −14 s'attrape.
+- **Par rapport au programme annoncé** (0.49) : tout y est ; en plus, un filtre des fonctions sur la page, quand l'en-tête en a beaucoup.
+- **Pas encore** (0.49) : les fonctions de rappel (un pointeur de fonction se passe comme une adresse, 0 pour aucune), les arguments variables (`...`), les unions, les champs de bits, et un tableau à deux dimensions dans une `struct`. **Rien n'a été exécuté sous Windows** : la branche Windows du chargement est exécutée ici contre un faux Windows, et votre essai de `DemoDll` dira le reste. Voir « Limites ».
+
+- **La famille « Système ».** (0.48) Comme vous l'avez demandée le 15 décembre, et validée le 19 décembre à 1 h 23 : ce PC, son écran, son clavier et sa souris, les fenêtres de Windows, et le clavier et la souris simulés pour d'autres programmes. Une famille à elle dans le menu de pose, après la Console, en quatre groupes : « Ce PC », « Clavier et souris », « Fenêtres », « Simulation ». Voir « Système ».
+- **Ce PC se lit partout** (0.48), sous Windows comme sous Linux : son nom sur le réseau et le compte qui exécute le programme, le système et sa version (« Windows 11 Pro 23H2 (build 22631) »), la mémoire, le processeur, ses cœurs et l'architecture du PC (x64, ARM64), l'espace d'un disque, la batterie, le temps depuis le démarrage. « Windows ? » dit si le reste se lit.
+- **L'écran, le clavier, la souris** (0.48) : la taille de l'écran principal en vrais pixels, le nombre d'écrans et l'échelle réglée dans Windows ; une touche est-elle enfoncée, lesquelles le sont, attendre une touche, dans n'importe quelle fenêtre ; la position de la souris et ses boutons. Les touches se nomment en clair, en français ou en anglais : « A », « F5 », « Entrée », « Échap », « Ctrl+S ».
+- **Les fenêtres de Windows** (0.48) : « Fenêtres » les liste, titres et programmes ; « Trouver une fenêtre » en prend une par son titre (en entier, son début ou un morceau), par le programme qui la tient (« notepad.exe ») ou par sa classe, et par son rang si plusieurs répondent ; « Attendre une fenêtre » attend celle d'un programme qu'on vient de lancer. Sur une fenêtre : son titre, son programme et sa classe, sa place et sa taille, son état ; la déplacer, la redimensionner, la réduire, l'agrandir, la cacher, la montrer, la renommer, la mettre au premier plan, la fermer.
+- **Un nouveau type de fil, « fenêtre »** (0.48), une référence comme une liaison : il se range dans une variable, passe par une borne à un sous-VI. Une fenêtre jamais trouvée est « aucune fenêtre » ; une fenêtre fermée, les blocs le disent.
+- **Le clavier et la souris simulés** (0.48), pour d'autres programmes, vers la fenêtre au premier plan : taper un texte, caractère par caractère, accents compris, quelle que soit la disposition du clavier ; appuyer sur une touche ou un raccourci, ou seulement l'enfoncer, puis la relâcher ; déplacer la souris, cliquer, double-cliquer, glisser, tourner la molette.
+- **Deux limites de Windows, que les blocs disent** (0.48) : Windows refuse parfois qu'un programme change la fenêtre au premier plan, « Mettre au premier plan » rend alors « réussi ? » faux ; un programme lancé en administrateur ne reçoit pas le clavier et la souris simulés d'un programme qui ne l'est pas.
+- **L'erreur −13** (0.48) : hors de Windows, l'écran, le clavier, la souris, les fenêtres et la simulation ; un nom de touche inconnu ; aucune fenêtre sur le fil, ou une fenêtre fermée. Une gestion d'erreur l'attrape.
+- **Le C++** (0.48) : `fl_system.h` et `system_transport.cpp` rejoignent le code généré d'un projet qui s'en sert, et user32 et advapi32 ses bibliothèques, sous Windows ; une fenêtre y est un `flrt::Window`.
+- **Un format de plus.** (0.48) Une variable de type fenêtre, ou la broche d'un nœud de code qui en est une, fait un VI au format 34 ; les blocs de la famille seuls ne changent pas le format. Les autres fichiers gardent le leur, et le C++ des projets sans la famille ne change pas.
+- **Un exemple, `DemoSysteme`** (0.48) : ce PC en clair ; sous Windows, l'écran, les fenêtres ouvertes, celle du premier plan ; et, si vous cochez son entrée « simuler », le Bloc-notes ouvert, attendu, placé, et un texte tapé dedans. Rien n'est simulé sans votre accord.
+- **Par rapport au programme annoncé** (0.48) : quatre groupes au lieu de six, l'écran ayant rejoint « Ce PC », et le clavier la souris ; en plus, « Espace disque », « Renommer la fenêtre », et la recherche d'une fenêtre par sa classe, que prévoyait la feuille de route. Le groupe de la Console qui lance des commandes et lit l'environnement s'appelle désormais « Commandes et environnement ».
+- **Pas encore** (0.48) : rien n'a été exécuté sous Windows ; la branche Windows est exécutée ici contre un faux Windows, écrit d'après la documentation de ses fonctions, et votre essai de `DemoSysteme` dira le reste. Pas de capture d'écran ou de fenêtre (ce sera l'image, après les DLL), ni de presse-papiers ; l'écran, le clavier, la souris et les fenêtres ne se lisent pas sous Linux. Voir « Limites ».
+
+- **Les membres de classe.** (0.47) Comme vous l'avez validé le 18 décembre, un attribut ou une méthode peut appartenir à la classe plutôt qu'à chaque objet : c'est le « static » du C++. Sur la carte d'une classe, la colonne « Sorte » dit d'un attribut qu'il est « de l'objet », « de classe » ou « constante » ; la colonne « Rôle » d'une méthode, qu'elle est une « méthode », une « méthode constante » ou une « méthode de classe ». Voir « Membres de classe ».
+- **« Propriétés de la classe »** (0.47) lit et écrit les attributs de classe, et lit les constantes de classe, sans objet à câbler : un seul attribut pour toute la classe, comme `créées`, qui compte les mesures créées. Dans la fiche de « Propriétés », « Sur : la classe » ; ou de la palette, quand la classe en a.
+- **Les constantes de classe** (0.47) : un attribut de classe qui ne s'écrit pas, une valeur (un nombre, un texte, un tableau…) ; `static constexpr double zero_absolu_ = -273.15;` en C++.
+- **Les méthodes de classe** (0.47) s'exécutent sans objet : « Méthode » les appelle sans rien câbler, ni rendre d'objet. Elles n'ont ni « Cet objet », ni « Méthode parente », et ne sont pas virtuelles. Glissée de l'arbre, une méthode de classe pose son appel.
+- **Les méthodes constantes** (0.47) ne changent pas l'objet : sur « Cet objet », leur diagramme lit les attributs sans les écrire, et n'appelle que des méthodes et des opérateurs constants. Un getter créé par la case de la carte l'est d'office, et une redéfinition garde la constance de ce qu'elle redéfinit.
+- **Les classes finales** (0.47) : la case « Finale », sous le nom de la classe. Aucune classe n'en dérive : « Hérite de » ne la propose plus.
+- **Les classes à instance unique** (0.47 ; le singleton, rappelé par vous le 17 décembre au soir) : la case « Instance unique ». « Instancier » rend toujours le même objet, « Instance Journal », que son constructeur, sans entrée, crée à son premier usage ; il vit jusqu'à la fin du programme, où son destructeur s'exécute. « Détruire » le refuse, et aucune classe n'en dérive. Des tâches qui le demandent ensemble obtiennent le même.
+- **Ce que la vérification refuse** (0.47) : une méthode de classe virtuelle, constante, d'une interface, ou qui se sert de « Cet objet » ; un attribut de classe sur « Propriétés » d'un objet, et l'inverse ; l'écriture d'une constante, et une constante qui serait un objet ; une méthode constante qui écrit cet objet, ou y appelle une méthode qui ne l'est pas ; une classe qui dérive d'une classe finale ou à instance unique ; une classe à instance unique dont le constructeur a des entrées, ou que l'on détruit.
+- **Le C++** (0.47) : `static void vers_kelvin(double celsius, double& kelvin);`, `static inline int32_t creees_ = 0;`, `static constexpr double zero_absolu_ = -273.15;`, `void kelvin(double& kelvin_out) const;`, `class Journal final`, et `Journal::fl_instance()`, qui crée l'instance unique à son premier appel ; un VI les appelle `flt::Convertisseur::vers_kelvin(…)`, `flt::Mesure::creees_`.
+- **Deux formats de plus.** (0.47) Une méthode de classe ou constante, ou un VI qui a « Propriétés de la classe », passe au format 33 ; `types.json`, au format 3 dès qu'il a un attribut ou une constante de classe, une classe finale ou à instance unique. Les autres fichiers gardent le leur, et le C++ des projets sans membre de classe ne change pas.
+- **Un exemple, `DemoStatiques`** (0.47) : un convertisseur, classe finale faite d'une constante, d'un attribut et d'une méthode de classe ; des mesures qui se comptent par un attribut de classe, et se convertissent par une méthode constante ; un journal à instance unique, que tout le programme partage.
+- **En passant** (0.47) : la carte d'une classe gagne la colonne « Sorte » ; un attribut de classe n'a pas d'accesseur, sa case le dit.
+- **Pas encore** (0.47) : une méthode finale, l'instance unique créée au démarrage du programme ou dont le constructeur reçoit des entrées. Les classes s'arrêtent là pour l'instant : la suite est la famille « Système ». Voir « Feuille de route ».
+
+- **Les opérateurs des classes.** (0.46) Comme vous l'avez validé le 18 décembre, une classe peut définir `+`, `-`, `*`, `/`, `==` et `<` pour ses objets. « Additionner », « Soustraire », « Multiplier », « Diviser », « Égal ? » et « Inférieur ? » les appliquent quand leur entrée x reçoit un objet de la classe : `a + b` additionne deux vecteurs, `a == b` compare deux mesures. Voir « Opérateurs ».
+- **« Ajouter un opérateur ▾ »** (0.46), sur la carte d'une classe : l'opérateur choisi, une méthode nommée d'après son bloc (« Additionner »), avec une entrée « autre » et une sortie « résultat » de la classe, booléenne pour `==` et `<` ; son diagramme s'ouvre sur « Cet objet », ce qui est à gauche de l'opérateur, et « autre », ce qui est à droite. L'arbre et la carte le montrent par son symbole, « opérateur + » ; glissé de l'arbre sur un diagramme, il pose le bloc qui l'applique.
+- **Les comparaisons qui en découlent.** (0.46) « Différent ? » est le contraire de `==` ; « Supérieur ? », « Inférieur ou égal ? » et « Supérieur ou égal ? » passent par `<` : x > y est y < x. Sans `==`, « Égal ? » et « Différent ? » disent toujours si deux fils désignent le même objet.
+- **Plusieurs opérateurs de même symbole** (0.46), des surcharges : `v × 2,5` multiplie par un nombre, `v × w` rend le produit scalaire ; le bloc choisit celle qui prend ce que reçoit son entrée y, et ⊕ sur la ligne d'un opérateur en ajoute une. Une classe dérivée hérite des opérateurs de sa base, peut les redéfinir s'ils sont virtuels (« Méthode parente » y exécute celui de la base), et leur ajouter des surcharges ; une interface peut en déclarer.
+- **La fiche** (0.46) d'un bloc qui applique un opérateur le nomme, et l'ouvre d'un clic ; celle de l'opérateur dit quel bloc l'applique, et sa fonction C++.
+- **Ce que la vérification refuse** (0.46) : un opérateur qui n'est pas public, qui a plus d'une entrée ou d'une sortie, une sortie « automatique », ou une comparaison qui ne rend pas un booléen ; un objet sur l'entrée de droite seulement ; une valeur qu'aucune surcharge ne prend, ou que plusieurs prennent ; un opérateur qui s'applique à lui-même. « Méthode » ne les propose pas.
+- **De vrais opérateurs en C++** (0.46) : `flrt::Ref<flt::Vecteur> operator+(const flrt::Ref<flt::Vecteur>& autre);` dans la classe, qui rend son résultat, et `(*flrt::use(a, "…")) + b` dans le VI qui l'applique.
+- **Un format de plus.** (0.46) Une méthode qui définit un opérateur (`"operator": "+"`) passe au format 32 ; les autres fichiers gardent le leur, et le C++ des projets sans opérateur ne change pas.
+- **Un exemple, `DemoOperateurs`** (0.46) : une classe « Vecteur » et ses opérateurs `+`, `-`, `*` (par un nombre, et par un vecteur : le produit scalaire), `==` et `<` ; « Supérieur ? » passe par `<`.
+- **En passant** (0.46) : « Inférieur ? » et les comparaisons ordonnées sur deux objets donnaient un C++ qui ne se compilait pas ; la vérification le dit maintenant, et propose d'ajouter l'opérateur `<`.
+- **Pas encore** (0.46) : les membres statiques et la classe à instance unique (singleton), qui seront la 0.47, avec, si vous les retenez, la classe finale, la méthode constante et les constantes de classe. Voir « Feuille de route ».
+
+- **La surcharge des VI.** (0.45) Comme vous le demandiez le 17 décembre au matin, plusieurs VI peuvent porter le même nom de fonction s'ils diffèrent par leurs entrées : leur type, leur nombre ou leur ordre. Un appel choisit la surcharge qu'il exécute, et prend ses broches. C'est la surcharge des fonctions du C++, et, côté LabVIEW, ce que fait un VI polymorphe, sans le VI qui les réunit. Voir « Surcharge ».
+- **« Ajouter une surcharge »** (0.45), au clic droit sur un VI de l'arbre, ou dans la fiche d'un VI qui en a déjà : une copie du VI, de même nom de fonction, s'ouvre aussitôt ; vous changez le type ou le nombre de ses entrées. Chaque surcharge garde son fichier, « Moyenne », « Moyenne (2) »… ; l'arbre, les onglets et la palette la montrent par le nom de sa fonction, suivi des noms de ses entrées, « Moyenne (a, b) », ou de leurs types quand les noms ne suffisent pas, « Moyenne ([I32]) ».
+- **« Surcharge », dans la fiche d'un appel** (0.45), ou au clic droit du nœud : la surcharge qu'il exécute. Les fils suivent les broches de même nom, puis, dans l'ordre, celles qui restent.
+- **La surcharge des méthodes.** (0.45) De même pour les méthodes d'une classe : ⊕ sur la ligne d'une méthode de la carte, ou « Ajouter une surcharge » dans l'arbre. La fiche de « Méthode » choisit la méthode, puis, quand elle en a plusieurs, sa surcharge. Une classe dérivée peut ajouter sa surcharge à celles qu'elle hérite : un objet de cette classe les a toutes.
+- **Plusieurs constructeurs.** (0.45) « Ajouter un constructeur » n'est plus grisé : une classe a autant de constructeurs qu'il faut, aux entrées différentes. « Constructeur », dans la fiche d'« Instancier », choisit le sien, le premier par défaut ; de même pour « Méthode parente » dans le constructeur d'une classe dérivée. Sans « Méthode parente », c'est le constructeur de la base qui n'a pas d'entrée qui s'exécute d'abord.
+- **Ce que la vérification refuse** (0.45) : deux surcharges aux mêmes entrées, que le C++ ne saurait départager ; une surcharge qui prendrait la liste variable du C ou le modèle variadique ; le nom d'une fonction surchargée donné à un autre VI, que « Ajouter une surcharge » crée. Renommée, une surcharge devient une fonction à elle.
+- **Un vrai C++ surchargé** (0.45) : `void vi_Moyenne(const std::vector<double>& valeurs, double& moyenne);` et `void vi_Moyenne(double a, double b, double& moyenne);`, chacune dans ses fichiers ; deux `void fl_construire(…)` dans la classe ; et, dans une classe dérivée qui ajoute la sienne, `using Journal::ecrire;`, qui garde visibles celles de la base. Un appel donne à une fonction surchargée des arguments du type exact de ses entrées : le C++ choisit la même que le diagramme.
+- **Un format de plus.** (0.45) Un VI ou une méthode qui porte un nom de fonction (`"overload"`), ou dont un « Instancier » ou un « Méthode parente » choisit son constructeur, passe au format 31 ; les autres fichiers gardent le leur, et le C++ des projets sans surcharge ne change pas.
+- **Un exemple, `DemoSurcharge`** (0.45) : trois « Moyenne », d'un tableau de réels, de deux nombres, d'un tableau d'entiers ; un journal qui écrit un message, un nombre, un code ; un journal de mesures, qui redéfinit l'écriture d'un message et ajoute celle d'une série ; deux constructeurs.
+- **En passant** (0.45) : une classe qui reprenait parmi ses interfaces une interface que sa base implémente déjà ne se compilait pas ; la vérification le dit maintenant, et la carte ne la propose plus.
+- **Pas encore** (0.45) : la surcharge des opérateurs, `+` ou `==` dessinés comme une méthode, qui sera la 0.46 ; puis les membres statiques et la classe à instance unique (singleton), la 0.47. Voir « Feuille de route ».
+
+- **L'héritage.** (0.44) Comme vous le demandiez le 17 décembre au matin, une classe peut hériter d'une autre, sa classe de base, sur autant de niveaux qu'il faut : c'est le premier des trois choix que vous avez validés le soir. Sur la carte de la classe, « Hérite de » la choisit ; la classe en reçoit les attributs et les méthodes, que la carte rappelle (« Attributs hérités », « Méthodes héritées »), et ajoute les siens. Voir « Héritage et interfaces ».
+- **Un objet dérivé va là où sa base est attendue, sans marque** (0.44, troisième choix validé). Un voltmètre se câble sur l'entrée « Instrument » d'un sous-VI, se range dans une variable « Instrument », passe par « Sélectionner » avec un thermocouple : aucun point de conversion, c'est le même objet. L'inverse est refusé.
+- **La portée protégée** (0.44, deuxième choix validé), pour les attributs comme pour les méthodes : un membre protégé se nomme dans les membres de sa classe et dans ceux des classes qui en dérivent, sur un objet de leur classe ; ailleurs, comme un privé. La case « Public » d'un attribut devient une liste « Portée » : publique, protégée, privée.
+- **Les méthodes virtuelles et virtuelles pures.** (0.44) La colonne « Virtuelle » de la carte, ou la fiche de la méthode : virtuelle, une classe dérivée peut la redéfinir, et l'appel exécute la méthode de la classe de l'objet, même par un fil qui le voit comme un objet de sa base ; pure, elle n'a pas de code, et sa classe devient **abstraite** : « Instancier » la refuse, la carte porte l'étiquette « abstraite ».
+- **Redéfinir d'un clic.** (0.44) « Redéfinir ▾ », sur la carte d'une classe dérivée, liste les méthodes héritées qu'elle peut redéfinir : en choisir une crée la méthode de même nom, aux mêmes entrées et sorties, qui exécute d'abord celle de la base, à compléter. Renommer une méthode virtuelle renomme ses redéfinitions.
+- **« Méthode parente »** (0.44), comme le nœud Call Parent Method de LabVIEW : dans une redéfinition, il exécute la méthode telle que la classe de base la définit ; dans un constructeur, le constructeur de la base, avec ses entrées. Les destructeurs s'enchaînent seuls, de la classe de l'objet à la racine.
+- **Les interfaces** (0.44), confirmées le 17 décembre à 13 h 52 : « Ajouter un type ▾ », « Interface ». Des méthodes sans code, sans attribut ; une classe en implémente autant qu'il faut (« Implémente », sur sa carte), et un objet de cette classe va partout où l'interface est attendue.
+- **Des vues allégées** (0.44), comme vous le demandiez le 17 décembre au soir. Les paragraphes qui expliquaient le fonctionnement, sur la page « Types », celles des variables globales et des macros, et dans les fiches des blocs, ont rejoint l'aide. Chaque page et chaque fiche a un « ? » qui ouvre l'aide au sujet qui la concerne ; les précisions d'un réglage s'affichent au survol de son nom, souligné en pointillé ; une description longue se replie, « Plus » la déplie. L'aide devient une fenêtre à sujets, rangés en cinq groupes, avec une recherche.
+- **Un seul bouton pour ajouter un type** (0.44) : « Ajouter un type ▾ » propose un cluster, une énumération, une classe ou une interface. Le menu de la ligne des types, dans l'arbre, aussi.
+- **Dans le C++** (0.44), `class Voltmetre : public Instrument, public Etalonnable`, des méthodes `virtual`, `override` et `= 0`, une partie `protected`, et un constructeur qui appelle `flt::Instrument::fl_construire(nom);`.
+- **Deux formats de plus.** (0.44) Un membre protégé, virtuel ou virtuel pur, ou qui a un nœud « Méthode parente », passe au format 30 ; `types.json` passe au format 2 dès qu'une classe hérite d'une autre, implémente une interface, en est une, ou a un attribut protégé. Les autres fichiers gardent le leur. Le C++ des projets sans héritage ne change que par l'enchaînement des destructeurs, `fl_fermer`.
+- **Un exemple, `DemoHeritage`** (0.44) : un voltmètre et un thermocouple, deux classes dérivées d'« Instrument », abstraite, passent par le même VI « Relever » et mesurent chacun à sa façon ; le voltmètre implémente l'interface « Étalonnable », que « Régler » attend.
+- **Pas encore** (0.44) : la surcharge des fonctions et des opérateurs, plusieurs constructeurs compris, qui sera la 0.45 ; puis les membres statiques et la classe à instance unique (singleton), que vous avez rappelée le 17 décembre au soir, avec la classe finale, la méthode constante et les constantes de classe. Voir « Feuille de route ».
+
+- **Getter et setter d'une case à cocher.** (0.43) Comme vous le demandiez le 17 décembre, la carte d'une classe a une colonne « Getter et setter » : deux cases par attribut. Cocher la première crée le getter, `get_gain`, une méthode publique dont le diagramme lit l'attribut sur « Cet objet » et le rend ; cocher la seconde crée le setter, `set_gain`, qui reçoit la valeur et l'écrit. Décocher supprime l'accesseur, après confirmation : son fichier va dans la corbeille du workspace. Décochée, la case montre le nom qu'aura l'accesseur. Voir « Accesseurs ».
+- **Des accesseurs que l'on complète.** (0.43) Sur la carte, le nom d'un accesseur ouvre son diagramme : vous y ajoutez ce qu'il faut, borner la valeur reçue, la convertir, compter les écritures. Il reste l'accesseur de l'attribut tant qu'il garde son nom et ses broches.
+- **L'accesseur d'abord, même pour un attribut public.** (0.43) Hors de la classe, « Propriétés » passe par le getter ou le setter d'un attribut dès qu'il en a un, comme le nœud de propriétés de LabVIEW passe par les VI d'accès d'une classe : un setter que vous avez complété n'est jamais contourné. Sans accesseur, un attribut public se lit et s'écrit directement, comme en 0.42 ; dans un membre de la classe, « Propriétés » prend l'attribut lui-même.
+- **Les accesseurs suivent leur attribut.** (0.43) Renommé, l'attribut renomme ses accesseurs (`get_gain` devient `get_pente`, `getGain` devient `getPente`), et les nœuds « Méthode » qui les appellent suivent ; changé de type, il change celui de leur broche ; supprimé, il propose de les supprimer avec lui. Un accesseur dont le nom ne finit pas par celui de l'attribut (`get_etiquette` pour « étiquette ») ne peut pas suivre : un message le dit.
+- **Rien ne change dans les fichiers** (0.43) : un accesseur créé est une méthode comme une autre, au format 29 de « Propriétés » ; `types.json` garde son format. Le C++ des projets sans accesseur d'un attribut public est celui de la 0.42.
+- **En passant** (0.43) : la carte d'une classe gagne une colonne ; dans une fenêtre étroite, la page défile de côté.
+- **Pas encore** (0.43) : l'héritage, la portée protégée, les méthodes virtuelles et virtuelles pures, les classes abstraites et les interfaces, qui seront la 0.44 ; la surcharge des fonctions et des opérateurs, la 0.45 ; puis les membres statiques. Voir « Feuille de route ».
+
+- **Cinq blocs pour les classes, quel que soit leur nombre.** (0.42) Comme vous le proposiez le 17 décembre au matin, la famille « Classe » du menu de pose ne liste plus un bloc par classe et par méthode, qui l'auraient vite encombrée : elle a cinq blocs fixes, « Instancier », « Méthode », « Propriétés », « Détruire », et dans un membre « Cet objet ». La classe et la méthode se choisissent dans le bloc. Voir « Classes ».
+- **« Méthode », comme le nœud Invoke de LabVIEW.** (0.42) Câblé à un objet, il en prend la classe ; la méthode se choisit par son clic droit ou dans sa fiche. L'objet ressort en tête, pour enchaîner les appels.
+- **« Propriétés », comme le nœud de propriétés de LabVIEW.** (0.42) Une ligne par attribut, chacune en lecture (une sortie) ou en écriture (une entrée), exécutées de haut en bas ; l'objet ressort en tête. Un clic droit sur une ligne change son attribut, ou la passe en écriture ; sur le nœud, « Tout changer en lecture » et « Tout changer en écriture » ; la poignée ajoute des lignes. Voir « Propriétés ».
+- **Les attributs privés, par leurs accesseurs, reconnus seuls.** (0.42) Hors de sa classe, un attribut public se lit et s'écrit directement (par son accesseur s'il en a un, depuis la 0.43) ; un attribut privé se lit par son getter et s'écrit par son setter, quand la classe en a. Un getter est une méthode publique nommée `get_gain`, `getGain` ou `lire_gain`, sans entrée, qui rend l'attribut sur sa seule sortie ; un setter, `set_gain`, `setGain` ou `écrire_gain`, qui le reçoit sur sa seule entrée et ne rend rien. Sur la page « Types », la carte de la classe montre les accesseurs reconnus de chaque attribut privé. Voir « Accesseurs ».
+- **Une classe glissée de l'arbre** (0.42) sur un diagramme pose son « Instancier » ; un membre glissé, comme en 0.41, le nœud qui l'exécute.
+- **Le clic droit sur une broche qui porte un objet** (0.42) pose ces blocs déjà câblés : derrière une sortie, « Appeler une méthode » (ses méthodes, en sous-menu), « Lire une propriété », « Écrire une propriété », « Détruire l'objet » ; devant une entrée, « Instancier » et, dans un membre, « Cet objet ».
+- **Dans le C++** (0.42), la ligne qui lit un attribut public donne `const int32_t lectures_u1 = objet_u1->lectures_;` ; celle d'un attribut privé passe par son getter : `objet_u1->lire_gain(gain_u1);`. Le commentaire d'un nœud « Méthode » est son titre, `// Capteur : mesurer [i1]`.
+- **« Désassembler » et « Assembler » marchent toujours sur un objet** (0.42) : les VI de la 0.41 s'ouvrent et s'exécutent sans changement.
+- **Un format de plus.** (0.42) Un VI qui a un nœud « Propriétés » passe au format 29 ; les autres gardent le leur.
+- **L'exemple `DemoClasses` s'en sert** (0.42) : son constructeur range ses trois entrées d'un seul « Propriétés » en écriture ; `mesurer` lit « lectures » sur un nœud et l'écrit sur un autre ; le VI principal lit « lectures », public, et « gain », privé, par son getter `lire_gain`.
+- **Pas encore** (0.42) : la portée protégée, l'héritage, les méthodes virtuelles et virtuelles pures, les classes abstraites, qui seront la 0.44, avec les interfaces ; la surcharge des fonctions et des opérateurs, la 0.45 ; puis les membres statiques. Voir « Feuille de route ».
+
+- **Des classes.** (0.41) La troisième sorte de types du projet, après les clusters et les énumérations : des données, ses **attributs**, et les diagrammes qui travaillent dessus, ses **membres**. Elles se déclarent sur la page « Types », par « Ajouter une classe ». Voir « Classes ».
+- **Le fil d'une classe porte une référence** (0.41), comme vous l'avez choisi le 16 décembre au soir : deux fils issus du même objet désignent le même objet, et ce qu'une méthode y change, tous le voient. C'est la `class` du C++ ; les classes de LabVIEW, elles, se copient avec le fil.
+- **Des attributs privés, sauf ceux que l'on coche « Public ».** (0.41) Un attribut se déclare comme le champ d'un cluster : une valeur, ou un objet d'une classe du projet, la sienne comprise. Hors des membres de sa classe, « Désassembler » et « Assembler » ne voient que les attributs publics.
+- **Des membres dessinés comme des VI** (0.41), rangés sous leur classe dans l'arbre du projet : des méthodes, publiques ou privées, un constructeur et un destructeur, facultatifs. Chacun s'ouvre dans un onglet, a ses entrées et ses sorties, ses structures, ses sous-VI. Un fichier par membre, dans le dossier `classes/<Classe>/` du projet.
+- **Une famille « Classe » dans le menu de pose.** (0.41) « Instancier » crée l'objet et exécute le constructeur, dont il prend les entrées ; « Appeler », « Méthode » depuis la 0.42, exécute une méthode sur l'objet câblé, qui ressort en tête pour enchaîner les appels ; « Désassembler » et « Assembler » lisent et changent les attributs, dans l'objet même ; « Détruire » exécute le destructeur, puis libère l'objet. Dans un membre, « Cet objet » désigne l'objet sur lequel il s'exécute.
+- **Un objet que plus rien ne désigne est détruit seul** (0.41), son destructeur exécuté, comme un objet C++ qui sort de sa portée. Se servir d'un objet détruit, ou d'un fil où rien n'a été instancié, lève une erreur de code −12.
+- **Un objet va partout où va une référence** (0.41) : variables, globales, entrées et sorties des VI, tunnels et registres à décalage, tâches, broches d'un nœud de code. « Afficher » écrit sa classe et son numéro, `Capteur n° 2` ; « Égal ? » dit si deux fils désignent le même objet.
+- **Dans le C++, une vraie `class`** (0.41) de l'espace de noms `flt`, dans `fl_types.h`, qui hérite de `flrt::Object`. Chaque membre devient une fonction membre, dans son propre fichier (`cls_Capteur_mesurer.cpp`) ; le constructeur s'appelle `fl_construire`, le destructeur `fl_detruire`, et `~Capteur()` l'exécute quand l'objet disparaît seul. Le fil est un `flrt::Ref<flt::Capteur>`, une référence comptée, de `fl_object.h`.
+- **Un format de plus.** (0.41) Un VI qui instancie, appelle ou détruit un objet, ou qui est lui-même un membre d'une classe, passe au format 28 ; les autres gardent le leur.
+- **Un exemple, `DemoClasses`** (0.41) : deux capteurs étalonnés mesurent les mêmes valeurs brutes et comptent leurs lectures. Leur méthode `mesurer` appelle `corriger`, privée, sur « Cet objet » ; le premier capteur est détruit par « Détruire », le second tout seul, à la fin du VI.
+- **Pas encore** (0.41) : plusieurs constructeurs et la surcharge ; l'héritage ; les membres statiques et la classe à instance unique. Ce sont les lots suivants. Pas de tableau d'objets, ni d'objet dans un cluster ou une file d'attente. Voir « Limites ».
+
+- **Le champ d'un champ, d'un seul nœud.** (0.40) Quand un champ est lui-même un cluster (`limites`, dans une `Mesure`), « Désassembler » peut en montrer directement les champs : `limites.min`, `limites.max`, et ainsi de suite à toute profondeur. Il n'y a plus à enchaîner deux « Désassembler » pour atteindre une valeur. Voir « Clusters ».
+- **« Assembler » aussi** (0.40) : il écrit `limites.max` seul, le reste du cluster venant de « à partir de », ou des valeurs initiales du type. Il ne montre pas à la fois un champ et l'un de ses sous-champs, qu'il écrirait deux fois ; « Désassembler » peut montrer les deux.
+- **Pour les choisir, un clic droit sur un champ montré** (0.40) : « Choisir le champ » liste les champs du type ; un champ qui est un cluster y ouvre un sous-menu, avec le cluster entier puis ses propres champs. Un champ déjà montré sur le nœud est grisé. La fiche du nœud propose les mêmes chemins dans la liste de chaque champ, et la poignée ajoute d'abord les champs du type, puis leurs sous-champs.
+- **Un cluster dans un cluster** (0.40) se déclare depuis la 0.38, à toute profondeur et autant qu'il en faut : sur la page « Types », la liste « Type » d'un champ propose, après les types de base, les autres clusters du projet. Seul un type qui se contiendrait lui-même, directement ou non, est écarté.
+- **Dans le C++** (0.40), le chemin des membres : `const double limites_min_u1 = mesure.limites.min_;`, et pour « Assembler » `bundle_b1.limites.max_ = …;`.
+- **Un format de plus.** (0.40) Un VI dont un « Assembler » ou un « Désassembler » montre le champ d'un champ passe au format 27 ; les autres gardent le leur.
+- **L'exemple `DemoClusters`** (0.40) s'en sert : son sous-VI `Verifier` lit la valeur et les deux bornes d'une mesure d'un seul « Désassembler ».
+- **Pas encore** (0.40) : le champ d'un élément de tableau (`mesures[2].valeur`), le tableau s'indexe d'abord ; « Désassembler » appliqué d'un coup à un tableau de clusters. Voir « Limites ».
+
+- **Des entiers de 8 à 64 bits, et le flottant simple.** (0.39) `I8`, `I16`, `I64`, signés ; `U8`, `U16`, `U32`, `U64`, sans signe ; `SGL`, le `float` du C++. Ils s'ajoutent à `I32` et à `DBL` partout où un type se choisit : variables, globales, entrées et sorties des VI, champs d'un cluster, éléments d'un tableau ou d'une file d'attente, broches d'un nœud de code. Un octet reste un octet d'un bout à l'autre du diagramme, et dans le C++ : `uint8_t`, `std::vector<uint8_t>`. Voir « Nombres ».
+- **Une constante dit son type.** (0.39) La constante entière, la constante numérique et leurs tableaux ont un choix « Type » dans leurs propriétés : une trame s'écrit `0x02 0xC8 0x64` dans une « Constante tableau d'entiers » passée en `U8`. La valeur se saisit et se montre dans ce type, en décimal, en hexadécimal ou en binaire, dans sa largeur : `0xFF` pour −1 en `I8`.
+- **Deux types dans un calcul : le résultat prend le plus grand.** (0.39) Un entier avec un flottant donne le flottant ; deux entiers, celui qui a le plus de bits ; un signé avec un non signé de même taille, le signé de la taille au-dessus (`U32` + `I32` donne `I64`), pour que −1 reste −1. Le C et LabVIEW rendraient ici un `U32`.
+- **Dans un même type, un débordement reboucle** (0.39) : `200 + 100` donne `44` en `U8`, `127 + 1` donne `−128` en `I8`. C'est ce qu'attendent une somme de contrôle, un numéro de trame. Le C++ généré le garantit aussi pour les entiers signés, par l'option `-fwrapv` de g++ et de clang++.
+- **Des conversions** (0.39), d'office par un fil, avec un point sur la broche, ou voulues, par huit blocs de plus : « Vers entier (U8) »… « Vers flottant (SGL) ». Un flottant vers un entier est arrondi et borné ; un entier vers un entier plus petit ne garde que ses bits de poids faible, comme un cast du C.
+- **Les blocs de bits prennent tous les entiers** (0.39), dans leur largeur : un masque sur 16 bits, un décalage sur 64, le bit de signe d'un octet.
+- **Des énumérations** (0.39) : la seconde sorte de types du projet, à côté des clusters. Une liste de noms, chacun valant un entier : les états d'une machine, les commandes d'un protocole, les voies d'un banc. Elles se déclarent sur la page « Types », par « Ajouter une énumération ». Voir « Énumérations ».
+- **Une constante en propose les noms, une condition a un cas par valeur, l'affichage écrit le nom.** (0.39) Câbler une énumération sur le sélecteur d'une condition en fait une condition sur cette énumération ; « Ajouter un cas pour chaque valeur » crée les cas qui manquent, et le cas par défaut n'est demandé que s'il en manque. Une boucle, un registre à décalage et cette condition font une machine à états.
+- **« Vers l'énumération »** (0.39) fait d'un entier, ou d'un nom, une valeur de l'énumération, et dit s'il la connaît ; dans l'autre sens, une énumération câblée sur une entrée numérique donne son entier. **« Valeur en chaîne »**, un bloc de plus de la famille Chaîne, rend le texte de n'importe quelle valeur, tel qu'« Afficher » l'écrirait.
+- **Sur la ligne de commande** (0.39) : `--voie=0xFF`, `--etat=Marche`. Une entrée du VI principal se lit dans son type ; une énumération, par le nom de sa valeur.
+- **Dans le C++** (0.39) : `int8_t`… `uint64_t` et `float` ; pour chaque énumération, un `enum class` de l'espace de noms `flt`, dans `fl_types.h`, avec son texte et sa recherche : `flt::Etat::Marche`.
+- **Un format de plus.** (0.39) Un VI qui emploie l'un de ces nombres, une constante qui dit son type ou une énumération dans son diagramme passe au format 26 ; les autres gardent le leur.
+- **Un exemple, `DemoTrames`** (0.39) : une trame de cinq octets contrôlée par une machine à états. La somme de ses octets reboucle sur 8 bits, la commande est décodée en énumération, la donnée réunie en un mot de 16 bits.
+- **Les règles des nombres** de la 0.39 (deux types dans un calcul, le débordement, les conversions) sont celles du message du 16 décembre au matin, que vous avez acceptées l'après-midi. Les autres choix de la 0.39 sont dans `docs/architecture.md`, « Ce que la 0.39 a tranché ».
+- **Pas encore** (0.39) : un complexe en simple précision ; les fonctions (racine, sinus, logarithme) en simple précision, elles calculent en double ; les fichiers INI et JSON et les formats, qui restent en `I32` et en `DBL` ; un intervalle (`1..5`) dans un cas de condition ; une énumération qui en étend une autre. Voir « Limites ».
+
+- **Des clusters** (0.38) : des types du projet, qui réunissent plusieurs valeurs sous un nom, chacune dans un champ. Une mesure avec sa voie, son unité et ses limites voyage sur un seul fil, se range dans une seule variable, passe par une seule borne de sous-VI. C'est le cluster de LabVIEW, et la `struct` du C++. Voir « Clusters ».
+- **Une page « Types »** (0.38) par projet, sous « Variables globales » dans l'arborescence. Un type y reçoit un nom et ses champs ; chaque champ, un nom, un type, une forme et une valeur initiale. Un champ est une valeur : un nombre, un booléen, une chaîne, un complexe, une matrice, un tableau, ou un autre cluster du projet. Tout part aussitôt vers `types.json`.
+- **« Assembler » et « Désassembler »** (0.38), dans une famille « Cluster » du menu de pose, entre Tableau et Algèbre : une paire par type du projet. Leurs broches sont les champs du type, et ils s'étirent pour en montrer plus ou moins. « Assembler » part des valeurs initiales du type, ou du cluster câblé sur « à partir de », et ne change que les champs qu'il montre.
+- **Un cluster est une valeur comme une autre.** (0.38) Variable, globale, constante du projet, entrée ou sortie d'un VI, tableau, file d'attente, notificateur ; « Égal ? », « Sélectionner », les blocs des tableaux et « Afficher » le prennent comme ils prennent un nombre. Son fil a une âme en pointillé, plus épais pour un tableau de clusters.
+- **Dans le C++, une `struct`** (0.38) de l'espace de noms `flt`, dans `fl_types.h` : `flt::Mesure m{}; m.valeur = 2.5;`. Le code généré lit et écrit ses membres comme on le ferait à la main, et un nœud de code C++ reçoit et rend des clusters.
+- **Renommer un type** (0.38) le renomme partout : variables, globales, champs des autres types, nœuds, dans tous les VI du projet. Un champ, lui, se renomme sans rien défaire : les fils tiennent à son identifiant, pas à son nom.
+- **Un format de plus.** (0.38) Un VI qui emploie un type du projet passe au format 25 ; les autres gardent le leur.
+- **Un exemple, `DemoClusters`** (0.38) : trois relevés d'un banc, chacun dans un cluster qui en contient un autre, vérifiés par un sous-VI.
+- **Pas encore** (0.38) : la constante cluster (un « Assembler » en tient lieu), une valeur initiale propre à chaque variable (elle prend celles du type), un cluster lu sur la ligne de commande, ou lu et écrit d'un coup dans un fichier JSON. Voir « Limites ».
+
+- **Un groupe « SSH »** (0.37) de six blocs, dans la famille Liaisons : le programme exécute une commande sur une autre machine (un Raspberry Pi, un PC de banc, un serveur), tient un dialogue avec elle, lui envoie des fichiers et en reprend. Voir « SSH ».
+- **Par le client OpenSSH du système** (0.37) : `ssh` et `scp`, que Windows 10 et 11 fournissent (« Client OpenSSH », parmi les fonctionnalités facultatives), comme Linux et macOS. Le programme les lance sans interpréteur de commandes : l'hôte, le compte, la clé sont des arguments que rien n'interprète. Ce que vous avez réglé pour ssh vaut ici : vos clés, votre agent, vos hôtes connus, votre fichier `~/.ssh/config`. C'est le choix du 15 décembre.
+- **« Connexion SSH »** (0.37) dit l'hôte, le compte et la façon de s'y présenter, sans rien ouvrir. Un fil ardoise à trait double fin la porte aux blocs qui s'en servent ; chacun se connecte pour son travail, puis la rend au suivant.
+- **Par clé, ou par mot de passe.** (0.37) Sans mot de passe, ssh se présente avec une clé et ne pose aucune question. Avec un mot de passe, ssh le demande au programme lui-même, qu'il relance pour cela : le mot de passe ne passe par aucune ligne de commande ni par aucun fichier. Il demande OpenSSH 8.4, ou 8.6 sous Windows.
+- **« Exécuter à distance »** (0.37) rend la sortie de la commande, sa sortie d'erreur et son code. **« Ouvrir une liaison SSH »** rend une liaison comme les autres, pour une commande qui dure ou pour un dialogue. **« Envoyer un fichier (SCP) »** et **« Récupérer un fichier (SCP) »** copient un fichier, ou un dossier entier.
+- **Des erreurs de code −10** (0.37) qui disent ce que l'on faisait, ce qui s'est passé, puis ce qu'en dit ssh : « impossible d'exécuter « hostname » sur pi@192.168.1.20 : connexion refusée par 192.168.1.20 : rien n'y écoute, le serveur SSH n'y est peut-être pas lancé (ssh: connect to host 192.168.1.20 port 22: Connection refused) ».
+- **Dans une tâche priée de s'arrêter** (0.37), une commande ou une copie en cours est abandonnée sans erreur, comme toute attente.
+- **Un type de plus** (0.37), la connexion SSH, pour les variables, les globales, les entrées et les sorties des VI. Un VI dont une variable est de ce type passe au format 24.
+- **Dans le C++** (0.37) : `flrt::Ssh` (`fl_link.h`) et `fl_ssh.h`, qu'un projet n'emporte que s'il s'en sert. Son `main` commence alors par répondre à ssh, quand celui-ci le relance pour lui demander le mot de passe.
+- **Un exemple, `DemoSsh`** (0.37) : une commande exécutée sur l'hôte donné en argument (`--hote=pi@192.168.1.20`).
+- **Vérifié ici contre un faux client seulement** (0.37) : la machine où Filaire est écrit n'a ni client ni serveur OpenSSH. Avec un vrai ssh, sous Windows, l'essai est le vôtre : fait le 15 décembre, sans défaut rapporté ; le mode par mot de passe reste à confirmer. Voir « Limites ».
+
+- **Une famille « Web »** (0.36) de vingt-trois blocs, en six groupes, entre Liaisons et Temps dans le menu de pose : le programme interroge une API, lit une page, télécharge et dépose des fichiers, en **HTTP** et en **HTTPS**, et peut **servir** des pages et des données à un navigateur. Voir « Web ».
+- **Embarqué dans le programme, sans programme externe** (0.36). Le programme généré fait ses requêtes lui-même. Sous Windows, il passe par WinHTTP, la bibliothèque HTTP de Windows : elle est sur toutes les machines, et apporte le chiffrement, les certificats et le proxy du système. Sous Linux et macOS, par la libcurl du système. Ni `curl.exe` à lancer, ni DLL à livrer avec l'exécutable : c'est le choix du 15 décembre.
+- **Lire, envoyer, demander** (0.36) : « Lire une adresse (GET) », « Envoyer des données (POST) » (du JSON, du texte, un formulaire, du XML), « Requête web » pour les autres méthodes et pour les en-têtes de la réponse. Une réponse en JSON se lit par « Lire dans un texte JSON » ; un texte arrive en UTF-8, quel que soit l'encodage du serveur.
+- **Une réponse 4xx ou 5xx est une erreur** (0.36), par défaut : le diagramme n'a pas à tester un code après chaque requête. Une propriété du bloc la rend comme une autre réponse, et la sortie « code » dit alors ce qu'il en est.
+- **Des fichiers** (0.36) : « Télécharger un fichier » écrit la réponse sur le disque à mesure qu'elle arrive, sans la tenir en mémoire, et le fichier n'apparaît sous son nom qu'une fois entier ; « Envoyer un fichier » lit le sien à mesure, en PUT, en POST, ou en formulaire comme le fait une page web.
+- **Une session, quand il en faut une** (0.36). L'entrée « session » d'une requête se laisse sans fil : les réglages ordinaires s'appliquent. « Session web » porte une adresse de base, des en-têtes, des identifiants ou un jeton, garde les cookies, et règle le certificat, les redirections et le proxy.
+- **Un serveur HTTP dans le diagramme** (0.36) : « Servir (HTTP) », « Attendre une requête », « Répondre » par une page, du JSON, du texte, un fichier ou un dossier entier. De quoi montrer l'état d'un banc dans un navigateur, ou recevoir les consignes d'un autre programme. Pour la machine même par défaut ; pour le réseau local si on le demande.
+- **Des erreurs de code −11** (0.36) qui disent la requête et ce qui s'est passé : « requête GET http://192.168.1.50/mesure : connexion impossible à 192.168.1.50 : rien n'y écoute, ou un pare-feu la refuse », « le serveur a répondu 404 (Not Found) », « le certificat de 192.168.1.50 n'est pas reconnu ». Ce qui suit le « ? » d'une adresse, où l'on met souvent une clé, n'est jamais dans un message.
+- **Dans une tâche priée de s'arrêter** (0.36), une requête tourne court comme toute attente : sans erreur, un corps vide et le code 0.
+- **« Lancer avec des arguments »** (0.36), un bloc de plus dans la famille Liaisons : un programme lancé sans l'interpréteur de commandes, qui reçoit chaque argument tel quel, espaces, guillemets et « & » compris. Le SSH de la 0.37 lance `ssh` de cette façon.
+- **Trois types de plus** (0.36) pour les variables, les globales, les entrées et les sorties des VI : session web, serveur HTTP, requête reçue. Un VI dont une variable est de l'un de ces types passe au format 23.
+- **Une entrée facultative se dit telle** (0.36), au survol de sa broche et dans les propriétés du bloc. Pour vos propres blocs : `"optional": true` sur une entrée qui est une référence.
+- **Dans le C++** (0.36) : `flrt::WebSession` (`fl_web.h`), `flrt::WebServer` et `flrt::WebRequest` (`fl_serve.h`), `fl_http.h` pour les adresses, et `web_transport.cpp`, seule source qui parle à WinHTTP ou à libcurl. Un projet sans requête n'en garde rien.
+- **Un exemple, `DemoWeb`** (0.36) : le programme sert trois requêtes dans une tâche et s'interroge lui-même : une mesure lue en JSON, une consigne envoyée, une adresse que le serveur ne traite pas. Rien ne sort de la machine.
+
+- **Une famille « Liaisons »** (0.35) de quarante-six blocs, en neuf groupes, pour parler à ce qui n'est pas un instrument de mesure : un **port série** (l'UART générique : un Arduino, un ESP32, un module, un adaptateur USB-série), une connexion **TCP**, comme client ou comme serveur, des datagrammes **UDP** (envoi, réception, diffusion, groupes), un **pipe nommé**, comme client ou comme serveur, et un **programme lancé** dont le VI tient l'entrée et la sortie (ses pipes anonymes). Voir « Liaisons ».
+- **Une liaison, les mêmes blocs** (0.35). Le port série, la connexion TCP, le pipe nommé et le programme lancé sont une « liaison », au fil bleu à trait double fin : « Écrire », « Écrire une ligne », « Lire », « Lire une ligne », « Lire des octets », « Lire jusqu'à » et « Demander » s'en servent de la même façon, et seul change le bloc qui l'ouvre. Deux autres types : l'**écoute** d'un serveur, où « Attendre un client » rend la liaison de chacun, et le **socket UDP**.
+- **Synchrone** (0.35) : un bloc qui lit attend ce qu'il lit, au plus son délai, en millisecondes (−1, sans fin ; 0, sans attendre). Un délai dépassé n'est pas une erreur et ne perd rien : la sortie « délai dépassé ? » le dit, et ce qui est arrivé attend la lecture suivante. « fermée ? » dit que l'autre bout a fermé et que tout a été lu.
+- **Asynchrone** (0.35) : « Recevoir dans une file » lance la réception et rend la main. Ce qui arrive est déposé dans une file d'attente, ligne par ligne, par blocs ou comme cela arrive, pendant que le diagramme continue ; « Retirer de la file » le lit quand il veut. « Recevoir dans un notificateur » ne garde que la dernière valeur ; « Émettre depuis une file » écrit en arrière-plan ce qu'on y dépose ; « Attendre l'arrière-plan » et « Arrêter l'arrière-plan » les suivent.
+- **Plusieurs tâches, une liaison** (0.35) : une question et sa réponse (« Demander ») se suivent sans qu'une autre tâche s'intercale, deux écritures ne se mêlent pas, une attente tourne court dans une tâche priée de s'arrêter, et fermer une liaison fait tourner court ce qui l'attendait ailleurs.
+- **Des erreurs de code −10** (0.35) qui disent ce qui s'est passé : « connexion refusée par 192.168.1.20:5025 (rien n'écoute sur ce port) », « le port « COM7 » n'existe pas (appareil branché ?) », « le programme « sort » ne lit plus son entrée ; la liaison est fermée ».
+- **Les octets** (0.35) : une chaîne les porte tels quels. Sept blocs les découpent, les écrivent en hexadécimal et les relisent, en font des nombres et inversement (i8 à u32, f32, f64, dans l'un ou l'autre ordre), et calculent leur somme de contrôle : somme, ou exclusif, LRC, CRC-8, CRC-16 (Modbus, CCITT, XMODEM), CRC-32. « Octets en nombres » y a rejoint les autres, depuis la famille Instruments.
+- **Trois types** (0.35) pour les variables, les globales, les entrées et les sorties des VI : liaison, écoute, socket UDP. Un VI dont une variable est de l'un de ces types passe au format 22.
+- **Compilation fichier par fichier, sur plusieurs cœurs** (0.35) : avec g++ et clang++, chaque source du projet (le code de chaque VI, les blocs C++, le runtime compilé à part) donne un fichier objet, gardé dans `build/obj`. Les sources se compilent à plusieurs à la fois, autant que la machine a de cœurs, et seuls ceux qui ont changé sont recompilés : un VI modifié ne fait recompiler que lui, et ceux qui l'appellent si ses entrées ou ses sorties ont changé. Voir « Ne recompiler que ce qui a changé ».
+- **Dans le C++** (0.35) : `flrt::Link`, `flrt::Listener`, `flrt::Udp` (`fl_link.h`), et `link_transport.cpp`, seule source qui parle au système (termios et sockets sous Linux et macOS ; Winsock, ports COM, pipes nommés et entrées-sorties « overlapped » sous Windows). Un projet sans liaison n'en garde rien. `fl_bytes.h` pour les octets.
+- **Un exemple, `DemoLiaisons`** (0.35) : un programme lancé, « sort », à qui le VI écrit trois lignes et qui les rend triées ; un appareil simulé, dans une tâche, qui envoie trois mesures par TCP, reçues dans une file d'attente.
+- **Des messages retouchés** (0.35) : une liaison rompue n'est plus nommée deux fois dans son erreur, et un hexadécimal illisible dit quel caractère gêne, et le combientième.
+
+- **« Exécuter » ne recompile que si quelque chose a changé** (0.34.1). Après une compilation réussie, Filaire garde l'empreinte de tout ce qu'elle a lu : le code généré, les blocs C++ du projet, le compilateur, ses options. Tant que rien de cela ne change, F5 lance l'exécutable tel qu'il est, sans repasser par le compilateur : la console dit « Déjà compilé, rien n'a changé depuis », et le programme démarre aussitôt. Un bloc déplacé sans rien changer au programme ne fait rien recompiler non plus. Dès qu'une chose change (le diagramme, un bloc C++, le mode Débogage, le compilateur), la compilation se fait comme avant.
+- **Lié au compilateur et à sa cible** (0.34.1). L'empreinte compte le compilateur, sa version et le processeur pour lequel il compile. Un dossier de projet partagé entre deux machines, un PC ARM et un PC Intel par exemple, est recompilé sur chacune : l'exécutable de l'une n'est pas lancé sur l'autre. « filaire toolchains » dit la cible de chaque compilateur.
+- **Recompiler quand même** (0.34.1) : « Compiler » en tenant Maj, ou Ctrl+Maj+B ; `--rebuild` en ligne de commande. Utile quand un bloc C++ dépend d'un fichier rangé hors du projet, que l'empreinte ne voit pas.
+- **Les avertissements restent** (0.34.1) : ce que le compilateur avait signalé sur un bloc y est signalé de même quand on ne recompile pas.
+- **« Débogage » vaut tout de suite** (0.34.1) : cocher la case puis lancer aussitôt compile dans ce mode, sans attendre.
+
+- **Une boucle For aux tours parallèles** (0.34) : dans ses propriétés, ou par un clic droit sur son bord, « Exécuter les tours en parallèle ». Ses tours s'exécutent en même temps, sur plusieurs fils d'exécution : autant que le processeur a de cœurs, un par tour (pour des tours qui attendent : huit voies mesurées ensemble), ou un nombre choisi. Un tunnel de sortie indexé range la valeur de chaque tour à sa place, quel que soit l'ordre où ils finissent ; un tunnel ordinaire garde celle du dernier tour. Elle se dessine comme une pile de feuilles, et son onglet le dit.
+- **Ce que les tours se partagent** (0.34) : une variable écrite dans la boucle est partagée entre ses tours, et l'analyse prévient quand ce qu'ils y écrivent peut se mêler ; une section exclusive, ou un compteur atomique, fait un cumul sans rien perdre. Pas de registre à décalage : un tour n'attend pas le précédent, et l'analyse le dit. Une erreur levée par un tour empêche d'en commencer d'autres, puis reprend son chemin.
+- **Des verrous lecteurs-écrivain** (0.34) : plusieurs tâches le tiennent ensemble pour lire, une seule pour écrire. Câblé sur une section exclusive, il en fait une **section de lecture** ou **d'écriture**, au choix dans ses propriétés, et son onglet le dit. Un écrivain qui attend passe avant les lecteurs qui arrivent ; un lecteur qui demande l'écriture reçoit une erreur, au lieu de s'attendre lui-même. Pour une donnée lue souvent et changée rarement : une configuration, une table d'étalonnage.
+- **Des compteurs atomiques** (0.34) : un entier que plusieurs tâches changent sans verrou et sans rien perdre. Ajouter, lire, écrire, « Remplacer si égal » (une seule tâche réussit : de quoi n'agir qu'une fois), garder le plus grand ou le plus petit ; et **attendre** qu'il atteigne une valeur, ou qu'il y retombe : « quatre tâches prêtes », « plus rien en cours ».
+- **Un programme qui se bloque le dit** (0.34), au lieu d'attendre pour toujours. Deux tâches qui s'attendent l'une l'autre par leurs verrous, c'est un interblocage ; quand plus aucun fil d'exécution ne peut en réveiller un autre (une file que personne ne ferme, une barrière où il manque un participant), c'est un blocage complet. Les attentes en cause lèvent une erreur de code −9 qui dit qui attend quoi, et où : « la tâche « Traitement » attend un élément de la file d'attente « mesures » (VI « Main », bloc c3) ». Une gestion d'erreur l'attrape, ce qui laisse fermer un instrument ou couper une alimentation.
+- **Des tâches qui portent un nom** (0.34) : dans ses propriétés, une tâche reçoit un nom, qui se lit sur son onglet et la désigne dans ces messages.
+- **Treize blocs de plus** (0.34) dans la famille Synchronisation, qui en compte trente-sept, en huit groupes ; deux types de plus pour les variables, les globales, les entrées et les sorties des sous-VI. Sur le cadenas d'une section, le clic droit propose d'obtenir un verrou, un verrou lecteurs-écrivain ou un sémaphore.
+- **Dans le C++** (0.34) : `flrt::parallel_for(n, fils, nom, [&](const int32_t i) { … })`, `flrt::Slots<T>` pour les cases d'un tunnel indexé, `flrt::RwLock`, `flrt::Counter` (un `std::atomic<int32_t>`), et une tâche nommée, `flrt::Task t("la tâche « Acquisition »", [&] { … })`. Le verrou des variables partagées et les verrous de `fl_sync.h` savent désormais qui les tient et qui les attend.
+- **Un exemple, `DemoParallele`** (0.34) : une mesure par voie, toutes les voies en même temps. Huit mesures de 150 ms durent 150 ms ; le tunnel indexé les rend dans l'ordre des voies, un compteur atomique compte celles qui sortent de la tolérance.
+
+- **Une famille « Synchronisation »** (0.33), entre Temps et Erreurs dans le menu de pose : vingt-quatre blocs, en six groupes (files d'attente, notificateurs, verrous, sémaphores, barrières, arrêt des tâches), pour que des tâches se passent des valeurs, s'attendent, se partagent une ressource et s'arrêtent proprement. Leurs objets se relient par un fil à trait double fin, de la couleur de leur type.
+- **Des files d'attente** (0.33) : « Obtenir une file d'attente », dont les éléments ont le type de la valeur qu'on lui câble (un flottant, une chaîne, un tableau…), avec une taille maximale ou sans limite ; déposer, à la fin ou en tête ; retirer ou consulter, avec un délai ; l'état, vider, fermer. Une file fermée ne prend plus rien, et dit « fermée ? » une fois vide : le consommateur sait qu'il peut s'arrêter. C'est le producteur et le consommateur de LabVIEW.
+- **Des notificateurs** (0.33) : la dernière valeur envoyée, que reçoivent toutes les tâches qui l'attendent, chacune une fois ; « Dernière notification » la relit sans attendre.
+- **Des verrous** (mutex), **des sémaphores** et **des barrières** (0.33). Un verrou est tenu par une seule tâche, qui peut le reprendre, et que seule elle peut rendre ; une tâche qui finit en le tenant le rend d'elle-même. Un sémaphore compte des places, que n'importe quelle tâche peut rendre : il limite l'accès à une ressource, ou sert de signal. Une barrière fait s'attendre N tâches, qui repartent ensemble ; « dernier arrivé ? » désigne celle qui fait ce qui est commun.
+- **L'arrêt d'une tâche** (0.33) : une tâche a désormais une borne ■, où se câble un jeton d'arrêt. « Demander l'arrêt » fait finir leur tour aux boucles While et cadencées de la tâche, sous-VI compris, et tourner court ses attentes (« Attendre », une file, un notificateur, un verrou, une barrière) ; « Arrêt demandé ? » le dit à une boucle For. Une tâche lancée par une tâche prend son jeton. Un projet sans jeton d'arrêt n'en paie rien.
+- **La section exclusive** (0.33), une structure de plus (Structures, groupe Exécution, et « Placer dans ») : son contenu s'exécute sous un verrou, rendu à sa fin même sur une erreur. Sans rien sur sa borne de verrou, c'est celui des variables partagées : `compteur = compteur + 1`, entre deux tâches, ne perd plus rien, et l'analyse ne le signale plus. Un verrou câblé n'exclut que les sections de ce verrou ; un sémaphore limite le nombre de tâches à la fois. L'analyse refuse une tâche lancée depuis une section, et signale une attente sous le verrou commun.
+- **Des objets nommés** (0.33) : chaque « Obtenir » a une entrée « nom », facultative. Avec un nom, il rend l'objet de ce nom s'il existe, n'importe où dans le programme, et le crée sinon ; l'objet vit jusqu'à la fin du programme. Un sous-VI peut créer la file « mesures », un autre la retrouver sans fil. Le nom figure dans les messages d'erreur (code −8), avec le VI et le bloc.
+- **Des références comme les autres valeurs** (0.33) : une file, un verrou, un jeton vont dans une variable, une globale, une entrée ou une sortie de sous-VI, et toutes leurs copies désignent le même objet. Un clic droit sur une broche qui en attend une propose le bloc « Obtenir » qui la crée ; les éléments d'une file se choisissent dans les propriétés d'une variable et sur la page des globales. Une référence ne va ni sur un bloc générique, ni dans un tableau.
+- **Sans tâche aussi** (0.33) : une file ou un sémaphore servent dans un programme d'un seul fil d'exécution ; une attente sans fin qui ne pourrait jamais aboutir y lève une erreur au lieu de bloquer le programme.
+- **Dans le C++** (0.33), `fl_sync.h` : `flrt::Queue<T>`, `flrt::Notifier<T>`, `flrt::Mutex`, `flrt::Semaphore`, `flrt::Barrier` et `flrt::StopToken`, des poignées que l'on copie à peu de frais ; une section exclusive est un bloc `{ … }` qui tient un `flrt::Guard` ou un `flrt::Hold` ; une tâche à jeton s'écrit `flrt::Task t(jeton, [&] { … })`.
+- **Un exemple, `DemoSynchro`** (0.33) : une acquisition, un traitement et un affichage, chacun dans sa tâche. Une file porte les mesures ; un jeton arrête l'acquisition et l'affichage au bout de la durée choisie ; l'acquisition ferme alors la file, que le traitement vide avant de s'arrêter ; une section exclusive garde ensemble la somme et le nombre des mesures.
+
+- **Des fichiers JSON** (0.32), dans la famille Fichiers, groupe « Fichiers JSON » : « Lire une valeur JSON », du type de la valeur par défaut qu'on lui câble (une chaîne, un flottant, un entier, un booléen, ou un tableau d'une ou deux dimensions de l'un d'eux), qui dit si la valeur a été trouvée ; « Écrire une valeur JSON », qui crée ce qui manque sur le chemin ; « Clés JSON », « Examiner une valeur JSON » (sa nature et sa taille) et « Supprimer une valeur JSON ». Comme les blocs INI, chacun prend le chemin du fichier, sans référence à ouvrir ni à fermer.
+- **Un emplacement désigne une valeur** (0.32) : `banc.voies[2].gain`, des noms séparés par des points et des indices entre crochets, comptés depuis 0, ou la forme normalisée JSON Pointer, `/banc/voies/2/gain`.
+- **Un fichier changé sans être remis en forme** (0.32) : seule la valeur écrite change. L'indentation, l'ordre des membres, l'écriture des autres nombres (`2.50` reste `2.50`), les fins de ligne et l'encodage restent ceux du fichier ; un membre ou un élément ajouté s'écrit comme ses voisins.
+- **Des textes JSON** (0.32), groupe « Texte JSON » : les mêmes opérations sur un texte, celui d'une réponse reçue ou d'un message que l'on compose valeur par valeur, et « Mettre en forme un JSON », sur une ligne ou une valeur par ligne. Les requêtes web de la 0.36 en liront les réponses.
+- **Un exemple, `DemoJson`** (0.32) : les réglages d'un banc lus dans un fichier JSON, un compteur de lancements tenu dans le même fichier, des mesures écrites dans un autre, et une réponse reçue lue en texte JSON.
+- **Pour vos propres blocs** (0.32), la clé `plain` : des broches génériques qui prennent une valeur simple ou un tableau d'une ou deux dimensions, et refusent le reste avec un message clair.
+- **Les décisions du 14 décembre sur les macros dessinées** (0.32), ajoutées à l'étude (`docs/macros-dessinees.md`) : un VI générique, pour plusieurs types et qui sait d'où il est appelé, sans structure par type dans une première version, après les communications.
+
+- **Un éditeur de code** (0.31), pour le corps des macros et pour le nœud de code C++. Le texte est coloré : les mots du langage, les types, les nombres, les chaînes, les commentaires, les directives, et ce que le texte nomme, chacun de sa couleur (les paramètres d'une macro-fonction et les broches d'un nœud de code, les macros du projet et du VI, la bibliothèque standard). La parenthèse, le crochet ou l'accolade qui répondent à celle du curseur s'éclairent. Entrée garde le retrait de la ligne, et l'augmente après une parenthèse ou une accolade ouvrantes ; Ctrl+] et Ctrl+[ décalent les lignes choisies.
+- **Une complétion qui s'ouvre d'elle-même** (0.31), dès la deuxième lettre d'un nom ou après `std::` ; Ctrl+Espace l'ouvre partout. Elle propose d'abord les paramètres ou les broches, puis les macros du projet et du VI, celles que le compilateur et Filaire définissent (`FL_DEBUG`, `__LINE__`…), les mots du C++ et les fonctions courantes de sa bibliothèque, chacun avec ce qu'il est. Entrée ou Tab insère : une macro-fonction ou une fonction vient avec ses parenthèses, et « ) » passe sur celle qui a été posée. Entre les parenthèses d'un appel, une bulle rappelle ses paramètres, celui qu'on écrit en gras.
+- **Le texte contrôlé à mesure qu'on l'écrit** (0.31). Sous le champ s'affichent les fautes (une parenthèse sans sa jumelle, une chaîne qui n'est pas fermée, une macro appelée avec trop ou trop peu d'arguments), les pièges (un paramètre ou un corps sans parenthèses, avec ce que donnerait l'appel : « CARRE(a + 1) donnerait a + 1 * a + 1 » ; un « ; » au bout d'une valeur ; un `break` hors d'une boucle ; un nom qui ressemble à celui d'une macro) et les remarques (un argument évalué deux fois). Le texte est souligné à l'endroit dit ; un clic sur la remarque y mène.
+- **L'essai d'une macro-fonction** (0.31), sous son corps : un appel à écrire, et ce qu'il devient, à mesure qu'on écrit l'appel ou le corps, avec les macros que le préprocesseur voit à cet endroit. « Débogage » les lit comme en mode Débogage, pour toute la page. Une macro simple qui en nomme d'autres montre sa valeur dépliée : `DOUBLE_SEUIL`, qui vaut `SEUIL * 2`, se déplie en `4 * 2`.
+- **Le nœud de code coloré** (0.31) sur le diagramme, et le même éditeur quand on l'ouvre, ses fautes sous le nœud. L'onglet « Code C++ » colore de même le code généré.
+- **Des fichiers INI** (0.31), dans la famille Fichiers, groupe « Fichiers INI » : « Lire une clé INI », du type de la valeur par défaut qu'on lui câble (une chaîne, un flottant, un entier, un booléen), qui dit si la clé a été trouvée ; « Écrire une clé INI », qui ne change que la ligne de la clé et garde les commentaires, l'ordre des lignes, les fins de ligne et l'encodage du fichier ; « Lister les sections INI » et « Lister les clés INI » ; « Supprimer une clé INI » et « Supprimer une section INI ». C'est ce que font les « Configuration File VIs » de LabVIEW, sans référence à ouvrir ni à fermer : chaque bloc prend le chemin du fichier.
+- **Un exemple, `DemoReglages`** (0.31) : les réglages d'un banc lus dans un fichier INI rangé avec le projet, chacun avec sa valeur par défaut, et un compteur de lancements tenu dans le même fichier.
+- **Une étude des macros dessinées** (0.31), `docs/macros-dessinees.md` : ce qu'une macro apporte, ce que LabVIEW fait à la place (VI malléables, VI en ligne), trois façons de le faire dans Filaire, ce que je recommande, et quatre questions avant de commencer.
+
+- **Des instruments** (0.30), par le bouton « Instruments » de la barre d'outils : une fenêtre à deux onglets, la bibliothèque des profils et la console. Elle reprend, retravaillée, la version de la bibliothèque et de la console faite avec ChatGPT à partir de la 0.27 : ses profils, sa console, ses blocs et ses essais. Un VI fait avec elle s'ouvre tel quel (les blocs gardent leurs identifiants et leurs broches).
+- **La bibliothèque** (0.30) : un profil par instrument, la liste de ses commandes, rangées par catégorie, avec leurs paramètres, la réponse attendue, la source et ce qu'on en sait (générique, documentée par le constructeur, à vérifier, essayée sur l'instrument). Quatre profils intégrés : un catalogue SCPI générique, le générateur FeelTech FY6900, le multimètre OWON XDM2041, l'oscilloscope Metrix DOX2040 (relu sur son manuel de commande à distance). On cherche une commande, on règle ses paramètres, et on la pose dans le VI affiché (le bloc qui l'envoie, une constante, ou un « Formater » dont les entrées sont les paramètres), on la copie (en C++ aussi), ou on l'essaie dans la console. Les profils personnels se créent, se dupliquent, s'importent et s'exportent en JSON ; ils sont rangés dans le workspace, `.instruments.json`.
+- **La console** (0.30) : une session ouverte depuis l'éditeur, sur un port série (COM3, /dev/ttyUSB0), une adresse TCP (une IP ou un nom, le port 5025 des instruments SCPI) ou une ressource VISA, que « Chercher » liste. On interroge, écrit, lit, attend un acquittement, demande un bloc binaire, vide l'entrée ; le journal montre ce qui part et ce qui revient, en texte et en hexadécimal, et ↑ rappelle les commandes déjà envoyées. La session reste ouverte quand la fenêtre se ferme, jusqu'à « Déconnecter ».
+- **Une famille « Instruments »** (0.30) de douze blocs, dans le menu de pose : ouvrir et fermer une session, savoir si elle est ouverte, vider l'entrée ; écrire, interroger, lire, attendre un acquittement, interroger avec une réponse binaire ; lister les ports série et les ressources VISA. (« Octets en nombres », son treizième bloc, est depuis la 0.35 dans la famille Liaisons, groupe « Octets ».) Les blocs se relient par un fil turquoise, la session d'instrument ; un bloc qui envoie une commande la montre sous son titre. Une session va dans une variable, une globale, une entrée ou une sortie de sous-VI ; elle ne va pas sur un bloc générique.
+- **Les liaisons** (0.30) : le port série et ses réglages (débit jusqu'à 4 Mbauds, bits, parité, stop, contrôle de flux matériel ou logiciel, lignes DTR et RTS), le TCP (nom d'hôte compris, sans attendre d'autres commandes pour envoyer), VISA chargé à la demande, s'il est installé, et ses ports série (ASRL) réglés comme les autres. Un programme qui ne parle à aucun instrument n'en garde rien.
+- **Des erreurs qui gardent la session quand elles le peuvent** (0.30, code −7, l'instrument et la commande dans le message) : un délai dépassé la laisse ouverte, et la commande suivante attend d'abord, au plus le délai de la session, une réponse en retard pour la jeter : elle ne passera pas pour la sienne. Une liaison rompue (câble débranché, connexion fermée par l'instrument) ferme la session, et les opérations suivantes le rappellent.
+- **Les blocs binaires** (0.30) de la norme IEEE 488.2 (`#42048…`, et `#0`) : une trace d'oscilloscope se lit d'un bloc, même si ses octets contiennent des fins de ligne, et « Octets en nombres » en fait des valeurs (i8 à u32, f32, f64, dans l'un ou l'autre ordre des octets).
+- **Une session dans plusieurs tâches** (0.30) : une question et sa réponse se suivent toujours, sans que l'autre tâche s'intercale.
+- **Des propriétés plus lisibles** (0.30) : les propriétés d'un bloc peuvent offrir une liste de choix (la liaison, la parité, les terminaisons, le format des octets), et ne se montrer que quand elles servent (le port TCP pour une liaison TCP, le débit pour un port série).
+- **Dans le C++** (0.30), une session est un `flrt::InstrumentSession` (`fl_instrument_session.h`) ; les blocs appellent `fl_instrument.h`. Un projet qui parle à un instrument reçoit `instrument_transport.cpp`, la même source que la console de l'éditeur, qui se compile avec lui : `-lws2_32` avec MinGW (MSVC demande ses bibliothèques lui-même), `-ldl` ailleurs, et le `CMakeLists.txt` le dit aussi.
+- **Un exemple, `DemoInstruments`** (0.30), et un instrument simulé pour l'essayer sans matériel : `python docs/simulateur_instrument.py`, un multimètre SCPI sur 127.0.0.1:5025 (ou sur un port série virtuel sous Linux, `--serie`).
+
+- **Des tâches** (0.29) : une structure de plus, « Tâche », dans la famille Structures (groupe Exécution) et dans « Placer dans ». Son contenu s'exécute dans un fil à lui, en même temps que le reste du diagramme ; deux traits à gauche la distinguent. Elle part dès que ce qu'elle reçoit est prêt, avant tout autre bloc prêt au même moment, quelle que soit sa place sur la feuille. Ce qui entre par un tunnel y est pris au départ.
+- **On l'attend pour lire ce qu'elle rend** (0.29) : ce qui lit l'un de ses tunnels de sortie attend qu'elle ait fini, et le cadre qui la contient l'attend aussi, à sa fin (celle du VI, d'un tour de boucle, d'un cas). Une erreur levée dans la tâche reprend alors son chemin : une gestion d'erreur autour d'elle l'attrape, comme celle d'un bloc ordinaire.
+- **Des variables partagées** (0.29) : une variable qu'une tâche lit ou écrit, et autre chose aussi (le reste du VI, une autre tâche), passe par un verrou, et chaque lecture en prend une copie : une chaîne ou un tableau ne se lit jamais à moitié écrit. Une globale l'est dès qu'une tâche y touche, par un sous-VI compris, et que le projet l'écrit quelque part. Les propriétés de la variable le disent.
+- **Ce que l'analyse signale** (0.29) : deux tâches qui écrivent une variable que l'une lit puis écrit, `compteur = compteur + 1`, où une écriture peut se perdre. Elle refuse un registre qui travaillerait sur une variable partagée, et les nœuds d'arguments dans une tâche.
+- **Une console qui ne mêle pas les lignes** (0.29) : quand le projet a des tâches, l'affichage, la saisie au clavier, l'environnement, l'heure locale et le hasard sont gardés de même. Deux tâches qui affichent écrivent chacune des lignes entières ; une demande et sa réponse vont ensemble. Un projet sans tâche n'en paie rien.
+- **Dans le C++** (0.29), une tâche est un `flrt::Task`, dont le corps est une fonction sans nom, `[&] { … }`, et qu'on attend par `join()` ; une variable partagée se lit par `flrt::shared_get(x)` et s'écrit par `flrt::shared_set(x, valeur)`. Le projet se compile avec `-pthread`, et son `CMakeLists.txt` lie `Threads::Threads`.
+- **Un exemple, `DemoTaches`** (0.29) : deux voies d'un banc relevées en même temps, chacune dans sa tâche. Chaque voie fait ses mesures, une par période, et rend leur moyenne : le programme dure le temps d'une voie, pas de deux.
+
+- **Une page des macros pour chaque VI** (0.28) : clic droit sur un VI dans l'arborescence, « Macros du VI », ou ses propriétés (un clic sur le fond du diagramme), « Ouvrir les macros du VI ». C'est la page des macros du projet, à côté de l'onglet du VI : ses macros s'enregistrent avec lui (Ctrl+S, depuis la page même) et s'annulent avec lui (Ctrl+Z), et l'onglet « Code C++ » y montre le fichier du VI, ses macros en tête.
+- **Des directives sur les pages des macros** (0.28) : `#ifdef`, `#ifndef`, `#if`, `#elif`, `#else`, `#endif`, `#undef` et `#error`, par « Ajouter une directive ▾ » ou le menu « ⋯ » d'une ligne, qui insère dessous, entoure la ligne d'une condition, monte, descend, retire une condition avec ou sans son contenu. Ce qu'entoure une condition est décalé et relié par un filet ; la colonne « Compilée » dit, d'après la vérification, si chaque ligne compte toujours, jamais, ou selon le mode Débogage (`FL_DEBUG` est défini avant la première ligne). Une macro vaut ainsi 4 sur le banc simulé et 16 sur le banc réel, et un `#error` arrête la compilation d'une configuration interdite.
+- **Des macros-fonctions** (0.28) : `CARRE(x)`, `PLUS_GRAND(a, b)`, leurs paramètres et leur corps, sur une ou plusieurs lignes (Filaire écrit lui-même les `\` de fin de ligne). `#x` fait une chaîne du paramètre x, `a##b` colle deux morceaux en un nom. Une case en fait une instruction, écrite `do { … } while (0)`, qui se suit d'un point-virgule comme une autre. `...` en dernier paramètre la rend variadique : `__VA_ARGS__` y désigne les arguments en plus, et `__VA_OPT__(,)` n'écrit la virgule que s'il y en a (C++20). Elles servent d'abord dans un nœud de code C++.
+- **« Appeler une macro »** (0.28), dans la famille Constantes : une macro-fonction vue comme un bloc, une entrée par paramètre, de 0 à 16 pour « ... » (sa poignée, son menu, ses propriétés). Il rend une valeur du type de sa première entrée, ou du type que la page des macros lui donne (« Son appel rend »), ou rien pour une instruction : `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);`, `TRACER(titre, x);`. Le chevron de son titre choisit une autre macro.
+- **#ifdef, #ifndef et #if dans le menu de pose** (0.28), parmi les structures (le groupe « Compilation conditionnelle »), et dans « Placer dans » : la désactivation selon une condition de la 0.25, posée avec sa directive. La macro testée, ou la condition, se saisit aussitôt.
+- **Ctrl+Espace dans un nœud de code C++** (0.28) propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI, `FL_DEBUG`. La liste suit ce que l'on tape ; Entrée ou Tab insère, une macro-fonction avec ses parenthèses, le curseur entre elles.
+- **La norme du C++ d'un projet** (0.28) : C++17, comme avant, ou C++20, dans le menu du projet (« Norme du C++ ») ou dans les propriétés de sa page des macros. Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique.
+- **Des macros vérifiées ligne par ligne** (0.28) : un paramètre en double ou mal placé, un `#` qui ne précède pas un paramètre, un `##` au bord du corps, `__VA_ARGS__` hors d'une macro variadique, `__VA_OPT__` en C++17, un `//` qui emporterait la suite d'un corps de plusieurs lignes, un `#else` sans `#if`, un `#if` sans `#endif`, une condition qui ne se lit pas, une macro définie deux fois sur un même chemin de compilation. Chaque faute est attachée à sa ligne, marquée sur la page ; un clic dans l'onglet Erreurs y mène.
+- **Les blocs booléens dessinés en portes logiques, par défaut** (0.28) : Et, Ou, Non… ont désormais la forme de leur porte dès la première ouverture. « Dessiner les blocs booléens avec leur symbole », dans le menu d'un bloc booléen ou du workspace, les rend à leurs pastilles ; un workspace qui l'avait choisi les garde.
 
 - **Une famille « Signal »** (0.27), après Analyse dans le menu de pose : vingt blocs de traitement du signal, en C++ sans dépendance (`fl_signal.h`), dont les résultats sont comparés à ceux de numpy et de scipy.
 - **Signaux de test** (0.27) : Sinusoïde, Signal carré (son rapport cyclique), Signal triangulaire et Dents de scie, pris à une fréquence d'échantillonnage fe, la phase en degrés ; Bruit blanc gaussien et Bruit blanc uniforme, dont une graine redonne toujours la même suite, quel que soit le compilateur.
@@ -159,7 +593,9 @@ Pour obtenir g++ sous Windows : WinLibs, MSYS2 ou w64devkit conviennent ; la pag
 
 **GCC et les espaces dans les chemins.** Installez MinGW dans un dossier dont le chemin ne contient pas d'espace : `C:\mingw64` plutôt que `C:\Program Files\mingw64`. Sinon l'édition de liens de GCC échoue avec `ld.exe: cannot find C:/Program` ; c'est un défaut connu de GCC (bogue driver/98175), qui touche n'importe quel programme et pas seulement Filaire. `build.bat` et Filaire le contournent quand Windows fournit un nom court pour le dossier (`C:\PROGRA~1`), en appelant g++ par ce nom court avec `-no-canonical-prefixes` ; un dossier sans espace reste le plus sûr.
 
-**État des plateformes.** Tout est compilé et testé sous Linux, avec g++ 13 et clang++ 18. Sous Windows, les versions 0.2, 0.3, 0.6 puis 0.9.0 ont été compilées avec g++ (MinGW-w64) et utilisées avec succès : édition, boucles, tableaux, génération, compilation et exécution, fils à travers les structures, bloc « Exécuter une commande ». La 0.11.0 et la 0.12.0 y ont été compilées de même, sous Windows sur ARM. La 0.13 l'est moins : son application fenêtrée (sous-système Windows, recherche d'Edge dans le registre, fenêtre d'application, journal, boîte d'erreur) n'a été vérifiée ici que par le contrôle de syntaxe des branches Windows, et sa fenêtre avec Chromium sous Linux. Ce que la 0.10 a de propre à un compilateur : la lecture de ses messages d'erreur. Celle de g++ et de clang++ est vérifiée sur leurs vrais messages, sous Linux ; celle de MSVC ne l'est que sur des messages écrits à la main dans son format. Si une erreur de compilation n'arrive pas sur son bloc, la console la montre toujours telle quelle : signalez alors la ligne exacte. Restent à constater sous Windows : la liste des lecteurs dans le choix d'un dossier et l'ouverture d'un dossier dans l'Explorateur, relues mais dont rien ne dit qu'elles ont servi ; la précision d'une boucle cadencée mesurée de l'intérieur du programme (voir les limites) ; qu'un programme qui boucle sans fin disparaît bien quand on ferme Filaire ; et la voie MSVC (`build_msvc.bat`, compilation des projets avec `cl`), jamais essayée.
+**D'une machine à l'autre.** Rien dans Filaire n'est propre à un processeur : c'est du C++17 portable, et son éditeur une page web. Mais un exécutable n'est fait que pour le processeur que vise le compilateur qui l'a produit : `filaire.exe` compilé sur un PC ARM ne démarre pas sur un PC Intel ou AMD (l'inverse fonctionne, par émulation, plus lentement). Sur chaque machine, relancez donc `build.bat` une fois ; il en va de même des exécutables de vos projets, que Filaire recompile de lui-même quand le compilateur ou sa cible ont changé (0.34.1). La carte graphique ne sert pas. Les cœurs du processeur servent deux fois : à compiler vos projets, plusieurs fichiers à la fois (0.35), et aux programmes dont une boucle For exécute ses tours en parallèle.
+
+**État des plateformes.** Tout est compilé et testé sous Linux, sur des processeurs x86-64 (g++ 13 et clang++ 18) et ARM 64 bits (g++ 11). Sous Windows, les versions 0.2, 0.3, 0.6 puis 0.9.0 ont été compilées avec g++ (MinGW-w64) et utilisées avec succès : édition, boucles, tableaux, génération, compilation et exécution, fils à travers les structures, bloc « Exécuter une commande ». La 0.11.0 et la 0.12.0 y ont été compilées de même, sous Windows sur ARM. La 0.13 l'est moins : son application fenêtrée (sous-système Windows, recherche d'Edge dans le registre, fenêtre d'application, journal, boîte d'erreur) n'a été vérifiée ici que par le contrôle de syntaxe des branches Windows, et sa fenêtre avec Chromium sous Linux. Ce que la 0.10 a de propre à un compilateur : la lecture de ses messages d'erreur. Celle de g++ et de clang++ est vérifiée sur leurs vrais messages, sous Linux ; celle de MSVC ne l'est que sur des messages écrits à la main dans son format. Si une erreur de compilation n'arrive pas sur son bloc, la console la montre toujours telle quelle : signalez alors la ligne exacte. Restent à constater sous Windows : la liste des lecteurs dans le choix d'un dossier et l'ouverture d'un dossier dans l'Explorateur, relues mais dont rien ne dit qu'elles ont servi ; la précision d'une boucle cadencée mesurée de l'intérieur du programme (voir les limites) ; qu'un programme qui boucle sans fin disparaît bien quand on ferme Filaire ; et la voie MSVC (`build_msvc.bat`, compilation des projets avec `cl`), jamais essayée.
 
 ## Premier lancement
 
@@ -169,7 +605,9 @@ Filaire crée un dossier `workspace` à l'endroit où il est lancé, y dépose l
 
 Pour travailler dans un autre dossier : le menu « ⋯ » du panneau Workspace (« Ouvrir un autre workspace… », « Nouveau workspace… »), ou `filaire D:\mes_projets` au lancement.
 
-Dans l'éditeur, appuyez sur **F5** : le projet actif, `Demo` au premier lancement, est généré, compilé puis exécuté, et la sortie s'affiche dans la console du bas. Le bouton **Aide** résume les gestes et les raccourcis.
+Dans l'éditeur, appuyez sur **F5** : le projet actif, `Demo` au premier lancement, est généré, compilé puis exécuté, et la sortie s'affiche dans la console du bas. Un second F5 le lance sans le recompiler : rien n'a changé (voir « Ne recompiler que ce qui a changé »). Le bouton **Aide** ouvre l'aide : ses sujets, rangés en cinq groupes, et une recherche. Le « ? » d'une page ou d'une fiche l'ouvre au sujet qui la concerne (0.44) ; les précisions d'un réglage s'affichent au survol de son nom, souligné en pointillé.
+
+![La fenêtre d'aide, ouverte par le « ? » de la page « Types » de DemoHeritage, sur le sujet « Héritage et interfaces » : les sujets rangés par groupes à gauche, la recherche en haut](docs/aide.png)
 
 Chaque VI ouvert a son **onglet**. Un clic droit sur un onglet, qu'il soit affiché ou non, ouvre son menu : « Fermer » (le clic du milieu le fait aussi), « Fermer les autres », « Fermer les onglets à droite », « Fermer les onglets sans modification », « Tout fermer » ; « Enregistrer » ; « Montrer dans l'arborescence », qui déplie le projet et fait clignoter la ligne du VI ; « Ouvrir le dossier du projet ». Les onglets modifiés que l'on s'apprête à fermer demandent une seule confirmation, pour tous : refusée, ils restent ouverts et les autres se ferment.
 
@@ -184,6 +622,35 @@ Chaque VI ouvert a son **onglet**. Un clic droit sur un onglet, qu'il soit affic
 | `DemoCadence` | Le relevé d'une tension à intervalles réguliers : une boucle cadencée, une erreur levée quand la tension sort des limites, une gestion d'erreur qui la signale et coupe l'alimentation dans tous les cas |
 | `DemoCode` | La moyenne et l'écart type d'une série de mesures, écrits en C++ dans un nœud de code ; un second nœud en tire un verdict |
 | `DemoJournal` | Un journal de mesures en CSV : chaque mesure ajoute une ligne horodatée, faite par un sous-VI, puis le programme relit le fichier |
+| `DemoTaches` | Deux voies d'un banc relevées en même temps, chacune dans sa tâche : le programme dure le temps d'une voie, pas de deux |
+| `DemoInstruments` | Un multimètre SCPI interrogé par TCP, avec l'instrument simulé de `docs/simulateur_instrument.py` |
+| `DemoReglages` | Les réglages d'un banc dans un fichier INI, chacun avec sa valeur par défaut, et un compteur de lancements tenu dans le même fichier |
+| `DemoJson` | Les mêmes réglages dans un fichier JSON, des mesures écrites dans un autre, et une réponse reçue lue en texte JSON |
+| `DemoSynchro` | Une acquisition, un traitement et un affichage, chacun dans sa tâche : une file d'attente entre les deux premiers, un jeton d'arrêt, une section exclusive |
+| `DemoParallele` | Une mesure par voie, toutes les voies en même temps : une boucle For aux tours parallèles, un compteur atomique |
+| `DemoLiaisons` | Un programme lancé, à qui l'on écrit et que l'on lit ; un appareil simulé qui envoie ses mesures par TCP, reçues dans une file d'attente |
+| `DemoWeb` | Un serveur HTTP et son client dans le même programme : une mesure lue en JSON, une consigne envoyée, une adresse inconnue |
+| `DemoSsh` | Une commande exécutée sur une autre machine par SSH, l'hôte étant donné en argument : `--hote=pi@192.168.1.20` |
+| `DemoClusters` | Les relevés d'un banc, chacun dans un cluster (voie, valeur, unité, limites, verdict), vérifiés par un sous-VI et réunis en un tableau |
+| `DemoTrames` | Une trame d'octets contrôlée par une machine à états : une énumération dans un registre, une condition qui a un cas par valeur, une somme sur 8 bits qui reboucle, une commande décodée, un mot de 16 bits |
+| `DemoClasses` | Deux capteurs étalonnés mesurent les mêmes valeurs brutes : une classe, son constructeur et son destructeur, une méthode privée, un getter, « Propriétés » |
+| `DemoHeritage` | Un voltmètre et un thermocouple relevés par le même VI : une classe de base abstraite, deux classes dérivées, une méthode virtuelle pure redéfinie, « Méthode parente », une interface |
+| `DemoSurcharge` | Trois VI « Moyenne » aux entrées différentes, un journal qui écrit un message, un nombre ou un code, un journal de mesures qui ajoute sa surcharge à celles de sa base, deux constructeurs |
+| `DemoOperateurs` | Une classe « Vecteur » et ses opérateurs `+`, `-`, `*` (par un nombre, et le produit scalaire), `==` et `<`, appliqués par les blocs de calcul et de comparaison |
+| `DemoStatiques` | Un convertisseur fait de membres de classe, des mesures qui se comptent par un attribut de classe, une méthode constante, un journal à instance unique |
+| `DemoSysteme` | Ce PC en clair ; sous Windows, l'écran, les fenêtres ouvertes et celle du premier plan ; avec `--simuler=true`, le Bloc-notes où le clavier simulé tape un texte |
+| `DemoDll` | La bibliothèque C du système appelée comme des blocs (`msvcrt.dll` sous Windows, `libc.so.6` et `libm.so.6` sous Linux) : une `struct` devenue un cluster, un tampon de sortie, une sortie par pointeur, une chaîne de caractères larges ; la bibliothèque chargée puis déchargée ; une bibliothèque absente, dont l'erreur −14 s'attrape |
+| `DemoImage` | Une mire dessinée par un sous-VI, écrite en PNG, en BMP et en JPEG, relue et comparée ; ses contours, une miniature collée dans un coin ; sous Windows, une capture de l'écran |
+| `DemoVideo` | Un petit film écrit en AVI, image par image, rouvert, son mouvement mesuré d'une image à l'autre ; s'il y a une caméra, deux secondes filmées |
+| `DemoSon` | Un la de 440 Hz écrit en WAV, relu et mesuré (son niveau, sa fréquence) ; une mélodie de deux notes en stéréo ; s'il y a une carte son, la mélodie jouée et le micro enregistré |
+| `DemoWifi` | Le modèle de propagation calibré sur des mesures ; une série de mesures lissée ; la distance de trois points d'accès et la position par trilatération ; s'il y a du Wi-Fi, les réseaux visibles et le réseau connecté |
+| `DemoBluetooth` | Une balise iBeacon lue dans les données d'une annonce ; la médiane de mesures de son RSSI, sa distance et sa proximité ; s'il y a du Bluetooth, les adaptateurs, les appareils vus, les annonces BLE et les iBeacon parmi elles |
+| `DemoGenerique` | Trois VI génériques : « Borner » pour des flottants, des entiers et des flottants simples (depuis un nœud de code), « Verifier » qui dit d'où il est appelé et ce qu'on lui a câblé, « Inverser l'ordre » pour un tableau de chaînes |
+| `DemoDictionnaire` | Les dictionnaires sur un banc de test : des mesures corrigées par le gain de leur voie, le message d'un code d'erreur, les mots d'un texte comptés par un sous-VI, des réglages fusionnés, changés, réduits et écrits en JSON |
+| `DemoSpecialisation` | Un VI générique, « Formater », qui met une mesure en texte selon son type : une structure de spécialisation, un cadre pour les entiers, les flottants, les booléens, les chaînes, et un cadre par défaut |
+| `DemoGatt` | Un cardiofréquencemètre BLE connecté par son nom : ses caractéristiques, son nom et sa batterie lus, dix mesures reçues par notification et décodées, puis la déconnexion |
+| `DemoFaceAvant` | La face-avant : « Banc », un banc de mesure simulé qui se pilote pendant qu'il tourne (interrupteur, glissière, liste, boutons armés, voyant, relevés) ; « Convertir », un sous-VI que l'on exécute seul ; le programme du projet, lui, écrit 1,5 V dans trois unités et finit |
+| `DemoGraphes` | Les graphes de la face-avant : « Main », une sinusoïde dans du bruit et son spectre, deux signaux (leurs valeurs et leur pas) ; « Oscilloscope », un signal rafraîchi à chaque tour, sa valeur efficace et sa crête sur un graphe déroulant ; « Constellation », un graphe XY orthonormé |
 
 Les exemples ne sont déposés d'office que dans le workspace du premier lancement. Ils s'ajoutent ensuite un par un, sous le nom de votre choix : menu « ⋯ » du panneau Workspace, « Ajouter un exemple… ». C'est la façon d'obtenir `DemoCode` dans un workspace créé avant la 0.10, ou une copie neuve d'un exemple que vous avez modifié.
 
@@ -195,7 +662,7 @@ Un clic droit sur un endroit libre de la feuille ouvre le menu de pose ; ce que 
 
 - **Son nom.** Le curseur est déjà dans le champ : quelques lettres, puis Entrée, posent le premier résultat. La recherche regarde le nom d'abord (son début, puis le début d'un mot, puis le reste), ensuite les mots-clés du bloc, le nom de sa famille et celui de son sous-groupe : « timer » trouve la boucle cadencée, « trigo » les fonctions trigonométriques. Les accents ne comptent pas.
 - **Les derniers posés.** Sous le champ, les six blocs posés le plus récemment, que ce soit par ce menu ou depuis la palette de gauche.
-- **Sa famille.** Une tuile par famille : Variables, Structures, Constantes, Numérique, Comparaison, Booléen, Bits, Chaîne, Tableau, Algèbre, Console, Fichiers, Temps, Erreurs, Sous-VI, puis une tuile par catégorie des bibliothèques de blocs du projet. La plaque de la famille s'ouvre à côté des tuiles dès que le pointeur s'attarde sur l'une d'elles, ou au clic ; ses blocs y sont rangés en sous-groupes, et la ligne du bas dit ce que fait le bloc survolé. Un clic sur un bloc le pose.
+- **Sa famille.** Une tuile par famille : Variables, Structures, Constantes, Numérique, Comparaison, Booléen, Bits, Chaîne, Tableau, Cluster, Énumération, Classe, Algèbre, Analyse, Signal, Console, Système, Fichiers, Instruments, Liaisons, Web, Temps, Synchronisation, Erreurs, Sous-VI, puis une tuile par catégorie des bibliothèques de blocs du projet. La plaque de la famille s'ouvre à côté des tuiles dès que le pointeur s'attarde sur l'une d'elles, ou au clic ; ses blocs y sont rangés en sous-groupes, et la ligne du bas dit ce que fait le bloc survolé. Un clic sur un bloc le pose.
 
 Les deux boutons à droite du champ choisissent la présentation : **tuiles**, ou **liste repliable**, une section par famille. Le choix, et les sections dépliées, se retiennent d'une fois sur l'autre.
 
@@ -250,7 +717,7 @@ Dans le menu d'un bloc ou d'une sélection, « **Placer dans** » ouvre un sous-
 
 **Workspace.** Un dossier qui contient un sous-dossier par projet.
 
-**Projet.** Un dossier avec un manifeste `project.json`, ses VI, ses variables globales dans `globals.json` s'il en a, et éventuellement un dossier `blocs`. Un projet produit un exécutable qui porte son nom.
+**Projet.** Un dossier avec un manifeste `project.json`, ses VI, ses variables globales dans `globals.json` s'il en a, ses types dans `types.json`, les membres de ses classes dans un dossier `classes` (0.41), et éventuellement un dossier `blocs`. Un projet produit un exécutable qui porte son nom.
 
 **VI.** Un diagramme, enregistré dans `Nom.vi.json`. Un VI devient une fonction C++ `vi_Nom`.
 
@@ -278,6 +745,8 @@ Le panneau **Workspace**, en haut à gauche, montre le dossier ouvert et ce qu'i
 | un projet | Définir comme projet actif ; Nouveau VI, Variables globales ; Renommer, Dupliquer, Ouvrir le dossier du projet ; Supprimer |
 | Variables globales | Ouvrir, Ajouter une variable globale |
 | un VI | Ouvrir, Définir comme VI principal ; Renommer, Dupliquer ; Supprimer |
+| une classe (0.41) | Au clic, la page « Types » ; au clic droit, les actions sur les types, dont « Ajouter une classe » et « Ajouter une interface » (0.44). Glissée sur un diagramme, elle pose son « Instancier » (0.42) ; une interface ne se glisse pas |
+| un membre d'une classe (0.41) | Ouvrir, Page des types ; Renommer, Dupliquer (une méthode) ; Supprimer |
 
 Renommer un projet renomme son dossier et son exécutable ; les VI ouverts suivent, modifications en cours comprises. Dupliquer un projet enregistre d'abord ses VI ouverts, puis copie son dossier sans le dossier `build`.
 
@@ -380,7 +849,7 @@ Une sortie répétable suit la forme de l'entrée répétable : sous la liste du
 
 Une entrée peut être écrite (le VI travaille alors sur sa copie, l'appelant ne voit rien) et une sortie peut être lue : ce sont des variables comme les autres. Les propriétés d'une écriture dans une entrée le rappellent, et proposent d'en faire une **entrée et sortie** : c'est elle qu'il faut pour un sous-VI qui modifie ce qu'on lui donne, un tableau auquel il ajoute des éléments par exemple. L'appelant câble la broche de droite là où il veut la valeur modifiée, sur un autre appel ou sur l'écriture de sa propre variable : un fil porte une valeur, et rien ne change dans le VI appelant sans un fil ou une écriture qui le dise. En C++, la fonction reçoit la variable par référence, `void vi_Ajout(std::vector<double>& points, double x)`. La portée d'une variable du VI se choisit entre locale, entrée, sortie, et entrée et sortie ; une globale ne se crée pas depuis un VI. Une variable n'a qu'une portée, que tous ses accès partagent : la changer sur un accès la change pour tous.
 
-**Type.** « Automatique » par défaut : la variable prend le type de ce qu'on y écrit, flottant si un entier et un flottant s'y côtoient. Une entrée, une entrée et sortie et une globale ont toujours un type déclaré. Une variable peut être un tableau : son nom est alors entre crochets.
+**Type.** « Automatique » par défaut : la variable prend le type de ce qu'on y écrit, flottant si un entier et un flottant s'y côtoient. Une entrée, une entrée et sortie et une globale ont toujours un type déclaré. Une variable peut être un tableau : son nom est alors entre crochets. La liste des types a d'abord ceux d'avant la 0.39, puis les autres nombres (0.39) : le flottant simple et les entiers de 8 à 64 bits, voir « Nombres ». Elle propose ensuite les types du projet : ses clusters (0.38) et ses énumérations (0.39), voir « Clusters » et « Énumérations ».
 
 **Dans quel ordre.** C'est la question que posent les variables, puisqu'elles relient deux endroits du diagramme sans fil. La règle est celle de tout le diagramme : dans un cadre, un bloc attend ceux dont il reçoit un fil ; les autres s'exécutent **de gauche à droite, puis de haut en bas**. Donc :
 
@@ -414,6 +883,341 @@ Chaque modification de la page est enregistrée aussitôt dans `globals.json`, �
 
 Un projet de la version 0.4, dont les globales étaient dans `project.json`, s'ouvre tel quel ; elles passent dans `globals.json` à leur première modification.
 
+## Face-avant
+
+Chaque VI a deux faces : son diagramme, et sa face-avant. Le diagramme dit ce que le VI fait ; la face-avant montre ses entrées et ses sorties comme les boutons et les afficheurs d'un appareil, et sert à l'essayer : on règle ses commandes, on l'exécute seul, on lit ses indicateurs. C'est le banc d'essai d'un VI, à la manière de LabVIEW.
+
+La 0.59 est le premier lot de la face-avant : celle de chaque VI, et l'exécution d'un VI seul. La 0.60 est le deuxième : les graphes. La 0.61, le troisième : la face-avant du VI principal peut être l'IHM du programme compilé, dans une fenêtre à lui (voir « L'IHM du programme », plus bas) ; sans cela, le programme du projet (F5) reste un programme de console. La 0.62 règle cette fenêtre : agrandie ou en plein écran à son ouverture, son contenu à l'échelle.
+
+![La face-avant de « Banc », de l'exemple DemoFaceAvant, pendant qu'il tourne. À gauche, le cadre « Commandes » : l'interrupteur « alimentation », en marche ; la glissière « consigne », à 9,40 V ; la liste « unité », sur mV ; les boutons « Relever » et « Arrêter ». À droite, le cadre « Mesures » : la tension, 9,421 V ; son écriture, 9421 mV ; le voyant « au-dessus de 9 V », allumé en rouge ; le compte des tours ; la liste des quatre relevés. Au-dessus, la barre : « Exécuter ce VI », « En continu », « Arrêter », l'état « En cours… », « Valeurs », « Utiliser » et « Modifier ». Sur la ligne des onglets, le commutateur « Diagramme | Face-avant ».](docs/face-avant.png)
+
+### Afficher la face-avant
+
+Elle prend la place du diagramme, dans le même onglet :
+
+| Geste | Effet |
+|---|---|
+| « Diagramme \| Face-avant », au bout de la ligne des onglets | passe d'une face à l'autre |
+| Ctrl+E | de même |
+| Le pupitre, au bout de la ligne d'un VI dans l'explorateur | ouvre le VI sur sa face-avant |
+| Clic droit sur un VI de l'explorateur, « Ouvrir sa face-avant » | de même |
+
+L'onglet porte la mention « face-avant » quand c'est elle qui est montrée. Chaque onglet garde sa face, et la session s'en souvient à la réouverture.
+
+### Commandes et indicateurs
+
+Rien n'est à poser : chaque entrée du VI a sa commande, chaque sortie son indicateur, placés d'office, les commandes à gauche et les indicateurs à droite, dans l'ordre des variables. Une entrée et sortie a une commande, que le diagramme écrit aussi.
+
+Une commande a le trait épais et le fond teinté ; un indicateur a le trait fin et le fond blanc. La couleur est celle du type, la même que celle des fils. Ajouter une entrée au VI ajoute sa commande ; la retirer du diagramme la retire d'ici.
+
+| Type | Commande | Indicateur |
+|---|---|---|
+| Booléen | bouton, interrupteur, case à cocher | voyant, case |
+| Entier, flottant | champ avec ses flèches, glissière | afficheur, barre, graphe déroulant |
+| Énumération | liste déroulante | afficheur |
+| Chaîne | champ d'une ligne, ou de plusieurs | afficheur, d'une ligne ou de plusieurs |
+| Cluster | groupe : un élément par champ | groupe ; graphe pour un signal, graphe XY pour des abscisses et des ordonnées |
+| Tableau à une dimension | saisie, comme une constante | liste de ses éléments (un cluster par le nom de ses champs), ou texte ; graphe pour des nombres ou des signaux, graphe XY pour des complexes ou des points |
+| Autre tableau, dictionnaire, matrice, complexe | saisie, comme une constante | texte ; graphe ou graphe XY pour un tableau de nombres à deux dimensions ou une matrice |
+| Image, son | — | ses dimensions, sa durée |
+
+La première forme de chaque case est celle d'office ; les graphes (0.60) ont leur partie, plus bas. Un champ numérique reste dans les bornes de son type : une saisie au-delà y est ramenée. Une saisie qui ne se lit pas est signalée en rouge, et la commande garde sa valeur ; Échap rend au champ sa valeur.
+
+Une référence (une file d'attente, un verrou, une liaison, une caméra, un appareil BLE), un objet et une session d'instrument n'ont pas d'élément : la fiche de la face-avant les nomme, et le VI exécuté seul les reçoit non créés.
+
+### Exécuter le VI seul
+
+« Exécuter ce VI » (Ctrl+R) compile le VI s'il le faut et le lance seul, ses sous-VI avec lui, avec les valeurs de ses commandes. La console montre sa compilation et ce qu'il écrit ; la barre dit où il en est : « Compilation… », « En cours… », « Terminé », « Terminé sur une erreur (code N) », « Arrêté ».
+
+Pendant qu'il tourne :
+
+- chaque lecture d'une commande par le diagramme prend sa valeur du moment : dans une boucle, le VI suit ce que vous réglez ;
+- chaque écriture d'une sortie se voit sur son indicateur, au plus trente fois par seconde ;
+- un réglage fait pendant la compilation part dès que le programme répond ;
+- « Arrêter » interrompt le programme : ce que ses indicateurs montraient reste.
+
+Un VI sans boucle fait son calcul et finit : ses indicateurs montrent ce qu'il a écrit. « En continu » le relance dès qu'il a fini, tant que la case est cochée : ses sorties suivent ses commandes, trois fois par seconde environ. Une erreur ou « Arrêter » décoche la case.
+
+Un indicateur que la dernière exécution n'a pas écrit garde sa valeur d'avant, estompée. Les valeurs réglées restent d'une exécution à l'autre ; elles ne sont pas enregistrées dans le VI, sauf à le demander (« Valeurs », plus bas).
+
+Une entrée et sortie que le diagramme réécrit à chaque tour ne se règle pas utilement pendant que le VI tourne : sa prochaine écriture recouvre ce que vous y mettez. Sa valeur de départ, elle, vient bien de la face-avant.
+
+### Action mécanique d'un bouton
+
+La fiche d'une commande booléenne dit quand sa valeur change, et si elle revient d'elle-même. Ce sont les six actions de LabVIEW :
+
+| Action | Ce qu'elle fait |
+|---|---|
+| Commutation à l'appui | bascule quand on appuie, et reste : un interrupteur |
+| Commutation au relâchement | bascule quand on relâche, si le pointeur est encore sur le bouton |
+| Commutation jusqu'au relâchement | vraie tant qu'on appuie, fausse dès qu'on relâche |
+| Armement à l'appui | vraie dès qu'on appuie ; revient à faux quand le diagramme l'a lue une fois |
+| Armement au relâchement | vraie quand on relâche ; revient à faux quand le diagramme l'a lue une fois |
+| Armement jusqu'au relâchement | vraie dès qu'on appuie ; revient à faux une fois lue et relâchée |
+
+Un bouton arme au relâchement, d'office : un clic, une lecture. C'est ce qu'il faut à un « Arrêter » ou à un « Relever » lus dans une boucle. Un interrupteur et une case à cocher commutent à l'appui. Au clavier, Espace et Entrée appuient, et leur relâchement relâche.
+
+Un armement se lit dans une boucle : la valeur reste vraie jusqu'à sa lecture, quel que soit le temps que le diagramme met à y venir, et un clic n'est jamais perdu. Une écriture de la variable par le diagramme défait l'armement.
+
+Pour un champ, une glissière ou un texte, « Prise en compte » choisit quand le programme reçoit la valeur : pendant la saisie (à chaque frappe, à chaque pas du glissement) ou à la validation (Entrée, la sortie du champ, le relâchement). D'office : pendant le glissement pour une glissière, à la validation pour un champ.
+
+### Modifier : disposer et régler
+
+La barre de la face-avant a deux modes. « Utiliser » : les commandes se règlent. « Modifier » : un clic choisit un élément au lieu de le régler.
+
+| Geste, en mode « Modifier » | Effet |
+|---|---|
+| Clic sur un élément ; Maj+clic | le choisit ; l'ajoute au choix |
+| Glisser | déplace les éléments choisis, sur une grille de 10 |
+| Les flèches | les déplacent d'un pas |
+| La poignée du bord droit | redimensionne |
+| Suppr | retire les éléments choisis |
+| Ctrl+A, Échap | tout choisir, ne rien choisir |
+| Ctrl+Z, Ctrl+Y | annuler, refaire |
+| Clic droit sur un élément | sa forme, le montrer sur le diagramme, le remettre à sa place d'office, le retirer |
+| Clic droit sur la feuille | ajouter un texte, un cadre ; poser une variable locale ; remettre un élément retiré ; tout remettre en place |
+
+La fiche d'un élément choisi le règle : sa forme ; son libellé (vide : le nom de la variable) ; pour un nombre, son minimum, son maximum, son pas, son unité, écrite après la valeur, et ses décimales ; pour un booléen, son action mécanique, le texte du bouton, les textes « à vrai » et « à faux », la couleur du voyant ; pour une chaîne, une ligne ou plusieurs.
+
+![La même face-avant en mode « Modifier », le bouton « Relever » choisi, sa poignée au bord droit. À droite, sa fiche : « Commande — booléen », la forme « Bouton », le libellé, l'action mécanique « Armement au relâchement » et ce qu'elle fait, le texte du bouton, et les boutons « Montrer sur le diagramme », « Remettre à sa place », « Retirer de la face-avant ».](docs/face-avant-fiche.png)
+
+Retirer une entrée ou une sortie ne la retire pas du VI : son élément n'est plus montré, et le menu de la feuille le remet. Le VI exécuté seul la garde, avec sa valeur initiale.
+
+Un texte et un cadre sont des décors : ils rangent et nomment, sans rien régler.
+
+### Variables locales
+
+Une variable locale du VI n'a pas d'élément d'office. Le menu de la feuille la pose : en indicateur, qui montre ce que le diagramme y écrit, ou en commande, que le diagramme lit et que vous réglez pendant qu'il tourne. Sa fiche change son rôle. C'est la sonde du pauvre : poser en indicateur une variable où l'on écrit une valeur intermédiaire la donne à voir pendant l'exécution.
+
+On ne crée pas de variable depuis la face-avant : une variable vit par ses nœuds du diagramme. Créez-la là ; son élément arrive ici. Seule exception, depuis la 0.60 : « Ajouter un graphe… », qui crée la variable du graphe et pose son écriture sur le diagramme.
+
+### Graphes
+
+Un graphe est une forme d'indicateur (0.60). Ce qu'il trace dépend du type de sa variable ; sa fiche, « Forme », le propose quand ce type se trace.
+
+![La face-avant d'« Oscilloscope », de l'exemple DemoGraphes, pendant qu'il tourne. À gauche, le cadre « Réglages » : trois glissières, la fréquence à 50 Hz, l'amplitude à 1,80 V, le bruit à 0,05 V ; la crête, près de 1,9 V ; les tours, 83 ; le bouton « Arrêter ». À droite, en haut, le graphe « signal » : deux périodes d'une sinusoïde un peu bruitée, de −1,8 à 1,8 V, sur un axe « temps (s) » qui va de 0 à 0,04. En bas, le graphe déroulant « valeur efficace », avec sa légende : la valeur efficace en bleu et la crête en orange, deux courbes qui montent d'une marche au tour 45, là où l'amplitude a été réglée.](docs/graphes.png)
+
+| Graphe | Ce qu'il trace | Types |
+|---|---|---|
+| Graphe déroulant | un nombre au fil du temps : chaque écriture de la variable ajoute un point | entier, flottant |
+| Graphe | un tableau d'un coup : une courbe ; plusieurs, une par ligne | tableau de nombres ; tableau à deux dimensions, matrice ; signal, tableau de signaux ; tableau de complexes (sa partie réelle et sa partie imaginaire) |
+| Graphe XY | des points, par leurs deux coordonnées | tableau de complexes (réel en X, imaginaire en Y) ; cluster de deux tableaux de nombres (X puis Y), ou tableau de tels clusters ; tableau de clusters de deux nombres ; tableau à deux dimensions ou matrice, dont la première ligne donne les abscisses |
+
+**Le graphe déroulant.** Le programme garde lui-même chaque écriture de la variable, avec son instant : la page les reçoit toutes, quel que soit le rythme de la boucle. Sa fiche règle :
+
+- « Historique » : le nombre de points gardés, 1 024 d'office, 65 536 au plus. Les plus anciens s'effacent ;
+- « Axe X » : le numéro du point, ou le temps écoulé depuis le lancement, en secondes ;
+- « À chaque exécution » : le graphe continue, ou s'efface. S'il continue, « En continu » lui ajoute un point à chaque exécution d'un VI sans boucle ; « Effacer le graphe », dans son menu, le vide.
+
+Une boucle sans attente qui écrit plus de points que l'historique entre deux rafraîchissements n'en montre que les derniers.
+
+**Le signal.** Un tableau n'a pas d'unité sur son axe X : ses points sont numérotés. Deux façons de lui donner des abscisses. Dans la fiche du graphe, « Origine de X » et « Pas de X » : `0.001` pour un point par milliseconde. Ou par un signal, quand le pas vient du diagramme : un cluster du projet qui réunit les valeurs et leur pas.
+
+| Champ | Type | Rôle |
+|---|---|---|
+| `Y` | tableau de nombres | les valeurs |
+| `t0` | nombre | l'abscisse de la première ; facultatif |
+| `dt` | nombre | l'écart entre deux valeurs |
+
+« Ajouter un type ▾ › Signal », sur la page des types, l'ajoute au projet ; « Ajouter un graphe de signal », sur la face-avant, aussi. « Assembler » le construit : on y relie le tableau et son pas. Un tableau de signaux donne plusieurs courbes, chacune avec son pas.
+
+Le graphe reconnaît un signal à ses champs, non à son nom : tout cluster qui a un seul tableau de nombres et un nombre nommé `dt` (ou `dx`, `pas`) ; son origine, s'il en a une, se nomme `t0` (ou `x0`, `origine`). Vos propres clusters de mesure se tracent donc ainsi, avec leurs autres champs.
+
+Le signal n'est pas un type de base de Filaire : les blocs de la famille Signal prennent et rendent des tableaux. On assemble le signal à la sortie.
+
+![La face-avant de « Main », de DemoGraphes, exécuté. À gauche, deux glissières, la fréquence à 120 Hz et le bruit à 0,30 V, et la fréquence mesurée : 119,9 Hz. À droite, deux graphes de signaux. En haut « signal », une sinusoïde bruitée sur un axe « temps (s) » de 0 à 0,5. En bas « spectre », sur un axe « fréquence (Hz) » de 0 à 500 : une raie seule, à 120 Hz ; le pointeur est dessus, et l'étiquette dit « fréquence (Hz) = 120 », « 1.00315 spectre ».](docs/graphes-signal.png)
+
+**Plusieurs courbes.** Un tableau à deux dimensions, une matrice, un tableau de signaux en donnent une par ligne. Pour réunir des variables distinctes, « Tracer aussi », dans la fiche : les autres indicateurs de la face-avant qui se tracent de la même façon y ont leur case. Une sortie du VI tracée ainsi peut être retirée de la face-avant (son menu, « Retirer de la face-avant ») : elle reste sur le graphe. Une variable locale, elle, doit y rester posée.
+
+La légende paraît dès deux courbes. « Noms des courbes » les renomme, un nom par ligne. Les couleurs vont dans un ordre fixe (bleu, orange, turquoise, jaune…), huit au plus : les courbes suivantes sont grises. En points, chaque courbe a aussi sa marque.
+
+**Les axes et le tracé**, dans la fiche :
+
+| Réglage | Effet |
+|---|---|
+| Nom de l'axe X, de l'axe Y | écrit le long de l'axe ; l'unité de l'indicateur, à défaut, nomme l'axe Y |
+| Y minimum, Y maximum ; X minimum, X maximum | une borne réglée tient ; vide, elle est automatique : une échelle ronde autour des courbes en Y, du premier au dernier point en X |
+| Origine de X, Pas de X | les abscisses d'un tableau |
+| Tracé | une ligne, des points, ou les deux ; des complexes sur un graphe XY sont des points d'office |
+| Repère (graphe XY) | orthonormé : une unité a la même longueur sur les deux axes |
+
+![La face-avant de « Constellation », de DemoGraphes, exécuté : 400 symboles, un bruit de 0,12. Le graphe XY « points », sur un repère orthonormé de −2 à 2, « en phase (I) » en X et « en quadrature (Q) » en Y : quatre nuages de points, autour de 1 + i, −1 + i, −1 − i et 1 − i.](docs/graphes-xy.png)
+
+**Lire et agrandir**, en mode « Utiliser » :
+
+| Geste | Effet |
+|---|---|
+| Le pointeur sur le graphe | un trait suit l'abscisse du point le plus proche ; une étiquette donne la valeur de chaque courbe. Sur un graphe XY : le point le plus proche, ses deux coordonnées |
+| Faire glisser | agrandit le rectangle tiré ; un trait presque horizontal, l'axe X seul ; presque vertical, l'axe Y seul |
+| Double-clic, « Échelle auto » | revient à l'échelle de la fiche |
+| Clic sur un nom de la légende | cache la courbe, ou la remontre |
+| Clic droit | « Échelle automatique », « Effacer le graphe » (déroulant), « Copier les valeurs », « Enregistrer l'image… » |
+
+Le zoom et les courbes cachées tiennent d'une exécution à la suivante ; ils ne s'enregistrent pas avec le VI. « Copier les valeurs » met les courbes montrées dans le presse-papiers, en colonnes séparées par des tabulations : une colonne d'abscisses commune quand elles ont les mêmes, une par courbe sinon.
+
+**Poser un graphe.**
+
+| Depuis | Geste | Effet |
+|---|---|---|
+| Le diagramme | clic droit sur une sortie, « Tracer sur un graphe… » | une variable locale, reliée, dont l'indicateur est le graphe qui convient au type |
+| Le menu des blocs | « Variables › Graphes » | l'écriture d'un graphe, à relier : la variable prend le type de ce qu'on y relie |
+| La face-avant | clic droit sur la feuille, « Ajouter un graphe… » | le graphe, là où l'on a cliqué, et son écriture sur le diagramme, sous le reste |
+| Un indicateur | sa fiche, « Forme » | l'indicateur devient un graphe, ou redevient une liste |
+
+**De grands tableaux.** Une courbe plus longue que le graphe n'est large est ramenée à une colonne par pixel, où son plus bas et son plus haut restent : cent mille points se tracent, et un pic ne disparaît pas. Un tableau est envoyé en entier à chaque changement : un état lourd espace les suivants (50 ms de plus par mégaoctet, une demi-seconde au plus). Un nuage de plus de 20 000 points n'est dessiné qu'en partie.
+
+**La console.** Exécuté depuis sa face-avant, un VI écrit ses sorties à la fin, sauf celles qu'un graphe montre. Une ligne de plus de 20 000 caractères, d'où qu'elle vienne, n'y est montrée qu'à son début, avec la mention « ligne trop longue » : le programme l'a écrite entière, c'est la page qui ne la montre pas.
+
+### L'IHM du programme
+
+La face-avant du VI principal peut être l'IHM du programme compilé (0.61) : au lieu d'une console, il ouvre une fenêtre à lui, qui montre cette face-avant. Ses commandes s'y règlent, ses indicateurs et ses graphes y suivent le diagramme, comme dans l'éditeur.
+
+![La fenêtre du programme de l'exemple DemoIHM, pendant qu'il tourne : 790 sur 420 pixels, sans barre d'outils ni grille. À gauche, le cadre « Commandes » : l'opérateur, « Zoé » ; la glissière « consigne », à 5,00 V ; la tolérance, 0,1 V ; les boutons « Relever » et « Arrêter ». À droite, le cadre « Mesures » : la tension, le voyant « dans la tolérance », allumé en vert ; le graphe déroulant « tension au fil des mesures », qui oscille autour de 5 V ; la liste des trois relevés.](docs/ihm-fenetre.png)
+
+**La choisir.** Sur la face-avant du VI principal, cochez « IHM du programme », dans la barre ou dans la fiche (aucun élément choisi). Un sous-VI n'a pas cette case : seule l'IHM du VI principal du projet compte. Décochée, le programme redevient un programme de console ; ses réglages restent pour la prochaine fois.
+
+![La face-avant du VI principal de DemoIHM, en mode « Modifier ». Dans la barre, la case « IHM du programme », cochée. Sur la feuille, un cadre en tirets entoure les cadres « Commandes » et « Mesures » : son étiquette dit « Fenêtre du programme, 790 × 420 », et il a trois poignées. Sous le cadre, un texte, « Hors du cadre : pour le labo », et deux indicateurs, « écart » et « tours ». À droite, la fiche : « Cette face-avant est l'IHM du programme », cochée ; le titre de la fenêtre, « Banc de mesure » ; la largeur, la hauteur, la gauche et le haut de la zone ; « Ajuster aux éléments » ; « Au démarrage : Fenêtre à la taille de la zone » ; « Contenu de la fenêtre : À l'échelle de la fenêtre » ; « À la fin du diagramme : La fenêtre se ferme » ; « À la fermeture de la fenêtre : « arrêter » passe à vrai ».](docs/ihm.png)
+
+**La zone.** La fenêtre ne montre pas toute la face-avant, mais la zone que vous lui donnez : le cadre « Fenêtre du programme », posé sur la feuille. La première fois, il entoure les éléments. Ce qui est dans le cadre se voit dans la fenêtre ; un élément tout entier dehors n'y est pas : il reste pour le labo, quand le VI s'exécute depuis sa face-avant dans l'éditeur (des valeurs de mise au point, par exemple). En mode « Modifier », l'étiquette du cadre le déplace et ses poignées le redimensionnent, à la grille ; la fiche le règle au pixel près (« Largeur », « Hauteur », « Gauche », « Haut »), et « Ajuster aux éléments » l'accorde à ce que la face-avant contient. Une zone mesure de 80 à 10 000 pixels de côté.
+
+**La fenêtre.** Elle s'ouvre à la taille de la zone, sous le « Titre de la fenêtre » (le nom du projet, s'il est vide). C'est une fenêtre de Microsoft Edge, à défaut de Google Chrome, en mode application : ni onglets, ni barre d'adresse. Le programme les cherche là où ils s'installent (le registre de Windows, puis `Program Files` et `%LOCALAPPDATA%` ; sous Linux : `google-chrome`, `chromium`, `microsoft-edge`, `brave-browser` dans le PATH). La fenêtre a son profil à elle, `%LOCALAPPDATA%\Filaire\IHM\<programme>` (`~/.cache/filaire/ihm/<programme>` sous Linux) : elle ne touche ni à vos onglets, ni à votre session, ni à vos favoris. Sans Edge ni Chrome, la page s'ouvre dans le navigateur par défaut, dans un onglet ordinaire, qui garde sa taille. Sans navigateur du tout, ou si la page ne s'est pas présentée au bout d'une minute, le programme le dit (dans une boîte de message, sous Windows) et s'arrête, code 3.
+
+**Au démarrage** (0.62). La fiche de l'IHM dit comment la fenêtre s'ouvre :
+
+| « Au démarrage » | La fenêtre |
+| --- | --- |
+| **Fenêtre à la taille de la zone** | Une fenêtre ordinaire, à la taille de la zone, que l'on déplace, agrandit et ferme comme une autre. Le réglage d'office. |
+| **Fenêtre agrandie** | La même, agrandie dès son ouverture : elle occupe l'écran, barre de titre comprise. |
+| **Plein écran** | La page couvre tout l'écran, sans barre de titre ni croix : rien à déplacer, à réduire ou à fermer d'un clic. C'est le mode « kiosque » d'Edge et de Chrome. |
+
+En plein écran, F11 et Échap ne font rien ; **Alt+F4** ferme la fenêtre — et le programme s'arrête, ou sa commande d'arrêt passe à vrai, comme à toute fermeture. Prévoyez sur la face-avant un bouton « Arrêter » qui finit le diagramme, et réglez « À la fin du diagramme » sur « La fenêtre se ferme » : l'opérateur rend la main sans clavier. Sans Edge ni Chrome, l'onglet du navigateur par défaut ne s'agrandit pas et ne passe pas en plein écran de lui-même.
+
+Une fenêtre de taille ordinaire **sans croix**, de **taille fixe**, ou **qu'on ne déplace pas** n'est pas au menu : Edge et Chrome ne le proposent pas à leurs fenêtres d'application. C'est l'objet d'un lot à venir : une fenêtre que le programme crée lui-même.
+
+**Le contenu de la fenêtre** (0.62). Quand la fenêtre n'a pas la taille de la zone — agrandie, en plein écran, ou redimensionnée à la souris :
+
+| « Contenu de la fenêtre » | La zone |
+| --- | --- |
+| **À sa taille** | Garde ses pixels. Dans une fenêtre plus grande qu'elle, elle est au centre ; dans une fenêtre plus petite, en haut à gauche, et la fenêtre défile. Le réglage d'office. |
+| **À l'échelle de la fenêtre** | Grandit et rétrécit avec la fenêtre, ses proportions gardées, au centre de ce qui reste. Rien ne défile. |
+
+À l'échelle, tout suit : les textes, les commandes, les voyants, les graphes, la disposition. Rien n'est étiré : les textes et les traits sont redessinés à la taille montrée, et un graphe se retrace avec autant de pixels qu'il en occupe. Les boîtes de dialogue grandissent avec une zone agrandie, tant qu'elles tiennent dans la fenêtre ; une zone réduite les laisse à leur taille. Une face-avant dessinée pour 800 × 450 remplit ainsi un écran de 1 920 × 1 080 à l'échelle 2,4 ; sur un écran d'une autre forme, il reste des marges, à gauche et à droite ou en haut et en bas.
+
+![La fenêtre de DemoIHM agrandie à 1 264 sur 672 pixels : la même face-avant qu'à 790 sur 420, à l'échelle 1,6. Les cadres « Commandes » et « Mesures », la glissière, les boutons, le voyant, le graphe déroulant et la liste des relevés ont grandi d'autant ; textes et courbe sont nets.](docs/ihm-echelle.png)
+
+**Le programme et sa fenêtre.** Le diagramme part quand la fenêtre s'est ouverte : il n'a rien fait avant. Ensuite :
+
+- **fermer la fenêtre arrête le programme**, sur-le-champ : le diagramme est interrompu là où il en est. C'est le réglage d'office de « À la fermeture de la fenêtre » ;
+- ou bien **une commande booléenne passe à vrai**, celle que vous choisissez dans cette liste — d'ordinaire le bouton « Arrêter » qui finit la boucle du diagramme. Le diagramme finit alors de lui-même : il a dix secondes pour fermer un fichier, couper une alimentation, écrire un rapport ; passé ce délai, le programme s'arrête quand même ;
+- **quand le diagramme a fini**, la fenêtre reste sur les résultats, dit « Programme terminé », et ses commandes ne se règlent plus ; le programme finit quand on la ferme. Ou bien elle se ferme d'elle-même : « À la fin du diagramme », « La fenêtre se ferme » ;
+- **une erreur que rien n'attrape** arrête le diagramme : la fenêtre la montre et reste ouverte, quel que soit ce réglage. On peut y voir la face-avant telle que l'erreur l'a laissée.
+
+Un programme qui doit tourner tant qu'on ne l'arrête pas se fait donc d'une boucle While, qui relit ses commandes à chaque tour jusqu'à ce que « Arrêter » soit vrai : un diagramme sans boucle s'exécute une fois, et la fenêtre montre son résultat.
+
+Recharger la page (F5 dans la fenêtre) ne ferme rien : le programme continue, et la page retrouve ses valeurs. Si le navigateur est arrêté d'un coup, sans que la page ait pu le dire, le programme s'en aperçoit et finit de même, une douzaine de secondes plus tard.
+
+**Les boîtes de dialogue.** Trois blocs de la famille Console, groupe « Boîtes de dialogue » :
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Message** | Montre un message, avec un titre facultatif, et attend qu'on l'ait lu (« OK »). |
+| **Question** | Pose une question, avec deux boutons dont les libellés se règlent (« Oui » et « Non » d'office) ; rend vrai pour le premier, que choisit aussi la touche Entrée. |
+| **Saisir une valeur** | Demande un texte : un champ, prérempli de la valeur de départ, « Valider » et « Annuler ». Rend le texte, et « validé ? » : faux si la boîte a été refermée sans valider (« Annuler », Échap), le texte rendu étant alors la valeur de départ. |
+
+![La fenêtre de DemoIHM à son ouverture : par-dessus la face-avant grisée, une boîte, « Banc de mesure », demande « Nom de l'opérateur » ; son champ contient « Zoé » ; deux boutons, « Annuler » et « Valider ».](docs/ihm-boite.png)
+
+La boîte s'ouvre dans la fenêtre du programme, par-dessus la face-avant, qui ne se règle plus tant qu'on n'a pas répondu ; le diagramme attend. Une boîte à la fois : une tâche qui en demande une seconde attend son tour. Si la fenêtre se ferme devant une boîte, « Question » rend faux et « Saisir une valeur » sa valeur de départ, non validée.
+
+Ces blocs servent aussi hors d'une IHM. Quand le VI s'exécute depuis sa face-avant, dans l'éditeur, la boîte s'ouvre sur la face-avant : la barre reste à portée, pour arrêter le VI. Dans un programme sans IHM, elle passe par la console : le message s'y écrit, précédé de son titre (`Banc : Prêt ?`) ; la question s'y pose (`Continuer ? (o/n) `) ; la saisie aussi (`Votre nom [anonyme] `), où une ligne vide garde la valeur de départ, et où la fin de la saisie vaut « Annuler ».
+
+**Les demandes de la console.** Un programme à IHM n'a pas de console : « Demander un texte », « Demander un nombre », « Demander un entier », « Demander oui ou non » et « Attendre la touche Entrée » y deviennent des boîtes de sa fenêtre. Là où le programme attend un nombre, la boîte n'accepte qu'un nombre, et dit ce qu'elle attend. « Afficher » écrit sur la sortie standard, que personne ne lit quand le programme est lancé d'un double-clic ; lancé par Filaire, elle va dans la console de l'éditeur.
+
+**Exécuter.** « Exécuter » (F5) compile le programme et le lance : il ouvre sa fenêtre, et l'éditeur attend qu'il finisse ; « Arrêter », dans la barre d'outils, l'arrête. « Exécuter ce VI » (Ctrl+R), sur la face-avant, reste le mode labo : le VI seul, dans l'éditeur, avec toute sa face-avant. Les entrées du VI principal restent des options de la ligne de commande (`Banc.exe --consigne=7.5`) : la commande part de cette valeur.
+
+**Sans console.** Sous Windows, un programme à IHM est une application fenêtrée : lancé d'un double-clic, il n'ouvre pas de console noire. Il n'en reste pas moins un exe ordinaire, qui tient en un fichier : la page de sa fenêtre est compilée dedans. Il lui faut Edge ou Chrome sur la machine où il tourne — Edge est sur tout Windows 10 ou 11.
+
+**Ce que la fenêtre ne fait pas.** Ses éléments gardent leur place et leur taille : agrandir la fenêtre n'agrandit pas la face-avant. Une seule fenêtre, une seule zone. Deux exemplaires du même programme, lancés en même temps, partagent le profil de leur fenêtre : chacun a la sienne, et fermer l'une n'arrête que le sien. La page ne parle qu'à cette machine : l'IHM ne s'ouvre pas depuis un autre poste.
+
+### Valeurs initiales
+
+Une commande part de la valeur initiale de son entrée, celle de la fiche de la variable. « Valeurs », dans la barre :
+
+- « Prendre les valeurs actuelles comme valeurs initiales » écrit dans le VI ce que les commandes montrent : c'est une modification du VI, qui s'annule et s'enregistre ;
+- « Revenir aux valeurs initiales » oublie ce qu'on a réglé.
+
+La valeur d'un cluster ne s'enregistre pas ainsi : ses champs ont leur valeur initiale dans la page des types.
+
+### Ce qui ne s'exécute pas seul
+
+Le bouton « Exécuter ce VI » est alors grisé, et dit pourquoi :
+
+- un membre de classe : il lui faut un objet ;
+- un VI générique : son type T vient de chaque appel ;
+- un VI qui reçoit ses valeurs sous une forme variadique du C++ (liste variable du C, modèle variadique). Une entrée répétable en tableau, elle, a sa commande.
+
+Ces VI ont tout de même leur face-avant, que l'on dispose pour la suite. Un VI en erreur ne part pas : la console dit ce qu'il faut corriger.
+
+### En ligne de commande
+
+```
+filaire build <projet> --face <VI>
+filaire run   <projet> --face <VI> [-- arguments du programme]
+filaire build <projet> --sans-ihm
+```
+
+Les deux premières compilent, et exécutent, le programme du VI seul : `build/bin/face_<VI>`. La troisième (0.61) compile le programme du projet sans son IHM, quoi que dise la face-avant du VI principal : un programme de console, pour un script ou un essai automatique ; `gen` et `run` la prennent aussi. Sans elle, `filaire run` d'un projet à IHM ouvre sa fenêtre, et attend qu'on la ferme.
+
+Le programme du VI seul : Lancé ainsi, sans éditeur, il se conduit comme le programme d'un projet dont ce VI serait le principal : ses entrées sont des options (`--gain=2.5`), ses sorties s'écrivent à la fin. Il se compile à côté du programme du projet, dans le même dossier `build`, et chacun des deux reste à jour. Avec g++ et clang++, les sous-VI qu'ils partagent ne sont compilés qu'une fois ; MSVC, qui compile tout d'une commande, les recompile pour chacun.
+
+### Dans le code C++
+
+Le VI exécuté seul a sa variante, dans `face_<VI>.h` et `face_<VI>.cpp` : la même fonction, dans l'espace `flp`, dont les variables de la face-avant sont des commandes et des indicateurs.
+
+```cpp
+namespace flp {
+
+void vi_Banc(flrt::Control<bool>& alimentation, flrt::Control<double>& consigne, /* … */
+             flrt::Indicator<double>& tension, flrt::Indicator<int32_t>& tours)
+{
+    for (int32_t i_n1 = 0;; i_n1 = flrt::next_index(i_n1)) {
+        // Lecture de la commande « consigne » [b6]
+        const double consigne_b6 = consigne;      // sa valeur de cet instant, sous son verrou
+
+        // …
+
+        // Écriture de l'indicateur « tension » [b11]
+        tension = select_b10;                     // la face-avant la verra
+    }
+}
+
+}  // namespace flp
+```
+
+`flrt::Control<T>` et `flrt::Indicator<T>` (`fl_panel.h`) gardent une valeur sous un verrou : une lecture en prend une copie, une écriture la remplace et note qu'elle a changé. Une variable locale posée sur la face-avant est déclarée dans la fonction, de la même façon. Un indicateur que la page trace sur un graphe déroulant (0.60) garde en plus chacune de ses écritures, avec sa version et son instant, dans un anneau de la longueur demandée : l'éditeur le dit au lancement (`traced`, dans `init.json`), et le code généré n'en sait rien. Le point d'entrée, `face_<VI>_main.cpp`, crée les commandes avec leur valeur initiale, ouvre le serveur, appelle la fonction, puis dit à la face-avant que le VI a fini :
+
+```cpp
+flrt::panel_open(argc, argv);                // l'option --filaire-face=<dossier>, que l'éditeur donne
+flrt::Control<double> consigne("v2", "consigne", args.get_f64("consigne", 5.0));
+flrt::Indicator<double> tension("v6", "tension", 0.0);
+flrt::panel_start();                         // le serveur local : 127.0.0.1, un port libre
+try {
+    flp::vi_Banc(alimentation, consigne, /* … */ tension, tours);
+} catch (...) {
+    const int code = flrt::uncaught_error();
+    flrt::panel_finish(code);
+    return code;
+}
+flrt::panel_finish(0);
+```
+
+Le serveur (`panel_transport.cpp`, bâti sur les liaisons TCP de la 0.35) ne s'ouvre que si l'éditeur a lancé le programme : il lui donne un dossier, `build/face/face_<VI>`, où `init.json` porte un jeton tiré au hasard et les valeurs des commandes. Le programme y écrit son port, puis répond à deux requêtes : `GET /state?since=N`, qui attend qu'une valeur ait changé depuis l'état N et ne rend que ce qui a changé ; `POST /set`, qui règle une commande. Les valeurs voyagent en JSON : un nombre, un texte, un tableau ; une énumération par son entier, un cluster par l'identifiant de ses champs, un entier de 64 bits au-delà de 2^53 en chaîne de chiffres, un flottant non fini par son nom. À la fin, le programme laisse son dernier état dans `final.json` : un VI qui finit avant qu'on l'ait interrogé y est lu.
+
+Les types du projet ont leur lecture et leur écriture en JSON dans `fl_panel_types.h`, généré quand le projet a des énumérations ou des clusters.
+
+### Ce qui vient ensuite
+
+Dans l'ordre du point du 25 décembre (`docs/feuille-de-route.md` le détaille), après les graphes de la 0.60, l'IHM du programme de la 0.61 et les réglages de sa fenêtre de la 0.62 : la fenêtre que le programme crée lui-même (sans croix, de taille fixe, qu'on ne déplace pas, toujours au premier plan, avec son icône) ; les sélecteurs de fichier et de dossier, dernières boîtes de dialogue ; puis les nœuds de propriété et la structure d'événements, les éléments avancés (jauge, onglets, tableaux réglés case par case, images ; échelle logarithmique, curseurs et deux axes Y pour les graphes), et la vue web : une page HTML, CSS et JavaScript composée dans un éditeur visuel et reprise à la main, que le programme prend pour IHM à la place de la face-avant du VI principal.
+
 ## Structures
 
 Une structure est un cadre posé sur le diagramme : ce qui se trouve dedans lui appartient. Les structures s'imbriquent sans limite pratique.
@@ -427,6 +1231,8 @@ Une structure est un cadre posé sur le diagramme : ce qui se trouve dedans lui 
 | **Désactivation** | Exécute l'un de ses deux cadres, Actif ou Inactif, selon son état ; l'autre reste sur le diagramme sans rien générer. | Aucune. |
 | **Boucle cadencée** | Répète son contenu à intervalles réguliers, un tour par période. Le contenu s'exécute au moins une fois. | À gauche, données à chaque tour : `i`, `t` (temps écoulé), `!` (en retard). À droite, relues à chaque tour : `ms` (période, à câbler), `N`, `0` (remise à zéro), carré rouge (arrêter). |
 | **Gestion d'erreur** | Exécute son cadre « Essayer » ; si une erreur y est levée, son cadre « En cas d'erreur » ; puis, toujours, son cadre « Dans tous les cas ». | Dans « En cas d'erreur » : `#` (code de l'erreur), `ab` (son message), `↑` (relancer). |
+| **Tâche** (0.29) | Exécute son contenu dans un fil à lui, en même temps que le reste du diagramme. Elle part dès que ce qu'elle reçoit est prêt ; on l'attend pour lire ses tunnels de sortie, et à la fin du cadre qui la contient. Voir « Tâches » plus bas. | Aucune. |
+| **Spécialisation** (0.57) | Dans un VI générique : un cadre par sorte de type ; chaque appel garde le premier qui accepte son type T, à défaut le cadre par défaut. Voir « VI génériques » plus bas. | Aucune. |
 
 Une structure qui a plusieurs diagrammes n'en montre qu'un à la fois : son nom est dans la légende, entre deux flèches ◂ ▸ qui passent au précédent et au suivant. La séquence à plat fait exception, elle les montre tous.
 
@@ -434,7 +1240,7 @@ Une structure qui a plusieurs diagrammes n'en montre qu'un à la fois : son nom 
 
 - Un tunnel d'entrée (carré plein) donne la même valeur à chaque itération d'une boucle, à chaque cas d'une condition, à chaque cadre d'une séquence.
 - Un tunnel de sortie d'une boucle (carré plein) donne la valeur de la dernière itération. Si une boucle For ne s'exécute pas, il donne 0, faux, une chaîne vide ou un tableau vide. Exception : la valeur qui ne fait que traverser la boucle (voir ci-dessous) en sort telle qu'elle y est entrée.
-- Un tunnel de sortie d'une condition doit être câblé dans tous ses cas ; celui d'une séquence, dans un seul de ses cadres ; celui d'une désactivation, dans le cadre qui s'exécute ; celui d'une gestion d'erreur, dans « Essayer », et dans « En cas d'erreur » quand ce cadre attrape l'erreur.
+- Un tunnel de sortie d'une condition doit être câblé dans tous ses cas ; celui d'une séquence, dans un seul de ses cadres ; celui d'une désactivation, dans le cadre qui s'exécute ; celui d'une gestion d'erreur, dans « Essayer », et dans « En cas d'erreur » quand ce cadre attrape l'erreur ; celui d'une spécialisation, dans chaque cadre qu'un appel garde.
 - Sur une boucle, un tunnel peut aussi **indexer** un tableau (carré évidé, entre crochets) : voir « Tableaux » ci-dessous.
 - Dans une séquence, un fil va aussi d'un cadre à un cadre suivant : il franchit le trait qui les sépare par un **passage** (carré évidé, marqué d'un chevron). Voir « Séquence » ci-dessous.
 
@@ -470,7 +1276,7 @@ En C++, la boucle lit et écrit la variable elle-même. Elle n'en prend une copi
 
 - Glisser un bloc dans un cadre l'y fait entrer, le glisser dehors l'en sort ; ses fils sont refaits à travers les bords. Le cadre visé est mis en évidence pendant le déplacement.
 - Poser ou déplacer une structure sur des blocs fait entrer ceux qu'elle recouvre.
-- Clic droit sur une sélection : « Placer dans une boucle », « dans une condition », « dans une séquence », « dans une boucle cadencée », « dans une gestion d'erreur », ou « Désactiver ce code ».
+- Clic droit sur une sélection : « Placer dans une boucle », « dans une condition », « dans une séquence », « dans une boucle cadencée », « dans une gestion d'erreur », « dans une désactivation », « dans une tâche », « dans une spécialisation », ou « Désactiver ce code ».
 - Clic droit sur le bord d'une structure : ce qui lui est propre, registre à décalage d'une boucle, cas d'une condition, cadres d'une séquence, état d'une désactivation. Le clic droit à l'intérieur d'un cadre, lui, cherche un bloc à y poser.
 - Le même menu sépare deux suppressions. « Supprimer avec son contenu » (touche Suppr) retire tout. « Retirer la boucle, garder son contenu » ne retire que le cadre : les blocs restent à leur place sur la feuille, et les fils qui passaient par un tunnel, un registre à décalage ou un passage sont refaits en direct. Une boucle et une séquence gardent tout leur contenu (une séquence empilée est d'abord mise à plat, pour que ses cadres ne se recouvrent pas) ; une condition, une désactivation et une gestion d'erreur gardent le cadre affiché, et l'éditeur prévient avant de supprimer les autres s'ils ne sont pas vides. Les fils reliés aux bornes propres à la structure (`i`, `N`, condition d'arrêt, sélecteur) n'ont plus d'objet : l'éditeur dit combien il en a retiré. Un tunnel indexé reliait un tableau à un élément : son fil est gardé, et la liste d'erreurs dira si les types s'accordent encore.
 - Une structure se déplace par son bord ou sa légende et se redimensionne par son coin bas droit. Elle s'agrandit d'elle-même quand son contenu approche du bord. Qu'on l'agrandisse ou qu'elle grandisse, elle n'écarte que ce qu'elle recouvrirait (0.23) : un bloc sur son chemin glisse juste assez pour garder un pas de grille d'écart, et pousse de même ce qui se trouve sur le sien ; le reste ne bouge pas. Pendant le geste, réduire la structure ramène chacun à sa place.
@@ -529,20 +1335,22 @@ Le projet d'exemple `DemoSequence` enchaîne quatre cadres : préparer, régler,
 
 ### Condition à plusieurs cas
 
-Câblez un entier ou une chaîne sur le sélecteur d'une condition : elle devient un aiguillage. Le cas Vrai devient le cas `1` ; le cas Faux, le cas `0` et le cas par défaut (`"Vrai"` et `"Faux"` pour une chaîne). Le réglage « Sélecteur » des propriétés fait la même chose à la main.
+Câblez un entier, une chaîne ou une énumération sur le sélecteur d'une condition : elle devient un aiguillage. Le cas Vrai devient le cas `1` ; le cas Faux, le cas `0` et le cas par défaut (`"Vrai"` et `"Faux"` pour une chaîne). Le réglage « Sélecteur » des propriétés fait la même chose à la main.
 
 - Chaque cas porte une **liste de valeurs** : `1, 2, 3` pour un entier ; `marche, "arrêt, net"` pour une chaîne, les guillemets servant à un texte qui contient une virgule, ou à la chaîne vide `""`. Elles se saisissent dans les propriétés, ou par un double-clic sur la légende de la condition.
 - Un cas, et un seul, est le **cas par défaut** : il reçoit toutes les valeurs que les autres ne citent pas. Il peut n'avoir aucune valeur à lui.
 - Une valeur ne mène qu'à un cas : la donner à un cas la retire de celui qui l'avait, et l'éditeur le signale.
 - Clic droit sur le bord : ajouter un cas, dupliquer le cas affiché avec son contenu, le supprimer, en faire le cas par défaut.
 - Un flottant câblé sur un sélecteur entier est arrondi au plus proche. Les chaînes se comparent exactement, majuscules et accents compris.
+- **Sur une énumération** (0.39), les valeurs d'un cas sont ses noms : `Arrêt, Marche`. La condition prend d'abord un cas pour chacune des deux premières valeurs, le second étant le cas par défaut s'il en reste d'autres ; « Ajouter un cas pour chaque valeur » (clic droit sur le bord, ou « Un cas par valeur » dans les propriétés) crée ceux qui manquent, et un cas ajouté prend la première valeur encore libre. Le cas par défaut n'est plus obligé quand chaque valeur a le sien : il se décoche. Voir « Énumérations ».
+- Un entier de n'importe quel type arrive sur un sélecteur entier ; il y est ramené à 32 bits. 
 - Câbler un autre type sur le sélecteur d'une condition déjà remplie ne la convertit que si rien ne s'y perd. Sinon l'erreur de type le signale, et le choix reste dans les propriétés ; revenir à un booléen ne garde que les deux premiers cas, et le demande avant d'en supprimer qui contiennent des blocs.
 
 ### Valeurs attendues
 
 Les valeurs des cas d'une condition sont celles qu'attend son sélecteur. Filaire les propose à la constante qu'on y câble, et plus loin : à la constante câblée sur l'appel d'un sous-VI dont une entrée pilote la condition. Un sous-VI `Choix` dont l'entrée `mode` aiguille entre les cas `"marche"`, `"arrêt"` et `"pause"` attend ces trois valeurs, et la constante posée sur son appel les propose.
 
-- **Créer la constante** : clic droit sur l'entrée, « Créer une constante ». Elle prend la première valeur attendue, et leur liste s'ouvre sous elle : un clic, ou les flèches et Entrée, en choisit une autre.
+- **Créer la constante** : clic droit sur l'entrée, « Créer une constante ». Elle prend la première valeur attendue, et leur liste s'ouvre sous elle : un clic, ou les flèches et Entrée, en choisit une autre. Sur une entrée qui attend une énumération (0.39), c'est la constante de cette énumération, et la liste est celle de ses noms.
 - **Changer de valeur** : la constante porte un chevron ▾, comme une variable ; un clic dessus, ou un double-clic sur la constante, rouvre la liste.
 - **Une autre valeur** se saisit toujours, dans le champ en tête de la liste : la saisie filtre les valeurs, et la dernière ligne, « Utiliser « … » », prend ce qui est écrit. La condition envoie une valeur qu'aucun cas ne cite à son cas par défaut.
 - **Jusqu'où** : l'entrée peut atteindre le sélecteur par un tunnel d'entrée, dans une boucle ou une autre structure, ou par l'entrée d'un autre sous-VI qui l'attend lui-même ; elle attend alors les valeurs de toutes les conditions qu'elle pilote, dans l'ordre où elles se présentent. Une valeur transformée en chemin (par « Majuscules », par exemple) n'est plus la même : elle n'est plus suivie.
@@ -636,9 +1444,21 @@ Une macro-fonction (0.28) a des paramètres : `#define CARRE(x) ((x) * (x))`. Su
 #define TRACER(titre, ...) do { flrt::print(titre __VA_OPT__(,) __VA_ARGS__); } while (0)
 ```
 
-Elle s'emploie dans un nœud de code C++, où Ctrl+Espace la propose, ou par le bloc **« Appeler une macro »**, dans la famille Constantes. Celui-ci a une entrée par paramètre (a1, a2… dans le VI enregistré) et, pour `...`, de 0 à 16 entrées (v, v2…), que règlent sa poignée, son menu ou ses propriétés. Chaque entrée reçoit ce qu'on lui câble, de tout type. Ce que rend l'appel se choisit sur la page des macros (« Son appel rend ») : par défaut, une valeur du type de la première entrée, `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);` ; un type donné, flottant, entier, booléen ou chaîne ; rien, et le bloc est une instruction, `TRACER(titre, x);`. Une instruction ne rend jamais rien. Un argument dont une virgule n'est pas entre parenthèses (`std::array<int32_t, 2>{3, 8}`) est mis entre parenthèses, pour rester un seul argument.
+Elle s'emploie dans un nœud de code C++, où la complétion la propose, ou par le bloc **« Appeler une macro »**, dans la famille Constantes. Celui-ci a une entrée par paramètre (a1, a2… dans le VI enregistré) et, pour `...`, de 0 à 16 entrées (v, v2…), que règlent sa poignée, son menu ou ses propriétés. Chaque entrée reçoit ce qu'on lui câble, de tout type. Ce que rend l'appel se choisit sur la page des macros (« Son appel rend ») : par défaut, une valeur du type de la première entrée, `const int32_t plus_grand_n3 = PLUS_GRAND(a, b);` ; un type donné, flottant, entier, booléen ou chaîne ; rien, et le bloc est une instruction, `TRACER(titre, x);`. Une instruction ne rend jamais rien. Un argument dont une virgule n'est pas entre parenthèses (`std::array<int32_t, 2>{3, 8}`) est mis entre parenthèses, pour rester un seul argument.
 
 **La norme du C++** d'un projet (0.28) se choisit dans son menu (« Norme du C++ ») ou dans les propriétés de sa page des macros : C++17, par défaut, ou C++20. `project.json` ne la nomme que pour le C++20 (`"standard": "c++20"`). Elle passe au compilateur (`-std=c++20`, `/std:c++20`) et au `CMakeLists.txt` ; MSVC reçoit son préprocesseur conforme (`/Zc:preprocessor`) dès qu'une macro est variadique, comme pour le C++20, pour que `__VA_ARGS__` y suive la norme.
+
+### Écrire une macro
+
+Depuis la 0.31, la valeur d'une macro, le corps d'une macro-fonction et la condition ou le nom que teste une directive s'écrivent dans l'éditeur de code, celui du nœud de code C++ :
+
+- **Couleurs.** Les paramètres de la macro sont en violet, en italique ; les autres macros du projet et du VI en vert, en gras ; ce que définissent le compilateur et Filaire (`FL_DEBUG`, `__LINE__`, `_WIN32`…) en orange, comme les directives. Les mots du langage, les types, les nombres, les chaînes et les commentaires ont la couleur qu'ils ont dans l'onglet « Code C++ ».
+- **Complétion.** Elle s'ouvre dès la deuxième lettre d'un nom, ou par Ctrl+Espace : les paramètres d'abord, puis les macros du projet et du VI (avec leur valeur ou leurs paramètres), celles du compilateur et de Filaire, les mots du C++ et les fonctions de sa bibliothèque. Une macro-fonction vient avec ses parenthèses, le curseur entre elles ; une bulle rappelle alors ses paramètres.
+- **Contrôles.** Sous le champ, à mesure qu'on écrit : les fautes, qui empêcheraient la compilation (une parenthèse ou un crochet sans leur jumeau, une chaîne ou un commentaire qui ne se ferment pas, `__VA_ARGS__` hors d'une macro variadique, un `##` au bord du corps, une macro appelée avec trop ou trop peu d'arguments) ; les pièges, qui compilent mais calculent autre chose que ce qu'on croit, chacun avec l'exemple qui le montre (« entourez x de parenthèses, (x) : CARRE(a + 1) donnerait a + 1 * a + 1 », « entourez le corps de parenthèses : 2 * DOUBLE(x) donnerait 2 * x + x », un « ; » au bout d'une valeur, un `break` ou un `continue` hors d'une boucle, un `return` dans une instruction, un paramètre qui ne sert pas) ; les remarques (un paramètre évalué deux fois, qu'un argument comme `i++` ferait deux fois ; un nom en capitales qui ressemble à celui d'une macro : « vouliez-vous dire NB_VOIES ? »). Une condition de `#if` ne prend que des entiers et des opérateurs de comparaison et de logique ; un nom qu'aucune macro ne définit y vaut 0, ce qui est dit aussi. Un clic sur une remarque sélectionne l'endroit du texte.
+- **Essai.** Sous le corps d'une macro-fonction, un appel à écrire (par défaut, ses paramètres eux-mêmes : `CARRE(x)`), et ce qu'il devient. L'expansion suit les règles du préprocesseur : les macros que nomme le corps se déplient à leur tour, `#x` et `a##b` aussi, `__VA_ARGS__` et `__VA_OPT__`, et chaque macro voit les définitions écrites avant elle, sur la page du projet puis sur celle du VI, selon les directives qui l'entourent. « Débogage » lit les macros comme en mode Débogage, `FL_DEBUG` défini : `TRACE(m)`, vide hors Débogage, y devient `std::puts(m)`. Un appel faux dit pourquoi : « CARRE attend 1 argument, et en reçoit 2 ».
+- **Valeur dépliée.** Une macro simple qui en nomme d'autres montre, sous sa valeur, ce qu'elle devient une fois dépliée : `SEUIL * 2` se lit « Dépliée : 4 * 2 ».
+
+Ces contrôles conseillent : ce qui est écrit s'enregistre, faute ou non. Ce qui empêche de compiler reste signalé dans l'onglet Erreurs par la vérification du projet, comme en 0.28, et le compilateur a le dernier mot.
 
 ### Compilation conditionnelle dans un VI
 
@@ -737,9 +1557,464 @@ Alimentation coupée
 mesures conformes = 5
 ```
 
+## Tâches : exécuter en même temps
+
+Une **tâche** (0.29) est une structure à un seul cadre, dans la famille Structures du menu de pose (groupe Exécution) ; deux traits à gauche la distinguent sur le diagramme. Son contenu s'exécute dans un fil d'exécution à lui, en même temps que le reste du diagramme : deux voies d'un banc relevées ensemble, une acquisition pendant que le VI affiche, un calcul long sur un autre cœur, une surveillance qui tourne jusqu'à ce qu'un drapeau l'arrête. Elle se pose depuis le menu de pose, ou autour d'une sélection : clic droit, « Placer dans › Une tâche ».
+
+- **Elle part dès que ce qu'elle reçoit est prêt**, avant tout autre bloc prêt au même moment : sa place sur la feuille ne la retarde pas. Ce qui entre par un tunnel d'entrée y est pris à ce moment-là : le VI peut écrire ensuite la variable d'où venait la valeur, la tâche garde celle de son départ.
+- **On l'attend pour lire ce qu'elle rend.** Un tunnel de sortie se câble à l'intérieur ; ce qui le lit dehors attend que la tâche ait fini, juste avant de s'exécuter. Le reste du diagramme n'attend pas.
+- **On l'attend aussi à la fin du cadre qui la contient** : à la fin du VI, d'un tour de boucle, d'un cas, d'un cadre de séquence. Une tâche ne survit pas à son cadre : posée dans une boucle, elle part à chaque tour, et chaque tour l'attend. Pour qu'une tâche tourne pendant toute une boucle, posez-la à côté de la boucle, pas dedans.
+- **Une erreur levée dans une tâche** l'arrête, et reprend son chemin quand on l'attend : une gestion d'erreur autour de la tâche l'attrape, comme si elle venait d'un bloc ordinaire. Si le cadre qui contient la tâche est lui-même interrompu par une erreur, il attend quand même la tâche avant de laisser l'erreur continuer : une tâche n'est jamais abandonnée en cours de route. Pour l'interrompre de l'extérieur, câblez un jeton d'arrêt sur sa borne ■ (0.33, voir « Synchronisation ») ; sans lui, une tâche qui attend un drapeau que personne ne lèvera fait attendre le programme (le bouton Arrêter de l'éditeur l'arrête tout entier).
+- **Les variables partagées.** Une variable lue ou écrite par une tâche, et par autre chose qui peut s'exécuter en même temps (le reste du VI, une autre tâche), dont l'un des deux l'écrit, est *partagée* : chaque lecture en prend une copie et chaque écriture la remplace, sous un verrou. Une valeur, une chaîne ou un tableau ne se lit donc jamais à moitié écrit, et une tâche qui attend qu'un drapeau change le voit changer. Une globale est partagée dès qu'une tâche y touche, elle-même ou par un sous-VI qu'elle appelle, de près ou de loin, et que le projet l'écrit quelque part ; partout où elle est lue ou écrite, alors, c'est sous le verrou. Les propriétés de la variable le disent.
+- **Ce que le verrou ne protège pas** : lire puis écrire, `compteur = compteur + 1`, font deux accès. Une autre tâche peut écrire entre les deux, et son écriture se perd. L'analyse le signale quand deux tâches écrivent une même variable et que l'une d'elles la lit puis l'écrit. Une section exclusive (0.33) garde la lecture et l'écriture ensemble ; une file d'attente fait passer des valeurs d'une tâche à l'autre sans les perdre.
+- **Ce qui est refusé** : un registre qui travaille sur une variable partagée, qui la lirait et l'écrirait sans passer par son verrou (un registre ordinaire, que la lecture de la variable initialise, fait l'affaire) ; les nœuds d'arguments d'un VI variadique dans une tâche (lisez les arguments avant, et faites-les entrer par un tunnel) ; un tunnel indexé ou un registre à décalage sur une tâche, qui n'est pas une boucle.
+- **La console**, la saisie au clavier, l'environnement, l'heure locale et le hasard sont gardés de même : deux tâches qui affichent écrivent chacune des lignes entières, et une demande garde la saisie jusqu'à sa réponse, si bien que deux tâches qui demandent en même temps ne se prennent pas leurs réponses.
+- **Son nom** (0.34) se saisit dans ses propriétés. Il se lit sur son onglet, « Tâche Acquisition », et la désigne si le programme se bloque (voir « Quand le programme se bloque ») ; sans nom, c'est son repère sur le diagramme qui la désigne.
+
+Le projet d'exemple `DemoTaches` relève deux voies d'un banc en même temps, chacune dans sa tâche : N mesures, une par période, réunies dans un tableau dont la tâche rend la moyenne. Le VI affiche un message pendant le relevé, puis écrit chaque moyenne quand sa tâche a fini. Avec cinq mesures toutes les 40 ms, le programme dure un peu plus de 200 ms, et non 400 :
+
+```
+DemoTaches                           DemoTaches --mesures=10 --periode_ms=10
+Relevé des deux voies en cours…      Relevé des deux voies en cours…
+tension moyenne (V) = 5.02           tension moyenne (V) = 5.045
+courant moyen (A) = 0.124            courant moyen (A) = 0.129
+```
+
+### Boucle For aux tours parallèles
+
+Une boucle For (0.34) peut exécuter ses tours **en même temps** : dans ses propriétés, la case « En parallèle », ou un clic droit sur son bord, « Exécuter les tours en parallèle ». Elle se dessine alors comme une pile de feuilles, deux bords de plus en bas et à droite, et son onglet dit « Boucle For, tours parallèles ». Là où une tâche exécute une partie du diagramme à côté du reste, la boucle parallèle exécute la même chose plusieurs fois à la fois : une mesure sur chacune des huit voies d'un banc, un calcul lourd sur chaque élément d'un tableau.
+
+- **Les fils d'exécution** se règlent dans ses propriétés. « Autant que de cœurs du processeur » convient à des calculs ; « Un par tour », à des tours qui attendent (un instrument, une durée), qui se font alors tous ensemble ; « Un nombre choisi » borne le nombre de tours à la fois, de 1 à 64 : avec 2, huit tours de 100 ms durent 400 ms. Jamais plus de 64 fils à la fois. Le fil qui exécute la boucle prend sa part des tours ; chaque fil prend le premier tour qui n'est pas commencé.
+- **Les tunnels.** Un tunnel d'entrée, indexé ou non, se lit comme d'habitude : les tours le lisent, aucun ne l'écrit. Un tunnel de sortie **indexé** range la valeur de chaque tour à la place de ce tour : le tableau est dans l'ordre des tours, quel que soit l'ordre où ils finissent. Un tunnel de sortie ordinaire garde la valeur du **dernier tour**, N − 1, comme une boucle ordinaire. N libre, la boucle fait autant de tours que le plus court des tableaux indexés.
+- **Pas de registre à décalage** : un tour n'attend pas la fin du précédent, et l'analyse refuse le registre. Une somme se fait après la boucle, sur le tableau d'un tunnel indexé (« Somme des éléments », « Maximum »…), ou dans la boucle par un compteur atomique.
+- **Une variable écrite dans la boucle est partagée entre ses tours** : chaque lecture et chaque écriture passent par le verrou des variables partagées, comme entre des tâches. L'analyse prévient, parce que les tours l'écrivent dans un ordre qui change d'une exécution à l'autre ; elle ne dit rien quand la lecture et l'écriture sont dans une même section exclusive, où `total = total + x` forme un tout. Pour une valeur propre à chaque tour, un fil suffit : rien n'est partagé.
+- **L'ordre.** Les tours s'exécutent dans un ordre qui change : huit « Afficher » écrivent huit lignes entières, dans le désordre. Ce qui doit se suivre se fait après la boucle.
+- **Une erreur levée par un tour** empêche d'en commencer d'autres ; la boucle attend ceux qui sont en cours, puis l'erreur reprend son chemin (celle du tour de plus petit numéro, si plusieurs en ont levé une). Une gestion d'erreur autour de la boucle l'attrape.
+- **Dans une tâche à jeton d'arrêt**, les fils de la boucle ont ce jeton : leurs attentes tournent court, leurs boucles While et cadencées s'arrêtent. La boucle For elle-même fait tous ses tours : « Arrêt demandé ? » permet à un tour de ne rien faire.
+- **Une boucle parallèle dans une boucle parallèle** : réglée sur « autant que de cœurs », la boucle intérieure fait ses tours l'un après l'autre, dans le fil du tour qui l'exécute (les cœurs sont déjà pris) ; avec « un par tour » ou un nombre, elle a ses propres fils.
+- **Ce qui est refusé** : la boucle dans une section exclusive (la section attendrait ses tours en tenant un verrou qu'ils peuvent attendre) ; les nœuds d'arguments d'un VI variadique dans la boucle.
+- Pour des tours très courts (quelques additions), lancer des fils coûte plus que le calcul : la boucle ordinaire va plus vite. La boucle parallèle sert quand un tour dure : au moins quelques dizaines de microsecondes de calcul, ou une attente.
+
+Le projet d'exemple `DemoParallele` mesure huit voies en même temps, un fil par tour. Chaque mesure dure 150 ms ; le tunnel indexé rend les mesures dans l'ordre des voies, et un compteur atomique compte celles qui sortent de la tolérance :
+
+```
+DemoParallele
+mesures = [0, 1.28843537447538, 1.97089945997692, 1.72641873329775, 0.66997630031181, -0.70156645537924, -1.74315154482718, -1.96490522524867]
+hors tolérance = 4
+durée totale (ms) = 150
+```
+
+Huit mesures de 150 ms : 150 ms, et non 1,2 s. `DemoParallele --voies=16 --duree_d_une_mesure_ms=50` en fait seize en 50 ms.
+
+## Synchronisation : files d'attente, verrous, arrêt
+
+Les tâches de la 0.29 s'exécutent en même temps ; la famille **Synchronisation** (0.33) les fait travailler ensemble : se passer des valeurs, s'attendre, se partager une ressource, s'arrêter. Ses objets sont des *références* : on les obtient une fois, et le fil qui en sort, ses branches, la variable où on le range, l'entrée d'un sous-VI qui le reçoit désignent tous le même objet. Leur fil est un trait double fin, de la couleur de son type : vert sombre pour une file d'attente, ocre pour un notificateur, brun pour un verrou, olive pour un verrou lecteurs-écrivain, bleu ardoise pour un sémaphore, violet pour une barrière, prune pour un compteur atomique, rouge pour un jeton d'arrêt.
+
+- **Obtenir.** Chaque objet se crée par un bloc « Obtenir » : une file d'attente, un notificateur, un verrou, un verrou lecteurs-écrivain, un sémaphore, une barrière, un compteur atomique, un jeton d'arrêt. Son entrée « nom » est facultative. Sans nom, « Obtenir » crée un objet nouveau, qui passe par un fil ou une variable ; avec un nom, il rend l'objet de ce nom s'il existe, n'importe où dans le programme, et le crée sinon. Un objet nommé vit jusqu'à la fin du programme : un sous-VI d'initialisation peut créer la file « mesures », un autre la retrouver plus tard, sans fil. Un clic droit sur une broche qui attend une référence propose le bloc « Obtenir » qui la crée, posé et câblé.
+- **Chaque bloc rend sa référence** par une sortie qui la recopie : enchaîner les blocs d'un même objet par ce fil fixe l'ordre de leurs opérations, comme le fil d'erreur de LabVIEW.
+- **Les délais.** Les blocs qui attendent ont une entrée « délai (ms) » : −1 par défaut, sans fin ; 0, sans attendre ; et une sortie « délai dépassé ? ». Dans une tâche priée de s'arrêter, l'attente tourne court et rend « délai dépassé ».
+- **Les erreurs** de synchronisation ont le code −8, et nomment l'objet, le VI et le bloc : un objet qui n'a pas été obtenu, une file fermée où l'on dépose, un verrou rendu par qui ne le tient pas, un sémaphore libéré au-delà de ses places, un nom déjà pris par une file d'un autre type. Un programme qui se bloque lève une erreur de code −9 (0.34, voir « Quand le programme se bloque »).
+- **Une référence ne va que là où on l'attend** : sur les blocs de la famille, dans une variable, une globale (qui ne peut pas être une constante), une entrée ou une sortie de sous-VI, par un tunnel. Ni « Afficher », ni « Sélectionner », ni un tableau : l'analyse le dit.
+
+### Files d'attente
+
+« Obtenir une file d'attente » prend sur « élément (type) » une valeur dont seule la nature compte : une constante 0 pour une file de flottants, une chaîne vide pour une file de chaînes, un tableau pour une file de tableaux. « taille maximale » borne le nombre d'éléments (0, sans limite) : une file pleine fait attendre qui dépose. « Déposer dans la file » ajoute à la fin, « Déposer en tête de la file » devant tout le reste, pour un message urgent. « Retirer de la file » rend l'élément de tête, en attendant qu'il y en ait un ; « Consulter la file » le rend sans le retirer. « État de la file » dit le nombre d'éléments et si elle est fermée ; « Vider la file » rend d'un coup tout ce qu'elle contient. « Fermer la file » : on n'y dépose plus rien, ce qui y reste se retire encore, puis « Retirer » rend « fermée ? » vrai, sans attendre. C'est ainsi que le consommateur apprend qu'il peut s'arrêter :
+
+```
+Producteur (une tâche)                    Consommateur (une autre tâche)
+  boucle : mesurer, Déposer dans la file    boucle While : Retirer de la file
+  après la boucle : Fermer la file            « fermée ? » sur la condition d'arrêt
+```
+
+### Notificateurs
+
+Un notificateur garde la dernière valeur envoyée et réveille toutes les tâches qui l'attendent : c'est une diffusion, quand une file donne chaque élément à un seul consommateur. « Attendre une notification » rend tout de suite une notification arrivée depuis la dernière que cette tâche a reçue, sinon attend la suivante ; « ignorer la précédente ? » vrai ne compte que celles qui arrivent pendant l'attente. Chaque tâche reçoit une notification une fois : une seconde envoyée avant qu'elle l'ait lue la remplace. « Dernière notification » la lit sans attendre, et dit si une notification a déjà été envoyée.
+
+### Verrous, sémaphores, barrières
+
+- **Un verrou** (mutex) n'est tenu que par une tâche à la fois : « Verrouiller » attend qu'il soit libre, au plus le délai ; « Déverrouiller » le rend. Il est récursif : la tâche qui le tient peut le reprendre, et le rend autant de fois. Seule elle peut le rendre ; une tâche qui finit en le tenant le rend d'elle-même, ce qui évite qu'un oubli bloque les autres pour toujours. Plutôt que Verrouiller et Déverrouiller, une section exclusive à laquelle on câble le verrou le prend et le rend toujours, même sur une erreur.
+- **Un sémaphore** compte des places : « Acquérir une place » en prend une, en attendant qu'il y en ait une de libre ; « Libérer une place » en rend une. Deux alimentations pour quatre tâches : un sémaphore de deux places. Il n'a pas de propriétaire : n'importe quelle tâche peut libérer une place, ce qui en fait aussi un signal d'une tâche à l'autre (zéro place libre au départ, « libres au départ » à 0). Libérer au-delà de ses places est une erreur.
+- **Une barrière** réunit un nombre de participants : chacun attend à « Attendre à la barrière » que tous y soient, puis tous repartent ensemble, et la barrière sert au passage suivant. « dernier arrivé ? » est vrai pour un seul, celui qui fait repartir les autres : de quoi faire une fois ce qui est commun. Pour lancer au même instant les mesures de plusieurs tâches.
+
+### Verrous lecteurs-écrivain
+
+Un verrou ordinaire ne laisse entrer qu'une tâche, même quand toutes ne font que lire. Un **verrou lecteurs-écrivain** (0.34) distingue : plusieurs tâches le tiennent en même temps **pour lire**, une seule **pour écrire**, et alors sans aucun lecteur. Pour une donnée lue souvent et changée rarement : les réglages d'un banc, une table d'étalonnage que dix tâches consultent et qu'une seule met à jour.
+
+- **Sur une section exclusive**, c'est la façon recommandée : câblé sur son cadenas, il en fait une section d'écriture ; ses propriétés ont alors un réglage « Accès », pour écrire ou pour lire, et son onglet dit « Section de lecture » ou « Section d'écriture ». La section le prend et le rend d'elle-même, même sur une erreur.
+- **Par les blocs** : « Verrou lecteurs-écrivain » le crée ; « Verrouiller pour lire », « Verrouiller pour écrire », avec un délai, et « Rendre la lecture ou l'écriture », une fois par prise.
+- **Un écrivain qui attend passe avant les lecteurs qui arrivent** : une suite ininterrompue de lectures ne le fait pas attendre sans fin. Les lecteurs déjà entrés finissent.
+- **Il se reprend** : qui le tient pour écrire peut le reprendre pour écrire ou pour lire ; qui le tient pour lire, pour lire encore. Une tâche qui finit en le tenant le rend d'elle-même.
+- **Un lecteur ne devient pas écrivain.** Demander l'écriture en tenant la lecture lève une erreur (code −8) tout de suite : deux lecteurs qui le feraient s'attendraient l'un l'autre pour toujours. Rendez la lecture, puis demandez l'écriture ; ce qui a été lu peut avoir changé entre-temps, relisez-le.
+- **Dans une section de lecture, n'écrivez pas** ce que le verrou protège : d'autres tâches y sont en même temps. L'analyse signale une écriture de variable posée dans une section de lecture.
+
+### Compteurs atomiques
+
+Un **compteur atomique** (0.34) est un entier que plusieurs tâches changent sans verrou et sans rien perdre : chaque opération se fait d'un seul tenant, là où `compteur = compteur + 1` sur une variable partagée demande une section exclusive. « Obtenir un compteur » le crée, avec sa valeur initiale et, s'il en a un, son nom.
+
+- **Ajouter au compteur** : le pas, 1 par défaut, négatif pour retrancher. Rend la valeur après l'ajout et celle d'avant : de quoi numéroter, chaque tâche recevant une valeur d'avant différente.
+- **Valeur du compteur** et **Écrire le compteur**, qui rend la valeur d'avant : écrire 0 relève un compte sans rien en perdre.
+- **Remplacer si égal** : écrit la nouvelle valeur si le compteur vaut la valeur attendue, et dit s'il l'a fait. Entre plusieurs tâches, une seule réussit : de quoi n'agir qu'une fois (0 devient 1 pour la première seulement), ou ne changer un état que s'il n'a pas bougé depuis qu'on l'a lu.
+- **Garder le plus grand**, **Garder le plus petit** : le compteur prend la valeur si elle le dépasse. Le pic d'une mesure relevée par plusieurs tâches.
+- **Attendre le compteur (au moins)** attend qu'il vaille au moins le seuil, **Attendre le compteur (au plus)** qu'il y retombe, avec un délai : le diagramme attend que quatre tâches se soient dites prêtes, ou que plus rien ne soit en cours (chaque tâche ajoute 1 en commençant, retranche 1 en finissant). Dans une tâche priée de s'arrêter, l'attente tourne court.
+- Il déborde comme un entier : après 2147483647 vient −2147483648. Sans tâche, c'est un entier ordinaire, et une attente que rien ne peut satisfaire dure son délai, ou lève une erreur si elle est sans fin.
+
+### Arrêter une tâche
+
+Une tâche a une borne ■ en haut à gauche, facultative, où se câble un jeton d'arrêt (« Obtenir un jeton d'arrêt »). « Demander l'arrêt » sur ce jeton arrête proprement toutes les tâches qui l'ont reçu :
+
+- leurs boucles While et cadencées finissent le tour en cours, puis s'arrêtent, même celles d'un sous-VI qu'elles appellent ; une boucle cadencée n'attend pas la fin de sa période ;
+- leurs attentes tournent court : « Attendre », une file, un notificateur, un verrou, un sémaphore, une barrière ;
+- le reste de leur cadre s'exécute : ce qui suit la boucle ferme ce qui doit l'être (une file, un instrument) ;
+- « Arrêt demandé ? » le dit, pour arrêter une boucle For ou une attente faite à la main.
+
+Non câblée, la borne donne à la tâche le jeton de celle qui la lance : une tâche lancée depuis une tâche s'arrête avec elle. Hors de toute tâche, « Arrêt demandé ? » est toujours faux. Un même jeton se câble sur plusieurs tâches ; avec un nom, il se retrouve aussi dans un sous-VI. Un projet qui n'emploie pas de jeton d'arrêt n'en paie rien : ses boucles se génèrent comme avant.
+
+### Section exclusive
+
+Une section exclusive (dans la famille Structures, groupe Exécution, ou autour d'une sélection : « Placer dans › Une section exclusive ») exécute son contenu sous un verrou : deux sections sous le même verrou ne s'exécutent jamais en même temps. Un second bord la distingue, et un cadenas marque sa borne de verrou. Le verrou est rendu à la fin de la section, même quand une erreur l'interrompt.
+
+- **Sans rien sur sa borne**, c'est le verrou des variables partagées : aucune autre tâche ne lit ni n'écrit une variable partagée pendant la section. `compteur = compteur + 1` y forme un tout, que rien ne coupe, et l'analyse ne signale plus de mise à jour perdue quand toutes les mises à jour de la variable sont dans de telles sections. Deux variables écrites ensemble y restent cohérentes pour qui les lit ensemble, dans une autre section.
+- **Avec un verrou câblé**, la section n'exclut que les sections et les « Verrouiller » de ce verrou : deux ressources différentes, deux verrous, et deux tâches qui ne s'attendent pas pour rien.
+- **Avec un sémaphore câblé**, elle y tient une place le temps de s'exécuter : pas plus de tâches qu'il n'a de places à la fois dans les sections de ce sémaphore.
+- **Avec un verrou lecteurs-écrivain câblé** (0.34), elle le tient pour écrire, seule, ou pour lire, avec d'autres sections de lecture : le réglage « Accès » de ses propriétés. Son onglet devient « Section d'écriture » ou « Section de lecture ».
+- **Sur son cadenas**, un clic droit propose d'obtenir un verrou, un verrou lecteurs-écrivain ou un sémaphore : le bloc se pose, câblé.
+- **Gardez-la courte.** Sous le verrou commun, une attente bloque toutes les tâches qui touchent à une variable partagée : l'analyse signale un bloc qui peut attendre longtemps (« Attendre », une file, une demande au clavier…) dans une telle section. Une tâche ne se lance pas depuis une section exclusive : la section l'attendrait à sa fin, en tenant un verrou que la tâche peut attendre elle aussi ; une boucle For aux tours parallèles non plus.
+- La section attend son verrou sans délai, et ne tourne pas court sur une demande d'arrêt : elle s'exécute entière, ou ne commence pas.
+
+Dans le C++, une section est un bloc qui tient son verrou du début à la fin :
+
+```cpp
+// Section exclusive [b4]
+{
+    const flrt::Guard section_b4(flrt::Lock::Shared, "VI « Main », section exclusive b4");   // les variables partagées attendent la fin de la section
+    const double somme_b4r1 = flrt::shared_get(somme);
+    ...
+    flrt::shared_set(somme, add_b4a);
+}
+```
+
+Le projet d'exemple `DemoSynchro` réunit tout cela. Trois tâches : l'acquisition dépose une mesure par période dans la file « mesures » ; le traitement les en retire et met à jour, dans une section exclusive, la somme et le nombre des mesures ; l'affichage lit les deux, dans une autre section, toutes les 200 ms. Au bout de la durée choisie, le VI demande l'arrêt : l'acquisition et l'affichage finissent leur tour, l'acquisition ferme la file, le traitement retire ce qui y reste, puis s'arrête. Aucune mesure ne se perd :
+
+```
+DemoSynchro
+0 mesures traitées, somme 0.00
+10 mesures traitées, somme 13.20
+20 mesures traitées, somme 17.24
+31 mesures traitées, somme 0.12
+mesures traitées = 31
+moyenne = 0.00379203523345856
+```
+
+Le nombre de lignes et de mesures dépend du moment où chaque tâche part : la moyenne, elle, est toujours celle des mesures déposées.
+
+### Quand le programme se bloque
+
+Des tâches qui s'attendent peuvent s'attendre pour toujours. Depuis la 0.34, un programme qui se bloque **le dit**, au lieu de rester là sans rien écrire : les attentes en cause lèvent une erreur de **code −9**, dont le message dit qui attend quoi, et où. Deux cas.
+
+**L'interblocage.** Deux tâches prennent deux verrous dans des ordres contraires : la première tient A et demande B, la seconde tient B et demande A. Au moment où la seconde demande ferme le cercle, les deux reçoivent l'erreur :
+
+```
+Erreur -9 : interblocage : la tâche « une » attend le verrou « B » (VI « Main », section exclusive T1s2), que tient la tâche « deux » ;
+la tâche « deux » attend le verrou « A » (VI « Main », section exclusive T2s2), que tient la tâche « une »
+```
+
+Le cercle peut passer par un verrou, un verrou lecteurs-écrivain, le verrou des variables partagées (une section exclusive sans rien sur son cadenas, la lecture d'une variable partagée), et par l'attente de la fin d'une tâche : un sous-VI appelé depuis une section, qui lance une tâche qui demande le verrou de la section, attend sa tâche qui l'attend. C'est alors la tâche qui reçoit l'erreur. Le remède est connu : prendre les verrous dans le même ordre partout, ou n'en tenir qu'un à la fois.
+
+**Le blocage complet.** Plus aucun fil d'exécution du programme ne peut en réveiller un autre : tous attendent, sans délai. Le cas le plus courant est une file que personne ne ferme : le consommateur attend un élément qui ne viendra pas, et le diagramme attend sa tâche.
+
+```
+Erreur -9 : le programme est bloqué, plus rien ne peut réveiller ses fils d'exécution : le diagramme principal attend la fin de la
+tâche « Traitement » ; la tâche « Traitement » attend un élément de la file d'attente « mesures » (VI « Main », bloc c3)
+```
+
+De même une barrière où il manque un participant, un sémaphore que personne ne libère, un compteur qui n'atteindra pas son seuil, une notification que personne n'enverra. Toutes les attentes de ce genre reçoivent l'erreur ; le diagramme, qui attend ses tâches, les voit alors finir.
+
+- **L'erreur s'attrape** comme une autre : une gestion d'erreur autour de ce qui attend l'attrape, et son cadre « Dans tous les cas » ferme un instrument, coupe une alimentation. Les sections exclusives ont rendu leurs verrous en chemin. Sans rien pour l'attraper, la tâche finit, l'erreur reprend son chemin quand on l'attend, et le programme s'arrête en l'affichant.
+- **Seules les attentes sans délai sont en cause** (« délai (ms) » à −1) : une attente bornée finit d'elle-même, et rend « délai dépassé ? ». Un programme où une tâche dort (« Attendre »), attend une saisie au clavier, un instrument ou une commande n'est pas bloqué : quelque chose peut encore arriver. Il en va de même d'une boucle qui relit un drapeau.
+- **Nommez vos tâches et vos objets** : le message les désigne par leur nom, « la tâche « Traitement » », « la file d'attente « mesures » » ; sans nom, par leur repère sur le diagramme.
+- **Si votre code C++ crée ses propres fils d'exécution** (un nœud de code, un bloc du projet) et compte sur eux pour réveiller le diagramme, le blocage complet ne les connaît pas : le programme semblerait bloqué pendant qu'ils travaillent. Appelez une fois `flrt::stall_check(false);` : seul l'interblocage reste alors cherché.
+- Dans un programme sans tâche, une attente sans fin qui ne peut pas aboutir lève une erreur de code −8, comme depuis la 0.33.
+
+## Instruments : parler à un banc de mesure
+
+Un instrument se joint de trois façons : par un **port série** (COM3 sous Windows, /dev/ttyUSB0 ailleurs, l'USB-série compris), par le **réseau** (une connexion TCP : le port 5025 des instruments SCPI, ou celui d'un module), ou par **VISA**, s'il est installé (NI-VISA, Keysight IO Libraries, R&S VISA) : USB, GPIB, réseau. Le bouton « Instruments » de la barre d'outils ouvre une fenêtre à deux onglets.
+
+- **La bibliothèque** range les commandes des instruments par profil : un catalogue SCPI générique, et trois instruments (le générateur FeelTech FY6900, le multimètre OWON XDM2041, l'oscilloscope Metrix DOX2040). Chaque commande dit ce qu'on en sait : générique, documentée par le constructeur, à vérifier, essayée sur l'instrument. On en règle les paramètres, puis on la pose dans le VI (le bloc qui l'envoie, une constante, un « Formater » dont les entrées sont les paramètres, pour une commande calculée à l'exécution), on la copie, ou on l'essaie dans la console. Une commande générique ou à vérifier ne se pose pas d'un clic en bloc : elle peut ne pas exister sur votre instrument. « Poser « Ouvrir l'instrument » » pose le bloc qui ouvre la session, réglé d'après le profil.
+- **Vos profils** se créent, se dupliquent (d'un profil intégré, qui ne se modifie pas), s'importent et s'exportent en JSON ; « Reprendre les réglages de la console » y recopie le port, le débit et les terminaisons qui ont marché. Ils sont rangés dans le workspace, `.instruments.json`. Leur format : [docs/instruments-profils.md](docs/instruments-profils.md).
+- **La console** ouvre une session depuis l'éditeur : on règle la liaison, on se connecte, on envoie des commandes et on lit le journal, en texte et en hexadécimal. Elle reste ouverte quand la fenêtre se ferme ; fermez-la avant d'exécuter un VI qui parle au même instrument par le même port. Voir [docs/instrument-console.md](docs/instrument-console.md).
+
+Dans un VI, la famille **Instruments** du menu de pose :
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| Ouvrir l'instrument | Ouvre une session : liaison, ressource et réglages dans les propriétés ; une ressource câblée remplace celle des propriétés. |
+| Ouvrir (réglages câblés) | La même, chaque réglage sur une entrée. |
+| Fermer l'instrument | Ferme la session et toutes ses copies. |
+| Session ouverte ? | Ni fermée ni rompue. |
+| Vider l'entrée | Jette ce qui attend d'être lu ; avec VISA, efface l'appareil. |
+| Écrire une commande | Envoie, sans attendre de réponse. |
+| Interroger l'instrument | Envoie une question, rend la réponse sans sa terminaison. |
+| Écrire et lire l'acquittement | Envoie, puis lit la ligne d'acquittement, même vide (le FY6900). |
+| Lire une réponse | Lit la réponse suivante, sans rien envoyer. |
+| Interroger (réponse binaire) | Lit un bloc binaire IEEE 488.2 : une trace d'oscilloscope. |
+| Octets en nombres (famille Liaisons, groupe « Octets ») | Fait des valeurs des octets d'un bloc : i8 à u32, f32, f64. |
+| Ports série, Ressources VISA | Ce que le système et VISA voient. |
+
+Les blocs se suivent par le fil turquoise de la session : chaque bloc la rend telle qu'il l'a reçue, et l'ordre des échanges suit le fil. Une commande vient des propriétés du bloc (elle s'affiche sous son titre) ou d'un fil, qui la remplace s'il n'est pas vide ; la terminaison des commandes s'y ajoute, si elle n'y est pas déjà.
+
+Une opération qui échoue lève une erreur de code −7 qui nomme l'instrument et la commande ; une gestion d'erreur l'attrape. Un délai dépassé laisse la session ouverte : la commande suivante attend d'abord, au plus le délai de la session, une réponse en retard, et la jette, pour qu'elle ne passe pas pour la sienne. Une liaison rompue ferme la session. Deux tâches peuvent se servir de la même session : chaque question et sa réponse se suivent. Le détail : [docs/instrument-vi.md](docs/instrument-vi.md).
+
+Pour essayer sans matériel, le simulateur d'un multimètre SCPI, en Python, sans rien à installer : `python docs/simulateur_instrument.py` depuis le dossier de Filaire, puis le projet d'exemple **DemoInstruments**, qui l'interroge à 127.0.0.1:5025 :
+
+```
+FILAIRE,SIMULATEUR,0001,0.30
+tension moyenne (V) = 3.300283
+dernière erreur = 0,"No error"
+points de la trace = 1000
+```
+
+## Liaisons : port série, TCP, UDP, pipes, programmes lancés
+
+La famille **Liaisons** (0.35) parle à tout ce qui n'est pas un instrument de mesure à profil : une carte à microcontrôleur sur un port série, un appareil ou un autre programme en TCP ou en UDP, un programme de la même machine par un pipe nommé, un programme que le VI lance lui-même. Pour un instrument SCPI, la famille Instruments fait davantage (profils, acquittements, réponses en retard jetées) ; les deux se complètent.
+
+**Une liaison.** Le port série, la connexion TCP, le pipe nommé et le programme lancé sont le même objet pour le diagramme : une **liaison**, que porte un fil bleu à trait double fin. Un bloc l'ouvre ; les blocs qui lisent et écrivent la reçoivent à gauche et la rendent à droite, et l'ordre des échanges suit ce fil ; « Fermer la liaison » la ferme. C'est une référence : copiée par un fil ou par une variable, c'est la même liaison, et la fermer ferme toutes ses copies. Elle se ferme d'elle-même quand plus rien ne s'en sert. Un clic droit sur une entrée « liaison » propose les blocs qui en ouvrent une.
+
+| Pour parler à | Bloc qui ouvre la liaison | Ce qu'il lui faut |
+|---|---|---|
+| un port série (UART, USB-série) | Ouvrir un port série ; Port série (réglages câblés) | COM3, /dev/ttyUSB0 ; débit, bits, parité, stop, contrôle de flux |
+| un serveur TCP | Se connecter (TCP) | une adresse (IPv4, IPv6 ou un nom) et un port |
+| un pipe nommé qu'un serveur a créé | Ouvrir un pipe nommé | son nom |
+| un programme | Lancer un programme | sa ligne de commande |
+| un programme, sans interpréteur de commandes | Lancer avec des arguments (0.36) | le programme, et ses arguments dans un tableau de chaînes |
+| une commande sur une autre machine | Connexion SSH, puis Ouvrir une liaison SSH (0.37) | l'hôte, le compte, une clé ou un mot de passe : voir « SSH » |
+| des clients, côté serveur | Écouter un port (TCP) ou Créer un pipe nommé, puis Attendre un client | un port (0 : un port libre) ; un nom |
+
+Les blocs qui s'en servent sont les mêmes pour toutes :
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| Écrire | Écrit les octets d'une chaîne, tels quels. |
+| Écrire une ligne | Écrit le texte, suivi de la fin de ligne de ses propriétés : LF, CR LF ou CR. |
+| Lire | Rend ce qui est arrivé, au plus tant d'octets, en attendant le premier. |
+| Lire des octets | Rend exactement ce nombre d'octets : l'en-tête d'une trame, un bloc de taille connue. |
+| Lire une ligne | Rend la ligne suivante, sans sa fin de ligne ; avec LF, un CR qui la précède part avec elle. |
+| Lire jusqu'à | Rend ce qui arrive jusqu'à une marque : l'invite d'un appareil, le caractère de fin d'une trame. |
+| Demander | Écrit une question, puis rend la ligne de la réponse. |
+| Octets en attente, Vider l'entrée | Le nombre d'octets arrivés que rien n'a lus ; les jeter. |
+| Finir l'émission | Dit à l'autre bout que plus rien ne viendra, sans fermer : un programme lancé lit la fin de son entrée. |
+| Liaison ouverte ?, À propos de la liaison | Ni fermée ni rompue ; son nom, sa nature et, en TCP, ses deux bouts. |
+| Fermer la liaison | Rend le port, la connexion ou les pipes au système. |
+
+**Synchrone : le bloc attend, avec un délai.** Chaque bloc qui lit ou qui attend a une entrée « délai (ms) » : −1, sans fin, la valeur par défaut des lectures ; 0, sans attendre ; sinon, tant de millisecondes au plus. Un délai dépassé **n'est pas une erreur** : la sortie « délai dépassé ? » passe à vrai, rien n'est rendu, et rien n'est perdu, ce qui est arrivé attend la lecture suivante. La sortie « fermée ? » passe à vrai quand l'autre bout a fermé et que tout a été lu : le programme lancé a fini, le client s'est déconnecté. Une liaison ne découpe pas les messages : un port série, TCP et un pipe portent des octets à la suite, et un message peut arriver en plusieurs morceaux, ou deux d'un coup. « Lire une ligne », « Lire des octets » et « Lire jusqu'à » rendent des messages entiers ; « Lire » rend ce qui est là.
+
+**Asynchrone : l'échange se fait pendant que le diagramme continue.** « Recevoir dans une file » lance la réception en arrière-plan et rend la main aussitôt. Ce qui arrive sur la liaison est déposé dans une file d'attente de chaînes (voir « Files d'attente »), ligne par ligne, par blocs d'une taille, ou comme cela arrive ; « Retirer de la file » le lit quand il veut, avec ou sans délai, dans le diagramme ou dans une autre tâche. Câblez-le sur la sortie « file d'attente » du bloc : il s'exécute alors après le lancement de la réception, où qu'il soit posé. Quand l'autre bout ferme, la réception finit et ferme la file : qui la lit voit « fermée ? ».
+
+- « Recevoir dans un notificateur » ne garde que le dernier morceau reçu : pour un appareil qui parle sans cesse, et dont seule la dernière valeur compte.
+- « Émettre depuis une file » fait l'inverse : ce qu'on dépose dans la file part en arrière-plan, dans l'ordre, et qui dépose n'attend pas la liaison.
+- « Attendre l'arrière-plan » attend que la réception ou l'émission ait fini, et dit ce qui l'a arrêtée ; « Arrêter l'arrière-plan » l'arrête.
+- Tant qu'une réception en arrière-plan dure, les blocs « Lire » de la liaison sont refusés : ils se partageraient ce qui arrive. Les blocs « Écrire » restent permis pendant une émission.
+- À la fin du programme, ce qui se fait encore en arrière-plan est arrêté.
+
+**Port série.** Le port (COM3 sous Windows ; /dev/ttyUSB0 ou /dev/ttyACM0 sous Linux) et ses réglages sont dans les propriétés d'« Ouvrir un port série » : 115200 bauds, 8 bits, sans parité, 1 bit de stop par défaut. Un port câblé remplace celui des propriétés ; « Ports série » en donne la liste. Le port est au programme seul jusqu'à sa fermeture. « Régler DTR et RTS » lève ou baisse ces lignes (la remise à zéro d'un Arduino ou d'un ESP32, le sens d'un adaptateur RS-485) ; « Lignes du port série » lit CTS, DSR, DCD et RI ; « Envoyer un break » tient la ligne d'émission à zéro. Un port série n'a pas de « fin » : l'adaptateur débranché est une erreur, pas une fermeture.
+
+**TCP.** « Se connecter (TCP) » pour un client. Pour un serveur, « Écouter un port (TCP) » rend une **écoute** (fil indigo), et « Attendre un client » la liaison de chaque client : dans une boucle pour les servir tour à tour, ou confiée à une tâche pour en servir plusieurs à la fois. Port 0 : un port libre, que la sortie « port » rend. Adresse locale 127.0.0.1, la valeur par défaut : seuls les programmes de la machine s'y connectent ; vide : toutes les interfaces, pour être joint depuis le réseau, et le pare-feu de Windows demande alors l'autorisation. Ethernet ou Wi-Fi, c'est le système qui choisit le chemin.
+
+**UDP.** Un **socket UDP** (fil vert) envoie et reçoit des datagrammes, sans connexion ni garantie d'arrivée : un datagramme arrive entier, ou n'arrive pas. « Envoyer un datagramme » à une adresse et un port ; « Recevoir un datagramme » le rend avec l'adresse et le port de qui l'a envoyé. Les propriétés du socket permettent la diffusion (255.255.255.255, 192.168.1.255) et le partage du port ; « Rejoindre un groupe » l'abonne à un groupe de diffusion (multicast, 239.x.x.x). IPv4 seulement.
+
+**Pipes nommés.** Un canal local entre deux programmes de la machine, dans les deux sens. « Créer un pipe nommé » côté serveur, puis « Attendre un client » ; « Ouvrir un pipe nommé » côté client, qui attend au plus son délai que le pipe existe. Le nom « mesures » désigne `\\.\pipe\mesures` sous Windows et `/tmp/mesures` ailleurs ; un chemin complet se donne tel quel. Sous Linux et macOS, c'est une socket locale, et non une FIFO : comme le pipe nommé de Windows, elle va dans les deux sens et donne à chaque client sa conversation, ce qu'une FIFO ne fait pas.
+
+**Programmes lancés.** « Lancer un programme » lance une commande par l'interpréteur du système (cmd.exe sous Windows, /bin/sh ailleurs) et tient son entrée et sa sortie standard, par ses pipes anonymes : « Écrire » lui parle, « Lire » l'écoute, pendant qu'il tourne. « Finir l'émission » ferme son entrée ; « Attendre la fin du programme » rend son code de sortie ; « Arrêter le programme » l'arrête. Fermer la liaison ferme ses pipes sans l'arrêter. Sa sortie d'erreur va à la console, ou rejoint sa sortie si la propriété le demande. Deux choses à savoir : bien des programmes retiennent ce qu'ils écrivent quand leur sortie est un pipe, et il faut leur donner l'option qui l'écrit aussitôt (`python -u`) ; et un programme lancé qui tourne encore quand le vôtre finit retient la console de l'éditeur jusqu'à sa propre fin : arrêtez-le, ou attendez-le.
+
+« Lancer avec des arguments » (0.36) lance le programme **sans** l'interpréteur : il prend le programme (un chemin, ou un nom que le système cherche comme il cherche une commande) et un tableau de chaînes, dont chaque élément est un argument que le programme reçoit tel quel, quoi qu'il contienne : des espaces, des guillemets, un « & », un chemin accentué. Rien n'y est interprété, ni « > », ni « | », ni `%VARIABLE%` : c'est le bloc à prendre quand un argument vient d'une saisie ou d'un fichier. Un fichier `.bat` ou `.cmd` ne se lance pas ainsi, puisqu'il lui faut l'interpréteur.
+
+**Octets.** Une chaîne porte des octets quelconques : c'est ce que « Lire » rend et ce qu'« Écrire » envoie. Le groupe « Octets » en fait des trames :
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| Extraire des octets, Octet | Un champ d'une trame ; la valeur d'un octet, de 0 à 255. |
+| Octets en hexadécimal, Hexadécimal en octets | « 01 A2 FF », dans les deux sens : afficher une trame, en écrire une dans une constante. |
+| Octets en nombres, Nombres en octets | i8 à u32, f32, f64, de poids faible ou de poids fort en tête. |
+| Somme de contrôle | Somme ou « ou exclusif » sur 8 bits, LRC, CRC-8, CRC-8 Maxim, CRC-16 Modbus, CCITT ou XMODEM, CRC-32 : sa valeur, et ses octets prêts à suivre ceux de la trame. |
+
+Une trame Modbus : « Hexadécimal en octets » de « 01 03 00 00 00 0A », « Somme de contrôle » (CRC-16 Modbus), « Concaténer » des deux, puis « Écrire » : il part 01 03 00 00 00 0A C5 CD. « Taille en octets », de la famille Chaîne, dit combien d'octets une chaîne contient.
+
+**Erreurs.** Une opération qui échoue lève une erreur de code −10, qu'une gestion d'erreur attrape, et dont le message dit ce qui s'est passé :
+
+```
+Erreur -10 : connexion impossible : connexion refusée par 127.0.0.1:1 (rien n'écoute sur ce port) (VI « Main », bloc n3)
+Erreur -10 : ouverture du port série impossible : le port « COM7 » n'existe pas (appareil branché ?) (VI « Main », bloc n1)
+Erreur -10 : le programme « sort » ne lit plus son entrée ; la liaison est fermée (VI « Main », bloc n5)
+Erreur -10 : liaison jamais ouverte : câblez la sortie d'un bloc qui en ouvre une (« Ouvrir un port série », « Se connecter »…) (VI « Main », bloc n2)
+```
+
+Une liaison rompue (le câble débranché, la connexion perdue, l'autre bout parti pendant qu'on lui écrit) se ferme : « Liaison ouverte ? » le dit. Une valeur refusée (un hexadécimal illisible, un break de 0 ms) a le code −4.
+
+**Plusieurs tâches.** Une liaison peut servir à plusieurs tâches : lire et écrire ne se gênent pas, deux écritures passent l'une après l'autre, chacune entière, et « Demander » tient la liaison de la question à la réponse. Dans une tâche priée de s'arrêter, une attente tourne court. Fermer une liaison fait tourner court ce qui l'attendait dans une autre tâche.
+
+**Sous Windows et ailleurs.** Les blocs sont les mêmes ; ce qui diffère tient au système :
+
+| | Windows | Linux, macOS |
+|---|---|---|
+| Port série | COM3, COM12 | /dev/ttyUSB0, /dev/ttyACM0, /dev/serial/by-id/… |
+| Pipe nommé « mesures » | `\\.\pipe\mesures` | `/tmp/mesures`, une socket locale |
+| Programme lancé | par cmd.exe, en UTF-8 (chcp 65001) | par /bin/sh |
+| « Arrêter le programme » | arrête aussi ce qu'il a lancé | SIGTERM, puis SIGKILL au second appel |
+| « Finir l'émission » | sans objet sur un port série et sur un pipe nommé | sans objet sur un port série |
+
+Le projet d'exemple **DemoLiaisons** montre les deux façons. En haut, synchrone : il lance « sort », lui écrit trois lignes, ferme son entrée, et lit les lignes triées. En bas, asynchrone : un appareil simulé, dans une tâche, écoute un port TCP libre de la machine et envoie trois mesures au client ; elles arrivent dans une file d'attente pendant que le diagramme continue.
+
+```
+triées = ["abricot", "poire", "pomme"]
+code de sortie = 0
+mesures = ["12.1 V", "12.4 V", "12.2 V"]
+```
+
+`DemoLiaisons --commande="sort /R"` sous Windows, `--commande="sort -r"` ailleurs, trie à l'envers.
+
+## SSH : commandes à distance, liaison, fichiers
+
+Le groupe **SSH** de la famille Liaisons (0.37) fait travailler le programme sur une autre machine : un Raspberry Pi, un PC de banc sous Linux, un serveur, un Windows dont le serveur OpenSSH est activé. Il y exécute une commande, y tient un dialogue, y dépose des fichiers et en reprend.
+
+**Par le client du système.** Le programme ne parle pas le protocole SSH lui-même : il lance `ssh` et `scp`, le client OpenSSH. Windows 10 et 11 le fournissent (Paramètres, Système, Fonctionnalités facultatives : « Client OpenSSH »), Linux et macOS aussi. « SSH disponible ? » dit s'il est là, et sa version. Il est lancé sans interpréteur de commandes : l'hôte, le compte et la clé sont des arguments, que rien n'interprète. Ce que vous avez réglé pour ssh vaut donc ici : vos clés (le dossier `.ssh` de votre compte), votre agent, vos hôtes connus, et votre fichier `~/.ssh/config`, dont un alias (`Host banc`) se donne comme hôte.
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| Connexion SSH | Désigne l'hôte, le compte et la façon de s'y présenter. N'ouvre rien. |
+| Exécuter à distance | Exécute une commande, attend sa fin, rend sa sortie, sa sortie d'erreur et son code de sortie. |
+| Ouvrir une liaison SSH | Lance une commande, ou l'interpréteur du compte, et rend une liaison vers elle. |
+| Envoyer un fichier (SCP) | Copie un fichier, ou un dossier, de cette machine vers l'hôte. |
+| Récupérer un fichier (SCP) | Copie un fichier, ou un dossier, de l'hôte vers cette machine. |
+| SSH disponible ? | Dit si le client OpenSSH est installé, et sa version. |
+
+**La connexion.** « Connexion SSH » reçoit l'hôte (`192.168.1.20`, un nom, ou `pi@192.168.1.20`), l'utilisateur, et au besoin un mot de passe ou le fichier d'une clé. Elle rend une **connexion**, que porte un fil ardoise à trait double fin. Ce n'est pas un tuyau ouvert : c'est la description de l'hôte. Chaque bloc qui la reçoit se connecte, fait son travail, se déconnecte, et la rend à droite pour le bloc suivant ; rien n'est donc à fermer. Ses propriétés : le port, le délai de connexion (10 s), et la conduite à tenir devant la clé de l'hôte. Le port 22 et un utilisateur vide laissent à ssh ce que votre `~/.ssh/config` prévoit pour cet hôte.
+
+**S'authentifier.**
+
+- *Par clé*, sans mot de passe : ssh présente la clé du fichier donné en « clé » (la clé privée, sans `.pub`), sinon celles qu'il trouve seul. Il ne pose aucune question : si l'hôte n'en accepte aucune, c'est une erreur. C'est la façon à préférer. Pour la mettre en place une fois : `ssh-keygen -t ed25519` sur cette machine, puis la clé publique ajoutée au fichier `~/.ssh/authorized_keys` du compte distant.
+- *Par mot de passe* : ssh ne prend un mot de passe ni sur sa ligne de commande ni sur son entrée, mais il sait le demander à un programme. Ce programme, c'est le vôtre : ssh le relance pour l'occasion, il lui rend le mot de passe et s'arrête là. Le mot de passe passe par l'environnement du seul processus ssh : il n'est écrit sur aucune ligne de commande ni dans aucun fichier. Il faut OpenSSH 8.4, ou 8.6 sous Windows : « SSH disponible ? » donne la version du vôtre, et avec un client plus ancien le bloc le dit avant de rien lancer.
+- *Une clé protégée par une phrase secrète* : donnez la clé et, comme mot de passe, sa phrase.
+
+Un mot de passe écrit en constante dans le diagramme se lit dans le fichier du VI. Préférez une clé ; à défaut, lisez le mot de passe d'un fichier, d'une variable d'environnement ou du clavier (« Demander un texte »).
+
+**La clé de l'hôte.** À la première connexion, ssh retient la clé de l'hôte ; ensuite il refuse un hôte dont la clé a changé, ce qui protège d'une machine qui se ferait passer pour lui. C'est le réglage par défaut, « Accepter un hôte inconnu, refuser un hôte changé ». « Exiger un hôte déjà connu » refuse aussi le premier contact : connectez-vous d'abord une fois à la main. « Ne rien vérifier » sert pour une carte que l'on réinstalle souvent, sur un réseau de confiance.
+
+**Exécuter à distance.** La commande est confiée à l'interpréteur du compte distant, qui la lit comme vous la taperiez : `ls -l /var/log`, `cat mesures.csv | wc -l`. Le bloc rend ce qu'elle a écrit, sans les fins de ligne de la fin, ce qu'elle a écrit sur sa sortie d'erreur, et son code de sortie. Le texte câblé sur « entrée » lui est donné à lire. Le délai (30 s ; −1 : sans limite) couvre le tout : passé ce délai, ssh est arrêté, et c'est une erreur. Si la propriété le dit, un code de sortie autre que 0 est une erreur aussi.
+
+**Une liaison.** « Ouvrir une liaison SSH » rend une liaison comme celle de « Lancer un programme » : « Écrire une ligne », « Lire une ligne », « Demander », « Recevoir dans une file », « Attendre la fin du programme », « Arrêter le programme », « Fermer la liaison ». Pour une commande qui dure et dont on suit la sortie (`tail -f`, un programme de mesure), ou pour un dialogue. Sans commande, c'est l'interpréteur du compte : chaque ligne écrite est une commande, et ses réponses se lisent ligne après ligne. Une connexion qui échoue ne lève pas d'erreur à l'ouverture : la liaison se ferme sans rien donner, et le code de sortie est 255.
+
+**Les fichiers.** « Envoyer un fichier (SCP) » et « Récupérer un fichier (SCP) » copient un fichier, ou un dossier avec son contenu si la propriété le dit. Un chemin distant relatif part du dossier du compte. « Récupérer » rend le chemin du fichier écrit : un dossier donné en destination le reçoit sous son nom.
+
+**Les erreurs** ont le code −10, celui des liaisons. Le message dit ce que l'on faisait, ce qui s'est passé, puis ce qu'en dit ssh, entre parenthèses :
+
+```
+impossible d'exécuter « hostname » sur pi@192.168.1.20 : connexion refusée par 192.168.1.20 : rien n'y écoute, le serveur SSH n'y est peut-être pas lancé (ssh: connect to host 192.168.1.20 port 22: Connection refused)
+impossible d'exécuter « hostname » sur pi@192.168.1.20 : 192.168.1.20 n'accepte aucune des clés présentées : la clé publique doit figurer dans le fichier ~/.ssh/authorized_keys du compte (pi@192.168.1.20: Permission denied (publickey,password).)
+impossible d'exécuter « sleep 60 » sur pi@192.168.1.20 : pas fini dans le délai (30 s), et arrêté
+```
+
+Une valeur refusée avant tout envoi (un hôte vide, un port qui n'existe pas, une commande qui commence par un tiret) lève l'erreur −4 ; un fichier qui manque sur cette machine, −3. Le code de sortie 255 est celui de ssh quand la connexion échoue.
+
+**Dans une tâche.** Une commande ou une copie en cours dans une tâche priée de s'arrêter est abandonnée sans erreur : la sortie est vide, et le code vaut −1. Une commande demandée ensuite ne part pas. Plusieurs tâches peuvent se servir de la même connexion : chacune lance son propre ssh.
+
+Le projet d'exemple **DemoSsh** exécute une commande sur l'hôte donné en argument. Dans l'éditeur, les arguments s'écrivent dans le champ « Arguments du programme », à droite des onglets de la console :
+
+```
+--hote=pi@192.168.1.20                                              par clé, celle que ssh trouve seul
+--hote=pi@192.168.1.20 --cle=C:\Users\moi\.ssh\id_banc --commande=uptime
+```
+
+```
+client SSH présent = true
+version du client = OpenSSH_for_Windows_9.5p1, LibreSSL 3.8.2
+sortie = raspberrypi
+code de sortie = 0
+```
+
+Sans hôte, il dit seulement si le client OpenSSH est là, et comment donner l'hôte. Ces lignes de sortie sont celles que l'on attend : aucun essai n'a encore été fait avec un vrai ssh (voir « Limites »).
+
+## Web : requêtes HTTP et HTTPS, serveur HTTP
+
+La famille **Web** (0.36) fait parler le programme en HTTP : il interroge une API, lit une page, télécharge ou dépose un fichier, et peut lui-même répondre à un navigateur. Le programme fait ses requêtes **lui-même** : il ne lance ni `curl` ni aucun autre programme, et son exécutable n'a besoin d'aucun fichier à côté de lui. Sous Windows, il passe par WinHTTP, la bibliothèque HTTP du système, présente sur toutes les machines : elle apporte le chiffrement, les certificats et le proxy de Windows. Sous Linux et macOS, il passe par la libcurl du système, chargée à la première requête.
+
+**Une requête.** Cinq blocs, selon ce qu'il y a à faire :
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| Lire une adresse (GET) | Demande une adresse `http://` ou `https://` ; rend le corps de la réponse, en texte, et son code. |
+| Envoyer des données (POST) | Envoie un corps : du JSON, du texte, un formulaire ou du XML, au choix dans ses propriétés ; rend la réponse. |
+| Requête web | La méthode au choix : GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS. Rend aussi les en-têtes de la réponse, en JSON. |
+| Télécharger un fichier | Écrit la réponse dans un fichier, à mesure qu'elle arrive, sans la tenir en mémoire. |
+| Envoyer un fichier | Envoie le contenu d'un fichier, lu à mesure : par PUT, par POST, ou dans un formulaire comme le fait une page web. |
+
+Une réponse en JSON se lit ensuite par « Lire dans un texte JSON » (famille Fichiers) : `mesure`, `voies[2].gain`. Le texte d'une réponse est rendu en UTF-8, quel que soit l'encodage annoncé par le serveur ; une réponse compressée est décompressée ; les redirections sont suivies, dix au plus. Une réponse lue en mémoire ne dépasse pas 64 Mo : au-delà, « Télécharger un fichier ».
+
+**La réponse et son code.** La sortie « code » rend le statut de la réponse : 200, 201, 204… Une réponse 4xx ou 5xx **lève une erreur** tant que la propriété « Une réponse 4xx ou 5xx est une erreur » est cochée, ce qu'elle est par défaut : le diagramme n'a pas à tester un code après chaque requête, et une gestion d'erreur attrape le refus avec ce que le serveur en dit. Décochée, la réponse se lit comme une autre, et « code » dit ce qu'il en est.
+
+**Le délai**, une propriété en millisecondes, couvre l'échange entier : 30 secondes par défaut. −1 ne fixe pas de limite d'ensemble, pour un gros fichier : la requête n'échoue alors que si le serveur reste deux minutes sans rien envoyer. C'est la valeur par défaut des deux blocs de fichiers.
+
+**La session.** L'entrée « session » des blocs de requête peut rester **sans fil** : la requête se fait avec les réglages ordinaires, c'est-à-dire le certificat du serveur vérifié, les redirections suivies, le proxy du système, et aucun cookie gardé. « Session web » en ouvre une, que porte un fil rose à trait double fin, pour :
+
+- une **adresse de base** (« https://api.exemple.fr/v1 »), les requêtes n'en donnant plus que la suite (« mesures/42 ») ; une adresse complète l'emporte ;
+- des **en-têtes** pour toutes ses requêtes (« Ajouter un en-tête » : `Accept`, `X-Api-Key`), des **identifiants** (« Identifiants » : un nom et un mot de passe, l'authentification « Basic ») ou un **jeton** (« Jeton » : `Authorization: Bearer …`) ;
+- les **cookies**, gardés d'une requête à l'autre : une connexion par mot de passe, puis des requêtes ;
+- ses propriétés : ne pas vérifier le certificat (pour un appareil au certificat auto-signé, jamais sur Internet), ne pas suivre les redirections, passer par un proxy donné, ou par aucun (« aucun » : pour un appareil du réseau local que le proxy de l'entreprise ne sait pas joindre). Une adresse de la machine même ne passe jamais par un proxy.
+
+C'est une référence : ses copies désignent la même session, et l'en-tête ajouté par l'un de ses fils vaut pour tous. « Fermer la session » rend ses connexions au système, qui restent sinon ouvertes d'une requête à l'autre.
+
+**Adresses.** « Paramètres d'adresse » ajoute à une adresse des couples nom et valeur, comme il faut les écrire : « https://exemple.fr/mesures », « voie » et « A 1 » donnent `https://exemple.fr/mesures?voie=A%201`. Avec une adresse vide, il rend les couples seuls : le corps d'un formulaire. « Encoder pour une adresse » et « Décoder d'une adresse » font ce travail sur un morceau de texte. Dans l'adresse d'une requête, une espace ou une lettre accentuée sont encodées d'office.
+
+**Servir.** « Servir (HTTP) » fait du programme un serveur : un navigateur, ou un autre programme, lui demande des pages ou des données. « Attendre une requête » rend ce qu'un client demande, une condition sur le chemin choisit quoi répondre, et « Répondre » envoie la réponse.
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| Servir (HTTP) | Écoute un port (0 : un port libre, que rend la sortie « port »), pour cette machine seule ou pour tout le réseau. |
+| Attendre une requête | Rend la requête suivante, en l'attendant au plus son délai : sa méthode, son chemin, son corps. |
+| Paramètre de la requête, En-tête de la requête, À propos de la requête | Ce que le client a envoyé : `?voie=A`, un champ de formulaire, un en-tête, sa propre adresse. |
+| Répondre | Un corps et un code. Le type se déduit du corps (une page HTML, du JSON, du texte) ou se choisit. |
+| En-tête de la réponse | Un en-tête de plus, avant de répondre : `Location`, `Access-Control-Allow-Origin`, `Set-Cookie`. |
+| Répondre par un fichier, Répondre depuis un dossier | Le contenu d'un fichier ; un site rangé dans un dossier, d'où rien ne sort. |
+| Arrêter de servir | Rend le port au système. |
+
+Une requête à laquelle aucun bloc ne répond reçoit « 404 » d'elle-même, quand plus rien ne la désigne. Plusieurs clients peuvent être connectés à la fois, et aucun ne fait attendre la lecture des autres ; « Attendre une requête » les rend une à une, et un long traitement se confie donc à une tâche. Le serveur se joint depuis la machine même, à l'adresse `http://127.0.0.1:port`, tant que sa propriété « Joignable depuis » ne dit pas « tout le réseau » ; le pare-feu de Windows demande alors l'autorisation. C'est du HTTP en clair, sans mot de passe : pour la machine et le réseau local. Limites : 64 connexions à la fois, 64 Ko d'en-têtes et 16 Mo de corps par requête.
+
+**Erreurs.** Une requête qui n'aboutit pas lève une erreur de code −11, qu'une gestion d'erreur attrape, et dont le message dit la requête et ce qui s'est passé :
+
+```
+Erreur -11 : requête GET http://192.168.1.50/mesure : connexion impossible à 192.168.1.50 : rien n'y écoute, ou un pare-feu la refuse (WinHTTP, erreur 12029) (VI « Main », bloc n3)
+Erreur -11 : requête GET https://api.exemple.fr/v1/mesures?… : le serveur a répondu 404 (Not Found) : « aucune mesure de ce nom » (VI « Main », bloc n5)
+Erreur -11 : requête GET http://192.168.1.50/etat : pas de réponse complète de 192.168.1.50 dans le délai (30 s) (WinHTTP, erreur 12002) (VI « Main », bloc n4)
+Erreur -11 : le serveur HTTP ne s'ouvre pas : le port 8080 est déjà pris par un autre programme (VI « Main », bloc n1)
+```
+
+L'adresse y est montrée sans ce qui suit son « ? » : on y met souvent une clé, qui n'a rien à faire dans un journal. Entre parenthèses, le code que donne le système (WinHTTP sous Windows, libcurl ailleurs), utile pour chercher plus loin. Une valeur refusée (une adresse sans `http://`, une méthode inconnue, un en-tête mal formé) a le code −4 ; un fichier que l'on ne peut pas lire ou écrire, le code −3.
+
+**Dans une tâche.** Une session peut servir à plusieurs tâches. Dans une tâche priée de s'arrêter, une requête tourne court comme toute attente : elle est abandonnée **sans erreur**, le bloc rend un corps vide et le code 0, et la suite de la tâche s'exécute ; « Attendre une requête » rend « délai dépassé ? ».
+
+**Sous Windows et ailleurs.** Les blocs sont les mêmes ; ce qui diffère tient au système :
+
+| | Windows | Linux, macOS |
+|---|---|---|
+| Qui fait les requêtes | WinHTTP, qui fait partie de Windows | la libcurl du système (`libcurl.so.4`, `libcurl.4.dylib`) |
+| Certificats | ceux du magasin de Windows | ceux du système |
+| Proxy du système | les réglages de Windows, script de configuration compris | les variables `http_proxy`, `https_proxy`, `no_proxy` |
+| Requête en cours dans une tâche priée de s'arrêter | abandonnée quand le serveur donne signe de vie, ou à son délai | abandonnée en une seconde environ |
+| Édition des liens du projet | `-lwinhttp` avec MinGW, `winhttp.lib` avec MSVC | `-ldl` |
+
+Sous Linux, une machine sans libcurl le dit à la première requête, et nomme le paquet à installer.
+
+Le projet d'exemple **DemoWeb** sert et s'interroge lui-même, sans rien demander à une autre machine. En haut, une tâche sert trois requêtes selon leur chemin : « /mesure » répond un JSON, « /consigne » lit une valeur dans le JSON reçu, et tout autre chemin reste sans réponse. En bas, le client : une session sur l'adresse du serveur, puis une lecture, un envoi, et une adresse que le serveur ne traite pas, dont la propriété « Une réponse 4xx ou 5xx est une erreur » est décochée.
+
+```
+tension lue = 12.4
+réponse à la consigne = consigne reçue : 3.3 V
+code d'une adresse inconnue = 404
+```
+
+Avec le port 8080 au lieu de 0 sur « Servir (HTTP) », et une boucle While à la place de la boucle For, c'est un petit serveur de mesures, qu'un navigateur interroge : `http://127.0.0.1:8080/mesure`.
+
 ## Console : afficher, demander, lancer des commandes
 
-La famille **Console** range ses blocs en trois groupes.
+La famille **Console** range ses blocs en quatre groupes : « Afficher », « Demander », « Boîtes de dialogue » (0.61 : « Message », « Question », « Saisir une valeur », décrits avec l'IHM du programme, dans « Face-avant »), et « Commandes et environnement », qui s'appelait « Système » avant que ce nom ne soit celui d'une famille (0.48).
 
 | Bloc | Ce qu'il fait |
 | --- | --- |
@@ -759,6 +2034,8 @@ La famille **Console** range ses blocs en trois groupes.
 
 L'entrée « invite » des blocs de saisie est facultative : sans elle, rien n'est écrit avant d'attendre.
 
+**Dans un programme à IHM** (0.61), qui n'a pas de console, ces demandes s'ouvrent dans sa fenêtre : un champ et « Valider », « Oui » et « Non », « Continuer ». Voir « L'IHM du programme ».
+
 **Une réponse qui ne convient pas est redemandée**, avec un mot d'explication : « Un nombre est attendu, par exemple 12 ou 3,5. »
 
 **S'il n'y a plus rien à lire**, une demande lève une erreur, de code −2 : « plus rien à lire au clavier : la saisie est terminée ». Rien ne l'attrape : le programme s'arrête en l'affichant. Une gestion d'erreur l'attrape comme une autre, et le programme continue. « Attendre la touche Entrée », elle, continue sans attendre. C'est ce qui évite qu'un programme qui redemande « tant que la réponse est vide » tourne sans fin quand personne n'est là pour répondre.
@@ -777,9 +2054,587 @@ L'entrée « invite » des blocs de saisie est facultative : sans elle, rien n'e
 
 En C++ : `flrt::ask_f64(invite, "VI « Main », bloc n5")`, `flrt::capture_command(commande, sortie)`, `flrt::run_command(commande)`, `flrt::program_arguments()`, `flrt::environment_variable(nom, valeur)`.
 
+## Système : ce PC, le clavier, la souris, les fenêtres
+
+La famille **Système** (0.48) dit ce qu'est la machine où tourne le programme, lit le clavier et la souris dans n'importe quelle fenêtre, trouve les fenêtres des autres programmes et agit sur elles, et simule pour eux le clavier et la souris. Ce PC se lit partout ; l'écran, le clavier, la souris, les fenêtres et la simulation, sous Windows seulement : ailleurs, ces blocs lèvent l'erreur −13, et « Windows ? », sortie de « Ce PC », choisit dans une condition ce que fait le programme.
+
+![L'exemple DemoSysteme exécuté : ce PC dans la console ; sur le diagramme, « Ce PC », « Processeur », « Mémoire », « Espace disque » et leurs « Formater » ; le menu de pose ouvert sur la famille Système et ses quatre groupes](docs/systeme.png)
+
+### Ce PC
+
+| Bloc | Ce qu'il rend |
+| --- | --- |
+| **Ce PC** | Le nom du PC sur le réseau, le compte qui exécute le programme, le système et sa version (« Windows 11 Pro 23H2 (build 22631) », « Ubuntu 24.04.1 LTS »), et « Windows ? ». |
+| **Mémoire** | La mémoire vive en Mo : toute, ce qui en est disponible, et la part utilisée en pourcentage. |
+| **Processeur** | Son nom, le nombre de processeurs logiques, et l'architecture du PC : x64, ARM64, x86 ou ARM, celle du PC même pour un programme émulé. |
+| **Espace disque** | La taille du disque d'un chemin (« C:\\ », « D:\\Mesures »), en Go, et ce que le programme peut encore y écrire ; un chemin vide, le dossier courant. |
+| **Batterie** | « présente ? », sa charge en pourcentage (−1 sans batterie), « sur secteur ? ». |
+| **Temps depuis le démarrage** | En secondes. |
+| **Écran** | Sous Windows : la taille de l'écran principal en vrais pixels, quelle que soit l'échelle, le nombre d'écrans, et l'échelle réglée (100, 125, 150 %). |
+
+### Clavier et souris
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Touche enfoncée ?** | Vrai si la touche est enfoncée à cet instant, quelle que soit la fenêtre au premier plan : de quoi arrêter une boucle par Échap. |
+| **Touches enfoncées** | Les noms des touches enfoncées à cet instant. |
+| **Attendre une touche** | La première touche enfoncée après le début de l'attente, et son nom ; une touche déjà enfoncée ne compte qu'une fois relâchée puis enfoncée de nouveau. |
+| **Souris** | Sa position, en pixels depuis le coin en haut à gauche de l'écran principal (un écran à sa gauche a des x négatifs), et ses boutons ; le gauche est le bouton principal, même permuté pour un gaucher. |
+
+**Les noms des touches.** Une lettre ou un chiffre (« A », « 7 ») ; F1 à F24 ; « Entrée », « Échap », « Espace », « Tab », « Retour arrière », « Suppr », « Inser », « Début », « Fin », « Page préc. », « Page suiv. », « Haut », « Bas », « Gauche », « Droite », « Ctrl », « Maj », « Alt », « AltGr », « Win », « Menu », « Verr. maj. », « Pavé 0 » à « Pavé 9 », « Pavé + »… et leurs noms anglais (« Enter », « Esc », « Shift », « PgUp »), sans souci des majuscules ni des accents. Un caractère seul (« , », « ? », « é ») désigne la touche qui le donne dans la disposition du clavier, avec Maj ou AltGr s'il le faut. Un raccourci joint ses touches par « + » : « Ctrl+S », « Ctrl+Maj+Échap » ; « Ctrl++ » est Ctrl et la touche « + ». « Touches enfoncées » rend ces mêmes noms. Un nom inconnu lève l'erreur −13, et la dit avec les noms admis.
+
+### Fenêtres
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Fenêtres** | Les titres des fenêtres ouvertes, de la plus en avant à la plus en arrière, et les programmes qui les tiennent (« notepad.exe »), dans le même ordre. |
+| **Trouver une fenêtre** | Une fenêtre par son titre, son programme ou sa classe, et « trouvée ? ». |
+| **Attendre une fenêtre** | De même, en attendant qu'elle apparaisse, au plus le délai : celle d'un programme qu'on vient de lancer. |
+| **Fenêtre au premier plan** | Celle qui reçoit le clavier. |
+| **Titre de la fenêtre** | Son titre, son programme et sa classe. |
+| **Place de la fenêtre** | Son coin en haut à gauche, sa largeur et sa hauteur, en pixels, bords compris. |
+| **État de la fenêtre** | « existe ? », visible, réduite, agrandie, au premier plan ; sans erreur pour une fenêtre fermée. |
+| **Déplacer la fenêtre**, **Redimensionner la fenêtre** | Une fenêtre réduite ou agrandie retrouve d'abord sa taille normale ; le bloc attend, une seconde au plus, que ce soit fait. |
+| **Réduire ou agrandir la fenêtre** | Réduire, agrandir, taille normale, cacher, montrer : l'action se choisit dans ses propriétés, et se lit sur le bloc. |
+| **Mettre au premier plan** | Elle reçoit alors le clavier ; « réussi ? » dit si Windows l'a permis. |
+| **Renommer la fenêtre** | Change son titre, que son programme peut changer de nouveau. |
+| **Fermer la fenêtre** | Le lui demande, comme sa croix, puis attend qu'elle ait disparu ; « fermée ? » faux si son programme pose une question (« Enregistrer les modifications ? »). |
+
+**Une fenêtre** est un fil à part, violet à trait double fin : une référence, comme une liaison. Elle se range dans une variable, passe par une borne à un sous-VI ; un clic droit sur une entrée « fenêtre » pose le bloc qui la trouve. Elle ne forme pas de tableau, n'entre pas dans un cluster, et ne passe pas par un bloc générique : « Afficher » ne la prend pas, une sortie du VI principal l'écrit (« fenêtre « Sans titre - Bloc-notes » »).
+
+**Trouver une fenêtre.** Dans ses propriétés, ce que l'on cherche : un morceau du titre (« Bloc-notes »), le titre exact ou son début ; le programme qui la tient (« notepad.exe ») ; sa classe, le nom que lui donne son programme (« Notepad »). Sans souci des majuscules, accents compris. Si plusieurs répondent, la plus en avant, ou celle du rang donné (0 la première). Rien qui réponde n'est pas une erreur : « trouvée ? » est faux, et la fenêtre rendue, vide ; un bloc qui en demande une lève alors l'erreur −13.
+
+**Ce que voit « Fenêtres ».** Celles de la barre des tâches et les boîtes de dialogue, visibles et qui ont un titre ; ni le bureau, ni les palettes d'outils, ni les applications du Store suspendues. La propriété « Fenêtres cachées comprises » y ajoute les autres. Le programme d'une fenêtre lancée en administrateur ne se lit pas : son nom est vide.
+
+**Les attentes** (une touche, une fenêtre, sa fermeture, la pause entre deux caractères) regardent toutes les 10 ms (les touches) ou toutes les 50 ms (les fenêtres) ; un délai de −1 attend sans fin, et « délai dépassé ? » dit qu'il a passé. Dans une tâche priée de s'arrêter, elles tournent court.
+
+### Simulation
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Taper un texte** | Chaque caractère, accents et symboles compris, quelle que soit la disposition du clavier ; un retour à la ligne est la touche Entrée, une tabulation la touche Tab. Une pause, en millisecondes, peut séparer les caractères. |
+| **Appuyer sur des touches** | Une touche ou un raccourci : « Entrée », « F5 », « Ctrl+S », « Alt+F4 ». Appuyer (enfoncer puis relâcher), enfoncer seulement, ou relâcher. |
+| **Déplacer la souris** | La place en x, y. |
+| **Cliquer** | Là où est la souris : clic gauche, double-clic, clic droit, clic du milieu ; ou un bouton enfoncé, puis relâché plus loin, pour glisser. |
+| **Tourner la molette** | D'autant de crans : négatif vers le bas. |
+
+**Vers la fenêtre au premier plan.** Ce qui se simule va à la fenêtre qui reçoit le clavier, comme si l'utilisateur le faisait. Mettez d'abord la bonne au premier plan, et laissez-lui un instant (`DemoSysteme` attend 500 ms) ; des blocs sans fil entre eux s'exécutent de gauche à droite. Windows ne laisse changer le premier plan qu'au programme qui a reçu la dernière saisie de l'utilisateur : « Mettre au premier plan » s'y essaie, par une touche Alt simulée puis en partageant un instant la file de saisie de la fenêtre au premier plan, et « réussi ? » dit s'il y est parvenu.
+
+**Un programme lancé en administrateur** ne reçoit pas la saisie simulée d'un programme qui ne l'est pas : c'est une protection de Windows. Lancez alors le vôtre en administrateur aussi. Le bureau verrouillé refuse de même la saisie : l'erreur −13 le dit.
+
+**En C++** : `flrt::system_window_find(texte, rang, "title", "contains", false, fenetre, "VI « Main », bloc n4")`, `flrt::system_type(texte, 0, …)`, `flrt::system_press("Ctrl+S", "Appuyer", …)`. Le transport, `system_transport.cpp`, appelle user32 (`EnumWindows`, `SendInput`, `SetForegroundWindow`…), advapi32 pour le registre ; le programme se déclare attentif à l'échelle de chaque écran, pour lire de vrais pixels.
+
+## Bibliothèques (DLL)
+
+Une **bibliothèque** (0.49) est une DLL que le programme appelle : le pilote d'un instrument, la bibliothèque d'un fournisseur, une DLL écrite par votre équipe, ou celle du système. Elle se déclare dans le projet avec son en-tête `.h`, celui que le fournisseur livre avec elle ; chaque fonction cochée sur sa page devient un bloc. Le programme la charge pendant l'exécution, comme le nœud « Appeler une fonction de bibliothèque » de LabVIEW, mais sans configurer chaque fonction à la main : l'en-tête dit presque tout.
+
+![La page de la bibliothèque « crt » de l'exemple DemoDll : son fichier sous Windows et sous Linux, la fin de son en-tête, ses fonctions cochées, et les réglages de « strncpy » dépliés ; dans l'arbre, ses bibliothèques et leurs fonctions](docs/bibliotheques.png)
+
+### Déclarer une bibliothèque
+
+Menu « ⋯ » du projet, **« Ajouter une bibliothèque (DLL)… »** : son nom (celui de la DLL sans « .dll », des lettres sans accent, des chiffres, « _ » ou « - »). Sa page s'ouvre, et la bibliothèque prend sa ligne dans l'arbre du projet, ses fonctions dessous. Sur la page :
+
+| Réglage | Ce qu'il dit |
+| --- | --- |
+| **Windows**, **Linux** | Le fichier de la DLL sur chaque système : un nom seul (« ftd2xx.dll »), un chemin relatif au programme (« pilotes\\ftd2xx.dll ») ou absolu. |
+| **Convention d'appel** | Celle d'une fonction que l'en-tête ne précise pas : C (`__cdecl`) ou `stdcall` (`WINAPI`). Elle ne compte que dans un programme 32 bits : en 64 bits, Windows n'en a qu'une. |
+| **Chaînes char\*** | Le codage qu'attend la DLL dans une chaîne `char*` : UTF-8, celui de Filaire, ou la page de codes de Windows (ANSI), pour une DLL ancienne. Un paramètre peut avoir le sien. |
+| **Macros définies** | Des macros définies avant de lire l'en-tête : « UNICODE », « NOM=1 », pour choisir une variante de l'en-tête. |
+| **Copier la DLL…** | La DLL rangée dans le dossier `dll/` du projet est copiée à côté du programme à chaque compilation ; la page dit si elle l'y trouve. |
+
+Tout s'enregistre aussitôt, dans le dossier `dll/` du projet : `<nom>.json`, la définition, et `<nom>.h`, l'en-tête. La DLL elle-même peut s'y ranger aussi (« Ouvrir le dossier dll »), ou rester là où le système la trouve.
+
+### L'en-tête
+
+Collé, saisi, ou **« Importer un fichier .h… »**, qui reprend le fichier tel quel. Filaire le lit comme le ferait un compilateur C : `typedef`, `struct`, `union`, `enum` et leurs valeurs, `#define` et les macros à paramètres, `#if`, `#ifdef`, `#ifndef`, `#elif` et `#else`, `#include "autre.h"` (un en-tête du dossier `dll/`), `#pragma pack`, `extern "C"`, les conventions (`WINAPI`, `__stdcall`, `CALLBACK`…), `__declspec(dllimport)`, `__attribute__`, les annotations SAL de Windows (`_In_`, `_Out_`, `_Inout_`, `_Out_writes_(n)`, `_In_reads_bytes_(n)`…). Les types de `windows.h` (`DWORD`, `HANDLE`, `LPCSTR`, `LPVOID`, `BOOL`…) et de `stdint.h` y sont connus d'office ; `_WIN32` et `_WIN64` sont définis, comme pour un programme Windows 64 bits. Le commentaire qui précède une fonction, ou qui suit sa déclaration sur la même ligne, devient la description de son bloc.
+
+Ce que la lecture ne comprend pas se dit sous l'en-tête, avec sa ligne : une faute de syntaxe, un nom inconnu, lu comme une macro sans effet, une construction du C++ (une classe, un modèle) passée. Le reste se lit quand même : un en-tête de fournisseur n'a pas à être retouché.
+
+### Les fonctions et leurs blocs
+
+La section « Fonctions » en a une ligne chacune, avec une case. **Cochée**, la fonction devient un bloc de la famille **« Bibliothèques »** : dans le menu de pose, un groupe par bibliothèque ; dans la palette, que l'on cherche par son nom ou par celui de la bibliothèque ; dans l'arbre du projet, d'où elle se glisse sur un diagramme. Une entrée par paramètre que la fonction lit, une sortie par paramètre qu'elle écrit, et son **résultat**, s'il en a un. Décochée, ses blocs le disent, et disent quoi faire. Une fonction que Filaire ne sait pas appeler le dit sur sa ligne, et la case n'en fait pas un bloc (voir « Limites »).
+
+**Les types du C** deviennent des fils :
+
+| En C | Sur le bloc |
+| --- | --- |
+| `int`, `unsigned short`, `int64_t`, `DWORD`, `size_t`… | l'entier de même taille et de même signe (0.39) |
+| `float`, `double` | `SGL`, `DBL` |
+| `bool`, `BOOL`, `BOOLEAN` | un booléen |
+| une `enum` | une énumération du projet, créée d'après l'en-tête |
+| une `struct` | un cluster du projet, créé d'après l'en-tête |
+| `const char*`, `const wchar_t*` | une chaîne d'entrée |
+| `char*`, `wchar_t*` | une chaîne de sortie, dans un tampon de la taille d'un paramètre voisin (« bufferSize »), sinon de 256 caractères |
+| `const double*`, `int valeurs[]` | un tableau d'entrée ; sans `const`, un tableau de sortie |
+| `int*`, `double*`, `Mode*` | une valeur de sortie |
+| `Point*` | un cluster d'entrée et de sortie ; `const Point*`, d'entrée |
+| `HANDLE*`, `void**` | une adresse de sortie |
+| `void*`, `HANDLE`, un pointeur de fonction, une `struct` opaque | une adresse, sur un fil U64, comme dans LabVIEW |
+| `const void*` | des octets d'entrée (U8[]) |
+
+Une `struct` devient un cluster dans la disposition en mémoire de la DLL (`#pragma pack` compris) : un champ `char nom[16]` y est une chaîne, coupée s'il le faut entre deux caractères ; un `unsigned char data[4]`, un tableau ; un pointeur, une adresse ; une `struct` imbriquée, un cluster. Ses types, et les énumérations, se lisent sur la page des types, sans s'y modifier : ils suivent l'en-tête. Un type du projet qui porte déjà le nom (« Point ») l'emporte, et la fonction le dit.
+
+### Les réglages d'une fonction
+
+**« Réglages »**, sur la ligne d'une fonction, montre sa déclaration, puis un tableau de ses paramètres : leur type C, ce qu'ils deviennent sur le bloc, et ce qui se règle, pour ce que la déclaration ne dit pas.
+
+| Réglage | Ce qu'il dit |
+| --- | --- |
+| **Forme** | Ce que porte un pointeur : une valeur, un tableau, une chaîne, une adresse ; un entier, lu comme un nombre ou un booléen. |
+| **Sens** | Entrée, sortie, ou entrée et sortie : la DLL lit-elle ce qu'on lui passe, l'écrit-elle, ou les deux. |
+| **Taille** | Le nombre d'éléments d'un tampon de sortie : un nombre (« 64 »), le nom d'un paramètre entier (sa valeur), ou « len:p », la longueur de l'entrée `p`. |
+| **Valeur** | Un entier calculé seul, au lieu d'une broche : la longueur d'un tableau d'entrée, ou la taille d'un tampon de sortie. |
+| **Codage** | Celui d'une chaîne : UTF-8 ou ANSI. |
+| **Contrôle** du résultat | Aucun ; non nul, négatif : une erreur qui porte le résultat ; nul, adresse nulle : une erreur qui porte le code du système. |
+
+Les choix d'office suivent les annotations de Windows, puis les noms : `_Out_writes_(cchName)` dit la taille d'un tampon, `bufferSize` est la taille de `buffer` qui le précède, et un entier nommé `count`, `len` ou `nSamples` qui suit un tableau d'entrée en est la longueur, calculée seule. `strncpy(char* dest, const char* source, size_t count)` a ainsi une entrée « source », une entrée « count », et une sortie « dest » de `count` caractères.
+
+### Le résultat et les erreurs
+
+Les erreurs d'une bibliothèque ont le code **−14** : la DLL introuvable (le message dit où elle a été cherchée : à côté du programme, puis dans les dossiers de Windows et du PATH, ou ceux des bibliothèques du système) ; d'une autre architecture que le programme (une DLL 32 bits dans un programme 64 bits, une DLL x64 dans un programme ARM64, et inversement) ; dont une DLL qu'elle demande manque ; sans la fonction ; une taille de tampon négative, ou de plus de 2²⁸ éléments. Une gestion d'erreur l'attrape, et son message se lit sur ses bornes.
+
+Le **contrôle** du résultat fait d'un échec que la fonction rend une erreur : non nul (les fonctions qui rendent un code d'état, `FT_STATUS`), négatif (un nombre d'octets, ou −1), nul (les fonctions de Windows qui rendent `FALSE`) ou une adresse nulle (`CreateFile` qui rend `NULL`). Les deux derniers lisent le code d'erreur du système, `GetLastError` ou `errno`, juste après l'appel : l'erreur le porte, avec son texte (« Accès refusé (erreur 5) »).
+
+### Charger et décharger
+
+La bibliothèque se charge au premier appel de l'une de ses fonctions, et chaque fonction se cherche dans la DLL à son premier appel. Un nom seul se cherche **à côté du programme**, puis là où le système cherche : sous Windows, ses dossiers et le PATH ; ailleurs, `LD_LIBRARY_PATH` et les dossiers des bibliothèques. Un chemin relatif se lit depuis le dossier du programme, puis depuis le dossier courant ; un chemin absolu, tel quel. Sous Windows, les DLL dont elle dépend se cherchent d'abord à côté d'elle, et aucune boîte de dialogue ne s'ouvre en cas d'échec : l'erreur revient au programme.
+
+Chaque bibliothèque a trois blocs de plus, dans son groupe :
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| **Charger « nom »** | La charge sans attendre le premier appel, et rend le chemin de la DLL chargée. Un chemin donné en entrée remplace son fichier, jusqu'à ce qu'elle soit déchargée : une DLL choisie pendant l'exécution. Déjà chargée, rien ne change. |
+| **Décharger « nom »** | La décharge, et rend vrai si elle était chargée. L'appel suivant de l'une de ses fonctions la recharge. À ne faire que lorsque plus rien ne s'en sert : ni une autre tâche, ni une adresse qu'elle a rendue. |
+| **« nom » chargée ?** | Vrai si elle l'est. |
+
+Avec des tâches, le chargement, le déchargement et la recherche d'une fonction sont protégés : plusieurs tâches peuvent appeler la même DLL, si la DLL elle-même le permet.
+
+### Dans le code C++
+
+Chaque bibliothèque a son en-tête généré, `fl_dll_<nom>.h` : ses `struct` C, dans la disposition de la DLL, et leurs conversions vers les clusters du projet ; l'objet de la bibliothèque, son nom et son fichier pour ce système ; une fonction par fonction cochée, qui convertit les entrées, appelle la fonction de la DLL par son adresse, et rend les sorties. `strncpy` de `DemoDll` donne :
+
+```cpp
+// char* strncpy(char* dest, const char* source, size_t count);
+inline std::string call_strncpy(const std::string& in_source, const uint64_t& in_count, std::string& out_dest, const char* where)
+{
+    using fn_t = char* (*)(char*, const char*, size_t);
+    static flrt::dll::Function<fn_t> fn(library(), "strncpy", flrt::dll::stack_bytes<char*, const char*, size_t>(), false);
+    const std::size_t n_dest = flrt::dll::count(in_count, "count", where);
+    std::vector<char> c_dest(n_dest + 1, char(0));
+    std::string s_source = flrt::dll::encode(in_source, false);
+    const auto r = fn.get(where)(c_dest.data(), s_source.c_str(), static_cast<size_t>(in_count));
+    out_dest = flrt::dll::decode(c_dest.data(), n_dest, false);
+    return flrt::dll::decode(r, false);
+}
+```
+
+et son bloc, dans le VI : `strncpy_s3_result = fldll_crt::call_strncpy(std::string("Filaire"), static_cast<uint64_t>(4), strncpy_s3_dest_out, "VI « Main », bloc s3");`. `fl_dll.h` (la bibliothèque et ses fonctions, les tailles, les chaînes, les échecs) et `dll_transport.cpp` (`LoadLibraryW`, `LoadLibraryExW`, `GetProcAddress` et `FreeLibrary` sous Windows, `dlopen`, `dlsym` et `dlclose` ailleurs) rejoignent le code généré ; hors de Windows, le programme se lie à `libdl`. Une fonction `__stdcall` d'une DLL 32 bits se trouve aussi sous son nom décoré (`_FT_Open@8`).
+
+## Image
+
+La famille **Image** (0.50), après les Fichiers dans le menu de pose, lit, traite, écrit et capture des images. Rien à installer : les formats et les traitements sont écrits en C++17, sans dépendance, dans `image_codecs.cpp`, qui rejoint le code généré d'un projet qui s'en sert ; la capture et la visionneuse passent par Windows lui-même.
+
+![Le sous-VI « Mire » de l'exemple DemoImage : une image blanche, puis une boucle For dont le registre porte l'image, qui y dessine une bande de couleur et un gris par tour ; un cadre et ses diagonales. Le fil d'une image est un ruban bleu canard](docs/image.png)
+
+### Le fil « image »
+
+Une **image** est une valeur : des pixels rouge, vert, bleu et transparence (RVBA), 8 bits chacun, rangés ligne par ligne depuis le haut. Le pixel (x, y) a x de 0 à gauche et y de 0 en haut. Comme un tableau, une image se copie, et ses copies ne partagent rien ; mais ses pixels ne sont recopiés que lorsqu'une copie change alors qu'une autre les voit encore : passer une image de bloc en bloc, de fil en fil, à un sous-VI ou d'un tour de boucle au suivant ne coûte rien.
+
+- Elle se range dans une variable, locale ou globale, une file d'attente ou un notificateur (pour passer les images d'une tâche qui capture à une tâche qui traite), le champ d'un cluster, l'attribut d'une classe. Elle se compare (« Égal ? » : même taille, mêmes pixels), s'affiche (« image 640 × 480 »), passe par « Sélectionner ».
+- Elle n'a pas de valeur à écrire : pas de constante d'image, et une variable, un champ, un attribut partent de l'image vide. « Taille de l'image » le dit (« vide ? »).
+- Elle ne forme pas de tableau, comme une matrice : « Construire un tableau », un tunnel indexé, « Vider la file » le refusent. Elle n'a pas d'ordre : « Supérieur ? » et les blocs qui trient le refusent aussi.
+- Une **couleur** est un entier U32, `0xAARRGGBB` : l'alpha (la transparence, 255 opaque, 0 transparent), puis le rouge, le vert et le bleu. `0xFFFF0000` est un rouge opaque, `0x80FFFFFF` un blanc à moitié transparent. « Couleur (RVBA) » la compose de ses composantes, de 0 à 255, « Composantes d'une couleur » la décompose. Une constante U32 la montre en hexadécimal si on le lui demande.
+
+### Fichiers
+
+- **« Lire une image »** reconnaît le format au contenu du fichier, quelle que soit son extension : le PNG sous toutes ses formes (gris de 1 à 16 bits, couleurs, palette, transparence, entrelacé), le BMP de 1 à 32 bits (palettes, 16 bits à masques, compressé RLE, de haut en bas), le JPEG classique et progressif (gris, couleurs, CMJN d'Adobe). Une photo prise de côté, que son orientation EXIF dit tournée, se lit droite. Un chemin relatif part du dossier courant.
+- **« Écrire une image »** choisit le format par l'extension : `.png`, sans perte, transparence comprise (en gris si l'image est grise, sans transparence si elle est opaque) ; `.bmp`, sans perte (24 bits, ou 32 bits avec la transparence) ; `.jpg` ou `.jpeg`, avec perte et sans transparence, de la qualité donnée, de 1 à 100 (90 par défaut ; en gris si l'image est grise). Il remplace un fichier qui existe, et rend le chemin, pour enchaîner.
+- Un GIF, un TIFF, un WebP se reconnaissent, et l'erreur le dit : ils ne se lisent pas encore.
+
+### Capture
+
+Sous Windows seulement ; ailleurs, l'erreur −15. Une capture est opaque, en vrais pixels, quelle que soit l'échelle réglée dans Windows (125 %, 150 %) : ce sont ceux des positions de la souris et des fenêtres de la famille Système.
+
+- **« Capturer l'écran »** : l'écran principal, ou, cochée dans les propriétés, tous les écrans ensemble, le bureau entier tel que Windows les place.
+- **« Capturer une zone de l'écran »** : un rectangle, son coin en haut à gauche (x, y) depuis celui de l'écran principal. Ce qui sort des écrans est noir.
+- **« Capturer une fenêtre »** : une fenêtre que « Trouver une fenêtre » ou « Attendre une fenêtre » a trouvée, même cachée derrière d'autres, car elle se dessine elle-même ; son cadre visible, sans les bordures invisibles de Windows 10 et 11. Une fenêtre réduite dans la barre des tâches n'a rien à montrer : l'erreur le dit, et « Réduire ou agrandir la fenêtre » la rend à l'écran.
+
+### Créer et mesurer, transformer, retoucher
+
+- **« Nouvelle image »** : une taille et une couleur de fond ; 0 × 0, l'image vide. **« Taille de l'image »**, **« Lire un pixel »** (sa couleur et ses composantes), **« Écrire un pixel »** (remplacé tel quel, sans mélange).
+- **« Histogramme »** : combien de pixels ont chaque valeur, de 0 à 255, de la luminance ou d'une composante au choix ; un tableau de 256 entiers.
+- **« Comparer deux images »** de même taille : « identiques ? », l'écart moyen et le plus grand écart des composantes (de 0 à 255), le nombre de pixels qui diffèrent, et l'image des écarts, noire là où elles sont égales. Pour contrôler une image contre une référence, avec une tolérance.
+- **« Recadrer »** : la partie dans un rectangle ; ce qui déborde de l'image est coupé. **« Redimensionner »** : à une taille, une largeur ou une hauteur à 0 gardant les proportions ; « Lissé », la moyenne des pixels couverts en réduisant, un mélange des voisins en agrandissant ; « Au plus proche », des pixels francs, pour agrandir une petite image sans flou. **« Pivoter »** d'un quart de tour à droite, d'un demi-tour, d'un quart de tour à gauche ; **« Retourner »** en miroir, horizontal ou vertical.
+- **« Coller une image »** sur un fond, à (x, y), selon sa transparence : un pixel opaque recouvre le fond, un pixel à moitié transparent s'y mélange. Le fond garde sa taille.
+- **« Niveaux de gris »** : la luminance de chaque pixel (0,299 rouge + 0,587 vert + 0,114 bleu). **« Seuil »** : blanc à partir du seuil, noir en dessous ; un seuil négatif est choisi d'après l'image, pour séparer au mieux le clair du sombre (la méthode d'Otsu), et « seuil employé » le dit. **« Luminosité et contraste »**, de −100 à 100 chacun. **« Flou »** gaussien, le rayon étant son écart type, en pixels, comme dans la plupart des logiciels de dessin. **« Contours »** : là où la luminance change vite, en clair sur fond noir (le filtre de Sobel). **« Négatif »**.
+- **« Dessiner un rectangle »** (son contour, d'une épaisseur, ou plein) et **« Dessiner une ligne »**, d'une couleur que sa transparence mélange au fond : pour marquer une zone trouvée.
+
+La transparence est gardée par les traitements qui ne la concernent pas, et comptée par ceux qui mélangent (redimensionner, flouter, coller, dessiner) : un pixel transparent ne teinte pas ses voisins.
+
+### Tableaux
+
+**« Image en tableau de gris »** rend la luminance de chaque pixel, de 0 (noir) à 255 (blanc), en tableau à deux dimensions d'entiers U8 ; **« Image en tableau de couleurs »**, la couleur de chacun, en U32. Une ligne du tableau par ligne de l'image, de haut en bas : `tableau[y][x]`. Les pixels se calculent alors avec les blocs de tableaux, d'analyse ou d'algèbre, et **« Tableau de gris en image »** ou **« Tableau de couleurs en image »** en refont une image ; un tableau d'un autre type de nombres y est converti en entrant. Les lignes doivent avoir toutes la même longueur : une image est un rectangle.
+
+### Montrer l'image
+
+**« Montrer l'image »** écrit l'image en PNG dans le dossier temporaire, sous un nom neuf à chaque fois qui commence par le titre donné, puis l'ouvre dans la visionneuse du système, Photos sous Windows, sans attendre qu'on la ferme. Il rend le chemin du fichier. Sous Linux, par `xdg-open` ; sans bureau, l'erreur le dit, et dit où est l'image.
+
+### Erreurs
+
+L'erreur **−15** : une image vide là où il en faut une, un format inconnu ou un fichier abîmé (le message dit lequel et ce qui ne va pas), une taille impossible (de 1 à 65 535 pixels de côté, 268 millions de pixels au plus), une zone ou un pixel hors de l'image, une valeur hors de ses bornes, la capture hors de Windows, une fenêtre fermée ou réduite. Le fichier lui-même, introuvable ou interdit, lève l'erreur **−3**, comme les autres blocs de fichiers. Une gestion d'erreur les attrape.
+
+### Dans le code C++
+
+Une image est un `flrt::Image` (`fl_image.h`) : une valeur, que ses copies ne partagent qu'en lecture. Chaque bloc est un appel :
+
+```cpp
+const flrt::Image gray_t1 = flrt::image_gray(Mire_sv_mire, "VI « Main », bloc t1");
+const flrt::Image resize_t6 = flrt::image_resize(Mire_sv_mire, 80, 0, std::string("smooth"), "VI « Main », bloc t6");
+flrt::image_write(Mire_sv_mire, join_j0, 90, "VI « Main », bloc e0");
+```
+
+`image_codecs.cpp` et `image_transport.cpp` (l'espace `fl::img`, dont `image_transport.h` déclare l'API) rejoignent les sources du programme, et gdi32, user32 et shell32 ses bibliothèques sous Windows ; le `CMakeLists.txt` généré les nomme aussi. `fl::img::Raster` y est une image nue (sa largeur, sa hauteur, ses octets RVBA) : un nœud de code peut s'en servir, par `image.raster()`, et en faire une image, `flrt::Image(raster)`.
+
+## Caméra et vidéo
+
+La famille **Vidéo** (0.51), après Image dans le menu de pose, lit une caméra et écrit et relit des vidéos. Rien à installer : la caméra passe par le système lui-même, Media Foundation sous Windows, V4L2 sous Linux ; l'AVI est écrit et lu en C++17 dans `video_avi.cpp`, qui rejoint le code généré d'un projet qui s'en sert, avec les codecs JPEG de l'image.
+
+![Le VI principal de l'exemple DemoVideo : « Créer une vidéo », puis une boucle For dont le registre porte la vidéo, qui y ajoute l'image k du sous-VI « Image » ; « Fermer la vidéo », dont le chemin rouvre le film ; une seconde boucle qui compare chaque image à la précédente. Le fil d'une vidéo est vert olive, fin](docs/video.png)
+
+### Les fils « caméra » et « vidéo »
+
+Une **caméra** et une **vidéo** sont des références, comme une liaison : un fil, et toutes ses copies, désignent la même caméra ou la même vidéo. Un bloc qui en reçoit une la rend aussi, sur sa sortie du même nom, pour ordonner ce qui suit : « Ajouter une image » après « Ajouter une image », « Fermer la vidéo » après la dernière.
+
+- Elles se rangent dans une variable, locale ou globale, et passent par une borne à un sous-VI. Elles n'ont pas de valeur à écrire : pas de constante, et une variable part fermée, « caméra fermée », « vidéo fermée ».
+- Elles ne forment pas de tableau, et ne se rangent ni dans une file d'attente, ni dans un cluster, ni encore dans l'attribut d'une classe. Un bloc qui n'est pas de la famille les refuse.
+- Elles se ferment par leur bloc, pour toutes leurs copies ; sinon d'elles-mêmes, quand plus rien ne s'en sert.
+
+### La caméra
+
+- **« Lister les caméras »** : les noms que leur donne le système (« Integrated Webcam », « HD Pro Webcam C920 ») et ce qui les désigne sans ambiguïté (un lien de Windows, `/dev/video0` sous Linux). Une liste vide s'il n'y en a pas.
+- **« Ouvrir une caméra »** : vide, la première ; un numéro, depuis 0 ; sinon son identifiant, ou une partie de son nom. La largeur, la hauteur et la cadence demandées choisissent le format le plus proche qu'elle offre, la taille d'abord, puis la cadence, puis les formats non compressés ; à 0, ses plus grandes. La caméra tourne dès lors, sur un fil d'exécution à elle, et garde sa dernière image.
+- **« Lire l'image de la caméra »** attend une image plus récente que la dernière lue, au plus le délai donné (5 secondes par défaut ; « délai dépassé ? » le dit, et l'image est vide). Une boucle plus lente que la caméra prend toujours la plus récente : « sautées » dit combien sont passées entre-temps, « numéro » compte les images reçues depuis l'ouverture, « instant » le temps écoulé depuis. Une boucle cadencée la lit à son rythme.
+- **« Propriétés de la caméra »** : son nom, la taille et la cadence obtenues, son format (« MJPG », « YUY2 », « NV12 »…), les images reçues. **« Fermer la caméra »** la rend au système : une lecture qui l'attendait dans une autre tâche l'apprend aussitôt.
+- Sous Windows, la caméra doit être permise aux applications de bureau (Paramètres > Confidentialité > Caméra) ; sous Linux, l'utilisateur doit pouvoir ouvrir `/dev/video*` (le groupe « video »). Les deux refus se disent.
+
+### Écrire une vidéo
+
+- **« Créer une vidéo »** ouvre un AVI en MJPEG, à une cadence (25 images par seconde par défaut ; 29,97 et 59,94 s'écrivent exactement, 30000/1001 et 60000/1001) et une qualité JPEG (85 par défaut) ; un fichier qui existe est remplacé. **« Ajouter une image »** y ajoute une image, et rend le nombre d'images écrites ; la première fixe la taille, que les suivantes doivent avoir (« Redimensionner » de la famille Image, sinon).
+- **« Fermer la vidéo »** écrit ses index et ses tailles, et rend son chemin : câblé à « Ouvrir une vidéo », il la rouvre une fois écrite. Au-delà d'un gigaoctet, la vidéo continue en segments OpenDML, que Windows, VLC, FFmpeg et OpenCV lisent d'un seul tenant.
+- Un programme arrêté en route laisse une vidéo lisible jusqu'à ses dernières images : son en-tête dit la piste dès la première, et les lecteurs, Filaire compris, parcourent alors ses données.
+
+### Lire une vidéo
+
+- **« Ouvrir une vidéo »** : un AVI en MJPEG (le sien, celui d'une caméra, de FFmpeg ou d'OpenCV) ou non compressé, partout ; sous Windows, aussi un MP4, un MOV, un WMV ou un AVI d'un autre codec, par Media Foundation.
+- **« Lire une image de la vidéo »** : l'image de ce rang, depuis 0 ; −1, la suivante. Après la dernière, l'image vide et « fin ? » vrai. Dans un AVI en MJPEG, chaque image se lit directement ; dans un MP4, une image lointaine repart de l'image clé d'avant.
+- **« Propriétés de la vidéo »** : la largeur et la hauteur, la cadence, le nombre d'images, la durée et le codec ; pour une vidéo qu'on écrit, ce qui est écrit jusque-là. Une vidéo qui ne dit pas sa cadence en a 25 par seconde, comme chez FFmpeg.
+
+### Erreurs
+
+L'erreur **−16** : aucune caméra branchée, un numéro ou un nom qui n'en désigne aucune (le message les nomme), une caméra prise par un autre programme, débranchée en route, qui refuse ses formats, ou que Windows refuse ; une vidéo fermée, lue alors qu'on l'écrit ou écrite alors qu'on la lit, abîmée, d'un codec que ce système ne lit pas (hors de Windows, autre chose que l'AVI en MJPEG ou non compressé), une image d'une autre taille que la première, une cadence ou une qualité hors de leurs bornes. Le fichier lui-même, introuvable ou impossible à créer, lève l'erreur −3 ; une image vide, l'erreur −15 de la famille Image. Une gestion d'erreur les attrape.
+
+### Dans le code C++
+
+Une caméra est un `flrt::Camera`, une vidéo un `flrt::Video` (`fl_video.h`) : des références, que leurs copies partagent. Chaque bloc est un appel :
+
+```cpp
+const flrt::Video create_f2 = flrt::video_create(join_f1, 25.0, 85, "VI « Main », bloc f2");
+write_i2_count = flrt::video_write(reg_l1_t1, Image_i1_image, "VI « Main », bloc i2");
+close_f3_path = flrt::video_close(reg_l1_t1, "VI « Main », bloc f3");
+camera_read_m2_image = flrt::camera_read(reg_l3_t1, 2000, camera_read_m2_number, camera_read_m2_seconds, camera_read_m2_skipped, camera_read_m2_timedout, "VI « Main », bloc m2");
+```
+
+`video_transport.cpp` et `video_avi.cpp` (l'espace `fl::vid`, dont `video_transport.h` déclare l'API) rejoignent les sources du programme, avec `image_codecs.cpp` ; le `CMakeLists.txt` généré les nomme aussi, et lie les fils d'exécution. Media Foundation est chargé à la demande, par le chemin du système : rien de plus à lier sous Windows, et un Windows sans lui (une édition N sans le « Media Feature Pack ») le dit.
+
+## Son
+
+La famille **Son** (0.52), après Vidéo dans le menu de pose, lit et écrit des fichiers WAV, enregistre le micro, joue sur le haut-parleur, et crée, mesure et transforme des sons. Rien à installer : le WAV et les traitements sont écrits en C++17 dans `sound_codecs.cpp`, qui rejoint le code généré d'un projet qui s'en sert ; le micro et la sortie passent par le système lui-même, WASAPI sous Windows, ALSA sous Linux.
+
+![Le VI principal de l'exemple DemoSon : « Générer un son » fait un la de 440 Hz, écrit en WAV, relu et comparé ; « Niveau du son » et « Son en tableau », suivi de « Fréquence dominante » ; deux notes mises bout à bout, réunies en stéréo et écrites ; une gestion d'erreur qui joue la mélodie et enregistre le micro. Le fil d'un son est un ruban rouge brique, son âme rythmée](docs/son.png)
+
+### Le fil « son »
+
+Un **son** est une valeur, comme une image : des échantillons, en flottants, sur une ou plusieurs voies (1 : mono ; 2 : stéréo, la gauche puis la droite ; jusqu'à 32), pris à une fréquence d'échantillonnage, un nombre entier de hertz (44 100 pour un CD, 48 000 pour une vidéo). La pleine échelle va de −1 à 1 : 0 dBFS.
+
+- Il se copie comme un tableau, sans recopier ses échantillons : chaque bloc en produit de nouveaux, et rien ne les change en place. Il se compare (« Égal ? »), se range dans une variable, une file d'attente, le champ d'un cluster ou l'attribut d'une classe, et passe par une borne à un sous-VI.
+- Il n'a pas de valeur à écrire : pas de constante, et une variable part vide, « son vide ». « Afficher » le résume : « son de 1 s, 44100 Hz, mono ».
+- Il ne forme pas de tableau, et n'a pas d'ordre. Pour en amasser plusieurs, « Mettre bout à bout » sur un registre à décalage, qui part d'un son vide.
+- Un son tient au plus 268 millions d'échantillons, toutes voies comprises (un gigaoctet) : 50 minutes de stéréo à 44,1 kHz. Une valeur au-delà de ±1 est gardée telle quelle, et écrêtée seulement quand elle part vers un WAV en entiers ou vers une sortie.
+
+### Fichier
+
+- **« Lire un son »** : un WAV, quelle que soit son extension. Le PCM de 8, 16, 24 et 32 bits, et les flottants de 32 et 64 bits, de 1 à 32 voies ; l'en-tête simple ou étendu (WAVE_FORMAT_EXTENSIBLE), des bits utiles dans un contenant plus grand (12 bits dans 16) ; le RF64, le WAV de plus de 4 Go ; les blocs que Filaire ne lit pas (LIST, les métadonnées) sont sautés ; un WAV dont l'écriture a été interrompue, et dont l'en-tête ne dit pas la taille, se lit jusqu'au bout du fichier. Le A-law, le µ-law, l'ADPCM et le MP3 dans un WAV se refusent, en le disant.
+- **« Écrire un son »** : au choix, PCM 16 bits (celui d'un CD), 24 bits, ou flottants de 32 bits, sans perte. Au-delà de deux voies, l'en-tête étendu, les voies placées comme celles d'un 5.1 (six voies) ou d'un 7.1 (huit). Rend le chemin, pour enchaîner : « Lire un son » câblé derrière relit ce qui vient d'être écrit.
+
+### Micro et haut-parleur
+
+- **« Lister les périphériques audio »** : les entrées (micros, entrées ligne) et les sorties (haut-parleurs, casques, écrans HDMI), par leur nom : sous Windows, ceux des réglages du son (« Microphone (Realtek Audio) ») ; sous Linux, les noms ALSA (« default », « hw:CARD=PCH,DEV=0 »).
+- **Une entrée, une sortie** se désigne vide (celle du système), par son numéro dans cette liste, depuis 0, par son nom, ou par une partie de son nom, sans la casse des lettres sans accent ; sous Linux, aussi par un nom ALSA que la liste ne donne pas (« hw:1,0 », « plughw:CARD=USB »).
+- **« Enregistrer un son »** : le micro pendant une durée (jusqu'à une heure), rendu quand c'est fini, à la fréquence et aux voies demandées, quoi que le micro envoie. Sous Windows, le son du micro arrive au format du mélange de Windows, et Filaire le convertit ; sous Linux, ALSA le convertit.
+- **« Jouer un son »** : en attendant la fin (le bloc rend la main quand le son est fini) ou tout de suite, le son continuant derrière, sur un fil d'exécution à lui, pendant que le programme avance. Un autre son joué remplace celui-là ; **« Arrêter le son »** l'arrête, et dit s'il jouait encore ; la fin du programme l'arrête aussi. Le bloc rend le son joué, pour ordonner la suite : un bloc câblé à sa sortie s'exécute après lui.
+- Sous Windows, le micro doit être permis aux applications de bureau (Paramètres > Confidentialité > Microphone) ; sous Linux, l'utilisateur doit être du groupe « audio » quand le système le demande. Un périphérique pris par un autre programme (en mode exclusif, sous Windows), débranché en route ou qui ne répond plus, se dit ; un son joué sans attendre dont la sortie lâche le dit au son suivant, ou à « Arrêter le son ».
+
+### Créer et mesurer
+
+- **« Générer un son »** : un son de test, la même forme sur chaque voie, comme les signaux de la famille Signal : sinus, carré (à 50 %), triangle, dents de scie, bruit blanc (uniforme entre −amplitude et amplitude) ou silence. De quoi faire un bip, une alarme, un signal de mesure.
+- **« Niveau du son »** : la valeur efficace (RMS) et la crête, sur toutes ses voies, en valeur et en dBFS : un sinus qui atteint la pleine échelle a une crête de 0 dBFS et une valeur efficace de −3,01 dBFS ; le silence, −∞.
+- **« Propriétés du son »** : la fréquence d'échantillonnage, le nombre de voies, le nombre d'échantillons de chaque voie, la durée ; 0 partout pour le son vide, que « vide ? » signale.
+- **« Son en tableau »** : les valeurs d'une voie (0 : la première, la gauche d'un son stéréo ; −1 : la moyenne des voies), en flottants de −1 à 1, et la fréquence d'échantillonnage : de quoi passer le son aux familles Signal et Analyse, « Fréquence dominante », « Spectre d'amplitude », les filtres, les statistiques. **« Tableau en son »** fait le chemin inverse : un son mono, que « Réunir en stéréo » peut associer à un autre.
+
+### Transformer
+
+- **« Extraire une partie »** : depuis un début, pendant une durée, en secondes, arrondies à l'échantillon ; une durée négative va jusqu'au bout.
+- **« Mettre bout à bout »** : le second son après le premier, de même fréquence et de mêmes voies. Un son vide laisse l'autre tel quel.
+- **« Changer le volume »** : un gain en décibels ; −6 dB divise à peu près l'amplitude par deux, −∞ donne le silence.
+- **« Rééchantillonner »** : à une autre fréquence (0 : la même), par un filtre en sinus cardinal fenêtré, qui retire ce que la nouvelle fréquence ne peut pas porter (le repli est à −100 dB et plus bas) ; et à un autre nombre de voies (0 : le même) : d'une voie à plusieurs, la même sur chacune ; de plusieurs à une, leur moyenne ; sinon les premières, et du silence pour celles qui s'ajoutent. « Mettre bout à bout » et « Réunir en stéréo » demandent deux sons accordés : ce bloc les accorde.
+- **« Réunir en stéréo »** : la gauche et la droite, la première voie de chacun de deux sons de même fréquence, le plus court complété de silence.
+
+### Erreurs
+
+L'erreur **−17** : un son vide là où il en faut un, un WAV abîmé, compressé ou trop long (le message dit lequel et ce qui ne va pas), un format, une forme ou une voie inconnus, une fréquence d'échantillonnage qui n'est pas un nombre entier de hertz de 1 à 1 000 000, plus de 32 voies, deux sons qui ne s'accordent pas ; aucun micro ou aucune sortie, un numéro ou un nom qui n'en désigne aucune (le message nomme ceux qui existent), un périphérique pris par un autre programme, débranché, bloqué, ou que Windows refuse. Le fichier lui-même, introuvable ou impossible à écrire, lève l'erreur −3. Une gestion d'erreur les attrape.
+
+### Dans le code C++
+
+Un son est un `flrt::Sound` (`fl_sound.h`) : une valeur, dont les copies partagent les échantillons, que rien ne change. Chaque bloc est un appel :
+
+```cpp
+const flrt::Sound generate_g1 = flrt::sound_generate(std::string("sinus"), 440.0, 0.5, 1.0, 44100.0, 1, "VI « Main », bloc g1");
+const std::string write_w1 = flrt::sound_write(generate_g1, join_f1, std::string("32 bits flottants"), "VI « Main », bloc w1");
+flrt::sound_to_array(generate_g1, 0, to_array_a1_values, to_array_a1_rate, "VI « Main », bloc a1");
+flrt::sound_play(stereo_m1, std::string(""), true, "VI « Main », bloc e4");
+```
+
+`sound_codecs.cpp` et `sound_transport.cpp` (l'espace `fl::snd`, dont `sound_transport.h` déclare l'API) rejoignent les sources du programme ; le `CMakeLists.txt` généré les nomme aussi, et lie les fils d'exécution (celui du son joué sans attendre). WASAPI est appelé par COM, `ole32.dll` chargée à la demande depuis le dossier du système ; ALSA, `libasound.so.2`, de même : un Linux sans elle (un serveur sans son) le dit, et le reste du programme marche. `fl::snd::Clip` y est un son nu (sa fréquence, ses voies, ses échantillons entrelacés) : un nœud de code peut s'en servir, par `son.clip()`, et en faire un son, `flrt::Sound(clip)`.
+
+## Wi-Fi
+
+La famille **Wi-Fi** (0.53), après Son dans le menu de pose, lit les réseaux que voit le PC et fait les calculs de leur RSSI, la puissance reçue d'un point d'accès. Rien à installer : les réseaux se lisent par l'API du système, Native Wifi sous Windows (`wlanapi.dll`, cherché à la demande), nl80211 sous Linux (une socket netlink, sans libnl ni iw) ; les calculs et la lecture des trames sont écrits en C++17 dans `wifi_calc.cpp`, qui rejoint le code généré. Aucun nouveau type de fil : les blocs rendent des chaînes, des nombres et des tableaux.
+
+![Le VI principal de l'exemple DemoWifi : « Calibrer le modèle » sur des mesures enregistrées ; « Lisser le RSSI » par la médiane glissante, puis « Lisser le RSSI pas à pas » dans une boucle For, sur un registre à décalage ; « Distance d'après le RSSI », « dBm en mW » et « Position par trilatération » pour trois points d'accès ; puis, dans une gestion d'erreur, les interfaces, les réseaux visibles et le réseau connecté.](docs/wifi.png)
+
+### Réseaux
+
+- **« Lister les interfaces Wi-Fi »** : leurs noms, sous Windows ceux du gestionnaire de périphériques (« Intel(R) Wi-Fi 6 AX201 160MHz »), sous Linux ceux du noyau (« wlan0 », « wlp2s0 »). Un tableau vide s'il n'y en a aucune. Les autres blocs désignent une interface vide (la première), par son numéro dans cette liste, depuis 0, par son nom ou par une partie de son nom.
+- **« Lister les réseaux Wi-Fi »** : les points d'accès que voit l'interface, du plus fort au plus faible, en tableaux de même longueur : leur nom (le SSID ; vide pour un réseau caché ; un octet qui n'est pas de l'UTF-8 s'écrit `\xNN`), leur BSSID, leur RSSI en dBm, leur canal, leur bande, leur sécurité et l'âge de la mesure, en secondes. Un même réseau a souvent plusieurs points d'accès, chacun à son BSSID : une box et ses répéteurs, ses bandes de 2,4 et 5 GHz.
+- **« nouveau balayage ? »** vrai : un balayage, attendu jusqu'à sa fin (quelques secondes ; 10 au plus) ; faux : les réseaux tels que le système les a vus en dernier, aussitôt. Sous Linux, un balayage demande les droits d'administrateur : sans eux, le bloc lit ce que le système a vu récemment (NetworkManager balaie de lui-même), et l'âge dit de quand date chaque mesure.
+- **La sécurité** se lit dans les éléments RSN et WPA des trames : « ouvert », « WEP », « WPA », « WPA2 », « WPA3 », leurs mélanges (« WPA2/WPA3 », le mode de transition), leurs versions « Entreprise » (802.1X), « WPA3-Entreprise 192 bits », « OWE » (le réseau ouvert chiffré).
+- **« Réseau Wi-Fi connecté »** : le nom, le BSSID, le RSSI, le canal, la bande et la sécurité du point d'accès auquel l'interface est associée, et le débit de la liaison en Mbit/s ; « connecté ? » faux, le reste vide et le RSSI NaN, si elle ne l'est à aucun.
+- **« Mesurer le RSSI »** : celui d'un point d'accès désigné par son BSSID (« 3c:a6:2f:12:34:56 », ou « 3C-A6-2F-12-34-56 »), ou d'un réseau désigné par son nom, son point d'accès le plus fort ; NaN, et « trouvé ? » faux, si le balayage ne l'a pas vu.
+- Sous **Windows 11** (24H2 et après), lister les réseaux et lire la connexion demandent l'accès à la localisation : Paramètres > Confidentialité et sécurité > Localisation, « Services de localisation », puis « Autoriser les applications de bureau à accéder à votre emplacement ». Sans lui, le bloc lève l'erreur −18 et le dit.
+
+### Puissance et lissage
+
+- **« dBm en mW »**, **« mW en dBm »** : 0 dBm vaut 1 mW, −30 dBm 0,001 mW ; 10 dB de moins, dix fois moins de puissance. Sur un nombre ou, élément par élément, sur un tableau.
+- **« Lisser le RSSI »** : une série de mesures, mesure par mesure, sur une fenêtre de N : la moyenne glissante des N dernières, leur médiane (qui ignore une mesure aberrante : une porte qui se ferme, quelqu'un qui passe), ou la moyenne exponentielle (α = 2/(N + 1)). La moyenne se fait en dBm, comme le modèle de propagation l'attend. Une mesure NaN, un balayage qui n'a pas vu le réseau, est sautée.
+- **« Lisser le RSSI pas à pas »** : un pas de la moyenne exponentielle, pour une boucle : le lissé précédent sur un registre à décalage, la nouvelle mesure, et « recommencer ? » vrai au premier tour (i = 0).
+
+### Distance et position
+
+- **Le modèle log-distance** : RSSI = RSSI à 1 m − 10·n·log₁₀(d), d en mètres. Le RSSI à 1 m vaut −40 dBm environ pour une box ; l'exposant n, 2 en espace libre, de 2,5 à 4 dans un bâtiment. **« Distance d'après le RSSI »** l'applique dans un sens, **« RSSI attendu à une distance »** dans l'autre ; sur un nombre ou sur un tableau.
+- **« Calibrer le modèle »** : mesurez le RSSI à des distances connues (1, 2, 4, 8 m, plusieurs fois chacune) ; le bloc ajuste le modèle à ces mesures, par les moindres carrés, et rend le RSSI à 1 m, l'exposant et l'écart type des mesures autour du modèle, en dB. Sans calibrage, une distance estimée peut varier du simple au double d'une pièce à l'autre.
+- **« Position par trilatération »** : les positions de trois points d'accès ou plus (X et Y, en mètres, sur un plan) et leurs distances donnent la position qui s'accorde le mieux à toutes, aux moindres carrés ; « écart » dit à quel point les distances s'accordent. Les points d'accès ne doivent pas être alignés : la position aurait alors deux solutions, de part et d'autre de leur droite.
+
+### Erreurs
+
+L'erreur **−18** : aucune interface Wi-Fi (le message dit pourquoi : pas de carte, pas de pilote, le service « Configuration automatique WLAN » arrêté), une interface éteinte ou sa radio coupée (mode avion), Windows qui refuse l'accès aux réseaux (la localisation), une fenêtre de lissage hors de 1 à 1 000 000, un exposant qui n'est pas positif, une distance qui ne l'est pas, des tableaux de longueurs différentes, moins de deux distances différentes pour calibrer, moins de trois points d'accès ou des points alignés pour une position. « Lister les interfaces Wi-Fi » ne lève d'erreur que si le système ne répond pas.
+
+### Dans le code C++
+
+Chaque bloc est un appel ; les conversions et le modèle, sur un tableau, passent par `flrt::map_n` :
+
+```cpp
+flrt::wifi_scan(std::string(""), true, scan_e3_names, scan_e3_bssids, scan_e3_rssi, scan_e3_channels, scan_e3_bands, scan_e3_security, scan_e3_ages, "VI « Main », bloc e3");
+flrt::wifi_calibrate(f64_array_k1, f64_array_k2, calibrate_b1_at1m, calibrate_b1_n, calibrate_b1_sigma, "VI « Main », bloc b1");
+const double smooth_step_i3 = flrt::wifi_smooth_step(reg_l1_t2, elem_l1_t1, eq_i1, 5, "VI « Main », bloc i3");
+flrt::wifi_trilaterate(f64_array_k6, f64_array_k7, distance_b3, trilaterate_b4_px, trilaterate_b4_py, trilaterate_b4_residual, "VI « Main », bloc b4");
+```
+
+`wifi_calc.cpp` et `wifi_transport.cpp` (l'espace `fl::wifi`, dont `wifi_transport.h` déclare l'API) rejoignent les sources du programme ; le `CMakeLists.txt` généré les nomme aussi, sans rien lier de plus.
+
+## Bluetooth
+
+La famille **Bluetooth** (0.54), après Wi-Fi dans le menu de pose, cherche les appareils Bluetooth que voit le PC, mesure leur RSSI et écoute les annonces des appareils BLE. Rien à installer : sous Windows, l'API Bluetooth (`BluetoothApis.dll`) pour les appareils classiques et WinRT (`combase.dll`) pour le BLE, cherchées à la demande dans le dossier du système ; sous Linux, BlueZ, le service Bluetooth, à travers le bus système D-Bus, dont le protocole est écrit en C++17 dans `bluetooth_calc.cpp`, sans libdbus ni bluetoothctl. Aucun nouveau type de fil pour ces blocs-là : ils rendent des chaînes, des nombres et des tableaux ; la connexion à un appareil (0.58), dans la même famille, a le sien (voir « Connexion à un appareil BLE (GATT) »).
+
+![Le VI principal de l'exemple DemoBluetooth : « Lire un iBeacon » sur les données du fabricant d'une annonce ; « Médiane » de mesures enregistrées du RSSI, « Distance d'après le RSSI » avec la puissance à 1 m de la balise, puis la proximité par deux comparaisons ; et, dans une gestion d'erreur, « Lister les adaptateurs Bluetooth », « Chercher les appareils Bluetooth » et le plus fort mis en texte, « Écouter les annonces BLE » et une boucle For qui compte les iBeacon parmi elles.](docs/bluetooth.png)
+
+### Classique ou BLE
+
+Le Bluetooth **classique** (BR/EDR) relie les casques, les téléphones, les autoradios : il répond quand on le cherche. Le **BLE** (Bluetooth Low Energy) sert aux balises, aux montres et aux capteurs : ils annoncent leur présence plusieurs fois par seconde, sans qu'on le leur demande, et leurs annonces portent des données. Un téléphone fait les deux.
+
+### Appareils
+
+- **« Lister les adaptateurs Bluetooth »** : leurs noms (sous Linux, ceux du noyau : « hci0 » ; sous Windows, celui de la radio, souvent le nom du PC) et leurs adresses. Les autres blocs désignent un adaptateur par son numéro dans cette liste, depuis 0, par son nom ou par son adresse ; vide : le premier. Sous Windows, le BLE passe par l'adaptateur par défaut.
+- **« Chercher les appareils Bluetooth »** : les appareils vus pendant la durée, du plus fort au plus faible, en tableaux de même longueur : leur nom (vide s'il ne l'a pas dit), leur adresse (« C0:FF:EE:00:00:01 »), leur RSSI en dBm, leur type (« classique », « BLE », « classique et BLE ») et leur catégorie, tirée de la classe d'un appareil classique ou de l'apparence d'un appareil BLE : « téléphone », « ordinateur portable », « casque micro », « écouteurs », « montre », « clavier », « souris », « balise »… ; vide si l'appareil ne la dit pas. Un appareil connecté compte, même s'il ne répond pas à la recherche ; son RSSI est alors NaN. Le type de recherche : « tous », « classiques » ou « BLE ». Sous Windows, la recherche classique dure un multiple de 1,28 s.
+- **« Mesurer le RSSI d'un appareil »** : celui d'un appareil désigné par son adresse (« C0:FF:EE:00:00:01 », « c0-ff-ee-00-00-01 » ou « c0ffee000001 ») ou par son nom, sans tenir compte de la casse, mesuré pendant la durée : chaque mesure et son instant, en secondes depuis le début, et leur médiane, qui ignore une mesure aberrante ; « trouvé ? » faux, la médiane NaN et les tableaux vides s'il n'a pas été vu. Un appareil ne dit souvent son nom qu'au bout d'un moment : les mesures d'avant comptent.
+- **Une adresse qui change** : un téléphone ou une montre récente change d'adresse BLE toutes les quelques minutes, pour ne pas être suivi ; désignez-le par son nom. Une balise garde la sienne.
+- Sous **Windows**, le RSSI ne se mesure que pour un appareil BLE : Windows ne le donne pas pour un appareil classique, et « Mesurer le RSSI d'un appareil » le dit par une erreur. Sous **Linux**, BlueZ ne signale un RSSI que s'il change : deux mesures égales de suite n'en font qu'une, sauf pour un appareil qui annonce des données, que BlueZ signale à chaque annonce.
+
+### Annonces BLE
+
+- **« Écouter les annonces BLE »** : les annonces reçues pendant la durée, une par élément, dans l'ordre où elles arrivent : leur instant, l'adresse et le nom de l'appareil (le dernier qu'il a dit), le RSSI, la puissance d'émission annoncée (NaN si l'annonce ne la dit pas), les données du fabricant en hexadécimal (l'identifiant du fabricant, le poids faible d'abord : « 4c00… » pour Apple, puis ses données), les données de service (« UUID=hexadécimal ») et les UUID des services annoncés ; plusieurs séparés par « ; ». « appareil » vide : tous ; sinon l'adresse ou le nom de l'un d'eux.
+- **« Lire un iBeacon »** : ce que disent les données du fabricant d'une balise iBeacon, le format d'Apple que suivent la plupart des balises : son UUID (celui d'un lieu ou d'une entreprise), son major et son minor (un bâtiment, une salle…) et sa puissance mesurée à 1 m, en dBm ; « iBeacon ? » faux si les données n'en sont pas. Les données avec l'identifiant d'Apple (« 4c000215… ») ou sans lui (« 0215… »).
+- **Le RSSI d'une balise** se lisse par « Lisser le RSSI » et se change en distance par « Distance d'après le RSSI », de la famille Wi-Fi, la puissance à 1 m de la balise servant de RSSI à 1 m : les calculs sont ceux du Wi-Fi, tels quels.
+
+### Erreurs
+
+L'erreur **−19** : aucun adaptateur (pas de clé ni de carte Bluetooth, ou pas de pilote), un adaptateur éteint (« bluetoothctl power on » l'allume, sous Linux) ou bloqué (le mode avion), pas de bus système D-Bus ou pas de BlueZ (« sudo systemctl start bluetooth »), BlueZ qui refuse l'accès ou la recherche, Windows qui refuse l'écoute (le Bluetooth désactivé, une stratégie, votre accord demandé), une durée hors de 0 à 3600 s, un appareil à mesurer non désigné, des données qui ne sont pas de l'hexadécimal. « Lister les adaptateurs Bluetooth » ne lève d'erreur que si le système ne répond pas.
+
+### Dans le code C++
+
+Chaque bloc est un appel :
+
+```cpp
+flrt::bt_scan(std::string(""), 4.0, std::string("tous"), scan_e4_names, scan_e4_addresses, scan_e4_rssi, scan_e4_kinds, scan_e4_categories, "VI « Main », bloc e4");
+rssi_b4_rssi = flrt::bt_rssi(std::string(""), std::string("Balise"), 3.0, rssi_b4_samples, rssi_b4_times, rssi_b4_found, rssi_b4_name, rssi_b4_address, "VI « Main », bloc b4");
+flrt::bt_listen(std::string(""), 2.0, std::string(""), listen_e19_times, listen_e19_addresses, listen_e19_names, listen_e19_rssi, listen_e19_tx, listen_e19_manufacturer, listen_e19_service, listen_e19_uuids, "VI « Main », bloc e19");
+flrt::bt_ibeacon(elem_l1_t1, ibeacon_i1_valid, ibeacon_i1_uuid, ibeacon_i1_major, ibeacon_i1_minor, ibeacon_i1_power, "VI « Main », bloc i1");
+```
+
+`bluetooth_calc.cpp` et `bluetooth_transport.cpp` (l'espace `fl::bt`, dont `bluetooth_transport.h` déclare l'API) rejoignent les sources du programme ; le `CMakeLists.txt` généré les nomme aussi, sans rien lier de plus. Sous Linux, le programme parle au bus système par une socket Unix, comme `busctl`, et s'y présente sous son identité (EXTERNAL) : ce que la règle de BlueZ permet à l'utilisateur, il le peut.
+
+## Connexion à un appareil BLE (GATT)
+
+Les groupes **Connexion GATT** et **Mesures standard** (0.58) de la famille Bluetooth se connectent à un appareil BLE, lisent et écrivent ses caractéristiques et reçoivent ses notifications. Rien à installer : sous Linux, BlueZ, à travers le bus système D-Bus, comme les blocs de la 0.54 ; sous Windows, WinRT, cherché à la demande dans `combase.dll` (Windows 10 version 1703 ou plus récent).
+
+![Le VI principal de l'exemple DemoGatt : dans une gestion d'erreur, « Connecter un appareil BLE » sur le nom « Cardio », puis, au fil bleu de l'appareil, « Lister les caractéristiques », deux « Lire une caractéristique » (le nom, 2a00 ; la batterie, 2a19, dont « Octet » prend la valeur), « Activer les notifications » sur 2a37, une boucle For de dix tours où « Attendre une notification » et « Décoder la fréquence cardiaque » donnent les battements par minute, et « Déconnecter l'appareil BLE ».](docs/gatt.png)
+
+### Le GATT
+
+Un appareil BLE range ce qu'il sait en **services** (la batterie, la fréquence cardiaque, les informations sur l'appareil…), et chaque service en **caractéristiques** : une valeur, que l'on lit, que l'on écrit, ou que l'appareil envoie quand elle change (une notification). Chacune se désigne par un UUID : court pour celles que le Bluetooth normalise (« 2A19 », le niveau de batterie ; « 2A37 », la mesure de fréquence cardiaque), entier pour les autres (« 6e400003-b5a3-f393-e0a9-e50e24dcca9e »). La casse et la forme ne comptent pas : « 2A19 », « 0x2a19 » et « 00002a19-0000-1000-8000-00805f9b34fb » désignent la même.
+
+### Le fil « appareil BLE »
+
+- « Connecter un appareil BLE » le rend ; les autres blocs du groupe le prennent et le rendent tel quel, de quoi les enchaîner dans l'ordre voulu. Bleu, fin : une référence, comme une caméra ; ses copies désignent la même connexion.
+- Une variable, une globale, une broche de nœud de code peuvent être un appareil BLE : il part non connecté, n'a pas de constante, ne forme pas de tableau et ne va pas dans une file d'attente. Il se passe à une tâche : les blocs de deux tâches sur le même appareil passent l'un après l'autre, et une attente de notification n'empêche pas l'autre tâche de lire ou d'écrire.
+
+### Se connecter
+
+- **« Connecter un appareil BLE »** : l'appareil, désigné par son adresse (« C0:FF:EE:00:00:01 », « c0-ff-ee-00-00-01 » ou « c0ffee000001 ») ou par son nom (exact, ou sans tenir compte de la casse) ; l'adaptateur, comme pour les blocs de la 0.54 (vide : le premier). Un appareil que le système ne connaît pas encore est d'abord cherché, le temps du délai, en millisecondes (10 s par défaut ; −1 : une heure). Rend aussi le nom et l'adresse de l'appareil.
+- Un appareil BLE connecté à un téléphone ne s'annonce souvent plus, et ne se trouve donc pas : déconnectez-le d'abord de son application.
+- **« Lister les caractéristiques »** : les caractéristiques de l'appareil, en tableaux de même longueur, dans l'ordre de l'appareil : l'UUID de leur service et le leur, leur nom quand il est connu (« Niveau de batterie », « Nom de l'appareil », « Émission du port série (notifications) »…) et ce qu'elles permettent (« lecture, notification », « écriture sans réponse »…). Elles sont lues à la connexion : ce bloc ne demande rien à l'appareil. Sous Windows, les services que Windows se réserve (claviers, souris) n'y sont pas.
+
+### Lire et écrire
+
+- **« Lire une caractéristique »** : sa valeur, lue sur l'appareil, jamais dans un cache du système. **« Écrire une caractéristique »** : ces octets ; « avec réponse ? » vrai, l'appareil confirme, et une écriture qu'il refuse le dit ; faux, plus rapide et sans confirmation, ce qu'il faut à une caractéristique qui n'offre que l'écriture sans réponse. Chacune attend la réponse au plus 30 s.
+- **Des octets dans une chaîne**, comme ceux des liaisons (0.35) : « Octet » en prend un, « Octets en nombres » les lit en nombres (le GATT met le poids faible en tête), « Octets en hexadécimal » les montre ; « Hexadécimal en octets » et « Nombres en octets » en font pour une écriture. Un texte (le nom de l'appareil, 2a00 ; son fabricant, 2a29) se lit et s'écrit tel quel.
+- « service », facultatif, départage deux caractéristiques du même UUID dans deux services ; vide : le premier service qui l'a.
+- **Un port série BLE** : beaucoup de cartes (nRF, ESP32) offrent celui de Nordic : on écrit dans 6e400002-b5a3-f393-e0a9-e50e24dcca9e et l'on reçoit par les notifications de 6e400003-…, un texte qui se lit tel quel.
+
+### Notifications
+
+- **« Activer les notifications »** demande à l'appareil d'envoyer chaque nouvelle valeur de la caractéristique : ses notifications, ou ses indications si elle n'a que celles-ci. « activer ? » faux les arrête ; celles qui attendent restent.
+- **« Attendre une notification »** prend la plus ancienne valeur reçue et pas encore prise, attendue au plus le délai, en millisecondes (−1 : sans fin ; 0 : sans attendre). Une boucle qui l'appelle reçoit chaque valeur, dans l'ordre, sans en perdre : elles attendent pendant que le diagramme fait autre chose, jusqu'à 10 000 par caractéristique (au-delà, la plus ancienne se perd). Faute de valeur à temps : une valeur vide et « reçue ? » faux. Dans une tâche priée de s'arrêter, l'attente tourne court.
+
+### Mesures standard
+
+- **« Décoder la fréquence cardiaque »** : une mesure de la caractéristique 2a37 (service 180d), celle des ceintures et des montres : les battements par minute, sur 8 ou 16 bits ; le contact avec la peau, quand le capteur le mesure ; l'énergie dépensée depuis la remise à zéro, en kJ (−1 si la mesure ne la dit pas) ; les intervalles RR, d'un battement au suivant, en secondes.
+- **« Décoder un nombre IEEE 11073 »** : le nombre des appareils de santé et de sport (la température d'un thermomètre, 2a1c, à la position 1, après ses drapeaux ; une tension artérielle, 2a35 ; une glycémie, 2a18), sur 32 bits (FLOAT) ou 16 bits (SFLOAT) : une mantisse et une puissance de 10. NaN pour « pas un nombre » et les valeurs réservées, ±∞ pour l'infini.
+
+### Se déconnecter
+
+« Déconnecter l'appareil BLE » arrête les notifications et déconnecte l'appareil, pour toutes ses copies : une attente dans une autre tâche tourne court, et lève une erreur. Sans lui, l'appareil se déconnecte de lui-même quand plus rien ne s'en sert, à la fin du programme au plus tard. Un appareil déjà connecté avant « Connecter un appareil BLE » (par le système, ou par un autre programme) le reste : seul ce programme le lâche.
+
+### Erreurs
+
+L'erreur **−19**, comme pour les blocs de la 0.54 : un appareil qui n'est pas vu, ou qui ne répond pas à temps ; pas d'adaptateur, ou un adaptateur éteint ; une caractéristique que l'appareil n'a pas, ou qui ne se lit, ne s'écrit ou ne notifie pas de cette façon ; un appareil qui demande un appairage (appairez-le d'abord : dans Paramètres > Bluetooth et appareils sous Windows, par `bluetoothctl pair` sous Linux) ou qui refuse, le message disant son code d'erreur ATT ; un appareil qui s'est déconnecté en cours de route ; « Attendre une notification » sans « Activer les notifications » ; une mesure trop courte pour ce que ses drapeaux annoncent.
+
+### Dans le code C++
+
+Chaque bloc est un appel ; le bloc rend le même appareil qu'il a reçu :
+
+```cpp
+connect_e2_out = flrt::bt_connect(std::string(""), std::string("Cardio"), 10000, connect_e2_name, connect_e2_address, "VI « Main », bloc e2");
+read_e12_value = flrt::bt_read(read_e9_out, std::string("2a19"), std::string(""), "VI « Main », bloc e12");
+flrt::bt_notify(read_e12_out, std::string("2a37"), true, std::string(""), "VI « Main », bloc e16");
+wait_i1_value = flrt::bt_wait(reg_l1_t1, std::string("2a37"), 5000, std::string(""), wait_i1_received, "VI « Main », bloc i1");
+flrt::bt_disconnect(reg_l1_t1);
+```
+
+`flrt::BleDevice` partage la connexion entre ses copies, comme `std::shared_ptr` ; la dernière qui disparaît déconnecte l'appareil. Sous Linux, la connexion passe par les objets de BlueZ (`org.bluez.Device1`, `org.bluez.GattCharacteristic1`) ; sous Windows, par `Windows.Devices.Bluetooth.GenericAttributeProfile`, appelé depuis un fil à lui (dans l'appartement multithread de COM), quel que soit celui du programme.
+
+## Nombres
+
+Un nombre a un type : ce qu'il peut valoir, et la place qu'il prend. Filaire en a dix depuis la 0.39, ceux du C++ et de LabVIEW.
+
+| Type | Dans le C++ | Ce qu'il porte |
+| --- | --- | --- |
+| `I8`, `I16`, `I32`, `I64` | `int8_t`, `int16_t`, `int32_t`, `int64_t` | Un entier signé de 8, 16, 32 ou 64 bits : de −128 à 127 pour un `I8`, de −32 768 à 32 767 pour un `I16` |
+| `U8`, `U16`, `U32`, `U64` | `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` | Un entier sans signe : de 0 à 255 pour un `U8`, l'octet ; de 0 à 65 535 pour un `U16` ; de 0 à 4 294 967 295 pour un `U32` |
+| `SGL` | `float` | Un flottant simple précision : 32 bits, 7 chiffres |
+| `DBL` | `double` | Un flottant double précision : 64 bits, 15 chiffres |
+
+`I32` et `DBL` restent les types de départ : une constante entière neuve est un `I32`, une constante numérique un `DBL`, et un programme qui ne demande rien d'autre n'a pas changé. Les autres servent là où la taille compte : les octets d'une trame, un registre de 16 bits, un compteur qui dépasse deux milliards, un grand tableau de mesures en simple précision.
+
+**Où un type se choisit.** Dans la liste « Type » d'une variable, d'une globale, d'une entrée ou d'une sortie de VI, d'un champ de cluster, des éléments d'une file d'attente, d'une broche de nœud de code : après les types d'avant viennent « Flottant simple (SGL) », puis les entiers, par taille. Une **constante** a le même choix dans ses propriétés, « Type » :
+
+| Constante | Au départ | Peut devenir |
+| --- | --- | --- |
+| Constante entière | `I32` | `I8`, `U8`, `I16`, `U16`, `U32`, `I64`, `U64` |
+| Constante numérique | `DBL` | `SGL` |
+| Constante tableau d'entiers | tableau d'`I32` | un tableau de l'un de ces entiers : des octets (`U8`) pour une trame, `0x02 0xC8 0x64` |
+| Constante tableau | tableau de `DBL` | tableau de `SGL` |
+
+Un clic droit sur une entrée, « Créer une constante », lui donne d'office le type de l'entrée. La valeur d'une constante se saisit dans son type : ce qui dépasse est ramené à la borne (300 donne 255 dans un `U8`), et changer de type la convertit de même. Un entier de 64 bits se saisit en entier, jusqu'à 18 446 744 073 709 551 615.
+
+Les fils gardent deux couleurs : bleu pour tous les entiers, orange pour les deux flottants. Le type exact se lit au survol d'une broche ou d'un fil, et sur la fiche du fil.
+
+### Deux types dans un calcul
+
+Un bloc qui calcule ou qui compare reçoit souvent deux nombres de types différents. Le résultat prend alors **le plus grand des deux** :
+
+- un `DBL` avec quoi que ce soit donne un `DBL` ; sinon, un `SGL` avec un entier donne un `SGL` ;
+- deux entiers de même signe : celui qui a le plus de bits (`U8` et `U16` donnent `U16`) ;
+- un signé et un non signé : le signé, s'il est plus large (`I32` et `U8` donnent `I32`) ; sinon le signé de la taille au-dessus (`I8` et `U8` donnent `I16`, `I32` et `U32` donnent `I64`). Aucune des deux valeurs ne change ainsi : −1 reste −1 ;
+- avec un `U64`, il n'y a pas de taille au-dessus : un `I64` et un `U64` donnent un `U64`, où −1 devient 18 446 744 073 709 551 615.
+
+Le C et LabVIEW font un autre choix pour un signé et un non signé de même taille : ils rendent le non signé, et −1 y devient 4 294 967 295. Pour retrouver ce comportement, convertissez vous-même avant le calcul, par « Vers entier (U32) ».
+
+L'entrée qui n'avait pas le type du résultat porte le point d'une conversion.
+
+Gardent ainsi le type de ce qu'ils reçoivent : Additionner, Soustraire, Multiplier, Quotient et reste, Incrémenter, Décrémenter, Opposé, Valeur absolue, Max et min, Signe, Limiter et Carré. « Diviser », les racines, les puissances, les logarithmes, la trigonométrie et les arrondis calculent en double précision : un entier ou un flottant simple y est élargi, et leur résultat est un `DBL`. La division entière est « Quotient et reste ».
+
+### Dans un même type, le débordement reboucle
+
+Deux nombres de même type donnent un résultat de ce type, même s'il n'y tient pas : il **reboucle**, comme un compteur kilométrique.
+
+| Calcul | Type | Résultat |
+| --- | --- | --- |
+| 200 + 100 | `U8` | 44 (300 − 256) |
+| 127 + 1 | `I8` | −128 |
+| 0 − 1 | `U8` | 255 |
+| 4 000 000 000 × 3 | `U32` | 3 410 065 408 ; en `U64`, 12 000 000 000 |
+
+C'est ce qu'attendent une somme de contrôle, un numéro de trame, un compteur de tics. Pour un calcul qui ne doit pas déborder, convertissez d'abord vers un type plus large. L'opposé d'un entier sans signe reboucle aussi (celui de 1 est 255 en `U8`), et sa valeur absolue est lui-même. Un flottant ne reboucle pas : il devient infini.
+
+Le C++ généré fait de même. Un entier de 8 ou de 16 bits est ramené à son type après chaque opération, `static_cast<uint8_t>(a + b)`, car le C++ calcule ces petits entiers en `int`. Et l'option `-fwrapv`, que Filaire donne à g++ et à clang++ et qu'il écrit dans le `CMakeLists.txt` du projet, garantit qu'un entier signé reboucle lui aussi, là où la norme du C++ laisse le résultat indéfini. MSVC n'a pas cette option : le résultat y est celui du processeur, qui reboucle, sans que le compilateur le garantisse.
+
+### Conversions
+
+Une conversion se fait d'office quand un fil relie deux types différents : un point rouge marque alors la broche. Elle se fait aussi par un bloc, sans point : « Vers entier (I8) », « (U8) », « (I16) », « (U16) », « (I32) », « (U32) », « (I64) », « (U64) », « Vers flottant (SGL) » et « (DBL) », dans le groupe « Arrondis et conversions » de la famille Numérique. Les deux font le même calcul.
+
+| De | Vers | Ce qui se passe |
+| --- | --- | --- |
+| Un flottant | un entier | Arrondi au plus proche, une moitié allant vers l'entier pair (2,5 donne 2 ; 3,5 donne 4), puis borné au type : 300,7 donne 255 en `U8`, −3 donne 0. « Pas un nombre » donne 0 |
+| Un entier | un entier plus large, un flottant | La même valeur. Au-delà de 2⁵³, un entier de 64 bits perd ses derniers chiffres en `DBL` ; au-delà de 2²⁴, un entier en perd en `SGL` |
+| Un entier | un entier plus petit, ou de même taille et de l'autre signe | Ses bits de poids faible, comme un cast du C : 300 donne 44 en `U8`, −1 donne 255, et 200 en `U8` donne −56 en `I8` |
+| Un `DBL` | un `SGL` | Le flottant simple le plus proche |
+
+Un flottant est borné parce qu'il mesure quelque chose : 300 °C ne doit pas devenir 44. Un entier ne l'est pas parce qu'on en découpe souvent un pour en garder les octets. Pour borner un entier, « Limiter », puis la conversion.
+
+### Là où un nombre reste sur 32 bits ou en double
+
+- **Fichiers INI et JSON** : ils lisent et écrivent des `I32` et des `DBL`. Un entier plus étroit, un flottant simple y passent seuls ; un `U32`, un `I64` ou un `U64` y est refusé, avec le remède : le convertir d'abord, par « Vers entier (I32) » ou « Vers flottant (DBL) ».
+- **Formats** (« Formater », « Afficher selon un format », « Lire selon un format ») : `%d`, `%x` et les autres conversions d'entier travaillent sur 32 bits, `%f` et `%g` en double. Un entier plus large y est converti, avec son point. « Afficher », « Valeur en chaîne » et les sorties du VI principal écrivent, eux, tout nombre en entier.
+- **Indices, tailles, compteurs** : l'indice d'un tableau, le N d'une boucle For, le numéro d'un tour restent des `I32`. Un octet câblé sur N y est élargi.
+- **Complexes, matrices, algèbre, analyse, signal** : en double précision.
+
+### Sur la ligne de commande
+
+Une entrée du VI principal se lit dans son type : `--voie=0xFF` pour un `U8`, `--compteur=18446744073709551615` pour un `U64`, `--gain=0.1` pour un `SGL`, `--trame=0x02,200,0b1111` pour un tableau d'octets. Ce qui ne tient pas dans le type est refusé : `--voie=256 : entier 8 bits sans signe attendu`. Une sortie entière s'affiche dans sa base, dans la largeur de son type : `somme = 0x3E`.
+
 ## Mathématiques
 
-La famille **Numérique** compte 52 blocs, en six groupes.
+La famille **Numérique** compte 60 blocs, en six groupes.
 
 | Groupe | Blocs |
 | --- | --- |
@@ -787,13 +2642,13 @@ La famille **Numérique** compte 52 blocs, en six groupes.
 | Puissances et logarithmes | **Carré**, Racine carrée, **Racine cubique**, **Racine n-ième**, Puissance, Exponentielle, Logarithme népérien, Logarithme décimal, **Logarithme binaire**, **Logarithme en base N** |
 | Trigonométrie | Sinus, Cosinus, Tangente, **Arc sinus**, **Arc cosinus**, **Arc tangente**, Arc tangente (y, x), **Hypoténuse**, **Degrés en radians**, **Radians en degrés** |
 | Hyperboliques | **Sinus**, **Cosinus** et **Tangente hyperboliques**, et leurs inverses : **Argument sinus**, **cosinus** et **tangente hyperbolique** |
-| Arrondis et conversions | Arrondir, Arrondir vers −∞, Arrondir vers +∞, Vers entier (I32), Vers flottant (DBL) |
+| Arrondis et conversions | Arrondir, Arrondir vers −∞, Arrondir vers +∞, Vers entier (I32), Vers flottant (DBL) ; et, depuis la 0.39, Vers entier (I8), (U8), (I16), (U16), (U32), (I64), (U64), Vers flottant (SGL) |
 | Complexes | Re/Im en complexe, Polaire en complexe, Partie réelle, Partie imaginaire, Module, Argument, Conjugué (0.17) |
 
 En gras, ceux de la 0.9. S'y ajoutent la constante **e** (famille Constantes) et, dans la famille Comparaison, **Pas un nombre ?** et **Nombre fini ?**.
 
 - Les angles sont en radians ; les deux blocs de conversion font le pont avec les degrés.
-- Signe, Carré et Limiter gardent le type de ce qu'ils reçoivent : un entier reste un entier.
+- Signe, Carré et Limiter gardent le type de ce qu'ils reçoivent : un entier reste un entier, un octet un octet (voir « Nombres »).
 - « Limiter » ramène une valeur entre deux limites ; données à l'envers, elles sont remises dans l'ordre.
 - « Logarithme en base N » prend la base 10 si rien n'y est câblé ; « Racine n-ième » la racine carrée. La racine n-ième d'un nombre négatif existe quand n est un entier impair : celle de −8, pour n = 3, vaut −2.
 - **Hors de son domaine, une fonction ne lève pas d'erreur** : elle rend « pas un nombre » (arc sinus de 2, logarithme de −1, racine carrée de −8), ou l'infini (inverse de 0). « Pas un nombre ? » et « Nombre fini ? » permettent de le tester, et « Lever une erreur si » d'en faire une erreur.
@@ -910,6 +2765,830 @@ Deux façons, comme dans LabVIEW (0.16) : en entier, ou élément par élément.
 - **Booléens** : « Et », « Ou », « Ou exclusif » et « Non » s'appliquent à des tableaux de booléens, élément par élément : « Et » de deux résultats d'« Égal élément par élément ? » dit où les deux égalités tiennent à la fois. « Tous vrais ? » (vrai pour un tableau vide) et « Au moins un vrai ? » (faux pour un tableau vide) résument un tableau de booléens.
 - Un « pas un nombre » n'est égal à rien, pas même à lui-même : élément par élément, il donne faux, et deux tableaux qui en contiennent un sont différents. Pour « Inférieur ? » et les autres, il ne départage pas les deux tableaux : la comparaison passe à l'élément suivant, comme en C++.
 
+## Dictionnaires
+
+Un dictionnaire range des valeurs sous des clés (0.56) : la tension de chaque voie, le message de chaque code d'erreur, le nombre de fois que paraît chaque mot. Sa clé est une chaîne ou un entier, de 8 à 64 bits, signé ou non ; toutes ses valeurs sont d'un même type. Chaque clé y est une fois, et ses entrées se rangent par clé : les entiers dans l'ordre croissant, les chaînes dans l'ordre de leurs caractères. C'est le `std::map` du C++, et la map de LabVIEW.
+
+![Le VI principal de DemoDictionnaire : les mesures de quatre voies multipliées, dans une boucle For, par le gain que « Chercher dans le dictionnaire » trouve dans une constante dictionnaire ; les messages des codes d'erreur dans un dictionnaire construit à partir de deux tableaux ; les mots comptés par « Compter les mots », sa taille et ses clés ; des réglages fusionnés, changés, réduits et écrits en JSON. Les fils des dictionnaires sont des rubans bruns, leur âme faite de paires.](docs/dictionnaires.png)
+
+### Le fil « dictionnaire »
+
+Un ruban brun, son âme faite de paires : une clé et sa valeur. Son type se lit « dictionnaire chaîne → flottant (DBL) ». Un dictionnaire est une valeur : il se copie, et sa copie ne change pas quand l'autre change ; « Égal ? » compare deux dictionnaires, entrée par entrée, quel que soit l'ordre où leurs entrées ont été écrites ; « Sélectionner » en choisit un. Il n'a pas d'ordre : ni « Supérieur ? », ni tri.
+
+Ses valeurs peuvent être des nombres de tous les types, des booléens, des chaînes, des complexes, des matrices, des tableaux à une ou plusieurs dimensions, des clusters, des énumérations, des images, des sons ; pas un autre dictionnaire, ni une référence, ni un objet.
+
+### Créer
+
+| Bloc | Ce qu'il fait |
+| --- | --- |
+| Constante dictionnaire | ses entrées, écrites une par ligne : `U_alim = 5`. Un double-clic les saisit ; sa fiche choisit sa clé (une chaîne, un entier) et ses valeurs (des nombres, des booléens, des chaînes) |
+| Construire un dictionnaire | la clé de rang k y reçoit la valeur de rang k : autant de clés que de valeurs, sinon l'erreur −5 ; une clé répétée garde la dernière de ses valeurs |
+
+Les entrées se saisissent comme celles d'un tableau, une par ligne, `clé = valeur` : la virgule décimale est acceptée, un entier aussi en hexadécimal ou en binaire (`0x10 = 3`), un booléen en V et F. Une clé chaîne qui contient « = », qui commence par un guillemet ou qui a des espaces au bord s'écrit entre guillemets, comme en JSON (`"a = b" = 2`) ; de même une valeur chaîne qui a des espaces au bord. Le nœud montre ses entrées dans l'ordre du dictionnaire : `{I_repos = 0.18; U_alim = 5}`.
+
+### Lire
+
+| Bloc | Ce qu'il rend |
+| --- | --- |
+| Chercher dans le dictionnaire | la valeur de la clé, et « trouvée ? » vrai ; si la clé n'y est pas, la valeur « par défaut » (sans fil : zéro, faux, une chaîne ou un tableau vides), et « trouvée ? » faux |
+| Contient la clé ? | vrai si le dictionnaire a cette clé |
+| Taille du dictionnaire | son nombre d'entrées |
+| Clés et valeurs | deux tableaux, dans l'ordre des clés, la valeur de rang k étant celle de la clé de rang k : de quoi parcourir le dictionnaire avec une boucle For et deux tunnels indexés |
+
+### Modifier
+
+| Bloc | Ce qu'il rend |
+| --- | --- |
+| Insérer dans le dictionnaire | le dictionnaire où la clé a cette valeur : ajoutée, ou remplacée (« remplacée ? » vrai). Sans dictionnaire câblé, il en crée un, du type de la clé et de la valeur |
+| Retirer du dictionnaire | le dictionnaire sans la clé, la valeur qu'elle avait et « retirée ? » vrai ; si elle n'y était pas, le même dictionnaire, la valeur du type et « retirée ? » faux |
+| Fusionner des dictionnaires | les entrées de tous ; pour une clé que plusieurs ont, la valeur du dernier. Le nombre de ses entrées se règle |
+
+Comme un tableau, le dictionnaire qui entre ne change pas : celui qui sort est un autre. Sur un registre à décalage, un dictionnaire s'enrichit tour après tour : c'est ainsi que `DemoDictionnaire` compte les mots d'un texte.
+
+### La clé et les valeurs d'un bloc
+
+Les blocs de la famille déduisent la clé et les valeurs de ce qu'on leur câble :
+
+- un dictionnaire câblé les fixe : une clé ou une valeur d'un autre type s'y convertit, un entier en flottant, un I32 en I64, avec le point des conversions ; une chaîne sur une clé entière, deux dictionnaires de types différents à fusionner sont refusés ;
+- sans dictionnaire câblé, la clé vient de l'entrée « clé » (ou du tableau de clés de « Construire un dictionnaire »), les valeurs de l'entrée « valeur » (ou du tableau de valeurs) ;
+- une clé est une chaîne ou un entier : un flottant ou une énumération ne le sont pas, et l'erreur propose « Vers entier (I32) ».
+
+Clic droit sur l'entrée « dictionnaire » d'un bloc : « Créer une constante » pose une constante dictionnaire, déjà câblée ; sur une entrée « clé », une constante chaîne.
+
+### Le type d'une variable
+
+Dans la fiche d'une variable, d'une entrée ou d'une sortie de VI, sur la page des globales et sur celle des types (un champ de cluster, un attribut de classe), le type « Dictionnaire » se règle en trois listes : sa clé, le type de ses valeurs, et leur forme. Ses entrées initiales se saisissent une par ligne quand ses valeurs sont des nombres, des booléens ou des chaînes ; un dictionnaire d'autres valeurs part vide. Une broche de nœud de code peut aussi être un dictionnaire, et un VI générique le prendre pour T.
+
+### JSON
+
+Les blocs JSON, ceux d'un fichier comme ceux d'un texte, lisent et écrivent un dictionnaire de clés chaînes comme un objet, `{"gain": 2.5, "moyenne": 64}`, si ses valeurs sont des chaînes, des flottants, des entiers (I32), des booléens, ou leurs tableaux d'une ou deux dimensions. Câblé sur « par défaut », il fait lire un objet entier ; un objet dont un membre n'est pas du type lève l'erreur −4. Les blocs des fichiers INI, eux, ne prennent pas de dictionnaire.
+
+### Ce qui ne se fait pas
+
+Un tableau de dictionnaires (« Construire un tableau », un tunnel de sortie indexé), un dictionnaire de dictionnaires, une file d'attente ou un notificateur de dictionnaires : la vérification le refuse, et dit de placer le dictionnaire dans un cluster, qui, lui, va partout.
+
+### Dans le code C++
+
+Un dictionnaire est un `std::map` : `std::map<std::string, double>`, `std::map<int32_t, flt::Mesure>`. Les blocs appellent des fonctions de `fl_runtime.h` ; une constante est écrite telle quelle :
+
+```cpp
+const std::map<std::string, double> dict_k3{{"V1", 1.002}, {"V2", 0.998}, {"V3", 1.015}};
+get_g_value = flrt::dict_get(dict_k3, elem_l1_t1, 1.0, get_g_found);
+set_s_out = flrt::dict_with(reg_l_t2, elem_l_t1, inc_n, set_s_replaced);
+```
+
+`fl_runtime.h` n'inclut `<map>` et ces fonctions que pour un projet qui a des dictionnaires : chaque fichier généré définit alors `FLRT_DICT`, comme `FLRT_COMPLEX` pour les complexes. « Afficher » écrit un dictionnaire `{"I_repos": 0.18, "U_alim": 5}`, dans l'ordre de ses clés. Dans un nœud de code, `d.count(cle)`, `d.at(cle)`, `d.size()` et `for (const auto& [cle, valeur] : d)` s'en servent ; une entrée y arrive par référence constante.
+
+## Clusters
+
+Un cluster réunit plusieurs valeurs sous un nom : une mesure avec sa voie, sa valeur, son unité et ses limites ; un point avec ses coordonnées. Elles voyagent ensemble sur un seul fil, se rangent dans une seule variable, passent par une seule borne de sous-VI. C'est le cluster de LabVIEW, et la `struct` du C++ : c'est ce qu'il devient dans le code généré.
+
+### Déclarer un type
+
+Chaque projet a une page **« Types »**, sous « Variables globales » dans l'arborescence. Elle s'ouvre dans un onglet, comme un VI. « Ajouter un type ▾ », « Cluster », crée un cluster, avec un premier champ (« Ajouter un type », jusqu'à la 0.43).
+
+![La page « Types » de l'exemple DemoClusters : deux clusters, dont l'un est un champ de l'autre, et le fichier C++ qui en sera généré](docs/types.png)
+
+| Sur la page | Ce qu'on y règle |
+| --- | --- |
+| Le nom du type | Il commence par une majuscule : « Mesure », « Point 2D ». Les mots en minuscules restent aux types de base (`f64`, `string`). Lettres, chiffres, espaces et `_ - ' .` |
+| Sa description | Reprise en commentaire devant la `struct` |
+| Un champ : son nom | Libre, comme celui d'une variable : « unité », « limite haute (V) ». Deux champs d'un type n'ont pas le même |
+| Son type, sa forme | Une valeur : un nombre de l'un des dix types (0.39), un booléen, une chaîne, un complexe, une matrice, un autre cluster du projet, ou une énumération (0.39) ; valeur simple ou tableau |
+| Sa valeur initiale | Celle que prend le champ tant que rien n'y est rangé. Un champ qui est un cluster prend les valeurs initiales de son type |
+| ↑ ↓ × | L'ordre des champs, qui est celui des membres de la `struct` et de l'affichage ; le retrait d'un champ. Un cluster garde au moins un champ |
+
+Un champ n'est pas une référence : ni file d'attente, ni verrou, ni liaison. Et un cluster ne se contient pas lui-même, même par un autre : la liste des types d'un champ ne propose pas ceux qui le feraient. Pour le reste, la profondeur n'a pas de limite : un cluster peut en contenir plusieurs, qui en contiennent d'autres.
+
+Chaque modification est enregistrée aussitôt dans `types.json`, à la racine du projet ; elle ne passe ni par « Enregistrer » ni par « Annuler ». La page dit, pour chaque type, où il est employé, et son nom dans le C++ ; son onglet « Code C++ » montre `fl_types.h` et `fl_types.cpp` tels qu'ils seront générés.
+
+### Assembler, Désassembler
+
+La famille **« Cluster »** du menu de pose (et de la palette) propose une paire de nœuds par type du projet.
+
+- **« Désassembler »** reçoit un cluster et rend ses champs, une sortie par champ montré.
+- **« Assembler »** rend un cluster. Il part des valeurs initiales du type et y range ce que reçoit chaque champ montré ; les champs qu'il ne montre pas gardent leur valeur initiale. Si un cluster est câblé sur l'entrée **« à partir de »**, c'est de lui qu'il part : seuls les champs montrés changent. C'est la façon de modifier un champ d'un cluster existant.
+
+Un clic droit sur une broche qui porte un cluster les pose aussi, déjà câblés : « Désassembler » derrière une sortie, « Assembler » devant une entrée.
+
+Les deux se posent avec tous les champs du type. Ils s'étirent par la poignée sous le nœud, comme un nœud de propriétés : un champ de plus ou de moins. Leur fiche choisit quels champs sont montrés, dans quel ordre, et le type. Un champ montré par « Assembler » doit être câblé : pour le laisser à sa valeur, ne le montrez pas.
+
+### Le champ d'un champ
+
+Quand un champ est lui-même un cluster, le nœud peut montrer ses champs à lui plutôt que le cluster entier (0.40) : `limites.min`, `limites.max`, et ainsi de suite à toute profondeur. « Désassembler » lit le sous-champ d'un coup ; « Assembler » n'écrit que lui, le reste du cluster venant de « à partir de », ou des valeurs initiales.
+
+- **Un clic droit sur un champ montré** (sa broche, ou son nom sur le nœud) ouvre « Choisir le champ » : les champs du type ; un champ qui est un cluster y ouvre un sous-menu, avec le cluster entier en tête, puis ses propres champs. Le champ actuel est coché ; un champ déjà montré ailleurs sur le nœud est grisé.
+- **La fiche** propose les mêmes chemins dans la liste de chaque champ : `limites`, `limites.min`, `limites.max`.
+- **La poignée** ajoute d'abord les champs du type, puis ceux de leurs sous-champs.
+
+![Le sous-VI Verifier de DemoClusters : un seul « Désassembler » lit la valeur et les deux bornes ; le menu « Choisir le champ » est ouvert sur le sous-cluster « limites »](docs/champs.png)
+
+« Assembler » ne montre pas à la fois un champ et l'un de ses sous-champs (`limites` et `limites.min`) : il écrirait deux fois le second. « Désassembler » peut montrer les deux. Un chemin ne traverse que des clusters : pas un tableau de clusters, dont il faut d'abord un élément (« Indexer »), ni une énumération. La broche porte le chemin des identifiants des champs (`f4.f1`) : renommer un champ, ou le sous-champ, ne défait aucun fil.
+
+Le fil d'un cluster a une **âme en pointillé** ; il est plus épais pour un tableau de clusters.
+
+### Ce qu'un cluster sait faire
+
+Un cluster est une valeur : il se copie.
+
+| Usage | Comment |
+| --- | --- |
+| Variable, globale, constante du projet | Son type se choisit dans la liste, après les types de base. Elle part des valeurs initiales du type |
+| Entrée, sortie d'un VI | De même ; dans le C++, une entrée passe par référence constante |
+| Tableau de clusters | Forme « Tableau » de la variable, tunnel de sortie indexé d'une boucle, « Construire un tableau ». Les blocs de tableau qui prennent n'importe quelle valeur le prennent : Initialiser, Taille, Indexer, Remplacer, Ajouter, Concaténer, Sous-tableau, Inverser, Rechercher, Tableau en chaîne ; pas « Trier », ni les blocs de nombres (Somme, Moyenne) |
+| File d'attente, notificateur | Leurs éléments peuvent être des clusters |
+| Comparer | « Égal ? » et « Différent ? » comparent champ par champ. Un cluster n'a pas d'ordre : ni « Supérieur ? », ni tri |
+| Choisir | « Sélectionner », une condition : un cluster par chaque cas |
+| Afficher | « Afficher », une sortie du VI principal : `{voie: "U_alim", valeur: 5.02, limites: {min: 4.75, max: 5.25}}` |
+| Entre des tâches | Une variable partagée : chaque lecture en prend une copie, sous le verrou des variables partagées |
+
+Deux clusters de types différents ne se mélangent pas, même s'ils ont les mêmes champs : c'est le nom du type qui compte. Un cluster n'entre pas dans un calcul, ni dans un fichier INI ou JSON : désassemblez-le, et rangez ses champs.
+
+### Renommer, retirer
+
+**Renommer un type** enregistre d'abord les VI ouverts du projet, puis reporte le nouveau nom partout où il sert : variables, globales, champs des autres types, nœuds, broches des nœuds de code. **Renommer un champ** ne défait rien : les nœuds et les fils le désignent par un identifiant, que le nom ne change pas.
+
+Un type encore employé ne se retire pas : la page dit par quoi. Un champ se retire toujours ; un nœud qui le montrait le signale, et le « − » de sa fiche (ou sa poignée) retire d'abord ce champ-là. De même pour un sous-champ montré (`limites.min`) dont le champ disparaît, ou cesse d'être un cluster.
+
+### Dans le code C++
+
+`fl_types.h` porte une `struct` par cluster, dans l'espace de noms `flt`, un type après ceux qu'il contient. Pour l'exemple `DemoClusters` :
+
+```cpp
+namespace flt {
+
+// Limites : ce qu'une voie doit respecter
+struct Limites {
+    double min_ = 0.0;   // « min »
+    double max_ = 0.0;   // « max »
+};
+
+// Mesure : un relevé du banc, avec ce que l'on en attend
+struct Mesure {
+    std::string voie;
+    double valeur = 0.0;
+    std::string unite = "V";   // « unité »
+    flt::Limites limites{};
+    bool conforme = false;   // « conforme » : la valeur est dans ses limites
+};
+
+}  // namespace flt
+```
+
+Un membre porte le nom de son champ, sans accent ni espace ; un nom que le C++ ou un en-tête courant se réserve reçoit un `_` (`min`, `max`, `class`). La page des types montre ce nom à côté du champ quand il diffère. La `struct` n'a ni constructeur ni méthode : `flt::Mesure m{};` la met à ses valeurs initiales. `fl_types.cpp` lui donne `==`, `!=` et `to_string`, dont « Afficher » se sert.
+
+Le sous-VI « Verifier » de l'exemple, qui rend la mesure reçue avec son verdict ; un seul « Désassembler » y lit la valeur et les deux bornes (0.40) :
+
+```cpp
+void vi_Verifier(const flt::Mesure& mesure, flt::Mesure& verifiee)
+{
+    // Désassembler Mesure [u1]
+    const double valeur_u1 = mesure.valeur;
+    const double limites_min_u1 = mesure.limites.min_;
+    const double limites_max_u1 = mesure.limites.max_;
+
+    // Supérieur ou égal ? [g1]
+    const bool ge_g1 = valeur_u1 >= limites_min_u1;
+
+    // Inférieur ou égal ? [g2]
+    const bool le_g2 = valeur_u1 <= limites_max_u1;
+
+    // Et [e1]
+    const bool and_e1 = ge_g1 && le_g2;
+
+    // Assembler Mesure [b1]
+    flt::Mesure bundle_b1 = mesure;
+    bundle_b1.conforme = and_e1;
+
+    // Écriture de « vérifiée » [w1]
+    verifiee = bundle_b1;
+}
+```
+
+Un **nœud de code C++** peut avoir des broches d'un type du projet : il reçoit `const flt::Mesure&`, rend `flt::Mesure&`, et lit ou écrit les membres par leur nom (`r = e; r.valeur = e.valeur * 2.0;`).
+
+## Énumérations
+
+Une énumération est une liste de noms, chacun valant un entier : les états d'une machine (« Arrêt », « Marche », « Défaut »), les commandes d'un protocole, les voies d'un banc. Une valeur de ce type ne peut être que l'un de ces noms, et on la lit par son nom : sur le diagramme, dans la console, dans le code. C'est l'énumération de LabVIEW, et l'`enum class` du C++ : c'est ce qu'elle devient dans le code généré (0.39).
+
+### Déclarer une énumération
+
+Sur la page **« Types »** du projet, à côté des clusters : « Ajouter un type ▾ », « Énumération », en crée une, avec deux valeurs.
+
+| Sur sa carte | Ce qu'on y règle |
+| --- | --- |
+| Le nom de l'énumération | Comme celui d'un cluster : une majuscule d'abord, « État », « Commande » |
+| Sa description | Reprise en commentaire devant l'`enum class` |
+| Une valeur : son nom | Libre : « Remise à zéro », « En marche ». Deux valeurs d'une énumération n'ont pas le même |
+| Son entier | Ce que vaut la valeur : un entier de 32 bits, en décimal ou en hexadécimal (`0x7F`), qui n'est celui d'aucune autre. Une valeur ajoutée prend celui de la dernière, plus un |
+| Sa description | Reprise en commentaire à côté de la valeur, et rappelée sur la fiche de la constante |
+| ↑ ↓ × | L'ordre des valeurs, qui est celui des listes ; le retrait d'une valeur. Une énumération garde au moins une valeur |
+
+La première valeur est celle que prend une variable de ce type tant que rien n'y est écrit.
+
+![La page « Types » de l'exemple DemoTrames : ses deux énumérations, et le fichier C++ qui en sera généré](docs/enumerations.png)
+
+### Dans un VI
+
+La famille **« Énumération »** du menu de pose, entre Cluster et Algèbre, a une paire de blocs par énumération du projet.
+
+- **La constante** (« Constante État ») montre le nom de sa valeur. Son chevron ▾, ou un double-clic, ouvre la liste des noms ; ses propriétés disent ce que vaut la valeur choisie. Un clic droit sur une entrée qui attend une énumération, « Créer une constante », la pose câblée, la liste ouverte.
+- **Une condition** prend un cas par valeur dès qu'une énumération arrive sur son sélecteur (voir « Condition à plusieurs cas »). Ses cas se lisent par leur nom, et l'analyse dit quelles valeurs n'ont pas encore le leur.
+- **« Vers État »** convertit un entier, de n'importe quel type, ou une chaîne : il rend la valeur qui vaut cet entier, ou qui porte ce nom, exactement. Sa sortie « connue ? » dit si elle existe ; sinon il rend ce que reçoit « à défaut », la première valeur de l'énumération si rien n'y est câblé. C'est le bloc qui lit un octet de commande, ou un réglage écrit en toutes lettres dans un fichier.
+- **Dans l'autre sens**, une énumération câblée sur une entrée numérique donne son entier, avec le point d'une conversion ; « Valeur en chaîne » (famille Chaîne) donne son nom.
+
+Une boucle While, un registre à décalage de ce type et une condition font une **machine à états** : le registre porte l'état, chaque cas rend l'état suivant. C'est ce que fait l'exemple `DemoTrames`.
+
+![L'exemple DemoTrames après exécution : une machine à états, dont le registre du haut porte l'énumération « Étape » et la condition a un cas par valeur](docs/trames.png)
+
+### Ce qu'une énumération sait faire
+
+| Usage | Comment |
+| --- | --- |
+| Variable, globale, constante du projet, champ d'un cluster | Son type se choisit dans la liste, avec les clusters. Sa valeur initiale est l'un des noms, dans une liste |
+| Entrée, sortie d'un VI | De même ; une entrée du VI principal se donne sur la ligne de commande par le nom de sa valeur, `--etat=Marche`, ou par son entier, et `--help` dit les valeurs possibles |
+| Tableau, file d'attente, notificateur | Leurs éléments peuvent être d'une énumération ; un tableau se saisit par ses noms, séparés par un point-virgule |
+| Comparer, trier | « Égal ? », « Supérieur ? », « Trier un tableau », « Rechercher » : par l'entier que vaut chaque valeur |
+| Choisir | « Sélectionner », une condition |
+| Afficher | « Afficher », une sortie du VI principal, un champ d'un cluster affiché : le nom, `{voie: 3, état: Marche}` |
+| Calculer | Sur une entrée numérique ou sur un bloc de bits, elle vaut son entier (`I32`) |
+
+Deux énumérations différentes ne se mélangent pas, même si elles ont les mêmes noms ; et une énumération ne se compare pas à un nombre sans passer par l'un des deux blocs de conversion : l'analyse le refuse, et dit pourquoi. Une énumération n'entre pas telle quelle dans un fichier INI ou JSON : écrivez son nom (« Valeur en chaîne ») ou son entier, et relisez-le par « Vers l'énumération ».
+
+### Renommer, retirer
+
+**Renommer une énumération** la renomme partout, comme un cluster. **Renommer une valeur, changer son entier, changer leur ordre** ne défait rien : les constantes, les cas des conditions et les valeurs initiales désignent une valeur par un identifiant, que rien de cela ne change. **Retirer une valeur** est signalé là où elle servait : la constante qui la portait la montre par « ? », un cas de condition demande qu'on la lui retire.
+
+### Dans le code C++
+
+`fl_types.h` porte un `enum class` par énumération, dans l'espace de noms `flt`, avant les clusters qui l'emploient. Pour l'exemple `DemoTrames` :
+
+```cpp
+namespace flt {
+
+// Étape : où en est le contrôle de la trame
+enum class Etape : int32_t {
+    Lecture = 0,   // « Lecture » : ajoute un octet à la somme
+    Controle = 1,   // « Contrôle » : compare la somme à celle que la trame annonce
+    Fin = 2,
+};
+std::string to_string(Etape v);
+Etape from_value(int64_t value, Etape fallback, bool& found);
+Etape from_value(const std::string& name, Etape fallback, bool& found);
+
+}  // namespace flt
+```
+
+Une valeur porte son nom, sans accent ni espace (`Remise_a_zero`) ; la page des types le montre quand il diffère. `to_string` rend le nom tel qu'il est écrit sur la page, accents compris : « Afficher » s'en sert. `from_value` est ce qu'appelle « Vers l'énumération ». La boucle de l'exemple, sa machine à états :
+
+```cpp
+    flt::Etape reg_L1_s1 = flt::Etape::Lecture;   // registre à décalage
+    int32_t reg_L1_s2 = 0;   // registre à décalage
+    uint8_t reg_L1_s3 = uint8_t{0};   // registre à décalage
+    for (;;) {
+        // Afficher [p1]
+        flrt::print(reg_L1_s1);
+
+        // Condition [C1]
+        flt::Etape tunnel_C1_b1{};   // tunnel de sortie
+        int32_t tunnel_C1_b2{};   // tunnel de sortie
+        uint8_t tunnel_C1_b3{};   // tunnel de sortie
+        bool tunnel_C1_b4{};   // tunnel de sortie
+        switch (reg_L1_s1) {
+            case flt::Etape::Lecture: {
+                // Indexer un tableau [x1]
+                const uint8_t index_x1 = flrt::at(i32_array_T, reg_L1_s2);
+
+                // Incrémenter [x3]
+                const int32_t inc_x3 = reg_L1_s2 + 1;
+
+                // Additionner [x2]
+                const uint8_t add_x2 = static_cast<uint8_t>(reg_L1_s3 + index_x1);
+```
+
+Un **nœud de code C++** peut avoir des broches d'une énumération : son texte la lit, l'écrit, et nomme ses valeurs, `flt::Etape::Fin`.
+
+## Classes
+
+Une classe réunit des données, ses **attributs**, et les diagrammes qui travaillent dessus, ses **membres** (0.41) : un capteur avec son nom, son étalonnage et le compte de ses lectures, et la méthode qui convertit une valeur brute en mesure. C'est la `class` du C++ : c'est ce qu'elle devient dans le code généré.
+
+Un cluster est une valeur, qui se copie d'un fil à l'autre. **Le fil d'une classe porte une référence à un objet** : deux fils issus du même objet désignent le même objet, et ce qu'une méthode y change, tous le voient. On crée l'objet (« Instancier »), on s'en sert, puis on le détruit (« Détruire »), ou on le laisse disparaître quand plus rien ne le désigne. C'est le choix du 16 décembre au soir ; les classes de LabVIEW, elles, se copient avec le fil.
+
+### Déclarer une classe
+
+Sur la page **« Types »** du projet, « Ajouter un type ▾ », « Classe », crée une classe. Sa carte a deux tableaux : ses attributs, puis ses membres.
+
+![La page « Types » de l'exemple DemoClasses : la classe Capteur, ses quatre attributs, dont deux publics, leurs cases « Getter et setter », celle du getter « lire_gain » cochée, ses cinq membres, et la classe C++ qui en sera générée](docs/classes.png)
+
+| Sur la carte | Ce qu'on y règle |
+| --- | --- |
+| Le nom de la classe, sa description | Comme pour un cluster : « Capteur ». Le nom est aussi celui du dossier de ses membres : un nom que Windows refuse pour un dossier (« Con », « Aux ») ne se prend pas |
+| Un attribut : nom, type, forme, valeur initiale | Comme le champ d'un cluster : une valeur (nombre, booléen, chaîne, complexe, matrice, cluster, énumération, tableau), ou un objet d'une classe du projet, la sienne comprise : le maillon suivant d'une chaîne. Un attribut objet part sans objet |
+| Portée | Privée, d'office : seuls les membres de la classe le lisent et l'écrivent, et ailleurs ses accesseurs s'il en a (0.42). Publique, il se lit et s'écrit partout : par ses accesseurs s'il en a (0.43), directement sinon ; « Désassembler » et « Assembler » le lisent et l'écrivent directement. Protégée (0.44), il se nomme aussi dans les membres des classes qui en dérivent : voir « Héritage et interfaces ». Jusqu'à la 0.43, une case « Public » |
+| Getter et setter (0.43) | Deux cases par attribut. Cochée, l'accesseur existe, et son nom ouvre son diagramme ; décochée, la case dit le nom qu'aura celui qu'elle crée (`get_gain`, `set_gain`). Cocher crée l'accesseur ; décocher le supprime, après confirmation. Un accesseur écrit à la main et reconnu (`lire_gain`) coche la case lui aussi. Voir « Accesseurs » |
+| « Ajouter une méthode », « Ajouter un constructeur », « Ajouter un destructeur » | Les membres de la classe : autant de méthodes et, depuis la 0.45, de constructeurs qu'il en faut, aux entrées différentes ; un destructeur au plus |
+| ⊕, sur la ligne d'un membre (0.45) | Une surcharge de la méthode, ou un autre constructeur : sa copie, dont on change ensuite les entrées. Voir « Surcharge » |
+| « Ajouter un opérateur ▾ » (0.46) | L'un des opérateurs `+`, `-`, `*`, `/`, `==` et `<`, que les blocs de calcul et de comparaison appliquent aux objets de la classe. Voir « Opérateurs » |
+| La sorte d'un attribut (0.47) | De l'objet, d'office : chaque objet a le sien. De classe : un seul pour toute la classe. Constante : de classe, et elle ne s'écrit pas. Voir « Membres de classe » |
+| Le rôle d'une méthode (0.47) | Méthode ; méthode constante, qui ne change pas l'objet ; méthode de classe, qui s'exécute sans objet. Un opérateur peut être constant |
+| « Finale », « Instance unique » (0.47) | Aucune classe ne dérive d'une classe finale. Une classe à instance unique n'a qu'un objet, que rend « Instancier » |
+| La portée d'une méthode | Publique ; protégée (0.44), et seuls les membres de la classe et des classes qui en dérivent l'appellent ; ou privée, et seuls les membres de la classe l'appellent. Elle se règle aussi dans la fiche de la méthode. Le constructeur et le destructeur sont publics |
+| Virtuelle (0.44) | « virtuelle » : une classe dérivée peut la redéfinir ; « pure » : elle n'a pas de code, et la classe devient abstraite. Voir « Héritage et interfaces » |
+| Hérite de, Implémente (0.44) | La classe de base, et les interfaces que la classe implémente. Voir « Héritage et interfaces » |
+
+Comme pour les autres types, chaque modification part aussitôt vers `types.json`.
+
+### Ses membres
+
+Un membre est un diagramme, comme un VI : il s'ouvre dans un onglet, qui porte aussi le nom de sa classe ; il a ses entrées et ses sorties, ses structures, ses sous-VI. Dans l'arbre du projet, chaque classe a sa ligne, après les pages des types et des macros, et ses membres dessous ; une méthode privée y porte la mention « privée », une méthode protégée « protégée », une méthode virtuelle « virtuelle » ou « pure » (0.44). Le clic droit sur un membre l'ouvre, le renomme, le duplique (une méthode) ou le supprime.
+
+| Membre | Ce qu'il est |
+| --- | --- |
+| Méthode | Ses entrées et ses sorties sont celles du nœud « Méthode », après l'objet. Elle s'exécute sur l'objet câblé |
+| Constructeur | Ses entrées sont celles d'« Instancier » ; il ne rend rien. Il s'exécute sur l'objet neuf, ses attributs déjà à leur valeur initiale. Une classe en a autant qu'il faut (0.45) : « Instancier » choisit le sien |
+| Destructeur | Ni entrée ni sortie. Il s'exécute quand l'objet est détruit : par « Détruire », ou quand plus rien ne le désigne |
+
+Un membre ne se pose pas comme un sous-VI, et ne sert pas de VI principal : ce sont les nœuds de sa classe qui l'exécutent. Il n'a pas d'entrée ni de sortie répétable. Glisser un membre de l'arbre sur un diagramme pose le nœud qui l'exécute : « Méthode » pour une méthode, « Instancier » pour le constructeur, « Détruire » pour le destructeur ; glisser la classe elle-même pose « Instancier » (0.42).
+
+Chaque membre est un fichier du projet, `classes/<Classe>/<membre>.vi.json`. Renommer une méthode renomme aussi les nœuds « Méthode » qui l'exécutent ; renommer la classe renomme son dossier et tous les nœuds qui la nomment ; retirer la classe met son dossier dans la corbeille du workspace.
+
+### Dans un VI
+
+La famille **« Classe »** du menu de pose (et de la palette) a cinq blocs, quel que soit le nombre de classes du projet et de leurs méthodes (0.42) :
+
+- **« Instancier »** crée un objet, ses attributs à leur valeur initiale, puis exécute le constructeur s'il y en a un. Ses entrées sont celles du constructeur ; sa sortie, l'objet. Une classe qui en a plusieurs (0.45) : « Constructeur », dans sa fiche ou à son clic droit, choisit le sien, le premier par défaut. Sa classe se choisit par son clic droit (« Classe ») ou dans sa fiche ; glisser une classe de l'arbre du projet sur le diagramme pose son « Instancier ».
+- **« Méthode »** exécute une méthode sur l'objet câblé, comme le nœud Invoke de LabVIEW. Câblé à un objet, il prend sa classe ; la méthode se choisit par son clic droit (« Méthode ») ou dans sa fiche. L'objet ressort en tête des sorties, avant celles de la méthode : les appels s'enchaînent par ce fil, et lui seul fixe leur ordre.
+- **« Propriétés »** lit et écrit des attributs de l'objet câblé, comme le nœud de propriétés de LabVIEW : une ligne par attribut. Voir « Propriétés », plus bas.
+- **« Détruire »** exécute le destructeur, puis libère l'objet : tous les fils qui le désignent le voient détruit.
+- **« Cet objet »**, dans un membre seulement, est l'objet sur lequel il s'exécute. Avec lui, le membre lit et change les attributs privés, et appelle les méthodes privées.
+- **« Méthode parente »** (0.44), dans un membre d'une classe dérivée seulement, exécute ce membre tel que la classe de base le définit. Voir « Héritage et interfaces ».
+
+Posé depuis le menu, un bloc prend la classe du membre où il est posé, sinon la première classe du projet ; câbler un objet sur « Méthode », « Propriétés » ou « Détruire » lui donne la classe de cet objet, et à « Méthode » l'une de ses méthodes. Un clic droit sur une broche qui porte un objet pose ces blocs déjà câblés : derrière une sortie, « Appeler une méthode » (ses méthodes, en sous-menu), « Lire une propriété », « Écrire une propriété », « Détruire l'objet » ; devant une entrée, « Instancier » et, dans un membre, « Cet objet ».
+
+« Désassembler » et « Assembler », de la famille « Cluster », marchent aussi sur un objet, comme en 0.41 : ils lisent et changent ses attributs publics (tous, dans un membre de sa classe), dans l'objet même, et le rendent en tête. « Propriétés » fait la même chose, et passe par les accesseurs.
+
+![Le VI principal de DemoClasses après exécution : deux capteurs instanciés, mesurés à chaque tour de la boucle ; « Propriétés » lit « lectures » et « gain » du premier, qui est ensuite détruit ; la console montre les deux destructeurs](docs/objets.png)
+
+Le fil d'un objet a la couleur des classes, un indigo, et le trait double des références. La méthode `mesurer` de l'exemple travaille sur « Cet objet » :
+
+![La méthode « mesurer » de DemoClasses : « Cet objet » passe par l'appel de la méthode privée « corriger », puis par deux « Propriétés », l'un qui lit « lectures », l'autre qui y range un de plus](docs/membre.png)
+
+### Propriétés
+
+Un nœud « Propriétés » a une ligne par attribut, sous celle de l'objet (0.42). Une ligne **lue** a une sortie, à droite ; une ligne **écrite**, une entrée, à gauche. Les lignes s'exécutent de haut en bas : une ligne lue après une ligne écrite rend la valeur qui vient d'être écrite. L'objet ressort en tête, pour enchaîner.
+
+![Le nœud « Propriétés » du VI principal de DemoClasses, sa fiche à droite, et le menu de sa ligne « gain » : « Choisir l'attribut » propose les attributs lisibles d'ici, « gain » par son getter ; « Changer en écriture » est grisé, faute de setter](docs/proprietes.png)
+
+| Pour | Comment |
+| --- | --- |
+| Changer l'attribut d'une ligne | Clic droit sur la ligne, « Choisir l'attribut » ; ou la liste de la ligne, dans la fiche du nœud. Un attribut qu'un accesseur lit ou écrit y est suivi de son nom : « gain (par lire_gain) » |
+| Passer une ligne en écriture, ou en lecture | Clic droit sur la ligne, « Changer en écriture » ; ou, dans la fiche, la liste « Lecture » ou « Écriture » de la ligne |
+| Tout lire, tout écrire | Clic droit sur le nœud, « Tout changer en lecture », « Tout changer en écriture » : les lignes qui le peuvent changent |
+| Ajouter, retirer une ligne | La poignée sous le nœud, son menu (« Ajouter une propriété »), ou le compteur de la fiche. Une ligne ajoutée lit d'abord un attribut qui n'est pas encore lu, puis écrit un attribut qui n'est pas encore écrit |
+
+Un même attribut peut être lu sur une ligne et écrit sur une autre, mais pas lu, ni écrit, deux fois. Dans un membre de sa classe, « Propriétés » lit et écrit tous les attributs directement : c'est ainsi que le getter lui-même lit le sien.
+
+### Accesseurs
+
+Hors des membres de sa classe, « Propriétés » lit un attribut par son **getter** et l'écrit par son **setter** dès qu'il en a un, qu'il soit public ou privé (0.43) ; sans accesseur, un attribut **public** se lit et s'écrit directement, un attribut **privé** pas du tout (0.42). Dans un membre de la classe, « Propriétés » lit et écrit tous les attributs directement : c'est ainsi que le getter lui-même lit le sien.
+
+**Les créer d'une case** (0.43). Sur la carte de la classe, la colonne « Getter et setter » a deux cases par attribut. Cocher la première crée le getter, `get_gain` : une méthode publique, sans entrée, dont la seule sortie, `gain`, reçoit l'attribut lu sur « Cet objet » par un nœud « Propriétés ». Cocher la seconde crée le setter, `set_gain`, qui reçoit `gain` sur sa seule entrée et l'écrit de même. Les espaces du nom de l'attribut deviennent des `_` : « gain max » donne `get_gain_max`. Décocher supprime l'accesseur, après confirmation ; son fichier va dans la corbeille du workspace (le dossier « .corbeille »). Le nom d'un accesseur ouvre son diagramme.
+
+**Les compléter.** Un accesseur créé est une méthode comme une autre : vous pouvez y borner la valeur reçue, la convertir, compter les écritures, prévenir un instrument. Il reste l'accesseur de l'attribut tant qu'il garde son nom et ses broches, et « Propriétés » passe par lui.
+
+**Les écrire à la main** (0.42). Une méthode publique est reconnue comme accesseur à son nom et à ses broches :
+
+| Accesseur | Son nom, pour l'attribut « gain » | Ses broches |
+| --- | --- | --- |
+| Getter | `get_gain`, `getGain`, `lire_gain`, `obtenir_gain` ou `read_gain` ; pour un booléen « actif », aussi `is_actif` ou `est_actif` | Aucune entrée, une seule sortie, du type de l'attribut |
+| Setter | `set_gain`, `setGain`, `écrire_gain`, `définir_gain`, `régler_gain` ou `write_gain` | Une seule entrée, du type de l'attribut, aucune sortie |
+
+Les noms se comparent sans les accents, les majuscules ni les tirets bas : `LireGain` vaut `lire_gain`. Si deux méthodes conviennent, la première dans l'ordre des noms l'emporte. Reconnu, un accesseur coche sa case sur la carte de la classe ; dans « Propriétés », la liste des attributs le nomme aussi : « gain (par lire_gain) ».
+
+**Ils suivent leur attribut** (0.43). Renommer un attribut renomme ses accesseurs : la fin de leur nom, celui de l'attribut tel qu'il y est écrit, change (`get_gain` devient `get_pente`, `getGain` devient `getPente`), les nœuds « Méthode » qui les appellent suivent, et la broche qui portait le nom de l'attribut prend le nouveau. Changer son type change celui de cette broche. Supprimer l'attribut propose de supprimer ses accesseurs avec lui. Un accesseur dont le nom ne finit pas par celui de l'attribut, écrit autrement (`get_etiquette` pour « étiquette »), ne peut pas suivre : un message le dit, et il n'est plus l'accesseur de l'attribut renommé tant que vous ne le renommez pas vous-même. Un nouveau nom déjà pris par un autre membre de la classe refuse le renommage, qui ne se fait pas.
+
+Un attribut privé sans getter ne se lit pas hors de sa classe, ni sans setter ne s'y écrit : les menus ne le proposent pas, et une ligne qui le demande quand même est en erreur, avec le nom de l'accesseur à ajouter : `« décalage » est un attribut privé de la classe « Capteur » : hors de ses membres, il se lit par son getter, une méthode publique comme « get_decalage »…`. Un accesseur dont la broche n'a pas le type de l'attribut est refusé de même, même pour un attribut public.
+
+Dans le C++, un accesseur est une fonction membre comme une autre : `lire_gain` lit `gain_` par un « Propriétés » sur « Cet objet », et le VI principal l'appelle.
+
+### La vie d'un objet
+
+- Un objet vit tant qu'un fil, une variable ou l'attribut d'un autre objet le désigne. Quand plus rien ne le désigne, il est **détruit seul**, et son destructeur s'exécute : à la fin du VI qui l'a créé, s'il n'en sort pas. C'est ce qui arrive au second capteur de l'exemple.
+- **« Détruire »** le détruit tout de suite. S'en servir ensuite lève une erreur de code −12 : `objet « Capteur » n° 1 détruit : « Détruire » l'a libéré`. De même pour un fil où rien n'a été instancié, ou une variable objet avant qu'on y range un objet : `aucun objet : rien n'a été instancié sur ce fil`.
+- Une erreur levée par le **constructeur** sort d'« Instancier », et l'objet est perdu sans que son destructeur s'exécute, comme en C++. Une erreur du **destructeur** sort de « Détruire », l'objet étant détruit quand même. Quand l'objet disparaît seul, elle n'a personne à qui remonter : elle est écrite sur la sortie d'erreur, `Erreur 5 dans le destructeur d'un objet « Capteur », ignorée : …`, et le programme continue.
+- Deux objets qui se désignent l'un l'autre par leurs attributs ne disparaissent jamais seuls : « Détruire » rompt le cercle.
+- Chaque objet a un numéro dans sa classe, à partir de 1 : « Afficher » écrit `Capteur n° 2`, `Capteur n° 2 (détruit)` ou `aucun objet`.
+
+### Ce qu'un objet sait faire
+
+| Usage | Comment |
+| --- | --- |
+| Variable, globale | Son type se choisit dans la liste, après les types de base. Elle part sans objet ; une globale objet n'est pas une constante |
+| Entrée, sortie d'un VI | La référence passe : le sous-VI travaille sur le même objet |
+| Structures | Tunnels et registres à décalage portent la référence. Un objet sort d'une boucle For par un tunnel si elle a fait au moins un tour ; un registre à décalage le rend dans tous les cas |
+| Comparer, choisir | « Égal ? » et « Différent ? » disent si deux fils désignent le même objet ; « Sélectionner » choisit entre deux objets |
+| Afficher | « Afficher », une sortie du VI principal : `Capteur n° 1` |
+| Entre des tâches | Un objet passe à une tâche comme une file d'attente. Chaque lecture et chaque écriture d'un attribut se fait sous le verrou des variables partagées ; une section exclusive en garde plusieurs ensemble. Une méthode s'exécute dans la tâche qui l'appelle |
+| Nœud de code C++ | Une broche peut être un objet : le texte reçoit un `flrt::Ref<flt::Capteur>`, et s'en sert par `flrt::use(capteur, "")->lectures_` |
+
+Un objet n'entre pas dans un tableau, dans un cluster, ni dans une file d'attente ou un notificateur ; il ne se lit ni sur la ligne de commande, ni dans un fichier.
+
+### Dans le code C++
+
+`fl_types.h` porte une `class` par classe, dans l'espace de noms `flt` ; elle hérite de `flrt::Object`, de `fl_object.h`, ou de sa classe de base (0.44). Ses attributs et ses méthodes privés sont dans sa partie `private`, les protégés dans sa partie `protected`. Pour l'exemple `DemoClasses` :
+
+```cpp
+namespace flt {
+
+class Capteur;
+
+// Capteur : Un capteur étalonné : il convertit une valeur brute en mesure, et compte ses lectures
+class Capteur : public flrt::Object {
+public:
+    static constexpr const char* fl_name = "Capteur";
+    ~Capteur() override;
+    void fl_fermer() override;
+    void fl_construire(const std::string& nom, double gain, double decalage);   // « Constructeur » : constructeur ; …
+    void fl_detruire();   // « Destructeur » : destructeur ; …
+    void lire_gain(double& gain);   // « lire_gain » : Rend le gain, privé : hors de la classe, « Propriétés » le lit par cette méthode, son getter.
+    void mesurer(double brut, double& valeur);   // « mesurer » : Convertit une valeur brute en mesure, et compte une lecture de plus.
+    std::string nom_;   // « nom »
+    int32_t lectures_ = 0;   // « lectures » : nombre de mesures faites
+
+private:
+    void corriger(double brut, double& valeur);   // « corriger » : Applique l'étalonnage : gain × brut + décalage. …
+    double gain_ = 1.0;   // « gain » : pente de l'étalonnage
+    double decalage_ = 0.0;   // « décalage » : ordonnée à l'origine de l'étalonnage
+};
+
+}  // namespace flt
+```
+
+Un attribut y garde son nom, sans accent ni espace, suivi d'un `_` : `lectures_`, `decalage_`. Chaque membre devient une fonction membre, dans son propre fichier : `cls_Capteur_mesurer.cpp`. Le constructeur s'appelle `fl_construire`, le destructeur `fl_detruire` ; le fichier de ce dernier définit aussi `fl_fermer()`, qui l'exécute, puis exécute ceux des classes de base (0.44), et `~Capteur()`, qui appelle `fl_fermer()` quand l'objet disparaît sans « Détruire ». Sur « Cet objet », un attribut se lit et une méthode s'appelle sans rien devant, comme on l'écrirait à la main :
+
+```cpp
+// Membre « mesurer » de la classe « Capteur »
+void flt::Capteur::mesurer(double brut, double& valeur)
+{
+    // Capteur : corriger [i1]
+    double corriger_i1_valeur{};
+    corriger(brut, corriger_i1_valeur);
+
+    // Propriétés Capteur [u1]
+    const int32_t lectures_u1 = lectures_;
+
+    // Écriture de « valeur » [o1]
+    valeur = corriger_i1_valeur;
+
+    // Incrémenter [p1]
+    const int32_t inc_p1 = lectures_u1 + 1;
+
+    // Propriétés Capteur [b1]
+    lectures_ = inc_p1;
+}
+```
+
+Le fil est un `flrt::Ref<flt::Capteur>`, une référence comptée : « Instancier », « Méthode » et « Détruire » deviennent `flrt::make`, `flrt::use` et `flrt::destroy`, chacun avec le lieu qu'une erreur citera. « Propriétés » prend l'objet une fois par `flrt::use`, puis lit ou écrit chaque ligne dans l'ordre : l'attribut lui-même, ou son accesseur. Dans le VI principal de l'exemple :
+
+```cpp
+    // Instancier Capteur [n1]
+    const flrt::Ref<flt::Capteur> capteur_n1 = flrt::make<flt::Capteur>([&](flt::Capteur& neuf_n1) { neuf_n1.fl_construire(std::string("T1"), 2.0, 0.5); }, "VI « Main », bloc n1");
+    …
+        // Capteur : mesurer [i1]
+        double mesurer_i1_valeur{};
+        flrt::use(capteur_n1, "VI « Main », bloc i1")->mesurer(elem_f1_t3, mesurer_i1_valeur);
+    …
+    // Propriétés Capteur [u1]
+    const auto objet_u1 = flrt::use(tunnel_f1_t6, "VI « Main », bloc u1");
+    const int32_t lectures_u1 = objet_u1->lectures_;
+    double gain_u1{};
+    objet_u1->lire_gain(gain_u1);
+    …
+    // Détruire Capteur [d1]
+    flrt::destroy(tunnel_f1_t6, "VI « Main », bloc d1");
+```
+
+Le second capteur, `capteur_n2`, disparaît à la fin de `vi_Main` : son destructeur s'exécute là. `fl_object.h` n'est copié dans le dossier généré que pour un projet qui a une classe.
+
+## Héritage et interfaces
+
+Une classe peut **hériter** d'une autre, sa **classe de base** (0.44) : elle en reçoit les attributs et les méthodes, et ajoute les siens. Un voltmètre et un thermocouple sont deux sortes d'instrument : chacun a le nom et le compte des relevés d'« Instrument », et sa façon de mesurer. L'héritage se poursuit sur autant de niveaux qu'il faut. C'est l'héritage public du C++, et celui des classes de LabVIEW.
+
+### Une classe dérivée
+
+Sur la carte d'une classe, la ligne **« Hérite de »** choisit sa classe de base, parmi les autres classes du projet : ni elle-même, ni une classe qui en dérive déjà, ni une interface. Sous ses tableaux, la carte rappelle ce qu'elle reçoit : « Attributs hérités », « Méthodes héritées », chacun avec, au survol, la classe qui le déclare. Dans l'arbre du projet, l'infobulle d'une classe nomme sa base.
+
+![La page « Types » de l'exemple DemoHeritage : la classe Voltmètre, qui hérite d'Instrument et implémente Étalonnable, ses attributs privés, ceux qu'elle hérite, ses membres avec leur portée et la méthode qu'ils redéfinissent, et la classe C++ qui en est générée](docs/heritage.png)
+
+**Un objet d'une classe dérivée va partout où un objet de sa base est attendu**, sans point de conversion : c'est le même objet, vu par sa base. Un voltmètre se câble sur l'entrée « Instrument » d'un sous-VI, se range dans une variable « Instrument », et « Sélectionner » entre un voltmètre et un thermocouple rend un instrument. L'inverse est refusé : un instrument n'est pas forcément un voltmètre.
+
+Sur un objet de la classe dérivée, « Méthode » propose ses méthodes, puis celles qu'elle hérite ; « Propriétés » ses attributs, puis ceux de ses ancêtres qui se nomment d'ici. « Instancier » exécute son constructeur, ou, si elle n'en a pas, celui de l'ancêtre le plus proche qui en a un, avec ses entrées ; s'il y en a plusieurs, celui qu'il choisit (0.45).
+
+Un attribut ne porte pas le nom d'un attribut hérité, qu'il masquerait ; une classe ne peut pas être l'un de ses propres ancêtres. La vérification du projet le dit.
+
+### Portée : publique, protégée, privée
+
+La **portée** d'un attribut, et celle d'une méthode, se choisit dans la colonne « Portée » de la carte, ou, pour une méthode, dans sa fiche :
+
+| Portée | Où il se nomme |
+| --- | --- |
+| Publique | Partout |
+| Protégée | Dans les membres de sa classe, et dans ceux des classes qui en dérivent, sur un objet de leur propre classe (ou d'une classe qui en dérive) |
+| Privée | Dans les seuls membres de sa classe. C'est la portée d'un attribut qu'on vient d'ajouter |
+
+Hors de là, un attribut se lit et s'écrit par ses accesseurs, comme un attribut privé (voir « Accesseurs ») ; une méthode ne s'appelle pas. Dans l'arbre, une méthode protégée porte la mention « protégée ».
+
+### Méthodes virtuelles
+
+La colonne **« Virtuelle »** de la carte, ou la fiche de la méthode, a trois choix :
+
+| Choix | Ce qu'il fait |
+| --- | --- |
+| — | Une méthode ordinaire. Une classe dérivée ne peut pas en déclarer une de même nom : elle la masquerait |
+| virtuelle | Une classe dérivée peut la **redéfinir** : appelée sur un objet, c'est la méthode de la classe de l'objet qui s'exécute, même par un fil, une variable ou une entrée de sous-VI qui le voit comme un objet de sa base |
+| pure | Elle n'a pas de code : seules ses entrées et ses sorties comptent, son diagramme ne s'exécute pas. Sa classe devient **abstraite** |
+
+Une méthode qui porte le nom d'une méthode virtuelle d'un ancêtre la redéfinit : elle est virtuelle d'office, et la carte dit « redéfinit Instrument ». Elle doit avoir les mêmes entrées et les mêmes sorties, du même type et dans le même ordre ; sa portée peut changer.
+
+**« Redéfinir ▾ »**, en bas de la carte d'une classe dérivée, liste les méthodes héritées qu'elle peut redéfinir et qu'elle n'a pas encore. En choisir une crée la méthode de même nom, de même portée, aux mêmes entrées et aux mêmes sorties, et l'ouvre. Son diagramme lit les entrées, les passe à « Méthode parente », et écrit ce qu'il rend dans les sorties : elle fait d'abord ce que fait la base, à vous de la compléter, ou de remplacer « Méthode parente ». Pour une méthode pure, il n'y a rien à reprendre : le diagramme est vide.
+
+Renommer une méthode virtuelle renomme ses redéfinitions dans les classes dérivées, et les nœuds « Méthode » qui les appellent.
+
+### Classes abstraites et interfaces
+
+Une classe est **abstraite** quand une méthode virtuelle pure, la sienne ou celle d'un ancêtre, n'est redéfinie ni par elle, ni par un ancêtre plus proche. Sa carte porte l'étiquette « abstraite », qui dit au survol quelles méthodes restent pures, et « Instancier » la refuse. Elle sert de base : ses classes dérivées, qui redéfinissent ces méthodes, s'instancient.
+
+Une **interface** se crée par « Ajouter un type ▾ », « Interface ». Elle n'a que des méthodes, toutes publiques et virtuelles pures, sans attribut, sans constructeur ni destructeur : c'est ce que promettent les classes qui l'implémentent. Sur la carte d'une classe, la ligne **« Implémente »** ajoute une interface (le bouton +) ou la retire (la croix de son étiquette). Une classe a une seule classe de base, et autant d'interfaces qu'il faut ; celles de ses ancêtres sont aussi les siennes.
+
+Un objet d'une classe qui implémente une interface va partout où l'interface est attendue : une entrée de sous-VI, une variable, une broche. « Méthode » sur une interface appelle l'une de ses méthodes : c'est celle de la classe de l'objet qui s'exécute. « Détruire » sur une interface exécute les destructeurs de la classe de l'objet. Une interface ne s'instancie pas, et dans l'arbre du projet elle a un losange creux, ◇.
+
+### Méthode parente
+
+**« Méthode parente »**, de la famille « Classe », s'offre dans les membres d'une classe dérivée ; c'est le nœud Call Parent Method de LabVIEW. Il n'a pas d'objet à câbler : c'est celui sur lequel le membre s'exécute.
+
+- Dans une méthode qui en redéfinit une, il exécute la méthode **telle que la classe de base la définit**, avec ses entrées et ses sorties : `décrire` du voltmètre y prend le texte d'« Instrument », et le complète.
+- Dans un **constructeur**, il exécute le constructeur de l'ancêtre le plus proche qui en a un, avec ses entrées : le constructeur de « Voltmètre » passe le nom à celui d'« Instrument », puis range son gain. Si cet ancêtre en a plusieurs (0.45), « Constructeur », dans la fiche du nœud, choisit le sien. Sans « Méthode parente », le constructeur de la base qui n'a pas d'entrée s'exécute de lui-même avant le diagramme ; s'ils en ont tous, la vérification demande de poser le nœud et de câbler celles du constructeur choisi. Il s'y pose une seule fois, hors de toute structure.
+- Il n'a pas sa place dans un **destructeur** : les destructeurs s'enchaînent seuls, celui de la classe de l'objet d'abord, puis ceux de ses ancêtres, jusqu'à la racine. Une erreur levée par l'un n'empêche pas les suivants ; la première continue son chemin.
+
+Une méthode pure de la base, ou une méthode d'interface, n'a pas de code : « Méthode parente » n'a rien à y exécuter, la vérification le dit.
+
+### Dans le code C++
+
+Une classe dérivée hérite de sa base, et de ses interfaces : `class Voltmetre : public Instrument, public Etalonnable`. Une interface est une classe sans attribut, dont toutes les méthodes sont virtuelles pures ; une classe sans base hérite toujours de `flrt::Object`. Pour l'exemple `DemoHeritage` :
+
+```cpp
+// Étalonnable : Ce qui se règle sur le banc : un instrument qui accepte un décalage
+class Etalonnable {
+public:
+    virtual ~Etalonnable() = default;
+    virtual void etalonner(double decalage) = 0;   // « étalonner » : …
+};
+
+// Instrument : Un instrument du banc : un nom, et le nombre de relevés faits. Abstraite : …
+class Instrument : public flrt::Object {
+public:
+    static constexpr const char* fl_name = "Instrument";
+    ~Instrument() override;
+    void fl_fermer() override;
+    void fl_construire(const std::string& nom);   // « Constructeur » : constructeur ; …
+    void fl_detruire();   // « Destructeur » : destructeur ; …
+    virtual void decrire(std::string& texte);   // « décrire » : …
+    void relever(double brut, double& mesure);   // « relever » : …
+    int32_t releves_ = 0;   // « relevés » : nombre de relevés faits
+
+protected:
+    virtual void mesurer(double brut, double& mesure) = 0;   // « mesurer » : …
+    std::string nom_;   // « nom »
+};
+
+// Voltmètre : Un voltmètre : la tension brute, corrigée par un gain et un décalage
+class Voltmetre : public Instrument, public Etalonnable {
+public:
+    static constexpr const char* fl_name = "Voltmètre";
+    void fl_construire(const std::string& nom, double gain);   // « Constructeur » : constructeur ; …
+    void decrire(std::string& texte) override;   // « décrire » : …
+    void etalonner(double decalage) override;   // « étalonner » : …
+
+protected:
+    void mesurer(double brut, double& mesure) override;   // « mesurer » : …
+
+private:
+    double gain_ = 1.0;   // « gain »
+    double decalage_ = 0.0;   // « décalage »
+};
+```
+
+Une méthode pure n'a pas de fichier `.cpp`. « Méthode parente » appelle la fonction de la base par son nom qualifié, `flt::Instrument::decrire(decrire_p1_texte);` ; dans un constructeur, `flt::Instrument::fl_construire(nom);`. Le fil d'un objet dérivé passé là où sa base est attendue devient une référence à la base, `flrt::Ref<flt::Instrument>(voltmetre_n1)`, qui désigne le même objet. Les destructeurs s'enchaînent par `fl_fermer`, virtuelle : celle d'une classe qui a un destructeur exécute son diagramme, puis celle de la base qui en a un ; « Détruire » et la disparition de l'objet l'appellent.
+
+## Surcharge
+
+Plusieurs VI peuvent porter **le même nom de fonction**, s'ils diffèrent par leurs **entrées** : leur type, leur nombre ou leur ordre (0.45). Ce sont les **surcharges** d'une fonction : « Moyenne » d'un tableau de réels, de deux nombres, d'un tableau d'entiers. Chaque appel choisit celle qu'il exécute, et prend ses broches. De même pour les méthodes d'une classe, et pour ses constructeurs. C'est la surcharge des fonctions du C++, et ce que LabVIEW fait avec un VI polymorphe, sans le VI qui réunit ses instances : ici, le nom suffit.
+
+![L'exemple DemoSurcharge : dans l'arbre, les trois « Moyenne » et les surcharges de « écrire », chacune suivie de ses entrées ; sur le diagramme, leurs appels ; dans la fiche de l'appel choisi, la liste « Surcharge »](docs/surcharge.png)
+
+### Créer une surcharge
+
+**« Ajouter une surcharge »**, au clic droit sur un VI de l'arbre, ou dans la fiche d'une surcharge, crée sa copie, de même nom de fonction, et l'ouvre : changez ensuite le type ou le nombre de ses entrées, et son diagramme. Pour une méthode, de même au clic droit dans l'arbre, ou par ⊕ sur sa ligne de la carte de la classe ; pour un constructeur, « Ajouter un constructeur ».
+
+Chaque surcharge garde son propre fichier : « Moyenne », « Moyenne (2) », « Moyenne (3) ». L'arbre, les onglets et la palette la montrent par le nom de sa fonction, suivi des noms de ses entrées, « Moyenne (a, b) » ; quand deux surcharges ont des entrées de mêmes noms, leurs types plutôt, « Moyenne ([DBL]) », « Moyenne ([I32]) ». Sa fiche dit qu'elle est une surcharge, nomme son fichier, et ouvre les autres d'un clic.
+
+| Règle | Pourquoi |
+| --- | --- |
+| Deux surcharges ont des entrées différentes : un type, leur nombre ou leur ordre | Le C++ choisit une surcharge d'après le type des arguments : avec les mêmes entrées, il ne saurait laquelle prendre. Une entrée et sortie compte comme une entrée ; une entrée répétable, comme un tableau |
+| Pas d'entrée ni de sortie qui donnerait, en C++, les mêmes paramètres à deux surcharges | Une sortie est aussi un paramètre : (a → moyenne) et (a, entrée et sortie moyenne) s'écrivent tous deux `(double a, double& moyenne)` |
+| Une surcharge ne prend ni la liste variable du C, ni le modèle variadique | Sous ces formes, le nombre d'arguments ne dit plus quelle surcharge appeler : elle prend les tableaux |
+| Le nom d'une fonction surchargée ne se donne pas à un autre VI | « Ajouter une surcharge » sur l'une des siennes en crée une autre ; un nouveau VI, une copie, un renommage, sous ce nom, sont refusés |
+| Renommée, une surcharge devient une fonction à elle | Sauf sous le nom de sa propre fonction. Les appels la suivent ; ses redéfinitions aussi, pour une méthode |
+| Dupliquée, elle aussi | « Dupliquer » fait une fonction nouvelle, du nom de la copie |
+
+### Choisir la surcharge qu'exécute un appel
+
+Dans la fiche d'un appel de sous-VI, **« Surcharge »** liste les fonctions de ce nom ; de même au clic droit du nœud. En changer garde les fils : chacun suit la broche de même nom, puis, dans l'ordre, celles qui restent ; ceux qui ne trouvent plus de broche tombent, et un message le dit. Le titre du nœud est le nom de la fonction ; ses broches disent la surcharge.
+
+La fiche de **« Méthode »** choisit d'abord la méthode, par le nom de sa fonction, puis, quand elle en a plusieurs, sa surcharge. **« Instancier »**, d'une classe qui a plusieurs constructeurs, a la liste « Constructeur » ; « Méthode parente », dans le constructeur d'une classe dérivée, aussi : il exécute celui de la base qu'elle choisit. Glisser un constructeur de l'arbre pose un « Instancier » qui l'a choisi.
+
+### Surcharges héritées
+
+Une classe dérivée peut **ajouter sa surcharge** à celles d'une méthode qu'elle hérite : « JournalMesures » écrit aussi une série de mesures, en plus d'un message, d'un nombre ou d'un code. Sur un objet de cette classe, « Méthode » propose les quatre. Ses entrées diffèrent de celles des surcharges héritées. Une méthode qui porte le **nom de fichier** d'une méthode héritée la **redéfinit**, comme en 0.44 : « Redéfinir ▾ » crée la redéfinition d'une surcharge sous son nom de fichier, et lui garde son nom de fonction.
+
+### Dans le code C++
+
+Une vraie surcharge : un seul nom de fonction, une déclaration par surcharge, chacune dans ses fichiers, nommés d'après celui du VI.
+
+```cpp
+// vi_Moyenne.h      (VI « Moyenne »)
+void vi_Moyenne(const std::vector<double>& valeurs, double& moyenne);
+// vi_Moyenne_2.h    (VI « Moyenne (2) », une surcharge de « Moyenne »)
+void vi_Moyenne(double a, double b, double& moyenne);
+
+// fl_types.h
+class Journal : public flrt::Object {
+public:
+    void fl_construire();                          // « Constructeur »
+    void fl_construire(const std::string& nom);   // « Constructeur (2) »
+    virtual void ecrire(const std::string& message);
+    void ecrire(double valeur);                    // « écrire (2) »
+    void ecrire(int32_t code);                     // « écrire (3) »
+    …
+};
+
+class JournalMesures : public Journal {
+public:
+    using Journal::ecrire;   // les surcharges de « écrire » héritées de « Journal »
+    void ecrire(const std::string& message) override;
+    void ecrire(const std::vector<double>& serie);   // « écrire (4) »
+};
+```
+
+En C++, une fonction membre d'une classe dérivée masque toutes celles de même nom de sa base : le `using` les garde visibles. Une surcharge privée de la base l'empêche, et la vérification le dit. L'appel d'une fonction surchargée lui donne des arguments du type exact de ses entrées, une constante typée ou une conversion écrite (`static_cast<uint8_t>(…)`) : le C++ choisit ainsi la même surcharge que le diagramme. Un projet sans surcharge garde exactement le code de la 0.44.
+
+## Opérateurs
+
+Une classe peut définir les **opérateurs** `+`, `-`, `*`, `/`, `==` et `<` pour ses objets (0.46). Les blocs qui portent leur nom, « Additionner », « Soustraire », « Multiplier », « Diviser », « Égal ? » et « Inférieur ? », les appliquent quand leur entrée x reçoit un objet de la classe : `a + b` additionne deux vecteurs, `a == b` compare deux mesures, `a < b` les range. C'est la surcharge des opérateurs du C++ ; LabVIEW n'en a pas, ses classes passent par des méthodes.
+
+![L'exemple DemoOperateurs : dans l'arbre, les opérateurs de « Vecteur », chacun avec son symbole ; sur le diagramme, « Additionner », « Soustraire », « Multiplier », « Égal ? », « Inférieur ? » et « Supérieur ? » sur des vecteurs ; dans la fiche d'« Additionner », l'opérateur qu'il applique](docs/operateurs.png)
+
+### Définir un opérateur
+
+**« Ajouter un opérateur ▾ »**, sur la carte de la classe, propose les six. L'opérateur est une méthode de la classe, nommée d'après le bloc qui l'applique, « Additionner », et son diagramme s'ouvre :
+
+| Ce qu'il a | Pourquoi |
+| --- | --- |
+| « Cet objet » | x, l'objet à gauche de l'opérateur, sur lequel il s'exécute |
+| Une seule entrée, « autre » | y, ce qui est à droite : un objet de la classe, d'abord ; changez son type pour multiplier par un nombre |
+| Une seule sortie, « résultat » | Ce que rend l'opérateur : un objet de la classe pour `+`, `-`, `*` et `/`, d'ordinaire un objet neuf, qu'il instancie ; un booléen pour `==` et `<` |
+| Public | Les blocs qui l'appliquent servent partout où passe un objet de la classe |
+
+L'arbre et la carte le montrent par son symbole, « opérateur + » ; glissé de l'arbre sur un diagramme, il pose le bloc qui l'applique. Il peut être virtuel, et une classe dérivée le redéfinir (« Redéfinir ▾ » ; « Méthode parente » y exécute celui de la base) ; une interface peut en déclarer un, virtuel pur.
+
+### L'appliquer
+
+Un bloc applique l'opérateur de la classe de l'objet que reçoit son entrée x. Sa fiche le nomme, et « Ouvrir l'opérateur » l'ouvre.
+
+| Bloc | Sur deux objets |
+| --- | --- |
+| « Additionner », « Soustraire », « Multiplier », « Diviser » | x + y, x − y, x × y, x ÷ y ; « Additionner » et « Multiplier » à plusieurs entrées, de proche en proche : (x + y) + y2 |
+| « Égal ? » | x == y ; sans opérateur `==`, il dit si les deux fils désignent le même objet, comme depuis la 0.41 |
+| « Différent ? » | le contraire de x == y |
+| « Inférieur ? » | x < y |
+| « Supérieur ? », « Inférieur ou égal ? », « Supérieur ou égal ? » | par `<` : y < x, non (y < x), non (x < y) |
+
+Plusieurs opérateurs de même symbole sont des **surcharges** (voir « Surcharge ») : `v × 2,5` et `v × w` dans DemoOperateurs, l'un par un nombre, l'autre, le produit scalaire, par un vecteur. Le bloc prend celle dont l'entrée est du type de ce que reçoit y, sinon la seule qui l'accepte ; ⊕, sur la ligne d'un opérateur, en ajoute une.
+
+| Ce que la vérification refuse | Pourquoi |
+| --- | --- |
+| Un objet sur l'entrée y seulement : 2 × v | L'opérateur est celui de l'objet de gauche ; écrivez v × 2 |
+| Une valeur qu'aucune surcharge ne prend, ou que plusieurs prennent | Le C++ ne saurait laquelle appeler : convertissez la valeur |
+| « Inférieur ? » sur une classe sans opérateur `<` | Deux objets n'ont pas d'ordre d'eux-mêmes |
+| Un opérateur qui s'applique à lui-même, directement ou non | Il ne finirait pas |
+| « Méthode » sur un opérateur | Son bloc l'applique |
+
+### Dans le code C++
+
+De vrais opérateurs, membres de la classe, qui rendent leur résultat ; le VI les appelle sur l'objet de gauche, que l'appel tient le temps du calcul.
+
+```cpp
+// fl_types.h
+class Vecteur : public flrt::Object {
+public:
+    …
+    flrt::Ref<flt::Vecteur> operator+(const flrt::Ref<flt::Vecteur>& autre);   // « Additionner » : La somme de deux vecteurs.
+    …
+    flrt::Ref<flt::Vecteur> operator*(double k);   // « Multiplier » : Le vecteur multiplié par un nombre.
+    double operator*(const flrt::Ref<flt::Vecteur>& autre);   // « Multiplier (2) » : Le produit scalaire de deux vecteurs.
+    …
+    bool operator==(const flrt::Ref<flt::Vecteur>& autre);   // « Égal » : Vrai si les deux vecteurs ont les mêmes coordonnées.
+    …
+};
+
+// vi_Main.cpp
+const flrt::Ref<flt::Vecteur> add_a1 = (*flrt::use(vecteur_n1, "VI « Main », bloc a1")) + vecteur_n2;
+const double mul_m1 = (*flrt::use(vecteur_n1, "VI « Main », bloc m1")) * vecteur_n2;
+const bool gt_c4 = (*flrt::use(vecteur_n2, "VI « Main », bloc c4")) < vecteur_n1;   // « Supérieur ? » : y < x
+```
+
+Le fichier d'un opérateur se nomme d'après lui, `cls_Vecteur_operateur_plus.cpp`. Un fil vide, ou un objet détruit, à gauche de l'opérateur lève l'erreur −12, comme pour une méthode. Un projet sans opérateur garde exactement le code de la 0.45.
+
+## Membres de classe
+
+Un attribut, une méthode appartiennent d'ordinaire à chaque objet : chaque mesure a sa valeur, et sa méthode s'exécute sur elle. Un **membre de classe** appartient à la classe elle-même (0.47) : un seul attribut pour tous ses objets, une méthode qui s'exécute sans objet. C'est le « static » du C++ ; LabVIEW en tient lieu par des VI qui ne prennent pas l'objet, et par des variables globales fonctionnelles.
+
+![L'exemple DemoStatiques : dans l'arbre, la classe finale « Convertisseur » et sa méthode de classe, la méthode constante de « Mesure », le journal à instance unique ; sur le diagramme, « Instance Journal », l'appel de la méthode de classe sans objet, « Propriétés de la classe » ; dans la fiche de celui-ci, « Sur : la classe »](docs/statiques.png)
+
+### Sur la carte de la classe
+
+| Réglage | Ce qu'il fait |
+| --- | --- |
+| « Sorte » d'un attribut : de l'objet | chaque objet a le sien ; « Propriétés » sur un objet le lit et l'écrit, comme avant |
+| « Sorte » : de classe | un seul pour toute la classe, à sa valeur initiale au démarrage du programme. Sans accesseur : « Propriétés de la classe » le lit et l'écrit, selon sa portée |
+| « Sorte » : constante | de classe, et elle ne s'écrit pas : une valeur (nombre, texte, tableau, cluster…), pas un objet |
+| « Rôle » d'une méthode : méthode de classe | elle s'exécute sans objet : son diagramme n'a ni « Cet objet » ni « Méthode parente » ; elle n'est pas virtuelle |
+| « Rôle » : méthode constante | elle ne change pas l'objet. Sur « Cet objet », son diagramme lit les attributs sans les écrire, et n'appelle que des méthodes et des opérateurs constants ; il peut écrire un autre objet, ou un attribut de classe. Un getter créé par la case « Getter et setter » l'est d'office |
+| « Finale » | aucune classe n'en dérive : « Hérite de » ne la propose plus |
+| « Instance unique » | un seul objet, que son constructeur, sans entrée, crée à son premier usage, et qui vit jusqu'à la fin du programme. Aucune classe n'en dérive |
+
+### S'en servir
+
+| Bloc | Membre de classe |
+| --- | --- |
+| « Propriétés », « Sur : la classe » (sa fiche), ou « Propriétés de la classe » (palette) | lit et écrit les attributs de classe, lit les constantes ; pas d'objet à câbler, ni à rendre |
+| « Méthode » sur une méthode de classe | l'appelle sans objet : ses entrées et ses sorties seules. Glissée de l'arbre, une méthode de classe pose son appel |
+| « Instancier » une classe à instance unique | « Instance Journal » : rend son objet, le même à chaque fois. Glissée de l'arbre, la classe le pose |
+| « Détruire » une instance unique | refusé : elle vit jusqu'à la fin du programme, où son destructeur s'exécute. Par sa classe de base, le refus vient à l'exécution, l'erreur −12 |
+
+Entre des tâches, un attribut de classe se lit et s'écrit sous le verrou des variables partagées, comme un attribut ; une constante, qui ne change pas, sans lui ; l'instance unique se crée une seule fois, même demandée ensemble. Comme pour une variable globale, deux tâches qui ajoutent 1 au même attribut de classe le font dans une section exclusive.
+
+| Ce que la vérification refuse | Pourquoi |
+| --- | --- |
+| « Cet objet » dans une méthode de classe | elle n'a pas d'objet |
+| Une méthode de classe virtuelle, constante, ou d'une interface | sans objet, il n'y a rien à redéfinir ni à garder constant |
+| Un attribut de classe sur « Propriétés » d'un objet, un attribut de l'objet sur « Propriétés de la classe » | l'un n'est pas dans l'objet, l'autre n'existe que dans un objet |
+| Écrire une constante ; une constante qui serait un objet | une constante ne change pas, et un objet change |
+| Une méthode constante qui écrit un attribut de cet objet, ou y appelle une méthode, ou y applique un opérateur, qui ne l'est pas | le C++ le refuserait |
+| Une classe qui dérive d'une classe finale, ou à instance unique | aucune n'en dérive |
+| Une classe à instance unique dont le constructeur a des entrées, ou qui en a plusieurs ; abstraite | son objet se crée de lui-même, sans rien recevoir |
+
+### Dans le code C++
+
+```cpp
+// fl_types.h
+class Convertisseur final : public flrt::Object {
+public:
+    …
+    static void vers_kelvin(double celsius, double& kelvin);   // « vers_kelvin » : …
+    static constexpr double zero_absolu_ = -273.15;   // « zéro absolu » : En degrés Celsius
+    static inline int32_t conversions_ = 0;   // « conversions » : Le nombre de conversions faites
+};
+
+class Mesure : public flrt::Object {
+public:
+    …
+    void kelvin(double& kelvin_out) const;   // « kelvin » : La mesure en kelvins.
+    static inline int32_t creees_ = 0;   // « créées » : Le nombre de mesures créées
+    …
+};
+
+class Journal final : public flrt::Object {
+public:
+    …
+    static flrt::Ref<flt::Journal> fl_instance();   // son instance unique, créée au premier appel
+    …
+};
+
+inline flrt::Ref<Journal> Journal::fl_instance()
+{
+    static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& objet) { objet.fl_construire(); }, "instance unique de « Journal »");
+    return unique;
+}
+
+// vi_Main.cpp
+const flrt::Ref<flt::Journal> journal_j1 = flt::Journal::fl_instance();
+flt::Convertisseur::vers_kelvin(-40.0, vers_kelvin_m3_kelvin);
+const int32_t creees_p1 = flt::Mesure::creees_;
+```
+
+Le C++ garantit que `fl_instance` crée l'objet une seule fois, même si des tâches l'appellent ensemble. Un projet sans membre de classe garde exactement le code de la 0.46.
+
 ## Algèbre
 
 La famille **Algèbre** (0.15) traite les tableaux de flottants comme des vecteurs, à une dimension, et, depuis la 0.19, les matrices comme une classe : « matrice (DBL) » est un type à part entière, `flrt::Matrix` dans le code généré, distinct du tableau à deux dimensions. Son fil est double et brun.
@@ -1004,12 +3683,13 @@ Une chaîne est du texte en UTF-8. **Positions et longueurs se comptent en carac
 | Assembler et découper | Concaténer, **Joindre**, **Découper**, **Sous-chaîne**, **Répéter**, **Fin de ligne**, **Tabulation** |
 | Mesurer et rechercher | Longueur de chaîne, **Taille en octets**, **Rechercher**, **Contient ?**, **Commence par ?**, **Finit par ?**, **Rechercher depuis la fin**, **Compter**, **Égales sans la casse ?** |
 | Modifier | **Remplacer**, **Supprimer les espaces**, **au début**, **à la fin**, **Majuscules**, **Minuscules**, **Compléter**, **Insérer**, **Retirer**, **Inverser la chaîne** |
-| Convertir | Nombre en chaîne, Chaîne en nombre, **Est un nombre ?**, **Entier en chaîne**, **Chaîne en entier**, **Code d'un caractère**, **Caractère d'un code**, **Formater un nombre** |
+| Convertir | Nombre en chaîne, Chaîne en nombre, **Est un nombre ?**, **Entier en chaîne**, **Chaîne en entier**, **Code d'un caractère**, **Caractère d'un code**, **Formater un nombre**, Valeur en chaîne (0.39) |
 | Formats | **Formater**, **Lire selon un format** ; et dans la famille Console, **Afficher selon un format** (voir plus bas) |
 
 - « Joindre » met bout à bout les éléments d'un tableau, séparés par « ; » si rien d'autre n'est câblé ; un tableau de nombres ou de booléens s'écrit comme par « Afficher » : `[1.5, 2]` donne `1.5;2`. « Découper » fait l'inverse : deux séparateurs de suite encadrent un morceau vide, comme dans un fichier CSV ; avec un séparateur vide, la chaîne se coupe aux espaces, tabulations et fins de ligne, sans morceau vide.
 - « Sous-chaîne » prend une longueur à partir d'une position, jusqu'au bout si la longueur est négative. Avec plusieurs exemplaires, elle découpe des champs de largeur fixe : un début non câblé reprend où la sous-chaîne précédente s'arrête (câblez alors les longueurs). « Rechercher » rend la position de la première occurrence à partir d'un départ, −1 si la chaîne ne la contient pas. « Remplacer » remplace toutes les occurrences, et rend leur nombre.
 - « Formater un nombre » arrondit au nombre de décimales demandé, de 0 à 17 ; « virgule décimale » écrit `3,14`, ce qu'attend Excel en français.
+- « Valeur en chaîne » (0.39) rend le texte de n'importe quelle valeur, tel qu'« Afficher » l'écrirait : un nombre de l'un des dix types, en entier ; une énumération, par son nom ; un tableau, un cluster, entre leurs crochets et leurs accolades. « Nombre en chaîne » et « Entier en chaîne » restent en `DBL` et en `I32`.
 - « Entier en chaîne » écrit dans une base de 2 à 36 (16 si rien n'est câblé), en au moins autant de chiffres que demandé, précédé de `0x`, `0b` ou `0o` si on le veut. Hors de la base 10, c'est le motif de 32 bits qui s'écrit : −1 donne `FFFFFFFF` en base 16. « Chaîne en entier » lit le décimal, ou `0x…` et `0b…` en base 0 ; elle rend aussi si la lecture est valide (sinon, l'entier vaut 0).
 - Majuscules et minuscules suivent les alphabets latin (accents, œ, ÿ…), grec et cyrillique, caractère pour caractère.
 - « Fin de ligne » et « Tabulation » fournissent les deux caractères qu'une constante chaîne ne permet pas de saisir.
@@ -1047,7 +3727,7 @@ Les modificateurs de longueur du C (`%ld`, `%lf`, `%hhd`…) sont admis et sans 
 
 ## Bits, hexadécimal et binaire
 
-La famille **Bits** travaille sur l'entier 32 bits vu comme son motif, en complément à deux : le bit 0 est celui de poids faible, le bit 31 celui du signe.
+La famille **Bits** travaille sur un entier vu comme son motif, en complément à deux : le bit 0 est celui de poids faible, le dernier celui du signe d'un entier signé. Depuis la 0.39, cet entier est de n'importe lequel des huit types : le bloc travaille dans sa largeur, 8 bits pour un `U8`, 64 pour un `I64`, et rend un entier du même type. Deux entiers de types différents sur un même bloc suivent la règle des calculs (voir « Nombres »). Un flottant câblé sur un bloc de bits y devient un `I32`.
 
 | Groupe | Blocs |
 | --- | --- |
@@ -1055,24 +3735,28 @@ La famille **Bits** travaille sur l'entier 32 bits vu comme son motif, en compl�
 | Bits et champs | **Tester un bit**, **Changer un bit**, **Inverser un bit**, **Compter les bits à 1**, **Extraire un champ**, **Insérer un champ** |
 | Octets | **Octets en entier**, **Entier en octets** : de l'octet 3, de poids fort, à l'octet 0 |
 
-- Un décalage de 32 rangs ou plus ne laisse rien ; un décalage négatif se fait dans l'autre sens. « Décaler à droite » fait entrer des zéros, ou, si « garder le signe », des copies du bit de signe : −8 donne alors −4.
+- Un décalage d'autant de rangs que le type a de bits, ou plus, ne laisse rien ; un décalage négatif se fait dans l'autre sens. Ce qui sort d'un octet décalé à gauche est perdu : pour réunir deux octets en un mot, convertissez le premier en `U16` avant de le décaler de 8 rangs. « Décaler à droite » fait entrer des zéros, ou, si « garder le signe », des copies du bit de signe : −8 donne alors −4.
 - Un champ se désigne par la position de son bit de poids faible et par sa largeur : le champ de 4 bits en position 4 de `0xA5` vaut `0xA`.
 - « Tester un bit », « Changer un bit », « Inverser un bit », « Extraire un champ » et « Insérer un champ » se répètent par exemplaires : un registre se décode en un seul bloc, une position non câblée suivant la précédente (voir « Blocs à exemplaires »).
-- Une position hors de 0 à 31 ne change rien, et un bit qui n'existe pas n'est pas à 1.
+- Une position hors de la largeur du type (de 0 à 31 pour un `I32`, de 0 à 7 pour un `U8`) ne change rien, et un bit qui n'existe pas n'est pas à 1.
+- « Octets en entier » et « Entier en octets » restent sur 32 bits, pour un `I32`.
 
-**Afficher un entier en hexadécimal ou en binaire.** Dans ses propriétés, une constante entière, une variable entière d'un VI ou une variable globale entière a un choix **Affichage** : décimal, hexadécimal, binaire. La constante se montre alors `0x0FFF` ou `0b0101_1010` sur le diagramme ; la variable, sa valeur initiale ; une sortie du VI principal s'affiche ainsi à la fin du programme (`masque = 0x0FFF`), et le C++ généré écrit la valeur de même (`0x0FFF`, `0b0101'1010`). Un entier négatif se montre par son motif : `0xFFFFFFF0` pour −16. La valeur enregistrée reste un nombre ; « Afficher » écrit toujours en décimal, « Entier en chaîne » dans la base voulue.
+**Afficher un entier en hexadécimal ou en binaire.** Dans ses propriétés, une constante entière, une variable entière d'un VI ou une variable globale entière a un choix **Affichage** : décimal, hexadécimal, binaire. La constante se montre alors `0x0FFF` ou `0b0101_1010` sur le diagramme ; la variable, sa valeur initiale ; une sortie du VI principal s'affiche ainsi à la fin du programme (`masque = 0x0FFF`), et le C++ généré écrit la valeur de même (`0x0FFF`, `0b0101'1010`). Un entier négatif se montre par son motif, dans la largeur de son type : `0xFFFFFFF0` pour −16 en `I32`, `0xF0` en `I8`. La valeur enregistrée reste un nombre ; « Afficher » écrit toujours en décimal, « Entier en chaîne » dans la base voulue.
 
-**Saisir un entier en hexadécimal ou en binaire**, quel que soit l'affichage : `0x1F`, `0b0101_1010` (le `_` sépare des groupes, entre deux chiffres), `-0x10`. C'est vrai dans l'éditeur, pour une option du programme (`--masque=0xFF`) et pour « Demander un entier ». Écrit sans signe, `0xFFFFFFFF` est le motif de −1 ; un nombre qui ne tient pas sur 32 bits est refusé.
+**Saisir un entier en hexadécimal ou en binaire**, quel que soit l'affichage : `0x1F`, `0b0101_1010` (le `_` sépare des groupes, entre deux chiffres), `-0x10`. C'est vrai dans l'éditeur, pour une option du programme (`--masque=0xFF`) et pour « Demander un entier ». Écrit sans signe, `0xFFFFFFFF` est le motif de −1 pour un `I32`, comme `0xFF` pour un `I8` ; un nombre qui ne tient pas dans le type est refusé.
 
 ## Fichiers et chemins
 
-La famille **Fichiers** range ses blocs en trois groupes.
+La famille **Fichiers** range ses blocs en six groupes.
 
 | Groupe | Blocs |
 | --- | --- |
 | Chemins | **Dossier du projet**, **Dossier de l'exécutable**, **Dossier courant**, **Dossier temporaire**, **Dossier personnel**, **Chemin absolu**, **Construire un chemin**, **Découper un chemin**, **Changer l'extension** |
 | Lire et écrire | **Lire un fichier texte**, **Lire les lignes**, **Écrire un fichier texte**, **Écrire les lignes**, **Ajouter au fichier** |
 | Dossiers et fichiers | **Existe ?**, **Taille d'un fichier**, **Lister un dossier**, **Créer un dossier**, **Copier un fichier**, **Renommer ou déplacer**, **Supprimer un fichier** |
+| Fichiers INI (0.31) | **Lire une clé INI**, **Écrire une clé INI**, **Lister les sections INI**, **Lister les clés INI**, **Supprimer une clé INI**, **Supprimer une section INI** |
+| Fichiers JSON (0.32) | **Lire une valeur JSON**, **Écrire une valeur JSON**, **Clés JSON**, **Examiner une valeur JSON**, **Supprimer une valeur JSON** |
+| Texte JSON (0.32) | **Lire dans un texte JSON**, **Écrire dans un texte JSON**, **Clés d'un texte JSON**, **Examiner un texte JSON**, **Retirer d'un texte JSON**, **Mettre en forme un JSON** |
 
 - **Chemins.** Un chemin est une chaîne, accents compris. « Dossier du projet » est celui du projet quand l'exécutable est à sa place, dans `build/bin` : c'est là que ranger les fichiers qui vont avec le projet. « Construire un chemin » réunit ses morceaux par le séparateur du système (`\` sous Windows) ; un morceau vide est sauté, un chemin absolu repart de lui-même. Un chemin relatif part du dossier courant.
 - **Lire.** Un fichier se lit en entier. Il est lu en UTF-8, ou en UTF-16 s'il commence par l'indiquer, comme ceux qu'écrit PowerShell ; un fichier qui n'est pas de l'UTF-8 valide est lu comme du Windows-1252, l'encodage des « CSV (séparateur : point-virgule) » d'Excel et de l'ancien Bloc-notes. « Lire les lignes » rend un tableau, sans les fins de ligne (`\n` ou `\r\n`).
@@ -1080,6 +3764,62 @@ La famille **Fichiers** range ses blocs en trois groupes.
 - **Ordre.** Les blocs qui écrivent, ainsi que « Créer un dossier », rendent le chemin reçu : un fil tiré de là vers le bloc suivant fixe l'ordre des opérations. « Copier un fichier » rend le chemin de la copie, « Renommer ou déplacer » le nouveau chemin.
 - **Dossiers.** « Lister un dossier » rend les noms des fichiers et des sous-dossiers qui suivent le motif, triés : `*` pour une suite de caractères, `?` pour un caractère, plusieurs motifs séparés par des points-virgules (`*.csv;*.txt`), majuscules et minuscules confondues. « Créer un dossier » crée aussi ceux qui le contiennent, et ne fait rien s'il existe. « Copier un fichier » et « Renommer ou déplacer » acceptent pour destination un dossier existant, où l'élément garde son nom ; une copie ne remplace un fichier existant que si « remplacer », un déplacement jamais. « Supprimer un fichier » supprime un fichier ou un dossier vide, et rend faux s'il n'y avait rien à supprimer.
 - **Erreurs.** Une opération qui échoue lève une erreur de code −3, dont le message dit quoi, où et pourquoi : « impossible de lire le fichier « C:\essais\mesures.csv » : introuvable ». Une gestion d'erreur l'attrape comme une autre.
+
+### Fichiers INI
+
+Un fichier INI range des réglages en sections, comme ceux de Windows, de LabVIEW ou de TestStand :
+
+```ini
+; Réglages du banc 3
+[Mesure]
+gain = 2,5
+voies = 8
+adresse = 0x1F
+
+[Capteur]
+nom = "  PT100 "
+actif = oui
+```
+
+Chaque bloc reçoit le chemin du fichier, comme les autres blocs de la famille : il le lit, et l'écrit s'il le change. Rien ne reste ouvert entre deux blocs, si bien qu'un autre programme peut modifier le fichier entre-temps (les « Configuration File VIs » de LabVIEW passent, eux, par une référence qu'on ouvre et qu'on ferme).
+
+- **Lire une clé INI** rend la valeur de la clé dans la section, du type de la valeur **par défaut** que vous câblez : une chaîne, un flottant, un entier ou un booléen. Une constante entière en fait un entier, une constante numérique un flottant. Si la clé n'y est pas, il rend la valeur par défaut, et « trouvée ? » faux : c'est ainsi qu'un réglage absent prend sa valeur d'usine. Une valeur qui n'est pas du type attendu (« douze » pour un entier) lève une erreur de code −4, qui cite la clé, la section, le fichier et la valeur ; un fichier qui n'existe pas lève −3.
+- **Ce qui se lit.** Une section et une clé se reconnaissent sans distinguer majuscules et minuscules, et sans leurs blancs. Une valeur se lit sans les blancs ni la paire de guillemets, doubles ou simples, qui l'entourent, comme le fait Windows : `"  PT100 "` garde les deux blancs de devant et celui de derrière. Un flottant s'écrit `2.5`, `-1e-3`, ou `2,5` avec une virgule s'il n'a pas de point ; un entier en décimal, en hexadécimal (`0x1F`) ou en binaire (`0b101`), comme « Chaîne en entier » ; un booléen `true` ou `false`, `vrai` ou `faux`, `oui` ou `non`, `yes` ou `no`, `on` ou `off`, `1` ou `0`, en majuscules ou en minuscules. Un commentaire commence par `;` ou `#` en début de ligne ; une ligne sans `=` est ignorée. La section vide (« ») désigne les clés écrites avant la première section. Quand une section revient plus loin dans le fichier, ses parties n'en font qu'une, et la première ligne d'une clé est la sienne.
+- **Écrire une clé INI** donne à la clé la valeur câblée. Seule sa ligne change : le nom de la clé et l'espacement autour du « = » restent ceux du fichier. Une clé nouvelle se place après la dernière de sa section ; une section nouvelle, à la fin du fichier ; le fichier est créé s'il n'existe pas. Les commentaires, l'ordre des lignes, les fins de ligne (`\r\n` ou `\n`) et l'encodage restent tels quels : UTF-8 avec ou sans BOM, UTF-16, ou Windows-1252, celui des fichiers qu'écrivent LabVIEW et les anciens programmes Windows (un caractère que Windows-1252 n'a pas y devient « ? »). Un fichier nouveau est en UTF-8, avec les fins de ligne du système. Un flottant s'écrit avec un point et autant de chiffres qu'il en faut pour se relire à l'identique (`0.1`, `2.5`) ; un booléen, `true` ou `false` ; une chaîne telle quelle, entre guillemets si elle commence ou finit par un blanc ou par une paire de guillemets, pour se relire de même. Une chaîne de plusieurs lignes, une clé vide ou qui contient « = », une section qui contient « ] » lèvent −4. Le bloc rend le chemin, pour enchaîner : un fil tiré de là fixe l'ordre de ce qui suit.
+- **Lister les sections INI** rend les noms des sections, dans l'ordre du fichier, chacun une fois, tels qu'ils y sont écrits ; la section vide vient en tête quand des clés précèdent la première section. **Lister les clés INI** rend les clés d'une section et leurs valeurs en texte, deux tableaux de même taille, vides si la section n'y est pas : de quoi parcourir tous les réglages dans une boucle.
+- **Supprimer une clé INI** retire la ligne de la clé ; **Supprimer une section INI** retire l'en-tête de la section, les commentaires écrits juste au-dessus, et ses lignes jusqu'à la section suivante, dont les commentaires restent. Tous deux rendent faux s'il n'y avait rien à supprimer, fichier absent compris.
+
+Le projet d'exemple `DemoReglages` lit les réglages d'un banc dans `reglages.ini`, à côté du projet, chacun avec sa valeur par défaut, et tient dans le même fichier le compte de ses lancements.
+
+### Fichiers JSON
+
+Un fichier JSON range des valeurs dans des objets, dont les membres ont un nom, et dans des tableaux, les uns dans les autres :
+
+```json
+{
+    "banc": {
+        "nom": "Banc 3",
+        "voies": [1, 2, 4, 8],
+        "gain": 2.50,
+        "étalonnage": [[0, 0.012], [10, 10.031]]
+    },
+    "historique": {
+        "lancements": 12
+    }
+}
+```
+
+Les blocs du groupe « Fichiers JSON » reçoivent le chemin du fichier, comme ceux des fichiers INI : chacun le lit, et l'écrit s'il le change. Ceux du groupe « Texte JSON » font de même sur un texte.
+
+- **Un emplacement** désigne une valeur du document : des noms séparés par des points et des indices entre crochets, comptés depuis 0. `banc.voies[2]` vaut 4, `banc.étalonnage[1][0]` vaut 10. La forme normalisée JSON Pointer s'écrit aussi : `/banc/voies/2`, où `~1` tient lieu de « / » et `~0` de « ~ ». Un nom qui contient un point ou un crochet s'écrit entre crochets et guillemets : `mesures["U.1"]`. L'emplacement vide désigne le document entier.
+- **Lire une valeur JSON** rend la valeur à l'emplacement, du type de la valeur **par défaut** que vous câblez : une chaîne, un flottant, un entier, un booléen, ou un tableau d'une ou deux dimensions de l'un d'eux. `banc.voies` se lit avec un tableau d'entiers par défaut, `banc.étalonnage` avec un tableau de flottants à deux dimensions. Si l'emplacement n'existe pas, ou vaut `null`, le bloc rend la valeur par défaut, et « trouvée ? » faux. Un entier est un nombre sans partie décimale, sur 32 bits : `2.0` en est un, `2.5` non. Une chaîne lit aussi le texte JSON de ce qui n'est pas une chaîne, tel qu'il est écrit : un objet entier, à passer plus loin, ou `2.50`. Une valeur d'un autre type lève une erreur de code −4, qui cite l'emplacement, le fichier et le début de la valeur ; un texte qui n'est pas du JSON lève −4 avec sa ligne et sa colonne ; un fichier qui n'existe pas, −3.
+- **Écrire une valeur JSON** donne à l'emplacement la valeur câblée. Seul le texte de la valeur change : l'indentation, l'ordre des membres, l'écriture des autres nombres, les fins de ligne et l'encodage du fichier restent tels quels. Ce qui manque sur le chemin est créé : un objet par nom, un tableau par `[0]`. Un membre nouveau se place à la fin de son objet ; un élément s'ajoute à la fin de son tableau, par l'indice qui suit le dernier (`banc.voies[4]` quand il y en a quatre). L'un et l'autre s'écrivent comme leurs voisins, sur la même ligne ou sur la leur, avec le même retrait. Un fichier qui n'existe pas est créé, indenté de deux espaces, avec les fins de ligne du système. Un flottant s'écrit avec autant de chiffres qu'il en faut pour se relire à l'identique, un tableau sur une ligne. Un flottant infini ou NaN, que JSON n'a pas, lève −4, comme un emplacement qui ne peut pas être créé : un nom sous un nombre, ou un indice au-delà de la fin d'un tableau. Le bloc rend le chemin, pour enchaîner.
+- **Clés JSON** rend les noms des membres d'un objet, dans l'ordre du fichier, chacun une fois. **Examiner une valeur JSON** dit ce qu'est la valeur (objet, tableau, chaîne, nombre, booléen ou null, ou une chaîne vide si elle n'y est pas) et donne sa taille, le nombre de membres ou d'éléments : de quoi parcourir un tableau d'objets dans une boucle For, l'emplacement de chaque tour écrit par « Formater » (`mesures[%d].tension`). **Supprimer une valeur JSON** retire un membre ou un élément, avec sa virgule, et rend faux s'il n'y avait rien à retirer, fichier absent compris.
+- **Texte JSON.** Les mêmes opérations se font sur un texte, celui d'une réponse reçue (d'un instrument, d'un serveur web à partir de la 0.36) ou d'un message à envoyer. « Lire dans un texte JSON » rend la valeur par défaut d'un texte vide. « Écrire dans un texte JSON » rend le texte changé ; un texte vide devient un document neuf : on compose ainsi un message, valeur par valeur. Viennent aussi « Clés d'un texte JSON », « Examiner un texte JSON » et « Retirer d'un texte JSON ». « Mettre en forme un JSON » récrit un texte avec une valeur par ligne et l'indentation voulue, ou sur une seule ligne pour une indentation de 0.
+- **Ce qui se lit.** Le JSON de la norme (RFC 8259) : ni commentaire, ni virgule finale, ni guillemets simples. Les échappements des chaînes sont lus, `\n`, `\u00e9` et les paires de l'UTF-16 comprises. Un objet qui nomme deux fois un membre garde le dernier, comme JavaScript et Python ; « Supprimer » les retire tous. Les encodages sont ceux des autres fichiers : UTF-8 avec ou sans BOM, UTF-16, Windows-1252, et un fichier se récrit dans le sien.
+- Les fonctions sont dans `fl_json.h`, copié dans `build/gen` avec le reste du runtime : un bloc écrit en C++ qui l'inclut (`"includes": ["\"fl_json.h\""]`) peut s'en servir, `flrt::json_read<double>($t, $at, 0.0, $found, $ICI)` comme le fait « Lire dans un texte JSON ».
+
+Le projet d'exemple `DemoJson` lit les réglages d'un banc dans `banc.json`, à côté du projet, chacun avec sa valeur par défaut, et tient dans le même fichier le compte de ses lancements, sans rien changer d'autre au fichier, ni son retrait de quatre espaces, ni le `2.50` du gain. Il écrit des mesures dans `resultats.json`, qu'il crée, et lit une réponse reçue en texte JSON.
 
 ## Date et heure
 
@@ -1149,6 +3889,122 @@ Un dernier cas est annoncé de la même façon : une sélection qui écrit une v
 
 Ctrl+Z défait le remplacement. Le VI créé, lui, reste dans le projet : supprimez-le depuis l'arborescence si vous n'en voulez plus.
 
+## VI génériques
+
+Un VI peut être **générique** (0.55) : dessiné une fois, il sert pour plusieurs types, comme les blocs de base. C'est le VI malléable de LabVIEW, et en C++ un modèle de fonction, `template <typename T>`.
+
+![DemoGenerique exécuté, son VI générique « Verifier » ouvert : ses entrées « valeur », « bas » et « haut », de type T, aux fils gris, passent à « Borner », un autre VI générique ; hors des limites, une condition met en forme « Texte de « valeur » », les trois nombres et le lieu de l'appel, puis l'affiche. À droite, sa fiche : son modèle de fonction C++ et ses deux instances, T = double et T = int32_t ; dans la console, ce qu'il a écrit pour « essais ».](docs/generique.png)
+
+### Une entrée générique
+
+- Dans les propriétés d'une entrée, d'une sortie, ou d'une entrée et sortie, « Type » : **« Nombre générique (T) »**, un nombre réel (un entier ou un flottant, de 8 à 64 bits), ou **« Valeur générique (T) »**, toute valeur (un nombre, un booléen, une chaîne, un complexe, une matrice, une image, un son, un cluster, une énumération, un tableau) ; « Forme » : T, ou un tableau de T. Le VI devient générique dès qu'il en a une.
+- Ses bornes génériques partagent **un même type T**. Une sortie au type automatique prend le type que le diagramme y écrit : T (ou un tableau de T) si elle le suit, sinon un même type pour tous les appels ; sinon le C++ ne saurait pas l'écrire, et la vérification le dit.
+- Un nombre générique peut avoir une valeur initiale, un nombre, convertie dans le type T de l'appel quand l'entrée n'est pas câblée ; une valeur générique n'en a pas.
+- Dans le diagramme du VI, ce qui dépend de T reste générique : ses fils sont gris, et la vérification de ce qui dépend de T attend les appels.
+
+### L'appeler
+
+- **T se déduit de ce que l'appel câble sur les entrées génériques**, par la règle des blocs de base : chacune donne T, moins ses dimensions (un tableau câblé sur « tableau de T » donne son élément) ; plusieurs s'accordent sur un type commun (un entier et un flottant donnent le flottant, l'entier étant converti) ; un nombre générique sans rien de câblé est un flottant (DBL). Une valeur générique que rien ne câble ne dit rien de T : l'appel le signale.
+- **Le VI est vérifié pour chaque type employé.** Une faute de son diagramme avec ce type (multiplier des chaînes) est signalée sur l'appel, « Le VI générique « Carre » ne s'applique pas ici, avec T = chaîne : … », et dans le VI, avec le type et l'appel en cause.
+- La fiche d'un appel dit son type T ; celle du VI, son modèle de fonction et ses **instances** : un type par ligne, avec les appels qui l'emploient.
+- Un appel dans le cadre écarté d'une désactivation ne compte pas : son type n'a pas d'instance, et ses fautes ne sont que des avertissements.
+
+### Depuis un nœud de code
+
+- Un nœud de code appelle un VI du projet **par le nom de sa fonction**, générique ou non : `vi_Mesure(tension, mesure);`, ses entrées puis ses sorties. Son en-tête est inclus, et le VI compilé avec le programme. Ctrl+Espace propose les VI du projet, et une bulle rappelle leurs paramètres.
+- Un VI générique se nomme avec son type : `vi_Borner<float>(v, 0.0f, 1.0f, borne, hors);` ajoute l'instance `float`, vérifiée comme un appel dessiné. Sans chevrons, le C++ déduit T de ce qu'on lui passe, parmi les types que le projet emploie déjà ; un autre type ne trouve pas sa définition quand le programme se lie.
+- Le type s'écrit comme dans le code généré : `double`, `int32_t`, `float`, `bool`, `std::string`, `std::vector<double>`, `flt::Mesure` ; `int`, `long long` et `unsigned` aussi.
+
+### Le lieu de l'appel et le texte de l'argument
+
+Deux nœuds de la famille Variables, groupe « Appel », disent au VI ce qu'une macro du C saurait de son appel :
+
+- **« Lieu de l'appel »** : « VI « Main », bloc s3 (vi_Main.cpp, ligne 64) », puis le VI, le bloc, le fichier et la ligne, chacun sur sa sortie ; l'équivalent de `__FILE__` et `__LINE__`.
+- **« Texte de l'argument »**, pour l'entrée choisie dans ses propriétés : ce que l'appel y câble, en mots, « constante 2.5 », « variable « tension » », « sortie « y » du VI « Moitie » », « « Racine carrée » », « élément de constante [7, 8] », « entrée non câblée (valeur initiale 0) » ; l'équivalent de `#x`. Son titre dit l'entrée : « Texte de « tension » ».
+- Ils valent pour tout VI, générique ou non. Le VI principal est appelé par `main.cpp` : son lieu est « main.cpp, ligne » suivi du numéro, le texte de ses entrées « ligne de commande (tension) ». Appelé depuis un nœud de code, le VI n'apprend que le fichier et la ligne de l'appel, que donne le compilateur (g++, clang++, MSVC à partir de Visual Studio 2019 16.10) ; son texte est alors « (argument d'un appel écrit en C++) ».
+- Ils ne vont ni dans un membre de classe, ni dans un VI de forme variadique (liste du C, modèle variadique) ; « Texte de l'argument » ne lit pas une entrée répétable.
+
+### Un cadre par sorte de type : la structure de spécialisation
+
+Le même diagramme ne convient pas toujours à tous les types : un entier s'écrit en hexadécimal, un flottant avec trois décimales. La **structure de spécialisation** (0.57) a un cadre par sorte de type ; chaque appel garde le premier cadre qui accepte son type T, dans l'ordre des cadres, à défaut le cadre par défaut. C'est la structure de spécialisation de type de LabVIEW.
+
+![DemoSpecialisation exécuté, son VI générique « Formater » ouvert : la structure de spécialisation montre son cadre « flottant », dont la pastille dit qu'un appel le garde, T = DBL ; un « Formater » y écrit la valeur avec trois décimales. À droite, la fiche de la structure : les sortes de type du cadre, « flottant » cochée, et le cadre que garde chaque appel ; dans la console, les cinq lignes écrites.](docs/specialisation.png)
+
+- **Poser la structure** : « Spécialisation », parmi les structures, avec #ifdef et #if ; ou clic droit sur une sélection, « Placer dans », « Une spécialisation ». Elle naît avec un cadre pour les entiers et un cadre par défaut.
+- **Ce qu'un cadre accepte** se règle dans ses propriétés : des **sortes de type**, cochées (entier, entier signé, entier non signé, flottant, nombre réel, c'est-à-dire un entier ou un flottant, complexe, booléen, chaîne, énumération, cluster, tableau, dictionnaire, image, son, matrice), des **types précis**, saisis (`f64`, `u8`, `f64[]`, `dict<string,f64>`, un cluster ou une énumération du projet : ce type seulement), et la case « Cadre par défaut ». Un double-clic sur la légende, ou clic droit, « Types de ce cadre… », les saisit d'un coup : « entier, flottant, Mesure, défaut ».
+- **L'ordre des cadres compte** : un cadre « u8 » placé avant un cadre « entier » prend les octets, et le second les autres entiers. « Plus tôt » et « Plus tard », dans les propriétés, ou « Essayer ce cadre plus tôt », au clic droit, le changent. Un cadre ajouté prend la première sorte de type qu'aucun autre n'accepte.
+- **Le cadre de chaque appel** : la fiche de la structure dit, pour chaque type T que le projet emploie, le cadre qu'il garde ; la pastille de la légende, les types qui gardent le cadre affiché. Un cadre qu'aucun appel ne garde n'est pas compilé : il se montre hachuré, « aucun appel », comme le cadre écarté d'une désactivation.
+- **Un cadre n'est vérifié que pour les types qui le gardent**, et pour eux T est connu plus précisément : dans un cadre « entier », les blocs de bits l'acceptent. Une faute y est dite sur l'appel et dans le VI, avec le type et l'appel en cause. Un cadre qu'aucun appel ne garde n'est pas vérifié, comme un modèle C++ qui n'est pas instancié.
+- **La différence avec LabVIEW** : LabVIEW garde le premier cadre qui compile, et une faute y fait passer au suivant sans rien dire. Ici le cadre se choisit par ses types : une faute dans le cadre choisi est dite, pas sautée.
+- **Ce que la vérification refuse** : un type qu'aucun cadre n'accepte, sans cadre par défaut (une erreur de l'appel) ; un cadre sans type qui n'est pas le cadre par défaut ; deux cadres par défaut ; un type que le projet ne connaît pas ; la structure dans un VI qui n'est pas générique ; un tunnel de sortie que le cadre choisi ne câble pas.
+
+```cpp
+// vi_Formater.cpp : une spécialisation par type, qui ne contient que son cadre.
+template <>
+void vi_Formater<uint16_t>(const std::string& nom, const uint16_t& valeur, std::string& ligne)
+{
+    // Structure de spécialisation [sp] : cadre « entier »
+    std::string tunnel_sp_to{};   // tunnel de sortie
+    {   // spécialisation
+        // Formater [f1]
+        const std::string format_f1 = flrt::format("0x%04X", static_cast<uint32_t>(static_cast<int32_t>(valeur)));
+
+        tunnel_sp_to = format_f1;
+    }
+    …
+}
+
+template <>
+void vi_Formater<double>(const std::string& nom, const double& valeur, std::string& ligne)
+{
+    // Structure de spécialisation [sp] : cadre « flottant »
+    …
+        const std::string format_f2 = flrt::format("%.3f", valeur);
+    …
+}
+```
+
+Le choix du cadre se fait à la compilation : le programme ne teste pas le type pendant l'exécution. Dès que deux types gardent des cadres différents, le C++ du VI change d'un type à l'autre, d'où une spécialisation par type ; si tous gardent le même cadre, un seul modèle suffit, comme pour un VI générique sans structure.
+
+### Ce que la vérification refuse
+
+Un VI générique n'est ni le VI principal, qu'aucun appel ne lui donne son type, ni un membre de classe, ni une surcharge, ni de forme variadique ; il a au moins une entrée générique. Une variable locale n'est pas générique. T est une valeur : ni une référence (file d'attente, liaison…), ni une session d'instrument, ni un objet.
+
+### Dans le code C++
+
+```cpp
+// vi_Borner.h
+template <typename T>
+void vi_Borner(const T& x, const T& bas, const T& haut, T& x_borne, bool& hors_limites);
+
+// Ses instances, définies dans vi_Borner.cpp : une par type que le programme emploie.
+extern template void vi_Borner<double>(const double&, const double&, const double&, double&, bool&);
+extern template void vi_Borner<int32_t>(const int32_t&, const int32_t&, const int32_t&, int32_t&, bool&);
+extern template void vi_Borner<float>(const float&, const float&, const float&, float&, bool&);
+
+// vi_Borner.cpp
+template <typename T>
+void vi_Borner(const T& x, const T& bas, const T& haut, T& x_borne, bool& hors_limites)
+{
+    // Limiter [b1]
+    const T clamp_b1 = flrt::clamped<T>(x, bas, haut);
+    …
+}
+
+template void vi_Borner<double>(const double&, const double&, const double&, double&, bool&);
+template void vi_Borner<int32_t>(const int32_t&, const int32_t&, const int32_t&, int32_t&, bool&);
+template void vi_Borner<float>(const float&, const float&, const float&, float&, bool&);
+
+// vi_Main.cpp
+vi_Borner<int32_t>(essais, 0, 10, Borner_s2_x_borne, Borner_s2_hors_limites);
+vi_Verifier<double>(tension, 4.75, 5.25, Verifier_s3_conforme, flrt::Appel{"Main", "s3", __FILE__, __LINE__}, "variable « tension »");
+```
+
+- Une entrée générique passe par référence constante, ou par copie si le VI y écrit ; une sortie, une entrée et sortie, par référence.
+- Chaque appel nomme son type, `vi_Borner<int32_t>(…)` ; dans un modèle commun, un VI générique qui en appelle un autre avec son propre type écrit `vi_Borner<T>(…)`.
+- **Un seul corps, ou une spécialisation par type.** Filaire écrit le corps de chaque instance, T écrit « T » là où l'instance a son type. Le même texte pour toutes : un seul modèle, suivi d'une instanciation par type. Sinon, quand une conversion ou un littéral change d'un type à l'autre (`x / 2.0` pour un flottant, `static_cast<double>(x) / 2.0` pour un entier), une spécialisation par type, `template <> void vi_Moitie<int32_t>(…)`, chacune avec son corps. Dans les deux cas, chaque instance est le code que la vérification a vu.
+- Les arguments cachés viennent après les autres : `const flrt::Appel& fl_appel = flrt::ici()` et `const char* fl_texte_valeur = nullptr`. Leur valeur par défaut est celle d'un appel depuis un nœud de code ; `flrt::ici()` prend le fichier et la ligne de cet appel.
+
 ## Nœud de code C++
 
 Quand un calcul s'écrit plus vite qu'il ne se câble, ou qu'il vous faut une fonction de la bibliothèque standard, écrivez-le : le **nœud de code C++**, rangé avec les structures, est un bloc dont le corps est du texte.
@@ -1156,7 +4012,7 @@ Quand un calcul s'écrit plus vite qu'il ne se câble, ou qu'il vous faut une fo
 ![L'exemple DemoCode : une faute de frappe dans le texte d'un nœud, et l'erreur du compilateur revenue sur sa ligne](docs/code.png)
 
 - **Ses broches sont les variables du code.** Les entrées sont à gauche, les sorties à droite, et leur nom se lit dans la marge : le texte lit `x`, il écrit dans `y`. Une sortie vaut 0, faux, une chaîne ou un tableau vide tant que le texte n'y a rien rangé.
-- **Écrire** : un double-clic sur le nœud ouvre son texte. Tab indente, Maj+Tab désindente, Entrée garde le retrait de la ligne. Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne. F5, depuis le texte, le valide puis lance le programme.
+- **Écrire** : un double-clic sur le nœud ouvre son texte, coloré (0.31). La complétion s'ouvre dès la deuxième lettre d'un nom, ou par Ctrl+Espace : les broches, les macros du projet et du VI, les VI du projet (0.55), les mots du C++ et les fonctions de sa bibliothèque ; une bulle rappelle les paramètres de l'appel qu'on écrit ; les fautes (une parenthèse sans sa jumelle, une macro appelée avec trop d'arguments, une macro-fonction nommée sans ses parenthèses) s'écrivent sous le nœud à mesure qu'on tape. Tab indente, Maj+Tab désindente, Ctrl+] et Ctrl+[ aussi ; Entrée garde le retrait de la ligne, et l'augmente après une accolade. Ctrl+Entrée ou un clic ailleurs valide, Échap ferme la liste ou la bulle, puis abandonne. F5, depuis le texte, le valide puis lance le programme. Sur le diagramme, le texte du nœud garde ses couleurs.
 - **Ajouter une broche** : clic droit sur le nœud, « Ajouter une entrée… » ou « Ajouter une sortie… » ; ou les boutons de ses propriétés. On choisit son nom et son type (flottant, entier, booléen, chaîne ; valeur simple ou tableau).
 - **Changer une broche** : clic droit dessus, « Nom et type de la broche… ». Si son nom change, le texte suit, là où c'est du code : un commentaire ou une chaîne gardent leurs mots. « Monter » et « Descendre » changent son rang sur le bord ; « Retirer cette broche » emporte son fil.
 - **Le redimensionner** : par son coin bas droit. Ce qui ne tient pas dans le cadre est annoncé en bas (« + 5 lignes ») ; le texte, lui, est entier.
@@ -1174,7 +4030,7 @@ Ce que le texte peut contenir :
 | `static int appels = 0;` | Une variable qui garde sa valeur d'une exécution du nœud à la suivante |
 | `break;` hors d'une boucle du texte | Refusé par le compilateur : le texte ne peut pas interrompre une boucle du diagramme |
 
-Le texte ne voit que ses broches : ni les autres blocs, ni les variables du VI. Pour lire une variable, câblez-la sur une entrée. Les types des broches sont ceux du code généré : `double`, `int32_t`, `bool`, `std::string`, `std::vector<…>` pour un tableau. Une entrée simple est une copie, que le texte peut modifier ; une chaîne ou un tableau en entrée ne se modifient pas.
+Le texte ne voit que ses broches : ni les autres blocs, ni les variables du VI. Pour lire une variable, câblez-la sur une entrée. Il appelle les VI du projet par le nom de leur fonction, `vi_Mesure(x, y);` (0.55, voir « VI génériques »). Les types des broches sont ceux du code généré : `double`, `int32_t`, `bool`, `std::string`, `std::vector<…>` pour un tableau, `flt::Mesure` pour un cluster du projet (0.38), dont le texte lit et écrit les membres ; depuis la 0.39, `float`, `int8_t`… `uint64_t` pour les autres nombres, et `flt::Etat` pour une énumération, dont le texte nomme les valeurs (`flt::Etat::Marche`). Une entrée simple est une copie, que le texte peut modifier ; une chaîne ou un tableau en entrée ne se modifient pas.
 
 L'analyse refuse, avec la ligne, ce qui déferait le code autour du nœud : une accolade, une parenthèse ou un crochet dépareillés, un commentaire `/*` resté ouvert. Tout le reste est l'affaire du compilateur.
 
@@ -1202,15 +4058,38 @@ gen/main.cpp           point d'entrée : lit les options, appelle vi_Main, affic
 gen/vi_Main.h .cpp     une paire de fichiers par VI nécessaire au VI principal
 gen/vi_Moyenne.h .cpp
 gen/fl_globals.h .cpp  les variables globales et les constantes du projet, s'il en a
+gen/fl_types.h .cpp    les types du projet, s'il en a : une struct par cluster (0.38), un enum class par énumération (0.39),
+                       une class par classe (0.41)
+gen/cls_*.cpp          un fichier par membre d'une classe (0.41) : cls_Capteur_mesurer.cpp
 gen/fl_macros.h        les macros du projet, s'il en a (0.25)
 gen/fl_runtime.h       petite bibliothèque d'exécution, en-tête seul
 gen/fl_text.h          ses fonctions de chaînes, incluses par les VI qui s'en servent
 gen/fl_files.h         ses chemins et ses fichiers, de même
+gen/fl_json.h          ses fichiers et ses textes JSON, de même (0.32)
 gen/fl_algebra.h       ses vecteurs et ses matrices, de même
 gen/fl_analysis.h      son calcul sur des mesures, de même (0.26)
 gen/fl_signal.h        son traitement du signal, de même (0.27)
+gen/fl_sync.h          ses files d'attente, verrous, compteurs et autres objets de synchronisation, de même (0.33, 0.34)
+gen/fl_instrument.h    les instruments (0.30), avec fl_instrument_session.h et instrument_transport.h .cpp,
+                       seulement dans un projet qui parle à un instrument
+gen/fl_bytes.h         ses octets : hexadécimal, nombres, sommes de contrôle (0.35)
+gen/fl_link.h          les liaisons (0.35), avec link_transport.h .cpp,
+                       seulement dans un projet qui a une liaison, un serveur HTTP ou SSH
+gen/fl_http.h          ses adresses : encoder, décoder, paramètres (0.36)
+gen/fl_web.h           les requêtes web (0.36), avec web_transport.h .cpp,
+                       seulement dans un projet qui fait une requête
+gen/fl_serve.h         le serveur HTTP (0.36), seulement dans un projet qui sert
+gen/fl_ssh.h           SSH (0.37), seulement dans un projet qui s'en sert
+gen/fl_object.h        les objets des classes, leur référence comptée (0.41), seulement dans un projet qui a une classe
+gen/fl_system.h        la famille Système (0.48), avec system_transport.h .cpp, seulement dans un projet qui s'en sert
+gen/fl_dll.h           les bibliothèques (0.49), avec dll_transport.h .cpp et un fl_dll_<nom>.h par bibliothèque appelée,
+                       seulement dans un projet qui en appelle une
+gen/fl_image.h         l'image (0.50), avec image_transport.h, image_codecs.cpp et image_transport.cpp,
+                       seulement dans un projet qui s'en sert
 gen/CMakeLists.txt     pour recompiler le code généré sans l'outil
+obj/release/*.o        un fichier objet par source, et sa marque (0.35) ; obj/debug en mode Débogage
 bin/Demo(.exe)         l'exécutable
+bin/*.dll              les DLL du dossier dll/ du projet, copiées à côté de lui (0.49)
 ```
 
 Le sous-VI `Moyenne` de l'exemple donne :
@@ -1476,6 +4355,72 @@ Une boucle cadencée est une boucle dont la cadence est tenue par un petit objet
 
 Sans rien dans « Dans tous les cas », il reste un simple `try { … } catch (...) { … }`. `main.cpp` entoure l'appel du VI principal du même `try` : une erreur que rien n'a attrapée y est affichée, et le programme rend le code de sortie 1 (0 quand tout va bien, 2 pour une option invalide).
 
+Une tâche (0.29) est un objet `flrt::Task` dont le corps est une fonction sans nom, `[&] { … }` : elle voit les valeurs et les variables du VI par référence. Elle part à sa création. Son premier argument est son nom (0.34), qui la désigne si le programme se bloque. Un tunnel de sortie est une variable déclarée avant elle, qu'elle remplit ; `join()` attend sa fin et relance l'erreur qui l'aurait arrêtée, juste avant le premier bloc qui lit le tunnel, et au plus tard à la fin du bloc `{ }` qui la contient. Dans `DemoTaches` :
+
+```cpp
+void vi_Main(int32_t mesures, int32_t periode_ms, double& tension_moyenne_V, double& courant_moyen_A)
+{
+    // Tâche [n4]
+    double tunnel_n4_t3{};   // tunnel de sortie
+    flrt::Task tache_n4("la tâche n4 du VI « Main »", [&] {
+        // Boucle For [n4f]
+        std::vector<double> tunnel_n4f_t2;   // tunnel de sortie indexé : une valeur par itération
+        for (int32_t i_n4f = 0; i_n4f < mesures; ++i_n4f) {
+            // Attendre (ms) [n4fw]
+            flrt::wait_ms(periode_ms);
+            …
+            tunnel_n4f_t2.push_back(add_n4fa);
+        }
+
+        // Moyenne [n4q]
+        const double mean_n4q = flrt::mean(tunnel_n4f_t2);
+
+        tunnel_n4_t3 = mean_n4q;
+    });
+
+    // Tâche [n5]
+    …
+
+    // Afficher [n9]
+    flrt::print(std::string("Relevé des deux voies en cours…"));
+
+    tache_n4.join();   // attend la fin de la tâche [n4], et relance son erreur
+
+    // Écriture de « tension moyenne (V) » [n6]
+    tension_moyenne_V = tunnel_n4_t3;
+
+    tache_n5.join();   // attend la fin de la tâche [n5], et relance son erreur
+    …
+}
+```
+
+Une valeur qui entre par un tunnel est prise au départ de la tâche : une variable intermédiaire ne change plus d'ici à ce qu'on l'attende, ni une variable que rien n'écrit ; une variable que le VI écrit est copiée (`const int32_t entree_n2_t1 = compteur;   // pris au départ de la tâche`). Une variable partagée se lit et s'écrit par deux fonctions du runtime, qui prennent le verrou des variables partagées :
+
+```cpp
+            // Lecture de « arrêt », partagée entre des tâches [n3]
+            const bool arret_n3 = flrt::shared_get(arret);
+    …
+    // Écriture de « arrêt », partagée entre des tâches [n9]
+    flrt::shared_set(arret, true);
+```
+
+Une boucle For aux tours parallèles (0.34) est un appel de `flrt::parallel_for` : le nombre de tours, le nombre de fils d'exécution (0, autant que de cœurs ; −1, un par tour), le nom de ses fils, et le corps d'un tour, une fonction sans nom qui reçoit son numéro. Un tunnel de sortie indexé a une case par tour, `flrt::Slots<T>`, que chaque tour remplit sans gêner les autres, et dont on tire le tableau après la boucle ; un tunnel ordinaire n'est écrit que par le dernier tour. Dans `DemoParallele` :
+
+```cpp
+    // Boucle For aux tours parallèles [f1]
+    flrt::Slots<double> tours_f1_t4(voies);   // tunnel de sortie indexé : une case par tour
+    const flrt::Counter tunnel_f1_t5 = counter_obtain_n5;   // traverse la boucle
+    flrt::parallel_for(voies, -1, "un tour de la boucle For f1 du VI « Main »", [&](const int32_t i_f1) {
+        // Attendre (ms) [m1]
+        flrt::wait_ms(duree_d_une_mesure_ms);
+        …
+        tours_f1_t4.put(i_f1, mul_m7);
+    });
+    const std::vector<double> tunnel_f1_t4 = tours_f1_t4.take();
+```
+
+Un projet qui a des tâches, ou une boucle For aux tours parallèles, définit `FLRT_TASKS` dans chaque fichier généré, comme `FLRT_COMPLEX` pour les complexes : `fl_runtime.h` y inclut `<thread>` et `<mutex>`, et garde par des verrous la console, la saisie, l'environnement, l'heure locale et le hasard. Il se compile avec `-pthread` (sauf sous Windows, où MinGW lie ce qu'il faut de lui-même), et son `CMakeLists.txt` lie `Threads::Threads`. Un projet sans tâche n'inclut ni l'un ni l'autre : sous MinGW, ils dépendent du modèle de fils avec lequel le compilateur a été construit. De même, un projet qui a des dictionnaires (0.56) définit `FLRT_DICT`, qui fait inclure `<map>` et les fonctions des dictionnaires par `fl_runtime.h`, et lire et écrire un dictionnaire en JSON par `fl_json.h`.
+
 L'exécutable accepte les entrées du VI principal en options :
 
 ```
@@ -1515,11 +4460,16 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 | `group` | Facultatif : le sous-groupe du bloc dans sa famille (« Trigonométrie »). Les sous-groupes se suivent dans l'ordre où le fichier les cite. |
 | `keywords` | Facultatif : d'autres mots sous lesquels la recherche de la palette trouve le bloc. |
 | `style` | `block` (par défaut), `operator` (petit bloc avec un `symbol`) ou `const`. Un opérateur peut porter `chip`, une forme plus courte du symbole pour la pastille de la palette (`"¬ET"` pour `"NON-ET"`), et `gate`, la porte logique dont il prend la forme quand le workspace les dessine (0.23). |
-| `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. Une entrée avec `values` (`["DC", "AC"]`, des valeurs de son type) les propose à la constante qu'on y câble, sans interdire d'en saisir une autre. Les dernières entrées peuvent être répétables, et une sortie se répéter avec elles : voir ci-dessous. |
+| `inputs`, `outputs` | Broches : `id`, `name`, `type`. Une entrée avec `default` est facultative. Une entrée qui est une référence (une session web, une liaison, un verrou) le devient par `"optional": true` (0.36) : sans fil, le bloc reçoit une référence non créée, et c'est à son code de dire ce qu'elle vaut. Une entrée avec `values` (`["DC", "AC"]`, des valeurs de son type) les propose à la constante qu'on y câble, sans interdire d'en saisir une autre. Les dernières entrées peuvent être répétables, et une sortie se répéter avec elles : voir ci-dessous. |
 | `repeatName` | Facultatif, pour une entrée répétable ou un groupe répété : le nom d'un exemplaire, `{"one": "un indice", "many": "indices"}`, que reprennent le menu, les propriétés et les messages (« Ajouter un indice », « Nombre d'indices »). Sans lui, un bloc dont seule la dernière entrée se répète parle de ses entrées (« Nombre d'entrées », en comptant les autres), et un groupe, d'exemplaires. |
 | `fold` | Facultatif, pour un groupe répété : l'entrée qui reçoit le résultat de l'exemplaire précédent (voir ci-dessous). |
 | `complex` | Facultatif : `true` pour un bloc qui calcule aussi sur des nombres complexes (0.17). Quand un complexe arrive sur l'une de ses entrées `f64` ou `num`, ces entrées et ses sorties `f64` ou `num` deviennent complexes ; son expression doit donc valoir pour `std::complex<double>`. Sans lui, un complexe y est refusé. |
 | `ordered` | Facultatif : `true` pour un bloc qui range ses valeurs (« Inférieur ? », « Trier ») : ses entrées `any` refusent alors les complexes, qui n'ont pas d'ordre (0.17). |
+| `scalar` | Facultatif : `true` pour un bloc dont les broches `any` ne prennent qu'une valeur simple, une chaîne, un flottant, un entier ou un booléen (0.31), comme « Lire une clé INI » : un tableau, un complexe ou une matrice y sont refusés, avec un message clair, plutôt qu'à la compilation. |
+| `narrow` | Facultatif (0.39) : `true` pour un bloc générique défini par `expr` dont le résultat doit revenir au type des broches quand c'est un entier de 8 ou de 16 bits, que le C++ calcule en `int` : l'expression est alors enveloppée d'un `static_cast<$T>(…)`, et un débordement reboucle. Additionner, Multiplier et « Et bit à bit » le déclarent. |
+| `exprUnsigned` | Facultatif (0.39), avec `expr` : l'expression à employer quand les broches génériques sont d'un entier sans signe, si elle diffère. « Opposé » écrit `0 - $x`, « Valeur absolue » `$x`. |
+| `represents` | Facultatif (0.39), pour une constante (`style` : `const`) : la liste des types que sa sortie peut prendre, des nombres ou des tableaux de nombres à une dimension, le premier étant celui du bloc. Le nœud dit le sien dans sa propriété `type`, que l'éditeur propose (« Type »), et la valeur s'écrit dans ce type. |
+| `plain` | Facultatif : comme `scalar`, mais les broches `any` prennent aussi un tableau d'une ou deux dimensions de ces valeurs (0.32), comme « Lire une valeur JSON ». Un complexe, une matrice ou un tableau à trois dimensions y sont refusés. |
 | `matrix` | Facultatif : `true` pour un bloc qui fait le calcul matriciel quand une matrice arrive sur l'une de ses entrées (0.19), comme « Additionner » et « Multiplier » : son expression (`$x + $*y{ + }`) s'écrit alors avec les opérateurs de `flrt::Matrix`, et l'analyse suit les règles de ces opérateurs. |
 | `map` | Facultatif : `true` pour un bloc à une seule sortie, défini par `expr`, dont les entrées sont des valeurs simples (`i32`, `f64`, `num`, et depuis la 0.16 `bool`, `string`, `any`). Il s'applique alors aussi à des tableaux, élément par élément, comme les blocs de la famille Numérique : `"map": true, "expr": "$g * $x"` multiplie chaque élément d'un tableau par le gain. Un tableau n'est reçu ainsi que si son élément convient à l'entrée : des nombres pour une entrée numérique, des booléens ou des chaînes pour la leur, toute valeur simple pour `any`. |
 | `params` | Valeurs réglées dans les propriétés du bloc plutôt que câblées. |
@@ -1528,7 +4478,7 @@ Créez un dossier `blocs` dans le projet. Tout fichier `*.blocks.json` qui s'y t
 | `expr` d'une sortie | À la place des deux : chaque sortie a son expression (0.19), `{"id": "rows", "type": "i32", "expr": "$a.rows()"}`, et le code la déclare comme une constante. |
 | `includes` | En-têtes nécessaires, écrits `<ainsi>` ou `"ainsi"`. |
 
-Types : `bool`, `i32`, `f64`, `string`, `c64` (un complexe, depuis la 0.17), `mat` (une matrice, depuis la 0.19, qui ne forme pas de tableau), suivis de `[]` pour un tableau (`f64[]`, `i32[][]`), et deux types génériques. Avec `num`, les broches concernées prennent le type numérique commun des entrées câblées ; avec `any`, elles acceptent n'importe quel type, le même pour toutes. `any[]` désigne un tableau dont l'élément est ce type commun, `num[]` un tableau de nombres : « Ajouter un élément » déclare ainsi `any[]` pour son tableau et `any` pour son élément.
+Types : `bool`, `i32`, `f64`, `string`, `c64` (un complexe, depuis la 0.17), `mat` (une matrice, depuis la 0.19, qui ne forme pas de tableau), et depuis la 0.39 les autres nombres, `i8`, `u8`, `i16`, `u16`, `u32`, `i64`, `u64` et `f32` ; suivis de `[]` pour un tableau (`f64[]`, `u8[]`, `i32[][]`) ; et trois types génériques. Avec `num`, les broches concernées prennent le type numérique commun des entrées câblées, l'un des dix depuis la 0.39 ; avec `int` (0.39), le type commun des entiers câblés, un flottant y devenant un `i32`, comme sur les blocs de bits ; avec `any`, elles acceptent n'importe quel type, le même pour toutes. `any[]` désigne un tableau dont l'élément est ce type commun, `num[]` un tableau de nombres : « Ajouter un élément » déclare ainsi `any[]` pour son tableau et `any` pour son élément.
 
 Dans `expr` et `code`, `$nom` désigne une broche ou un paramètre, `$*nom` la liste des exemplaires d'une entrée répétable, `$T` le type C++ retenu pour les broches génériques (celui de l'élément pour une broche `any[]`), `$ICI` une chaîne qui dit où se trouve le bloc (« VI « Mesure », bloc n7 »), et `$$` un `$`. Les entrées arrivent déjà converties au type de la broche ; les sorties sont des variables locales déjà déclarées. Un tableau est un `std::vector<T>` ; une entrée tableau se lit, elle ne se modifie pas.
 
@@ -1592,9 +4542,9 @@ Les blocs de base sont décrits de la même façon, dans `resources/core.blocks.
 ```
 filaire [serve] [<workspace>] [--port N] [--app | --navigateur | --no-browser]
 filaire check  <projet>
-filaire gen    <projet>
-filaire build  <projet> [--toolchain gcc|clang|msvc] [--debug]
-filaire run    <projet> [--toolchain ...] [--debug] [-- arguments du programme]
+filaire gen    <projet> [--face <VI>]
+filaire build  <projet> [--toolchain gcc|clang|msvc] [--debug] [--rebuild] [--face <VI>]
+filaire run    <projet> [--toolchain ...] [--debug] [--rebuild] [--face <VI>] [-- arguments du programme]
 filaire diagnose <projet> <fichier>
 filaire toolchains
 ```
@@ -1602,6 +4552,8 @@ filaire toolchains
 Sous Windows, la ligne de commande passe par `filaire-console.exe`. `filaire.exe`, application fenêtrée, n'a pas de console à lui : lancé d'un terminal, il y écrit, mais le terminal ne l'attend pas et rend la main aussitôt.
 
 `--app` ouvre l'éditeur dans une fenêtre d'application (le navigateur installé, Edge, Chrome ou Chromium, en mode application) et arrête Filaire quand elle se ferme ; `--navigateur` l'ouvre dans un onglet du navigateur par défaut ; `--no-browser`, nulle part. Sans option, `filaire.exe` ouvre une fenêtre d'application, `filaire-console.exe` et `filaire` un onglet. Sans `<workspace>`, l'éditeur reprend le dernier workspace ouvert depuis son menu, s'il existe encore ; sinon `./workspace`. `<projet>` est le dossier du projet. `check` renvoie un code de sortie non nul s'il trouve une erreur : il s'intègre tel quel dans un script ou une intégration continue. `run` rend le code de sortie du programme : 1 quand il s'est arrêté sur une erreur que rien n'a attrapée. `--debug` compile sans optimisation, avec les symboles, et définit `FL_DEBUG` : les structures de désactivation réglées « selon le mode Débogage » exécutent alors leur cadre Actif.
+
+`--face <VI>` (0.59) génère, compile ou exécute le programme d'un VI exécuté seul, comme depuis sa face-avant : `build/bin/face_<VI>`, à côté du programme du projet. Voir « Face-avant ».
 
 Quand la compilation échoue, `build` et `run` font suivre la sortie du compilateur d'une ligne par erreur, rendue au bloc d'où elle vient :
 
@@ -1611,7 +4563,43 @@ erreur de compilation [Main / n2, ligne 13] : ‘ecrat’ was not declared in th
 
 `Main` est le VI, `n2` le repère du bloc, et la ligne celle du texte d'un nœud de code. `diagnose` fait la même lecture sur une sortie de compilateur enregistrée dans un fichier (g++, clang++ ou MSVC), sans rien compiler ni rien écrire : c'est ce qu'il faut quand le code généré est compilé ailleurs, dans un IDE ou sur une autre machine.
 
-Le compilateur est cherché dans le PATH puis, sous Windows, aux emplacements habituels de MinGW ; Visual Studio est repéré par `vswhere`. Les variables d'environnement `FILAIRE_GXX` et `FILAIRE_CLANGXX` imposent un compilateur précis.
+Le compilateur est cherché dans le PATH puis, sous Windows, aux emplacements habituels de MinGW ; Visual Studio est repéré par `vswhere`. Les variables d'environnement `FILAIRE_GXX` et `FILAIRE_CLANGXX` imposent un compilateur précis. `filaire toolchains` les liste, avec ce pour quoi chacun compile (« Cible : x86_64-w64-mingw32 »).
+
+### Ne recompiler que ce qui a changé
+
+Depuis la 0.34.1, `build`, `run`, « Compiler » et « Exécuter » ne repassent par le compilateur que si la compilation donnerait autre chose que l'exécutable déjà là. Après une compilation réussie, Filaire écrit une marque, `build/compilation.json` : l'empreinte de ce que la compilation a consommé.
+
+- **Ce que l'empreinte compte** : le compilateur (son chemin, sa version, sa cible), la ligne de commande entière (les options, le mode Débogage, la norme du C++, les sources), le contenu de chaque fichier généré dans `build/gen`, runtime compris, et celui de chaque fichier du dossier `blocs` du projet, sous-dossiers compris. Elle compare des contenus, pas des dates : un VI réenregistré tel quel, ou dont on a seulement déplacé des blocs, ne fait rien recompiler.
+- **Ce qui fait recompiler** : une empreinte différente ; un exécutable absent, ou qui n'est plus celui que la compilation avait produit ; une marque absente ou illisible. Une compilation qui échoue, ou qu'on arrête, retire la marque : rien ne passe pour à jour tant qu'une compilation n'a pas réussi de nouveau.
+- **Ce que l'empreinte ne voit pas** : un en-tête ou une bibliothèque qu'un bloc C++ irait chercher hors du projet, et une mise à jour du compilateur qui garderait son chemin et son numéro de version. « Compiler » en tenant Maj, Ctrl+Maj+B ou `--rebuild` recompilent alors quand même.
+- **Deux machines, un dossier.** Un projet rangé dans un dossier synchronisé (OneDrive…) et ouvert sur deux PC est recompilé sur chacun quand leurs compilateurs ne visent pas le même processeur, ou ne sont pas les mêmes : l'exécutable de l'un n'est jamais lancé sur l'autre.
+- Les avertissements que le compilateur avait donnés sont gardés dans la marque, et rendus aux blocs de la même façon quand on ne recompile pas.
+
+```
+> filaire run Demo
+Déjà compilé avec g++ 13.3.0 : rien n'a changé depuis.
+Exécutable : …/Demo/build/bin/Demo
+Moyenne = 9.75
+```
+
+**Fichier par fichier, à plusieurs** (0.35). Quand il faut compiler, tout ne l'est plus. Avec g++ et clang++, chaque source du projet donne un fichier objet dans `build/obj/release`, ou `build/obj/debug` en mode Débogage : `main.o`, `vi_<nom>.o` pour chaque VI, `blocs_<nom>.o` pour chaque bloc C++ du projet, et un objet pour chaque source du runtime compilée à part (`link_transport.o`). Chaque objet a sa marque, `<objet>.filaire` : l'empreinte du compilateur, de sa ligne de commande, du source, et des fichiers du projet qu'il inclut, de proche en proche.
+
+- **Un objet dont l'empreinte n'a pas changé est repris tel quel**, avec ce que le compilateur en avait dit : ses avertissements restent sur leurs blocs. Changer le calcul d'un VI ne recompile que lui ; changer ses entrées ou ses sorties recompile aussi les VI qui l'appellent ; toucher à l'en-tête d'un bloc C++ recompile ce qui l'inclut.
+- **Les autres se compilent à plusieurs à la fois** : autant que la machine a de cœurs, seize au plus. La variable d'environnement `FILAIRE_JOBS` en fixe le nombre (`FILAIRE_JOBS=1` : un seul à la fois). Ce que les compilateurs écrivent sort dans l'ordre des sources, quel que soit celui où ils finissent.
+- **Une erreur arrête là** : l'édition de liens n'est pas tentée, et le source fautif, une fois corrigé, est le seul recompilé.
+- **« Arrêter »** pendant la compilation arrête les compilateurs en cours et n'en lance pas d'autres.
+- **Avec MSVC**, les sources passent ensemble par `cl /MP`, qui les compile à plusieurs ; il n'y a pas d'objets gardés d'une fois sur l'autre.
+- `--rebuild`, « Compiler » en tenant Maj et Ctrl+Maj+B refont tout, objets compris.
+
+```
+> filaire run Demo
+Compilation avec g++ 13.3.0
+  1 fichier à compiler sur 3 : les autres n'ont pas changé.
+  g++ -std=c++17 -fwrapv -O2 -I gen -c gen/vi_Moyenne.cpp -o obj/release/vi_Moyenne.o
+  g++ -o bin/Demo obj/release/main.o obj/release/vi_Moyenne.o obj/release/vi_Main.o
+Exécutable : …/Demo/build/bin/Demo
+Moyenne = 6.5
+```
 
 ## Sécurité du serveur local
 
@@ -1624,6 +4612,8 @@ L'éditeur dialogue avec `filaire` par HTTP, sur la machine seulement :
 - hors du workspace, l'API ne fait que trois choses, toutes à votre demande : lister les noms des sous-dossiers d'un dossier (pour choisir un workspace ou un projet à importer), copier dans le workspace un dossier de projet que vous désignez, et écrire le petit fichier qui retient le dernier workspace ouvert ;
 - rien n'est effacé : ce que l'éditeur supprime est déplacé dans le dossier `.corbeille` du workspace.
 
+Le programme d'un VI exécuté depuis sa face-avant (0.59) ouvre lui aussi un serveur, le temps de son exécution, avec les mêmes précautions : il n'écoute que sur `127.0.0.1`, sur un port que le système choisit ; il refuse toute requête dont l'en-tête `Host` n'est pas le sien ; il exige un jeton tiré au hasard à chaque exécution, que l'outil écrit dans le dossier de l'exécution et qu'il est seul à connaître. La page ne lui parle jamais directement : elle passe par l'outil, qui relaie. Ce serveur ne fait que deux choses : rendre les valeurs de la face-avant, et régler une commande. Lancé sans l'éditeur, le programme n'ouvre rien.
+
 Filaire compile et exécute du code sur votre machine, comme n'importe quel environnement de développement : n'ouvrez que des workspaces auxquels vous faites confiance, les blocs personnalisés et les nœuds de code étant du C++ libre : un simple fichier de VI peut en contenir, qui s'exécutera à la première compilation.
 
 ## Développer Filaire
@@ -1631,10 +4621,14 @@ Filaire compile et exécute du code sur votre machine, comme n'importe quel envi
 ```
 src/         cœur C++ : JSON, modèle, analyse, génération, compilateurs, processus, serveur
 web/         éditeur : HTML, CSS, modules JavaScript, sans bibliothèque ni étape de build
-resources/   blocs de base (core.blocks.json) et runtime du code généré (fl_runtime.h, fl_text.h, fl_files.h, fl_algebra.h, fl_analysis.h, fl_signal.h)
+resources/   blocs de base (core.blocks.json), runtime du code généré (fl_runtime.h, fl_text.h, fl_files.h, fl_json.h, fl_algebra.h, fl_analysis.h, fl_signal.h, fl_sync.h,
+             fl_instrument.h et la liaison instrument_transport.cpp, que la console de l'éditeur compile aussi, fl_link.h et link_transport.cpp pour
+             les liaisons, fl_ssh.h pour SSH, fl_web.h, fl_serve.h, fl_http.h et web_transport.cpp pour le web, fl_object.h pour les
+             objets des classes, fl_system.h et system_transport.cpp pour la famille Système, fl_dll.h et dll_transport.cpp pour les
+             bibliothèques) et profils d'instruments (instruments/)
 examples/    projets déposés dans un workspace neuf
 tests/       tests du cœur, de l'API et de l'éditeur
-docs/        architecture et feuille de route
+docs/        architecture et feuille de route, guides des instruments, simulateur d'instrument, étude des macros dessinées
 ```
 
 L'éditeur, les blocs, le runtime et les exemples sont embarqués dans l'exécutable par `src/embedded_assets.cpp`. Pendant le développement, `--dev` les relit sur disque à chaque accès ; il suffit alors de recharger la page :
@@ -1657,46 +4651,91 @@ python3 -m pytest tests
 
 `docs/architecture.md` décrit les modules, les formats de fichiers, les règles d'analyse et de génération, et l'API locale.
 
-**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé, 10 dès qu'il contient un nœud de code C++, 11 dès qu'une de ses variables entières s'affiche en hexadécimal ou en binaire, 12 dès qu'une de ses variables est entrée et sortie, ou qu'un bloc à exemplaires de la 0.12 (Indexer un tableau, Sous-tableau, Rechercher, Remplacer ou Ajouter un élément, Sous-chaîne, Code d'un caractère, et les blocs de bits) y a plus d'un exemplaire, 13 dès qu'un registre à décalage y travaille sur une variable, 14 dès qu'une de ses sorties est répétable, 15 dès qu'une entrée ou une sortie répétable y prend la liste variable du C ou le modèle variadique, ou qu'un nœud d'arguments y est posé, 16 dès qu'il contient un nœud de format (Formater, Afficher ou Lire selon un format), 17 dès qu'il a ses propres macros, une désactivation selon une condition ou un nœud « Valeur d'une macro », 18 dès qu'une de ses macros est une macro-fonction ou une directive, ou qu'il contient un nœud « Appeler une macro ». Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. La 0.10 ajoute le format 10, pour les seuls VI qui contiennent un nœud de code : la 0.9 les signale comme trop récents. Un sous-VI tiré d'une sélection est un VI comme un autre, lisible par les versions qui lisent ce qu'il contient. La 0.11 ajoute le format 11, pour les seuls VI dont une variable entière a une base d'affichage, et le format 2 de `globals.json`, quand une globale en a une : la 0.10 signale les premiers comme trop récents, et ne lit pas les globales du second. Une constante entière affichée en hexadécimal reste lisible par la 0.10, qui la montre en décimal ; les blocs de la 0.11 y sont signalés comme des blocs qu'elle ne connaît pas. Un seul bloc change de comportement : « Longueur de chaîne » compte des caractères, et non plus des octets (voir « Chaînes »). La 0.12 ajoute le format 12 : la 0.11 signale comme trop récents les VI qui ont une entrée et sortie ou un bloc à plusieurs exemplaires, qu'elle ne saurait pas représenter. Les autres gardent leur format ; seule la sortie des blocs à exemplaires y descend d'une ligne, en face de son indice. La 0.20 ajoute le format 13 : la 0.19 signale comme trop récents les VI dont un registre travaille sur une variable, qu'elle prendrait pour un registre sans valeur initiale. La 0.21 ajoute le format 14 : la 0.20 signale comme trop récents les VI dont une sortie est répétable ; une entrée répétable seule ne change pas le format, comme en 0.18. La 0.22 ajoute le format 15 : la 0.21 signale comme trop récents les VI qui ont une forme variadique ou un nœud d'arguments. La 0.23 n'ajoute aucun format : ses blocs (Non-et, Non-ou, Non-ou exclusif) sont, pour une version antérieure, des blocs qu'elle ne connaît pas, et les fils vers les entrées en plus d'un « Afficher » étiré y sont des erreurs. La 0.24 ajoute le format 16 : la 0.23 signale comme trop récents les VI qui contiennent un nœud de format ; ses blocs de chaînes y sont inconnus. La 0.25 ajoute le format 17 : la 0.24 signale comme trop récents les VI qui ont des macros, une désactivation selon une condition ou un nœud « Valeur d'une macro ». Elle ignore `macros.json`, dont les macros manqueraient au code qu'elle génère. La 0.26 n'ajoute pas de format : un VI qui emploie un bloc de la famille Analyse, ouvert par la 0.25, y montre un bloc inconnu. La 0.27 non plus : ouvert par la 0.26, un VI qui emploie un bloc de la famille Signal y montre un bloc inconnu. La 0.28 ajoute le format 18, et le format 2 de `macros.json` quand une macro du projet est une macro-fonction ou une directive : la 0.27 signale les premiers comme trop récents, et ignore le second, dont les macros manqueraient au code qu'elle génère. Un projet en C++20 garde sa clé `"standard"` dans `project.json`, que la 0.27 ignore : elle le compile en C++17. Le dessin en portes logiques devient celui par défaut : un `filaire.workspace.json` sans la clé `"gates"` les montre, et seul `"gates": false` garde les pastilles. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
+**Compatibilité des fichiers.** Un VI est écrit dans le plus ancien format qui sait le représenter : 1 sans structure, 2 avec des structures, 3 dès qu'il a un tunnel indexé, 4 dès qu'il a une variable, donc une entrée ou une sortie, 5 dès qu'il emploie une séquence, une désactivation, une condition sur un entier ou une chaîne, ou une boucle While « continuer si vrai », 6 dès qu'un fil y passe d'un cadre d'une séquence à un autre, 7 dès qu'il contient une boucle cadencée ou une gestion d'erreur, 8 dès qu'un de ses fils suit un tracé choisi à la main, 9 dès qu'un bloc y porte un nombre d'entrées réglé, 10 dès qu'il contient un nœud de code C++, 11 dès qu'une de ses variables entières s'affiche en hexadécimal ou en binaire, 12 dès qu'une de ses variables est entrée et sortie, ou qu'un bloc à exemplaires de la 0.12 (Indexer un tableau, Sous-tableau, Rechercher, Remplacer ou Ajouter un élément, Sous-chaîne, Code d'un caractère, et les blocs de bits) y a plus d'un exemplaire, 13 dès qu'un registre à décalage y travaille sur une variable, 14 dès qu'une de ses sorties est répétable, 15 dès qu'une entrée ou une sortie répétable y prend la liste variable du C ou le modèle variadique, ou qu'un nœud d'arguments y est posé, 16 dès qu'il contient un nœud de format (Formater, Afficher ou Lire selon un format), 17 dès qu'il a ses propres macros, une désactivation selon une condition ou un nœud « Valeur d'une macro », 18 dès qu'une de ses macros est une macro-fonction ou une directive, ou qu'il contient un nœud « Appeler une macro », 19 dès qu'il contient une tâche, 20 dès qu'il contient une section exclusive, un jeton d'arrêt câblé sur une tâche ou une variable de référence (une file d'attente, un verrou…), 21 dès qu'il contient une boucle For aux tours parallèles, une section réglée « pour lire », ou une variable qui est un verrou lecteurs-écrivain ou un compteur atomique (le nom d'une tâche ne change pas le format : une version antérieure l'ignore), 22 dès qu'une de ses variables est une liaison, une écoute ou un socket UDP, 23 dès qu'une de ses variables est une session web, un serveur HTTP ou une requête reçue, 24 dès qu'une de ses variables est une connexion SSH (les blocs des familles Liaisons et Web ne changent pas le format : une version antérieure les montre comme des blocs inconnus), 25 dès qu'une de ses variables, ou une broche d'un de ses nœuds de code, est d'un type du projet, ou qu'il a un « Assembler » ou un « Désassembler » (0.38), 26 dès qu'il emploie un entier de 8, 16 ou 64 bits, un entier sans signe ou le flottant simple, une constante qui dit son type, une constante d'énumération, « Vers l'énumération » ou une condition sur une énumération (0.39), 27 dès qu'un « Assembler » ou un « Désassembler » y montre le champ d'un champ (0.40), 28 dès qu'il instancie, appelle ou détruit un objet, qu'il emploie « Cet objet », ou qu'il est lui-même un membre d'une classe (0.41), 29 dès qu'il a un nœud « Propriétés » (0.42), 30 dès qu'il est une méthode protégée, virtuelle ou virtuelle pure, ou qu'il a un nœud « Méthode parente » (0.44), 31 dès qu'il porte un nom de fonction (`"overload"`, une surcharge), ou qu'un « Instancier » ou un « Méthode parente » y choisit son constructeur (0.45), 32 dès qu'il est une méthode qui définit un opérateur (`"operator"`, 0.46), 33 dès qu'il est une méthode de classe ou constante (`"static"`, `"const"`), ou qu'il a un nœud « Propriétés de la classe » (0.47), 34 dès qu'une de ses variables, ou une broche d'un de ses nœuds de code, est une fenêtre (0.48 ; les blocs de la famille Système ne changent pas le format : une version antérieure les montre comme des blocs inconnus), 35 dès qu'une de ses variables, ou une broche d'un de ses nœuds de code, est une image, ou une file ou un notificateur d'images (0.50 ; les blocs de la famille Image ne changent pas le format, de même), 36 dès qu'une de ses variables, ou une broche d'un de ses nœuds de code, est une caméra ou une vidéo (0.51), 37 dès qu'elle est un son, ou une file ou un notificateur de sons (0.52), 38 dès qu'une de ses entrées ou de ses sorties est générique, ou qu'il a un nœud « Lieu de l'appel » ou « Texte de l'argument » (0.55), 39 dès qu'une de ses variables, ou une broche d'un de ses nœuds de code, est un dictionnaire (0.56 ; les blocs des familles Vidéo, Son et Dictionnaire ne changent pas le format, de même), 40 dès qu'il contient une structure de spécialisation (0.57), 41 dès qu'une de ses variables, ou une broche d'un de ses nœuds de code, est un appareil BLE (0.58 ; les blocs de la famille Bluetooth ne changent pas le format, de même). Les bibliothèques (0.49) ne changent pas non plus le format d'un VI : leurs blocs sont ceux du projet, et une version antérieure, qui ignore le dossier `dll/`, les montre comme des blocs inconnus ; leurs définitions (`dll/<nom>.json`) sont au format 1. `types.json` passe au format 2 dès qu'une classe hérite d'une autre, implémente une interface, en est une, ou a un attribut protégé (0.44) : la 0.43 le lit en le disant trop récent, sans l'héritage, et réécrirait les types sans lui. Il passe au format 3 dès qu'un attribut est de classe ou constant, ou qu'une classe est finale ou à instance unique (0.47) : la 0.46 le lit de même en le disant trop récent, sans eux, et réécrirait les types sans eux. Il passe au format 4 dès qu'un champ ou un attribut est une image (0.50) : la 0.49 le dit trop récent, et refuse ce champ, d'un type qu'elle ne connaît pas. De même au format 5 pour un son (0.52), et au format 6 pour un dictionnaire (0.56). Une version plus ancienne de Filaire signale comme trop récent un VI qu'elle ne connaît pas et ne le compile pas ; ne l'enregistrez pas avec elle. Une version antérieure à la 0.41 écarte une classe de `types.json`, en le disant, et ne lit pas le dossier `classes` : n'y modifiez pas les types d'un projet qui a des classes, elle réécrirait `types.json` sans elles. Les VI des versions 0.4 et 0.5 s'ouvrent et s'enregistrent sans changer de format tant qu'ils n'emploient rien de nouveau : seul un VI où l'on tire un fil d'un cadre à l'autre n'est plus lisible par la 0.5.0, seul un VI qui contient une boucle cadencée ou une gestion d'erreur ne l'est plus par la 0.5.1, seul un VI dont on a déplacé un fil ne l'est plus par la 0.6, et seul un VI où l'on a changé le nombre d'entrées d'un bloc ne l'est plus par la 0.7. Le bloc « Construire un tableau » est nouveau : une version antérieure le signale comme un bloc qu'elle ne connaît pas. La 0.9 n'ajoute aucun format : un VI garde le sien, et les blocs qu'elle apporte (saisie, commandes, fonctions mathématiques) sont signalés de même par une version antérieure, qui lit sans difficulté un fil passé par des tunnels. Seule différence de comportement : une valeur qui traverse une boucle For par un fil tiré tout droit d'un tunnel d'entrée à un tunnel de sortie valait 0 quand la boucle ne faisait aucun tour ; elle garde maintenant sa valeur. La 0.10 ajoute le format 10, pour les seuls VI qui contiennent un nœud de code : la 0.9 les signale comme trop récents. Un sous-VI tiré d'une sélection est un VI comme un autre, lisible par les versions qui lisent ce qu'il contient. La 0.11 ajoute le format 11, pour les seuls VI dont une variable entière a une base d'affichage, et le format 2 de `globals.json`, quand une globale en a une : la 0.10 signale les premiers comme trop récents, et ne lit pas les globales du second. Une constante entière affichée en hexadécimal reste lisible par la 0.10, qui la montre en décimal ; les blocs de la 0.11 y sont signalés comme des blocs qu'elle ne connaît pas. Un seul bloc change de comportement : « Longueur de chaîne » compte des caractères, et non plus des octets (voir « Chaînes »). La 0.12 ajoute le format 12 : la 0.11 signale comme trop récents les VI qui ont une entrée et sortie ou un bloc à plusieurs exemplaires, qu'elle ne saurait pas représenter. Les autres gardent leur format ; seule la sortie des blocs à exemplaires y descend d'une ligne, en face de son indice. La 0.20 ajoute le format 13 : la 0.19 signale comme trop récents les VI dont un registre travaille sur une variable, qu'elle prendrait pour un registre sans valeur initiale. La 0.21 ajoute le format 14 : la 0.20 signale comme trop récents les VI dont une sortie est répétable ; une entrée répétable seule ne change pas le format, comme en 0.18. La 0.22 ajoute le format 15 : la 0.21 signale comme trop récents les VI qui ont une forme variadique ou un nœud d'arguments. La 0.23 n'ajoute aucun format : ses blocs (Non-et, Non-ou, Non-ou exclusif) sont, pour une version antérieure, des blocs qu'elle ne connaît pas, et les fils vers les entrées en plus d'un « Afficher » étiré y sont des erreurs. La 0.24 ajoute le format 16 : la 0.23 signale comme trop récents les VI qui contiennent un nœud de format ; ses blocs de chaînes y sont inconnus. La 0.25 ajoute le format 17 : la 0.24 signale comme trop récents les VI qui ont des macros, une désactivation selon une condition ou un nœud « Valeur d'une macro ». Elle ignore `macros.json`, dont les macros manqueraient au code qu'elle génère. La 0.26 n'ajoute pas de format : un VI qui emploie un bloc de la famille Analyse, ouvert par la 0.25, y montre un bloc inconnu. La 0.27 non plus : ouvert par la 0.26, un VI qui emploie un bloc de la famille Signal y montre un bloc inconnu. La 0.28 ajoute le format 18, et le format 2 de `macros.json` quand une macro du projet est une macro-fonction ou une directive : la 0.27 signale les premiers comme trop récents, et ignore le second, dont les macros manqueraient au code qu'elle génère. Un projet en C++20 garde sa clé `"standard"` dans `project.json`, que la 0.27 ignore : elle le compile en C++17. Le dessin en portes logiques devient celui par défaut : un `filaire.workspace.json` sans la clé `"gates"` les montre, et seul `"gates": false` garde les pastilles. Les projets des versions 0.1 à 0.3 s'ouvrent tels quels : leurs commandes et indicateurs sont convertis en variables à la lecture, et le fichier passe au format 4 au premier enregistrement. Après cela, une version antérieure à la 0.4 ne le lit plus : gardez une copie du projet si vous devez y revenir.
 
 Les variables globales d'un projet 0.4 sont lues dans son `project.json` ; à leur première modification, elles sont écrites dans `globals.json` et retirées du manifeste. La version 0.4 ne lit pas `globals.json` : elle verrait alors le projet sans ses globales.
 
-## Limites de la version 0.28.0
+## Limites de la version 0.62.0
+
+- Fils détachés (0.62) : **le défaut des fils de MinGW-w64 n'a été vu que sous Wine**, avec le MinGW-w64 11 (GCC 13) de la machine des essais ; ce qu'il donne sous Windows, avec votre g++ 16.1, n'est pas connu. Filaire ne s'y expose plus pour ses propres fils. Un nœud de code C++ qui détache lui-même un fil (`std::thread(f).detach()`) y reste exposé avec un MinGW d'avant le correctif d'octobre 2026 : y préférer une tâche de Filaire, ou `join()`. Le serveur de la face-avant donne toujours un fil à chaque requête ; une réserve de fils n'a pas été faite.
+- Fenêtre de l'IHM (0.62) : **la fenêtre agrandie et le plein écran n'ont été exécutés qu'avec Chromium, sous Linux.** Edge se fait demander le plein écran autrement que Chrome (`--kiosk <adresse> --edge-kiosk-type=fullscreen`) : ces options sont celles de sa documentation, jamais exécutées ici. Si Edge les refusait, la fenêtre s'ouvrirait autrement qu'annoncé, ou pas du tout — le programme le dit alors au bout d'une minute, et s'arrête, code 3. Dans le plein écran d'Edge, la page n'a peut-être pas le droit de fermer sa fenêtre : à la fin du diagramme, le programme la ferme lui-même au bout d'une seconde. Le plein écran occupe l'écran où le navigateur ouvre sa fenêtre : on ne le choisit pas. Hors du plein écran, pas de fenêtre sans croix, de taille fixe, ou qu'on ne déplace pas. À l'échelle, la disposition ne change pas : les éléments ne se réarrangent pas pour une fenêtre d'une autre forme, il reste des marges. Le menu du clic droit d'un graphe et le bandeau d'état (« Programme terminé ») gardent leur taille. Sans Edge ni Chrome, l'onglet du navigateur par défaut ne s'agrandit pas et ne passe pas en plein écran.
+- IHM du programme (0.61) : **vue sous Windows une fois, chez vous.** Vos captures du 25 décembre à 17 h 46 montrent `DemoIHM` dans sa fenêtre Edge, qui tourne : c'est le seul essai sous un vrai Windows, et il ne dit rien de ce que vous n'y avez pas fait. Ici, le programme à IHM, compilé pour Windows par un MinGW-w64 croisé, s'exécute sous Wine : son serveur, sa page, ses boîtes de dialogue, sa fenêtre lancée par `CreateProcessW` avec son profil. Mais Wine n'est pas Windows, ni Edge ni Chrome n'y sont (la fenêtre y est un faux navigateur), et ce MinGW est un GCC 13. La recherche d'Edge et de Chrome dans le registre n'est exécutée que contre un faux Windows. Rien n'est compilé avec MSVC : `/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup`, que `main.cpp` demande, n'y est pas essayé. La fenêtre est celle d'un navigateur : son icône et son nom dans la barre des tâches sont les siens ; son profil occupe quelques mégaoctets sous `%LOCALAPPDATA%\Filaire\IHM`. Une seule fenêtre, une seule zone. Fermer la fenêtre sans commande d'arrêt interrompt le diagramme là où il en est : un fichier ouvert n'est pas fermé proprement. Quand le navigateur est arrêté d'un coup, ou qu'en se fermant avec sa fenêtre il n'envoie pas l'au revoir de sa page (rare), le programme ne finit qu'une douzaine de secondes plus tard. Les boîtes de dialogue n'ont que du texte ; pas encore de sélecteur de fichier. Une page réduite dans la barre des tâches peut être mise en sommeil par le navigateur : ses valeurs reprennent quand on la rouvre, et le graphe déroulant garde ce que le programme a tracé entre-temps, dans la limite de son historique.
+
+- Graphes (0.60) : **rien n'a été exécuté sous Windows**, pas plus que la face-avant de la 0.59. Le signal est un cluster du projet : les blocs de la famille Signal ne le prennent ni ne le rendent, on l'assemble. Un graphe déroulant trace un nombre : ni un tableau par écriture, ni un cluster ; plusieurs courbes viennent de plusieurs indicateurs. Il garde, entre deux rafraîchissements, autant d'écritures que son historique : une boucle sans attente qui en fait davantage n'en montre que les dernières. Un instant est celui de l'horloge du programme, en secondes depuis son lancement : pas une date. Pas d'échelle logarithmique ; un seul axe Y ; pas de curseurs posés, ni de mesure entre deux curseurs ; pas de graphe d'intensité, ni de graphe de booléens. Au-delà de huit courbes, les suivantes sont grises ; un nuage de plus de 20 000 points n'est dessiné qu'en partie. Le zoom et les courbes cachées ne s'enregistrent pas avec le VI. Les valeurs copiées ont le point pour séparateur décimal. Une commande n'a pas de graphe. La console ne montre que les 20 000 premiers caractères d'une ligne du programme.
+
+- Face-avant (0.59) : **rien n'a été exécuté sous Windows.** Le serveur local du programme passe par les liaisons TCP de la 0.35, et l'outil le joint par un petit client HTTP ; ces deux branches Windows ne sont que compilées ici, contre des en-têtes factices. Avec MSVC, le programme d'un VI exécuté seul recompile tout ce qu'il lui faut, ses sous-VI compris. Le programme du projet n'a pas encore de face-avant (0.61) ; ni nœud de propriété, ni événement ; une image et un son n'y montrent que leurs dimensions et sa durée. Un seul VI s'exécute à la fois, et pas pendant que le programme du projet tourne. On ne crée pas de variable depuis la face-avant, hors celle d'un graphe. Un tableau, un dictionnaire, une matrice se règlent par leur écriture, non case par case ; un tableau de clusters ne se règle pas, et la valeur d'un cluster ne se garde pas comme valeur initiale. Une entrée et sortie que le diagramme réécrit à chaque tour ne se règle pas pendant l'exécution : son écriture suivante recouvre le réglage. Les bornes et le pas d'un élément valent pour sa saisie sur la face-avant, non pour le programme : la ligne de commande, ou le diagramme, peuvent donner une valeur au-delà. Chaque changement d'un tableau l'envoie en entier : écrit à chaque tour avec des dizaines de milliers d'éléments, il ralentit la face-avant. Un VI exécuté seul reçoit ses références non créées : un VI qui attend une liaison ou une caméra ouverte par son appelant s'arrête sur l'erreur que cela lève.
+
+- Connexion BLE (0.58) : **rien n'a été exécuté avec un vrai appareil BLE, ni sous Windows.** La branche Linux est exécutée ici contre le faux BlueZ de la 0.54, étendu au GATT, sur un vrai bus D-Bus : des connexions refusées, lentes, déjà établies, des services jamais lus, des appareils trouvés pendant la recherche ou perdus en cours de route, des lectures et des écritures refusées avec un code ATT, des notifications par rafales jusqu'à remplir la file ; la branche Windows l'est contre un faux WinRT, écrit d'après la documentation de `Windows.Devices.Bluetooth.GenericAttributeProfile`, les IDL de Wine et les définitions de windows-rs (les identifiants des interfaces, et ceux des délégués paramétrés, calculés comme Windows les calcule). L'appairage se fait hors du programme, par le système ; seul le descripteur des notifications est écrit, aucun autre n'est lu ; le PC n'est jamais l'appareil (ni serveur GATT, ni balise). Sous Windows, le BLE passe par l'adaptateur par défaut, et les services que Windows se réserve (claviers, souris) ne paraissent pas. Le C++ généré est compilé ici par g++ et clang++, sans avertissement ; rien n'a été compilé avec MSVC.
+
+- Structure de spécialisation (0.57) : un seul type T, celui du VI ; elle ne sert que dans un VI générique. Un cadre qu'aucun appel ne garde n'est pas vérifié : une faute n'y paraît que lorsqu'un appel le choisit. Rien n'a été compilé avec MSVC : les spécialisations explicites sont du C++17 standard, compilé ici par g++ et clang++ sans avertissement.
+
+- Dictionnaires (0.56) : une clé est une chaîne ou un entier, ni un flottant, ni une énumération, ni un cluster. Pas de tableau ni de file d'attente de dictionnaires, pas de dictionnaire de dictionnaires : un cluster qui contient un dictionnaire en tient lieu. Seul un dictionnaire de nombres, de booléens ou de chaînes a des entrées à saisir ; les autres partent vides, et « Insérer » les remplit. Comme un tableau, le dictionnaire est recopié par le bloc qui le change : « Insérer » sur un registre à décalage recopie à chaque tour le dictionnaire entier, ce qui ne compte pas pour quelques milliers d'entrées, mais compterait pour des millions. L'ordre des clés chaînes est celui de leurs octets (UTF-8), non celui d'un dictionnaire de la langue : « Z » vient avant « a », et « é » après « z ». Les blocs JSON n'écrivent pas un dictionnaire de clés entières, et ne lisent qu'un objet dont tous les membres sont du type de ses valeurs. Rien n'a été exécuté sous Windows : le C++ généré est compilé ici par g++ et clang++, sans avertissement.
+
+- VI génériques (0.55) : un seul type T par VI ; un calcul qui diffère selon le type passe par la structure de spécialisation (0.57). T est une valeur : ni une référence, ni une session, ni un objet. Un VI générique n'est ni le VI principal, ni un membre de classe, ni une surcharge, ni de forme variadique. Un nœud de code qui appelle un VI générique sans chevrons ne peut employer qu'un type que le projet emploie déjà : sinon, c'est l'édition des liens qui échoue, et son erreur ne revient pas sur le nœud. « Lieu de l'appel » ne connaît le fichier et la ligne d'un appel écrit en C++ qu'avec g++, clang++ et MSVC à partir de Visual Studio 2019 16.10 ; ni lui ni « Texte de l'argument » ne vont dans un membre de classe ou un VI de forme variadique. Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+
+- Bluetooth (0.54) : **rien n'a été exécuté avec un vrai adaptateur Bluetooth, ni sous Windows.** La branche Linux est exécutée ici contre un faux BlueZ, sur un vrai bus D-Bus (un dbus-daemon privé, qui vérifie tout ce qu'il transmet) : des adaptateurs absents, éteints, bloqués, des recherches refusées ou déjà en cours, un BlueZ ancien, des appareils qui apparaissent, des RSSI et des données qui changent ; son protocole D-Bus est comparé à `busctl` et à `dbus-monitor`. La branche Windows l'est contre une fausse API Bluetooth et un faux WinRT, écrits d'après leur documentation (les annonces sur un fil de Windows, encore après la désinscription, chaque erreur de BluetoothError, COM et ses références comptées). Le PC n'appaire pas d'appareil et n'annonce rien ; la connexion à un appareil BLE (GATT) vient avec la 0.58 (ci-dessus).
+
+- Wi-Fi (0.53) : **rien n'a été exécuté avec une vraie carte Wi-Fi, ni sous Windows.** La branche Linux est exécutée ici contre un faux noyau, qui répond aux sockets netlink comme nl80211 (familles, interfaces, balayages déclenchés, refusés, déjà en cours, interrompus, stations), et contre le vrai noyau de la machine, qui n'a pas nl80211 ; la branche Windows, contre un faux Native Wifi écrit d'après sa documentation (les notifications de fin de balayage sur un autre fil, la localisation refusée, la radio coupée, des listes abîmées). La position par trilatération ne se fait qu'en deux dimensions. Le Wi-Fi ne se connecte ni ne se déconnecte : il se lit.
+
+- Son (0.52) : **rien n'a été exécuté avec une vraie carte son, ni sous Windows.** Le micro et la sortie sont exécutés ici contre un faux WASAPI, écrit d'après sa documentation (les formats du mélange de Windows, flottants, 16 bits, 24 bits dans 32 sur six voies ; les paquets silencieux ; une sortie débranchée en route ; les refus, et COM, ses références comptées et sa mémoire), contre un faux ALSA (les deux formats, un débordement rattrapé, une sortie débranchée, les refus), et contre le périphérique « null » du vrai ALSA. Le WAV est relu par scipy, le module `wave` de Python et FFmpeg, et ceux qu'ils écrivent le sont par Filaire ; 800 000 WAV abîmés au hasard se lisent sous ASan et UBSan sans rien lire ni écrire hors de leurs tampons. Reste à constater chez vous que `DemoSon` joue sa mélodie et enregistre votre micro, que Windows en demande l'accès la première fois, et ce que donnent un casque Bluetooth ou une sortie HDMI. Pas de MP3 ni d'autre format compressé ; pas d'enregistrement en continu, sans trou entre ses morceaux (« Enregistrer un son » rend la main à la fin de chaque durée) ; un seul son joué à la fois ; ni le volume du système, ni la latence réglable. Le son joué sans attendre passe par un fil d'exécution : un programme qui finit l'arrête.
+
+- Caméra et vidéo (0.51) : **rien n'a été exécuté avec une vraie caméra, ni sous Windows.** La caméra est exécutée ici contre de fausses caméras V4L2 (des nœuds de métadonnées, un pilote ancien, des tailles discrètes ou pas à pas, les neuf formats lus, comparés à OpenCV, une caméra débranchée en route) et contre un faux Media Foundation, écrit d'après sa documentation (les types natifs, la conversion en RGB32, les tampons 2D et contigus, de haut en bas ou de bas en haut, une caméra qui se tait, préemptée ou qui change de taille ; COM et ses références comptées). L'AVI est relu par FFmpeg et OpenCV, et ceux qu'ils écrivent le sont par Filaire ; 800 000 AVI abîmés au hasard se lisent sous ASan et UBSan sans rien lire ni écrire hors de leurs tampons. Reste à constater chez vous que `DemoVideo` filme votre webcam, que Windows en demande l'accès la première fois, et qu'un MP4 se lit. Pas d'écriture en MP4 (H.264) ; ni l'exposition, ni la mise au point, ni la balance des blancs d'une caméra ; pas de caméras synchronisées. Hors de Windows, seul l'AVI en MJPEG ou non compressé se lit. Une caméra sous Linux doit offrir le flux (streaming) : celles qui ne se lisent que par `read()` ne sont pas listées. Les noms de caméras se cherchent sans la casse des seules lettres sans accent.
+
+- Image (0.50) : **rien n'a été exécuté sous Windows.** Les formats et les traitements, eux, ne dépendent pas du système : ils sont comparés ici à zlib, à PIL (et donc à libpng et à libjpeg) et à numpy, sur des milliers d'images de toutes les sortes, et des fichiers abîmés au hasard se décodent sous ASan et UBSan sans rien lire ni écrire hors de leurs tampons. La capture et la visionneuse sont compilées par g++ et clang++ sans avertissement contre des en-têtes factices, et exécutées contre un faux Windows écrit d'après la documentation de GDI, de `PrintWindow`, de `DwmGetWindowAttribute` et de `ShellExecuteEx`. Reste à constater chez vous que `DemoImage` s'y compile, que la capture montre bien l'écran (deux écrans, une échelle de 125 % ou 150 %), et que Photos s'ouvre. Ni GIF, ni TIFF, ni WebP (la caméra et la vidéo sont venues en 0.51, le son en 0.52) ; pas de texte écrit sur une image, pas de tableau d'images. Un JPEG en codage arithmétique, sans perte ou hiérarchique, ou de 12 bits par composante, ne se lit pas ; un PNG garde 8 bits par composante (un PNG de 16 bits est réduit à 8). Une fenêtre que dessine la carte graphique (un navigateur, une application du Store) ne se capture que depuis Windows 8.1 ; sous Windows 7, elle reste noire. Une image d'un milliard d'octets au plus (268 millions de pixels).
+- Bibliothèques (0.49) : **rien n'a été exécuté sous Windows.** Le chargement est exécuté ici contre le chargeur de Linux (`dlopen`), avec une bibliothèque d'essai compilée pour l'occasion et avec la bibliothèque C du système ; sa branche Windows, compilée par g++ et clang++ sans avertissement contre des en-têtes factices, l'est contre un faux Windows écrit d'après la documentation de `LoadLibraryW`, `LoadLibraryExW` et `GetProcAddress` (l'ordre de recherche, les codes d'erreur, leurs textes en français, les pages de codes). Reste à constater chez vous que `DemoDll` s'y compile et que `msvcrt.dll` y répond. Pas de fonction de rappel : un pointeur de fonction se passe comme une adresse, 0 pour aucune ; pas d'arguments variables (`printf`), pas de `union`, de champ de bits, de tableau à deux dimensions dans une `struct` (une fonction qui en passe une par adresse la reçoit comme une adresse), pas de convention `vectorcall` ni `thiscall` (les méthodes d'une classe C++). Une fonction qui rend une chaîne qu'elle a allouée ne la libère pas : la DLL a sa fonction pour cela, que l'adresse (« Forme » du résultat) permet d'appeler. Un tampon de sortie a la taille réglée : une chaîne plus longue est coupée par la DLL. Dans l'en-tête, `sizeof` ne s'évalue pas dans un `#if`, et un `#include` ne lit que les en-têtes du dossier `dll/` (`<windows.h>` et les en-têtes du C sont connus autrement). Une convention d'appel ne compte qu'en 32 bits, jamais essayé. Sous macOS, le fichier de la DLL ne se donne pas encore sur la page.
+- Système (0.48) : **rien n'a été exécuté sous Windows.** La branche Windows est compilée par g++ et clang++, sans avertissement, contre des en-têtes factices, et exécutée contre un faux Windows écrit d'après la documentation de ses fonctions : le registre, les noms des touches dans une disposition AZERTY, la saisie simulée et son ordre, les fenêtres, ce que Windows fait « un peu plus tard », le premier plan et ses refus. Reste à constater chez vous : que `DemoSysteme` s'y compile, que les fenêtres listées sont bien celles de la barre des tâches, et que le Bloc-notes reçoit le texte. L'écran, le clavier, la souris et les fenêtres ne se lisent que sous Windows : ni X11 ni Wayland sous Linux. L'écran est le principal : pas la place de chaque écran. Un caractère qu'aucune touche ne donne (« ☃ ») ne s'appuie pas, il se tape. « Taper un texte » envoie des caractères, que certains jeux et bureaux à distance ne lisent pas. La place d'une fenêtre comprend ses bords, invisibles sous Windows 10 et 11. Une fenêtre se désigne par la poignée que lui donne Windows, qui peut resservir, longtemps après sa fermeture, à une autre fenêtre. Pas de presse-papiers (la capture de l'écran et des fenêtres est venue avec la famille Image, en 0.50) ; pas d'action sur un contrôle d'une fenêtre, un bouton d'une boîte de dialogue : un clic à sa place en tient lieu.
+- Classes (0.41) : les accesseurs (0.42) se reconnaissent à leur nom, dans les deux langues prévues : un getter nommé autrement (`valeurDuGain`) n'en est pas un, et une méthode qui en a le nom et les broches en est un, quoi qu'elle fasse. Une ligne de « Propriétés » n'atteint pas le champ d'un attribut cluster (`bornes.min`), comme le fait « Désassembler » ; « Désassembler » et « Assembler » ne passent pas par les accesseurs. Les cases de la carte (0.43) créent des accesseurs nommés `get_` et `set_` ; un accesseur écrit autrement les coche, mais ne suit un renommage que si son nom finit par celui de l'attribut. Un objet n'entre ni dans un tableau, ni dans un cluster, ni dans une file d'attente ; un attribut n'est pas une référence de la famille Synchronisation, ni une liaison. Un membre n'a pas d'entrée ni de sortie répétable ; une méthode ne s'appelle pas elle-même, directement ou non, comme un sous-VI. Avec des tâches, les attributs de tous les objets partagent le verrou des variables partagées, et un appel de méthode n'est pas protégé de bout en bout : une section exclusive le fait. Une erreur du destructeur, quand l'objet disparaît seul, n'est qu'écrite sur la sortie d'erreur. Deux objets qui se désignent l'un l'autre restent en mémoire jusqu'à « Détruire ». Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- Héritage et interfaces (0.44) : une classe a une seule classe de base ; une interface n'hérite pas d'une autre interface, et n'a ni attribut ni constructeur. Pas d'héritage privé ou protégé. Une redéfinition garde les entrées et les sorties de la méthode de la base, du même type ; une méthode virtuelle n'a pas la forme « modèle » d'une entrée répétable. « Méthode parente » exécute le membre de même nom de l'ancêtre le plus proche qui en a un, pas celui d'un ancêtre choisi. Un objet ne se convertit pas vers une classe dérivée, ni d'une interface vers une autre : pour savoir ce qu'est un objet, une méthode virtuelle le dit. Le constructeur d'une base qui a des entrées s'exécute par « Méthode parente », posé une fois, hors de toute structure. Une classe ne reprend pas parmi ses interfaces une interface que sa base implémente déjà (0.45). Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- Surcharge (0.45) : deux surcharges diffèrent par leurs entrées, non par leurs seules sorties ; aucune ne prend la liste variable du C ni le modèle variadique. Le C++ généré n'a pas de paramètre par défaut : un appel passe toutes les entrées de sa surcharge, câblées ou non. Le nom d'une fonction surchargée se change surcharge par surcharge. Une classe dérivée qui ajoute la surcharge d'une méthode dont la base a une surcharge privée est refusée : le C++ ne rend pas visibles les unes sans les autres. Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- Membres de classe (0.47) : une classe à instance unique crée son objet à son premier usage, jamais au démarrage du programme, et son constructeur ne reçoit rien ; une méthode ne peut pas être finale ; un attribut de classe n'a pas d'accesseur, ni de case « Getter et setter ». Avec des tâches, un attribut de classe se protège comme une globale : chaque lecture et chaque écriture sous le verrou des variables partagées, et une section exclusive pour un calcul qui le lit puis l'écrit. L'instance unique est détruite à la fin du programme, après la sortie du VI principal, comme les objets que désignent des variables globales. Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- Opérateurs (0.46) : `+`, `-`, `*`, `/`, `==` et `<` seulement : ni `%`, ni les opérateurs de bits, ni l'indexation, ni `<<` vers « Afficher », qui écrit d'un objet « Vecteur n° 3 » (la méthode « texte » de DemoOperateurs en tient lieu). L'objet est à gauche : `2 × v` ne s'écrit pas. Un opérateur rend une valeur ou un objet neuf : pas de `+=` qui changerait l'objet en place. Un objet n'entre pas dans un tableau : « Max et min », un tri, ne passent pas par `<`. Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- Le champ d'un champ (0.40) : un chemin ne traverse que des clusters ; le champ d'un élément de tableau (`mesures[2].valeur`) ne se désigne pas, le tableau s'indexe d'abord. « Assembler » ne montre pas à la fois un champ et l'un de ses sous-champs. Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- Nombres (0.39) : pas de complexe ni de matrice en simple précision ; « Diviser », les racines, les logarithmes, la trigonométrie et les arrondis calculent en double, et rendent un `DBL` ; les fichiers INI et JSON et les formats restent en `I32` et en `DBL`, un entier plus large s'y convertit d'abord, à la main ou avec son point ; « Octets en entier », « Entier en octets », « Entier en chaîne » et « Chaîne en entier » restent sur 32 bits. Avec un `U64`, un entier signé perd son signe, faute de type plus large. Un entier de 64 bits au-delà de 2⁵³ s'écrit en chaîne de chiffres dans les fichiers du projet, ce qu'un outil tiers qui les lirait doit savoir. L'option `-fwrapv` n'existe pas chez MSVC : un entier signé qui déborde y donne ce que donne le processeur, sans garantie du compilateur. La règle des deux types (un signé avec un non signé de même taille donne le signé au-dessus) n'est pas celle du C ni de LabVIEW : un diagramme recopié d'eux peut différer là où un calcul comptait sur le non signé.
+- Énumérations (0.39) : une valeur est un entier de 32 bits signé, et l'énumération n'a pas d'autre taille ; pas d'énumération qui en étend une autre, ni de valeurs combinées en drapeaux (les blocs de bits prennent son entier, pas l'énumération) ; un cas de condition ne se donne pas par intervalle. Une énumération ne se lit ni ne s'écrit telle quelle dans un fichier INI ou JSON. Le nom d'une valeur se compare exactement, majuscules et accents compris, par « Vers l'énumération » comme sur la ligne de commande. La liste d'une constante est celle du projet affiché : un VI recopié dans un projet qui n'a pas l'énumération la montre par « ? ».
+- Clusters (0.38) : pas de constante cluster, un « Assembler » en tient lieu ; une variable, une globale ou une entrée de type cluster n'a pas de valeur initiale à elle, elle prend celles des champs du type, et un tableau de clusters part vide ; une entrée cluster du VI principal ne se lit pas sur la ligne de commande. Un champ est une valeur, pas une référence (file d'attente, verrou, liaison, session). Un cluster ne se lit ni ne s'écrit d'un coup dans un fichier INI ou JSON, et n'entre pas dans un calcul : il se désassemble. Il n'a pas d'ordre : ni tri, ni « Supérieur ? ». Un bloc écrit en C++ (dossier `blocs`) ne peut pas déclarer une broche d'un type du projet ; un nœud de code C++ le peut. « Désassembler » ne s'applique pas d'un coup à un tableau de clusters : une boucle au tunnel indexé le parcourt. Rien de cela n'a été exécuté sous Windows : le code généré est compilé ici par g++ et clang++, sans avertissement.
+- SSH (0.37) : **rien n'a été exécuté ici avec un vrai ssh.** Sous Windows, l'essai est le vôtre (15 décembre) : sans défaut rapporté, le mode par mot de passe restant à confirmer. La machine où Filaire est écrit n'a ni client ni serveur OpenSSH. Les blocs sont vérifiés contre un faux client, écrit d'après la documentation d'OpenSSH : il lit sa ligne de commande comme `ssh` et `scp`, demande le mot de passe comme eux, et exécute la commande sur place ; les branches propres à Windows le sont contre des doublures. Reste à constater chez vous : que `ssh.exe` accepte ces options, que le mot de passe lui parvient (il reçoit le chemin de l'exécutable, qui peut contenir des espaces), et que ses messages d'erreur sont reconnus. Si un bloc échoue, son message contient ce que ssh a répondu : c'est ce qu'il faut rapporter. Le mot de passe demande OpenSSH 8.4, ou 8.6 sous Windows, et ne suffit pas à un compte à double authentification. Une connexion par bloc : rien n'est tenu ouvert d'un bloc au suivant, ce qui coûte une poignée de main à chaque fois. Passé son délai, ou dans une tâche arrêtée, c'est ssh qui est arrêté : la commande peut continuer sur l'hôte tant qu'elle n'écrit rien. Une commande qui rend elle-même le code 255 passe pour une connexion qui a échoué. Pas de pseudo-terminal : `sudo` ne peut pas demander son mot de passe, et un programme distant peut retenir ce qu'il écrit. Ni redirection de port, ni blocs SFTP (lister un dossier distant se fait par une commande). Avec un `scp` antérieur à OpenSSH 9.0, un chemin distant ne contient pas d'espace. Le mot de passe d'une connexion vit en clair dans la mémoire du programme, et dans l'environnement du processus ssh le temps de la connexion : votre compte peut le lire, pas les autres.
+- Web (0.36) : **rien n'a été exécuté sous Windows.** La branche WinHTTP est compilée, et exécutée contre un faux WinHTTP écrit d'après sa documentation, qui fait de vraies requêtes à un serveur d'essai ; les en-têtes de Windows eux-mêmes n'ont pas pu servir : une erreur de compilation du premier projet web, sous Windows, est possible, et se signale. Sous Linux, tout est vérifié avec la libcurl du système, en HTTP et en HTTPS, contre un serveur d'essai sur l'interface locale ; rien contre un serveur d'Internet, ni à travers un proxy d'entreprise. Sous Windows, une requête en attente dans une tâche priée de s'arrêter n'est abandonnée que lorsque le serveur donne signe de vie, ou à son délai : donnez un délai court aux requêtes d'une tâche que l'on veut arrêter vite. Les identifiants sont ceux de l'authentification « Basic » (ni Digest, ni NTLM) ; pas de certificat client ; pas de WebSocket ni de flux d'événements ; une réponse lue en mémoire ne dépasse pas 64 Mo. Le serveur parle HTTP en clair, sans HTTPS ni mot de passe, et rend les requêtes une à une au diagramme. Une session, un serveur ou une requête ne passent pas par un bloc générique (pas de tableau de sessions).
+- « Lancer avec des arguments » (0.36) : sa branche Windows (la ligne de commande recomposée d'après les règles de la bibliothèque C de Microsoft, `CreateProcessW` sans interpréteur) est exécutée contre des doublures, jamais sous Windows ; un fichier `.bat` ou `.cmd` y est refusé.
+- Liaisons (0.35) : sous Windows, l'exemple DemoLiaisons s'exécute correctement (essai du 15 décembre : un programme lancé, et TCP entre une tâche et le diagramme) ; le port série, les pipes nommés et l'UDP n'y ont pas été essayés, et rien ne l'a été sur un vrai port série. Sous Linux, tout est vérifié contre le système lui-même (TCP et UDP sur l'interface locale, pipes nommés, programmes lancés, port série par un pseudo-terminal). La branche Windows du port série, des pipes nommés et des programmes lancés est compilée et exécutée contre des doublures des fonctions de Windows, écrites d'après leur documentation ; celle des sockets n'y est que compilée. UDP : IPv4 seulement. Pas de chiffrement sur une liaison : HTTPS passe par la famille Web (0.36), et SSH par son groupe (0.37). Pas de pseudo-terminal : un programme lancé voit un pipe, pas une console, et peut retenir ce qu'il écrit. Un pipe nommé sous Linux et macOS est une socket locale, pas une FIFO : une FIFO créée par un autre programme ne s'ouvre pas par « Ouvrir un pipe nommé ». Les débits d'un port série sont ceux que le système connaît (sous Linux, les débits non standard ne sont pas offerts). Une liaison ne passe pas par un bloc générique (pas de tableau de liaisons).
+- Compilation fichier par fichier (0.35) : les inclusions suivies sont celles des fichiers du projet (`#include "…"`) ; un en-tête rangé hors du projet, ou une mise à jour du compilateur qui garderait son chemin et son numéro de version, ne font rien recompiler (`--rebuild`). Le premier source d'un projet neuf n'est pas plus rapide à compiler : le gain vient des cœurs, puis de ce qui n'est pas refait. Avec MSVC, pas d'objets gardés ; cette voie (`cl /MP`) n'a jamais été exécutée.
+- Instruments (0.30) : rien n'a encore été essayé sur un vrai instrument, ni sous Windows, ni avec un vrai VISA ; la liaison est vérifiée ici contre un instrument simulé en TCP, un pseudo-terminal pour le port série, des doublures des fonctions de Windows et une bibliothèque VISA factice. Les profils intégrés sont relus sur la documentation des constructeurs, pas sur les instruments ; le format de la fréquence du FY6900 dépend de son micrologiciel (deux variantes, à vérifier). VISA doit être de la même architecture que le programme : un Filaire ou un programme compilés pour Windows ARM64 ne chargent pas un VISA x64. Une réponse plus en retard que deux fois le délai de la session peut encore passer pour celle de la question suivante : allongez le délai, ou « Vider l'entrée » avant de reprendre. Pas encore d'écriture de bloc binaire (une forme d'onde à charger dans un générateur), ni d'événements (SRQ), de lecture d'octet d'état ou de déclenchement GPIB, ni d'USBTMC sans VISA. La console tient une session à la fois.
 
 - Calcul sur des tableaux : les blocs de la famille Numérique, « Pas un nombre ? », « Nombre fini ? », les blocs booléens et « Égal élément par élément ? » ; pas les bits, et pas encore de « Supérieur ? » élément par élément (les comparaisons d'ordre comparent les tableaux en entier). Les tableaux câblés sur un même bloc ont le même nombre de dimensions ; leurs tailles peuvent différer, le résultat prend celle du plus court, sans le signaler.
 - Entrée et sortie répétables : une de chaque par VI, toujours les dernières de l'appel, de 1 à 16 exemplaires, tous du même type ; ensemble, elles ont le même nombre d'exemplaires. Sous la forme tableau, un VI qui n'a qu'une sortie répétable ne sait pas combien de sorties l'appel montre. La liste variable du C ne transmet que des entiers, des flottants et des booléens ; le VI principal garde la forme tableau ; sous le modèle variadique, une sortie répétable qui va avec l'entrée reste un tableau.
 - Registre sur une variable : sur une variable du VI ou une globale qui n'est pas une constante ; il n'a pas de valeur initiale. La fiche d'un fil ne montre pas encore la valeur qu'il porte pendant l'exécution (les sondes sont à l'étape 12), et son C++ demande un VI sans erreur.
 - Nombres complexes : en double précision seulement (pas de complexe en simple précision) ; pas de constante tableau de complexes (une variable ou « Construire un tableau » en tiennent lieu) ; une entrée complexe du VI principal garde sa valeur initiale, elle ne se donne pas sur la ligne de commande ; ni l'algèbre, ni les bits, ni la saisie au clavier ne connaissent les complexes. Les fonctions prennent la détermination principale, et une valeur posée sur une coupure (un réel négatif pour la racine carrée) suit le signe de sa partie imaginaire, comme le C++.
 - Algèbre : des flottants seulement (un tableau d'entiers est converti) ; pas de matrice de complexes ni d'entiers, pas de tableau de matrices ; une matrice se recopie d'un bloc à l'autre comme un tableau ; la résolution d'un système demande une matrice carrée (pas de moindres carrés) ; ni valeurs propres, ni décompositions. Une erreur levée par un opérateur (`A + B`) ne dit pas de quel bloc elle vient, seulement l'opération et les dimensions. Une entrée matrice du VI principal garde sa valeur initiale : elle ne se donne pas sur la ligne de commande.
-- Propriétés et méthodes : pour les matrices et les complexes seulement ; pas encore pour les chaînes, les tableaux ni les classes que l'on écrirait soi-même (étape 7). Une propriété se lit, elle ne s'écrit pas.
-- Valeurs attendues : elles se suivent par les fils et les tunnels d'entrée, pas à travers une variable, un registre à décalage, un passage de séquence ni un bloc qui transforme la valeur. Seules les constantes simples (chaîne, entier, flottant) ont une liste ; le panneau des propriétés ne la montre pas. Une chaîne de plusieurs lignes se modifie dans son champ habituel.
+- Propriétés et méthodes : pour les matrices et les complexes seulement ; pas encore pour les chaînes ni les tableaux. Une propriété se lit, elle ne s'écrit pas. Une classe du projet a ses propres nœuds, « Méthode » et « Propriétés » (0.42), dont les lignes s'écrivent aussi.
+- Valeurs attendues : elles se suivent par les fils et les tunnels d'entrée, pas à travers une variable, un registre à décalage, un passage de séquence ni un bloc qui transforme la valeur. Seules les constantes simples (chaîne, entier, flottant) et celle d'une énumération (0.39) ont une liste ; le panneau des propriétés ne la montre pas. Une chaîne de plusieurs lignes se modifie dans son champ habituel.
 - Application : la fenêtre est celle d'Edge ou de Chrome en mode application ; leurs raccourcis y restent actifs (Ctrl+W la ferme, Ctrl+N ouvre une fenêtre du navigateur), et le profil propre à Filaire, `%LOCALAPPDATA%\Filaire\Fenetre`, retient la taille et la place de la fenêtre. Filaire s'arrête quand la dernière page de l'éditeur se ferme : ouvert aussi dans un onglet, il faut fermer les deux. Un navigateur arrêté de force, sans pouvoir prévenir, arrête Filaire une quarantaine de secondes plus tard, et une page muette pendant cinq minutes compte pour fermée. Sans Edge ni Chrome, l'éditeur s'ouvre dans le navigateur par défaut, et Filaire s'arrête de même quand son onglet se ferme. Hors de Windows, `filaire` garde sa console sauf avec `--app`.
 - Câbler au clic : les points d'ancrage valent pour un fil qui va d'une broche à l'autre dans un même cadre ; un fil qui franchit le bord d'une structure (et y gagne des tunnels) se trace seul, tronçon par tronçon. Un fil ancré ne traverse pas les structures d'un geste. Un fil qui se branche sur un autre suit son tracé du moment depuis la source : si l'autre fil change de tracé ensuite, les deux se séparent. Une source posée sur un fil reprend tous les fils de la même sortie qui passent par le point cliqué : pour n'en reprendre qu'un, visez-le après l'endroit où il se sépare des autres.
 - Entrée et sortie d'un VI : l'appel donne au sous-VI une copie de ce que reçoit la broche de gauche, qu'il modifie sur place ; un tableau est donc recopié à chaque appel, comme d'un bloc à l'autre. La valeur ne revient à une variable de l'appelant que par un fil, de la broche de droite à une écriture.
 - Blocs à exemplaires : leurs exemplaires s'ajoutent et se retirent par le bas, comme les entrées d'Additionner. Un exemplaire non câblé suit le précédent d'un pas fixe ou d'une longueur : pas d'autre règle. Un bloc à plusieurs sorties, comme « Remplacer » d'une chaîne, qui rend aussi le nombre de remplacements, n'a pas d'exemplaires. La sortie d'« Indexer un tableau », de « Sous-tableau », de « Rechercher un élément », de « Sous-chaîne », de « Code d'un caractère », de « Tester un bit » et d'« Extraire un champ » se range désormais en face de son indice, de son élément ou de sa position : dans un diagramme existant, elle descend d'une ligne, et ses fils suivent.
 - Chaînes : positions et longueurs comptent les caractères Unicode, pas ce que l'œil voit : un « é » écrit en deux temps (un e suivi de l'accent combinant, ce que font certains systèmes) en compte deux. Majuscules et minuscules suivent une correspondance simple, caractère pour caractère, des alphabets latin, grec et cyrillique : « ß » reste « ß », « Σ » devient toujours « σ ». Pas encore d'expressions régulières ; « Remplacer » remplace toutes les occurrences.
+- Fichiers INI (0.31) : une valeur tient sur une ligne, sans suite par `\` ; un `;` ou un `#` après une valeur en fait partie, comme sous Windows (un commentaire n'occupe que sa ligne). Pas de tableau : une liste se lit en texte, puis se découpe (« Découper une chaîne »). Chaque bloc relit le fichier et l'écriture le réécrit en entier : deux programmes, ou deux tâches, qui écrivent le même fichier en même temps peuvent perdre une écriture. Majuscules et minuscules se confondent comme dans « Minuscules » (latin, grec, cyrillique). Un fichier en ASCII pur est tenu pour de l'UTF-8 : un accent qu'on y écrit l'est en UTF-8, ce que lit mal un programme qui attend du Windows-1252.
+- Fichiers JSON (0.32) : le JSON de la norme seulement : un fichier qui a des commentaires ou des virgules finales, comme ceux de VS Code, est refusé, avec la ligne et la colonne de la faute. Une valeur se lit dans un des quatre types de base ou dans un tableau d'une ou deux dimensions : un objet se lit membre par membre, ou en texte JSON, en attendant les clusters (étape 4). Un nombre se lit en double précision (un entier au-delà de 2⁵³ perd ses derniers chiffres), un entier sur 32 bits. 512 niveaux d'imbrication au plus. À l'écriture, un caractère hors de l'ASCII reste tel quel, en UTF-8, sans échappement `\u` ; un fichier en ASCII pur est tenu pour de l'UTF-8. « Mettre en forme » écrit une espace après chaque « : » et garde l'ordre des membres. Comme pour les fichiers INI, chaque bloc relit le fichier et l'écriture le récrit en entier : deux programmes, ou deux tâches, qui écrivent le même fichier en même temps peuvent perdre une écriture.
 - Fichiers : un fichier se lit et s'écrit d'un coup, en entier ; pas encore de fichier ouvert que l'on lit ou complète morceau par morceau, ni de fichier binaire. Un fichier qui n'est pas de l'UTF-8 valide est lu tout entier comme du Windows-1252, y compris un fichier UTF-8 abîmé d'un seul octet. Les fins de ligne écrites sont des `\n`. « Lister un dossier » ne descend pas dans les sous-dossiers, et trie dans l'ordre alphabétique simple (`mesure10` avant `mesure2`). Une copie ne garde ni la date ni les attributs du fichier. Sous Windows, les chemins passent par `_wfopen` et `GetModuleFileNameW`, vérifiés ici contre des doublures de ces fonctions, pas encore sous Windows.
 - Date et heure : l'heure locale est celle de la machine, sans fuseau au choix ni date écrite en UTC ; sous Windows, rien avant 1970.
-- Bits : sur l'entier 32 bits signé seulement ; les autres largeurs viendront avec les autres types numériques. Un fil ne porte pas la base d'affichage d'un entier : « Afficher » écrit en décimal, « Entier en chaîne » dans la base voulue.
+- Bits : sur les huit types d'entiers depuis la 0.39, sauf « Octets en entier » et « Entier en octets », sur 32 bits. Un fil ne porte pas la base d'affichage d'un entier : « Afficher » écrit en décimal, « Entier en chaîne » dans la base voulue.
 - Sous-VI à partir d'une sélection : les blocs doivent être dans le même cadre (le diagramme du VI, ou un cadre d'une structure). Le sous-VI reçoit et rend des valeurs : ce qu'il écrit dans une variable du VI n'y arrive qu'à la fin de l'appel, ce que l'éditeur annonce quand une erreur pourrait l'interrompre. Annuler remet les blocs en place, mais ne supprime pas le VI créé. Les messages qui suivent la création passent au bout de quelques dizaines de secondes : les repères d'ordre restent, eux, affichés.
-- Nœud de code C++ : le texte s'écrit dans un champ simple, sans coloration ni complétion ; il n'a pas d'annulation propre une fois validé, c'est celle du diagramme qui le rend. Ses broches ont les quatre types de base et leurs tableaux. Une entrée ne peut pas rester libre. Le texte ne voit pas les variables du VI ni celles du projet : câblez-les. Une directive du préprocesseur autre que `#include` suspend la vérification des accolades.
+- Nœud de code C++ : l'éditeur (0.31) colore et contrôle le texte sans le compiler. La complétion ne connaît pas les variables que le texte déclare, ni les membres d'un objet (`v.size()`), ni d'autres fonctions de la bibliothèque standard que les plus courantes (mathématiques, algorithmes, chaînes, entrées et sorties du C) ; ses contrôles ne connaissent pas les types : une faute de type se voit à la compilation, sur sa ligne. Le texte n'a pas d'annulation propre une fois validé, c'est celle du diagramme qui le rend. Ses broches ont les quatre types de base et leurs tableaux. Une entrée ne peut pas rester libre. Le texte ne voit pas les variables du VI ni celles du projet : câblez-les. Une directive du préprocesseur autre que `#include` suspend la vérification des accolades.
 - Erreurs du compilateur : la ligne du texte est donnée pour un nœud de code ; pour un autre bloc, c'est le bloc entier. Une erreur que le compilateur signale sans emplacement (une option refusée, un fichier introuvable) ne se lit que dans la console. Les messages sont ceux du compilateur, dans sa langue. La lecture de ceux de MSVC n'a pas été éprouvée sur un vrai MSVC.
 - Un fil ne traverse d'un geste que les structures posées dans le même cadre que ses deux broches : celles qui se trouvent à l'intérieur d'une structure traversée sont croisées sans être câblées, et le menu du fil les ajoute une à une. Le geste demande une source à gauche de la structure et une destination à sa droite. Rien ne fait ressortir d'un coup un fil d'une structure qu'il traverse : supprimez ses trois tronçons, ou annulez. Dans une séquence à plat, le fil qui traverse passe sur les blocs des cadres qu'il survole.
 - Saisie au clavier : une demande lit une ligne entière ; il n'y a ni saisie d'une touche sans Entrée, ni mot de passe masqué, ni délai d'attente. Sous Windows, `filaire run` ne transmet pas la saisie (l'éditeur et l'exécutable lancé à la main le font). Dans une vraie fenêtre de commandes, la saisie est lue en UTF-8 : les accents saisis sont bien lus dans le Terminal Windows, celui que Windows 11 ouvre par défaut ; dans l'ancienne console de Windows, ils peuvent être perdus, les lettres sans accent et les chiffres ne l'étant jamais.
 - Commandes du système : le programme attend la fin de la commande, sans délai maximal ni moyen de l'interrompre autrement qu'en arrêtant le programme. « Exécuter une commande » garde toute la sortie en mémoire. Sous Windows, ces deux blocs passent par `_wpopen` et `_wsystem`, précédés de `chcp 65001` pour que les accents de la sortie soient lus tels quels. « Exécuter une commande » y a été compilé et exécuté avec MinGW-w64 ; les accents de sa sortie et « Lancer une commande » restent à constater, et ne sont vérifiés ici que contre des doublures de ces fonctions.
 - La console de l'éditeur ne s'efface pas depuis le programme, et n'interprète pas les couleurs ni les déplacements de curseur.
-- Mathématiques : en I32, DBL et CDB seulement (pas de simple précision, ni d'entiers de 8, 16 ou 64 bits).
+- Mathématiques : les opérations gardent le type de leurs entrées (0.39) ; les fonctions calculent en `DBL`, et les complexes sont des `CDB`.
 - Le menu de pose montre les sous-groupes d'une famille d'un seul tenant : pas de sous-menus emboîtés, ni de blocs favoris à épingler. Les derniers blocs posés et le choix de la présentation sont retenus par le navigateur, pas par le workspace : ils ne suivent pas d'un poste à l'autre. Sous 890 px de large environ, la plaque d'une grande famille recouvre les tuiles au lieu de s'ouvrir à côté, et ne s'ouvre qu'au clic.
 - Les entrées d'un bloc s'ajoutent et se retirent par le bas : on n'en insère pas une au milieu. « Ou exclusif », « Non-ou exclusif » et les comparaisons gardent leurs entrées fixes. « Afficher » étiré sépare ses valeurs d'une espace, sans autre choix ; le bloc « Formater » (0.24) composera une ligne à la manière de `printf`.
 - Le dessin en portes logiques vaut pour tout le workspace : il ne se règle pas bloc par bloc, et la palette garde les pastilles.
 - Formats : le format est une propriété du nœud, pas une entrée ; il ne se calcule donc pas pendant l'exécution (« Formater un nombre » prend, lui, ses décimales sur une entrée). `%s` attend une chaîne : un nombre s'écrit par `%d`, `%f` ou `%g`, un booléen par « Afficher ». La largeur et la précision de `%s` comptent des octets, comme en C, et non des caractères (« Compléter » compte, lui, des caractères). « Lire selon un format » lit les nombres avec un point, et son jeu `%[…]` compare des octets : un caractère accentué ne s'y écrit pas.
 - Macros : une condition calcule sur des entiers, comme le préprocesseur ; une macro qui vaut un flottant ou une chaîne ne s'y emploie pas, et les opérateurs de bits (`&`, `|`, `<<`…) et `?:` n'y sont pas encore. Une macro du VI n'est vue que de lui : un sous-VI ne voit que celles du projet. Les macros ne se donnent pas encore sur la ligne de commande ni par projet de build (`-DNOM`) : pour changer de configuration, on coche ou décoche une macro sur sa page. Une désactivation selon une condition se vérifie dans ses deux cadres, quelle que soit la condition ; le code de son cadre écarté est compilé par le compilateur seulement quand la condition le retient. Un sous-VI tiré d'une sélection ne reprend pas les macros du VI d'où il vient.
-- Macros-fonctions et directives (0.28) : les pages des macros n'ont ni `#include`, ni `#pragma`, ni `#line`, ni `#warning`. L'analyse ne connaît pas les macros d'un compilateur (`__GNUC__`, `_MSC_VER`, `__clang__`) : une condition qui les teste les voit non définies, pour le hachurage et la colonne « Compilée » ; le compilateur, lui, les connaît. `_WIN32`, `__linux__` et `__APPLE__` sont ceux du système où tourne Filaire. Le corps d'une macro-fonction n'est vérifié que pour `#`, `##`, `__VA_ARGS__` et `__VA_OPT__` : une autre faute ne se voit qu'à la compilation de son emploi, sur le nœud de code ou le bloc qui l'appelle. « Appeler une macro » passe des valeurs : une macro qui écrit dans son argument (`ECHANGER(a, b)`) ne s'emploie que dans un nœud de code. L'éditeur dessine ses broches d'après la dernière définition écrite de la macro ; l'analyse, qui lit les directives, dit si les deux modes ne s'accordent pas. La complétion ne s'ouvre que par Ctrl+Espace, et ne propose ni les mots du C++ ni les fonctions de sa bibliothèque.
+- Macros-fonctions et directives (0.28) : les pages des macros n'ont ni `#include`, ni `#pragma`, ni `#line`, ni `#warning`. L'analyse ne connaît pas les macros d'un compilateur (`__GNUC__`, `_MSC_VER`, `__clang__`) : une condition qui les teste les voit non définies, pour le hachurage et la colonne « Compilée » ; le compilateur, lui, les connaît. `_WIN32`, `__linux__` et `__APPLE__` sont ceux du système où tourne Filaire. La vérification du projet ne lit, dans le corps d'une macro-fonction, que `#`, `##`, `__VA_ARGS__` et `__VA_OPT__` ; l'éditeur (0.31) y signale aussi, sans bloquer, les parenthèses et les pièges, mais une autre faute ne se voit qu'à la compilation de son emploi, sur le nœud de code ou le bloc qui l'appelle. L'essai d'une macro-fonction suit les directives telles que la dernière vérification du projet les a lues : une directive qu'on vient d'ajouter compte dès la vérification suivante. « Appeler une macro » passe des valeurs : une macro qui écrit dans son argument (`ECHANGER(a, b)`) ne s'emploie que dans un nœud de code. L'éditeur dessine ses broches d'après la dernière définition écrite de la macro ; l'analyse, qui lit les directives, dit si les deux modes ne s'accordent pas.
 - Analyse : les champs sont à deux dimensions ; le gradient, la divergence et le rotationnel d'un champ à trois dimensions viendront à la demande. Les blocs calculent sur des mesures, pas sur des formules : dériver ou intégrer une fonction, ou en chercher un zéro, demande de passer un VI en paramètre, ce qui viendra avec les références (étape 3). Hors de sa courbe, « Interpoler » rend la valeur du bout, sans prolonger. L'ajustement exponentiel se fait sur ln y, ce qui donne plus de poids aux petites valeurs ; un ajustement non linéaire quelconque (Levenberg-Marquardt) n'y est pas.
 - Signal : un signal est un tableau, sa fréquence d'échantillonnage une entrée de chaque bloc ; pas encore de type « forme d'onde » qui porte l'instant du premier échantillon et le pas avec les valeurs, ni de graphe pour le voir (étape 6). Les filtres sont ceux de Butterworth, sans Tchebychev, Bessel ni filtre elliptique, et ils partent du repos à chaque appel : un signal découpé en blocs successifs, dans une boucle, ne se filtre pas d'un bloc au suivant sans discontinuité. La fréquence dominante mesure une seule sinusoïde, sans sa phase ni les harmoniques d'une distorsion. Pas de spectre de puissance, de densité spectrale ni de spectrogramme ; la transformée de Fourier n'a pas de forme réservée aux signaux réels, qui irait deux fois plus vite.
 - « Remplacer par… » suit les identifiants des broches, puis leur ordre : il ne cherche pas quelle broche du nouveau bloc aurait le bon type. Une variable, une structure autre qu'une boucle, un commentaire ne se remplacent pas ainsi.
 
-Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de large ; sous 860 px le panneau des propriétés est masqué, et sous 600 px la colonne des projets. Rien d'autre ne disparaît : ce qui ne tient pas se coupe par des points de suspension et se lit au survol, ou défile (onglets, fichiers du code généré, à la molette).
+Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1340 px de large ; sous 860 px le panneau des propriétés est masqué, et sous 600 px la colonne des projets. Rien d'autre ne disparaît : ce qui ne tient pas se coupe par des points de suspension et se lit au survol, ou défile (onglets, fichiers du code généré, à la molette).
 
 - La corbeille du workspace ne se consulte ni ne se vide depuis l'éditeur : elle s'ouvre dans l'explorateur de fichiers, où l'on ressort à la main ce que l'on veut récupérer.
 - Un projet vit dans le dossier du workspace : un workspace ne référence pas de projet rangé ailleurs, il en importe une copie. Les VI d'un projet ne se rangent pas dans des dossiers, et un VI ne se déplace pas d'un projet à un autre depuis l'éditeur.
@@ -1711,42 +4750,103 @@ Fenêtre étroite : la barre d'outils passe sur deux lignes sous 1280 px de larg
 - Pas de sortie anticipée d'un VI ni d'une boucle For autrement que par une erreur.
 
 - Le passage d'une séquence se place seul, en face de sa source, et ne se déplace pas le long du trait : si un bloc posé plus tard se retrouve sur son trajet à travers un cadre, c'est le bloc qu'il faut déplacer. En séquence empilée, il se crée par le menu de la sortie, faute de pouvoir tirer un fil entre deux cadres qu'on ne voit pas ensemble.
-- Une condition à plusieurs cas aiguille sur un entier ou une chaîne, valeur par valeur : pas encore d'intervalle (`1..5`) ni d'énumération.
+- Une condition à plusieurs cas aiguille sur un entier, une chaîne ou une énumération (0.39), valeur par valeur : pas encore d'intervalle (`1..5`). Sur un entier, le sélecteur est un `I32`.
 - Une structure de désactivation n'a que deux cadres, et son état se règle à l'édition : il ne dépend pas d'une valeur calculée à l'exécution (c'est le rôle d'une condition).
 - Une variable globale ne se règle pas en ligne de commande, et n'est pas affichée à la fin du programme : passez par une entrée ou une sortie du VI principal. Une variable d'un VI ne devient pas globale d'un clic : déclarez la globale sur la page du projet, puis choisissez-la sur chaque accès.
 - La page des variables globales n'a pas d'annulation : une suppression s'y confirme, et se refait à la main.
-- Le programme généré s'exécute sur un seul fil d'exécution : les variables globales ne sont pas protégées contre des accès simultanés, qui n'existent pas encore.
-- Pas encore de clusters ni d'autres types numériques.
+- Tâches (0.29) : sans jeton d'arrêt (0.33), une tâche ne s'arrête pas de l'extérieur. Les variables partagées ont un verrou commun : deux tâches qui travaillent sur des variables différentes s'attendent un instant l'une l'autre à chaque accès. Lire puis écrire une variable partagée n'est protégé d'un bloc à l'autre que dans une section exclusive ; l'analyse le signale entre deux tâches, pas entre une tâche et le VI qui l'a lancée. Un nœud de code C++ ou un bloc du projet qui touche lui-même à une globale le fait sans verrou, et « Lancer une commande » et « Exécuter une commande » lisent l'environnement sans le sien. Le rang d'exécution affiché (touche O) est celui du départ d'une tâche : ce qui suit s'exécute en même temps qu'elle, jusqu'à ce qu'on l'attende. Sous Windows, les tâches n'ont pas encore été compilées : un MinGW-w64 aux fils POSIX, ou un GCC 13 et plus, a `std::thread` ; un MinGW plus ancien aux fils « win32 » ne l'a pas, et le dit à la compilation d'un projet qui a des tâches.
+- Exécution parallèle (0.34) : une boucle For aux tours parallèles lance ses fils d'exécution à chaque fois qu'elle s'exécute, ce qui coûte quelques dizaines de microsecondes par fil : elle ne sert que si un tour dure. Pas de registre à décalage, donc pas de cumul d'un tour à l'autre sans section ni compteur ; pas d'arrêt de la boucle avant son dernier tour, sauf par une erreur. Le nombre de fils est un réglage de la boucle, pas une valeur câblée. L'avertissement d'une variable écrite par les tours ne suit pas les sous-VI que la boucle appelle : une globale qu'ils écrivent est partagée, mais rien n'est signalé. Un compteur atomique est un entier : pas de compteur flottant. Un verrou lecteurs-écrivain n'a pas de passage de la lecture à l'écriture. Le blocage d'un programme n'est reconnu que pour ses attentes sans délai, et ne connaît que ses propres fils d'exécution (`flrt::stall_check(false)` pour un code C++ qui a les siens) ; un sémaphore n'a pas de propriétaire, si bien que deux tâches qui s'attendent par des sémaphores ne sont dites bloquées que lorsque tout le programme l'est. Les verrous suivis coûtent un peu plus : une lecture de variable partagée, environ 25 ns au lieu de 6.
+- Synchronisation (0.33) : une référence ne passe que par les blocs de la famille, les variables, les entrées et sorties des VI et les tunnels : on ne choisit pas entre deux files par « Sélectionner », on ne compare pas deux verrous, et il n'y a pas de tableau de files. Un objet nommé vit jusqu'à la fin du programme : pas encore de bloc pour le libérer, si bien qu'un nom fabriqué dans une boucle (« voie 1 », « voie 2 »…) en garde un par nom. L'analyse signale une attente dans une section sous le verrou commun quand le bloc qui attend y est posé, pas quand il est dans un sous-VI appelé depuis la section.
+- Arrêt d'une tâche (0.33) : le jeton fait finir leur tour aux boucles While et cadencées, et tourner court « Attendre » et les attentes de la famille Synchronisation ; une boucle For, une demande au clavier, une commande du système, un échange avec un instrument vont à leur terme (dans une boucle For, « Arrêt demandé ? » l'arrête). Une attente, dans une tâche à jeton, se fait par tranches de 20 ms : l'arrêt est vu au plus 20 ms après sa demande. Une erreur levée hors d'une tâche attend, comme en 0.29, la fin des tâches lancées dans son cadre : une tâche sans fin la fait attendre, à moins qu'un jeton l'arrête. Hors de toute tâche, les attentes d'un notificateur se font toutes sur le même fil d'exécution : chacune voit ce que la précédente a reçu. Sous Windows, comme les tâches, la synchronisation n'a pas encore été compilée.
 - Les tableaux sont recopiés d'un bloc à l'autre ; c'est sans importance pour des séries de mesures, à garder en tête pour de très gros volumes.
 - Une constante tableau n'a qu'une dimension ; une variable peut en avoir deux, et la constante matrice de la famille « Algèbre » donne une matrice. En ligne de commande, seuls les tableaux à une dimension se donnent, et une chaîne d'un tableau ne peut pas contenir de virgule.
 - Les tunnels entrent à gauche et sortent à droite, et ne se déplacent pas le long du bord : supprimez le fil et retirez-le si l'emplacement ne convient plus.
 - Pas de face-avant graphique : les programmes sont en console.
-- Tous les fichiers sont recompilés à chaque build.
+- Avec MSVC, tous les fichiers sont recompilés quand quelque chose a changé ; g++ et clang++ ne recompilent que les sources touchées (0.35).
 - Les blocs personnalisés se décrivent en éditant le JSON à la main ; après une modification, rechargez la page de l'éditeur pour qu'il relise la bibliothèque.
 - Un fil qui se trace seul n'évite pas les blocs : écartez à la main le segment qui gêne. Un coude ne s'ajoute pas au milieu d'un segment ; les coudes naissent des segments qui touchent une broche. Les fils voisins ne se poussent pas entre eux quand on en déplace un.
 
 ## Feuille de route
 
-Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13), valeurs attendues proposées à une constante (0.14), calcul sur des tableaux entiers, vecteurs et matrices (0.15), comparaisons de tableaux en entier ou élément par élément, booléens sur des tableaux (0.16), nombres complexes (0.17), VI à entrée répétable et code généré allégé (0.18), la matrice en classe, avec ses opérateurs, et les nœuds de propriétés et de méthodes (0.19, à la demande du 11 décembre), la fiche d'un fil, le tunnel remplacé par un registre et le registre qui travaille sur une variable (0.20, à la demande du 12 décembre), les VI à sortie répétable, seule ou en face de l'entrée répétable (0.21, même demande), les formes variadiques de l'entrée et de la sortie répétables, liste du C et modèle du C++, et les nœuds d'arguments (0.22, même demande), une structure qui n'écarte que ce qu'elle recouvrirait, « Placer dans › Une désactivation », Non-et, Non-ou et Non-ou exclusif, les blocs booléens dessinés en portes logiques et « Afficher » à plusieurs entrées (0.23, demande du 12 décembre au soir), les nœuds de format, à la manière de `printf` et de `scanf`, et onze blocs de chaînes (0.24, même demande), la page des macros du projet, les macros d'un VI, la désactivation selon une condition (`#if`, `#ifdef`, `#ifndef`) et la valeur d'une macro (0.25, même demande), la famille Analyse : dérivées et intégrales d'une série, champs sur une grille, statistiques, interpolation et ajustements (0.26, première moitié de l'étape 2), la famille Signal : signaux de test, transformée de Fourier, fenêtres, spectre, filtres de Butterworth, convolution et corrélation (0.27, fin de l'étape 2), les pages des macros d'un VI, les directives et les macros-fonctions, variadiques ou instructions, le bloc « Appeler une macro », #ifdef, #ifndef et #if dans le menu de pose, la complétion d'un nœud de code, la norme C++20 et les portes logiques par défaut (0.28, demande du 13 décembre).
+Fait : chaîne complète du diagramme à l'exécutable (0.1), structures While, For et Condition avec tunnels et registres à décalage (0.2), tableaux et tunnels indexés (0.3), variables locales et globales, entrées et sorties des VI (0.4), séquence, condition à plusieurs cas, structure de désactivation, boucle While « continuer si vrai », page des variables globales et constantes du projet (0.5), fils d'un cadre d'une séquence à un cadre suivant (0.5.1), boucle cadencée, gestion d'erreur et blocs « Lever une erreur » (0.6), gestion du workspace et des projets depuis l'éditeur, projet actif, retrait d'une structure sans son contenu, fils déplaçables (0.7), mise en page qui tient dans toute fenêtre (0.7.1), menu de pose par familles, blocs à nombre d'entrées réglable, remplacement d'un bloc et conversion d'une boucle (0.8), fils à travers les structures et tunnels posés à la main, saisie au clavier et commandes du système, fonctions mathématiques, menu des onglets (0.9), sous-VI à partir d'une sélection, nœud de code C++, erreurs du compilateur rendues aux blocs (0.10), chaînes, fichiers texte et chemins, date et heure, arguments et environnement, opérations sur les bits, entiers en hexadécimal et en binaire (0.11), câblage au clic et points d'ancrage, branchement sur un fil, entrées et sorties des VI, blocs à exemplaires (0.12), l'éditeur dans sa propre fenêtre, sans console (0.13), valeurs attendues proposées à une constante (0.14), calcul sur des tableaux entiers, vecteurs et matrices (0.15), comparaisons de tableaux en entier ou élément par élément, booléens sur des tableaux (0.16), nombres complexes (0.17), VI à entrée répétable et code généré allégé (0.18), la matrice en classe, avec ses opérateurs, et les nœuds de propriétés et de méthodes (0.19, à la demande du 11 décembre), la fiche d'un fil, le tunnel remplacé par un registre et le registre qui travaille sur une variable (0.20, à la demande du 12 décembre), les VI à sortie répétable, seule ou en face de l'entrée répétable (0.21, même demande), les formes variadiques de l'entrée et de la sortie répétables, liste du C et modèle du C++, et les nœuds d'arguments (0.22, même demande), une structure qui n'écarte que ce qu'elle recouvrirait, « Placer dans › Une désactivation », Non-et, Non-ou et Non-ou exclusif, les blocs booléens dessinés en portes logiques et « Afficher » à plusieurs entrées (0.23, demande du 12 décembre au soir), les nœuds de format, à la manière de `printf` et de `scanf`, et onze blocs de chaînes (0.24, même demande), la page des macros du projet, les macros d'un VI, la désactivation selon une condition (`#if`, `#ifdef`, `#ifndef`) et la valeur d'une macro (0.25, même demande), la famille Analyse : dérivées et intégrales d'une série, champs sur une grille, statistiques, interpolation et ajustements (0.26, première moitié de l'étape 2), la famille Signal : signaux de test, transformée de Fourier, fenêtres, spectre, filtres de Butterworth, convolution et corrélation (0.27, fin de l'étape 2), les pages des macros d'un VI, les directives et les macros-fonctions, variadiques ou instructions, le bloc « Appeler une macro », #ifdef, #ifndef et #if dans le menu de pose, la complétion d'un nœud de code, la norme C++20 et les portes logiques par défaut (0.28, demande du 13 décembre), les tâches et leurs variables partagées, la console gardée, l'exemple `DemoTaches` (0.29, début de l'étape 3), les instruments : la bibliothèque des profils, la console, la famille Instruments, les blocs binaires, l'exemple `DemoInstruments` (0.30, demande du 13 décembre au soir, d'après la version faite avec ChatGPT), l'éditeur de code des macros et du nœud de code, coloré, qui complète, contrôle et essaie ce qu'on écrit, les fichiers INI, l'exemple `DemoReglages` et l'étude des macros dessinées (0.31, même demande et celles du 14 décembre), les fichiers et les textes JSON, l'exemple `DemoJson` (0.32, demande du 14 décembre), la synchronisation entre tâches : files d'attente, notificateurs, verrous, sémaphores, barrières, jetons d'arrêt, section exclusive, objets nommés, l'exemple `DemoSynchro` (0.33, suite de l'étape 3, demande du 14 décembre), la boucle For aux tours parallèles, les verrous lecteurs-écrivain, les compteurs atomiques, les tâches nommées, l'erreur d'un programme qui se bloque, l'exemple `DemoParallele` (0.34, fin de l'étape 3), l'exécution qui ne recompile que ce qui a changé (0.34.1, demande du 15 décembre), les liaisons : port série, TCP, UDP, pipes nommés, programmes lancés, en attendant ou en arrière-plan, la compilation fichier par fichier, l'exemple `DemoLiaisons` (0.35, demande du 14 décembre), le web : requêtes HTTP et HTTPS faites par le programme lui-même, session, serveur HTTP, l'exemple `DemoWeb` (0.36, même demande, et celle du 15 décembre d'embarquer le web plutôt que de lancer un programme), SSH : une commande à distance, une liaison, les fichiers par SCP, par le client OpenSSH du système, l'exemple `DemoSsh` (0.37, même demande), les clusters : la page des types du projet, « Assembler » et « Désassembler », une `struct` par type dans le C++, l'exemple `DemoClusters` (0.38, demande du 15 décembre au soir de faire passer les types d'abord).
 
-Les demandes du 12 décembre après-midi sont faites : la fiche d'un fil et les registres sur une variable (0.20), les sorties répétables (0.21), les formes variadiques (0.22). Celles du soir : la 0.23 (agrandissement des structures, désactivation dans « Placer dans », portes logiques, « Afficher » étiré), la 0.24 (blocs de chaînes, dont « Formater », « Afficher selon un format » et « Lire selon un format », à la manière de `sprintf`, `printf` et `sscanf`, les formats dans leur description), la 0.25 (les `#define` dans une page du projet et dans un VI, la compilation conditionnelle par la désactivation selon une condition). Toutes sont faites. L'étape 2 est faite : la 0.26 en a fait le calcul sur des mesures, la 0.27 le signal (transformée de Fourier, fenêtres, filtres). Les demandes du 13 décembre sont faites par la 0.28 : les portes logiques par défaut, une page des macros pour chaque VI, les `#ifdef` et `#ifndef` visibles (sur les pages des macros comme dans le menu de pose), les macros-fonctions avec leur encapsulation `do { … } while (0)`, variadiques (`__VA_ARGS__`, `__VA_OPT__`), `#` et `##`, utiles aussi au codage textuel. Vient ensuite l'étape 3, l'exécution parallèle.
+Les demandes du 12 décembre après-midi sont faites : la fiche d'un fil et les registres sur une variable (0.20), les sorties répétables (0.21), les formes variadiques (0.22). Celles du soir : la 0.23 (agrandissement des structures, désactivation dans « Placer dans », portes logiques, « Afficher » étiré), la 0.24 (blocs de chaînes, dont « Formater », « Afficher selon un format » et « Lire selon un format », à la manière de `sprintf`, `printf` et `sscanf`, les formats dans leur description), la 0.25 (les `#define` dans une page du projet et dans un VI, la compilation conditionnelle par la désactivation selon une condition). Toutes sont faites. L'étape 2 est faite : la 0.26 en a fait le calcul sur des mesures, la 0.27 le signal (transformée de Fourier, fenêtres, filtres). Les demandes du 13 décembre sont faites par la 0.28 : les portes logiques par défaut, une page des macros pour chaque VI, les `#ifdef` et `#ifndef` visibles (sur les pages des macros comme dans le menu de pose), les macros-fonctions avec leur encapsulation `do { … } while (0)`, variadiques (`__VA_ARGS__`, `__VA_OPT__`), `#` et `##`, utiles aussi au codage textuel. La 0.29 commence l'étape 3, que le même message accepte : les tâches, avec leurs variables partagées. La 0.33 la poursuit, plus loin que LabVIEW comme le demandait le message du 14 décembre à 16 h 48 (« exploiter en profondeur ce thème […] le principe de sémaphore, mutex ») : files d'attente, notificateurs, verrous, sémaphores, barrières, arrêt d'une tâche, section exclusive et objets nommés. La 0.34 la finit : la boucle For aux tours parallèles, les verrous lecteurs-écrivain, les compteurs atomiques, et la détection des interblocages, étendue au blocage complet du programme.
 
 L'ordre ci-dessous a été revu le 9 décembre 2026, avec les demandes de ce jour-là et la boîte à idées du projet. Les bases d'abord : ce qui sert dans tous les programmes passe avant ce qui ouvre un domaine.
 
 1. **Nombres complexes, vecteurs, matrices** : fait. Les opérations numériques sur des tableaux entiers, les vecteurs (produit scalaire, produit vectoriel, norme, angle) et les matrices (produit, transposée, déterminant, inverse, résolution d'un système) en 0.15 ; le type complexe, avec sa couleur de fil, que les blocs numériques acceptent, et le groupe « Complexes » (module, argument, conjugué, parties réelle et imaginaire, forme polaire) en 0.17 ; la matrice devenue une classe, ses opérateurs, et les nœuds de propriétés et de méthodes en 0.19.
 2. **Calcul numérique et signal.** Dérivée et intégrale d'une série de mesures ; gradient, divergence, rotationnel sur une grille ; statistiques, interpolation, ajustement : faits en 0.26, la famille Analyse. Transformée de Fourier, spectre, fenêtres, filtres, convolution et corrélation : faits en 0.27, la famille Signal. Des blocs sur des tableaux, sans rien de nouveau dans le langage.
-3. **Exécution parallèle.** Tâches et boucles parallèles, variables partagées protégées, files d'attente et notifications entre tâches, arrêt propre d'une tâche.
-4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre). Une énumération proposera ses valeurs à la constante qu'on lui câble, comme le font depuis la 0.14 les cas d'une condition.
-5. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante. Liaisons série et instruments.
-6. **Face-avant.** Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Un nœud de propriété piloté par une entrée proposera les valeurs que prend la propriété, comme les cas d'une condition depuis la 0.14 (demandé le 11 décembre). Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
-7. **Classes.** Une page par classe (nom, attributs et leur portée, classe de base) ; dans l'arbre du projet, ses constructeurs, son destructeur et ses méthodes, chacun avec son diagramme ; blocs Instancier, Appeler une méthode, Propriété et Détruire ; surcharge des méthodes et des opérateurs ; héritage, méthodes virtuelles pures et interfaces ; classe à instance unique.
+3. **Exécution parallèle.** Les tâches et les variables partagées protégées : faites en 0.29. Les files d'attente, les notificateurs, les verrous, les sémaphores, les barrières, l'arrêt propre d'une tâche et la section exclusive : faits en 0.33. Les boucles For dont les tours s'exécutent en même temps, les verrous lecteurs-écrivain, les compteurs atomiques, et la détection des interblocages pendant l'exécution (qui attend quoi, et où) : faits en 0.34. L'étape est finie.
+4. **Clusters, dictionnaires, autres types numériques** (dont les entiers non signés de 8 à 64 bits), énumérations, et avec elles la condition sur une énumération et sur des intervalles. Les dictionnaires associent une valeur à une clé (une chaîne ou un entier) : créer, ranger une valeur sous une clé, la lire en sachant si la clé existe, retirer, lister les clés et les valeurs, parcourir dans une boucle ; et avec eux les ensembles, des clés sans valeur (demandés le 10 décembre). Une énumération proposera ses valeurs à la constante qu'on lui câble, comme le font depuis la 0.14 les cas d'une condition. Les clusters sont faits en 0.38 ; les énumérations, la condition sur une énumération et les autres types numériques, en 0.39 ; les dictionnaires, en 0.56. Restent les ensembles et la condition sur des intervalles.
+5. **Build avancé et bibliothèques.** Un menu de build : configuration (Release, Debug), cible 32 ou 64 bits selon les compilateurs installés, type de sortie (exécutable, DLL, bibliothèque statique). Des blocs qui se lient à une DLL ou à une `.lib` existante : le chargement d'une DLL pendant l'exécution est avancé, à la demande du 15 décembre : il vient après les types et la famille « Système » (voir plus bas). Les instruments (port série, TCP, VISA) sont faits en 0.30 ; les communications suivent (voir plus bas).
+6. **Face-avant** : commencée en 0.59 (la face-avant de chaque VI, ses commandes et ses indicateurs, l'exécution d'un VI seul), poursuivie en 0.60 (les graphes), en 0.61 (la face-avant du VI principal comme IHM du programme compilé, et les boîtes de dialogue) et en 0.62 (la fenêtre de cette IHM : agrandie ou en plein écran, son contenu à l'échelle). Une « vue labo » à la manière de LabVIEW : boutons, indicateurs, graphes, que l'on pose et que l'on relie aux variables, aux entrées et aux sorties d'un VI, avec leurs propriétés et leurs événements ; on agit dessus pendant que le programme tourne. Un nœud de propriété piloté par une entrée proposera les valeurs que prend la propriété, comme les cas d'une condition depuis la 0.14 (demandé le 11 décembre). Elle est faite de HTML, de CSS et de JavaScript, comme l'éditeur : un éditeur visuel pour la composer, et la main sur le code pour qui veut aller plus loin. Un programme sans face-avant reste l'exécutable console d'aujourd'hui.
+7. **Classes** (avancées le 15 décembre). La classe simple est faite en 0.41 : une carte par classe sur la page « Types » (nom, attributs et leur portée) ; dans l'arbre du projet, son constructeur, son destructeur et ses méthodes, chacun avec son diagramme ; les nœuds Instancier, Appeler, Désassembler, Assembler, Détruire et Cet objet ; un fil qui porte une référence. La 0.42 ramène la famille à cinq blocs fixes, avec « Méthode » et « Propriétés », et les accesseurs ; la 0.43 crée les getter et setter d'une case à cocher ; la 0.44 fait l'héritage, la portée protégée, les méthodes virtuelles et virtuelles pures, les classes abstraites et les interfaces ; la 0.45, plusieurs constructeurs et la surcharge des méthodes et des fonctions ; la 0.46, celle des opérateurs ; la 0.47, les membres de classe, les méthodes constantes, les classes finales et à instance unique. L'étape est faite.
 8. **Code textuel.** Après le nœud de code C++ : les fichiers C et C++ d'un projet ouverts dans des onglets de l'éditeur ; des fichiers C++ libres compilés avec le projet, qui appellent les VI et que les VI appellent ; un bloc créé à partir du prototype d'une fonction ; enfin un projet dont le point d'entrée est un `main.cpp` écrit à la main.
-9. **Macros** (demandées le 11 décembre). Un fichier de macros dans le projet, dont chaque macro se dessine avec ses propres outils : paramètres, paramètres variadiques (`...` et `__VA_ARGS__`), encapsulation dans `do { … } while (0)`, passage en chaîne (`#x`) et collage (`a ## b`), compilation conditionnelle. Le fichier devient un en-tête de `#define`, que les VI appellent par un bloc, et qui peut servir hors de Filaire. Avec elles, l'équivalent de `__FILE__`, `__LINE__`, `__FUNCTION__`, `__DATE__` et `__TIME__` pour la gestion d'erreur : le VI et le bloc où l'on se trouve, la date et l'heure de la compilation ; dans une macro, ceux de l'endroit où elle est appelée. Ces blocs d'emplacement peuvent venir avant les macros, seuls : ils servent dès « Lever une erreur ». Les `#define` simples, dans une page du projet ou dans un VI, et une désactivation conditionnelle (`#if`, `#ifdef`, `#ifndef`, à la manière de la Conditional Disable de LabVIEW) sont faits en 0.25 (demandés le 12 décembre), avec le nœud « Valeur d'une macro ».
-10. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application (fait en 0.13, à la demande du 10 décembre), puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu.
-11. **Image et son.** Acquisition et traitement du son par les interfaces du système ; de l'image par OpenCV, liée comme une bibliothèque externe (étape 5).
+9. **Macros** (demandées le 11 décembre). Un fichier de macros dans le projet, dont chaque macro se dessine avec ses propres outils : paramètres, paramètres variadiques (`...` et `__VA_ARGS__`), encapsulation dans `do { … } while (0)`, passage en chaîne (`#x`) et collage (`a ## b`), compilation conditionnelle. Le fichier devient un en-tête de `#define`, que les VI appellent par un bloc, et qui peut servir hors de Filaire. Avec elles, l'équivalent de `__FILE__`, `__LINE__`, `__FUNCTION__`, `__DATE__` et `__TIME__` pour la gestion d'erreur : le VI et le bloc où l'on se trouve, la date et l'heure de la compilation ; dans une macro, ceux de l'endroit où elle est appelée. Ces blocs d'emplacement peuvent venir avant les macros, seuls : ils servent dès « Lever une erreur ». L'étude des macros dessinées (0.31, `docs/macros-dessinees.md`) recommande pour cela un VI générique, à la manière des VI malléables de LabVIEW, qui devient un modèle de fonction C++, et deux nœuds, le lieu de l'appel et le texte de l'argument. Les `#define` simples, dans une page du projet ou dans un VI, et une désactivation conditionnelle (`#if`, `#ifdef`, `#ifndef`, à la manière de la Conditional Disable de LabVIEW) sont faits en 0.25 (demandés le 12 décembre), avec le nœud « Valeur d'une macro ».
+10. **Une application sans navigateur.** L'éditeur dans sa propre fenêtre, sans console ni onglet de navigateur : d'abord par le navigateur déjà installé, lancé en mode application (fait en 0.13, à la demande du 10 décembre), puis par la vue web du système. Écrire notre propre moteur HTML, CSS et JavaScript reviendrait à écrire un navigateur : ce n'est pas retenu. La question d'une application de bureau « native » a été reposée le 15 décembre, à propos du web embarqué. Les deux ne se touchent pas : les requêtes sont l'affaire des programmes générés, pas de l'éditeur. Réécrire l'éditeur avec une bibliothèque d'interface reviendrait à refaire ses 17 700 lignes et les 43 suites qui le vérifient, et ferait entrer une dépendance : ce n'est pas retenu non plus, tant que rien de précis ne gêne dans la fenêtre actuelle.
+11. **Image et son** (précisés le 15 décembre : capture vidéo, caméra, traitement d'image, capture du son ; après « Système » et les DLL). L'image est faite en 0.50, sans OpenCV : ses formats et ses traitements sont écrits en C++17 dans le code généré. La caméra et la vidéo le sont en 0.51, par les interfaces du système (Media Foundation, V4L2) et un AVI écrit en C++17 ; le son en 0.52, par WASAPI et ALSA, et un WAV écrit en C++17. L'étape est faite.
 12. **Confort de l'éditeur**, au fil de l'eau : dans le menu de pose, blocs favoris et sous-menus pour les grandes familles ; insertion d'un bloc sur un fil ; apparence des blocs VI (couleur, titre, dessin, forme) ; sondes sur les fils ; alignement ; tunnels et passages déplaçables ; comparateurs annotés (`x`, `y`, la question « x > y ? » écrite dans le bloc).
-13. Build incrémental.
+13. Build incrémental : fait pour g++ et clang++, par l'empreinte du projet (0.34.1) puis un fichier objet par source (0.35) ; reste MSVC.
 
 Hors numérotation, proposée et à confirmer : la **valeur de retour** d'un VI. Marquer une de ses sorties « valeur de retour », pour que la fonction générée la rende (`double vi_Moyenne(double a, double b)`) au lieu de la recevoir par référence ; pour le VI principal, un entier retourné deviendrait le code de sortie du programme.
 
+Les demandes du 13 décembre au soir et du 14 décembre, dans l'ordre retenu le 14 :
+
+- **0.30**, fait : les instruments.
+- **0.31**, fait : l'éditeur du corps des macros, avec coloration, complétion et contrôle, donné aussi au nœud de code ; l'étude des macros dessinées (`docs/macros-dessinees.md`), dont les questions décident de la suite ; les blocs des fichiers INI.
+- **0.32**, fait : le JSON (demandé le 14 décembre à 10 h 26), dans la famille Fichiers, sur le modèle des blocs INI : une valeur désignée par un emplacement (`banc.voies[2].gain`, ou `/banc/voies/2/gain`, la forme normalisée JSON Pointer), lue du type de la valeur par défaut, tableaux compris, avec « trouvée ? », écrite sans toucher au reste du fichier, ce qui manque sur le chemin étant créé ; les clés d'un objet, la nature et la taille d'une valeur, la suppression ; les mêmes opérations sur un texte JSON, pour les réponses des requêtes web, et sa mise en forme.
+- **0.33**, fait : la suite de l'étape 3, dont les échanges avec un appareil auront besoin, poussée plus loin que LabVIEW à la demande du 14 décembre à 16 h 48 : files d'attente, notificateurs, verrous, sémaphores, barrières, jetons d'arrêt, section exclusive, objets nommés.
+- **0.34**, fait : la fin de l'étape 3. La boucle For dont les tours s'exécutent en même temps, les verrous lecteurs-écrivain, les compteurs atomiques, et la détection des interblocages pendant l'exécution, étendue au programme qui se bloque tout entier : une erreur de code −9 dit qui attend quoi.
+- **0.35**, fait : les liaisons de base. L'UART générique ; le TCP, client et serveur ; l'UDP (envoi, réception, diffusion, multicast) ; les pipes anonymes (lancer un programme et lui parler par son entrée et sa sortie) et nommés (`\\.\pipe\…` sous Windows ; ailleurs une socket locale plutôt qu'une FIFO, qui n'aurait eu ni les deux sens ni une conversation par client). Chaque liaison en synchrone, le bloc attendant la donnée, avec un délai, et en asynchrone, l'échange lancé pendant que le programme continue, ce qui est arrivé se lisant plus tard dans une file ou un notificateur de la 0.33. Avec elle, la compilation des projets fichier par fichier, sur plusieurs cœurs, promise le 15 décembre.
+- **0.36**, fait : le web. Des requêtes HTTP et HTTPS (GET, POST, les autres méthodes, les en-têtes, les fichiers), une session, et un serveur HTTP dans le diagramme ; les réponses se lisent par les blocs JSON de la 0.32. La façon d'avoir le chiffrement sans dépendance a été choisie le 15 décembre : d'abord `curl.exe`, que Windows fournit, puis, à votre demande, rien d'externe du tout : WinHTTP, dans le programme lui-même.
+- **0.37**, fait : SSH. Une commande à distance, une liaison tenue avec l'hôte, la copie de fichiers, par le `ssh.exe` et le `scp.exe` de Windows 10 et 11 (OpenSSH ailleurs), avec une clé ou un mot de passe. Essayé par vous sous Windows le 15 décembre ; le mode par mot de passe reste à confirmer.
+
+L'ordre a changé le 15 décembre au soir, à votre demande : avant d'ajouter des familles de blocs, vérifier qu'il est pertinent de le faire sans les clusters, les énumérations et les classes. Il ne l'était pas. Les fonctions d'une DLL prennent des structures et des entiers de 8 à 64 bits ; une image, des octets non signés, des points et des rectangles ; les fenêtres, des identifiants de 64 bits. Écrits avant ces types, ces blocs auraient été à refaire. Les types passent donc d'abord :
+
+- **0.38**, fait : les clusters, des types nommés du projet, avec « Assembler » et « Désassembler ». C'était le début de l'étape 4.
+- **0.39**, fait : les énumérations, et avec elles la condition sur une énumération ; les entiers de 8 à 64 bits, signés ou non, et le flottant simple précision (`float`). Les règles (type commun, débordement, conversions) ont été annoncées le 16 décembre au matin, avant d'être écrites, et acceptées l'après-midi.
+- **0.40**, fait : le champ d'un champ dans « Assembler » et « Désassembler », à toute profondeur, demandé le 16 décembre au soir. Un cluster dans un cluster se déclarait déjà ; il fallait deux « Désassembler » pour en atteindre une valeur.
+- **0.41**, fait : les classes, leur premier lot, la classe simple (l'étape 7, avancée) : attributs publics ou privés, méthodes dessinées comme des VI, publiques ou privées, un constructeur, un destructeur. Le fil porte une référence, comme vous l'avez choisi le 16 décembre au soir : « Instancier » crée l'objet, « Détruire » le libère, et un objet que plus rien ne désigne est détruit seul. Les lots suivants des classes (plusieurs constructeurs et la surcharge, puis l'héritage, puis les membres statiques et la classe à instance unique) restent à placer dans l'ordre ci-dessous, avec vous.
+- **0.42**, fait : les nœuds « Méthode » et « Propriétés », proposés par vous le 17 décembre au matin après l'essai de la 0.41 : la famille « Classe » passe à cinq blocs fixes, la classe et la méthode se choisissant dans le bloc, comme le nœud Invoke de LabVIEW ; « Propriétés », comme son nœud de propriétés, lit et écrit des attributs, une ligne chacun, les privés par leurs getters et setters, reconnus d'eux-mêmes.
+- **0.43**, fait : les getter et setter d'une case à cocher, demandés par vous le 17 décembre à 13 h 52, avec de quoi les compléter : ils se créent et se suppriment depuis la carte de la classe, s'ouvrent d'un clic, suivent leur attribut renommé ou retypé ; « Propriétés » passe par eux dès qu'ils existent, même pour un attribut public.
+- **0.44**, fait : les classes, deuxième lot, demandé le même matin, les interfaces confirmées à 13 h 52 : l'héritage, la portée protégée, les méthodes virtuelles et virtuelles pures, et donc les classes abstraites, les interfaces ; un objet d'une classe dérivée passe là où sa classe de base est attendue. Les trois choix proposés l'après-midi ont été validés le soir : plusieurs niveaux d'héritage, la portée protégée pour les attributs comme pour les méthodes, l'objet dérivé accepté sans point de conversion. Avec elle, les vues allégées demandées le même soir : les explications ont rejoint l'aide, que le « ? » de chaque page et de chaque fiche ouvre au bon sujet.
+- **0.45**, fait : les classes, troisième lot, demandé le 17 décembre au matin : la surcharge des VI et des méthodes, plusieurs constructeurs, et un vrai C++ surchargé. Pour que ce lot soit bien vérifié, les opérateurs ont été repoussés à la 0.46, ce qui vous a été dit le 18 décembre au matin.
+- **0.46**, fait : les classes, quatrième lot : les opérateurs `+`, `-`, `*`, `/`, `==` et `<`, dessinés comme une méthode et appliqués par les blocs existants ; « Différent ? » et les comparaisons ordonnées qui en découlent ; validé le 18 décembre.
+- **0.47**, fait : les classes, cinquième lot : les membres de classe, attributs, constantes et méthodes de la classe plutôt que de l'objet, et avec eux la classe à instance unique (singleton), que vous avez rappelée le 17 décembre au soir : « Instancier » rend toujours le même objet, créé la première fois ; la classe finale et la méthode constante, retenues par vous le 18 décembre au soir.
+- **0.48**, fait : la famille « Système », demandée le 15 décembre à 15 h 50, et validée le 19 décembre à 1 h 23. Les touches du clavier (une touche est-elle enfoncée, lesquelles, attendre une touche, sans passer par la console), la souris (sa position, ses boutons), l'écran (sa taille, le nombre d'écrans, l'échelle), ce PC (son nom et celui de l'utilisateur, le processeur et ses cœurs, la mémoire, le système et sa version, les disques, la batterie, le temps depuis le démarrage), et les fenêtres de Windows : en trouver une par son titre, son programme ou sa classe, les lister, attendre celle d'un programme lancé, lire et changer son titre, sa place et sa taille, la réduire, l'agrandir, la cacher, la mettre au premier plan, la fermer. Pour Windows, par son API ; ailleurs, ce PC, et l'erreur −13 pour le reste. À votre demande du soir, le clavier et la souris se **simulent** aussi pour d'autres applications : taper un texte, appuyer sur un raccourci, déplacer la souris, cliquer, tourner la molette, vers la fenêtre au premier plan. Quatre groupes au lieu des six annoncés ; « Espace disque », « Renommer la fenêtre » et la recherche par la classe en plus.
+- **0.49**, fait : les DLL (une partie de l'étape 5), validées le 19 décembre à 11 h 11 : une bibliothèque déclarée dans le projet avec son en-tête `.h`, lu tel quel ; ses fonctions cochées deviennent des blocs ; ses `struct` des clusters, ses `enum` des énumérations ; les pointeurs réglés en entrée, en sortie ou les deux, avec la taille de leurs tampons ; le chargement au premier appel, ou par « Charger », et le déchargement ; l'erreur −14, et le contrôle du résultat.
+- **0.50**, fait : l'image (le début de l'étape 11), validée le 19 décembre à 21 h 58 : le type « image » ; le PNG, le BMP et le JPEG lus et écrits par le programme lui-même ; la capture de l'écran, d'une zone ou d'une fenêtre ; les traitements, les tableaux de pixels et la visionneuse ; l'erreur −15. Sans OpenCV : rien à installer, et le code généré reste lisible.
+- **0.51**, fait : la caméra et la vidéo (la suite de l'étape 11, demandées le 15 décembre au soir), validées le 20 décembre à 3 h 42 : les types « caméra » et « vidéo » ; la caméra par Media Foundation sous Windows et par V4L2 sous Linux, sa dernière image et les images sautées ; l'AVI en MJPEG écrit et relu partout, OpenDML compris, et sous Windows les MP4 lus ; l'erreur −16.
+- **0.52**, fait : le son (la fin de l'étape 11), validé le 20 décembre à 16 h 25 : le type « son » ; le WAV lu et écrit par le programme lui-même ; le micro et la sortie par WASAPI sous Windows et par ALSA sous Linux, un son joué en attendant sa fin ou derrière le programme ; les sons générés, mesurés, transformés, rééchantillonnés, et passés en tableau à la famille Signal ; l'erreur −17.
+
+- **0.53**, fait : le Wi-Fi, validé le 20 décembre à 23 h 17 : les interfaces, les réseaux visibles et le réseau connecté, par Native Wifi sous Windows et par nl80211 sous Linux ; les calculs du RSSI : dBm et mW, lissage, distance par le modèle log-distance et son calibrage, position par trilatération ; l'erreur −18.
+- **0.54**, fait : le Bluetooth, validé le 21 décembre à 12 h 36 : les adaptateurs, les appareils classiques et BLE vus par une recherche, leur RSSI mesuré sur une durée, les annonces BLE et l'iBeacon, par l'API Bluetooth et WinRT sous Windows et par BlueZ sous Linux ; l'erreur −19.
+- **0.55**, fait : les macros dessinées, décidées le 14 décembre d'après l'étude (`docs/macros-dessinees.md`), validées le 21 décembre à 20 h 47 : le VI générique, à la manière des VI malléables de LabVIEW, dessiné une fois pour plusieurs types et traduit en modèle de fonction C++, qu'un nœud de code appelle aussi par son nom ; avec lui, les deux nœuds du lieu de l'appel et du texte d'un argument, pour les traces et les vérifications. Sans structure de spécialisation de type dans cette première version.
+- **0.56**, fait : les dictionnaires, le reste de l'étape 4, demandés le 22 décembre à 11 h 01 : un type de fil, des clés chaînes ou entières, des valeurs de tout type de valeur, une famille de neuf blocs, la constante dictionnaire, et partout où va une valeur, jusqu'aux blocs JSON ; un `std::map` dans le C++ généré.
+- **0.57**, fait : la structure de spécialisation, demandée le 22 décembre à 11 h 01, d'après le plan envoyé le 23 décembre vers 3 h : dans un VI générique, un cadre par sorte de type ou par type précis, que chaque appel choisit selon T, vérifié pour les seuls types qui le gardent, et une spécialisation de la fonction C++ par type.
+- **0.58**, fait : la connexion à un appareil BLE, demandée le 22 décembre à 11 h 01, d'après le plan envoyé le 23 décembre vers 12 h 35 : le type « appareil BLE » ; la connexion par l'adresse ou par le nom ; les caractéristiques listées, lues et écrites, en octets ; les notifications reçues une à une ; la fréquence cardiaque et les nombres IEEE 11073 décodés ; par BlueZ sous Linux et WinRT sous Windows ; l'erreur −19.
+- **0.59**, fait : le premier lot de la face-avant (l'étape 6), demandé le 23 décembre à 23 h 04, d'après le point envoyé vers 23 h 08 : la face-avant de chaque VI, affichée à la place de son diagramme ; une commande par entrée, un indicateur par sortie, posés d'office, que l'on dispose et que l'on règle ; les six actions mécaniques d'un bouton ; « Exécuter ce VI », seul, ses valeurs réglées et lues pendant qu'il tourne, par un petit serveur local dans son programme ; « En continu ».
+- **0.60**, fait : les graphes, le deuxième lot de la face-avant, demandés le 23 décembre à 23 h 04 et annoncés le 24 décembre vers 12 h 10 : le graphe déroulant, dont le programme garde chaque écriture ; le graphe d'un tableau, d'un tableau à deux dimensions, d'une matrice ; le graphe XY ; le signal, un cluster du projet qui réunit des valeurs et leur pas, que vous avez retenu à 23 h 24 ; plusieurs courbes, les axes, la lecture sous le pointeur, le zoom ; trois façons de poser un graphe.
+- **0.60.1**, fait : sous Windows, un VI s'exécute de nouveau depuis sa face-avant (« argument inconnu : --filaire-face »), signalé par vous le 25 décembre à 1 h 58.
+- **0.61**, fait : l'IHM du programme, le troisième lot de la face-avant, demandée le 23 décembre à 23 h 04 et annoncée le 25 décembre vers 1 h 30 : la face-avant du VI principal dans la fenêtre du programme compilé (Edge ou Chrome en mode application, retenue le 23 à 23 h 24), la zone qu'elle montre, son titre ; le programme sans console, qui vit avec sa fenêtre ; la commande d'arrêt ; les boîtes de dialogue « Message », « Question » et « Saisir une valeur ». Et, depuis cette version, des essais sous Windows : les programmes générés et l'outil lui-même, compilés par un MinGW-w64 croisé et exécutés par Wine.
+- **0.62**, fait : les réglages de la fenêtre de l'IHM, demandés le 25 décembre à 17 h 46 après le premier essai de `DemoIHM` sous votre Windows : la fenêtre à la taille de la zone, agrandie ou en plein écran (le mode kiosque d'Edge et de Chrome, sans barre de titre ni croix) ; son contenu à sa taille, au centre, ou à l'échelle de la fenêtre, graphes et boîtes de dialogue compris. Et le nécessaire pour continuer dans Claude Code : `CLAUDE.md`, `tools/`, `docs/etat.md`, `docs/feuille-de-route.md`.
+- **Ensuite**, dans l'ordre du point du 25 décembre, que `docs/feuille-de-route.md` détaille lot par lot : la fenêtre que le programme crée lui-même (WebView2 : sans croix, de taille fixe, qu'on ne déplace pas, toujours au premier plan, l'icône du programme) ; les sélecteurs de fichier et de dossier ; les nœuds de propriété et la structure d'événements ; les éléments avancés et les graphes (jauge, onglets, table, image ; échelle logarithmique, curseurs, deux axes Y, graphe d'intensité) ; la vue web et son éditeur visuel, l'autre choix d'IHM, demandés le 23 décembre à 23 h 24 ; le build avancé ; le code textuel ; le confort de l'éditeur ; les restes (ensembles, condition sur des intervalles, valeur de retour d'un VI, MSVC).
+
 `docs/architecture.md` donne, pour chaque étape, la façon dont elle s'insère dans l'existant, et ce qui a été retenu ou écarté de la boîte à idées, avec les raisons.
+
+## Travailler sur Filaire avec Claude Code
+
+Depuis la 0.62, le dépôt porte ce qu'il faut pour continuer le développement dans Claude Code, sur le PC comme sur le web. `docs/claude-code.md` dit comment ouvrir le projet dans l'un et dans l'autre, ce qui s'y fait bien et ce qui ne s'y fait pas ; il a été écrit d'après la documentation de Claude Code, sans avoir pu y être essayé.
+
+| Fichier | Rôle |
+| --- | --- |
+| `CLAUDE.md` | lu au début de chaque session : ce qu'est Filaire, compiler, essayer, les règles de la maison |
+| `.claude/rules/` | des règles par dossier (`src/`, `resources/`, `web/`, `tests/`), lues quand on y travaille |
+| `.claude/skills/` | trois marches à suivre : `/verifier`, `/livrer`, et celle du format des VI |
+| `tools/` | les outils de vérification d'une version, jusque-là hors du dépôt : `tools/README.md` |
+| `docs/etat.md` | où en est le projet, ce qui a vraiment tourné et où, ce qui est en suspens |
+| `docs/feuille-de-route.md` | les lots à venir, dans l'ordre proposé, et leur contenu |
+| `docs/face-avant.md` | les demandes pour la face-avant, mot pour mot, et ce qui est décidé |
+| `docs/verifications.md` | ce que chaque version a vérifié avant d'être livrée |
+
+Les essais (`tests/`) sont écrits pour Linux : sous Windows, ils se jouent dans WSL ou dans une session cloud. Le PC sert à ce qui ne s'essaie que là — votre compilateur, Edge, et la fenêtre que le programme créera lui-même.

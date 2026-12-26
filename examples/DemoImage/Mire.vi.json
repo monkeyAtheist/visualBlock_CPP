@@ -1,0 +1,90 @@
+{
+  "format": 35,
+  "description": "La mire de 320 × 240 pixels : des bandes de couleur, une échelle de gris, un cadre et ses diagonales.",
+  "variables": [
+    {"id": "v1", "name": "mire", "type": "image", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Une image blanche ; huit bandes de couleur et une échelle de gris, une de chaque par tour de boucle : l'image passe d'un tour à l'autre par un registre. Puis un cadre et ses diagonales, en noir."}},
+      {"id": "k1", "type": "const.i32", "x": 40, "y": 90, "props": {"value": 320}},
+      {"id": "k2", "type": "const.i32", "x": 40, "y": 120, "props": {"value": 240}},
+      {"id": "n1", "type": "image.new", "x": 120, "y": 80},
+      {"id": "k3", "type": "const.i32", "x": 310, "y": 30, "props": {"value": 8}},
+      {"id": "ka", "type": "const.i32_array", "x": 160, "y": 200, "props": {"value": [4294967295, 4294967040, 4278255615, 4278255360, 4294902015, 4294901760, 4278190335, 4278190080], "type": "u32[]", "base": "hex"}},
+      {"id": "lp", "type": "for", "x": 400, "y": 40, "w": 640, "h": 420, "tunnels": [{"id": "t1", "kind": "shift", "y": 69}, {"id": "t2", "kind": "in", "y": 209, "mode": "index"}], "frames": [
+        {
+          "nodes": [
+            {"id": "i1", "type": "const.i32", "x": 30, "y": 120, "props": {"value": 40}},
+            {"id": "i2", "type": "num.mul", "x": 110, "y": 100},
+            {"id": "i3", "type": "const.i32", "x": 120, "y": 190, "props": {"value": 0}},
+            {"id": "i4", "type": "const.i32", "x": 120, "y": 220, "props": {"value": 40}},
+            {"id": "i5", "type": "const.i32", "x": 120, "y": 250, "props": {"value": 160}},
+            {"id": "i6", "type": "image.rectangle", "x": 250, "y": 40, "props": {"filled": true}},
+            {"id": "i7", "type": "const.i32", "x": 30, "y": 300, "props": {"value": 36}},
+            {"id": "i8", "type": "num.mul", "x": 110, "y": 290},
+            {"id": "i9", "type": "image.color", "x": 230, "y": 280},
+            {"id": "i10", "type": "const.i32", "x": 360, "y": 330, "props": {"value": 160}},
+            {"id": "i11", "type": "const.i32", "x": 360, "y": 360, "props": {"value": 80}},
+            {"id": "i12", "type": "image.rectangle", "x": 470, "y": 40, "props": {"filled": true}}
+          ],
+          "wires": [
+            {"id": "lw1", "from": ["lp", "i"], "to": ["i2", "x"]},
+            {"id": "lw2", "from": ["i1", "out"], "to": ["i2", "y"]},
+            {"id": "lw3", "from": ["lp", "t1"], "to": ["i6", "image"]},
+            {"id": "lw4", "from": ["i2", "out"], "to": ["i6", "x"]},
+            {"id": "lw5", "from": ["i3", "out"], "to": ["i6", "y"]},
+            {"id": "lw6", "from": ["i4", "out"], "to": ["i6", "width"]},
+            {"id": "lw7", "from": ["i5", "out"], "to": ["i6", "height"]},
+            {"id": "lw8", "from": ["lp", "t2"], "to": ["i6", "color"]},
+            {"id": "lw9", "from": ["lp", "i"], "to": ["i8", "x"]},
+            {"id": "lw10", "from": ["i7", "out"], "to": ["i8", "y"]},
+            {"id": "lw11", "from": ["i8", "out"], "to": ["i9", "red"]},
+            {"id": "lw12", "from": ["i8", "out"], "to": ["i9", "green"]},
+            {"id": "lw13", "from": ["i8", "out"], "to": ["i9", "blue"]},
+            {"id": "lw14", "from": ["i6", "out"], "to": ["i12", "image"]},
+            {"id": "lw15", "from": ["i2", "out"], "to": ["i12", "x"]},
+            {"id": "lw16", "from": ["i10", "out"], "to": ["i12", "y"]},
+            {"id": "lw17", "from": ["i4", "out"], "to": ["i12", "width"]},
+            {"id": "lw18", "from": ["i11", "out"], "to": ["i12", "height"]},
+            {"id": "lw19", "from": ["i9", "color"], "to": ["i12", "color"]},
+            {"id": "lw20", "from": ["i12", "out"], "to": ["lp", "t1"]}
+          ]
+        }
+      ]},
+      {"id": "k4", "type": "const.i32", "x": 1090, "y": 310, "props": {"value": 4278190080, "type": "u32", "base": "hex"}},
+      {"id": "k5", "type": "const.i32", "x": 1090, "y": 340, "props": {"value": 3}},
+      {"id": "k6", "type": "const.i32", "x": 1090, "y": 230, "props": {"value": 320}},
+      {"id": "k7", "type": "const.i32", "x": 1090, "y": 260, "props": {"value": 240}},
+      {"id": "n2", "type": "image.rectangle", "x": 1190, "y": 100},
+      {"id": "k8", "type": "const.i32", "x": 1350, "y": 220, "props": {"value": 319}},
+      {"id": "k9", "type": "const.i32", "x": 1350, "y": 250, "props": {"value": 239}},
+      {"id": "n3", "type": "image.line", "x": 1440, "y": 100},
+      {"id": "k13", "type": "const.i32", "x": 1570, "y": 190, "props": {"value": 0}},
+      {"id": "n4", "type": "image.line", "x": 1660, "y": 100},
+      {"id": "o1", "type": "var", "x": 1880, "y": 120, "props": {"var": "v1", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["k1", "out"], "to": ["n1", "width"]},
+      {"id": "w2", "from": ["k2", "out"], "to": ["n1", "height"]},
+      {"id": "w3", "from": ["k3", "out"], "to": ["lp", "n"]},
+      {"id": "w4", "from": ["n1", "out"], "to": ["lp", "t1"]},
+      {"id": "w5", "from": ["ka", "out"], "to": ["lp", "t2"]},
+      {"id": "w6", "from": ["lp", "t1"], "to": ["n2", "image"]},
+      {"id": "w7", "from": ["k6", "out"], "to": ["n2", "width"]},
+      {"id": "w8", "from": ["k7", "out"], "to": ["n2", "height"]},
+      {"id": "w9", "from": ["k4", "out"], "to": ["n2", "color"]},
+      {"id": "w10", "from": ["k5", "out"], "to": ["n2", "thickness"]},
+      {"id": "w11", "from": ["n2", "out"], "to": ["n3", "image"]},
+      {"id": "w12", "from": ["k8", "out"], "to": ["n3", "x1"]},
+      {"id": "w13", "from": ["k9", "out"], "to": ["n3", "y1"]},
+      {"id": "w14", "from": ["k4", "out"], "to": ["n3", "color"]},
+      {"id": "w15", "from": ["n3", "out"], "to": ["n4", "image"]},
+      {"id": "w16", "from": ["k8", "out"], "to": ["n4", "x0"]},
+      {"id": "w17", "from": ["k13", "out"], "to": ["n4", "x1"]},
+      {"id": "w18", "from": ["k9", "out"], "to": ["n4", "y1"]},
+      {"id": "w19", "from": ["k4", "out"], "to": ["n4", "color"]},
+      {"id": "w20", "from": ["n4", "out"], "to": ["o1", "in"]}
+    ]
+  }
+}

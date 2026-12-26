@@ -2,12 +2,13 @@
 
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
+import { highlighted } from './editor.js';
 
 let view = null;
 let currentTab = 'console';
@@ -30,6 +31,7 @@ export function initDock(diagramView) {
   consoleInfo('La sortie de la compilation et du programme s\'affichera ici. F5 compile puis exécute le projet actif, en gras dans l\'arborescence.');
 
   on('console-clear', () => {
+    lineLength = 0;
     document.getElementById('console-out').replaceChildren();
     promptPending(false);
     showDockTab('console');
@@ -89,7 +91,13 @@ function renderTools() {
     args.addEventListener('input', () => setRunArgs(project, args.value));
     tools.append(
       h('label', { class: 'tool-field', title: args.title }, h('span', {}, 'Arguments du programme'), args),
-      h('button', { class: 'mini', onclick: () => document.getElementById('console-out').replaceChildren() }, 'Effacer'));
+      h('button', {
+        class: 'mini',
+        onclick: () => {
+          lineLength = 0;
+          document.getElementById('console-out').replaceChildren();
+        },
+      }, 'Effacer'));
   } else if (currentTab === 'code') {
     // Un onglet par fichier généré : la rangée défile quand ils sont nombreux ou que leurs noms sont longs.
     const files = h('div', { class: 'file-tabs' });
@@ -130,6 +138,28 @@ function consoleInfo(text) {
   consoleAdd({ k: 'info', t: text });
 }
 
+// Une ligne du programme plus longue que cela n'est montrée qu'à son début (0.60) : un tableau de cent mille nombres écrit
+// d'un trait figeait la page une demi-minute, le temps de le mettre en lignes.
+const LINE_MAX = 20000;
+const LINE_CUT = ' … (ligne trop longue : la suite n\'est pas affichée)';
+let lineLength = 0;      // ce qui est déjà montré de la ligne en cours du programme
+
+// Ce qu'on montre d'un texte du programme : chaque ligne jusqu'à LINE_MAX caractères, puis une mention.
+function shownOutput(text) {
+  let shown = '';
+  for (const part of text.split(/(\n)/)) {
+    if (part === '\n') {
+      shown += part;
+      lineLength = 0;
+    } else if (lineLength <= LINE_MAX) {
+      const room = LINE_MAX - lineLength;
+      shown += part.length > room ? part.slice(0, room) + LINE_CUT : part;
+      lineLength += part.length > room ? LINE_MAX + 1 : part.length;
+    }
+  }
+  return shown;
+}
+
 function consoleAdd(entry) {
   const out = document.getElementById('console-out');
   const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
@@ -139,7 +169,7 @@ function consoleAdd(entry) {
       last = h('span', { class: 'c-out' });
       out.append(last);
     }
-    last.append(document.createTextNode(entry.t));
+    last.append(document.createTextNode(shownOutput(entry.t)));
     promptPending(!entry.t.endsWith('\n'));
   } else if (entry.k === 'in') {
     // Ce qui a été saisi s'inscrit à la suite de l'invite, sur sa ligne, comme dans un terminal.
@@ -295,11 +325,15 @@ function renderProjectErrors(root, project, titled) {
     // Une faute du projet : celle d'une macro mène à la page des macros (0.25), celle d'une globale à la leur.
     // Une faute d'une ligne d'une liste de macros (0.28) mène à cette ligne, sur la page du projet ou du VI.
     const row = typeof d.macro === 'number' ? d.macro : -1;
-    const page = row >= 0 ? 'macros' : d.vi ? null : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
+    // Celle d'un type (0.38), à la page des types : les messages du cœur y parlent du type ou de son champ.
+    const page = row >= 0 ? 'macros' : d.vi ? null
+      : /^(Le|Les|Un|Deux) (types?|champs?) |^La valeur initiale du champ |^types\.json/.test(d.message) ? 'types'
+        : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
     root.append(h('button', {
       class: 'diag ' + d.severity,
       title: row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.vi ? 'Afficher le bloc concerné'
-        : page === 'macros' ? 'Ouvrir la page des macros' : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
+        : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types'
+          : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
       onclick: async () => {
         if (row >= 0) {
           try {
@@ -312,6 +346,7 @@ function renderProjectErrors(root, project, titled) {
           return;
         }
         if (page === 'macros') openMacros(project);
+        else if (page === 'types') openTypes(project);
         else if (page) openGlobals(project);
         if (!d.vi) return;
         try {
@@ -325,7 +360,8 @@ function renderProjectErrors(root, project, titled) {
       },
     },
     h('span', { class: 'diag-sev' }, d.severity === 'error' ? 'Erreur' : 'Avertissement'),
-    h('span', { class: 'diag-vi' }, d.vi || 'Projet'),
+    // Un membre de classe (0.41) : « mesurer (Capteur) » plutôt que sa clé.
+    h('span', { class: 'diag-vi' }, d.vi ? (d.vi.includes(':') ? `${d.vi.slice(d.vi.indexOf(':') + 1)} (${d.vi.slice(0, d.vi.indexOf(':'))})` : d.vi) : 'Projet'),
     h('span', { class: 'diag-msg' }, d.message)));
   }
 }
@@ -340,7 +376,7 @@ async function refreshCode() {
   const page = activePage();
   const doc = activeDoc() || pageDoc(page);   // les macros d'un VI (0.28) : le code de ce VI, qui les définit
   const root = pane('code');
-  if (!doc && page?.kind !== 'globals' && page?.kind !== 'macros') {
+  if (!doc && page?.kind !== 'globals' && page?.kind !== 'macros' && page?.kind !== 'types') {
     codeFiles = [];
     root.replaceChildren(h('div', { class: 'dock-note' }, 'Aucun VI ouvert.'));
     renderTools();
@@ -353,7 +389,8 @@ async function refreshCode() {
     const res = doc
       ? await api.codegen(doc.project, doc.name, overridesFor(doc.project))
       : page.kind === 'macros' ? await api.codegenMacros(page.project, overridesFor(page.project))
-        : await api.codegenGlobals(page.project, overridesFor(page.project));
+        : page.kind === 'types' ? await api.codegenTypes(page.project, overridesFor(page.project))   // fl_types.h et fl_types.cpp (0.38)
+          : await api.codegenGlobals(page.project, overridesFor(page.project));
     if (seq !== codeSeq) return;
     codeFiles = res.files || [];
     if (!res.ok) {
@@ -381,34 +418,10 @@ function renderCode() {
   pane('code').replaceChildren(pre);
 }
 
-const KEYWORDS = new Set([
-  'void', 'const', 'double', 'bool', 'int', 'int32_t', 'char', 'return', 'if', 'else', 'for', 'while', 'do', 'true', 'false',
-  'static_cast', 'namespace', 'using', 'struct', 'class', 'template', 'typename', 'auto', 'inline', 'static', 'unsigned', 'long',
-  'float', 'nullptr', 'switch', 'case', 'break', 'continue', 'sizeof',
-]);
-const TOKEN = /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|(^[ \t]*#[^\n]*)|(\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)/gm;
-
-// Coloration légère du C++ : commentaires, chaînes, directives, nombres, mots-clés, fonctions de VI.
+// Coloration du C++ généré (0.31 : le découpage de l'éditeur, cpp.js) : commentaires, chaînes,
+// directives, nombres, mots-clés, types, fonctions de VI.
 function highlight(code) {
-  const frag = document.createDocumentFragment();
-  let last = 0;
-  let m;
-  TOKEN.lastIndex = 0;
-  while ((m = TOKEN.exec(code)) !== null) {
-    let cls = null;
-    if (m[1]) cls = 'tk-comment';
-    else if (m[2]) cls = 'tk-string';
-    else if (m[3]) cls = 'tk-pre';
-    else if (m[4]) cls = 'tk-number';
-    else if (KEYWORDS.has(m[5])) cls = 'tk-keyword';
-    else if (m[5].startsWith('vi_')) cls = 'tk-vi';
-    if (!cls) continue;
-    if (m.index > last) frag.append(code.slice(last, m.index));
-    frag.append(h('span', { class: cls }, m[0]));
-    last = m.index + m[0].length;
-  }
-  if (last < code.length) frag.append(code.slice(last));
-  return frag;
+  return highlighted(code, { vi: true });
 }
 
 // --- Hauteur du panneau ----------------------------------------------------------------------------

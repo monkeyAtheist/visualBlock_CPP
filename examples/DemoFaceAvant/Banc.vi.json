@@ -1,0 +1,109 @@
+{
+  "format": 42,
+  "description": "Un banc de mesure piloté depuis sa face-avant : ouvrez-la (Ctrl+E), puis « Exécuter ce VI ». La tension suit la consigne pendant que le VI tourne ; « Relever » la note, « Arrêter » finit la boucle.",
+  "variables": [
+    {"id": "v1", "name": "alimentation", "type": "bool", "scope": "in", "default": true},
+    {"id": "v2", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
+    {"id": "v3", "name": "unité", "type": "Unité", "scope": "in", "default": "v1"},
+    {"id": "v4", "name": "relever", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v6", "name": "tension", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v7", "name": "affichage", "type": "string", "scope": "out", "default": ""},
+    {"id": "v8", "name": "au-dessus de 9 V", "type": "bool", "scope": "out", "default": false},
+    {"id": "v9", "name": "relevés", "type": "f64[]", "scope": "out", "default": []},
+    {"id": "v10", "name": "tours", "type": "i32", "scope": "out", "default": 0}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 370, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 480, "h": 370, "text": "Mesures"},
+    {"var": "v1", "x": 40, "y": 50, "style": "switch", "action": "switch-press", "onText": "en marche", "offText": "coupée"},
+    {"var": "v2", "x": 40, "y": 120, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"var": "v3", "x": 40, "y": 190},
+    {"var": "v4", "x": 40, "y": 270, "style": "button", "action": "latch-release", "text": "Relever"},
+    {"var": "v5", "x": 40, "y": 330, "style": "button", "action": "latch-release", "text": "Arrêter"},
+    {"var": "v6", "x": 310, "y": 50, "digits": 3, "unit": "V"},
+    {"var": "v7", "x": 310, "y": 120},
+    {"var": "v8", "x": 310, "y": 190, "color": "red", "onText": "oui", "offText": "non"},
+    {"var": "v10", "x": 310, "y": 260},
+    {"var": "v9", "x": 570, "y": 50, "w": 180, "h": 320, "style": "list", "digits": 3}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Sa face-avant (Ctrl+E) pilote ce VI : les commandes se lisent à chaque tour, les indicateurs suivent ce que le diagramme écrit."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 60, "w": 1120, "h": 590, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "À chaque tour : la tension simulée suit la consigne tant que l'alimentation est en marche."}},
+            {"id": "b1", "type": "const.f64", "x": 40, "y": 106, "props": {"value": 4}},
+            {"id": "b2", "type": "num.div", "x": 120, "y": 80},
+            {"id": "b3", "type": "num.sin", "x": 210, "y": 80},
+            {"id": "b4", "type": "const.f64", "x": 210, "y": 150, "props": {"value": 0.05}},
+            {"id": "b5", "type": "num.mul", "x": 310, "y": 90},
+            {"id": "b6", "type": "var", "x": 210, "y": 210, "props": {"var": "v2", "access": "read"}},
+            {"id": "b7", "type": "num.add", "x": 410, "y": 110},
+            {"id": "b8", "type": "var", "x": 410, "y": 50, "props": {"var": "v1", "access": "read"}},
+            {"id": "b9", "type": "const.f64", "x": 500, "y": 180, "props": {"value": 0}},
+            {"id": "b10", "type": "cmp.select", "x": 590, "y": 80},
+            {"id": "b11", "type": "var", "x": 900, "y": 70, "props": {"var": "v6", "access": "write"}},
+            {"id": "b12", "type": "var", "x": 590, "y": 250, "props": {"var": "v3", "access": "read"}},
+            {"id": "b13", "type": "subvi", "x": 750, "y": 190, "props": {"vi": "Convertir"}},
+            {"id": "b14", "type": "var", "x": 930, "y": 222, "props": {"var": "v7", "access": "write"}},
+            {"id": "b15", "type": "const.f64", "x": 750, "y": 320, "props": {"value": 9}},
+            {"id": "b16", "type": "cmp.gt", "x": 840, "y": 300},
+            {"id": "b17", "type": "var", "x": 930, "y": 306, "props": {"var": "v8", "access": "write"}},
+            {"id": "b18", "type": "var", "x": 110, "y": 430, "props": {"var": "v4", "access": "read"}},
+            {"id": "b19", "type": "case", "x": 250, "y": 360, "w": 470, "h": 150, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 100}], "frames": [
+              {
+                "nodes": [
+                  {"id": "r1", "type": "var", "x": 40, "y": 40, "props": {"var": "v9", "access": "read"}},
+                  {"id": "r2", "type": "arr.append", "x": 180, "y": 40},
+                  {"id": "r3", "type": "var", "x": 340, "y": 54, "props": {"var": "v9", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w24", "from": ["r1", "out"], "to": ["r2", "a"]},
+                  {"id": "w25", "from": ["b19", "t1"], "to": ["r2", "x"]},
+                  {"id": "w26", "from": ["r2", "out"], "to": ["r3", "in"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b20", "type": "num.inc", "x": 750, "y": 520},
+            {"id": "b21", "type": "var", "x": 840, "y": 524, "props": {"var": "v10", "access": "write"}},
+            {"id": "b22", "type": "const.i32", "x": 750, "y": 410, "props": {"value": 50}},
+            {"id": "b23", "type": "time.wait", "x": 840, "y": 400},
+            {"id": "b24", "type": "var", "x": 990, "y": 530, "props": {"var": "v5", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w27", "from": ["n1", "i"], "to": ["b2", "x"]},
+            {"id": "w28", "from": ["b1", "out"], "to": ["b2", "y"]},
+            {"id": "w29", "from": ["b2", "out"], "to": ["b3", "x"]},
+            {"id": "w30", "from": ["b3", "out"], "to": ["b5", "x"]},
+            {"id": "w31", "from": ["b4", "out"], "to": ["b5", "y"]},
+            {"id": "w32", "from": ["b5", "out"], "to": ["b7", "x"]},
+            {"id": "w33", "from": ["b6", "out"], "to": ["b7", "y"]},
+            {"id": "w34", "from": ["b7", "out"], "to": ["b10", "t"]},
+            {"id": "w35", "from": ["b8", "out"], "to": ["b10", "s"]},
+            {"id": "w36", "from": ["b9", "out"], "to": ["b10", "f"]},
+            {"id": "w37", "from": ["b10", "out"], "to": ["b11", "in"]},
+            {"id": "w38", "from": ["b10", "out"], "to": ["b13", "v1"]},
+            {"id": "w39", "from": ["b12", "out"], "to": ["b13", "v2"]},
+            {"id": "w40", "from": ["b13", "v4"], "to": ["b14", "in"]},
+            {"id": "w41", "from": ["b10", "out"], "to": ["b16", "x"]},
+            {"id": "w42", "from": ["b15", "out"], "to": ["b16", "y"]},
+            {"id": "w43", "from": ["b16", "out"], "to": ["b17", "in"]},
+            {"id": "w44", "from": ["b18", "out"], "to": ["b19", "sel"]},
+            {"id": "w45", "from": ["b10", "out"], "to": ["b19", "t1"]},
+            {"id": "w46", "from": ["n1", "i"], "to": ["b20", "x"]},
+            {"id": "w47", "from": ["b20", "out"], "to": ["b21", "in"]},
+            {"id": "w48", "from": ["b22", "out"], "to": ["b23", "ms"]},
+            {"id": "w49", "from": ["b24", "out"], "to": ["n1", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

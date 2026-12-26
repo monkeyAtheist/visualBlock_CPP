@@ -2,8 +2,11 @@
 
     python3 -m pytest tests/test_core.py
 """
+import importlib.util
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -126,6 +129,178 @@ def test_exemple_tableaux(tmp_path):
     assert program_output(out) == ["Série conforme", "moyenne (V) = 0", "étendue (V) = 0", "écarts (V) = []", "conformes = []", "hors tolérance = 0"]
 
 
+def test_exemple_taches(tmp_path):
+    """Deux voies d'un banc relevées en même temps, chacune dans sa tâche (0.29) : chaque tâche fait ses
+    mesures, une par période, et rend leur moyenne ; le VI affiche un message pendant le relevé."""
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoTaches"), tmp_path / "DemoTaches")
+    code, out = cli("run", str(tmp_path / "DemoTaches"))
+    assert code == 0, out
+    assert program_output(out) == ["Relevé des deux voies en cours…", "tension moyenne (V) = 5.02", "courant moyen (A) = 0.124"]
+    code, out = cli("run", str(tmp_path / "DemoTaches"), "--", "--mesures=10", "--periode_ms=10")
+    assert code == 0, out
+    assert program_output(out) == ["Relevé des deux voies en cours…", "tension moyenne (V) = 5.045", "courant moyen (A) = 0.129"]
+    # Chaque voie dure 5 × 40 ms : le programme, à peine plus de 200 ms, et non 400.
+    exe = os.path.join(tmp_path, "DemoTaches", "build", "bin", "DemoTaches")
+    durations = []
+    for _ in range(3):
+        start = time.monotonic()
+        assert subprocess.run([exe], capture_output=True, timeout=20).returncode == 0
+        durations.append(time.monotonic() - start)
+    assert 0.19 < min(durations) < 0.36, durations
+
+
+def test_exemple_instruments(tmp_path):
+    """Un multimètre en réseau (0.30) : le simulateur de docs/, interrogé par le VI de l'exemple ; sans
+    simulateur, l'ouverture échoue avec une erreur −7 qui le dit."""
+    from faux_instrument import FauxInstrument   # noqa: E402
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoInstruments"), tmp_path / "DemoInstruments")
+    # L'exemple vise 127.0.0.1:5025, où écoute le simulateur de docs/ ; un port peut-être pris rendrait
+    # l'essai fragile : le VI vise plutôt un faux instrument qui répond comme le simulateur.
+    spec = importlib.util.spec_from_file_location("simulateur", os.path.join(ROOT, "docs", "simulateur_instrument.py"))
+    simulateur = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(simulateur)
+    with FauxInstrument(lambda cmd: simulateur.answer(cmd.decode("ascii"))) as inst:
+        main = tmp_path / "DemoInstruments" / "Main.vi.json"
+        main.write_text(main.read_text(encoding="utf-8").replace('"port": 5025', f'"port": {inst.port}'), encoding="utf-8")
+        code, out = cli("run", str(tmp_path / "DemoInstruments"))
+        assert code == 0, out
+        lines = program_output(out)
+        assert lines[0] == "FILAIRE,SIMULATEUR,0001,0.30"
+        assert re.fullmatch(r"tension moyenne \(V\) = 3\.(29|30|31)\d*", lines[1]), lines
+        assert lines[2:] == ['dernière erreur = 0,"No error"', "points de la trace = 1000"]
+        assert inst.commands == [b"*IDN?", b"CONF:VOLT:DC 10"] + [b"MEAS:VOLT:DC?"] * 5 + [b":WAV:DATA?", b"SYST:ERR?"]
+    code, out = cli("run", str(tmp_path / "DemoInstruments"))
+    assert code != 0 and "Erreur -7 : ouverture de l'instrument « 127.0.0.1:" in out, out
+
+
+def test_exemple_reglages(tmp_path):
+    """Les réglages d'un banc dans un fichier INI (0.31) : chaque clé lue a sa valeur par défaut, et
+    chaque exécution compte un lancement de plus dans le même fichier, qui garde ses commentaires."""
+    d = tmp_path / "DemoReglages"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoReglages"), d)
+    original = (d / "reglages.ini").read_text(encoding="utf-8")
+    for run in (1, 2):
+        code, out = cli("run", str(d))
+        assert code == 0, out
+        assert program_output(out) == ["nom du banc = Banc de démonstration", "voies = 8", "gain = 2.5", "simulation = false",
+                                       'sections = ["Banc", "Mesure", "Historique"]', f"lancements = {run}"]
+    assert (d / "reglages.ini").read_text(encoding="utf-8") == original.replace("lancements = 0", "lancements = 2")
+    from test_arrays import strict
+    strict(str(d))
+
+
+def test_exemple_json(tmp_path):
+    """Les réglages d'un banc dans un fichier JSON (0.32) : chaque valeur lue a sa valeur par défaut ;
+    chaque exécution compte un lancement de plus dans le même fichier, qui garde son indentation de
+    quatre espaces et l'écriture de ses nombres, et écrit ses mesures dans un fichier qu'elle crée. Une
+    réponse reçue en texte JSON se lit sans passer par un fichier."""
+    d = tmp_path / "DemoJson"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoJson"), d)
+    original = (d / "banc.json").read_text(encoding="utf-8")
+    assert '"gain": 2.50' in original and not (d / "resultats.json").exists()
+    for run in (1, 2):
+        code, out = cli("run", str(d))
+        assert code == 0, out
+        assert program_output(out) == ['noms du premier niveau = ["banc", "historique"]', f"lancements = {run}",
+                                       "nom du banc = Banc de démonstration", "voies = [1, 2, 4, 8]", "gain = 2.5", "simulation = false",
+                                       "tension de la voie 2 = 3.29", "mesures reçues = 2"]
+    assert (d / "banc.json").read_text(encoding="utf-8") == original.replace('"lancements": 0', '"lancements": 2')
+    assert (d / "resultats.json").read_text(encoding="utf-8") == '{\n  "mesures": {\n    "unité": "V",\n    "tensions": [3.31, 3.29, 3.3, 3.32]\n  }\n}\n'
+    from test_arrays import strict
+    strict(str(d))
+
+
+def test_exemple_synchro(tmp_path):
+    """Une acquisition, un traitement et un affichage, chacun dans sa tâche (0.33) : une file d'attente porte
+    les mesures, un jeton d'arrêt arrête l'acquisition et l'affichage, une section exclusive garde ensemble la
+    somme et le nombre des mesures. Rien ne se perd : le traitement retire tout ce que l'acquisition dépose."""
+    d = tmp_path / "DemoSynchro"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoSynchro"), d)
+    for duree in (300, 600):
+        code, out = cli("run", str(d), "--", f"--duree_ms={duree}", "--periode_ms=10")
+        assert code == 0, out
+        lines = program_output(out)
+        assert len(lines) >= 3, lines   # au moins un affichage, puis les deux sorties
+        assert all(re.fullmatch(r"\d+ mesures traitées, somme -?\d+\.\d\d", line) for line in lines[:-2]), lines
+        count = int(lines[-2].split(" = ")[1])
+        assert lines[-2] == f"mesures traitées = {count}" and lines[-1].startswith("moyenne = ")
+        # Une mesure toutes les 10 ms pendant la durée : au moins la moitié, au plus une de plus par période.
+        assert duree / 20 <= count <= duree / 10 + 2, (duree, count)
+        # La moyenne est celle de 2 sin(i / 5) sur les mesures 0 … count - 1 : aucune n'est perdue ni doublée.
+        expected = sum(2 * math.sin(i / 5) for i in range(count)) / count
+        assert abs(float(lines[-1].split(" = ")[1]) - expected) < 1e-9, (lines[-1], expected)
+    cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
+    # Chaque tâche porte son nom (0.34) : il la désigne si le programme se bloque.
+    assert 'flrt::Task tache_a1("la tâche « Acquisition »", stop_obtain_n6, [&] {' in cpp
+    assert 'flrt::Task tache_c1("la tâche « Affichage »", stop_obtain_n6, [&] {' in cpp and 'flrt::Task tache_b1("la tâche « Traitement »", [&] {' in cpp
+    assert cpp.count("const flrt::Guard section_") == 2
+    from test_arrays import strict
+    strict(str(d))
+
+
+def test_exemple_parallele(tmp_path):
+    """Une mesure par voie, toutes les voies en même temps (0.34) : une boucle For aux tours parallèles, un fil
+    d'exécution par tour. Le tunnel indexé rend les mesures dans l'ordre des voies ; le compteur atomique compte
+    celles qui sortent de la tolérance ; le tout dure une mesure, pas huit."""
+    d = tmp_path / "DemoParallele"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoParallele"), d)
+    for voies, attente in ((8, 150), (5, 60)):
+        code, out = cli("run", str(d), "--", f"--voies={voies}", f"--duree_d_une_mesure_ms={attente}")
+        assert code == 0, out
+        lines = program_output(out)
+        assert len(lines) == 3 and lines[0].startswith("mesures = [") and lines[2].startswith("durée totale (ms) = "), lines
+        mesures = [float(x) for x in lines[0][len("mesures = ["):-1].split(", ")]
+        attendu = [2 * math.sin(0.7 * i) for i in range(voies)]
+        assert len(mesures) == voies and all(abs(m - a) < 1e-12 for m, a in zip(mesures, attendu)), lines[0]
+        assert lines[1] == f"hors tolérance = {sum(1 for a in attendu if abs(a) > 1.5)}"
+        # Toutes les voies à la fois : la durée d'une mesure, et de quoi lancer les fils ; pas leur somme.
+        total = int(lines[2].split(" = ")[1])
+        assert attente <= total < attente * voies / 2, (attente, total)
+    cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
+    assert 'flrt::parallel_for(voies, -1, "un tour de la boucle For f1 du VI « Main »", [&](const int32_t i_f1) {' in cpp, cpp
+    assert "flrt::Slots<double> tours_f1_t4(voies);   // tunnel de sortie indexé : une case par tour\n" in cpp
+    assert "    const std::vector<double> tunnel_f1_t4 = tours_f1_t4.take();\n" in cpp
+    from test_arrays import strict
+    strict(str(d))
+
+
+@pytest.mark.skipif(os.name == "nt" and not shutil.which("sort"), reason="« sort » absent")
+def test_exemple_liaisons(tmp_path):
+    """Deux liaisons (0.35). Synchrone : un programme lancé, « sort », reçoit trois lignes sur son entrée et les
+    rend triées sur sa sortie. Asynchrone : un appareil simulé, dans une tâche, envoie trois mesures par TCP ;
+    elles arrivent dans une file d'attente pendant que le diagramme continue, et se lisent ensuite."""
+    d = tmp_path / "DemoLiaisons"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoLiaisons"), d)
+    code, out = cli("run", str(d))
+    assert code == 0, out
+    assert program_output(out) == ['triées = ["abricot", "poire", "pomme"]', "code de sortie = 0", 'mesures = ["12.1 V", "12.4 V", "12.2 V"]'], out
+    # Une autre commande, donnée en ligne de commande : le tri à l'envers. Rien n'est recompilé.
+    code, out = cli("run", str(d), "--", "--commande=sort -r")
+    assert code == 0 and "Déjà compilé" in out, out
+    assert program_output(out)[0] == 'triées = ["pomme", "poire", "abricot"]', out
+    # Une commande qui n'existe pas : l'interpréteur le dit sur la sortie d'erreur. Selon qui va le plus vite, le
+    # VI lui a écrit ses lignes avant qu'il finisse (rien n'en revient, et son code de sortie n'est pas 0), ou
+    # il a déjà fini, et l'écriture lève une erreur qui le dit.
+    for _ in range(6):
+        code, out = cli("run", str(d), "--", "--commande=filaire-commande-inconnue")
+        lines = program_output(out)
+        if code == 0:
+            assert 'triées = ["", "", ""]' in lines and not any(l == "code de sortie = 0" for l in lines), out
+        else:
+            assert "Erreur -10 : le programme « filaire-commande-inconnue » ne lit plus son entrée ; la liaison est fermée (VI « Main », bloc n" in out, out
+    exe = os.path.join(d, "build", "bin", "DemoLiaisons")
+    for _ in range(10):
+        r = subprocess.run([exe], capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0 and r.stdout.splitlines() == ['triées = ["abricot", "poire", "pomme"]', "code de sortie = 0",
+                                                               'mesures = ["12.1 V", "12.4 V", "12.2 V"]'], r.stdout + r.stderr
+    cpp = open(os.path.join(d, "build", "gen", "vi_Main.cpp"), encoding="utf-8").read()
+    assert 'flrt::Task tache_a1("la tâche « Appareil simulé »", [&] {' in cpp, cpp
+    assert 'flrt::link_write_line(process_start_n2, std::string("poire"), std::string("crlf"), (-1), ' in cpp
+    assert "queue_take_n24" in cpp and "flrt::link_receive_to_queue(tcp_connect_n21, queue_obtain_n22, " in cpp
+    from test_arrays import strict
+    strict(str(d))
+
+
 def test_exemples_avec_clang(tmp_path):
     shutil.copytree(os.path.join(ROOT, "examples", "DemoBlocsCpp"), tmp_path / "DemoBlocsCpp")
     code, out = cli("run", str(tmp_path / "DemoBlocsCpp"), "--toolchain", "clang")
@@ -159,8 +334,8 @@ def test_exemple_variables(tmp_path):
     assert code == 0, out
     assert program_output(out) == ["Lot conforme", "défauts relevés = 0", "maximum (V) = 5.2"]
     gen = tmp_path / "DemoVariables" / "build" / "gen"
-    assert sorted(os.listdir(gen)) == ["CMakeLists.txt", "fl_algebra.h", "fl_analysis.h", "fl_files.h", "fl_globals.cpp", "fl_globals.h", "fl_runtime.h", "fl_signal.h", "fl_text.h",
-                                       "main.cpp", "vi_Limites.cpp", "vi_Limites.h", "vi_Main.cpp", "vi_Main.h"]
+    assert sorted(os.listdir(gen)) == ["CMakeLists.txt", "fl_algebra.h", "fl_analysis.h", "fl_bytes.h", "fl_files.h", "fl_globals.cpp", "fl_globals.h", "fl_http.h", "fl_json.h", "fl_runtime.h", "fl_signal.h", "fl_sync.h",
+                                       "fl_text.h", "main.cpp", "vi_Limites.cpp", "vi_Limites.h", "vi_Main.cpp", "vi_Main.h"]
     limites = (gen / "vi_Limites.cpp").read_text(encoding="utf-8")
     assert "    const bool ge_n4 = mesure_V >= flg::limite_basse_V;\n" in limites
     # Seul le cas Faux de la condition agit : « if (!…) », sans branche vide.

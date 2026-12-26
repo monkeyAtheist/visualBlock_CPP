@@ -1,0 +1,45 @@
+{
+  "format": 39,
+  "description": "Le nombre de fois que paraît chaque mot du texte, en minuscules : un dictionnaire.",
+  "variables": [
+    {"id": "texte", "name": "texte", "type": "string", "scope": "in", "default": "le banc mesure la tension puis le banc mesure le courant"},
+    {"id": "compte", "name": "compte", "type": "dict<string,i32>", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Chaque mot du texte, en minuscules, et le nombre de fois qu'il paraît : un dictionnaire sur un registre à décalage, qui s'enrichit à chaque tour."}},
+      {"id": "r1", "type": "var", "x": 40, "y": 110, "props": {"var": "texte", "access": "read"}},
+      {"id": "b1", "type": "str.lower", "x": 150, "y": 90},
+      {"id": "k1", "type": "const.string", "x": 290, "y": 129, "props": {"value": " "}},
+      {"id": "b2", "type": "str.split", "x": 340, "y": 90},
+      {"id": "k2", "type": "const.dict", "x": 470, "y": 199, "props": {"type": "dict<string,i32>", "value": {}}},
+      {"id": "l", "type": "for", "x": 530, "y": 60, "w": 640, "h": 200, "tunnels": [{"id": "t1", "kind": "in", "y": 59, "mode": "index"}, {"id": "t2", "kind": "shift", "y": 149}], "frames": [
+        {
+          "nodes": [
+            {"id": "g", "type": "dict.get", "x": 60, "y": 40},
+            {"id": "n", "type": "num.inc", "x": 290, "y": 49},
+            {"id": "s", "type": "dict.set", "x": 370, "y": 40}
+          ],
+          "wires": [
+            {"id": "f1", "from": ["l", "t2"], "to": ["g", "dict"]},
+            {"id": "f2", "from": ["l", "t1"], "to": ["g", "key"]},
+            {"id": "f3", "from": ["g", "value"], "to": ["n", "x"]},
+            {"id": "f4", "from": ["l", "t2"], "to": ["s", "dict"]},
+            {"id": "f5", "from": ["l", "t1"], "to": ["s", "key"]},
+            {"id": "f6", "from": ["n", "out"], "to": ["s", "value"]},
+            {"id": "f7", "from": ["s", "out"], "to": ["l", "t2"]}
+          ]
+        }
+      ]},
+      {"id": "o1", "type": "var", "x": 1230, "y": 200, "props": {"var": "compte", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["b1", "s"]},
+      {"id": "w2", "from": ["b1", "out"], "to": ["b2", "s"]},
+      {"id": "w3", "from": ["k1", "out"], "to": ["b2", "sep"]},
+      {"id": "w4", "from": ["b2", "out"], "to": ["l", "t1"]},
+      {"id": "w5", "from": ["k2", "out"], "to": ["l", "t2"]},
+      {"id": "w6", "from": ["l", "t2"], "to": ["o1", "in"]}
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<!-- La fenêtre d'un programme à IHM (Filaire 0.61) : la face-avant de son VI principal. Le programme sert lui-même cette
+     page, la feuille de style de l'éditeur et les modules qui dessinent une face-avant ; js/ihm.js les fait vivre. -->
+<title>Programme</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2318222E'/%3E%3Cpath d='M8 10h8v12h8' fill='none' stroke='%23E07A10' stroke-width='3'/%3E%3Crect x='4' y='7' width='6' height='6' fill='%23fff'/%3E%3Crect x='22' y='19' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<style>
+/* La page n'est que la zone de la face-avant que le VI principal donne à sa fenêtre : ni barre d'outils, ni grille. */
+/* La zone à sa taille : centrée dans une fenêtre plus grande qu'elle (0.62), en haut à gauche d'une fenêtre plus petite,
+   qui défile alors. */
+body.ihm { display: flex; overflow: auto; background: var(--paper); }
+#ihm-zone { position: relative; overflow: hidden; flex: none; margin: auto; }
+/* La zone à l'échelle de la fenêtre (0.62) : js/ihm.js la place et la dimensionne ; rien ne défile. */
+body.ihm.fit { display: block; overflow: hidden; }
+body.ihm.fit #ihm-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
+/* Les boîtes de dialogue grandissent avec une zone agrandie (--ihm-boxes, que js/ihm.js tient à jour), dans la fenêtre. */
+body.ihm.fit .prog-dialog { width: min(430px, calc((100vw - 32px) / var(--ihm-boxes, 1))); transform: scale(var(--ihm-boxes, 1)); }
+body.ihm.fit .prog-text { max-height: calc(50vh / var(--ihm-boxes, 1)); }
+#ihm-sheet { position: absolute; min-width: 0; min-height: 0; background-image: none; }
+/* Le diagramme a fini : ses commandes ne sont plus lues. */
+body.ended .face-item[inert] { opacity: 0.6; }
+#ihm-status { position: fixed; right: 8px; bottom: 8px; z-index: 40; max-width: calc(100vw - 16px); padding: 2px 9px; border: 0; background: var(--ink-2); color: #fff; font-size: 11.5px; cursor: pointer; }
+#ihm-status.bad { background: var(--err); }
+</style>
+</head>
+<body class="ihm">
+<div id="ihm-zone"><div class="face-sheet" id="ihm-sheet"></div></div>
+<button type="button" id="ihm-status" hidden></button>
+<script type="module" src="/js/ihm.js"></script>
+</body>
+</html>

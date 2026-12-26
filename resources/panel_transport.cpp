@@ -1,0 +1,1370 @@
+// panel_transport.cpp — la face-avant d'un programme (Filaire 0.59) : le registre de ses commandes et de ses
+// indicateurs, et le serveur local qui les donne à l'éditeur. Voir panel_transport.h.
+//
+// Le serveur est fait des liaisons (link_transport.h) : une écoute TCP sur 127.0.0.1, un fil qui accepte, un fil par
+// requête (une connexion, une requête, une réponse). Le registre ne se détruit jamais : un fil du serveur peut encore
+// le lire quand le programme finit.
+//
+// L'IHM (0.61) : le même serveur donne aussi la page, compilée dans le programme, à la fenêtre qu'il ouvre
+// (ihm_transport.h) ; il sait quelles pages sont là, et arrête le programme quand la dernière s'en va.
+
+#include "panel_transport.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <fstream>
+#include <ios>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <set>
+#include <sstream>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "ihm_transport.h"
+#include "link_transport.h"
+
+namespace fl::panel {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+constexpr std::size_t kMaxHead = 16 * 1024;           // la ligne de requête et les en-têtes
+constexpr std::size_t kMaxBody = 8 * 1024 * 1024;     // une valeur réglée par la page : un grand tableau y tient
+constexpr int kRequestMs = 10000;                     // le temps laissé à une requête pour arriver en entier
+constexpr int kPollMs = 20000;                        // l'attente d'un changement, au plus
+constexpr int kIhmPollMs = 5000;                      // dans une IHM : la page redit plus souvent qu'elle est là
+constexpr long long kHandoffTalkMs = 1000;            // une page qui parle encore si longtemps après le retrait du navigateur lancé vit ailleurs
+constexpr int kMinGapMs = 30;                         // entre deux états rendus : trente par seconde au plus
+constexpr int kMaxWorkers = 48;                       // requêtes servies à la fois : une page demande d'un coup tous ses fichiers
+constexpr int kMaxDepth = 64;                         // profondeur d'une valeur JSON
+
+// ------------------------------------------------------------------------------------------------------------------
+// Le JSON de l'enveloppe : assez pour découper un objet en ses membres. Les valeurs elles-mêmes sont lues par
+// l'emplacement qui les reçoit (fl_panel.h).
+// ------------------------------------------------------------------------------------------------------------------
+
+void skipSpace(const std::string& s, std::size_t& i)
+{
+    while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) ++i;
+}
+
+int hexDigit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+void appendUtf8(std::string& out, unsigned cp)
+{
+    if (cp < 0x80u) {
+        out += static_cast<char>(cp);
+    } else if (cp < 0x800u) {
+        out += static_cast<char>(0xC0u | (cp >> 6));
+        out += static_cast<char>(0x80u | (cp & 0x3Fu));
+    } else if (cp < 0x10000u) {
+        out += static_cast<char>(0xE0u | (cp >> 12));
+        out += static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+        out += static_cast<char>(0x80u | (cp & 0x3Fu));
+    } else {
+        out += static_cast<char>(0xF0u | (cp >> 18));
+        out += static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu));
+        out += static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+        out += static_cast<char>(0x80u | (cp & 0x3Fu));
+    }
+}
+
+bool hex4(const std::string& s, std::size_t i, unsigned& value)
+{
+    if (i + 4 > s.size()) return false;
+    value = 0;
+    for (std::size_t k = 0; k < 4; ++k) {
+        const int d = hexDigit(s[i + k]);
+        if (d < 0) return false;
+        value = value * 16u + static_cast<unsigned>(d);
+    }
+    return true;
+}
+
+// Une chaîne JSON à partir de son guillemet ouvrant : i passe après son guillemet fermant. out, s'il est donné, la reçoit
+// décodée.
+bool readString(const std::string& s, std::size_t& i, std::string* out)
+{
+    if (i >= s.size() || s[i] != '"') return false;
+    ++i;
+    while (i < s.size()) {
+        const char c = s[i++];
+        if (c == '"') return true;
+        if (static_cast<unsigned char>(c) < 0x20u) return false;
+        if (c != '\\') {
+            if (out) *out += c;
+            continue;
+        }
+        if (i >= s.size()) return false;
+        const char e = s[i++];
+        char plain = 0;
+        switch (e) {
+            case '"': plain = '"'; break;
+            case '\\': plain = '\\'; break;
+            case '/': plain = '/'; break;
+            case 'b': plain = '\b'; break;
+            case 'f': plain = '\f'; break;
+            case 'n': plain = '\n'; break;
+            case 'r': plain = '\r'; break;
+            case 't': plain = '\t'; break;
+            case 'u': {
+                unsigned cp = 0;
+                if (!hex4(s, i, cp)) return false;
+                i += 4;
+                // Une paire de substitution : les deux moitiés d'un caractère au-delà de U+FFFF.
+                if (cp >= 0xD800u && cp <= 0xDBFFu && i + 6 <= s.size() && s[i] == '\\' && s[i + 1] == 'u') {
+                    unsigned low = 0;
+                    if (hex4(s, i + 2, low) && low >= 0xDC00u && low <= 0xDFFFu) {
+                        cp = 0x10000u + ((cp - 0xD800u) << 10) + (low - 0xDC00u);
+                        i += 6;
+                    }
+                }
+                if (cp >= 0xD800u && cp <= 0xDFFFu) cp = 0xFFFDu;   // une moitié seule
+                if (out) appendUtf8(*out, cp);
+                continue;
+            }
+            default: return false;
+        }
+        if (out) *out += plain;
+    }
+    return false;
+}
+
+// Passe une valeur JSON : i va de son premier caractère à celui qui la suit. Ne vérifie que sa forme d'ensemble (les
+// chaînes, l'emboîtement) : l'emplacement qui la reçoit la lit pour de bon.
+bool skipValue(const std::string& s, std::size_t& i, int depth)
+{
+    if (depth > kMaxDepth || i >= s.size()) return false;
+    const char c = s[i];
+    if (c == '"') return readString(s, i, nullptr);
+    if (c == '{' || c == '[') {
+        const char close = c == '{' ? '}' : ']';
+        ++i;
+        skipSpace(s, i);
+        if (i < s.size() && s[i] == close) {
+            ++i;
+            return true;
+        }
+        for (;;) {
+            skipSpace(s, i);
+            if (c == '{') {
+                if (!readString(s, i, nullptr)) return false;
+                skipSpace(s, i);
+                if (i >= s.size() || s[i] != ':') return false;
+                ++i;
+                skipSpace(s, i);
+            }
+            if (!skipValue(s, i, depth + 1)) return false;
+            skipSpace(s, i);
+            if (i >= s.size()) return false;
+            if (s[i] == close) {
+                ++i;
+                return true;
+            }
+            if (s[i] != ',') return false;
+            ++i;
+        }
+    }
+    // Un nombre, true, false, null : des caractères sans espace ni ponctuation de structure.
+    const std::size_t start = i;
+    while (i < s.size() && (std::isalnum(static_cast<unsigned char>(s[i])) || s[i] == '-' || s[i] == '+' || s[i] == '.')) ++i;
+    return i > start;
+}
+
+// Les éléments d'un tableau JSON, chacun tel qu'il est écrit.
+bool splitArray(const std::string& text, std::vector<std::string>& items)
+{
+    items.clear();
+    std::size_t i = 0;
+    skipSpace(text, i);
+    if (i >= text.size() || text[i] != '[') return false;
+    ++i;
+    skipSpace(text, i);
+    if (i < text.size() && text[i] == ']') {
+        ++i;
+    } else {
+        for (;;) {
+            skipSpace(text, i);
+            const std::size_t start = i;
+            if (!skipValue(text, i, 1)) return false;
+            items.push_back(text.substr(start, i - start));
+            skipSpace(text, i);
+            if (i >= text.size()) return false;
+            if (text[i] == ']') {
+                ++i;
+                break;
+            }
+            if (text[i] != ',') return false;
+            ++i;
+        }
+    }
+    skipSpace(text, i);
+    return i == text.size();
+}
+
+// Le texte d'une chaîne JSON écrite seule : « "abc" ».
+bool stringOf(const std::string& raw, std::string& out)
+{
+    out.clear();
+    std::size_t i = 0;
+    skipSpace(raw, i);
+    if (!readString(raw, i, &out)) return false;
+    skipSpace(raw, i);
+    return i == raw.size();
+}
+
+const std::string* memberOf(const std::vector<Member>& members, const char* name)
+{
+    for (const Member& m : members)
+        if (m.name == name) return &m.value;
+    return nullptr;
+}
+
+std::string quoted(const std::string& s)
+{
+    std::string out = "\"";
+    for (const char ch : s) {
+        switch (ch) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20u) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof buf, "\\u%04x", static_cast<unsigned>(static_cast<unsigned char>(ch)));
+                    out += buf;
+                } else {
+                    out += ch;
+                }
+        }
+    }
+    return out + "\"";
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Le registre
+// ------------------------------------------------------------------------------------------------------------------
+
+struct Gone {
+    std::string json;
+    std::uint64_t changed = 0;
+    std::vector<Sample> trail;      // ce qu'il avait gardé de ses écritures (0.60) : la page les lira encore
+    std::uint64_t before = 0;       // les écritures faites avant la première gardée
+};
+
+struct Registry {
+    std::mutex mu;                         // les listes ci-dessous ; pris avant le verrou d'un emplacement, jamais après
+    std::vector<Slot*> slots;
+    std::map<std::string, Gone> gone;      // la dernière valeur des emplacements détruits
+    std::map<std::string, std::string> initial;   // les valeurs de départ des commandes, telles qu'init.json les écrit
+    std::set<std::string> latched;         // celles des boutons armés
+    std::map<std::string, std::size_t> traced;   // les indicateurs dont chaque écriture est gardée (0.60), et combien
+    Clock::time_point origin = Clock::now();   // l'instant zéro des traces : l'ouverture de la face-avant
+    std::atomic<long long> gap{kMinGapMs}; // l'attente avant le prochain état, d'après la taille du dernier
+    std::string dir;                       // le dossier de l'exécution ; vide : pas de face-avant
+    std::string token;
+    std::atomic<std::uint64_t> version{1};
+    std::atomic<bool> done{false};
+    std::atomic<int> code{0};
+    std::atomic<bool> stopping{false};
+    std::atomic<bool> finalSeen{false};    // la page a reçu un état qui dit « done »
+    std::atomic<int> workers{0};
+    std::atomic<int> polling{0};           // demandes d'état en attente
+    std::atomic<bool> started{false};
+    std::atomic<bool> finished{false};
+    std::atomic<int> port{0};
+    std::atomic<long long> lastPoll{0};    // l'instant de la dernière demande d'état, en ms de l'horloge
+    std::atomic<long long> lastState{0};   // celui du dernier état rendu
+    std::unique_ptr<link::Listener> listener;
+    std::thread acceptor;
+
+    // --- L'IHM (0.61) : le programme a sa fenêtre ---
+    std::atomic<bool> ihm{false};
+    const Asset* assets = nullptr;         // les fichiers de la page
+    std::size_t assetCount = 0;
+    std::string stop;                      // la commande que la fermeture de la fenêtre met à vrai ; vide : aucune
+    bool closeAtEnd = false;               // la fenêtre se ferme quand le diagramme a fini
+    bool fullscreen = false;               // elle s'est ouverte en plein écran (0.62)
+    long long firstMs = 60000;             // l'attente de la première page
+    long long graceMs = 1500;              // après le départ de la dernière page : elle se recharge peut-être
+    long long goneMs = 12000;              // après l'arrêt du navigateur, sans nouvelle d'une page : plus que kIhmPollMs
+    long long handoffMs = 5000;            // un navigateur qui s'arrête plus tôt a passé l'adresse à un autre, déjà ouvert
+    long long stopMs = 10000;              // ce qu'on laisse au diagramme pour finir quand la fenêtre se ferme
+    // Les pages présentes, et l'instant de leur dernière demande (sous mu, comme tout ce qui suit jusqu'à « error »).
+    std::map<std::string, long long> pages;
+    // Le rang du dernier message de chaque page qui numérote les siens, et l'instant où il est arrivé : gardé un moment
+    // après son départ, pour reconnaître ses retardataires.
+    struct Rank {
+        long long last = -1;
+        long long at = 0;
+    };
+    std::map<std::string, Rank> ranks;
+    bool seen = false;                     // une page s'est présentée
+    long long emptySince = 0;              // l'instant où la dernière page est partie
+    long long lastHeard = 0;               // celui de la dernière demande d'une page
+    long long lastTick = 0;                // celui du dernier regard sur les pages
+    bool browserGone = false;              // le navigateur lancé s'est arrêté
+    long long browserGoneAt = 0;
+    bool browserEarly = false;             // il s'est arrêté à peine lancé : il a passé la main, ou il est mort
+    long long browserEarlyAt = 0;
+    bool handedOff = false;                // une page a parlé bien après : un autre navigateur montre la fenêtre
+    long long browserExitAt = 0;           // l'instant où le navigateur lancé s'est arrêté ; 0 : il tourne, ou il n'y en a pas
+    long long endedAt = 0;                 // celui de la fin du diagramme
+    std::uint64_t dialogId = 0;            // la boîte de dialogue en cours, et sa réponse
+    std::string dialogJson;
+    bool dialogOpen = false;
+    bool answered = false;
+    Answer answer;
+    std::string error;                     // l'erreur qui a arrêté le diagramme
+    std::mutex askMu;                      // une boîte de dialogue à la fois ; pris avant mu
+    std::atomic<bool> dialogs{false};      // une page sait montrer les boîtes de dialogue
+    std::atomic<bool> closing{false};      // la fenêtre doit se fermer
+    std::atomic<bool> windowGone{false};   // elle est fermée
+    std::thread watcher;
+};
+
+Registry& registry()
+{
+    static Registry* r = new Registry;   // jamais détruit : voir l'en-tête du fichier
+    return *r;
+}
+
+long long nowMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
+
+void complain(const std::string& text)
+{
+    std::fprintf(stderr, "Face-avant : %s\n", text.c_str());
+    std::fflush(stderr);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// HTTP
+// ------------------------------------------------------------------------------------------------------------------
+
+struct Request {
+    std::string method;
+    std::string path;
+    std::map<std::string, std::string> query;
+    std::map<std::string, std::string> headers;   // les noms en minuscules
+    std::string body;
+};
+
+std::string lower(std::string s)
+{
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s;
+}
+
+std::string trimmed(const std::string& s)
+{
+    std::size_t a = 0;
+    std::size_t b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r')) --b;
+    return s.substr(a, b - a);
+}
+
+// Lit une requête entière. status reste à zéro si elle est bien formée ; sinon c'est le statut à rendre (400, 413), ou −1
+// si la connexion s'est fermée ou n'a rien envoyé à temps : il n'y a alors rien à répondre.
+bool readRequest(link::Stream& stream, Request& req, int& status)
+{
+    status = 0;
+    const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(kRequestMs);
+    std::string data;
+    std::size_t headEnd = std::string::npos;
+    char buf[4096];
+    const auto more = [&]() {
+        const long long left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+        if (left <= 0 || registry().stopping) return false;
+        bool closed = false;
+        const std::size_t n = stream.receive(buf, sizeof buf, static_cast<int>((std::min)(left, 200LL)), closed);
+        if (n > 0) data.append(buf, n);
+        return n > 0 || !closed;
+    };
+    while (headEnd == std::string::npos) {
+        headEnd = data.find("\r\n\r\n");
+        if (headEnd != std::string::npos) break;
+        if (data.size() > kMaxHead) {
+            status = 400;
+            return false;
+        }
+        if (!more()) {
+            status = -1;
+            return false;
+        }
+    }
+    if (headEnd > kMaxHead) {   // un en-tête entier, mais trop long : arrivé d'un coup, il a passé le contrôle de la boucle
+        status = 400;
+        return false;
+    }
+    std::istringstream head(data.substr(0, headEnd));
+    std::string line;
+    if (!std::getline(head, line)) {
+        status = 400;
+        return false;
+    }
+    line = trimmed(line);
+    const std::size_t sp1 = line.find(' ');
+    const std::size_t sp2 = line.rfind(' ');
+    if (sp1 == std::string::npos || sp2 == sp1 || line.compare(sp2 + 1, 5, "HTTP/") != 0) {
+        status = 400;
+        return false;
+    }
+    req.method = line.substr(0, sp1);
+    const std::string target = line.substr(sp1 + 1, sp2 - sp1 - 1);
+    const std::size_t mark = target.find('?');
+    req.path = target.substr(0, mark);
+    if (mark != std::string::npos) {
+        std::size_t at = mark + 1;
+        while (at <= target.size()) {
+            const std::size_t amp = (std::min)(target.find('&', at), target.size());
+            const std::string pair = target.substr(at, amp - at);
+            const std::size_t eq = pair.find('=');
+            if (!pair.empty()) req.query[pair.substr(0, eq)] = eq == std::string::npos ? std::string() : pair.substr(eq + 1);
+            at = amp + 1;
+        }
+    }
+    while (std::getline(head, line)) {
+        const std::size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        req.headers[lower(trimmed(line.substr(0, colon)))] = trimmed(line.substr(colon + 1));
+    }
+    std::size_t length = 0;
+    const auto found = req.headers.find("content-length");
+    if (found != req.headers.end()) {
+        const std::string& text = found->second;
+        if (text.empty() || text.size() > 9 || text.find_first_not_of("0123456789") != std::string::npos) {
+            status = 400;
+            return false;
+        }
+        length = static_cast<std::size_t>(std::strtoul(text.c_str(), nullptr, 10));
+    }
+    if (length > kMaxBody) {
+        status = 413;
+        return false;
+    }
+    req.body = data.substr(headEnd + 4);
+    while (req.body.size() < length) {
+        const std::size_t before = data.size();
+        if (!more()) {
+            status = -1;
+            return false;
+        }
+        req.body.append(data, before, std::string::npos);
+    }
+    req.body.resize(length);
+    return true;
+}
+
+void respond(link::Stream& stream, int status, const std::string& body, const char* type = "application/json; charset=utf-8")
+{
+    const char* reason = status == 200 ? "OK" : status == 400 ? "Bad Request" : status == 403 ? "Forbidden" : status == 404 ? "Not Found"
+                       : status == 405 ? "Method Not Allowed" : status == 413 ? "Payload Too Large" : "Service Unavailable";
+    std::string out = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n";
+    out += std::string("Content-Type: ") + type + "\r\n";
+    out += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+    out += "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+    out += body;
+    const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(kRequestMs);
+    std::size_t sent = 0;
+    try {
+        while (sent < out.size() && Clock::now() < deadline && !registry().finished) sent += stream.send(out.data() + sent, out.size() - sent, 200);
+        stream.flush(1000);
+        stream.finish();
+    } catch (const link::Failure&) {
+        // La page est partie avant la réponse : rien à faire.
+    }
+}
+
+std::string failure(const std::string& why)
+{
+    return "{\"ok\":false,\"error\":" + quoted(why) + "}";
+}
+
+// Ce qui a changé depuis la version « since », tel que la page le lit.
+// Un nombre fini, par le texte le plus court qui le redonne.
+std::string numberText(double v)
+{
+    char buf[40];
+    for (int digits = 15; digits <= 17; ++digits) {
+        std::snprintf(buf, sizeof buf, "%.*g", digits, v);
+        if (std::strtod(buf, nullptr) == v) break;
+    }
+    return buf;
+}
+
+// Des écritures tracées, pour l'état : "id":{"at":N,"p":[instant, valeur, instant, valeur…]}. N est le nombre d'écritures
+// faites avant la première ; une valeur qui n'est pas un nombre fini vaut null.
+void addTrail(std::string& trails, const std::string& id, const Sample* samples, std::size_t count, std::uint64_t before)
+{
+    trails += (trails.empty() ? "" : ",") + quoted(id) + ":{\"at\":" + std::to_string(before) + ",\"p\":[";
+    for (std::size_t k = 0; k < count; ++k) {
+        if (k > 0) trails += ',';
+        trails += numberText(samples[k].t);
+        trails += ',';
+        if (std::isfinite(samples[k].v)) trails += numberText(samples[k].v);
+        else trails += "null";
+    }
+    trails += "]}";
+}
+
+std::string collect(std::uint64_t since, bool final)
+{
+    Registry& r = registry();
+    const int code = r.code.load();
+    // La version d'abord, les valeurs ensuite : un changement qui arrive entre les deux sera rendu deux fois, jamais perdu.
+    const std::uint64_t version = r.version.load();
+    std::string values;
+    std::string trails;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        std::string json;
+        std::vector<Sample> samples;
+        for (const Slot* slot : r.slots) {
+            // Les points tracés jusqu'à cette version, pas au-delà : ceux qui arrivent pendant qu'on rassemble seront du
+            // prochain état, et aucun n'est rendu deux fois.
+            samples.clear();
+            std::uint64_t before = 0;
+            if (slot->trail(since, version, samples, before)) addTrail(trails, slot->id, samples.data(), samples.size(), before);
+            std::uint64_t changed = 0;
+            json.clear();
+            if (!slot->snapshot(since, json, changed)) continue;
+            values += (values.empty() ? "" : ",") + quoted(slot->id) + ":" + json;
+        }
+        for (const auto& entry : r.gone) {
+            // Ce qu'un emplacement détruit (une variable locale, à la fin de son VI) avait gardé de ses écritures.
+            const std::vector<Sample>& kept = entry.second.trail;
+            std::size_t from = kept.size();
+            while (from > 0 && kept[from - 1].version > since) --from;
+            std::size_t to = from;
+            while (to < kept.size() && kept[to].version <= version) ++to;
+            if (to > from) addTrail(trails, entry.first, kept.data() + from, to - from, entry.second.before + from);
+            if (entry.second.changed <= since) continue;
+            values += (values.empty() ? "" : ",") + quoted(entry.first) + ":" + entry.second.json;
+        }
+    }
+    std::string more;
+    if (r.ihm || r.dialogs) {
+        // La boîte de dialogue qui attend sa réponse (0.61) ; et, dans une IHM, l'erreur qui a arrêté le diagramme, la
+        // fenêtre à fermer.
+        const std::lock_guard<std::mutex> lock(r.mu);
+        if (r.dialogOpen && !r.answered) more += ",\"dialog\":" + r.dialogJson;
+        if (!r.error.empty()) more += ",\"error\":" + quoted(r.error);
+        if (r.closing) more += ",\"closing\":true";
+    }
+    return "{\"version\":" + std::to_string(version) + ",\"done\":" + (final ? "true" : "false") + ",\"code\":" + std::to_string(code) +
+           ",\"values\":{" + values + "}" + (trails.empty() ? "" : ",\"trails\":{" + trails + "}") + more + "}";
+}
+
+// Écrit un fichier d'un seul tenant : sous un autre nom, puis renommé.
+bool writeWhole(const std::string& path, const std::string& text)
+{
+    {
+        std::ofstream out(path + ".tmp", std::ios::binary | std::ios::trunc);
+        out << text;
+        if (!out) return false;
+    }
+    std::remove(path.c_str());
+    return std::rename((path + ".tmp").c_str(), path.c_str()) == 0;
+}
+
+// L'état : ce qui a changé depuis « since ». Attend un changement, la fin du VI ou l'arrêt du serveur.
+std::string state(std::uint64_t since, bool& final)
+{
+    Registry& r = registry();
+    r.lastPoll = nowMs();
+    struct Waiting {
+        Waiting() { ++registry().polling; }
+        ~Waiting() { --registry().polling; }
+    } waiting;
+    const Clock::time_point until = Clock::now() + std::chrono::milliseconds(r.ihm ? kIhmPollMs : kPollMs);
+    // Une IHM dont le diagramme a fini attend encore : sa page reste là, et saura ainsi quand le programme s'en va.
+    while (r.version.load() <= since && (!r.done || r.ihm) && !r.stopping && Clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    // Pas plus de trente états par seconde : une boucle qui écrit sans cesse ne noie pas la page.
+    // Un état lourd (un grand tableau tracé à chaque tour) espace les suivants : 50 ms de plus par mégaoctet, une demi-seconde au plus.
+    for (;;) {
+        const long long wait = r.lastState.load() + r.gap.load() - nowMs();
+        if (wait <= 0 || r.stopping) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds((std::min)(wait, 10LL)));
+    }
+    final = r.done.load();
+    const std::string text = collect(since, final);
+    r.lastState = nowMs();
+    r.gap = (std::min)(500LL, kMinGapMs + static_cast<long long>(text.size() / 20000));
+    return text;
+}
+
+std::string set(const std::string& body)
+{
+    std::vector<Member> members;
+    if (!splitObject(body, members)) return failure("la demande n'est pas un objet JSON");
+    const std::string* idText = memberOf(members, "id");
+    std::string id;
+    if (!idText || !stringOf(*idText, id)) return failure("la demande ne dit pas quelle commande régler");
+    const auto flag = [&](const char* name) {
+        const std::string* v = memberOf(members, name);
+        return v && *v == "true";
+    };
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    Slot* slot = nullptr;
+    for (Slot* s : r.slots)
+        if (s->id == id) slot = s;
+    if (!slot) return failure("cette commande n'existe pas, ou n'existe plus");
+    if (!slot->control) return failure("« " + slot->name + " » est un indicateur : il ne se règle pas");
+    // La réponse dit la version où la commande a pris sa valeur : un état plus ancien ne la connaît pas encore.
+    const auto done = [&]() { return "{\"ok\":true,\"version\":" + std::to_string(slot->changed()) + "}"; };
+    if (flag("release")) {
+        slot->release();
+        return done();
+    }
+    const std::string* value = memberOf(members, "value");
+    if (!value) return failure("la demande ne donne pas de valeur");
+    std::string error;
+    if (!slot->assign(*value, flag("latch"), flag("held"), error)) return failure(error);
+    return done();
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// L'IHM (0.61) : les pages présentes, leurs fichiers, les boîtes de dialogue
+// ------------------------------------------------------------------------------------------------------------------
+
+// Un rang donné par une page : un entier sans signe, de seize chiffres au plus. -1 : elle n'en donne pas.
+long long rankOf(const std::string& text)
+{
+    if (text.empty() || text.size() > 16 || text.find_first_not_of("0123456789") != std::string::npos) return -1;
+    return std::strtoll(text.c_str(), nullptr, 10);
+}
+
+// Ce message d'une page dit-il encore quelque chose d'elle ? La page numérote ce qu'elle dit de sa présence (bonjour,
+// demande d'état, au revoir). Chaque message a sa liaison, et son fil ici : parti avant un autre, il peut être traité
+// après lui. C'est donc le rang, et non l'ordre d'arrivée, qui dit lequel est son dernier mot : un message d'un rang plus
+// petit que le dernier reçu est un retardataire. Sans rang, l'ordre d'arrivée fait foi. À appeler sous le verrou du
+// registre.
+bool counts(Registry& r, const std::string& page, long long rank)
+{
+    if (page.empty() || rank < 0) return true;
+    Registry::Rank& known = r.ranks[page];
+    if (rank < known.last) return false;
+    known.last = rank;
+    known.at = nowMs();
+    return true;
+}
+
+// Une page vient de parler. À appeler sous le verrou du registre.
+void heard(Registry& r, const std::string& page, long long rank)
+{
+    const long long now = nowMs();
+    r.lastHeard = now;
+    // Le navigateur lancé s'est retiré à peine lancé, et une page parle encore bien après : il avait passé la main.
+    if (r.browserEarly && now > r.browserEarlyAt + kHandoffTalkMs) r.handedOff = true;
+    if (page.empty() || !counts(r, page, rank)) return;
+    r.pages[page] = now;
+    r.seen = true;
+}
+
+// La fenêtre est-elle fermée ? Oui quand la dernière page a dit au revoir et qu'aucune n'est revenue (une page qui se
+// recharge part, puis revient), ou quand le navigateur lancé s'est arrêté et que plus aucune page ne parle. Une page
+// qui se tait n'est pas une page partie : une fenêtre réduite peut dormir des heures. Le navigateur lancé n'est pas
+// toujours celui qui montre la fenêtre (il a pu passer l'adresse à un autre, déjà ouvert) : son arrêt ne compte que si la
+// page, qui redemande l'état toutes les cinq secondes au moins, se tait plus longtemps que cela. C'est ce silence qui se
+// mesure, depuis la dernière demande reçue : une demande que le navigateur avait envoyée juste avant de s'arrêter arrive
+// encore après lui, et ne dit pas qu'une page vit. Un navigateur arrêté à peine lancé a passé la main, ou il est mort (tué,
+// planté) : ce qui les distingue, c'est que la page du premier parle encore bien après (handedOff) ; tant que ce n'est pas
+// arrivé, le même silence vaut fenêtre fermée. À appeler sous le verrou du registre.
+bool windowClosed(Registry& r)
+{
+    const long long now = nowMs();
+    // L'ordinateur sort de veille : le temps écoulé ne dit rien des pages, qui dormaient aussi.
+    if (r.lastTick != 0 && now - r.lastTick > 5000) {
+        r.emptySince = now;
+        r.browserGoneAt = now;
+        r.browserEarlyAt = now;
+        r.lastHeard = now;
+    }
+    r.lastTick = now;
+    if (!r.seen) return false;
+    if (r.pages.empty() && (r.closing || now - r.emptySince >= r.graceMs)) return true;
+    // La fenêtre devait se fermer à la fin du diagramme, et le navigateur lancé s'est arrêté depuis : elle est fermée, que
+    // l'au revoir de sa page soit arrivé ou non (un navigateur qui s'arrête avec sa dernière fenêtre ne l'envoie pas toujours).
+    if (r.closing && r.browserExitAt != 0 && r.browserExitAt >= r.endedAt) return true;
+    if (r.browserGone && now - (std::max)(r.browserGoneAt, r.lastHeard) >= r.goneMs) return true;
+    return r.browserEarly && !r.handedOff && now - (std::max)(r.browserEarlyAt, r.lastHeard) >= r.goneMs;
+}
+
+// Le navigateur lancé pour la fenêtre s'est arrêté au bout de « lifetime » ms. Tout de suite après son lancement, ce n'est
+// d'ordinaire pas la fenêtre qui s'est fermée : un navigateur déjà ouvert sur le même profil a reçu l'adresse, et le
+// processus lancé s'est retiré. Mais il a pu aussi mourir à peine lancé : windowClosed les départage, par ce que dit la page.
+void browserExited(long long lifetime)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    const long long now = nowMs();
+    r.browserExitAt = now;
+    if (lifetime < r.handoffMs) {
+        r.browserEarly = true;
+        r.browserEarlyAt = now;
+        return;
+    }
+    r.browserGone = true;
+    r.browserGoneAt = now;
+}
+
+// Un fichier de la page.
+void serveAsset(link::Stream& stream, const std::string& path)
+{
+    Registry& r = registry();
+    const std::string name = path.size() > 1 ? path.substr(1) : std::string("index.html");
+    for (std::size_t k = 0; k < r.assetCount; ++k) {
+        const Asset& a = r.assets[k];
+        if (name != a.path) continue;
+        respond(stream, 200, std::string(reinterpret_cast<const char*>(a.data), a.size), a.type);
+        return;
+    }
+    respond(stream, 404, failure("adresse inconnue"));
+}
+
+// L'identifiant de la page qui parle, dans le corps de sa demande.
+std::string pageOf(const std::vector<Member>& members)
+{
+    std::string id;
+    const std::string* raw = memberOf(members, "page");
+    if (!raw || !stringOf(*raw, id) || id.size() > 64) return std::string();
+    return id;
+}
+
+// Le rang qu'elle donne à ce message (« n »), s'il en a un.
+long long rankOf(const std::vector<Member>& members)
+{
+    const std::string* raw = memberOf(members, "n");
+    return raw ? rankOf(*raw) : -1;
+}
+
+// La page se présente : elle dit les indicateurs dont elle trace chaque écriture, et si elle sait montrer une boîte de
+// dialogue.
+std::string hello(const std::string& body)
+{
+    std::vector<Member> members;
+    if (!splitObject(body, members)) return failure("la demande n'est pas un objet JSON");
+    const std::string page = pageOf(members);
+    if (page.empty()) return failure("la page ne dit pas qui elle est");
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    heard(r, page, rankOf(members));
+    if (const std::string* d = memberOf(members, "dialogs"); d && *d == "true") r.dialogs = true;
+    std::vector<Member> traced;
+    if (const std::string* t = memberOf(members, "traced"); t && splitObject(*t, traced)) {
+        for (const Member& m : traced) {
+            const unsigned long long wanted = std::strtoull(m.value.c_str(), nullptr, 10);
+            const std::size_t capacity = wanted == 0 ? kTrail : static_cast<std::size_t>((std::min)(wanted, static_cast<unsigned long long>(kTrailMax)));
+            // Déjà tracé ainsi (la page se recharge) : sa trace reste.
+            if (const auto known = r.traced.find(m.name); known != r.traced.end() && known->second == capacity) continue;
+            r.traced[m.name] = capacity;
+            for (Slot* slot : r.slots)
+                if (slot->id == m.name) slot->trace(capacity);
+        }
+    }
+    return "{\"ok\":true}";
+}
+
+// La page s'en va.
+std::string bye(const std::string& body)
+{
+    std::vector<Member> members;
+    if (!splitObject(body, members)) return failure("la demande n'est pas un objet JSON");
+    const std::string page = pageOf(members);
+    const long long rank = rankOf(members);
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    // Elle a reparlé depuis cet au revoir, parti avant : elle est là.
+    if (!counts(r, page, rank)) return "{\"ok\":true}";
+    if (r.pages.erase(page) > 0 && r.pages.empty()) r.emptySince = nowMs();
+    // L'au revoir d'une page qu'on n'a pas encore vue : sa fenêtre s'est fermée à peine ouverte, et son bonjour, parti
+    // avant, n'est pas encore traité (il ne comptera plus). Elle est venue, et elle est partie.
+    if (rank >= 0 && !page.empty() && !r.seen) {
+        r.seen = true;
+        if (r.pages.empty()) r.emptySince = nowMs();
+    }
+    // Les rangs des pages parties depuis une minute ne servent plus : leurs retardataires sont arrivés depuis longtemps.
+    const long long now = nowMs();
+    for (auto it = r.ranks.begin(); it != r.ranks.end();) {
+        if (r.pages.count(it->first) == 0 && it->first != page && now - it->second.at > 60000) it = r.ranks.erase(it);
+        else ++it;
+    }
+    return "{\"ok\":true}";
+}
+
+// La réponse à la boîte de dialogue en cours.
+std::string answerTo(const std::string& body)
+{
+    std::vector<Member> members;
+    if (!splitObject(body, members)) return failure("la demande n'est pas un objet JSON");
+    const std::string* id = memberOf(members, "id");
+    const std::string* button = memberOf(members, "button");
+    if (!id || !button) return failure("la réponse ne dit ni à quelle boîte elle répond, ni par quel bouton");
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    if (!r.dialogOpen || r.answered || std::strtoull(id->c_str(), nullptr, 10) != r.dialogId) return failure("cette boîte n'attend plus de réponse");
+    r.answer = Answer();
+    r.answer.button = static_cast<int>(std::strtol(button->c_str(), nullptr, 10));
+    if (const std::string* text = memberOf(members, "text")) stringOf(*text, r.answer.text);
+    r.answered = true;
+    return "{\"ok\":true}";
+}
+
+// Une boîte de dialogue telle que la page la lit.
+std::string dialogJson(const Dialog& d, std::uint64_t id)
+{
+    std::string buttons;
+    for (const std::string& b : d.buttons) buttons += (buttons.empty() ? "" : ",") + quoted(b);
+    return "{\"id\":" + std::to_string(id) + ",\"kind\":" + quoted(d.kind) + ",\"title\":" + quoted(d.title) + ",\"text\":" + quoted(d.text) +
+           ",\"buttons\":[" + buttons + "],\"value\":" + quoted(d.value) + ",\"check\":" + quoted(d.check) + ",\"cancel\":" + (d.cancel ? "true" : "false") + "}";
+}
+
+// Arrête le serveur : plus de requête acceptée, celles qui sont servies finissent.
+void shutServer(Registry& r)
+{
+    r.stopping = true;
+    if (r.acceptor.joinable()) r.acceptor.join();
+    const Clock::time_point drained = Clock::now() + std::chrono::milliseconds(1500);
+    while (r.workers.load() > 0 && Clock::now() < drained) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    r.finished = true;
+    if (r.workers.load() == 0) r.listener.reset();   // un fil encore là s'en sert peut-être : l'écoute se fermera avec le programme
+}
+
+// Le fil qui surveille la fenêtre pendant que le diagramme tourne. Quand elle se ferme : la commande d'arrêt, s'il y en a
+// une, passe à vrai, et le diagramme a dix secondes pour finir de lui-même ; sinon, ou passé ce délai, le programme
+// s'arrête là — comme le fait la fermeture de la face-avant d'un VI qui tourne.
+void watchWindow()
+{
+    Registry& r = registry();
+    for (;;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (r.stopping) return;
+        {
+            const std::lock_guard<std::mutex> lock(r.mu);
+            if (!windowClosed(r)) continue;
+        }
+        r.windowGone = true;
+        ++r.version;   // ce qui attend un changement le voit
+        if (r.done) return;   // le diagramme a fini : closeIhm rend la main
+        bool pressed = false;
+        if (!r.stop.empty()) {
+            const std::lock_guard<std::mutex> lock(r.mu);
+            for (Slot* slot : r.slots) {
+                if (slot->id != r.stop || !slot->control) continue;
+                std::string ignored;
+                pressed = slot->assign("true", false, false, ignored);
+            }
+        }
+        if (pressed) {
+            const Clock::time_point until = Clock::now() + std::chrono::milliseconds(r.stopMs);
+            while (!r.done && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if (r.done) return;
+        }
+        std::fflush(stdout);
+        std::fflush(stderr);
+        std::_Exit(0);
+    }
+}
+
+// Un jeton que rien ne devine : 128 bits.
+std::string randomToken()
+{
+    std::random_device device;
+    int here = 0;
+    std::seed_seq seed{static_cast<std::uint64_t>(device()), static_cast<std::uint64_t>(device()), static_cast<std::uint64_t>(device()),
+                       static_cast<std::uint64_t>(std::chrono::system_clock::now().time_since_epoch().count()),
+                       static_cast<std::uint64_t>(Clock::now().time_since_epoch().count()),
+                       static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&here)),
+                       static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&registry()))};
+    std::mt19937_64 engine(seed);
+    static const char kHex[] = "0123456789abcdef";
+    std::string out;
+    for (int k = 0; k < 2; ++k) {
+        std::uint64_t v = engine();
+        for (int i = 0; i < 16; ++i, v >>= 4) out += kHex[v & 15];
+    }
+    return out;
+}
+
+long long envMs(const char* name, long long fallback)
+{
+    const char* text = std::getenv(name);
+    if (!text || !*text) return fallback;
+    char* end = nullptr;
+    const long long value = std::strtoll(text, &end, 10);
+    return end && *end == '\0' && value >= 0 ? value : fallback;
+}
+
+void serve(std::unique_ptr<link::Stream> stream)
+{
+    Registry& r = registry();
+    Request req;
+    int status = 0;
+    bool final = false;
+    try {
+        if (!readRequest(*stream, req, status)) {
+            if (status > 0) respond(*stream, status, failure(status == 413 ? "la valeur est trop longue" : "la requête est mal formée"));
+            return;
+        }
+        // Qui parle : cette machine, par l'adresse du serveur, et avec le jeton de l'exécution.
+        const std::string host = lower(req.headers["host"]);
+        const std::string own = ":" + std::to_string(r.port.load());
+        if (host != "127.0.0.1" + own && host != "localhost" + own) {
+            respond(*stream, 403, failure("hôte refusé"));
+            return;
+        }
+        // L'IHM (0.61) : les fichiers de la page se donnent sans jeton, ce ne sont que des fichiers.
+        const bool api = req.path == "/state" || req.path == "/set" || req.path == "/hello" || req.path == "/bye" || req.path == "/answer";
+        if (r.ihm && !api) {
+            if (req.method == "GET") serveAsset(*stream, req.path);
+            else respond(*stream, 405, failure("méthode non permise"));
+            return;
+        }
+        if (r.token.empty() || req.query["t"] != r.token) {
+            respond(*stream, 403, failure("jeton refusé"));
+            return;
+        }
+        // La réponse à une boîte de dialogue : de la fenêtre d'une IHM, ou de l'éditeur pour un VI exécuté depuis sa face-avant.
+        if ((r.ihm && (req.path == "/hello" || req.path == "/bye")) || ((r.ihm || r.dialogs) && req.path == "/answer")) {
+            if (req.method != "POST") {
+                respond(*stream, 405, failure("méthode non permise"));
+                return;
+            }
+            respond(*stream, 200, req.path == "/hello" ? hello(req.body) : req.path == "/bye" ? bye(req.body) : answerTo(req.body));
+            if (req.path == "/answer") ++r.version;   // la boîte se referme : la page qui attend l'état le voit
+            return;
+        }
+        if (req.path == "/state") {
+            if (req.method != "GET") {
+                respond(*stream, 405, failure("méthode non permise"));
+                return;
+            }
+            const std::string& text = req.query["since"];
+            if (text.size() > 19 || text.find_first_not_of("0123456789") != std::string::npos) {
+                respond(*stream, 400, failure("« since » n'est pas un nombre"));
+                return;
+            }
+            const std::uint64_t since = text.empty() ? 0 : std::strtoull(text.c_str(), nullptr, 10);
+            if (r.ihm) {
+                // La page qui demande l'état est là, même si elle a dit au revoir un peu vite : à moins que cette
+                // demande ne soit partie avant son au revoir (son rang le dit).
+                const std::string& page = req.query["page"];
+                const long long rank = rankOf(req.query["n"]);
+                const std::lock_guard<std::mutex> lock(r.mu);
+                heard(r, page.size() <= 64 ? page : std::string(), rank);
+            }
+            respond(*stream, 200, state(since, final));
+            if (final) r.finalSeen = true;
+        } else if (req.path == "/set") {
+            if (req.method != "POST") {
+                respond(*stream, 405, failure("méthode non permise"));
+                return;
+            }
+            respond(*stream, 200, set(req.body));
+        } else {
+            respond(*stream, 404, failure("adresse inconnue"));
+        }
+    } catch (const std::exception&) {
+        // Une liaison qui casse, la mémoire qui manque pour une requête : cette requête est perdue, le programme continue.
+    }
+}
+
+void acceptLoop()
+{
+    Registry& r = registry();
+    while (!r.stopping) {
+        std::unique_ptr<link::Stream> stream;
+        try {
+            stream = r.listener->accept(100);
+        } catch (const link::Failure&) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            continue;
+        }
+        if (!stream) continue;
+        if (r.workers.load() >= kMaxWorkers) {
+            respond(*stream, 503, failure("trop de requêtes à la fois"));
+            continue;
+        }
+        ++r.workers;
+        // Le fil est détaché : finish attend que leur compte revienne à zéro. Il ne commence qu'une fois détaché
+        // (launchDetached, ihm_transport.h) : sous Windows avec MinGW-w64, un fil détaché alors qu'il avait déjà fini pouvait
+        // empêcher le suivant de démarrer, et sa requête restait sans réponse, la liaison ouverte.
+        try {
+            // La liaison est à qui sert la requête : dans un pointeur partagé, que la fonction lancée peut copier.
+            const auto job = std::make_shared<std::unique_ptr<link::Stream>>(std::move(stream));
+            fl::ihm::launchDetached([job] {
+                serve(std::move(*job));
+                --registry().workers;
+            });
+        } catch (const std::exception&) {
+            --r.workers;   // le système refuse un fil de plus, ou la mémoire manque : la liaison se ferme
+        }
+    }
+}
+
+}  // namespace
+
+// ------------------------------------------------------------------------------------------------------------------
+// Ce que voit fl_panel.h
+// ------------------------------------------------------------------------------------------------------------------
+
+bool splitObject(const std::string& text, std::vector<Member>& members)
+{
+    members.clear();
+    std::size_t i = 0;
+    skipSpace(text, i);
+    if (i >= text.size() || text[i] != '{') return false;
+    ++i;
+    skipSpace(text, i);
+    if (i < text.size() && text[i] == '}') {
+        ++i;
+    } else {
+        for (;;) {
+            skipSpace(text, i);
+            Member m;
+            if (!readString(text, i, &m.name)) return false;
+            skipSpace(text, i);
+            if (i >= text.size() || text[i] != ':') return false;
+            ++i;
+            skipSpace(text, i);
+            const std::size_t start = i;
+            if (!skipValue(text, i, 1)) return false;
+            m.value = text.substr(start, i - start);
+            bool replaced = false;
+            for (Member& known : members) {
+                if (known.name != m.name) continue;
+                known.value = m.value;
+                replaced = true;
+            }
+            if (!replaced) members.push_back(std::move(m));
+            skipSpace(text, i);
+            if (i >= text.size()) return false;
+            if (text[i] == '}') {
+                ++i;
+                break;
+            }
+            if (text[i] != ',') return false;
+            ++i;
+        }
+    }
+    skipSpace(text, i);
+    return i == text.size();
+}
+
+std::uint64_t nextVersion()
+{
+    return ++registry().version;
+}
+
+double elapsed()
+{
+    return std::chrono::duration<double>(Clock::now() - registry().origin).count();
+}
+
+void add(Slot& slot)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    r.slots.push_back(&slot);
+    r.gone.erase(slot.id);
+    if (const auto traced = r.traced.find(slot.id); traced != r.traced.end()) slot.trace(traced->second);
+    if (!slot.control) return;
+    const auto found = r.initial.find(slot.id);
+    if (found == r.initial.end()) return;
+    std::string error;
+    if (!slot.assign(found->second, r.latched.count(slot.id) > 0, false, error))
+        complain("la valeur donnée à « " + slot.name + " » ne convient pas (" + error + ") : elle garde sa valeur initiale.");
+}
+
+void remove(Slot& slot)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    const auto at = std::find(r.slots.begin(), r.slots.end(), &slot);
+    if (at == r.slots.end()) return;
+    r.slots.erase(at);
+    if (r.dir.empty() && !r.ihm) return;   // sans face-avant, personne ne la lira
+    Gone last;
+    slot.trail(0, ~std::uint64_t{0}, last.trail, last.before);   // toute sa trace : elle reste lisible jusqu'au dernier état
+    if (slot.snapshot(0, last.json, last.changed)) {
+        last.changed = ++r.version;   // la page la relit une dernière fois : elle ne changera plus
+        r.gone[slot.id] = std::move(last);
+    }
+}
+
+bool open(int& argc, char** argv)
+{
+    Registry& r = registry();
+    static const char kOption[] = "--filaire-face=";
+    std::string dir;
+    int kept = 1;
+    for (int k = 1; k < argc; ++k) {
+        if (argv[k] && std::strncmp(argv[k], kOption, sizeof kOption - 1) == 0) dir = argv[k] + sizeof kOption - 1;
+        else argv[kept++] = argv[k];
+    }
+    if (kept < argc) argv[kept] = nullptr;
+    argc = kept;
+    if (dir.empty()) return false;
+    std::ifstream in(dir + "/init.json", std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<Member> members;
+    if (!in || !splitObject(text, members)) {
+        complain("le fichier « " + dir + "/init.json » ne se lit pas : le programme tourne sans face-avant.");
+        return false;
+    }
+    std::string token;
+    const std::string* t = memberOf(members, "token");
+    if (!t || !stringOf(*t, token) || token.empty()) {
+        complain("le fichier « " + dir + "/init.json » ne donne pas de jeton : le programme tourne sans face-avant.");
+        return false;
+    }
+    const std::lock_guard<std::mutex> lock(r.mu);
+    r.dir = dir;
+    r.token = token;
+    std::vector<Member> values;
+    if (const std::string* v = memberOf(members, "values"); v && splitObject(*v, values))
+        for (Member& m : values) r.initial[m.name] = std::move(m.value);
+    std::vector<std::string> ids;
+    if (const std::string* l = memberOf(members, "latched"); l && splitArray(*l, ids)) {
+        std::string id;
+        for (const std::string& raw : ids)
+            if (stringOf(raw, id)) r.latched.insert(id);
+    }
+    // Les indicateurs à tracer : { identifiant : longueur de la trace }.
+    std::vector<Member> traced;
+    if (const std::string* tr = memberOf(members, "traced"); tr && splitObject(*tr, traced)) {
+        for (const Member& m : traced) {
+            const unsigned long long wanted = std::strtoull(m.value.c_str(), nullptr, 10);
+            r.traced[m.name] = wanted == 0 ? kTrail : static_cast<std::size_t>((std::min)(wanted, static_cast<unsigned long long>(kTrailMax)));
+        }
+    }
+    // Qui a lancé le VI sait montrer une boîte de dialogue (0.61) : l'éditeur, sur la face-avant.
+    if (const std::string* shown = memberOf(members, "dialogs"); shown && *shown == "true") r.dialogs = true;
+    r.origin = Clock::now();
+    return true;
+}
+
+void start()
+{
+    Registry& r = registry();
+    if (r.dir.empty() || r.started.exchange(true)) return;
+    try {
+        r.listener = link::listenTcp("127.0.0.1", 0);
+    } catch (const link::Failure& e) {
+        complain(std::string("le serveur local ne s'ouvre pas (") + e.what() + ") : le programme tourne sans elle.");
+        return;
+    }
+    r.port = r.listener->port();
+    r.acceptor = std::thread(acceptLoop);
+    // Le port : l'éditeur lit ce fichier pour savoir où joindre le programme.
+    if (!writeWhole(r.dir + "/port", std::to_string(r.port.load()) + "\n"))
+        complain("le fichier « " + r.dir + "/port » ne s'écrit pas : l'éditeur ne verra pas la face-avant.");
+}
+
+void finish(int code)
+{
+    Registry& r = registry();
+    if (!r.listener || r.finished) return;
+    r.code = code;
+    r.done = true;
+    ++r.version;
+    // Les dernières valeurs, dans le dossier de l'exécution : un VI qui finit avant que la page ait demandé son état (la
+    // plupart : un calcul) les lui laisse là, où l'éditeur les lit quand le programme ne répond plus.
+    writeWhole(r.dir + "/final.json", collect(0, true));
+    // La page attend l'état, ou vient de le demander : on lui laisse le temps de lire le dernier. Sinon personne n'écoute.
+    const Clock::time_point until = Clock::now() + std::chrono::milliseconds(2000);
+    const auto listening = [&]() { return r.polling.load() > 0 || (r.lastPoll.load() != 0 && nowMs() - r.lastPoll.load() < 3000); };
+    while (!r.finalSeen && listening() && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    r.stopping = true;
+    if (r.acceptor.joinable()) r.acceptor.join();
+    const Clock::time_point drained = Clock::now() + std::chrono::milliseconds(1500);
+    while (r.workers.load() > 0 && Clock::now() < drained) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    r.finished = true;
+    if (r.workers.load() == 0) r.listener.reset();   // un fil encore là s'en sert peut-être : l'écoute se fermera avec le programme
+    std::remove((r.dir + "/port").c_str());
+}
+
+int port()
+{
+    return registry().port.load();
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// L'IHM d'un programme (0.61)
+// ------------------------------------------------------------------------------------------------------------------
+
+bool openIhm(const Ihm& ihm)
+{
+    Registry& r = registry();
+    if (r.started.exchange(true)) return false;
+    // Ce qu'une fenêtre d'application ajoute autour de sa page : ses bords et sa barre de titre. La page corrige ensuite
+    // la taille au pixel près, là où le navigateur le lui permet.
+    constexpr int kFrameWidth = 16;
+    constexpr int kFrameHeight = 39;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.assets = ihm.assets;
+        r.assetCount = ihm.assetCount;
+        r.stop = ihm.stop;
+        r.closeAtEnd = ihm.closeAtEnd;
+        r.fullscreen = ihm.start == 2;
+        r.token = randomToken();
+        r.firstMs = envMs("FILAIRE_IHM_FIRST_MS", r.firstMs);
+        r.graceMs = envMs("FILAIRE_IHM_GRACE_MS", r.graceMs);
+        r.goneMs = envMs("FILAIRE_IHM_GONE_MS", r.goneMs);
+        r.handoffMs = envMs("FILAIRE_IHM_HANDOFF_MS", r.handoffMs);
+        r.stopMs = envMs("FILAIRE_IHM_STOP_MS", r.stopMs);
+        r.lastTick = nowMs();
+    }
+    r.ihm = true;
+    const std::string app = ihm.app.empty() ? std::string("Programme") : ihm.app;
+    try {
+        r.listener = link::listenTcp("127.0.0.1", 0);
+    } catch (const link::Failure& e) {
+        fl::ihm::alert(app, std::string("Le serveur local de la fenêtre ne s'ouvre pas (") + e.what() + ") : le programme ne peut pas montrer son IHM.");
+        return false;
+    }
+    r.port = r.listener->port();
+    r.acceptor = std::thread(acceptLoop);
+    const std::string url = "http://127.0.0.1:" + std::to_string(r.port.load()) + "/?t=" + r.token;
+    const char* wanted = std::getenv("FILAIRE_IHM_BROWSER");
+    const std::string browser = wanted ? wanted : "";
+    if (browser == "aucun" || browser == "none") {
+        // Aucune fenêtre : l'adresse est dite, à qui veut montrer la page.
+        std::fprintf(stderr, "IHM : %s\n", url.c_str());
+        std::fflush(stderr);
+    } else {
+        fl::ihm::WindowSettings window;
+        window.url = url;
+        window.app = app;
+        window.width = ihm.width > 0 && ihm.height > 0 ? ihm.width + kFrameWidth : 0;
+        window.height = ihm.width > 0 && ihm.height > 0 ? ihm.height + kFrameHeight : 0;
+        window.start = ihm.start == 2 ? fl::ihm::Start::Fullscreen : ihm.start == 1 ? fl::ihm::Start::Maximized : fl::ihm::Start::Sized;
+        std::string why;
+        if (!fl::ihm::openWindow(fl::ihm::findBrowser(), window, browserExited, why) && !fl::ihm::openDefault(url)) {
+            fl::ihm::alert(app, "La fenêtre du programme ne s'ouvre pas : " + why + ". Installez Microsoft Edge ou Google Chrome, puis relancez le programme.");
+            shutServer(r);
+            return false;
+        }
+    }
+    // La page : une minute pour se présenter.
+    const Clock::time_point until = Clock::now() + std::chrono::milliseconds(r.firstMs);
+    for (;;) {
+        {
+            const std::lock_guard<std::mutex> lock(r.mu);
+            if (r.seen) break;
+        }
+        if (Clock::now() >= until) {
+            fl::ihm::alert(app, "La fenêtre du programme s'est ouverte, mais sa page ne s'est pas présentée : le programme s'arrête.");
+            fl::ihm::closeWindow();
+            shutServer(r);
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.origin = Clock::now();   // l'instant zéro des traces : le départ du diagramme
+    }
+    r.watcher = std::thread(watchWindow);
+    return true;
+}
+
+int closeIhm(int code, const std::string& error)
+{
+    Registry& r = registry();
+    if (!r.ihm || !r.listener || r.finished) return code;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.error = error;
+        r.endedAt = nowMs();
+    }
+    r.code = code;
+    // Sur une erreur, la fenêtre reste : c'est là qu'on lit pourquoi le programme s'est arrêté.
+    if (r.closeAtEnd && error.empty()) r.closing = true;
+    r.done = true;
+    ++r.version;
+    const Clock::time_point start = Clock::now();
+    bool forced = false;
+    while (!r.windowGone) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!r.closing) continue;
+        // La fenêtre devait se fermer d'elle-même. Elle ne l'a pas fait en trois secondes : le navigateur lancé est arrêté ;
+        // en cinq : le programme finit quand même. En plein écran, une seconde suffit : le mode kiosque d'un navigateur
+        // peut refuser à sa page de se fermer, et personne n'a de croix sous la main.
+        const long long waited = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+        if (waited > (r.fullscreen ? 1000 : 3000) && !forced) {
+            forced = true;
+            fl::ihm::closeWindow();
+        }
+        if (waited > 5000) break;
+    }
+    shutServer(r);
+    if (r.watcher.joinable()) r.watcher.join();
+    return code;
+}
+
+bool asks()
+{
+    Registry& r = registry();
+    return r.dialogs && r.port.load() != 0 && !r.finished;
+}
+
+bool ask(const Dialog& dialog, Answer& answer)
+{
+    Registry& r = registry();
+    if (!asks()) return false;
+    answer = Answer();
+    const std::lock_guard<std::mutex> one(r.askMu);
+    if (r.windowGone || r.done) return true;   // plus personne pour répondre
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.dialogJson = dialogJson(dialog, ++r.dialogId);
+        r.dialogOpen = true;
+        r.answered = false;
+    }
+    ++r.version;
+    for (;;) {
+        {
+            const std::lock_guard<std::mutex> lock(r.mu);
+            if (r.answered || r.windowGone || r.stopping) {
+                if (r.answered) answer = r.answer;
+                r.dialogOpen = false;
+                r.dialogJson.clear();
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ++r.version;
+    return true;
+}
+
+}  // namespace fl::panel

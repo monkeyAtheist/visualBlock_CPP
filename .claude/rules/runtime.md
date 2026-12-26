@@ -1,0 +1,25 @@
+---
+paths:
+  - "resources/**"
+---
+
+# Le runtime des programmes générés
+
+Ces fichiers sont copiés dans `build/gen` de chaque projet et compilés par le compilateur de l'utilisateur :
+g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
+
+- C++17 de la bibliothèque standard, et l'API du système derrière `#if defined(_WIN32)`. Aucune dépendance.
+- `fl_*.h` : ce que le code généré appelle (`flrt::`), en en-têtes ; `*_transport.cpp` : ce qui parle au système
+  (`fl::link`, `fl::panel`, `fl::ihm`…), compilé à part et seulement dans les projets qui s'en servent.
+- Les macros de `<windows.h>` : écrire `(std::min)`, `(std::max)` ; pas d'identifiant nommé `small`, `near`, `far`,
+  `min`, `max`, `interface`… (`tests/winstub/macros_hostiles.h` les définit exprès pour le voir).
+- Sous Windows, les chemins et les lignes de commande passent en UTF-16 (`widen`, `CreateProcessW`, `GetCommandLineW`).
+- Un fil détaché se lance par `fl::ihm::launchDetached` (ou `flrt::link_detail::launch_detached`, dans `fl_link.h`), qui ne
+  le laisse commencer qu'une fois détaché ; jamais `std::thread(f).detach()` : avec les fils de MinGW-w64 d'avant
+  octobre 2026, le fil créé ensuite peut ne jamais tourner (`docs/architecture.md` § 8, « Un fil par requête »).
+  Un fil que l'on joint n'est pas concerné.
+- Un programme ne lève rien de lui-même hors des erreurs du diagramme (`flrt::Error`) ; une erreur que rien n'attrape
+  finit le programme avec son code et son message.
+- `core.blocks.json` : un bloc par ligne ou presque, mis en page à la main. Y ajouter ou y changer un bloc par un
+  remplacement exact (`tools/patchlib.py`), jamais en relisant et réécrivant le JSON.
+- Après un changement ici : les suites `tests/test_*_transport.py` concernées, puis ré-embarquer avant de livrer.

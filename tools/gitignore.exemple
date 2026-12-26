@@ -1,0 +1,32 @@
+# Proposition de .gitignore pour le dépôt de Filaire. À copier à la racine sous le nom « .gitignore » — ou à fondre
+# dans le vôtre : ce fichier n'est qu'un exemple, rien ne le lit.
+
+# L'outil compilé
+/filaire
+/filaire.exe
+/filaire-console.exe
+/out/
+/build/
+*.obj
+*.o
+
+# Ce que compilent les projets (leur dossier build/), où qu'ils soient
+build/
+
+# Python et les essais
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Les archives des versions
+/*.zip
+
+# Claude Code : vos réglages personnels de ce projet (le reste de .claude/ se partage)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# À vous de voir : vos projets et votre carnet d'idées. Les garder dans le dépôt les sauvegarde et les rend visibles
+# à une session cloud ; les en sortir les garde pour vous.
+# /workspace/
+# /Boite_a_idee.txt
+# /Améliorations.txt

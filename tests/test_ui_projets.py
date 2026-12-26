@@ -31,7 +31,7 @@ def vis_of(page, project):
     for row in rows[start + 1:]:
         if row[0] == "P":
             break
-        if row[1] not in ("globals", "macros"):
+        if row[1] not in ("globals", "types", "macros"):
             out.append((row[1], row[2]))
     return out
 
@@ -89,9 +89,9 @@ def test_arborescence_projet_actif_et_sous_vi(app):
     """Le workspace, ses projets, et sous chacun ses VI : les sous-VI se rangent sous les VI qui les
     appellent. Seul le projet actif est déplié à la première visite."""
     srv, page = app
-    assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "macros", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
-                          ["P", "DemoBlocsCpp"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoCode"], ["P", "DemoJournal"],
-                          ["P", "DemoSequence"], ["P", "DemoTableaux"], ["P", "DemoVariables"]]
+    assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "types", 0], ["V", "macros", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
+                          ["P", "DemoBlocsCpp"], ["P", "DemoBluetooth"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoClasses"], ["P", "DemoClusters"], ["P", "DemoCode"], ["P", "DemoDictionnaire"], ["P", "DemoDll"], ["P", "DemoFaceAvant"], ["P", "DemoGatt"], ["P", "DemoGenerique"], ["P", "DemoGraphes"], ["P", "DemoHeritage"], ["P", "DemoIHM"], ["P", "DemoImage"], ["P", "DemoInstruments"], ["P", "DemoJournal"],
+                          ["P", "DemoJson"], ["P", "DemoLiaisons"], ["P", "DemoOperateurs"], ["P", "DemoParallele"], ["P", "DemoReglages"], ["P", "DemoSequence"], ["P", "DemoSon"], ["P", "DemoSpecialisation"], ["P", "DemoSsh"], ["P", "DemoStatiques"], ["P", "DemoSurcharge"], ["P", "DemoSynchro"], ["P", "DemoSysteme"], ["P", "DemoTableaux"], ["P", "DemoTaches"], ["P", "DemoTrames"], ["P", "DemoVariables"], ["P", "DemoVideo"], ["P", "DemoWeb"], ["P", "DemoWifi"]]
     active(page, "Demo")
     expect(page.locator("#tree-panel h2")).to_have_text("Workspace")
     expect(page.locator("#workspace-path")).to_contain_text(srv.workspace)
@@ -173,7 +173,7 @@ def test_projet_actif_execution_et_arguments(app):
     assert vis_of(page, "DemoBoucles") == [("Main", 0), ("Pas RC", 1)]               # devenu actif, il s'est déplié
     expect(page.locator(".tab.active .tab-name")).to_have_text("Main")               # l'onglet affiché reste celui de Demo
     expect(page.locator(".tab.active")).to_have_attribute("title", "Demo / Main")
-    expect(page.locator("#btn-run")).to_have_attribute("title", "Compiler puis exécuter le projet actif, « DemoBoucles » (F5)")
+    expect(page.locator("#btn-run")).to_have_attribute("title", "Exécuter le projet actif, « DemoBoucles » (F5). Il n'est recompilé que si quelque chose a changé")
     out = run(page)
     assert "Exécution de DemoBoucles" in out and "Moyenne = 9.75" not in out
     # L'entrée du menu est grisée sur le projet déjà actif.
@@ -240,25 +240,38 @@ def test_clic_droit_dans_l_arborescence(app):
         return labels
 
     assert items(project_row(page, "DemoBoucles")) == [
-        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Macros", "Norme du C++", "Renommer…", "Dupliquer…", "Ouvrir le dossier du projet",
-        "Supprimer…"]
+        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Types", "Macros", "Ajouter une bibliothèque (DLL)…", "Norme du C++", "Renommer…",
+        "Dupliquer…", "Ouvrir le dossier du projet", "Supprimer…"]   # la bibliothèque : 0.49
     assert items(page.locator('.tree-row.globals[data-project="Demo"]')) == ["Ouvrir", "Ajouter une variable globale"]
+    assert items(page.locator('.tree-row.types[data-project="Demo"]')) == ["Ouvrir", "Ajouter un cluster", "Ajouter une énumération", "Ajouter une classe",
+                                                                         "Ajouter une interface"]      # 0.38, 0.39, 0.41, 0.44
     assert items(page.locator('.tree-row.macros[data-project="Demo"]')) == ["Ouvrir", "Ajouter une macro"]   # 0.25
-    assert items(vi_row(page, "Demo", "Moyenne")) == ["Ouvrir", "Définir comme VI principal", "Macros du VI", "Renommer…", "Dupliquer…", "Supprimer…"]
+    assert items(vi_row(page, "Demo", "Moyenne")) == ["Ouvrir", "Ouvrir sa face-avant", "Définir comme VI principal", "Macros du VI", "Ajouter une surcharge",
+                                                     "Renommer…", "Dupliquer…", "Supprimer…"]            # sa face-avant : 0.59
     workspace = ["Nouveau projet…", "Ajouter un exemple…", "Importer un projet…", "Ouvrir un autre workspace…", "Nouveau workspace…",
                  "Ouvrir le dossier du workspace", "Ouvrir la corbeille", "Afficher les VI en liste simple",
                  "Dessiner les blocs booléens avec leur symbole"]
     assert items(page.locator("#workspace-path")) == workspace
-    # Sous la dernière ligne. Le projet actif est replié d'abord : déplié, avec les neuf exemples, la liste
-    # remplit le panneau, et il n'y a plus de place sous la dernière ligne.
+    # Sous la dernière ligne. Le projet actif est replié d'abord, la fenêtre agrandie et la limite avec la palette
+    # descendue : avec les vingt-huit exemples, la liste remplirait sinon le panneau, sans place sous la dernière ligne.
+    viewport = page.viewport_size
+    page.set_viewport_size({"width": viewport["width"], "height": viewport["height"] + 1000})
+    handle = box_of(page.locator("#left-resize"))
+    page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2 + 400, steps=4)
+    page.mouse.up()
     project_row(page, "Demo").locator(".tree-name").click()
     expect(project_row(page, "Demo").locator(".twisty")).to_have_text("▸")
     box = box_of(page.locator("#tree"))
+    last = box_of(page.locator(".tree-row").last)
+    assert last["y"] + last["height"] < box["y"] + box["height"] - 12, (last, box)
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] - 6, button="right")     # sous la dernière ligne
     assert [t.split("\n")[0] for t in page.locator(".menu .menu-item").all_inner_texts()] == workspace
     page.keyboard.press("Escape")
     project_row(page, "Demo").locator(".tree-name").click()
     expect(project_row(page, "Demo").locator(".twisty")).to_have_text("▾")
+    page.set_viewport_size(viewport)
 
     # Le menu du navigateur ne s'ouvre sur rien de ce panneau.
     prevented = page.evaluate(
@@ -363,11 +376,47 @@ def test_dupliquer_et_supprimer_un_vi(app):
     assert re.fullmatch("Demo - Médiane" + STAMP + r"\.vi\.json", gone)
 
 
+def test_double_clic_et_vi_lent(app):
+    """Un double clic sur un VI de l'arborescence ne l'ouvre qu'une fois : il s'ouvrait dans deux onglets, deux copies
+    du même fichier. Et un VI lent à venir, arrivé après qu'on a affiché une autre page, s'ouvre derrière elle sans lui
+    prendre la place (0.50)."""
+    _, page = app
+    unfold(page, "DemoClusters")
+    vi_row(page, "DemoClusters", "Verifier").first.dblclick()
+    expect(page.locator(".tab.active")).to_have_attribute("title", "DemoClusters / Verifier")
+    page.wait_for_timeout(600)
+    expect(page.locator('.tab[title="DemoClusters / Verifier"]')).to_have_count(1)
+
+    held = []
+
+    def is_vi(url):
+        return "/api/vi?" in url
+
+    page.route(is_vi, lambda route: held.append(route))
+    vi_row(page, "DemoClusters", "Main").first.click()
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    assert len(held) == 1
+    page.locator('#tree .tree-row[data-project="DemoClusters"][data-page="types"]').click()
+    expect(page.locator(".tab.active")).to_have_attribute("title", "DemoClusters / Types")
+    held[0].continue_()
+    page.unroute(is_vi)
+    expect(page.locator('.tab[title="DemoClusters / Main"]')).to_have_count(1)
+    page.wait_for_timeout(300)
+    expect(page.locator(".tab.active")).to_have_attribute("title", "DemoClusters / Types")
+    expect(page.locator("#page .type-card").first).to_be_visible()
+    page.locator('.tab[title="DemoClusters / Main"]').click()
+    expect(page.locator(".tab.active")).to_have_attribute("title", "DemoClusters / Main")
+    expect(page.locator("#canvas-wrap")).to_be_visible()
+
+
 def test_ajouter_un_exemple_et_importer_un_projet(app):
     srv, page = app
     ws = srv.workspace
     workspace_menu(page, "Ajouter un exemple…")
-    expect(page.locator(".example-row")).to_have_count(9)
+    expect(page.locator(".example-row")).to_have_count(39)
     expect(page.locator(".example-row.chosen .example-name")).to_have_text("Demo")
     expect(page.locator(".dialog input[type=text]")).to_have_value("Demo 2")          # « Demo » est pris
     page.locator('.example-row[data-example="DemoCadence"]').click()
@@ -415,13 +464,17 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     submit(page)
     expect(project_row(page, "Mesure tension 2")).to_have_count(1)
 
-    # Un chemin qui n'existe pas : la boîte le dit et reste où elle était.
+    # Un chemin qui n'existe pas : la boîte le dit et reste où elle était. Tout se passe sous srv.tmp : le
+    # dossier qui le contient, /tmp, peut être assez encombré pour que sa liste prenne plusieurs secondes.
     workspace_menu(page, "Importer un projet…")
+    page.locator('.folder-row[data-name="ailleurs"]').click()
+    expect(page.locator(".folder-row .folder-name")).to_have_text(["Autre", "Mesure tension"])
     page.locator(".dialog .folder-path input").fill(os.path.join(srv.tmp, "nulle part"))
     page.locator(".dialog button", has_text="Aller").click()
     expect(page.locator(".dialog .field-error")).to_contain_text("Dossier introuvable")
+    expect(page.locator(".folder-row .folder-name")).to_have_text(["Autre", "Mesure tension"])
     page.locator(".dialog button", has_text="Dossier parent").click()
-    expect(page.locator(".dialog .folder-path input")).to_have_value(os.path.dirname(srv.tmp))
+    expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)
     page.locator(".dialog button", has_text="Annuler").click()
 
 
@@ -473,7 +526,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".menu-item", has_text="ws").click()
     page.locator(".dialog button", has_text="Continuer sans enregistrer").click()
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(9)
+    expect(page.locator(".tree-row.project")).to_have_count(39)
     expect(page.locator(".tab.active")).to_have_attribute("title", "Demo / Main")     # le VI principal du projet actif
     assert len(saved_vi(srv, os.path.join("..", "bancs", "Demo"), "Main")["diagram"]["nodes"]) == 15     # rien n'a été enregistré
 
@@ -490,7 +543,7 @@ def test_nouveau_workspace_et_retour(app):
     expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)
     expect(page.locator('.folder-row[data-name="ws"] .folder-tag')).to_have_text("workspace")
     page.locator('.folder-row[data-name="ws"]').click()
-    expect(page.locator(".dialog .folder-note")).to_have_text("9 projets dans ce dossier.")
+    expect(page.locator(".dialog .folder-note")).to_have_text("39 projets dans ce dossier.")
     page.locator('.folder-row[data-name="DemoBoucles"]').click()
     expect(page.locator(".dialog .folder-note")).to_contain_text("celui d'un projet")
     submit(page)
@@ -498,7 +551,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".dialog button", has_text="Dossier parent").click()
     submit(page)
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(9)
+    expect(page.locator(".tree-row.project")).to_have_count(39)
 
     # Rechargée, la page reste sur ce workspace et rouvre les onglets qui étaient les siens.
     open_vi(page, "Moyenne")

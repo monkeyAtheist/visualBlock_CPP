@@ -60,6 +60,8 @@ function sureFrames(node) {
   switch (node.type) {
     case 'while':
     case 'timed':
+    case 'task':
+    case 'exclusive':
       return [0];
     case 'sequence':
       return node.frames.map((_, k) => k);
@@ -92,9 +94,10 @@ function surelyWrites(diagram, only, id) {
 // monde ». Un bloc de base qui se réduit à une expression ne touche à rien ; un bloc d'un projet,
 // un appel de sous-VI ou un bloc inconnu peuvent tout faire, et sont supposés agir.
 const WORLD = '*';
-const PURE_FAMILIES = new Set(['Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Constantes']);
-// Des instructions, pour plusieurs sorties ; des chemins, qui ne sont que du texte.
-const PURE_BLOCKS = new Set(['num.quotrem', 'num.minmax', 'arr.minmax', 'bits.split_bytes', 'str.replace', 'str.to_int', 'path.join', 'path.split', 'path.with_ext']);
+const PURE_FAMILIES = new Set(['Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Dictionnaire', 'Constantes']);
+// Des instructions, pour plusieurs sorties ; des chemins, qui ne sont que du texte ; les dictionnaires (0.56).
+const PURE_BLOCKS = new Set(['num.quotrem', 'num.minmax', 'arr.minmax', 'bits.split_bytes', 'str.replace', 'str.to_int', 'path.join', 'path.split', 'path.with_ext',
+  'dict.get', 'dict.split', 'dict.set', 'dict.remove']);
 
 function footprint(node, tools) {
   const fp = { reads: new Set(), writes: new Set() };
@@ -128,7 +131,8 @@ function footprint(node, tools) {
 // Vrai si un nœud peut lever une erreur : « Lever une erreur », une saisie au clavier (elle peut
 // être terminée), un appel de sous-VI, et tout bloc qui n'est pas de la bibliothèque de base, dont
 // le C++ peut lancer une exception.
-const RAISES = new Set(['err.raise', 'err.raise_if', 'console.ask_text', 'console.ask_f64', 'console.ask_i32', 'console.ask_bool']);
+// « Construire un dictionnaire » (0.56) lève l'erreur −5 pour des tableaux de longueurs différentes.
+const RAISES = new Set(['err.raise', 'err.raise_if', 'console.ask_text', 'console.ask_f64', 'console.ask_i32', 'console.ask_bool', 'dict.build']);
 const QUIET = new Set(['console.print', 'console.write', 'console.pause', 'sys.exec', 'sys.run', 'sys.args', 'sys.getenv', 'time.wait', 'time.tick', 'time.now', 'file.exists']);
 
 function mayRaise(node, tools) {
@@ -201,6 +205,17 @@ export function planExtraction(doc, ids, tools) {
   const hasArgs = (list) => list.some((n) => ARGS.has(n.type) || (n.frames || []).some((f) => hasArgs(f.nodes || [])));
   if (hasArgs(nodes)) {
     return { error: 'La sélection lit les arguments de ce VI (« Argument suivant », « Nombre d\'arguments » ou « Écrire l\'argument suivant ») : ils ne passent pas dans un sous-VI, qui ne recevrait pas ce que l\'appel donne à celui-ci.' };
+  }
+  // Les deux nœuds de l'appel (0.55) disent d'où ce VI est appelé : dans un sous-VI, ils diraient d'où celui-ci l'est.
+  const CALLS = new Set(['callsite', 'argtext']);
+  const hasCalls = (list) => list.some((n) => CALLS.has(n.type) || (n.frames || []).some((f) => hasCalls(f.nodes || [])));
+  if (hasCalls(nodes)) {
+    return { error: 'La sélection lit ce que l\'appel apprend à ce VI (« Lieu de l\'appel » ou « Texte de l\'argument ») : dans un sous-VI, ils diraient d\'où le sous-VI est appelé, et non ce VI.' };
+  }
+  // Une spécialisation (0.57) choisit son cadre selon le type T de ce VI générique : le sous-VI n'aurait pas ce T.
+  const hasSpecialize = (list) => list.some((n) => n.type === 'specialize' || (n.frames || []).some((f) => hasSpecialize(f.nodes || [])));
+  if (hasSpecialize(nodes)) {
+    return { error: 'La sélection contient une spécialisation : elle choisit son cadre selon le type T de ce VI générique, que le sous-VI n\'aurait pas.' };
   }
 
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };

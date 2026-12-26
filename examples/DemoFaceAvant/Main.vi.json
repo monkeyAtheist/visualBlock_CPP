@@ -1,0 +1,32 @@
+{
+  "format": 26,
+  "description": "Écrit 1,5 V en volts, en millivolts et en microvolts, par le sous-VI « Convertir ». Les deux autres VI du projet s'essaient depuis leur face-avant (Ctrl+E) : « Convertir », et « Banc », qui tourne jusqu'à ce qu'on l'arrête.",
+  "diagram": {
+    "nodes": [
+      {"id": "m0", "type": "comment", "x": 60, "y": 20, "props": {"text": "Le programme du projet écrit 1,5 V dans les trois unités, puis finit. Le banc, lui, se pilote : ouvrez « Banc », puis sa face-avant (Ctrl+E)."}},
+      {"id": "m11", "type": "const.f64", "x": 60, "y": 84, "props": {"value": 1.5}},
+      {"id": "m12", "type": "enum", "x": 60, "y": 124, "props": {"type": "Unité", "value": "v1"}},
+      {"id": "m13", "type": "subvi", "x": 220, "y": 70, "props": {"vi": "Convertir"}},
+      {"id": "m14", "type": "console.print", "x": 430, "y": 90},
+      {"id": "m21", "type": "const.f64", "x": 60, "y": 194, "props": {"value": 1.5}},
+      {"id": "m22", "type": "enum", "x": 60, "y": 234, "props": {"type": "Unité", "value": "v2"}},
+      {"id": "m23", "type": "subvi", "x": 220, "y": 180, "props": {"vi": "Convertir"}},
+      {"id": "m24", "type": "console.print", "x": 430, "y": 200},
+      {"id": "m31", "type": "const.f64", "x": 60, "y": 304, "props": {"value": 1.5}},
+      {"id": "m32", "type": "enum", "x": 60, "y": 344, "props": {"type": "Unité", "value": "v3"}},
+      {"id": "m33", "type": "subvi", "x": 220, "y": 290, "props": {"vi": "Convertir"}},
+      {"id": "m34", "type": "console.print", "x": 430, "y": 310}
+    ],
+    "wires": [
+      {"id": "w50", "from": ["m11", "out"], "to": ["m13", "v1"]},
+      {"id": "w51", "from": ["m12", "out"], "to": ["m13", "v2"]},
+      {"id": "w52", "from": ["m13", "v4"], "to": ["m14", "x"]},
+      {"id": "w53", "from": ["m21", "out"], "to": ["m23", "v1"]},
+      {"id": "w54", "from": ["m22", "out"], "to": ["m23", "v2"]},
+      {"id": "w55", "from": ["m23", "v4"], "to": ["m24", "x"]},
+      {"id": "w56", "from": ["m31", "out"], "to": ["m33", "v1"]},
+      {"id": "w57", "from": ["m32", "out"], "to": ["m33", "v2"]},
+      {"id": "w58", "from": ["m33", "v4"], "to": ["m34", "x"]}
+    ]
+  }
+}

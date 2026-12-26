@@ -175,7 +175,7 @@ def resize(page, size):
 
 def close_overlays(page):
     for _ in range(3):
-        if page.locator(".menu, .dialog, .var-picker").count() == 0:
+        if page.locator(".menu, .dialog, .var-picker, .help-window").count() == 0:
             return
         page.keyboard.press("Escape")
         page.wait_for_timeout(60)
@@ -282,8 +282,8 @@ def test_tout_se_voit_et_se_clique(loaded, size):
 
     # 8. L'aide.
     page.locator("#btn-help").click()
-    page.wait_for_selector(".dialog")
-    check(page, size, "l'aide", ".dialog")
+    page.wait_for_selector(".help-window")
+    check(page, size, "l'aide", ".help-window")
     close_overlays(page)
 
 

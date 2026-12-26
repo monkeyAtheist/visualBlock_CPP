@@ -1,0 +1,96 @@
+{
+  "format": 19,
+  "description": "Relève deux voies d'un banc en même temps, chacune dans sa tâche : N mesures, une par période.\nLe VI affiche un message pendant le relevé, puis attend chaque tâche pour écrire sa moyenne.",
+  "variables": [
+    {"id": "v1", "name": "mesures", "type": "i32", "scope": "in", "default": 5},
+    {"id": "v2", "name": "période (ms)", "type": "i32", "scope": "in", "default": 40},
+    {"id": "v3", "name": "tension moyenne (V)", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v4", "name": "courant moyen (A)", "type": "f64", "scope": "out", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "comment", "x": 40, "y": 10, "props": {"text": "Deux voies relevées en même temps, chacune dans sa tâche : le programme dure le temps d'une voie, pas de deux. Le VI attend une tâche pour lire la moyenne qu'elle rend."}},
+      {"id": "n2", "type": "var", "x": 40, "y": 160, "props": {"var": "v1", "access": "read"}},
+      {"id": "n3", "type": "var", "x": 40, "y": 240, "props": {"var": "v2", "access": "read"}},
+      {"id": "n4", "type": "task", "x": 240, "y": 70, "w": 680, "h": 230, "tunnels": [{"id": "t1", "kind": "in", "y": 50}, {"id": "t2", "kind": "in", "y": 90}, {"id": "t3", "kind": "out", "y": 170}], "frames": [
+        {
+          "nodes": [
+            {"id": "n4k", "type": "comment", "x": 20, "y": 8, "props": {"text": "Voie A : la tension, une mesure par période"}},
+            {"id": "n4f", "type": "for", "x": 90, "y": 40, "w": 340, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 40}, {"id": "t2", "kind": "out", "y": 110, "mode": "index"}], "frames": [
+              {
+                "nodes": [
+                  {"id": "n4fw", "type": "time.wait", "x": 40, "y": 20},
+                  {"id": "n4fc", "type": "const.f64", "x": 30, "y": 90, "props": {"value": 0.01}},
+                  {"id": "n4fm", "type": "num.mul", "x": 120, "y": 90},
+                  {"id": "n4fb", "type": "const.f64", "x": 130, "y": 135, "props": {"value": 5}},
+                  {"id": "n4fa", "type": "num.add", "x": 220, "y": 100}
+                ],
+                "wires": [
+                  {"id": "wn4f1", "from": ["n4f", "t1"], "to": ["n4fw", "ms"]},
+                  {"id": "wn4f2", "from": ["n4fc", "out"], "to": ["n4fm", "x"]},
+                  {"id": "wn4f3", "from": ["n4f", "i"], "to": ["n4fm", "y"]},
+                  {"id": "wn4f4", "from": ["n4fm", "out"], "to": ["n4fa", "x"]},
+                  {"id": "wn4f5", "from": ["n4fb", "out"], "to": ["n4fa", "y"]},
+                  {"id": "wn4f6", "from": ["n4fa", "out"], "to": ["n4f", "t2"]}
+                ]
+              }
+            ]},
+            {"id": "n4q", "type": "arr.mean", "x": 470, "y": 140}
+          ],
+          "wires": [
+            {"id": "wn41", "from": ["n4", "t1"], "to": ["n4f", "n"]},
+            {"id": "wn42", "from": ["n4", "t2"], "to": ["n4f", "t1"]},
+            {"id": "wn43", "from": ["n4f", "t2"], "to": ["n4q", "a"]},
+            {"id": "wn44", "from": ["n4q", "out"], "to": ["n4", "t3"]}
+          ]
+        }
+      ]},
+      {"id": "n5", "type": "task", "x": 240, "y": 330, "w": 680, "h": 230, "tunnels": [{"id": "t1", "kind": "in", "y": 50}, {"id": "t2", "kind": "in", "y": 90}, {"id": "t3", "kind": "out", "y": 170}], "frames": [
+        {
+          "nodes": [
+            {"id": "n5k", "type": "comment", "x": 20, "y": 8, "props": {"text": "Voie B : le courant, en même temps"}},
+            {"id": "n5f", "type": "for", "x": 90, "y": 40, "w": 340, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 40}, {"id": "t2", "kind": "out", "y": 110, "mode": "index"}], "frames": [
+              {
+                "nodes": [
+                  {"id": "n5fw", "type": "time.wait", "x": 40, "y": 20},
+                  {"id": "n5fc", "type": "const.f64", "x": 30, "y": 90, "props": {"value": 0.002}},
+                  {"id": "n5fm", "type": "num.mul", "x": 120, "y": 90},
+                  {"id": "n5fb", "type": "const.f64", "x": 130, "y": 135, "props": {"value": 0.12}},
+                  {"id": "n5fa", "type": "num.add", "x": 220, "y": 100}
+                ],
+                "wires": [
+                  {"id": "wn5f1", "from": ["n5f", "t1"], "to": ["n5fw", "ms"]},
+                  {"id": "wn5f2", "from": ["n5fc", "out"], "to": ["n5fm", "x"]},
+                  {"id": "wn5f3", "from": ["n5f", "i"], "to": ["n5fm", "y"]},
+                  {"id": "wn5f4", "from": ["n5fm", "out"], "to": ["n5fa", "x"]},
+                  {"id": "wn5f5", "from": ["n5fb", "out"], "to": ["n5fa", "y"]},
+                  {"id": "wn5f6", "from": ["n5fa", "out"], "to": ["n5f", "t2"]}
+                ]
+              }
+            ]},
+            {"id": "n5q", "type": "arr.mean", "x": 470, "y": 140}
+          ],
+          "wires": [
+            {"id": "wn51", "from": ["n5", "t1"], "to": ["n5f", "n"]},
+            {"id": "wn52", "from": ["n5", "t2"], "to": ["n5f", "t1"]},
+            {"id": "wn53", "from": ["n5f", "t2"], "to": ["n5q", "a"]},
+            {"id": "wn54", "from": ["n5q", "out"], "to": ["n5", "t3"]}
+          ]
+        }
+      ]},
+      {"id": "n6", "type": "var", "x": 980, "y": 230, "props": {"var": "v3", "access": "write"}},
+      {"id": "n7", "type": "var", "x": 980, "y": 490, "props": {"var": "v4", "access": "write"}},
+      {"id": "n8", "type": "const.string", "x": 40, "y": 600, "props": {"value": "Relevé des deux voies en cours…"}},
+      {"id": "n9", "type": "console.print", "x": 330, "y": 595}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n2", "out"], "to": ["n4", "t1"]},
+      {"id": "w2", "from": ["n3", "out"], "to": ["n4", "t2"]},
+      {"id": "w3", "from": ["n2", "out"], "to": ["n5", "t1"]},
+      {"id": "w4", "from": ["n3", "out"], "to": ["n5", "t2"]},
+      {"id": "w5", "from": ["n4", "t3"], "to": ["n6", "in"]},
+      {"id": "w6", "from": ["n5", "t3"], "to": ["n7", "in"]},
+      {"id": "w7", "from": ["n8", "out"], "to": ["n9", "x"]}
+    ]
+  }
+}

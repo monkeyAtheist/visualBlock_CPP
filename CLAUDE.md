@@ -1,0 +1,113 @@
+# Filaire
+
+Outil de programmation visuelle à la manière de LabVIEW : on dessine des diagrammes de blocs reliés par des fils,
+Filaire en génère du C++17, le compile et produit un exécutable natif. Rien n'est interprété.
+Un seul utilisateur, qui compile et essaie sous Windows (MinGW-w64, g++ 16.1 ; un PC ARM64 et un PC Intel).
+
+**Tout est en français** : l'interface, l'aide, les messages, la documentation, les commentaires, les noms des essais.
+On s'adresse à l'utilisateur au « vous ». Il lit souvent sur son téléphone : réponses courtes, la conclusion d'abord.
+
+Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a tourné et où) et
+`docs/feuille-de-route.md` (les lots à venir, leur contenu, ce qui reste à lui demander).
+
+## Le dépôt
+
+| Dossier | Contenu |
+| --- | --- |
+| `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
+| `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build |
+| `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
+| `examples/` | 39 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 165 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
+| `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
+| `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
+| `out/` | l'outil compilé pour les essais (`out/filaire`) ; n'est pas versionné |
+
+`src/embedded_assets.cpp` est généré : il embarque `web/`, `resources/` et `examples/` dans l'outil.
+
+## Compiler, lancer
+
+- Windows : `build.bat` (MinGW-w64) donne `filaire.exe` et `filaire-console.exe` ; `build_msvc.bat` existe, jamais essayé.
+- Linux : `./build.sh` donne `./filaire` ; pour les essais, `tools/construire.sh` donne `out/filaire` (CMake, incrémental).
+- `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `diagnose`, `toolchains`, `embed`, `serve`,
+  `--help`, `--version`. Options de `gen`, `build`, `run` : `--face <VI>` (un VI exécuté seul), `--sans-ihm`.
+- **Pendant le travail, lancer avec `--dev <racine>`** juste après la sous-commande (`filaire serve --dev . …`) :
+  l'outil relit `web/` et `resources/` sur le disque, sans recompiler.
+- **Avant de livrer** : `filaire embed . src/embedded_assets.cpp` puis recompiler (`tools/construire.sh --embarquer`) ;
+  `tests/test_embedded.py` vérifie que c'est fait.
+
+## Essayer
+
+Les essais sont écrits pour Linux et n'ont jamais été lancés sous Windows natif : sous Windows, passer par WSL
+ou par une session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine a.
+
+```
+python3 -m pytest tests/test_ihm.py -q          # une suite : de 1 s à 6 min
+tools/controles.sh                              # avertissements, contrôles statiques, ESLint, node, MinGW : quelques minutes
+tools/verifier.sh                               # la chaîne complète : 5 h sur deux cœurs, à lancer détaché
+```
+
+- Les essais prennent `out/filaire` (ou `FILAIRE=<exécutable>`) et le lancent avec `--dev` (`FILAIRE_DEV=0` : ressources
+  embarquées). Sans Chromium de Playwright : `FILAIRE_CHROMIUM=<chrome>`.
+- Jouer les suites de ce qu'on touche, pas tout : une passe complète dure plus de deux heures.
+- **Ne rien lancer d'autre pendant une passe, et ne pas modifier un arbre pendant qu'une suite y tourne** :
+  bien des essais mesurent des délais. La chaîne travaille sur une copie figée pour cette raison.
+- `node --check` ne voit pas les fautes des modules de l'éditeur : c'est ESLint qui tranche
+  (`eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js`).
+- Un échec isolé d'une suite `test_ui_*` : le rejouer en boucle et comprendre avant d'y ajouter une attente.
+  Souvent l'essai lit trop tôt ; parfois c'est un vrai défaut (la complétion, 0.62 : `docs/architecture.md` § 12).
+
+## Les règles de la maison
+
+- **Les fichiers de l'utilisateur.** `workspace/`, `Boite_a_idee.txt` et `Améliorations.txt` sont à lui : ne pas les
+  modifier. Rien de `Boite_a_idee.txt` n'entre dans la feuille de route sans qu'il le demande.
+- **Git est à lui.** Ne valider (commit), ne pousser, ne changer de branche que s'il le demande.
+- **Dire ce qui est vérifié et ce qui ne l'est pas.** Rien n'est « fait » sans avoir été exécuté. Ce qui ne peut pas
+  s'essayer ici (Edge, MSVC, un vrai matériel, Windows quand on est sous Linux) se dit tel quel à la livraison.
+- **Avant un lot** : dire en quelques lignes ce qu'on a compris et ce qu'on va faire ; poser les questions qui
+  changent ce qu'on construit. Il répond vite, et corrige volontiers.
+- **Ses messages se citent mot pour mot**, avec leur date, dans `docs/` : c'est ainsi que se garde ce qu'il a demandé.
+- **Aucune dépendance** : ni bibliothèque C++ tierce, ni paquet npm dans l'éditeur. Le programme généré tient en un exe.
+- **C++17** partout ; g++, clang++ et MSVC doivent tous compiler le code généré. Zéro avertissement
+  (`-Wall -Wextra -Wpedantic -Wshadow`).
+- **Chaque branche Windows a son essai**, contre un faux Windows (`tests/winstub`) à défaut d'un vrai.
+- **Pas de logo de marque** dans l'interface, les exemples ou les captures.
+
+## Modifier sans casser
+
+- **`resources/core.blocks.json`** (526 blocs) : remplacements exacts, jamais de `json.dump` — sa mise en page est faite
+  à la main. De même pour les gros documents : `tools/patchlib.py` (un ancien texte présent exactement une fois).
+- **Le format des VI** (`kViFormat`, `src/model.cpp`, aujourd'hui 44) : un VI ne prend un format récent que s'il se sert
+  de la nouveauté (`Vi::format()`). Le monter : la procédure est dans `.claude/skills/format-vi/SKILL.md`.
+- **`README.md` et `docs/architecture.md`** ont un paragraphe par ligne, parfois de plusieurs milliers de caractères :
+  y chercher avec `grep -n`, et lire un passage avec `fold -s -w 200 <fichier> | sed -n 'A,Bp'` ou `cut -c`.
+  Les outils qui lisent ligne à ligne coupent les lignes longues.
+- **Le C++ du runtime** (`resources/`) est compilé chez l'utilisateur avec ses macros Windows : écrire `(std::min)` et
+  `(std::max)`, éviter les noms que `tests/winstub/macros_hostiles.h` interdit (`small`, `near`, `far`…).
+- **Un fil ne se détache que derrière sa porte** : `fl::ihm::launchDetached` (runtime), `flrt::link_detail::launch_detached`
+  (`fl_link.h`), `fl::launchDetached` (outil) — jamais `std::thread(f).detach()`, que les fils de MinGW-w64 font payer
+  (`docs/architecture.md` § 8, « Un fil par requête »). `tests/test_fenetre.py` le refuse.
+- **Les essais de l'éditeur** (Playwright) : attendre ce qu'on lit (`expect(...)`), et lire en une fois ce qui va
+  ensemble (`page.evaluate`) — la fiche est redessinée de façon différée, un graphe se dessine à l'image suivante.
+- **Les essais de fautes** (`FAUTES`, dans `tests/test_*_transport.py`) changent un texte de la source et attendent
+  qu'un essai le voie : l'ancre doit s'y trouver exactement une fois. Les retoucher avec la source.
+
+## Livrer une version
+
+Le détail est dans `.claude/skills/livrer/SKILL.md`. En bref : le numéro (`src/util.cpp`, `CMakeLists.txt`) ;
+`README.md` (« Ce que fait la version », « Limites », feuille de route) ; `docs/architecture.md` (ce qui change,
+les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `docs/etat.md` ; ré-embarquer ;
+`tools/verifier.sh` ; le paragraphe de `docs/verifications.md` ; `tools/paquet.py`.
+
+## Où lire
+
+| Question | Document |
+| --- | --- |
+| Où en est-on, qu'est-ce qui a vraiment tourné ? | `docs/etat.md` |
+| Que fait-on ensuite ? | `docs/feuille-de-route.md` |
+| Comment est fait tel module ? | `docs/architecture.md` (§ 3 le cœur, § 4 les formats, § 6 la génération, § 9 l'éditeur) |
+| Pourquoi tel choix ? | `docs/architecture.md` § 12, « Ce que la 0.xx a tranché » |
+| Qu'a demandé l'utilisateur pour la face-avant ? | `docs/face-avant.md` |
+| Que voit l'utilisateur ? | `README.md`, le mode d'emploi |
+| Comment vérifier, empaqueter ? | `tools/README.md` |

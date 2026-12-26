@@ -1,0 +1,106 @@
+{
+  "format": 16,
+  "description": "VI principal de l'exemple DemoGatt : un cardiofréquencemètre BLE, connecté par son nom ; ses caractéristiques, son nom et sa batterie lus, dix mesures de fréquence cardiaque reçues par notification et décodées, puis la déconnexion.",
+  "variables": [
+    {"id": "v1", "name": "appareil", "type": "auto", "scope": "out"},
+    {"id": "v2", "name": "caractéristiques", "type": "auto", "scope": "out"},
+    {"id": "v3", "name": "nom lu", "type": "auto", "scope": "out"},
+    {"id": "v4", "name": "batterie (%)", "type": "auto", "scope": "out"},
+    {"id": "v5", "name": "battements/min", "type": "auto", "scope": "out"},
+    {"id": "v6", "name": "BLE", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Un cardiofréquencemètre BLE (une ceinture, une montre) : remplacez « Cardio » par le nom du\nvôtre, ou par son adresse (« Chercher les appareils Bluetooth » donne ceux qui sont à portée).\nSon nom (2a00) et sa batterie (2a19) sont lus ; ses mesures (2a37) arrivent par notification,\net « Décoder la fréquence cardiaque » en tire les battements par minute."}},
+      {"id": "tr1", "type": "try", "x": 40, "y": 150, "w": 1900, "h": 900, "props": {"shown": 0}, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "e1", "type": "const.string", "x": 40, "y": 51, "props": {"value": "Cardio"}},
+            {"id": "e2", "type": "bt.connect", "x": 220, "y": 30},
+            {"id": "e3", "type": "format", "x": 520, "y": 110, "props": {"format": "%s (%s)"}},
+            {"id": "e4", "type": "var", "x": 760, "y": 130, "props": {"var": "v1", "access": "write"}},
+            {"id": "e5", "type": "bt.characteristics", "x": 520, "y": 200},
+            {"id": "e6", "type": "arr.size", "x": 820, "y": 200},
+            {"id": "e7", "type": "var", "x": 1000, "y": 220, "props": {"var": "v2", "access": "write"}},
+            {"id": "e8", "type": "const.string", "x": 640, "y": 351, "props": {"value": "2a00"}},
+            {"id": "e9", "type": "bt.read", "x": 820, "y": 330},
+            {"id": "e10", "type": "var", "x": 1080, "y": 370, "props": {"var": "v3", "access": "write"}},
+            {"id": "e11", "type": "const.string", "x": 960, "y": 451, "props": {"value": "2a19"}},
+            {"id": "e12", "type": "bt.read", "x": 1120, "y": 430},
+            {"id": "e13", "type": "bytes.at", "x": 1380, "y": 450},
+            {"id": "e14", "type": "var", "x": 1560, "y": 470, "props": {"var": "v4", "access": "write"}},
+            {"id": "e15", "type": "const.string", "x": 1260, "y": 551, "props": {"value": "2a37"}},
+            {"id": "e16", "type": "bt.notify", "x": 1400, "y": 530},
+            {"id": "e17", "type": "const.i32", "x": 40, "y": 470, "props": {"value": 10}},
+            {"id": "l1", "type": "for", "x": 40, "y": 520, "w": 1000, "h": 300, "tunnels": [{"id": "t1", "kind": "shift", "y": 59}, {"id": "t2", "kind": "in", "y": 99}, {"id": "t3", "kind": "out", "y": 59, "mode": "index"}], "frames": [
+              {
+                "nodes": [
+                  {"id": "i1", "type": "bt.wait", "x": 60, "y": 40},
+                  {"id": "i2", "type": "bool.not", "x": 330, "y": 110},
+                  {"id": "i3", "type": "const.i32", "x": 330, "y": 160, "props": {"value": -19}},
+                  {"id": "i4", "type": "const.string", "x": 330, "y": 200, "props": {"value": "le capteur n'envoie plus de mesure"}},
+                  {"id": "i5", "type": "err.raise_if", "x": 460, "y": 110},
+                  {"id": "i6", "type": "bt.heart_rate", "x": 700, "y": 40}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["l1", "t1"], "to": ["i1", "ble"]},
+                  {"id": "w2", "from": ["l1", "t2"], "to": ["i1", "characteristic"]},
+                  {"id": "w3", "from": ["i1", "received"], "to": ["i2", "x"]},
+                  {"id": "w4", "from": ["i2", "out"], "to": ["i5", "si"]},
+                  {"id": "w5", "from": ["i3", "out"], "to": ["i5", "code"]},
+                  {"id": "w6", "from": ["i4", "out"], "to": ["i5", "message"]},
+                  {"id": "w7", "from": ["i1", "value"], "to": ["i6", "value"]},
+                  {"id": "w8", "from": ["i1", "out"], "to": ["l1", "t1"]},
+                  {"id": "w9", "from": ["i6", "bpm"], "to": ["l1", "t3"]}
+                ]
+              }
+            ]},
+            {"id": "e18", "type": "bt.disconnect", "x": 1120, "y": 600},
+            {"id": "e19", "type": "var", "x": 1120, "y": 700, "props": {"var": "v5", "access": "write"}},
+            {"id": "e20", "type": "const.string", "x": 1380, "y": 740, "props": {"value": "dix mesures reçues, puis déconnecté"}},
+            {"id": "e21", "type": "var", "x": 1640, "y": 760, "props": {"var": "v6", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "w10", "from": ["e1", "out"], "to": ["e2", "device"]},
+            {"id": "w11", "from": ["e2", "name"], "to": ["e3", "v1"]},
+            {"id": "w12", "from": ["e2", "address"], "to": ["e3", "v2"]},
+            {"id": "w13", "from": ["e3", "out"], "to": ["e4", "in"]},
+            {"id": "w14", "from": ["e2", "out"], "to": ["e5", "ble"]},
+            {"id": "w15", "from": ["e5", "uuids"], "to": ["e6", "a"]},
+            {"id": "w16", "from": ["e6", "out"], "to": ["e7", "in"]},
+            {"id": "w17", "from": ["e5", "out"], "to": ["e9", "ble"]},
+            {"id": "w18", "from": ["e8", "out"], "to": ["e9", "characteristic"]},
+            {"id": "w19", "from": ["e9", "value"], "to": ["e10", "in"]},
+            {"id": "w20", "from": ["e9", "out"], "to": ["e12", "ble"]},
+            {"id": "w21", "from": ["e11", "out"], "to": ["e12", "characteristic"]},
+            {"id": "w22", "from": ["e12", "value"], "to": ["e13", "bytes"]},
+            {"id": "w23", "from": ["e13", "out"], "to": ["e14", "in"]},
+            {"id": "w24", "from": ["e12", "out"], "to": ["e16", "ble"]},
+            {"id": "w25", "from": ["e15", "out"], "to": ["e16", "characteristic"]},
+            {"id": "w26", "from": ["e17", "out"], "to": ["l1", "n"]},
+            {"id": "w27", "from": ["e16", "out"], "to": ["l1", "t1"]},
+            {"id": "w28", "from": ["e15", "out"], "to": ["l1", "t2"]},
+            {"id": "w29", "from": ["l1", "t1"], "to": ["e18", "ble"]},
+            {"id": "w30", "from": ["l1", "t3"], "to": ["e19", "in"]},
+            {"id": "w31", "from": ["e20", "out"], "to": ["e21", "in"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "h1", "type": "format", "x": 40, "y": 60, "props": {"format": "pas de mesure : %s"}},
+            {"id": "h2", "type": "var", "x": 300, "y": 760, "props": {"var": "v6", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "w32", "from": ["tr1", "message"], "to": ["h1", "v1"]},
+            {"id": "w33", "from": ["h1", "out"], "to": ["h2", "in"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

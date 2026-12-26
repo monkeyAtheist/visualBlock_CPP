@@ -1,9 +1,15 @@
 #include "workspace.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
 #include <map>
 #include <set>
+#include <system_error>
+#include <thread>
 
+#include "dll.h"
 #include "resources.h"
 
 namespace fl {
@@ -41,6 +47,25 @@ bool checkName(const std::string& name, const char* what, std::string& err)
         return false;
     }
     return true;
+}
+
+// Le nom d'un VI, ou la clé d'un membre de classe (0.41).
+bool checkVi(const std::string& vi, std::string& err)
+{
+    std::string why;
+    if (!isViKey(vi, &why)) {
+        err = "Nom de VI invalide : " + why + ".";
+        return false;
+    }
+    return true;
+}
+
+// Ce qu'un message dit d'un VI ou d'un membre (0.41) : « le VI « Mesure » », « la méthode « lire » de « Capteur » ».
+std::string viWords(const Vi& vi)
+{
+    if (!vi.isMember()) return "le VI « " + vi.name + " »";
+    const std::string what = vi.role == kRoleConstructor ? "le constructeur" : vi.role == kRoleDestructor ? "le destructeur" : "la méthode";
+    return what + " « " + vi.member + " » de « " + vi.cls + " »";
 }
 
 // Deux noms qui ne diffèrent que par la casse désignent le même fichier sous Windows et macOS.
@@ -164,6 +189,8 @@ fs::path Workspace::trashDir() const
 
 fs::path Workspace::viPath(const std::string& project, const std::string& vi) const
 {
+    std::string cls, member;
+    if (splitMemberKey(vi, cls, member)) return projectDir(project) / kClassesDir / toPath(cls) / toPath(member + kViExt);
     return projectDir(project) / toPath(vi + kViExt);
 }
 
@@ -226,6 +253,128 @@ bool Workspace::moveToTrash(const fs::path& what, const std::string& label, cons
         err = "Impossible de déplacer « " + nativePath(what) + " » dans la corbeille du workspace : "
               "un de ses fichiers est peut-être ouvert dans un autre programme.";
         return false;
+    }
+    return true;
+}
+
+// --- Les bibliothèques (0.49) ---------------------------------------------------------------------------------------
+
+namespace {
+
+// Un nom de fichier d'en-tête permis : sans dossier, fini par .h ou .hpp.
+bool isHeaderName(const std::string& name)
+{
+    if (name.empty() || name.size() > 80 || name.find_first_of("/\\:*?\"<>|") != std::string::npos || name[0] == '.') return false;
+    const std::string l = toLowerAscii(name);
+    return endsWith(l, ".h") || endsWith(l, ".hpp") || endsWith(l, ".hxx");
+}
+
+}  // namespace
+
+bool Workspace::createLibrary(const std::string& project, const std::string& name, const std::string& file, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    if (!isLibraryName(name)) {
+        err = "« " + name + " » ne convient pas comme nom de bibliothèque : des lettres sans accent, des chiffres, « _ » ou « - », 40 au plus, une lettre d'abord.";
+        return false;
+    }
+    const fs::path dir = projectDir(project) / kDllDir;
+    std::error_code ec;
+    if (fs::is_directory(dir, ec)) {
+        for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            const std::string f = fromPath(entry.path().filename());
+            if (f.size() <= 5 || toLowerAscii(f.substr(f.size() - 5)) != ".json") continue;
+            const std::string other = f.substr(0, f.size() - 5);
+            // Le même nom aux majuscules près, ou le même nom en C++ (« a-b » et « a_b » : fldll_a_b).
+            if (toLowerAscii(other) == toLowerAscii(name) || toLowerAscii(cppIdent(other, "dll")) == toLowerAscii(cppIdent(name, "dll"))) {
+                err = "Le projet a déjà une bibliothèque « " + other + " »" + (toLowerAscii(other) == toLowerAscii(name) ? "" : ", au même nom dans le code C++") + ".";
+                return false;
+            }
+        }
+    }
+    fs::create_directories(dir, ec);
+    DllLibraryDef def;
+    def.name = name;
+    def.fileWindows = trim(file).empty() ? name + ".dll" : trim(file);
+    def.fileLinux = "lib" + name + ".so";
+    def.header = name + ".h";
+    const fs::path header = dir / toPath(def.header);
+    if (!fs::exists(header, ec)) {
+        const std::string text =
+            "/* " + def.header + " — l'en-tête de la bibliothèque « " + name + " ».\n"
+            "   Collez ici celui du fournisseur, tel quel (ou importez-le depuis la page de la bibliothèque), ou écrivez les\n"
+            "   déclarations des fonctions à appeler, par exemple :\n"
+            "       int ma_fonction(int a, double b);\n"
+            "   puis cochez sur la page celles qui deviennent des blocs. */\n";
+        if (!writeFile(header, text, &err)) return false;
+    }
+    return writeFile(dir / toPath(name + ".json"), def.toJson().dump(2) + "\n", &err);
+}
+
+bool Workspace::saveLibrary(const std::string& project, const std::string& name, const Json& definition, const std::string* header, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    const fs::path dir = projectDir(project) / kDllDir;
+    std::error_code ec;
+    if (!isLibraryName(name) || !fs::is_regular_file(dir / toPath(name + ".json"), ec)) {
+        err = "Le projet n'a pas de bibliothèque « " + name + " ».";
+        return false;
+    }
+    DllLibraryDef def;
+    if (!readLibraryDef(definition, name, def, err)) {
+        err = "Définition de la bibliothèque illisible : " + err + ".";
+        return false;
+    }
+    if (!isHeaderName(def.header)) {
+        err = "« " + def.header + " » ne convient pas comme nom d'en-tête : un nom de fichier fini par « .h », sans dossier.";
+        return false;
+    }
+    for (const DllFunctionDef& f : def.functions) {
+        if (!isPlainIdent(f.name)) {
+            err = "« " + f.name + " » n'est pas un nom de fonction du C.";
+            return false;
+        }
+    }
+    if (header && !writeFile(dir / toPath(def.header), *header, &err)) return false;
+    return writeFile(dir / toPath(name + ".json"), def.toJson().dump(2) + "\n", &err);
+}
+
+bool Workspace::deleteLibrary(const std::string& project, const std::string& name, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    const fs::path dir = projectDir(project) / kDllDir;
+    const fs::path file = dir / toPath(name + ".json");
+    std::error_code ec;
+    if (!isLibraryName(name) || !fs::is_regular_file(file, ec)) {
+        err = "Le projet n'a pas de bibliothèque « " + name + " ».";
+        return false;
+    }
+    std::string text;
+    DllLibraryDef def;
+    std::string ignored;
+    bool known = false;
+    if (readFile(file, text)) {
+        try {
+            known = readLibraryDef(Json::parse(text), name, def, ignored);
+        } catch (const JsonError&) {
+        }
+    }
+    if (!moveToTrash(file, project + " - " + name, ".json", err)) return false;
+    if (known && isHeaderName(def.header) && fs::is_regular_file(dir / toPath(def.header), ec)) {
+        // Un autre fichier de bibliothèque qui se sert du même en-tête le garde.
+        bool shared = false;
+        for (const auto& entry : fs::directory_iterator(dir, ec)) {
+            if (!endsWith(toLowerAscii(fromPath(entry.path().filename())), ".json")) continue;
+            std::string other;
+            DllLibraryDef od;
+            if (!readFile(entry.path(), other)) continue;
+            try {
+                const std::string stem = fromPath(entry.path().stem());
+                if (readLibraryDef(Json::parse(other), stem, od, ignored) && od.header == def.header) shared = true;
+            } catch (const JsonError&) {
+            }
+        }
+        if (!shared && !moveToTrash(dir / toPath(def.header), project + " - " + def.header, "", err)) return false;
     }
     return true;
 }
@@ -419,6 +568,9 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
         err = "Liste de variables globales attendue.";
         return false;
     }
+    // Les types nommés du projet (0.38) : une globale peut être un cluster, s'il existe.
+    Project known;
+    if (!load(project, known, err)) return false;
     std::vector<Variable> list;
     std::set<std::string> ids;
     std::set<std::string> names;
@@ -438,7 +590,7 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
             err = "Une variable globale nommée « " + name + " » existe déjà dans ce projet.";
             return false;
         }
-        if (!isConcrete(parseType(type))) {
+        if (!isConcrete(parseType(type)) || !known.missingType(type).empty()) {
             err = "Le type de la variable globale « " + name + " » n'est pas valide.";
             return false;
         }
@@ -459,13 +611,12 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
         if (gj.has("default") && !gj["default"].isNull()) g.def = gj["default"];
         g.constant = gj["const"].asBool(false);
         g.description = trim(gj["description"].asString());
-        if (!base.empty() && parseType(type).base == Base::I32) g.base = base;   // l'affichage d'un entier
+        if (!base.empty() && isIntegerBase(parseType(type).base)) g.base = base;   // l'affichage d'un entier
         list.push_back(std::move(g));
     }
 
     // Une globale encore utilisée ne se retire pas : ses accès ne désigneraient plus rien.
-    Project current;
-    if (!load(project, current, err)) return false;
+    const Project& current = known;
     for (const Variable& g : current.globals) {
         if (ids.count(g.id)) continue;
         for (const auto& kv : current.vis) {
@@ -499,9 +650,427 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
     return writeManifest(project, manifest, err);
 }
 
+bool Workspace::setTypes(const std::string& project, const Json& typesIn, std::string& err, Json* report)
+{
+    if (!checkProject(project, err)) return false;
+    if (!typesIn.isArray()) {
+        err = "Liste de types attendue.";
+        return false;
+    }
+    // Les types des bibliothèques (0.49) viennent de leurs en-têtes : ils ne s'écrivent pas dans types.json, et ce
+    // qu'on envoie d'eux est ignoré.
+    Json types = Json::array();
+    for (const Json& tj : typesIn.items())
+        if (!(tj.isObject() && (tj.has("library") || startsWith(tj["id"].asString(), "dll:")))) types.push(tj);
+    Project current;
+    if (!load(project, current, err)) return false;
+    std::vector<TypeDef> libraryTypes;
+    for (auto it = current.types.begin(); it != current.types.end();) {
+        if (it->library.empty()) {
+            ++it;
+            continue;
+        }
+        libraryTypes.push_back(*it);
+        it = current.types.erase(it);
+    }
+
+    std::vector<std::string> warnings;
+    std::vector<TypeDef> list;
+    std::set<std::string> ids;
+    for (const Json& tj : types.items()) {
+        const std::string id = tj["id"].asString();
+        if (!tj.isObject() || id.empty() || !ids.insert(id).second) {
+            err = "Type sans identifiant, ou identifiant en double.";
+            return false;
+        }
+        if (tj.has("kind") && tj["kind"].asString() != "cluster" && tj["kind"].asString() != "enum" && tj["kind"].asString() != "class") {
+            err = "Cette version connaît trois sortes de types : le cluster, l'énumération et la classe.";
+            return false;
+        }
+        // Un type garde sa sorte : ce qui le désigne en dépend.
+        for (const TypeDef& old : current.types) {
+            if (old.id == id && old.kind != tj["kind"].asString("cluster")) {
+                err = "Le type « " + old.name + " » ne change pas de sorte : créez-en un autre.";
+                return false;
+            }
+        }
+    }
+    list = readTypes(types, "types", warnings);
+    if (!warnings.empty()) {
+        err = "Un champ ou une valeur n'a pas d'identifiant, ou deux d'un même type ont le même.";
+        return false;
+    }
+
+    // Les noms : permis, tous différents, et qui ne donnent pas deux fois le même nom C++.
+    std::map<std::string, std::string> idents;
+    for (const TypeDef& t : list) {
+        if (t.name.empty()) {
+            err = "Un type doit avoir un nom.";
+            return false;
+        }
+        if (!isTypeName(t.name)) {
+            err = "« " + t.name + " » ne convient pas : " + kTypeNameRule + ".";
+            return false;
+        }
+        // Une classe (0.41) donne son nom au dossier de ses membres.
+        std::string why;
+        if (t.isClass() && !isValidName(t.name, &why)) {
+            err = "« " + t.name + " » ne convient pas comme nom de classe, qui est aussi celui d'un dossier : " + why + ".";
+            return false;
+        }
+        for (const TypeDef& other : list) {
+            if (&other == &t) break;
+            if (other.name == t.name) {
+                err = "Un type nommé « " + t.name + " » existe déjà dans ce projet.";
+                return false;
+            }
+        }
+        for (const TypeDef& other : libraryTypes) {
+            if (other.name == t.name) {
+                err = "« " + t.name + " » est le nom d'un type de la bibliothèque « " + other.library + " » : choisissez-en un autre.";
+                return false;
+            }
+        }
+        const auto clash = idents.insert({typeIdent(t.name), t.name});
+        if (!clash.second) {
+            err = "Les types « " + clash.first->second + " » et « " + t.name + " » porteraient le même nom dans le code C++ (" +
+                  clash.first->first + ") : donnez-leur des noms plus différents.";
+            return false;
+        }
+    }
+
+    // Un type qui change de nom : son identifiant reste, son nom n'est plus celui du fichier. Les champs des
+    // autres types le suivent ici ; les VI et les globales, plus bas, une fois la liste reconnue bonne.
+    std::vector<std::pair<std::string, std::string>> renames;
+    for (const TypeDef& old : current.types)
+        for (const TypeDef& t : list)
+            if (t.id == old.id && t.name != old.name) renames.push_back({old.name, t.name});
+    for (const auto& r : renames) {
+        for (const auto& other : renames) {
+            if (r.second == other.first) {
+                err = "« " + r.second + " » est le nom d'un type que vous renommez aussi : faites-le en deux temps.";
+                return false;
+            }
+        }
+        for (TypeDef& t : list) {
+            for (TypeField& f : t.fields) f.type = renamedTypeText(f.type, r.first, r.second);
+            // La classe de base et les interfaces d'une classe (0.44) suivent leur nom.
+            if (t.base == r.first) t.base = r.second;
+            for (std::string& i : t.interfaces)
+                if (i == r.first) i = r.second;
+        }
+    }
+
+    // Les champs : un nom chacun, différent de ceux des autres champs du type ; un type de valeur. Un champ peut être d'un
+    // type d'une bibliothèque (0.49).
+    Project next;
+    next.types = list;
+    for (const TypeDef& t : libraryTypes) next.types.push_back(t);
+    for (const TypeDef& t : list) {
+        if (t.isEnum()) {
+            // Une énumération (0.39) : des valeurs nommées, chacune avec son entier, qui n'est celui d'aucune autre.
+            if (t.values.empty()) {
+                err = "L'énumération « " + t.name + " » n'a aucune valeur : il lui en faut au moins une.";
+                return false;
+            }
+            std::set<std::string> names;
+            std::map<std::string, std::string> written;
+            std::map<long long, std::string> numbers;
+            for (const TypeValue& v : t.values) {
+                if (v.name.empty()) {
+                    err = "Une valeur de l'énumération « " + t.name + " » n'a pas de nom.";
+                    return false;
+                }
+                if (!names.insert(v.name).second) {
+                    err = "Deux valeurs de l'énumération « " + t.name + " » portent le nom « " + v.name + " ».";
+                    return false;
+                }
+                if (!v.valid || v.value < -2147483648LL || v.value > 2147483647LL) {
+                    err = "« " + v.name + " » (énumération « " + t.name + " ») doit valoir un entier de 32 bits.";
+                    return false;
+                }
+                const auto number = numbers.insert({v.value, v.name});
+                if (!number.second) {
+                    err = "« " + number.first->second + " » et « " + v.name + " » (énumération « " + t.name + " ») valent tous deux " +
+                          std::to_string(v.value) + " : chaque valeur a son entier.";
+                    return false;
+                }
+                const auto ident = written.insert({cppIdent(v.name, "valeur"), v.name});
+                if (!ident.second) {
+                    err = "« " + ident.first->second + " » et « " + v.name + " » (énumération « " + t.name +
+                          " ») porteraient le même nom dans le code C++ (" + ident.first->first + ") : donnez-leur des noms plus différents.";
+                    return false;
+                }
+            }
+            continue;
+        }
+        if (t.fields.empty() && !t.isClass()) {
+            err = "Le type « " + t.name + " » n'a aucun champ : un cluster en a au moins un.";
+            return false;
+        }
+        // Les attributs d'une classe (0.41) sont ses champs : des valeurs, ou des objets d'une classe du projet.
+        const char* field = t.isClass() ? "attribut" : "champ";
+        std::set<std::string> names;
+        for (const TypeField& f : t.fields) {
+            if (f.name.empty()) {
+                err = std::string(t.isClass() ? "Un attribut de la classe « " : "Un champ du type « ") + t.name + " » n'a pas de nom.";
+                return false;
+            }
+            if (!names.insert(f.name).second) {
+                err = std::string("Deux ") + field + "s " + (t.isClass() ? "de la classe « " : "du type « ") + t.name + " » portent le nom « " +
+                      f.name + " ».";
+                return false;
+            }
+            const Type type = parseType(f.type);
+            if (!isConcrete(type) || !next.missingType(f.type).empty()) {
+                err = std::string("Le type du ") + field + " « " + f.name + " » (« " + t.name + " ») n'est pas valide.";
+                return false;
+            }
+            const TypeDef* named = next.findType(namedTypeOf(type));
+            if (named && named->isClass()) {
+                if (!t.isClass() || type.rank > 0 || type.base != Base::Cluster) {
+                    err = std::string("Le ") + field + " « " + f.name + " » (« " + t.name + " ») : " +
+                          (t.isClass() ? "un tableau d'objets n'est pas encore permis." : "un objet ne se range pas dans un cluster, dont les champs sont des valeurs.");
+                    return false;
+                }
+                continue;
+            }
+            if (!isValueBase(type.base)) {
+                err = std::string("Le ") + field + " « " + f.name + " » (« " + t.name + " ») : " + referenceName(type.base) +
+                      (t.isClass() ? (referenceFeminine(type.base) ? " n'est pas encore permise" : " n'est pas encore permis") +
+                                         std::string(" comme attribut, qui est une valeur ou un objet.")
+                                   : std::string(" ne se range pas dans un cluster, dont les champs sont des valeurs."));
+                return false;
+            }
+        }
+    }
+    // Pas de type qui se contienne lui-même, directement ou par un autre.
+    for (const TypeDef& t : list) {
+        std::set<std::string> seen;
+        std::vector<std::string> todo{t.name};
+        while (!todo.empty()) {
+            const std::string name = todo.back();
+            todo.pop_back();
+            const TypeDef* def = next.findType(name);
+            if (!def) continue;
+            for (const TypeField& f : def->fields) {
+                const std::string inner = namedTypeOf(parseType(f.type));
+                if (inner.empty()) continue;
+                // Un objet (0.41) n'est qu'une référence : une classe peut en désigner une autre, et elle-même.
+                if (const TypeDef* innerDef = next.findType(inner); innerDef && innerDef->isClass()) continue;
+                if (inner == t.name) {
+                    err = "Le type « " + t.name + " » se contiendrait lui-même, par le champ « " + f.name + " »" +
+                          (name == t.name ? "" : " du type « " + name + " »") + ".";
+                    return false;
+                }
+                if (seen.insert(inner).second) todo.push_back(inner);
+            }
+        }
+    }
+
+    // Un type encore employé ne se retire pas : ce qui le désigne ne désignerait plus rien.
+    for (const TypeDef& old : current.types) {
+        if (ids.count(old.id)) continue;
+        for (const Variable& g : current.globals) {
+            if (namedTypeOf(parseType(g.type)) == old.name) {
+                err = "Le type « " + old.name + " » est encore employé par la variable globale « " + g.name + " ».";
+                return false;
+            }
+        }
+        for (const auto& kv : current.vis) {
+            if (kv.second.cls == old.name) continue;   // ses propres membres partent avec elle
+            Vi probe = kv.second;
+            if (renameTypeInVi(probe, old.name, old.name + " ")) {
+                err = "Le type « " + old.name + " » est encore employé par " + viWords(kv.second) + ".";
+                return false;
+            }
+        }
+    }
+
+    // Les accesseurs d'un attribut qui change de nom ou de type (0.43) le suivent : renommés comme lui (« get_gain »
+    // devient « get_pente »), la broche qui porte sa valeur renommée et retypée. Rien quand un type change de nom dans le
+    // même envoi (les VI le suivent plus bas), ni pour une classe renommée en même temps : l'éditeur fait une chose à la
+    // fois. Un accesseur dont le nom ne finit pas par celui de l'attribut ne peut pas suivre : il est laissé, et dit.
+    struct AccessorFix {
+        std::string key;       // le membre
+        std::string newKey;    // son nom après, le même s'il ne change pas
+        bool setter = false;
+        std::string oldName;   // le nom de l'attribut, avant et après ; vides s'il ne change pas
+        std::string newName;
+        std::string oldType;   // son type, de même
+        std::string newType;
+    };
+    std::vector<AccessorFix> fixes;
+    std::vector<std::string> stuck;   // les accesseurs qui ne peuvent pas suivre le nom de leur attribut
+    if (renames.empty()) {
+        for (const TypeDef& t : list) {
+            const TypeDef* old = t.isClass() ? current.findType(t.name) : nullptr;
+            if (!old || old->id != t.id) continue;
+            for (const TypeField& f : t.fields) {
+                const TypeField* was = old->field(f.id);
+                if (!was || (was->name == f.name && was->type == f.type)) continue;
+                const FieldAccessors a = findFieldAccessors(current, t.name, was->name, was->type == "bool", was->type);
+                for (const bool setter : {false, true}) {
+                    const std::string& member = setter ? a.setter : a.getter;
+                    if (member.empty()) continue;
+                    AccessorFix fix;
+                    fix.key = memberKey(t.name, member);
+                    fix.newKey = fix.key;
+                    fix.setter = setter;
+                    if (was->name != f.name) {
+                        const std::string renamed = renamedAccessor(member, was->name, f.name);
+                        if (renamed.empty()) {
+                            stuck.push_back(member);
+                            continue;
+                        }
+                        fix.newKey = memberKey(t.name, renamed);
+                        fix.oldName = was->name;
+                        fix.newName = f.name;
+                    }
+                    if (was->type != f.type) {
+                        fix.oldType = was->type;
+                        fix.newType = f.type;
+                    }
+                    fixes.push_back(fix);
+                }
+            }
+        }
+        // Un nom permis, et libre : aucun autre membre de la classe ne le porte, ni ne le prend dans ce même envoi.
+        for (const AccessorFix& fix : fixes) {
+            if (fix.newKey == fix.key) continue;
+            std::string cls, member, oldCls, oldMember, why;
+            splitMemberKey(fix.newKey, cls, member);
+            splitMemberKey(fix.key, oldCls, oldMember);
+            const std::string what = std::string(fix.setter ? "Le setter « " : "Le getter « ") + oldMember + " »";
+            if (!isViKey(fix.newKey, &why)) {
+                err = what + " prendrait le nom « " + member + " », qui ne convient pas : " + why + ".";
+                return false;
+            }
+            for (const auto& kv : current.vis) {
+                if (kv.first == fix.key || kv.second.cls != cls || !sameNameIgnoringCase(kv.second.member, member)) continue;
+                err = what + " ne peut pas prendre le nom « " + member + " » : la classe « " + cls + " » a déjà un membre « " + kv.second.member +
+                      " ». Renommez-le d'abord.";
+                return false;
+            }
+            for (const AccessorFix& other : fixes) {
+                if (&other == &fix || !sameNameIgnoringCase(other.newKey, fix.newKey)) continue;
+                err = what + " et un autre accesseur prendraient le même nom, « " + member + " ».";
+                return false;
+            }
+        }
+    }
+
+    // Le fichier dédié ; il disparaît avec le dernier type.
+    const fs::path file = projectDir(project) / kTypesFile;
+    if (list.empty()) {
+        std::error_code ec;
+        fs::remove(file, ec);
+    } else if (!writeFile(file, typesText(list), &err)) {
+        return false;
+    }
+
+    // Les dossiers des classes (0.41) : celui d'une classe retirée va dans la corbeille, celui d'une classe renommée
+    // prend son nouveau nom.
+    std::error_code ec;
+    for (const TypeDef& old : current.types) {
+        if (!old.isClass() || ids.count(old.id)) continue;
+        const fs::path folder = projectDir(project) / kClassesDir / toPath(old.name);
+        if (fs::is_directory(folder, ec) && !moveToTrash(folder, project + " - classe " + old.name, "", err)) return false;
+    }
+    for (const auto& r : renames) {
+        const TypeDef* old = current.findType(r.first);
+        if (!old || !old->isClass()) continue;
+        const fs::path from = projectDir(project) / kClassesDir / toPath(r.first);
+        const fs::path to = projectDir(project) / kClassesDir / toPath(r.second);
+        if (!fs::is_directory(from, ec)) continue;
+        if (sameNameIgnoringCase(r.first, r.second)) {
+            // Un changement de casse seul : en deux temps, le système pouvant tenir les deux noms pour un seul.
+            const fs::path step = projectDir(project) / kClassesDir / toPath(r.second + " (renommage)");
+            fs::rename(from, step, ec);
+            if (!ec) fs::rename(step, to, ec);
+        } else {
+            fs::rename(from, to, ec);
+        }
+        if (ec) {
+            err = "Impossible de renommer le dossier de la classe « " + r.first + " » : un de ses fichiers est peut-être ouvert dans un autre programme.";
+            return false;
+        }
+    }
+
+    // Les accesseurs suivent leur attribut (0.43) : le membre renommé comme par renameVi, les nœuds « Méthode » qui
+    // l'appellent avec lui ; puis la broche qui porte la valeur de l'attribut, si elle portait son nom ou son type.
+    Json renamedVis = Json::object();
+    Json changedVis = Json::array();
+    for (const AccessorFix& fix : fixes) {
+        if (fix.newKey != fix.key) {
+            if (!renameVi(project, fix.key, fix.newKey, err)) return false;
+            renamedVis.set(fix.key, fix.newKey);
+        }
+        Vi vi;
+        if (!readViFile(viPath(project, fix.newKey), vi, err)) return false;
+        bool changed = false;
+        for (Variable& v : vi.variables) {
+            const bool pin = fix.setter ? v.scope == "in" || v.scope == kScopeInOut : v.scope == "out" || v.scope == kScopeInOut;
+            if (!pin) continue;
+            if (!fix.newName.empty() && v.name == fix.oldName) {
+                v.name = fix.newName;
+                changed = true;
+            }
+            if (!fix.newType.empty() && v.type == fix.oldType) {
+                v.type = fix.newType;
+                v.def = Json();   // la valeur initiale d'avant n'est peut-être pas une valeur du nouveau type
+                changed = true;
+            }
+        }
+        if (changed) {
+            if (!writeFile(viPath(project, fix.newKey), vi.toText(), &err)) return false;
+            changedVis.push(fix.newKey);
+        }
+    }
+    if (report) {
+        Json keptJson = Json::array();
+        for (const std::string& k : stuck) keptJson.push(k);
+        report->set("renamed", renamedVis);
+        report->set("changed", changedVis);
+        report->set("kept", keptJson);
+    }
+    if (renames.empty()) return true;
+
+    // Les VI et les globales suivent les nouveaux noms ; un membre, sous le nouveau nom de sa classe.
+    for (auto& kv : current.vis) {
+        if (kv.second.isMember() && !current.findType(kv.second.cls)) continue;
+        std::string key = kv.first;
+        if (kv.second.isMember()) {
+            const TypeDef* def = current.findType(kv.second.cls);
+            bool kept = false;
+            for (const TypeDef& t : list) {
+                if (t.id != def->id) continue;
+                key = memberKey(t.name, kv.second.member);
+                kv.second.setKey(key);
+                kept = true;
+            }
+            if (!kept) continue;   // sa classe est retirée
+        }
+        bool changed = false;
+        for (const auto& r : renames) changed = renameTypeInVi(kv.second, r.first, r.second) || changed;
+        if (changed && !writeFile(viPath(project, key), kv.second.toText(), &err)) return false;
+    }
+    bool globalsChanged = false;
+    for (Variable& g : current.globals) {
+        for (const auto& r : renames) {
+            const std::string fresh = renamedTypeText(g.type, r.first, r.second);
+            if (fresh == g.type) continue;
+            g.type = fresh;
+            globalsChanged = true;
+        }
+    }
+    if (globalsChanged && !writeFile(projectDir(project) / kGlobalsFile, globalsText(current.globals), &err)) return false;
+    return true;
+}
+
 bool Workspace::readVi(const std::string& project, const std::string& vi, std::string& text, std::string& err) const
 {
-    if (!checkProject(project, err) || !checkName(vi, "VI", err)) return false;
+    if (!checkProject(project, err) || !checkVi(vi, err)) return false;
     std::error_code ec;
     if (!fs::is_regular_file(viPath(project, vi), ec)) {
         err = "VI introuvable : « " + vi + " ».";
@@ -513,63 +1082,556 @@ bool Workspace::readVi(const std::string& project, const std::string& vi, std::s
         err = "VI illisible (« " + vi + " ») : " + err;
         return false;
     }
+    parsed.setKey(vi);
     text = parsed.toText();
     // L'éditeur est prévenu qu'il s'agit d'une conversion : il replace ce qui a changé de taille.
     if (parsed.converted && startsWith(text, "{\n")) text.insert(2, "  \"converted\": true,\n");
     return true;
 }
 
+// Un membre de classe (0.41) n'a de place que dans une classe du projet, qui n'a qu'un destructeur ; depuis la 0.45, autant
+// de constructeurs qu'elle veut, aux entrées différentes. « self » : la clé du membre lui-même, qui peut déjà tenir ce rôle.
+static bool checkMemberRole(const Project& p, const std::string& cls, const std::string& role, const std::string& self, std::string& err)
+{
+    const TypeDef* def = p.findType(cls);
+    if (!def || !def->isClass()) {
+        err = "Le projet n'a pas de classe « " + cls + " ».";
+        return false;
+    }
+    if (role != kRoleDestructor) return true;
+    for (const auto& kv : p.vis) {
+        if (kv.second.cls != cls || kv.second.role != role || kv.first == self) continue;
+        err = "La classe « " + cls + " » a déjà un destructeur : « " + kv.second.member + " ». Elle n'en a qu'un.";
+        return false;
+    }
+    return true;
+}
+
+// Le nom de fonction name, porté par une surcharge (0.45) dans le même espace que le VI self : les VI du projet, ou les
+// méthodes de la classe cls. Le VI qui la porte ; vide si aucun.
+static std::string overloadedNamed(const Project& p, const std::string& cls, const std::string& name, const std::string& self)
+{
+    for (const auto& kv : p.vis) {
+        const Vi& vi = kv.second;
+        if (kv.first == self || vi.cls != cls || (vi.isMember() && vi.role != kRoleMethod) || vi.overload.empty()) continue;
+        if (sameNameIgnoringCase(vi.function(), name)) return kv.first;
+    }
+    return std::string();
+}
+
+static std::string overloadHint(const std::string& name)
+{
+    return "« " + name + " » est le nom d'une fonction surchargée : pour lui ajouter une surcharge, choisissez « Ajouter une surcharge » sur l'une "
+           "des siennes.";
+}
+
 bool Workspace::saveVi(const std::string& project, const std::string& vi, const Json& data, std::string& err)
 {
-    if (!checkProject(project, err) || !checkName(vi, "VI", err)) return false;
+    if (!checkProject(project, err) || !checkVi(vi, err)) return false;
     Vi parsed;
     if (!Vi::fromJson(data, parsed, err)) {
         err = "VI invalide : " + err;
         return false;
     }
+    parsed.setKey(vi);
+    if (parsed.isMember()) {
+        Project p;
+        if (!load(project, p, err) || !checkMemberRole(p, parsed.cls, parsed.role, vi, err)) return false;
+    }
     return writeFile(viPath(project, vi), parsed.toText(), &err);
 }
 
-bool Workspace::createVi(const std::string& project, const std::string& vi, std::string& err)
+bool Workspace::createVi(const std::string& project, const std::string& vi, std::string& err, const std::string& role)
 {
-    if (!checkProject(project, err) || !checkName(vi, "VI", err)) return false;
+    if (!checkProject(project, err) || !checkVi(vi, err)) return false;
+    Vi fresh;
+    fresh.setKey(vi);
+    if (role != kRoleMethod && role != kRoleConstructor && role != kRoleDestructor) {
+        err = "Rôle inconnu : « " + role + " ».";
+        return false;
+    }
+    if (!fresh.isMember() && role != kRoleMethod) {
+        err = "Seul un membre de classe est un constructeur ou un destructeur.";
+        return false;
+    }
+    Project p;
+    if (fresh.isMember()) {
+        if (!load(project, p, err) || !checkMemberRole(p, fresh.cls, role, vi, err)) return false;
+        fresh.role = role;
+    }
+    std::string ignored;
+    if (role == kRoleMethod && (fresh.isMember() || load(project, p, ignored)) &&
+        !overloadedNamed(p, fresh.cls, fresh.isMember() ? fresh.member : vi, vi).empty()) {
+        err = overloadHint(fresh.isMember() ? fresh.member : vi);
+        return false;
+    }
+    const fs::path path = viPath(project, vi);
     std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(projectDir(project), ec)) {
-        if (sameNameIgnoringCase(fromPath(entry.path().filename()), vi + kViExt)) {
-            err = "Un VI nommé « " + vi + " » existe déjà dans ce projet.";
+    for (const auto& entry : fs::directory_iterator(path.parent_path(), ec)) {
+        if (sameNameIgnoringCase(fromPath(entry.path().filename()), fromPath(path.filename()))) {
+            err = fresh.isMember() ? "La classe « " + fresh.cls + " » a déjà un membre nommé « " + fresh.member + " »."
+                                   : "Un VI nommé « " + vi + " » existe déjà dans ce projet.";
             return false;
         }
     }
-    return writeFile(viPath(project, vi), Vi().toText(), &err);
+    return writeFile(path, fresh.toText(), &err);
+}
+
+bool Workspace::createAccessor(const std::string& project, const std::string& cls, const std::string& fieldId, bool setter, std::string& name,
+                               std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    Project p;
+    if (!load(project, p, err)) return false;
+    const TypeDef* t = p.findType(cls);
+    if (!t || !t->isClass()) {
+        err = "Le projet n'a pas de classe « " + cls + " ».";
+        return false;
+    }
+    const TypeField* f = t->field(fieldId);
+    if (!f) {
+        err = "La classe « " + cls + " » n'a pas cet attribut (« " + fieldId + " »).";
+        return false;
+    }
+    if (f->isStatic || f->isConst) {   // 0.47
+        err = "« " + f->name + " » est " + (f->isConst ? "une constante" : "un attribut") + " de la classe : « Propriétés » de la classe s'en sert, sans accesseur.";
+        return false;
+    }
+    const char* word = setter ? "setter" : "getter";
+    const FieldAccessors present = findFieldAccessors(p, cls, f->name, f->type == "bool", f->type);
+    if (!(setter ? present.setter : present.getter).empty()) {
+        err = "L'attribut « " + f->name + " » a déjà un " + word + " : « " + (setter ? present.setter : present.getter) + " ».";
+        return false;
+    }
+    name = accessorName(f->name, setter);
+    const std::string key = memberKey(cls, name);
+    if (!createVi(project, key, err)) return false;   // un nom permis et libre, une méthode publique
+
+    // Son diagramme : « Cet objet », un nœud « Propriétés » qui lit (écrit) l'attribut, et la variable qui en sort (y entre).
+    const auto node = [](const std::string& id, const std::string& type, int x, int y, Json props) {
+        Json n = Json::object();
+        n.set("id", id);
+        n.set("type", type);
+        n.set("x", x);
+        n.set("y", y);
+        n.set("props", props);
+        return n;
+    };
+    const auto wire = [](const std::string& id, const std::string& fromNode, const std::string& fromPin, const std::string& toNode, const std::string& toPin) {
+        Json w = Json::object();
+        Json from = Json::array();
+        from.push(fromNode);
+        from.push(fromPin);
+        Json to = Json::array();
+        to.push(toNode);
+        to.push(toPin);
+        w.set("id", id);
+        w.set("from", from);
+        w.set("to", to);
+        return w;
+    };
+    Json self = Json::object();
+    self.set("type", cls);
+    Json items = Json::array();
+    items.push(setter ? "=" + f->id : f->id);
+    Json prop = Json::object();
+    prop.set("type", cls);
+    prop.set("items", items);
+    Json access = Json::object();
+    access.set("var", "v1");
+    access.set("access", setter ? "read" : "write");
+    Json nodes = Json::array();
+    Json wires = Json::array();
+    nodes.push(node("s1", kNodeSelf, 40, 50, self));
+    if (setter) {
+        nodes.push(node("i1", "var", 40, 130, access));
+        nodes.push(node("p1", kNodeObjProp, 220, 60, prop));
+        wires.push(wire("w1", "s1", "out", "p1", "o"));
+        wires.push(wire("w2", "i1", "out", "p1", "=" + f->id));
+    } else {
+        nodes.push(node("p1", kNodeObjProp, 170, 50, prop));
+        nodes.push(node("o1", "var", 400, 90, access));
+        wires.push(wire("w1", "s1", "out", "p1", "o"));
+        wires.push(wire("w2", "p1", f->id, "o1", "in"));
+    }
+    Json variable = Json::object();
+    variable.set("id", "v1");
+    variable.set("name", f->name);
+    variable.set("type", f->type);
+    variable.set("scope", setter ? "in" : "out");
+    Json variables = Json::array();
+    variables.push(variable);
+    Json diagram = Json::object();
+    diagram.set("nodes", nodes);
+    diagram.set("wires", wires);
+    Json data = Json::object();
+    data.set("format", kViFormat);
+    data.set("description",
+             setter ? "Change « " + f->name + " ». Setter créé par la case « Setter » de la carte de la classe : vous pouvez y vérifier ou borner la valeur "
+                      "reçue. Il reste le setter de « " + f->name + " » tant qu'il garde son nom, une seule entrée et aucune sortie."
+                    : "Rend « " + f->name + " ». Getter créé par la case « Getter » de la carte de la classe : vous pouvez le compléter. Il reste le "
+                      "getter de « " + f->name + " » tant qu'il garde son nom, aucune entrée et une seule sortie.");
+    // Un getter est une méthode constante (0.47) : il lit l'attribut sans changer l'objet.
+    if (!setter) data.set("const", true);
+    data.set("variables", variables);
+    data.set("diagram", diagram);
+    return saveVi(project, key, data, err);
+}
+
+namespace {
+
+// La chaîne d'une classe (0.44) : elle, puis ses ancêtres, de sa base à la racine ; sans boucle.
+std::vector<const TypeDef*> classChain(const Project& p, const std::string& cls)
+{
+    std::vector<const TypeDef*> chain;
+    std::set<std::string> seen;
+    for (const TypeDef* t = p.findType(cls); t && t->isClass() && seen.insert(t->name).second; t = t->base.empty() ? nullptr : p.findType(t->base))
+        chain.push_back(t);
+    return chain;
+}
+
+// Les classes dont les objets trouvent la méthode « member » de « cls » par héritage (0.44) : cls elle-même, et celles qui
+// en dérivent ou implémentent l'interface cls, sauf si elles, ou un ancêtre placé plus bas, ont la leur.
+std::set<std::string> heirsOf(const Project& p, const std::string& cls, const std::string& member)
+{
+    std::set<std::string> out{cls};
+    for (const TypeDef& t : p.types) {
+        if (!t.isClass() || t.name == cls) continue;
+        for (const TypeDef* at : classChain(p, t.name)) {
+            if (at->name == cls || std::find(at->interfaces.begin(), at->interfaces.end(), cls) != at->interfaces.end()) {
+                if (at->name == cls || !p.vis.count(memberKey(at->name, member))) out.insert(t.name);
+                break;
+            }
+            if (p.vis.count(memberKey(at->name, member))) break;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+bool Workspace::createOverride(const std::string& project, const std::string& cls, const std::string& method, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    Project p;
+    if (!load(project, p, err)) return false;
+    const TypeDef* t = p.findType(cls);
+    if (!t || !t->isClass() || t->isInterface) {
+        err = "Le projet n'a pas de classe « " + cls + " ».";
+        return false;
+    }
+    if (p.vis.count(memberKey(cls, method))) {
+        err = "La classe « " + cls + " » a déjà un membre « " + method + " ».";
+        return false;
+    }
+    // La méthode héritée : celle de l'ancêtre le plus proche qui en a une, sinon celle d'une interface.
+    std::vector<std::string> parents;
+    const std::vector<const TypeDef*> chain = classChain(p, cls);
+    for (std::size_t k = 1; k < chain.size(); ++k) parents.push_back(chain[k]->name);
+    for (const TypeDef* at : chain)
+        for (const std::string& i : at->interfaces) parents.push_back(i);
+    const Vi* base = nullptr;
+    for (const std::string& parent : parents) {
+        const auto it = p.vis.find(memberKey(parent, method));
+        if (it != p.vis.end() && it->second.role == kRoleMethod) {
+            base = &it->second;
+            break;
+        }
+    }
+    if (!base) {
+        err = "« " + cls + " » n'hérite d'aucune méthode « " + method + " » à redéfinir.";
+        return false;
+    }
+    const TypeDef* owner = p.findType(base->cls);
+    const bool code = !base->isPure && !(owner && owner->isInterface);
+    const std::string key = memberKey(cls, method);
+    if (!createVi(project, key, err)) return false;
+
+    // Son diagramme : une lecture par entrée, une écriture par sortie, et entre elles « Méthode parente », câblé, quand la
+    // méthode de la base a du code.
+    const auto node = [](const std::string& id, const std::string& type, int x, int y, Json props) {
+        Json n = Json::object();
+        n.set("id", id);
+        n.set("type", type);
+        n.set("x", x);
+        n.set("y", y);
+        if (props.isObject()) n.set("props", props);
+        return n;
+    };
+    const auto wire = [](int k, const std::string& fromNode, const std::string& fromPin, const std::string& toNode, const std::string& toPin) {
+        Json w = Json::object();
+        Json from = Json::array();
+        from.push(fromNode);
+        from.push(fromPin);
+        Json to = Json::array();
+        to.push(toNode);
+        to.push(toPin);
+        w.set("id", "w" + std::to_string(k));
+        w.set("from", from);
+        w.set("to", to);
+        return w;
+    };
+    const auto access = [](const std::string& var, bool write) {
+        Json a = Json::object();
+        a.set("var", var);
+        a.set("access", write ? "write" : "read");
+        return a;
+    };
+    Json nodes = Json::array();
+    Json wires = Json::array();
+    Json variables = Json::array();
+    int ins = 0, outs = 0, wiresMade = 0;
+    if (code) nodes.push(node("p1", kNodeParent, 220, 60, Json()));
+    for (const Variable& v : base->variables) {
+        variables.push(v.toJson());
+        const bool input = v.scope == "in" || v.scope == kScopeInOut;
+        const bool output = v.scope == "out" || v.scope == kScopeInOut;
+        if (input) {
+            const std::string id = "r" + std::to_string(++ins);
+            nodes.push(node(id, "var", 40, 50 + 50 * ins, access(v.id, false)));
+            if (code) wires.push(wire(++wiresMade, id, "out", "p1", v.id));
+        }
+        if (output) {
+            const std::string id = "o" + std::to_string(++outs);
+            nodes.push(node(id, "var", 480, 50 + 50 * outs, access(v.id, true)));
+            if (code) wires.push(wire(++wiresMade, "p1", v.id, id, "in"));
+        }
+    }
+    Json diagram = Json::object();
+    diagram.set("nodes", nodes);
+    diagram.set("wires", wires);
+    Json data = Json::object();
+    data.set("format", kViFormat);
+    data.set("description", code ? "Redéfinit « " + method + " » de « " + base->cls + " » : pour l'instant, elle exécute celle-ci par « Méthode parente ». "
+                                   "Complétez-la, ou remplacez-la."
+                                 : "Redéfinit « " + method + " », virtuelle pure dans « " + base->cls + " » : écrivez ce qu'elle fait pour « " + cls + " ».");
+    if (base->isPrivate) data.set("access", "private");
+    else if (base->isProtected) data.set("access", "protected");
+    if (!base->overload.empty()) data.set("overload", base->overload);   // une surcharge (0.45) : la redéfinition l'est aussi
+    if (!base->op.empty()) data.set("operator", base->op);               // un opérateur (0.46) aussi
+    if (base->isConst) data.set("const", true);                          // une méthode constante (0.47) aussi
+    data.set("variables", variables);
+    data.set("diagram", diagram);
+    return saveVi(project, key, data, err);
+}
+
+// Le nom d'un constructeur sans son rang (0.45) : « Constructeur (2) » donne « Constructeur ».
+static std::string withoutRank(const std::string& name)
+{
+    const std::size_t open = name.rfind(" (");
+    if (open == std::string::npos || name.size() < open + 4 || name.back() != ')') return name;
+    for (std::size_t i = open + 2; i + 1 < name.size(); ++i)
+        if (name[i] < '0' || name[i] > '9') return name;
+    return name.substr(0, open);
+}
+
+bool Workspace::createOverload(const std::string& project, const std::string& vi, std::string& name, std::string& err)
+{
+    if (!checkProject(project, err) || !checkVi(vi, err)) return false;
+    Project p;
+    if (!load(project, p, err)) return false;
+    const auto it = p.vis.find(vi);
+    if (it == p.vis.end()) {
+        err = "VI introuvable : « " + vi + " ».";
+        return false;
+    }
+    Vi copy = it->second;
+    if (copy.role == kRoleDestructor) {
+        err = "La classe « " + copy.cls + " » n'a qu'un destructeur : il ne se surcharge pas.";
+        return false;
+    }
+    const bool ctor = copy.role == kRoleConstructor;
+    // Un opérateur (0.46) : ses surcharges se nomment d'après lui, « Additionner (2) » ; son symbole les réunit.
+    const std::string fn = ctor ? withoutRank(copy.member) : copy.isOperator() ? operatorMemberName(copy.op) : copy.function();
+    // Son nom de fichier, libre parmi les VI du projet ; pour une méthode, parmi les membres de toutes les classes : une
+    // méthode qui porterait le nom de fichier d'une méthode héritée la redéfinirait ; pour un constructeur, dans sa classe.
+    const auto taken = [&](const std::string& stem) {
+        for (const auto& kv : p.vis) {
+            const Vi& o = kv.second;
+            if (copy.isMember() != o.isMember() || (ctor && o.cls != copy.cls)) continue;
+            if (sameNameIgnoringCase(copy.isMember() ? o.member : o.name, stem)) return true;
+        }
+        const fs::path path = viPath(project, copy.isMember() ? memberKey(copy.cls, stem) : stem);
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(path.parent_path(), ec))
+            if (sameNameIgnoringCase(fromPath(entry.path().filename()), fromPath(path.filename()))) return true;
+        return false;
+    };
+    std::string stem;
+    for (int k = 2; k < 1000 && stem.empty(); ++k) {
+        const std::string candidate = fn + " (" + std::to_string(k) + ")";
+        if (isValidName(candidate) && !taken(candidate)) stem = candidate;
+    }
+    if (stem.empty()) {
+        err = "Pas de nom de fichier libre pour une nouvelle surcharge de « " + fn + " » : raccourcissez son nom.";
+        return false;
+    }
+    name = copy.isMember() ? memberKey(copy.cls, stem) : stem;
+    copy.overload = ctor || copy.isOperator() ? std::string() : fn;
+    copy.setKey(name);
+    return writeFile(viPath(project, name), copy.toText(), &err);
+}
+
+bool Workspace::createOperator(const std::string& project, const std::string& cls, const std::string& op, std::string& name, std::string& err)
+{
+    if (!checkProject(project, err)) return false;
+    if (!isOperatorSymbol(op)) {
+        err = "Opérateur inconnu : « " + op + " » (+, -, *, /, == ou <).";
+        return false;
+    }
+    Project p;
+    if (!load(project, p, err)) return false;
+    const TypeDef* t = p.findType(cls);
+    if (!t || !t->isClass()) {
+        err = "Le projet n'a pas de classe « " + cls + " ».";
+        return false;
+    }
+    // Sa famille : la classe, ses ancêtres et leurs interfaces, et les classes qui en dérivent ou l'implémentent. Un membre
+    // de même nom de fichier y redéfinirait l'opérateur, ou serait redéfini par lui : son nom est libre dans toute la famille.
+    std::set<std::string> family;
+    for (const TypeDef* at : classChain(p, cls)) {
+        family.insert(at->name);
+        family.insert(at->interfaces.begin(), at->interfaces.end());
+    }
+    for (const TypeDef& other : p.types) {
+        if (!other.isClass()) continue;
+        for (const TypeDef* at : classChain(p, other.name))
+            if (at->name == cls || std::find(at->interfaces.begin(), at->interfaces.end(), cls) != at->interfaces.end()) family.insert(other.name);
+    }
+    const std::string word = operatorMemberName(op);
+    const auto taken = [&](const std::string& stem) {
+        for (const auto& kv : p.vis)
+            if (kv.second.isMember() && family.count(kv.second.cls) && sameNameIgnoringCase(kv.second.member, stem)) return true;
+        std::error_code ec;
+        const fs::path path = viPath(project, memberKey(cls, stem));
+        for (const auto& entry : fs::directory_iterator(path.parent_path(), ec))
+            if (sameNameIgnoringCase(fromPath(entry.path().filename()), fromPath(path.filename()))) return true;
+        return false;
+    };
+    std::string stem = taken(word) ? std::string() : word;
+    for (int k = 2; k < 1000 && stem.empty(); ++k)
+        if (!taken(word + " (" + std::to_string(k) + ")")) stem = word + " (" + std::to_string(k) + ")";
+    if (stem.empty()) {
+        err = "Pas de nom de fichier libre pour un nouvel opérateur " + op + " dans la classe « " + cls + " ».";
+        return false;
+    }
+    name = memberKey(cls, stem);
+    if (!createVi(project, name, err)) return false;
+
+    // Son diagramme : « Cet objet », à gauche de l'opérateur, « autre », à sa droite, et l'écriture de son résultat. Une
+    // interface n'en a pas : l'opérateur y est virtuel pur.
+    const bool comparison = op == "==" || op == "<";
+    const auto node = [](const std::string& id, const std::string& type, int x, int y, Json props) {
+        Json n = Json::object();
+        n.set("id", id);
+        n.set("type", type);
+        n.set("x", x);
+        n.set("y", y);
+        n.set("props", props);
+        return n;
+    };
+    const auto access = [](const std::string& var, bool write) {
+        Json a = Json::object();
+        a.set("var", var);
+        a.set("access", write ? "write" : "read");
+        return a;
+    };
+    Json self = Json::object();
+    self.set("type", cls);
+    Json nodes = Json::array();
+    if (!t->isInterface) {
+        nodes.push(node("s1", kNodeSelf, 40, 50, self));
+        nodes.push(node("r1", "var", 40, 130, access("v1", false)));
+        nodes.push(node("o1", "var", 400, 90, access("v2", true)));
+    }
+    Json in = Json::object();
+    in.set("id", "v1");
+    in.set("name", "autre");
+    in.set("type", cls);
+    in.set("scope", "in");
+    Json out = Json::object();
+    out.set("id", "v2");
+    out.set("name", "résultat");
+    out.set("type", comparison ? "bool" : cls);
+    out.set("scope", "out");
+    if (comparison) out.set("default", false);
+    Json variables = Json::array();
+    variables.push(in);
+    variables.push(out);
+    Json diagram = Json::object();
+    diagram.set("nodes", nodes);
+    diagram.set("wires", Json::array());
+    Json data = Json::object();
+    data.set("format", kViFormat);
+    data.set("description", std::string(comparison ? "Vrai si" : "Le résultat de") + " x " + op + " y, pour deux objets « " + cls +
+                                " » : x est cet objet, y « autre ».");
+    data.set("operator", op);
+    if (t->isInterface) data.set("pure", true);
+    data.set("variables", variables);
+    data.set("diagram", diagram);
+    return saveVi(project, name, data, err);
 }
 
 bool Workspace::duplicateVi(const std::string& project, const std::string& vi, const std::string& newName, std::string& err)
 {
-    if (!checkProject(project, err) || !checkName(vi, "VI", err) || !checkName(newName, "VI", err)) return false;
+    if (!checkProject(project, err) || !checkVi(vi, err) || !checkVi(newName, err)) return false;
     std::error_code ec;
     std::string text;
     if (!fs::is_regular_file(viPath(project, vi), ec) || !readFile(viPath(project, vi), text)) {
         err = "VI introuvable : « " + vi + " ».";
         return false;
     }
-    for (const auto& entry : fs::directory_iterator(projectDir(project), ec)) {
-        if (sameNameIgnoringCase(fromPath(entry.path().filename()), newName + kViExt)) {
-            err = "Un VI nommé « " + newName + " » existe déjà dans ce projet.";
+    // Un membre (0.41) se duplique dans sa classe ; une classe n'a qu'un destructeur (depuis la 0.45, plusieurs constructeurs).
+    std::string cls, member, newCls, newMember;
+    const bool fromMember = splitMemberKey(vi, cls, member);
+    const bool toMember = splitMemberKey(newName, newCls, newMember);
+    if (fromMember != toMember || (fromMember && cls != newCls)) {
+        err = fromMember ? "Un membre se duplique dans sa classe." : "Un VI se duplique en VI.";
+        return false;
+    }
+    Vi copy;
+    if (!readViFile(viPath(project, vi), copy, err)) return false;
+    if (fromMember && copy.role == kRoleDestructor) {
+        err = "La classe « " + cls + " » n'a qu'un destructeur : dupliquez plutôt une méthode.";
+        return false;
+    }
+    // La copie d'une surcharge (0.45) est une fonction à elle, du nom de son fichier ; qui ne doit pas être celui d'une
+    // fonction surchargée.
+    Project p;
+    std::string ignored;
+    if (copy.role == kRoleMethod && load(project, p, ignored) && !overloadedNamed(p, newCls, toMember ? newMember : newName, newName).empty()) {
+        err = overloadHint(toMember ? newMember : newName);
+        return false;
+    }
+    if (!copy.overload.empty() || !copy.op.empty()) {
+        copy.overload.clear();
+        copy.op.clear();   // celle d'un opérateur (0.46), une méthode ordinaire
+        copy.setKey(newName);
+        text = copy.toText();
+    }
+    const fs::path path = viPath(project, newName);
+    for (const auto& entry : fs::directory_iterator(path.parent_path(), ec)) {
+        if (sameNameIgnoringCase(fromPath(entry.path().filename()), fromPath(path.filename()))) {
+            err = toMember ? "La classe « " + cls + " » a déjà un membre nommé « " + newMember + " »."
+                           : "Un VI nommé « " + newName + " » existe déjà dans ce projet.";
             return false;
         }
     }
-    return writeFile(viPath(project, newName), text, &err);
+    return writeFile(path, text, &err);
 }
 
 bool Workspace::deleteVi(const std::string& project, const std::string& vi, std::string& err)
 {
-    if (!checkProject(project, err) || !checkName(vi, "VI", err)) return false;
+    if (!checkProject(project, err) || !checkVi(vi, err)) return false;
     std::error_code ec;
     if (!fs::is_regular_file(viPath(project, vi), ec)) {
         err = "VI introuvable : « " + vi + " ».";
         return false;
     }
-    if (!moveToTrash(viPath(project, vi), project + " - " + vi, kViExt, err)) return false;
+    // Un membre (0.41) : sa clé porte un deux-points, qu'un nom de fichier n'admet pas.
+    std::string cls, member;
+    const std::string label = splitMemberKey(vi, cls, member) ? project + " - " + cls + " - " + member : project + " - " + vi;
+    if (!moveToTrash(viPath(project, vi), label, kViExt, err)) return false;
     Json manifest;
     std::string ignored;
     if (parseJsonFile(projectDir(project) / kProjectFile, manifest, ignored) && manifest["main"].asString() == vi) {
@@ -579,41 +1641,117 @@ bool Workspace::deleteVi(const std::string& project, const std::string& vi, std:
     return true;
 }
 
-bool Workspace::renameVi(const std::string& project, const std::string& oldName, const std::string& newName, std::string& err)
+bool Workspace::renameVi(const std::string& project, const std::string& oldName, const std::string& newName, std::string& err,
+                         std::vector<std::pair<std::string, std::string>>* moved)
 {
-    if (!checkProject(project, err) || !checkName(oldName, "VI", err) || !checkName(newName, "VI", err)) return false;
+    if (!checkProject(project, err) || !checkVi(oldName, err) || !checkVi(newName, err)) return false;
     if (oldName == newName) return true;
     std::error_code ec;
     if (!fs::is_regular_file(viPath(project, oldName), ec)) {
         err = "VI introuvable : « " + oldName + " ».";
         return false;
     }
+    // Un membre (0.41) se renomme dans sa classe.
+    std::string cls, member, newCls, newMember;
+    const bool isMember = splitMemberKey(oldName, cls, member);
+    if (isMember != splitMemberKey(newName, newCls, newMember) || (isMember && cls != newCls)) {
+        err = isMember ? "Un membre se renomme dans sa classe." : "Un VI reste un VI.";
+        return false;
+    }
+    const fs::path from = viPath(project, oldName);
+    const fs::path to = viPath(project, newName);
     const bool caseOnly = sameNameIgnoringCase(oldName, newName);
-    if (!caseOnly) {
-        for (const auto& entry : fs::directory_iterator(projectDir(project), ec)) {
-            if (sameNameIgnoringCase(fromPath(entry.path().filename()), newName + kViExt)) {
-                err = "Un VI nommé « " + newName + " » existe déjà dans ce projet.";
-                return false;
+    const auto taken = [&](const fs::path& target, const std::string& owner) {
+        for (const auto& entry : fs::directory_iterator(target.parent_path(), ec)) {
+            if (sameNameIgnoringCase(fromPath(entry.path().filename()), fromPath(target.filename()))) {
+                err = isMember ? "La classe « " + owner + " » a déjà un membre nommé « " + newMember + " »."
+                               : "Un VI nommé « " + newName + " » existe déjà dans ce projet.";
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!caseOnly && taken(to, cls)) return false;
+
+    // Une surcharge (0.45) : son nouveau nom ne peut être celui d'une autre fonction surchargée, sauf de la sienne.
+    Project current;
+    std::string ignore;
+    if (loadProject(projectDir(project), current, ignore)) {
+        const auto self = current.vis.find(oldName);
+        const std::string own = self == current.vis.end() ? std::string() : self->second.function();
+        const std::string wanted = isMember ? newMember : newName;
+        if ((self == current.vis.end() || self->second.role == kRoleMethod) && !sameNameIgnoringCase(own, wanted) &&
+            !overloadedNamed(current, cls, wanted, oldName).empty()) {
+            err = overloadHint(wanted);
+            return false;
+        }
+    }
+
+    // Une méthode (0.44) : ses redéfinitions dans les classes qui en dérivent la suivent, et les nœuds qui l'appellent sur un
+    // objet d'une classe qui en hérite. Tout se vérifie avant le premier fichier renommé.
+    Project before;
+    std::string loadErr;
+    const bool known = loadProject(projectDir(project), before, loadErr);
+    std::vector<std::string> overriders;   // les classes qui ont leur propre « member »
+    std::map<std::string, std::set<std::string>> heirs;   // par classe qui a la méthode : celles qui la trouvent chez elle
+    if (isMember && known) {
+        const auto it = before.vis.find(oldName);
+        if (it != before.vis.end() && it->second.role == kRoleMethod) {
+            heirs[cls] = heirsOf(before, cls, member);
+            for (const TypeDef& t : before.types) {
+                if (!t.isClass() || t.name == cls || !before.vis.count(memberKey(t.name, member))) continue;
+                bool derived = false;
+                for (const TypeDef* at : classChain(before, t.name))
+                    derived = derived || at->name == cls || std::find(at->interfaces.begin(), at->interfaces.end(), cls) != at->interfaces.end();
+                if (!derived) continue;
+                overriders.push_back(t.name);
+                heirs[t.name] = heirsOf(before, t.name, member);
+                if (!caseOnly && taken(viPath(project, memberKey(t.name, newMember)), t.name)) return false;
             }
         }
     }
-    fs::rename(viPath(project, oldName), viPath(project, newName), ec);
+    fs::rename(from, to, ec);
     if (ec) {
         err = "Impossible de renommer le fichier du VI.";
         return false;
     }
+    for (const std::string& owner : overriders) {
+        fs::rename(viPath(project, memberKey(owner, member)), viPath(project, memberKey(owner, newMember)), ec);
+        if (ec) {
+            err = "Impossible de renommer « " + member + " » de la classe « " + owner + " », qui redéfinit celle de « " + cls + " ».";
+            return false;
+        }
+        if (moved) moved->push_back({memberKey(owner, member), memberKey(owner, newMember)});
+    }
 
-    // Les appels de sous-VI désignent le VI par son nom : on les met à jour dans tout le projet.
+    // Les appels de sous-VI désignent le VI par son nom : on les met à jour dans tout le projet. Ceux d'une méthode
+    // (0.41), par sa classe et son nom de membre ; depuis la 0.44, sur un objet de toute classe qui la trouve par héritage.
     Project p;
-    std::string loadErr;
     if (loadProject(projectDir(project), p, loadErr)) {
+        if (isMember && heirs.empty()) heirs[cls] = {cls};
+        std::set<std::string> renamed{newName};
+        if (moved)
+            for (const auto& m : *moved) renamed.insert(m.second);
+        for (const std::string& owner : overriders) renamed.insert(memberKey(owner, newMember));
         for (auto& kv : p.vis) {
             bool changed = false;
+            // Renommée, une surcharge (0.45) devient une fonction à elle, du nom de son fichier ; ses redéfinitions la suivent.
+            if (renamed.count(kv.first) && !kv.second.overload.empty()) {
+                kv.second.overload.clear();
+                changed = true;
+            }
             forEachNode(kv.second.diagram, [&](Node& n) {
-                if (n.type == kNodeSubVi && n.props["vi"].asString() == oldName) {
+                if (!isMember && n.type == kNodeSubVi && n.props["vi"].asString() == oldName) {
                     n.props.set("vi", newName);
                     changed = true;
                 }
+                if (!isMember || n.type != kNodeInvoke || n.props["method"].asString() != member) return;
+                for (const auto& hk : heirs)
+                    if (hk.second.count(n.props["type"].asString())) {
+                        n.props.set("method", newMember);
+                        changed = true;
+                        break;
+                    }
             });
             if (changed && !writeFile(viPath(project, kv.first), kv.second.toText(), &err)) return false;
         }
@@ -721,10 +1859,16 @@ void rememberWorkspace(const fs::path& current, const fs::path& previous)
     writeFile(file, cfg.dump(2), &ignored);
 }
 
-bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err)
+std::string faceRunDir(const PreparedBuild& build)
+{
+    return "build/face/" + build.request.exeName;
+}
+
+bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool debug, PreparedBuild& out, std::string& err, const std::string& face, bool ihm)
 {
     out = PreparedBuild();
-    if (!generateProject(project, analysis, out.generated, err)) return false;
+    if (!generateProject(project, analysis, out.generated, err, face, ihm)) return false;
+    if (!face.empty()) out.stamp = out.generated.exeName + ".json";
 
     const fs::path buildDir = project.dir / "build";
     const fs::path genDir = buildDir / "gen";
@@ -737,12 +1881,16 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
         return false;
     }
 
-    // Retire les fichiers d'une génération précédente qui ne sont plus produits (VI supprimé ou renommé).
+    // Retire les fichiers d'une génération précédente qui ne sont plus produits (VI supprimé ou renommé). Le programme d'un VI
+    // exécuté seul (0.59) partage ce dossier : il n'y retire rien, et le programme du projet y laisse ce qui est à lui.
     std::set<std::string> wanted;
     for (const GeneratedFile& f : out.generated.files) wanted.insert(f.name);
     std::vector<fs::path> stale;
     for (const auto& entry : fs::directory_iterator(genDir, ec)) {
-        if (entry.is_regular_file(ec) && !wanted.count(fromPath(entry.path().filename()))) stale.push_back(entry.path());
+        const std::string name = fromPath(entry.path().filename());
+        const bool faces = startsWith(name, "face_") || startsWith(name, "fl_panel") || startsWith(name, "panel_transport.") ||
+                           startsWith(name, "ihm_transport.") || startsWith(name, "fl_dialog.");
+        if (face.empty() && !faces && entry.is_regular_file(ec) && !wanted.count(name)) stale.push_back(entry.path());
     }
     for (const fs::path& p : stale) fs::remove(p, ec);
 
@@ -764,11 +1912,39 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     for (const auto& kv : project.vis)
         for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
     out.request.conformingPreprocessor = variadic;
+    // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52).
+    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel;   // le serveur de la face-avant (0.59)
+    out.request.instruments = out.generated.instruments;   // les instruments (0.30)
+    out.request.links = out.generated.links;               // les liaisons (0.35)
+    out.request.web = out.generated.web;                   // les requêtes web (0.36)
+    out.request.system = out.generated.system;             // le système (0.48)
+    out.request.image = out.generated.image;               // l'image (0.50)
+    out.request.gui = out.generated.window;                // l'IHM (0.61) : pas de console sous Windows
+    out.request.panel = out.generated.panel;               // la face-avant, les boîtes de dialogue : leur serveur sait ouvrir une fenêtre
+    out.request.sound = out.generated.sound;               // le son (0.52)
+    out.request.dll = out.generated.dll;                   // les bibliothèques (0.49)
     out.request.includeDirs.push_back("gen");
     if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
     for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);
     for (const fs::path& src : project.userSources) out.request.sources.push_back("../blocs/" + fromPath(src.filename()));
     out.executable = builtExecutable(out.request);
+    // Les DLL du dossier dll/ (0.49) : à côté de l'exécutable, où le programme les cherche d'abord. Une copie déjà
+    // identique (même taille, même date) n'est pas refaite : elle peut être tenue par le programme qui tourne.
+    for (const auto& copy : out.generated.copies) {
+        const fs::path target = out.executable.parent_path() / toPath(copy.second);
+        std::error_code cec;
+        fs::create_directories(target.parent_path(), cec);
+        if (fs::is_regular_file(target, cec) && fs::file_size(target, cec) == fs::file_size(copy.first, cec) &&
+            fs::last_write_time(target, cec) == fs::last_write_time(copy.first, cec))
+            continue;
+        fs::copy_file(copy.first, target, fs::copy_options::overwrite_existing, cec);
+        if (cec) {
+            err = "La DLL « " + copy.second + " » n'a pas pu être copiée à côté du programme (" + cec.message() +
+                  ") : le programme la tient-il encore ? Fermez-le, puis recommencez.";
+            return false;
+        }
+        fs::last_write_time(target, fs::last_write_time(copy.first, cec), cec);
+    }
     return true;
 }
 

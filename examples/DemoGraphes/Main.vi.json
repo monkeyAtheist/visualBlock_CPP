@@ -1,0 +1,63 @@
+{
+  "format": 42,
+  "description": "Une sinusoïde noyée dans du bruit, et son spectre : la fréquence s'y retrouve. Sa face-avant (Ctrl+E) montre les deux graphes ; cochez « En continu » et faites glisser la fréquence ou le bruit.",
+  "variables": [
+    {"id": "v1", "name": "fréquence", "type": "f64", "scope": "in", "default": 120},
+    {"id": "v2", "name": "bruit", "type": "f64", "scope": "in", "default": 0.3},
+    {"id": "v3", "name": "signal", "type": "Signal", "scope": "local"},
+    {"id": "v4", "name": "spectre", "type": "Signal", "scope": "local"},
+    {"id": "v5", "name": "fréquence mesurée", "type": "f64", "scope": "out", "default": 0}
+  ],
+  "panel": {"items": [
+    {"var": "v1", "x": 40, "y": 40, "style": "slider", "min": 10, "max": 400, "step": 1, "unit": "Hz", "digits": 0},
+    {"var": "v2", "x": 40, "y": 110, "style": "slider", "min": 0, "max": 2, "digits": 2, "unit": "V"},
+    {"var": "v5", "x": 40, "y": 190, "unit": "Hz", "digits": 1},
+    {"var": "v3", "x": 290, "y": 30, "w": 460, "h": 210, "style": "graph", "xLabel": "temps (s)", "yLabel": "tension (V)"},
+    {"var": "v4", "x": 290, "y": 262, "w": 460, "h": 210, "style": "graph", "xLabel": "fréquence (Hz)", "yLabel": "amplitude (V)", "yMin": 0}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Une demi-seconde de signal à 1 000 points par seconde. Un « Signal » réunit des valeurs et leur pas : sur la face-avant (Ctrl+E), son graphe a son axe en secondes, celui du spectre en hertz."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 96, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "const.f64", "x": 40, "y": 150, "props": {"value": 1000}},
+      {"id": "n3", "type": "const.i32", "x": 40, "y": 200, "props": {"value": 500}},
+      {"id": "n4", "type": "sig.sine", "x": 190, "y": 70},
+      {"id": "n5", "type": "var", "x": 40, "y": 280, "props": {"var": "v2", "access": "read"}},
+      {"id": "n6", "type": "const.i32", "x": 40, "y": 340, "props": {"value": 7}},
+      {"id": "n7", "type": "sig.gauss", "x": 190, "y": 270},
+      {"id": "n8", "type": "num.add", "x": 370, "y": 150},
+      {"id": "n9", "type": "const.f64", "x": 470, "y": 110, "props": {"value": 0.001}},
+      {"id": "n10", "type": "bundle", "x": 570, "y": 60, "props": {"type": "Signal", "items": ["f1", "f3"]}},
+      {"id": "n11", "type": "var", "x": 740, "y": 76, "props": {"var": "v3", "access": "write"}},
+      {"id": "n12", "type": "sig.spectrum", "x": 470, "y": 220},
+      {"id": "n13", "type": "const.f64", "x": 570, "y": 300, "props": {"value": 2}},
+      {"id": "n14", "type": "bundle", "x": 670, "y": 210, "props": {"type": "Signal", "items": ["f1", "f3"]}},
+      {"id": "n15", "type": "var", "x": 840, "y": 226, "props": {"var": "v4", "access": "write"}},
+      {"id": "n16", "type": "comment", "x": 570, "y": 340, "props": {"text": "1 000 points par seconde sur 500 points : une raie tous les 2 Hz."}},
+      {"id": "n17", "type": "sig.tone", "x": 470, "y": 420},
+      {"id": "n18", "type": "var", "x": 650, "y": 426, "props": {"var": "v5", "access": "write"}},
+      {"id": "n19", "type": "const.f64", "x": 350, "y": 500, "props": {"value": 1000}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n4", "f"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n4", "fe"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n4", "n"]},
+      {"id": "w4", "from": ["n5", "out"], "to": ["n7", "sd"]},
+      {"id": "w5", "from": ["n3", "out"], "to": ["n7", "n"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n7", "seed"]},
+      {"id": "w7", "from": ["n4", "out"], "to": ["n8", "x"]},
+      {"id": "w8", "from": ["n7", "out"], "to": ["n8", "y"]},
+      {"id": "w9", "from": ["n8", "out"], "to": ["n10", "f1"]},
+      {"id": "w10", "from": ["n9", "out"], "to": ["n10", "f3"]},
+      {"id": "w11", "from": ["n10", "out"], "to": ["n11", "in"]},
+      {"id": "w12", "from": ["n8", "out"], "to": ["n12", "x"]},
+      {"id": "w13", "from": ["n19", "out"], "to": ["n12", "fe"]},
+      {"id": "w14", "from": ["n12", "amp"], "to": ["n14", "f1"]},
+      {"id": "w15", "from": ["n13", "out"], "to": ["n14", "f3"]},
+      {"id": "w16", "from": ["n14", "out"], "to": ["n15", "in"]},
+      {"id": "w17", "from": ["n8", "out"], "to": ["n17", "x"]},
+      {"id": "w18", "from": ["n19", "out"], "to": ["n17", "fe"]},
+      {"id": "w19", "from": ["n17", "f"], "to": ["n18", "in"]}
+    ]
+  }
+}

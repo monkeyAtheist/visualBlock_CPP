@@ -1,0 +1,84 @@
+{
+  "format": 42,
+  "description": "Écrit une tension dans l'unité choisie, avec les décimales qui lui conviennent. Sa face-avant suffit à l'essayer : choisissez l'unité, puis « Exécuter ce VI ».",
+  "variables": [
+    {"id": "v1", "name": "tension", "type": "f64", "scope": "in", "default": 1.5},
+    {"id": "v2", "name": "unité", "type": "Unité", "scope": "in", "default": "v1"},
+    {"id": "v3", "name": "valeur", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v4", "name": "texte", "type": "string", "scope": "out", "default": ""}
+  ],
+  "panel": {"items": [
+    {"var": "v1", "step": 0.1, "unit": "V"}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n9", "type": "comment", "x": 40, "y": 20, "props": {"text": "Un cadre par unité : son facteur, ses décimales, et ce qui s'écrit après la valeur."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 150, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 90, "props": {"var": "v2", "access": "read"}},
+      {"id": "n3", "type": "case", "x": 200, "y": 70, "w": 330, "h": 230, "props": {"selector": "enum", "type": "Unité"}, "tunnels": [{"id": "t1", "kind": "in", "y": 90}, {"id": "t2", "kind": "out", "y": 60}, {"id": "t4", "kind": "out", "y": 130}, {"id": "t3", "kind": "out", "y": 180}], "frames": [
+        {
+          "values": ["v1"],
+          "nodes": [
+            {"id": "c11", "type": "const.f64", "x": 40, "y": 50, "props": {"value": 1}},
+            {"id": "c12", "type": "num.mul", "x": 160, "y": 40},
+            {"id": "c14", "type": "const.i32", "x": 160, "y": 110, "props": {"value": 3}},
+            {"id": "c13", "type": "const.string", "x": 160, "y": 160, "props": {"value": " V"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["n3", "t1"], "to": ["c12", "x"]},
+            {"id": "w2", "from": ["c11", "out"], "to": ["c12", "y"]},
+            {"id": "w3", "from": ["c12", "out"], "to": ["n3", "t2"]},
+            {"id": "w4", "from": ["c14", "out"], "to": ["n3", "t4"]},
+            {"id": "w5", "from": ["c13", "out"], "to": ["n3", "t3"]}
+          ]
+        },
+        {
+          "values": ["v2"],
+          "nodes": [
+            {"id": "c21", "type": "const.f64", "x": 40, "y": 50, "props": {"value": 1000}},
+            {"id": "c22", "type": "num.mul", "x": 160, "y": 40},
+            {"id": "c24", "type": "const.i32", "x": 160, "y": 110, "props": {"value": 0}},
+            {"id": "c23", "type": "const.string", "x": 160, "y": 160, "props": {"value": " mV"}}
+          ],
+          "wires": [
+            {"id": "w6", "from": ["n3", "t1"], "to": ["c22", "x"]},
+            {"id": "w7", "from": ["c21", "out"], "to": ["c22", "y"]},
+            {"id": "w8", "from": ["c22", "out"], "to": ["n3", "t2"]},
+            {"id": "w9", "from": ["c24", "out"], "to": ["n3", "t4"]},
+            {"id": "w10", "from": ["c23", "out"], "to": ["n3", "t3"]}
+          ]
+        },
+        {
+          "values": ["v3"],
+          "nodes": [
+            {"id": "c31", "type": "const.f64", "x": 40, "y": 50, "props": {"value": 1000000}},
+            {"id": "c32", "type": "num.mul", "x": 160, "y": 40},
+            {"id": "c34", "type": "const.i32", "x": 160, "y": 110, "props": {"value": 0}},
+            {"id": "c33", "type": "const.string", "x": 160, "y": 160, "props": {"value": " µV"}}
+          ],
+          "wires": [
+            {"id": "w11", "from": ["n3", "t1"], "to": ["c32", "x"]},
+            {"id": "w12", "from": ["c31", "out"], "to": ["c32", "y"]},
+            {"id": "w13", "from": ["c32", "out"], "to": ["n3", "t2"]},
+            {"id": "w14", "from": ["c34", "out"], "to": ["n3", "t4"]},
+            {"id": "w15", "from": ["c33", "out"], "to": ["n3", "t3"]}
+          ]
+        }
+      ]},
+      {"id": "n4", "type": "var", "x": 620, "y": 30, "props": {"var": "v3", "access": "write"}},
+      {"id": "n5", "type": "str.format", "x": 620, "y": 110},
+      {"id": "n6", "type": "str.concat", "x": 820, "y": 190},
+      {"id": "n7", "type": "var", "x": 980, "y": 204, "props": {"var": "v4", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w16", "from": ["n1", "out"], "to": ["n3", "t1"]},
+      {"id": "w17", "from": ["n2", "out"], "to": ["n3", "sel"]},
+      {"id": "w18", "from": ["n3", "t2"], "to": ["n4", "in"]},
+      {"id": "w19", "from": ["n3", "t2"], "to": ["n5", "x"]},
+      {"id": "w20", "from": ["n3", "t4"], "to": ["n5", "places"]},
+      {"id": "w21", "from": ["n5", "out"], "to": ["n6", "a"]},
+      {"id": "w22", "from": ["n3", "t3"], "to": ["n6", "b"]},
+      {"id": "w23", "from": ["n6", "out"], "to": ["n7", "in"]}
+    ]
+  }
+}

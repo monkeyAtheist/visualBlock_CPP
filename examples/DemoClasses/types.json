@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "class", "name": "Capteur", "description": "Un capteur étalonné : il convertit une valeur brute en mesure, et compte ses lectures",
+      "fields": [
+        {"id": "f1", "name": "nom", "type": "string", "access": "public"},
+        {"id": "f2", "name": "gain", "type": "f64", "default": 1, "description": "pente de l'étalonnage"},
+        {"id": "f3", "name": "décalage", "type": "f64", "description": "ordonnée à l'origine de l'étalonnage"},
+        {"id": "f4", "name": "lectures", "type": "i32", "description": "nombre de mesures faites", "access": "public"}
+      ]
+    }
+  ]
+}

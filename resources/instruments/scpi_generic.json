@@ -1,0 +1,1867 @@
+{
+  "format": "filaire-instrument-profile",
+  "schemaVersion": 1,
+  "id": "scpi.generic",
+  "name": "Catalogue SCPI générique",
+  "kind": "catalog",
+  "protocol": "scpi",
+  "revision": 1,
+  "sources": {
+    "reference": "https://www.pyvisa.org/docs/scpi-commands-python",
+    "syntax": "https://helpfiles.keysight.com/csg/n7614b/Content/RT/basics.htm"
+  },
+  "commands": [
+    {
+      "id": "idn",
+      "category": "Système / IEEE 488.2",
+      "label": "Identification",
+      "template": "*IDN?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "reset",
+      "category": "Système / IEEE 488.2",
+      "label": "Réinitialiser",
+      "template": "*RST",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "clear",
+      "category": "Système / IEEE 488.2",
+      "label": "Effacer les registres d’état",
+      "template": "*CLS",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "opc",
+      "category": "Système / IEEE 488.2",
+      "label": "Opérations terminées ?",
+      "template": "*OPC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "opc_event",
+      "category": "Système / IEEE 488.2",
+      "label": "Armer événement de fin",
+      "template": "*OPC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "wait",
+      "category": "Système / IEEE 488.2",
+      "label": "Attendre les opérations",
+      "template": "*WAI",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "test",
+      "category": "Système / IEEE 488.2",
+      "label": "Autotest",
+      "template": "*TST?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "esr",
+      "category": "Système / IEEE 488.2",
+      "label": "Lire et effacer ESR",
+      "template": "*ESR?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "stb",
+      "category": "Système / IEEE 488.2",
+      "label": "Octet de statut",
+      "template": "*STB?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "trigger",
+      "category": "Système / IEEE 488.2",
+      "label": "Déclenchement logiciel",
+      "template": "*TRG",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "opt",
+      "category": "Système / IEEE 488.2",
+      "label": "Options installées",
+      "template": "*OPT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "err",
+      "category": "Système / IEEE 488.2",
+      "label": "Erreur suivante",
+      "template": "SYST:ERR?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "version",
+      "category": "Système / IEEE 488.2",
+      "label": "Version SCPI",
+      "template": "SYST:VERS?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "local",
+      "category": "Système / IEEE 488.2",
+      "label": "Mode local",
+      "template": "SYST:LOC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "remote",
+      "category": "Système / IEEE 488.2",
+      "label": "Mode distant",
+      "template": "SYST:REM",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "ese_set",
+      "category": "Statut",
+      "label": "Écrire masque ESE",
+      "template": "*ESE {mask}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "mask",
+          "type": "integer",
+          "min": 0,
+          "max": 255,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "ese_get",
+      "category": "Statut",
+      "label": "Lire masque ESE",
+      "template": "*ESE?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "sre_set",
+      "category": "Statut",
+      "label": "Écrire masque SRE",
+      "template": "*SRE {mask}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "mask",
+          "type": "integer",
+          "min": 0,
+          "max": 255,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "sre_get",
+      "category": "Statut",
+      "label": "Lire masque SRE",
+      "template": "*SRE?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "meas_volt_dc",
+      "category": "Multimètre",
+      "label": "Mesurer Tension DC",
+      "template": "MEAS:VOLT:DC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "V"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_volt_dc",
+      "category": "Multimètre",
+      "label": "Configurer Tension DC",
+      "template": "CONF:VOLT:DC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_volt_ac",
+      "category": "Multimètre",
+      "label": "Mesurer Tension AC",
+      "template": "MEAS:VOLT:AC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "V"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_volt_ac",
+      "category": "Multimètre",
+      "label": "Configurer Tension AC",
+      "template": "CONF:VOLT:AC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_curr_dc",
+      "category": "Multimètre",
+      "label": "Mesurer Courant DC",
+      "template": "MEAS:CURR:DC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "A"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_curr_dc",
+      "category": "Multimètre",
+      "label": "Configurer Courant DC",
+      "template": "CONF:CURR:DC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_curr_ac",
+      "category": "Multimètre",
+      "label": "Mesurer Courant AC",
+      "template": "MEAS:CURR:AC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "A"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_curr_ac",
+      "category": "Multimètre",
+      "label": "Configurer Courant AC",
+      "template": "CONF:CURR:AC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_res",
+      "category": "Multimètre",
+      "label": "Mesurer Résistance 2 fils",
+      "template": "MEAS:RES?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "ohm"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_res",
+      "category": "Multimètre",
+      "label": "Configurer Résistance 2 fils",
+      "template": "CONF:RES",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_fres",
+      "category": "Multimètre",
+      "label": "Mesurer Résistance 4 fils",
+      "template": "MEAS:FRES?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "ohm"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_fres",
+      "category": "Multimètre",
+      "label": "Configurer Résistance 4 fils",
+      "template": "CONF:FRES",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_cap",
+      "category": "Multimètre",
+      "label": "Mesurer Capacité",
+      "template": "MEAS:CAP?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "F"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_cap",
+      "category": "Multimètre",
+      "label": "Configurer Capacité",
+      "template": "CONF:CAP",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_freq",
+      "category": "Multimètre",
+      "label": "Mesurer Fréquence",
+      "template": "MEAS:FREQ?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "Hz"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_freq",
+      "category": "Multimètre",
+      "label": "Configurer Fréquence",
+      "template": "CONF:FREQ",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_per",
+      "category": "Multimètre",
+      "label": "Mesurer Période",
+      "template": "MEAS:PER?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "s"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_per",
+      "category": "Multimètre",
+      "label": "Configurer Période",
+      "template": "CONF:PER",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_temp",
+      "category": "Multimètre",
+      "label": "Mesurer Température",
+      "template": "MEAS:TEMP?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_temp",
+      "category": "Multimètre",
+      "label": "Configurer Température",
+      "template": "CONF:TEMP",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_diod",
+      "category": "Multimètre",
+      "label": "Mesurer Diode",
+      "template": "MEAS:DIOD?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "V"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_diod",
+      "category": "Multimètre",
+      "label": "Configurer Diode",
+      "template": "CONF:DIOD",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_cont",
+      "category": "Multimètre",
+      "label": "Mesurer Continuité",
+      "template": "MEAS:CONT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Format et disponibilité selon instrument."
+    },
+    {
+      "id": "conf_cont",
+      "category": "Multimètre",
+      "label": "Configurer Continuité",
+      "template": "CONF:CONT",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "read",
+      "category": "Acquisition",
+      "label": "Déclencher et lire",
+      "template": "READ?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "fetch",
+      "category": "Acquisition",
+      "label": "Lire résultat acquis",
+      "template": "FETC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "init",
+      "category": "Acquisition",
+      "label": "Armer acquisition",
+      "template": "INIT",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "abort",
+      "category": "Acquisition",
+      "label": "Annuler acquisition",
+      "template": "ABOR",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_get",
+      "category": "Acquisition",
+      "label": "Configuration active",
+      "template": "CONF?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_voltage_set",
+      "category": "Alimentation",
+      "label": "Tension programmée",
+      "template": "VOLT {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 3.3
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "psu_voltage_get",
+      "category": "Alimentation",
+      "label": "Lire Tension programmée",
+      "template": "VOLT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_current_set",
+      "category": "Alimentation",
+      "label": "Courant programmé",
+      "template": "CURR {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "A",
+          "example": 0.1
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "psu_current_get",
+      "category": "Alimentation",
+      "label": "Lire Courant programmé",
+      "template": "CURR?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_output_set",
+      "category": "Alimentation",
+      "label": "État de sortie",
+      "template": "OUTP {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "ON"
+          ],
+          "example": "OFF"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "psu_output_get",
+      "category": "Alimentation",
+      "label": "Lire État de sortie",
+      "template": "OUTP?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_ovp_set",
+      "category": "Alimentation",
+      "label": "Protection surtension",
+      "template": "VOLT:PROT {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 5
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "psu_ovp_get",
+      "category": "Alimentation",
+      "label": "Lire Protection surtension",
+      "template": "VOLT:PROT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_ocp_set",
+      "category": "Alimentation",
+      "label": "Protection surintensité",
+      "template": "CURR:PROT {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "A",
+          "example": 0.2
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "psu_ocp_get",
+      "category": "Alimentation",
+      "label": "Lire Protection surintensité",
+      "template": "CURR:PROT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_meas_volt",
+      "category": "Alimentation",
+      "label": "Mesurer Tension",
+      "template": "MEAS:VOLT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "V"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_meas_curr",
+      "category": "Alimentation",
+      "label": "Mesurer Courant",
+      "template": "MEAS:CURR?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "A"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "psu_meas_pow",
+      "category": "Alimentation",
+      "label": "Mesurer Puissance",
+      "template": "MEAS:POW?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "W"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "gen_function_set",
+      "category": "Générateur",
+      "label": "Forme d’onde",
+      "template": "SOUR:FUNC {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "SIN",
+            "SQU",
+            "RAMP",
+            "PULS",
+            "NOIS",
+            "DC"
+          ],
+          "example": "SIN"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "gen_function_get",
+      "category": "Générateur",
+      "label": "Lire Forme d’onde",
+      "template": "SOUR:FUNC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "gen_frequency_set",
+      "category": "Générateur",
+      "label": "Fréquence",
+      "template": "SOUR:FREQ {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "Hz",
+          "example": 1000
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "gen_frequency_get",
+      "category": "Générateur",
+      "label": "Lire Fréquence",
+      "template": "SOUR:FREQ?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "gen_amplitude_set",
+      "category": "Générateur",
+      "label": "Amplitude",
+      "template": "SOUR:VOLT {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "gen_amplitude_get",
+      "category": "Générateur",
+      "label": "Lire Amplitude",
+      "template": "SOUR:VOLT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "gen_offset_set",
+      "category": "Générateur",
+      "label": "Offset",
+      "template": "SOUR:VOLT:OFFS {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "gen_offset_get",
+      "category": "Générateur",
+      "label": "Lire Offset",
+      "template": "SOUR:VOLT:OFFS?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "gen_phase_set",
+      "category": "Générateur",
+      "label": "Phase",
+      "template": "SOUR:PHAS {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "deg",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "gen_phase_get",
+      "category": "Générateur",
+      "label": "Lire Phase",
+      "template": "SOUR:PHAS?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "gen_duty_set",
+      "category": "Générateur",
+      "label": "Rapport cyclique carré",
+      "template": "SOUR:FUNC:SQU:DCYC {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "%",
+          "example": 50
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "gen_duty_get",
+      "category": "Générateur",
+      "label": "Lire Rapport cyclique carré",
+      "template": "SOUR:FUNC:SQU:DCYC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_scale_set",
+      "category": "Oscilloscope",
+      "label": "Échelle verticale",
+      "template": "CHAN{channel}:SCAL {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V/div",
+          "example": 0.5
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_scale_get",
+      "category": "Oscilloscope",
+      "label": "Lire Échelle verticale",
+      "template": "CHAN{channel}:SCAL?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_offset_set",
+      "category": "Oscilloscope",
+      "label": "Décalage vertical",
+      "template": "CHAN{channel}:OFFS {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_offset_get",
+      "category": "Oscilloscope",
+      "label": "Lire Décalage vertical",
+      "template": "CHAN{channel}:OFFS?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_coupling_set",
+      "category": "Oscilloscope",
+      "label": "Couplage",
+      "template": "CHAN{channel}:COUP {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        },
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "DC",
+            "AC",
+            "GND"
+          ],
+          "example": "DC"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_coupling_get",
+      "category": "Oscilloscope",
+      "label": "Lire Couplage",
+      "template": "CHAN{channel}:COUP?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_display_set",
+      "category": "Oscilloscope",
+      "label": "Affichage voie",
+      "template": "CHAN{channel}:DISP {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        },
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "ON"
+          ],
+          "example": "OFF"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_display_get",
+      "category": "Oscilloscope",
+      "label": "Lire Affichage voie",
+      "template": "CHAN{channel}:DISP?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_time",
+      "category": "Oscilloscope",
+      "label": "Base de temps",
+      "template": "TIM:SCAL {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "s/div",
+          "example": 0.001
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_trig_level",
+      "category": "Oscilloscope",
+      "label": "Niveau trigger",
+      "template": "TRIG:EDGE:LEV {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_trig_source",
+      "category": "Oscilloscope",
+      "label": "Source trigger",
+      "template": "TRIG:EDGE:SOUR {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "CHAN1",
+            "CHAN2"
+          ],
+          "example": "CHAN1"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_trig_slope",
+      "category": "Oscilloscope",
+      "label": "Pente trigger",
+      "template": "TRIG:EDGE:SLOP {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "POS",
+            "NEG"
+          ],
+          "example": "POS"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_run",
+      "category": "Oscilloscope",
+      "label": "Démarrer",
+      "template": "RUN",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_stop",
+      "category": "Oscilloscope",
+      "label": "Arrêter",
+      "template": "STOP",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_single",
+      "category": "Oscilloscope",
+      "label": "Acquisition unique",
+      "template": "SING",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_auto",
+      "category": "Oscilloscope",
+      "label": "Réglage automatique",
+      "template": "AUT",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_meas_vpp",
+      "category": "Oscilloscope",
+      "label": "Crête à crête",
+      "template": "MEAS:VPP?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "V"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_meas_rms",
+      "category": "Oscilloscope",
+      "label": "Valeur efficace",
+      "template": "MEAS:VRMS?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "V"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_meas_freq",
+      "category": "Oscilloscope",
+      "label": "Fréquence",
+      "template": "MEAS:FREQ?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "Hz"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_meas_period",
+      "category": "Oscilloscope",
+      "label": "Période",
+      "template": "MEAS:PER?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "s"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "scope_wave_source",
+      "category": "Oscilloscope",
+      "label": "Source de trace",
+      "template": "WAV:SOUR {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "CHAN1",
+            "CHAN2"
+          ],
+          "example": "CHAN1"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "scope_wave_data",
+      "category": "Oscilloscope",
+      "label": "Données de trace",
+      "template": "WAV:DATA?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "bytes",
+        "framing": "instrument_specific"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Le préambule et le format ASCII/binaire doivent être vérifiés."
+    },
+    {
+      "id": "scope_wave_preamble",
+      "category": "Oscilloscope",
+      "label": "Préambule de trace",
+      "template": "WAV:PRE?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "read"
+    },
+    {
+      "id": "trig_source",
+      "category": "Déclenchement / acquisition",
+      "label": "Source de déclenchement",
+      "template": "TRIG:SOUR {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "IMM",
+            "BUS",
+            "EXT"
+          ],
+          "example": "IMM"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "trig_count",
+      "category": "Déclenchement / acquisition",
+      "label": "Nombre de déclenchements",
+      "template": "TRIG:COUN {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "integer",
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "sample_count",
+      "category": "Déclenchement / acquisition",
+      "label": "Nombre d’échantillons",
+      "template": "SAMP:COUN {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "integer",
+          "min": 1,
+          "example": 10
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    },
+    {
+      "id": "nplc",
+      "category": "Déclenchement / acquisition",
+      "label": "Intégration en cycles secteur",
+      "template": "VOLT:DC:NPLC {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "generic",
+      "source": "reference",
+      "allowExecution": false,
+      "effect": "state_change"
+    }
+  ],
+  "hardwareTested": false,
+  "notes": [
+    "Catalogue de consultation, pas un profil matériel. Les syntaxes de sous-systèmes varient selon le constructeur."
+  ],
+  "transport": {
+    "type": "unspecified"
+  }
+}

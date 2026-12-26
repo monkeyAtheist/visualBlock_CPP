@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1",
+      "kind": "cluster",
+      "name": "Signal",
+      "description": "Un signal : ses valeurs, l'abscisse de la première (t0) et l'écart entre deux valeurs (dt). Un graphe le trace avec ses abscisses.",
+      "fields": [
+        {
+          "id": "f1",
+          "name": "Y",
+          "type": "f64[]"
+        },
+        {
+          "id": "f2",
+          "name": "t0",
+          "type": "f64"
+        },
+        {
+          "id": "f3",
+          "name": "dt",
+          "type": "f64",
+          "default": 1
+        }
+      ]
+    }
+  ]
+}

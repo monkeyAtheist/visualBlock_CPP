@@ -52,7 +52,21 @@ private:
     HttpHandler handler_;
 };
 
+// Lance f dans un fil détaché, qui ne commence qu'une fois détaché (0.62). Sous Windows, les fils de MinGW-w64 (winpthreads,
+// jusqu'à son correctif d'octobre 2026) recyclent la fiche d'un fil que l'on détache alors qu'il a déjà fini, pendant que ce
+// fil la tient encore : le fil créé juste après peut alors ne jamais exécuter sa fonction, ou planter l'outil. Un fil qui
+// n'a pas commencé n'a pas fini : cette porte ne fait rien d'autre. Le serveur lance ainsi le fil de chaque connexion, et
+// la fenêtre de l'outil (app.cpp) celui qui attend la fin du navigateur. Si le système refuse un fil de plus,
+// std::system_error, comme std::thread.
+void launchDetached(std::function<void()> f);
+
 // Un serveur écoute-t-il sur ce port de la boucle locale ? (connexion acceptée en moins d'une seconde)
 bool portAnswers(int port);
+
+// Une requête HTTP à un serveur de cette machine (0.59 : celui d'un programme exécuté depuis sa face-avant), qui ferme la
+// connexion après sa réponse. Attend la réponse au plus « seconds ». Faux si le serveur ne se joint pas, ou si sa réponse
+// n'arrive pas entière ; sinon status et body reçoivent son statut et son corps.
+bool localRequest(int port, const std::string& method, const std::string& target, const std::string& body, int seconds, int& status,
+                  std::string& response);
 
 }  // namespace fl

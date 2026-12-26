@@ -24,9 +24,9 @@ import { emit } from './events.js';
 import { clamp, snap, clone } from './util.js';
 import {
   STRUCT, STRUCT_MIN_W, minHeight, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart,
-  caseKind, borderSlots, passageSpan, throughFrames,
+  caseKind, borderSlots, passageSpan, throughFrames, freeSpecializeKind, orderSpecializeTypes,
 } from './structures.js';
-import { splitType, isConcrete, isIntegerType, MAX_RANK } from './types.js';
+import { splitType, isConcrete, isIntegerType, isUnarrayable, MAX_RANK, enumValues, isGenericType } from './types.js';
 import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
@@ -47,7 +47,9 @@ export const isInputScope = (scope) => scope === 'in' || scope === 'inout';
 
 function normalizeVariable(v) {
   const scope = VI_SCOPES.has(v.scope) ? v.scope : 'local';
-  const type = isConcrete(v.type) ? v.type : (isInputScope(scope) ? 'f64' : 'auto');
+  // Une entrée ou une sortie générique (0.55) garde son type : « num », « any », « any[] »…
+  const generic = scope !== 'local' && isGenericType(v.type);
+  const type = isConcrete(v.type) || generic ? v.type : (isInputScope(scope) ? 'f64' : 'auto');
   const out = { id: String(v.id), name: String(v.name ?? '').trim(), type, scope };
   if (v.default !== undefined && v.default !== null) out.default = v.default;
   // Un entier affiché en hexadécimal ou en binaire garde sa base d'un enregistrement à l'autre.
@@ -62,6 +64,53 @@ function normalizeVariable(v) {
 }
 
 // Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
+// Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), ou un décor (« id »,
+// « kind » : « text », « frame »). Sa place, sa taille et ses réglages s'écrivent tels quels ; ce qui n'est ni l'un ni
+// l'autre est écarté.
+function normalizePanel(panel) {
+  const seen = new Set();
+  const out = [];
+  for (const it of Array.isArray(panel?.items) ? panel.items : []) {
+    if (!it || typeof it !== 'object') continue;
+    const key = typeof it.var === 'string' && it.var ? 'v:' + it.var : typeof it.id === 'string' && it.id && (it.kind === 'text' || it.kind === 'frame') ? 'd:' + it.id : null;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const item = { ...it };
+    for (const k of ['x', 'y', 'w', 'h']) {
+      if (k in item) item[k] = Math.round(Number(item[k]) || 0);
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+export const panelKey = (item) => (item.var ? 'v:' + item.var : 'd:' + item.id);
+
+// L'IHM du programme (0.61, « ihm » de la face-avant) : quand ce VI est le VI principal du projet, sa face-avant est l'IHM
+// du programme construit. « on » : en service ; « title » : le titre de la fenêtre (vide : le nom du projet) ; « zone » :
+// la partie de la feuille que la fenêtre montre ; « end » : « close » si la fenêtre se ferme quand le diagramme a fini ;
+// « stop » : la commande booléenne que la fermeture de la fenêtre met à vrai. Depuis la 0.62, « start » : la fenêtre au
+// démarrage, « maximized » (agrandie) ou « fullscreen » (en plein écran), absente : à la taille de la zone ; « fit » :
+// « scale » si la zone se met à l'échelle de la fenêtre, absente : elle garde sa taille. null : ce VI n'en dit rien.
+export const IHM_ZONE = { x: 0, y: 0, w: 640, h: 480 };
+export const IHM_MIN = 80;        // les côtés d'une zone : pas moins
+export const IHM_MAX = 10000;     // ni plus
+const whole = (v, low, high, def) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? def : Math.min(high, Math.max(low, Math.round(Number(v)))));
+export function normalizeIhm(ihm) {
+  if (!ihm || typeof ihm !== 'object' || Array.isArray(ihm)) return null;
+  const z = ihm.zone && typeof ihm.zone === 'object' ? ihm.zone : {};
+  const out = {
+    on: ihm.on === true,
+    zone: { x: whole(z.x, 0, 100000, IHM_ZONE.x), y: whole(z.y, 0, 100000, IHM_ZONE.y), w: whole(z.w, IHM_MIN, IHM_MAX, IHM_ZONE.w), h: whole(z.h, IHM_MIN, IHM_MAX, IHM_ZONE.h) },
+  };
+  if (typeof ihm.title === 'string' && ihm.title.trim()) out.title = ihm.title.trim().slice(0, 100);
+  if (ihm.end === 'close') out.end = 'close';
+  if (typeof ihm.stop === 'string' && ihm.stop) out.stop = ihm.stop;
+  if (ihm.start === 'maximized' || ihm.start === 'fullscreen') out.start = ihm.start;
+  if (ihm.fit === 'scale') out.fit = 'scale';
+  return out;
+}
+
 function normalizeWire(w) {
   const wire = { id: w.id, from: [...w.from], to: [...w.to] };
   if (Array.isArray(w.route) && w.route.length % 2 === 1 && w.route.length <= ROUTE_MAX && w.route.every(Number.isFinite)) wire.route = [...w.route];
@@ -97,10 +146,10 @@ function normalizeNode(n) {
       return tunnel;
     });
     // Un cadre pour une boucle, deux pour une désactivation ; une condition en a au moins deux, une
-    // séquence au moins un.
+    // séquence et une spécialisation (0.57) au moins un.
     const given = Array.isArray(n.frames) ? n.frames.slice(0, MAX_FRAMES) : [];
     const fixed = !STRUCT[node.type].many;
-    const least = node.type === 'sequence' ? 1 : STRUCT[node.type].frames;
+    const least = fewestFrames(node);
     const count = fixed ? STRUCT[node.type].frames : Math.max(least, given.length);
     node.frames = Array.from({ length: count }, (_, k) => normalizeFrame(given[k]));
     if (isFlat(node)) {
@@ -115,6 +164,9 @@ function normalizeNode(n) {
       // Ce sur quoi la condition aiguille est écrit une fois pour toutes : cela ne dépend plus des
       // valeurs saisies ensuite. Sur un booléen, ses cas n'ont ni valeurs ni cas par défaut.
       const kind = caseKind(node);
+      // Le nom de l'énumération (0.39) n'a de sens que pour une condition qui aiguille sur elle.
+      if (kind === 'enum') node.props.type = String(node.props.type || '');
+      else delete node.props.type;
       if (kind === 'bool') {
         delete node.props.selector;
         for (const frame of node.frames) {
@@ -141,6 +193,10 @@ function normalizeFrame(f) {
 
 const emptyFrame = () => ({ nodes: [], wires: [] });
 
+// Le moins de cadres qu'une structure garde : un pour une séquence ou une spécialisation (0.57), sinon ceux
+// qu'elle a en naissant.
+const fewestFrames = (node) => (node.type === 'sequence' || node.type === 'specialize' ? 1 : STRUCT[node.type].frames);
+
 // Valeur d'un cas, réécrite pour un sélecteur d'une autre nature ; null si elle n'a pas d'équivalent.
 function convertCaseValue(v, kind) {
   if (kind === 'string') return String(v);
@@ -148,6 +204,33 @@ function convertCaseValue(v, kind) {
   if (!/^\s*[+-]?\d+\s*$/.test(v)) return null;
   const n = Number(v);
   return n >= -2147483648 && n <= 2147483647 ? n : null;
+}
+
+// La même, quand une énumération est en jeu (0.39) : la condition node passe à la nature kind (enumType : le nom
+// de l'énumération, si c'en est une). La valeur d'une énumération devient son entier ou son nom ; un entier
+// ou un nom devient la valeur de l'énumération qui vaut cet entier ou porte ce nom ; d'une énumération à une
+// autre, les valeurs de même nom se retrouvent.
+function caseValueConverter(node, kind, enumType) {
+  const from = caseKind(node);
+  const before = from === 'enum' ? enumValues(node.props.type) || [] : null;
+  const after = kind === 'enum' ? enumValues(enumType) || [] : null;
+  return (v) => {
+    let plain = v;
+    if (before) {
+      const value = before.find((x) => x.id === v);
+      if (!value) return null;
+      plain = kind === 'int' ? value.value : value.name;
+    }
+    if (!after) return convertCaseValue(plain, kind);
+    const found = after.find((x) => (typeof plain === 'number' ? x.value === plain : x.name === plain));
+    return found ? found.id : null;
+  };
+}
+
+// La première valeur d'une énumération qui ne mène encore à aucun cas de la condition ; null s'il n'y en a plus.
+function freeEnumValue(node) {
+  const taken = new Set(node.frames.flatMap((frame) => frame.values || []));
+  return (enumValues(node.props.type) || []).find((v) => !taken.has(v.id)) || null;
 }
 
 // Retire les fils qui ne relient pas deux broches de leur propre diagramme (fichier modifié à la
@@ -211,11 +294,52 @@ export class Doc {
     this.project = project;
     this.name = name;
     this.description = data?.description || '';
+    // Un membre d'une classe (0.41), sous la clé « Classe:membre » : son rôle et sa portée.
+    this.role = data?.role === 'constructor' || data?.role === 'destructor' ? data.role : 'method';
+    this.isPrivate = data?.access === 'private';
+    // Depuis la 0.44 : protégée, virtuelle, virtuelle pure (qui est aussi virtuelle).
+    this.isProtected = data?.access === 'protected';
+    this.isPure = !!data?.pure;
+    this.isVirtual = this.isPure || !!data?.virtual;
+    // Une surcharge (0.45) : le nom de la fonction dont ce VI, ou cette méthode, en est une ; vide : son nom de fichier.
+    this.overload = typeof data?.overload === 'string' ? data.overload : '';
+    // Un opérateur de la classe (0.46) : son symbole, « + »… ; vide pour une méthode ordinaire.
+    this.op = typeof data?.operator === 'string' ? data.operator : '';
+    // Une méthode de classe, une méthode constante (0.47).
+    this.isStatic = !!data?.static;
+    this.isConst = !!data?.const;
     const root = normalizeDiagram(data?.diagram);
     this.nodes = root.nodes;
     this.wires = root.wires;
     this.variables = (data?.variables || []).filter((v) => v && v.id).map(normalizeVariable);
     this.macros = (Array.isArray(data?.macros) ? data.macros : []).filter((m) => m && typeof m === 'object').map(normalizeMacro);
+    // Sa face-avant (0.59) : les éléments posés ou réglés ; les autres entrées et sorties s'y placent d'office (face.js).
+    this.panel = normalizePanel(data?.panel);
+    // L'IHM du programme (0.61) : ses réglages, s'il en a.
+    this.ihm = normalizeIhm(data?.panel?.ihm);
+    if (this.ihm?.stop && !this.variables.some((v) => v.id === this.ihm.stop)) delete this.ihm.stop;
+    // Ce que la vue en garde, et qui ne s'enregistre pas : la face montrée (le diagramme, ou la face-avant), le mode
+    // (« use » : on s'en sert ; « edit » : on la dispose), les éléments choisis, les valeurs réglées et les valeurs lues.
+    this.face = false;
+    this.faceMode = 'use';
+    this.faceSel = new Set();
+    this.faceNow = new Map();
+    this.faceSeen = new Map();
+    this.faceFresh = new Set();
+    this.faceLatched = new Set();
+    this.faceLoop = false;
+    this.faceWait = false;   // en continu : il attend que la tâche d'avant ait fini pour repartir
+    this.faceMine = new Map();   // commande réglée pendant l'exécution -> version de l'état du programme qui la connaît (Infinity : pas encore)
+    this.faceSeq = new Map();    // commande -> rang de son dernier réglage envoyé
+    this.faceLate = new Map();   // commande -> dernier état écarté en attendant la réponse à son réglage
+    // Graphes déroulants (0.60) : ce que chaque indicateur tracé a reçu, écriture après écriture (plot.js), et la
+    // longueur demandée au programme pour chacun.
+    this.faceTrails = new Map();
+    this.faceTraced = {};
+    this.faceViews = new Map();   // élément -> ce que son graphe garde d'un dessin au suivant : son zoom, ses courbes cachées
+    this.faceRun = { state: 'idle' };
+    this.faceDialog = null;      // la boîte de dialogue que le VI exécuté attend qu'on referme (0.61)
+    this.faceAnswered = 0;       // la dernière à laquelle on a répondu
     this.converted = !!data?.converted;   // lu dans un format antérieur : voir DiagramView.settleConverted
     this.repaired = dropStrayWires(this, null);
     this.dirty = this.repaired > 0;
@@ -232,7 +356,28 @@ export class Doc {
     // ici dit seulement qu'il n'y a rien à convertir.
     const out = { format: 6, description: this.description, variables: this.variables, diagram: { nodes: this.nodes, wires: this.wires } };
     if (this.macros.length) out.macros = this.macros;   // 0.25
+    if (this.panel.length || this.ihm) out.panel = { ...(this.panel.length ? { items: this.panel } : {}), ...(this.ihm ? { ihm: this.ihm } : {}) };   // 0.59, 0.61
+    if (this.role !== 'method') out.role = this.role;   // un membre de classe (0.41)
+    if (this.isPrivate) out.access = 'private';
+    else if (this.isProtected) out.access = 'protected';   // 0.44
+    if (this.isPure) out.pure = true;
+    else if (this.isVirtual) out.virtual = true;
+    if (this.overload) out.overload = this.overload;   // 0.45
+    if (this.op) out.operator = this.op;   // 0.46
+    if (this.isStatic) out.static = true;   // 0.47
+    if (this.isConst) out.const = true;
     return out;
+  }
+
+  // Un membre de classe (0.41) : sa classe, son nom de membre ; vides pour un VI.
+  get cls() {
+    const colon = this.name.indexOf(':');
+    return colon < 0 ? '' : this.name.slice(0, colon);
+  }
+
+  get member() {
+    const colon = this.name.indexOf(':');
+    return colon < 0 ? '' : this.name.slice(colon + 1);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -240,16 +385,18 @@ export class Doc {
   // ------------------------------------------------------------------------------------------
 
   snapshot() {
-    return JSON.stringify([this.description, this.nodes, this.wires, this.variables, this.macros]);
+    return JSON.stringify([this.description, this.nodes, this.wires, this.variables, this.macros, this.panel, this.ihm]);
   }
 
   restore(text) {
-    const [description, nodes, wires, variables, macros] = JSON.parse(text);
+    const [description, nodes, wires, variables, macros, panel, ihm] = JSON.parse(text);
     this.description = description;
     this.nodes = nodes;
     this.wires = wires;
     this.variables = variables || [];
     this.macros = macros || [];
+    this.panel = panel || [];
+    this.ihm = ihm || null;
     this.touch();
     this.cleanSelection();
   }
@@ -446,6 +593,11 @@ export class Doc {
         }
       }
       if (type === 'disable') node.props = { state: 'off', ...node.props };   // entourer du code le désactive
+      if (type === 'specialize') {
+        // Une spécialisation (0.57) naît avec un cadre pour les entiers et un cadre par défaut.
+        node.frames[0].values = ['int'];
+        node.frames[1].default = true;
+      }
     }
     this.diagram(scope).nodes.push(node);
     this.touch();
@@ -689,10 +841,12 @@ export class Doc {
   // renvoie leur nombre.
   setItems(node, items) {
     node.props.items = items;
-    const keep = new Set(items);
+    // Les éléments sont des sorties (propriétés, champs de « Désassembler ») ou des entrées (champs
+    // d'« Assembler », 0.38) ; « o » et « out », la valeur elle-même, restent.
+    const keep = new Set([...items, 'o', 'out']);
     const e = this.entry(node.id);
     const before = e.diagram.wires.length;
-    e.diagram.wires = e.diagram.wires.filter((w) => !(w.from[0] === node.id && !keep.has(w.from[1])));
+    e.diagram.wires = e.diagram.wires.filter((w) => !(w.from[0] === node.id && !keep.has(w.from[1])) && !(w.to[0] === node.id && !keep.has(w.to[1])));
     this.touch();
     this.cleanSelection();
     return before - e.diagram.wires.length;
@@ -707,6 +861,7 @@ export class Doc {
     node.props.items = items;
     for (const w of this.entry(node.id).diagram.wires) {
       if (w.from[0] === node.id && w.from[1] === old) w.from = [node.id, id];
+      if (w.to[0] === node.id && w.to[1] === old) w.to = [node.id, id];   // un champ d'« Assembler » (0.38)
     }
     this.touch();
   }
@@ -821,6 +976,62 @@ export class Doc {
       }
     }
     this.variables = this.variables.filter((v) => used.has(v.id));
+    // Sur la face-avant (0.59), l'élément d'une variable part avec elle.
+    if (this.panel.length) this.panel = this.panel.filter((it) => !it.var || used.has(it.var));
+    // La commande d'arrêt de l'IHM (0.61) aussi.
+    if (this.ihm?.stop && !used.has(this.ihm.stop)) delete this.ihm.stop;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Face-avant (0.59)
+  // ------------------------------------------------------------------------------------------
+
+  // L'élément posé ou réglé d'une variable, ou un décor, par sa clé (« v:<variable> », « d:<décor> ») ; null sinon.
+  panelItem(key) {
+    return this.panel.find((it) => panelKey(it) === key) || null;
+  }
+
+  // Change un élément, en le créant s'il n'était que placé d'office. À appeler dans change().
+  setPanelItem(key, patch) {
+    let item = this.panelItem(key);
+    if (!item) {
+      item = key.startsWith('v:') ? { var: key.slice(2) } : { id: key.slice(2), kind: patch.kind || 'text' };
+      this.panel.push(item);
+    }
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined || v === null || v === '') delete item[k];
+      else item[k] = v;
+    }
+    return item;
+  }
+
+  // Un décor de plus : un texte, un cadre.
+  addPanelDecor(kind, patch) {
+    const taken = new Set(this.panel.map((it) => it.id).filter(Boolean));
+    let id = 'd1';
+    for (let k = 1; taken.has(id); k++) id = 'd' + k;
+    const item = { id, kind, ...patch };
+    this.panel.push(item);
+    return item;
+  }
+
+  // Oublie ce qu'on a posé ou réglé d'un élément : une entrée, une sortie reprend sa place d'office ; un décor disparaît.
+  dropPanelItem(key) {
+    this.panel = this.panel.filter((it) => panelKey(it) !== key);
+  }
+
+  // Règle l'IHM du programme (0.61), en la créant au besoin. Une valeur vide retire son réglage ; « zone » se règle côté
+  // par côté. À appeler dans change().
+  setIhm(patch) {
+    const now = this.ihm || { on: false, zone: { ...IHM_ZONE } };
+    const next = { ...now, zone: { ...now.zone, ...(patch.zone || {}) } };
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === 'zone') continue;
+      if (v === undefined || v === null || v === '') delete next[k];
+      else next[k] = v;
+    }
+    this.ihm = normalizeIhm(next);
+    return this.ihm;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1122,6 +1333,17 @@ export class Doc {
     const frame = emptyFrame();
     if (isFlat(node)) frame.w = source?.w || 160;
     if (node.type === 'case' && caseKind(node) !== 'bool') frame.values = [];
+    // Un cadre de spécialisation (0.57) prend la première sorte de type qu'aucun autre n'accepte, même s'il en
+    // recopie un : il ne servirait jamais, avec les mêmes types que lui.
+    if (node.type === 'specialize') {
+      const free = freeSpecializeKind(node);
+      frame.values = free ? [free] : [];
+    }
+    // Sur une énumération (0.39), le nouveau cas prend la première valeur qui n'a pas encore le sien.
+    if (node.type === 'case' && caseKind(node) === 'enum') {
+      const free = freeEnumValue(node);
+      if (free) frame.values = [free.id];
+    }
     node.frames.splice(index, 0, frame);
     if (isFlat(node)) {
       // Les bandes qui suivent sont repoussées de sa largeur.
@@ -1141,15 +1363,15 @@ export class Doc {
 
   // Retire un cadre et tout ce qu'il contient. Refusé s'il n'en resterait pas assez.
   removeFrame(node, k) {
-    const least = node.type === 'sequence' ? 1 : 2;
+    const least = fewestFrames(node);
     if (!STRUCT[node.type]?.many || node.frames.length <= least || !node.frames[k]) return false;
     const [gone] = node.frames.splice(k, 1);
     if (isFlat(node)) {
       for (const later of node.frames.slice(k)) for (const c of later.nodes) c.x -= gone.w;
       node.w -= gone.w;
     }
-    // Une condition à valeurs garde un cas par défaut.
-    if (node.type === 'case' && caseKind(node) !== 'bool' && !node.frames.some((f) => f.default)) node.frames[node.frames.length - 1].default = true;
+    // Une condition à valeurs garde un cas par défaut ; sur une énumération (0.39), il n'est pas obligé.
+    if (node.type === 'case' && caseKind(node) !== 'bool' && caseKind(node) !== 'enum' && !node.frames.some((f) => f.default)) node.frames[node.frames.length - 1].default = true;
     if (isFlat(node)) delete node.props.shown;
     else node.props.shown = clamp(shownFrame(node) > k ? shownFrame(node) - 1 : shownFrame(node), 0, node.frames.length - 1);
     this.touch();
@@ -1214,10 +1436,14 @@ export class Doc {
   // Nature du sélecteur d'une condition : 'bool', 'int' ou 'string'. Les cas sont convertis comme le
   // fait LabVIEW quand on change le type câblé : Vrai devient 1 ou "Vrai", Faux devient 0 ou "Faux"
   // et le cas par défaut. Vers un booléen, il ne reste que les deux premiers cas.
-  setCaseKind(node, kind) {
+  // 'enum' (0.39) : une énumération du projet, de nom enumType. D'un booléen, le premier cas prend sa première
+  // valeur, le second la deuxième, et devient le cas par défaut s'il en reste d'autres ; d'un entier ou d'une
+  // chaîne, les valeurs qui valent l'entier ou portent le nom se retrouvent.
+  setCaseKind(node, kind, enumType = null) {
     if (node.type !== 'case') return;
     const from = caseKind(node);
-    if (from === kind) return;
+    if (from === kind && (kind !== 'enum' || node.props.type === enumType)) return;
+    const convert = caseValueConverter(node, kind, enumType);
     if (kind === 'bool') {
       node.frames.length = 2;
       for (const frame of node.frames) {
@@ -1226,6 +1452,12 @@ export class Doc {
       }
       delete node.props.selector;
       node.props.shown = Math.min(shownFrame(node), 1);
+    } else if (from === 'bool' && kind === 'enum') {
+      const values = enumValues(enumType) || [];
+      node.props.selector = kind;
+      node.frames[0].values = values[0] ? [values[0].id] : [];
+      node.frames[1].values = values[1] ? [values[1].id] : [];
+      if (values.length !== 2) node.frames[values.length ? 1 : 0].default = true;
     } else if (from === 'bool') {
       node.props.selector = kind;
       node.frames[0].values = [kind === 'int' ? 1 : 'Vrai'];
@@ -1237,29 +1469,57 @@ export class Doc {
       node.props.selector = kind;
       const seen = new Set();
       for (const frame of node.frames) {
-        frame.values = (frame.values || []).map((v) => convertCaseValue(v, kind)).filter((v) => {
+        frame.values = (frame.values || []).map(convert).filter((v) => {
           if (v === null || seen.has(v)) return false;
           seen.add(v);
           return true;
         });
       }
+      // Un cas resté sans valeur devient le cas par défaut, s'il n'y en a pas : le dernier d'entre eux. Un
+      // entier, une chaîne en veulent un de toute façon.
+      if (!node.frames.some((frame) => frame.default)) {
+        const empty = node.frames.filter((frame) => !frame.values.length);
+        if (empty.length) empty[empty.length - 1].default = true;
+        else if (kind !== 'enum') node.frames[node.frames.length - 1].default = true;
+      }
     }
+    if (kind === 'enum') node.props.type = String(enumType || '');
+    else delete node.props.type;
     this.touch();
     this.cleanSelection();
+  }
+
+  // Sur une énumération (0.39) : un cas pour chaque valeur qui n'a pas encore le sien, après les autres.
+  // Renvoie le nombre de cas ajoutés.
+  addEnumCases(node) {
+    if (node.type !== 'case' || caseKind(node) !== 'enum') return 0;
+    let added = 0;
+    while (freeEnumValue(node) && node.frames.length < MAX_FRAMES) {
+      if (this.addFrame(node, node.frames.length) < 0) break;
+      added++;
+    }
+    return added;
+  }
+
+  // Le cas par défaut d'une condition sur une énumération n'est pas obligé : celui-ci ne l'est plus.
+  clearDefaultCase(node, k) {
+    if (node.type !== 'case' || caseKind(node) !== 'enum' || !node.frames[k]) return;
+    delete node.frames[k].default;
   }
 
   // Changer la nature du sélecteur ferait-il perdre quelque chose ? Vers un booléen : des cas au-delà
   // de deux, ou des valeurs autres que celles d'un booléen converti ; vers un entier : des textes qui
   // n'en sont pas.
-  caseKindLoses(node, kind) {
+  caseKindLoses(node, kind, enumType = null) {
     const from = caseKind(node);
-    if (from === kind || from === 'bool') return false;
+    if ((from === kind && (kind !== 'enum' || node.props.type === enumType)) || from === 'bool') return false;
     if (kind === 'bool') {
       const [yes, no] = node.frames;
       const only = (frame, ...allowed) => (frame.values || []).every((v) => allowed.includes(v));
       return node.frames.length !== 2 || !no.default || !!yes.default || !only(yes, 1, 'Vrai') || !only(no, 0, 'Faux');
     }
-    return node.frames.some((frame) => (frame.values || []).some((v) => convertCaseValue(v, kind) === null));
+    const convert = caseValueConverter(node, kind, enumType);
+    return node.frames.some((frame) => (frame.values || []).some((v) => convert(v) === null));
   }
 
   // Donne ses valeurs au cas k. Une valeur ne mène qu'à un cas : elle quitte les autres. Renvoie
@@ -1275,6 +1535,25 @@ export class Doc {
       other.values = other.values.filter((v) => !frame.values.includes(v));
     });
     return moved;
+  }
+
+  // Les types qu'accepte le cadre k d'une spécialisation (0.57) : des sortes de type (« int ») ou des types précis
+  // (« f64 »), rangés comme ils se lisent. Un même type peut revenir dans un cadre suivant : le premier cadre qui
+  // l'accepte le garde.
+  setSpecializeTypes(node, k, values) {
+    const frame = node.frames[k];
+    if (!frame || node.type !== 'specialize') return;
+    frame.values = orderSpecializeTypes(values);
+  }
+
+  // Le cadre par défaut d'une spécialisation (0.57) : un seul, ou aucun ; sans lui, un type qu'aucun cadre
+  // n'accepte est une erreur de l'appel.
+  setSpecializeDefault(node, k, on) {
+    if (node.type !== 'specialize' || !node.frames[k]) return;
+    node.frames.forEach((frame, j) => {
+      if (j === k && on) frame.default = true;
+      else if (j === k || on) delete frame.default;
+    });
   }
 
   setDefaultCase(node, k) {
@@ -1344,6 +1623,7 @@ export class Doc {
       return { step, where: step.kind === 'out' ? inside : outside, next: step.kind === 'out' ? outside : inside };
     });
     const need = hint.plain ? null : rankNeeded(hint.dstType);
+    const solid = isUnarrayable(splitType(srcType).base);
     const fits = (rank) => !need || rank === null || (need.exact ? rank === need.rank : rank >= need.rank);
 
     // Toutes les façons de franchir les bords : réemprunter un tunnel où la même source passe déjà,
@@ -1370,7 +1650,9 @@ export class Doc {
           walk(k + 1, [s.id, tunnel.id], after(on), [...picks, { tunnel, on }], reused + 1, flips);
         }
       }
-      const free = isLoop(s) && !hint.plain;   // ce tunnel peut-il indexer ?
+      // Ce tunnel peut-il indexer ? Pas ce qui ne forme pas de tableau : une matrice, une session
+      // d'instrument, une file d'attente ou un verrou (0.33) traversent la boucle tels quels.
+      const free = isLoop(s) && !hint.plain && !solid;
       // Une valeur qui ne fait que traverser la boucle (elle vient tout droit d'un de ses tunnels
       // d'entrée) est la même à chaque tour : la réunir en tableau n'est pas le choix habituel.
       const same = k === 0 && step.kind === 'out' && src.side === 'inner' && src.node === s.id && passesThrough(s, src.pin);

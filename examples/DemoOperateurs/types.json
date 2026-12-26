@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "class", "name": "Vecteur", "description": "Un vecteur du plan : ses opérateurs l'additionnent, le multiplient et le comparent comme un nombre",
+      "fields": [
+        {"id": "f1", "name": "x", "type": "f64", "access": "public"},
+        {"id": "f2", "name": "y", "type": "f64", "access": "public"}
+      ]
+    }
+  ]
+}

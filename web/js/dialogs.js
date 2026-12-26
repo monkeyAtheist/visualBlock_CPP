@@ -66,7 +66,7 @@ export function installOverlay(el, opts = {}) {
   closeCurrent = close;
 }
 
-// items : { label, action, disabled, danger, hint }, '-' pour un séparateur, { head } pour le titre
+// items : { label, action, disabled, danger, hint, key, title }, '-' pour un séparateur, { head } pour le titre
 // d'un groupe d'entrées, ou { label, items } pour un sous-menu : il s'ouvre au survol, au clic ou par
 // la flèche droite, et se referme par la flèche gauche.
 export function showMenu(x, y, items) {
@@ -148,6 +148,8 @@ function buildMenu(items, parent) {
       class: 'menu-item' + (it.danger ? ' danger' : ''),
       role: 'menuitem',
       disabled: it.disabled ? true : null,
+      'data-key': it.key || null,   // pour retrouver l'entrée (0.44)
+      title: it.title || null,
       onclick: () => {
         closeMenu();
         it.action();

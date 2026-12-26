@@ -1,0 +1,1009 @@
+{
+  "format": "filaire-instrument-profile",
+  "schemaVersion": 1,
+  "id": "feeltech.fy6900",
+  "name": "FeelTech / FeelElec FY6900",
+  "kind": "function_generator",
+  "protocol": "feeltech_serial",
+  "revision": 1,
+  "sources": {
+    "manual": "https://supereyes.ru/img/instructions/FY6900_communication_protocol.pdf",
+    "community": "https://github.com/mattwach/fygen/blob/master/fygen.py"
+  },
+  "commands": [
+    {
+      "id": "model",
+      "category": "Système",
+      "label": "Modèle",
+      "template": "UMO",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "serial_id",
+      "category": "Système",
+      "label": "Identifiant local",
+      "template": "UID",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "ch1_wave_set",
+      "category": "CH1",
+      "label": "Régler Forme d’onde",
+      "template": "WMW{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "00",
+            "01",
+            "02",
+            "03",
+            "04"
+          ],
+          "example": "00"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Codes communs 00 sinus, 01 carré, 02 rectangle, 03 trapèze, 04 CMOS ; autres codes selon voie/firmware."
+    },
+    {
+      "id": "ch1_wave_get",
+      "category": "CH1",
+      "label": "Lire Forme d’onde",
+      "template": "RMW",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Codes communs 00 sinus, 01 carré, 02 rectangle, 03 trapèze, 04 CMOS ; autres codes selon voie/firmware."
+    },
+    {
+      "id": "ch1_frequency_set",
+      "category": "CH1",
+      "label": "Régler Fréquence",
+      "template": "WMF{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "string",
+          "pattern": "^[0-9]{8}\\.[0-9]{6}$",
+          "unit": "Hz",
+          "example": "00001000.000000"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "community",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Format décimal Hz utilisé par fygen pour FY6900. Le manuel Rev 1.8 indique un entier µHz, incompatible avec certains firmwares."
+    },
+    {
+      "id": "ch1_frequency_get",
+      "category": "CH1",
+      "label": "Lire Fréquence",
+      "template": "RMF",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "Hz"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Format décimal Hz utilisé par fygen pour FY6900. Le manuel Rev 1.8 indique un entier µHz, incompatible avec certains firmwares."
+    },
+    {
+      "id": "ch1_amplitude_set",
+      "category": "CH1",
+      "label": "Régler Amplitude",
+      "template": "WMA{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "Vpp",
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Échelle de retour contradictoire (manuel et fygen) : conserver réponse brute jusqu’à calibration."
+    },
+    {
+      "id": "ch1_amplitude_get",
+      "category": "CH1",
+      "label": "Lire Amplitude",
+      "template": "RMA",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Échelle de retour contradictoire (manuel et fygen) : conserver réponse brute jusqu’à calibration."
+    },
+    {
+      "id": "ch1_offset_set",
+      "category": "CH1",
+      "label": "Régler Offset",
+      "template": "WMO{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Décodage signé/biais contradictoire : conserver réponse brute."
+    },
+    {
+      "id": "ch1_offset_get",
+      "category": "CH1",
+      "label": "Lire Offset",
+      "template": "RMO",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Décodage signé/biais contradictoire : conserver réponse brute."
+    },
+    {
+      "id": "ch1_duty_set",
+      "category": "CH1",
+      "label": "Régler Rapport cyclique",
+      "template": "WMD{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "example": 50
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch1_duty_get",
+      "category": "CH1",
+      "label": "Lire Rapport cyclique",
+      "template": "RMD",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch1_phase_set",
+      "category": "CH1",
+      "label": "Régler Phase",
+      "template": "WMP{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "deg",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch1_phase_get",
+      "category": "CH1",
+      "label": "Lire Phase",
+      "template": "RMP",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch1_output_set",
+      "category": "CH1",
+      "label": "Régler État de sortie",
+      "template": "WMN{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "0",
+            "1"
+          ],
+          "example": "0"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "0 = désactivé ; lecture non nulle = actif (vérifier le firmware)."
+    },
+    {
+      "id": "ch1_output_get",
+      "category": "CH1",
+      "label": "Lire État de sortie",
+      "template": "RMN",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "0 = désactivé ; lecture non nulle = actif (vérifier le firmware)."
+    },
+    {
+      "id": "ch1_frequency_uhz",
+      "category": "CH1",
+      "label": "Fréquence format alternatif µHz",
+      "template": "WMF{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "integer",
+          "min": 0,
+          "format": "zero_pad_14",
+          "unit": "uHz",
+          "example": 1000000000
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Alternative du manuel Rev 1.8 ; ne pas utiliser avant vérification du firmware."
+    },
+    {
+      "id": "ch2_wave_set",
+      "category": "CH2",
+      "label": "Régler Forme d’onde",
+      "template": "WFW{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "00",
+            "01",
+            "02",
+            "03",
+            "04"
+          ],
+          "example": "00"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Codes communs 00 sinus, 01 carré, 02 rectangle, 03 trapèze, 04 CMOS ; autres codes selon voie/firmware."
+    },
+    {
+      "id": "ch2_wave_get",
+      "category": "CH2",
+      "label": "Lire Forme d’onde",
+      "template": "RFW",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Codes communs 00 sinus, 01 carré, 02 rectangle, 03 trapèze, 04 CMOS ; autres codes selon voie/firmware."
+    },
+    {
+      "id": "ch2_frequency_set",
+      "category": "CH2",
+      "label": "Régler Fréquence",
+      "template": "WFF{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "string",
+          "pattern": "^[0-9]{8}\\.[0-9]{6}$",
+          "unit": "Hz",
+          "example": "00001000.000000"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "community",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Format décimal Hz utilisé par fygen pour FY6900. Le manuel Rev 1.8 indique un entier µHz, incompatible avec certains firmwares."
+    },
+    {
+      "id": "ch2_frequency_get",
+      "category": "CH2",
+      "label": "Lire Fréquence",
+      "template": "RFF",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number",
+        "unit": "Hz"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Format décimal Hz utilisé par fygen pour FY6900. Le manuel Rev 1.8 indique un entier µHz, incompatible avec certains firmwares."
+    },
+    {
+      "id": "ch2_amplitude_set",
+      "category": "CH2",
+      "label": "Régler Amplitude",
+      "template": "WFA{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "Vpp",
+          "example": 1
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Échelle de retour contradictoire (manuel et fygen) : conserver réponse brute jusqu’à calibration."
+    },
+    {
+      "id": "ch2_amplitude_get",
+      "category": "CH2",
+      "label": "Lire Amplitude",
+      "template": "RFA",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Échelle de retour contradictoire (manuel et fygen) : conserver réponse brute jusqu’à calibration."
+    },
+    {
+      "id": "ch2_offset_set",
+      "category": "CH2",
+      "label": "Régler Offset",
+      "template": "WFO{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Décodage signé/biais contradictoire : conserver réponse brute."
+    },
+    {
+      "id": "ch2_offset_get",
+      "category": "CH2",
+      "label": "Lire Offset",
+      "template": "RFO",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Décodage signé/biais contradictoire : conserver réponse brute."
+    },
+    {
+      "id": "ch2_duty_set",
+      "category": "CH2",
+      "label": "Régler Rapport cyclique",
+      "template": "WFD{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "unit": "%",
+          "example": 50
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch2_duty_get",
+      "category": "CH2",
+      "label": "Lire Rapport cyclique",
+      "template": "RFD",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch2_phase_set",
+      "category": "CH2",
+      "label": "Régler Phase",
+      "template": "WFP{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "deg",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch2_phase_get",
+      "category": "CH2",
+      "label": "Lire Phase",
+      "template": "RFP",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Échelle de retour à valider."
+    },
+    {
+      "id": "ch2_output_set",
+      "category": "CH2",
+      "label": "Régler État de sortie",
+      "template": "WFN{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "0",
+            "1"
+          ],
+          "example": "0"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "0 = désactivé ; lecture non nulle = actif (vérifier le firmware)."
+    },
+    {
+      "id": "ch2_output_get",
+      "category": "CH2",
+      "label": "Lire État de sortie",
+      "template": "RFN",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "0 = désactivé ; lecture non nulle = actif (vérifier le firmware)."
+    },
+    {
+      "id": "ch2_frequency_uhz",
+      "category": "CH2",
+      "label": "Fréquence format alternatif µHz",
+      "template": "WFF{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "integer",
+          "min": 0,
+          "format": "zero_pad_14",
+          "unit": "uHz",
+          "example": 1000000000
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Alternative du manuel Rev 1.8 ; ne pas utiliser avant vérification du firmware."
+    },
+    {
+      "id": "sweep_object",
+      "category": "Balayage / compteur",
+      "label": "Grandeur balayée",
+      "template": "SOB{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "example": "0"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "sweep_start",
+      "category": "Balayage / compteur",
+      "label": "Début balayage",
+      "template": "SST{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "example": 1000
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "sweep_end",
+      "category": "Balayage / compteur",
+      "label": "Fin balayage",
+      "template": "SEN{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "example": 2000
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "sweep_time",
+      "category": "Balayage / compteur",
+      "label": "Durée balayage",
+      "template": "STI{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "s",
+          "example": 2
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "sweep_mode",
+      "category": "Balayage / compteur",
+      "label": "Mode linéaire/log",
+      "template": "SMO{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "0",
+            "1"
+          ],
+          "example": "0"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "sweep_enable",
+      "category": "Balayage / compteur",
+      "label": "Activation balayage",
+      "template": "SBE{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "0",
+            "1"
+          ],
+          "example": "0"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "gate",
+      "category": "Balayage / compteur",
+      "label": "Temps de porte (1/10/100 s)",
+      "template": "WCG{value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "0",
+            "1",
+            "2"
+          ],
+          "example": "0"
+        }
+      ],
+      "response": {
+        "mode": "ack",
+        "type": "string",
+        "expected": ""
+      },
+      "verification": "candidate",
+      "source": "manual",
+      "allowExecution": false,
+      "effect": "state_change",
+      "notes": "Vérifier le mode actif et les unités du firmware."
+    },
+    {
+      "id": "counter_freq",
+      "category": "Compteur",
+      "label": "Fréquence externe brute",
+      "template": "RCF",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Conversion selon temps de porte/firmware."
+    },
+    {
+      "id": "counter_period",
+      "category": "Compteur",
+      "label": "Période externe brute",
+      "template": "RCT",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Conversion selon temps de porte/firmware."
+    },
+    {
+      "id": "counter_pos",
+      "category": "Compteur",
+      "label": "Largeur impulsion positive",
+      "template": "RC+",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Conversion selon temps de porte/firmware."
+    },
+    {
+      "id": "counter_neg",
+      "category": "Compteur",
+      "label": "Largeur impulsion négative",
+      "template": "RC-",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Conversion selon temps de porte/firmware."
+    },
+    {
+      "id": "counter_duty",
+      "category": "Compteur",
+      "label": "Rapport cyclique externe brut",
+      "template": "RCD",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Conversion selon temps de porte/firmware."
+    }
+  ],
+  "hardwareTested": false,
+  "manufacturer": "FeelTech / FeelElec",
+  "model": "FY6900",
+  "transport": {
+    "type": "usb_serial",
+    "baudRate": 115200,
+    "dataBits": 8,
+    "parity": "none",
+    "stopBits": 2,
+    "txTerminator": "\n",
+    "rxTerminator": "\n",
+    "timeoutMs": 1500,
+    "settingsStatus": "verify_on_device",
+    "trailingEmptyLines": "drain_before_next_transaction"
+  },
+  "notes": [
+    "Protocole constructeur, pas SCPI. Les écritures retournent un LF d’acquittement ; ne pas le confondre avec absence de réponse.",
+    "Deux bits de stop recommandés par fygen ; à confirmer. Certains firmwares envoient plusieurs LF.",
+    "Les conversions de fréquence et de réponse numérique divergent entre documentation et bibliothèque tierce. Ne pas automatiser les conversions avant mesure de référence.",
+    "Sorties désactivées pendant la configuration et vérification sur charge adaptée."
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "format": 16,
+  "description": "VI principal de l'exemple DemoSon : un la de 440 Hz écrit en WAV, relu, mesuré ; une mélodie de deux notes en stéréo ; puis, s'il y a une carte son, la mélodie jouée et le micro enregistré. Les fichiers vont dans le dossier « sorties » du projet.",
+  "variables": [
+    {"id": "v1", "name": "la 440", "type": "auto", "scope": "out"},
+    {"id": "v2", "name": "WAV relu identique", "type": "auto", "scope": "out"},
+    {"id": "v3", "name": "fréquence mesurée", "type": "auto", "scope": "out"},
+    {"id": "v4", "name": "niveau (dBFS)", "type": "auto", "scope": "out"},
+    {"id": "v5", "name": "mélodie", "type": "auto", "scope": "out"},
+    {"id": "v6", "name": "sorties audio", "type": "string[]", "scope": "out"},
+    {"id": "v7", "name": "carte son", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Le dossier « sorties » du projet, où vont le la, la mélodie\net, s'il y a une carte son, ce que le micro a entendu."}},
+      {"id": "p1", "type": "path.project", "x": 40, "y": 80},
+      {"id": "s1", "type": "const.string", "x": 40, "y": 130, "props": {"value": "sorties"}},
+      {"id": "p2", "type": "path.join", "x": 200, "y": 70},
+      {"id": "p3", "type": "file.mkdir", "x": 380, "y": 70},
+      {"id": "c2", "type": "comment", "x": 40, "y": 240, "props": {"text": "Un la : 440 Hz pendant une seconde, à mi-hauteur\n(une amplitude de 0,5 : −6 dBFS), à 44 100 Hz.\nÉcrit en WAV en flottants de 32 bits, sans perte,\nil se relit à l'identique. Son niveau efficace ;\nsa fréquence, que mesure la famille Signal\n(« Fréquence dominante »), sur ses échantillons."}},
+      {"id": "k1", "type": "const.string", "x": 500, "y": 380, "props": {"value": "sinus"}},
+      {"id": "k2", "type": "const.f64", "x": 500, "y": 410, "props": {"value": 440}},
+      {"id": "k3", "type": "const.f64", "x": 500, "y": 440, "props": {"value": 0.5}},
+      {"id": "k4", "type": "const.f64", "x": 500, "y": 470, "props": {"value": 1}},
+      {"id": "g1", "type": "sound.generate", "x": 640, "y": 350},
+      {"id": "o1", "type": "var", "x": 900, "y": 250, "props": {"var": "v1", "access": "write"}},
+      {"id": "s2", "type": "const.string", "x": 700, "y": 260, "props": {"value": "la440.wav"}},
+      {"id": "f1", "type": "path.join", "x": 900, "y": 240},
+      {"id": "s3", "type": "const.string", "x": 900, "y": 410, "props": {"value": "32 bits flottants"}},
+      {"id": "w1", "type": "sound.write", "x": 1100, "y": 350},
+      {"id": "r1", "type": "sound.read", "x": 1320, "y": 350},
+      {"id": "c3", "type": "cmp.eq", "x": 1520, "y": 350},
+      {"id": "o2", "type": "var", "x": 1680, "y": 370, "props": {"var": "v2", "access": "write"}},
+      {"id": "l1", "type": "sound.level", "x": 1100, "y": 500},
+      {"id": "o4", "type": "var", "x": 1320, "y": 560, "props": {"var": "v4", "access": "write"}},
+      {"id": "a1", "type": "sound.to_array", "x": 1100, "y": 630},
+      {"id": "t1", "type": "sig.tone", "x": 1320, "y": 630},
+      {"id": "o3", "type": "var", "x": 1520, "y": 650, "props": {"var": "v3", "access": "write"}},
+      {"id": "c4", "type": "comment", "x": 40, "y": 760, "props": {"text": "Une mélodie : le la, puis un mi (659,26 Hz ; ses autres\nentrées gardent leurs valeurs par défaut : un sinus\nd'une seconde, d'amplitude 0,5), mis bout à bout ;\nà gauche le la puis le mi, à droite le mi puis le la.\nRéunis en stéréo, ils font deux secondes,\nécrites en WAV 16 bits."}},
+      {"id": "k5", "type": "const.f64", "x": 500, "y": 910, "props": {"value": 659.26}},
+      {"id": "g2", "type": "sound.generate", "x": 640, "y": 870},
+      {"id": "j1", "type": "sound.join", "x": 900, "y": 810},
+      {"id": "j2", "type": "sound.join", "x": 900, "y": 930},
+      {"id": "m1", "type": "sound.stereo", "x": 1100, "y": 870},
+      {"id": "o5", "type": "var", "x": 1320, "y": 820, "props": {"var": "v5", "access": "write"}},
+      {"id": "s4", "type": "const.string", "x": 1120, "y": 990, "props": {"value": "melodie.wav"}},
+      {"id": "f2", "type": "path.join", "x": 1300, "y": 930},
+      {"id": "s5", "type": "const.string", "x": 1300, "y": 1040, "props": {"value": "16 bits"}},
+      {"id": "w2", "type": "sound.write", "x": 1500, "y": 870},
+      {"id": "c5", "type": "comment", "x": 40, "y": 1140, "props": {"text": "La carte son, s'il y en a une : ses sorties ;\nla mélodie jouée, en attendant qu'elle finisse ;\npuis le micro, autant de secondes que la\nmélodie, écrit dans sorties/micro.wav.\n« Jouer un son » rend le son joué : le fil\nqui en part ordonne la suite.\nSans carte son, « En cas d'erreur » dit pourquoi."}},
+      {"id": "tr1", "type": "try", "x": 560, "y": 1180, "w": 2040, "h": 440, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 329}, {"id": "t2", "kind": "in", "y": 189}], "frames": [
+        {
+          "nodes": [
+            {"id": "e1", "type": "sound.devices", "x": 40, "y": 30},
+            {"id": "e2", "type": "var", "x": 260, "y": 70, "props": {"var": "v6", "access": "write"}},
+            {"id": "e3", "type": "const.string", "x": 200, "y": 170, "props": {"value": ""}},
+            {"id": "e4", "type": "sound.play", "x": 360, "y": 140},
+            {"id": "e5", "type": "sound.info", "x": 580, "y": 140},
+            {"id": "e6", "type": "sound.record", "x": 800, "y": 140},
+            {"id": "e7", "type": "const.string", "x": 800, "y": 300, "props": {"value": "micro.wav"}},
+            {"id": "e8", "type": "path.join", "x": 960, "y": 290},
+            {"id": "e9", "type": "const.string", "x": 1020, "y": 236, "props": {"value": "16 bits"}},
+            {"id": "e10", "type": "sound.write", "x": 1160, "y": 140},
+            {"id": "e11", "type": "sound.level", "x": 1160, "y": 320},
+            {"id": "e12", "type": "format", "x": 1380, "y": 140, "props": {"format": "jouée ; le micro : %.1f s dans %s, crête à %.1f dBFS"}},
+            {"id": "e13", "type": "var", "x": 1780, "y": 160, "props": {"var": "v7", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "ce1", "from": ["e1", "outputs"], "to": ["e2", "in"]},
+            {"id": "ce2", "from": ["tr1", "t2"], "to": ["e4", "sound"]},
+            {"id": "ce3", "from": ["e3", "out"], "to": ["e4", "device"]},
+            {"id": "ce4", "from": ["e4", "out"], "to": ["e5", "sound"]},
+            {"id": "ce5", "from": ["e5", "seconds"], "to": ["e6", "seconds"]},
+            {"id": "ce6", "from": ["tr1", "t1"], "to": ["e8", "a"]},
+            {"id": "ce7", "from": ["e7", "out"], "to": ["e8", "b"]},
+            {"id": "ce8", "from": ["e6", "out"], "to": ["e10", "sound"]},
+            {"id": "ce9", "from": ["e8", "out"], "to": ["e10", "path"]},
+            {"id": "ce10", "from": ["e9", "out"], "to": ["e10", "format"]},
+            {"id": "ce11", "from": ["e6", "out"], "to": ["e11", "sound"]},
+            {"id": "ce12", "from": ["e5", "seconds"], "to": ["e12", "v1"]},
+            {"id": "ce13", "from": ["e10", "out"], "to": ["e12", "v2"]},
+            {"id": "ce14", "from": ["e11", "peakDb"], "to": ["e12", "v3"]},
+            {"id": "ce15", "from": ["e12", "out"], "to": ["e13", "in"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "h1", "type": "format", "x": 40, "y": 40, "props": {"format": "pas de son : %s"}},
+            {"id": "h2", "type": "var", "x": 300, "y": 60, "props": {"var": "v7", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "cr1", "from": ["tr1", "message"], "to": ["h1", "v1"]},
+            {"id": "cr2", "from": ["h1", "out"], "to": ["h2", "in"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["p1", "out"], "to": ["p2", "a"]},
+      {"id": "w2", "from": ["s1", "out"], "to": ["p2", "b"]},
+      {"id": "w3", "from": ["p2", "out"], "to": ["p3", "p"]},
+      {"id": "w4", "from": ["k1", "out"], "to": ["g1", "form"]},
+      {"id": "w5", "from": ["k2", "out"], "to": ["g1", "frequency"]},
+      {"id": "w6", "from": ["k3", "out"], "to": ["g1", "amplitude"]},
+      {"id": "w7", "from": ["k4", "out"], "to": ["g1", "seconds"]},
+      {"id": "w8", "from": ["g1", "out"], "to": ["o1", "in"]},
+      {"id": "w9", "from": ["p3", "out"], "to": ["f1", "a"]},
+      {"id": "w10", "from": ["s2", "out"], "to": ["f1", "b"]},
+      {"id": "w11", "from": ["g1", "out"], "to": ["w1", "sound"]},
+      {"id": "w12", "from": ["f1", "out"], "to": ["w1", "path"]},
+      {"id": "w13", "from": ["s3", "out"], "to": ["w1", "format"]},
+      {"id": "w14", "from": ["w1", "out"], "to": ["r1", "path"]},
+      {"id": "w15", "from": ["r1", "out"], "to": ["c3", "x"]},
+      {"id": "w16", "from": ["g1", "out"], "to": ["c3", "y"]},
+      {"id": "w17", "from": ["c3", "out"], "to": ["o2", "in"]},
+      {"id": "w18", "from": ["g1", "out"], "to": ["l1", "sound"]},
+      {"id": "w19", "from": ["l1", "rmsDb"], "to": ["o4", "in"]},
+      {"id": "w20", "from": ["g1", "out"], "to": ["a1", "sound"]},
+      {"id": "w21", "from": ["a1", "values"], "to": ["t1", "x"]},
+      {"id": "w22", "from": ["a1", "rate"], "to": ["t1", "fe"]},
+      {"id": "w23", "from": ["t1", "f"], "to": ["o3", "in"]},
+      {"id": "w24", "from": ["k5", "out"], "to": ["g2", "frequency"]},
+      {"id": "w25", "from": ["g1", "out"], "to": ["j1", "first"]},
+      {"id": "w26", "from": ["g2", "out"], "to": ["j1", "second"]},
+      {"id": "w27", "from": ["g2", "out"], "to": ["j2", "first"]},
+      {"id": "w28", "from": ["g1", "out"], "to": ["j2", "second"]},
+      {"id": "w29", "from": ["j1", "out"], "to": ["m1", "left"]},
+      {"id": "w30", "from": ["j2", "out"], "to": ["m1", "right"]},
+      {"id": "w31", "from": ["m1", "out"], "to": ["o5", "in"]},
+      {"id": "w32", "from": ["p3", "out"], "to": ["f2", "a"]},
+      {"id": "w33", "from": ["s4", "out"], "to": ["f2", "b"]},
+      {"id": "w34", "from": ["m1", "out"], "to": ["w2", "sound"]},
+      {"id": "w35", "from": ["f2", "out"], "to": ["w2", "path"]},
+      {"id": "w36", "from": ["s5", "out"], "to": ["w2", "format"]},
+      {"id": "w37", "from": ["p3", "out"], "to": ["tr1", "t1"]},
+      {"id": "w38", "from": ["m1", "out"], "to": ["tr1", "t2"]}
+    ]
+  }
+}

@@ -90,9 +90,8 @@ def test_tirer_un_segment_de_fil(app):
     assert y1 != y2 and x1 < mx < x2
 
     # Le pointeur dit dans quel sens un segment se déplace.
-    cursor = "(e) => getComputedStyle(e).cursor"
-    assert page.locator('.wire[data-id="w1"] .seg[data-seg="1"]').evaluate(cursor) == "ew-resize"
-    assert page.locator('.wire[data-id="w1"] .seg[data-seg="0"]').evaluate(cursor) == "ns-resize"
+    expect(page.locator('.wire[data-id="w1"] .seg[data-seg="1"]')).to_have_css("cursor", "ew-resize")
+    expect(page.locator('.wire[data-id="w1"] .seg[data-seg="0"]')).to_have_css("cursor", "ns-resize")
 
     # Un simple clic sélectionne le fil et ne change rien.
     save(page)
@@ -100,7 +99,7 @@ def test_tirer_un_segment_de_fil(app):
     assert selected(page) == ([], ["w1"])
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
     assert corners(page, "w1")[1][0] == mx
-    expect(page.locator('#inspector [data-key="wire-route"]')).to_contain_text("Un fil se déplace segment par segment")
+    expect(page.locator('#inspector [data-key="wire-route"]')).to_have_count(0)   # aucun tracé choisi : rien à en dire (0.44)
     expect(page.locator('#inspector [data-key="auto-route"]')).to_have_count(0)
 
     # Glisser le long du segment, ou le reposer où il était, ne change rien non plus : le VI n'a

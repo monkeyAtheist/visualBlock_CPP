@@ -73,5 +73,6 @@ bool isValidName(const std::string& name, std::string* why = nullptr);
 std::string cppStringLiteral(const std::string& s);   // "..." avec échappements
 std::string cppDoubleLiteral(double v);
 std::string cppIntLiteral(int v);
+std::string cppFloatLiteral(float v);   // un littéral float du C++ (0.39) : « 2.5f », « 1.0f »
 
 }  // namespace fl

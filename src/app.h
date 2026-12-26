@@ -35,7 +35,8 @@ bool openAppWindow(const AppBrowser& browser, const std::string& url, std::funct
 
 // L'outil a-t-il une console où écrire ? Toujours vrai hors de Windows. Sous Windows, filaire.exe est
 // une application fenêtrée : lancé d'un double-clic, il n'en a pas, et rien n'apparaît que la fenêtre de
-// l'éditeur ; filaire-console.exe en a une.
+// l'éditeur ; filaire-console.exe en a une. Vrai aussi quand sa sortie standard va dans un tube ou un fichier
+// (0.61) : un script ou un autre programme l'a lancé et le lit, sans console.
 bool hasConsole();
 // Sans console : reprend celle du terminal qui a lancé l'outil (ligne de commande), si elle existe.
 bool attachParentConsole();

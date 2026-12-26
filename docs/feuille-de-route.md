@@ -1,0 +1,188 @@
+# Filaire — la feuille de route
+
+Le point du 25 décembre 2026, fait avec la 0.62.0 (livrée le 26).
+L'ordre des lots ci-dessous a été proposé à l'utilisateur ce jour-là, vers 18 h 10 ;
+il n'avait pas répondu quand la 0.62 a été préparée : **cet ordre est une proposition, pas une décision.**
+Ce qui est décidé est dit comme tel, avec sa date.
+
+Voir aussi : `docs/etat.md` (où en est le projet), `docs/architecture.md` § 12 (l'histoire de chaque version,
+ce qu'elle a tranché, les notes de conception), `README.md` (« Feuille de route », « Limites »).
+
+## Les treize étapes du 9 décembre
+
+L'ordre général a été revu avec l'utilisateur le 9 décembre 2026. Deux principes : les bases avant les domaines,
+et ce qui prépare la suite avant ce qui en dépend.
+
+| # | Étape | État | Ce qui reste |
+| --- | --- | --- | --- |
+| 1 | Nombres complexes, vecteurs, matrices | faite (0.15, 0.17, 0.19) | — |
+| 2 | Calcul numérique et signal | faite (0.26, 0.27) | — |
+| 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
+| 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
+| 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
+| 6 | Face-avant | en cours (0.59 à 0.62) | lots 2 à 6 |
+| 7 | Classes | faite (0.41 à 0.47) | — |
+| 8 | Code textuel | commencée (0.10, 0.31) | lot 8 |
+| 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
+| 10 | Application sans navigateur | faite pour l'éditeur (0.13) | la vue web du système : voir lot 2 |
+| 11 | Image et son | faite (0.50 à 0.52) | — |
+| 12 | Confort de l'éditeur | au fil de l'eau | lot 9 |
+| 13 | Build incrémental | fait pour g++ et clang++ (0.34.1, 0.35) | MSVC |
+
+Hors numérotation, ajoutés en route à la demande de l'utilisateur et faits : la famille « Système » (0.48),
+les VI génériques (0.55), la structure de spécialisation (0.57), le Wi-Fi et le Bluetooth (0.53, 0.54, 0.58).
+
+## Les lots à venir, dans l'ordre proposé
+
+Chaque lot donne une version, parfois deux ou trois. Pour chacun : ce qu'il contient, où il s'accroche dans le code,
+comment il se vérifie, et ce qu'il faut demander à l'utilisateur avant d'écrire.
+
+### Lot 1 — les réglages de la fenêtre de l'IHM : fait, 0.62
+
+La fenêtre à la taille de la zone, agrandie ou en plein écran ; son contenu à sa taille ou à l'échelle.
+Voir `README.md`, « Ce que fait la version 0.62.0 ».
+
+### Lot 2 — la fenêtre que le programme crée lui-même
+
+**Pourquoi.** L'utilisateur a demandé le 25 décembre une fenêtre qu'on ne peut ni déplacer, ni agrandir,
+ni fermer par sa croix. Une fenêtre d'Edge ou de Chrome ne le permet qu'en plein écran (lot 1).
+Pour une fenêtre de taille ordinaire, il faut une fenêtre à nous.
+
+**Contenu.**
+- Sous Windows, une fenêtre Win32 créée par le programme, dans laquelle WebView2 (le moteur d'Edge) affiche la page
+  que le programme sert déjà. Rien ne change côté page ni côté serveur.
+- Les réglages que cela ouvre, dans la fiche de l'IHM : sans croix (ou croix inactive) ; taille fixe ; non déplaçable ;
+  toujours au premier plan ; sans barre de titre ; position à l'écran ; taille minimale et maximale.
+- L'icône du programme (dans l'exe, la barre de titre et la barre des tâches) et son nom dans la barre des tâches,
+  qui sont aujourd'hui ceux du navigateur.
+- La fermeture devient certaine : le programme sait quand sa fenêtre se ferme, sans attendre l'au revoir d'une page
+  (les douze secondes de la limite actuelle disparaissent).
+- Repli : sans WebView2 sur le poste, la fenêtre d'Edge ou de Chrome de la 0.61.
+
+**Où.** `resources/ihm_transport.cpp` (`openWindow`, `closeWindow`) est le seul fichier qui sait ce qu'est une fenêtre ;
+`resources/panel_transport.cpp` (`openIhm`, `windowClosed`) en tire ce qui dit que la fenêtre est fermée.
+Le modèle : `ihm` de `panel` (`src/model.cpp`), la fiche (`web/js/face.js`, `ihmSheet`).
+
+**Questions techniques à régler d'abord.**
+- Le chargeur de WebView2 : `WebView2Loader.dll` à côté de l'exe (ce n'est plus « un seul exe »), la bibliothèque
+  statique de Microsoft (au format de MSVC : MinGW ne la lie pas), ou notre propre chargeur
+  (trouver le runtime par le registre et appeler son point d'entrée, comme le font d'autres projets).
+- Les en-têtes de WebView2 avec MinGW-w64 (g++ 16.1 chez l'utilisateur) et avec MSVC.
+- Le poste de l'utilisateur : un PC Windows sur ARM64, où MinGW 64 bits tourne par émulation, et un PC Intel.
+  Le programme x64 émulé doit trouver un runtime WebView2 qu'il peut charger : à constater.
+- D'après Microsoft, le runtime WebView2 est préinstallé sous Windows 11 et a été poussé sur Windows 10 ;
+  un poste d'atelier coupé de Windows Update peut ne pas l'avoir.
+- Sous Linux : garder la fenêtre de Chromium (il n'y a pas de WebView2), ou WebKitGTK plus tard.
+
+**Vérification.** Wine n'a pas WebView2 : ce lot ne s'essaie pour de bon que sous un vrai Windows.
+C'est la raison de le faire dans Claude Code, sur le PC de l'utilisateur.
+Ici : la branche compilée contre un faux Windows (`tests/winstub`), comme `tests/test_fenetre.py` le fait déjà.
+
+**À lui demander.** La fenêtre à nous d'office sous Windows, ou au choix dans la fiche ? Quels réglages d'abord ?
+
+*Note.* La 0.61 avait écarté WebView2 (« une DLL de plus à côté de l'exe, et rien sous Linux ») tant que la fenêtre
+d'Edge suffisait ; la demande du 25 décembre change la donne, pas ces deux objections, qui restent à lever.
+
+### Lot 3 — les sélecteurs de fichier et de dossier
+
+**Contenu.** Trois blocs de plus dans la famille Console, groupe « Boîtes de dialogue » : « Choisir un fichier »
+(ouvrir, avec des filtres), « Enregistrer sous », « Choisir un dossier ». Ils rendent un chemin et « validé ? »,
+comme « Saisir une valeur ». Promis à l'utilisateur dès l'annonce de la 0.61.
+
+**La question de fond.** Une page de navigateur ne donne pas le chemin d'un fichier choisi : c'est le programme
+qui doit ouvrir la boîte. Deux voies :
+- un explorateur dessiné par la page, que le programme renseigne (il liste les dossiers) : le même partout,
+  dans la fenêtre du programme comme en mode labo dans l'éditeur, et il se vérifie ici ;
+- la boîte du système (`IFileOpenDialog` sous Windows, `zenity` ou `kdialog` sous Linux) : familière, mais une branche
+  par système, non vérifiable ici pour Windows, et hors de la fenêtre du programme.
+
+Dans un programme sans IHM : le chemin se demande à la console, comme les autres boîtes.
+
+**Où.** `resources/fl_dialog.h`, `resources/panel_transport.cpp` (les boîtes passent par l'état : `dialog`, `/answer`),
+`web/js/dialogbox.js`, `resources/core.blocks.json`.
+
+### Lot 4 — les nœuds de propriété et la structure d'événements
+
+**Contenu.**
+- Le nœud de propriété : un bloc qui lit et écrit ce qu'un élément de la face-avant a de réglable
+  (visible, actif, étiquette, couleur, bornes ; pour un graphe, ses échelles). Une propriété qui ne prend
+  que quelques valeurs les propose à la constante câblée, comme l'entrée d'un bloc déclare ses `values`
+  (demande du 11 décembre).
+- La structure d'événements : un cadre par événement (valeur changée, clic, délai écoulé, fenêtre qu'on ferme),
+  à la manière de LabVIEW, dans une boucle. Aujourd'hui, une boucle qui relit ses commandes à chaque tour en tient lieu.
+
+**Où.** Le runtime de la face-avant (`resources/fl_panel.h`, `panel_transport.cpp` : `/set` devient aussi une file
+d'événements) ; une structure de plus dans `src/model.cpp`, `analysis.cpp`, `codegen.cpp` (prendre modèle sur
+la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.js`. Un format de plus.
+
+**À lui demander.** Quels événements d'abord ; si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme.
+
+### Lot 5 — les éléments avancés et les graphes
+
+**Contenu.**
+- Éléments : jauge (cadran), réservoir ou thermomètre, onglets, table (un tableau de clusters réglé case par case),
+  image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation.
+- Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
+  graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
+- Les variables globales du projet sur une face-avant.
+
+**Où.** `web/js/elements.js`, `sheet.js`, `graph.js`, `plot.js` (partagés entre l'éditeur et la page du programme) ;
+`resources/fl_panel.h` pour ce qui passe de nouveau entre programme et page.
+
+### Lot 6 — la vue web
+
+**Décidé le 23 décembre à 23 h 24.** L'IHM d'un programme est au choix : aucune, la face-avant de son VI principal,
+ou une vue web — « soit l'un soit l'autre ». La vue web a son éditeur visuel (« UI designer ») et son code HTML, CSS
+et JavaScript, modifiable à la main.
+
+**Contenu, en deux ou trois versions.**
+1. Le programme sert une page écrite à la main, rangée dans le projet, à la place de la face-avant ; une petite
+   interface JavaScript lit, écrit et écoute les variables du VI principal ; un exemple.
+2. L'éditeur visuel : poser des éléments, les lier aux variables ; il écrit du HTML lisible.
+3. L'aller-retour entre l'éditeur visuel et le code repris à la main ; thèmes.
+
+**Où.** Le serveur du programme sert déjà des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) ;
+l'éditeur de code de la 0.31 (`web/js/editor.js`) sert pour le HTML, le CSS et le JavaScript.
+
+### Lot 7 — le build avancé
+
+Voir « Notes de conception : build avancé et bibliothèques », `docs/architecture.md` § 12.
+- Des configurations nommées par projet (Release, Debug, celles de l'utilisateur), et un menu de build.
+- Les cibles 32 et 64 bits : ce sont des chaînes de compilation, pas une option ; la détection les liste.
+- La sortie : exécutable, DLL (les VI marqués, exportés en C, avec leur en-tête), bibliothèque statique.
+- La liaison à une `.lib` ou à une DLL à l'édition de liens (par là passeront OpenCV et les pilotes d'instruments).
+- MSVC : jamais essayé ; `build_msvc.bat` et le C++ généré sont à compiler avec lui.
+
+### Lot 8 — le code textuel
+
+Voir « Notes de conception : code textuel », même endroit. L'utilisateur l'a dit dès le début :
+la vue graphique doit pouvoir servir d'aide au codage textuel.
+- Les fichiers C et C++ du projet ouverts dans des onglets de l'éditeur.
+- Des fichiers libres compilés avec le projet, qui appellent les VI et que les VI appellent.
+- Un bloc créé à partir du prototype d'une fonction (`src/cdecl.cpp` lit déjà des déclarations C, depuis la 0.49).
+- Un projet dont le point d'entrée est un `main.cpp` écrit à la main.
+- Son extension VS Code « CPM » (une bibliothèque des fonctions du langage et de leurs prototypes) : un panneau
+  de référence d'où l'on insère dans le code. Son contenu est à lui demander.
+
+### Lot 9 — le confort de l'éditeur
+
+Des sondes sur les fils (la valeur qui passe, pendant l'exécution : le serveur de la face-avant sait déjà tracer) ;
+l'alignement ; les blocs favoris du menu de pose ; l'apparence des blocs VI (couleur, titre, dessin, forme) ;
+un bloc inséré sur un fil ; une entrée ajoutée au milieu d'un bloc ; les comparateurs annotés.
+Fait en 0.62 : la liste de complétion d'un champ de code suit le champ quand il défile (elle se fermait, et ne tenait
+pas sur une ligne plus longue que le champ). À regarder au passage : l'aide de signature, qui ne se replace pas
+quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
+
+### Lot 10 — les restes
+
+Les ensembles (des clés sans valeur) ; la condition sur des intervalles ; la valeur de retour d'un VI
+(proposée, à confirmer : « Notes de conception pour la valeur de retour d'un VI ») ; le signal en type de base
+s'il le demande (conseillé le 25 décembre : le laisser en cluster ; sa réaction n'est pas connue) ;
+la face-avant vue depuis un autre poste du réseau ; un VI générique ou une méthode de classe exécutés seuls ;
+une réserve de fils pour le serveur de la face-avant, qui en crée un par requête (`docs/architecture.md` § 8).
+
+## Ce qui n'entre pas dans la feuille de route sans lui
+
+`Boite_a_idee.txt`, à la racine de son dossier, est son carnet d'idées : on ne le modifie pas, et rien n'en passe
+dans cette feuille de route qu'il n'ait demandé. Les limites de chaque version (`README.md`, « Limites ») ne sont pas
+des promesses : elles disent ce qui manque, pas ce qui sera fait.

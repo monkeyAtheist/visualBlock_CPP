@@ -1,0 +1,558 @@
+// compile.cpp — voir compile.h.
+#include "compile.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <mutex>
+#include <set>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include "json.h"
+#include "process.h"
+#include "util.h"
+
+namespace fl {
+
+namespace {
+
+// La marque d'une compilation réussie : <projet>/build/compilation.json.
+// La marque d'un objet, à côté de lui : vi_Main.o.filaire.
+const char* const kObjectMark = ".filaire";
+const std::size_t kMaxStampOutput = 512 * 1024;   // ce qu'on garde de la sortie du compilateur
+
+// Deux hachages de 64 bits qui avancent ensemble (FNV-1a, et un mélange multiplicatif) : 128 bits,
+// bien assez pour dire que deux jeux de fichiers sont les mêmes.
+struct Digest {
+    std::uint64_t a = 1469598103934665603ull;
+    std::uint64_t b = 0x9E3779B97F4A7C15ull;
+
+    void add(const std::string& bytes)
+    {
+        for (const char ch : bytes) {
+            const std::uint64_t c = static_cast<unsigned char>(ch);
+            a = (a ^ c) * 1099511628211ull;
+            b = (b + c + 1) * 0xD6E8FEB86659FD93ull;
+            b ^= b >> 32;
+        }
+    }
+
+    // Un champ et sa longueur : « ab » puis « c » ne se confond pas avec « a » puis « bc ».
+    void field(const std::string& bytes)
+    {
+        add(std::to_string(bytes.size()));
+        add(":");
+        add(bytes);
+    }
+
+    std::string hex() const
+    {
+        char text[40];
+        std::snprintf(text, sizeof text, "%016llx%016llx", static_cast<unsigned long long>(a), static_cast<unsigned long long>(b));
+        return text;
+    }
+};
+
+// L'empreinte d'un fichier ; vide s'il ne se lit pas.
+std::string fileDigest(const fs::path& path)
+{
+    std::string content;
+    if (!readFile(path, content)) return std::string();
+    Digest d;
+    d.field(content);
+    return d.hex();
+}
+
+// Un fichier tout juste écrit peut être tenu un instant par un antivirus : quelques essais.
+std::string freshDigest(const fs::path& path)
+{
+    std::string digest = fileDigest(path);
+    for (int attempt = 0; digest.empty() && attempt < 10; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        digest = fileDigest(path);
+    }
+    return digest;
+}
+
+void toolchainFields(Digest& d, const Toolchain& toolchain)
+{
+    // Le compilateur : le même chemin peut mener, sur deux machines, à deux compilateurs.
+    d.field(toolchain.id);
+    d.field(toolchain.name);
+    d.field(toolchain.target);
+    d.field(toolchain.exe);
+    d.field(toolchain.binDir);
+}
+
+void commandFields(Digest& d, const Command& c)
+{
+    d.field(c.exe);
+    for (const std::string& a : c.args) d.field(a);
+    d.field(c.shellLine);
+}
+
+// « gen/../blocs/x.h » : sans ses « . » ni ses « .. », pour qu'un fichier n'ait qu'un nom.
+std::string normalized(const std::string& path)
+{
+    return fromPath(toPath(path).lexically_normal());
+}
+
+// Les fichiers du projet que lit une compilation, nommés comme le compilateur les voit depuis le dossier de
+// build : « gen/vi_Main.h » (le code généré, que l'on a en mémoire), « ../blocs/filtre.h » (les blocs C++,
+// sur le disque).
+class Inputs {
+public:
+    explicit Inputs(const PreparedBuild& build) : build_(build)
+    {
+        for (const GeneratedFile& f : build.generated.files) generated_["gen/" + f.name] = &f.content;
+    }
+
+    // Le contenu du fichier ; nul s'il n'existe pas.
+    const std::string* content(const std::string& path)
+    {
+        const auto g = generated_.find(path);
+        if (g != generated_.end()) return g->second;
+        if (startsWith(path, "gen/")) return nullptr;   // build/gen ne contient que ce qui vient d'être généré
+        auto it = disk_.find(path);
+        if (it == disk_.end()) {
+            Entry e;
+            std::error_code ec;
+            const fs::path file = build_.request.buildDir / toPath(path);
+            e.present = fs::is_regular_file(file, ec) && readFile(file, e.text);
+            it = disk_.emplace(path, std::move(e)).first;
+        }
+        return it->second.present ? &it->second.text : nullptr;
+    }
+
+    // Ce source et ce qu'il inclut du projet, de proche en proche : lui d'abord, le reste dans l'ordre des noms.
+    std::vector<std::string> closure(const std::string& source)
+    {
+        std::set<std::string> seen;
+        std::vector<std::string> todo{normalized(source)};
+        while (!todo.empty()) {
+            const std::string file = todo.back();
+            todo.pop_back();
+            if (!seen.insert(file).second) continue;
+            const std::string* text = content(file);
+            if (!text) continue;
+            for (const std::string& name : includesOf(file, *text))
+                if (!seen.count(name)) todo.push_back(name);
+        }
+        std::vector<std::string> out{normalized(source)};
+        for (const std::string& f : seen)
+            if (f != out[0]) out.push_back(f);
+        return out;
+    }
+
+private:
+    struct Entry {
+        bool present = false;
+        std::string text;
+    };
+
+    // Les fichiers du projet que ce texte inclut par #include "…" : cherchés à côté de lui, puis dans les
+    // dossiers d'en-têtes de la compilation. Ce qui est sous #if compte aussi : au pire, on recompile.
+    const std::vector<std::string>& includesOf(const std::string& file, const std::string& text)
+    {
+        const auto known = includes_.find(file);
+        if (known != includes_.end()) return known->second;
+        std::vector<std::string> found;
+        const std::size_t slash = file.rfind('/');
+        const std::string here = slash == std::string::npos ? std::string() : file.substr(0, slash + 1);
+        std::size_t at = 0;
+        while (at < text.size()) {
+            std::size_t end = text.find('\n', at);
+            if (end == std::string::npos) end = text.size();
+            std::size_t i = at;
+            const auto blanks = [&] {
+                while (i < end && (text[i] == ' ' || text[i] == '\t')) ++i;
+            };
+            blanks();
+            if (i < end && text[i] == '#') {
+                ++i;
+                blanks();
+                if (text.compare(i, 7, "include") == 0) {
+                    i += 7;
+                    blanks();
+                    const std::size_t close = i < end && text[i] == '"' ? text.find('"', i + 1) : std::string::npos;
+                    if (close != std::string::npos && close < end) {
+                        const std::string name = text.substr(i + 1, close - i - 1);
+                        std::vector<std::string> candidates{normalized(here + name)};
+                        for (const std::string& dir : build_.request.includeDirs) candidates.push_back(normalized(dir + "/" + name));
+                        for (const std::string& c : candidates) {
+                            if (!content(c)) continue;
+                            found.push_back(c);
+                            break;
+                        }
+                    }
+                }
+            }
+            at = end + 1;
+        }
+        return includes_.emplace(file, std::move(found)).first->second;
+    }
+
+    const PreparedBuild& build_;
+    std::map<std::string, const std::string*> generated_;
+    std::map<std::string, Entry> disk_;
+    std::map<std::string, std::vector<std::string>> includes_;
+};
+
+// L'empreinte de ce que lit la compilation d'un objet : le compilateur, sa ligne de commande, le source et
+// les fichiers du projet qu'il inclut.
+std::string objectFingerprint(const Toolchain& toolchain, const CompileStep& step, Inputs& inputs)
+{
+    Digest d;
+    d.field("filaire-objet-1");
+    toolchainFields(d, toolchain);
+    commandFields(d, step.command);
+    for (const std::string& file : inputs.closure(step.source)) {
+        const std::string* text = inputs.content(file);
+        d.field(file);
+        // Un fichier illisible compte pour ce qu'il est : son état change l'empreinte.
+        d.field(text ? *text : std::string("\x01illisible"));
+    }
+    return d.hex();
+}
+
+fs::path markOf(const fs::path& object)
+{
+    fs::path mark = object;
+    mark += kObjectMark;
+    return mark;
+}
+
+// L'objet est-il celui que cette compilation referait ? output reçoit alors ce que le compilateur en avait dit.
+bool objectFresh(const fs::path& object, const std::string& fingerprint, std::string& output)
+{
+    output.clear();
+    std::error_code ec;
+    if (!fs::is_regular_file(object, ec)) return false;
+    std::string text;
+    if (!readFile(markOf(object), text)) return false;
+    try {
+        const Json mark = Json::parse(text);
+        if (mark["fingerprint"].asString() != fingerprint) return false;
+        // L'objet est bien celui que cette marque décrit : un dossier synchronisé entre deux machines peut
+        // recevoir l'un avant l'autre.
+        const std::string known = mark["object_digest"].asString();
+        if (known.empty() || fileDigest(object) != known) return false;
+        output = mark["output"].asString();
+        return true;
+    } catch (const JsonError&) {
+        return false;
+    }
+}
+
+void markObject(const fs::path& object, const std::string& fingerprint, const std::string& output)
+{
+    Json mark = Json::object();
+    mark.set("format", 1);
+    mark.set("fingerprint", fingerprint);
+    mark.set("object_digest", freshDigest(object));
+    mark.set("output", output.size() > kMaxStampOutput ? output.substr(0, kMaxStampOutput) : output);
+    std::string ignored;
+    writeFile(markOf(object), mark.dump(1), &ignored);   // sans marque, l'objet sera refait : rien de grave
+}
+
+// « 1 fichier », « 3 fichiers ».
+std::string files(int n)
+{
+    return std::to_string(n) + (n > 1 ? " fichiers" : " fichier");
+}
+
+}  // namespace
+
+// ----------------------------------------------------------------------------------------------
+// Rien n'a changé : ne rien lancer
+// ----------------------------------------------------------------------------------------------
+
+std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolchain, const CompilePlan& plan)
+{
+    Digest d;
+    d.field("filaire-compilation-2");
+    toolchainFields(d, toolchain);
+    // Les lignes de commande : options, mode Débogage, norme, dossiers d'en-têtes, sources, bibliothèques.
+    for (const CompileStep& step : plan.objects) commandFields(d, step.command);
+    commandFields(d, plan.link);
+    // Ce que le générateur vient de produire (build/gen) : le code des VI et le runtime qu'il copie.
+    for (const GeneratedFile& f : build.generated.files) {
+        d.field(f.name);
+        d.field(f.content);
+    }
+    // Les blocs C++ du projet (blocs/) : tous ses fichiers, sous-dossiers compris, dans l'ordre de leurs noms.
+    std::error_code ec;
+    const fs::path blocks = build.request.buildDir.parent_path() / "blocs";
+    if (fs::is_directory(blocks, ec)) {
+        std::vector<fs::path> files;
+        for (fs::recursive_directory_iterator it(blocks, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec)) files.push_back(it->path());
+        std::sort(files.begin(), files.end());
+        for (const fs::path& p : files) {
+            std::string content;
+            d.field(fromPath(p.lexically_relative(blocks)));
+            // Un fichier illisible compte pour ce qu'il est : son état change l'empreinte.
+            d.field(readFile(p, content) ? content : std::string("\x01illisible"));
+        }
+    }
+    return d.hex();
+}
+
+bool buildUpToDate(const PreparedBuild& build, const std::string& fingerprint, std::string& output)
+{
+    output.clear();
+    std::error_code ec;
+    if (!fs::is_regular_file(build.executable, ec)) return false;
+    std::string text;
+    if (!readFile(build.request.buildDir / toPath(build.stamp), text)) return false;
+    try {
+        const Json stamp = Json::parse(text);
+        if (stamp["fingerprint"].asString() != fingerprint) return false;
+        // L'exécutable est bien celui que cette compilation a produit : un dossier synchronisé entre deux
+        // machines peut recevoir l'exécutable de l'autre avant sa marque, ou l'inverse.
+        // (Une marque sans cette empreinte : l'exécutable ne se laissait pas lire quand elle a été écrite.)
+        const std::string known = stamp["executable_digest"].asString();
+        if (!known.empty() && fileDigest(build.executable) != known) return false;
+        output = stamp["output"].asString();
+        return true;
+    } catch (const JsonError&) {
+        return false;
+    }
+}
+
+void forgetBuild(const PreparedBuild& build)
+{
+    std::error_code ec;
+    fs::remove(build.request.buildDir / toPath(build.stamp), ec);
+}
+
+void recordBuild(const PreparedBuild& build, const std::string& fingerprint, const Toolchain& toolchain, const std::string& output)
+{
+    Json stamp = Json::object();
+    stamp.set("format", 1);
+    stamp.set("fingerprint", fingerprint);
+    stamp.set("toolchain", toolchain.name);
+    if (!toolchain.target.empty()) stamp.set("target", toolchain.target);
+    stamp.set("executable", fromPath(build.executable.filename()));
+    // L'exécutable tout juste écrit peut être tenu un instant par un antivirus : quelques essais, puis
+    // la marque s'en passe (buildUpToDate ne le compare alors pas).
+    stamp.set("executable_digest", freshDigest(build.executable));
+    stamp.set("output", output.size() > kMaxStampOutput ? output.substr(0, kMaxStampOutput) : output);
+    std::string ignored;
+    writeFile(build.request.buildDir / toPath(build.stamp), stamp.dump(1), &ignored);   // sans marque, on recompilera : rien de grave
+}
+
+// ----------------------------------------------------------------------------------------------
+// Quelque chose a changé : ne refaire que cela, à plusieurs à la fois
+// ----------------------------------------------------------------------------------------------
+
+int compileJobs()
+{
+    const std::string wanted = getEnv("FILAIRE_JOBS");
+    if (!wanted.empty()) {
+        const int n = std::atoi(wanted.c_str());
+        if (n >= 1) return std::min(n, 64);
+    }
+    const unsigned cores = std::thread::hardware_concurrency();
+    return static_cast<int>(std::max(1u, std::min(cores, 16u)));
+}
+
+struct Compilation::Impl {
+    std::mutex mu;
+    bool cancelled = false;
+    std::vector<std::shared_ptr<Process>> running;
+
+    bool isCancelled()
+    {
+        const std::lock_guard<std::mutex> lock(mu);
+        return cancelled;
+    }
+
+    // Exécute une commande jusqu'au bout. Rend son code de sortie ; faux par started si elle n'a pas pu être
+    // lancée. chunk, s'il est donné, reçoit sa sortie à mesure ; elle est toujours rendue entière dans output.
+    int runOne(const Command& command, std::string& output, bool& started, std::string& error,
+               const std::function<void(const std::string&)>* chunk = nullptr)
+    {
+        started = true;
+        const std::shared_ptr<Process> process = std::make_shared<Process>();
+        {
+            const std::lock_guard<std::mutex> lock(mu);
+            if (cancelled) return -1;
+        }
+        if (!process->start(command, error)) {
+            started = false;
+            return -1;
+        }
+        {
+            const std::lock_guard<std::mutex> lock(mu);
+            running.push_back(process);
+            if (cancelled) process->kill();
+        }
+        std::string piece;
+        while (process->read(piece)) {
+            if (output.size() < 2 * 1024 * 1024) output += piece;
+            if (chunk && *chunk) (*chunk)(piece);
+        }
+        const int code = process->wait();
+        {
+            const std::lock_guard<std::mutex> lock(mu);
+            running.erase(std::remove(running.begin(), running.end(), process), running.end());
+        }
+        return code;
+    }
+};
+
+Compilation::Compilation() : impl_(new Impl) {}
+Compilation::~Compilation() = default;
+
+void Compilation::cancel()
+{
+    const std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->cancelled = true;
+    for (const std::shared_ptr<Process>& p : impl_->running) p->kill();
+}
+
+CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& build, const CompilePlan& plan, bool force, const CompileSink& sink)
+{
+    CompileResult result;
+    const auto say = [](const std::function<void(const std::string&)>& f, const std::string& text) {
+        if (f && !text.empty()) f(text);
+    };
+
+    // Une seule commande fait tout (MSVC) : sa sortie est relayée à mesure.
+    const auto linkOrAll = [&] {
+        say(sink.command, plan.link.display());
+        std::string output;
+        result.code = impl_->runOne(plan.link, output, result.started, result.error, &sink.output);
+        result.output += output;
+    };
+    if (plan.whole()) {
+        linkOrAll();
+        result.compiled = static_cast<int>(build.request.sources.size());
+        return result;
+    }
+
+    // 1. Ce qui est à refaire : un objet se reprend si rien de ce que lit sa compilation n'a changé.
+    struct Slot {
+        enum State { Reused, Pending, Running, Done } state = Pending;
+        std::string fingerprint;
+        std::string output;
+        int code = 0;
+        bool started = true;
+        std::string error;
+    };
+    const std::size_t count = plan.objects.size();
+    std::vector<Slot> slots(count);
+    Inputs inputs(build);
+    std::set<fs::path> kept;
+    for (std::size_t i = 0; i < count; ++i) {
+        const fs::path object = build.request.buildDir / toPath(plan.objects[i].object);
+        slots[i].fingerprint = objectFingerprint(toolchain, plan.objects[i], inputs);
+        if (!force && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
+        kept.insert(object.filename());
+        kept.insert(markOf(object).filename());
+        result.reused += slots[i].state == Slot::Reused ? 1 : 0;
+    }
+    const int pending = static_cast<int>(count) - result.reused;
+
+    // 2. Le dossier des objets : créé, et débarrassé de ceux des sources qui n'existent plus.
+    std::error_code ec;
+    std::set<fs::path> dirs;
+    for (const CompileStep& step : plan.objects) dirs.insert((build.request.buildDir / toPath(step.object)).parent_path());
+    for (const fs::path& dir : dirs) {
+        fs::create_directories(dir, ec);
+        std::vector<fs::path> stale;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec) && !kept.count(it->path().filename())) stale.push_back(it->path());
+        for (const fs::path& p : stale) fs::remove(p, ec);
+    }
+
+    if (result.reused > 0 && pending > 0)
+        say(sink.note, files(pending) + " à compiler sur " + std::to_string(count) + " : " +
+                           (result.reused > 1 ? "les autres n'ont pas changé." : "l'autre n'a pas changé."));
+    else if (result.reused > 0)
+        say(sink.note, "Aucun fichier n'a changé : seule l'édition de liens est refaite.");
+
+    // 3. Les compilations, plusieurs à la fois ; ce qu'elles disent est rendu dans l'ordre des sources.
+    std::mutex mu;
+    std::size_t next = 0;      // le prochain source à prendre
+    std::size_t flushed = 0;   // le prochain à rendre
+    bool failed = false;
+    const auto flush = [&] {   // sous mu
+        while (flushed < count && (slots[flushed].state == Slot::Reused || slots[flushed].state == Slot::Done)) {
+            const Slot& s = slots[flushed];
+            if (s.state == Slot::Done) {
+                say(sink.command, plan.objects[flushed].command.display());
+                say(sink.output, s.output);
+            }
+            result.output += s.output;
+            if (!s.output.empty() && s.output.back() != '\n') result.output += '\n';
+            ++flushed;
+        }
+    };
+    const auto work = [&] {
+        for (;;) {
+            std::size_t i = 0;
+            {
+                const std::lock_guard<std::mutex> lock(mu);
+                while (next < count && slots[next].state != Slot::Pending) ++next;
+                if (next >= count || failed || impl_->isCancelled()) return;
+                i = next++;
+                slots[i].state = Slot::Running;
+            }
+            const CompileStep& step = plan.objects[i];
+            const fs::path object = build.request.buildDir / toPath(step.object);
+            std::error_code ignored;
+            fs::remove(markOf(object), ignored);   // une compilation ratée ne laisse pas croire l'objet à jour
+            std::string output, error;
+            bool started = true;
+            const int code = impl_->runOne(step.command, output, started, error);
+            if (started && code == 0) markObject(object, slots[i].fingerprint, output);
+            const std::lock_guard<std::mutex> lock(mu);
+            slots[i].output = std::move(output);
+            slots[i].code = code;
+            slots[i].started = started;
+            slots[i].error = std::move(error);
+            slots[i].state = Slot::Done;
+            if (!started || code != 0) failed = true;
+            flush();
+        }
+    };
+    {
+        const std::lock_guard<std::mutex> lock(mu);
+        flush();   // les objets repris en tête
+    }
+    const int jobs = std::max(1, std::min(compileJobs(), pending));
+    std::vector<std::thread> threads;
+    for (int k = 1; k < jobs && pending > 0; ++k) threads.emplace_back(work);
+    if (pending > 0) work();
+    for (std::thread& t : threads) t.join();
+    {
+        const std::lock_guard<std::mutex> lock(mu);
+        flush();
+    }
+    for (const Slot& s : slots) {
+        if (s.state != Slot::Done) continue;
+        ++result.compiled;
+        if (!s.started && result.started) {
+            result.started = false;
+            result.error = s.error;
+        }
+        if (s.code != 0 && result.code == 0) result.code = s.code;
+    }
+    if (!result.started || result.code != 0 || impl_->isCancelled()) {
+        if (result.code == 0) result.code = -1;
+        return result;
+    }
+
+    // 4. L'édition de liens.
+    linkOrAll();
+    return result;
+}
+
+}  // namespace fl

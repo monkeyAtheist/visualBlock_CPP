@@ -360,12 +360,13 @@ def test_chaque_bloc_dans_un_programme(tmp_path):
 
 def test_la_famille_fichiers():
     cats = CORE["categories"]
-    assert cats.index("Fichiers") == cats.index("Console") + 1
+    assert cats.index("Fichiers") == cats.index("Système") + 1 == cats.index("Console") + 2   # la famille Système entre les deux (0.48)
     blocks = [b for b in CORE["blocks"] if b["category"] == "Fichiers"]
-    assert len(blocks) == 21
-    assert [b["group"] for b in blocks] == ["Chemins"] * 9 + ["Lire et écrire"] * 5 + ["Dossiers et fichiers"] * 7
+    assert len(blocks) == 38
+    assert [b["group"] for b in blocks] == (["Chemins"] * 9 + ["Lire et écrire"] * 5 + ["Dossiers et fichiers"] * 7 + ["Fichiers INI"] * 6   # INI : 0.31
+                                            + ["Fichiers JSON"] * 5 + ["Texte JSON"] * 6)                                                  # JSON : 0.32
     for b in blocks:
-        assert b.get("includes") == ['"fl_files.h"'], b["id"]
+        assert b.get("includes") == ['"fl_json.h"' if b["id"].startswith("json.") else '"fl_files.h"'], b["id"]
 
 
 def test_exemple_du_journal_de_mesures(tmp_path):

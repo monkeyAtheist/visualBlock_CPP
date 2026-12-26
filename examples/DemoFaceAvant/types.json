@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1",
+      "kind": "enum",
+      "name": "Unité",
+      "description": "l'unité dans laquelle la tension est écrite",
+      "values": [
+        {
+          "id": "v1",
+          "name": "V",
+          "value": 0
+        },
+        {
+          "id": "v2",
+          "name": "mV",
+          "value": 1
+        },
+        {
+          "id": "v3",
+          "name": "µV",
+          "value": 2
+        }
+      ]
+    }
+  ]
+}

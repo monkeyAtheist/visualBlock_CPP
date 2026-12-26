@@ -1,0 +1,177 @@
+{
+  "format": 16,
+  "description": "Ce que la famille Système dit de ce PC ; sous Windows, l'écran et les fenêtres ; et, sur demande, le clavier simulé dans le Bloc-notes.",
+  "variables": [
+    {"id": "v1", "name": "simuler", "type": "bool", "scope": "in", "default": false},
+    {"id": "v2", "name": "PC", "type": "string", "scope": "out", "default": ""},
+    {"id": "v3", "name": "système", "type": "string", "scope": "out", "default": ""},
+    {"id": "v4", "name": "processeur", "type": "string", "scope": "out", "default": ""},
+    {"id": "v5", "name": "mémoire", "type": "string", "scope": "out", "default": ""},
+    {"id": "v6", "name": "disque", "type": "string", "scope": "out", "default": ""},
+    {"id": "v7", "name": "batterie (%)", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v8", "name": "démarré depuis", "type": "string", "scope": "out", "default": ""},
+    {"id": "v9", "name": "écran", "type": "string", "scope": "out", "default": ""},
+    {"id": "v10", "name": "fenêtres", "type": "string", "scope": "out", "default": ""},
+    {"id": "v11", "name": "au premier plan", "type": "string", "scope": "out", "default": ""},
+    {"id": "v12", "name": "simulation", "type": "string", "scope": "out", "default": ""},
+    {"id": "v13", "name": "sous Windows", "type": "bool", "scope": "local", "default": false}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "Ce PC : ce qui se lit partout, sous Windows comme sous Linux. « Formater » en fait des textes clairs."}},
+      {"id": "p1", "type": "system.pc", "x": 40, "y": 60},
+      {"id": "f1", "type": "format", "x": 330, "y": 40, "props": {"format": "%s (%s)"}},
+      {"id": "o1", "type": "var", "x": 760, "y": 80, "props": {"var": "v2", "access": "write"}},
+      {"id": "o2", "type": "var", "x": 760, "y": 120, "props": {"var": "v3", "access": "write"}},
+      {"id": "o0", "type": "var", "x": 330, "y": 140, "props": {"var": "v13", "access": "write"}},
+      {"id": "p2", "type": "system.cpu", "x": 40, "y": 200},
+      {"id": "f2", "type": "format", "x": 330, "y": 180, "props": {"format": "%s, %d cœurs, %s"}},
+      {"id": "o3", "type": "var", "x": 760, "y": 220, "props": {"var": "v4", "access": "write"}},
+      {"id": "p3", "type": "system.memory", "x": 40, "y": 320},
+      {"id": "f3", "type": "format", "x": 330, "y": 300, "props": {"format": "%.0f Mo, dont %.0f libres ; %.0f %% utilisés"}},
+      {"id": "o4", "type": "var", "x": 760, "y": 340, "props": {"var": "v5", "access": "write"}},
+      {"id": "p4", "type": "system.disk", "x": 40, "y": 440},
+      {"id": "f4", "type": "format", "x": 330, "y": 420, "props": {"format": "%.0f Go, dont %.0f libres"}},
+      {"id": "o5", "type": "var", "x": 760, "y": 460, "props": {"var": "v6", "access": "write"}},
+      {"id": "p5", "type": "system.battery", "x": 40, "y": 540},
+      {"id": "o6", "type": "var", "x": 760, "y": 580, "props": {"var": "v7", "access": "write"}},
+      {"id": "p6", "type": "system.uptime", "x": 40, "y": 660},
+      {"id": "k1", "type": "const.f64", "x": 230, "y": 699, "props": {"value": 3600}},
+      {"id": "m1", "type": "num.div", "x": 300, "y": 679},
+      {"id": "f5", "type": "format", "x": 390, "y": 640, "props": {"format": "%.1f h"}},
+      {"id": "o7", "type": "var", "x": 760, "y": 680, "props": {"var": "v8", "access": "write"}},
+      {"id": "c2", "type": "comment", "x": 40, "y": 780, "props": {"text": "Sous Windows seulement : l'écran, les fenêtres ouvertes, celle du premier plan. Ailleurs, ces blocs lèveraient l'erreur −13 : « Windows ? » choisit le cas."}},
+      {"id": "r0", "type": "var", "x": 40, "y": 861, "props": {"var": "v13", "access": "read"}},
+      {"id": "cs1", "type": "case", "x": 220, "y": 840, "w": 2300, "h": 880, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "e1", "type": "system.screen", "x": 30, "y": 40},
+            {"id": "g1", "type": "format", "x": 290, "y": 20, "props": {"format": "%d × %d pixels, %d écran(s), échelle %d %%"}},
+            {"id": "u1", "type": "var", "x": 1020, "y": 60, "props": {"var": "v9", "access": "write"}},
+            {"id": "e2", "type": "system.windows", "x": 30, "y": 170},
+            {"id": "z1", "type": "arr.size", "x": 230, "y": 170},
+            {"id": "g2", "type": "format", "x": 400, "y": 150, "props": {"format": "%d ouvertes"}},
+            {"id": "u2", "type": "var", "x": 1020, "y": 190, "props": {"var": "v10", "access": "write"}},
+            {"id": "e3", "type": "system.window_active", "x": 30, "y": 260},
+            {"id": "e4", "type": "system.window_title", "x": 260, "y": 260},
+            {"id": "u3", "type": "var", "x": 1020, "y": 280, "props": {"var": "v11", "access": "write"}},
+            {"id": "c3", "type": "comment", "x": 30, "y": 380, "props": {"text": "Cochée, l'entrée « simuler » ouvre le Bloc-notes, l'attend, le place, et y tape un texte. Les blocs sans fil entre eux s'exécutent de gauche à droite : au premier plan d'abord, puis la saisie, qui va à la fenêtre au premier plan."}},
+            {"id": "r1", "type": "var", "x": 30, "y": 470, "props": {"var": "v1", "access": "read"}},
+            {"id": "cs2", "type": "case", "x": 170, "y": 440, "w": 2080, "h": 400, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "a1", "type": "const.string", "x": 20, "y": 40, "props": {"value": "start \"\" notepad.exe"}},
+                  {"id": "a2", "type": "sys.run", "x": 230, "y": 20},
+                  {"id": "a3", "type": "const.string", "x": 20, "y": 140, "props": {"value": "notepad.exe"}},
+                  {"id": "a4", "type": "system.window_wait", "x": 230, "y": 120, "props": {"by": "program", "match": "exact"}},
+                  {"id": "cs3", "type": "case", "x": 460, "y": 30, "w": 1560, "h": 320, "props": {"shown": 1}, "tunnels": [{"id": "t1", "kind": "in", "y": 130}], "frames": [
+                    {
+                      "nodes": [
+                        {"id": "c4", "type": "const.string", "x": 40, "y": 50, "props": {"value": "le Bloc-notes n'est pas apparu en 10 s"}},
+                        {"id": "c5", "type": "var", "x": 400, "y": 51, "props": {"var": "v12", "access": "write"}}
+                      ],
+                      "wires": [
+                        {"id": "ff1", "from": ["c4", "out"], "to": ["c5", "in"]}
+                      ]
+                    },
+                    {
+                      "nodes": [
+                        {"id": "b1", "type": "system.window_move", "x": 40, "y": 30},
+                        {"id": "b2", "type": "system.window_resize", "x": 240, "y": 30},
+                        {"id": "b3", "type": "system.window_front", "x": 460, "y": 30},
+                        {"id": "b4", "type": "time.wait", "x": 680, "y": 30},
+                        {"id": "b5", "type": "const.i32", "x": 600, "y": 109, "props": {"value": 500}},
+                        {"id": "b6", "type": "const.string", "x": 680, "y": 150, "props": {"value": "Bonjour depuis Filaire !\nCe texte a été tapé par DemoSysteme, caractère par caractère, accents compris : é, è, à, ç, €.\nFermez le Bloc-notes sans l'enregistrer."}},
+                        {"id": "b7", "type": "system.type", "x": 860, "y": 30},
+                        {"id": "b8", "type": "const.string", "x": 860, "y": 200, "props": {"value": "Ctrl+Début"}},
+                        {"id": "b9", "type": "system.press", "x": 1040, "y": 30, "props": {"action": "Appuyer"}},
+                        {"id": "b10", "type": "const.string", "x": 1040, "y": 250, "props": {"value": "texte tapé dans le Bloc-notes : fermez-le sans l'enregistrer"}},
+                        {"id": "b11", "type": "var", "x": 1400, "y": 251, "props": {"var": "v12", "access": "write"}}
+                      ],
+                      "wires": [
+                        {"id": "ft1", "from": ["cs3", "t1"], "to": ["b1", "window"]},
+                        {"id": "ft2", "from": ["b1", "out"], "to": ["b2", "window"]},
+                        {"id": "ft3", "from": ["b2", "out"], "to": ["b3", "window"]},
+                        {"id": "ft4", "from": ["b5", "out"], "to": ["b4", "ms"]},
+                        {"id": "ft5", "from": ["b6", "out"], "to": ["b7", "text"]},
+                        {"id": "ft6", "from": ["b8", "out"], "to": ["b9", "keys"]},
+                        {"id": "ft7", "from": ["b10", "out"], "to": ["b11", "in"]}
+                      ]
+                    }
+                  ]}
+                ],
+                "wires": [
+                  {"id": "fs1", "from": ["a1", "out"], "to": ["a2", "cmd"]},
+                  {"id": "fs2", "from": ["a3", "out"], "to": ["a4", "text"]},
+                  {"id": "fs3", "from": ["a4", "out"], "to": ["cs3", "t1"]},
+                  {"id": "fs4", "from": ["a4", "timedout"], "to": ["cs3", "sel"]}
+                ]
+              },
+              {
+                "nodes": [
+                  {"id": "d1", "type": "const.string", "x": 40, "y": 50, "props": {"value": "rien n'a été simulé : cochez l'entrée « simuler » pour essayer le clavier simulé"}},
+                  {"id": "d2", "type": "var", "x": 700, "y": 51, "props": {"var": "v12", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "fn1", "from": ["d1", "out"], "to": ["d2", "in"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "fv1", "from": ["e1", "width"], "to": ["g1", "v1"]},
+            {"id": "fv2", "from": ["e1", "height"], "to": ["g1", "v2"]},
+            {"id": "fv3", "from": ["e1", "count"], "to": ["g1", "v3"]},
+            {"id": "fv4", "from": ["e1", "scale"], "to": ["g1", "v4"]},
+            {"id": "fv5", "from": ["g1", "out"], "to": ["u1", "in"]},
+            {"id": "fv6", "from": ["e2", "titles"], "to": ["z1", "a"]},
+            {"id": "fv7", "from": ["z1", "out"], "to": ["g2", "v1"]},
+            {"id": "fv8", "from": ["g2", "out"], "to": ["u2", "in"]},
+            {"id": "fv9", "from": ["e3", "out"], "to": ["e4", "window"]},
+            {"id": "fv10", "from": ["e4", "title"], "to": ["u3", "in"]},
+            {"id": "fv11", "from": ["r1", "out"], "to": ["cs2", "sel"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "q1", "type": "const.string", "x": 30, "y": 50, "props": {"value": "sous Windows seulement"}},
+            {"id": "q2", "type": "var", "x": 360, "y": 51, "props": {"var": "v9", "access": "write"}},
+            {"id": "q3", "type": "var", "x": 360, "y": 101, "props": {"var": "v10", "access": "write"}},
+            {"id": "q4", "type": "var", "x": 360, "y": 151, "props": {"var": "v11", "access": "write"}},
+            {"id": "q5", "type": "var", "x": 360, "y": 201, "props": {"var": "v12", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "fx1", "from": ["q1", "out"], "to": ["q2", "in"]},
+            {"id": "fx2", "from": ["q1", "out"], "to": ["q3", "in"]},
+            {"id": "fx3", "from": ["q1", "out"], "to": ["q4", "in"]},
+            {"id": "fx4", "from": ["q1", "out"], "to": ["q5", "in"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["p1", "name"], "to": ["f1", "v1"]},
+      {"id": "w2", "from": ["p1", "user"], "to": ["f1", "v2"]},
+      {"id": "w3", "from": ["f1", "out"], "to": ["o1", "in"]},
+      {"id": "w4", "from": ["p1", "os"], "to": ["o2", "in"]},
+      {"id": "w5", "from": ["p1", "windows"], "to": ["o0", "in"]},
+      {"id": "w6", "from": ["p2", "name"], "to": ["f2", "v1"]},
+      {"id": "w7", "from": ["p2", "cores"], "to": ["f2", "v2"]},
+      {"id": "w8", "from": ["p2", "arch"], "to": ["f2", "v3"]},
+      {"id": "w9", "from": ["f2", "out"], "to": ["o3", "in"]},
+      {"id": "w10", "from": ["p3", "total"], "to": ["f3", "v1"]},
+      {"id": "w11", "from": ["p3", "free"], "to": ["f3", "v2"]},
+      {"id": "w12", "from": ["p3", "used"], "to": ["f3", "v3"]},
+      {"id": "w13", "from": ["f3", "out"], "to": ["o4", "in"]},
+      {"id": "w14", "from": ["p4", "total"], "to": ["f4", "v1"]},
+      {"id": "w15", "from": ["p4", "free"], "to": ["f4", "v2"]},
+      {"id": "w16", "from": ["f4", "out"], "to": ["o5", "in"]},
+      {"id": "w17", "from": ["p5", "level"], "to": ["o6", "in"]},
+      {"id": "w18", "from": ["p6", "out"], "to": ["m1", "x"]},
+      {"id": "w19", "from": ["k1", "out"], "to": ["m1", "y"]},
+      {"id": "w20", "from": ["m1", "out"], "to": ["f5", "v1"]},
+      {"id": "w21", "from": ["f5", "out"], "to": ["o7", "in"]},
+      {"id": "w22", "from": ["r0", "out"], "to": ["cs1", "sel"]}
+    ]
+  }
+}

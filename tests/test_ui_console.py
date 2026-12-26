@@ -150,9 +150,10 @@ def test_la_famille_console_dans_le_menu_de_pose(app):
     open_pose(page)
     tile(page, "Console").click()
     expect(plate(page)).to_be_visible()
-    assert plate(page).locator(".pose-head").all_inner_texts() == ["Afficher", "Demander", "Système"]
+    # « Système » est une famille (0.48) ; les boîtes de dialogue (0.61) suivent les demandes.
+    assert plate(page).locator(".pose-head").all_inner_texts() == ["Afficher", "Demander", "Boîtes de dialogue", "Commandes et environnement"]
     assert names(plate(page)) == ["Afficher", "Afficher sans retour à la ligne", "Afficher selon un format", "Demander un texte", "Demander un nombre",
-                                  "Demander un entier", "Demander oui ou non", "Attendre la touche Entrée",
+                                  "Demander un entier", "Demander oui ou non", "Attendre la touche Entrée", "Message", "Question", "Saisir une valeur",
                                   "Exécuter une commande", "Lancer une commande", "Arguments du programme",
                                   "Variable d'environnement", "Modifier l'environnement"]
     page.keyboard.press("Escape")

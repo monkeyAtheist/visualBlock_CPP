@@ -4,6 +4,8 @@ palette ; une sélection qui en contient ne devient pas un sous-VI.
 
     python3 -m pytest tests/test_ui_formes_variadiques.py
 """
+import re
+
 from playwright.sync_api import expect
 
 from test_core import node, wire
@@ -38,7 +40,7 @@ def test_la_forme_d_une_entree_repetable(app):
     page.locator('.node[data-id="r"]').click()
     expect(panel.locator('[data-key="var-form"]')).to_have_value("")
     panel.locator('[data-key="var-form"]').select_option("c")
-    expect(panel.get_by_text("La fonction reçoit le nombre de valeurs, puis les valeurs")).to_be_visible()
+    expect(panel.locator('[data-key="var-form"]')).to_have_attribute("title", re.compile("^La fonction reçoit le nombre de valeurs, puis les valeurs"))   # au survol (0.44)
     expect_no_error(page)
     page.locator("#canvas").click(position={"x": 650, "y": 290})
     expect(panel.locator('[data-key="vi-signature"]')).to_have_text("void vi_Somme(double& total, int32_t nombre_valeurs, ...)")

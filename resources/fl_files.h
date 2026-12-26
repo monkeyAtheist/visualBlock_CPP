@@ -8,11 +8,19 @@
 // chemin et la cause, en français.
 #pragma once
 
+#include <algorithm>
 #include <cerrno>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <initializer_list>
+#include <string>
 #include <system_error>
+#include <vector>
 
 #include "fl_runtime.h"
 #include "fl_text.h"
@@ -80,8 +88,8 @@ inline std::filesystem::path without_trailing_separator(const std::filesystem::p
 // Chemins
 // ----------------------------------------------------------------------------------------
 
-// « Dossier de l'exécutable ».
-inline std::string executable_folder(const char* where)
+// Le chemin de l'exécutable en cours (0.37 : SSH le donne à ssh, qui le relance pour lui demander le mot de passe).
+inline std::filesystem::path executable_path(const char* where)
 {
 #if defined(_WIN32)
     std::wstring buffer(260, L'\0');
@@ -94,7 +102,7 @@ inline std::string executable_folder(const char* where)
         }
         buffer.resize(buffer.size() * 2);
     }
-    return from_path(std::filesystem::path(buffer).parent_path());
+    return std::filesystem::path(buffer);
 #else
     std::string buffer(256, '\0');
     for (;;) {
@@ -106,8 +114,14 @@ inline std::string executable_folder(const char* where)
         }
         buffer.resize(buffer.size() * 2);
     }
-    return from_path(std::filesystem::path(buffer).parent_path());
+    return std::filesystem::path(buffer);
 #endif
+}
+
+// « Dossier de l'exécutable ».
+inline std::string executable_folder(const char* where)
+{
+    return from_path(executable_path(where).parent_path());
 }
 
 // « Dossier du projet » : Filaire range l'exécutable dans <projet>/build/bin ; ailleurs, c'est le
@@ -241,19 +255,47 @@ inline bool valid_utf8(const std::string& s)
     return true;
 }
 
-// Windows-1252, l'« ANSI » des Windows d'Europe de l'Ouest -> UTF-8. Les cinq octets qu'il n'attribue
-// pas donnent le caractère de même code, comme sous Windows.
-inline std::string from_windows_1252(const std::string& s)
+// Les caractères des octets 0x80 à 0x9F de Windows-1252, l'« ANSI » des Windows d'Europe de l'Ouest ;
+// les cinq octets qu'il n'attribue pas gardent leur code, comme sous Windows. De 0xA0 à 0xFF, l'octet
+// est le code du caractère.
+inline const uint16_t* windows_1252_high()
 {
     static const uint16_t high[32] = {0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
                                       0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
                                       0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};
+    return high;
+}
+
+// Windows-1252 -> UTF-8.
+inline std::string from_windows_1252(const std::string& s)
+{
+    const uint16_t* const high = windows_1252_high();
     std::string out;
     out.reserve(s.size() + s.size() / 8);
     for (const char ch : s) {
         const unsigned char c = static_cast<unsigned char>(ch);
         if (c < 0x80u) out += ch;
         else append_utf8(out, c < 0xA0u ? static_cast<uint32_t>(high[c - 0x80u]) : static_cast<uint32_t>(c));
+    }
+    return out;
+}
+
+// UTF-8 -> Windows-1252 (0.31) : un caractère qu'il n'a pas devient « ? », comme sous Windows.
+inline std::string to_windows_1252(const std::string& s)
+{
+    const uint16_t* const high = windows_1252_high();
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size();) {
+        const uint32_t cp = next_char(s, i);
+        if (cp < 0x80u || (cp >= 0xA0u && cp <= 0xFFu)) {
+            out += static_cast<char>(cp);
+            continue;
+        }
+        char c = '?';
+        for (uint32_t k = 0; k < 32u; ++k)
+            if (high[k] == cp) c = static_cast<char>(0x80u + k);
+        out += c;
     }
     return out;
 }
@@ -277,6 +319,29 @@ inline std::string from_utf16(const std::string& s, std::size_t begin, bool litt
             }
         }
         append_utf8(out, cp);
+    }
+    return out;
+}
+
+// UTF-8 -> UTF-16 (little endian si « little »), sans indicateur d'ordre des octets (0.31).
+inline std::string to_utf16(const std::string& s, bool little)
+{
+    std::string out;
+    out.reserve(2 * s.size());
+    const auto unit = [&](uint32_t u) {
+        const char low = static_cast<char>(u & 0xFFu);
+        const char high = static_cast<char>((u >> 8) & 0xFFu);
+        out += little ? low : high;
+        out += little ? high : low;
+    };
+    for (std::size_t i = 0; i < s.size();) {
+        const uint32_t cp = next_char(s, i);
+        if (cp >= 0x10000u) {
+            unit(0xD800u + ((cp - 0x10000u) >> 10));
+            unit(0xDC00u + ((cp - 0x10000u) & 0x3FFu));
+        } else {
+            unit(cp);
+        }
     }
     return out;
 }
@@ -518,6 +583,497 @@ inline double file_size(const std::string& path, const char* where)
     const std::uintmax_t n = std::filesystem::file_size(p, ec);
     if (ec) file_failure("impossible de lire la taille de", path, ec, where);
     return static_cast<double>(n);
+}
+
+// ----------------------------------------------------------------------------------------
+// Fichiers modifiés sur place (0.31, 0.32)
+// ----------------------------------------------------------------------------------------
+// Un fichier de réglages qu'un programme modifie (INI, JSON) se réécrit dans l'encodage où il a été lu :
+// un fichier en Windows-1252, celui de LabVIEW et de TestStand, le reste.
+
+enum class TextEncoding { Utf8, Utf8Bom, Utf16Le, Utf16Be, Ansi };
+
+// L'encodage d'un fichier, d'après son indicateur d'ordre des octets, ou à défaut sa validité en UTF-8.
+inline TextEncoding text_encoding(const std::string& data)
+{
+    if (starts_with(data, "\xEF\xBB\xBF")) return TextEncoding::Utf8Bom;
+    if (starts_with(data, "\xFF\xFE")) return TextEncoding::Utf16Le;
+    if (starts_with(data, "\xFE\xFF")) return TextEncoding::Utf16Be;
+    return valid_utf8(data) ? TextEncoding::Utf8 : TextEncoding::Ansi;
+}
+
+// Les octets d'un texte UTF-8 dans un encodage.
+inline std::string encoded_text(const std::string& text, TextEncoding encoding)
+{
+    switch (encoding) {
+        case TextEncoding::Utf8Bom: return "\xEF\xBB\xBF" + text;
+        case TextEncoding::Utf16Le: return "\xFF\xFE" + to_utf16(text, true);
+        case TextEncoding::Utf16Be: return "\xFE\xFF" + to_utf16(text, false);
+        case TextEncoding::Ansi: return to_windows_1252(text);
+        case TextEncoding::Utf8: break;
+    }
+    return text;
+}
+
+// La fin de ligne d'un fichier nouveau : celle du système.
+inline const char* system_newline()
+{
+#if defined(_WIN32)
+    return "\r\n";
+#else
+    return "\n";
+#endif
+}
+
+// Un flottant fini, avec un point et le moins de chiffres qui le relisent à l'identique : 0.1, et non
+// 0.10000000000000001 (15 chiffres significatifs, 16 ou 17 s'il le faut).
+inline std::string shortest_text(double x)
+{
+    char buf[40];
+    for (int digits = 15; digits <= 17; ++digits) {
+        std::snprintf(buf, sizeof buf, "%.*g", digits, x);
+        if (std::strtod(buf, nullptr) == x) break;
+    }
+    return buf;
+}
+
+// Vrai si le chemin désigne quelque chose, ou ne se laisse pas examiner : la lecture dira alors pourquoi.
+inline bool exists_for_update(const std::string& path)
+{
+    std::error_code ec;
+    return std::filesystem::exists(to_path(path), ec) || ec;
+}
+
+// ----------------------------------------------------------------------------------------
+// Fichiers INI (0.31)
+// ----------------------------------------------------------------------------------------
+// Des réglages à la manière de Windows : des sections [nom], des lignes « clé = valeur », des
+// commentaires qui commencent par ; ou # en début de ligne. Sections et clés se reconnaissent sans
+// distinguer majuscules et minuscules ; la section vide désigne les clés écrites avant la première
+// section. Une valeur s'entend sans ses blancs ni la paire de guillemets, doubles ou simples, qui
+// l'entoure, comme le fait GetPrivateProfileString. Quand une section revient plus loin dans le fichier,
+// ses deux parties n'en font qu'une, et la première ligne d'une clé est la sienne.
+//
+// Chaque bloc relit le fichier, rien ne reste ouvert : un autre programme peut le modifier entre deux.
+// L'écriture change la seule ligne de la clé, ou en ajoute une, et garde le reste tel quel :
+// commentaires, ordre, lignes vides, fins de ligne, encodage (UTF-8 avec ou sans BOM, UTF-16,
+// Windows-1252). Un fichier nouveau est en UTF-8, avec les fins de ligne du système.
+
+// Le fichier, ligne à ligne.
+struct IniText {
+    std::vector<std::string> lines;   // en UTF-8, sans leur fin de ligne
+    std::string newline = "\n";       // celle du fichier : « \r\n » ou « \n »
+    TextEncoding encoding = TextEncoding::Utf8;
+    bool final_newline = true;        // la dernière ligne a sa fin de ligne
+};
+
+enum class IniKind { Other, Comment, Section, Key };
+
+// Ce qu'est une ligne : vide ou incomprise (Other), un commentaire, l'en-tête d'une section, une clé.
+struct IniLine {
+    IniKind kind = IniKind::Other;
+    std::string name;            // de la section ou de la clé, sans ses blancs
+    std::string value;           // de la clé, sans ses blancs
+    std::size_t value_at = 0;    // où la valeur commence, après « = » et ses blancs
+};
+
+inline IniText ini_parse(const std::string& data)
+{
+    IniText ini;
+    ini.encoding = text_encoding(data);
+    const std::string text = decoded_text(data);
+    const std::size_t lf = text.find('\n');
+    ini.newline = lf == std::string::npos ? system_newline() : lf > 0 && text[lf - 1] == '\r' ? "\r\n" : "\n";
+    ini.lines = text_lines(text);
+    ini.final_newline = text.empty() || text.back() == '\n';
+    return ini;
+}
+
+// Le fichier, s'il existe ; vide sinon (« exists » le dit).
+inline IniText ini_load(const std::string& path, bool& exists, const char* where)
+{
+    exists = exists_for_update(path);
+    if (exists) return ini_parse(file_bytes(path, where));
+    IniText ini;
+    ini.newline = system_newline();
+    return ini;
+}
+
+inline void ini_save(const std::string& path, const IniText& ini, const char* where)
+{
+    std::string text;
+    for (std::size_t k = 0; k < ini.lines.size(); ++k) {
+        if (k > 0) text += ini.newline;
+        text += ini.lines[k];
+    }
+    if (ini.final_newline && !ini.lines.empty()) text += ini.newline;
+    write_bytes(path, encoded_text(text, ini.encoding), "wb", "impossible d'écrire le fichier", where);
+}
+
+inline bool ini_blank(char c) { return c == ' ' || c == '\t'; }
+
+inline IniLine ini_line(const std::string& text)
+{
+    IniLine line;
+    std::size_t i = 0;
+    while (i < text.size() && ini_blank(text[i])) ++i;
+    if (i == text.size()) return line;
+    if (text[i] == ';' || text[i] == '#') {
+        line.kind = IniKind::Comment;
+        return line;
+    }
+    if (text[i] == '[') {
+        const std::size_t close = text.find(']', i + 1);
+        if (close != std::string::npos) {
+            line.kind = IniKind::Section;
+            line.name = trimmed(text.substr(i + 1, close - i - 1));
+        }
+        return line;
+    }
+    const std::size_t eq = text.find('=', i);
+    if (eq == std::string::npos) return line;
+    line.name = trimmed(text.substr(i, eq - i));
+    if (line.name.empty()) return line;
+    line.kind = IniKind::Key;
+    line.value_at = eq + 1;
+    while (line.value_at < text.size() && ini_blank(text[line.value_at])) ++line.value_at;
+    line.value = trimmed(text.substr(line.value_at));
+    return line;
+}
+
+// Le nom tel qu'on le compare : sans ses blancs, en minuscules.
+inline std::string ini_folded(const std::string& name) { return to_lower(trimmed(name)); }
+
+// « de la section « mesure » », ou « hors section » pour la section vide.
+inline std::string ini_place(const std::string& section)
+{
+    return trimmed(section).empty() ? std::string("hors section") : "de la section « " + trimmed(section) + " »";
+}
+
+// Un nom de section n'a ni « ] » ni retour à la ligne ; une clé n'est pas vide, n'a ni « = » ni retour à
+// la ligne, et ne commence ni par « [ », ni par « ; » ou « # », qui en feraient une autre ligne.
+inline void ini_check_section(const std::string& section, const char* where)
+{
+    if (section.find_first_of("]\r\n") != std::string::npos)
+        throw Error(kBadValue, "nom de section INI incorrect : « " + section + " » (ni « ] » ni retour à la ligne)", where);
+}
+
+inline void ini_check_key(const std::string& section, const std::string& key, const char* where)
+{
+    ini_check_section(section, where);
+    const std::string k = trimmed(key);
+    if (k.empty()) throw Error(kBadValue, "la clé INI est vide", where);
+    if (k.find_first_of("=\r\n") != std::string::npos || k[0] == '[' || k[0] == ';' || k[0] == '#')
+        throw Error(kBadValue, "nom de clé INI incorrect : « " + key + " » (ni « = » ni retour à la ligne, ni « [ », « ; » ou « # » au début)", where);
+}
+
+// La valeur, sans la paire de guillemets qui l'entoure.
+inline std::string ini_unquoted(const std::string& value)
+{
+    if (value.size() >= 2 && (value[0] == '"' || value[0] == '\'') && value.back() == value[0]) return value.substr(1, value.size() - 2);
+    return value;
+}
+
+// Lecture d'une valeur selon le type attendu ; faux si elle n'en est pas un.
+inline bool ini_value(const std::string& text, std::string& x)
+{
+    x = text;
+    return true;
+}
+
+// Un entier : en décimal, en hexadécimal (0x1F) ou en binaire (0b101), comme « Chaîne en entier ».
+inline bool ini_value(const std::string& text, int32_t& x) { return parse_i32(text, x, 0); }
+
+// Un nombre : 2.5, -1e-3 ; avec une virgule s'il n'a pas de point (2,5), comme on l'écrit en France.
+// Les blancs qu'une paire de guillemets gardait autour d'un nombre ou d'un booléen ne comptent pas.
+inline bool ini_value(const std::string& text, double& x)
+{
+    std::string t = trimmed(text);
+    if (t.find('.') == std::string::npos && count_text(t, ",") == 1) t[t.find(',')] = '.';
+    if (t.empty()) return false;
+    char* end = nullptr;
+    const double v = std::strtod(t.c_str(), &end);
+    if (end != t.c_str() + t.size()) return false;
+    x = v;
+    return true;
+}
+
+// Un booléen : true ou false, vrai ou faux, oui ou non, yes ou no, on ou off, 1 ou 0.
+inline bool ini_value(const std::string& text, bool& x)
+{
+    const std::string t = to_lower(trimmed(text));
+    for (const char* yes : {"true", "vrai", "oui", "yes", "on", "1"}) {
+        if (t == yes) {
+            x = true;
+            return true;
+        }
+    }
+    for (const char* no : {"false", "faux", "non", "no", "off", "0"}) {
+        if (t == no) {
+            x = false;
+            return true;
+        }
+    }
+    return false;
+}
+
+inline const char* ini_expected(const std::string&) { return "un texte"; }
+inline const char* ini_expected(int32_t) { return "un entier"; }
+inline const char* ini_expected(double) { return "un nombre"; }
+inline const char* ini_expected(bool) { return "un booléen"; }
+
+// La valeur telle qu'elle s'écrit. Un nombre s'écrit avec un point, et avec assez de chiffres pour se
+// relire à l'identique (0.1, et non 0.10000000000000001).
+inline std::string ini_text(const std::string& s, const std::string& key, const char* where)
+{
+    if (s.find_first_of("\r\n") != std::string::npos)
+        throw Error(kBadValue, "une valeur INI tient sur une ligne : celle de la clé « " + trimmed(key) + " » en a plusieurs", where);
+    // Entre guillemets si la lecture la changerait : des blancs autour, ou une paire de guillemets.
+    if (s != trimmed(s) || ini_unquoted(s) != s) return "\"" + s + "\"";
+    return s;
+}
+inline std::string ini_text(int32_t x, const std::string&, const char*) { return std::to_string(x); }
+inline std::string ini_text(bool x, const std::string&, const char*) { return x ? "true" : "false"; }
+inline std::string ini_text(double x, const std::string&, const char*)
+{
+    if (std::isnan(x)) return "nan";
+    if (std::isinf(x)) return x < 0 ? "-inf" : "inf";
+    return shortest_text(x);
+}
+
+// « Lire une clé INI » : la valeur de la clé dans la section, du type de la valeur par défaut ; celle-ci,
+// et « found » faux, si la clé n'y est pas. Une valeur qui n'est pas du type attendu lève −4.
+template <typename T>
+inline T ini_read(const std::string& path, const std::string& section, const std::string& key, const T& fallback, bool& found,
+                  const char* where)
+{
+    ini_check_key(section, key, where);
+    const IniText ini = ini_parse(file_bytes(path, where));
+    const std::string wanted_section = ini_folded(section);
+    const std::string wanted_key = ini_folded(key);
+    std::string current;
+    for (const std::string& text : ini.lines) {
+        const IniLine line = ini_line(text);
+        if (line.kind == IniKind::Section) current = to_lower(line.name);
+        if (line.kind != IniKind::Key || current != wanted_section || to_lower(line.name) != wanted_key) continue;
+        T x{};
+        if (!ini_value(ini_unquoted(line.value), x))
+            throw Error(kBadValue,
+                        "la clé « " + trimmed(key) + " » " + ini_place(section) + " du fichier « " + path + " » vaut « " + line.value +
+                            " », qui n'est pas " + ini_expected(fallback),
+                        where);
+        found = true;
+        return x;
+    }
+    found = false;
+    return fallback;
+}
+
+// Le séparateur d'une ligne de clé : « = » avec ou sans blancs, pour écrire les nouvelles de même.
+inline std::string ini_separator(const std::string& text)
+{
+    const std::size_t eq = text.find('=');
+    const bool before = eq > 0 && ini_blank(text[eq - 1]);
+    const bool after = eq + 1 < text.size() && ini_blank(text[eq + 1]);
+    return std::string(before ? " " : "") + "=" + (after ? " " : "");
+}
+
+// Une ligne de clé, sans blanc final quand la valeur est vide.
+inline std::string ini_key_line(const std::string& start, const std::string& value)
+{
+    return value.empty() ? trimmed_end(start) : start + value;
+}
+
+// Le début de ce qui appartient à la section dont l'en-tête est à la ligne « header » : les commentaires
+// écrits juste au-dessus de lui, sans ligne vide entre eux, la décrivent.
+inline std::size_t ini_region_start(const std::vector<std::string>& lines, std::size_t header)
+{
+    while (header > 0 && ini_line(lines[header - 1]).kind == IniKind::Comment) --header;
+    return header;
+}
+
+// « Écrire une clé INI » : remplace la valeur de la clé, ou ajoute la clé après la dernière de sa section,
+// ou la section à la fin du fichier, créé s'il n'existe pas. Une clé hors section qui n'a pas de voisine
+// se place avant la première section.
+template <typename T>
+inline void ini_write(const std::string& path, const std::string& section, const std::string& key, const T& value, const char* where)
+{
+    ini_check_key(section, key, where);
+    const std::string text = ini_text(value, key, where);
+    bool exists = false;
+    IniText ini = ini_load(path, exists, where);
+    std::vector<std::string>& lines = ini.lines;
+    const std::string wanted_section = ini_folded(section);
+    const std::string wanted_key = ini_folded(key);
+    std::string current;
+    std::string separator;
+    // Les clés d'avant la première section sont toujours là ; une autre section, à sa première apparition.
+    bool found_section = wanted_section.empty();
+    bool in_first = found_section;
+    bool keyed = false;                       // une clé de cette section précède la place retenue
+    std::size_t insert_at = lines.size();     // sans section, une clé hors section va à la fin
+    bool headed = false;
+    for (std::size_t k = 0; k < lines.size(); ++k) {
+        const IniLine line = ini_line(lines[k]);
+        if (line.kind == IniKind::Section) {
+            if (!headed && wanted_section.empty()) insert_at = ini_region_start(lines, k);
+            headed = true;
+            current = to_lower(line.name);
+            in_first = current == wanted_section && !found_section;
+            if (in_first) {
+                found_section = true;
+                insert_at = k + 1;
+            }
+            continue;
+        }
+        if (line.kind != IniKind::Key) continue;
+        if (separator.empty()) separator = ini_separator(lines[k]);
+        if (current != wanted_section) continue;
+        if (to_lower(line.name) == wanted_key) {
+            lines[k] = ini_key_line(lines[k].substr(0, line.value_at), text);
+            ini_save(path, ini, where);
+            return;
+        }
+        if (in_first) {
+            insert_at = k + 1;
+            keyed = true;
+        }
+    }
+    if (separator.empty()) separator = " = ";
+    const std::string added = ini_key_line(trimmed(key) + separator, text);
+    if (found_section) {
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(insert_at), added);
+        // Une première clé hors section, posée devant une section, en est séparée par une ligne vide.
+        if (wanted_section.empty() && !keyed && insert_at + 1 < lines.size())
+            lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(insert_at + 1), std::string());
+    } else {
+        if (!lines.empty() && !trimmed(lines.back()).empty()) lines.push_back(std::string());
+        lines.push_back("[" + trimmed(section) + "]");
+        lines.push_back(added);
+    }
+    ini_save(path, ini, where);
+}
+
+// « Sections INI » : leurs noms, dans l'ordre du fichier, chacun une fois ; d'abord la section vide si
+// des clés précèdent la première section.
+inline std::vector<std::string> ini_sections(const std::string& path, const char* where)
+{
+    const IniText ini = ini_parse(file_bytes(path, where));
+    std::vector<std::string> names;
+    std::vector<std::string> folded;
+    bool headed = false;
+    bool global = false;
+    for (const std::string& text : ini.lines) {
+        const IniLine line = ini_line(text);
+        if (line.kind == IniKind::Key && !headed) global = true;
+        if (line.kind != IniKind::Section) continue;
+        headed = true;
+        const std::string f = to_lower(line.name);
+        bool seen = false;
+        for (const std::string& g : folded) seen = seen || g == f;
+        if (seen) continue;
+        folded.push_back(f);
+        names.push_back(line.name);
+    }
+    bool listed = false;   // une section « [] » est déjà la section vide
+    for (const std::string& g : folded) listed = listed || g.empty();
+    if (global && !listed) names.insert(names.begin(), std::string());
+    return names;
+}
+
+// « Clés d'une section INI » : les clés de la section, dans l'ordre du fichier, chacune une fois, et leurs
+// valeurs en texte. Vides si la section n'y est pas.
+inline void ini_keys(const std::string& path, const std::string& section, std::vector<std::string>& keys, std::vector<std::string>& values,
+                     const char* where)
+{
+    ini_check_section(section, where);
+    const IniText ini = ini_parse(file_bytes(path, where));
+    const std::string wanted_section = ini_folded(section);
+    std::vector<std::string> folded;
+    keys.clear();
+    values.clear();
+    std::string current;
+    for (const std::string& text : ini.lines) {
+        const IniLine line = ini_line(text);
+        if (line.kind == IniKind::Section) current = to_lower(line.name);
+        if (line.kind != IniKind::Key || current != wanted_section) continue;
+        const std::string f = to_lower(line.name);
+        bool seen = false;
+        for (const std::string& g : folded) seen = seen || g == f;
+        if (seen) continue;
+        folded.push_back(f);
+        keys.push_back(line.name);
+        values.push_back(ini_unquoted(line.value));
+    }
+}
+
+// « Supprimer une clé INI » : toutes ses lignes dans la section. Faux s'il n'y avait rien à supprimer,
+// fichier compris.
+inline bool ini_remove_key(const std::string& path, const std::string& section, const std::string& key, const char* where)
+{
+    ini_check_key(section, key, where);
+    bool exists = false;
+    IniText ini = ini_load(path, exists, where);
+    const std::string wanted_section = ini_folded(section);
+    const std::string wanted_key = ini_folded(key);
+    std::vector<std::string> kept;
+    std::string current;
+    for (const std::string& text : ini.lines) {
+        const IniLine line = ini_line(text);
+        if (line.kind == IniKind::Section) current = to_lower(line.name);
+        if (line.kind != IniKind::Key || current != wanted_section || to_lower(line.name) != wanted_key) kept.push_back(text);
+    }
+    if (kept.size() == ini.lines.size()) return false;
+    ini.lines = kept;
+    ini_save(path, ini, where);
+    return true;
+}
+
+// « Supprimer une section INI » : à chacune de ses apparitions, son en-tête, les commentaires écrits juste
+// au-dessus, et ses lignes jusqu'à la section suivante, sauf les commentaires qui précèdent juste
+// celle-ci. La section vide : les clés d'avant la première section. Faux s'il n'y avait rien à supprimer.
+inline bool ini_remove_section(const std::string& path, const std::string& section, const char* where)
+{
+    ini_check_section(section, where);
+    bool exists = false;
+    IniText ini = ini_load(path, exists, where);
+    const std::string wanted_section = ini_folded(section);
+    std::vector<std::string>& lines = ini.lines;
+    const auto kind = [&](std::size_t k) { return ini_line(lines[k]).kind; };
+    const auto blank = [&](std::size_t k) { return trimmed(lines[k]).empty(); };
+    bool removed = false;
+    if (wanted_section.empty()) {
+        for (std::size_t k = 0; k < lines.size() && kind(k) != IniKind::Section;) {
+            if (kind(k) == IniKind::Key) {
+                lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(k));
+                removed = true;
+                if (k < lines.size() && blank(k) && (k == 0 || blank(k - 1))) lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(k));
+            } else {
+                ++k;
+            }
+        }
+    }
+    for (std::size_t k = 0; k < lines.size() && !wanted_section.empty();) {
+        const IniLine line = ini_line(lines[k]);
+        if (line.kind != IniKind::Section || to_lower(line.name) != wanted_section) {
+            ++k;
+            continue;
+        }
+        const std::size_t start = ini_region_start(lines, k);
+        std::size_t next = k + 1;
+        while (next < lines.size() && kind(next) != IniKind::Section) ++next;
+        // Les commentaires écrits juste au-dessus de la section suivante sont à elle (jamais l'en-tête k).
+        const std::size_t end = next < lines.size() ? ini_region_start(lines, next) : next;
+        lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(start), lines.begin() + static_cast<std::ptrdiff_t>(end));
+        removed = true;
+        k = start;
+        // Ni deux lignes vides là où la section était, ni ligne vide au début ou à la fin du fichier.
+        if (k < lines.size() && blank(k) && (k == 0 || blank(k - 1))) lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(k));
+        if (k >= lines.size())
+            while (!lines.empty() && trimmed(lines.back()).empty()) lines.pop_back();
+    }
+    if (removed) ini_save(path, ini, where);
+    return removed;
 }
 
 }  // namespace flrt

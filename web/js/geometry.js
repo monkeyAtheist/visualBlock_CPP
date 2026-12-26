@@ -4,10 +4,10 @@
 import { textWidth, clamp } from './util.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameLabel, frameRuns, caseKind, disableState,
-  continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED, conditionDirective,
+  continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED, conditionDirective, isParallel, readsOnly, taskName, frameUsers,
 } from './structures.js';
-import { baseOf, rankOf, isConcrete, formatValue } from './types.js';
-import { blockInputs, blockOutputs, repeatOf, subviDef, memberDef } from './blocks.js';
+import { baseOf, rankOf, isConcrete, formatValue, isEnum, enumValues, enumName, typeAbbr } from './types.js';
+import { blockInputs, blockOutputs, repeatOf, subviDef, memberDef, bundleDef, isBundle, enumDef, classDef, isClassNode } from './blocks.js';
 import { codePins, CODE_MIN_W, CODE_MIN_H, CODE_HEAD, CODE_LINE, CODE_PAD } from './code.js';
 import { FORMAT_NODES, formatDef } from './formats.js';
 
@@ -42,16 +42,29 @@ function describeStructure(node, ctx) {
   const outerCoerced = (pin) => !!ctx.coerced?.has(node.id + '.' + pin);
   const innerCoerced = (pin) => visibleFrames(node).some((f) => ctx.coerced?.has(node.id + '.' + pin + '@' + f));
   const state = node.type === 'disable' ? disableState(node) : null;
+  // Une spécialisation (0.57) : les types T des appels qui gardent le cadre affiché, sur sa pastille. Si le VI a des
+  // appels et qu'aucun ne le garde, le cadre n'est pas compilé : hachuré, comme le cadre écarté d'une désactivation.
+  const users = node.type === 'specialize' ? frameUsers(node, shown, ctx.vi) : null;
+  // Ce que tient une section exclusive (0.34) : sous un verrou lecteurs-écrivain, elle lit ou elle écrit.
+  const lockBase = node.type === 'exclusive' ? baseOf(outerType('lock')) : null;
+  // Son onglet dit ce qui la distingue : le nom d'une tâche, les tours parallèles d'une boucle For (0.34).
+  const title = node.type === 'task' && taskName(node) ? truncate(`Tâche ${taskName(node)}`, 'nt-legend', Math.max(60, w - 60))
+    : isParallel(node) ? 'Boucle For, tours parallèles'
+      : lockBase === 'rwlock' ? (readsOnly(node) ? 'Section de lecture' : 'Section d\'écriture')
+        : def.title;
   const g = {
-    kind: 'structure', sub: node.type, title: def.title, w, h, shown, flat,
+    kind: 'structure', sub: node.type, title, w, h, shown, flat, parallel: isParallel(node),
     // Un seul cadre visible à la fois : son nom, entre les flèches qui passent au précédent et au suivant.
     frameName: node.frames.length > 1 && !flat ? frameLabel(node, shown) : null,
     // Séquence à plat : ses bandes, de gauche à droite.
     bands: flat ? node.frames.map((f, k) => ({ x: frameStart(node, k), w: f.w })) : null,
     // Désactivation : son état, et si le cadre affiché est celui qu'elle écarte.
     // Selon une condition (0.25) : la directive elle-même, #ifdef SIMULATION, coupée si elle est longue.
-    state, stateText: state === 'macro' ? clipDirective(conditionDirective(node.props?.condition)) : state ? DISABLE_SHORT[state] : null,
-    idle: !flat && !frameRuns(node, shown, ctx.debug, ctx.vi?.conditions?.[node.id]),
+    state: users ? 'types' : state,
+    stateText: users ? (users.length ? truncate('T = ' + users.map(typeAbbr).join(', '), 'nt-legend', 150) : 'aucun appel')
+      : state === 'macro' ? clipDirective(conditionDirective(node.props?.condition)) : state ? DISABLE_SHORT[state] : null,
+    users,
+    idle: (!flat && !frameRuns(node, shown, ctx.debug, ctx.vi?.conditions?.[node.id])) || (!!users && !users.length),
     inputs: [], outputs: [], innerOut: [], innerIn: [], terminals: [],
     through: [],   // passages : le trait qui traverse les cadres entre celui qui écrit et celui qui lit
   };
@@ -63,9 +76,25 @@ function describeStructure(node, ctx) {
     pin(g.innerOut, 'n', name, 'i32', 10, 30, { hit: [-10, -10, 16, 20] });
     g.terminals.push({ kind: 'box', pin: 'n', x: 0, y: 30, type: 'i32', text: 'N' });
   }
+  if (node.type === 'task') {
+    // Le jeton d'arrêt de la tâche (0.33), facultatif : non câblé, elle prend celui de la tâche qui la lance.
+    pin(g.inputs, 'token', 'Jeton d\'arrêt : « Demander l\'arrêt » arrête la tâche ; non câblé, elle s\'arrête avec la tâche qui la lance', 'stop_token',
+      -10, 30, { hit: [-6, -10, 16, 20], coerced: outerCoerced('token') });
+    g.terminals.push({ kind: 'token', pin: 'token', x: 0, y: 30, type: 'stop_token' });
+  }
+  if (node.type === 'exclusive') {
+    // Le verrou de la section (0.33), facultatif : un verrou, un sémaphore, ou un verrou lecteurs-écrivain
+    // (0.34) ; non câblé, celui des variables partagées.
+    const type = lockBase === 'semaphore' || lockBase === 'rwlock' ? lockBase : 'mutex';
+    pin(g.inputs, 'lock', 'Verrou : un verrou, un verrou lecteurs-écrivain, ou un sémaphore dont la section tient une place ; non câblé, celui des variables partagées', type,
+      -10, 30, { hit: [-6, -10, 16, 20], coerced: outerCoerced('lock') });
+    g.terminals.push({ kind: 'lock', pin: 'lock', x: 0, y: 30, type });
+  }
   if (node.type === 'case') {
-    // Le sélecteur prend la couleur de ce sur quoi la condition aiguille.
-    const type = { bool: 'bool', int: 'i32', string: 'string' }[caseKind(node)];
+    // Le sélecteur prend la couleur de ce sur quoi la condition aiguille : une énumération du projet (0.39)
+    // par son nom, tant que le projet l'a.
+    const kind = caseKind(node);
+    const type = kind === 'enum' ? (isEnum(node.props?.type) ? node.props.type : 'unknown') : { bool: 'bool', int: 'i32', string: 'string' }[kind];
     pin(g.inputs, 'sel', 'Sélecteur : choisit le cas exécuté', type, -10, 30, { hit: [-6, -10, 25, 20], coerced: outerCoerced('sel') });
     g.terminals.push({ kind: 'box', pin: 'sel', x: 0, y: 30, type, text: '?' });
   }
@@ -186,6 +215,23 @@ export const ARG_NODES = {
   argwrite: {
     title: 'Écrire l\'argument suivant', inputs: [{ id: 'in', name: 'valeur', type: 'unknown' }], outputs: [],
     description: 'Écrit la valeur reçue dans la sortie répétable suivante de l\'appel : la première à sa première exécution, puis les autres. Sous la forme « liste variable du C », à l\'adresse que l\'appel a donnée, comme scanf.',
+  },
+};
+
+// Les deux nœuds de l'appel (0.55) : ce que le VI apprend de l'appel qui l'exécute, que le générateur lui passe en arguments
+// cachés. « Texte de l'argument » nomme l'entrée dont il donne le texte (props.var).
+export const CALL_NODES = {
+  callsite: {
+    title: 'Lieu de l\'appel', inputs: [],
+    outputs: [{ id: 'lieu', name: 'lieu', type: 'string' }, { id: 'vi', name: 'VI', type: 'string' }, { id: 'bloc', name: 'bloc', type: 'string' },
+      { id: 'fichier', name: 'fichier', type: 'string' }, { id: 'ligne', name: 'ligne', type: 'i32' }],
+    description: 'Où le VI est appelé : « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) », puis le VI et le bloc appelants, le fichier et la ligne du C++ de l\'appel. '
+      + 'Pour une trace ou un message d\'erreur qui dit d\'où il vient, comme __FILE__ et __LINE__ dans une macro. Appelé depuis un nœud de code, le VI n\'en connaît que le fichier et la ligne.',
+  },
+  argtext: {
+    title: 'Texte de l\'argument', inputs: [], outputs: [{ id: 'out', name: 'texte', type: 'string' }],
+    description: 'Ce que l\'appel câble sur une entrée du VI, en mots : « constante 2.5 », « variable « tension » », « sortie « résultat » de « Additionner » ». '
+      + 'L\'équivalent de #x dans une macro, pour un message qui nomme ce qui est vérifié.',
   },
 };
 
@@ -346,6 +392,36 @@ export function describeNode(node, ctx) {
     return { kind: 'block', title: a.title, w, h: 40, inputs: ins, outputs: outs };
   }
 
+  if (CALL_NODES[node.type]) {
+    // Les deux nœuds de l'appel (0.55) : des blocs sans entrée, une sortie par ce que l'appel apprend au VI. « Texte de
+    // l'argument » dit dans son titre l'entrée dont il donne le texte.
+    const a = CALL_NODES[node.type];
+    const v = node.type === 'argtext' && props.var ? ctx.variable?.(props.var) : null;
+    const title = node.type === 'argtext' ? (v ? truncate(`Texte de « ${v.name || 'sans nom'} »`, 'nt-title', 220) : 'Texte de l\'argument ?') : a.title;
+    const outs = a.outputs.map((p) => ({ ...p, type: p.type }));
+    const pinW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
+    const w = Math.max(80, ceil10(Math.max(textWidth(title, 'nt-title') + 18, pinW + 36)));
+    outs.forEach((p, k) => {
+      p.x = w;
+      p.y = 30 + 20 * k;
+    });
+    return { kind: 'block', title, w, h: 20 + 20 * outs.length, inputs: [], outputs: outs, missing: node.type === 'argtext' && !v };
+  }
+
+  if (node.type === 'enum') {
+    // La constante d'une énumération (0.39) : le nom de l'une de ses valeurs, et un chevron qui en ouvre la liste.
+    // Elle se dessine comme une constante ; sans énumération connue, elle le dit.
+    const values = enumValues(props.type);
+    const type = values ? props.type : 'unknown';
+    const full = values ? enumName(type, props.value ?? null) : (props.type ? `${props.type} ?` : 'énumération ?');
+    const text = truncate(full, 'nt-value', 220);
+    const w = clamp(ceil10(textWidth(text, 'nt-value') + 34), 50, 260);
+    return {
+      kind: 'const', type, text, full, w, h: 20, inputs: [], choices: (values || []).map((v) => v.id), pickX: w - 17, missing: !values, enumeration: true,
+      outputs: [{ id: 'out', name: values ? props.type : 'valeur', type, x: w, y: 10 }],
+    };
+  }
+
   if (node.type === 'comment') {
     const lines = String(props.text ?? '').split('\n');
     const w = Math.max(40, ...lines.map((l) => textWidth(l, 'nt-comment'))) + 14;
@@ -360,6 +436,7 @@ export function describeNode(node, ctx) {
   let missing = false;
   let resizable = false;      // bloc dont le nombre d'entrées se règle : une poignée sous le bloc
   let gate = null;            // forme de porte logique du bloc, s'il en a une (« gate » du catalogue)
+  let caption = '';           // la légende d'un bloc (0.30) : la propriété que désigne « caption »
 
   if (node.type === 'prop' || node.type === 'method') {
     // Nœud de propriétés ou de méthode (0.19) : un bloc fait d'après ce que le type de valeur offre. Un
@@ -371,6 +448,38 @@ export function describeNode(node, ctx) {
     ins = (def?.inputs || [{ id: 'o', name: 'valeur', type: 'unknown' }]).map((p) => ({ id: p.id, name: p.name, type: p.type }));
     outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type }));
     resizable = node.type === 'prop' && !!def;
+  } else if (isBundle(node)) {
+    // « Assembler », « Désassembler » (0.38) : un bloc fait d'après un type du projet, une rangée par champ
+    // montré. Ils s'étirent comme un nœud de propriétés.
+    const def = bundleDef(node, ctx.types);
+    title = def ? def.name : node.type === 'bundle' ? 'Assembler' : 'Désassembler';
+    style = 'member';
+    missing = !def;
+    ins = (def?.inputs || [{ id: 'o', name: node.type === 'bundle' ? 'à partir de' : 'cluster', type: 'unknown', optional: node.type === 'bundle' }])
+      .map((p) => ({ id: p.id, name: p.name, type: p.type, optional: !!p.optional }));
+    outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type }));
+    resizable = !!def;
+  } else if (isClassNode(node)) {
+    // Les nœuds d'une classe (0.41) : un bloc fait d'après la classe et le membre qu'il exécute. « Propriétés » (0.42) :
+    // une rangée par ligne, qui s'étire comme un nœud de propriétés.
+    // « Méthode parente » (0.44) : le membre de la base qu'exécute le membre où il est posé (ctx.here).
+    const def = classDef(node, ctx.types, ctx.analysis, ctx.members, ctx.here);
+    title = def ? def.name : { self: 'Cet objet', new: 'Instancier', delete: 'Détruire', objprop: 'Propriétés', parent: 'Méthode parente' }[node.type] || 'Méthode';
+    style = 'member';
+    missing = !def || ((node.type === 'invoke' || node.type === 'parent') && !def.member);
+    const object = node.type === 'invoke' || node.type === 'delete' || node.type === 'objprop' ? [{ id: 'o', name: 'objet', type: 'unknown' }] : [];
+    ins = (def?.inputs || object).map((p) => ({ id: p.id, name: p.name, type: p.type, inout: !!p.inout, row: p.row }));
+    outs = (def?.outputs || (node.type === 'delete' || node.type === 'parent' ? [] : [{ id: 'out', name: 'objet', type: 'unknown' }]))
+      .map((p) => ({ id: p.id, name: p.name, type: p.type, inout: !!p.inout, row: p.row }));
+    resizable = node.type === 'objprop' && !!def;
+  } else if (node.type === 'toenum') {
+    // « Vers l'énumération » (0.39) : un bloc fait d'après une énumération du projet.
+    const def = enumDef(node, ctx.types);
+    title = def ? def.name : 'Vers l\'énumération';
+    style = 'block';
+    missing = !def;
+    ins = (def?.inputs || [{ id: 'x', name: 'valeur', type: 'any' }]).map((p) => ({ id: p.id, name: p.name, type: p.type, optional: !!p.optional }));
+    outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type }));
   } else if (FORMAT_NODES[node.type]) {
     // Nœud de format (0.24) : une broche par conversion de son format, que montre une bande sous le titre.
     const def = formatDef(node);
@@ -380,7 +489,7 @@ export function describeNode(node, ctx) {
     outs = def.outputs.map((p) => ({ ...p }));
   } else if (node.type === 'subvi') {
     const iface = ctx.analysis?.vis?.[props.vi]?.interface;
-    title = props.vi || 'Sous-VI';
+    title = ctx.analysis?.vis?.[props.vi]?.fn || props.vi || 'Sous-VI';   // une surcharge (0.45) : le nom de sa fonction
     style = 'subvi';
     missing = !iface;
     // Une entrée répétable (0.18) : autant d'entrées que l'appel en demande, et la poignée pour en changer.
@@ -410,10 +519,12 @@ export function describeNode(node, ctx) {
     title = def.name;
     style = def.style || 'block';
     symbol = def.symbol || '';
+    caption = def.caption ? String(props[def.caption] ?? '').trim() : '';
     gate = GATES[def.gate] ? def.gate : null;
     // Le groupe répété, en autant d'exemplaires que le nœud en demande ; une sortie qui se répète avec
     // lui se range en face de la première entrée de son exemplaire.
-    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
+    // optional (0.36) : une entrée que l'on peut laisser sans fil, la session d'une requête.
+    ins = blockInputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy, optional: !!p.optional }));
     outs = blockOutputs(def, props).map((p) => ({ id: p.id, name: p.name, type: p.type, copy: p.copy }));
     resizable = !!repeatOf(def);
 
@@ -483,13 +594,19 @@ export function describeNode(node, ctx) {
   // Une entrée et sortie a ses deux broches sur la même ligne : des appels mis à la suite se relient
   // par des fils droits. La sortie d'un exemplaire d'un groupe répété se range en face de la première
   // entrée de cet exemplaire. Les autres sorties prennent, dans l'ordre, les lignes qui restent.
-  const inRow = new Map(ins.map((p, i) => [p.id, i]));
-  const copyRow = new Map();
+  // Une broche peut dire sa rangée (« Propriétés » d'un objet, 0.42 : une rangée par ligne, son entrée ou sa sortie) ;
+  // les autres entrées prennent la leur dans l'ordre.
   ins.forEach((p, i) => {
-    if (p.copy && !copyRow.has(p.copy)) copyRow.set(p.copy, i);
+    if (p.row === undefined) p.row = i;
   });
-  const taken = new Set();
+  const inRow = new Map(ins.map((p) => [p.id, p.row]));
+  const copyRow = new Map();
+  ins.forEach((p) => {
+    if (p.copy && !copyRow.has(p.copy)) copyRow.set(p.copy, p.row);
+  });
+  const taken = new Set(outs.filter((p) => p.row !== undefined).map((p) => p.row));
   for (const p of outs) {
+    if (p.row !== undefined) continue;
     const row = p.inout ? inRow.get(p.id) : p.copy ? copyRow.get(p.copy) : undefined;
     if (row !== undefined && !taken.has(row)) {
       p.row = row;
@@ -503,24 +620,31 @@ export function describeNode(node, ctx) {
     p.row = free;
     taken.add(free);
   }
-  const rows = Math.max(ins.length, 1, ...outs.map((p) => p.row + 1));
+  const rows = Math.max(1, ...ins.map((p) => p.row + 1), ...outs.map((p) => p.row + 1));
   const inW = Math.max(0, ...ins.map((p) => textWidth(p.name, 'nt-pin')));
   const outW = Math.max(0, ...outs.map((p) => textWidth(p.name, 'nt-pin')));
   const titleW = textWidth(title, 'nt-title') + (style === 'subvi' ? 36 : style === 'member' ? 32 : style === 'macrocall' ? 46 : 18);
-  const w = Math.max(80, ceil10(Math.max(titleW, inW + outW + 36)));
-  ins.forEach((p, i) => {
+  // La légende (0.30), dans une bande sous le titre comme le format d'un « Formater » : la commande
+  // d'un bloc d'instrument. Les broches descendent d'autant.
+  const shownCaption = caption ? truncate(caption, 'nt-format', 300) : '';
+  const top = shownCaption ? FORMAT_TOP : 20;
+  const w = Math.max(80, ceil10(Math.max(titleW, inW + outW + 36, shownCaption ? textWidth(shownCaption, 'nt-format') + 24 : 0)));
+  ins.forEach((p) => {
     p.x = 0;
-    p.y = 30 + i * 20;
+    p.y = top + 10 + p.row * 20;
   });
   outs.forEach((p) => {
     p.x = w;
-    p.y = 30 + p.row * 20;
+    p.y = top + 10 + p.row * 20;
   });
   if (style === 'macrocall') {
     // Le chevron du titre ouvre la liste des macros-fonctions, comme celui d'une valeur de macro.
     return { kind: 'macrocall', title, full: String(props.name ?? '').trim(), w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable, pickX: w - 12 };
   }
-  return { kind: style === 'subvi' || style === 'member' ? style : 'block', title, w, h: 20 + rows * 20, inputs: ins, outputs: outs, missing, resizable };
+  return {
+    kind: style === 'subvi' || style === 'member' ? style : 'block', title, w, h: top + rows * 20, inputs: ins, outputs: outs, missing, resizable,
+    caption: shownCaption, fullCaption: caption,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

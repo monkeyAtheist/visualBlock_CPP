@@ -1,0 +1,939 @@
+// face.js — la face-avant d'un VI (0.59) : ses commandes et ses indicateurs, que l'on dispose, que l'on règle, et par
+// lesquels on exécute le VI seul.
+//
+// Chaque entrée du VI y a sa commande, chaque sortie son indicateur, placés d'office : les commandes à gauche, les
+// indicateurs à droite. Un élément que l'on déplace, redimensionne ou règle s'enregistre dans le VI (« panel ») ; une
+// variable locale n'y vient que si on l'y pose.
+//
+// Deux modes. « Utiliser » : les commandes se règlent, « Exécuter ce VI » le compile et le lance seul, avec leurs
+// valeurs ; pendant qu'il tourne, chaque lecture d'une commande prend sa valeur du moment, et les indicateurs suivent
+// ce que le diagramme écrit. « Modifier » : les éléments se choisissent, se déplacent, se redimensionnent ; leur fiche
+// les règle.
+//
+// Les valeurs voyagent entre la page et le programme par l'outil (/api/face/state, /api/face/set), en JSON ; une
+// énumération y est son entier, que l'éditeur garde par l'identifiant de sa valeur (toWire, fromWire, dans sheet.js).
+//
+// Depuis la 0.60, un indicateur peut être un graphe (elements.js, graph.js). Un graphe déroulant montre chaque écriture
+// de sa variable : le programme les garde toutes (« traced »), et les rend avec son état (« trails »).
+
+import { h, put, snap, clamp } from './util.js';
+import { S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType } from './store.js';
+import { api } from './api.js';
+import { showMenu, toast } from './dialogs.js';
+import { programBox } from './dialogbox.js';
+import { field, textInput, select } from './fields.js';
+import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, defaultPlot } from './elements.js';
+import { isSignal, newTrail, startTrail } from './plot.js';
+import {
+  GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
+  currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
+} from './sheet.js';
+import { IHM_ZONE, IHM_MIN, IHM_MAX } from './doc.js';
+import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, typeLabel, isIntBase } from './types.js';
+
+const LOOP_MS = 250;   // en continu : le temps laissé entre la fin d'une exécution et la suivante
+
+let root = null;       // #face
+let sheet = null;      // la feuille, où sont les éléments
+let bar = null;        // sa barre d'outils
+let shownDoc = null;   // le VI dont la face-avant est affichée
+let drawn = '';        // ce qui était dessiné : rien n'est refait si rien n'a changé
+let els = new Map();   // clé de l'élément -> { handle, type, control, box }
+let watching = null;   // le VI en cours d'exécution depuis sa face-avant
+let scroll = null;     // ce qui fait défiler la feuille
+let box = null;        // la boîte de dialogue montrée : { doc, id, close }
+
+// ------------------------------------------------------------------------------------------------------------------
+// Types et valeurs
+// ------------------------------------------------------------------------------------------------------------------
+
+// Le type d'une variable tel que l'analyse l'a résolu (une sortie « auto » y a le sien).
+function typeOf(doc, v) {
+  return proj(doc.project).analysis?.vis?.[doc.name]?.vars?.[v.id]?.type || v.type;
+}
+
+const fieldsOf = (doc) => (name) => projectType(doc.project, name)?.fields || [];
+// La feuille (sheet.js) est la même pour l'éditeur et pour la page d'un programme à IHM : ici, ce qu'elle retient d'une
+// face-avant qui vit est gardé par le document du VI, et ses champs de cluster viennent du projet.
+const currentOf = (doc, it) => sheetCurrent(doc, it, fieldsOf(doc));
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les éléments d'une face-avant
+// ------------------------------------------------------------------------------------------------------------------
+
+// Les éléments du VI : ceux de ses entrées et de ses sorties, ceux des variables locales qu'on y a posées, et ses décors.
+// Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }.
+export function faceItems(doc) {
+  return sheetItems(doc.variables, doc.panel, (v) => typeOf(doc, v), fieldsOf(doc));
+}
+
+// --- Graphes (0.60) : voir sheet.js ---
+
+const moreChoices = (doc, it, items) => sheetChoices(it, items, fieldsOf(doc));
+const moreOf = (doc, it, items) => sheetMore(it, items, fieldsOf(doc));
+const tracedOf = (doc, items) => sheetTraced(items, fieldsOf(doc));
+
+// Efface ce qu'un graphe déroulant a reçu.
+function clearChart(doc, it) {
+  for (const o of [it, ...moreOf(doc, it, faceItems(doc))]) doc.faceTrails.delete(o.v.id);
+  if (shownDoc === doc) els.get(it.key)?.handle?.set(currentOf(doc, it), false);
+}
+
+// Les entrées et les sorties qui n'ont pas d'élément : une référence, un objet, une session.
+export function faceLess(doc) {
+  return doc.variables.filter((v) => v.scope !== 'local' && !onPanel(typeOf(doc, v)));
+}
+
+// Pourquoi ce VI ne s'exécute pas seul ; vide s'il le peut.
+export function faceRefusal(doc) {
+  if (doc.cls) return 'Un membre de classe a besoin d\'un objet : il ne s\'exécute pas seul. Appelez-le depuis un VI.';
+  const vi = proj(doc.project).analysis?.vis?.[doc.name];
+  if (vi?.generic) return 'Un VI générique ne s\'exécute pas seul : son type T vient de chaque appel. Appelez-le depuis un VI.';
+  if (vi?.interface?.form) return 'Ce VI reçoit ses valeurs sous une forme variadique du C++ : il ne s\'exécute pas seul.';
+  return '';
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// La vue
+// ------------------------------------------------------------------------------------------------------------------
+
+export function initFace() {
+  root = document.getElementById('face');
+  bar = h('div', { class: 'face-bar' });
+  sheet = h('div', { class: 'face-sheet', tabindex: '0' });
+  scroll = h('div', { class: 'face-scroll' }, sheet);
+  root.append(bar, scroll);
+  sheet.addEventListener('pointerdown', onSheetDown);
+  sheet.addEventListener('contextmenu', onContext);
+  for (const evt of ['active', 'doc', 'analysis', 'state']) on(evt, () => render());
+  on('job', onJob);
+}
+
+const mine = () => (shownDoc && shownDoc === activeDoc() && shownDoc.face ? shownDoc : null);
+
+// Dessine la face-avant du VI affiché, si elle est montrée.
+export function render(force = false) {
+  const doc = activeDoc();
+  shownDoc = doc && doc.face ? doc : null;
+  root.hidden = !shownDoc;
+  syncBox();
+  if (!shownDoc) {
+    drawn = '';
+    return;
+  }
+  renderBar();
+  const items = faceItems(shownDoc);
+  // Ce dont dépend le dessin : les éléments, leurs types et leurs réglages, le mode, les types du projet.
+  const signature = JSON.stringify([shownDoc.project, shownDoc.name, shownDoc.faceMode,
+    items.map((it) => [it.key, it.type, it.control, it.v?.name, it.v?.base, it.item]), projectInfo(shownDoc.project)?.types,
+    isMain(shownDoc) ? shownDoc.ihm : null]);
+  if (!force && signature === drawn) {
+    paintSelection();
+    return;
+  }
+  drawn = signature;
+  build(items);
+}
+
+function build(items) {
+  const doc = shownDoc;
+  const editing = doc.faceMode === 'edit';
+  sheet.classList.toggle('editing', editing);
+  els = fillSheet(sheet, items, {
+    live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
+  });
+  if (!els.size) {
+    sheet.append(h('div', { class: 'face-empty' },
+      h('p', {}, 'Ce VI n\'a ni entrée ni sortie à montrer.'),
+      h('p', {}, 'Donnez-lui une entrée ou une sortie sur son diagramme (une variable « Entrée du VI », « Sortie du VI ») : elle aura ici sa commande, son indicateur.')));
+  }
+  // L'IHM du programme (0.61) : la zone de la face-avant que sa fenêtre montre.
+  if (doc.ihm?.on && isMain(doc)) {
+    const z = doc.ihm.zone;
+    sheet.append(zoneFrame(z, editing));
+    const reach = extentOf(els);
+    sheet.style.minWidth = `max(100%, ${Math.max(reach.right, z.x + z.w) + 80}px)`;
+    sheet.style.minHeight = `max(100%, ${Math.max(reach.bottom, z.y + z.h) + 80}px)`;
+  }
+  paintSelection();
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// L'IHM du programme (0.61) : la face-avant du VI principal, dans la fenêtre du programme compilé
+// ------------------------------------------------------------------------------------------------------------------
+
+// Ce VI est le VI principal de son projet : c'est sa face-avant qui peut être l'IHM du programme.
+const isMain = (doc) => !doc.cls && projectInfo(doc.project)?.main === doc.name;
+
+const zoneText = (z) => `Fenêtre du programme, ${z.w} × ${z.h}`;
+
+// Le cadre de la zone : ce qui est dedans se voit dans la fenêtre du programme, ce qui est dehors reste pour le labo.
+function zoneFrame(z, editing) {
+  return h('div', { class: 'face-zone', id: 'face-zone', style: { left: z.x + 'px', top: z.y + 'px', width: z.w + 'px', height: z.h + 'px' } },
+    h('span', {
+      class: 'face-zone-tag', dataset: { zone: 'move' },
+      title: editing ? 'La partie de la face-avant que montre la fenêtre du programme. Faites glisser cette étiquette pour la déplacer, ses poignées pour la redimensionner.'
+        : 'La partie de la face-avant que montre la fenêtre du programme (« Modifier » pour la régler)',
+    }, zoneText(z)),
+    editing ? ['e', 's', 'se'].map((g) => h('span', { class: 'face-zone-grip ' + g, dataset: { zone: g }, title: 'Faire glisser pour changer la taille de la zone' })) : null);
+}
+
+// La zone qui entoure les éléments dessinés, à la grille, avec une marge ; celle d'office s'il n'y en a pas.
+function zoneAround() {
+  if (!els.size) return { ...IHM_ZONE };
+  const r = extentOf(els);
+  const x = Math.max(0, Math.floor((r.left - 20) / GRID) * GRID);
+  const y = Math.max(0, Math.floor((r.top - 20) / GRID) * GRID);
+  return { x, y, w: clamp(Math.ceil((r.right + 20 - x) / GRID) * GRID, IHM_MIN, IHM_MAX), h: clamp(Math.ceil((r.bottom + 20 - y) / GRID) * GRID, IHM_MIN, IHM_MAX) };
+}
+
+// Règle l'IHM ; la première fois, sa zone est celle qui entoure les éléments.
+function setIhm(doc, patch) {
+  doc.change(() => doc.setIhm(doc.ihm ? patch : { zone: zoneAround(), ...patch }));
+  emit('selection');   // la fiche montre la fenêtre
+}
+
+// Déplace la zone (son étiquette) ou la redimensionne (ses poignées).
+function dragZone(doc, e, part) {
+  e.preventDefault();
+  if (doc.faceSel.size) {
+    doc.faceSel.clear();
+    paintSelection();
+    emit('selection');
+  }
+  const frame = document.getElementById('face-zone');
+  const start = { x: e.clientX, y: e.clientY };
+  const from = { ...doc.ihm.zone };
+  let z = from;
+  const move = (ev) => {
+    const dx = snap(ev.clientX - start.x, GRID);
+    const dy = snap(ev.clientY - start.y, GRID);
+    z = part === 'move' ? { ...from, x: Math.max(0, from.x + dx), y: Math.max(0, from.y + dy) }
+      : { ...from, w: part === 's' ? from.w : clamp(from.w + dx, IHM_MIN, IHM_MAX), h: part === 'e' ? from.h : clamp(from.h + dy, IHM_MIN, IHM_MAX) };
+    Object.assign(frame.style, { left: z.x + 'px', top: z.y + 'px', width: z.w + 'px', height: z.h + 'px' });
+    frame.querySelector('.face-zone-tag').textContent = zoneText(z);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    if (z.x === from.x && z.y === from.y && z.w === from.w && z.h === from.h) return;
+    doc.change(() => doc.setIhm({ zone: z }));
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+// La fiche de l'IHM : sur la face-avant du VI principal, quand aucun élément n'est choisi.
+function ihmSheet(rootEl, doc) {
+  const ihm = doc.ihm;
+  const on = !!ihm?.on;
+  const z = ihm?.zone || IHM_ZONE;
+  const side = (k, label, hint) => field(label, textInput('ihm-' + k, String(z[k]), (v) => {
+    const n = Number(String(v).replace(',', '.'));
+    if (v.trim() !== '' && Number.isFinite(n)) setIhm(doc, { zone: { [k]: n } });
+    else emit('selection');   // pas un nombre : le champ reprend la valeur de la zone
+  }), hint);
+  const stops = faceItems(doc).filter((it) => !it.decor && it.control && it.type === 'bool');
+  put(rootEl,
+    h('div', { class: 'insp-sub' }, 'IHM du programme'),
+    h('label', { class: 'insp-check' },
+      h('input', { type: 'checkbox', 'data-key': 'ihm-on', checked: on ? true : null, onchange: (e) => setIhm(doc, { on: e.target.checked }) }),
+      h('span', {}, 'Cette face-avant est l\'IHM du programme')),
+    h('p', { class: 'insp-hint', 'data-key': 'ihm-hint' }, on
+      ? 'Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, sans console, et finit quand on la ferme. « Exécuter » (F5) le lance ainsi.'
+      : 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
+  if (!on) return;
+  put(rootEl,
+    field('Titre de la fenêtre', textInput('ihm-title', ihm.title ?? '', (v) => setIhm(doc, { title: v.trim() })), 'Écrit dans sa barre de titre ; vide : le nom du projet.'),
+    h('div', { class: 'insp-sides' }, side('w', 'Largeur', 'La largeur de la zone que la fenêtre montre, en pixels.'), side('h', 'Hauteur', 'Sa hauteur.')),
+    h('div', { class: 'insp-sides' }, side('x', 'Gauche', 'Le bord gauche de la zone sur la face-avant.'), side('y', 'Haut', 'Son bord haut.')),
+    h('p', { class: 'insp-hint' }, 'La fenêtre montre ce cadre et rien d\'autre : ce qui est dehors reste pour le labo. En mode « Modifier », son étiquette le déplace, ses poignées le redimensionnent.'),
+    h('div', { class: 'insp-actions' },
+      h('button', { type: 'button', 'data-key': 'ihm-fit', onclick: () => setIhm(doc, { zone: zoneAround() }) }, 'Ajuster aux éléments')),
+    field('Au démarrage', select('ihm-start', ihm.start ?? '', [['', 'Fenêtre à la taille de la zone'], ['maximized', 'Fenêtre agrandie'], ['fullscreen', 'Plein écran']],
+      (v) => setIhm(doc, { start: v })), 'En plein écran, la fenêtre n\'a ni barre de titre ni croix : rien à déplacer, à réduire ou à fermer d\'un clic. Alt+F4 la ferme ; prévoyez un bouton « Arrêter ».'),
+    field('Contenu de la fenêtre', select('ihm-scale', ihm.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle de la fenêtre']],
+      (v) => setIhm(doc, { fit: v })), 'À sa taille : la zone garde ses pixels, centrée dans une fenêtre plus grande qu\'elle. À l\'échelle : elle grandit et rétrécit avec la fenêtre, ses proportions gardées.'),
+    field('À la fin du diagramme', select('ihm-end', ihm.end === 'close' ? 'close' : '', [['', 'La fenêtre reste'], ['close', 'La fenêtre se ferme']],
+      (v) => setIhm(doc, { end: v })), 'La fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
+    field('À la fermeture de la fenêtre', select('ihm-stop', stops.some((it) => it.v.id === ihm.stop) ? ihm.stop : '',
+      [['', 'Le programme s\'arrête'], ...stops.map((it) => [it.v.id, `« ${it.props.label || it.v.name} » passe à vrai`])], (v) => setIhm(doc, { stop: v })),
+      'Fermer la fenêtre arrête le programme sur-le-champ. Ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même (dix secondes au plus), le temps de tout remettre en ordre.'));
+}
+
+function paintSelection() {
+  const doc = shownDoc;
+  for (const [key, e] of els) e.box.classList.toggle('selected', doc.faceMode === 'edit' && doc.faceSel.has(key));
+}
+
+// --- La barre ---------------------------------------------------------------------------------------------------------
+
+const STATES = {
+  idle: '', building: 'Compilation…', running: 'En cours…', stopped: 'Arrêté', refused: 'Le VI contient des erreurs',
+};
+
+// Ce que la barre dit de l'exécution. En continu, le VI repart sans cesse : un seul mot, qui ne clignote pas.
+function stateText(run, loop) {
+  if (loop && (run.state === 'building' || run.state === 'running' || (run.state === 'done' && run.code === 0))) return 'En continu…';
+  if (run.state === 'done') return run.code === 0 ? 'Terminé' : `Terminé sur une erreur (code ${run.code})`;
+  return STATES[run.state] || '';
+}
+
+function renderBar() {
+  const doc = shownDoc;
+  const running = S.job.running;
+  const own = watching === doc && running;
+  const refusal = faceRefusal(doc);
+  const button = (attrs, ...children) => h('button', { type: 'button', class: 'tb', ...attrs }, ...children);
+  bar.replaceChildren(
+    button({
+      id: 'face-run', class: 'tb primary', disabled: running || !!refusal ? true : null,
+      title: refusal || `Compile s'il le faut, puis exécute « ${doc.name} » seul, avec les valeurs de ses commandes (Ctrl+R)`,
+      onclick: () => runFace(doc),
+    }, '▶ Exécuter ce VI'),
+    h('label', { class: 'tb-check', title: 'Relance le VI dès qu\'il a fini, tant que la case est cochée : ses sorties suivent ses commandes' },
+      h('input', {
+        type: 'checkbox', id: 'face-loop', checked: doc.faceLoop ? true : null, disabled: refusal ? true : null,
+        onchange: (e) => {
+          doc.faceLoop = e.target.checked;
+          // Cochée : le VI part dès que rien d'autre ne tourne (la tâche d'avant finit à peine après son dernier état).
+          if (doc.faceLoop) again(doc);
+          renderBar();
+        },
+      }), ' En continu'),
+    button({ id: 'face-stop', disabled: own || doc.faceLoop ? null : true, title: 'Arrête le programme', onclick: () => stopFace(doc) }, '■ Arrêter'),
+    h('span', { id: 'face-state', class: 'face-state ' + doc.faceRun.state + (doc.faceRun.state === 'done' && doc.faceRun.code !== 0 ? ' bad' : ''), role: 'status' },
+      stateText(doc.faceRun, doc.faceLoop)),
+    h('span', { class: 'face-fill' }),
+    isMain(doc) ? h('label', {
+      class: 'tb-check', title: 'La face-avant de ce VI, le VI principal du projet, devient l\'IHM du programme compilé : il l\'ouvre dans une fenêtre à lui, à la place de la console',
+    }, h('input', { type: 'checkbox', id: 'face-ihm', checked: doc.ihm?.on ? true : null, disabled: own ? true : null, onchange: (e) => setIhm(doc, { on: e.target.checked }) }),
+    ' IHM du programme') : null,
+    button({
+      id: 'face-defaults', title: 'Les valeurs initiales des commandes', disabled: own ? true : null,
+      onclick: (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        defaultsMenu(doc, r.left, r.bottom + 2);
+      },
+    }, 'Valeurs ▾'),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de la face-avant' },
+      button({
+        id: 'face-use', class: 'tb' + (doc.faceMode === 'use' ? ' on' : ''), title: 'Régler les commandes, exécuter le VI',
+        onclick: () => setMode(doc, 'use'),
+      }, 'Utiliser'),
+      button({
+        id: 'face-edit', class: 'tb' + (doc.faceMode === 'edit' ? ' on' : ''), disabled: own ? true : null,
+        title: 'Déplacer, redimensionner et régler les éléments',
+        onclick: () => setMode(doc, 'edit'),
+      }, 'Modifier')));
+}
+
+function setMode(doc, mode) {
+  if (doc.faceMode === mode) return;
+  doc.faceMode = mode;
+  if (mode === 'use') doc.faceSel.clear();
+  render(true);
+  emit('selection');
+}
+
+// Une valeur que le fichier d'un VI sait garder : le JSON n'écrit pas un flottant non fini.
+const storable = (v) => (typeof v === 'number' ? Number.isFinite(v) : Array.isArray(v) ? v.every(storable) : v && typeof v === 'object' ? Object.values(v).every(storable) : true);
+
+function defaultsMenu(doc, x, y) {
+  const controls = faceItems(doc).filter((it) => it.control && !it.decor);
+  showMenu(x, y, [
+    {
+      label: 'Prendre les valeurs actuelles comme valeurs initiales',
+      disabled: !controls.some((it) => doc.faceNow.has(it.v.id) && !isScalarCluster(it.type)),
+      action: () => doc.change(() => {
+        for (const it of controls) {
+          if (!doc.faceNow.has(it.v.id) || isScalarCluster(it.type) || isImage(it.type) || isSound(it.type)) continue;
+          const value = doc.faceNow.get(it.v.id);
+          // Ce que le fichier du VI ne sait pas garder (un flottant non fini) reste hors de lui.
+          if (!storable(value)) continue;
+          it.v.default = value;
+        }
+      }),
+    },
+    {
+      label: 'Revenir aux valeurs initiales',
+      disabled: !doc.faceNow.size,
+      action: () => {
+        doc.faceNow.clear();
+        doc.faceLatched.clear();
+        render(true);
+      },
+    },
+  ]);
+}
+
+// --- Régler une commande ----------------------------------------------------------------------------------------------
+
+// Ce qui, pour la feuille, dépend de l'éditeur : un réglage part par l'outil, et la feuille n'est montrée que si ce VI l'est.
+const liveOf = (doc) => ({ fields: fieldsOf(doc), post: (wire) => api.faceSet(wire), els: () => (shownDoc === doc ? els : null), items: () => faceItems(doc) });
+
+function onInput(doc, it, message) {
+  // Un réglage fait pendant la compilation part avec le premier état (flush).
+  noteInput(doc, it, message);
+  if (watching === doc && S.job.running && S.job.phase === 'run') sendInput(doc, it, message, liveOf(doc));
+}
+
+// --- Les boîtes de dialogue du VI (0.61) --------------------------------------------------------------------------------
+
+// Un VI exécuté depuis sa face-avant montre ici ses boîtes de dialogue (« Message », « Question », « Saisir une valeur ») :
+// par-dessus la feuille, qui ne se règle plus tant qu'on n'a pas répondu ; la barre reste à portée, pour arrêter le VI.
+
+// Accorde la boîte montrée au VI affiché : la sienne, s'il en attend une ; aucune sinon.
+function syncBox() {
+  const doc = shownDoc;
+  const d = doc && doc.faceDialog && doc.faceDialog.id !== doc.faceAnswered ? doc.faceDialog : null;
+  if (box && (!d || box.doc !== doc || box.id !== d.id)) {
+    box.close();
+    box = null;
+  }
+  if (!d || box) return;
+  const opened = programBox(root, d, (button, text) => {
+    box = null;
+    doc.faceAnswered = d.id;
+    api.faceAnswer({ id: d.id, button, text }).catch(reportError);
+  }, scroll);
+  box = { doc, id: d.id, close: opened.close };
+}
+
+// Ce que l'état du VI dit de sa boîte de dialogue : celle qui attend, ou aucune.
+function setDialog(doc, d) {
+  const had = doc.faceDialog ? doc.faceDialog.id : 0;
+  doc.faceDialog = d || null;
+  if ((d ? d.id : 0) === had) return;
+  if (shownDoc === doc) syncBox();
+  else if (d && d.id !== doc.faceAnswered) toast(`« ${doc.name} » attend une réponse : sa boîte de dialogue est sur sa face-avant.`, 'info', 6000);
+}
+
+// --- Exécuter le VI ---------------------------------------------------------------------------------------------------
+
+export async function runFace(doc) {
+  if (!doc || S.job.running) return;
+  const refusal = faceRefusal(doc);
+  if (refusal) {
+    toast(refusal, 'error');
+    return;
+  }
+  const items = faceItems(doc).filter((it) => !it.decor);
+  const values = {};
+  const latched = [];
+  for (const it of items) {
+    if (!it.control || isImage(it.type) || isSound(it.type)) continue;
+    values[it.v.id] = toWire(it.type, currentOf(doc, it), fieldsOf(doc));
+    if (it.type === 'bool' && doc.faceLatched.has(it.v.id) && values[it.v.id] === true) latched.push(it.v.id);
+  }
+  // Les graphes déroulants : le programme gardera chaque écriture de leurs indicateurs. Leur trace continue d'une
+  // exécution à la suivante, sauf si on a réglé le graphe pour qu'il s'efface.
+  const all = faceItems(doc);
+  const traced = tracedOf(doc, all);
+  for (const it of all) {
+    if (!it.decor && it.style === 'chart' && it.props.clearOnRun) for (const o of [it, ...moreOf(doc, it, all)]) doc.faceTrails.delete(o.v.id);
+  }
+  for (const id of Object.keys(traced)) {
+    if (!doc.faceTrails.has(id)) doc.faceTrails.set(id, newTrail());
+    startTrail(doc.faceTrails.get(id));
+  }
+  doc.faceTraced = traced;
+  doc.faceMine.clear();   // ces valeurs partent avec l'exécution : le programme les connaît dès son premier état
+  doc.faceSeq.clear();
+  doc.faceLate.clear();
+  doc.faceRun = { state: 'building', code: 0 };
+  doc.faceFresh.clear();
+  doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution
+  setDialog(doc, null);
+  watching = doc;
+  if (shownDoc === doc) render(true);
+  const started = await buildFace(doc, values, latched, traced);
+  if (!started) {
+    doc.faceRun = { state: 'refused', code: 0 };
+    doc.faceLoop = false;
+    watching = null;
+    if (shownDoc === doc) render(true);
+    return;
+  }
+  watch(doc);
+}
+
+export function stopFace(doc) {
+  doc.faceLoop = false;
+  if (watching === doc && S.job.running) stopJob();
+  if (shownDoc === doc) renderBar();
+}
+
+// Suit le programme : ce qui change sur sa face-avant, jusqu'à ce qu'il finisse ou qu'on l'arrête.
+async function watch(doc) {
+  let since = 0;
+  let first = true;
+  const turn = doc.faceRun;
+  try {
+    for (;;) {
+      if (doc.faceRun !== turn && doc.faceRun.state !== 'running') return;   // une autre exécution a pris sa place
+      const st = await api.faceState(since);
+      if (st.values) {
+        since = st.version;
+        apply(doc, st.values, st.version, st.trails);
+        if (first && !st.done) flush(doc);   // le programme répond : ce qu'on a réglé pendant sa compilation lui part
+        first = false;
+        setDialog(doc, st.done ? null : st.dialog || null);
+        if (st.done) {
+          finish(doc, 'done', st.code);
+          return;
+        }
+      } else if (!st.active) {
+        // Sa tâche a fini sans dernier état : une erreur de compilation, un arrêt — ou un programme qui s'est arrêté de
+        // lui-même avant d'avoir ouvert sa face-avant (une option refusée, une bibliothèque introuvable) : son code le dit.
+        const died = st.ran === true && st.stopped === false && st.exitCode !== 0;
+        finish(doc, died ? 'done' : doc.faceRun.state === 'building' && !S.job.ok ? 'refused' : 'stopped', died ? st.exitCode : 0);
+        return;
+      }
+    }
+  } catch (err) {
+    finish(doc, 'stopped', 0);
+    reportError(err);
+  }
+}
+
+// Les réglages que le programme n'a pas encore reçus : faits pendant sa compilation, ils lui partent quand il répond.
+function flush(doc) {
+  flushInputs(doc, liveOf(doc));
+}
+
+// Ce que l'état du programme (à sa version) dit de la face-avant.
+function apply(doc, values, version, trails = null) {
+  applyState(doc, values, version, trails, liveOf(doc));
+}
+
+function finish(doc, state, code) {
+  doc.faceRun = { state, code };
+  setDialog(doc, null);   // il ne tourne plus : sa boîte n'attend plus personne
+  if (watching === doc) watching = null;
+  if (shownDoc === doc) {
+    renderBar();
+    // Ce que cette exécution n'a pas écrit reste montré, estompé.
+    for (const e of els.values()) {
+      if (e.handle && !e.it.control) e.handle.set(currentOf(doc, e.it), !doc.faceFresh.has(e.it.v.id));
+    }
+  }
+  // En continu : il repart dès qu'il a fini, tant que tout va bien et que la case reste cochée.
+  if (doc.faceLoop && state === 'done' && code === 0 && S.tabs.includes(doc)) setTimeout(() => again(doc), LOOP_MS);
+  else if (doc.faceLoop) doc.faceLoop = false;   // une erreur, un arrêt : il ne repart pas
+  if (shownDoc === doc) renderBar();
+}
+
+// Relance un VI exécuté en continu. Son dernier état arrive un peu avant que sa tâche soit dite finie : on l'attend.
+function again(doc) {
+  if (doc.faceWait) return;   // il attend déjà son tour
+  const turn = () => {
+    doc.faceWait = false;
+    if (!doc.faceLoop || !S.tabs.includes(doc)) return;
+    if (S.job.running) {
+      doc.faceWait = true;
+      setTimeout(turn, 40);
+      return;
+    }
+    runFace(doc);
+  };
+  turn();
+}
+
+function onJob() {
+  const doc = watching;
+  if (doc && S.job.face === doc.name && S.job.project === doc.project) {
+    if (S.job.running && S.job.phase === 'run' && doc.faceRun.state === 'building') doc.faceRun = { ...doc.faceRun, state: 'running' };
+  }
+  if (shownDoc) renderBar();
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Disposer : choisir, déplacer, redimensionner
+// ------------------------------------------------------------------------------------------------------------------
+
+function onSheetDown(e) {
+  const doc = mine();
+  if (!doc || doc.faceMode !== 'edit' || e.button !== 0) return;
+  const zone = e.target.closest('[data-zone]')?.dataset.zone;
+  if (zone) {
+    dragZone(doc, e, zone);
+    return;
+  }
+  const box = e.target.closest('.face-item');
+  if (!box) {
+    if (doc.faceSel.size) {
+      doc.faceSel.clear();
+      paintSelection();
+      emit('selection');
+    }
+    return;
+  }
+  e.preventDefault();
+  sheet.focus();
+  const key = box.dataset.key;
+  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    if (doc.faceSel.has(key)) doc.faceSel.delete(key);
+    else doc.faceSel.add(key);
+  } else if (!doc.faceSel.has(key)) {
+    doc.faceSel = new Set([key]);
+  }
+  paintSelection();
+  emit('selection');
+  const grip = e.target.closest('.face-grip')?.dataset.grip;
+  const moved = [...doc.faceSel].map((k) => els.get(k)).filter(Boolean).map((el) => ({ el, ...rectOf(el.box) }));
+  const start = { x: e.clientX, y: e.clientY };
+  const own = { ...rectOf(box) };
+  let changed = false;
+  const move = (ev) => {
+    const dx = snap(ev.clientX - start.x, GRID);
+    const dy = snap(ev.clientY - start.y, GRID);
+    if (!dx && !dy && !changed) return;
+    changed = true;
+    if (grip) {
+      box.style.width = Math.max(60, own.w + dx) + 'px';
+      if (grip === 'se') {
+        box.style.height = Math.max(40, own.h + dy) + 'px';
+        box.classList.add('sized');
+      }
+    } else {
+      for (const m of moved) {
+        m.el.box.style.left = Math.max(0, m.x + dx) + 'px';
+        m.el.box.style.top = Math.max(0, m.y + dy) + 'px';
+      }
+    }
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    if (!changed) return;
+    doc.change(() => {
+      if (grip) {
+        const r = rectOf(box);
+        doc.setPanelItem(key, { x: snap(r.x, GRID), y: snap(r.y, GRID), w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
+      } else {
+        for (const m of moved) {
+          const r = rectOf(m.el.box);
+          doc.setPanelItem(m.el.it.key, { x: snap(r.x, GRID), y: snap(r.y, GRID) });
+        }
+      }
+    });
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+function onContext(e) {
+  const doc = mine();
+  if (!doc) return;
+  e.preventDefault();
+  const box = e.target.closest('.face-item');
+  if (!box) {
+    sheetMenu(doc, e.clientX, e.clientY);
+    return;
+  }
+  const el = els.get(box.dataset.key);
+  if (!el) return;
+  const it = el.it;
+  const key = it.key;
+  const styles = it.decor ? [] : stylesFor(it.type, it.control, fieldsOf(doc));
+  const graph = el.handle?.graph;
+  showMenu(e.clientX, e.clientY, [
+    ...(graph ? [
+      { label: 'Échelle automatique', disabled: !graph.zoomed(), action: () => graph.auto() },
+      it.style === 'chart' ? { label: 'Effacer le graphe', action: () => clearChart(doc, it) } : null,
+      { label: 'Copier les valeurs', action: () => copyText(graph.text(), 'Les valeurs du graphe sont dans le presse-papiers : collez-les dans un tableur.') },
+      { label: 'Enregistrer l\'image…', action: () => saveImage(graph.image(it.props.label || it.v.name), it.props.label || it.v.name) },
+      '-',
+    ] : []),
+    {
+      label: 'Régler cet élément…',
+      action: () => {
+        doc.faceMode = 'edit';
+        doc.faceSel = new Set([key]);
+        render(true);
+        emit('selection');
+      },
+    },
+    ...(styles.length > 1 ? ['-', ...styles.map(([id, name]) => ({
+      label: name, checked: it.style === id, action: () => doc.change(() => doc.setPanelItem(key, { style: id, w: null, h: null })),
+    }))] : []),
+    '-',
+    it.decor ? null : { label: 'Montrer sur le diagramme', action: () => showOnDiagram(doc, it.v.id) },
+    it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => doc.change(() => doc.setPanelItem(key, { x: null, y: null, w: null, h: null })) } : null,
+    { label: it.decor ? 'Supprimer' : 'Retirer de la face-avant', danger: true, action: () => removeItems(doc, [key]) },
+  ]);
+}
+
+// Met un texte dans le presse-papiers, et le dit.
+function copyText(text, said) {
+  const done = () => toast(said, 'info', 4000);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(reportError);
+  else reportError(new Error('Le presse-papiers n\'est pas accessible depuis cette page.'));
+}
+
+// Enregistre une image (une adresse « data: ») sous un nom.
+function saveImage(url, name) {
+  const link = h('a', { href: url, download: String(name || 'graphe').replace(/[^\p{L}\p{N} ._-]+/gu, '_') + '.png' });
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+// Un graphe de plus (0.60) : une variable locale, son indicateur ici, et son écriture sur le diagramme, sous ce qui s'y
+// trouve, où l'on reliera ce qu'il doit tracer. signal : le graphe d'un signal, dont le type est ajouté au projet s'il
+// n'y est pas.
+const GRAPHS = { chart: ['graphe déroulant', 'f64'], graph: ['graphe', 'f64[]'], xy: ['graphe XY', 'c64[]'] };
+async function addGraph(doc, style, place, signal = false) {
+  try {
+    const type = signal ? await ensureSignalType(doc.project) : GRAPHS[style][1];
+    doc.faceMode = 'edit';
+    doc.change(() => {
+      const v = doc.addVariable({ name: doc.uniqueVariableName(signal ? 'signal' : GRAPHS[style][0]), type, scope: 'local', default: signal ? undefined : defaultValue(type) });
+      const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
+      const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
+      doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: v.id, access: 'write' });
+      doc.setPanelItem('v:' + v.id, { ...place, style });
+      doc.faceSel = new Set(['v:' + v.id]);
+    });
+    emit('selection');
+    toast('Son écriture est posée sur le diagramme, sous le reste : reliez-y ce que le graphe doit tracer.', 'info', 7000);
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+function sheetMenu(doc, x, y) {
+  const at = sheet.getBoundingClientRect();
+  const place = { x: snap(Math.max(0, x - at.left), GRID), y: snap(Math.max(0, y - at.top), GRID) };
+  const hidden = faceItems(doc).filter((it) => it.hidden);
+  const locals = doc.variables.filter((v) => v.scope === 'local' && !doc.panelItem('v:' + v.id) && onPanel(typeOf(doc, v)));
+  const add = (make) => {
+    doc.faceMode = 'edit';
+    doc.change(make);
+  };
+  showMenu(x, y, [
+    { label: 'Ajouter un texte', action: () => add(() => doc.addPanelDecor('text', { ...place, text: 'Texte' })) },
+    { label: 'Ajouter un cadre', action: () => add(() => doc.addPanelDecor('frame', { ...place, w: 240, h: 160, text: 'Cadre' })) },
+    '-',
+    { label: 'Ajouter un graphe déroulant', hint: 'un nombre à chaque tour', action: () => addGraph(doc, 'chart', place) },
+    { label: 'Ajouter un graphe', hint: 'un tableau', action: () => addGraph(doc, 'graph', place) },
+    { label: 'Ajouter un graphe de signal', hint: 'des valeurs et leur pas', action: () => addGraph(doc, 'graph', place, true) },
+    { label: 'Ajouter un graphe XY', hint: 'des complexes, X et Y', action: () => addGraph(doc, 'xy', place) },
+    locals.length ? '-' : null,
+    ...locals.flatMap((v) => [
+      { label: `Poser « ${v.name} » en indicateur`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place })) },
+      { label: `Poser « ${v.name} » en commande`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place, role: 'control' })) },
+    ]),
+    hidden.length ? '-' : null,
+    ...hidden.map((it) => ({ label: `Remettre « ${it.v.name} »`, action: () => doc.change(() => doc.setPanelItem(it.key, { hidden: null })) })),
+    '-',
+    { label: 'Tout remettre en place', disabled: !doc.panel.some((it) => it.var && Number.isFinite(it.x)), action: () => doc.change(() => {
+      for (const it of doc.panel) {
+        if (!it.var) continue;
+        for (const k of ['x', 'y', 'w', 'h']) delete it[k];
+      }
+      doc.panel = doc.panel.filter((it) => !it.var || Object.keys(it).length > 1);
+    }) },
+  ]);
+}
+
+// Retire des éléments : une entrée, une sortie n'est plus montrée (elle se remet par le menu de la feuille) ; une variable
+// locale et un décor quittent la face-avant.
+function removeItems(doc, keys) {
+  doc.change(() => {
+    for (const key of keys) {
+      const it = faceItems(doc).find((x) => x.key === key);
+      if (!it) continue;
+      if (it.decor || it.v.scope === 'local') doc.dropPanelItem(key);
+      else doc.setPanelItem(key, { hidden: true });
+    }
+  });
+  doc.faceSel.clear();
+  emit('selection');
+}
+
+function showOnDiagram(doc, varId) {
+  const access = doc.accesses(varId)[0];
+  showFace(doc, false);
+  if (!access) return;
+  doc.reveal(access.id);
+  doc.sel.nodes = new Set([access.id]);
+  doc.sel.wires.clear();
+  emit('doc', doc);
+  emit('selection');
+}
+
+// Le clavier de la face-avant, quand le pointeur n'est pas dans un champ : rend vrai si la touche est prise.
+export function faceKey(e) {
+  const doc = mine();
+  if (!doc) return false;
+  const mod = e.ctrlKey || e.metaKey;
+  if (doc.faceMode !== 'edit') return false;
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (doc.faceSel.size) removeItems(doc, [...doc.faceSel]);
+    return true;
+  }
+  if (e.key === 'Escape') {
+    doc.faceSel.clear();
+    paintSelection();
+    emit('selection');
+    return true;
+  }
+  if (mod && e.key.toLowerCase() === 'a') {
+    doc.faceSel = new Set(els.keys());
+    paintSelection();
+    emit('selection');
+    return true;
+  }
+  if (e.key.startsWith('Arrow') && doc.faceSel.size) {
+    const dx = e.key === 'ArrowLeft' ? -GRID : e.key === 'ArrowRight' ? GRID : 0;
+    const dy = e.key === 'ArrowUp' ? -GRID : e.key === 'ArrowDown' ? GRID : 0;
+    doc.change(() => {
+      for (const key of doc.faceSel) {
+        const el = els.get(key);
+        if (!el) continue;
+        const r = rectOf(el.box);
+        doc.setPanelItem(key, { x: Math.max(0, snap(r.x, GRID) + dx), y: Math.max(0, snap(r.y, GRID) + dy) });
+      }
+    });
+    return true;
+  }
+  return false;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// La fiche : la face-avant, ou l'élément choisi
+// ------------------------------------------------------------------------------------------------------------------
+
+export function renderFaceInspector(rootEl, doc, titleLine) {
+  const items = faceItems(doc);
+  const chosen = doc.faceMode === 'edit' ? items.filter((it) => doc.faceSel.has(it.key)) : [];
+  if (chosen.length === 1) {
+    elementSheet(rootEl, doc, chosen[0], titleLine);
+    return;
+  }
+  const shown = items.filter((it) => !it.decor && !it.hidden);
+  const controls = shown.filter((it) => it.control).length;
+  const refusal = faceRefusal(doc);
+  const less = faceLess(doc);
+  put(rootEl,
+    titleLine(doc.cls ? doc.member : doc.name, 'faceavant', 'la face-avant'),
+    h('p', { class: 'insp-kind' }, `Face-avant du VI « ${doc.name} »`),
+    h('p', { class: 'insp-hint', 'data-key': 'face-count' }, chosen.length > 1 ? `${chosen.length} éléments choisis : les flèches les déplacent, Suppr les retire.`
+      : `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}.`),
+    refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
+    less.length ? h('p', { class: 'insp-hint', 'data-key': 'face-less' },
+      `Sans élément : ${less.map((v) => `« ${v.name} » (${typeLabel(typeOf(doc, v))})`).join(', ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null,
+    doc.faceMode === 'edit' ? h('p', { class: 'insp-hint' }, 'Choisissez un élément pour le régler ; un clic droit sur la feuille ajoute un texte, un cadre, une variable locale.')
+      : h('p', { class: 'insp-hint' }, '« Modifier » dispose et règle les éléments. « Exécuter ce VI » le lance seul, avec les valeurs de ses commandes.'));
+  if (isMain(doc) && chosen.length === 0) ihmSheet(rootEl, doc);
+}
+
+// Les réglages d'un graphe (0.60) : ses axes, son tracé, ses courbes.
+function graphSheet(rootEl, doc, it, { set, text, number }) {
+  const chart = it.style === 'chart';
+  const regular = it.style === 'graph' && !isSignal(it.type, fieldsOf(doc));
+  const yesNo = (key, on, off, yes, label, hint) => field(label, select('fa-' + key, it.props[key] ? '1' : '', [['', off], ['1', yes]],
+    (v) => set({ [key]: v === '1' ? on : null })), hint);
+  put(rootEl,
+    text('xLabel', 'Nom de l\'axe X', 'Écrit sous l\'axe : temps (s), fréquence (Hz).'),
+    text('yLabel', 'Nom de l\'axe Y', 'Écrit le long de l\'axe : tension (V).'),
+    number('yMin', 'Y minimum', 'Le bas de l\'axe Y ; vide : automatique.'),
+    number('yMax', 'Y maximum', 'Le haut de l\'axe Y ; vide : automatique.'),
+    chart ? null : number('xMin', 'X minimum', 'La gauche de l\'axe X ; vide : automatique.'),
+    chart ? null : number('xMax', 'X maximum', 'La droite de l\'axe X ; vide : automatique.'),
+    regular ? number('x0', 'Origine de X', 'L\'abscisse du premier point du tableau ; vide : 0.') : null,
+    regular ? number('dx', 'Pas de X', 'L\'écart entre deux points : 0.001 pour un point par milliseconde ; vide : 1.') : null,
+    field('Tracé', select('fa-plot', it.props.plot || defaultPlot(it.type, it.style), [['line', 'Ligne'], ['points', 'Points'], ['both', 'Ligne et points']],
+      (v) => set({ plot: v === defaultPlot(it.type, it.style) ? null : v })), 'Des points reliés par une ligne, ou chacun sa marque.'),
+    chart ? number('history', 'Historique', 'Le nombre de points que le graphe garde : 1 024 d\'office, 65 536 au plus.') : null,
+    chart ? field('Axe X', select('fa-xMode', it.props.xMode === 'time' ? 'time' : 'index', [['index', 'Numéro du point'], ['time', 'Temps écoulé (s)']],
+      (v) => set({ xMode: v === 'time' ? 'time' : null })), 'Le rang de chaque écriture, ou l\'instant où le diagramme l\'a faite.') : null,
+    chart ? yesNo('clearOnRun', true, 'Le graphe continue', 'Le graphe s\'efface', 'À chaque exécution', 'Garder les points des exécutions précédentes, ou repartir d\'un graphe vide.') : null,
+    it.style === 'xy' ? yesNo('square', true, 'Libre', 'Orthonormé', 'Repère', 'Orthonormé : une unité a la même longueur sur les deux axes ; un cercle reste un cercle.') : null,
+    field('Noms des courbes', textInput('fa-names', it.props.names ?? '', (v) => set({ names: v.replace(/\s+$/, '') }), true),
+      'Un par ligne, dans l\'ordre des courbes ; une ligne vide garde le nom d\'office.'));
+  // Les autres indicateurs de la face-avant que ce graphe peut tracer avec le sien.
+  const items = faceItems(doc);
+  const choices = moreChoices(doc, it, items);
+  if (!choices.length) return;
+  const now = moreOf(doc, it, items).map((o) => o.v.id);
+  put(rootEl, h('div', { class: 'insp-field', 'data-key': 'fa-more' },
+    h('span', { class: 'insp-label has-tip', title: 'Les indicateurs de cette face-avant qui se tracent de la même façon : cochés, ce graphe montre aussi leur courbe.' }, 'Tracer aussi'),
+    choices.map((o) => h('label', { class: 'insp-check' },
+      h('input', {
+        type: 'checkbox', 'data-key': 'fa-more-' + o.v.id, checked: now.includes(o.v.id) ? true : null,
+        onchange: (e) => {
+          const next = e.target.checked ? [...now, o.v.id] : now.filter((id) => id !== o.v.id);
+          set({ more: next.length ? next : null });
+        },
+      }),
+      h('span', {}, o.v.name)))));
+}
+
+function elementSheet(rootEl, doc, it, titleLine) {
+  const key = it.key;
+  const set = (patch) => doc.change(() => doc.setPanelItem(key, patch));
+  const text = (k, label, hint, multi = false) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => set({ [k]: v.trim() }), multi), hint);
+  const number = (k, label, hint) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => {
+    const n = Number(String(v).replace(',', '.'));
+    set({ [k]: v.trim() === '' || !Number.isFinite(n) ? null : n });
+  }), hint);
+  if (it.decor) {
+    put(rootEl,
+      titleLine(it.decor === 'frame' ? 'Cadre' : 'Texte', 'faceavant', 'la face-avant'),
+      h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
+      text('text', it.decor === 'frame' ? 'Titre' : 'Texte', 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
+      h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
+    return;
+  }
+  const { base, rank } = splitType(it.type);
+  const plot = isPlot(it.style);
+  const number0 = rank === 0 && (isIntBase(base) || isFloatBase(base)) && !plot;
+  const styles = stylesFor(it.type, it.control, fieldsOf(doc));
+  put(rootEl,
+    titleLine(it.v.name, 'faceavant', 'la face-avant'),
+    h('p', { class: 'insp-kind' }, `${it.control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
+    styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null })), 'Ce que l\'élément est sur la face-avant.') : null,
+    text('label', 'Libellé', 'Le nom montré sur la face-avant ; vide : celui de la variable.'));
+  if (it.type === 'bool' && it.control) {
+    const action = ACTIONS.some(([id]) => id === it.props.action) ? it.props.action : it.style === 'button' ? 'latch-release' : 'switch-press';
+    put(rootEl,
+      field('Action mécanique', select('fa-action', action, ACTIONS.map(([id, name]) => [id, name]), (v) => set({ action: v })),
+        'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
+      h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2] + (isLatch(action) ? ' À lire dans une boucle.' : '')));
+    if (it.style === 'button') put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
+  }
+  if (it.type === 'bool' && it.style !== 'button') {
+    put(rootEl, text('onText', 'Texte à vrai', 'Écrit à côté de l\'élément quand la valeur est vraie ; vide : « vrai ».'),
+      text('offText', 'Texte à faux', 'Écrit quand elle est fausse ; vide : « faux ».'));
+    if (it.style === 'led') {
+      put(rootEl, field('Couleur', select('fa-color', it.props.color || '', [['', 'Vert'], ['red', 'Rouge'], ['amber', 'Orange'], ['blue', 'Bleu']],
+        (v) => set({ color: v })), 'La couleur du voyant allumé.'));
+    }
+  }
+  if (number0) {
+    put(rootEl,
+      number('min', 'Minimum', it.control ? 'La plus petite valeur que la commande accepte ; vide : celle du type.' : 'Le bas de la barre.'),
+      number('max', 'Maximum', it.control ? 'La plus grande valeur que la commande accepte ; vide : celle du type.' : 'Le haut de la barre.'),
+      it.control ? number('step', 'Pas', 'Ce qu\'ajoute ou retire une flèche ; vide : 1.') : null,
+      text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.'),
+      isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
+  }
+  if (plot) graphSheet(rootEl, doc, it, { set, text, number });
+  if (it.type === 'string') put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
+    (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
+  if (it.control && it.type !== 'bool' && !(isEnum(it.type) && rank === 0) && !isScalarCluster(it.type)) {
+    put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
+      'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
+  }
+  if (it.v.scope === 'local') {
+    put(rootEl, field('Rôle', select('fa-role', it.control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']],
+      (v) => set({ role: v === 'control' ? 'control' : null, style: null })), 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
+  }
+  put(rootEl, h('div', { class: 'insp-actions' },
+    h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme'),
+    it.item && Number.isFinite(it.item.x) ? h('button', { type: 'button', onclick: () => set({ x: null, y: null, w: null, h: null }) }, 'Remettre à sa place') : null,
+    h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Retirer de la face-avant')));
+}

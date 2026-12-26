@@ -451,7 +451,7 @@ def test_nature_du_selecteur_ecrite(tmp_path):
     code, out = check(tmp_path / "bool", project("bool", [({"values": [1]}, "a"), ({"default": True}, "b")], "bool"))
     assert code == 1 and "Une condition sur un booléen a deux cas, Vrai et Faux." in out
     code, out = check(tmp_path / "inconnu", project("float", [({"values": [1]}, "a"), ({"default": True}, "b")], "i32"))
-    assert code == 1 and "Le sélecteur de la condition (« selector ») est « bool », « int » ou « string »." in out
+    assert code == 1 and "Le sélecteur de la condition (« selector ») est « bool », « int », « string » ou « enum »." in out
 
 
 # --- structure de désactivation -------------------------------------------------------------------

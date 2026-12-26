@@ -1,0 +1,886 @@
+// help.js — l'aide de Filaire (0.44) : une fenêtre à part, ses sujets à gauche, rangés par groupe, leur contenu à droite,
+// et une recherche dans tous à la fois. Les vues ne gardent pas les explications de leurs mécanismes : elles les
+// laissent ici, et n'en gardent qu'un bouton « ? » (helpButton), qui ouvre l'aide au bon sujet, et le survol de leurs
+// commandes. Chaque sujet : un titre, une introduction (des paragraphes, `code` entre accents graves), puis des lignes,
+// un geste ou une notion et ce qu'il fait.
+
+import { h } from './util.js';
+import { S } from './store.js';
+
+const GROUPS = ['Prise en main', 'Diagramme', 'Données', 'Communication', 'Projet'];
+
+const TOPICS = [
+  {
+    id: 'diagramme', group: 'Prise en main', title: 'Construire un diagramme',
+    intro: [
+      'Un VI est un diagramme : des blocs reliés par des fils. Une donnée part d\'une sortie et arrive à une ou plusieurs entrées ; un bloc s\'exécute quand tout ce qu\'il reçoit est prêt.',
+      'Un fil se déplace segment par segment : tirez un tronçon vertical de côté, un tronçon horizontal vers le haut ou le bas. Un tracé choisi à la main se garde ; « Tracé automatique », dans les propriétés du fil ou son menu, le rend.',
+    ],
+    rows: [
+      ['Glisser un bloc de la palette', 'le pose sur la feuille (ou clic sur le bloc, puis clic sur la feuille)'],
+      ['Clic droit sur la feuille', 'ouvre le menu de pose : ce que l\'on y choisit vient à cet endroit'],
+      ['Clic sur une broche, puis clic sur une autre', 'crée un fil ; entre les deux, le fil suit la souris, et un clic dans le vide y pose un point d\'ancrage par où il passera'],
+      ['Retour arrière, Échap, clic droit', 'pendant qu\'un fil suit la souris : retire son dernier point d\'ancrage, ou l\'abandonne'],
+      ['Suppr', 'pendant qu\'un fil décroché d\'une entrée suit la souris : le supprime'],
+      ['Tirer d\'une broche à une autre', 'crée aussi un fil ; partir d\'une entrée câblée (clic ou tirer) décroche le fil'],
+      ['Depuis une entrée, clic sur un fil', 'branche l\'entrée sur ce fil : elle en prend la source, et le nouveau fil s\'en détache à cet endroit'],
+      ['Depuis une sortie, clic sur un fil', 'donne cette source au fil, à partir de cet endroit : l\'entrée où il arrive la reçoit, comme celles des fils qui passent par là'],
+      ['Ctrl + clic sur un fil', 'en fait partir un nouveau fil, de ce point, avec la même source (aussi dans le menu du fil)'],
+      ['Clic droit sur une broche', 'crée une constante ou une variable déjà reliée'],
+      ['Constante sur une entrée qui attend certaines valeurs', 'les cas d\'une condition, même dans un sous-VI : la constante créée prend la première et ouvre leur liste ; son chevron ▾, ou un double-clic, la rouvre ; une autre valeur se saisit toujours'],
+      ['Tirer un segment de fil', 'le déplace en travers de sa direction : on choisit ainsi par où passe le fil, et ce tracé suit les blocs'],
+      ['Tirer le segment qui touche une broche', 'laisse un bout contre la broche et ajoute deux coudes : le fil contourne ce qui le gênait'],
+      ['Alt + tirer un segment', 'ne déplace que le fil saisi, quand plusieurs fils d\'une même sortie suivent ce tronçon'],
+      ['Clic droit sur un fil', '« Tracé automatique » lui rend le tracé qu\'il prend seul'],
+      ['Clic sur un fil', 'ses propriétés disent ce qu\'il porte, son type, d\'où il part et où il arrive, ses autres destinations, et ce qu\'il devient dans le C++'],
+      ['Double-clic sur un bloc', 'modifie une valeur, bascule un booléen, ouvre un sous-VI'],
+      ['Glisser un VI de la liste des projets', 'l\'appelle comme sous-VI'],
+    ],
+  },
+  {
+    id: 'pose', group: 'Prise en main', title: 'Menu de pose',
+    rows: [
+      ['Saisir quelques lettres', 'cherche dans les noms, les mots-clés et les familles ; Entrée pose le premier résultat'],
+      ['« Derniers posés »', 'les blocs posés le plus récemment, d\'où qu\'ils viennent : un clic les repose'],
+      ['Tuile d\'une famille', 'sa plaque s\'ouvre à côté dès que le pointeur s\'y attarde, ou au clic ; ses blocs y sont rangés en sous-groupes'],
+      ['Les deux boutons à droite du champ', 'présentent le menu en tuiles ou en liste repliable ; le choix se retient'],
+      ['Flèches, Entrée, Échap', 'parcourent les tuiles et les blocs, ouvrent une famille ou posent le bloc, reviennent d\'un pas'],
+    ],
+  },
+  {
+    id: 'blocs', group: 'Prise en main', title: 'Blocs',
+    rows: [
+      ['Clic droit sur un bloc, « Remplacer par… »', 'met un autre bloc à sa place, de sa famille ou d\'une autre : ses fils suivent, et ceux qui ne le peuvent pas sont annoncés'],
+      ['« Ajouter une entrée », « Retirer la dernière entrée »', 'sur Additionner, Multiplier, Max et min, Et, Ou, Concaténer, Concaténer des tableaux, Construire un tableau'],
+      ['« Ajouter un indice », « Ajouter un champ »…', 'sur Indexer un tableau, Remplacer un élément, Sous-tableau, Sous-chaîne, Code d\'un caractère et les blocs de bits : chaque exemplaire a ses entrées et sa sortie ; un indice non câblé prend celui qui suit le précédent'],
+      ['Poignée sous un tel bloc', 'se tire vers le bas pour ajouter des entrées, vers le haut pour en retirer'],
+      ['« Placer dans », dans ce menu', 'entoure la sélection d\'une boucle, d\'une condition, d\'une séquence ou d\'une gestion d\'erreur'],
+      ['Clic droit sur le bord d\'une boucle, « Remplacer par »', 'en fait une boucle While, For ou cadencée ; tunnels, registres et contenu restent'],
+    ],
+  },
+  {
+    id: 'projets', group: 'Projet', title: 'Workspace et projets',
+    rows: () => [
+      ['Projet actif, en gras dans l\'arborescence', 'celui que compilent F5 et Ctrl+B, quel que soit l\'onglet affiché'],
+      ['Clic droit sur un projet', 'en fait le projet actif, le renomme, le duplique, ouvre son dossier, le supprime'],
+      ['Clic droit sur un VI', 'l\'ouvre, en fait le VI principal, le renomme, le duplique, le supprime'],
+      ['Bouton « ⋯ » du panneau Workspace', 'ajoute un exemple, importe un projet, ouvre ou crée un autre workspace'],
+      ['Chevron ▸ devant un VI', 'montre ou replie les sous-VI qu\'il appelle'],
+      ['Supprimer', 'déplace dans la corbeille du workspace, le dossier « .corbeille » : rien n\'est effacé'],
+      S.info?.quitWithWindow
+        ? ['Fermer la fenêtre de l\'éditeur', 'arrête Filaire, et le programme en cours avec lui ; une modification non enregistrée le fait demander d\'abord']
+        : ['Arrêter Filaire', 'Ctrl+C dans sa console, ou la fermer'],
+    ],
+  },
+  {
+    id: 'variables', group: 'Diagramme', title: 'Variables',
+    intro: [
+      'Une variable porte un nom ; ses accès la lisent ou l\'écrivent, sans fil entre eux. Sa portée vaut pour tous ses accès : locale, elle n\'existe que dans ce VI ; entrée du VI, l\'appelant la fournit, et ce que le VI y écrit ne lui revient pas ; sortie du VI, elle est rendue à l\'appelant ; entrée et sortie, fournie puis rendue, modifiée : l\'appel la reçoit à gauche et la redonne à droite.',
+      'Sa valeur initiale : celle d\'une locale au début de chaque exécution du VI ; celle d\'une entrée quand rien n\'est câblé sur l\'appel, ou quand l\'option n\'est pas donnée en ligne de commande ; celle d\'une sortie quand rien n\'y est écrit.',
+      'Partagée entre des tâches, chaque lecture et chaque écriture passe par un verrou, et chaque lecture en prend une copie.',
+    ],
+    rows: [
+      ['Variable', 'une valeur qui porte un nom : on l\'écrit à un endroit du diagramme, on la lit à un autre, sans fil entre les deux'],
+      ['Clic sur le chevron ▾, ou double-clic', 'liste les variables : en choisir une, ou saisir un nom (un nom existant désigne la même variable)'],
+      ['Clic droit sur une variable', 'la fait passer de la lecture (broche à droite) à l\'écriture (broche à gauche)'],
+      ['Portée, dans les propriétés', 'locale au VI, entrée ou sortie du VI (ses broches quand un autre VI l\'appelle) ; elle vaut pour tous les accès de la variable'],
+      ['« Entrée et sortie du VI »', 'le VI la reçoit, la modifie et la rend : l\'appel la reçoit à gauche et la redonne à droite, sur la même ligne ; le C++ la passe par référence'],
+      ['« Variables globales », dans l\'arborescence', 'la page du projet où se déclarent les variables et les constantes communes à tous ses VI'],
+      ['« Macros », dans l\'arborescence', 'la page des #define du projet, que voient tous ses VI : pour la compilation conditionnelle, et des valeurs que le bloc « Valeur d\'une macro » lit'],
+      ['Clic droit sur un VI, « Macros du VI »', 'la page de ses propres macros, qui s\'enregistrent avec lui (Ctrl+S) et s\'annulent avec lui (Ctrl+Z)'],
+      ['Sur une page des macros', 'macros, macros-fonctions NOM(a, b) et directives #ifdef, #ifndef, #if, #elif, #else, #endif, #undef, #error ; « ⋯ » insère dessous, entoure d\'une condition, retire ; la colonne « Compilée » dit ce qui compte'],
+      ['« #ifdef », « #ifndef », « #if », parmi les structures', 'une désactivation selon une condition : son cadre Actif est compilé si la macro est définie, ou la condition vraie ; « Placer dans » y met une sélection'],
+      ['« Appeler une macro », parmi les constantes', 'appelle une macro-fonction : une entrée par paramètre, autant que voulu pour « ... »'],
+      ['Onglet numéroté sur un bloc', 'son rang d\'exécution dans le cadre : sans fil entre eux, les blocs s\'exécutent de gauche à droite, puis de haut en bas'],
+      ['« Affichage », dans les propriétés d\'un entier', 'montre une constante ou une variable entière en décimal, en hexadécimal (0x0FFF) ou en binaire (0b0101_1010) ; un entier se saisit dans les trois'],
+    ],
+  },
+  {
+    id: 'sousvi', group: 'Diagramme', title: 'Sous-VI',
+    rows: [
+      ['Tirer un cadre sur le fond, clic gauche enfoncé', 'sélectionne les blocs qu\'il touche ; Maj + clic en ajoute ou en retire un'],
+      ['Clic droit sur la sélection, « Créer un sous-VI à partir de la sélection… »', 'les blocs partent dans un nouveau VI, et un appel prend leur place : les fils coupés deviennent ses entrées et ses sorties'],
+      ['Variable du VI que la sélection lit ou écrit', 'elle reste dans le VI : sa valeur entre dans le sous-VI, ou en sort, par un accès posé contre l\'appel'],
+      ['Bloc resté dehors entre deux blocs de la sélection', 'la sélection est refusée, avec son nom : ajoutez-le, ou retirez ce qu\'il alimente'],
+      ['Message orange après la création', 'ce que le sous-VI change : un ordre d\'exécution, l\'ordre des sorties du VI, l\'effet d\'une erreur ; Ctrl+Z revient en arrière'],
+      ['Plusieurs VI au même nom, aux entrées différentes', 'des surcharges d\'une même fonction : l\'appel choisit la sienne (aide « Surcharge »)'],
+    ],
+  },
+  {
+    id: 'generique', group: 'Diagramme', title: 'VI génériques',
+    intro: [
+      'Une entrée, une sortie, une entrée et sortie d\'un VI peut être générique : « Nombre générique (T) » ou « Valeur générique (T) », en valeur simple ou en tableau. Ces bornes partagent un type T, que chaque appel déduit de ce qu\'il y câble, comme pour les blocs de base : le même diagramme sert pour tous les types.',
+      'Le VI devient un modèle de fonction C++, template <typename T>. Sa vérification se fait pour chaque type que le projet emploie : une faute est dite sur l\'appel, et dans le VI avec le type en cause.',
+    ],
+    rows: [
+      ['« Type », dans les propriétés d\'une entrée ou d\'une sortie', '« Nombre générique (T) » : un nombre réel ; « Valeur générique (T) » : toute valeur ; « Forme » : T, ou un tableau de T'],
+      ['Sortie au type automatique', 'prend le type que le diagramme y écrit : T s\'il le suit, sinon le même type pour tous les appels'],
+      ['Appel du VI', 'T se déduit de ce qui est câblé sur ses entrées génériques ; deux entrées qui reçoivent des types différents s\'accordent sur un type commun, sinon l\'appel le dit ; un nombre sans rien de câblé est un flottant (DBL)'],
+      ['Propriétés de l\'appel', 'disent le type T de cet appel ; celles du VI, sa fonction C++ et ses instances, les types que le programme emploie'],
+      ['Dans un nœud de code', 'vi_Carre(x, y) appelle le VI par son nom, avec les types que le projet emploie ; vi_Carre<float>(x, y) en ajoute l\'instance float, vérifiée comme un appel dessiné ; Ctrl+Espace propose les VI du projet'],
+      ['Dans le code C++', 'template <typename T> void vi_Carre(const T& x, T& y) ; un seul corps défini dans vi_Carre.cpp, suivi de « template void vi_Carre<double>(…) » par type, ou une spécialisation par type quand le C++ change d\'un type à l\'autre'],
+      ['Limites', 'un seul type T par VI ; ni le VI principal, ni un membre de classe, ni une surcharge, ni une forme variadique'],
+      ['« Lieu de l\'appel », dans la famille Variables', 'où le VI est appelé : « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) », puis le VI, le bloc, le fichier et la ligne'],
+      ['« Texte de l\'argument »', 'ce que l\'appel câble sur une entrée choisie dans ses propriétés : « constante 2.5 », « variable « tension » » ; l\'équivalent de #x dans une macro'],
+      ['Ces deux nœuds dans le C++', 'des arguments cachés, après les autres : const flrt::Appel& fl_appel, const char* fl_texte_x ; un appel depuis un nœud de code ne les donne pas, le compilateur dit seulement son fichier et sa ligne'],
+    ],
+  },
+  {
+    id: 'specialisation', group: 'Diagramme', title: 'Structure de spécialisation',
+    intro: [
+      'Dans un VI générique, une spécialisation a un cadre par sorte de type. Chaque appel garde le premier cadre qui accepte son type T, dans l\'ordre des cadres, à défaut le cadre par défaut. Le C++ de cette instance ne contient que ce cadre : une spécialisation de la fonction par type.',
+      'Un cadre n\'est vérifié que pour les types qui le gardent : dans un cadre « entier », T est un entier, et les blocs de bits l\'acceptent. Une faute y est dite sur l\'appel et dans le VI, avec le type en cause. Un type qu\'aucun cadre n\'accepte, sans cadre par défaut, est une erreur de l\'appel.',
+    ],
+    rows: [
+      ['« Spécialisation », dans les structures, avec #ifdef et #if', 'pose la structure : un cadre pour les entiers, et un cadre par défaut'],
+      ['Propriétés de la structure', 'les sortes de type et les types précis du cadre affiché, le cadre par défaut, son rang (« Plus tôt », « Plus tard ») ; le cadre que garde chaque appel'],
+      ['Sortes de type', 'entier, entier signé, entier non signé, flottant, nombre réel (entier ou flottant), complexe, booléen, chaîne, énumération, cluster, tableau, dictionnaire, image, son, matrice'],
+      ['Types précis', 'f64, u8, string, f64[], un cluster ou une énumération du projet : ce type seulement ; un cadre « u8 » placé avant un cadre « entier » prend les octets à part'],
+      ['Double-clic sur la légende, ou clic droit, « Types de ce cadre… »', 'les saisit d\'un coup : entier, flottant, Mesure, défaut'],
+      ['Pastille de la légende', 'les types T des appels qui gardent le cadre affiché ; « aucun appel » : il n\'est pas compilé, et se montre hachuré'],
+      ['Tunnel de sortie', 'se câble dans chaque cadre qu\'un appel garde ; un cadre que rien ne garde peut rester vide'],
+      ['Différence avec LabVIEW', 'le cadre se choisit par ses types, pas parce qu\'il compile : une faute dans le cadre choisi est dite, pas sautée en silence'],
+      ['Dans le code C++', 'template <> void vi_Formater<int32_t>(…) : une spécialisation par type, qui ne contient que le cadre qu\'il garde'],
+      ['Limites', 'un seul type T, celui du VI ; la structure ne sert que dans un VI générique'],
+    ],
+  },
+  {
+    id: 'code', group: 'Diagramme', title: 'Nœud de code C++',
+    rows: [
+      ['« Nœud de code C++ », parmi les structures', 'un bloc dont on écrit le corps en C++ : ses entrées et ses sorties sont des variables du code'],
+      ['Double-clic sur le nœud', 'ouvre son texte ; Tab indente, Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne'],
+      ['Ctrl+Espace, dans le texte', 'propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI, les VI du projet ; Entrée ou Tab insère'],
+      ['vi_Mesure(x, y), dans le texte', 'appelle le VI « Mesure » par le nom de sa fonction : ses entrées, puis ses sorties ; un VI générique prend son type entre chevrons, vi_Carre<float>(x, y)'],
+      ['Clic droit sur le nœud', 'ajoute une entrée ou une sortie, lui donne un titre'],
+      ['Clic droit sur une de ses broches', 'change son nom (le texte suit) ou son type, la monte, la descend, la retire'],
+      ['Coin bas droit', 'le redimensionne'],
+      ['« return », dans le texte', 'termine le code du nœud, pas le VI ; une ligne « #include <…> » remonte en tête du fichier'],
+      ['Erreur du compilateur', 'revient sur le bloc d\'où vient la ligne fautive et, pour un nœud de code, sur la ligne de son texte ; un clic sur l\'erreur l\'ouvre à cet endroit'],
+    ],
+  },
+  {
+    id: 'structures', group: 'Diagramme', title: 'Structures',
+    rows: [
+      ['Glisser un bloc dans une structure', 'l\'y fait entrer ; l\'en sortir de la même façon'],
+      ['Tirer un fil à travers un bord', 'crée le tunnel qui fait entrer ou sortir la donnée'],
+      ['Relâcher un fil sur le bord d\'une structure', 'y pose un tunnel, à la main : la valeur entre (ou sort) là, pour être reprise ensuite d\'un autre fil'],
+      ['Tirer un fil d\'un bloc à un autre en passant dans une structure', 'le fil la traverse, par deux tunnels montrés avant de relâcher : ce qui le reçoit attend que la structure ait fini'],
+      ['Contourner la structure, ou tenir Alt', 'le fil passe derrière elle, estompé, sans y être câblé'],
+      ['Clic droit sur un fil qui croise une structure', '« Faire passer par… » l\'y câble après coup'],
+      ['Clic droit sur une sélection', '« Placer dans » une boucle, une condition, une séquence ; ou « Désactiver ce code »'],
+      ['Clic droit sur le bord d\'une structure', 'ses réglages : registre à décalage d\'une boucle, cas d\'une condition, cadres d\'une séquence'],
+      ['Clic droit sur un tunnel de boucle', '« Remplacer par un registre à décalage » : le tunnel d\'entrée et le tunnel de sortie qui en dépend n\'en font qu\'un, fils gardés'],
+      ['Registre « sur une variable »', 'la boucle lit la variable au début de chaque tour et l\'écrit à la fin, sans copie (clic droit sur le registre, ou propriétés de la boucle)'],
+      ['« Retirer …, garder son contenu », dans ce menu', 'retire le cadre et laisse ses blocs sur la feuille, reliés en direct ; Suppr supprime tout'],
+      ['Flèches ◂ ▸ de la légende', 'affichent le cas ou le cadre précédent, suivant'],
+      ['Coin bas droit d\'une structure', 'la redimensionne'],
+    ],
+  },
+  {
+    id: 'ordre', group: 'Diagramme', title: 'Ordre et choix d\'exécution',
+    intro: [
+      'Dans un cadre, un bloc attend ceux dont il reçoit un fil ; les autres s\'exécutent de gauche à droite, puis de haut en bas. Les accès à une variable dont l\'ordre compte sont toujours numérotés ; « Numéroter tous les blocs », dans les propriétés du VI (touche O), montre le rang de chacun.',
+      'Une séquence à plat passe une valeur d\'un cadre au suivant par un fil, dont le passage, un carré marqué d\'un chevron, se pose sur le trait de séparation ; il ne remonte pas vers un cadre précédent. Empilée, clic droit sur la sortie qui la donne, « Passer cette valeur aux cadres suivants » : elle attend sur leur bord gauche. Un clic droit sur le bord d\'un cadre le déplace ou le supprime.',
+      'Une condition sur une chaîne compare les textes exactement, majuscules et accents compris ; sur un entier, un flottant câblé est arrondi à l\'entier le plus proche. Chaque cas a son propre diagramme : un tunnel de sortie se câble dans tous.',
+      'Une désactivation garde le cadre écarté sur le diagramme, hachuré : il est vérifié, mais rien n\'en est généré. « Selon Débogage », le cadre Actif s\'exécute quand « Débogage » est coché ; « selon une condition », il est compilé quand la condition est vraie, entre `#if` et `#else`.',
+    ],
+    rows: [
+      ['Séquence', 'exécute ses cadres dans l\'ordre, côte à côte ou empilés'],
+      ['Tirer un fil d\'un cadre à un cadre suivant', 'y fait passer la valeur : un passage, carré marqué d\'un chevron, se pose sur le trait de séparation'],
+      ['Clic droit sur une sortie, dans une séquence', '« Passer cette valeur aux cadres suivants » : elle attend sur leur bord gauche quand la séquence est empilée'],
+      ['Trait entre deux cadres', 'se tire pour élargir le cadre de gauche'],
+      ['Condition', 'aiguille sur un booléen, ou sur un entier ou une chaîne : des valeurs par cas, et un cas par défaut ; sur une énumération : un cas par valeur'],
+      ['Double-clic sur la légende d\'une condition', 'saisit les valeurs du cas affiché : 1, 2, 3 ou marche, "arrêt, net"'],
+      ['Désactivation', 'met du code de côté, hachuré, sans le supprimer ; un clic sur son état l\'active ou la désactive'],
+      ['Désactivation « selon Débogage »', 'exécute son cadre Actif quand la case Débogage est cochée, son cadre Inactif sinon'],
+      ['Boucle While, « Continuer si vrai »', 'inverse le sens de sa condition (propriétés, ou clic droit sur le bord)'],
+    ],
+  },
+  {
+    id: 'temps', group: 'Diagramme', title: 'Temps et erreurs',
+    intro: [
+      'Une boucle cadencée commence son premier tour tout de suite, chacun des suivants à son échéance, comptée depuis le départ : la durée du contenu ne décale pas la cadence. Si un tour dure plus que la période, le suivant commence aussitôt et « en retard » le signale. Une variable câblée sur N ou sur la période permet de les changer en cours de route : la boucle les relit à chaque tour.',
+      'Une gestion d\'erreur a trois cadres : « Essayer », ce qui peut échouer, interrompu là où l\'erreur est levée, même au fond d\'un sous-VI ; « En cas d\'erreur », ce qu\'on fait alors ; « Dans tous les cas », ce qu\'on fait toujours, fermer un fichier, couper une alimentation. Après eux, l\'exécution continue à la suite de la structure ; câblez Vrai sur la borne ↑ pour que l\'erreur reprenne son chemin. Un tunnel de sortie se câble dans « Essayer », et dans « En cas d\'erreur » quand ce cadre attrape l\'erreur.',
+    ],
+    rows: [
+      ['Boucle cadencée', 'un tour par période ; ses bornes de droite se relisent à chaque tour : ms (période), N (tours), 0 (remise à zéro), ■ (arrêter)'],
+      ['Bornes i, t et ! d\'une boucle cadencée', 'le numéro du tour, l\'instant prévu de son début en millisecondes, et s\'il a commencé en retard'],
+      ['Gestion d\'erreur', 'trois cadres : Essayer, En cas d\'erreur, Dans tous les cas ; les flèches de la légende passent de l\'un à l\'autre'],
+      ['Bornes # et ab du cadre « En cas d\'erreur »', 'le code et le message de l\'erreur attrapée ; ↑ la relance'],
+      ['Cadre « En cas d\'erreur » vide', 'l\'erreur n\'est pas attrapée : elle continue après « Dans tous les cas »'],
+      ['Bloc « Lever une erreur »', 'interrompt l\'exécution ; sans rien pour l\'attraper, le programme s\'arrête en l\'affichant'],
+    ],
+  },
+  {
+    id: 'taches', group: 'Diagramme', title: 'Tâches',
+    intro: [
+      'Le contenu d\'une tâche s\'exécute dans un fil à lui, en même temps que le reste du diagramme. Elle part dès que ce qu\'elle reçoit par ses tunnels d\'entrée est prêt, avec la valeur de ce moment-là. Le diagramme l\'attend juste avant le premier bloc qui lit l\'un de ses tunnels de sortie, et au plus tard à la fin du cadre qui la contient ; une erreur levée dans la tâche reprend alors son chemin.',
+      'Une variable que la tâche partage avec le reste du VI, ou avec une autre tâche, se lit et s\'écrit sous un verrou : chaque lecture en prend une copie. Une mise à jour, lire puis écrire, n\'est protégée d\'un bloc à l\'autre que dans une section exclusive.',
+      'La borne ■ prend un jeton d\'arrêt (« Obtenir un jeton d\'arrêt »). « Demander l\'arrêt » sur ce jeton fait sortir ses boucles While et cadencées à la fin de leur tour, interrompt ses attentes, et « Arrêt demandé ? » le lui dit. Non câblée, la tâche a le jeton de celle qui la lance. Son nom, facultatif, se lit sur son onglet et la désigne si le programme se bloque.',
+      'Une boucle For aux tours parallèles exécute ses tours en même temps, dans un ordre qui change d\'une exécution à l\'autre : un fil par cœur pour des calculs, un par tour pour des tours qui attendent. Un tunnel de sortie indexé range la valeur de chaque tour à sa place ; un tunnel ordinaire garde celle du dernier tour, N − 1. Pas de registre à décalage. Une variable écrite dans la boucle est partagée entre ses tours ; une erreur levée par un tour empêche d\'en commencer d\'autres, puis reprend son chemin.',
+    ],
+    rows: [
+      ['Tâche', 'son contenu s\'exécute dans un fil à lui, en même temps que le reste du diagramme ; elle part dès que ce qu\'elle reçoit est prêt'],
+      ['Tunnel de sortie d\'une tâche', 'ce qui le lit attend qu\'elle ait fini ; le cadre qui la contient l\'attend aussi, à sa fin'],
+      ['Variable lue ou écrite par une tâche, et par autre chose', 'partagée : chaque accès passe par un verrou, et chaque lecture en prend une copie'],
+      ['Erreur levée dans une tâche', 'reprend son chemin quand on l\'attend : une gestion d\'erreur autour de la tâche l\'attrape'],
+      ['Nom d\'une tâche', 'dans ses propriétés : il se lit sur son onglet, et la désigne si le programme se bloque'],
+      ['Boucle For, « Exécuter les tours en parallèle »', 'ses tours s\'exécutent en même temps, sur plusieurs fils (propriétés, ou clic droit sur le bord) ; elle se dessine comme une pile de feuilles'],
+      ['Tunnel de sortie indexé d\'une boucle parallèle', 'range la valeur de chaque tour à sa place, quel que soit l\'ordre où ils finissent ; pas de registre à décalage'],
+    ],
+  },
+  {
+    id: 'synchro', group: 'Diagramme', title: 'Synchronisation',
+    intro: [
+      'Une section exclusive sans rien sur sa borne de verrou prend celui des variables partagées entre les tâches : une lecture suivie d\'une écriture, compteur = compteur + 1, y forme un tout, qu\'aucune autre tâche ne coupe. Gardez-la courte : une attente sous ce verrou bloque toutes les tâches qui lisent ou écrivent une variable partagée ; une tâche ne s\'y lance pas.',
+      'Un verrou câblé sur la borne : elle n\'exclut que les sections et les blocs « Verrouiller » de ce verrou, et une tâche qui le tient déjà y entre sans attendre. Un sémaphore : elle y tient une place, et pas plus de tâches qu\'il n\'a de places ne s\'y trouvent à la fois. Un verrou lecteurs-écrivain : pour une donnée lue souvent et changée rarement ; une section de lecture s\'exécute avec d\'autres, une section d\'écriture seule, et un écrivain qui attend passe avant les lecteurs qui arrivent.',
+    ],
+    rows: [
+      ['Fil à trait double fin', 'une référence : file d\'attente, notificateur, verrou, verrou lecteurs-écrivain, sémaphore, barrière, compteur atomique, jeton d\'arrêt ; ses copies désignent le même objet'],
+      ['Clic droit sur une entrée de référence', '« Obtenir… » pose le bloc qui crée l\'objet ; avec un nom, il retrouve celui de ce nom, n\'importe où dans le programme'],
+      ['File d\'attente', 'ce qu\'une tâche y dépose, une autre le retire, dans l\'ordre ; fermée et vide, « fermée ? » dit au consommateur de s\'arrêter'],
+      ['Borne ■ d\'une tâche', 'un jeton d\'arrêt : « Demander l\'arrêt » fait finir leur tour à ses boucles et tourner court ses attentes'],
+      ['Section exclusive', 'son contenu s\'exécute sous un verrou, rendu à la fin ; sans rien sur son cadenas, celui des variables partagées : compteur = compteur + 1 ne perd rien'],
+      ['Verrou ou sémaphore sur le cadenas', 'la section n\'exclut que celles du même verrou ; un sémaphore y limite le nombre de tâches à la fois'],
+      ['Verrou lecteurs-écrivain sur le cadenas', 'la section le tient pour écrire, seule, ou pour lire, avec d\'autres lecteurs : le choix est dans ses propriétés, et son onglet le dit'],
+      ['Compteur atomique', 'un entier que plusieurs tâches changent sans verrou et sans rien perdre ; une tâche peut attendre qu\'il atteigne une valeur'],
+      ['Erreur −9, interblocage', 'des tâches s\'attendent l\'une l\'autre, ou plus rien ne peut réveiller le programme : au lieu de rester bloqué, il dit qui attend quoi'],
+    ],
+  },
+  {
+    id: 'instruments', group: 'Communication', title: 'Instruments',
+    rows: [
+      ['Bouton « Instruments »', 'la bibliothèque des profils (les commandes d\'un instrument) et la console, pour essayer une commande à la main'],
+      ['Fil turquoise', 'une session d\'instrument : reliez la sortie « session » de chaque bloc à la suivante, l\'ordre des échanges suit le fil'],
+      ['Clic droit sur une entrée « session »', '« Ouvrir un instrument » pose le bloc qui ouvre la session'],
+      ['Délai dépassé', 'erreur −7 ; la session reste ouverte, et la commande suivante attend d\'abord une réponse en retard pour la jeter'],
+      ['Session dans deux tâches', 'chaque question et sa réponse se suivent, sans que l\'autre tâche s\'intercale'],
+    ],
+  },
+  {
+    id: 'liaisons', group: 'Communication', title: 'Liaisons',
+    rows: [
+      ['Fil bleu à trait double fin', 'une liaison : un port série, une connexion TCP, un pipe nommé, ou un programme lancé dont on tient l\'entrée et la sortie ; reliez la sortie « liaison » de chaque bloc au suivant'],
+      ['Clic droit sur une entrée « liaison »', 'pose le bloc qui l\'ouvre : port série, TCP, pipe nommé, programme'],
+      ['Une chaîne', 'contient les octets, tels quels ; le groupe « Octets » les découpe, les écrit en hexadécimal, en fait des nombres et des sommes de contrôle'],
+      ['« délai dépassé ? »', 'le délai a passé sans que la lecture aboutisse : rien n\'est perdu, ce qui est arrivé attend la lecture suivante ; −1 attend sans fin, 0 n\'attend pas'],
+      ['« fermée ? »', 'l\'autre bout a fermé, et tout a été lu : plus rien ne viendra'],
+      ['« Écouter un port », « Créer un pipe nommé »', 'le côté serveur : « Attendre un client » rend la liaison de chacun'],
+      ['« Recevoir dans une file »', 'la réception se fait en arrière-plan pendant que le diagramme continue ; « Retirer de la file » lit ce qui est arrivé, quand il veut'],
+      ['Fil ardoise à trait double fin', 'une connexion SSH : l\'hôte, le compte, et la façon de s\'y présenter (une clé, ou un mot de passe) ; « Connexion SSH » la crée, et rien n\'est envoyé avant le bloc qui s\'en sert'],
+      ['« Exécuter à distance », « Envoyer un fichier (SCP) »', 'le programme passe par le client OpenSSH du système (ssh, scp), que Windows 10 et 11 fournissent ; « SSH disponible ? » dit s\'il est là'],
+      ['« Ouvrir une liaison SSH »', 'une commande distante qui dure, ou un dialogue : sa liaison se lit et s\'écrit comme les autres'],
+      ['Erreur −10', 'la liaison est fermée ou rompue (câble débranché, connexion perdue), ou n\'a pas pu s\'ouvrir ; une connexion SSH a échoué (hôte muet, clé ou mot de passe refusés)'],
+    ],
+  },
+  {
+    id: 'web', group: 'Communication', title: 'Web',
+    rows: [
+      ['« Lire une adresse (GET) », « Envoyer des données (POST) »', 'le programme fait la requête lui-même, en HTTP ou en HTTPS, sans programme externe ; la réponse en JSON se lit par « Lire dans un texte JSON »'],
+      ['Entrée « session » sans fil', 'les réglages ordinaires : certificat vérifié, redirections suivies, proxy du système'],
+      ['Fil rose à trait double fin', 'une session web : une adresse de base, des en-têtes, des identifiants ou un jeton pour toutes ses requêtes, et les cookies gardés de l\'une à l\'autre'],
+      ['Propriété « Une réponse 4xx ou 5xx est une erreur »', 'cochée, une réponse comme 404 lève l\'erreur −11 ; décochée, elle se lit comme une autre, et la sortie « code » dit ce qu\'il en est'],
+      ['« Télécharger un fichier », « Envoyer un fichier »', 'le fichier passe à mesure, sans tenir en mémoire'],
+      ['« Servir (HTTP) »', 'le programme répond aux navigateurs : « Attendre une requête » rend ce qu\'un client demande, un bloc « Répondre » lui répond ; sans réponse, il reçoit « 404 »'],
+      ['Clic droit sur une entrée « session », « serveur » ou « requête »', 'pose le bloc qui la crée'],
+      ['Dans une tâche priée de s\'arrêter', 'la requête en cours est abandonnée sans erreur : le bloc rend un corps vide, et le code 0'],
+      ['Erreur −11', 'la requête n\'a pas eu de réponse (hôte introuvable, connexion refusée, délai, certificat refusé), ou le serveur a répondu 4xx ou 5xx'],
+    ],
+  },
+  {
+    id: 'systeme', group: 'Communication', title: 'Système',
+    rows: [
+      ['« Ce PC », « Mémoire », « Processeur », « Espace disque »…', 'ce que le programme sait de la machine où il tourne : son nom, le compte, le système et sa version, la mémoire, la batterie, les disques ; cela se lit sous Windows comme sous Linux'],
+      ['« Windows ? »', 'vrai sous Windows, seul système où l\'écran, le clavier, la souris et les fenêtres se lisent : une condition choisit ce que fait le programme ailleurs'],
+      ['Les touches', 'se nomment en clair, en français ou en anglais : « A », « F5 », « Entrée », « Échap », « Ctrl+S », « Alt+F4 » ; un caractère seul désigne la touche qui le donne'],
+      ['Fil violet à trait double fin', 'une fenêtre : « Trouver une fenêtre » la cherche par son titre (en entier, son début ou un morceau), par le programme qui la tient (« notepad.exe ») ou par sa classe ; « trouvée ? » dit s\'il y en a une'],
+      ['Clic droit sur une entrée « fenêtre »', 'pose le bloc qui la trouve, ou qui l\'attend'],
+      ['« Attendre une fenêtre »', 'celle que va ouvrir un programme qu\'on vient de lancer ; « Fermer la fenêtre » attend qu\'elle ait disparu'],
+      ['« Taper un texte », « Appuyer sur des touches », « Cliquer »', 'le clavier et la souris simulés : ils vont à la fenêtre au premier plan, que « Mettre au premier plan » choisit d\'abord'],
+      ['« réussi ? » faux', 'Windows refuse parfois qu\'un programme change la fenêtre au premier plan ; le bouton de la fenêtre clignote alors dans la barre des tâches'],
+      ['Un programme lancé en administrateur', 'ne reçoit pas le clavier et la souris simulés d\'un programme qui ne l\'est pas, et ne dit pas son nom'],
+      ['Dans une tâche priée de s\'arrêter', 'les attentes (une touche, une fenêtre, sa fermeture, la pause entre deux caractères) tournent court'],
+      ['Erreur −13', 'hors de Windows, l\'écran, le clavier, la souris, les fenêtres et la simulation ; un nom de touche inconnu ; aucune fenêtre sur le fil, ou une fenêtre fermée'],
+    ],
+  },
+  {
+    id: 'wifi', group: 'Communication', title: 'Wi-Fi',
+    rows: [
+      ['« Lister les réseaux Wi-Fi »', 'les points d\'accès que voit la carte, du plus fort au plus faible : nom, BSSID, RSSI, canal, bande, sécurité, âge de la mesure ; par l\'API du système (Native Wifi sous Windows, nl80211 sous Linux), sans rien à installer'],
+      ['Le RSSI', 'la puissance reçue d\'un point d\'accès, en dBm : −30 tout près, −90 à la limite. 0 dBm vaut 1 mW ; 10 dB de moins, dix fois moins de puissance'],
+      ['Un réseau, plusieurs BSSID', 'une box et ses répéteurs, ses bandes de 2,4, 5 et 6 GHz : autant de points d\'accès, chacun à son adresse (son BSSID). Pour localiser, désignez-les par leur BSSID'],
+      ['Une interface', 'vide : la première ; sinon un numéro dans l\'ordre de « Lister les interfaces Wi-Fi », ou une partie de son nom'],
+      ['« nouveau balayage ? »', 'vrai : un balayage, attendu jusqu\'à sa fin (quelques secondes) ; faux : ce que le système a vu en dernier, aussitôt. Sous Linux, un balayage demande les droits d\'administrateur ; sans eux, l\'« âge » dit de quand date chaque mesure'],
+      ['Sous Windows 11', 'lister les réseaux et lire la connexion demandent la localisation : Paramètres > Confidentialité et sécurité > Localisation, « Autoriser les applications de bureau à accéder à votre emplacement »'],
+      ['Lisser', 'le RSSI saute de plusieurs dB d\'une mesure à l\'autre : « Lisser le RSSI » sur un tableau de mesures, ou « pas à pas » dans une boucle, son entrée « recommencer ? » vraie au premier tour'],
+      ['La distance', 'le modèle log-distance : RSSI = RSSI à 1 m − 10·n·log₁₀(d). « Calibrer le modèle » trouve le RSSI à 1 m et l\'exposant n d\'après des mesures à des distances connues ; sans calibrage, une estimation du simple au double'],
+      ['« Position par trilatération »', 'la position d\'après les distances de trois points d\'accès ou plus, de positions connues et non alignés ; l\'« écart » dit à quel point les distances s\'accordent'],
+      ['Erreur −18', 'aucune interface Wi-Fi, une interface éteinte ou sa radio coupée, le service WLAN arrêté, Windows qui refuse l\'accès (la localisation), un réglage hors de ses bornes, trop peu de points d\'accès, ou des points alignés'],
+    ],
+  },
+  {
+    id: 'bluetooth', group: 'Communication', title: 'Bluetooth',
+    rows: [
+      ['« Chercher les appareils Bluetooth »', 'les appareils vus pendant la durée, du plus fort au plus faible : nom, adresse, RSSI, type (classique, BLE, les deux), catégorie ; par le système (BlueZ sous Linux, l\'API Bluetooth et WinRT sous Windows), sans rien à installer'],
+      ['Classique ou BLE', 'le Bluetooth classique (BR/EDR) relie casques, téléphones, voitures ; le BLE (Bluetooth Low Energy) sert aux balises, montres et capteurs, qui annoncent leur présence plusieurs fois par seconde'],
+      ['Le RSSI', 'la puissance reçue d\'un appareil, en dBm, comme pour le Wi-Fi ; ses calculs sont ceux de la famille Wi-Fi : « Lisser le RSSI », « Distance d\'après le RSSI », « Calibrer le modèle », « Position par trilatération »'],
+      ['« Mesurer le RSSI d\'un appareil »', 'toutes les mesures de la durée et leurs instants, et leur médiane ; l\'appareil désigné par son adresse ou par son nom'],
+      ['Une adresse qui change', 'un téléphone ou une montre récente change d\'adresse BLE toutes les quelques minutes, pour ne pas être suivi : désignez-le par son nom ; une balise garde la sienne'],
+      ['« Écouter les annonces BLE »', 'chaque annonce : l\'adresse, le nom, le RSSI, la puissance d\'émission, les données du fabricant et de service en hexadécimal, les UUID des services'],
+      ['Une balise iBeacon', '« Lire un iBeacon » lit ses données du fabricant : UUID, major, minor, et sa puissance mesurée à 1 m, le « RSSI à 1 m » de « Distance d\'après le RSSI »'],
+      ['Sous Windows', 'le RSSI ne se mesure que pour un appareil BLE : Windows ne le donne pas pour un appareil classique. La recherche classique dure un multiple de 1,28 s ; le BLE passe par l\'adaptateur par défaut'],
+      ['Sous Linux', 'BlueZ, le service Bluetooth, par le bus système D-Bus ; il ne signale un RSSI que s\'il change, et les données d\'une annonce à chaque fois. Un adaptateur éteint s\'allume par « bluetoothctl power on »'],
+      ['Erreur −19', 'aucun adaptateur, un adaptateur éteint ou bloqué, BlueZ absent ou qui refuse, Windows qui refuse l\'écoute, une durée hors de 0 à 3600 s, un appareil non désigné, des données qui ne sont pas de l\'hexadécimal'],
+    ],
+  },
+  {
+    id: 'gatt', group: 'Communication', title: 'Connexion BLE (GATT)',
+    rows: [
+      ['« Connecter un appareil BLE »', 'se connecte à un appareil BLE (un capteur, une montre, une carte faite main) désigné par son adresse ou par son nom, et lit ses services et ses caractéristiques ; rend un fil « appareil BLE », une référence, comme une caméra'],
+      ['Le GATT', 'un appareil BLE range ses données en services (la batterie, la fréquence cardiaque…), et chacun en caractéristiques, désignées par un UUID : court pour les standards (« 2A19 », le niveau de batterie), entier pour les autres (« 6e400003-b5a3-f393-e0a9-e50e24dcca9e »)'],
+      ['« Lister les caractéristiques »', 'ce que l\'appareil offre : le service, la caractéristique, son nom quand il est connu, et ce qu\'elle permet (lecture, écriture, notification…)'],
+      ['Lire, écrire', 'des octets, dans une chaîne, comme ceux d\'une liaison : « Octet », « Octets en nombres » (le poids faible en tête), « Octets en hexadécimal » et « Hexadécimal en octets » s\'en servent ; un texte s\'écrit tel quel. Une lecture interroge l\'appareil, jamais un cache'],
+      ['Les notifications', '« Activer les notifications » demande à l\'appareil d\'envoyer chaque nouvelle valeur ; « Attendre une notification » les prend une à une, dans l\'ordre, sans en perdre (jusqu\'à 10 000 en attente)'],
+      ['Les mesures standard', '« Décoder la fréquence cardiaque » (2a37, les ceintures et les montres) et « Décoder un nombre IEEE 11073 » (les thermomètres, tensiomètres, glucomètres)'],
+      ['Un port série BLE', 'beaucoup de cartes (nRF, ESP32) offrent le port série de Nordic : écrire dans 6e400002-b5a3-f393-e0a9-e50e24dcca9e, recevoir par les notifications de 6e400003-…'],
+      ['L\'appairage', 'un appareil qui le demande s\'appaire d\'abord : dans Paramètres > Bluetooth et appareils sous Windows, par « bluetoothctl pair » sous Linux ; l\'erreur le dit. Un appareil BLE connecté à un téléphone ne s\'annonce souvent plus'],
+      ['Déconnecter', '« Déconnecter l\'appareil BLE », ou de lui-même quand plus rien ne s\'en sert ; un appareil connecté avant (par le système, ou un autre programme) le reste'],
+      ['Sous Windows', 'Windows 10 (version 1703) ou plus récent ; la connexion est maintenue entre les opérations ; les services que Windows se réserve (claviers, souris) n\'apparaissent pas'],
+      ['Erreur −19', 'un appareil introuvable ou qui ne répond pas à temps, une caractéristique absente, qui ne se lit ou ne s\'écrit pas ainsi, un appairage demandé, un appareil perdu en cours de route'],
+    ],
+  },
+  {
+    id: 'bibliotheques', group: 'Communication', title: 'Bibliothèques (DLL)',
+    intro: [
+      'Une bibliothèque est une DLL que le programme appelle : un pilote d\'instrument, une bibliothèque d\'un fournisseur, une DLL écrite par votre équipe. Elle se déclare dans le projet, avec son en-tête .h ; chaque fonction cochée devient un bloc.',
+    ],
+    rows: [
+      ['Menu « ⋯ » du projet, « Ajouter une bibliothèque (DLL)… »', 'crée sa page : le fichier de la DLL sous Windows (« ftd2xx.dll ») et sous Linux, et son en-tête'],
+      ['L\'en-tête', 'celui du fournisseur, tel quel (« Importer un fichier .h… »), ou quelques déclarations : « int mesure(int voie, double* valeur); ». Filaire en lit les typedef, struct, enum, #define, #ifdef, #pragma pack, WINAPI, __declspec ; ce qu\'il ne comprend pas s\'affiche sous lui'],
+      ['Une case par fonction', 'en fait un bloc de la famille « Bibliothèques », rangé sous le nom de la bibliothèque, avec une entrée par paramètre et la sortie « résultat »'],
+      ['Les types du C', 'les entiers et les flottants de même taille ; BOOL et bool, un booléen ; char* et wchar_t*, une chaîne ; void*, un HANDLE, un pointeur de fonction, une adresse sur un fil U64'],
+      ['Une struct, une enum', 'deviennent un cluster et une énumération du projet, sur la page des types, dans la disposition en mémoire de la DLL (#pragma pack compris) ; char nom[16] y est une chaîne'],
+      ['Les réglages d\'une fonction', 'ce que la déclaration ne dit pas : un pointeur porte une valeur, un tableau ou une adresse, en entrée, en sortie ou les deux ; la taille d\'un tampon de sortie, fixe ou celle d\'un autre paramètre ; un entier calculé seul, la longueur d\'un tableau d\'entrée ; les annotations _In_, _Out_writes_(n) de Windows les règlent d\'office'],
+      ['« Contrôle » du résultat', 'un résultat non nul, négatif, ou nul (comme les fonctions de Windows qui rendent FALSE) lève une erreur qui porte ce code, ou celui du système'],
+      ['Où la DLL se cherche', 'à côté du programme, puis dans les dossiers de Windows et du PATH ; rangée dans le dossier dll/ du projet, elle est copiée à côté du programme à chaque compilation'],
+      ['« Charger », « Décharger », « Chargée ? »', 'la bibliothèque se charge à l\'appel de sa première fonction ; « Charger » le fait plus tôt, depuis un chemin choisi pendant l\'exécution s\'il le faut'],
+      ['Erreur −14', 'la DLL introuvable, ou d\'une autre architecture que le programme (une DLL 32 bits dans un programme 64 bits, une DLL x64 dans un programme ARM64), ou la fonction absente'],
+      ['Pas encore', 'les fonctions de rappel (un pointeur de fonction se passe comme une adresse, 0 pour aucune), les arguments variables (« ... »), les unions'],
+    ],
+  },
+  {
+    id: 'tableaux', group: 'Données', title: 'Tableaux',
+    rows: [
+      ['Fil épais', 'porte un tableau ; un trait double, un tableau à deux dimensions'],
+      ['Tunnel évidé [ ] sur une boucle', 'indexe : en entrée, un élément du tableau par itération ; en sortie, les valeurs de toutes les itérations'],
+      ['Clic droit sur un tunnel', 'active ou retire l\'indexation'],
+      ['Boucle For sans N', 's\'arrête au bout du plus court des tableaux indexés'],
+      ['Double-clic sur une constante tableau', 'saisit ses valeurs : 1; 2,5; 4 ; une matrice, une rangée par ligne'],
+      ['Tableau câblé sur un bloc numérique', 'le bloc s\'applique à chaque élément : un tableau et un nombre, ou deux tableaux, élément par élément, à la taille du plus court'],
+      ['Tableaux câblés sur Et, Ou, Non', 'de même, élément par élément ; « Tous vrais ? » et « Au moins un vrai ? » résument un tableau de booléens'],
+      ['Deux tableaux sur « Égal ? », « Supérieur ? »…', 'comparés en entier, dans l\'ordre du dictionnaire ; « Égal élément par élément ? » rend un tableau de booléens'],
+      ['Famille « Algèbre »', 'vecteurs et matrices : produits, norme, transposée, déterminant, inverse, résolution d\'un système'],
+      ['Famille « Analyse »', 'séries de mesures : dérivées, intégrales, statistiques, interpolation, ajustements ; gradient, divergence, rotationnel d\'un champ sur une grille'],
+      ['Famille « Signal »', 'signaux de test et bruit, transformée de Fourier et spectre, fenêtres, filtres de Butterworth, moyenne glissante, filtre médian, convolution et corrélation'],
+    ],
+  },
+  {
+    id: 'dictionnaires', group: 'Données', title: 'Dictionnaires',
+    intro: [
+      'Un dictionnaire range des valeurs sous des clés, comme std::map en C++ ou une map de LabVIEW : la tension de chaque voie, le message de chaque code d\'erreur, le nombre de fois que paraît chaque mot. Sa clé est une chaîne ou un entier ; toutes ses valeurs sont d\'un même type : un nombre, un booléen, une chaîne, un tableau, un cluster, une image… Il se copie et se compare comme une valeur.',
+    ],
+    rows: [
+      ['Fil brun, en ruban fait de paires', 'un dictionnaire : ses entrées, rangées par clé, chaque clé une fois'],
+      ['« Constante dictionnaire »', 'une entrée par ligne, « U_alim = 5 » ; sa clé et ses valeurs se choisissent dans sa fiche. Une clé qui contient « = » ou des espaces au bord s\'écrit entre guillemets'],
+      ['« Construire un dictionnaire »', 'à partir d\'un tableau de clés et d\'un tableau de valeurs de même longueur ; sinon, l\'erreur −5'],
+      ['« Chercher dans le dictionnaire »', 'la valeur d\'une clé, et « trouvée ? » ; si la clé n\'y est pas, la valeur par défaut'],
+      ['« Insérer », « Retirer », « Fusionner »', 'rendent un autre dictionnaire : celui qui entre ne change pas. Sur un registre à décalage, un dictionnaire s\'enrichit tour après tour'],
+      ['« Clés et valeurs »', 'deux tableaux, dans l\'ordre des clés (celui des chaînes, ou croissant pour des entiers) : de quoi le parcourir avec une boucle For'],
+      ['Une clé, une valeur d\'un autre type', 'convertie au type du dictionnaire câblé (un point sur l\'entrée) ; un flottant n\'est pas une clé : « Vers entier (I32) » en fait une'],
+      ['Type d\'une variable, d\'une borne, d\'une globale, d\'un champ', '« Dictionnaire », puis sa clé, le type de ses valeurs et leur forme'],
+      ['« Afficher », « Valeur en chaîne »', '{"U_alim": 5, "I_repos": 0.18}, dans l\'ordre des clés ; « Égal ? » compare deux dictionnaires'],
+      ['Blocs JSON', 'un dictionnaire de clés chaînes se lit et s\'écrit comme un objet JSON, si ses valeurs sont des nombres, des booléens, des chaînes ou leurs tableaux'],
+      ['Pas de tableau de dictionnaires', 'ni de dictionnaire de dictionnaires, ni de file de dictionnaires : un cluster qui contient un dictionnaire, si'],
+      ['Dans le code C++', 'un std::map : un nœud de code y lit d.count(clé), d.at(clé), d.size()'],
+    ],
+  },
+  {
+    id: 'clusters', group: 'Données', title: 'Clusters',
+    intro: [
+      'Un cluster réunit plusieurs valeurs sous un nom, comme une struct en C++ : une mesure avec son unité et son instant, un point avec ses coordonnées. Une variable, une borne de VI ou un champ d\'un autre cluster peuvent être de ce type ; il se copie, se compare, se range dans un tableau ou une file d\'attente. Un champ est une valeur, pas une référence (une file, une liaison), et un cluster ne se contient pas lui-même.',
+    ],
+    rows: [
+      ['Page « Types », « Ajouter un type », « Cluster »', 'déclare un cluster : un nom, et des champs qui ont chacun un nom, un type et une valeur initiale ; un champ peut être un autre cluster du projet, à toute profondeur'],
+      ['Fil à l\'âme en pointillé', 'porte un cluster : plusieurs valeurs sous un nom, sur un seul fil ; plus épais, un tableau de clusters'],
+      ['« Assembler »', 'compose un cluster : chaque champ montré reçoit une valeur, les autres gardent leur valeur initiale, ou celle du cluster câblé sur « à partir de »'],
+      ['« Désassembler »', 'rend les champs d\'un cluster, une sortie par champ montré'],
+      ['Un champ qui est lui-même un cluster', 'se montre entier, ou par ses propres champs, à toute profondeur : « limites.min » se lit ou s\'écrit sans second nœud ; clic droit sur le champ, « Choisir le champ »'],
+      ['Clic droit sur une broche qui porte un cluster', 'pose « Désassembler » derrière une sortie, « Assembler » devant une entrée, déjà câblés'],
+      ['Étirer l\'un ou l\'autre', 'montre un champ de plus ou de moins ; sa fiche choisit lesquels, et le type'],
+      ['Type d\'une variable, d\'une borne, d\'une globale', 'après les types de base, ceux du projet : un cluster, un tableau de clusters, une file de clusters ; une énumération'],
+      ['Égal ?, Sélectionner, les blocs des tableaux, Afficher', 'prennent un cluster comme toute autre valeur ; il n\'a pas d\'ordre : ni tri, ni « Supérieur ? »'],
+      ['Renommer un type', 'enregistre les VI ouverts du projet, puis reporte le nom partout ; un champ se renomme sans rien défaire'],
+      ['Dans le code C++', 'une struct de l\'espace flt, dans fl_types.h : un nœud de code lit et écrit ses membres par leur nom'],
+    ],
+  },
+  {
+    id: 'classes', group: 'Données', title: 'Classes',
+    intro: [
+      'Une classe réunit des attributs et les membres qui s\'en servent, comme une class en C++ : un instrument et ses commandes, un compteur et ce qui le fait avancer. Son fil porte une référence à un objet : deux fils issus du même objet désignent le même objet.',
+      'Ses membres sont des diagrammes, que l\'on ouvre comme des VI : des méthodes, un constructeur, un destructeur. « Cet objet » y désigne l\'objet sur lequel ils s\'exécutent ; ses attributs, même privés, s\'y lisent et s\'y changent. Le constructeur reçoit les entrées d\'« Instancier » ; le destructeur s\'exécute par « Détruire », ou quand plus rien ne désigne l\'objet.',
+    ],
+    rows: [
+      ['Page « Types », « Ajouter un type », « Classe »', 'déclare une classe : ses attributs, comme les champs d\'un cluster, chacun public, protégé ou privé (colonne « Portée »), puis ses membres'],
+      ['Ses membres', 'des diagrammes rangés sous la classe dans l\'arbre du projet, qui s\'ouvrent comme des VI : des méthodes, publiques, protégées ou privées, un constructeur et un destructeur, facultatifs'],
+      ['Fil à trait double, couleur des objets', 'porte une référence à un objet : deux fils issus du même objet désignent le même objet'],
+      ['Famille « Classe » du menu de pose', 'cinq blocs, quel que soit le nombre de classes, et « Méthode parente » dans un membre d\'une classe dérivée : la classe, la méthode, les attributs se choisissent dans le nœud, par un clic droit ou sa fiche'],
+      ['« Instancier »', 'crée un objet, ses attributs à leur valeur initiale, puis exécute le constructeur, dont les entrées sont les siennes'],
+      ['« Méthode », comme le nœud Invoke de LabVIEW', 'prend la classe de l\'objet câblé et exécute la méthode choisie ; l\'objet ressort en tête des sorties : les appels s\'enchaînent, et ce fil seul fixe leur ordre'],
+      ['« Propriétés », comme le nœud de propriétés', 'une ligne par attribut, en lecture (une sortie) ou en écriture (une entrée), exécutées dans l\'ordre ; clic droit sur une ligne : un autre attribut, « Changer en écriture », « Changer en lecture » ; étirez le nœud pour en ajouter'],
+      ['Getter et setter', 'sur la carte de la classe, cochez la case d\'un attribut pour créer son getter (get_gain) ou son setter (set_gain), décochez pour le supprimer ; un clic sur son nom l\'ouvre, pour le compléter (borner une valeur, compter les écritures…)'],
+      ['Accesseurs écrits à la main', 'reconnus à leur nom et à leur forme : un getter get_gain, getGain ou lire_gain, sans entrée, une sortie de son type ; un setter set_gain, setGain ou écrire_gain, une entrée, pas de sortie'],
+      ['Hors de la classe qui le déclare', '« Propriétés » passe par l\'accesseur d\'un attribut dès qu\'il en a un, même public ; sans accesseur, un attribut public, ou protégé dans une classe dérivée, se lit et s\'écrit directement, un autre pas du tout'],
+      ['Renommer, retyper, supprimer un attribut', 'ses accesseurs suivent : renommés comme lui, leur broche retypée ; supprimés avec lui, après confirmation'],
+      ['« Cet objet », dans un membre', 'l\'objet sur lequel il s\'exécute : ses attributs, même privés, et ses méthodes, même privées'],
+      ['« Détruire »', 'exécute le destructeur puis libère l\'objet ; s\'en servir ensuite lève une erreur (code −12). Un objet qu\'aucun fil ni aucune variable ne désigne plus est détruit tout seul, son destructeur exécuté'],
+      ['Glisser de l\'arbre sur un diagramme', 'une classe pose « Instancier » ; une méthode, « Méthode » ; le constructeur, « Instancier » ; le destructeur, « Détruire »'],
+      ['Clic droit sur une broche qui porte un objet', 'propose ses méthodes, « Lire une propriété », « Écrire une propriété » et « Détruire l\'objet », déjà câblés ; devant une entrée, « Instancier »'],
+      ['Avec des tâches', 'chaque lecture et chaque écriture d\'un attribut passe par le verrou des variables partagées ; une section exclusive en garde plusieurs ensemble'],
+      ['Dans le code C++', 'une class de l\'espace flt, dans fl_types.h, ses membres des fonctions membres, chacun dans son fichier ; le fil, un flrt::Ref'],
+    ],
+  },
+  {
+    id: 'heritage', group: 'Données', title: 'Héritage et interfaces',
+    intro: [
+      'Une classe peut hériter d\'une autre, sa classe de base, sur autant de niveaux que l\'on veut : elle en reçoit les attributs et les méthodes, et ajoute les siens. Un objet de la classe dérivée va partout où un objet de sa base est attendu, sans conversion : sur l\'entrée d\'un VI ou d\'une méthode, dans une variable.',
+      'Une méthode virtuelle peut être redéfinie par une classe dérivée : appelée sur un objet, c\'est la méthode de la classe de l\'objet qui s\'exécute, même par un fil qui le voit comme un objet de sa base. Une méthode virtuelle pure n\'a pas de code : sa classe est abstraite, et ne s\'instancie pas ; chaque classe dérivée la redéfinit.',
+      'Une interface ne dit que des méthodes, virtuelles pures, sans attribut : ce que promettent les classes qui l\'implémentent. Une classe a une seule classe de base, et autant d\'interfaces qu\'il faut.',
+    ],
+    rows: [
+      ['« Hérite de », sur la carte d\'une classe', 'choisit sa classe de base ; « Implémente » ajoute ou retire ses interfaces'],
+      ['« Ajouter un type », « Interface »', 'déclare une interface : ses méthodes, ajoutées comme celles d\'une classe, sont toutes virtuelles pures'],
+      ['Portée d\'un attribut, d\'une méthode', 'publique : partout ; protégée : dans les membres de sa classe et des classes qui en dérivent, sur un objet de leur classe ; privée : dans les seuls membres de sa classe'],
+      ['Colonne « Virtuelle » d\'une méthode', '« virtuelle » : une classe dérivée peut la redéfinir ; « pure » : elle n\'a pas de code, et sa classe devient abstraite'],
+      ['« Redéfinir ▾ », sur la carte d\'une classe dérivée', 'crée une méthode de même nom, aux mêmes entrées et sorties, qui exécute celle de la base par « Méthode parente » : à compléter'],
+      ['Une méthode au nom d\'une méthode héritée', 'la redéfinit : celle de la base doit être virtuelle, et les entrées et les sorties les mêmes, du même type, dans le même ordre'],
+      ['« Méthode parente », famille « Classe »', 'dans une méthode qui en redéfinit une, exécute celle de la base, comme Call Parent Method de LabVIEW ; dans un constructeur, celui de la base'],
+      ['Constructeur d\'une classe dérivée', 'celui de sa base s\'exécute d\'abord, de lui-même ; s\'il a des entrées, le diagramme l\'appelle par « Méthode parente », une seule fois, hors de toute structure'],
+      ['Classe dérivée sans constructeur', '« Instancier » exécute celui de l\'ancêtre le plus proche qui en a un, avec ses entrées'],
+      ['Destructeurs', 'celui de la classe de l\'objet, puis ceux de ses ancêtres ; même par « Détruire » sur un fil qui voit l\'objet par sa base'],
+      ['« Méthode », « Propriétés » sur un objet dérivé', 'proposent aussi les méthodes et les attributs hérités, ceux qui se nomment d\'ici ; un attribut hérité y garde son nom'],
+      ['Classe abstraite, interface', '« Instancier » les refuse, et dit quelles méthodes virtuelles pures restent à redéfinir ; le menu « Classe » du nœud les grise'],
+      ['Dans le code C++', 'class Voltmetre : public Instrument, public Etalonnable ; virtual, override, = 0 ; un objet dérivé passé à sa base devient flrt::Ref<flt::Instrument>, le même objet'],
+    ],
+  },
+  {
+    id: 'surcharge', group: 'Données', title: 'Surcharge',
+    intro: [
+      'Plusieurs VI peuvent porter le même nom de fonction s\'ils diffèrent par leurs entrées : leur type, leur nombre ou leur ordre. De même plusieurs méthodes d\'une classe, et plusieurs constructeurs. L\'appel choisit la surcharge qu\'il exécute ; ses broches sont les siennes.',
+      'Chaque surcharge garde son fichier : « Mesure », « Mesure (2) »… L\'arbre, les onglets et la palette la montrent par le nom de sa fonction, suivi des noms de ses entrées.',
+    ],
+    rows: [
+      ['« Ajouter une surcharge », clic droit sur un VI ou une méthode', 'crée sa copie, de même nom de fonction ; changez ensuite le type ou le nombre de ses entrées, sans quoi la vérification le signale'],
+      ['« Ajouter un constructeur », ou ⊕ sur la carte d\'une classe', 'un autre constructeur ; « Instancier » choisit le sien, le premier par défaut'],
+      ['« Surcharge », dans les propriétés d\'un appel', 'change la surcharge qu\'exécute l\'appel ; les fils suivent les broches de même nom, puis celles qui restent, dans l\'ordre'],
+      ['« Méthode » puis « Surcharge », dans les propriétés de « Méthode »', 'la méthode, puis laquelle de ses surcharges ; « Constructeur », pour « Instancier » et pour « Méthode parente » dans un constructeur'],
+      ['Deux surcharges aux mêmes entrées', 'refusées : le C++ ne saurait laquelle exécuter ; une entrée et sortie compte comme une entrée, une entrée répétable comme un tableau'],
+      ['Renommer une surcharge', 'elle seule change de nom, et devient une fonction à elle ; le nom d\'une autre fonction surchargée est refusé'],
+      ['Surcharge d\'une méthode héritée', 'une méthode de même nom de fonction qu\'une méthode héritée, aux entrées différentes, s\'ajoute à celles de la base ; de même nom de fichier, elle la redéfinit'],
+      ['Constructeur d\'une classe dérivée', 'sans « Méthode parente », celui de la base qui n\'a pas d\'entrée s\'exécute d\'abord ; « Méthode parente » choisit l\'un des autres'],
+      ['Entrée ou sortie répétable', 'une fonction surchargée les prend en tableaux : ni la liste variable du C, ni le modèle variadique'],
+      ['Dans le code C++', 'de vraies surcharges : void vi_Mesure(int32_t brut, double& mesure) et void vi_Mesure(double brut, double& mesure), chacune dans son fichier ; dans une classe dérivée, « using Base::ajouter; » garde visibles celles de la base'],
+    ],
+  },
+  {
+    id: 'operateurs', group: 'Données', title: 'Opérateurs',
+    intro: [
+      'Une classe peut définir les opérateurs +, -, *, /, == et < pour ses objets. « Additionner », « Soustraire », « Multiplier », « Diviser », « Égal ? » et « Inférieur ? » les appliquent quand leur entrée x reçoit un objet de la classe : a + b additionne deux vecteurs, a == b compare deux mesures.',
+      'Un opérateur est une méthode de la classe : x est l\'objet sur lequel elle s\'exécute, « Cet objet » ; y, sa seule entrée ; le résultat, sa seule sortie.',
+    ],
+    rows: [
+      ['« Ajouter un opérateur ▾ », sur la carte d\'une classe', 'crée le diagramme de l\'opérateur choisi, nommé d\'après son bloc (« Additionner ») : une entrée « autre », une sortie « résultat », de la classe, ou booléenne pour == et <'],
+      ['Additionner deux objets', 'un objet neuf, d\'ordinaire : l\'opérateur l\'instancie et le rend ; les deux objets ne changent pas'],
+      ['« Différent ? »', 'le contraire de ==. Sans ==, « Égal ? » et « Différent ? » disent si deux fils désignent le même objet'],
+      ['« Supérieur ? », « Inférieur ou égal ? », « Supérieur ou égal ? »', 'passent par < : x > y est y < x, x ≤ y est non (y < x), x ≥ y est non (x < y)'],
+      ['L\'objet à gauche', 'x reçoit l\'objet ; 2 × v ne s\'écrit pas, v × 2 si la classe a * pour un nombre'],
+      ['Plusieurs opérateurs + dans une classe', 'des surcharges, aux entrées différentes : v + w et v + 2. Le bloc choisit celle qui prend ce que reçoit y'],
+      ['Héritage', 'une classe dérivée hérite des opérateurs de sa base, peut les redéfinir s\'ils sont virtuels, et leur ajouter des surcharges'],
+      ['Un opérateur est public', 'et n\'a qu\'une entrée et une sortie, d\'un type déclaré ; il ne s\'applique pas à lui-même'],
+      ['Dans le code C++', 'un vrai opérateur : flrt::Ref<Vecteur> operator+(const flrt::Ref<Vecteur>& autre), appelé (*a) + b'],
+    ],
+  },
+  {
+    id: 'statiques', group: 'Données', title: 'Membres de classe',
+    intro: [
+      'Un attribut, une méthode appartiennent d\'ordinaire à chaque objet. Un membre de classe appartient à la classe elle-même : un seul attribut pour tous ses objets, une méthode qui s\'exécute sans objet. C\'est le « static » du C++.',
+      'La colonne « Sorte » des attributs et la colonne « Rôle » des méthodes, sur la carte de la classe, les règlent ; les cases « Finale » et « Instance unique », sous son nom, la classe elle-même.',
+    ],
+    rows: [
+      ['Attribut de classe', 'un seul pour toute la classe : « Propriétés de la classe » le lit et l\'écrit, sans objet à câbler (dans la fiche de « Propriétés », « Sur : la classe »)'],
+      ['Constante de classe', 'un attribut de classe qui ne s\'écrit pas : une valeur (nombre, texte, tableau…), pas un objet'],
+      ['Méthode de classe', 's\'exécute sans objet : ni « Cet objet », ni virtuelle ; « Méthode » l\'appelle sans rien câbler, glissée de l\'arbre ou choisie dans sa fiche'],
+      ['Méthode constante', 'ne change pas l\'objet : sur « Cet objet », son diagramme lit les attributs, sans les écrire, et n\'appelle que des méthodes et des opérateurs constants. Un getter créé par sa case l\'est'],
+      ['Classe finale', 'aucune classe n\'en dérive : « Hérite de » ne la propose plus'],
+      ['Classe à instance unique', 'un seul objet, créé à son premier usage par son constructeur, sans entrée : « Instancier » le rend à chaque fois (« Instance »), et il vit jusqu\'à la fin du programme ; « Détruire » le refuse, et aucune classe n\'en dérive'],
+      ['Entre des tâches', 'un attribut de classe se lit et s\'écrit sous le verrou des variables partagées, comme un attribut ; l\'instance unique se crée une seule fois, même demandée ensemble'],
+      ['Dans le code C++', 'static void convertir(…), static inline int32_t compteur_, static constexpr double pi_, void lire(…) const, class Convertisseur final, Journal::fl_instance()'],
+    ],
+  },
+  {
+    id: 'nombres', group: 'Données', title: 'Nombres',
+    rows: [
+      ['Type d\'une variable, d\'une borne, d\'un champ', 'I8, I16, I32, I64 : entiers signés ; U8, U16, U32, U64 : sans signe ; SGL : flottant simple (float) ; DBL : flottant double'],
+      ['« Type », dans les propriétés d\'une constante', 'fait d\'une constante entière un U8, un I64… ; d\'une constante numérique un SGL ; de même pour une constante tableau : des octets (U8) pour une trame'],
+      ['Deux types différents dans un calcul', 'le résultat prend le plus grand ; un entier avec un flottant donne le flottant ; un signé avec un non signé de même taille, le signé au-dessus (U32 + I32 donne I64)'],
+      ['Deux valeurs de même type', 'le résultat garde ce type, et un débordement reboucle : 200 + 100 donne 44 en U8'],
+      ['Point rouge sur une entrée', 'une conversion faite d\'office par le fil : un flottant vers un entier est arrondi et borné ; un entier vers un entier plus petit ne garde que ses bits de poids faible'],
+      ['« Vers entier (U8) »… « Vers flottant (SGL) », famille Numérique', 'la même conversion, voulue : sans point rouge'],
+      ['Famille « Bits »', 'et, ou, décalages, rotations, champs de bits : sur tout type d\'entier, dans sa largeur ; un décalage à droite d\'un entier sans signe fait entrer des zéros'],
+      ['« Affichage » en hexadécimal ou en binaire', 'montre un entier dans la largeur de son type : 0xFF pour −1 en I8, 0xFFFFFFFF en I32'],
+      ['Fichiers INI et JSON, « Formater »', 'travaillent en I32 et en DBL : un entier plus étroit, un flottant simple s\'y élargissent seuls ; un entier plus large se convertit d\'abord'],
+    ],
+  },
+  {
+    id: 'enumerations', group: 'Données', title: 'Énumérations',
+    intro: [
+      'Une énumération est une liste de noms, chacun valant un entier, comme un enum en C++ : les états d\'une machine, les voies d\'un banc, les codes d\'un protocole. Une variable de ce type ne prend que l\'une de ces valeurs, et on la lit par son nom.',
+    ],
+    rows: [
+      ['Page « Types », « Ajouter un type », « Énumération »', 'déclare une liste de noms, chacun valant un entier : les états d\'une machine, les voies d\'un banc, les codes d\'un protocole'],
+      ['Constante d\'énumération, famille « Énumération »', 'vaut l\'un de ces noms ; son chevron, ou un double-clic, en ouvre la liste'],
+      ['Énumération câblée sur le sélecteur d\'une condition', 'la condition prend un cas par valeur ; « Ajouter un cas pour chaque valeur » crée ceux qui manquent, et le cas par défaut n\'est demandé que s\'il en manque'],
+      ['Clic droit sur une entrée qui attend une énumération', '« Créer une constante » pose sa constante, déjà câblée, la liste ouverte'],
+      ['Afficher, « Valeur en chaîne »', 'écrivent le nom de la valeur'],
+      ['Énumération câblée sur une entrée numérique', 'donne son entier (un point sur l\'entrée) ; deux valeurs se comparent et se trient par leur entier'],
+      ['« Vers l\'énumération »', 'le chemin inverse, depuis un entier ou un nom : « connue ? » dit si la valeur existe, « à défaut » ce qu\'il rend sinon'],
+      ['Renommer une valeur, changer son entier', 'ne défait rien : les VI désignent une valeur par un identifiant'],
+      ['Dans le code C++', 'un enum class de l\'espace flt, dans fl_types.h : flt::Etat::Marche'],
+    ],
+  },
+  {
+    id: 'images', group: 'Données', title: 'Images',
+    rows: [
+      ['Fil bleu canard, en ruban percé', 'une image : des pixels rouge, vert, bleu et transparence (RVBA), 8 bits chacun. Elle se copie comme une valeur, sans recopier ses pixels tant qu\'aucune copie ne change'],
+      ['« Lire une image », « Écrire une image »', 'PNG, BMP et JPEG, lus et écrits par le programme lui-même, sans rien à installer. Le format lu se reconnaît au contenu ; celui écrit, à l\'extension'],
+      ['« Capturer l\'écran », « Capturer une zone de l\'écran », « Capturer une fenêtre »', 'sous Windows, en vrais pixels ; une fenêtre se capture même cachée derrière d\'autres'],
+      ['« Montrer l\'image »', 'l\'ouvre dans la visionneuse du système, sans attendre qu\'on la ferme'],
+      ['Une couleur', 'un entier 0xAARRGGBB : 0xFFFF0000 est un rouge opaque ; « Couleur (RVBA) » la compose, « Composantes d\'une couleur » la décompose'],
+      ['« Image en tableau de gris », « Tableau de gris en image »', 'les pixels en tableau à deux dimensions, une ligne par ligne de l\'image : pour calculer sur eux avec les blocs de tableaux, d\'analyse ou d\'algèbre'],
+      ['« Comparer deux images »', 'contrôle une image contre une référence : écart moyen, plus grand écart, pixels qui diffèrent, et l\'image des écarts'],
+      ['Clic droit sur une entrée « image »', 'pose le bloc qui la lit, la crée ou la capture'],
+      ['Pas de tableau d\'images', 'une image ne forme pas de tableau ; elle se range dans une file d\'attente, un cluster ou un attribut de classe'],
+      ['Erreur −15', 'une image vide, un format inconnu ou un fichier abîmé, une taille impossible, une zone ou un pixel hors de l\'image, une capture hors de Windows. Le fichier lui-même (introuvable, accès refusé) : l\'erreur −3, comme les autres blocs de fichiers'],
+    ],
+  },
+  {
+    id: 'video', group: 'Données', title: 'Caméra et vidéo',
+    rows: [
+      ['« Ouvrir une caméra »', 'ouvre une webcam ou une caméra USB et la fait tourner : sous Windows par Media Foundation, sous Linux par V4L2, sans rien à installer. Vide : la première ; sinon un numéro, ou une partie de son nom'],
+      ['Largeur, hauteur, cadence à 0', 'la caméra choisit : sa plus grande taille, à sa plus haute cadence ; sinon, le format le plus proche qu\'elle offre, que « Propriétés de la caméra » dit'],
+      ['« Lire l\'image de la caméra »', 'attend une image plus récente que la dernière lue : une boucle qui lit lentement prend la plus récente, et « sautées » dit combien sont passées entre-temps'],
+      ['Fil orange, trait fin', 'une caméra : une référence, comme une liaison. Ses copies désignent la même ; « Fermer la caméra » la rend au système'],
+      ['« Créer une vidéo », « Ajouter une image »', 'écrit un AVI en MJPEG, que lisent Windows, VLC, FFmpeg et OpenCV ; la première image fixe la taille'],
+      ['« Ouvrir une vidéo », « Lire une image de la vidéo »', 'relit un AVI en MJPEG ou non compressé, partout ; sous Windows, aussi un MP4, un MOV ou un WMV'],
+      ['Fil vert olive, trait fin', 'une vidéo : ouverte pour l\'écrire ou pour la lire. « Fermer la vidéo » écrit ses index ; un programme arrêté en route laisse une vidéo lisible jusqu\'à sa dernière image'],
+      ['Erreur −16', 'aucune caméra, une caméra prise ou débranchée, Windows qui en refuse l\'accès (Paramètres > Confidentialité > Caméra), une vidéo abîmée ou d\'un format que ce système ne lit pas. Le fichier lui-même : l\'erreur −3'],
+    ],
+  },
+  {
+    id: 'son', group: 'Données', title: 'Son',
+    rows: [
+      ['Fil rouge brique, en ruban rythmé', 'un son : ses échantillons, une ou plusieurs voies, à une fréquence d\'échantillonnage. Il se copie comme une valeur, sans recopier ses échantillons, que rien ne change en place'],
+      ['« Lire un son », « Écrire un son »', 'le WAV, lu et écrit par le programme lui-même : PCM de 8 à 32 bits et flottants à la lecture ; 16 bits, 24 bits ou flottants de 32 bits à l\'écriture'],
+      ['« Enregistrer un son », « Jouer un son »', 'le micro et le haut-parleur, sans rien à installer : sous Windows par WASAPI, sous Linux par ALSA. Le son est converti à ce que le périphérique accepte'],
+      ['« Jouer un son », « attendre la fin » faux', 'le son joue derrière pendant que le programme avance ; « Arrêter le son » l\'arrête, un autre son le remplace'],
+      ['Une sortie, une entrée', 'vide : celle du système ; sinon un numéro dans l\'ordre de « Lister les périphériques audio », ou une partie de son nom'],
+      ['« Générer un son »', 'sinus, carré, triangle, dents de scie, bruit blanc ou silence : de quoi faire un bip, une alarme, un signal de test'],
+      ['« Son en tableau », « Tableau en son »', 'une voie en tableau de flottants, de −1 à 1, et retour : pour la mesurer et la filtrer avec la famille Signal (« Fréquence dominante », « Spectre d\'amplitude », filtres)'],
+      ['« Niveau du son »', 'la valeur efficace et la crête, en valeur et en dBFS : la pleine échelle vaut 0 dBFS'],
+      ['Clic droit sur une entrée « son »', 'pose le bloc qui le lit, le génère ou l\'enregistre'],
+      ['Pas de tableau de sons', 'un son ne forme pas de tableau ; il se range dans une file d\'attente, un cluster ou un attribut de classe. « Mettre bout à bout » sur un registre à décalage les amasse'],
+      ['Erreur −17', 'un WAV abîmé ou compressé, un réglage hors de ses bornes, aucun micro ou aucune sortie, un périphérique pris ou débranché, Windows qui refuse le micro (Paramètres > Confidentialité > Microphone). Le fichier lui-même : l\'erreur −3'],
+    ],
+  },
+  {
+    id: 'matrices', group: 'Données', title: 'Matrices et complexes',
+    rows: [
+      ['Fil double, brun', 'porte une matrice : une valeur à part entière, toutes ses rangées de même longueur, qui ne forme pas de tableau'],
+      ['Additionner, Soustraire, Multiplier, Diviser une matrice', 'le calcul matriciel : A + B, A × B le produit, A × v, k × A, A ÷ k ; A + k ajoute k à chaque élément'],
+      ['Matrice câblée sur un autre bloc numérique', 'calcule sur chacun de ses éléments : le résultat est un tableau'],
+      ['Tableau à deux dimensions sur une entrée de matrice', 'converti (un point sur l\'entrée) ; une matrice sur une entrée de tableau aussi'],
+      ['« Propriétés d\'une matrice », « d\'un complexe »', 'une sortie par propriété : Lignes, Colonnes, Déterminant…, Partie réelle, Module… ; choisies dans les propriétés du nœud, une de plus en l\'étirant'],
+      ['« Méthode d\'une matrice », « d\'un complexe »', 'Transposer, Inverser, Résoudre, Élément…, Conjugué, Puissance : la méthode se choisit dans les propriétés du nœud'],
+    ],
+  },
+  {
+    id: 'console', group: 'Prise en main', title: 'Console et onglets',
+    rows: [
+      ['Champ sous la console', 'envoie au programme en cours la ligne saisie, à la touche Entrée ; il prend le clavier quand le programme pose une question'],
+      ['« Fin de saisie », ou Ctrl+D dans le champ vide', 'dit au programme qu\'il n\'y a plus rien à lire'],
+      ['Flèches haut et bas, dans ce champ', 'rappellent les lignes déjà envoyées'],
+      ['Clic droit sur un onglet', 'le ferme, ferme les autres, ceux de droite, ceux qui n\'ont pas de modification, ou tous ; l\'enregistre ; montre son VI dans l\'arborescence'],
+      ['Clic du milieu sur un onglet', 'le ferme'],
+    ],
+  },
+  {
+    id: 'deplacer', group: 'Prise en main', title: 'Se déplacer',
+    rows: [
+      ['Molette', 'zoom autour du pointeur'],
+      ['Bouton du milieu, ou Espace + glisser', 'déplace la vue'],
+      ['F', 'affiche tout le diagramme'],
+      ['O', 'numérote tous les blocs dans l\'ordre où ils s\'exécutent'],
+    ],
+  },
+  {
+    id: 'clavier', group: 'Prise en main', title: 'Clavier',
+    rows: [
+      ['F5', 'exécuter le projet actif ; il n\'est recompilé que si quelque chose a changé'],
+      ['Ctrl+B', 'compiler sans exécuter ; avec Maj, recompiler même si rien n\'a changé'],
+      ['Ctrl+E', 'passer du diagramme d\'un VI à sa face-avant, et retour'],
+      ['Ctrl+R', 'exécuter le VI affiché seul, depuis sa face-avant'],
+      ['Ctrl+S', 'enregistrer le VI'],
+      ['Ctrl+Z, Ctrl+Y', 'annuler, rétablir'],
+      ['Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D', 'copier, couper, coller, dupliquer'],
+      ['Ctrl+A, Suppr, flèches', 'tout sélectionner, supprimer, décaler la sélection'],
+    ],
+  },
+  {
+    id: 'types', group: 'Projet', title: 'La page « Types »',
+    intro: [
+      'La page « Types » d\'un projet déclare ses clusters, ses énumérations, ses classes et ses interfaces ; elle s\'ouvre depuis l\'arborescence. Chaque modification est enregistrée aussitôt dans `types.json`, à la racine du projet : elle ne passe ni par « Enregistrer » ni par « Annuler ».',
+      'Renommer un type enregistre d\'abord les VI ouverts du projet, puis reporte le nouveau nom partout où il sert. Un champ, un attribut ou une valeur d\'énumération se renomme sans rien défaire : les VI les désignent par un identifiant, pas par leur nom.',
+      'Dans le code C++, chaque cluster est une struct de l\'espace de noms flt, chaque énumération un enum class, chaque classe une class dont les membres sont des fonctions membres : l\'onglet « Code C++ » montre `fl_types.h` et `fl_types.cpp` tels qu\'ils seront générés. Un nœud de code C++ lit et écrit les membres d\'un cluster par leur nom, et les valeurs d\'une énumération : `flt::Etat::Marche`.',
+    ],
+    rows: [
+      ['« Ajouter un type »', 'un cluster, une énumération, une classe ou une interface ; son nom se saisit aussitôt'],
+      ['Nom d\'un type', 'commence par une majuscule : lettres, chiffres, espaces et « _ - \' . » ; il donne son nom C++ au type'],
+      ['Une carte par type', 'une ligne par champ, valeur ou attribut : nom, type, forme, valeur initiale, description ; ↑ ↓ déplacent, × retire'],
+      ['Au pied d\'une carte', 'les VI, les champs et les globales qui emploient le type ; un clic ouvre le VI'],
+      ['× d\'une carte', 'retire le type s\'il ne sert plus ; une classe emmène le dossier de ses membres dans la corbeille du workspace'],
+      ['Survol d\'un en-tête, d\'une case', 'dit ce que règle la colonne ; le bouton « ? » de la page ouvre ce sujet'],
+    ],
+  },
+  {
+    id: 'globales', group: 'Projet', title: 'Variables globales',
+    intro: [
+      'Les variables globales et les constantes du projet se déclarent sur leur page, et nulle part ailleurs ; tous les VI du projet les lisent et y écrivent. Dans un VI, posez une variable et choisissez-la dans sa liste, ou prenez-la dans la palette sous « Variables existantes ».',
+      'Une variable globale est commune à tous les VI : ce qu\'un VI y écrit, les autres le lisent ; elle part de sa valeur initiale au lancement du programme. Une constante est une valeur du projet qui porte un nom, un seuil, une tolérance, un nombre d\'essais : les VI la lisent, aucun ne peut la changer.',
+      'Chaque modification est enregistrée aussitôt dans `globals.json`, à la racine du projet : elle ne passe ni par « Enregistrer » ni par « Annuler ». Dans le code C++, elles sont dans l\'espace de noms flg : l\'onglet « Code C++ » montre `fl_globals.h` et `fl_globals.cpp`.',
+    ],
+    rows: [
+    ],
+  },
+  {
+    id: 'macros', group: 'Projet', title: 'Macros',
+    intro: [
+      'Chaque macro du projet est un `#define` que tous ses VI voient ; celles d\'un VI, sur sa propre page, sont écrites en tête de son fichier, que lui seul voit, à la suite de celles du projet, et s\'enregistrent avec lui (Ctrl+S). Un nom de macro s\'écrit en capitales : A à Z, chiffres et _.',
+      'Une macro sert d\'abord à la compilation conditionnelle : une désactivation « selon une condition » retient son cadre Actif quand sa condition est vraie, `defined(SIMULATION)`, `NB_VOIES > 4`. Sur la page, `#ifdef`, `#ifndef`, `#if`, `#elif`, `#else` et `#endif` entourent les macros qu\'ils choisissent ; la colonne « Compilée » dit lesquelles comptent, sans puis avec « Débogage », qui définit FL_DEBUG. Décochez une macro pour la désactiver sans la retirer.',
+      'Une macro-fonction a ses paramètres, puis son corps : `#x` fait une chaîne du paramètre x, `a##b` colle deux morceaux en un nom ; « ... » en dernier paramètre la rend variadique, `__VA_ARGS__` désigne ses arguments en plus, et `__VA_OPT__(,)` n\'écrit la virgule que s\'il y en a (C++20, la norme se choisit dans les propriétés de la page). Une instruction s\'écrit `do { … } while (0)`. Elle s\'emploie dans un nœud de code C++, ou s\'appelle par le bloc « Appeler une macro » ; une macro qui vaut un nombre, une chaîne ou un booléen se lit par le bloc « Valeur d\'une macro ».',
+      'Chaque modification de la page du projet est enregistrée aussitôt dans `macros.json`, et le code les écrit dans `fl_macros.h`, que chaque VI inclut.',
+    ],
+    rows: [
+    ],
+  },
+  {
+    id: 'faceavant', group: 'Projet', title: 'Face-avant',
+    intro: [
+      'Chaque VI a deux faces : son diagramme, et sa face-avant. Sur la face-avant, chaque entrée du VI a sa commande, chaque sortie son indicateur, posés d\'office : les commandes à gauche, les indicateurs à droite. Une commande a un trait épais et un fond teinté, un indicateur un trait fin : comme, sur le diagramme, la lecture et l\'écriture d\'une variable.',
+      '« Exécuter ce VI » le compile s\'il le faut et le lance seul, sous-VI compris, avec les valeurs de ses commandes : c\'est le banc d\'essai du VI. Pendant qu\'il tourne, chaque lecture d\'une commande prend sa valeur du moment (dans une boucle, elle suit ce que vous réglez), et chaque écriture d\'une sortie se voit sur son indicateur. Le programme reste un exécutable ordinaire, `build/bin/face_<VI>` ; l\'éditeur lui parle par un port de cette machine.',
+      'Une référence (une liaison, une caméra, un appareil BLE, un objet) n\'a pas d\'élément : le VI la reçoit non créée. Un VI générique, un membre de classe ne s\'exécutent pas seuls. Le programme du projet (F5) n\'en est pas changé : il reste en console.',
+    ],
+    rows: [
+      ['« Diagramme | Face-avant », sur la ligne des onglets ; Ctrl+E', 'passe d\'une face du VI à l\'autre'],
+      ['Le pupitre, au bout de la ligne d\'un VI dans l\'arborescence', 'ouvre le VI sur sa face-avant'],
+      ['« Exécuter ce VI », Ctrl+R', 'lance le VI seul, avec les valeurs de ses commandes ; « Arrêter » l\'interrompt'],
+      ['« En continu »', 'relance le VI dès qu\'il a fini : ses sorties suivent ses commandes'],
+      ['Un indicateur estompé', 'sa valeur date d\'une exécution précédente : celle-ci ne l\'a pas encore écrite'],
+      ['« Valeurs »', 'prendre les valeurs réglées comme valeurs initiales des entrées, ou revenir aux valeurs initiales'],
+      ['« Modifier »', 'les éléments se choisissent, se déplacent à la souris ou aux flèches, se redimensionnent par leur bord droit ; Suppr les retire ; leur fiche les règle'],
+      ['Clic droit sur un élément', 'sa forme (un bouton, un interrupteur, une case ; un champ, une glissière ; un afficheur, une barre), le montrer sur le diagramme, le retirer'],
+      ['Clic droit sur la feuille', 'ajouter un texte, un cadre ; poser une variable locale en indicateur ou en commande ; remettre un élément retiré'],
+      ['Fiche d\'un bouton, « Action mécanique »', 'comme dans LabVIEW : commutation (la valeur bascule et reste) ou armement (elle revient à faux quand le diagramme l\'a lue) ; à l\'appui, au relâchement, ou jusqu\'au relâchement'],
+      ['Fiche d\'un nombre', 'minimum, maximum, pas, unité, décimales ; « Prise en compte » : pendant la saisie, ou à la validation'],
+      ['Un graphe', 'un indicateur peut en être un : voir « Graphes »'],
+    ],
+  },
+  {
+    id: 'graphes', group: 'Projet', title: 'Graphes',
+    intro: [
+      'Sur la face-avant, un indicateur peut être un graphe : c\'est une forme de l\'indicateur, comme l\'afficheur ou la barre, et ce que le graphe trace dépend du type de sa variable. Il y en a trois, comme dans LabVIEW. Le graphe déroulant trace un nombre au fil du temps : chaque écriture de sa variable lui ajoute un point, et le programme les garde toutes — aucune ne se perd entre deux rafraîchissements de la page. Le graphe trace un tableau d\'un coup : une courbe ; un tableau à deux dimensions ou une matrice, une courbe par ligne. Le graphe XY trace des points : un tableau de complexes (la partie réelle en X, l\'imaginaire en Y), ou des abscisses et des ordonnées.',
+      'Un signal est un cluster du projet qui réunit des valeurs et leur pas : un tableau de nombres (Y), l\'abscisse du premier (`t0`) et l\'écart entre deux valeurs (`dt`). Son graphe a ses abscisses en vraies unités — des secondes, des hertz — sans rien régler. « Ajouter un type ▾ › Signal », sur la page des types, l\'ajoute au projet ; « Assembler » le construit sur le diagramme. Tout cluster qui a un seul tableau de nombres et un nombre nommé `dt` (ou `dx`, `pas`) se trace ainsi ; son origine, s\'il en a une, se nomme `t0` (ou `x0`, `origine`).',
+      'Un graphe se lit sous le pointeur, s\'agrandit à la souris, et ses courbes se cachent par la légende. Ses valeurs se copient vers un tableur ; son image s\'enregistre.',
+    ],
+    rows: [
+      ['Clic droit sur une sortie d\'un bloc, « Tracer sur un graphe… »', 'crée une variable locale, et son graphe sur la face-avant ; le graphe proposé est celui qui convient au type'],
+      ['Menu des blocs, « Variables › Graphes »', 'pose l\'écriture d\'un graphe : on y relie ce qu\'il trace'],
+      ['Clic droit sur la feuille de la face-avant, « Ajouter un graphe… »', 'ajoute le graphe, et pose son écriture sur le diagramme, sous le reste'],
+      ['Fiche d\'un indicateur, « Forme »', 'tout indicateur dont le type se trace peut devenir un graphe, et le redevenir'],
+      ['Graphe déroulant', 'un nombre ; « Historique » : le nombre de points gardés (1 024 d\'office) ; « Axe X » : le numéro du point, ou le temps écoulé ; il continue d\'une exécution à la suivante, ou s\'efface'],
+      ['Graphe', 'un tableau de nombres (« Origine de X » et « Pas de X » règlent ses abscisses), un tableau à deux dimensions, une matrice, un signal, un tableau de signaux, un tableau de complexes (sa partie réelle et sa partie imaginaire)'],
+      ['Graphe XY', 'un tableau de complexes ; un cluster de deux tableaux de nombres (X puis Y), ou un tableau de tels clusters ; un tableau de clusters de deux nombres ; un tableau à deux dimensions, dont la première ligne donne les abscisses'],
+      ['« Tracer aussi », dans la fiche', 'd\'autres indicateurs de la face-avant sur le même graphe : une consigne et une mesure, deux signaux'],
+      ['Axes', 'leurs noms ; minimum et maximum, vides pour une échelle automatique ; « Repère orthonormé », pour un graphe XY'],
+      ['Tracé', 'une ligne, des points, ou les deux ; au-delà de huit courbes, les suivantes sont grises'],
+      ['Le pointeur sur le graphe', 'un trait suit l\'abscisse, une étiquette donne la valeur de chaque courbe'],
+      ['Faire glisser sur le graphe', 'agrandit le rectangle tiré ; un trait horizontal n\'agrandit que l\'axe X, un trait vertical que l\'axe Y'],
+      ['Double-clic, « Échelle auto »', 'revient à l\'échelle automatique'],
+      ['Un nom dans la légende', 'cache sa courbe, ou la remontre'],
+      ['Clic droit sur le graphe', 'échelle automatique, effacer un graphe déroulant, copier les valeurs (des colonnes, pour un tableur), enregistrer l\'image'],
+      ['Console', 'exécuté depuis sa face-avant, un VI n\'y écrit pas les sorties qu\'un graphe montre'],
+    ],
+  },
+  {
+    id: 'ihm', group: 'Projet', title: 'IHM du programme',
+    intro: [
+      'La face-avant du VI principal peut être l\'IHM du programme compilé : au lieu d\'une console, il ouvre une fenêtre à lui, qui montre cette face-avant. Ses commandes s\'y règlent, ses indicateurs et ses graphes y suivent le diagramme, comme dans l\'éditeur. La fenêtre est celle de Microsoft Edge ou de Google Chrome, sans onglets ni barre d\'adresse ; le programme reste un seul exécutable, qui contient sa page et la sert lui-même, sur ce PC seulement.',
+      'La fenêtre ne montre pas toute la face-avant, mais la zone que vous lui donnez : un cadre posé sur la feuille. Ce qui est dans le cadre se voit dans la fenêtre ; ce qui est dehors reste pour le labo, quand le VI s\'exécute depuis sa face-avant dans l\'éditeur.',
+      'Le diagramme part quand la fenêtre s\'est ouverte, et fermer la fenêtre arrête le programme. Un programme qui tourne tant qu\'on ne l\'arrête pas se fait d\'une boucle : elle relit ses commandes à chaque tour, jusqu\'à ce qu\'un bouton « Arrêter » soit vrai.',
+    ],
+    rows: [
+      ['Face-avant du VI principal, « IHM du programme »', 'la case de sa barre, ou de sa fiche : cochée, le programme compilé a sa fenêtre ; « Exécuter » (F5) le lance ainsi'],
+      ['Le cadre « Fenêtre du programme »', 'la zone que la fenêtre montre ; en mode « Modifier », son étiquette le déplace, ses poignées le redimensionnent'],
+      ['Fiche, « Largeur », « Hauteur », « Gauche », « Haut »', 'la zone au pixel près ; « Ajuster aux éléments » l\'accorde à ce que la face-avant contient'],
+      ['« Titre de la fenêtre »', 'écrit dans sa barre de titre ; vide : le nom du projet'],
+      ['« Au démarrage »', 'la fenêtre s\'ouvre à la taille de la zone, agrandie, ou en plein écran. En plein écran, elle n\'a ni barre de titre ni croix : rien à déplacer, à réduire ou à fermer d\'un clic ; Alt+F4 la ferme, et un bouton « Arrêter » sur la face-avant est le bienvenu'],
+      ['« Contenu de la fenêtre »', 'à sa taille : la zone garde ses pixels, centrée quand la fenêtre est plus grande qu\'elle ; à l\'échelle de la fenêtre : la zone grandit et rétrécit avec elle, ses proportions gardées — textes, commandes et graphes compris'],
+      ['« À la fin du diagramme »', 'la fenêtre reste sur les résultats, jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même'],
+      ['« À la fermeture de la fenêtre »', 'le programme s\'arrête sur-le-champ ; ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter », et le diagramme finit de lui-même, dix secondes au plus : de quoi fermer un fichier, éteindre une alimentation'],
+      ['Une erreur que rien n\'attrape', 'la fenêtre la montre, et reste ouverte tant qu\'on ne l\'a pas fermée'],
+      ['« Message », « Question », « Saisir une valeur »', 'les boîtes de dialogue (famille Console) : elles s\'ouvrent dans la fenêtre, et le diagramme attend la réponse. Quand le VI s\'exécute depuis sa face-avant, dans l\'éditeur, elles s\'ouvrent sur la face-avant ; dans un programme sans IHM, elles passent par la console'],
+      ['« Demander un texte », « Demander un nombre »…', 'les demandes de la console s\'ouvrent aussi dans la fenêtre : un programme à IHM n\'a pas de console'],
+      ['« Afficher »', 'écrit sur la sortie standard, que personne ne lit quand le programme est lancé d\'un double-clic ; lancé par Filaire, elle va dans sa console'],
+      ['Sans Edge ni Chrome', 'la page s\'ouvre dans le navigateur par défaut, dans un onglet ; sans navigateur du tout, le programme le dit et s\'arrête'],
+      ['`filaire build <projet> --sans-ihm`', 'compile le programme console, quoi que dise la face-avant du VI principal'],
+    ],
+  },
+  {
+    id: 'programme', group: 'Projet', title: 'Le programme',
+    intro: [
+      'L\'exécutable lance le VI principal du projet. Chaque entrée de ce VI devient une option de la ligne de commande, `--nom=valeur` (`--nom=1,2,3` pour un tableau) ; chaque sortie est affichée à la fin. « Définir comme VI principal », dans les propriétés d\'un autre VI, en change.',
+      'F5 exécute le projet actif, en gras dans l\'arborescence ; il n\'est recompilé que si quelque chose a changé. « Débogage » compile avec FL_DEBUG, ce que suivent les désactivations « selon Débogage ».',
+    ],
+    rows: [
+    ],
+  },
+];
+
+// Un texte de l'aide : `code` entre accents graves.
+function rich(text) {
+  return String(text).split('`').map((part, k) => (k % 2 ? h('code', {}, part) : part));
+}
+
+// Les lignes d'un sujet : certaines dépendent de l'état de l'éditeur, et se calculent à l'ouverture.
+const rowsOf = (t) => (typeof t.rows === 'function' ? t.rows() : t.rows).filter(Boolean);
+
+// Sans accents ni casse : ce que compare la recherche.
+const plain = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+let open = null;   // la fenêtre ouverte : { select(topic), search(text), close() }
+
+// Ouvre l'aide au sujet topic (son identifiant), ou au premier. Déjà ouverte, elle y passe.
+export function showHelp(topic = null) {
+  if (open) {
+    open.select(topic || TOPICS[0].id);
+    return;
+  }
+  const find = h('input', {
+    type: 'search', class: 'field help-search', 'data-key': 'help-search', placeholder: 'Rechercher dans l\'aide', 'aria-label': 'Rechercher dans l\'aide',
+    spellcheck: 'false', autocomplete: 'off',
+  });
+  const nav = h('nav', { class: 'help-nav', 'aria-label': 'Sujets de l\'aide' });
+  const body = h('div', { class: 'help-body', tabindex: '-1' });
+  const panel = h('div', { class: 'help-window', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Aide' },
+    h('header', { class: 'help-head' },
+      h('h3', {}, 'Aide'),
+      find,
+      h('button', { class: 'btn', type: 'button', 'data-key': 'help-close', onclick: () => close() }, 'Fermer')),
+    h('div', { class: 'help-main' }, nav, body));
+  const back = h('div', { class: 'backdrop help-backdrop' }, panel);
+  let current = null;
+
+  const rows = (list) => (list.length ? h('dl', { class: 'help-list' }, list.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])) : null);
+  const page = (t) => [
+    h('h2', { class: 'help-title' }, t.title),
+    (t.intro || []).map((p) => h('p', { class: 'help-text' }, rich(p))),
+    rows(rowsOf(t)),
+  ];
+
+  const renderNav = () => {
+    nav.replaceChildren(...GROUPS.map((g) => h('div', { class: 'help-group' },
+      h('div', { class: 'help-group-title' }, g),
+      TOPICS.filter((t) => t.group === g).map((t) => h('button', {
+        type: 'button', class: 'help-topic' + (t.id === current && !find.value.trim() ? ' active' : ''), 'data-topic': t.id,
+        onclick: () => {
+          find.value = '';
+          select(t.id);
+        },
+      }, t.title)))));
+  };
+
+  function select(id) {
+    const t = TOPICS.find((x) => x.id === id) || TOPICS[0];
+    current = t.id;
+    find.value = '';
+    body.replaceChildren(...page(t).flat().filter(Boolean));
+    body.scrollTop = 0;
+    renderNav();
+  }
+
+  // La recherche : chaque mot, sans accents ni casse, dans le titre, l'introduction ou une ligne d'un sujet.
+  function search(text) {
+    const words = plain(text).split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      select(current || TOPICS[0].id);
+      return;
+    }
+    const hit = (s) => words.every((w) => plain(s).includes(w));
+    const found = [];
+    for (const t of TOPICS) {
+      const paragraphs = (t.intro || []).filter(hit);
+      const lines = rowsOf(t).filter(([k, v]) => hit(k + ' ' + v));
+      if (hit(t.title) && !paragraphs.length && !lines.length) found.push({ t, paragraphs: (t.intro || []).slice(0, 1), lines: [] });
+      else if (paragraphs.length || lines.length) found.push({ t, paragraphs, lines });
+    }
+    body.replaceChildren(
+      h('h2', { class: 'help-title' }, found.length ? `Recherche : ${found.length === 1 ? '1 sujet' : found.length + ' sujets'}` : 'Rien ne correspond à cette recherche.'),
+      ...found.map(({ t, paragraphs, lines }) => h('section', { class: 'help-found' },
+        h('button', { type: 'button', class: 'link help-found-title', onclick: () => select(t.id) }, `${t.group} › ${t.title}`),
+        paragraphs.map((p) => h('p', { class: 'help-text' }, rich(p))),
+        rows(lines))));
+    body.scrollTop = 0;
+    renderNav();
+  }
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
+  function close() {
+    back.remove();
+    document.removeEventListener('keydown', onKey, true);
+    open = null;
+  }
+  find.addEventListener('input', () => search(find.value));
+  back.addEventListener('pointerdown', (e) => {
+    if (e.target === back) close();
+  });
+  document.addEventListener('keydown', onKey, true);
+  (document.getElementById('overlays') || document.body).append(back);
+  open = { select, search, close };
+  select(topic || TOPICS[0].id);
+  find.focus();
+}
+
+// Le bouton « ? » d'une vue : il ouvre l'aide au sujet topic. label dit ce qu'il explique, au survol.
+export function helpButton(topic, label) {
+  return h('button', {
+    type: 'button', class: 'help-q', 'data-help': topic, title: `Aide : ${label}`, 'aria-label': `Aide : ${label}`,
+    onclick: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showHelp(topic);
+    },
+  }, '?');
+}

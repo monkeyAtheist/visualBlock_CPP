@@ -4,11 +4,16 @@
 //   <workspace>/<Projet>/project.json        manifeste du projet
 //   <workspace>/<Projet>/globals.json        variables globales du projet (absent s'il n'y en a pas)
 //   <workspace>/<Projet>/<Nom>.vi.json       un fichier par VI
+//   <workspace>/<Projet>/classes/<Classe>/<Membre>.vi.json
+//                                            un membre d'une classe du projet (0.41) : une méthode, son
+//                                            constructeur, son destructeur ; un diagramme au format d'un VI
 //   <workspace>/<Projet>/blocs/              blocs C++ du projet (*.blocks.json, *.h, *.cpp)
+//   <workspace>/<Projet>/dll/                bibliothèques (DLL) du projet (0.49) : <nom>.json, <nom>.h, et la DLL (dll.h)
 //   <workspace>/<Projet>/build/              produits : gen/ (C++ généré), bin/ (exécutable)
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,9 +24,12 @@
 namespace fl {
 
 extern const char* const kViExt;         // ".vi.json"
+extern const int kViFormat;              // le format des VI que cette version écrit (model.cpp dit leur histoire)
 extern const char* const kProjectFile;   // "project.json"
 extern const char* const kGlobalsFile;   // "globals.json"
 extern const char* const kMacrosFile;    // "macros.json" : macros du projet (0.25)
+extern const char* const kTypesFile;     // "types.json" : types nommés du projet, les clusters (0.38)
+extern const char* const kClassesDir;    // "classes" : un dossier par classe du projet, ses membres (0.41)
 
 // Types de nœuds traités directement par l'outil (tous les autres sont des blocs de bibliothèque).
 extern const char* const kNodeVar;         // "var"       : accès à une variable (props.var, props.access)
@@ -35,6 +43,11 @@ extern const char* const kNodeSequence;    // "sequence"  : séquence, ses cadre
 extern const char* const kNodeDisable;     // "disable"   : désactivation, deux cadres, Actif puis Inactif
 extern const char* const kNodeTimed;       // "timed"     : boucle cadencée, un tour par période
 extern const char* const kNodeTry;         // "try"       : gestion d'erreur, trois cadres (voir kTryBody)
+extern const char* const kNodeTask;        // "task"      : tâche, son cadre s'exécute dans un fil d'exécution à lui (0.29)
+extern const char* const kNodeExclusive;   // "exclusive" : section exclusive, son cadre s'exécute sous un verrou (0.33)
+// Structure de spécialisation (0.57) : dans un VI générique, un cadre par sorte de type ; chaque instance du VI garde le premier
+// cadre dont les types (« values ») conviennent à son T, ou le cadre par défaut (« default »).
+extern const char* const kNodeSpecialize;  // "specialize"
 extern const char* const kNodeProp;        // "prop"      : propriétés d'une valeur (props.class, props.items), 0.19
 extern const char* const kNodeMethod;      // "method"    : méthode d'une valeur (props.class, props.method), 0.19
 // Arguments de l'entrée et de la sortie répétables du VI (0.22) : leur nombre, la valeur suivante, et
@@ -49,6 +62,48 @@ extern const char* const kNodePrintf;      // "printf"    : « Afficher selon un
 extern const char* const kNodeScan;        // "scan"      : « Lire selon un format » (sscanf)
 extern const char* const kNodeMacro;       // "macro"     : « Valeur d'une macro » (props.name), 0.25
 extern const char* const kNodeMacroCall;   // "macrocall" : « Appeler une macro » (props.name, props.repeat), 0.28
+// Clusters (0.38) : props.type nomme le type du projet, props.items les champs montrés, par leur identifiant.
+extern const char* const kNodeBundle;      // "bundle"    : « Assembler », un cluster à partir de ses champs
+extern const char* const kNodeUnbundle;    // "unbundle"  : « Désassembler », les champs d'un cluster
+// Les deux nœuds d'une énumération du projet (0.39), props.type : son nom.
+extern const char* const kNodeEnum;        // "enum"      : « Constante », l'un de ses noms (props.value : l'identifiant de la valeur)
+extern const char* const kNodeToEnum;      // "toenum"    : « Vers l'énumération », d'un entier ou d'une chaîne
+// Les nœuds d'une classe du projet (0.41), props.type : son nom. Le fil d'une classe porte une référence à un objet.
+extern const char* const kNodeNew;         // "new"       : « Instancier », un objet neuf (les entrées de son constructeur)
+extern const char* const kNodeInvoke;      // "invoke"    : « Méthode », l'une de ses méthodes (props.method : le nom du membre)
+extern const char* const kNodeDelete;      // "delete"    : « Détruire », l'objet libéré (son destructeur exécuté)
+extern const char* const kNodeSelf;        // "self"      : « Cet objet », dans un membre de la classe : l'objet sur lequel il s'exécute
+// « Méthode parente » (0.44), comme le nœud Call Parent Method de LabVIEW : dans un membre d'une classe dérivée, il
+// exécute ce membre tel que la classe de base le définit (une méthode redéfinie, ou le constructeur). Aucune propriété :
+// le membre où il est posé dit tout.
+extern const char* const kNodeParent;      // "parent"
+// Les deux nœuds de l'appel (0.55) : ce que le VI apprend de l'appel qui l'exécute, que le générateur lui passe en arguments
+// cachés. « Lieu de l'appel » donne le VI et le bloc appelants, le fichier et la ligne du C++ de l'appel ; « Texte de
+// l'argument » ce qui est câblé, à l'appel, sur une entrée du VI (props.var : la variable de cette entrée).
+extern const char* const kNodeCallSite;    // "callsite"
+extern const char* const kNodeArgText;     // "argtext"
+// La surcharge (0.45) : « Instancier », et « Méthode parente » dans un constructeur, choisissent le constructeur qu'ils
+// exécutent parmi ceux de la classe (props.ctor : son nom de membre) ; sans choix, le premier, dans l'ordre des noms.
+extern const char* const kPropCtor;        // "ctor"
+// « Propriétés » d'un objet (0.42), comme le Property Node de LabVIEW : props.type, la classe ; props.items, une ligne par
+// attribut, dans l'ordre où elles s'exécutent : son identifiant pour une lecture (« f2 »), précédé de « = » pour une
+// écriture (« =f2 »).
+extern const char* const kNodeObjProp;     // "objprop"
+// Les membres de classe (0.47) : « Propriétés » de la classe, sans objet (props.static : true), lit et écrit ses attributs de
+// classe et lit ses constantes ; « Méthode » appelle une méthode de classe sans objet, d'après la méthode elle-même.
+extern const char* const kPropStatic;      // "static"
+// Les rôles d'un membre de classe (0.41), clé « role » de son fichier ; une méthode n'en écrit pas.
+extern const char* const kRoleMethod;        // "method"
+extern const char* const kRoleConstructor;   // "constructor"
+extern const char* const kRoleDestructor;    // "destructor"
+// Les opérateurs d'une classe (0.46) : une méthode qui porte la clé « operator » définit cet opérateur pour les objets de sa
+// classe. Les blocs « Additionner », « Soustraire », « Multiplier », « Diviser », « Égal ? » et « Inférieur ? » l'appliquent
+// quand leur entrée x reçoit un tel objet ; « Différent ? » nie « == », « Supérieur ? », « Supérieur ou égal ? » et
+// « Inférieur ou égal ? » passent par « < », entrées échangées ou résultat nié.
+bool isOperatorSymbol(const std::string& op);            // « + », « - », « * », « / », « == », « < »
+std::string operatorFunction(const std::string& op);     // le nom de sa fonction, que montre l'éditeur : « opérateur + »
+std::string operatorMemberName(const std::string& op);   // le nom de fichier que l'éditeur lui donne : « Additionner »
+std::string operatorAscii(const std::string& op);        // pour les noms du code généré : « plus »
 
 // Nœud de code C++ : le texte saisi dans le nœud (props.text) est recopié dans le code généré. Il
 // communique par ses broches, déclarées dans le nœud :
@@ -96,6 +151,10 @@ extern const char* const kPinLate;       // "late"    : ce tour a commencé en r
 extern const char* const kPinErrorCode;      // "code"    : code de l'erreur attrapée
 extern const char* const kPinErrorMessage;   // "message" : son message
 extern const char* const kPinRethrow;        // "rethrow" : vrai à la fin du cadre, l'erreur reprend son chemin
+// Tâche, sur son bord gauche (0.33) :
+extern const char* const kPinToken;          // "token"   : jeton d'arrêt qu'elle prend ; non câblée, celui de qui la lance
+// Section exclusive, sur son bord gauche (0.33) :
+extern const char* const kPinLock;           // "lock"    : verrou ou sémaphore qu'elle tient ; non câblée, celui des variables partagées
 bool isReservedPin(const std::string& id);
 
 // Passage d'une donnée à travers le bord d'une structure.
@@ -128,6 +187,14 @@ std::string disableState(const Node& n);
 // Boucle While dont la condition se lit « continuer si vrai » (props.condition = "continue"), au
 // lieu de « arrêter si vrai ».
 bool continuesWhileTrue(const Node& n);
+// Boucle For dont les tours s'exécutent en même temps (props.parallel, 0.34), et sur combien de fils
+// d'exécution (props.workers) : 0, autant que le processeur a de cœurs ; −1, un par tour ; sinon ce nombre.
+bool isParallel(const Node& n);
+int parallelWorkers(const Node& n);
+// Section exclusive qui ne tient son verrou lecteurs-écrivain que pour lire (props.access = "read", 0.34).
+bool readsOnly(const Node& n);
+// Le nom d'une tâche (props.name, 0.34), sans espaces autour ; vide si elle n'en a pas.
+std::string taskName(const Node& n);
 
 struct Node {
     std::string id;     // unique dans tout le VI, structures comprises
@@ -270,11 +337,83 @@ extern const char* const kScopeInOut;    // "inout" : entrée et sortie du VI
 extern const char* const kAccessRead;    // "read"
 extern const char* const kAccessWrite;   // "write"
 
+// Un membre d'une classe (0.41) se désigne, parmi les VI du projet, par « Classe:membre » : le deux-points, qu'aucun
+// nom de fichier n'admet, ne se confond avec aucun nom de VI.
+std::string memberKey(const std::string& cls, const std::string& member);
+// Vrai si la clé est celle d'un membre ; cls et member en reçoivent les deux parties.
+bool splitMemberKey(const std::string& key, std::string& cls, std::string& member);
+// Une clé de VI permise : un nom de VI, ou celle d'un membre, dont la classe porte un nom de type qui est aussi un
+// nom de dossier, et le membre un nom de fichier. why dit ce qui ne va pas.
+bool isViKey(const std::string& key, std::string* why = nullptr);
+
+// Un élément de la face-avant d'un VI (0.59) : la commande ou l'indicateur d'une variable (« var », son identifiant), ou
+// un décor (« id », « kind » : un texte, un cadre). Sa place, sa taille, son style et ses réglages sont ceux que l'éditeur
+// écrit : le cœur les garde tels quels. D'une variable locale, il lit seulement le rôle (« role » : « control », une
+// commande ; sinon un indicateur).
+struct PanelItem {
+    std::string var;   // l'identifiant de la variable ; vide pour un décor
+    std::string id;    // l'identifiant du décor ; vide pour une variable
+    Json data;         // l'élément entier, tel qu'il s'écrit
+
+    bool isControl() const { return data["role"].asString() == "control"; }
+    // Un graphe (0.60) : graphe déroulant, graphe, graphe XY. C'est l'éditeur qui le dessine ; le cœur n'en retient que
+    // ceci : exécuté depuis sa face-avant, le VI n'écrit pas dans la console une sortie qu'un graphe montre.
+    bool isGraph() const
+    {
+        const std::string style = data["style"].asString();
+        return style == "chart" || style == "graph" || style == "xy";
+    }
+};
+
 struct Vi {
-    std::string name;          // nom du fichier sans extension
+    std::string name;          // nom du fichier sans extension ; « Classe:membre » pour un membre de classe (0.41)
     std::string description;
+    // Membre d'une classe (0.41) : sa classe et son nom de membre, que donne son dossier (classes/<Classe>/) ; vides
+    // pour un VI. Son rôle (méthode, constructeur, destructeur) et sa portée sont écrits dans son fichier.
+    std::string cls;
+    std::string member;
+    std::string role = "method";
+    bool isPrivate = false;    // une méthode privée : seuls les membres de sa classe l'appellent
+    bool isProtected = false;  // une méthode protégée (0.44) : les membres de sa classe et des classes qui en dérivent
+    bool isVirtual = false;    // une méthode virtuelle (0.44) : une classe dérivée peut la redéfinir
+    bool isPure = false;       // virtuelle pure (0.44) : sans code ; sa classe est abstraite, et ne s'instancie pas
+    // Surcharge (0.45) : le nom de la fonction dont ce VI, ou cette méthode, est une surcharge (clé « overload » de son
+    // fichier). Vide : son nom de fichier. Les VI du projet de même nom de fonction, les méthodes d'une classe de même nom
+    // de fonction, se distinguent par leurs entrées ; l'éditeur nomme leurs fichiers « Mesure », « Mesure (2) »…
+    std::string overload;
+    // Opérateur (0.46) : le symbole de l'opérateur que définit cette méthode (clé « operator » de son fichier), « + »,
+    // « - », « * », « / », « == » ou « < » ; vide pour une méthode ordinaire. Son nom de fonction est « opérateur + » : les
+    // méthodes d'un même opérateur sont ses surcharges, quels que soient leurs noms de fichiers.
+    std::string op;
+    // Membres de classe (0.47) : une méthode de classe (« static » : true), qui s'exécute sans objet, comme une fonction
+    // membre static du C++ ; une méthode constante (« const » : true), dont le diagramme ne change pas l'objet. Une méthode
+    // seulement (un opérateur peut être constant) ; l'analyse refuse ce qui ne va pas ensemble.
+    bool isStatic = false;
+    bool isConst = false;
+    bool isMember() const { return !cls.empty(); }
+    bool isOperator() const { return !op.empty() && isMember() && role == kRoleMethod; }
+    // Le nom de la fonction (0.45) : celui que montre l'éditeur, et que le C++ emploie, partagé par ses surcharges.
+    std::string function() const
+    {
+        if (isOperator()) return operatorFunction(op);
+        return !overload.empty() && role == kRoleMethod ? overload : isMember() ? member : name;
+    }
+    // Donne au VI sa clé : son nom, et pour un membre sa classe et son nom de membre ; un VI perd rôle et portée.
+    void setKey(const std::string& key);
     std::vector<Variable> variables;   // locales, entrées et sorties du VI
     std::vector<Macro> macros;         // macros du VI (0.25), définies en tête de son fichier
+    // Sa face-avant (0.59) : les éléments que l'on y a posés ou réglés. Une entrée, une sortie qui n'y figure pas a quand
+    // même sa commande, son indicateur, que l'éditeur place d'office.
+    std::vector<PanelItem> panel;
+    const PanelItem* panelItem(const std::string& varId) const;
+    // L'IHM du programme (0.61, « ihm » de sa face-avant) : quand ce VI est le VI principal du projet, sa face-avant est
+    // l'IHM du programme construit, montrée dans une fenêtre à lui. « on » : en service ; « title » : le titre de la
+    // fenêtre (vide : le nom du projet) ; « zone » : la partie de la face-avant qu'elle montre (x, y, w, h, en pixels de la
+    // feuille) ; « end » : « close » si la fenêtre se ferme quand le diagramme a fini (sinon elle reste) ; « stop » :
+    // l'identifiant de la commande booléenne que la fermeture de la fenêtre met à vrai. Nul s'il n'y en a pas.
+    Json ihm;
+    bool hasIhm() const { return ihm.isObject(); }                          // des réglages d'IHM, en service ou non
+    bool ihmOn() const { return ihm.isObject() && ihm["on"].asBool(false); }  // en service
     Diagram diagram;
     bool converted = false;            // lu dans un format antérieur : commandes et indicateurs convertis
 
@@ -302,8 +441,103 @@ struct Vi {
     bool hasFormats() const;      // nœud de format (0.24)
     bool hasMacros() const;       // macro du VI, désactivation selon une condition, valeur d'une macro (0.25)
     bool hasModernMacros() const; // macro-fonction ou directive du VI, appel d'une macro (0.28)
+    bool hasTasks() const;        // une tâche (0.29)
+    bool hasSync() const;         // section exclusive, jeton d'arrêt d'une tâche, variable d'un type référence (0.33)
+    bool hasParallel() const;     // boucle For aux tours parallèles, section de lecture, verrou lecteurs-écrivain ou compteur (0.34)
+    bool hasLinks() const;        // variable qui est une liaison, une écoute ou un socket UDP (0.35)
+    bool hasWeb() const;          // variable qui est une session web, un serveur HTTP ou une requête reçue (0.36)
+    bool hasSsh() const;          // variable qui est une connexion SSH (0.37)
+    bool hasNamedTypes() const;   // variable ou broche d'un type nommé du projet, nœud « Assembler » ou « Désassembler » (0.38)
+    bool hasNumberTypes() const;  // variable ou broche d'un entier de 8 à 64 bits ou d'un flottant simple, constante typée, énumération (0.39)
+    bool hasNestedFields() const; // « Assembler » ou « Désassembler » qui montre le champ d'un champ (0.40)
+    bool hasClasses() const;      // membre d'une classe, nœud d'une classe : instancier, appeler, détruire, cet objet (0.41)
+    bool hasObjectProperties() const;   // nœud « Propriétés » d'un objet (0.42)
+    bool hasInheritance() const;  // méthode protégée, virtuelle ou virtuelle pure, nœud « Méthode parente » (0.44)
+    bool hasOverloads() const;    // surcharge d'une fonction, constructeur choisi par « Instancier » ou « Méthode parente » (0.45)
+    bool hasOperators() const;    // méthode qui définit un opérateur de sa classe (0.46)
+    bool hasClassMembers() const; // méthode de classe ou constante, « Propriétés » de la classe (0.47)
+    bool hasWindows() const;      // variable, ou broche d'un nœud de code, qui est une fenêtre (0.48)
+    bool hasImages() const;       // variable, ou broche d'un nœud de code, qui est une image (0.50)
+    bool hasVideos() const;       // variable, ou broche d'un nœud de code, qui est une caméra ou une vidéo (0.51)
+    bool hasSounds() const;       // variable, ou broche d'un nœud de code, qui est un son (0.52)
+    bool hasGenerics() const;     // entrée ou sortie générique, « Lieu de l'appel », « Texte de l'argument » (0.55)
+    bool hasDicts() const;        // variable, ou broche d'un nœud de code, qui est un dictionnaire (0.56)
+    bool hasSpecializations() const;   // structure de spécialisation (0.57)
+    bool hasBle() const;          // variable, ou broche d'un nœud de code, qui est un appareil BLE (0.58)
+    bool hasPanel() const { return !panel.empty(); }   // face-avant où un élément est posé ou réglé (0.59)
+    // hasIhm(), plus haut : réglages de l'IHM du programme (0.61)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
+
+// Type nommé du projet (0.38), dans types.json. Un cluster (« kind » : « cluster ») réunit des champs, chacun
+// avec son nom, son type et sa valeur initiale ; il devient une struct de l'espace flt dans le code généré.
+// Les VI le désignent par son nom, ses champs par leur identifiant : renommer un champ ne défait aucun fil.
+struct TypeField {
+    std::string id;
+    std::string name;
+    std::string type = "f64";   // un type concret : « f64 », « string[] », le nom d'un autre type du projet
+    Json def;                   // valeur initiale ; absente : 0, faux, chaîne vide, tableau vide
+    std::string description;
+    bool isPublic = false;      // attribut d'une classe (0.41) : public (« access » : « public »), sinon privé
+    bool isProtected = false;   // protégé (0.44, « access » : « protected ») : ses membres et ceux des classes dérivées
+    // Membres de classe (0.47) : un attribut de classe (« static » : true), un seul pour toute la classe ; une constante de
+    // classe (« const » : true), un attribut de classe qui ne s'écrit pas, et qui est une valeur.
+    bool isStatic = false;
+    bool isConst = false;
+
+    Json toJson() const;
+};
+
+// Une valeur d'une énumération (0.39) : son nom, et l'entier qu'il vaut. Les VI la désignent par son identifiant :
+// la renommer, ou changer ce qu'elle vaut, ne défait aucune constante ni aucun cas.
+struct TypeValue {
+    std::string id;
+    std::string name;
+    long long value = 0;        // un entier de 32 bits ; non écrit dans le fichier : la valeur précédente plus un, comme en C
+    bool valid = true;          // faux si le fichier écrit pour elle autre chose qu'un entier
+    std::string description;
+
+    Json toJson() const;
+};
+
+// Une énumération (0.39, « kind » : « enum ») réunit des noms, chacun valant un entier ; elle devient un enum class
+// de l'espace flt. Elle a des valeurs (« values ») là où un cluster a des champs (« fields »).
+// Une classe (0.41, « kind » : « class ») a des attributs, qui sont ses champs (« fields »), chacun public ou privé ;
+// ses membres sont des diagrammes, dans classes/<Classe>/. Elle devient une class C++ de l'espace flt, et son fil
+// porte une référence à un objet, flrt::Ref.
+// Depuis la 0.44, une classe peut hériter d'une autre (« base » : son nom), sur autant de niveaux que l'on veut, et
+// implémenter des interfaces (« interfaces » : leurs noms). Une interface est une classe (« interface » : true) sans
+// attribut, dont toutes les méthodes sont virtuelles pures : elle ne dit que leurs entrées et leurs sorties.
+struct TypeDef {
+    std::string id;
+    std::string kind = "cluster";
+    std::string name;
+    std::string description;
+    std::vector<TypeField> fields;
+    std::vector<TypeValue> values;
+    std::string base;                       // la classe dont elle hérite (0.44) ; vide : aucune
+    std::vector<std::string> interfaces;    // les interfaces qu'elle implémente (0.44)
+    bool isInterface = false;               // une interface (0.44)
+    // Depuis la 0.47 : une classe finale (« final » : true), dont aucune classe ne dérive ; une classe à instance unique
+    // (« singleton » : true), dont « Instancier » rend toujours le même objet, créé à son premier usage.
+    bool isFinal = false;
+    bool isSingleton = false;
+    // Un type d'une bibliothèque (0.49) : une struct ou une enum de son en-tête, que le projet emploie sans l'écrire dans
+    // types.json ; le nom de la bibliothèque. Vide pour un type du projet.
+    std::string library;
+
+    bool isEnum() const { return kind == "enum"; }
+    bool isClass() const { return kind == "class"; }
+    // Ce que la 0.44 apporte à un type : héritage, interface, attribut protégé. types.json passe alors au format 2.
+    bool usesInheritance() const;
+    // Ce que la 0.47 apporte : attribut ou constante de classe, classe finale ou à instance unique. Format 3.
+    bool usesClassMembers() const;
+    Json toJson() const;
+    const TypeField* field(const std::string& fieldId) const;
+    const TypeValue* value(const std::string& valueId) const;
+};
+
+struct DllLibrary;
 
 struct Project {
     std::string name;
@@ -311,15 +545,20 @@ struct Project {
     std::string type = "exe";
     std::string mainVi;
     std::vector<Variable> globals;         // variables globales, communes à tous les VI
+    std::vector<TypeDef> types;            // types nommés du projet (types.json, 0.38)
     std::vector<Macro> macros;             // macros du projet (macros.json, 0.25), vues de tous les VI
     std::string standard = "c++17";        // norme du C++ des programmes : « c++17 » ou « c++20 » (0.28)
     std::map<std::string, Vi> vis;         // triés par nom
     BlockLibrary blocks;                   // blocs de base + blocs du projet
     std::vector<fs::path> userSources;     // blocs/*.cpp et *.c, compilés avec le programme
     bool hasUserBlocksDir = false;
+    std::vector<std::shared_ptr<const DllLibrary>> libraries;   // les bibliothèques de dll/ (0.49)
     std::vector<std::string> warnings;     // fichiers illisibles, blocs invalides…
 
     const Variable* findGlobal(const std::string& id) const;
+    const TypeDef* findType(const std::string& typeName) const;   // le type de ce nom
+    // Le nom du type nommé que ce texte de type emploie et que le projet n'a pas ; vide si tout y est.
+    std::string missingType(const std::string& typeText) const;
 };
 
 // Lit une liste de variables globales : celle de globals.json, ou la clé « globals » d'un
@@ -328,7 +567,44 @@ std::vector<Variable> readGlobals(const Json& list, const std::string& origin, s
 // Texte du fichier globals.json : une variable par ligne.
 std::string globalsText(const std::vector<Variable>& globals);
 
-// Charge un projet complet. Les VI illisibles sont signalés dans warnings et ignorés.
+// Lit la liste des types de types.json. Les entrées mal formées sont écartées et signalées dans warnings.
+std::vector<TypeDef> readTypes(const Json& list, const std::string& origin, std::vector<std::string>& warnings);
+
+// Les accesseurs d'un attribut de la classe cls (0.42) : la méthode publique qui le rend (getter) et celle qui le
+// change (setter), reconnues à leur nom et à leur forme. Getter : « get », « lire », « obtenir » ou « read » (« is » ou
+// « est » aussi, pour un booléen) suivi du nom de l'attribut, aucune entrée et une seule sortie ; setter : « set »,
+// « écrire », « définir », « régler » ou « write » suivi de son nom, une seule entrée et aucune sortie ; ni l'un ni
+// l'autre n'a d'entrée ou de sortie répétable. La casse, les accents et les séparateurs ne comptent pas : « get_gain »,
+// « getGain », « Lire gain ». La première, dans l'ordre des clés, l'emporte ; vides s'il n'y en a pas. Depuis la 0.45, le
+// nom est celui de la fonction, que ses surcharges partagent : parmi les setters de ce nom, celui dont l'entrée est du
+// type de l'attribut (fieldType, son texte de type) passe devant. Ce sont des noms de membre, ceux de leurs fichiers.
+struct FieldAccessors {
+    std::string getter;
+    std::string setter;
+};
+FieldAccessors findFieldAccessors(const Project& project, const std::string& cls, const std::string& fieldName, bool boolean,
+                                  const std::string& fieldType = std::string());
+// Le nom d'un accesseur que l'éditeur crée (0.43) : « get_ » ou « set_ », puis le nom de l'attribut, dont les espaces
+// et les caractères qu'un nom de fichier n'admet pas deviennent « _ » : « gain max » donne « get_gain_max ».
+std::string accessorName(const std::string& fieldName, bool setter);
+// Le nom d'un accesseur dont l'attribut change de nom (0.43) : sa fin, le nom de l'attribut tel qu'il y est écrit, prend
+// le nouveau : « get_gain » et « getGain », de « gain », deviennent « get_pente » et « getPente » pour « pente ». Vide
+// si l'accesseur ne finit pas ainsi : il ne peut pas suivre.
+std::string renamedAccessor(const std::string& accessor, const std::string& oldField, const std::string& newField);
+// Texte du fichier types.json : un type par bloc, un champ par ligne. Au format 1, ou 2 si un type se sert de
+// l'héritage (0.44), 3 s'il a un attribut ou une constante de classe, ou s'il est une classe finale ou à instance unique
+// (0.47) : une version antérieure ne le lit pas, plutôt que de le lire de travers.
+std::string typesText(const std::vector<TypeDef>& types);
+extern const int kTypesFormat;   // le plus récent format de types.json que cette version lit : 3
+// Les textes de type d'un VI où le type nommé « from » devient « to » : ses variables, les broches de ses nœuds
+// de code, ses nœuds « Assembler » et « Désassembler », ceux d'une classe (0.41). Vrai si quelque chose a changé.
+bool renameTypeInVi(Vi& vi, const std::string& from, const std::string& to);
+
+// Lit le fichier d'un VI, ou d'un membre de classe (0.41) ; le nom du VI n'est pas posé. Rend faux en disant pourquoi.
+bool readViFile(const fs::path& file, Vi& out, std::string& err);
+
+// Charge un projet complet. Les VI illisibles sont signalés dans warnings et ignorés. Les membres d'une classe
+// (0.41) sont lus dans classes/<Classe>/ pour chaque classe de types.json, sous la clé « Classe:membre ».
 bool loadProject(const fs::path& dir, Project& out, std::string& err);
 
 }  // namespace fl

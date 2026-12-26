@@ -260,11 +260,11 @@ bool openAppWindow(const AppBrowser& browser, const std::string& url, std::funct
     }
     CloseHandle(pi.hThread);
     HANDLE process = pi.hProcess;
-    std::thread([process, started, onExit] {
+    launchDetached([process, started, onExit] {
         WaitForSingleObject(process, INFINITE);
         CloseHandle(process);
         if (onExit) onExit(millisSince(started));
-    }).detach();
+    });
 #else
     // Tout est préparé avant fork : l'enfant n'alloue rien avant exec.
     std::vector<std::string> all = {browser.exe};
@@ -288,12 +288,12 @@ bool openAppWindow(const AppBrowser& browser, const std::string& url, std::funct
         ::execv(argv[0], argv.data());
         ::_exit(127);
     }
-    std::thread([pid, started, onExit] {
+    launchDetached([pid, started, onExit] {
         int status = 0;
         while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
         }
         if (onExit) onExit(millisSince(started));
-    }).detach();
+    });
 #endif
     return true;
 }
@@ -301,7 +301,13 @@ bool openAppWindow(const AppBrowser& browser, const std::string& url, std::funct
 bool hasConsole()
 {
 #if FL_WINDOWS
-    return GetConsoleWindow() != nullptr;
+    if (GetConsoleWindow() != nullptr) return true;
+    // Pas de console, mais la sortie standard va déjà quelque part (un tube, un fichier) : un script, un autre programme
+    // a lancé l'outil et le lit. Il a où écrire.
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out == nullptr || out == INVALID_HANDLE_VALUE) return false;
+    const DWORD type = GetFileType(out);
+    return type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK;
 #else
     return true;
 #endif

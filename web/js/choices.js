@@ -11,19 +11,22 @@
 
 import { isStructure } from './structures.js';
 import { blockInputs } from './blocks.js';
-import { splitType } from './types.js';
+import { splitType, isIntBase, clampInt, enumValues } from './types.js';
 
 const MAX_DEPTH = 32;
 
 // Une valeur attendue convient-elle à une constante de ce type ? Une chaîne pour une chaîne, un nombre
-// pour un flottant, un entier pour un entier. Rien pour un booléen (deux valeurs, déjà sous la main) ni
-// pour un tableau.
+// pour un flottant, un entier pour un entier, s'il tient dans son type (0.39). Rien pour un booléen (deux
+// valeurs, déjà sous la main) ni pour un tableau. Pour une énumération (0.39), l'identifiant de l'une de ses
+// valeurs : ce que portent les cas d'une condition qui aiguille sur elle.
 export function fitsType(type, value) {
   const { base, rank } = splitType(type);
   if (rank) return false;
+  const values = enumValues(type);
+  if (values) return values.some((v) => v.id === value);
   if (base === 'string') return typeof value === 'string';
-  if (base === 'i32') return Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
-  if (base === 'f64') return typeof value === 'number' && Number.isFinite(value);
+  if (isIntBase(base)) return Number.isInteger(value) && clampInt(base, value) === value;
+  if (base === 'f64' || base === 'f32') return typeof value === 'number' && Number.isFinite(value);
   return false;
 }
 

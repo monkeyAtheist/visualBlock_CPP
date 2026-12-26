@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "description": "La bibliothèque C du système",
+  "file": {
+    "windows": "msvcrt.dll",
+    "linux": "libc.so.6"
+  },
+  "header": "crt.h",
+  "convention": "c",
+  "encoding": "utf8",
+  "copy": true,
+  "functions": [
+    {
+      "name": "strlen"
+    },
+    {
+      "name": "div"
+    },
+    {
+      "name": "strncpy"
+    },
+    {
+      "name": "getenv"
+    },
+    {
+      "name": "wcslen"
+    },
+    {
+      "name": "atoi"
+    }
+  ]
+}
+

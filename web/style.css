@@ -24,6 +24,44 @@
   --t-string: #c83a96;
   --t-c64: #6a4cc2;
   --t-mat: #a4470d;
+  --t-instrument_session: #00858a;
+  /* Les références de la famille Synchronisation (0.33). */
+  --t-queue: #0e7c66;
+  --t-notifier: #b07d12;
+  --t-mutex: #6b4632;
+  --t-semaphore: #3d6b8c;
+  --t-barrier: #7b5aa6;
+  --t-stop_token: #b3261e;
+  --t-rwlock: #6f7a16;
+  --t-counter: #8b2a7c;
+  /* Celles de la famille Liaisons (0.35). */
+  --t-link: #0f86b6;
+  --t-listener: #3f51a3;
+  --t-udp: #5a8f2a;
+  --t-ssh: #2f4156;
+  /* Celles de la famille Web (0.36). */
+  --t-web_session: #c2255c;
+  --t-web_server: #7d3c98;
+  --t-web_request: #d15f3d;
+  /* Celle de la famille Système (0.48) : une fenêtre de Windows. */
+  --t-window: #9f2fb5;
+  /* Celle de la famille Image (0.50) : une image. */
+  --t-image: #1f7f9e;
+  /* Celles de la famille Vidéo (0.51) : une caméra, une vidéo. */
+  --t-camera: #b5532a;
+  --t-video: #5c6f1f;
+  /* Celle de la famille Son (0.52) : un son. */
+  --t-sound: #b25050;
+  /* Celle de la famille Bluetooth (0.58) : un appareil BLE connecté ; un bleu de radio. */
+  --t-ble: #1767b0;
+  /* Un dictionnaire (0.56) : des clés vers des valeurs, quels que soient leurs types ; le brun d'une reliure. */
+  --t-dict: #8b5e3c;
+  /* Un cluster (0.38) : un type du projet, quel qu'il soit. */
+  --t-cluster: #8f4a63;
+  /* Une énumération (0.39) : un nom parmi ceux d'une liste. */
+  --t-enum: #96780a;
+  /* Un objet d'une classe du projet (0.41) : une référence, quelle que soit sa classe. */
+  --t-object: #3b2e7e;
   --t-unknown: #8a94a0;
 
   --font: Bahnschrift, "DIN Alternate", "DIN 2014", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -59,7 +97,33 @@ button:disabled { cursor: default; }
 .t-string { --tc: var(--t-string); }
 .t-c64 { --tc: var(--t-c64); }
 .t-mat { --tc: var(--t-mat); }
-.t-unknown, .t-num, .t-any { --tc: var(--t-unknown); }
+.t-instrument_session { --tc: var(--t-instrument_session); }
+.t-queue { --tc: var(--t-queue); }
+.t-notifier { --tc: var(--t-notifier); }
+.t-mutex { --tc: var(--t-mutex); }
+.t-semaphore { --tc: var(--t-semaphore); }
+.t-barrier { --tc: var(--t-barrier); }
+.t-stop_token { --tc: var(--t-stop_token); }
+.t-rwlock { --tc: var(--t-rwlock); }
+.t-counter { --tc: var(--t-counter); }
+.t-link { --tc: var(--t-link); }
+.t-listener { --tc: var(--t-listener); }
+.t-udp { --tc: var(--t-udp); }
+.t-ssh { --tc: var(--t-ssh); }
+.t-web_session { --tc: var(--t-web_session); }
+.t-web_server { --tc: var(--t-web_server); }
+.t-web_request { --tc: var(--t-web_request); }
+.t-window { --tc: var(--t-window); }
+.t-image { --tc: var(--t-image); }
+.t-camera { --tc: var(--t-camera); }
+.t-video { --tc: var(--t-video); }
+.t-sound { --tc: var(--t-sound); }
+.t-ble { --tc: var(--t-ble); }
+.t-dict { --tc: var(--t-dict); }
+.t-cluster { --tc: var(--t-cluster); }
+.t-enum { --tc: var(--t-enum); }
+.t-object { --tc: var(--t-object); }
+.t-unknown, .t-num, .t-any, .t-key { --tc: var(--t-unknown); }
 
 .scroll { position: relative; overflow: auto; min-height: 0; }
 
@@ -119,7 +183,7 @@ button:disabled { cursor: default; }
   font-weight: 600;
 }
 .tb.primary:hover:not(:disabled), .btn.primary:hover:not(:disabled) { background: var(--ink-2); }
-.tb.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: #fff; }
+.tb.primary:disabled, .btn.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: #fff; }
 .tb.primary svg { fill: #fff; }
 .tb.primary.broken svg { fill: var(--hi); }
 .btn.danger { color: var(--err); }
@@ -142,7 +206,7 @@ button:disabled { cursor: default; }
 .tb-field + .tb { margin-left: 4px; }
 
 /* L'état occupe la place qui reste, à droite, contre le bouton d'aide ; trop long, il se coupe et se lit au survol. */
-#status { flex: 1 1 130px; min-width: 0; text-align: right; font-size: 12.5px; color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status { flex: 1 1 0; min-width: 0; text-align: right; font-size: 12.5px; color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #status.good { color: var(--ok); }
 #status.bad { color: var(--err); }
 #status.busy::before {
@@ -250,6 +314,8 @@ button:disabled { cursor: default; }
 .tree-row.vi { padding-left: 26px; }
 .tree-row.vi.active { background: #fff; box-shadow: inset 3px 0 0 var(--ink); }
 .tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Les entrées d'une surcharge (0.45), après le nom de sa fonction : « Mesure (brut, gain) ». */
+.tree-sig, .tab-sig, .member-sig { color: var(--slate); font-weight: normal; }
 .twisty { width: 12px; color: var(--slate); font-size: 11px; flex: none; }
 .twisty.fold { cursor: pointer; }
 .twisty.fold:hover { color: var(--ink); }
@@ -392,6 +458,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
   height: 27px;
 }
 .tab-proj { font-weight: 400; font-size: 11.5px; color: var(--slate); }
+.tab-proj.tab-class { color: var(--t-object); }   /* la classe d'un membre (0.41) */
 .tab-close {
   border: 0;
   background: transparent;
@@ -460,6 +527,13 @@ table.globals .field { width: 100%; min-width: 0; }
 .g-base { flex: none; display: flex; align-items: baseline; gap: 6px; color: var(--slate-2); font-size: 12.5px; }
 table.globals .g-base .field { width: auto; padding-top: 2px; padding-bottom: 2px; }
 .g-const { text-align: center; }
+/* Une file d'attente, un notificateur (0.33) : « de » puis le type de leurs éléments et leur forme. */
+.g-items { display: flex; align-items: center; gap: 5px; }
+.g-items-of { flex: none; color: var(--slate-2); font-size: 12.5px; }
+table.globals .g-items .field { flex: 1 1 0; }
+/* Un dictionnaire (0.56) : sa clé, puis le type de ses valeurs et leur forme, l'un sous l'autre. */
+.g-dict { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 5px; }
+.g-dict .field { width: 100%; min-width: 0; }
 table.globals th:nth-child(5) { text-align: center; }
 .g-const input { margin-top: 5px; }
 table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -518,6 +592,148 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .insp-macro .field { font: 12px var(--mono); }
 .insp-macro.off .field { color: var(--slate-2); text-decoration: line-through; }
 .tree-row.macros .macro-icon { font: 700 11px var(--mono); color: var(--slate); text-align: center; }
+.tree-row.types .type-icon { font: 700 9.5px var(--mono); color: var(--slate); text-align: center; letter-spacing: -0.5px; }
+/* Les classes du projet (0.41) et leurs membres, sous les déclarations du projet. */
+.tree-row.class-row .class-icon { font-size: 10px; color: var(--t-object); }
+.tree-row.member-row .member-icon { font: 700 11px var(--font); color: var(--t-object); }
+
+/* Les bibliothèques du projet (0.49) : une ligne chacune, ses fonctions dessous. */
+.tree-row.library-row .dll-icon { font: 700 8px var(--mono); color: var(--slate); text-align: center; letter-spacing: -0.4px; }
+.tree-row.library-row.warn .tree-name { color: var(--warn); }
+.tree-row.dll-fn-row .member-icon { color: var(--slate); }
+
+/* Page d'une bibliothèque (0.49) : ses fichiers, son en-tête, ses fonctions, les types qu'elle crée. */
+.lib-page { display: grid; gap: 22px; margin-top: 16px; max-width: 1180px; }
+.lib-section h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.lib-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.lib-head h2 { margin-right: auto; }
+.lib-count { color: var(--slate); }
+.lib-filter { width: 180px; }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; margin: 8px 0; }
+.lib-field { display: grid; gap: 3px; }
+.lib-field > span, .lib-set > span { color: var(--slate); font-size: 12px; }
+.lib-check { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.lib-found { margin: 4px 0 0; color: var(--slate); font-size: 12px; }
+.lib-found.ok { color: var(--ok); }
+.lib-header textarea, .lib-header pre { min-height: 220px; }
+.lib-diags { margin: 6px 0 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; }
+.lib-diags li.error { color: var(--err); }
+.lib-diags li.note { color: var(--slate); }
+.lib-line { font: 11px var(--mono); }
+.lib-fns { display: grid; gap: 6px; }
+.lib-fn { border: 1px solid var(--line-2); border-left: 3px solid var(--line); background: #fff; padding: 6px 10px; }
+.lib-fn.enabled { border-left-color: var(--ink-2); }
+.lib-fn.broken.enabled { border-left-color: var(--warn); }
+.lib-fn-head { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.lib-fn-name { display: flex; align-items: center; gap: 6px; font-family: var(--mono); }
+.lib-status { font-size: 12px; color: var(--slate); }
+.lib-status.ok { color: var(--ok); }
+.lib-status.warn { color: var(--warn); }
+.lib-fold { margin-left: auto; }
+.lib-comment { margin: 6px 0 2px; color: var(--ink-2); max-width: 90ch; }
+.lib-proto { margin: 6px 0; padding: 6px 8px; background: var(--panel); white-space: pre-wrap; font-size: 12px; }
+table.lib-params { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 12px; }
+table.lib-params th { text-align: left; font-weight: 600; color: var(--slate); border-bottom: 1px solid var(--line); padding: 3px 6px; }
+table.lib-params td { border-bottom: 1px solid var(--line-2); padding: 4px 6px; vertical-align: middle; }
+table.lib-params tr.lib-result td { border-top: 1px solid var(--line); }
+.lib-pname { font-family: var(--mono); white-space: nowrap; }
+.lib-sal { color: var(--slate-2); font-size: 11px; }
+.lib-ctype { white-space: nowrap; }
+.lib-becomes { white-space: nowrap; }
+.lib-settings { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.lib-set { display: inline-flex; align-items: center; gap: 5px; }
+.lib-set .field { width: auto; }
+.lib-size { width: 110px !important; }
+.lib-none { color: var(--slate-2); }
+.lib-notes { margin: 4px 0; padding-left: 18px; color: var(--warn); font-size: 12px; }
+.lib-hint { margin: 4px 0; color: var(--slate); font-size: 12px; }
+.lib-types { margin: 4px 0; padding-left: 18px; }
+
+/* Page des types du projet (0.38) : une carte par cluster, ses champs dans un tableau. */
+.type-cards { display: grid; gap: 20px; }
+.type-card { min-width: 860px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: #fff; }
+/* Une énumération (0.39) : sa couleur sur le filet, une ligne par valeur, l'entier dans une colonne étroite. */
+.type-card.enum-card { border-left-color: var(--t-enum); }
+/* Une classe (0.41) : ses attributs, avec une colonne « Public », puis ses membres. Ses largeurs passent devant
+   celles des champs d'un cluster (table.type-fields, plus bas) : la description garde de la place. */
+.type-card.class-card { min-width: 1150px; border-left-color: var(--t-object); }   /* 0.43 : la colonne des accesseurs en plus ; 0.44 : la portée ; 0.47 : la sorte ; au besoin, la page défile */
+/* La portée d'un attribut (0.44) : public, protégé ou privé, dans une liste étroite. */
+table.type-fields.class-fields .c-scope { width: 100px; }
+/* La sorte d'un attribut (0.47) : de l'objet, de classe, constante. Pour lui faire place sans retirer la sienne à la
+   description, le nom, la valeur initiale, la portée et les accesseurs cèdent un peu de la leur. */
+table.type-fields.class-fields .c-kind { width: 112px; }
+table.type-fields.class-fields .c-name { width: 14%; }
+table.type-fields.class-fields .c-value { width: 10%; }
+/* Les cases « Getter et setter » d'un attribut (0.43) : une ligne chacune, la case puis le nom de l'accesseur, qui
+   l'ouvre ; décochée, le nom qu'aura celui qu'elle crée, en gris. */
+table.type-fields.class-fields .c-access { width: 128px; }
+/* La description d'un attribut (0.47) garde de quoi se lire : à l'étroit, c'est son nom C++ qui s'abrège, et son titre
+   le donne en entier. */
+table.class-fields .t-fdesc-line .g-desc { flex: 1 1 0; min-width: 72px; }
+table.class-fields .t-fdesc-line .g-ident { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-accessor-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.t-accessor-line + .t-accessor-line { margin-top: 2px; }
+.t-accessor-line input.t-accessor { flex: none; margin: 0; }
+.t-accessor-line .g-accessor { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px var(--mono); text-align: left; }
+.t-accessor-line button.g-accessor { color: var(--t-object); text-underline-offset: 3px; }   /* le trait passe sous « _ » */
+/* Deux listes côte à côte dans la fiche : l'attribut et le sens d'une ligne de « Propriétés » (0.42). */
+.insp-pair { display: flex; gap: 6px; }
+.insp-pair > .field { width: auto; min-width: 0; }
+.insp-pair > .field:first-child { flex: 1 1 0; }
+.insp-pair > .field:last-child { flex: 0 0 auto; }
+table.class-members { min-width: 0; border-top: 1px solid var(--line-2); }
+table.class-members th { background: none; }
+table.class-members td { padding: 5px 8px; vertical-align: middle; }
+table.class-members .c-name { width: 26%; }
+table.class-members .c-role { width: 170px; }   /* 0.47 : la sorte d'une méthode, dans une liste */
+table.class-members .c-access { width: 120px; }
+table.class-members .c-virtual { width: 150px; }   /* 0.44 : virtuelle, pure, ou la classe dont elle redéfinit la méthode */
+table.class-members .c-factions { width: 76px; }   /* ⊕ et ×, sans déborder de la carte (0.47) */
+table.class-members tr.t-member { border-bottom: 1px solid var(--line-2); }
+.member-chip { flex: none; width: 14px; font: 700 12px var(--font); color: var(--t-object); text-align: center; }
+.type-empty { margin: 0; padding: 8px 12px; color: var(--ink-2); font-size: 12.5px; }
+table.enum-values .c-number { width: 130px; }
+table.enum-values input.t-vnumber { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.type-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line-2); background: #f6f7f9; }
+.type-head > .field:first-of-type { flex: 0 0 240px; font-weight: 700; font-size: 14px; }
+.type-head .g-desc { flex: 1 1 auto; min-width: 120px; }
+.type-head .pin-chip, .t-fname .pin-chip { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--tc); }
+.t-fname .pin-chip { display: block; }
+table.type-fields { min-width: 0; }
+table.type-fields .c-name { width: 22%; }
+table.type-fields .c-value { width: 16%; }
+table.type-fields .c-factions { width: 96px; }
+table.type-fields th { background: none; }
+table.type-fields td { padding: 5px 8px; vertical-align: middle; }
+/* La valeur d'un champ chaîne tient le plus souvent en une ligne : le champ de saisie en a la hauteur, et s'étire. */
+table.type-fields td.g-value textarea.field { min-height: 28px; height: 28px; }
+table.type-fields tr.t-field { border-bottom: 1px solid var(--line-2); }
+table.type-fields tr.t-field:hover { background: #f4f6f8; }
+.t-fdesc-line { display: flex; align-items: baseline; gap: 10px; }
+.t-factions { text-align: right; white-space: nowrap; }
+.t-factions .mini { min-width: 24px; padding-left: 5px; padding-right: 5px; margin-left: 3px; }
+.type-foot { display: flex; align-items: center; gap: 16px; padding: 8px 10px 9px 12px; }
+.type-foot .btn + .btn { margin-left: -8px; }
+/* L'héritage d'une classe (0.44) : sa base et ses interfaces sous l'en-tête ; ce qu'elle hérite, en une ligne grise sous
+   ses attributs et sous ses membres ; « interface », « abstraite » en étiquette dans l'en-tête. */
+.type-inherit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; padding: 6px 12px; border-bottom: 1px solid var(--line-2); }
+.inherit-field { display: flex; align-items: center; gap: 8px; }
+.inherit-field > select.field { width: auto; min-width: 150px; }
+.inherit-label { color: var(--slate); font-size: 12px; }
+/* Finale, instance unique (0.47) : une case et son nom. */
+.inherit-flag { gap: 5px; cursor: pointer; }
+.inherit-flag input { margin: 0; }
+.iface-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 7px; border: 1px solid var(--line); border-radius: 2px; background: #f6f7f9; font-size: 12.5px; }
+.iface-chip .pin-chip { width: 8px; height: 8px; border-radius: 2px; background: var(--t-object); }
+.chip-x { padding: 0 5px; border: 0; background: none; color: var(--slate); font: inherit; cursor: pointer; }
+.chip-x:hover { color: var(--err); }
+.type-inherited { margin: 0; padding: 5px 12px 6px; color: var(--ink-2); font-size: 12.5px; border-top: 1px solid var(--line-2); }
+.type-inherited .inherit-label { margin-right: 8px; }
+.type-tag { flex: none; padding: 1px 6px; border: 1px solid var(--t-object); border-radius: 2px; color: var(--t-object); font-size: 11.5px; }
+.type-card.interface-card { min-width: 860px; border-left-style: dashed; }
+/* Le titre d'une page et son bouton « ? » (0.44). */
+.page-title-line { display: flex; align-items: center; gap: 8px; }
+.type-usage { color: var(--ink-2); font-size: 12.5px; }
 button.link { padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -605,6 +821,7 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 /* Nœud de format (0.24) : la bande du format, sous le titre, en chasse fixe. */
 .k-format .format-strip .strip { fill: #fbf7ec; stroke: var(--line); stroke-width: 0.8; }
 .k-format .format-strip:hover .strip { stroke: var(--ink); }
+.caption-strip .strip { fill: #f1f6f6; stroke: var(--line); stroke-width: 0.8; }
 .nt-format { font: 11.5px var(--mono); fill: var(--ink); }
 .nt-format.empty { fill: var(--slate-2); font-style: italic; }
 .inline-edit.format-edit { font-family: var(--mono); }
@@ -621,6 +838,8 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .k-member > .body { fill: #fdfaea; }
 .k-member > .head { fill: #efe3a8; }
 .member-glyph { font: 700 13px var(--font); fill: var(--ink-2); }
+.member-glyph.cluster-glyph { font: 700 11px var(--mono); fill: var(--t-cluster); }
+.member-glyph.object-glyph { fill: var(--t-object); }
 .k-subvi > .nt-title { fill: #fff; }
 .vi-glyph { fill: none; stroke: var(--hi); stroke-width: 1.3; }
 
@@ -691,6 +910,15 @@ textarea.inline-edit.cpp {
 .timed-rim { fill: none; stroke: var(--ink-2); stroke-width: 1; pointer-events: none; }
 .try-rail { fill: none; stroke: var(--ink-2); stroke-width: 5; stroke-linecap: butt; pointer-events: none; }
 .k-structure.error > .timed-rim, .k-structure.error > .try-rail { stroke: var(--err); }
+/* Tâche (0.29) : deux traits à gauche, comme deux fils qui avancent ensemble. */
+.task-rail { fill: none; stroke: var(--ink-2); stroke-width: 1.6; pointer-events: none; }
+.k-structure.error > .task-rail { stroke: var(--err); }
+/* Boucle For aux tours parallèles (0.34) : deux bords de plus derrière elle, comme une pile de feuilles. */
+.parallel-stack { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-linejoin: round; pointer-events: none; }
+.k-structure.error > .parallel-stack { stroke: var(--err); }
+/* Section exclusive (0.33) : un second bord, plein, à l'intérieur du premier. */
+.exclusive-rim { fill: none; stroke: var(--ink-2); stroke-width: 1.6; pointer-events: none; }
+.k-structure.error > .exclusive-rim { stroke: var(--err); }
 
 /* Désactivation : un cadre en tirets, comme une réserve ; le cadre qu'elle écarte est hachuré. */
 .k-structure.s-disable > .frame { stroke-dasharray: 10 5; }
@@ -704,6 +932,11 @@ textarea.inline-edit.cpp {
 .state-on > .legend .state-chip text { fill: #fff; }
 .state-on > .legend .state-chip:hover text { fill: var(--ink); }
 .switch-alert { fill: var(--err); stroke: var(--paper); stroke-width: 1; }
+/* Spécialisation (0.57) : un cadre en tirets et points, cousin de la désactivation, qui choisit aussi son cadre à la
+   compilation. Sa pastille, les types des appels qui gardent le cadre affiché, ne se clique pas. */
+.k-structure.s-specialize > .frame { stroke-dasharray: 10 3 2 3; }
+.state-chip.types { cursor: inherit; }
+.state-chip.types:hover .chip-bg { fill: var(--panel); stroke: var(--line); }
 
 .term { pointer-events: none; }
 .term rect { fill: #fff; stroke: var(--tc); stroke-width: 1.6; }
@@ -711,6 +944,9 @@ textarea.inline-edit.cpp {
 .term path { fill: var(--tc); }
 .term text { font: 700 11px var(--font); fill: var(--tc); text-anchor: middle; }
 .term .stop-glyph { fill: var(--err); stroke: none; }
+.term .token-glyph { fill: var(--tc); stroke: none; }
+.term .lock-shackle { fill: none; stroke: var(--tc); stroke-width: 1.6; stroke-linecap: round; }
+.term .lock-body { fill: var(--tc); stroke: none; }
 .term .again-glyph { fill: none; stroke: var(--ok); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .term.bad rect { stroke: var(--err); stroke-width: 2.4; }
 .term.bad.tunnel rect { fill: #fff; }
@@ -731,6 +967,16 @@ textarea.inline-edit.cpp {
 .through.arr .line { stroke-width: 4; }
 .through.arr2 .line { stroke-width: 6; }
 .through .core { fill: none; stroke: var(--paper); stroke-width: 2; }
+.through.clu .line { stroke-width: 3.6; }
+.through.clu .core { stroke-width: 1.2; stroke-dasharray: 3 3; }
+.through.clu.arr .line { stroke-width: 5.6; }
+.through.clu.arr .core { stroke-width: 2; }
+.through.img .line { stroke-width: 4.6; }
+.through.img .core { stroke-width: 1.6; stroke-dasharray: 1.6 2.4; }
+.through.snd .line { stroke-width: 4.2; }
+.through.snd .core { stroke-width: 1.4; stroke-dasharray: 6 2 1.5 2; }
+.through.dic .line { stroke-width: 4.2; }
+.through.dic .core { stroke-width: 1.4; stroke-dasharray: 2 1.5 2 4.5; }
 
 /* Poignée d'un bloc au nombre d'entrées réglable : au milieu du bord du bas, visible au survol du
    bloc ou quand il est sélectionné. */
@@ -777,6 +1023,31 @@ textarea.inline-edit.cpp {
 .wire.arr2 .sel { stroke-width: 11; }
 .wire.arr2:hover .line { stroke-width: 7; }
 .wire .core { fill: none; stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+/* Une référence (0.33) : un trait double fin. */
+.wire.ref .line { stroke-width: 3.6; }
+.wire.ref:hover .line { stroke-width: 4.4; }
+.wire.ref .core { stroke-width: 1.2; }
+/* Un cluster (0.38) : une âme en pointillé, plusieurs valeurs dans un même fil ; plus épais pour un tableau. */
+.wire.clu .line { stroke-width: 3.6; }
+.wire.clu:hover .line { stroke-width: 4.4; }
+.wire.clu .core { stroke-width: 1.2; stroke-dasharray: 3 3; }
+.wire.clu.arr .line { stroke-width: 5.6; }
+.wire.clu.arr:hover .line { stroke-width: 6.4; }
+.wire.clu.arr .core { stroke-width: 2; }
+.wire.clu.arr2 .line { stroke-width: 7.6; }
+.wire.clu.arr2 .core { stroke-width: 3; }
+/* Une image (0.50) : un ruban épais, son âme percée comme une pellicule. */
+.wire.img .line { stroke-width: 4.6; }
+.wire.img:hover .line { stroke-width: 5.4; }
+.wire.img .core { stroke-width: 1.6; stroke-dasharray: 1.6 2.4; }
+/* Un son (0.52) : un ruban, son âme rythmée comme une piste sonore. */
+.wire.snd .line { stroke-width: 4.2; }
+.wire.snd:hover .line { stroke-width: 5; }
+.wire.snd .core { stroke-width: 1.4; stroke-dasharray: 6 2 1.5 2; }
+/* Un dictionnaire (0.56) : un ruban, son âme faite de paires, une clé et sa valeur. */
+.wire.dic .line { stroke-width: 4.2; }
+.wire.dic:hover .line { stroke-width: 5; }
+.wire.dic .core { stroke-width: 1.4; stroke-dasharray: 2 1.5 2 4.5; }
 
 .overlay * { pointer-events: none; }
 .rubber { fill: none; stroke: var(--tc); stroke-width: 2; stroke-dasharray: 5 4; }
@@ -998,6 +1269,121 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 .tk-number { color: #b55f08; }
 .tk-keyword { color: #1b52a8; font-weight: 600; }
 .tk-vi { color: var(--ink); font-weight: 700; }
+/* 0.31 : ce que l'éditeur distingue en plus. Les paramètres d'une macro et les broches d'un nœud de code
+   (ce qui entre) en violet penché ; les macros en vert ; # et ## en rouille ; std:: et flrt:: effacés. */
+.tk-type { color: #0f6e74; }
+.tk-param, .tk-pin { color: #6a3cc0; font-style: italic; }
+.tk-macro { color: #1f7a3a; font-weight: 600; }
+.tk-pp { color: #b8430b; font-weight: 700; }
+.tk-std { color: var(--ink-2); }
+.tk-ns { color: var(--slate-2); }
+.tk-bad { color: var(--err); }
+svg .tk-comment { fill: #6b7785; font-style: italic; }
+svg .tk-string { fill: #a02f78; }
+svg .tk-pre { fill: #7a5a12; }
+svg .tk-number { fill: #b55f08; }
+svg .tk-keyword { fill: #1b52a8; font-weight: 600; }
+svg .tk-type { fill: #0f6e74; }
+svg .tk-param, svg .tk-pin { fill: #6a3cc0; font-style: italic; }
+svg .tk-macro { fill: #1f7a3a; font-weight: 600; }
+svg .tk-pp { fill: #b8430b; font-weight: 700; }
+svg .tk-ns { fill: var(--slate-2); }
+svg .tk-bad { fill: var(--err); }
+
+/* Éditeur de code (0.31) : la zone de saisie, au texte transparent, posée sur un calque <pre> qui montre
+   le même texte en couleurs. Les deux ont exactement le même corps, les mêmes marges, le même retrait. */
+.cf { position: relative; min-width: 0; }
+.cf-box { position: relative; }
+.cf .cf-hl, .cf textarea.cf-input {
+  margin: 0;
+  padding: 4px 7px;
+  border-width: 1px;
+  font: 12.5px/1.45 var(--mono);
+  letter-spacing: normal;
+  white-space: pre;
+  tab-size: 4;
+  overflow-wrap: normal;
+}
+.cf .cf-hl {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-color: transparent;
+  color: var(--ink);
+}
+.cf textarea.cf-input { position: relative; display: block; min-height: 0; overflow: auto; }
+.cf.single textarea.cf-input { resize: none !important; overflow: hidden !important; }
+.cf.multi textarea.cf-input { resize: vertical; }
+textarea.cf-input { background: transparent !important; color: transparent !important; caret-color: var(--ink); }
+textarea.cf-input::placeholder { color: var(--slate-2); }
+textarea.cf-input::selection { background: rgba(33, 96, 196, .24); color: transparent; }
+.cf-hl .cf-error { text-decoration: underline wavy var(--err); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cf-hl .cf-warning { text-decoration: underline wavy var(--warn); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cf-hl .cf-info { text-decoration: underline dotted #2160c4; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cf-hl .cf-match { background: rgba(255, 210, 63, .5); box-shadow: 0 0 0 1px #d9a400; border-radius: 1px; }
+.cf-caret { display: inline; }
+table.macros tr.off .cf-hl, table.macros tr.off .cf-hl span { color: var(--slate-2); text-decoration: line-through; }
+table.macros tr.dead .cf-hl { opacity: .6; }
+
+.cf-problems { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; line-height: 1.4; }
+.cf-problem { position: relative; padding: 1px 0 1px 15px; color: var(--ink-2); }
+.cf-problem::before { content: ''; position: absolute; left: 3px; top: 6px; width: 7px; height: 7px; border-radius: 50%; }
+.cf-problem.error::before { background: var(--err); }
+.cf-problem.warning::before { background: var(--warn); }
+.cf-problem.info::before { background: #2160c4; }
+.cf-problem.error { color: #9c1f1f; }
+.cf-problem[title^="Montrer"] { cursor: pointer; }
+.cf-problem[title^="Montrer"]:hover { text-decoration: underline; }
+.cf-problem.more { color: var(--slate); }
+.cf-problem.more::before { display: none; }
+
+.cf-complete, .cf-sig {
+  position: fixed;
+  z-index: 2000;
+  border: 1px solid var(--ink-2);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(24, 34, 46, .18);
+}
+.cf-complete { min-width: 250px; max-width: 470px; font: 12px var(--mono); }
+.cf-items { max-height: 224px; overflow: auto; padding: 3px 0; }
+.cf-item { display: flex; justify-content: space-between; gap: 18px; padding: 2px 9px; cursor: pointer; white-space: nowrap; }
+.cf-item.active { background: var(--ink); color: #fff; }
+.cf-label { overflow: hidden; text-overflow: ellipsis; }
+.cf-kind { flex: none; color: var(--slate); font: 11px var(--font); }
+.cf-item.active .cf-kind { color: #c9d1da; }
+.cf-detail { padding: 4px 9px 5px; border-top: 1px solid var(--line-2); color: var(--ink-2); font: 12px/1.35 var(--font); white-space: normal; }
+.cf-sig { max-width: 470px; padding: 4px 9px 5px; background: #fffdf4; }
+.cf-sig-call { font: 12px var(--mono); white-space: nowrap; }
+.cf-sig-call b { color: #6a3cc0; text-decoration: underline; text-underline-offset: 2px; }
+.cf-sig-what { margin-top: 2px; color: var(--slate); font: 11.5px/1.35 var(--font); }
+.cf-sig-what.bad { color: var(--err); }
+
+/* Le nœud de code (0.31) : son éditeur sur le diagramme, le même principe ; ses fautes en dessous. */
+pre.inline-edit.cf-hl { z-index: 4; margin: 0; overflow: hidden; pointer-events: none; border-color: transparent; white-space: pre; tab-size: 4; color: var(--ink); font-family: var(--mono); font-style: normal; }
+ul.cf-problems.cf-float {
+  position: absolute;
+  z-index: 6;
+  max-width: 460px;
+  margin: 0;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 0 0 3px 3px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(24, 34, 46, .12);
+}
+
+/* L'essai d'une macro-fonction (0.31) : un appel, et ce qu'il devient. */
+.m-try { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: var(--slate); }
+.m-try .m-try-label { flex: none; }
+.m-try input.field { flex: 0 1 220px; width: 220px; min-width: 90px; padding: 1px 6px; font: 12px var(--mono); }
+.m-try .m-try-arrow { flex: none; }
+.m-try code.m-try-out { flex: 1 1 200px; min-width: 0; padding: 1px 6px; border-radius: 2px; background: var(--panel); color: var(--ink); font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.m-try .m-try-mode { flex: none; display: inline-flex; align-items: center; gap: 3px; }
+.m-try .m-try-error { flex-basis: 100%; color: var(--err); }
+.m-expands { margin-top: 3px; font-size: 12px; color: var(--slate); }
+.m-expands code { padding: 0 5px; border-radius: 2px; background: var(--panel); color: var(--ink); font: 12px var(--mono); }
 
 .dock-note { padding: 10px 14px; color: var(--slate); }
 .dock-note.good { color: var(--ok); }
@@ -1026,6 +1412,13 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 
 #inspector { padding: 10px 12px 20px; }
 .insp-title { margin: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+/* Le titre de la fiche et son « ? » (0.44) ; le nom d'un champ dont l'indication se lit au survol ; une description repliée. */
+.insp-title-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.insp-title-line .help-q { margin-top: 1px; }
+.insp-sub-line { display: flex; align-items: center; gap: 6px; }
+.insp-label.has-tip { text-decoration: underline dotted var(--slate-2); text-underline-offset: 3px; cursor: help; }
+.insp-more { margin-left: 2px; font-weight: 600; font-size: 12px; }
+.insp-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .insp-kind { margin: 1px 0 10px; color: var(--slate); font-size: 12px; }
 .insp-text { margin: 8px 0; color: var(--ink-2); font-size: 12.5px; }
 .insp-empty { color: var(--slate); padding-top: 4px; }
@@ -1033,6 +1426,8 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 .insp-label { display: block; font-weight: 600; font-size: 12px; margin-bottom: 3px; }
 .insp-hint { display: block; margin-top: 3px; color: var(--slate); font-size: 11.5px; line-height: 1.3; }
 .insp-check { display: flex; align-items: center; gap: 7px; }
+.insp-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; font-size: 12.5px; }
+.insp-pin.current .pin-note { font-weight: 600; }
 .insp-static { color: var(--slate); }
 .insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
 .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
@@ -1299,8 +1694,40 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 }
 .dialog.wide { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
 .dialog h3 { margin: 0 0 12px; font-size: 16px; }
-.help h4 { margin: 14px 0 4px; font-size: 13px; }
-.help h4:first-child { margin-top: 0; }
+/* L'aide (0.44) : une fenêtre à sujets, comme une notice ; les groupes à gauche, le sujet à droite, la recherche en haut. */
+.help-window {
+  width: min(1040px, calc(100vw - 32px));
+  height: min(780px, calc(100vh - 40px));
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #fff;
+  border: 1.3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 5px 5px 0 rgba(24, 34, 46, 0.22);
+}
+.help-head { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 2px solid var(--ink); }
+.help-head h3 { margin: 0; font-size: 16px; }
+.help-head .help-search { flex: 0 1 380px; }
+.help-head .btn { margin-left: auto; }
+.help-main { display: grid; grid-template-columns: 232px 1fr; min-height: 0; }
+.help-nav { overflow: auto; padding: 10px 8px 16px; background: var(--panel); border-right: 1px solid var(--line); }
+.help-group + .help-group { margin-top: 12px; }
+.help-group-title { padding: 0 8px 4px; color: var(--slate); font-size: 11.5px; font-weight: 700; }
+.help-topic { display: block; width: 100%; padding: 4px 8px; border: 0; border-radius: 2px; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
+.help-topic:hover { background: var(--panel-2); }
+.help-topic.active { background: #fff; color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
+.help-body { overflow: auto; padding: 16px 24px 24px; }
+.help-title { margin: 0 0 10px; font-size: 17px; }
+.help-text { max-width: 80ch; margin: 0 0 10px; color: var(--ink-2); line-height: 1.5; }
+.help-body .help-list { margin-top: 14px; }
+.help-found { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line-2); }
+.help-found-title { display: block; margin-bottom: 6px; }
+/* Le bouton « ? » d'une vue : il ouvre l'aide au bon sujet. */
+.help-q {
+  flex: none; width: 18px; height: 18px; padding: 0; border: 1.3px solid var(--slate-2); border-radius: 50%;
+  background: #fff; color: var(--slate); font: 700 11px/1 var(--font); cursor: pointer;
+}
+.help-q:hover, .help-q:focus-visible { border-color: var(--ink); color: var(--ink); }
 .help-list { display: grid; grid-template-columns: minmax(180px, 42%) 1fr; gap: 3px 14px; margin: 0; }
 .help-list dt { font-weight: 600; }
 .help-list dd { margin: 0; color: var(--ink-2); }
@@ -1312,6 +1739,118 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .dialog-actions .aside { margin-right: auto; }
 .dialog-form .insp-field:first-child { margin-top: 0; }
 .dialog-form .dialog-text { margin-top: 10px; font-size: 12.5px; }
+
+/* Fenêtre des instruments (0.30) : la bibliothèque des profils, et la console. Comme une boîte de
+   dialogue, en plus grand ; ses champs et ses boutons sont ceux du reste de l'éditeur. */
+.inst-window {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, calc(100vw - 24px));
+  height: min(780px, calc(100vh - 24px));
+  background: #fff;
+  border: 1.3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 5px 5px 0 rgba(24, 34, 46, 0.22);
+  overflow: hidden;
+}
+.iw-head { display: flex; align-items: center; gap: 16px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.iw-head h3 { margin: 0; font-size: 15px; }
+.iw-tabs { display: flex; align-self: stretch; }
+.iw-tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 9px 12px 7px; color: var(--slate); }
+.iw-tabs button:hover { color: var(--ink); }
+.iw-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.iw-session { margin-left: auto; color: var(--slate); font-size: 12px; }
+.iw-session::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--slate-2); }
+.iw-session.on { color: var(--ink); font-weight: 600; }
+.iw-session.on::before { background: var(--t-instrument_session); }
+.iw-close { border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 4px 8px; color: var(--slate); }
+.iw-close:hover { color: var(--ink); }
+.iw-error:not(:empty) { margin: 0; padding: 6px 16px; background: #fbeaea; color: var(--err); border-bottom: 1px solid var(--line); }
+.iw-error:empty { display: none; }
+.iw-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; overflow: auto; }
+.iw-wait, .iw-none { color: var(--slate); }
+.iw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.iw-bar > input[type="search"] { flex: 1 1 220px; min-width: 150px; }
+.iw-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.iw-field > span { font-weight: 600; font-size: 12px; }
+.iw-field > small { color: var(--slate); font-size: 11.5px; line-height: 1.3; }
+.iw-bar > .iw-field { flex-direction: row; align-items: center; gap: 6px; }
+.iw-bar > .iw-field > span { font-weight: 400; color: var(--slate); }
+.iw-label { color: var(--slate); }
+.inst-window input:not([type="checkbox"]), .inst-window select, .inst-window textarea {
+  border: 1px solid var(--line); border-radius: 3px; background: #fff; padding: 4px 6px; font: inherit; min-width: 0;
+}
+.inst-window input:focus, .inst-window select:focus, .inst-window textarea:focus { border-color: var(--ink); outline: none; }
+.inst-window .mono { font-family: var(--mono); font-size: 12.5px; }
+.iw-about p { margin: 0 0 4px; color: var(--ink-2); }
+.iw-about details { margin: 0 0 6px; color: var(--ink-2); font-size: 12.5px; }
+.iw-about ul { margin: 4px 0; padding-left: 20px; }
+.iw-grid { flex: 1; min-height: 260px; display: grid; grid-template-columns: minmax(220px, 38%) minmax(0, 1fr); gap: 12px; }
+.iw-list { overflow: auto; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); }
+.iw-row { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line-2); background: transparent; text-align: left; }
+.iw-row:hover { background: var(--panel); }
+.iw-row.selected { background: var(--panel-2); box-shadow: inset 3px 0 var(--ink); }
+.iw-row code { font: 12px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.iw-row small { color: var(--slate); font-size: 11.5px; }
+.iw-none { padding: 10px; }
+.iw-detail { overflow: auto; padding: 2px 2px 8px; display: flex; flex-direction: column; gap: 8px; }
+.iw-detail h4 { margin: 0; font-size: 15px; }
+.iw-template { font: 13px var(--mono); overflow-wrap: anywhere; }
+.iw-meta, .iw-notes, .iw-source { margin: 0; color: var(--ink-2); font-size: 12.5px; }
+.iw-badge { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 2px; font-size: 11.5px; font-weight: 600; }
+.iw-badge.documented, .iw-badge.tested { border-color: var(--ok); color: var(--ok); }
+.iw-badge.candidate { border-color: var(--warn); color: var(--warn); }
+.iw-warn { margin: 0; padding: 5px 8px; border-left: 3px solid var(--warn); background: #fdf6ea; color: var(--ink-2); font-size: 12.5px; }
+.iw-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }
+.iw-preview { display: flex; align-items: center; gap: 8px; }
+.iw-preview input { flex: 1; background: var(--paper) !important; }
+.iw-check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.iw-problem { margin: 0; color: var(--err); font-size: 12.5px; }
+.iw-problem:empty { display: none; }
+.iw-own { padding-top: 8px; border-top: 1px solid var(--line-2); }
+.iw-editor { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.iw-editor h4 { margin: 0; font-size: 15px; }
+.iw-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; align-content: start; overflow: auto; }
+.iw-form > .iw-field:has(textarea), .iw-form > .iw-bar, .iw-form > .iw-hint { grid-column: 1 / -1; }
+.iw-form textarea { resize: vertical; }
+.iw-hint { margin: 0; color: var(--slate); font-size: 12px; }
+.iw-json { flex: 1; min-height: 300px; width: 100%; resize: none; }
+@media (max-width: 700px) { .iw-grid { grid-template-columns: 1fr; grid-template-rows: minmax(140px, 35%) 1fr; } }
+
+/* La console : les réglages de la session, la ligne de commande, le journal. */
+.ic-panel { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.ic-settings { margin: 0; padding: 6px 12px 10px; border: 1px solid var(--line); border-radius: 3px; display: flex; flex-direction: column; gap: 8px; }
+.ic-settings legend { padding: 0 4px; font-weight: 700; font-size: 12px; }
+.ic-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.ic-row[hidden] { display: none; }
+.ic-field { display: flex; flex-direction: column; gap: 3px; flex: 0 1 180px; min-width: 0; }
+.ic-field.wide { flex: 1 1 320px; }
+.ic-field.narrow { flex: 0 0 auto; }
+.ic-field > span { font-weight: 600; font-size: 12px; }
+.ic-address { display: flex; gap: 6px; }
+.ic-address input { flex: 1; }
+.ic-check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 28px; }
+.ic-actions { justify-content: flex-end; }
+.ic-exchange { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.ic-command { display: flex; align-items: center; gap: 8px; }
+.ic-command select { flex: 0 0 auto; }
+.ic-command input.mono { flex: 1; min-width: 120px; }
+.ic-notice { margin: 0; color: var(--slate); font-size: 12.5px; }
+.ic-notice:empty { display: none; }
+.ic-notice.warn { padding: 4px 8px; border-left: 3px solid var(--warn); background: #fdf6ea; color: var(--ink-2); }
+.ic-log-bar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.ic-spacer { flex: 1; }
+.ic-status { color: var(--slate); }
+.ic-status.on { color: var(--ink); }
+.ic-log {
+  flex: 1; min-height: 140px; margin: 0; padding: 8px 12px; overflow: auto;
+  border: 1px solid var(--line); border-radius: 3px; background: var(--paper);
+  font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.ic-tx { color: var(--ink); }
+.ic-rx { color: var(--ink); font-weight: 700; }
+.ic-error { color: var(--err); }
+.ic-info { color: var(--slate); }
 
 /* Choix d'un dossier du disque : le chemin, des raccourcis, puis les sous-dossiers. */
 .folder-path { display: flex; gap: 6px; }
@@ -1396,16 +1935,16 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 
 /* Barre d'outils : à mesure que la fenêtre rétrécit, les libellés « Projet » et « Compilateur »
    s'effacent (l'infobulle les dit toujours), puis les deux listes se resserrent. En deçà, la barre
-   passe sur deux lignes : rien n'est masqué. */
-@media (max-width: 1460px) {
+   passe sur deux lignes : rien n'est masqué. Seuils relevés en 0.30 pour le bouton « Instruments ». */
+@media (max-width: 1560px) {
   .tb-field span { display: none; }
 }
-@media (max-width: 1340px) {
+@media (max-width: 1420px) {
   #sel-project { max-width: 120px; }
   #sel-toolchain { max-width: 130px; }
 }
 /* Deux lignes : en haut le nom, l'édition, l'état et l'aide ; dessous l'exécution et le compilateur. */
-@media (max-width: 1280px) {
+@media (max-width: 1340px) {
   .tb-main { display: flex; flex-wrap: wrap; flex: 1 1 100%; order: 3; align-items: center; gap: 5px 14px; }
   .tb-main > .tb-group:first-child { padding-left: 0; border-left: 0; }
 }
@@ -1414,3 +1953,196 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   .when-wide { display: none; }
   .when-narrow { display: inline; }
 }
+
+/* ----------------------------------------------------------------------------------------------
+   Face-avant d'un VI (0.59). Le même parti pris que la feuille du diagramme : à l'encre, la couleur
+   réservée aux types. Une commande a un trait épais et un fond teinté, un indicateur un trait fin et
+   un fond blanc : comme la lecture et l'écriture d'une variable.
+   ---------------------------------------------------------------------------------------------- */
+
+/* Les deux faces du VI, sur la ligne des onglets, à droite. */
+#tab-row { display: flex; min-width: 0; background: var(--panel-2); }
+#tab-row > #tabs { flex: 1 1 auto; min-width: 0; }
+#view-switch { flex: none; align-self: stretch; align-items: center; padding: 0 6px; border-bottom: 1px solid var(--line); }
+.seg { display: inline-flex; flex: none; }
+.seg .tb { margin-left: -1px; padding: 3px 10px; border-radius: 0; }
+.seg .tb:first-child { margin-left: 0; border-radius: 3px 0 0 3px; }
+.seg .tb:last-child { border-radius: 0 3px 3px 0; }
+.seg .tb.on { position: relative; background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.tab-face { flex: none; padding: 0 4px; border: 1px solid var(--line); border-radius: 2px; font-size: 10.5px; font-weight: 400; line-height: 14px; color: var(--slate); }
+
+#face { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
+#face[hidden] { display: none; }
+.face-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.face-fill { flex: 1 1 0; }
+.face-state { margin-left: 8px; font-size: 12.5px; color: var(--slate); }
+.face-state.done { color: var(--ok); }
+.face-state.bad, .face-state.refused { color: var(--err); }
+.face-scroll { position: relative; z-index: 0; grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
+/* Les boîtes de dialogue d'un programme (0.61) : un message, une question, une saisie (dialogbox.js). Dans la fenêtre d'un
+   programme à IHM, la boîte couvre la fenêtre ; sur la face-avant de l'éditeur, la feuille seulement : la barre (« Arrêter »)
+   et le reste de l'éditeur restent à portée. */
+.prog-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(24, 34, 46, 0.35); }
+#face > .prog-back { position: relative; inset: auto; z-index: 5; grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
+.prog-dialog { max-width: calc(100% - 24px); }
+.prog-dialog h3 { overflow-wrap: anywhere; }
+.prog-text { margin: 0 0 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prog-dialog .field { display: block; width: 100%; margin-bottom: 4px; }
+.prog-hint { min-height: 1.3em; margin: 0 0 8px; color: var(--err); font-size: 12px; }
+.prog-error .prog-text { font-family: var(--mono); font-size: 12.5px; }
+.face-sheet {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 100%;
+  min-height: 100%;
+  outline: none;
+  background-image: radial-gradient(circle, var(--line) 0.9px, transparent 1.1px);
+  background-size: 20px 20px;
+  --tc: var(--ink);   /* la couleur d'un élément est celle de son type (.t-f64…) */
+}
+.face-item { position: absolute; box-sizing: border-box; z-index: 1; }
+.face-item.decor-frame { z-index: 0; }
+.face-item.sized > .fe, .face-item.sized > .fd { height: 100%; }
+.face-sheet:not(.editing) .face-item.decor { pointer-events: none; }
+.face-sheet.editing .face-item { cursor: move; outline: 1px dashed transparent; outline-offset: 4px; }
+.face-sheet.editing .face-item:hover { outline-color: var(--slate-2); }
+.face-sheet.editing .face-item.selected { outline: 2px solid var(--hi); }
+.face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }
+.face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: #fff; cursor: ew-resize; }
+.face-grip.corner { top: auto; right: -9px; bottom: -9px; width: 9px; height: 9px; margin: 0; cursor: nwse-resize; }
+.face-item.selected .face-grip { display: block; }
+.face-item.refused .fe-box { border-color: var(--err); }
+.face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: #fff; color: var(--slate); }
+/* L'IHM du programme (0.61) : la zone que montre sa fenêtre. Le cadre laisse passer la souris ; son étiquette et ses
+   poignées la prennent. Ce qui est dehors est un peu voilé : c'est ce que la fenêtre ne montrera pas. */
+.face-zone { position: absolute; z-index: 0; box-sizing: border-box; border: 1.5px dashed var(--ink-2); box-shadow: 0 0 0 20000px rgba(24, 34, 46, 0.05); pointer-events: none; }
+.face-zone-tag { position: absolute; top: 100%; left: -1.5px; margin-top: 4px; padding: 1px 7px; background: var(--ink-2); color: #fff; font-size: 11.5px; white-space: nowrap; pointer-events: auto; }
+.face-sheet.editing .face-zone-tag { cursor: move; }
+.face-zone-grip { position: absolute; width: 9px; height: 9px; border: 1px solid var(--ink); background: #fff; pointer-events: auto; }
+.face-zone-grip.e { top: 50%; right: -6px; height: 18px; margin-top: -9px; cursor: ew-resize; }
+.face-zone-grip.s { left: 50%; bottom: -6px; width: 18px; margin-left: -9px; cursor: ns-resize; }
+.face-zone-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.insp-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+
+/* Un élément : son nom, puis son corps. */
+.fe { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fe-label { overflow: hidden; font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; text-overflow: ellipsis; }
+.fe-unit { font-weight: 400; color: var(--slate); }
+.fe-body { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; min-height: 0; }
+.fe-tall > .fe-body { align-items: stretch; }
+.fe-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--tc);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 13px var(--mono);
+}
+output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+.fe-control .fe-box { border-width: 2px; background: color-mix(in srgb, var(--tc) 9%, #fff); }
+.fe-control output.fe-box, .fe-control pre.fe-box { background: #fff; border-style: dashed; line-height: 18px; }
+.fe-box:focus { outline: 2px solid var(--hi); outline-offset: 1px; }
+.fe-box.invalid { border-color: var(--err); background: #fff3f3; }
+.fe-area { height: 100%; min-height: 56px; overflow: auto; line-height: 1.35; white-space: pre; resize: none; }
+.fe.stale .fe-box, .fe.stale .fe-list, .fe.stale .fe-readout, .fe.stale .fe-state { color: var(--slate-2); }
+.fe.stale .fe-led, .fe.stale .fe-fill { opacity: 0.45; }
+
+/* Un nombre : son champ et ses pas ; une glissière ; une barre. */
+.fe-steps { display: flex; flex: none; flex-direction: column; margin-left: -6px; }
+.fe-step { width: 18px; height: 14px; padding: 0; border: 1px solid var(--tc); border-radius: 0; background: #fff; color: var(--ink); font-size: 7px; line-height: 12px; }
+.fe-step + .fe-step { margin-top: 0; border-top: 0; }
+.fe-step:hover { background: var(--panel-2); }
+.fe-suffix { flex: none; color: var(--slate); font-size: 12px; }
+.fe-range { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; accent-color: var(--tc); }
+.fe-readout { flex: none; min-width: 6ch; font: 13px var(--mono); text-align: right; }
+.fe-bar { flex: 1 1 auto; box-sizing: border-box; height: 14px; border: 1px solid var(--tc); background: #fff; }
+.fe-fill { display: block; width: 0; height: 100%; background: var(--tc); }
+
+/* Un booléen : un bouton, un interrupteur, une case, un voyant. */
+.fe-key {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  overflow: hidden;
+  padding: 0 12px;
+  border: 2px solid var(--tc);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--tc) 9%, #fff);
+  box-shadow: 0 3px 0 var(--tc);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fe.on .fe-key, .fe.down .fe-key { transform: translateY(3px); background: var(--tc); box-shadow: none; color: #fff; }
+.fs-button { padding-bottom: 3px; }
+.fe-switch { position: relative; flex: none; width: 46px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: #fff; }
+.fe-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: var(--slate-2); }
+.fe.on .fe-switch { background: color-mix(in srgb, var(--tc) 22%, #fff); }
+.fe.on .fe-knob { left: 26px; background: var(--tc); }
+.fe-check { position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: #fff; }
+.fe-indicator .fe-check { border-width: 1px; }
+.fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: 5px; width: 6px; height: 12px; border: solid var(--tc); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.fe-key:focus-visible, .fe-switch:focus-visible, .fe-check:focus-visible, .fe-range:focus-visible, .fe-list:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+.fe-led { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 50%; background: #e4e9ee; box-shadow: inset 0 0 0 3px #fff; }
+.fe.on .fe-led { background: var(--t-bool); }
+.fe.on .fe-led.led-red { background: var(--err); }
+.fe.on .fe-led.led-amber { background: #e0a010; }
+.fe.on .fe-led.led-blue { background: var(--t-i32); }
+.fe-state { font-size: 12.5px; color: var(--ink-2); }
+
+/* Un tableau en liste ; un cluster en groupe, un champ par ligne. */
+.fe-list { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; border: 1px solid var(--tc); background: #fff; font: 12.5px var(--mono); }
+.fe-row { display: flex; gap: 8px; padding: 1px 6px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+.fe-index { flex: none; min-width: 3ch; color: var(--slate); text-align: right; }
+.fe-note { padding: 2px 6px; color: var(--slate); font-size: 12px; }
+.fs-group > .fe-body { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 1px solid var(--tc); background: #fff; }
+.fe-control.fs-group > .fe-body { border-width: 2px; }
+.fe-compact { flex-direction: row; align-items: center; gap: 8px; }
+.fe-compact > .fe-label { flex: 0 0 36%; }
+.fe-compact > .fe-body { flex: 1 1 0; }
+.fe-compact.fs-group { flex-direction: column; align-items: stretch; }
+
+/* Les décors : un texte, un cadre et son titre. */
+.fd-text { font-size: 14px; font-weight: 600; color: var(--ink); white-space: pre-wrap; }
+.fd-frame { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--ink); }
+.fd-title { position: absolute; top: -9px; left: 10px; padding: 0 5px; background: var(--paper); font-size: 12px; font-weight: 600; }
+
+/* Dans l'arborescence : le pupitre d'un VI, qui ouvre sa face-avant. */
+.row-action.face-action { display: inline-flex; align-items: center; padding: 2px 3px; visibility: hidden; }
+.tree-row.vi:hover .face-action, .face-action:focus-visible, .face-action.shown { visibility: visible; }
+.face-action.shown { color: var(--ink); }
+.insp-hint.warn { color: var(--warn); }
+
+/* --- Graphes (0.60) : un indicateur dont le corps est un tracé (graph.js). --------------------------------------- */
+.fg { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; width: 100%; height: 100%; }
+.fg-legend { display: flex; flex: none; flex-wrap: wrap; gap: 2px 10px; align-items: center; min-height: 18px; }
+.fg-key { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 2px; border: 0; border-radius: 0; background: none; color: var(--ink-2); font: 11.5px var(--font); cursor: pointer; }
+.fg-key span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fg-key:hover { background: var(--panel); }
+.fg-key:focus-visible { outline: 2px solid var(--hi); outline-offset: 1px; }
+.fg-key.off { color: var(--slate-2); text-decoration: line-through; }
+.fg-key.off .fg-swatch { opacity: 0.3; }
+.fg-swatch { flex: none; width: 14px; height: 3px; }
+.fg-swatch.dot { width: 7px; height: 7px; border-radius: 50%; }
+.fg-more { color: var(--slate); font-size: 11.5px; }
+.fg-plot { position: relative; flex: 1 1 auto; min-width: 0; min-height: 60px; overflow: hidden; touch-action: none; cursor: crosshair; }
+.fg-base, .fg-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.fg-over { pointer-events: none; }
+.fg-none { position: absolute; top: 40%; left: 0; width: 100%; color: var(--slate-2); font-size: 12px; text-align: center; pointer-events: none; }
+.fg-auto { position: absolute; top: 12px; right: 16px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 0; background: #fff; color: var(--ink-2); font: 11.5px var(--font); cursor: pointer; }
+.fg-auto:hover { background: var(--panel); }
+.fg-tip { position: absolute; z-index: 2; box-sizing: border-box; max-width: 220px; padding: 4px 7px; border: 1px solid var(--line); background: #fff; box-shadow: 0 2px 6px rgba(24, 34, 46, 0.16); color: var(--ink); font-size: 11.5px; line-height: 1.35; pointer-events: none; }
+.fg-tip-head { color: var(--slate); white-space: nowrap; }
+.fg-tip-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.fg-tip-row i { flex: none; width: 10px; height: 2px; }
+.fg-tip-row b { font: 600 12px var(--mono); }
+.fg-tip-row span { overflow: hidden; color: var(--slate); text-overflow: ellipsis; }
+.fe.fs-chart > .fe-body, .fe.fs-graph > .fe-body, .fe.fs-xy > .fe-body { align-items: stretch; box-sizing: border-box; padding: 6px 6px 4px; border: 1px solid var(--tc); background: #fff; }
+.fe.stale .fg-plot { opacity: 0.5; }

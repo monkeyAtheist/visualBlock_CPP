@@ -50,7 +50,7 @@ def test_page_des_macros(app):
     # La page : vide d'abord ; une macro ajoutée prend le focus de son nom.
     page.locator('.tree-row.macros[data-project="Banc"]').click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Macros")
-    expect(page.locator("#page .page-empty")).to_contain_text("Ce projet n'a pas encore de macro.")
+    expect(page.locator("#page .page-empty")).to_contain_text("Aucune macro pour l'instant.")
     expect(page.locator("#inspector .insp-title")).to_have_text("Macros")
     page.locator('#page [data-key="m-add"]').click()
     expect(mfield(page, "name", 0)).to_be_focused()
@@ -195,7 +195,7 @@ def test_valeur_d_une_macro_et_macros_du_vi(app):
     expect(panel.locator('[data-key="vi-macros"]')).to_contain_text("Aucune.")
     panel.locator('[data-key="vm-open"]').click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Macros de Main")
-    expect(page.locator("#page .page-empty")).to_contain_text("Ce VI n'a pas encore de macro.")
+    expect(page.locator("#page .page-empty")).to_contain_text("Aucune macro du VI pour l'instant.")
     page.locator('#page [data-key="m-add"]').click()
     expect(mfield(page, "name", 0)).to_be_focused()
     expect(mfield(page, "name", 0)).to_have_value("MACRO")

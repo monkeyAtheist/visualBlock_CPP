@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Filaire instrument profile v1",
+  "type": "object",
+  "required": [
+    "format",
+    "schemaVersion",
+    "id",
+    "name",
+    "kind",
+    "protocol",
+    "revision",
+    "sources",
+    "commands",
+    "hardwareTested",
+    "transport"
+  ],
+  "properties": {
+    "format": {
+      "const": "filaire-instrument-profile"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "protocol": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "hardwareTested": {
+      "type": "boolean"
+    },
+    "transport": {
+      "type": "object"
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "label",
+          "template",
+          "operation",
+          "parameters",
+          "response",
+          "verification",
+          "source",
+          "allowExecution",
+          "effect"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operation": {
+            "enum": [
+              "write",
+              "query"
+            ]
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "type"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "number",
+                    "integer",
+                    "string",
+                    "enum",
+                    "boolean"
+                  ]
+                }
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "none",
+                  "ack",
+                  "data"
+                ]
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "number",
+                  "integer",
+                  "bytes",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "verification": {
+            "enum": [
+              "generic",
+              "documented",
+              "candidate",
+              "tested"
+            ]
+          },
+          "allowExecution": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "read",
+              "state_change"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verification": {
+                  "enum": [
+                    "generic",
+                    "candidate"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "allowExecution": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

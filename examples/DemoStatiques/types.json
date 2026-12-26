@@ -1,0 +1,25 @@
+{
+  "format": 3,
+  "types": [
+    {
+      "id": "t1", "kind": "class", "name": "Convertisseur", "description": "Les conversions de température : une classe finale, sans objet, faite de membres de classe", "final": true,
+      "fields": [
+        {"id": "f1", "name": "zéro absolu", "type": "f64", "default": -273.15, "description": "En degrés Celsius", "access": "public", "const": true},
+        {"id": "f2", "name": "conversions", "type": "i32", "default": 0, "description": "Le nombre de conversions faites", "access": "public", "static": true}
+      ]
+    },
+    {
+      "id": "t2", "kind": "class", "name": "Mesure", "description": "Une température mesurée, en degrés Celsius",
+      "fields": [
+        {"id": "f1", "name": "celsius", "type": "f64", "default": 0},
+        {"id": "f2", "name": "créées", "type": "i32", "default": 0, "description": "Le nombre de mesures créées", "access": "public", "static": true}
+      ]
+    },
+    {
+      "id": "t3", "kind": "class", "name": "Journal", "description": "Le journal du banc : une instance unique, que tout le programme partage", "singleton": true,
+      "fields": [
+        {"id": "f1", "name": "lignes", "type": "i32", "default": 0, "access": "public"}
+      ]
+    }
+  ]
+}

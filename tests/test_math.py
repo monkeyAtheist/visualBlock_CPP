@@ -126,7 +126,7 @@ def test_pas_un_nombre_et_nombre_fini(tmp_path):
 def test_chaque_bloc_numerique_a_son_groupe():
     """La palette et le menu de pose rangent la famille Numérique en sous-groupes : aucun bloc n'en est privé."""
     numeric = [b for b in BLOCKS.values() if b["category"] == "Numérique"]
-    assert len(numeric) == 52   # 45, et les sept blocs des complexes (0.17)
+    assert len(numeric) == 60   # 45, les sept blocs des complexes (0.17), et les huit conversions vers les nombres de la 0.39
     assert all(b.get("group") for b in numeric), [b["id"] for b in numeric if not b.get("group")]
     groups = []
     for b in numeric:

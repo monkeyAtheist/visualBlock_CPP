@@ -18,7 +18,11 @@
 #include "analysis.h"
 #include "app.h"
 #include "codegen.h"
+#include "compile.h"
+#include "dll.h"
 #include "http.h"
+#include "instrument_console.h"
+#include "instruments.h"
 #include "process.h"
 #include "resources.h"
 #include "toolchain.h"
@@ -192,8 +196,16 @@ public:
         return running_;
     }
 
+    // La tâche en cours, ou la dernière : son numéro, celui que start a rendu.
+    int id()
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        return id_;
+    }
+
+    // force : recompiler même si rien n'a changé depuis la dernière compilation (0.34.1).
     int start(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir)
+              const std::string& runDir, bool force)
     {
         if (thread_.joinable()) thread_.join();   // la tâche précédente est terminée
         int id;
@@ -204,6 +216,7 @@ public:
             truncated_ = false;
             running_ = true;
             cancelled_ = false;
+            ran_ = false;
             inputClosed_ = false;
             ok_ = false;
             exitCode_ = 0;
@@ -212,7 +225,7 @@ public:
             diagnostics_ = Json::array();
             id = ++id_;
         }
-        thread_ = std::thread([this, build, toolchain, run, args, runDir] { work(build, toolchain, run, args, runDir); });
+        thread_ = std::thread([this, build, toolchain, run, args, runDir, force] { work(build, toolchain, run, args, runDir, force); });
         return id;
     }
 
@@ -222,6 +235,7 @@ public:
         if (!running_) return;
         cancelled_ = true;
         if (proc_) proc_->kill();
+        if (compilation_) compilation_->cancel();
     }
 
     // Ce qui a été saisi dans la console de l'éditeur part vers l'entrée standard du programme en
@@ -252,6 +266,15 @@ public:
             add("info", "(fin de la saisie)");
         }
         return true;
+    }
+
+    // Comment la tâche a fini : le programme a-t-il été lancé, l'a-t-on arrêté, quel code a-t-il rendu ?
+    void outcome(bool& ran, bool& stopped, int& exitCode)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        ran = ran_;
+        stopped = cancelled_;
+        exitCode = exitCode_;
     }
 
     Json poll(std::size_t since)
@@ -343,15 +366,47 @@ private:
     }
 
     void work(const PreparedBuild& build, const Toolchain& toolchain, bool run, const std::vector<std::string>& args,
-              const std::string& runDir)
+              const std::string& runDir, bool force)
     {
         const auto t0 = std::chrono::steady_clock::now();
-        const Command compile = compileCommand(toolchain, build.request);
-        add("info", "Compilation avec " + toolchain.name + "…");
-        add("cmd", compile.display());
+        const CompilePlan plan = compilePlan(toolchain, build.request);
         int code = 0;
         std::string said;
-        const bool compiled = runProcess(compile, code, &said);
+        // Rien n'a changé depuis la dernière compilation réussie (0.34.1) : l'exécutable est celui qu'elle
+        // referait. Ce que le compilateur avait dit alors (ses avertissements) est rendu aux blocs de même.
+        const std::string fingerprint = buildFingerprint(build, toolchain, plan);
+        const bool fresh = !force && buildUpToDate(build, fingerprint, said);
+        bool compiled = true;
+        if (!fresh) {
+            forgetBuild(build);
+            add("info", "Compilation avec " + toolchain.name + "…");
+            // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
+            std::string carry;   // la fin d'un morceau peut couper un caractère en deux
+            CompileSink sink;
+            sink.command = [this](const std::string& text) { add("cmd", text); };
+            sink.note = [this](const std::string& text) { add("info", text); };
+            sink.output = [this, &carry](const std::string& text) {
+                std::string chunk = carry + text;
+                carry = takeIncompleteUtf8Tail(chunk);
+                add("out", chunk);
+            };
+            const std::shared_ptr<Compilation> compilation = std::make_shared<Compilation>();
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                compilation_ = compilation;
+                if (cancelled_) compilation->cancel();
+            }
+            const CompileResult result = compilation->run(toolchain, build, plan, force, sink);
+            add("out", carry);
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                compilation_.reset();
+            }
+            said = result.output;
+            code = result.code;
+            compiled = result.started;
+            if (!result.started) add("err", "Erreur : " + result.error + ".");
+        }
         if (cancelled()) {
             add("err", "Compilation arrêtée.");
             finish(false, -1);
@@ -381,7 +436,13 @@ private:
             finish(false, code);
             return;
         }
-        add("ok", "Compilation réussie en " + seconds(std::chrono::steady_clock::now() - t0) + " : " + nativePath(build.executable));
+        if (fresh) {
+            add("ok", "Déjà compilé, rien n'a changé depuis : " + nativePath(build.executable));
+            if (!run) add("info", "Pour recompiler quand même : « Compiler » en tenant Maj.");
+        } else {
+            recordBuild(build, fingerprint, toolchain, said);
+            add("ok", "Compilation réussie en " + seconds(std::chrono::steady_clock::now() - t0) + " : " + nativePath(build.executable));
+        }
         if (!run) {
             finish(true, 0);
             return;
@@ -390,6 +451,7 @@ private:
         {
             std::lock_guard<std::mutex> lock(mu_);
             phase_ = "run";
+            ran_ = true;
         }
         Command program;
         program.exe = nativePath(build.executable);
@@ -423,6 +485,7 @@ private:
     int id_ = 0;
     bool running_ = false;
     bool cancelled_ = false;
+    bool ran_ = false;               // le programme a été lancé (la compilation a réussi)
     bool ok_ = false;
     int exitCode_ = 0;
     std::string phase_ = "idle";
@@ -430,6 +493,7 @@ private:
     Json diagnostics_ = Json::array();   // ce qu'elle a signalé, rendu aux blocs (voir compileDiagnostics)
     bool inputClosed_ = false;   // la saisie du programme en cours a été déclarée terminée
     std::shared_ptr<Process> proc_;
+    std::shared_ptr<Compilation> compilation_;   // la compilation en cours, pour pouvoir l'arrêter
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -535,8 +599,8 @@ private:
         for (const Json::Member& m : overrides.members()) {
             Vi vi;
             std::string viErr;
-            if (!isValidName(m.first) || !Vi::fromJson(m.second, vi, viErr)) continue;
-            vi.name = m.first;
+            if (!isViKey(m.first) || !Vi::fromJson(m.second, vi, viErr)) continue;
+            vi.setKey(m.first);   // un membre de classe (0.41) : sa classe, son nom de membre
             project.vis[m.first] = vi;
         }
     }
@@ -685,11 +749,40 @@ private:
                 Json macros = Json::array();   // macros du projet (0.25)
                 for (const Macro& m : p.macros) macros.push(m.toJson());
                 pj.set("macros", macros);
+                Json types = Json::array();    // types nommés du projet (0.38)
+                for (const TypeDef& t : p.types) types.push(t.toJson());
+                pj.set("types", types);
+                Json libraries = Json::array();   // ses bibliothèques (0.49)
+                for (const std::shared_ptr<const DllLibrary>& lib : p.libraries) libraries.push(libraryJson(*lib, false));
+                pj.set("libraries", libraries);
                 Json vis = Json::array();
                 // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI.
                 Json calls = Json::object();
+                // Les membres des classes (0.41), par classe : leur nom, leur rôle, leur portée, leur description.
+                Json members = Json::object();
+                Json fns = Json::object();
                 for (const auto& kv : p.vis) {
+                    if (kv.second.isMember()) {
+                        Json mj = Json::object();
+                        mj.set("name", kv.second.member);
+                        mj.set("role", kv.second.role);
+                        if (kv.second.isPrivate) mj.set("private", true);
+                        if (kv.second.isProtected) mj.set("protected", true);   // 0.44
+                        if (kv.second.isVirtual) mj.set("virtual", true);
+                        if (kv.second.isPure) mj.set("pure", true);
+                        if (!kv.second.overload.empty()) mj.set("overload", kv.second.overload);   // 0.45
+                        if (!kv.second.op.empty()) mj.set("op", kv.second.op);                     // 0.46
+                        if (kv.second.isStatic) mj.set("static", true);                            // 0.47
+                        if (kv.second.isConst) mj.set("const", true);
+                        if (!kv.second.description.empty()) mj.set("description", kv.second.description);
+                        Json list = members[kv.second.cls].isArray() ? members[kv.second.cls] : Json::array();
+                        list.push(mj);
+                        members.set(kv.second.cls, list);
+                        continue;
+                    }
                     vis.push(kv.first);
+                    // La surcharge (0.45) : le nom de fonction des VI qui en portent un autre que le leur.
+                    if (kv.second.function() != kv.first) fns.set(kv.first, kv.second.function());
                     std::set<std::string> callees;
                     forEachNode(kv.second.diagram, [&](const Node& n) {
                         if (n.type == kNodeSubVi) callees.insert(n.props["vi"].asString());
@@ -701,6 +794,8 @@ private:
                 }
                 pj.set("vis", vis);
                 pj.set("calls", calls);
+                pj.set("members", members);
+                if (fns.size() > 0) pj.set("fns", fns);
             } else {
                 pj.set("error", err);
                 pj.set("vis", Json::array());
@@ -754,6 +849,36 @@ private:
             return;
         }
 
+        // La face-avant d'un VI exécuté seul (0.59) : son état et ses réglages passent par l'outil, qui les relaie au
+        // serveur local du programme. Hors du verrou global : la demande d'état attend un changement, vingt secondes au plus.
+        if (get && path == "/api/face/state") {
+            res.body = faceState(req.param("since")).dump();
+            return;
+        }
+        if (post && path == "/api/face/set") {
+            res.body = faceSet(req.body).dump();
+            return;
+        }
+        if (post && path == "/api/face/answer") {
+            res.body = faceAnswer(req.body).dump();
+            return;
+        }
+
+        // La console des instruments (0.30) : une opération peut durer le délai de la session. Elle se fait
+        // sous le verrou de la console seule, pour que l'éditeur reste servi pendant ce temps ; une autre
+        // opération de la console qui arrive entre-temps est refusée plutôt que mise en attente.
+        const std::string consolePrefix = "/api/instruments/console/";
+        if (post && startsWith(path, consolePrefix)) {
+            const Json body = Json::parse(req.body.empty() ? "{}" : req.body);
+            std::unique_lock<std::mutex> workspaceLock(mu_);
+            if (body["workspace"].asString() != nativePath(ws_.root())) fail(409, "Le workspace a changé : rouvrez la console.");
+            std::unique_lock<std::mutex> consoleLock(consoleMu_, std::try_to_lock);
+            if (!consoleLock.owns_lock()) fail(409, "Une opération de la console est déjà en cours.");
+            workspaceLock.unlock();
+            res.body = console_.request(path.substr(consolePrefix.size()), body).dump();
+            return;
+        }
+
         const Json body = post ? Json::parse(req.body.empty() ? "{}" : req.body) : Json::object();
         std::lock_guard<std::mutex> lock(mu_);
         std::string err;
@@ -771,6 +896,16 @@ private:
         } else if (get && path == "/api/presence") {
             out.set("watching", presence_ != nullptr);
             out.set("pages", static_cast<int>(presence_ ? presence_->pages() : 0));
+        } else if (get && path == "/api/instruments") {
+            // La bibliothèque d'instruments (0.30) : profils intégrés et profils de l'utilisateur.
+            out = instrumentCatalog(ws_.root());
+        } else if (post && (path == "/api/instruments/save" || path == "/api/instruments/delete")) {
+            if (body["workspace"].asString() != nativePath(ws_.root())) fail(409, "Le workspace a changé : rouvrez la bibliothèque.");
+            if (path == "/api/instruments/save")
+                saveInstrumentProfile(ws_.root(), body["profile"], body["replace"].asBool(false));
+            else
+                deleteInstrumentProfile(ws_.root(), body["id"].asString());
+            out = instrumentCatalog(ws_.root());
         } else if (get && path == "/api/blocks") {
             Project p;
             if (!ws_.load(req.param("project"), p, err)) fail(404, err);
@@ -787,13 +922,18 @@ private:
         } else if (post && path == "/api/vi/save") {
             if (!ws_.saveVi(body["project"].asString(), body["vi"].asString(), body["data"], err)) fail(400, err);
         } else if (post && path == "/api/vi/create") {
-            if (!ws_.createVi(body["project"].asString(), body["vi"].asString(), err)) fail(400, err);
+            if (!ws_.createVi(body["project"].asString(), body["vi"].asString(), err, body["role"].asString("method"))) fail(400, err);
         } else if (post && path == "/api/vi/delete") {
             if (!ws_.deleteVi(body["project"].asString(), body["vi"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/vi/duplicate") {
             if (!ws_.duplicateVi(body["project"].asString(), body["vi"].asString(), body["newName"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/vi/rename") {
-            if (!ws_.renameVi(body["project"].asString(), body["vi"].asString(), body["newName"].asString(), err)) fail(400, err);
+            // Une méthode emmène ses redéfinitions (0.44) : leurs anciennes et leurs nouvelles clés, pour les onglets ouverts.
+            std::vector<std::pair<std::string, std::string>> moved;
+            if (!ws_.renameVi(body["project"].asString(), body["vi"].asString(), body["newName"].asString(), err, &moved)) fail(400, err);
+            Json mj = Json::object();
+            for (const auto& m : moved) mj.set(m.first, m.second);
+            out.set("moved", mj);
         } else if (post && path == "/api/project/create") {
             // Un projet qui arrive dans le workspace devient le projet actif : c'est lui que l'on va essayer.
             const std::string name = body["name"].asString();
@@ -826,10 +966,15 @@ private:
             // Montre dans l'explorateur de fichiers le workspace, un de ses projets ou sa corbeille.
             const std::string what = body["what"].asString();
             fs::path dir = ws_.root();
-            if (what == "project") {
+            if (what == "project" || what == "dll") {
                 const std::string name = body["project"].asString();
                 if (!ws_.hasProject(name)) fail(404, "Projet introuvable : « " + name + " ».");
                 dir = ws_.projectDir(name);
+                if (what == "dll") {   // le dossier de ses bibliothèques (0.49), créé au besoin : on y range les DLL
+                    dir /= kDllDir;
+                    std::error_code ec;
+                    fs::create_directories(dir, ec);
+                }
             } else if (what == "trash") {
                 dir = ws_.trashDir();
                 std::error_code ec;
@@ -853,9 +998,13 @@ private:
             }
             if (fs::is_regular_file(dir / kProjectFile, ec))
                 fail(400, "Ce dossier est celui d'un projet. Le workspace est le dossier qui contient les projets : " + nativePath(dir.parent_path()));
+            // La session de la console des instruments (0.30) appartient au workspace : elle se ferme avec lui.
+            std::unique_lock<std::mutex> consoleLock(consoleMu_, std::try_to_lock);
+            if (!consoleLock.owns_lock()) fail(409, "Une opération de la console des instruments est en cours : attendez qu'elle finisse.");
             Workspace next(dir);
             if (!next.ensureExists(err, false)) fail(400, "I" + err.substr(1) + ".");
             const fs::path previous = ws_.root();
+            console_.close();
             ws_ = next;
             rememberWorkspace(ws_.root(), previous);
             // L'inscription de l'application suit le workspace : un lancement sur l'ancien n'aboutit plus ici.
@@ -870,6 +1019,69 @@ private:
             if (!ws_.setGlobals(body["project"].asString(), body["globals"], err)) fail(400, err);
         } else if (post && path == "/api/project/macros") {
             if (!ws_.setMacros(body["project"].asString(), body["macros"], err)) fail(400, err);
+        } else if (post && path == "/api/project/types") {
+            // Ce que la liste a fait bouger (0.43) : les accesseurs renommés ou réécrits, que l'éditeur rouvre.
+            Json moved = Json::object();
+            if (!ws_.setTypes(body["project"].asString(), body["types"], err, &moved)) fail(400, err);
+            out.set("accessors", moved);
+        } else if (get && path == "/api/library") {
+            // Une bibliothèque (0.49), pour sa page : sa définition, son en-tête, ce que ses fonctions deviennent.
+            Project p;
+            if (!ws_.load(req.param("project"), p, err)) fail(404, err);
+            const std::string name = req.param("name");
+            const DllLibrary* found = nullptr;
+            for (const std::shared_ptr<const DllLibrary>& lib : p.libraries)
+                if (lib->def.name == name) found = lib.get();
+            if (!found) fail(404, "Le projet n'a pas de bibliothèque « " + name + " ».");
+            out = libraryJson(*found, true);
+        } else if (post && (path == "/api/library/check" || path == "/api/library/save")) {
+            // Ce que deviendrait la bibliothèque avec cette définition et cet en-tête (check), ou leur enregistrement (save) :
+            // dans les deux cas, ce que la page montre ensuite.
+            const std::string project = body["project"].asString();
+            const std::string name = body["name"].asString();
+            const std::string header = body["header"].asString();
+            if (path == "/api/library/save") {
+                if (job_.running()) fail(409, "Arrêtez d'abord la compilation ou le programme en cours.");
+                if (!ws_.saveLibrary(project, name, body["definition"], body.has("header") ? &header : nullptr, err)) fail(400, err);
+            }
+            Project p;
+            if (!ws_.load(project, p, err)) fail(404, err);
+            DllLibraryDef def;
+            if (!readLibraryDef(body["definition"], name, def, err)) fail(400, "Définition de la bibliothèque illisible : " + err + ".");
+            std::vector<std::string> taken;
+            for (const TypeDef& t : p.types)
+                if (t.library != name) taken.push_back(t.name);
+            std::string text = header;
+            bool found = body.has("header");
+            if (!found) found = readFile(ws_.projectDir(project) / kDllDir / toPath(def.header), text);
+            const std::shared_ptr<DllLibrary> lib = buildLibrary(def, text, found, ws_.projectDir(project) / kDllDir, taken);
+            out = libraryJson(*lib, true);
+        } else if (post && path == "/api/library/create") {
+            if (!ws_.createLibrary(body["project"].asString(), body["name"].asString(), body["file"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/library/delete") {
+            if (job_.running()) fail(409, "Arrêtez d'abord la compilation ou le programme en cours.");
+            if (!ws_.deleteLibrary(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/class/accessor") {
+            // Le getter ou le setter d'un attribut (0.43), créé d'un clic sur la carte de la classe.
+            const std::string kind = body["kind"].asString();
+            if (kind != "get" && kind != "set") fail(400, "Accesseur inconnu : « " + kind + " » (« get » ou « set »).");
+            std::string name;
+            if (!ws_.createAccessor(body["project"].asString(), body["cls"].asString(), body["field"].asString(), kind == "set", name, err)) fail(400, err);
+            out.set("name", name);
+        } else if (post && path == "/api/vi/overload") {
+            // Une surcharge du VI ou de la méthode (0.45), ou un autre constructeur : sa clé.
+            std::string name;
+            if (!ws_.createOverload(body["project"].asString(), body["vi"].asString(), name, err)) fail(400, err);
+            out.set("name", name);
+        } else if (post && path == "/api/class/operator") {
+            // Un opérateur de la classe (0.46), ajouté d'un clic : sa clé.
+            std::string name;
+            if (!ws_.createOperator(body["project"].asString(), body["cls"].asString(), body["op"].asString(), name, err)) fail(400, err);
+            out.set("name", name);
+        } else if (post && path == "/api/class/override") {
+            // Une méthode héritée, redéfinie d'un clic sur la carte de la classe (0.44).
+            if (!ws_.createOverride(body["project"].asString(), body["cls"].asString(), body["method"].asString(), err)) fail(400, err);
+            out.set("name", body["method"].asString());
         } else if (post && path == "/api/project/standard") {
             if (!ws_.setStandard(body["project"].asString(), body["standard"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/settings") {
@@ -906,6 +1118,19 @@ private:
                 res.body = out.dump();
                 return;
             }
+            if (body["types"].asBool(false)) {
+                // Les deux fichiers des types du projet, pour la page qui les déclare (0.38).
+                Json files = Json::array();
+                for (const GeneratedFile& f : generateTypes(p, analysis)) {
+                    Json fj = Json::object();
+                    fj.set("name", f.name);
+                    fj.set("content", f.content);
+                    files.push(fj);
+                }
+                out.set("files", files);
+                res.body = out.dump();
+                return;
+            }
             if (body["globals"].asBool(false)) {
                 // Les deux fichiers des variables globales, pour la page qui les déclare.
                 Json files = Json::array();
@@ -928,6 +1153,10 @@ private:
                 const bool wantValues = body["values"].asBool(false);
                 std::vector<GeneratedFile> generated = generateVi(p, analysis, vi, wantValues ? &values : nullptr);
                 if (vi == p.mainVi) generated.push_back(generateMain(p, analysis, vi));
+                // Un membre de classe (0.41) : sa classe se déclare dans fl_types.h, que l'onglet montre après lui.
+                if (p.vis.at(vi).isMember() && analysis.typesOk)
+                    for (GeneratedFile& f : generateTypes(p, analysis))
+                        if (f.name == "fl_types.h") generated.push_back(std::move(f));
                 for (const GeneratedFile& f : generated) {
                     Json fj = Json::object();
                     fj.set("name", f.name);
@@ -960,13 +1189,185 @@ private:
                 const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
                 std::vector<std::string> args;
                 for (const Json& a : body["args"].items()) args.push_back(a.asString());
-                out.set("job", job_.start(build, toolchain, body["run"].asBool(false), args, nativePath(p.dir)));
+                out.set("job", job_.start(build, toolchain, body["run"].asBool(false), args, nativePath(p.dir), body["force"].asBool(false)));
+                out.set("toolchain", toolchain.name);
+            }
+        } else if (post && path == "/api/face/run") {
+            // Exécuter un VI seul, depuis sa face-avant (0.59) : son programme (build/bin/face_<VI>) est compilé s'il le
+            // faut, puis lancé avec le dossier de l'exécution, où init.json donne le jeton, les valeurs de ses commandes et
+            // les indicateurs à tracer.
+            if (job_.running()) fail(409, "Une compilation ou une exécution est déjà en cours.");
+            Project p;
+            if (!ws_.load(body["project"].asString(), p, err)) fail(404, err);
+            const std::string vi = body["vi"].asString();
+            const ProjectAnalysis analysis = analyzeProject(p);
+            const bool debug = body.has("debug") ? body["debug"].asBool() : ws_.settings()["debug"].asBool(false);
+            PreparedBuild build;
+            if (!prepareBuild(p, analysis, debug, build, err, vi)) {
+                out.set("ok", false);
+                out.set("error", err);
+                out.set("diagnostics", analysis.toJson()["diagnostics"]);
+            } else {
+                const std::string relative = faceRunDir(build);
+                const fs::path dir = p.dir / toPath(relative);
+                std::error_code ec;
+                fs::create_directories(dir, ec);
+                fs::remove(dir / "port", ec);
+                fs::remove(dir / "final.json", ec);
+                Json init = Json::object();
+                const std::string token = freshToken();
+                init.set("token", token);
+                init.set("values", body["values"].isObject() ? body["values"] : Json::object());
+                init.set("latched", body["latched"].isArray() ? body["latched"] : Json::array());
+                // Les indicateurs dont le programme garde chaque écriture (0.60, un graphe déroulant) : { identifiant : longueur }.
+                init.set("traced", body["traced"].isObject() ? body["traced"] : Json::object());
+                // Les boîtes de dialogue du VI (0.61) : la page dit qu'elle sait les montrer ; sinon elles passent par la console.
+                if (body["dialogs"].asBool(false)) init.set("dialogs", Json(true));
+                if (!writeFile(dir / "init.json", init.dump(), &err)) fail(500, err);
+                const Toolchain toolchain = pickToolchain(body["toolchain"].asString());
+                const int job = job_.start(build, toolchain, true, {"--filaire-face=" + relative}, nativePath(p.dir), body["force"].asBool(false));
+                {
+                    std::lock_guard<std::mutex> faceLock(faceMu_);
+                    face_ = FaceRun();
+                    face_.project = p.name;
+                    face_.vi = vi;
+                    face_.dir = dir;
+                    face_.token = token;
+                    face_.job = job;
+                }
+                out.set("job", job);
                 out.set("toolchain", toolchain.name);
             }
         } else {
             fail(404, "route inconnue : " + path);
         }
         res.body = out.dump();
+    }
+
+    // Un jeton neuf : trente-deux chiffres hexadécimaux.
+    static std::string freshToken()
+    {
+        std::random_device rd;
+        std::mt19937_64 gen(static_cast<unsigned long long>(rd()) ^
+                            static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
+                            (static_cast<unsigned long long>(rd()) << 32));
+        static const char hex[] = "0123456789abcdef";
+        std::string token;
+        for (int i = 0; i < 32; ++i) token.push_back(hex[gen() & 15]);
+        return token;
+    }
+
+    // L'exécution d'un VI depuis sa face-avant (0.59) : la tâche qui le compile et le lance, le dossier de l'exécution, le
+    // jeton que le programme attend, et le port de son serveur local, une fois qu'il l'a écrit.
+    struct FaceRun {
+        std::string project;
+        std::string vi;
+        fs::path dir;
+        std::string token;
+        int job = 0;
+        int port = 0;
+    };
+
+    // L'exécution en cours, son port lu dans le dossier dès que le programme l'a écrit ; job vaut zéro s'il n'y en a pas, ou
+    // si une autre tâche (une compilation, le programme du projet) a pris sa place.
+    FaceRun faceNow()
+    {
+        std::lock_guard<std::mutex> lock(faceMu_);
+        if (face_.job == 0 || face_.job != job_.id()) return FaceRun();
+        if (face_.port == 0) {
+            std::string text;
+            if (readFile(face_.dir / "port", text)) face_.port = std::atoi(text.c_str());
+        }
+        return face_;
+    }
+
+    // Ce qui a changé sur la face-avant depuis la version « since » : la réponse du programme, telle quelle. Tant qu'il n'a
+    // pas ouvert son serveur (il se compile), ou quand il ne répond plus (il a fini, on l'a arrêté) : « waiting », et
+    // « active » dit si sa tâche court encore.
+    Json faceState(const std::string& since)
+    {
+        const FaceRun face = faceNow();
+        Json out = Json::object();
+        out.set("waiting", true);
+        out.set("active", face.job != 0 && job_.running());
+        if (face.job == 0) return out;
+        if (since.size() > 19 || since.find_first_not_of("0123456789") != std::string::npos) fail(400, "« since » n'est pas un nombre");
+        int status = 0;
+        std::string body;
+        if (face.port > 0 && localRequest(face.port, "GET", "/state?since=" + (since.empty() ? std::string("0") : since) + "&t=" + face.token, "", 25, status, body) &&
+            status == 200) {
+            try {
+                return Json::parse(body);
+            } catch (const JsonError&) {
+                // Une réponse qui n'est pas du JSON : comme pas de réponse.
+            }
+        }
+        // Le programme a fini : ses dernières valeurs sont dans le dossier de l'exécution. Un VI qui ne fait qu'un calcul finit
+        // souvent avant que la page ait demandé son état.
+        const auto lastState = [&](Json& state) {
+            std::string last;
+            if (!readFile(face.dir / "final.json", last)) return false;
+            try {
+                state = Json::parse(last);
+                return true;
+            } catch (const JsonError&) {
+                return false;   // illisible : comme s'il n'y était pas
+            }
+        };
+        Json state;
+        if (lastState(state)) return state;
+        // Rien à lire pour l'instant : la page redemandera, sans s'emballer.
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        // Le programme a pu finir pendant cette attente : il a écrit ses dernières valeurs avant de sortir. Les rendre
+        // maintenant, plutôt que de dire à la page qu'une tâche finie n'a rien laissé.
+        const bool active = job_.running();
+        if (!active && lastState(state)) return state;
+        out.set("active", active);
+        if (!active) {
+            // La tâche a fini sans rien laisser. Le programme est-il parti ? L'a-t-on arrêté ? Sinon il s'est arrêté de lui-même
+            // avant d'avoir ouvert sa face-avant, et son code de sortie le dit : la page le montrera.
+            bool ran = false;
+            bool stopped = false;
+            int exitCode = 0;
+            job_.outcome(ran, stopped, exitCode);
+            out.set("ran", ran);
+            out.set("stopped", stopped);
+            out.set("exitCode", exitCode);
+        }
+        return out;
+    }
+
+    // Règle une commande de la face-avant : la demande de la page, relayée au programme, et sa réponse.
+    Json faceSet(const std::string& request)
+    {
+        return facePost("/set", request, "Le programme ne tourne pas : la valeur sera donnée à la prochaine exécution.");
+    }
+
+    // Répond à une boîte de dialogue du VI (0.61) : la réponse de la page, relayée au programme.
+    Json faceAnswer(const std::string& request)
+    {
+        return facePost("/answer", request, "Le programme ne tourne plus : sa boîte de dialogue n'attend plus de réponse.");
+    }
+
+    // Une demande de la page pour le programme du VI exécuté, et sa réponse. « idle » : il ne tourne pas.
+    Json facePost(const std::string& route, const std::string& request, const char* idle)
+    {
+        const FaceRun face = faceNow();
+        Json out = Json::object();
+        out.set("ok", false);
+        int status = 0;
+        std::string body;
+        if (face.job == 0 || face.port == 0 || !localRequest(face.port, "POST", route + "?t=" + face.token, request, 10, status, body)) {
+            out.set("error", idle);
+            out.set("idle", true);
+            return out;
+        }
+        try {
+            return Json::parse(body);
+        } catch (const JsonError&) {
+            out.set("error", "Le programme a répondu autre chose que du JSON.");
+            return out;
+        }
     }
 
     Workspace ws_;
@@ -976,6 +1377,10 @@ private:
     int port_ = 0;
     std::mutex mu_;
     JobRunner job_;
+    std::mutex faceMu_;              // l'exécution d'un VI depuis sa face-avant (0.59)
+    FaceRun face_;
+    std::mutex consoleMu_;           // la console des instruments (0.30) : une opération à la fois
+    InstrumentConsole console_;
 };
 
 void openInBrowser(const std::string& url)

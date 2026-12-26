@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "cluster", "name": "Limites", "description": "ce qu'une voie doit respecter",
+      "fields": [
+        {"id": "f1", "name": "min", "type": "f64"},
+        {"id": "f2", "name": "max", "type": "f64"}
+      ]
+    },
+    {
+      "id": "t2", "kind": "cluster", "name": "Mesure", "description": "un relevé du banc, avec ce que l'on en attend",
+      "fields": [
+        {"id": "f1", "name": "voie", "type": "string"},
+        {"id": "f2", "name": "valeur", "type": "f64"},
+        {"id": "f3", "name": "unité", "type": "string", "default": "V"},
+        {"id": "f4", "name": "limites", "type": "Limites"},
+        {"id": "f5", "name": "conforme", "type": "bool", "description": "la valeur est dans ses limites"}
+      ]
+    }
+  ]
+}

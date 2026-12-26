@@ -1,0 +1,159 @@
+{
+  "format": 16,
+  "description": "VI principal de l'exemple DemoWifi : le modèle de propagation calibré sur des mesures ; une série de mesures lissée ; la distance de trois points d'accès et la position par trilatération ; puis, s'il y a du Wi-Fi, les interfaces, les réseaux visibles et le réseau connecté.",
+  "variables": [
+    {"id": "v1", "name": "RSSI à 1 m (dBm)", "type": "auto", "scope": "out"},
+    {"id": "v2", "name": "exposant n", "type": "auto", "scope": "out"},
+    {"id": "v3", "name": "écart type (dB)", "type": "auto", "scope": "out"},
+    {"id": "v4", "name": "médiane glissante", "type": "auto", "scope": "out"},
+    {"id": "v5", "name": "lissé pas à pas (dBm)", "type": "auto", "scope": "out"},
+    {"id": "v6", "name": "distances (m)", "type": "auto", "scope": "out"},
+    {"id": "v7", "name": "puissances reçues (mW)", "type": "auto", "scope": "out"},
+    {"id": "v8", "name": "position x (m)", "type": "auto", "scope": "out"},
+    {"id": "v9", "name": "position y (m)", "type": "auto", "scope": "out"},
+    {"id": "v10", "name": "écart (m)", "type": "auto", "scope": "out"},
+    {"id": "v11", "name": "interfaces", "type": "string[]", "scope": "out"},
+    {"id": "v12", "name": "réseaux vus", "type": "i32", "scope": "out"},
+    {"id": "v13", "name": "Wi-Fi", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Calibrer : le RSSI d'une box mesuré à 1, 2, 4 et 8 m, trois fois\nà chaque distance. « Calibrer le modèle »\nen tire le RSSI à 1 m et l'exposant n du modèle log-distance ;\nl'écart type dit l'incertitude d'une mesure seule."}},
+      {"id": "k1", "type": "const.f64_array", "x": 40, "y": 130, "props": {"value": [1, 1, 1, 2, 2, 2, 4, 4, 4, 8, 8, 8]}},
+      {"id": "k2", "type": "const.f64_array", "x": 40, "y": 190, "props": {"value": [-42.2, -40.6, -43.8, -46.7, -47.9, -49.3, -57.1, -56.2, -57.1, -64.8, -63.4, -63.7]}},
+      {"id": "b1", "type": "wifi.calibrate", "x": 620, "y": 130},
+      {"id": "o1", "type": "var", "x": 900, "y": 150, "props": {"var": "v1", "access": "write"}},
+      {"id": "o2", "type": "var", "x": 900, "y": 180, "props": {"var": "v2", "access": "write"}},
+      {"id": "o3", "type": "var", "x": 900, "y": 210, "props": {"var": "v3", "access": "write"}},
+      {"id": "c2", "type": "comment", "x": 40, "y": 300, "props": {"text": "Lisser : dix mesures d'un point d'accès, dont une aberrante\n(−95 dBm : une porte qui s'est fermée). La médiane glissante\nl'ignore. La boucle lisse pas à pas, par la moyenne\nexponentielle, sur un registre à décalage (« recommencer ? »\nvrai au premier tour) : elle en garde la trace un moment."}},
+      {"id": "k3", "type": "const.f64_array", "x": 40, "y": 440, "props": {"value": [-61.2, -60.8, -62, -95, -61.5, -60.9, -61.8, -61.1, -62.3, -61]}},
+      {"id": "k4", "type": "const.string", "x": 440, "y": 470, "props": {"value": "médiane glissante"}},
+      {"id": "b2", "type": "wifi.smooth", "x": 620, "y": 430},
+      {"id": "o4", "type": "var", "x": 900, "y": 450, "props": {"var": "v4", "access": "write"}},
+      {"id": "k5", "type": "const.f64", "x": 440, "y": 650, "props": {"value": 0}},
+      {"id": "l1", "type": "for", "x": 620, "y": 560, "w": 480, "h": 220, "tunnels": [{"id": "t1", "kind": "in", "y": 89, "mode": "index"}, {"id": "t2", "kind": "shift", "y": 69}], "frames": [
+        {
+          "nodes": [
+            {"id": "i1", "type": "cmp.eq", "x": 110, "y": 110},
+            {"id": "i2", "type": "const.i32", "x": 30, "y": 40, "props": {"value": 0}},
+            {"id": "i3", "type": "wifi.smooth_step", "x": 220, "y": 40}
+          ],
+          "wires": [
+            {"id": "lw1", "from": ["l1", "i"], "to": ["i1", "x"]},
+            {"id": "lw2", "from": ["i2", "out"], "to": ["i1", "y"]},
+            {"id": "lw3", "from": ["l1", "t2"], "to": ["i3", "previous"]},
+            {"id": "lw4", "from": ["l1", "t1"], "to": ["i3", "measure"]},
+            {"id": "lw5", "from": ["i1", "out"], "to": ["i3", "restart"]},
+            {"id": "lw6", "from": ["i3", "out"], "to": ["l1", "t2"]}
+          ]
+        }
+      ]},
+      {"id": "o5", "type": "var", "x": 1180, "y": 620, "props": {"var": "v5", "access": "write"}},
+      {"id": "c3", "type": "comment", "x": 40, "y": 840, "props": {"text": "Trois points d'accès, à leur place sur le plan de l'étage (X et Y,\nen mètres), et leur RSSI lissé. Leur distance par le modèle\ncalibré ; leur puissance en milliwatts ; puis la position par\ntrilatération : l'écart dit à quel point les trois distances\ns'accordent."}},
+      {"id": "k6", "type": "const.f64_array", "x": 40, "y": 970, "props": {"value": [0, 12, 3]}},
+      {"id": "k7", "type": "const.f64_array", "x": 40, "y": 1030, "props": {"value": [0, 1, 9]}},
+      {"id": "k8", "type": "const.f64_array", "x": 40, "y": 1090, "props": {"value": [-62, -64, -59.9]}},
+      {"id": "b3", "type": "wifi.distance", "x": 620, "y": 1070},
+      {"id": "o6", "type": "var", "x": 900, "y": 1000, "props": {"var": "v6", "access": "write"}},
+      {"id": "b4", "type": "wifi.trilaterate", "x": 900, "y": 1070},
+      {"id": "o8", "type": "var", "x": 1180, "y": 1090, "props": {"var": "v8", "access": "write"}},
+      {"id": "o9", "type": "var", "x": 1180, "y": 1120, "props": {"var": "v9", "access": "write"}},
+      {"id": "o10", "type": "var", "x": 1180, "y": 1150, "props": {"var": "v10", "access": "write"}},
+      {"id": "b5", "type": "wifi.dbm_to_mw", "x": 620, "y": 1200},
+      {"id": "o7", "type": "var", "x": 900, "y": 1030, "props": {"var": "v7", "access": "write"}},
+      {"id": "c4", "type": "comment", "x": 40, "y": 1300, "props": {"text": "Le Wi-Fi de ce PC, s'il en a : ses interfaces ; les réseaux qu'il voit\n(un balayage, quelques secondes), le plus fort ; le réseau\nconnecté. Sous Windows 11, la localisation doit être permise\n(Paramètres > Confidentialité et sécurité > Localisation).\nSans Wi-Fi, « En cas d'erreur » dit pourquoi."}},
+      {"id": "tr1", "type": "try", "x": 40, "y": 1440, "w": 2100, "h": 640, "props": {"shown": 0}, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "e1", "type": "wifi.interfaces", "x": 40, "y": 30},
+            {"id": "e2", "type": "var", "x": 300, "y": 50, "props": {"var": "v11", "access": "write"}},
+            {"id": "e3", "type": "wifi.scan", "x": 480, "y": 30},
+            {"id": "e4", "type": "arr.size", "x": 760, "y": 40},
+            {"id": "e5", "type": "var", "x": 960, "y": 60, "props": {"var": "v12", "access": "write"}},
+            {"id": "e6", "type": "const.i32", "x": 640, "y": 330, "props": {"value": 0}},
+            {"id": "e7", "type": "arr.index", "x": 760, "y": 90},
+            {"id": "e8", "type": "arr.index", "x": 760, "y": 150},
+            {"id": "e9", "type": "arr.index", "x": 760, "y": 210},
+            {"id": "e10", "type": "arr.index", "x": 760, "y": 270},
+            {"id": "e11", "type": "arr.index", "x": 760, "y": 330},
+            {"id": "e12", "type": "format", "x": 960, "y": 150, "props": {"format": "le plus fort : « %s », %.0f dBm, canal %d (%s), %s"}},
+            {"id": "e13", "type": "wifi.connection", "x": 760, "y": 420},
+            {"id": "e14", "type": "format", "x": 1060, "y": 420, "props": {"format": "connecté à « %s » (%.0f dBm, %.0f Mbit/s)"}},
+            {"id": "e15", "type": "const.string", "x": 1060, "y": 520, "props": {"value": "connecté à aucun réseau"}},
+            {"id": "e16", "type": "cmp.select", "x": 1440, "y": 420},
+            {"id": "e17", "type": "format", "x": 1680, "y": 160, "props": {"format": "%s ; %s"}},
+            {"id": "e18", "type": "var", "x": 1900, "y": 180, "props": {"var": "v13", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "ce1", "from": ["e1", "out"], "to": ["e2", "in"]},
+            {"id": "ce2", "from": ["e3", "names"], "to": ["e4", "a"]},
+            {"id": "ce3", "from": ["e4", "out"], "to": ["e5", "in"]},
+            {"id": "ce4", "from": ["e3", "names"], "to": ["e7", "a"]},
+            {"id": "ce5", "from": ["e6", "out"], "to": ["e7", "i"]},
+            {"id": "ce6", "from": ["e3", "rssi"], "to": ["e8", "a"]},
+            {"id": "ce7", "from": ["e6", "out"], "to": ["e8", "i"]},
+            {"id": "ce8", "from": ["e3", "channels"], "to": ["e9", "a"]},
+            {"id": "ce9", "from": ["e6", "out"], "to": ["e9", "i"]},
+            {"id": "ce10", "from": ["e3", "bands"], "to": ["e10", "a"]},
+            {"id": "ce11", "from": ["e6", "out"], "to": ["e10", "i"]},
+            {"id": "ce12", "from": ["e3", "security"], "to": ["e11", "a"]},
+            {"id": "ce13", "from": ["e6", "out"], "to": ["e11", "i"]},
+            {"id": "ce14", "from": ["e7", "out"], "to": ["e12", "v1"]},
+            {"id": "ce15", "from": ["e8", "out"], "to": ["e12", "v2"]},
+            {"id": "ce16", "from": ["e9", "out"], "to": ["e12", "v3"]},
+            {"id": "ce17", "from": ["e10", "out"], "to": ["e12", "v4"]},
+            {"id": "ce18", "from": ["e11", "out"], "to": ["e12", "v5"]},
+            {"id": "ce19", "from": ["e13", "name"], "to": ["e14", "v1"]},
+            {"id": "ce20", "from": ["e13", "rssi"], "to": ["e14", "v2"]},
+            {"id": "ce21", "from": ["e13", "rate"], "to": ["e14", "v3"]},
+            {"id": "ce22", "from": ["e14", "out"], "to": ["e16", "t"]},
+            {"id": "ce23", "from": ["e13", "connected"], "to": ["e16", "s"]},
+            {"id": "ce24", "from": ["e15", "out"], "to": ["e16", "f"]},
+            {"id": "ce25", "from": ["e12", "out"], "to": ["e17", "v1"]},
+            {"id": "ce26", "from": ["e16", "out"], "to": ["e17", "v2"]},
+            {"id": "ce27", "from": ["e17", "out"], "to": ["e18", "in"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "h1", "type": "format", "x": 40, "y": 200, "props": {"format": "pas de Wi-Fi : %s"}},
+            {"id": "h2", "type": "var", "x": 300, "y": 220, "props": {"var": "v13", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "cr1", "from": ["tr1", "message"], "to": ["h1", "v1"]},
+            {"id": "cr2", "from": ["h1", "out"], "to": ["h2", "in"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["k1", "out"], "to": ["b1", "d"]},
+      {"id": "w2", "from": ["k2", "out"], "to": ["b1", "rssi"]},
+      {"id": "w3", "from": ["b1", "at1m"], "to": ["o1", "in"]},
+      {"id": "w4", "from": ["b1", "n"], "to": ["o2", "in"]},
+      {"id": "w5", "from": ["b1", "sigma"], "to": ["o3", "in"]},
+      {"id": "w6", "from": ["k3", "out"], "to": ["b2", "rssi"]},
+      {"id": "w7", "from": ["k4", "out"], "to": ["b2", "method"]},
+      {"id": "w8", "from": ["b2", "out"], "to": ["o4", "in"]},
+      {"id": "w9", "from": ["k3", "out"], "to": ["l1", "t1"]},
+      {"id": "w10", "from": ["k5", "out"], "to": ["l1", "t2"]},
+      {"id": "w11", "from": ["l1", "t2"], "to": ["o5", "in"]},
+      {"id": "w12", "from": ["k8", "out"], "to": ["b3", "rssi"]},
+      {"id": "w13", "from": ["b1", "at1m"], "to": ["b3", "at1m"]},
+      {"id": "w14", "from": ["b1", "n"], "to": ["b3", "n"]},
+      {"id": "w15", "from": ["b3", "out"], "to": ["o6", "in"]},
+      {"id": "w16", "from": ["k6", "out"], "to": ["b4", "x"]},
+      {"id": "w17", "from": ["k7", "out"], "to": ["b4", "y"]},
+      {"id": "w18", "from": ["b3", "out"], "to": ["b4", "d"]},
+      {"id": "w19", "from": ["b4", "px"], "to": ["o8", "in"]},
+      {"id": "w20", "from": ["b4", "py"], "to": ["o9", "in"]},
+      {"id": "w21", "from": ["b4", "residual"], "to": ["o10", "in"]},
+      {"id": "w22", "from": ["k8", "out"], "to": ["b5", "dbm"]},
+      {"id": "w23", "from": ["b5", "out"], "to": ["o7", "in"]}
+    ]
+  }
+}

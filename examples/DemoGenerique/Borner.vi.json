@@ -1,0 +1,38 @@
+{
+  "format": 38,
+  "description": "x ramené entre deux limites, et s'il en sortait : pour tout nombre, un VI générique.",
+  "variables": [
+    {"id": "x", "name": "x", "type": "num", "scope": "in"},
+    {"id": "bas", "name": "bas", "type": "num", "scope": "in", "default": 0},
+    {"id": "haut", "name": "haut", "type": "num", "scope": "in", "default": 1},
+    {"id": "y", "name": "x borné", "type": "auto", "scope": "out"},
+    {"id": "hors", "name": "hors limites", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Un VI générique : x, bas et haut sont des « nombres génériques », de type T. Chaque appel déduit T de ce qu'il câble."}},
+      {"id": "r1", "type": "var", "x": 40, "y": 90, "props": {"var": "x", "access": "read"}},
+      {"id": "r2", "type": "var", "x": 40, "y": 150, "props": {"var": "bas", "access": "read"}},
+      {"id": "r3", "type": "var", "x": 40, "y": 210, "props": {"var": "haut", "access": "read"}},
+      {"id": "b1", "type": "num.clamp", "x": 260, "y": 70},
+      {"id": "o1", "type": "var", "x": 480, "y": 90, "props": {"var": "y", "access": "write"}},
+      {"id": "b2", "type": "cmp.lt", "x": 260, "y": 180},
+      {"id": "b3", "type": "cmp.gt", "x": 260, "y": 250},
+      {"id": "b4", "type": "bool.or", "x": 420, "y": 220},
+      {"id": "o2", "type": "var", "x": 560, "y": 230, "props": {"var": "hors", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["b1", "x"]},
+      {"id": "w2", "from": ["r2", "out"], "to": ["b1", "lo"]},
+      {"id": "w3", "from": ["r3", "out"], "to": ["b1", "hi"]},
+      {"id": "w4", "from": ["b1", "out"], "to": ["o1", "in"]},
+      {"id": "w5", "from": ["r1", "out"], "to": ["b2", "x"]},
+      {"id": "w6", "from": ["r2", "out"], "to": ["b2", "y"]},
+      {"id": "w7", "from": ["r1", "out"], "to": ["b3", "x"]},
+      {"id": "w8", "from": ["r3", "out"], "to": ["b3", "y"]},
+      {"id": "w9", "from": ["b2", "out"], "to": ["b4", "x"]},
+      {"id": "w10", "from": ["b3", "out"], "to": ["b4", "y"]},
+      {"id": "w11", "from": ["b4", "out"], "to": ["o2", "in"]}
+    ]
+  }
+}

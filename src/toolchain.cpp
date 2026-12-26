@@ -1,6 +1,8 @@
 #include "toolchain.h"
 
 #include <cstdlib>
+#include <set>
+#include <system_error>
 
 #if FL_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -20,6 +22,7 @@ Json Toolchain::toJson() const
     j.set("id", id);
     j.set("name", name);
     j.set("path", exe);
+    if (!target.empty()) j.set("target", target);
     if (!hint.empty()) j.set("hint", hint);
     return j;
 }
@@ -115,6 +118,20 @@ std::string toBackslashes(std::string s)
     return s;
 }
 
+// Ce pour quoi g++ ou clang++ compile : « x86_64-w64-mingw32 », « aarch64-linux-gnu »… Un exécutable n'est
+// bon que pour sa cible : un dossier de projet partagé entre deux machines (un PC ARM et un PC Intel) se
+// recompile sur chacune (voir buildFingerprint). Vide si le compilateur ne le dit pas.
+std::string targetOf(const Toolchain& t)
+{
+    Command c;
+    c.exe = t.exe;
+    c.args = t.extraArgs;
+    c.args.push_back("-dumpmachine");
+    c.pathPrepend = t.binDir;
+    std::string text;
+    return runCapture(c, text) == 0 ? firstLine(text) : std::string();
+}
+
 }  // namespace
 
 std::vector<Toolchain> detectToolchains()
@@ -136,7 +153,10 @@ std::vector<Toolchain> detectToolchains()
             const int code = runCapture(c, text);
             const std::string version = firstLine(text);
             t.name = (code == 0 && !version.empty()) ? "g++ " + version : "g++";
-            if (code == 0) out.push_back(t);
+            if (code == 0) {
+                t.target = targetOf(t);
+                out.push_back(t);
+            }
         }
     }
     {
@@ -157,7 +177,10 @@ std::vector<Toolchain> detectToolchains()
                 version = version.substr(0, version.find(' '));
             }
             t.name = version.empty() ? "clang++" : "clang++ " + version;
-            if (code == 0) out.push_back(t);
+            if (code == 0) {
+                t.target = targetOf(t);
+                out.push_back(t);
+            }
         }
     }
 #if FL_WINDOWS
@@ -181,6 +204,7 @@ std::vector<Toolchain> detectToolchains()
                     t.id = "msvc";
                     t.exe = vcvars;
                     t.name = "MSVC (Visual Studio)";
+                    t.target = "x64";   // vcvars64.bat : le compilateur 64 bits pour processeurs x86
                     for (const char* year : {"2026", "2022", "2019", "2017"})
                         if (install.find(std::string("\\") + year + "\\") != std::string::npos)
                             t.name = std::string("MSVC (Visual Studio ") + year + ")";
@@ -198,48 +222,123 @@ fs::path builtExecutable(const BuildRequest& request)
     return request.buildDir / "bin" / toPath(request.exeName + exeSuffix());
 }
 
-Command compileCommand(const Toolchain& toolchain, const BuildRequest& request)
+CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
 {
-    Command c;
-    c.cwd = nativePath(request.buildDir);
+    CompilePlan plan;
+    Command base;
+    base.cwd = nativePath(request.buildDir);
     const std::string exeRel = "bin/" + request.exeName + exeSuffix();
 
     if (toolchain.id == "msvc") {
-        // cl.exe n'est utilisable qu'après vcvars64.bat : les deux sont enchaînés dans le même cmd.exe.
-        std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1 && cl /nologo /std:" + request.standard + " /EHsc /utf-8";
+        // cl.exe n'est utilisable qu'après vcvars64.bat : les deux sont enchaînés dans le même cmd.exe. Une
+        // seule commande compile tout et lie ; /MP : plusieurs sources à la fois (0.35).
+        std::string line = "call \"" + toolchain.exe + "\" >nul 2>&1 && cl /nologo /MP /std:" + request.standard + " /EHsc /utf-8";
         // Le préprocesseur conforme (0.28) : __VA_OPT__, et __VA_ARGS__ transmis comme le font les autres compilateurs.
         if (request.conformingPreprocessor) line += " /Zc:preprocessor";
         line += request.debug ? " /Od /Zi /DFL_DEBUG" : " /O2";
         for (const std::string& dir : request.includeDirs) line += " /I\"" + toBackslashes(dir) + "\"";
         line += " /Fo\"obj\\\\\" /Fd\"obj\\\\\" /Fe\"" + toBackslashes(exeRel) + "\"";
         for (const std::string& src : request.sources) line += " \"" + toBackslashes(src) + "\"";
-        c.shellLine = line;
-        return c;
+        plan.link = base;
+        plan.link.shellLine = line;
+        return plan;
     }
 
-    c.exe = toolchain.exe;
-    c.pathPrepend = toolchain.binDir;
-    c.args = toolchain.extraArgs;
-    c.args.push_back("-std=" + request.standard);
+    base.exe = toolchain.exe;
+    base.pathPrepend = toolchain.binDir;
+    // Les options communes à chaque source.
+    std::vector<std::string> common = toolchain.extraArgs;
+    common.push_back("-std=" + request.standard);
+    // Un entier signé qui déborde reboucle (0.39), comme le fait déjà un entier sans signe : sans cette option,
+    // le C++ laisse ce cas indéfini, et l'optimiseur de g++ ou de clang++ peut en tirer n'importe quoi. cl n'a
+    // pas d'option équivalente ; il reboucle de fait.
+    common.push_back("-fwrapv");
+#if !FL_WINDOWS
+    // Les tâches (0.29) : la bibliothèque des fils d'exécution. Sous Windows, MinGW la lie de lui-même
+    // quand son modèle de fils l'exige, et cl n'en a pas besoin.
+    if (request.threads) common.push_back("-pthread");
+#endif
     if (request.debug) {
-        c.args.push_back("-g");
-        c.args.push_back("-O0");
-        c.args.push_back("-DFL_DEBUG");   // les structures de désactivation liées au mode Débogage
+        common.push_back("-g");
+        common.push_back("-O0");
+        common.push_back("-DFL_DEBUG");   // les structures de désactivation liées au mode Débogage
     } else {
-        c.args.push_back("-O2");
+        common.push_back("-O2");
     }
     for (const std::string& dir : request.includeDirs) {
-        c.args.push_back("-I");
-        c.args.push_back(dir);
+        common.push_back("-I");
+        common.push_back(dir);
     }
-    c.args.push_back("-o");
-    c.args.push_back(exeRel);
-    for (const std::string& src : request.sources) c.args.push_back(src);
+    // Un objet par source, dans un dossier par mode : passer de Débogage à Release, et retour, ne refait pas tout.
+    // « gen/vi_Main.cpp » donne vi_Main.o ; « ../blocs/filtre.cpp », blocs_filtre.o : un bloc C++ du projet
+    // peut porter le nom d'un fichier généré.
+    const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release");
+    std::set<std::string> names;
+    for (const std::string& src : request.sources) {
+        CompileStep step;
+        step.source = src;
+        const std::string stem = (startsWith(src, "gen/") ? std::string() : std::string("blocs_")) + fromPath(toPath(src).stem());
+        std::string name = stem;
+        for (int k = 2; !names.insert(toLowerAscii(name)).second; ++k) name = stem + "_" + std::to_string(k);
+        step.object = dir + "/" + name + ".o";
+        step.command = base;
+        step.command.args = common;
+        step.command.args.push_back("-c");
+        step.command.args.push_back(src);
+        step.command.args.push_back("-o");
+        step.command.args.push_back(step.object);
+        plan.objects.push_back(step);
+    }
+
+    // L'édition de liens.
+    plan.link = base;
+    plan.link.args = toolchain.extraArgs;
+#if !FL_WINDOWS
+    if (request.threads) plan.link.args.push_back("-pthread");
+#endif
+    plan.link.args.push_back("-o");
+    plan.link.args.push_back(exeRel);
+    for (const CompileStep& step : plan.objects) plan.link.args.push_back(step.object);
 #if FL_WINDOWS
     // Exécutable autonome : pas de dépendance aux DLL de MinGW (libstdc++, libgcc, winpthread).
-    c.args.push_back("-static");
+    plan.link.args.push_back("-static");
+    // Un programme à IHM (0.61) n'a pas de console : sa fenêtre est celle de sa face-avant. Avec cl, c'est son main.cpp
+    // qui le demande (#pragma comment(linker, …)).
+    if (request.gui) plan.link.args.push_back("-mwindows");
+    // Les instruments (0.30), les liaisons (0.35) : les sockets (advapi32, pour la liste des ports, MinGW la
+    // lie de lui-même). cl n'a besoin de rien : instrument_transport.cpp et link_transport.cpp demandent leurs
+    // bibliothèques par #pragma comment.
+    if (request.instruments || request.links) plan.link.args.push_back("-lws2_32");
+    // Les requêtes web (0.36) : WinHTTP, la bibliothèque HTTP de Windows (pour cl, web_transport.cpp la
+    // demande lui-même).
+    if (request.web) plan.link.args.push_back("-lwinhttp");
+    // Le système (0.48) : l'écran, le clavier, la souris et les fenêtres (user32), l'utilisateur et le registre
+    // (advapi32). MinGW les lie d'ordinaire de lui-même ; les nommer ne coûte rien. cl : system_transport.cpp les demande.
+    if (request.system) {
+        plan.link.args.push_back("-luser32");
+        plan.link.args.push_back("-ladvapi32");
+    }
+    // La face-avant et la fenêtre d'un programme à IHM (0.61, ihm_transport.cpp) : le registre où trouver Edge ou Chrome
+    // (advapi32), le navigateur par défaut (shell32), la boîte de message d'un programme sans console (user32). De même :
+    // MinGW les lie de lui-même, et ihm_transport.cpp les demande à cl.
+    if (request.panel) {
+        plan.link.args.push_back("-luser32");
+        plan.link.args.push_back("-ladvapi32");
+        plan.link.args.push_back("-lshell32");
+    }
+    // L'image (0.50) : la capture de l'écran (gdi32, que MinGW ne lie pas de lui-même ; user32) et la visionneuse
+    // (shell32). cl : image_transport.cpp les demande.
+    if (request.image) {
+        plan.link.args.push_back("-lgdi32");
+        plan.link.args.push_back("-luser32");
+        plan.link.args.push_back("-lshell32");
+    }
+#else
+    // Les instruments (0.30) : VISA se charge à la demande (dlopen ; dans la libc depuis la glibc 2.34). Les
+    // requêtes web (0.36), de même : libcurl ; les bibliothèques du projet (0.49) ; le son (0.52) : ALSA.
+    if (request.instruments || request.web || request.dll || request.sound) plan.link.args.push_back("-ldl");
 #endif
-    return c;
+    return plan;
 }
 
 namespace {

@@ -33,7 +33,7 @@
       <span>Projet</span>
       <select id="sel-project" aria-label="Projet actif"></select>
     </label>
-    <button id="btn-run" class="tb primary" title="Compiler puis exécuter le VI principal (F5)">
+    <button id="btn-run" class="tb primary" title="Exécuter le VI principal (F5) ; il n'est recompilé que si quelque chose a changé">
       <svg id="run-arrow" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true"></svg>
       <span id="run-label">Exécuter</span>
     </button>
@@ -53,6 +53,7 @@
   </div>
 
   <div id="status" role="status" aria-live="polite"></div>
+  <button id="btn-instruments" class="tb" title="Bibliothèque des instruments, et console pour leur parler">Instruments</button>
   <button id="btn-help" class="tb" title="Gestes et raccourcis clavier">Aide</button>
 </header>
 
@@ -82,12 +83,21 @@
   </aside>
 
   <main id="center">
-    <div id="tabs" role="tablist"></div>
+    <!-- La ligne des onglets ; à sa droite, les deux faces d'un VI (0.59) : son diagramme, sa face-avant. Le commutateur a
+         sa place à lui : les onglets, quand ils débordent, défilent à côté, jamais dessous. -->
+    <div id="tab-row">
+      <div id="tabs" role="tablist"></div>
+      <div id="view-switch" class="seg" role="group" aria-label="Face du VI affichée" hidden>
+        <button id="btn-diagram" class="tb on" title="Le diagramme du VI (Ctrl+E pour passer de l'un à l'autre)">Diagramme</button>
+        <button id="btn-face" class="tb" title="La face-avant du VI : ses commandes et ses indicateurs (Ctrl+E pour passer de l'un à l'autre)">Face-avant</button>
+      </div>
+    </div>
     <div id="canvas-wrap">
       <svg id="canvas" tabindex="0" aria-label="Diagramme du VI"></svg>
       <div id="empty-hint" hidden></div>
       <div id="cartouche" hidden></div>
     </div>
+    <div id="face" hidden></div>
     <div id="page" hidden></div>
     <div id="dock-resize" title="Faire glisser pour redimensionner"></div>
     <section id="dock">

@@ -20,21 +20,46 @@
 #include <ctime>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
-#if defined(FLRT_MAIN)
+#if defined(FLRT_DICT)
+#include <initializer_list>
+#endif
+#if defined(FLRT_MAIN) || defined(FLRT_DICT)
 #include <map>
+#endif
+#if defined(FLRT_MAIN)
 #include <set>
 #endif
+
+// Dictionnaires (0.56) : le code généré définit FLRT_DICT quand le projet en emploie ; comme pour les complexes, un projet
+// qui n'en a pas ne paie pas <map> ni leurs fonctions.
 
 // Nombres complexes (0.17) : le code généré définit FLRT_COMPLEX quand le projet en emploie ; un
 // projet qui n'en a pas ne paie pas <complex>.
 #if defined(FLRT_COMPLEX)
 #include <complex>
+#endif
+
+// Tâches (0.29) : le code généré définit FLRT_TASKS quand le projet en a. Chaque tâche est un fil
+// d'exécution ; la console, la saisie, l'environnement, l'heure locale et le hasard sont alors gardés
+// par des verrous. Un projet sans tâche n'inclut ni <thread> ni <mutex> : sous MinGW, ils dépendent du
+// modèle de fils avec lequel le compilateur a été construit.
+#if defined(FLRT_TASKS)
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <system_error>
+#include <thread>
+// Un MinGW construit avec le modèle de fils « win32 », avant GCC 13, n'a ni std::thread ni std::mutex.
+#if defined(__MINGW32__) && defined(__GLIBCXX__) && !defined(_GLIBCXX_HAS_GTHREADS)
+#error "Les tâches demandent std::thread : ce MinGW n'en a pas. Prenez un MinGW-w64 aux fils POSIX (posix), ou GCC 13 et plus."
+#endif
 #endif
 
 #if defined(_WIN32)
@@ -55,6 +80,30 @@ extern "C" __declspec(dllimport) void* __stdcall LocalFree(void*);
 #include <sched.h>
 #include <sys/wait.h>
 #include <time.h>
+#endif
+
+// Le lieu d'un appel de VI (0.55), argument caché d'un VI qui a « Lieu de l'appel » : le VI et le bloc qui appellent, le
+// fichier et la ligne du code de l'appel. L'en-tête d'un tel VI le définit aussi, à l'identique, sous la même garde : son
+// appelant l'inclut. flrt::ici(), la valeur que prend l'appel d'un nœud de code : le fichier et la ligne de cet appel, que
+// le compilateur donne en valeur par défaut (__builtin_FILE), s'il sait le faire.
+#ifndef FLRT_APPEL
+#define FLRT_APPEL
+namespace flrt {
+struct Appel {
+    const char* vi;
+    const char* bloc;
+    const char* fichier;
+    int ligne;
+};
+#if defined(__clang__) || defined(__GNUC__) || (defined(_MSC_VER) && _MSC_VER >= 1929)
+inline Appel ici(const char* fichier = __builtin_FILE(), int ligne = __builtin_LINE())
+#else
+inline Appel ici(const char* fichier = "", int ligne = 0)
+#endif
+{
+    return Appel{"", "", fichier, ligne};
+}
+}  // namespace flrt
 #endif
 
 namespace flrt {
@@ -88,13 +137,45 @@ inline int32_t to_i32(double x)
 }
 inline int32_t to_i32(int32_t x) { return x; }
 
+// Nombre -> nombre d'un autre type (0.39) : flrt::to<uint8_t>(x). D'un flottant vers un entier, comme to_i32 :
+// arrondi au plus proche (pair en cas d'égalité), borné aux limites du type, NaN -> 0. D'un entier vers un
+// entier, les bits de poids faible, comme une conversion du C : 300 donne 44 sur 8 bits, -1 donne 255 sans
+// signe. Vers un flottant, la valeur la plus proche.
+template <typename To, typename From>
+inline To to(From x)
+{
+    if constexpr (std::is_floating_point_v<From> && std::is_integral_v<To>) {
+        if (std::isnan(x)) return To(0);
+        const From r = std::nearbyint(x);
+        const From limit = std::ldexp(From(1), std::numeric_limits<To>::digits);   // 2^31 pour int32_t, 2^8 pour uint8_t
+        if (r >= limit) return (std::numeric_limits<To>::max)();
+        if constexpr (std::is_signed_v<To>) {
+            if (r <= -limit) return (std::numeric_limits<To>::min)();
+        } else {
+            if (r <= From(0)) return To(0);
+        }
+        return static_cast<To>(r);
+    } else {
+        return static_cast<To>(x);
+    }
+}
+
+// « En entier (I32) » d'un nombre d'un autre type que double et int32_t (0.39).
+template <typename T, std::enable_if_t<std::is_arithmetic_v<T> && !std::is_same_v<T, double> && !std::is_same_v<T, int32_t>, int> = 0>
+inline int32_t to_i32(T x) { return to<int32_t>(x); }
+
+// Ce d'après quoi « Vers l'énumération » cherche une valeur (0.39) : un entier, porté à 64 bits, ou un nom.
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
+inline int64_t enum_key(T x) { return static_cast<int64_t>(x); }
+inline const std::string& enum_key(const std::string& s) { return s; }
+
 // Conversion numérique d'une valeur ou, élément par élément, d'un tableau :
 // flrt::converted<std::vector<double>>(entiers).
 template <typename To, typename From>
 struct Converter {
     static To run(const From& x)
     {
-        if constexpr (std::is_integral_v<To> && std::is_floating_point_v<From>) return static_cast<To>(to_i32(x));
+        if constexpr (std::is_integral_v<To> && std::is_floating_point_v<From>) return to<To>(x);
         else return static_cast<To>(x);
     }
 };
@@ -147,6 +228,23 @@ inline std::string to_string(double x)
     return std::string(buf);
 }
 inline std::string to_string(int32_t x) { return std::to_string(x); }
+// Les autres entiers et le flottant simple (0.39). Un entier de 8 bits s'écrit comme un nombre, pas comme un
+// caractère ; un flottant simple avec sept chiffres, pour que 0.1f s'écrive 0.1 et non 0.100000001490116.
+inline std::string to_string(signed char x) { return std::to_string(static_cast<int>(x)); }
+inline std::string to_string(unsigned char x) { return std::to_string(static_cast<unsigned>(x)); }
+inline std::string to_string(short x) { return std::to_string(static_cast<int>(x)); }
+inline std::string to_string(unsigned short x) { return std::to_string(static_cast<unsigned>(x)); }
+inline std::string to_string(unsigned x) { return std::to_string(x); }
+inline std::string to_string(long x) { return std::to_string(x); }
+inline std::string to_string(unsigned long x) { return std::to_string(x); }
+inline std::string to_string(long long x) { return std::to_string(x); }
+inline std::string to_string(unsigned long long x) { return std::to_string(x); }
+inline std::string to_string(float x)
+{
+    char buf[48];
+    std::snprintf(buf, sizeof buf, "%.7g", static_cast<double>(x));
+    return std::string(buf);
+}
 inline std::string to_string(bool x) { return x ? "true" : "false"; }
 inline std::string to_string(const std::string& s) { return s; }
 
@@ -165,6 +263,13 @@ inline std::string to_string(const Complex& z)
 template <typename T>
 inline std::string to_string(const std::vector<T>& a);
 
+#if defined(FLRT_DICT)
+// Dictionnaire (0.56) : {"I_repos": 0.18, "U_alim": 5}, dans l'ordre de ses clés ; clés et valeurs écrites comme les éléments
+// d'un tableau, les chaînes entre guillemets. Déclaré ici, avant les modèles qui l'appellent : un std::map ne mène pas à flrt.
+template <typename K, typename V>
+inline std::string to_string(const std::map<K, V>& d);
+#endif
+
 template <typename T>
 inline std::string element_text(const T& x) { return to_string(x); }
 inline std::string element_text(const std::string& s) { return "\"" + s + "\""; }
@@ -180,6 +285,19 @@ inline std::string to_string(const std::vector<T>& a)
     }
     return s + "]";
 }
+
+#if defined(FLRT_DICT)
+template <typename K, typename V>
+inline std::string to_string(const std::map<K, V>& d)
+{
+    std::string s = "{";
+    for (const auto& entry : d) {
+        if (s.size() > 1) s += ", ";
+        s += element_text(entry.first) + ": " + element_text(entry.second);
+    }
+    return s + "}";
+}
+#endif
 
 // Chaîne -> flottant : 0 si la chaîne ne commence pas par un nombre.
 inline double to_f64(const std::string& s)
@@ -213,10 +331,21 @@ inline std::string in_base(int32_t x, int32_t base, int32_t digits = 0)
 // Un entier tel qu'on l'affiche dans une base : 0x0FFF en hexadécimal (un nombre pair de chiffres,
 // deux au moins), 0b0101_1010 en binaire (des groupes de quatre), le décimal sinon. L'éditeur
 // l'affiche de même (intText, dans types.js).
-inline std::string shown_int(int32_t x, int32_t base)
+// Un entier de tout type (0.39) : son motif a les bits de son type, -1 s'écrit 0xFF sur 8 bits.
+template <typename T, std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>, int> = 0>
+inline std::string shown_int(T x, int32_t base)
 {
-    if (base != 16 && base != 2) return std::to_string(x);
-    std::string digits = in_base(x, base);
+    if (base != 16 && base != 2) return to_string(x);
+    std::string digits;
+    {
+        uint64_t u = static_cast<uint64_t>(static_cast<std::make_unsigned_t<T>>(x));
+        const uint64_t b = static_cast<uint64_t>(base);
+        do {
+            const uint64_t d = u % b;
+            digits.insert(digits.begin(), static_cast<char>(d < 10u ? '0' + d : 'A' + (d - 10u)));
+            u /= b;
+        } while (u != 0u);
+    }
     const std::size_t step = base == 16 ? 2u : 4u;
     while (digits.size() % step != 0u) digits.insert(digits.begin(), '0');
     if (base == 16) return "0x" + digits;
@@ -228,7 +357,8 @@ inline std::string shown_int(int32_t x, int32_t base)
     return grouped;
 }
 
-inline std::string shown_value(int32_t x, int32_t base) { return shown_int(x, base); }
+template <typename T, std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>, int> = 0>
+inline std::string shown_value(T x, int32_t base) { return shown_int(x, base); }
 
 template <typename T>
 inline std::string shown_value(const std::vector<T>& a, int32_t base)
@@ -350,11 +480,65 @@ inline int32_t char_count(const std::string& s)
 }
 
 // ----------------------------------------------------------------------------------------
+// Verrous (0.29)
+// ----------------------------------------------------------------------------------------
+
+// Ce que des tâches se partagent : la console, où chaque ligne s'écrit d'un seul tenant ; l'entrée
+// standard, où chaque demande et sa réponse vont ensemble ; le reste du système (environnement, heure
+// locale, hasard) ; et les variables partagées (shared_get, shared_set).
+enum class Lock { Console, Input, System, Shared };
+
+#if defined(FLRT_TASKS)
+// Des verrous récursifs : une demande garde l'entrée standard pendant qu'elle écrit son invite et lit
+// la réponse, et une affectation de variable partagée peut appeler du code qui en lit une autre.
+inline std::recursive_mutex& mutex_of(Lock which)
+{
+    static std::recursive_mutex mutexes[3];   // la console, la saisie, le système
+    return mutexes[static_cast<int>(which)];
+}
+
+// Le verrou des variables partagées est suivi (0.34, « Qui attend quoi », plus bas) : on sait quel fil
+// d'exécution le tient et lequel l'attend, ce qui permet de reconnaître un interblocage.
+inline void lock_shared(const char* where);
+inline void unlock_shared();
+
+class Guard {
+public:
+    // where : « VI « Main », section exclusive n7 », pour le message d'un interblocage.
+    explicit Guard(Lock which, const char* where = nullptr) : which_(which)
+    {
+        if (which_ == Lock::Shared) lock_shared(where);
+        else mutex_of(which_).lock();
+    }
+    ~Guard()
+    {
+        if (which_ == Lock::Shared) unlock_shared();
+        else mutex_of(which_).unlock();
+    }
+    Guard(const Guard&) = delete;
+    Guard& operator=(const Guard&) = delete;
+
+private:
+    Lock which_;
+};
+#else
+// Sans tâche, un seul fil d'exécution : rien à garder.
+class Guard {
+public:
+    explicit Guard(Lock, const char* = nullptr) {}
+    ~Guard() {}
+    Guard(const Guard&) = delete;
+    Guard& operator=(const Guard&) = delete;
+};
+#endif
+
+// ----------------------------------------------------------------------------------------
 // Affichage
 // ----------------------------------------------------------------------------------------
 
 inline void write_line(const std::string& s)
 {
+    const Guard guard(Lock::Console);   // une ligne d'un seul tenant, même écrite par des tâches
     std::fwrite(s.data(), 1, s.size(), stdout);
     std::fputc('\n', stdout);
     std::fflush(stdout);   // sortie immédiate, même redirigée vers un tube
@@ -362,6 +546,12 @@ inline void write_line(const std::string& s)
 
 template <typename T>
 inline void print(const T& x) { write_line(to_string(x)); }
+
+// Le texte d'une valeur de n'importe quel type (0.39, « Valeur en chaîne ») : celui qu'« Afficher » écrit. L'appel
+// sans espace de noms trouve aussi le to_string d'un type du projet (fl_types.h) : le nom d'une valeur
+// d'énumération, un cluster entre accolades.
+template <typename T>
+inline std::string text_of(const T& x) { return to_string(x); }
 
 // Plusieurs valeurs, chacune de son type (« Afficher » étiré, 0.23) : à la suite, séparées d'une espace,
 // comme le print de Python.
@@ -398,6 +588,16 @@ inline std::vector<std::string>& program_arguments()
     return arguments;
 }
 
+// Les options que le runtime a déjà prises sur la ligne de commande, par leur début : « --filaire-face= », par laquelle
+// l'éditeur donne à un VI exécuté depuis sa face-avant le dossier de son exécution (fl_panel.h, 0.59). Elles ne sont ni
+// des options du programme, ni de ses arguments : Args les écarte. Il le faut sous Windows, où Args ne lit pas argv, d'où
+// la face-avant les a retirées, mais la ligne de commande entière, telle que Windows l'a reçue (0.60.1).
+inline std::vector<std::string>& taken_options()
+{
+    static std::vector<std::string> prefixes;
+    return prefixes;
+}
+
 // ----------------------------------------------------------------------------------------
 // Arithmétique
 // ----------------------------------------------------------------------------------------
@@ -407,12 +607,14 @@ template <typename T>
 inline T quotient(T x, T y)
 {
     if (y == T(0)) return T(0);
-    if constexpr (std::is_integral_v<T>) {
+    if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) {
         if (y == T(-1)) return static_cast<T>(0u - static_cast<std::make_unsigned_t<T>>(x));
         T q = static_cast<T>(x / y);
         const T r = static_cast<T>(x % y);
         if (r != 0 && ((r < 0) != (y < 0))) --q;
         return q;
+    } else if constexpr (std::is_integral_v<T>) {
+        return static_cast<T>(x / y);   // sans signe (0.39) : la division entière arrondit déjà vers le bas
     } else {
         return std::floor(x / y);
     }
@@ -423,21 +625,24 @@ template <typename T>
 inline T remainder(T x, T y)
 {
     if (y == T(0)) return x;
-    if constexpr (std::is_integral_v<T>) {
+    if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) {
         if (y == T(-1)) return T(0);
         T r = static_cast<T>(x % y);
         if (r != 0 && ((r < 0) != (y < 0))) r = static_cast<T>(r + y);
         return r;
+    } else if constexpr (std::is_integral_v<T>) {
+        return static_cast<T>(x % y);
     } else {
         return x - y * std::floor(x / y);
     }
 }
 
-// Signe : -1, 0 ou 1 (0 aussi pour « pas un nombre »).
+// Signe : -1, 0 ou 1 (0 aussi pour « pas un nombre ») ; 0 ou 1 pour un entier sans signe.
 template <typename T>
 inline T sign(T x)
 {
-    return static_cast<T>((x > T(0)) - (x < T(0)));
+    if constexpr (std::is_unsigned_v<T>) return static_cast<T>(x != T(0));
+    else return static_cast<T>((x > T(0)) - (x < T(0)));
 }
 
 // Valeur ramenée entre deux limites. Des limites données à l'envers sont remises dans l'ordre.
@@ -516,9 +721,10 @@ inline auto map_n(const F& f, const A&... a)
 }
 
 // ----------------------------------------------------------------------------------------
-// Bits : l'entier 32 bits vu comme son motif, en complément à deux. Tout se calcule sur des
-// entiers non signés : un décalage de 32 bits ou plus, ou de signe contraire, reste défini. Le bit
-// 0 est celui de poids faible.
+// Bits : l'entier vu comme son motif, en complément à deux. Tout se calcule sur des entiers non
+// signés : un décalage d'autant de bits que le type en a, ou de signe contraire, reste défini. Le
+// bit 0 est celui de poids faible. Depuis la 0.39, pour tout type d'entier, de 8 à 64 bits : le motif
+// a les bits du type, et ce qui en sort est perdu.
 // ----------------------------------------------------------------------------------------
 
 inline uint32_t pattern_of(int32_t x) { return static_cast<uint32_t>(x); }
@@ -528,30 +734,34 @@ inline int32_t from_pattern(uint32_t u)
     return static_cast<int32_t>(u <= 0x7FFFFFFFu ? static_cast<int64_t>(u) : static_cast<int64_t>(u) - 4294967296LL);
 }
 
-// Décalage à gauche de n bits, vers la droite si n est négatif ; des zéros entrent.
-inline int32_t shift_left(int32_t x, int32_t n)
+// Le nombre de bits d'un type d'entier.
+template <typename T>
+constexpr int32_t bit_count() { return static_cast<int32_t>(std::numeric_limits<std::make_unsigned_t<T>>::digits); }
+
+// Le motif d'un entier, complété de zéros jusqu'à 64 bits.
+template <typename T>
+inline uint64_t bits_of(T x) { return static_cast<uint64_t>(static_cast<std::make_unsigned_t<T>>(x)); }
+
+// La valeur d'un entier portée à 64 bits, son signe étendu : pour le loger dans un entier plus large.
+template <typename T>
+inline uint64_t wide_bits(T x)
 {
-    if (n <= -32 || n >= 32) return 0;
-    return from_pattern(n >= 0 ? pattern_of(x) << n : pattern_of(x) >> -n);
+    if constexpr (std::is_signed_v<T>) return static_cast<uint64_t>(static_cast<int64_t>(x));
+    else return static_cast<uint64_t>(x);
 }
 
-// Décalage à droite de n bits, vers la gauche si n est négatif. Entrent des zéros, ou des copies du
-// bit de signe si keep_sign : -8 décalé de 1 donne alors -4.
-inline int32_t shift_right(int32_t x, int32_t n, bool keep_sign)
+// L'entier dont le motif est fait des bits de poids faible de u.
+template <typename T>
+inline T from_bits(uint64_t u)
 {
-    if (n < 0) return n <= -32 ? 0 : shift_left(x, -n);
-    const bool fill = keep_sign && x < 0;
-    if (n >= 32) return fill ? -1 : 0;
-    return from_pattern(fill ? ~(~pattern_of(x) >> n) : pattern_of(x) >> n);
-}
-
-// Rotation de n bits vers la gauche, vers la droite si n est négatif : ce qui sort d'un côté
-// rentre de l'autre.
-inline int32_t rotated(int32_t x, int32_t n)
-{
-    const int32_t k = ((n % 32) + 32) % 32;
-    if (k == 0) return x;
-    return from_pattern((pattern_of(x) << k) | (pattern_of(x) >> (32 - k)));
+    using U = std::make_unsigned_t<T>;
+    const U v = static_cast<U>(u);
+    if constexpr (std::is_signed_v<T>) {
+        const U top = static_cast<U>((std::numeric_limits<T>::max)());
+        return v <= top ? static_cast<T>(v) : static_cast<T>(-static_cast<T>(static_cast<U>(~v)) - 1);
+    } else {
+        return v;
+    }
 }
 
 // Masque des « width » bits de poids faible.
@@ -559,41 +769,152 @@ inline uint32_t low_bits(int32_t width)
 {
     return width <= 0 ? 0u : width >= 32 ? 0xFFFFFFFFu : (1u << width) - 1u;
 }
-
-// Champ de « width » bits à partir du bit « pos » ; 0 si pos est hors de 0..31.
-inline int32_t bit_field(int32_t x, int32_t pos, int32_t width)
+inline uint64_t low_mask(int32_t width)
 {
-    if (pos < 0 || pos >= 32) return 0;
-    return from_pattern((pattern_of(x) >> pos) & low_bits(width));
+    return width <= 0 ? uint64_t(0) : width >= 64 ? ~uint64_t(0) : (uint64_t(1) << width) - 1u;
+}
+
+// Décalage à gauche de n bits, vers la droite si n est négatif ; des zéros entrent.
+template <typename T>
+inline T shift_left(T x, int32_t n)
+{
+    const int32_t w = bit_count<T>();
+    if (n <= -w || n >= w) return T(0);
+    return from_bits<T>(n >= 0 ? bits_of(x) << n : bits_of(x) >> -n);
+}
+
+// Décalage à droite de n bits, vers la gauche si n est négatif. Entrent des zéros, ou des copies du
+// bit de signe si keep_sign : -8 décalé de 1 donne alors -4. Un entier sans signe n'a pas de bit de
+// signe : des zéros entrent toujours.
+template <typename T>
+inline T shift_right(T x, int32_t n, bool keep_sign)
+{
+    const int32_t w = bit_count<T>();
+    if (n < 0) return n <= -w ? T(0) : shift_left(x, -n);
+    if (n == 0) return x;
+    const bool fill = keep_sign && std::is_signed_v<T> && ((bits_of(x) >> (w - 1)) & 1u) != 0u;
+    if (n >= w) return fill ? from_bits<T>(~uint64_t(0)) : T(0);
+    const uint64_t u = bits_of(x) >> n;
+    return from_bits<T>(fill ? u | (~uint64_t(0) << (w - n)) : u);
+}
+
+// Rotation de n bits vers la gauche, vers la droite si n est négatif : ce qui sort d'un côté
+// rentre de l'autre.
+template <typename T>
+inline T rotated(T x, int32_t n)
+{
+    const int32_t w = bit_count<T>();
+    const int32_t k = ((n % w) + w) % w;
+    if (k == 0) return x;
+    return from_bits<T>((bits_of(x) << k) | (bits_of(x) >> (w - k)));
+}
+
+// Champ de « width » bits à partir du bit « pos » ; 0 si pos est hors du type.
+template <typename T>
+inline T bit_field(T x, int32_t pos, int32_t width)
+{
+    if (pos < 0 || pos >= bit_count<T>()) return T(0);
+    return from_bits<T>((bits_of(x) >> pos) & low_mask(width));
 }
 
 // x dont le champ de « width » bits à partir du bit « pos » est remplacé par les bits de poids faible
-// de « value ». Hors de 0..31, ou d'une largeur nulle, x tel quel.
-inline int32_t with_bit_field(int32_t x, int32_t value, int32_t pos, int32_t width)
+// de « value », un entier de n'importe quel type. Hors du type, ou d'une largeur nulle, x tel quel.
+template <typename T, typename V>
+inline T with_bit_field(T x, V value, int32_t pos, int32_t width)
 {
-    if (pos < 0 || pos >= 32 || width <= 0) return x;
-    const uint32_t mask = low_bits(width) << pos;
-    return from_pattern((pattern_of(x) & ~mask) | ((pattern_of(value) << pos) & mask));
+    if (pos < 0 || pos >= bit_count<T>() || width <= 0) return x;
+    const uint64_t mask = low_mask(width) << pos;
+    return from_bits<T>((bits_of(x) & ~mask) | ((wide_bits(value) << pos) & mask));
 }
 
-inline bool bit_set(int32_t x, int32_t pos) { return pos >= 0 && pos < 32 && ((pattern_of(x) >> pos) & 1u) != 0u; }
+template <typename T>
+inline bool bit_set(T x, int32_t pos) { return pos >= 0 && pos < bit_count<T>() && ((bits_of(x) >> pos) & 1u) != 0u; }
 
-inline int32_t with_bit(int32_t x, int32_t pos, bool on)
+template <typename T>
+inline T with_bit(T x, int32_t pos, bool on)
 {
-    if (pos < 0 || pos >= 32) return x;
-    return from_pattern(on ? pattern_of(x) | (1u << pos) : pattern_of(x) & ~(1u << pos));
+    if (pos < 0 || pos >= bit_count<T>()) return x;
+    return from_bits<T>(on ? bits_of(x) | (uint64_t(1) << pos) : bits_of(x) & ~(uint64_t(1) << pos));
 }
 
-inline int32_t toggled_bit(int32_t x, int32_t pos)
+template <typename T>
+inline T toggled_bit(T x, int32_t pos)
 {
-    return pos < 0 || pos >= 32 ? x : from_pattern(pattern_of(x) ^ (1u << pos));
+    return pos < 0 || pos >= bit_count<T>() ? x : from_bits<T>(bits_of(x) ^ (uint64_t(1) << pos));
 }
 
-inline int32_t ones_count(int32_t x)
+template <typename T>
+inline int32_t ones_count(T x)
 {
     int32_t n = 0;
-    for (uint32_t u = pattern_of(x); u != 0u; u &= u - 1u) ++n;
+    for (uint64_t u = bits_of(x); u != 0u; u &= u - 1u) ++n;
     return n;
+}
+
+// Lecture d'un entier de n'importe quel type (0.39), comme parse_i32 lit un entier de 32 bits : espaces admis
+// autour, signe facultatif, « _ » entre deux chiffres, 0x et 0b. Hors du décimal, un nombre écrit sans signe
+// est un motif, de la largeur du type : 0xFF vaut -1 sur 8 bits signés ; avec un signe, ou en décimal, c'est
+// une valeur. Faux si le texte n'est pas un entier ou ne tient pas dans le type.
+template <typename T>
+inline bool parse_int(const std::string& text, T& x, int32_t base = 0)
+{
+    if (base != 0 && (base < 2 || base > 36)) return false;
+    std::size_t i = 0;
+    std::size_t n = text.size();
+    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (i < n && blank(text[i])) ++i;
+    while (n > i && blank(text[n - 1])) --n;
+    bool negative = false;
+    const bool sign = i < n && (text[i] == '+' || text[i] == '-');
+    if (sign) negative = text[i++] == '-';
+    const auto prefixed = [&](char lower) {
+        return n - i > 2 && text[i] == '0' && (text[i + 1] == lower || text[i + 1] == static_cast<char>(lower - 32));
+    };
+    if ((base == 0 || base == 16) && prefixed('x')) {
+        base = 16;
+        i += 2;
+    } else if ((base == 0 || base == 2) && prefixed('b')) {
+        base = 2;
+        i += 2;
+    } else if (base == 8 && prefixed('o')) {
+        i += 2;
+    } else if (base == 0) {
+        base = 10;
+    }
+    uint64_t value = 0;
+    bool digit = false;        // le dernier caractère lu est un chiffre
+    bool separated = false;    // le dernier caractère lu est « _ »
+    for (; i < n; ++i) {
+        const char c = text[i];
+        if (c == '_') {
+            if (!digit) return false;
+            digit = false;
+            separated = true;
+            continue;
+        }
+        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : c >= 'A' && c <= 'Z' ? c - 'A' + 10 : 99;
+        if (d >= base) return false;
+        if (value > (~uint64_t(0) - static_cast<uint64_t>(d)) / static_cast<uint64_t>(base)) return false;
+        value = value * static_cast<uint64_t>(base) + static_cast<uint64_t>(d);
+        digit = true;
+        separated = false;
+    }
+    if (!digit || separated) return false;
+    const uint64_t all = low_mask(bit_count<T>());   // le plus grand motif du type
+    if (value > all) return false;
+    if (base == 10 || sign) {
+        if constexpr (std::is_signed_v<T>) {
+            const uint64_t top = all >> 1;   // la plus grande valeur positive
+            if (value > (negative ? top + 1u : top)) return false;
+            x = from_bits<T>(negative ? uint64_t(0) - value : value);
+        } else {
+            if (negative && value != 0u) return false;
+            x = from_bits<T>(value);
+        }
+        return true;
+    }
+    x = from_bits<T>(value);
+    return true;
 }
 
 // Octet k (0 : poids faible, 3 : poids fort), de 0 à 255.
@@ -613,6 +934,7 @@ inline int32_t from_bytes(int32_t b3, int32_t b2, int32_t b1, int32_t b0)
 // Nombre aléatoire uniforme dans [0, 1[ : générateur splitmix64, graine tirée de l'horloge.
 inline double random01()
 {
+    const Guard guard(Lock::System);
     static uint64_t state =
         static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) ^ 0x9E3779B97F4A7C15ull;
     state += 0x9E3779B97F4A7C15ull;
@@ -732,12 +1054,21 @@ inline std::vector<double> ramp(double start, double step, int32_t n)
     return a;
 }
 
+// Somme ; dans le type des éléments, et pour un entier, qui reboucle comme les autres opérations (0.39). Un
+// entier se somme dans le type sans signe de même taille, qui reboucle par définition : rien n'y dépend de -fwrapv.
 template <typename T>
 inline T sum(const std::vector<T>& a)
 {
-    T s{};
-    for (const T& x : a) s = static_cast<T>(s + x);
-    return s;
+    if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+        using U = std::make_unsigned_t<T>;
+        U s = 0;
+        for (const T& x : a) s = static_cast<U>(s + static_cast<U>(x));
+        return static_cast<T>(s);
+    } else {
+        T s{};
+        for (const T& x : a) s = static_cast<T>(s + x);
+        return s;
+    }
 }
 
 // Moyenne ; 0 pour un tableau vide.
@@ -830,12 +1161,117 @@ inline bool any_true(const std::vector<bool>& a)
 }
 
 // ----------------------------------------------------------------------------------------
+// Arrêt des tâches (0.33)
+// ----------------------------------------------------------------------------------------
+
+// Un jeton d'arrêt : ce que « Demander l'arrêt » lève, et que lisent, dans la tâche qui l'a reçu, ses
+// boucles While et cadencées (elles finissent leur tour, puis s'arrêtent) et ses attentes (elles
+// tournent court). Les copies d'un jeton désignent le même. Chaque fil d'exécution a le sien, celui de sa
+// tâche, que les sous-VI qu'il appelle voient aussi ; le fil du VI principal n'en a pas.
+#if defined(FLRT_TASKS)
+struct StopState {
+    std::string name;                 // « arrêt général » : pour les messages ; vide s'il n'en a pas
+    std::atomic<bool> stopped{false};
+    std::mutex mutex;
+    std::condition_variable wake;     // réveille les attentes du jeton (wait_ms, cadence)
+};
+// Les attentes sans délai que ce jeton va faire tourner court ne comptent plus parmi les fils bloqués
+// (0.34, « Qui attend quoi », plus bas).
+inline void stop_roused(const StopState* stop);
+#else
+struct StopState {
+    std::string name;
+    bool stopped = false;
+};
+#endif
+
+class StopToken {
+public:
+    StopToken() = default;
+    static StopToken make(const std::string& name = std::string())
+    {
+        StopToken t;
+        t.state_ = std::make_shared<StopState>();
+        t.state_->name = name;
+        return t;
+    }
+    explicit StopToken(std::shared_ptr<StopState> state) : state_(std::move(state)) {}
+
+    bool valid() const { return state_ != nullptr; }
+    const std::shared_ptr<StopState>& state() const { return state_; }
+    bool requested() const
+    {
+#if defined(FLRT_TASKS)
+        return state_ && state_->stopped.load();
+#else
+        return state_ && state_->stopped;
+#endif
+    }
+    void request() const
+    {
+        if (!state_) return;
+#if defined(FLRT_TASKS)
+        {
+            const std::lock_guard<std::mutex> lock(state_->mutex);
+            state_->stopped = true;
+        }
+        state_->wake.notify_all();
+        stop_roused(state_.get());
+#else
+        state_->stopped = true;
+#endif
+    }
+
+#if defined(FLRT_TASKS)
+    // Attend jusqu'à cet instant, ou jusqu'à l'arrêt : vrai si l'arrêt est demandé.
+    bool sleep_until(std::chrono::steady_clock::time_point due) const
+    {
+        std::unique_lock<std::mutex> lock(state_->mutex);
+        return state_->wake.wait_until(lock, due, [this] { return state_->stopped.load(); });
+    }
+#endif
+
+private:
+    std::shared_ptr<StopState> state_;
+};
+
+// Le jeton du fil d'exécution en cours : celui de sa tâche ; aucun hors de toute tâche.
+inline StopToken& current_stop()
+{
+#if defined(FLRT_TASKS)
+    thread_local StopToken token;
+#else
+    static StopToken token;
+#endif
+    return token;
+}
+
+// La tâche en cours est-elle priée de s'arrêter ? (« Arrêt demandé ? », et les boucles d'un projet qui a
+// des jetons d'arrêt.)
+inline bool stop_requested() { return current_stop().requested(); }
+
+inline std::string to_string(const StopToken& t)
+{
+    if (!t.valid()) return "jeton d'arrêt non créé";
+    const std::string name = t.state()->name.empty() ? std::string("jeton d'arrêt") : "jeton d'arrêt « " + t.state()->name + " »";
+    return name + (t.requested() ? ", arrêt demandé" : "");
+}
+
+// ----------------------------------------------------------------------------------------
 // Temps
 // ----------------------------------------------------------------------------------------
 
 inline void wait_ms(int32_t ms)
 {
     if (ms <= 0) return;
+#if defined(FLRT_TASKS)
+    // Dans une tâche qui a un jeton d'arrêt, l'attente tourne court quand l'arrêt est demandé (0.33).
+    const StopToken stop = current_stop();
+    if (stop.valid()) {
+        stop.sleep_until(std::chrono::steady_clock::now() + std::chrono::milliseconds(ms));
+        return;
+    }
+#endif
 #if defined(_WIN32)
     Sleep(static_cast<unsigned long>(ms));
 #else
@@ -897,7 +1333,8 @@ public:
     // Vrai quand le tour en cours est le dernier de « turns » tours.
     bool done(int32_t turns) const { return !restart_ && next_index(turn_) >= turns; }
 
-    // Fin d'un tour : attend l'échéance du suivant.
+    // Fin d'un tour : attend l'échéance du suivant. Dans une tâche priée de s'arrêter (0.33), l'attente
+    // tourne court.
     void wait(double period_ms)
     {
         clock::time_point due = due_ + span(period_ms);
@@ -907,7 +1344,7 @@ public:
             due = now;
         } else {
             late_ = false;
-            sleep_until(due);
+            if (!pause_until(due)) due = clock::now();
         }
         due_ = due;
         if (restart_) {
@@ -920,6 +1357,22 @@ public:
     }
 
 private:
+    // Attend l'échéance, sauf si la tâche est priée de s'arrêter : faux alors. Avec un jeton d'arrêt, le gros
+    // de l'attente se fait sur le jeton, qui la réveille ; la fin, précise, comme sans jeton.
+    bool pause_until(clock::time_point due)
+    {
+#if defined(FLRT_TASKS)
+        const StopToken stop = current_stop();
+        if (stop.valid()) {
+            const clock::time_point coarse = due - std::chrono::milliseconds(20);
+            if (clock::now() < coarse && stop.sleep_until(coarse)) return false;
+            if (stop.requested()) return false;
+        }
+#endif
+        sleep_until(due);
+        return true;
+    }
+
     // Durée d'une période : rien pour une valeur négative ou qui n'est pas un nombre, trois ans au plus.
     static clock::duration span(double ms)
     {
@@ -1110,6 +1563,116 @@ inline Error current_error()
     }
 }
 
+#if defined(FLRT_DICT)
+// ----------------------------------------------------------------------------------------
+// Dictionnaires (0.56)
+// ----------------------------------------------------------------------------------------
+
+// Un dictionnaire est un std::map : des entrées, une par clé, rangées par clé, une chaîne (dans l'ordre de ses octets) ou un
+// entier. Comme un tableau, il passe par valeur : un bloc qui le modifie en rend un autre, et celui qu'il a reçu ne change pas.
+// La clé et la valeur reçues se convertissent au type du dictionnaire : elles ne fixent pas ses types (key_type, mapped_type).
+
+constexpr int32_t kDictSizes = -5;   // « Construire un dictionnaire » : pas autant de clés que de valeurs
+
+// « 1 clé », « 3 clés » ; « 0 valeur ».
+inline std::string dict_count(std::size_t n, const char* one, const char* many)
+{
+    return std::to_string(n) + " " + (n > 1 ? many : one);
+}
+
+// « Construire un dictionnaire » : la clé de rang k reçoit la valeur de rang k ; une clé répétée garde la dernière.
+template <typename K, typename V>
+inline std::map<K, V> dict_from(const std::vector<K>& keys, const std::vector<V>& values, const std::string& where = std::string())
+{
+    if (keys.size() != values.size())
+        throw Error(kDictSizes,
+                    "construire un dictionnaire : " + dict_count(keys.size(), "clé", "clés") + " pour " + dict_count(values.size(), "valeur", "valeurs") +
+                        " (il en faut autant)",
+                    where);
+    std::map<K, V> d;
+    for (std::size_t k = 0; k < keys.size(); ++k) {
+        const V x = values[k];   // copie : un tableau de booléens ne donne pas de vraie référence
+        d.insert_or_assign(keys[k], x);
+    }
+    return d;
+}
+
+// « Chercher dans le dictionnaire » : la valeur de la clé, et found vrai ; la valeur par défaut, et found faux, si elle n'y est pas.
+template <typename K, typename V>
+inline V dict_get(const std::map<K, V>& d, const typename std::map<K, V>::key_type& key, const typename std::map<K, V>::mapped_type& fallback,
+                  bool& found)
+{
+    const auto it = d.find(key);
+    found = it != d.end();
+    return found ? it->second : fallback;
+}
+
+// « Contient la clé ? »
+template <typename K, typename V>
+inline bool dict_has(const std::map<K, V>& d, const typename std::map<K, V>::key_type& key)
+{
+    return d.find(key) != d.end();
+}
+
+// « Taille du dictionnaire » : son nombre d'entrées.
+template <typename K, typename V>
+inline int32_t dict_size(const std::map<K, V>& d)
+{
+    return static_cast<int32_t>((std::min)(d.size(), static_cast<std::size_t>((std::numeric_limits<int32_t>::max)())));
+}
+
+// « Clés et valeurs » : deux tableaux, dans l'ordre des clés ; la valeur de rang k est celle de la clé de rang k.
+template <typename K, typename V>
+inline void dict_split(const std::map<K, V>& d, std::vector<K>& keys, std::vector<V>& values)
+{
+    std::vector<K> ks;
+    std::vector<V> vs;
+    ks.reserve(d.size());
+    vs.reserve(d.size());
+    for (const auto& entry : d) {
+        ks.push_back(entry.first);
+        vs.push_back(entry.second);
+    }
+    keys = std::move(ks);
+    values = std::move(vs);
+}
+
+// « Insérer dans le dictionnaire » : le dictionnaire, où la clé a cette valeur ; replaced dit si elle en avait déjà une.
+template <typename K, typename V>
+inline std::map<K, V> dict_with(std::map<K, V> d, const typename std::map<K, V>::key_type& key, const typename std::map<K, V>::mapped_type& value,
+                                bool& replaced)
+{
+    replaced = !d.insert_or_assign(key, value).second;
+    return d;
+}
+
+// « Retirer du dictionnaire » : le dictionnaire sans la clé ; removed dit si elle y était, value rend sa valeur (celle du
+// type, vide ou nulle, sinon).
+template <typename K, typename V>
+inline std::map<K, V> dict_without(std::map<K, V> d, const typename std::map<K, V>::key_type& key, bool& removed, V& value)
+{
+    const auto it = d.find(key);
+    removed = it != d.end();
+    if (removed) {
+        value = std::move(it->second);
+        d.erase(it);
+    } else {
+        value = V{};
+    }
+    return d;
+}
+
+// « Fusionner des dictionnaires » : les entrées de tous ; pour une clé que plusieurs ont, la valeur du dernier.
+template <typename K, typename V>
+inline std::map<K, V> dict_merged(std::initializer_list<std::map<K, V>> dicts)
+{
+    std::map<K, V> d;
+    for (const std::map<K, V>& one : dicts)
+        for (const auto& entry : one) d.insert_or_assign(entry.first, entry.second);
+    return d;
+}
+#endif
+
 // ----------------------------------------------------------------------------------------
 // Saisie au clavier et commandes du système
 // ----------------------------------------------------------------------------------------
@@ -1117,9 +1680,21 @@ inline Error current_error()
 // Code de l'erreur levée par une demande de saisie quand il n'y a plus rien à lire.
 constexpr int32_t kNoInput = -2;
 
+// Un programme à IHM (0.61) n'a pas de console : une demande de saisie s'y pose dans sa fenêtre, par ce que fl_panel.h
+// inscrit ici. kind : « text », « f64 », « i32 », « bool » (réponse « 1 » ou « 0 »), « enter ». Faux si la fenêtre ne peut
+// pas la poser (fermée, ou sans page) : la console s'en charge, comme dans tout autre programme.
+// Il est inscrit une fois, avant que le diagramme commence : aucune tâche ne le lit encore.
+using PromptHook = bool (*)(const char* kind, const std::string& prompt, std::string& answer);
+inline PromptHook& prompt_hook()
+{
+    static PromptHook hook = nullptr;
+    return hook;
+}
+
 // Écrit un texte sans retour à la ligne : une invite, le début d'une ligne.
 inline void write_text(const std::string& s)
 {
+    const Guard guard(Lock::Console);
     std::fwrite(s.data(), 1, s.size(), stdout);
     std::fflush(stdout);
 }
@@ -1128,6 +1703,7 @@ inline void write_text(const std::string& s)
 // lire : l'entrée est vide, ou la saisie a été déclarée terminée.
 inline bool next_line(std::string& line)
 {
+    const Guard guard(Lock::Input);
     line.clear();
     char buffer[256];
     bool any = false;
@@ -1145,6 +1721,11 @@ inline bool next_line(std::string& line)
 // redemande tant que la réponse ne lui convient pas.
 inline std::string ask_text(const std::string& prompt, const char* where)
 {
+    if (const PromptHook hook = prompt_hook()) {
+        std::string typed;
+        if (hook("text", prompt, typed)) return typed;
+    }
+    const Guard guard(Lock::Input);   // l'invite et sa réponse vont ensemble
     write_text(prompt);
     std::string line;
     if (!next_line(line)) {
@@ -1170,6 +1751,13 @@ inline bool typed_number(std::string text, double& x)
 // « Demander un nombre » : redemande tant que la réponse n'est pas un nombre.
 inline double ask_f64(const std::string& prompt, const char* where)
 {
+    if (const PromptHook hook = prompt_hook()) {
+        std::string typed;
+        double x = 0;
+        while (hook("f64", prompt, typed))
+            if (typed_number(typed, x)) return x;
+    }
+    const Guard guard(Lock::Input);   // jusqu'à une réponse qui convient
     for (;;) {
         double x = 0;
         if (typed_number(ask_text(prompt, where), x)) return x;
@@ -1181,6 +1769,13 @@ inline double ask_f64(const std::string& prompt, const char* where)
 // en décimal, ou en hexadécimal (0x1F) ou en binaire (0b101), comme les options (parse_i32).
 inline int32_t ask_i32(const std::string& prompt, const char* where)
 {
+    if (const PromptHook hook = prompt_hook()) {
+        std::string typed;
+        int32_t x = 0;
+        while (hook("i32", prompt, typed))
+            if (parse_i32(typed, x)) return x;
+    }
+    const Guard guard(Lock::Input);   // jusqu'à une réponse qui convient
     for (;;) {
         int32_t x = 0;
         if (parse_i32(ask_text(prompt, where), x)) return x;
@@ -1191,6 +1786,11 @@ inline int32_t ask_i32(const std::string& prompt, const char* where)
 // « Demander oui ou non » : o, oui, y, yes, 1, v, vrai, true ; n, non, no, 0, f, faux, false.
 inline bool ask_bool(const std::string& prompt, const char* where)
 {
+    if (const PromptHook hook = prompt_hook()) {
+        std::string typed;
+        if (hook("bool", prompt, typed)) return typed == "1";
+    }
+    const Guard guard(Lock::Input);   // jusqu'à une réponse qui convient
     for (;;) {
         std::string answer;
         for (const char c : ask_text(prompt, where)) {
@@ -1209,6 +1809,11 @@ inline bool ask_bool(const std::string& prompt, const char* where)
 // le programme continue sans attendre.
 inline void wait_enter(const std::string& prompt)
 {
+    if (const PromptHook hook = prompt_hook()) {
+        std::string typed;
+        if (hook("enter", prompt, typed)) return;
+    }
+    const Guard guard(Lock::Input);
     write_text(prompt);
     std::string line;
     if (!next_line(line)) write_line("");
@@ -1349,6 +1954,7 @@ inline bool environment_variable(const Name& name, std::string& value)
 {
     value.clear();
     if (name.empty() || name.find('=') != std::string::npos) return false;
+    const Guard guard(Lock::System);
 #if defined(_WIN32)
     const wchar_t* found = _wgetenv(widened(name).c_str());
     if (found) value = narrowed(found);
@@ -1366,6 +1972,7 @@ inline void set_environment_variable(const Name& name, const Value& value, const
 {
     if (name.empty() || name.find('=') != std::string::npos)
         throw Error(kBadValue, "nom de variable d'environnement incorrect : « " + name + " »", where);
+    const Guard guard(Lock::System);
 #if defined(_WIN32)
     const int failed = _wputenv(widened(name + "=" + value).c_str());
 #else
@@ -1408,6 +2015,7 @@ inline LocalDate local_date(double t, const char* where)
 #if defined(_MSC_VER)
     const bool ok = localtime_s(&d.fields, &seconds) == 0;
 #else
+    const Guard guard(Lock::System);   // std::localtime rend un résultat commun à tout le programme
     const std::tm* converted = std::localtime(&seconds);
     if (converted) d.fields = *converted;
     const bool ok = converted != nullptr;
@@ -1504,9 +2112,766 @@ inline double make_date(int32_t year, int32_t month, int32_t day, int32_t hour, 
     f.tm_min = minute;
     f.tm_sec = static_cast<int>(whole);
     f.tm_isdst = -1;   // heure d'été ou non : au système d'en juger
-    const std::time_t t = std::mktime(&f);
+    std::time_t t = 0;
+    {
+        const Guard guard(Lock::System);   // le fuseau horaire se lit dans l'environnement
+        t = std::mktime(&f);
+    }
     if (t == static_cast<std::time_t>(-1)) throw refuse();
     return static_cast<double>(t) + (second - whole);
+}
+
+#if defined(FLRT_TASKS)
+
+// ----------------------------------------------------------------------------------------
+// Qui attend quoi (0.34)
+// ----------------------------------------------------------------------------------------
+//
+// Chaque fil d'exécution du programme (le diagramme principal, chaque tâche, chaque fil d'une boucle For
+// aux tours parallèles) a une fiche : les verrous qu'il tient, et ce qu'il attend quand il attend sans
+// délai. Deux contrôles s'en servent, au moment où une attente commence, ou quand un fil finit :
+//   - l'interblocage : le fil attend un verrou que tient un fil qui, de proche en proche, l'attend lui ;
+//   - le blocage complet : tous les fils du programme attendent sans délai, et rien ne peut plus en
+//     réveiller un seul.
+// Les attentes en cause lèvent alors une erreur de code −9, dont le message dit qui attend quoi, au lieu
+// d'attendre pour toujours. Une attente bornée par un délai n'est jamais en cause : elle finit seule.
+//
+// Le blocage complet ne connaît que les fils du programme. Un nœud de code C++ qui crée ses propres fils
+// d'exécution, et compte sur eux pour réveiller le diagramme, appelle flrt::stall_check(false) : seul
+// l'interblocage reste alors cherché.
+
+constexpr int32_t kDeadlock = -9;
+
+// Un verrou que tient un fil d'exécution : ceux de fl_sync.h, et celui des variables partagées.
+struct HeldLock {
+    const void* lock = nullptr;               // son identité
+    std::shared_ptr<void> keep;               // le garde en vie
+    void (*release)(const HeldLock&) = nullptr;   // le rend en entier, quand la tâche finit en le tenant
+    bool reading = false;                     // verrou lecteurs-écrivain tenu pour lire
+    int32_t depth = 1;                        // nombre de prises
+};
+
+// Ce qu'un fil attend sans délai.
+struct Awaited {
+    enum Kind { Nothing, Lock, Thread, Event };
+    Kind kind = Nothing;
+    const void* object = nullptr;             // Lock, Event : l'objet attendu ; Thread : la fiche du fil dont on attend la fin
+    bool reading = false;                     // Lock : demandé pour lire
+    const char* doing = "";                   // « attend », « attend un élément de »…
+    const char* noun = "";                    // « le verrou », « la file d'attente »…
+    const std::string* name = nullptr;        // le nom de l'objet, s'il en a un
+    std::string detail;                       // ce qui s'y ajoute : « (au moins 4) »
+    const char* where = nullptr;              // « VI « Main », bloc n7 »
+    int32_t* sleepers = nullptr;              // les attentes sans délai de l'objet, comptées sous son verrou
+    const StopState* stop = nullptr;          // le jeton d'arrêt qui peut la faire tourner court
+    std::mutex* mutex = nullptr;              // ce sur quoi le fil dort, pour le réveiller
+    std::condition_variable* wake = nullptr;
+    std::shared_ptr<void> keep;               // garde l'objet en vie le temps de réveiller le fil
+};
+
+// La fiche d'un fil d'exécution.
+struct Party {
+    std::string name;                         // « la tâche « Acquisition » » ; vide : le diagramme principal
+    std::vector<HeldLock> held;               // ce qu'il tient : à lui seul, sauf pendant qu'il attend
+    Awaited awaited;                          // sous le verrou du registre
+    std::atomic<bool> counted{false};         // il compte parmi les fils bloqués
+    std::atomic<bool> doomed{false};          // un interblocage le concerne : son attente lève l'erreur
+    std::string verdict;                      // le message de l'erreur, sous le verrou du registre
+    bool done = false;                        // le fil a fini, sous le verrou du registre
+    int32_t loops = 0;                        // boucles For aux tours parallèles dont il exécute un tour
+};
+
+namespace watching {
+
+// Le registre : les fils en vie, et combien attendent sans délai sans que rien ne les ait réveillés. Jamais
+// détruit : à la sortie du programme, rien ne dépend de l'ordre où les variables statiques disparaissent.
+struct Watch {
+    std::mutex mutex;
+    std::vector<Party*> parties;
+    int32_t blocked = 0;
+    bool main_seen = false;
+    bool stalls = true;   // le blocage complet est cherché (stall_check)
+};
+
+inline Watch& watch()
+{
+    static Watch* const w = new Watch();
+    return *w;
+}
+
+// Un fil à réveiller parce qu'un interblocage le concerne : ce sur quoi il dort.
+struct Rouse {
+    std::shared_ptr<void> keep;
+    std::mutex* mutex;
+    std::condition_variable* wake;
+};
+
+inline void wake_all(const std::vector<Rouse>& rouse)
+{
+    for (const Rouse& r : rouse) {
+        if (!r.mutex || !r.wake) continue;
+        {
+            const std::lock_guard<std::mutex> lock(*r.mutex);   // il dort, ou n'a pas encore relu sa fiche
+        }
+        r.wake->notify_all();
+    }
+}
+
+inline std::string who(const Party& p)
+{
+    return p.name.empty() ? std::string("le diagramme principal") : p.name;
+}
+
+// « attend le verrou « x » (VI « Main », bloc n7) »
+inline std::string what(const Party& p)
+{
+    const Awaited& a = p.awaited;
+    std::string text = a.doing;
+    if (a.kind == Awaited::Thread) {
+        text += " " + who(*static_cast<const Party*>(a.object));
+    } else {
+        if (*a.noun) text += std::string(" ") + a.noun;
+        if (a.name && !a.name->empty()) text += " « " + *a.name + " »";
+    }
+    if (!a.detail.empty()) text += " " + a.detail;
+    if (a.where && *a.where) text += std::string(" (") + a.where + ")";
+    return text;
+}
+
+// q tient-il le verrou que p attend ? (Deux lecteurs ne se gênent pas.)
+inline bool holds(const Party& q, const Party& p)
+{
+    for (const HeldLock& h : q.held)
+        if (h.lock == p.awaited.object && !(h.reading && p.awaited.reading)) return true;
+    return false;
+}
+
+// q empêche-t-il p d'obtenir ce qu'il attend ? q attend lui-même : ce qu'il tient ne change pas.
+inline bool blocks(const Party& q, const Party& p)
+{
+    const Awaited& a = p.awaited;
+    if (a.kind == Awaited::Thread) return a.object == &q;
+    if (a.kind != Awaited::Lock) return false;
+    if (holds(q, p)) return true;
+    // Un écrivain qui attend passe avant les nouveaux lecteurs.
+    return a.reading && q.awaited.kind == Awaited::Lock && q.awaited.object == a.object && !q.awaited.reading;
+}
+
+// De from, qui attend, à start : la chaîne des fils qui s'attendent l'un l'autre, si elle se referme.
+inline bool closes(const Watch& w, const Party& from, const Party& start, std::vector<Party*>& chain, std::vector<const Party*>& seen)
+{
+    for (Party* q : w.parties) {
+        if (q == &from || q->doomed.load()) continue;
+        if (q->awaited.kind != Awaited::Lock && q->awaited.kind != Awaited::Thread) continue;   // il n'attend ni verrou ni fil
+        if (!blocks(*q, from)) continue;
+        if (q == &start) return true;
+        if (std::find(seen.begin(), seen.end(), q) != seen.end()) continue;
+        seen.push_back(q);
+        chain.push_back(q);
+        if (closes(w, *q, start, chain, seen)) return true;
+        chain.pop_back();
+    }
+    return false;
+}
+
+// Sous le verrou du registre. p vient de commencer d'attendre (nul : un fil vient de finir). Cherche
+// l'interblocage que cette attente referme, sinon le blocage complet ; marque les fils dont l'attente doit
+// lever l'erreur, et donne dans rouse ceux qu'il faut réveiller pour cela.
+inline void detect(Watch& w, Party* p, std::vector<Rouse>& rouse)
+{
+    std::vector<Party*> chain;
+    if (p && (p->awaited.kind == Awaited::Lock || p->awaited.kind == Awaited::Thread)) {
+        std::vector<const Party*> seen;
+        chain.push_back(p);
+        if (!closes(w, *p, *p, chain, seen)) chain.clear();
+    }
+    std::string verdict;
+    std::vector<Party*> victims;
+    if (!chain.empty()) {
+        // Le message commence par le plus ancien des fils en cause : il ne dépend pas de qui a attendu le dernier.
+        const auto rank = [&w](const Party* q) { return std::find(w.parties.begin(), w.parties.end(), q) - w.parties.begin(); };
+        std::rotate(chain.begin(), std::min_element(chain.begin(), chain.end(), [&](const Party* x, const Party* y) { return rank(x) < rank(y); }),
+                    chain.end());
+        verdict = "interblocage : ";
+        for (std::size_t k = 0; k < chain.size(); ++k) {
+            const Party& a = *chain[k];
+            const Party& b = *chain[(k + 1) % chain.size()];
+            if (k > 0) verdict += " ; ";
+            verdict += who(a) + " " + what(a);
+            if (a.awaited.kind != Awaited::Lock) continue;
+            verdict += holds(b, a) ? ", que tient " + who(b) : ", derrière " + who(b) + " qui attend d'y écrire";
+            victims.push_back(chain[k]);
+        }
+    } else {
+        if (!w.stalls || w.parties.empty() || w.blocked != static_cast<int32_t>(w.parties.size())) return;
+        verdict = "le programme est bloqué, plus rien ne peut réveiller ses fils d'exécution : ";
+        bool first = true;
+        for (Party* q : w.parties) {
+            if (!first) verdict += " ; ";
+            first = false;
+            verdict += who(*q) + " " + what(*q);
+            if (q->awaited.kind != Awaited::Thread) victims.push_back(q);
+        }
+    }
+    for (Party* v : victims) {
+        v->verdict = verdict;
+        v->doomed = true;
+        if (v->counted.exchange(false)) --w.blocked;
+        if (v != p) rouse.push_back({v->awaited.keep, v->awaited.mutex, v->awaited.wake});
+    }
+}
+
+// La fiche du fil d'exécution en cours. Une tâche reçoit la sienne de flrt::Task ; un autre fil (le
+// diagramme principal) s'en donne une à son premier besoin, et la rend en finissant.
+inline void leave(Party& p);
+
+struct Seat {
+    std::shared_ptr<Party> party;
+    bool own = false;
+    Seat() = default;
+    Seat(const Seat&) = delete;
+    Seat& operator=(const Seat&) = delete;
+    ~Seat()
+    {
+        if (own && party) leave(*party);
+    }
+};
+
+inline Seat& seat()
+{
+    thread_local Seat s;
+    return s;
+}
+
+inline Party& self()
+{
+    Seat& s = seat();
+    if (!s.party) {
+        s.party = std::make_shared<Party>();
+        s.own = true;
+        Watch& w = watch();
+        const std::lock_guard<std::mutex> lock(w.mutex);
+        if (w.main_seen) s.party->name = "un autre fil d'exécution du programme";
+        w.main_seen = true;
+        w.parties.push_back(s.party.get());
+    }
+    return *s.party;
+}
+
+// La fiche d'un fil qui va naître, inscrite par celui qui le lance : il compte dès maintenant.
+inline std::shared_ptr<Party> admit(const char* name)
+{
+    self();   // qui lance un fil a sa fiche : le diagramme principal est connu avant sa première tâche
+    std::shared_ptr<Party> p = std::make_shared<Party>();
+    p->name = name && *name ? name : "une tâche";
+    Watch& w = watch();
+    const std::lock_guard<std::mutex> lock(w.mutex);
+    w.parties.push_back(p.get());
+    return p;
+}
+
+// Le fil finit : qui attendait sa fin ne l'attend plus, et ceux qui restent sont peut-être tous bloqués.
+inline void leave(Party& p)
+{
+    Watch& w = watch();
+    std::vector<Rouse> rouse;
+    {
+        const std::lock_guard<std::mutex> lock(w.mutex);
+        p.done = true;
+        if (p.counted.exchange(false)) --w.blocked;
+        w.parties.erase(std::remove(w.parties.begin(), w.parties.end(), &p), w.parties.end());
+        for (Party* q : w.parties)
+            if (q->awaited.kind == Awaited::Thread && q->awaited.object == &p && q->counted.exchange(false)) --w.blocked;
+        detect(w, nullptr, rouse);
+    }
+    wake_all(rouse);
+}
+
+// Compte le fil parmi ceux qui attendent sans délai, et cherche ce que cela bloque. lock : le verrou de
+// l'objet attendu, tenu ; il est lâché le temps de réveiller d'autres fils. what : l'attente à inscrire.
+inline void count_in(Party& me, std::unique_lock<std::mutex>* lock, Awaited* what = nullptr)
+{
+    Watch& w = watch();
+    std::vector<Rouse> rouse;
+    {
+        const std::lock_guard<std::mutex> guard(w.mutex);
+        if (what) {
+            me.awaited = std::move(*what);
+            if (me.awaited.sleepers) ++*me.awaited.sleepers;
+        }
+        if (me.counted.load() || me.doomed.load()) return;
+        // L'arrêt est déjà demandé : l'attente va tourner court, elle ne bloque rien.
+        if (me.awaited.stop && me.awaited.stop->stopped.load()) return;
+        me.counted = true;
+        ++w.blocked;
+        detect(w, &me, rouse);
+    }
+    if (rouse.empty()) return;
+    if (lock) lock->unlock();
+    wake_all(rouse);
+    if (lock) lock->lock();
+}
+
+// Fin de l'attente. Vrai si un interblocage la concernait : verdict en reçoit le message.
+inline bool delist(Party& me, std::string& verdict)
+{
+    Watch& w = watch();
+    const std::lock_guard<std::mutex> guard(w.mutex);
+    if (me.counted.exchange(false)) --w.blocked;
+    if (me.awaited.sleepers) --*me.awaited.sleepers;
+    me.awaited = Awaited();
+    if (!me.doomed.exchange(false)) return false;
+    verdict = std::move(me.verdict);
+    me.verdict.clear();
+    return true;
+}
+
+// L'état de l'objet vient de changer, sous son verrou : les fils qui l'attendaient sans délai vont se
+// réveiller, ils ne comptent plus parmi les fils bloqués. Ceux que le changement ne sert pas se recomptent.
+inline void roused(const void* object)
+{
+    Watch& w = watch();
+    const std::lock_guard<std::mutex> guard(w.mutex);
+    for (Party* q : w.parties)
+        if (q->awaited.object == object && q->counted.exchange(false)) --w.blocked;
+}
+
+// Attend que ready() soit vrai, au plus timeout_ms (négatif : sans délai), verrou tenu ; cv réveille
+// l'attente. Rend faux si le délai passe, ou si la tâche est priée de s'arrêter (interruptible) : un jeton
+// d'arrêt ne sait pas sur quoi la tâche attend, l'attente se fait alors par tranches de 20 ms. Une attente
+// sans délai s'inscrit, décrite par describe(Awaited&) : elle lève l'erreur −9 si elle ferme un
+// interblocage, ou si plus rien ne peut réveiller le programme.
+template <typename Ready, typename Describe>
+inline bool wait_until_ready(std::unique_lock<std::mutex>& lock, std::condition_variable& cv, int32_t timeout_ms, bool interruptible,
+                             Ready ready, Describe describe)
+{
+    if (ready()) return true;
+    if (timeout_ms == 0) return false;
+    using clock = std::chrono::steady_clock;
+    const StopToken stop = interruptible ? current_stop() : StopToken();
+    const bool watched = stop.valid();
+    if (timeout_ms > 0) {
+        const clock::time_point deadline = clock::now() + std::chrono::milliseconds(timeout_ms);
+        for (;;) {
+            if (watched && stop.requested()) return ready();
+            clock::time_point until = deadline;
+            if (watched) until = (std::min)(until, clock::now() + std::chrono::milliseconds(20));
+            if (cv.wait_until(lock, until, ready)) return true;
+            if (clock::now() >= deadline) return false;
+        }
+    }
+    Party& me = self();
+    Awaited awaited;
+    describe(awaited);
+    awaited.stop = watched ? stop.state().get() : nullptr;
+    count_in(me, &lock, &awaited);
+    bool came = false;
+    std::string verdict;
+    try {
+        for (;;) {
+            if (me.doomed.load()) break;
+            if (ready()) {
+                came = true;
+                break;
+            }
+            if (watched && stop.requested()) break;
+            if (!me.counted.load()) {
+                // Réveillé sans que ce soit pour lui : il attend de nouveau, et cela peut tout bloquer. Le
+                // verrou a pu être lâché entre-temps : tout est à relire.
+                count_in(me, &lock);
+                continue;
+            }
+            if (watched) cv.wait_for(lock, std::chrono::milliseconds(20));
+            else cv.wait(lock);
+        }
+    } catch (...) {
+        delist(me, verdict);   // quoi qu'il arrive, le fil n'attend plus
+        throw;
+    }
+    // Le message dit déjà où chacun attend : l'erreur n'a pas d'autre origine à donner.
+    if (delist(me, verdict)) throw Error(kDeadlock, verdict);
+    return came;
+}
+
+// Un verrou qu'un seul fil tient à la fois, et qu'il peut reprendre : le cœur d'un verrou de fl_sync.h, et
+// du verrou des variables partagées.
+struct Core {
+    std::mutex mutex;
+    std::condition_variable freed;
+    bool taken = false;
+    int32_t sleepers = 0;
+};
+
+inline void free_core(Core& c)
+{
+    {
+        const std::lock_guard<std::mutex> lock(c.mutex);
+        c.taken = false;
+        if (c.sleepers > 0) roused(&c);
+    }
+    c.freed.notify_all();
+}
+
+inline void free_held_core(const HeldLock& h)
+{
+    free_core(*static_cast<Core*>(const_cast<void*>(h.lock)));
+}
+
+// Prend le verrou, au plus timeout_ms ; qui le tient le reprend sans attendre. Faux si le délai passe, ou
+// si la tâche est priée de s'arrêter (interruptible).
+inline bool take_core(Core& c, const std::shared_ptr<void>& keep, int32_t timeout_ms, bool interruptible, const char* noun,
+                      const std::string* name, const char* where)
+{
+    Party& me = self();
+    for (HeldLock& h : me.held) {
+        if (h.lock != &c) continue;
+        ++h.depth;
+        return true;
+    }
+    {
+        std::unique_lock<std::mutex> lock(c.mutex);
+        const auto describe = [&](Awaited& a) {
+            a.kind = Awaited::Lock;
+            a.object = &c;
+            a.doing = "attend";
+            a.noun = noun;
+            a.name = name;
+            a.where = where;
+            a.sleepers = &c.sleepers;
+            a.mutex = &c.mutex;
+            a.wake = &c.freed;
+            a.keep = keep;
+        };
+        if (!wait_until_ready(lock, c.freed, timeout_ms, interruptible, [&] { return !c.taken; }, describe)) return false;
+        c.taken = true;
+    }
+    HeldLock h;
+    h.lock = &c;
+    h.keep = keep;
+    h.release = &free_held_core;
+    me.held.push_back(std::move(h));
+    return true;
+}
+
+// Rend une prise du verrou ; faux si le fil en cours ne le tient pas.
+inline bool drop_core(Core& c)
+{
+    Party& me = self();
+    for (auto it = me.held.end(); it != me.held.begin();) {
+        --it;
+        if (it->lock != &c) continue;
+        if (--it->depth > 0) return true;
+        const HeldLock h = std::move(*it);   // garde le verrou en vie jusqu'à ce qu'il soit rendu
+        me.held.erase(it);
+        free_core(c);
+        return true;
+    }
+    return false;
+}
+
+// Ce qu'un fil tient encore quand il finit : il le rend, qu'il finisse normalement ou sur une erreur.
+inline void release_held(Party& p)
+{
+    while (!p.held.empty()) {
+        const HeldLock h = std::move(p.held.back());
+        p.held.pop_back();
+        if (h.release) h.release(h);
+    }
+}
+
+// Le verrou des variables partagées.
+inline Core& shared_core()
+{
+    static Core* const c = new Core();
+    return *c;
+}
+
+// Le fil en cours commence d'attendre la fin de task ; faux s'il a déjà fini.
+inline bool join_begins(Party& me, Party& task)
+{
+    Watch& w = watch();
+    std::vector<Rouse> rouse;
+    {
+        const std::lock_guard<std::mutex> lock(w.mutex);
+        if (task.done) return false;
+        me.awaited = Awaited();
+        me.awaited.kind = Awaited::Thread;
+        me.awaited.object = &task;
+        me.awaited.doing = "attend la fin de";
+        me.counted = true;
+        ++w.blocked;
+        detect(w, &me, rouse);
+    }
+    wake_all(rouse);
+    return true;
+}
+
+inline void join_ends(Party& me)
+{
+    Watch& w = watch();
+    const std::lock_guard<std::mutex> lock(w.mutex);
+    if (me.counted.exchange(false)) --w.blocked;
+    me.awaited = Awaited();
+}
+
+}  // namespace watching
+
+inline void stop_roused(const StopState* stop)
+{
+    watching::Watch& w = watching::watch();
+    const std::lock_guard<std::mutex> lock(w.mutex);
+    for (Party* q : w.parties)
+        if (q->awaited.stop == stop && q->counted.exchange(false)) --w.blocked;
+}
+
+// Cherche, ou non, le blocage complet du programme. À désactiver dans un programme dont du code C++ crée
+// ses propres fils d'exécution et compte sur eux pour réveiller le diagramme : ces fils-là ne sont pas
+// connus, et le programme semblerait bloqué pendant qu'ils travaillent. L'interblocage reste cherché.
+inline void stall_check(bool on)
+{
+    watching::Watch& w = watching::watch();
+    const std::lock_guard<std::mutex> lock(w.mutex);
+    w.stalls = on;
+}
+
+inline void lock_shared(const char* where)
+{
+    watching::take_core(watching::shared_core(), nullptr, -1, false, "le verrou des variables partagées", nullptr, where);
+}
+
+inline void unlock_shared()
+{
+    watching::drop_core(watching::shared_core());
+}
+
+// ----------------------------------------------------------------------------------------
+// Tâches (0.29)
+// ----------------------------------------------------------------------------------------
+
+// Une tâche : son cadre s'exécute dans un fil à lui, dès la création de l'objet. join() attend qu'il
+// finisse, et relance l'erreur qui l'aurait arrêté. Le destructeur attend aussi, sans rien relancer :
+// quand il s'exécute sans join(), une erreur quitte déjà le cadre qui contient la tâche, et c'est elle
+// qui poursuit son chemin. Elle prend le jeton d'arrêt qu'on lui donne (0.33), sinon celui du fil qui la
+// lance : une tâche lancée par une tâche s'arrête avec elle. Son nom (0.34), « la tâche « Acquisition » »,
+// la désigne dans le message d'un interblocage. Les verrous qu'elle tient encore en finissant sont rendus.
+class Task {
+public:
+    template <typename Body>
+    explicit Task(Body body) : Task(nullptr, current_stop(), std::move(body))
+    {
+    }
+    template <typename Body>
+    Task(const StopToken& stop, Body body) : Task(nullptr, stop, std::move(body))
+    {
+    }
+    template <typename Body>
+    Task(const char* name, Body body) : Task(name, current_stop(), std::move(body))
+    {
+    }
+    template <typename Body>
+    Task(const char* name, const StopToken& stop, Body body) : party_(watching::admit(name))
+    {
+        try {
+            thread_ = std::thread([this, stop, body]() mutable {
+                watching::seat().party = party_;
+                current_stop() = stop;
+                try {
+                    body();
+                } catch (...) {
+                    error_ = std::current_exception();
+                }
+                watching::release_held(*party_);
+                watching::leave(*party_);
+            });
+        } catch (...) {
+            watching::leave(*party_);   // le système refuse un fil de plus : sa fiche ne compte plus
+            throw;
+        }
+    }
+    Task(const Task&) = delete;
+    Task& operator=(const Task&) = delete;
+    ~Task()
+    {
+        wait_end();
+    }
+
+    void join()
+    {
+        wait_end();
+        if (error_) {
+            const std::exception_ptr e = error_;
+            error_ = nullptr;
+            std::rethrow_exception(e);
+        }
+    }
+
+private:
+    // Attend la fin du fil ; cette attente compte dans « Qui attend quoi ».
+    void wait_end()
+    {
+        if (!thread_.joinable()) return;
+        Party& me = watching::self();
+        const bool waits = watching::join_begins(me, *party_);
+        thread_.join();
+        if (waits) watching::join_ends(me);
+    }
+
+    std::exception_ptr error_;        // avant le fil : il existe quand le fil commence
+    std::shared_ptr<Party> party_;    // la fiche du fil de la tâche
+    std::thread thread_;
+};
+
+// Variable partagée entre des tâches : chaque lecture en prend une copie, chaque écriture la remplace,
+// sous le verrou des variables partagées. La valeur écrite est calculée avant, hors du verrou.
+template <typename T>
+inline T shared_get(const T& x)
+{
+    const Guard guard(Lock::Shared);
+    return x;
+}
+
+template <typename T>
+inline void shared_set(T& x, const typename same<T>::type& value)
+{
+    const Guard guard(Lock::Shared);
+    x = value;
+}
+
+template <typename T>
+inline void shared_set(T& x, typename same<T>::type&& value)
+{
+    const Guard guard(Lock::Shared);
+    x = std::move(value);
+}
+
+// ----------------------------------------------------------------------------------------
+// Boucle For aux tours parallèles (0.34)
+// ----------------------------------------------------------------------------------------
+
+// Les valeurs d'un tunnel de sortie indexé d'une boucle aux tours parallèles : une case par tour, que
+// chaque tour remplit sans gêner les autres, puis le tableau. (Un std::vector<bool> range ses éléments
+// par paquets de bits : deux tours ne peuvent pas y écrire en même temps.)
+template <typename T>
+class Slots {
+public:
+    explicit Slots(int32_t n) : items_(static_cast<std::size_t>(n > 0 ? n : 0)) {}
+    void put(int32_t i, const typename same<T>::type& value) { items_[static_cast<std::size_t>(i)] = value; }
+    void put(int32_t i, typename same<T>::type&& value) { items_[static_cast<std::size_t>(i)] = std::move(value); }
+    std::vector<T> take() { return std::move(items_); }
+
+private:
+    std::vector<T> items_;
+};
+
+template <>
+class Slots<bool> {
+public:
+    explicit Slots(int32_t n) : items_(static_cast<std::size_t>(n > 0 ? n : 0)) {}
+    void put(int32_t i, bool value) { items_[static_cast<std::size_t>(i)] = value ? 1 : 0; }
+    std::vector<bool> take() const
+    {
+        std::vector<bool> out(items_.size());
+        for (std::size_t k = 0; k < items_.size(); ++k) out[k] = items_[k] != 0;
+        return out;
+    }
+
+private:
+    std::vector<unsigned char> items_;
+};
+
+// Le plus de fils d'exécution qu'une boucle emploie à la fois.
+constexpr int32_t kMaxLoopThreads = 64;
+
+// Exécute body(i) pour i de 0 à n − 1, les tours répartis sur plusieurs fils : celui qui exécute la boucle,
+// et d'autres le temps de la boucle. workers : le nombre de fils demandé ; 0, autant que le processeur a de
+// cœurs (un seul si la boucle est elle-même dans un tour d'une boucle parallèle) ; négatif, un par tour ;
+// jamais plus de kMaxLoopThreads. Chaque fil prend le premier tour qui n'est pas commencé. Une erreur levée
+// par un tour empêche d'en commencer d'autres ; une fois tous les fils arrêtés, celle du tour de plus petit
+// numéro est relancée. Les fils de la boucle ont le jeton d'arrêt de qui l'exécute.
+template <typename Body>
+inline void parallel_for(int32_t n, int32_t workers, const char* name, Body body)
+{
+    if (n <= 0) return;
+    Party& me = watching::self();
+    int32_t threads = workers > 0 ? workers : workers < 0 ? n : me.loops > 0 ? 1 : static_cast<int32_t>(std::thread::hardware_concurrency());
+    threads = (std::max)(1, (std::min)((std::min)(threads, n), kMaxLoopThreads));
+    if (threads == 1) {
+        for (int32_t i = 0; i < n; ++i) body(i);
+        return;
+    }
+    std::atomic<int32_t> next{0};
+    std::atomic<bool> failed{false};
+    std::mutex mutex;
+    std::exception_ptr error;
+    int32_t error_turn = 0;
+    const auto run = [&] {
+        Party& p = watching::self();
+        ++p.loops;
+        for (;;) {
+            if (failed.load()) break;
+            int32_t i = next.load();
+            while (i < n && !next.compare_exchange_weak(i, i + 1)) {
+            }
+            if (i >= n) break;
+            try {
+                body(i);
+            } catch (...) {
+                const std::lock_guard<std::mutex> lock(mutex);
+                if (!error || i < error_turn) {
+                    error = std::current_exception();
+                    error_turn = i;
+                }
+                failed = true;
+            }
+        }
+        --p.loops;
+    };
+    {
+        std::vector<std::unique_ptr<Task>> team;
+        team.reserve(static_cast<std::size_t>(threads - 1));
+        for (int32_t k = 1; k < threads; ++k) {
+            try {
+                team.push_back(std::make_unique<Task>(name, run));
+            } catch (const std::system_error&) {
+                break;   // le système refuse un fil de plus : la boucle fait avec ceux qu'elle a
+            }
+        }
+        run();
+        for (const std::unique_ptr<Task>& t : team) t->join();
+    }
+    if (error) std::rethrow_exception(error);
+}
+
+#endif  // FLRT_TASKS
+
+// ----------------------------------------------------------------------------------------
+// Les deux nœuds de l'appel (0.55) : ce que le VI apprend de l'appel qui l'exécute
+// ----------------------------------------------------------------------------------------
+
+// Le nom d'un fichier, sans son dossier : __FILE__ donne parfois un chemin complet.
+inline std::string nom_de_fichier(const char* path)
+{
+    if (path == nullptr) return std::string();
+    const std::string s(path);
+    const std::size_t slash = s.find_last_of("/\\");
+    return slash == std::string::npos ? s : s.substr(slash + 1);
+}
+
+// « Lieu de l'appel » : « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) ». Un appel écrit en C++ (un nœud de code) n'a ni
+// VI ni bloc : son fichier et sa ligne, si le compilateur les dit.
+inline std::string lieu(const Appel& a)
+{
+    const std::string file = nom_de_fichier(a.fichier);
+    const std::string where = file.empty() ? std::string() : file + ", ligne " + std::to_string(a.ligne);
+    if (a.vi != nullptr && *a.vi != '\0')
+        return std::string("VI « ") + a.vi + " », bloc " + (a.bloc != nullptr ? a.bloc : "") + (where.empty() ? std::string() : " (" + where + ")");
+    return where.empty() ? std::string("lieu inconnu (un appel écrit en C++)") : where;
+}
+
+// « Texte de l'argument » : ce que l'appel a câblé sur l'entrée, en mots. Un appel écrit en C++ ne le dit pas.
+inline std::string texte_argument(const char* text)
+{
+    return text != nullptr ? std::string(text) : std::string("(argument d'un appel écrit en C++)");
 }
 
 #if defined(FLRT_MAIN)
@@ -1537,6 +2902,14 @@ public:
 #else
         for (int i = 1; i < argc; ++i) all.push_back(argv[i]);
 #endif
+        // Ce que le runtime a déjà pris (taken_options) : ni une option du programme, ni l'un de ses arguments.
+        all.erase(std::remove_if(all.begin(), all.end(),
+                                 [](const std::string& a) {
+                                     for (const std::string& prefix : taken_options())
+                                         if (a.compare(0, prefix.size(), prefix) == 0) return true;
+                                     return false;
+                                 }),
+                  all.end());
         program_arguments() = all;
         for (const std::string& a : all) {
             if (!own_ && (a == "--help" || a == "-h" || a == "/?")) {
@@ -1576,6 +2949,31 @@ public:
         return x;
     }
 
+    // Un entier d'un autre type (0.39) : args.get_int<uint8_t>("voie", 3). Écrit comme get_i32 le lit.
+    template <typename T>
+    T get_int(const char* name, T def)
+    {
+        const std::string* v = find(name);
+        if (!v) return def;
+        T x = 0;
+        if (!parse_int(*v, x)) {
+            bad(name, *v, int_expected<T>().c_str());
+            return def;
+        }
+        return x;
+    }
+
+    // Un flottant simple (0.39).
+    float get_f32(const char* name, float def)
+    {
+        const std::string* v = find(name);
+        if (!v) return def;
+        char* end = nullptr;
+        const double x = std::strtod(v->c_str(), &end);
+        if (end == v->c_str() || *end != '\0') { bad(name, *v, "nombre attendu"); return def; }
+        return static_cast<float>(x);
+    }
+
     bool get_bool(const char* name, bool def)
     {
         const std::string* v = find(name);
@@ -1590,6 +2988,25 @@ public:
     {
         const std::string* v = find(name);
         return v ? *v : def;
+    }
+
+    // Une énumération du projet (0.39) : --etat=Marche, par le nom de l'une de ses valeurs, ou par l'entier qu'elle
+    // vaut. names : ses noms, pour les dire à qui en donne un autre. from_value est celle que fl_types.h déclare
+    // pour cette énumération : le type de « def » la désigne.
+    template <typename E>
+    E get_enum(const char* name, E def, const char* names)
+    {
+        const std::string* v = find(name);
+        if (!v) return def;
+        bool found = false;
+        E x = from_value(*v, def, found);
+        int64_t number = 0;
+        if (!found && parse_int(*v, number)) x = from_value(number, def, found);
+        if (!found) {
+            bad(name, *v, (std::string("l'une de ces valeurs attendue : ") + names).c_str());
+            return def;
+        }
+        return x;
     }
 
     // Tableaux : valeurs séparées par des virgules, --mesures=1.5,2,3 ; --mesures= donne un tableau vide.
@@ -1609,6 +3026,28 @@ public:
         return array<int32_t>(name, def, [this](const char* n, const std::string& item, int32_t& x) {
             if (parse_i32(item, x)) return true;
             bad(n, item, "entier 32 bits attendu");
+            return false;
+        });
+    }
+
+    template <typename T>
+    std::vector<T> get_int_array(const char* name, const std::vector<T>& def)
+    {
+        return array<T>(name, def, [this](const char* n, const std::string& item, T& x) {
+            if (parse_int(item, x)) return true;
+            bad(n, item, int_expected<T>().c_str());
+            return false;
+        });
+    }
+
+    std::vector<float> get_f32_array(const char* name, const std::vector<float>& def)
+    {
+        return array<float>(name, def, [this](const char* n, const std::string& item, float& x) {
+            char* end = nullptr;
+            const double d = std::strtod(item.c_str(), &end);
+            x = static_cast<float>(d);
+            if (end != item.c_str() && *end == '\0') return true;
+            bad(n, item, "nombre attendu");
             return false;
         });
     }
@@ -1652,6 +3091,13 @@ private:
         errors_.push_back(std::string("--") + name + "=" + value + " : " + why);
     }
 
+    // « entier 8 bits sans signe attendu », « entier 64 bits attendu ».
+    template <typename T>
+    static std::string int_expected()
+    {
+        return "entier " + std::to_string(bit_count<T>()) + " bits" + (std::is_signed_v<T> ? "" : " sans signe") + " attendu";
+    }
+
     // Découpe la valeur d'une option aux virgules et convertit chaque élément.
     template <typename T, typename Parse>
     std::vector<T> array(const char* name, const std::vector<T>& def, Parse parse)
@@ -1684,12 +3130,19 @@ private:
 
 // Une erreur que rien n'a attrapée : à appeler dans le bloc catch de main(). Affiche l'erreur et
 // rend le code de sortie du programme, 1.
-inline int uncaught_error()
+// Le texte de cette erreur, tel qu'il s'affiche : « Erreur 5 : le fichier n'existe pas (Lire un fichier) ».
+inline std::string uncaught_text()
 {
     const Error e = current_error();
     std::string text = "Erreur " + std::to_string(e.code);
     if (!e.message.empty()) text += " : " + e.message;
     if (!e.origin.empty()) text += " (" + e.origin + ")";
+    return text;
+}
+
+inline int uncaught_error()
+{
+    const std::string text = uncaught_text();
     std::fflush(stdout);
     std::fprintf(stderr, "%s\n", text.c_str());
     return 1;

@@ -78,6 +78,36 @@ def expect_globals(srv, project, wanted, pick=lambda globals_: globals_):
         time.sleep(0.05)
 
 
+def count_requests(page):
+    """Fait compter par la page ses demandes en route vers le serveur : idle() s'en sert. À appeler au début d'un
+    essai, quand rien n'est en route."""
+    page.evaluate("""() => {
+        if (window.__enRoute !== undefined) return;
+        window.__enRoute = 0;
+        const send = window.fetch;
+        window.fetch = (...args) => { window.__enRoute++; return send(...args).finally(() => { window.__enRoute--; }); };
+    }""")
+
+
+def idle(page):
+    """Attend que l'éditeur n'ait plus rien en route vers le serveur, un quart de seconde durant : après un
+    enregistrement, il relit l'état du workspace et revérifie le projet, et la demande suivante attend leur retour.
+    Un délai fixe ne suffit pas derrière un outil lent (compilé avec ASan, par exemple)."""
+    page.evaluate("""() => new Promise((resolve) => {
+        let since = null;
+        const tick = () => {
+            if (window.__enRoute === 0) {
+                if (since === null) since = performance.now();
+                if (performance.now() - since >= 250) return resolve(true);
+            } else {
+                since = null;
+            }
+            setTimeout(tick, 25);
+        };
+        tick();
+    })""")
+
+
 def order_marks(page, count=None):
     """Rang d'exécution affiché sur les blocs : {nœud: rang}. Les repères suivent la dernière
     vérification du projet : count est le nombre de repères à attendre."""
@@ -104,7 +134,8 @@ def test_ecrire_ici_lire_la_bas(app):
     # Une seconde variable posée plus loin, à laquelle on donne le même nom : c'est la même.
     place(page, "Variable", 280, 260, "seuil")        # n3
     expect(name_of(page, "n3")).to_have_text("seuil")
-    expect(page.locator(".pal-item", has_text="seuil")).to_have_count(1)                               # la palette la propose désormais
+    # La palette la propose désormais (le bloc « Seuil » de la famille Image, 0.50, a une majuscule).
+    expect(page.locator(".pal-item", has_text=re.compile("seuil$"))).to_have_count(1)
     menu(page, "n3", "Passer en lecture")
     expect(var_node(page, "n3")).to_have_class("node k-var t-f64 selected read s-local")
     assert page.locator('.pin.out[data-node="n3"]').count() == 1 and page.locator('.pin.in[data-node="n3"]').count() == 0
@@ -227,7 +258,8 @@ def test_creer_depuis_une_broche(app):
     choose(page, "Créer une variable", "rang")        # n3 : locale, entière comme la broche
     expect(var_node(page, "n3")).to_have_class("node k-var t-i32 selected read s-local")
     pin(page, "n1", "out").click(button="right")
-    assert [t for t in page.locator(".menu .menu-item").all_inner_texts()] == ["Créer une variable", "Créer une sortie du VI"]
+    # Depuis la 0.60, une sortie qui se trace propose aussi son graphe : un nombre, sur un graphe déroulant.
+    assert [t for t in page.locator(".menu .menu-item").all_inner_texts()] == ["Créer une variable", "Créer une sortie du VI", "Tracer sur un graphe déroulant"]
     choose(page, "Créer une sortie du VI")            # n4 : garde le nom de la broche
     expect(name_of(page, "n4")).to_have_text("élément")
     expect(var_node(page, "n4")).to_have_class("node k-var t-f64 selected write s-out")
@@ -374,7 +406,7 @@ def test_page_des_variables_globales(app):
     new_project(page, "Global")
     dedicated = os.path.join(srv.workspace, "Global", "globals.json")
     open_globals(page, "Global")
-    expect(page.locator("#page .page-empty")).to_contain_text("Ce projet n'a pas encore de variable globale.")
+    expect(page.locator("#page .page-empty")).to_contain_text("Aucune variable globale pour l'instant.")
     expect(page.locator("#canvas-wrap")).to_be_hidden()
     expect(page.locator("#palette")).to_have_text("Les blocs se posent sur le diagramme d'un VI.")
     expect(page.locator("#btn-save")).to_be_disabled()
@@ -448,6 +480,7 @@ def test_valeur_saisie_avant_que_la_page_soit_redessinee(app):
     après un changement de forme ou de type, est lue avec le type que la variable a quand elle est écrite.
     Lue avec celui du champ encore affiché, elle était refusée et perdue, ou acceptée à tort."""
     srv, page = app
+    count_requests(page)
     new_project(page, "Lent")
     open_globals(page, "Lent")
     g1 = add_global(page, "paliers")
@@ -485,6 +518,9 @@ def test_valeur_saisie_avant_que_la_page_soit_redessinee(app):
         gfield(page, "default", gid).blur()                  # quitter le champ valide la saisie, sur une ligne ou plusieurs
         page.wait_for_timeout(100)
 
+    # Rien ne doit être en route quand on commence : derrière un outil lent, l'éditeur relit encore l'état du
+    # workspace après l'enregistrement précédent, et le suivant attendrait son retour avant de partir.
+    idle(page)
     page.route("**/api/project/globals", hold)
     page.on("requestfinished", lambda r: answered.append(r.url) if r.url.endswith("/api/project/globals") else None)
 
@@ -523,12 +559,13 @@ def test_valeur_saisie_avant_que_la_page_soit_redessinee(app):
 def test_globales_dans_les_vi(app):
     """Déclarées sur leur page, les globales se posent dans tous les VI du projet comme des variables du VI."""
     srv, page = app
+    count_requests(page)
     new_project(page, "Global")
     open_globals(page, "Global")
     add_global(page, "compteur", "i32", "5")                 # g1
     add_global(page, "pas", "i32", "1")                      # g2, bientôt constante
     gfield(page, "const", "g2").check()
-    page.wait_for_timeout(150)
+    idle(page)                                               # la page ne connaît la constante qu'au retour du serveur
 
     # « Compter » : compteur = compteur + pas. Les globales sont dans la liste d'une variable, et dans la palette.
     new_vi(page, "Global", "Compter")

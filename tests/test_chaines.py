@@ -374,7 +374,7 @@ def test_la_famille_chaine_et_ses_groupes():
     blocks = [b for b in CORE["blocks"] if b["category"] == "Chaîne"]
     assert [b["group"] for b in blocks] == sorted((b["group"] for b in blocks),
                                                   key=["Assembler et découper", "Mesurer et rechercher", "Modifier", "Convertir"].index)
-    assert len(blocks) == 34   # 23, et onze de plus en 0.24
+    assert len(blocks) == 35   # 23, onze de plus en 0.24, et « Valeur en chaîne » en 0.39
     # Les blocs qui s'appuient sur fl_text.h l'incluent ; ceux de fl_runtime.h n'en ont pas besoin.
     for b in blocks:
         uses_text = any(f"flrt::{name}(" in (b.get("expr", "") + "".join(b.get("code", [])))

@@ -40,7 +40,13 @@ export const api = {
   blocks: (project) => request('GET', '/api/blocks?' + q({ project })),
   vi: (project, vi) => request('GET', '/api/vi?' + q({ project, vi })),
   saveVi: (project, vi, data) => request('POST', '/api/vi/save', { project, vi, data }),
-  createVi: (project, vi) => request('POST', '/api/vi/create', { project, vi }),
+  createVi: (project, vi, role = 'method') => request('POST', '/api/vi/create', { project, vi, role }),   // role : celui d'un membre de classe (0.41)
+  // Le getter (kind « get ») ou le setter (« set ») d'un attribut d'une classe (0.43) ; la réponse dit son nom.
+  createAccessor: (project, cls, field, kind) => request('POST', '/api/class/accessor', { project, cls, field, kind }),
+  createOverride: (project, cls, method) => request('POST', '/api/class/override', { project, cls, method }),
+  // Une surcharge du VI ou de la méthode, un autre constructeur (0.45) ; la réponse dit sa clé.
+  createOverload: (project, vi) => request('POST', '/api/vi/overload', { project, vi }),
+  createOperator: (project, cls, op) => request('POST', '/api/class/operator', { project, cls, op }),   // 0.46
   deleteVi: (project, vi) => request('POST', '/api/vi/delete', { project, vi }),
   renameVi: (project, vi, newName) => request('POST', '/api/vi/rename', { project, vi, newName }),
   duplicateVi: (project, vi, newName) => request('POST', '/api/vi/duplicate', { project, vi, newName }),
@@ -58,13 +64,31 @@ export const api = {
   setMain: (project, vi) => request('POST', '/api/project/main', { project, vi }),
   setStandard: (project, standard) => request('POST', '/api/project/standard', { project, standard }),   // norme du C++ (0.28)
   setGlobals: (project, globals) => request('POST', '/api/project/globals', { project, globals }),
+  // Instruments (0.30) : la bibliothèque des profils, et la console.
+  instruments: () => request('GET', '/api/instruments'),
+  saveInstrument: (workspace, profile, replace = false) => request('POST', '/api/instruments/save', { workspace, profile, replace }),
+  deleteInstrument: (workspace, id) => request('POST', '/api/instruments/delete', { workspace, id }),
+  instrumentConsole: (workspace, action, data = {}) => request('POST', '/api/instruments/console/' + action, { ...data, workspace }),
   setMacros: (project, macros) => request('POST', '/api/project/macros', { project, macros }),   // 0.25
+  setTypes: (project, types) => request('POST', '/api/project/types', { project, types }),       // 0.38
+  // Les bibliothèques (0.49) : une page chacune, sa définition et son en-tête.
+  library: (project, name) => request('GET', '/api/library?' + q({ project, name })),
+  checkLibrary: (project, name, definition, header) => request('POST', '/api/library/check', { project, name, definition, header }),
+  saveLibrary: (project, name, definition, header) => request('POST', '/api/library/save', header === undefined ? { project, name, definition } : { project, name, definition, header }),
+  createLibrary: (project, name, file) => request('POST', '/api/library/create', { project, name, file }),
+  deleteLibrary: (project, name) => request('POST', '/api/library/delete', { project, name }),
   check: (project, overrides) => request('POST', '/api/check', { project, overrides }),
   // values (0.20) : l'expression C++ de chaque valeur du VI, pour la fiche d'un fil.
   codegen: (project, vi, overrides, values = false) => request('POST', '/api/codegen', { project, vi, overrides, values }),
   codegenGlobals: (project, overrides) => request('POST', '/api/codegen', { project, globals: true, overrides }),
   codegenMacros: (project, overrides) => request('POST', '/api/codegen', { project, macros: true, overrides }),
+  codegenTypes: (project, overrides) => request('POST', '/api/codegen', { project, types: true, overrides }),
   build: (params) => request('POST', '/api/build', params),
+  // La face-avant (0.59) : exécuter un VI seul, lire ce qui a changé sur elle, régler une commande.
+  faceRun: (params) => request('POST', '/api/face/run', params),
+  faceState: (since) => request('GET', '/api/face/state?' + q({ since })),
+  faceSet: (message) => request('POST', '/api/face/set', message),
+  faceAnswer: (message) => request('POST', '/api/face/answer', message),
   job: (since) => request('GET', '/api/job?' + q({ since })),
   stopJob: () => request('POST', '/api/job/stop', {}),
   jobInput: (text, eof = false) => request('POST', '/api/job/input', { text, eof }),

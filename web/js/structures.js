@@ -1,6 +1,8 @@
 // structures.js — ce que l'éditeur sait des structures : natures, cadres, cas, bornes fixes.
 // Les règles (types, erreurs, ordre) restent celles du cœur C++ ; ceci ne sert qu'à dessiner et à éditer.
 
+import { enumName, enumValues, isKnownValueType } from './types.js';
+
 // frames : nombre de cadres d'une structure neuve ; many : on peut en ajouter et en retirer.
 export const STRUCT = {
   while: {
@@ -11,13 +13,14 @@ export const STRUCT = {
   for: {
     title: 'Boucle For',
     frames: 1,
-    description: 'Répète son contenu N fois. La borne i donne le numéro de l\'itération, de 0 à N − 1.',
+    keywords: 'répéter itération parallèle tours simultanés',
+    description: 'Répète son contenu N fois. La borne i donne le numéro de l\'itération, de 0 à N − 1. Ses tours peuvent s\'exécuter en même temps, sur plusieurs fils d\'exécution : c\'est un réglage de ses propriétés.',
   },
   case: {
     title: 'Condition',
     frames: 2,
     many: true,
-    description: 'Exécute un seul de ses cas, choisi par la valeur câblée sur le sélecteur : Vrai ou Faux pour un booléen, une liste de valeurs par cas pour un entier ou une chaîne.',
+    description: 'Exécute un seul de ses cas, choisi par la valeur câblée sur le sélecteur : Vrai ou Faux pour un booléen, une liste de valeurs par cas pour un entier, une chaîne ou une énumération.',
   },
   sequence: {
     title: 'Séquence',
@@ -42,15 +45,37 @@ export const STRUCT = {
     keywords: 'essayer try catch finally exception attraper',
     description: 'Exécute son cadre Essayer. Si une erreur y est levée, le cadre En cas d\'erreur l\'attrape, avec son code et son message ; le cadre Dans tous les cas s\'exécute ensuite, qu\'il y ait eu une erreur ou non.',
   },
+  // Une tâche (0.29) : un fil d'exécution à elle.
+  task: {
+    title: 'Tâche',
+    frames: 1,
+    keywords: 'parallèle parallélisme simultané thread multitâche asynchrone',
+    description: 'Exécute son contenu dans un fil à lui, en même temps que le reste du diagramme. Elle part dès que ce qu\'elle reçoit est prêt ; le diagramme ne l\'attend que pour lire ce qu\'elle rend, et à la fin du cadre qui la contient. Une variable qu\'elle partage avec le reste du VI passe par un verrou. Un jeton d\'arrêt câblé sur sa borne ■ permet de lui demander de s\'arrêter. Son nom la désigne dans le message d\'un interblocage.',
+  },
+  // Une section exclusive (0.33) : son contenu s'exécute sous un verrou.
+  exclusive: {
+    title: 'Section exclusive',
+    frames: 1,
+    keywords: 'mutex verrou section critique exclusion mutuelle atomique sémaphore lock lecteurs écrivain lecture écriture',
+    description: 'Exécute son contenu sous un verrou : rien d\'autre ne s\'exécute sous le même verrou en même temps. Sans rien sur sa borne de verrou, c\'est celui des variables partagées : une lecture suivie d\'une écriture, compteur = compteur + 1, ne perd plus rien. Avec un verrou câblé, elle n\'exclut que les sections de ce verrou ; avec un sémaphore, elle limite le nombre de tâches à la fois ; avec un verrou lecteurs-écrivain, elle le tient pour écrire, seule, ou pour lire, avec d\'autres sections de lecture. Le verrou est rendu à la fin, même sur une erreur.',
+  },
+  // Une structure de spécialisation (0.57) : dans un VI générique, un cadre par sorte de type.
+  specialize: {
+    title: 'Spécialisation',
+    frames: 2,
+    many: true,
+    keywords: 'structure de spécialisation type générique template modèle T sorte entier flottant if constexpr',
+    description: 'Dans un VI générique : un cadre par sorte de type. Chaque appel garde le premier cadre qui accepte son type T (entier, flottant, chaîne, un type précis…), à défaut le cadre par défaut ; le C++ de cette instance ne contient que lui.',
+  },
 };
 
 export const STRUCT_MIN_W = 120;
 export const STRUCT_MIN_H = 80;
 export const FRAME_MIN_W = 80;      // bande d'une séquence à plat
-export const MAX_FRAMES = 64;       // cas d'une condition, cadres d'une séquence
+export const MAX_FRAMES = 64;       // cas d'une condition, cadres d'une séquence ou d'une spécialisation
 
 // Broches propres aux structures : un tunnel ne peut pas porter ces identifiants.
-export const RESERVED_PINS = new Set(['i', 'n', 'stop', 'sel', 'period', 'count', 'reset', 'elapsed', 'late', 'code', 'message', 'rethrow']);
+export const RESERVED_PINS = new Set(['i', 'n', 'stop', 'sel', 'period', 'count', 'reset', 'elapsed', 'late', 'code', 'message', 'rethrow', 'token', 'lock']);
 
 export const isStructure = (node) => !!node && Object.prototype.hasOwnProperty.call(STRUCT, node.type);
 // Une boucle : elle seule porte des registres à décalage et des tunnels indexés.
@@ -161,9 +186,11 @@ export function frameAt(node, x) {
 // valeurs par cas, et un cas par défaut). C'est écrit dans props.selector ; un VI qui ne le dit pas
 // se lit d'après ses cas : sans valeur ni cas par défaut, un booléen ; sinon une chaîne dès qu'une
 // valeur en est une, un entier autrement.
+// 'enum' (0.39) : une énumération du projet, que nomme props.type ; ses cas portent les identifiants de ses
+// valeurs, et le cas par défaut n'est demandé que si une valeur n'a pas le sien.
 export function caseKind(node) {
   const declared = node.props?.selector;
-  if (declared === 'bool' || declared === 'int' || declared === 'string') return declared;
+  if (declared === 'bool' || declared === 'int' || declared === 'string' || declared === 'enum') return declared;
   const valued = node.frames.some((f) => Array.isArray(f.values) || f.default);
   if (!valued) return 'bool';
   return node.frames.some((f) => (f.values || []).some((v) => typeof v === 'string')) ? 'string' : 'int';
@@ -171,15 +198,43 @@ export function caseKind(node) {
 
 export const CASE_KINDS = [['bool', 'Booléen : Vrai ou Faux'], ['int', 'Entier : des valeurs par cas'], ['string', 'Chaîne : des textes par cas']];
 
-// Valeurs d'un cas telles qu'on les lit et qu'on les saisit : « 1, 2 » ou « "marche", "arrêt" ».
-export function caseValuesText(frame) {
+// Le nom d'une valeur d'énumération tel qu'il s'écrit dans une liste : entre guillemets s'il contient ce qui
+// sépare les valeurs.
+const listedName = (name) => (/[,;"]/.test(name) || name !== name.trim() ? JSON.stringify(name) : name);
+
+// Valeurs d'un cas telles qu'on les lit et qu'on les saisit : « 1, 2 » ou « "marche", "arrêt" ». Pour une
+// condition sur une énumération (0.39, enumType : son nom), les noms de ses valeurs : « Arrêt, Marche ».
+export function caseValuesText(frame, enumType = null) {
+  if (enumType) return (frame.values || []).map((id) => listedName(enumName(enumType, id))).join(', ');
   return (frame.values || []).map((v) => (typeof v === 'string' ? JSON.stringify(v) : String(v))).join(', ');
 }
 
+// Le nom de l'énumération sur laquelle une condition aiguille ; null pour une autre condition.
+export const caseEnum = (node) => (node?.type === 'case' && caseKind(node) === 'enum' ? String(node.props?.type || '') : null);
+
 // Lit une saisie de valeurs. Entiers séparés par des virgules, des points-virgules ou des espaces ;
 // chaînes séparées par des virgules ou des points-virgules, entre guillemets si elles en contiennent.
+// Pour une énumération (kind « enum », enumType son nom), les noms de ses valeurs, rendus par leur identifiant.
 // Renvoie { ok, values } ou { ok: false, error }.
-export function parseCaseValues(text, kind) {
+export function parseCaseValues(text, kind, enumType = null) {
+  if (kind === 'enum') {
+    const names = parseCaseValues(text, 'string');
+    if (!names.ok) return names;
+    const known = enumValues(enumType) || [];
+    const ids = [];
+    for (const name of names.values) {
+      const found = known.find((v) => v.name === name);
+      if (!found) {
+        return {
+          ok: false,
+          error: known.length ? `« ${name} » n'est pas une valeur de l'énumération « ${enumType} » (${known.map((v) => v.name).join(', ')}).`
+            : 'Le projet n\'a pas cette énumération : choisissez-en une dans les propriétés de la condition.',
+        };
+      }
+      if (!ids.includes(found.id)) ids.push(found.id);
+    }
+    return { ok: true, values: ids };
+  }
   const values = [];
   if (kind === 'int') {
     for (const token of String(text).split(/[\s,;]+/).filter(Boolean)) {
@@ -222,6 +277,87 @@ export function parseCaseValues(text, kind) {
     i++;   // la virgule
   }
   return { ok: true, values };
+}
+
+// --- Spécialisation (0.57) -----------------------------------------------------------------------
+
+// Les sortes de type qu'un cadre accepte, comme le cœur les nomme (specializeKinds). Un cadre peut aussi
+// nommer un type précis : f64, string, un cluster ou une énumération du projet.
+export const SPECIALIZE_KINDS = [
+  ['int', 'entier'], ['signed', 'entier signé'], ['unsigned', 'entier non signé'], ['float', 'flottant'], ['number', 'nombre réel'],
+  ['complex', 'complexe'], ['bool', 'booléen'], ['string', 'chaîne'], ['enum', 'énumération'], ['cluster', 'cluster'], ['array', 'tableau'],
+  ['dict', 'dictionnaire'], ['image', 'image'], ['sound', 'son'], ['matrix', 'matrice'],
+];
+const KIND_LABEL = new Map(SPECIALIZE_KINDS);
+export const isSpecializeKind = (value) => KIND_LABEL.has(value);
+// Les sortes qu'un nouveau cadre prend, la première qu'aucun cadre n'accepte encore : les plus courantes d'abord.
+const FRESH_KINDS = ['int', 'float', 'bool', 'string', 'array', 'cluster', 'enum', 'dict', 'complex', 'image', 'sound', 'matrix'];
+
+// Ce qu'un cadre accepte, en toutes lettres : « entier », ou le type précis tel qu'il est écrit.
+export const specializeLabel = (value) => KIND_LABEL.get(value) || String(value);
+
+// Les types d'un cadre dans l'ordre où ils se lisent, quel que soit celui de leur saisie : les sortes de type dans celui
+// de la liste, puis les types précis dans le leur, chacun une fois.
+export function orderSpecializeTypes(values) {
+  const kinds = SPECIALIZE_KINDS.map(([id]) => id).filter((id) => values.includes(id));
+  return [...kinds, ...values.filter((v, k) => !isSpecializeKind(v) && values.indexOf(v) === k)];
+}
+
+// La première sorte de type qu'aucun cadre de la structure n'accepte encore ; null s'il n'en reste pas.
+export function freeSpecializeKind(node) {
+  const taken = new Set(node.frames.flatMap((f) => f.values || []));
+  return FRESH_KINDS.find((kind) => !taken.has(kind)) || null;
+}
+
+// Pour une comparaison : sans majuscules ni accents.
+const plain = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+// Les morceaux d'une saisie, séparés par des virgules ou des points-virgules, sauf entre chevrons : dict<string,f64>.
+function listed(text) {
+  const parts = [''];
+  let depth = 0;
+  for (const c of String(text)) {
+    if (c === '<') depth++;
+    else if (c === '>') depth = Math.max(0, depth - 1);
+    if ((c === ',' || c === ';') && depth === 0) parts.push('');
+    else parts[parts.length - 1] += c;
+  }
+  return parts.map((t) => t.trim()).filter(Boolean);
+}
+
+// Lit une saisie : des sortes de type en toutes lettres (entier, flottant…) ou par leur nom (int, float…), des
+// types précis (f64, Mesure…), et « défaut ». Séparés par des virgules ou des points-virgules. Renvoie
+// { ok, values, fallback } ou { ok: false, error }.
+export function parseSpecializeTypes(text) {
+  const values = [];
+  let fallback = false;
+  for (const token of listed(text)) {
+    const key = plain(token);
+    if (key === 'defaut' || key === 'default' || key === 'par defaut') {
+      fallback = true;
+      continue;
+    }
+    const kind = SPECIALIZE_KINDS.find(([id, label]) => key === id || key === plain(label));
+    const value = kind ? kind[0] : token;
+    if (!kind && !isKnownValueType(token)) {
+      return { ok: false, error: `« ${token} » n'est ni une sorte de type (${SPECIALIZE_KINDS.slice(0, 4).map(([, label]) => label).join(', ')}…) ni un type que le projet connaît (f64, string, Mesure…).` };
+    }
+    if (!values.includes(value)) values.push(value);
+  }
+  return { ok: true, values, fallback };
+}
+
+// La saisie qui redonne les types d'un cadre : « entier, flottant », « f64 », « défaut ».
+export function specializeText(frame) {
+  return [...(frame.values || []).map(specializeLabel), ...(frame.default ? ['défaut'] : [])].join(', ');
+}
+
+// Les instances d'un VI générique qui gardent ce cadre : leurs types, d'après l'analyse (instances[].frames).
+// null : le VI n'a pas d'instance, rien n'est dit.
+export function frameUsers(node, k, viAnalysis) {
+  const live = viAnalysis?.instances || [];
+  if (!live.length) return null;
+  return live.filter((inst) => inst.frames?.[node.id] === k).map((inst) => inst.type);
 }
 
 // --- Désactivation -------------------------------------------------------------------------------
@@ -273,11 +409,12 @@ export function frameLabel(node, k) {
   if (node.type === 'case') {
     if (caseKind(node) === 'bool') return k === 0 ? 'Vrai' : 'Faux';
     const frame = node.frames[k];
-    const values = caseValuesText(frame);
+    const values = caseValuesText(frame, caseEnum(node));
     if (frame.default) return values ? values + ', défaut' : 'défaut';
     return values || 'sans valeur';
   }
   if (node.type === 'sequence') return `${k + 1} / ${node.frames.length}`;
+  if (node.type === 'specialize') return specializeText(node.frames[k]) || 'sans type';
   if (node.type === 'disable') return k === 0 ? 'Actif' : 'Inactif';
   if (node.type === 'try') return TRY_FRAMES[k] || '';
   return 'Corps';
@@ -289,13 +426,27 @@ export const frameWord = (node) => (node.type === 'case' ? 'cas' : 'cadre');
 // Boucle While dont la condition se lit « continuer si vrai ».
 export const continuesWhileTrue = (node) => node?.type === 'while' && node.props?.condition === 'continue';
 
+// Boucle For dont les tours s'exécutent en même temps (0.34), et sur combien de fils d'exécution : 0, autant
+// que le processeur a de cœurs ; −1, un par tour ; sinon ce nombre.
+export const isParallel = (node) => node?.type === 'for' && node.props?.parallel === true;
+export const MAX_WORKERS = 64;
+export function parallelWorkers(node) {
+  const n = Math.trunc(Number(node?.props?.workers) || 0);
+  return n < 0 ? -1 : Math.min(n, MAX_WORKERS);
+}
+// Section exclusive qui ne tient son verrou lecteurs-écrivain que pour lire (0.34).
+export const readsOnly = (node) => node?.type === 'exclusive' && node.props?.access === 'read';
+// Le nom d'une tâche (0.34) : il la désigne dans le message d'un interblocage, et sur son onglet.
+export const taskName = (node) => (node?.type === 'task' ? String(node.props?.name ?? '').trim() : '');
+
 // Ordonnées déjà occupées sur un bord : bornes fixes, tunnels, registres, passages. Les bornes i et
 // d'arrêt d'une boucle, posées juste derrière le bord, réservent aussi leur ligne : le fil d'un tunnel
 // placé à leur hauteur leur passerait dessus. Un passage réserve la sienne des deux côtés : empilée,
 // la séquence le montre à droite dans le cadre qui l'écrit, à gauche dans les suivants.
 export function borderSlots(node, side) {
   const ys = [];
-  if (side === 'left' && (node.type === 'for' || node.type === 'case')) ys.push(30);
+  // N d'une boucle For, sélecteur d'une condition, jeton d'arrêt d'une tâche et verrou d'une section (0.33).
+  if (side === 'left' && (node.type === 'for' || node.type === 'case' || node.type === 'task' || node.type === 'exclusive')) ys.push(30);
   (FIXED[node.type]?.[side] || []).forEach((_, k) => ys.push(node.h - 30 - 20 * k));
   for (const t of node.tunnels) {
     if (t.kind === 'shift' || t.kind === 'pass' || (t.kind === 'in') === (side === 'left')) ys.push(t.y);

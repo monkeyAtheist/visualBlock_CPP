@@ -136,7 +136,7 @@ def test_la_fiche_d_un_fil(app):
     assert selected(page) == ([], ["w12"])
     expect(panel.locator('[data-key="wire-data"]')).to_have_text("« x + 1 » (Incrémenter)")
     expect(panel.locator('[data-key="wire-cpp"]')).not_to_be_empty()
-    expect(panel.locator('[data-key="wire-route"]')).to_contain_text("Un fil se déplace segment par segment")
+    expect(panel.locator('[data-key="wire-route"]')).to_have_count(0)   # le tracé automatique : rien à en dire (0.44)
 
 
 def sur_total():

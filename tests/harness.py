@@ -17,6 +17,12 @@ DEV = os.environ.get("FILAIRE_DEV", "1") != "0"
 DEV_ARGS = ["--dev", ROOT] if DEV else []
 
 
+def chromium_des_essais():
+    """L'exécutable du Chromium des essais quand ce n'est pas celui de Playwright : FILAIRE_CHROMIUM le donne (là où
+    Playwright ne peut pas télécharger le sien, mais où un Chrome est installé). None : celui de Playwright."""
+    return os.environ.get("FILAIRE_CHROMIUM") or None
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

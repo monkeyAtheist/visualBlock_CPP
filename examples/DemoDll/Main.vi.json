@@ -1,0 +1,123 @@
+{
+  "format": 26,
+  "description": "Des fonctions de la bibliothèque C du système, appelées comme des blocs (msvcrt.dll sous Windows, libc et libm sous Linux) ; une bibliothèque absente, dont l'erreur −14 s'attrape.",
+  "variables": [
+    {"id": "v1", "name": "chargée au départ", "type": "bool", "scope": "out", "default": false},
+    {"id": "v2", "name": "chargée depuis", "type": "string", "scope": "out", "default": ""},
+    {"id": "v3", "name": "strlen", "type": "u64", "scope": "out", "default": 0},
+    {"id": "v4", "name": "div(17, 5)", "type": "auto", "scope": "out"},
+    {"id": "v5", "name": "strncpy(4)", "type": "string", "scope": "out", "default": ""},
+    {"id": "v6", "name": "longueur du PATH", "type": "u64", "scope": "out", "default": 0},
+    {"id": "v7", "name": "wcslen", "type": "u64", "scope": "out", "default": 0},
+    {"id": "v8", "name": "atoi", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v9", "name": "pow(2, 10)", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v10", "name": "sqrt(2)", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v11", "name": "frexp", "type": "string", "scope": "out", "default": ""},
+    {"id": "v12", "name": "erreur attrapée", "type": "string", "scope": "out", "default": ""},
+    {"id": "v13", "name": "déchargée", "type": "bool", "scope": "out", "default": false},
+    {"id": "v14", "name": "chargée à la fin", "type": "bool", "scope": "out", "default": false}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 0, "props": {"text": "DemoDll appelle des fonctions de la bibliothèque C du système, comme des blocs : msvcrt.dll sous Windows,\nlibc.so.6 et libm.so.6 sous Linux. Ses bibliothèques sont dans l'arbre du projet (« crt », « maths ») :\nleur page montre leur en-tête, et les fonctions qui en sont des blocs."}},
+      {"id": "l1", "type": "dlllib.crt.loaded", "x": 40, "y": 80},
+      {"id": "o1", "type": "var", "x": 860, "y": 100, "props": {"var": "v1", "access": "write"}},
+      {"id": "l2", "type": "dlllib.crt.load", "x": 40, "y": 150},
+      {"id": "o2", "type": "var", "x": 860, "y": 170, "props": {"var": "v2", "access": "write"}},
+      {"id": "k1", "type": "const.string", "x": 250, "y": 249, "props": {"value": "Bonjour, Filaire"}},
+      {"id": "s1", "type": "dll.crt.strlen", "x": 420, "y": 230},
+      {"id": "o3", "type": "var", "x": 860, "y": 250, "props": {"var": "v3", "access": "write"}},
+      {"id": "k2", "type": "const.i32", "x": 330, "y": 329, "props": {"value": 17}},
+      {"id": "k3", "type": "const.i32", "x": 330, "y": 349, "props": {"value": 5}},
+      {"id": "s2", "type": "dll.crt.div", "x": 420, "y": 310},
+      {"id": "o4", "type": "var", "x": 860, "y": 330, "props": {"var": "v4", "access": "write"}},
+      {"id": "k4", "type": "const.string", "x": 260, "y": 429, "props": {"value": "Filaire"}},
+      {"id": "k5", "type": "const.i32", "x": 330, "y": 449, "props": {"value": 4}},
+      {"id": "s3", "type": "dll.crt.strncpy", "x": 420, "y": 410},
+      {"id": "o5", "type": "var", "x": 860, "y": 450, "props": {"var": "v5", "access": "write"}},
+      {"id": "k6", "type": "const.string", "x": 280, "y": 529, "props": {"value": "PATH"}},
+      {"id": "s4", "type": "dll.crt.getenv", "x": 420, "y": 510},
+      {"id": "s5", "type": "dll.crt.strlen", "x": 640, "y": 510},
+      {"id": "s6", "type": "var", "x": 860, "y": 530, "props": {"var": "v6", "access": "write"}},
+      {"id": "k7", "type": "const.string", "x": 290, "y": 609, "props": {"value": "été ✓"}},
+      {"id": "s7", "type": "dll.crt.wcslen", "x": 420, "y": 590},
+      {"id": "o7", "type": "var", "x": 860, "y": 610, "props": {"var": "v7", "access": "write"}},
+      {"id": "k8", "type": "const.string", "x": 260, "y": 689, "props": {"value": "42 mètres"}},
+      {"id": "s8", "type": "dll.crt.atoi", "x": 420, "y": 670},
+      {"id": "o8", "type": "var", "x": 860, "y": 690, "props": {"var": "v8", "access": "write"}},
+      {"id": "k9", "type": "const.f64", "x": 330, "y": 769, "props": {"value": 2}},
+      {"id": "k10", "type": "const.f64", "x": 330, "y": 789, "props": {"value": 10}},
+      {"id": "m1", "type": "dll.maths.pow", "x": 420, "y": 750},
+      {"id": "o9", "type": "var", "x": 860, "y": 770, "props": {"var": "v9", "access": "write"}},
+      {"id": "k11", "type": "const.f64", "x": 330, "y": 869, "props": {"value": 2}},
+      {"id": "m2", "type": "dll.maths.sqrt", "x": 420, "y": 850},
+      {"id": "o10", "type": "var", "x": 860, "y": 870, "props": {"var": "v10", "access": "write"}},
+      {"id": "k12", "type": "const.f64", "x": 330, "y": 949, "props": {"value": 48}},
+      {"id": "m3", "type": "dll.maths.frexp", "x": 420, "y": 930},
+      {"id": "f1", "type": "format", "x": 640, "y": 910, "props": {"format": "48 = %g × 2^%d"}},
+      {"id": "o11", "type": "var", "x": 860, "y": 950, "props": {"var": "v11", "access": "write"}},
+      {"id": "c2", "type": "comment", "x": 40, "y": 1000, "props": {"text": "Une bibliothèque installée nulle part : son premier appel lève l'erreur −14, que la gestion d'erreur attrape.\nSon message dit où la DLL a été cherchée."}},
+      {"id": "tr1", "type": "try", "x": 40, "y": 1060, "w": 560, "h": 150, "props": {"shown": 0}, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "a1", "type": "const.i32", "x": 40, "y": 50, "props": {"value": 1}},
+            {"id": "a2", "type": "dll.absente.mesurer", "x": 120, "y": 30}
+          ],
+          "wires": [
+            {"id": "ft1", "from": ["a1", "out"], "to": ["a2", "voie"]}
+          ]
+        },
+        {
+          "nodes": [
+            {"id": "a3", "type": "format", "x": 60, "y": 10, "props": {"format": "%d : %s"}},
+            {"id": "a4", "type": "var", "x": 320, "y": 41, "props": {"var": "v12", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "fc1", "from": ["tr1", "code"], "to": ["a3", "v1"]},
+            {"id": "fc2", "from": ["tr1", "message"], "to": ["a3", "v2"]},
+            {"id": "fc3", "from": ["a3", "out"], "to": ["a4", "in"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]},
+      {"id": "c3", "type": "comment", "x": 660, "y": 1180, "props": {"text": "À droite de tout le reste, donc après lui :\n« crt » déchargée, puis plus chargée."}},
+      {"id": "u1", "type": "dlllib.crt.unload", "x": 660, "y": 1240},
+      {"id": "o12", "type": "var", "x": 900, "y": 1260, "props": {"var": "v13", "access": "write"}},
+      {"id": "u2", "type": "dlllib.crt.loaded", "x": 1100, "y": 1320},
+      {"id": "o13", "type": "var", "x": 1320, "y": 1340, "props": {"var": "v14", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["l1", "out"], "to": ["o1", "in"]},
+      {"id": "w2", "from": ["l2", "out"], "to": ["o2", "in"]},
+      {"id": "w3", "from": ["k1", "out"], "to": ["s1", "str"]},
+      {"id": "w4", "from": ["s1", "result"], "to": ["o3", "in"]},
+      {"id": "w5", "from": ["k2", "out"], "to": ["s2", "numer"]},
+      {"id": "w6", "from": ["k3", "out"], "to": ["s2", "denom"]},
+      {"id": "w7", "from": ["s2", "result"], "to": ["o4", "in"]},
+      {"id": "w8", "from": ["k4", "out"], "to": ["s3", "source"]},
+      {"id": "w9", "from": ["k5", "out"], "to": ["s3", "count"]},
+      {"id": "w10", "from": ["s3", "dest_out"], "to": ["o5", "in"]},
+      {"id": "w11", "from": ["k6", "out"], "to": ["s4", "name"]},
+      {"id": "w12", "from": ["s4", "result"], "to": ["s5", "str"]},
+      {"id": "w13", "from": ["s5", "result"], "to": ["s6", "in"]},
+      {"id": "w14", "from": ["k7", "out"], "to": ["s7", "str"]},
+      {"id": "w15", "from": ["s7", "result"], "to": ["o7", "in"]},
+      {"id": "w16", "from": ["k8", "out"], "to": ["s8", "str"]},
+      {"id": "w17", "from": ["s8", "result"], "to": ["o8", "in"]},
+      {"id": "w18", "from": ["k9", "out"], "to": ["m1", "x"]},
+      {"id": "w19", "from": ["k10", "out"], "to": ["m1", "y"]},
+      {"id": "w20", "from": ["m1", "result"], "to": ["o9", "in"]},
+      {"id": "w21", "from": ["k11", "out"], "to": ["m2", "x"]},
+      {"id": "w22", "from": ["m2", "result"], "to": ["o10", "in"]},
+      {"id": "w23", "from": ["k12", "out"], "to": ["m3", "x"]},
+      {"id": "w24", "from": ["m3", "result"], "to": ["f1", "v1"]},
+      {"id": "w25", "from": ["m3", "exponent_out"], "to": ["f1", "v2"]},
+      {"id": "w26", "from": ["f1", "out"], "to": ["o11", "in"]},
+      {"id": "w27", "from": ["u1", "out"], "to": ["o12", "in"]},
+      {"id": "w28", "from": ["u2", "out"], "to": ["o13", "in"]}
+    ]
+  }
+}

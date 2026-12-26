@@ -2,14 +2,17 @@
 // Point d'entrée : sans argument, lance l'éditeur ; les sous-commandes permettent de vérifier,
 // générer, compiler et exécuter un projet sans interface (scripts, intégration continue).
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "analysis.h"
 #include "app.h"
 #include "codegen.h"
+#include "compile.h"
 #include "model.h"
 #include "process.h"
 #include "resources.h"
@@ -27,6 +30,8 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#include <fcntl.h>
+#include <io.h>
 #ifdef _MSC_VER
 #pragma comment(lib, "shell32.lib")
 #endif
@@ -51,12 +56,17 @@ void usage()
         "        sans console ; filaire-console.exe dans le navigateur, avec sa console.\n"
         "  filaire check <projet>\n"
         "        Vérifie les VI du projet et affiche les erreurs.\n"
-        "  filaire gen <projet>\n"
+        "  filaire gen <projet> [--face <VI>] [--sans-ihm]\n"
         "        Génère le code C++ dans <projet>/build/gen.\n"
-        "  filaire build <projet> [--toolchain gcc|clang|msvc] [--debug]\n"
-        "        Génère puis compile l'exécutable dans <projet>/build/bin.\n"
-        "  filaire run <projet> [--toolchain ...] [--debug] [-- arguments du programme]\n"
-        "        Génère, compile et exécute.\n"
+        "  filaire build <projet> [--toolchain gcc|clang|msvc] [--debug] [--rebuild] [--face <VI>] [--sans-ihm]\n"
+        "        Génère puis compile l'exécutable dans <projet>/build/bin. Rien n'est recompilé si rien n'a\n"
+        "        changé depuis la dernière compilation ; --rebuild recompile quand même.\n"
+        "  filaire run <projet> [--toolchain ...] [--debug] [--rebuild] [--face <VI>] [--sans-ihm] [-- arguments du programme]\n"
+        "        Génère, compile si quelque chose a changé, et exécute.\n"
+        "        --face <VI> : le programme de ce VI exécuté seul, comme depuis sa face-avant (build/bin/face_<VI>),\n"
+        "        à la place de celui du VI principal ; ses entrées se donnent de même, par --nom=valeur.\n"
+        "        --sans-ihm : le programme console, même si la face-avant du VI principal est l'IHM du programme\n"
+        "        (il ouvre sinon sa fenêtre, et finit quand elle se ferme).\n"
         "  filaire diagnose <projet> <fichier>\n"
         "        Lit dans <fichier> la sortie d'un compilateur (g++, clang++ ou MSVC) et rend ses erreurs\n"
         "        aux blocs du diagramme : utile quand le code généré est compilé ailleurs.\n"
@@ -97,12 +107,21 @@ int runStreaming(const Command& cmd, std::string* capture = nullptr)
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return -1;
     }
+#if FL_WINDOWS
+    // Ce qui est recopié a déjà ses fins de ligne de Windows : la sortie passe telle quelle, le temps de la copie. Sinon
+    // elles seraient traduites une seconde fois (« \r\r\n » dans un fichier ou un tube).
+    std::fflush(stdout);
+    const int mode = _setmode(_fileno(stdout), _O_BINARY);
+#endif
     std::string chunk;
     while (p.read(chunk)) {
         std::fwrite(chunk.data(), 1, chunk.size(), stdout);
         std::fflush(stdout);
         if (capture && capture->size() < 2 * 1024 * 1024) *capture += chunk;
     }
+#if FL_WINDOWS
+    if (mode != -1) _setmode(_fileno(stdout), mode);
+#endif
     return p.wait();
 }
 
@@ -124,6 +143,9 @@ struct Options {
     std::string dev;
     int port = 8377;
     bool debug = false;
+    bool rebuild = false;   // --rebuild : recompiler même si rien n'a changé (0.34.1)
+    std::string face;       // --face <VI> : le programme de ce VI exécuté seul, comme depuis sa face-avant (0.59)
+    bool noIhm = false;     // --sans-ihm : le programme console, quoi que dise la face-avant du VI principal (0.61)
     bool noBrowser = false;
     int open = -1;   // OpenMode choisi par --app ou --navigateur ; -1 : selon la console
 };
@@ -159,7 +181,7 @@ int commandProject(const std::string& command, const Options& opt)
             std::fprintf(stderr, "Usage : filaire diagnose <projet> <fichier de la sortie du compilateur>\n");
             return 2;
         }
-        if (!generateProject(project, analysis, build.generated, err)) {
+        if (!generateProject(project, analysis, build.generated, err, opt.face, !opt.noIhm)) {
             std::fprintf(stderr, "Erreur : %s\n", err.c_str());
             return 1;
         }
@@ -170,7 +192,7 @@ int commandProject(const std::string& command, const Options& opt)
         printCompileDiagnostics(build, said);
         return 0;
     }
-    if (!prepareBuild(project, analysis, opt.debug, build, err)) {
+    if (!prepareBuild(project, analysis, opt.debug, build, err, opt.face, !opt.noIhm)) {
         std::fprintf(stderr, "Erreur : %s\n", err.c_str());
         return 1;
     }
@@ -196,16 +218,46 @@ int commandProject(const std::string& command, const Options& opt)
         }
     }
 
-    const Command compile = compileCommand(*toolchain, build.request);
-    std::printf("Compilation avec %s\n  %s\n", toolchain->name.c_str(), compile.display().c_str());
-    std::fflush(stdout);
+    const CompilePlan plan = compilePlan(*toolchain, build.request);
+    // Rien n'a changé depuis la dernière compilation réussie (0.34.1) : l'exécutable est déjà le bon.
+    const std::string fingerprint = buildFingerprint(build, *toolchain, plan);
     std::string said;
-    const int code = runStreaming(compile, &said);
-    printCompileDiagnostics(build, said);
-    if (code != 0) {
-        std::fprintf(stderr, "Échec de la compilation (code %d).\n", code);
-        if (!toolchain->hint.empty()) std::fprintf(stderr, "%s\n", toolchain->hint.c_str());
-        return 1;
+    if (!opt.rebuild && buildUpToDate(build, fingerprint, said)) {
+        std::printf("Déjà compilé avec %s : rien n'a changé depuis.\n", toolchain->name.c_str());
+        printCompileDiagnostics(build, said);
+    } else {
+        forgetBuild(build);
+        std::printf("Compilation avec %s\n", toolchain->name.c_str());
+        std::fflush(stdout);
+        // Chaque source à part, plusieurs à la fois ; un objet que rien n'a touché est repris (0.35).
+        const auto print = [](const char* before, std::string text) {
+#if FL_WINDOWS
+            // Le compilateur a écrit ses fins de ligne à la façon de Windows, et la sortie les refait : sans cela, « \r\r\n ».
+            text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+#endif
+            std::fputs(before, stdout);
+            std::fwrite(text.data(), 1, text.size(), stdout);
+            if (*before) std::fputc('\n', stdout);
+            std::fflush(stdout);
+        };
+        CompileSink sink;
+        sink.command = [&](const std::string& text) { print("  ", text); };
+        sink.note = [&](const std::string& text) { print("  ", text); };
+        sink.output = [&](const std::string& text) { print("", text); };
+        Compilation compilation;
+        const CompileResult result = compilation.run(*toolchain, build, plan, opt.rebuild, sink);
+        if (!result.started) {
+            std::fprintf(stderr, "Erreur : %s\n", result.error.c_str());
+            return 1;
+        }
+        said = result.output;
+        printCompileDiagnostics(build, said);
+        if (result.code != 0) {
+            std::fprintf(stderr, "Échec de la compilation (code %d).\n", result.code);
+            if (!toolchain->hint.empty()) std::fprintf(stderr, "%s\n", toolchain->hint.c_str());
+            return 1;
+        }
+        recordBuild(build, fingerprint, *toolchain, said);
     }
     std::printf("Exécutable : %s\n", nativePath(build.executable).c_str());
     if (command == "build") return 0;
@@ -292,6 +344,12 @@ int main(int argc, char** argv)
             opt.dev = next("--dev");
         } else if (a == "--debug") {
             opt.debug = true;
+        } else if (a == "--rebuild") {
+            opt.rebuild = true;
+        } else if (a == "--face") {
+            opt.face = next("--face");
+        } else if (a == "--sans-ihm") {
+            opt.noIhm = true;
         } else if (a == "--no-browser") {
             opt.noBrowser = true;
         } else if (a == "--app") {
@@ -329,6 +387,7 @@ int main(int argc, char** argv)
         if (toolchains.empty()) std::printf("Aucun compilateur C++ trouvé (g++, clang++ ou MSVC).\n");
         for (const Toolchain& t : toolchains) {
             std::printf("%-6s %-28s %s\n", t.id.c_str(), t.name.c_str(), t.exe.c_str());
+            if (!t.target.empty()) std::printf("       Cible : %s\n", t.target.c_str());
             if (!t.hint.empty()) std::printf("       Attention : %s\n", t.hint.c_str());
         }
         return toolchains.empty() ? 1 : 0;

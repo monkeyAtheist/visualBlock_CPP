@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "description": "Une bibliothèque installée nulle part",
+  "file": {
+    "windows": "absente.dll",
+    "linux": "libabsente.so"
+  },
+  "header": "absente.h",
+  "convention": "c",
+  "encoding": "utf8",
+  "copy": true,
+  "functions": [
+    {
+      "name": "mesurer"
+    }
+  ]
+}
+

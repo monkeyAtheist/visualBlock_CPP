@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "enum", "name": "Étape", "description": "où en est le contrôle de la trame",
+      "values": [
+        {"id": "v1", "name": "Lecture", "value": 0, "description": "ajoute un octet à la somme"},
+        {"id": "v2", "name": "Contrôle", "value": 1, "description": "compare la somme à celle que la trame annonce"},
+        {"id": "v3", "name": "Fin", "value": 2}
+      ]
+    },
+    {
+      "id": "t2", "kind": "enum", "name": "Commande", "description": "ce que demande le premier octet d'une trame",
+      "values": [
+        {"id": "v1", "name": "Lire", "value": 1},
+        {"id": "v2", "name": "Écrire", "value": 2},
+        {"id": "v3", "name": "Remise à zéro", "value": 127}
+      ]
+    }
+  ]
+}

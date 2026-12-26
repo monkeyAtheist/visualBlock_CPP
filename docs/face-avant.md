@@ -1,0 +1,148 @@
+# Filaire — la face-avant : ce qui a été demandé, ce qui est décidé, le découpage
+
+Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre).
+Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
+avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
+
+## Où on en est
+
+| Lot | Version | Livré |
+| --- | --- | --- |
+| La face-avant de chaque VI et le mode labo | 0.59.0 | 24 décembre, vers 9 h 47 |
+| Les graphes | 0.60.0 | 24 décembre, vers 22 h 50 |
+| Correctif : un VI s'exécute de nouveau depuis sa face-avant sous Windows | 0.60.1 | 25 décembre, vers 2 h 33 |
+| L'IHM du programme construit, les boîtes de dialogue | 0.61.0 | 25 décembre, vers 17 h 15 |
+| Les réglages de la fenêtre de l'IHM | 0.62.0 | 26 décembre, dans la matinée |
+
+## Ce qu'il a écrit
+
+**23 décembre, 23 h 04** — le message qui ouvre la face-avant :
+
+> Parfait ça fonctionne bien, Ok on va pouvoir commencer la face avant, avant de commencer on peut en effet se faire
+> un point, j'en profite pour te re transmettre mes idées actuelles que l'on pourra comparer avec ma feuille de route
+> que nous avons établie car j'oublie peut être des elements. L'idéal serait de donner la possibilitée d'avoir un front
+> panel par VI / SubVi, par contre à la différence de labview ou on a une fenetre volante par vue il faudrait plutot
+> switcher de face à l'aide d'un onglet, d'un raccourci ou d'une icone dans l'explorateur. La face avant sert avant tous
+> en mode "labo", par exemple je peux run un vi ou sub vi et modifier les valeurs des entrée depuis la face avant,
+> visualiser des resultats etc..., il faut également que sur le vi principal on puisse choisir si lorsque l'on build le
+> programme on affiche la face avant comme IHM ou non, et il faudrait du coup pouvoir parametrer les zones d'affichage
+> etc... (il risque d'avoir beaucoup de travail sur la partie face avant), il faudrait d'ailleurs mettre en place des
+> blocs graph un peut comme labview pour qu'on puisse en afficher sur la face avant (depuis un tableau, un type graphe
+> à part entiere ou autre à voir).
+
+**23 décembre, vers 23 h 24** — en réponse au point :
+
+> […] concernant les boutons et autres controles, il faudrait pouvoir modifier leurs comportements "mécanique" par
+> exemple status change au relachement, à l'appuye etc... pour l'interface de type web, enfaite le but serait de pouvoir
+> choisir entre la page face avant du VI main ou la vue web si l'on souhaite faire une app avec une IHM (donc soit l'un
+> soit l'autre), il faudra faire un UI designer pour la vue web (avec la possiblitée de modifier manuellement le code
+> HTML / CSS / Javascript si necessaire)
+
+**25 décembre, 1 h 23** — sur la zone d'affichage et sur le signal :
+
+> 1: oui je penses à la partie de la face avant qu'elle montre. 2. Un type signal de base peut etre intéressant mais je
+> ne sais pas si c'est très pertinent, quelle serait réellement les avantages et inconvénients ? Sinon on peut commencer ?
+
+**25 décembre, 1 h 58** — la 0.60.0 sous Windows, capture à l'appui :
+
+> Par contre j'essaye d'executer une face avant et j'ai une erreur
+
+(« Erreur : argument inconnu : --filaire-face », code 2 : corrigé par la 0.60.1.)
+
+**25 décembre, 17 h 46** — `DemoIHM` de la 0.61.0 ouvert sous son Windows, deux captures :
+
+> Le rendu est pas mal, par contre il faudrait pouvoir parametre le mode de fenetre de l'appli, par exemple impossible
+> de mettre en pleine ecran, pas possible de bouger la fenetre, pas possible de fermer avec la croix de la fenetre),
+> mode de plein ecran (resize les items automatiquement). J'aimerais également que l'on fasse un point sur tous ce qui
+> a été accompli et sur le planning des futurs étapes et leurs contenu. au passage j'aimerais bien passer dans claude
+> code donc il faudrait que je puisse importer ce projet dans celui-ci, pourrait tu me faire le necessaire pour passer
+> dans claude code de manière efficace ?
+
+Lu ainsi, et dit à l'utilisateur : des réglages à offrir (une fenêtre verrouillée ; un plein écran où le contenu
+se redimensionne), non des défauts constatés. La 0.62 fait ce que la fenêtre d'un navigateur permet ;
+la fenêtre verrouillée de taille ordinaire est le lot 2 de la feuille de route.
+
+## Ses idées et la feuille de route
+
+**Ce qu'il a demandé, et qui est fait**
+- Une face-avant par VI et par sous-VI : chaque entrée y est une commande, chaque sortie un indicateur (0.59).
+- Basculer plutôt qu'une fenêtre volante : un onglet, un raccourci (Ctrl+E), une icône dans l'explorateur (0.59).
+- Exécuter un VI ou un sous-VI seul depuis sa face-avant : le mode labo (0.59).
+- L'action mécanique des boutons, les six de LabVIEW (0.59).
+- Des graphes : déroulant, d'un tableau, XY, et le signal (0.60).
+- Sur le VI principal, le choix d'afficher sa face-avant comme IHM du programme, et la zone d'affichage (0.61).
+- Le mode de la fenêtre : agrandie, plein écran ; le contenu qui se redimensionne (0.62).
+
+**Ce qu'il a demandé, et qui reste**
+- Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
+- La vue web, l'autre choix d'IHM, avec son éditeur visuel et son code modifiable à la main (lot 6).
+
+**Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
+- Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
+  d'événements (lot 4).
+- Les variables globales du projet sur une face-avant ; les sondes sur les fils ; l'apparence des blocs VI.
+
+**Ce qui n'était dans aucun des deux, et s'est imposé en faisant**
+- Les valeurs par défaut, les bornes de saisie, le format et l'unité d'un nombre (0.59).
+- Pour une IHM, qui n'a plus de console : les boîtes de dialogue, ce que fait la fermeture de la fenêtre,
+  où se dit l'erreur que rien n'attrape (0.61) ; le choix d'un fichier (lot 3).
+
+## Ce qui est décidé
+
+Par carte, le 23 décembre vers 23 h 24 :
+
+1. **La fenêtre de l'IHM : Edge ou Chrome en mode application**, comme la fenêtre de Filaire (0.13). Le programme
+   sert lui-même sa page sur un port local ; même rendu que dans l'éditeur.
+2. **Les graphes : des tableaux, plus un type « signal ».** Pas de type « graphe » à part.
+3. **L'IHM d'un programme est au choix** : aucune, la face-avant de son VI principal, ou une vue web.
+
+Tranché en faisant la 0.60, et dit à la livraison :
+
+4. **Un graphe est une forme d'indicateur**, comme l'afficheur ou la liste. Aucun format nouveau.
+5. **Le signal est un cluster du projet** (« Signal » : `Y`, `t0`, `dt`), que le graphe reconnaît à ses champs ;
+   ce n'est pas un type de base. Les blocs de la famille Signal prennent et rendent toujours des tableaux.
+   Conseil donné le 25 décembre : le laisser ainsi ; y gagner, le pas qui voyage avec les valeurs (dix des vingt blocs
+   `sig.*` ont une entrée `fe` à câbler à part) ; y perdre, un lot entier et un type figé. Sa réaction n'est pas connue.
+6. **La trace d'un graphe déroulant est dans le programme** : chaque écriture y est gardée et rendue avec l'état.
+7. **L'éditeur dessine lui-même** ses graphes (un canevas, sans bibliothèque) : le même dessin sert dans la fenêtre
+   du programme.
+
+Tranché en faisant la 0.61, et dit à la livraison :
+
+8. **La zone est un seul cadre** posé sur la face-avant : ce qui est dedans se voit dans la fenêtre, ce qui est
+   tout entier dehors reste pour le labo.
+9. **Fermer la fenêtre arrête le programme**, d'office ; au choix, une commande booléenne passe à vrai et le diagramme
+   a dix secondes pour finir.
+10. **À la fin du diagramme, la fenêtre reste** sur les résultats, d'office ; au choix, elle se ferme.
+    Sur une erreur que rien n'attrape, elle reste toujours, et montre l'erreur.
+11. **Les boîtes de dialogue sont des blocs** : dans la fenêtre d'un programme à IHM, sur la face-avant de l'éditeur
+    en mode labo, dans la console sinon. Dans un programme à IHM, les demandes de la console deviennent des boîtes.
+12. **Le programme à IHM est un seul exe** : la page est dans l'exécutable ; il lui faut Edge ou Chrome sur le poste.
+13. **Comment le programme sait que sa fenêtre est fermée** : l'au revoir de sa page, ou l'arrêt du navigateur
+    qu'il a lancé suivi de douze secondes sans nouvelles. Une page qui se tait n'est pas une page partie.
+
+Tranché en faisant la 0.62, et dit à la livraison :
+
+14. **Le plein écran est le mode kiosque du navigateur** : c'est lui qui retire la barre de titre et la croix.
+15. **À l'échelle : la zone entière est agrandie ou réduite, ses proportions gardées.** Les éléments ne se réarrangent
+    pas ; une mise en page qui s'adapte à la forme de la fenêtre serait un autre réglage, à voir avec la vue web.
+16. **À sa taille, la zone est au centre** d'une fenêtre plus grande qu'elle.
+
+## Le principe
+
+- **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
+  (`build/bin/face_<VI>`), qui sert ses valeurs par un petit serveur HTTP local du runtime ; l'éditeur s'y branche
+  par l'outil. L'IHM est la même feuille, servie par le programme lui-même dans une fenêtre.
+- **Les commandes se lisent en direct** pendant l'exécution ; **les indicateurs suivent chaque écriture**.
+- **Sans interface** : un programme construit sans IHM reste l'exécutable console.
+- Le poste qui exécute un programme à IHM doit avoir Edge ou Chrome. Les options de la ligne de commande d'Edge
+  (dont `--app=` et `--kiosk`) ne sont pas un engagement de Microsoft ; Filaire se sert de `--app=` depuis la 0.13.
+
+## Ouvert
+
+- Le premier essai, sous son Windows, du mode labo depuis la 0.60.1, et de la 0.62 (fenêtre agrandie, plein écran).
+- Le défaut des fils de MinGW-w64 que la 0.62 contourne (`docs/architecture.md` § 8, « Un fil par requête »), vu sous
+  Wine seulement : savoir si une fenêtre d'IHM, ou l'éditeur, s'est déjà figé chez lui, et quel MinGW il a (`g++ -v`).
+- Le signal : cluster (fait, conseillé) ou type de base (s'il le demande).
+- L'IHM vue depuis un autre poste (possible, la page étant servie par le programme ; fermé d'office : 127.0.0.1).
+- Un VI générique, une méthode de classe ou un VI à entrée de référence exécutés seuls depuis leur face-avant.

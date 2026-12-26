@@ -2,8 +2,8 @@
 
 import { h, s, wheelSideways } from './util.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, setActive, closeTab, closeTabs, saveDoc,
-  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc,
+  build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
 } from './store.js';
 import { api } from './api.js';
 import { startPresence } from './presence.js';
@@ -13,7 +13,12 @@ import { initInspector } from './inspector.js';
 import { initDock, showDockTab } from './dock.js';
 import { initGlobalsPage } from './globals.js';
 import { initMacrosPage } from './macros.js';
-import { showInfo, showMenu } from './dialogs.js';
+import { initTypesPage } from './typespage.js';
+import { initLibraryPage } from './libpage.js';
+import { showMenu } from './dialogs.js';
+import { showHelp } from './help.js';
+import { openInstruments } from './instruments.js';
+import { initFace, runFace, faceKey } from './face.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,6 +28,9 @@ initInspector(view);
 initDock(view);
 initGlobalsPage(view);
 initMacrosPage();
+initTypesPage();
+initLibraryPage();
+initFace();
 
 // ---------------------------------------------------------------------------------------------
 // Onglets
@@ -34,12 +42,18 @@ function renderTabs() {
   const severalProjects = new Set(S.tabs.map((d) => d.project)).size > 1;
   S.tabs.forEach((d, i) => {
     const page = !isDoc(d);   // page du projet : son nom ne dit rien sans celui du projet
+    // Un membre de classe (0.41) : « lire », sa classe en petit, comme le projet d'une page.
+    const member = !page && d.cls ? d.member : null;
+    // Une surcharge (0.45) : le nom de sa fonction, et les noms de ses entrées.
+    const shown = page ? null : member !== null
+      ? memberShown(d.project, d.cls, classMembers(d.project, d.cls).find((x) => x.name === member) || { name: member, role: d.role })
+      : viShown(d.project, d.name);
     root.append(h('div', {
       class: 'tab' + (i === S.active ? ' active' : '') + (page ? ' page' : ''),
       role: 'tab',
       'aria-selected': String(i === S.active),
       title: `${d.project} / ${d.name}`,
-      onclick: () => setActive(i),
+      onclick: () => showTab(i),
       onauxclick: (e) => {
         if (e.button === 1) closeTab(i);
       },
@@ -48,8 +62,10 @@ function renderTabs() {
         tabMenu(d, e.clientX, e.clientY);
       },
     },
-    h('span', { class: 'tab-name' }, d.name),
+    h('span', { class: 'tab-name' }, shown ? shown.name : d.name, shown?.sig ? h('span', { class: 'tab-sig' }, ' ' + shown.sig) : null),
+    member !== null ? h('span', { class: 'tab-proj tab-class' }, d.cls) : null,
     severalProjects || page ? h('span', { class: 'tab-proj' }, d.project) : null,
+    !page && d.face ? h('span', { class: 'tab-face', title: 'Sa face-avant est affichée (Ctrl+E : son diagramme)' }, 'face-avant') : null,
     d.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
     h('button', {
       class: 'tab-close',
@@ -133,8 +149,9 @@ function updateToolbar() {
   $('btn-run').classList.toggle('broken', errors > 0);
   $('btn-run').title = !project ? 'Ce workspace ne contient aucun projet'
     : errors > 0 ? `Le projet actif, « ${project} », contient des erreurs : voir l'onglet Erreurs`
-      : `Compiler puis exécuter le projet actif, « ${project} » (F5)`;
-  $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B)` : 'Compiler sans exécuter (Ctrl+B)';
+      : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
+  $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B). Rien n'est recompilé si rien n'a changé ; avec Maj, tout l'est`
+    : 'Compiler sans exécuter (Ctrl+B)';
   $('run-label').textContent = !running ? RUN_LABELS[0] : S.job.phase === 'run' ? RUN_LABELS[2] : RUN_LABELS[1];
 }
 
@@ -189,188 +206,16 @@ async function save() {
   }
 }
 
-// Aide-mémoire des gestes : ce que l'on fait à la souris, puis au clavier.
-function showHelp() {
-  const rows = (list) => h('dl', { class: 'help-list' }, list.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
-  showInfo('Gestes et raccourcis', h('div', { class: 'help' },
-    h('h4', {}, 'Construire un diagramme'),
-    rows([
-      ['Glisser un bloc de la palette', 'le pose sur la feuille (ou clic sur le bloc, puis clic sur la feuille)'],
-      ['Clic droit sur la feuille', 'ouvre le menu de pose : ce que l\'on y choisit vient à cet endroit'],
-      ['Clic sur une broche, puis clic sur une autre', 'crée un fil ; entre les deux, le fil suit la souris, et un clic dans le vide y pose un point d\'ancrage par où il passera'],
-      ['Retour arrière, Échap, clic droit', 'pendant qu\'un fil suit la souris : retire son dernier point d\'ancrage, ou l\'abandonne'],
-      ['Suppr', 'pendant qu\'un fil décroché d\'une entrée suit la souris : le supprime'],
-      ['Tirer d\'une broche à une autre', 'crée aussi un fil ; partir d\'une entrée câblée (clic ou tirer) décroche le fil'],
-      ['Depuis une entrée, clic sur un fil', 'branche l\'entrée sur ce fil : elle en prend la source, et le nouveau fil s\'en détache à cet endroit'],
-      ['Depuis une sortie, clic sur un fil', 'donne cette source au fil, à partir de cet endroit : l\'entrée où il arrive la reçoit, comme celles des fils qui passent par là'],
-      ['Ctrl + clic sur un fil', 'en fait partir un nouveau fil, de ce point, avec la même source (aussi dans le menu du fil)'],
-      ['Clic droit sur une broche', 'crée une constante ou une variable déjà reliée'],
-      ['Constante sur une entrée qui attend certaines valeurs', 'les cas d\'une condition, même dans un sous-VI : la constante créée prend la première et ouvre leur liste ; son chevron ▾, ou un double-clic, la rouvre ; une autre valeur se saisit toujours'],
-      ['Tirer un segment de fil', 'le déplace en travers de sa direction : on choisit ainsi par où passe le fil, et ce tracé suit les blocs'],
-      ['Tirer le segment qui touche une broche', 'laisse un bout contre la broche et ajoute deux coudes : le fil contourne ce qui le gênait'],
-      ['Alt + tirer un segment', 'ne déplace que le fil saisi, quand plusieurs fils d\'une même sortie suivent ce tronçon'],
-      ['Clic droit sur un fil', '« Tracé automatique » lui rend le tracé qu\'il prend seul'],
-      ['Clic sur un fil', 'ses propriétés disent ce qu\'il porte, son type, d\'où il part et où il arrive, ses autres destinations, et ce qu\'il devient dans le C++'],
-      ['Double-clic sur un bloc', 'modifie une valeur, bascule un booléen, ouvre un sous-VI'],
-      ['Glisser un VI de la liste des projets', 'l\'appelle comme sous-VI'],
-    ]),
-    h('h4', {}, 'Menu de pose (clic droit sur la feuille)'),
-    rows([
-      ['Saisir quelques lettres', 'cherche dans les noms, les mots-clés et les familles ; Entrée pose le premier résultat'],
-      ['« Derniers posés »', 'les blocs posés le plus récemment, d\'où qu\'ils viennent : un clic les repose'],
-      ['Tuile d\'une famille', 'sa plaque s\'ouvre à côté dès que le pointeur s\'y attarde, ou au clic ; ses blocs y sont rangés en sous-groupes'],
-      ['Les deux boutons à droite du champ', 'présentent le menu en tuiles ou en liste repliable ; le choix se retient'],
-      ['Flèches, Entrée, Échap', 'parcourent les tuiles et les blocs, ouvrent une famille ou posent le bloc, reviennent d\'un pas'],
-    ]),
-    h('h4', {}, 'Blocs'),
-    rows([
-      ['Clic droit sur un bloc, « Remplacer par… »', 'met un autre bloc à sa place, de sa famille ou d\'une autre : ses fils suivent, et ceux qui ne le peuvent pas sont annoncés'],
-      ['« Ajouter une entrée », « Retirer la dernière entrée »', 'sur Additionner, Multiplier, Max et min, Et, Ou, Concaténer, Concaténer des tableaux, Construire un tableau'],
-      ['« Ajouter un indice », « Ajouter un champ »…', 'sur Indexer un tableau, Remplacer un élément, Sous-tableau, Sous-chaîne, Code d\'un caractère et les blocs de bits : chaque exemplaire a ses entrées et sa sortie ; un indice non câblé prend celui qui suit le précédent'],
-      ['Poignée sous un tel bloc', 'se tire vers le bas pour ajouter des entrées, vers le haut pour en retirer'],
-      ['« Placer dans », dans ce menu', 'entoure la sélection d\'une boucle, d\'une condition, d\'une séquence ou d\'une gestion d\'erreur'],
-      ['Clic droit sur le bord d\'une boucle, « Remplacer par »', 'en fait une boucle While, For ou cadencée ; tunnels, registres et contenu restent'],
-    ]),
-    h('h4', {}, 'Workspace et projets'),
-    rows([
-      ['Projet actif, en gras dans l\'arborescence', 'celui que compilent F5 et Ctrl+B, quel que soit l\'onglet affiché'],
-      ['Clic droit sur un projet', 'en fait le projet actif, le renomme, le duplique, ouvre son dossier, le supprime'],
-      ['Clic droit sur un VI', 'l\'ouvre, en fait le VI principal, le renomme, le duplique, le supprime'],
-      ['Bouton « ⋯ » du panneau Workspace', 'ajoute un exemple, importe un projet, ouvre ou crée un autre workspace'],
-      ['Chevron ▸ devant un VI', 'montre ou replie les sous-VI qu\'il appelle'],
-      ['Supprimer', 'déplace dans la corbeille du workspace, le dossier « .corbeille » : rien n\'est effacé'],
-      S.info?.quitWithWindow
-        ? ['Fermer la fenêtre de l\'éditeur', 'arrête Filaire, et le programme en cours avec lui ; une modification non enregistrée le fait demander d\'abord']
-        : ['Arrêter Filaire', 'Ctrl+C dans sa console, ou la fermer'],
-    ]),
-    h('h4', {}, 'Variables'),
-    rows([
-      ['Variable', 'une valeur qui porte un nom : on l\'écrit à un endroit du diagramme, on la lit à un autre, sans fil entre les deux'],
-      ['Clic sur le chevron ▾, ou double-clic', 'liste les variables : en choisir une, ou saisir un nom (un nom existant désigne la même variable)'],
-      ['Clic droit sur une variable', 'la fait passer de la lecture (broche à droite) à l\'écriture (broche à gauche)'],
-      ['Portée, dans les propriétés', 'locale au VI, entrée ou sortie du VI (ses broches quand un autre VI l\'appelle) ; elle vaut pour tous les accès de la variable'],
-      ['« Entrée et sortie du VI »', 'le VI la reçoit, la modifie et la rend : l\'appel la reçoit à gauche et la redonne à droite, sur la même ligne ; le C++ la passe par référence'],
-      ['« Variables globales », dans l\'arborescence', 'la page du projet où se déclarent les variables et les constantes communes à tous ses VI'],
-      ['« Macros », dans l\'arborescence', 'la page des #define du projet, que voient tous ses VI : pour la compilation conditionnelle, et des valeurs que le bloc « Valeur d\'une macro » lit'],
-      ['Clic droit sur un VI, « Macros du VI »', 'la page de ses propres macros, qui s\'enregistrent avec lui (Ctrl+S) et s\'annulent avec lui (Ctrl+Z)'],
-      ['Sur une page des macros', 'macros, macros-fonctions NOM(a, b) et directives #ifdef, #ifndef, #if, #elif, #else, #endif, #undef, #error ; « ⋯ » insère dessous, entoure d\'une condition, retire ; la colonne « Compilée » dit ce qui compte'],
-      ['« #ifdef », « #ifndef », « #if », parmi les structures', 'une désactivation selon une condition : son cadre Actif est compilé si la macro est définie, ou la condition vraie ; « Placer dans » y met une sélection'],
-      ['« Appeler une macro », parmi les constantes', 'appelle une macro-fonction : une entrée par paramètre, autant que voulu pour « ... »'],
-      ['Onglet numéroté sur un bloc', 'son rang d\'exécution dans le cadre : sans fil entre eux, les blocs s\'exécutent de gauche à droite, puis de haut en bas'],
-      ['« Affichage », dans les propriétés d\'un entier', 'montre une constante ou une variable entière en décimal, en hexadécimal (0x0FFF) ou en binaire (0b0101_1010) ; un entier se saisit dans les trois'],
-    ]),
-    h('h4', {}, 'Sous-VI'),
-    rows([
-      ['Tirer un cadre sur le fond, clic gauche enfoncé', 'sélectionne les blocs qu\'il touche ; Maj + clic en ajoute ou en retire un'],
-      ['Clic droit sur la sélection, « Créer un sous-VI à partir de la sélection… »', 'les blocs partent dans un nouveau VI, et un appel prend leur place : les fils coupés deviennent ses entrées et ses sorties'],
-      ['Variable du VI que la sélection lit ou écrit', 'elle reste dans le VI : sa valeur entre dans le sous-VI, ou en sort, par un accès posé contre l\'appel'],
-      ['Bloc resté dehors entre deux blocs de la sélection', 'la sélection est refusée, avec son nom : ajoutez-le, ou retirez ce qu\'il alimente'],
-      ['Message orange après la création', 'ce que le sous-VI change : un ordre d\'exécution, l\'ordre des sorties du VI, l\'effet d\'une erreur ; Ctrl+Z revient en arrière'],
-    ]),
-    h('h4', {}, 'Nœud de code C++'),
-    rows([
-      ['« Nœud de code C++ », parmi les structures', 'un bloc dont on écrit le corps en C++ : ses entrées et ses sorties sont des variables du code'],
-      ['Double-clic sur le nœud', 'ouvre son texte ; Tab indente, Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne'],
-      ['Ctrl+Espace, dans le texte', 'propose ce que le code peut nommer : ses broches, les macros et les macros-fonctions du projet et du VI ; Entrée ou Tab insère'],
-      ['Clic droit sur le nœud', 'ajoute une entrée ou une sortie, lui donne un titre'],
-      ['Clic droit sur une de ses broches', 'change son nom (le texte suit) ou son type, la monte, la descend, la retire'],
-      ['Coin bas droit', 'le redimensionne'],
-      ['« return », dans le texte', 'termine le code du nœud, pas le VI ; une ligne « #include <…> » remonte en tête du fichier'],
-      ['Erreur du compilateur', 'revient sur le bloc d\'où vient la ligne fautive et, pour un nœud de code, sur la ligne de son texte ; un clic sur l\'erreur l\'ouvre à cet endroit'],
-    ]),
-    h('h4', {}, 'Structures'),
-    rows([
-      ['Glisser un bloc dans une structure', 'l\'y fait entrer ; l\'en sortir de la même façon'],
-      ['Tirer un fil à travers un bord', 'crée le tunnel qui fait entrer ou sortir la donnée'],
-      ['Relâcher un fil sur le bord d\'une structure', 'y pose un tunnel, à la main : la valeur entre (ou sort) là, pour être reprise ensuite d\'un autre fil'],
-      ['Tirer un fil d\'un bloc à un autre en passant dans une structure', 'le fil la traverse, par deux tunnels montrés avant de relâcher : ce qui le reçoit attend que la structure ait fini'],
-      ['Contourner la structure, ou tenir Alt', 'le fil passe derrière elle, estompé, sans y être câblé'],
-      ['Clic droit sur un fil qui croise une structure', '« Faire passer par… » l\'y câble après coup'],
-      ['Clic droit sur une sélection', '« Placer dans » une boucle, une condition, une séquence ; ou « Désactiver ce code »'],
-      ['Clic droit sur le bord d\'une structure', 'ses réglages : registre à décalage d\'une boucle, cas d\'une condition, cadres d\'une séquence'],
-      ['Clic droit sur un tunnel de boucle', '« Remplacer par un registre à décalage » : le tunnel d\'entrée et le tunnel de sortie qui en dépend n\'en font qu\'un, fils gardés'],
-      ['Registre « sur une variable »', 'la boucle lit la variable au début de chaque tour et l\'écrit à la fin, sans copie (clic droit sur le registre, ou propriétés de la boucle)'],
-      ['« Retirer …, garder son contenu », dans ce menu', 'retire le cadre et laisse ses blocs sur la feuille, reliés en direct ; Suppr supprime tout'],
-      ['Flèches ◂ ▸ de la légende', 'affichent le cas ou le cadre précédent, suivant'],
-      ['Coin bas droit d\'une structure', 'la redimensionne'],
-    ]),
-    h('h4', {}, 'Ordre et choix d\'exécution'),
-    rows([
-      ['Séquence', 'exécute ses cadres dans l\'ordre, côte à côte ou empilés'],
-      ['Tirer un fil d\'un cadre à un cadre suivant', 'y fait passer la valeur : un passage, carré marqué d\'un chevron, se pose sur le trait de séparation'],
-      ['Clic droit sur une sortie, dans une séquence', '« Passer cette valeur aux cadres suivants » : elle attend sur leur bord gauche quand la séquence est empilée'],
-      ['Trait entre deux cadres', 'se tire pour élargir le cadre de gauche'],
-      ['Condition', 'aiguille sur un booléen, ou sur un entier ou une chaîne : des valeurs par cas, et un cas par défaut'],
-      ['Double-clic sur la légende d\'une condition', 'saisit les valeurs du cas affiché : 1, 2, 3 ou marche, "arrêt, net"'],
-      ['Désactivation', 'met du code de côté, hachuré, sans le supprimer ; un clic sur son état l\'active ou la désactive'],
-      ['Désactivation « selon Débogage »', 'exécute son cadre Actif quand la case Débogage est cochée, son cadre Inactif sinon'],
-      ['Boucle While, « Continuer si vrai »', 'inverse le sens de sa condition (propriétés, ou clic droit sur le bord)'],
-    ]),
-    h('h4', {}, 'Temps et erreurs'),
-    rows([
-      ['Boucle cadencée', 'un tour par période ; ses bornes de droite se relisent à chaque tour : ms (période), N (tours), 0 (remise à zéro), ■ (arrêter)'],
-      ['Bornes i, t et ! d\'une boucle cadencée', 'le numéro du tour, l\'instant prévu de son début en millisecondes, et s\'il a commencé en retard'],
-      ['Gestion d\'erreur', 'trois cadres : Essayer, En cas d\'erreur, Dans tous les cas ; les flèches de la légende passent de l\'un à l\'autre'],
-      ['Bornes # et ab du cadre « En cas d\'erreur »', 'le code et le message de l\'erreur attrapée ; ↑ la relance'],
-      ['Cadre « En cas d\'erreur » vide', 'l\'erreur n\'est pas attrapée : elle continue après « Dans tous les cas »'],
-      ['Bloc « Lever une erreur »', 'interrompt l\'exécution ; sans rien pour l\'attraper, le programme s\'arrête en l\'affichant'],
-    ]),
-    h('h4', {}, 'Tableaux'),
-    rows([
-      ['Fil épais', 'porte un tableau ; un trait double, un tableau à deux dimensions'],
-      ['Tunnel évidé [ ] sur une boucle', 'indexe : en entrée, un élément du tableau par itération ; en sortie, les valeurs de toutes les itérations'],
-      ['Clic droit sur un tunnel', 'active ou retire l\'indexation'],
-      ['Boucle For sans N', 's\'arrête au bout du plus court des tableaux indexés'],
-      ['Double-clic sur une constante tableau', 'saisit ses valeurs : 1; 2,5; 4 ; une matrice, une rangée par ligne'],
-      ['Tableau câblé sur un bloc numérique', 'le bloc s\'applique à chaque élément : un tableau et un nombre, ou deux tableaux, élément par élément, à la taille du plus court'],
-      ['Tableaux câblés sur Et, Ou, Non', 'de même, élément par élément ; « Tous vrais ? » et « Au moins un vrai ? » résument un tableau de booléens'],
-      ['Deux tableaux sur « Égal ? », « Supérieur ? »…', 'comparés en entier, dans l\'ordre du dictionnaire ; « Égal élément par élément ? » rend un tableau de booléens'],
-      ['Famille « Algèbre »', 'vecteurs et matrices : produits, norme, transposée, déterminant, inverse, résolution d\'un système'],
-      ['Famille « Analyse »', 'séries de mesures : dérivées, intégrales, statistiques, interpolation, ajustements ; gradient, divergence, rotationnel d\'un champ sur une grille'],
-      ['Famille « Signal »', 'signaux de test et bruit, transformée de Fourier et spectre, fenêtres, filtres de Butterworth, moyenne glissante, filtre médian, convolution et corrélation'],
-    ]),
-    h('h4', {}, 'Matrices, propriétés et méthodes'),
-    rows([
-      ['Fil double, brun', 'porte une matrice : une valeur à part entière, toutes ses rangées de même longueur, qui ne forme pas de tableau'],
-      ['Additionner, Soustraire, Multiplier, Diviser une matrice', 'le calcul matriciel : A + B, A × B le produit, A × v, k × A, A ÷ k ; A + k ajoute k à chaque élément'],
-      ['Matrice câblée sur un autre bloc numérique', 'calcule sur chacun de ses éléments : le résultat est un tableau'],
-      ['Tableau à deux dimensions sur une entrée de matrice', 'converti (un point sur l\'entrée) ; une matrice sur une entrée de tableau aussi'],
-      ['« Propriétés d\'une matrice », « d\'un complexe »', 'une sortie par propriété : Lignes, Colonnes, Déterminant…, Partie réelle, Module… ; choisies dans les propriétés du nœud, une de plus en l\'étirant'],
-      ['« Méthode d\'une matrice », « d\'un complexe »', 'Transposer, Inverser, Résoudre, Élément…, Conjugué, Puissance : la méthode se choisit dans les propriétés du nœud'],
-    ]),
-    h('h4', {}, 'Console et onglets'),
-    rows([
-      ['Champ sous la console', 'envoie au programme en cours la ligne saisie, à la touche Entrée ; il prend le clavier quand le programme pose une question'],
-      ['« Fin de saisie », ou Ctrl+D dans le champ vide', 'dit au programme qu\'il n\'y a plus rien à lire'],
-      ['Flèches haut et bas, dans ce champ', 'rappellent les lignes déjà envoyées'],
-      ['Clic droit sur un onglet', 'le ferme, ferme les autres, ceux de droite, ceux qui n\'ont pas de modification, ou tous ; l\'enregistre ; montre son VI dans l\'arborescence'],
-      ['Clic du milieu sur un onglet', 'le ferme'],
-    ]),
-    h('h4', {}, 'Se déplacer'),
-    rows([
-      ['Molette', 'zoom autour du pointeur'],
-      ['Bouton du milieu, ou Espace + glisser', 'déplace la vue'],
-      ['F', 'affiche tout le diagramme'],
-      ['O', 'numérote tous les blocs dans l\'ordre où ils s\'exécutent'],
-    ]),
-    h('h4', {}, 'Clavier'),
-    rows([
-      ['F5', 'compiler puis exécuter le projet actif'],
-      ['Ctrl+B', 'compiler sans exécuter'],
-      ['Ctrl+S', 'enregistrer le VI'],
-      ['Ctrl+Z, Ctrl+Y', 'annuler, rétablir'],
-      ['Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D', 'copier, couper, coller, dupliquer'],
-      ['Ctrl+A, Suppr, flèches', 'tout sélectionner, supprimer, décaler la sélection'],
-    ])));
-}
-
-$('btn-help').addEventListener('click', showHelp);
+$('btn-help').addEventListener('click', () => showHelp());
+$('btn-instruments').addEventListener('click', () => openInstruments(view));
 $('btn-save').addEventListener('click', save);
 $('btn-undo').addEventListener('click', () => activeDoc()?.undo());
 $('btn-redo').addEventListener('click', () => activeDoc()?.redo());
 $('btn-run').addEventListener('click', () => build(true));
-$('btn-build').addEventListener('click', () => build(false));
+$('btn-build').addEventListener('click', (e) => build(false, e.shiftKey));   // Maj : recompiler quand même (0.34.1)
 $('btn-stop').addEventListener('click', () => stopJob());
+$('btn-diagram').addEventListener('click', () => showFace(activeDoc(), false));
+$('btn-face').addEventListener('click', () => showFace(activeDoc(), true));
 $('chk-debug').addEventListener('change', (e) => saveSettings({ debug: e.target.checked }).catch(reportError));
 $('sel-project').addEventListener('change', (e) => setActiveProject(e.target.value).catch((err) => {
   reportError(err);
@@ -405,10 +250,14 @@ on('state', () => {
 on('active', () => {
   const doc = activeDoc();
   const tab = activeTab();
-  // Une page de projet prend la place de la feuille.
-  $('canvas-wrap').hidden = !!activePage();
+  // Une page de projet prend la place de la feuille ; la face-avant d'un VI (0.59), celle de son diagramme.
+  const face = !!doc?.face;
+  $('canvas-wrap').hidden = !!activePage() || face;
   $('page').hidden = !activePage();
-  view.setDoc(doc);
+  $('view-switch').hidden = !doc;
+  $('btn-diagram').classList.toggle('on', !!doc && !face);
+  $('btn-face').classList.toggle('on', face);
+  view.setDoc(face ? null : doc);   // le diagramme caché n'a rien à dessiner : il se retrouvera à sa taille
   renderTabs();
   updateToolbar();
   document.title = tab ? `${tab.name} — ${tab.project} — Filaire` : 'Filaire';
@@ -426,8 +275,15 @@ on('doc-saved', () => {
   updateToolbar();
 });
 
+// Un VI ouvert derrière l'onglet affiché (0.50) : la barre des onglets le montre, rien d'autre ne change.
+on('tabs', () => {
+  renderTabs();
+  updateToolbar();
+});
+
 on('analysis', (project) => {
   if (activeDoc()?.project === project) view.render();
+  renderTabs();   // les entrées d'une surcharge, dans son onglet (0.45)
   updateToolbar();
 });
 
@@ -451,6 +307,8 @@ on('build-refused', () => setStatus('Le projet contient des erreurs', 'bad'));
 // ---------------------------------------------------------------------------------------------
 
 document.addEventListener('keydown', (e) => {
+  // La fenêtre des instruments (0.30) garde le clavier : rien ne doit toucher au diagramme qu'elle couvre.
+  if (document.querySelector('.inst-window')) return;
   const t = e.target;
   const editing = t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName);
   const mod = e.ctrlKey || e.metaKey;
@@ -470,7 +328,20 @@ document.addEventListener('keydown', (e) => {
   }
   if (mod && key === 'b') {
     e.preventDefault();
-    build(false);
+    build(false, e.shiftKey);   // Ctrl+Maj+B : recompiler même si rien n'a changé (0.34.1)
+    return;
+  }
+  // La face-avant (0.59) : Ctrl+E passe du diagramme à elle, et retour ; Ctrl+R exécute ce VI seul, comme dans LabVIEW.
+  if (mod && !e.shiftKey && !e.altKey && key === 'e' && activeDoc() && !document.querySelector('.backdrop')) {
+    e.preventDefault();
+    if (editing) t.blur();
+    showFace(activeDoc());
+    return;
+  }
+  if (mod && !e.shiftKey && !e.altKey && key === 'r' && activeDoc() && !document.querySelector('.backdrop')) {
+    e.preventDefault();
+    if (editing) t.blur();
+    runFace(activeDoc());
     return;
   }
 
@@ -521,6 +392,12 @@ document.addEventListener('keydown', (e) => {
 
   // Les raccourcis du diagramme ne s'appliquent pas quand le clavier est dans un panneau.
   if (t.closest?.('#dock, #right, #left')) return;
+
+  // La face-avant a les siens : choisir, déplacer, retirer ses éléments.
+  if (doc.face) {
+    if (faceKey(e)) e.preventDefault();
+    return;
+  }
 
   if (mod && key === 'a') {
     e.preventDefault();

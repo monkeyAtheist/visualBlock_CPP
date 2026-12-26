@@ -9,16 +9,77 @@ docs/traversee.png : trois boucles et trois fils, l'un qui traverse, l'autre qui
 troisième en cours de tirage, la boucle allumée et ses tunnels annoncés.
 docs/code.png : le projet d'exemple DemoCode, une faute de frappe glissée dans le texte de son premier nœud
 de code, et l'erreur du compilateur revenue sur sa ligne.
+docs/types.png : la page « Types » du projet d'exemple DemoClusters, et le code C++ de ses types (0.38).
+docs/enumerations.png : la page « Types » du projet d'exemple DemoTrames, ses deux énumérations et leur code (0.39).
+docs/trames.png : le diagramme de DemoTrames, sa machine à états sur une énumération, après exécution (0.39).
+docs/champs.png : le sous-VI Verifier de DemoClusters, un seul « Désassembler » qui lit « limites.min » et
+« limites.max », et le menu « Choisir le champ » ouvert sur le sous-cluster « limites » (0.40).
+docs/classes.png : la page « Types » du projet d'exemple DemoClasses, la classe Capteur, ses attributs, leurs cases
+« Getter et setter » (le getter « lire_gain » coché), ses membres, et la classe C++ qui en est générée (0.41 à 0.44).
+docs/objets.png : le VI principal de DemoClasses après exécution : deux capteurs instanciés, mesurés à chaque tour,
+« Propriétés » qui lit deux attributs du premier, détruit ensuite, et ce qu'affiche le programme (0.41, 0.42).
+docs/proprietes.png : le même VI, son nœud « Propriétés » sélectionné, sa fiche, et le menu de sa ligne « gain » ouvert
+sur « Choisir l'attribut » (0.42).
+docs/membre.png : la méthode « mesurer » de DemoClasses, sur « Cet objet », et sa fiche (0.41, 0.42).
+docs/heritage.png : la page « Types » de DemoHeritage, la classe Voltmètre (sa base, son interface, ce qu'elle hérite, la
+portée et la virtualité de ses membres), et la classe C++ qui en est générée (0.44).
+docs/aide.png : la même page, la fenêtre d'aide ouverte par son « ? », sur le sujet « Héritage et interfaces » (0.44).
+docs/surcharge.png : DemoSurcharge exécuté ; dans l'arbre, ses trois « Moyenne » et les surcharges de « écrire », suivies
+de leurs entrées ; l'appel de « Moyenne (2) » sélectionné, sa fiche et sa liste « Surcharge » (0.45).
+docs/operateurs.png : DemoOperateurs exécuté ; dans l'arbre, la classe Vecteur et ses opérateurs, chacun par son symbole ;
+« Additionner » sur deux vecteurs sélectionné, et sa fiche, qui nomme l'opérateur qu'il applique (0.46).
+docs/statiques.png : DemoStatiques exécuté ; dans l'arbre, ses trois classes et leurs marques, « finale », « unique », « de
+classe », « constante » ; « Propriétés de la classe » sélectionné, et sa fiche, « Sur : la classe » (0.47).
+docs/systeme.png : DemoSysteme exécuté, ce PC dans la console ; le haut du diagramme à 85 %, « Ce PC » et ses
+« Formater » ; le menu de pose ouvert sur la famille Système et ses quatre groupes (0.48).
+docs/bibliotheques.png : la page de la bibliothèque « crt » de DemoDll, ses fonctions cochées et les réglages de « strncpy »
+dépliés ; dans l'arbre, ses trois bibliothèques et leurs fonctions (0.49).
+docs/image.png : le diagramme du sous-VI « Mire » de DemoImage, à 70 % : l'image blanche, la boucle For dont le registre porte
+l'image, ses bandes et ses gris, le cadre et ses diagonales ; les fils d'images (0.50).
+docs/video.png : le VI principal de DemoVideo, à 65 %, de l'écriture du film à la mesure de son mouvement : la boucle dont le
+registre porte la vidéo, « Fermer la vidéo » dont le chemin la rouvre, la boucle qui compare chaque image à la précédente ; les
+fils des vidéos (0.51).
+docs/son.png : le VI principal de DemoSon, à 62 %, tout entier : le la généré, écrit, relu, mesuré ; la mélodie bout à bout et en
+stéréo ; la gestion d'erreur qui la joue et enregistre le micro ; les fils des sons (0.52).
+docs/wifi.png : le VI principal de DemoWifi, à 60 %, tout entier : le modèle calibré, la série lissée par la médiane et pas à
+pas dans une boucle, la distance et la position de trois points d'accès ; la gestion d'erreur qui lit les réseaux (0.53).
+docs/bluetooth.png : le VI principal de DemoBluetooth, à 60 %, tout entier : la balise lue dans les données d'une annonce, la médiane
+de son RSSI, sa distance et sa proximité ; la gestion d'erreur qui cherche les appareils, écoute les annonces et compte les iBeacon
+dans une boucle (0.54).
+docs/generique.png : DemoGenerique exécuté, son VI générique « Verifier » ouvert, et sa fiche : son modèle de fonction C++ et ses
+deux instances (0.55).
+docs/dictionnaires.png : le VI principal de DemoDictionnaire, à 70 %, tout entier : les mesures corrigées par le gain de leur voie, les
+messages des codes d'erreur, les mots comptés, les réglages fusionnés, changés, réduits et écrits en JSON ; les fils des dictionnaires
+(0.56).
+docs/specialisation.png : DemoSpecialisation exécuté, son VI générique « Formater » ouvert, la structure de spécialisation sur son cadre
+« flottant », et sa fiche : les sortes de type du cadre, le cadre que garde chaque appel (0.57).
+docs/gatt.png : le VI principal de DemoGatt, à 70 %, tout entier : la connexion au cardiofréquencemètre, ses caractéristiques, son nom
+et sa batterie lus, les notifications attendues dans une boucle For et décodées, la déconnexion ; les fils de l'appareil BLE (0.58).
+docs/face-avant.png : la face-avant de « Banc », de DemoFaceAvant, pendant qu'il tourne : l'interrupteur, la glissière à 9,4 V, l'unité
+en mV, le voyant allumé, quatre relevés dans la liste (0.59).
+docs/face-avant-fiche.png : la même, en mode « Modifier », le bouton « Relever » choisi : sa fiche et son action mécanique (0.59).
+docs/graphes.png : la face-avant d'« Oscilloscope », de DemoGraphes, pendant qu'il tourne : le graphe du signal, et le graphe
+déroulant de sa valeur efficace et de sa crête, qui montent d'une marche là où l'amplitude a été réglée (0.60).
+docs/graphes-signal.png : celle de « Main », exécuté : le signal et son spectre, deux signaux ; le pointeur sur la raie, à 120 Hz (0.60).
+docs/graphes-xy.png : celle de « Constellation », exécuté : quatre nuages de points sur un repère orthonormé (0.60).
+docs/ihm.png : la face-avant du VI principal de DemoIHM, en mode « Modifier » : la case « IHM du programme », le cadre « Fenêtre du
+programme » et ses poignées, les deux indicateurs laissés dehors, et la fiche de la fenêtre (0.61).
+docs/ihm-boite.png : la fenêtre du programme DemoIHM à son ouverture : la boîte « Saisir une valeur » demande le nom de l'opérateur (0.61).
+docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la tension, le voyant, le graphe déroulant, trois relevés (0.61).
+docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
 
 Usage : python3 tests/apercu.py
 """
+import math
 import os
+import re
 import shutil
+import subprocess
 
 from playwright.sync_api import sync_playwright
 
 from harness import ROOT, Server
-from test_ui import center, new_project, pin, place
+from test_ui import center, new_project, pin, place, unfold
 from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
 
@@ -99,13 +160,15 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # Le menu de pose, sur un projet neuf où quelques blocs viennent d'être posés : ils figurent parmi
     # les « derniers posés ». La tuile « Numérique » est survolée, sa plaque ouverte, un bloc repéré.
-    page = browser.new_context(viewport={"width": 1280, "height": 920}).new_page()
+    page = browser.new_context(viewport={"width": 1280, "height": 1130}).new_page()   # la plaque de Numérique y tient entière (0.39)
     page.goto(srv.url + "/")
     page.wait_for_selector(".node")
     page.locator("#btn-new-project").click()
     page.locator(".dialog input").fill("Essai")
     page.locator(".dialog button[type=submit]").click()
-    page.wait_for_selector(".tab.active .tab-name >> text=Main")
+    # L'onglet actif s'appelle déjà « Main » (celui du projet d'avant) : on attend celui du nouveau projet, sans quoi, sur
+    # un serveur lent, le premier bloc irait dans l'ancien.
+    page.wait_for_selector('.tab.active[title="Essai / Main"]')
     page.wait_for_timeout(300)
     canvas = page.locator("#canvas").bounding_box()
     for label, x, y in (("Afficher", 560, 60), ("Boucle For", 80, 300), ("Additionner", 420, 60), ("Rampe", 250, 50)):
@@ -121,7 +184,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator('.pose-family .pose-item[title="Sinus"]').hover()
     page.wait_for_timeout(200)
     out = os.path.join(ROOT, "docs", "menu.png")
-    page.screenshot(path=out, clip={"x": 250, "y": 42, "width": 1010, "height": 860})
+    page.screenshot(path=out, clip={"x": 250, "y": 42, "width": 1010, "height": 1070})
     print("capture écrite :", out)
 
     # Fils et structures. Trois fois la même scène : une valeur à gauche, une boucle For de trois tours
@@ -189,4 +252,696 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "code.png")
     page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 60, "width": canvas["width"], "height": 900 - canvas["y"] - 60 - 110})
     print("capture écrite :", out)
+
+    # La page « Types » de DemoClusters (0.38) : ses deux clusters, et fl_types.h dans l'onglet du code.
+    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoClusters"] .tree-name').click()      # déplié
+    page.locator('.tree-row.vi[data-project="DemoClusters"][data-vi="Verifier"]').first.click()
+    page.locator('#tree .tree-row[data-project="DemoClusters"][data-page="types"]').click()
+    page.locator("#page .type-card").first.wait_for()
+    page.locator('button[data-tab="code"]').click()
+    page.locator("#dock >> text=namespace flt").wait_for()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "types.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # La page « Types » de DemoTrames (0.39) : ses deux énumérations, et fl_types.h dans l'onglet du code.
+    page = browser.new_context(viewport={"width": 1440, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoTrames"] .tree-name').click()        # déplié
+    page.locator('.tree-row.vi[data-project="DemoTrames"][data-vi="Main"]').first.click()
+    page.locator('#tree .tree-row[data-project="DemoTrames"][data-page="types"]').click()
+    page.locator("#page .type-card.enum-card").first.wait_for()
+    page.locator('button[data-tab="code"]').click()
+    page.locator("#dock >> text=enum class").first.wait_for()
+    # Le code, à partir du premier enum class : sans les lignes d'en-tête du fichier.
+    page.evaluate("""() => {
+        const lines = [...document.querySelectorAll('#dock *')].filter((e) => e.children.length === 0 && e.textContent.includes('Étape : où en est'));
+        if (lines.length) lines[0].scrollIntoView({ block: 'start' });
+    }""")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "enumerations.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Son diagramme, après exécution : la machine à états, ses constantes d'énumération, la trame d'octets.
+    page = browser.new_context(viewport={"width": 1800, "height": 1240}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoTrames"] .tree-name').click()
+    show(page, "DemoTrames")
+    page.wait_for_selector('.node[data-id="C1"]')
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out >> text=Programme terminé", timeout=120000)
+    page.mouse.click(*at(page, 40, 400))               # la feuille prend le clavier, rien n'est sélectionné
+    page.keyboard.press("f")                           # tout le diagramme dans la feuille
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "trames.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Le champ d'un champ (0.40) : le sous-VI Verifier de DemoClusters à 100 %, et le menu d'un champ montré par
+    # « Désassembler », ouvert jusqu'au sous-cluster « limites ».
+    page = browser.new_context(viewport={"width": 1500, "height": 900}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoClusters"] .tree-name').click()
+    show(page, "DemoClusters", "Verifier")
+    page.wait_for_selector('.node[data-id="u1"]')
+    page.locator('.cart-btn[title="Revenir à 100 %"]').click()
+    page.wait_for_timeout(300)
+    pin(page, "u1", "f4.f1").click(button="right")
+    page.locator(".menu > .menu-item.has-sub", has_text="Choisir le champ").hover()
+    page.locator(".menu.sub > .menu-item.has-sub", has_text="limites").hover()
+    page.locator(".menu.sub .menu.sub").wait_for()
+    page.wait_for_timeout(300)
+    canvas = page.locator("#canvas").bounding_box()
+    out = os.path.join(ROOT, "docs", "champs.png")
+    page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 150, "width": canvas["width"], "height": 312})
+    print("capture écrite :", out)
+
+    # Les classes (0.41) : la page « Types » de DemoClasses, la carte de la classe Capteur en haut, fl_types.h dessous. Plus
+    # large depuis la 0.43, pour la colonne « Getter et setter ».
+    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoClasses"] .tree-name').click()        # déplié
+    page.locator('.tree-row.vi[data-project="DemoClasses"][data-vi="Main"]').first.click()
+    page.locator('#tree .tree-row[data-project="DemoClasses"][data-page="types"]').click()
+    page.locator("#page .type-card.class-card").first.wait_for()
+    page.locator('button[data-tab="code"]').click()
+    page.locator("#dock >> text=class Capteur : public flrt::Object").first.wait_for()
+    page.evaluate("document.querySelector('#page .class-card').scrollIntoView({ block: 'start' })")
+    page.evaluate("""() => {
+        const lines = [...document.querySelectorAll('#dock *')].filter((e) => e.children.length === 0 && e.textContent.startsWith('// Capteur :'));
+        if (lines.length) lines[0].scrollIntoView({ block: 'start' });
+    }""")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "classes.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Son VI principal, après exécution : le diagramme et ce qu'affiche le programme. Le projet actif change par une
+    # requête : F5 attend que la barre d'outils le montre.
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoClasses"] .tree-name').click()
+    show(page, "DemoClasses")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoClasses'")
+    page.locator(".tab.active", has_text="DemoClasses").wait_for()
+    page.wait_for_selector('.node[data-id="d1"]')
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out >> text=Programme terminé", timeout=120000)
+    page.mouse.click(*at(page, 40, 600))               # la feuille prend le clavier, rien n'est sélectionné
+    page.keyboard.press("f")                           # tout le diagramme dans la feuille
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_timeout(300)
+    canvas = page.locator("#canvas").bounding_box()
+    out = os.path.join(ROOT, "docs", "objets.png")
+    page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 140, "width": canvas["width"], "height": 750})
+    print("capture écrite :", out)
+
+    # La méthode « mesurer », à 100 %, et sa fiche.
+    page.locator('.tree-row.member-row[data-vi="Capteur:mesurer"]').click()
+    page.locator(".tab.active", has_text="mesurer").wait_for()
+    page.wait_for_selector('.node[data-id="s1"]')
+    page.locator('.cart-btn[title="Revenir à 100 %"]').click()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "membre.png")
+    page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] - 30, "width": 1600 - canvas["x"], "height": 590})
+    print("capture écrite :", out)
+
+    # « Propriétés » (0.42) : le VI principal de DemoClasses à 100 %, glissé vers la gauche (bouton du milieu, sur un
+    # endroit libre) pour que le menu tienne entre le nœud et la fiche ; le nœud u1 sélectionné, et le menu de sa ligne
+    # « gain », lue par le getter « lire_gain » : « Choisir l'attribut » ouvert, « Changer en écriture » grisé.
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoClasses")                        # le projet actif est déjà déplié
+    page.locator('.tree-row.vi[data-project="DemoClasses"][data-vi="Main"]').first.click()
+    page.wait_for_selector('.node[data-id="u1"]')
+    page.locator('.cart-btn[title="Revenir à 100 %"]').click()
+    page.wait_for_timeout(300)
+    canvas = page.locator("#canvas").bounding_box()
+    page.mouse.move(canvas["x"] + 450, canvas["y"] + 527)
+    page.mouse.down(button="middle")
+    page.mouse.move(canvas["x"] + 150, canvas["y"] + 567, steps=8)
+    page.mouse.move(canvas["x"] - 50, canvas["y"] + 567, steps=8)
+    page.mouse.up(button="middle")
+    page.wait_for_timeout(200)
+    page.locator('.node[data-id="u1"] .nt-title').click()
+    page.locator("#inspector .insp-ref", has_text="u1").wait_for()
+    pin(page, "u1", "f2").click(button="right")
+    page.locator(".menu > .menu-item.has-sub", has_text="Choisir l'attribut").hover()
+    page.locator(".menu.sub").wait_for()
+    page.wait_for_timeout(300)
+    noeud = page.locator('.node[data-id="u1"]').bounding_box()
+    fiche = page.locator("#inspector").bounding_box()
+    x0 = max(canvas["x"], noeud["x"] - 330)
+    out = os.path.join(ROOT, "docs", "proprietes.png")
+    page.screenshot(path=out, clip={"x": x0, "y": fiche["y"], "width": fiche["x"] + fiche["width"] - x0, "height": 600})
+    print("capture écrite :", out)
+
+    # L'héritage (0.44) : la page « Types » de DemoHeritage, la carte de la classe Voltmètre en haut (« Hérite de »,
+    # « Implémente », ce qu'elle hérite, les colonnes « Portée » et « Virtuelle »), et fl_types.h dessous, sur sa classe C++.
+    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    page.locator('.tree-row.project[data-project="DemoHeritage"] .tree-name').click()        # déplié
+    page.locator('#tree .tree-row[data-project="DemoHeritage"][data-page="types"]').click()
+    page.locator('#page .type-card[data-type="t3"] [data-key="t-inherited-methods-t3"]').wait_for()
+    page.locator('button[data-tab="code"]').click()
+    page.locator("#dock >> text=class Voltmetre : public Instrument, public Etalonnable").first.wait_for()
+    page.evaluate("document.querySelector('#page .type-card[data-type=\"t3\"]').scrollIntoView({ block: 'start' })")
+    page.evaluate("""() => {
+        const lines = [...document.querySelectorAll('#dock *')].filter((e) => e.children.length === 0 && e.textContent.startsWith('// Voltmètre :'));
+        if (lines.length) lines[0].scrollIntoView({ block: 'start' });
+    }""")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "heritage.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # L'aide (0.44) : le « ? » de la page ouvre la fenêtre d'aide à son sujet ; on passe à « Héritage et interfaces ».
+    page.locator("#page .page-title-line .help-q").click()
+    page.locator('.help-window .help-topic[data-topic="heritage"]').click()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "aide.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # La surcharge (0.45) : DemoSurcharge exécuté, l'arbre sur ses lignes, l'appel de « Moyenne (2) » et sa fiche.
+    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoSurcharge")
+    show(page, "DemoSurcharge")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoSurcharge'")   # F5 exécute le projet actif
+    page.locator(".tab.active", has_text="DemoSurcharge").wait_for()
+    page.locator('.node[data-id="s2"]').wait_for()
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.evaluate("document.querySelector('.tree-row.class-row[data-project=\"DemoSurcharge\"][data-cls=\"Journal\"]').scrollIntoView({ block: 'start' })")
+    page.locator('.node[data-id="s2"]').click()
+    page.locator('#inspector [data-key="subvi-overload"]').wait_for()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "surcharge.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Les opérateurs (0.46) : DemoOperateurs exécuté, l'arbre sur sa classe, « Additionner » sur deux vecteurs et sa fiche.
+    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoOperateurs")
+    show(page, "DemoOperateurs")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoOperateurs'")   # F5 exécute le projet actif
+    page.locator(".tab.active", has_text="DemoOperateurs").wait_for()
+    page.locator('.node[data-id="a1"]').wait_for()
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.evaluate("document.querySelector('.tree-row.class-row[data-project=\"DemoOperateurs\"][data-cls=\"Vecteur\"]').scrollIntoView({ block: 'start' })")
+    page.locator('.node[data-id="a1"]').click()
+    page.locator('#inspector [data-key="block-operator"]').wait_for()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "operateurs.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Les membres de classe (0.47) : DemoStatiques exécuté, l'arbre sur ses classes, « Propriétés de la classe » et sa fiche.
+    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoStatiques")
+    show(page, "DemoStatiques")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoStatiques'")   # F5 exécute le projet actif
+    page.locator(".tab.active", has_text="DemoStatiques").wait_for()
+    page.locator('.node[data-id="p1"]').wait_for()
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.evaluate("document.querySelector('.tree-row.class-row[data-project=\"DemoStatiques\"][data-cls=\"Convertisseur\"]').scrollIntoView({ block: 'start' })")
+    page.locator('.node[data-id="p1"]').click()
+    page.locator('#inspector [data-key="objprop-on"]').wait_for()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "statiques.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # La famille Système (0.48) : DemoSysteme exécuté, le haut de son diagramme à 100 %, la plaque de la famille ouverte.
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoSysteme")
+    show(page, "DemoSysteme")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoSysteme'")   # F5 exécute le projet actif
+    page.locator(".tab.active", has_text="DemoSysteme").wait_for()
+    page.locator('.node[data-id="p1"]').wait_for()
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    box = page.locator("#canvas").bounding_box()
+    page.mouse.move(box["x"] + 0.205 * box["width"], box["y"] + 0.1 * box["height"])
+    page.mouse.wheel(0, -math.log(0.85 / k) / 0.0016)   # à 85 %, autour de « Ce PC »
+    page.wait_for_timeout(400)
+    page.mouse.click(box["x"] + 0.9 * box["width"], box["y"] + 0.12 * box["height"], button="right")
+    page.locator('.pose-tile[data-family="Système"]').hover()
+    page.locator(".pose-family .pose-fam-name", has_text="Système").wait_for()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "systeme.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Les bibliothèques (0.49) : la page de « crt » de DemoDll, la fin de son en-tête, ses fonctions, les réglages de
+    # « strncpy » dépliés ; dans l'arbre, ses bibliothèques et leurs fonctions.
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoDll")
+    show(page, "DemoDll")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoDll'")
+    page.locator('.tree-row.library-row[data-library="crt"]').click()
+    page.locator(".lib-page").wait_for()
+    page.locator('[data-key="lp-fold-strncpy"]').click()
+    page.locator('.lib-fn[data-fn="strncpy"] .lib-params').wait_for()
+    page.evaluate("""() => {
+      const fn = document.querySelector('.lib-fn[data-fn="strlen"]');
+      const scroller = document.getElementById('page');
+      scroller.scrollTop += fn.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 190;
+    }""")
+    page.evaluate("""() => {
+      const row = document.querySelector('.tree-row.project[data-project="DemoDll"]');
+      let sc = row.parentElement;
+      while (sc && sc.scrollHeight <= sc.clientHeight) sc = sc.parentElement;
+      if (sc) sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+    }""")
+    page.wait_for_timeout(400)
+    out = os.path.join(ROOT, "docs", "bibliotheques.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # L'image (0.50) : le diagramme du sous-VI « Mire » de DemoImage, à 70 % ; la boucle et son registre d'image.
+    page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoImage")
+    show(page, "DemoImage", "Mire")
+    page.locator(".tab.active", has_text="Mire").wait_for()
+    page.locator('.node[data-id="lp"]').wait_for()
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+
+    def drawn():
+        """Le rectangle de tout ce qui est dessiné sur la feuille : [gauche, haut, droite, bas]."""
+        return page.evaluate("""() => {
+          const r = [...document.querySelectorAll('#canvas .node')].map((e) => e.getBoundingClientRect()).filter((b) => b.width);
+          return [Math.min(...r.map((b) => b.left)), Math.min(...r.map((b) => b.top)), Math.max(...r.map((b) => b.right)), Math.max(...r.map((b) => b.bottom))];
+        }""")
+
+    x0, y0, x1, y1 = drawn()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.7 / k) / 0.0016)   # à 70 %, autour du diagramme
+    page.wait_for_timeout(400)
+    x0, y0, x1, y1 = drawn()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "image.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # La vidéo (0.51) : le VI principal de DemoVideo, à 65 % ; le film écrit, rouvert, comparé image à image.
+    page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoVideo")
+    show(page, "DemoVideo", "Main")
+    # La page rouvre d'abord le VI montré avant (celui de DemoImage, qui a aussi un « l2 ») : attendre l'onglet du projet (0.56).
+    page.locator(".tab.active", has_text="DemoVideo").wait_for()
+    page.locator('.node[data-id="l2"]').wait_for()
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+
+    def haut():
+        """Le rectangle du film, de son nom à la moyenne des écarts : [gauche, haut, droite, bas]."""
+        return page.evaluate("""() => {
+          const ids = ['s2', 'f1', 'k1', 'k2', 'f2', 'k3', 'l1', 'f3', 'r1', 'r2', 'r3', 'o1', 'k4', 'r4', 'k5', 'r5', 'l2', 'r6', 'o2'];
+          const r = ids.map((id) => document.querySelector(`#canvas .node[data-id="${id}"]`).getBoundingClientRect()).filter((b) => b.width);
+          return [Math.min(...r.map((b) => b.left)), Math.min(...r.map((b) => b.top)), Math.max(...r.map((b) => b.right)), Math.max(...r.map((b) => b.bottom))];
+        }""")
+
+    x0, y0, x1, y1 = haut()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.65 / k) / 0.0016)   # à 65 %, autour du film
+    page.wait_for_timeout(400)
+    # Le film au milieu de la feuille, pour qu'il y tienne tout entier : la feuille tirée du bouton du milieu.
+    x0, y0, x1, y1 = haut()
+    box = page.locator("#canvas").bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(cx, cy)
+    page.mouse.down(button="middle")
+    page.mouse.move(cx + cx - (x0 + x1) / 2, cy + cy - (y0 + y1) / 2, steps=8)
+    page.mouse.up(button="middle")
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('#cartouche').hidden = true")   # le cartouche du VI couvrirait la moyenne
+    x0, y0, x1, y1 = haut()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "video.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # Le son (0.52) : le VI principal de DemoSon, à 62 %, tout entier.
+    page = browser.new_context(viewport={"width": 2600, "height": 1500}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoSon")
+    show(page, "DemoSon", "Main")
+    page.locator(".tab.active", has_text="DemoSon").wait_for()
+    page.locator('.node[data-id="tr1"]').wait_for()
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    x0, y0, x1, y1 = drawn()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.62 / k) / 0.0016)   # à 62 %, autour du diagramme
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('#cartouche').hidden = true")   # le cartouche du VI couvrirait la gestion d'erreur
+    x0, y0, x1, y1 = drawn()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "son.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # Le Wi-Fi (0.53) : le VI principal de DemoWifi, à 60 %, tout entier.
+    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoWifi")
+    show(page, "DemoWifi", "Main")
+    page.locator(".tab.active", has_text="DemoWifi").wait_for()
+    page.locator('.node[data-id="tr1"]').wait_for()
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    x0, y0, x1, y1 = drawn()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.6 / k) / 0.0016)   # à 60 %, autour du diagramme
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    x0, y0, x1, y1 = drawn()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "wifi.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # Le Bluetooth (0.54) : le VI principal de DemoBluetooth, à 60 %, tout entier.
+    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoBluetooth")
+    show(page, "DemoBluetooth", "Main")
+    page.locator(".tab.active", has_text="DemoBluetooth").wait_for()
+    page.locator('.node[data-id="tr1"]').wait_for()
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    x0, y0, x1, y1 = drawn()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.6 / k) / 0.0016)   # à 60 %, autour du diagramme
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    x0, y0, x1, y1 = drawn()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "bluetooth.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # Le VI générique (0.55) : DemoGenerique exécuté, son VI « Verifier » ouvert, et sa fiche, avec son modèle de fonction et ses
+    # instances.
+    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoGenerique")
+    show(page, "DemoGenerique")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoGenerique'")   # F5 exécute le projet actif
+    page.locator(".tab.active", has_text="DemoGenerique").wait_for()
+    page.locator('.node[data-id="s3"]').wait_for()
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.locator('.tree-row.vi[data-project="DemoGenerique"][data-vi="Verifier"]').first.click()
+    page.locator(".tab.active", has_text="Verifier").wait_for()
+    page.locator('.node[data-id="k1"]').wait_for()
+    box = page.locator("#canvas").bounding_box()
+    page.mouse.click(box["x"] + box["width"] - 60, box["y"] + 40)      # la feuille vide : la fiche du VI
+    page.locator("#inspector", has_text="T = int32_t").wait_for()            # ses deux instances
+    page.evaluate("document.querySelector('#cartouche').hidden = true")      # le cartouche couvrirait le coin de la condition
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "generique.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Les dictionnaires (0.56) : le VI principal de DemoDictionnaire, à 70 %, tout entier.
+    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoDictionnaire")
+    show(page, "DemoDictionnaire", "Main")
+    page.locator(".tab.active", has_text="DemoDictionnaire").wait_for()
+    page.locator('.node[data-id="js"]').wait_for()
+    page.locator(".wire.t-dict").first.wait_for(state="attached")    # la vérification a typé les fils (un fil droit compte pour caché)
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    x0, y0, x1, y1 = drawn()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.7 / k) / 0.0016)   # à 70 %, autour du diagramme
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    x0, y0, x1, y1 = drawn()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "dictionnaires.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # La structure de spécialisation (0.57) : DemoSpecialisation exécuté, « Formater » ouvert, la structure sur son cadre
+    # « flottant », et sa fiche.
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoSpecialisation")
+    show(page, "DemoSpecialisation")
+    page.wait_for_function("document.querySelector('#sel-project').value === 'DemoSpecialisation'")   # F5 exécute le projet actif
+    page.locator(".tab.active", has_text="DemoSpecialisation").wait_for()
+    page.locator('.node[data-id="s4"]').wait_for()
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    page.locator('.tree-row.vi[data-project="DemoSpecialisation"][data-vi="Formater"]').first.click()
+    page.locator(".tab.active", has_text="Formater").wait_for()
+    sp = page.locator('.node[data-id="sp"]')
+    sp.locator(".state-chip.types").wait_for()                       # la vérification a donné le cadre de chaque appel
+    sp.locator(".frame-switch text").click()                         # le cadre « flottant »
+    sp.locator(".state-chip.types", has_text="T = DBL").wait_for()
+    sp.locator(".legend > text.nt-legend").first.click()             # la structure : sa fiche
+    page.locator('#inspector [data-key="specialize-users"]').wait_for()
+    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "specialisation.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # La connexion BLE (0.58) : le VI principal de DemoGatt, à 70 %, tout entier.
+    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoGatt")
+    show(page, "DemoGatt", "Main")
+    page.locator(".tab.active", has_text="DemoGatt").wait_for()
+    page.locator('.node[data-id="tr1"]').wait_for()
+    page.locator(".wire.t-ble").first.wait_for(state="attached")     # la vérification a typé les fils
+    page.locator(".cart-btn.wide", has_text="Ajuster").click()
+    page.wait_for_timeout(300)
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    x0, y0, x1, y1 = drawn()
+    page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
+    page.mouse.wheel(0, -math.log(0.7 / k) / 0.0016)   # à 70 %, autour du diagramme
+    page.wait_for_timeout(400)
+    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    x0, y0, x1, y1 = drawn()
+    box = page.locator("#canvas").bounding_box()
+    left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
+    clip = {"x": left, "y": top, "width": min(box["x"] + box["width"], x1 + 24) - left, "height": min(box["y"] + box["height"], y1 + 24) - top}
+    out = os.path.join(ROOT, "docs", "gatt.png")
+    page.screenshot(path=out, clip=clip)
+    print("capture écrite :", out)
+
+    # La face-avant (0.59) : « Banc », de DemoFaceAvant, pendant qu'il tourne, puis en mode « Modifier ».
+    page = browser.new_context(viewport={"width": 1440, "height": 820}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoFaceAvant")
+    show(page, "DemoFaceAvant", "Banc")
+    page.locator(".tab.active", has_text="Banc").wait_for()
+    page.keyboard.press("Control+e")
+    page.locator("#face .face-item").first.wait_for()
+    page.locator("#face-run").click()
+    page.locator("#face-state", has_text="En cours").wait_for(timeout=120000)
+    element = lambda vid: page.locator(f'.face-item[data-key="v:{vid}"]')     # noqa: E731
+    element("v2").locator("input[type=range]").fill("9.4")
+    element("v3").locator("select").select_option(label="mV")
+    for n in (1, 2, 3, 4):
+        page.wait_for_timeout(350)
+        element("v4").locator(".fe-key").click()
+        page.locator(f'.face-item[data-key="v:v9"] .fe-row >> nth={n - 1}').wait_for()
+    page.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "face-avant.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    element("v5").locator(".fe-key").click()
+    page.locator("#face-state", has_text="Terminé").wait_for(timeout=30000)
+    page.locator("#face-edit").click()
+    box = element("v4").bounding_box()
+    page.mouse.click(box["x"] + 4, box["y"] + 4)                               # « Relever », choisi : sa fiche et son action mécanique
+    page.locator('#inspector [data-key="fa-action"]').wait_for()
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "face-avant-fiche.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+
+    # Les graphes (0.60) : « Oscilloscope », de DemoGraphes, pendant qu'il tourne ; puis « Main » et « Constellation », exécutés.
+    page = browser.new_context(viewport={"width": 1440, "height": 820}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoGraphes")
+    element = lambda vid: page.locator(f'.face-item[data-key="v:{vid}"]')     # noqa: E731
+    points = lambda vid, n: page.wait_for_function(                            # noqa: E731
+        "([v, n]) => Number(document.querySelector(`.face-item[data-key=\"v:${v}\"] .fg`)?.dataset.points) >= n", arg=[vid, n], timeout=60000)
+
+    def face_de(vi, premier=False):
+        if premier:
+            show(page, "DemoGraphes", vi)
+        else:
+            page.locator(f'.tree-row.vi[data-project="DemoGraphes"][data-vi="{vi}"]').first.click()
+        page.locator(".tab.active", has_text=vi).wait_for()
+        page.keyboard.press("Control+e")
+        page.locator("#face .face-item").first.wait_for()
+        page.locator("#face-run").click()
+
+    face_de("Oscilloscope", premier=True)
+    page.locator("#face-state", has_text="En cours").wait_for(timeout=120000)
+    points("v6", 2 * 45)                                                       # quarante-cinq tours à 1 V
+    element("v2").locator("input[type=range]").fill("1.8")
+    points("v6", 2 * 80)                                                       # puis trente-cinq à 1,8 V
+    page.wait_for_timeout(150)
+    out = os.path.join(ROOT, "docs", "graphes.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    element("v4").locator(".fe-key").click()
+    page.locator("#face-state", has_text="Terminé").wait_for(timeout=30000)
+
+    feuille = {"x": 250, "y": 72, "width": 920, "height": 528}
+    face_de("Main")
+    page.locator("#face-state", has_text="Terminé").wait_for(timeout=120000)
+    points("v4", 251)
+    page.wait_for_timeout(200)
+    box = element("v4").locator(".fg-plot").bounding_box()
+    cadre = [float(x) for x in element("v4").locator(".fg").get_attribute("data-plot").split(",")]
+    page.mouse.move(box["x"] + cadre[0] + cadre[2] * 120 / 500, box["y"] + cadre[1] + cadre[3] * 0.45)     # la raie, à 120 Hz
+    element("v4").locator(".fg-tip").wait_for()
+    out = os.path.join(ROOT, "docs", "graphes-signal.png")
+    page.screenshot(path=out, clip=feuille)
+    print("capture écrite :", out)
+
+    face_de("Constellation")
+    page.locator("#face-state", has_text="Terminé").wait_for(timeout=120000)
+    points("v3", 400)
+    page.mouse.move(300, 600)
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "graphes-xy.png")
+    page.screenshot(path=out, clip={"x": 250, "y": 72, "width": 720, "height": 450})
+    print("capture écrite :", out)
+
+    # L'IHM du programme (0.61) : la face-avant du VI principal de DemoIHM, son cadre et sa fiche ; puis la fenêtre du programme.
+    page = browser.new_context(viewport={"width": 1440, "height": 960}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    unfold(page, "DemoIHM")
+    show(page, "DemoIHM", "Main")
+    page.locator(".tab.active", has_text="DemoIHM").wait_for()             # pas le « Main » d'un autre projet, encore affiché
+    page.wait_for_timeout(250)
+    page.keyboard.press("Control+e")
+    page.locator("#face .face-item").first.wait_for()
+    page.locator("#face-edit").click()
+    page.locator("#face-zone .face-zone-grip").first.wait_for()
+    page.locator('#inspector [data-key="ihm-stop"]').wait_for()
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "ihm.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    # Le programme, compilé par l'outil, lancé sans fenêtre : il dit son adresse, et sa page s'ouvre ici, à la taille de sa zone.
+    code, res = srv.post("/api/build", {"project": "DemoIHM", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoIHM", "build", "bin", "DemoIHM" + (".exe" if os.name == "nt" else ""))], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 790, "height": 420}).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator(".prog-dialog input").wait_for()
+        fenetre.locator(".prog-dialog input").fill("Zoé")
+        fenetre.wait_for_timeout(150)
+        out = os.path.join(ROOT, "docs", "ihm-boite.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.keyboard.press("Enter")
+        element = lambda vid: fenetre.locator(f'.face-item[data-key="v:{vid}"]')     # noqa: E731
+        fenetre.wait_for_function("Number(document.querySelector('.face-item[data-key=\"v:v9\"] .fg')?.dataset.points) >= 30", timeout=60000)
+        for n in (1, 2, 3):
+            element("v3").locator(".fe-key").click()
+            fenetre.locator(f'.face-item[data-key="v:v7"] .fe-row >> nth={n - 1}').wait_for()
+            fenetre.wait_for_timeout(250)
+        fenetre.mouse.move(700, 410)
+        fenetre.wait_for_timeout(150)
+        out = os.path.join(ROOT, "docs", "ihm-fenetre.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        # La fenêtre agrandie (0.62) : la zone de DemoIHM se met à l'échelle, ici 1,6 ; le graphe se retrace à sa nouvelle taille.
+        fenetre.set_viewport_size({"width": 1264, "height": 672})
+        fenetre.locator('#ihm-zone[data-scale="1.6"]').wait_for()
+        fenetre.wait_for_function("(() => { const c = document.querySelector('.face-item[data-key=\"v:v9\"] canvas.fg-base'); return c && c.width === Math.round(c.clientWidth * 1.6 * devicePixelRatio); })()")
+        fenetre.mouse.move(1120, 660)
+        fenetre.wait_for_timeout(250)
+        out = os.path.join(ROOT, "docs", "ihm-echelle.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.set_viewport_size({"width": 790, "height": 420})
+        fenetre.locator('#ihm-zone[data-scale="1"]').wait_for()
+        element("v4").locator(".fe-key").click()                                     # « Arrêter » : le message de fin, puis la fenêtre se ferme
+        fenetre.locator(".prog-dialog .prog-text", has_text="Essai terminé").wait_for()
+        fenetre.keyboard.press("Enter")
+        fenetre.close(run_before_unload=True)
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
     browser.close()

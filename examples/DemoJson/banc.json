@@ -1,0 +1,10 @@
+{
+    "banc": {
+        "nom": "Banc de démonstration",
+        "voies": [1, 2, 4, 8],
+        "gain": 2.50
+    },
+    "historique": {
+        "lancements": 0
+    }
+}

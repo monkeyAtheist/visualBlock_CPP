@@ -1,0 +1,27 @@
+{
+  "format": 2,
+  "types": [
+    {
+      "id": "t1", "kind": "class", "name": "Étalonnable", "description": "Ce qui se règle sur le banc : un instrument qui accepte un décalage", "interface": true,
+      "fields": []
+    },
+    {
+      "id": "t2", "kind": "class", "name": "Instrument", "description": "Un instrument du banc : un nom, et le nombre de relevés faits. Abstraite : chaque sorte d'instrument dit comment elle mesure",
+      "fields": [
+        {"id": "f1", "name": "nom", "type": "string", "access": "protected"},
+        {"id": "f2", "name": "relevés", "type": "i32", "access": "public", "description": "nombre de relevés faits"}
+      ]
+    },
+    {
+      "id": "t3", "kind": "class", "name": "Voltmètre", "description": "Un voltmètre : la tension brute, corrigée par un gain et un décalage", "base": "Instrument", "interfaces": ["Étalonnable"],
+      "fields": [
+        {"id": "f1", "name": "gain", "type": "f64", "default": 1},
+        {"id": "f2", "name": "décalage", "type": "f64"}
+      ]
+    },
+    {
+      "id": "t4", "kind": "class", "name": "Thermocouple", "description": "Un thermocouple : sa tension brute, en millivolts, devient une température", "base": "Instrument",
+      "fields": []
+    }
+  ]
+}

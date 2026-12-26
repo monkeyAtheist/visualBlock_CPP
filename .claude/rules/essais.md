@@ -1,0 +1,28 @@
+---
+paths:
+  - "tests/**"
+---
+
+# Écrire et retoucher les essais
+
+- Un essai porte un nom français qui dit ce qu'il vérifie (`test_fermer_la_fenetre`), et une docstring qui le raconte.
+- Les projets d'essai se construisent avec les aides de `tests/test_variables.py`, `test_structures.py`,
+  `test_face_avant.py` (`node`, `wire`, `var`, `rd`, `wr`, `projet`, `boucle`) : ne pas écrire le JSON d'un VI à la main.
+- L'outil se trouve par `FILAIRE` (d'office `out/filaire`) ; `tests/harness.py` donne `Server` et `ROOT`,
+  `tests/test_core.py` donne `cli` (une sous-commande de l'outil, son code et sa sortie).
+- **Éditeur (Playwright)** : attendre ce qu'on lit (`expect(...)`), jamais un délai fixe pour « laisser le temps ».
+  Lire en une fois ce qui va ensemble (`page.evaluate` qui rend toutes les valeurs) : la fiche de droite est
+  reconstruite de façon différée, puis une seconde fois quand l'analyse du VI revient ; un élément lu entre-temps
+  n'est plus dans la page. Un graphe se dessine à l'image suivante : attendre ses attributs `data-*`.
+- **Délais** : un essai qui mesure une durée donne une fourchette large, et dit pourquoi ; les délais du programme
+  se règlent par l'environnement (`FILAIRE_IHM_GRACE_MS`…), pas en attendant plus longtemps.
+- **Windows** : ce qui ne s'exécute que sous Windows se compile contre `tests/winstub/` (un faux `windows.h`, un faux
+  registre, de faux processus) par un banc `tests/banc_*_windows.cpp` qui écrit ce qu'il fait ligne par ligne ;
+  l'essai compare ces lignes. Un symbole de Windows qui manque au faux s'y ajoute.
+- **Fautes posées** (`FAUTES`) : chaque entrée change un texte de la source, qui doit s'y trouver exactement une fois,
+  et nomme la vérification qui doit le voir. Quand la source change, l'ancre change avec elle.
+- **Le format à venir** : onze suites écrivent un VI au format `kViFormat + 1` pour vérifier qu'il est refusé ;
+  elles avancent avec `kViFormat`.
+- Rien n'ouvre de vraie fenêtre : `FILAIRE_IHM_BROWSER=aucun`, et l'essai joue la page. Les deux exceptions lancent
+  Chromium sans écran, ou sur un écran virtuel (`xvfb-run`, `openbox`, `xdotool` pour le clavier ; sautée s'ils manquent).
+- Un essai qui a besoin d'un outil absent se saute en le disant (`pytest.mark.skipif`, `importorskip`) ; il n'échoue pas.

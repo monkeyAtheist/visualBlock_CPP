@@ -1,0 +1,531 @@
+{
+  "format": "filaire-instrument-profile",
+  "schemaVersion": 1,
+  "id": "metrix.dox2040",
+  "name": "Metrix DOX2040",
+  "kind": "oscilloscope",
+  "protocol": "scpi",
+  "revision": 2,
+  "sources": {
+    "remote_manual": "https://static.chipdip.ru/lib/383/DOC044383920.pdf",
+    "manual": "https://www.ghvtrading.cz/data/katalog/dokumenty/1949-metrix-navod-k-obsluze-metrix-dox-2025-2040-2100-anglicky_main.pdf",
+    "software": "https://www.metrix.fr/en/support/telechargement/results/nid/6990"
+  },
+  "commands": [
+    {
+      "id": "idn",
+      "category": "Système",
+      "label": "Identification",
+      "template": "*IDN?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Rend « *IDN METRIX,<modèle>,<numéro de série>,<version> »."
+    },
+    {
+      "id": "vdiv_get",
+      "category": "Voies",
+      "label": "Lire Échelle verticale",
+      "template": "{channel}:VDIV?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "La réponse porte l'en-tête : « C1:VDIV 5.00E-01V »."
+    },
+    {
+      "id": "vdiv_set",
+      "category": "Voies",
+      "label": "Échelle verticale",
+      "template": "{channel}:VDIV {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V/div",
+          "example": 0.5
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "De 2 mV à 10 V par division."
+    },
+    {
+      "id": "offset_get",
+      "category": "Voies",
+      "label": "Lire Décalage",
+      "template": "{channel}:OFST?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "La réponse porte l'en-tête : « C1:VDIV 5.00E-01V »."
+    },
+    {
+      "id": "offset_set",
+      "category": "Voies",
+      "label": "Décalage",
+      "template": "{channel}:OFST {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "V",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "coupling_get",
+      "category": "Voies",
+      "label": "Lire Couplage",
+      "template": "{channel}:CPL?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "La réponse porte l'en-tête : « C1:VDIV 5.00E-01V »."
+    },
+    {
+      "id": "coupling_set",
+      "category": "Voies",
+      "label": "Couplage",
+      "template": "{channel}:CPL {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        },
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "D1M",
+            "A1M",
+            "GND"
+          ],
+          "example": "D1M"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "A1M : alternatif, D1M : continu, 1 MΩ ; GND : masse."
+    },
+    {
+      "id": "trace_get",
+      "category": "Voies",
+      "label": "Lire Affichage",
+      "template": "{channel}:TRA?",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "La réponse porte l'en-tête : « C1:VDIV 5.00E-01V »."
+    },
+    {
+      "id": "trace_set",
+      "category": "Voies",
+      "label": "Affichage",
+      "template": "{channel}:TRA {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        },
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "OFF",
+            "ON"
+          ],
+          "example": "OFF"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "time_get",
+      "category": "Horizontal",
+      "label": "Lire base de temps",
+      "template": "TDIV?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "La réponse porte l'en-tête : « C1:VDIV 5.00E-01V »."
+    },
+    {
+      "id": "time_set",
+      "category": "Horizontal",
+      "label": "Base de temps",
+      "template": "TDIV {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "s/div",
+          "example": 0.001
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "run",
+      "category": "Acquisition",
+      "label": "Démarrer acquisition",
+      "template": "TRMD AUTO",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "stop",
+      "category": "Acquisition",
+      "label": "Arrêter",
+      "template": "STOP",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Arrête l'acquisition aussitôt ; « TRMD STOP » fait de même."
+    },
+    {
+      "id": "single",
+      "category": "Acquisition",
+      "label": "Monocoup",
+      "template": "TRMD SINGLE",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "auto",
+      "category": "Acquisition",
+      "label": "Autoset",
+      "template": "ASET",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas_vpp",
+      "category": "Mesures",
+      "label": "Crête à crête",
+      "template": "{channel}:PAVA? PKPK",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Rend « C1:PAVA PKPK,1.20E+00V » : le paramètre, puis sa valeur et son unité."
+    },
+    {
+      "id": "meas_freq",
+      "category": "Mesures",
+      "label": "Fréquence",
+      "template": "{channel}:PAVA? FREQ",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Rend « C1:PAVA PKPK,1.20E+00V » : le paramètre, puis sa valeur et son unité."
+    },
+    {
+      "id": "meas_rms",
+      "category": "Mesures",
+      "label": "RMS",
+      "template": "{channel}:PAVA? RMS",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Rend « C1:PAVA PKPK,1.20E+00V » : le paramètre, puis sa valeur et son unité."
+    },
+    {
+      "id": "meas_period",
+      "category": "Mesures",
+      "label": "Période",
+      "template": "{channel}:PAVA? PER",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "remote_manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Rend « C1:PAVA PKPK,1.20E+00V » : le paramètre, puis sa valeur et son unité."
+    },
+    {
+      "id": "wave",
+      "category": "Trace",
+      "label": "Données de trace",
+      "template": "{channel}:WF? DAT2",
+      "operation": "query",
+      "parameters": [
+        {
+          "name": "channel",
+          "type": "enum",
+          "values": [
+            "C1",
+            "C2"
+          ],
+          "example": "C1"
+        }
+      ],
+      "response": {
+        "mode": "data",
+        "type": "bytes",
+        "framing": "instrument_specific"
+      },
+      "verification": "candidate",
+      "source": "remote_manual",
+      "allowExecution": false,
+      "effect": "read",
+      "notes": "Le manuel cite « <trace>:WaveForm? » et ses blocs DESC, TEXT, TIME, DAT1, DAT2, sans décrire le sélecteur DAT2 ni le format des octets (réglé par WAVEFORM_SETUP)."
+    }
+  ],
+  "hardwareTested": false,
+  "manufacturer": "Metrix",
+  "model": "DOX2040",
+  "transport": {
+    "type": "visa_usbtmc",
+    "alternatives": [
+      "rs232",
+      "lan"
+    ],
+    "resourceTemplate": "USB0::<VID>::<PID>::<SERIAL>::INSTR",
+    "txTerminator": "\n",
+    "rxTerminator": null,
+    "timeoutMs": 3000,
+    "settingsStatus": "verify_on_device"
+  },
+  "notes": [
+    "Commandes relevées dans le manuel de commande à distance de la série DOX2000 (Metrix X04007A02, révision 1.1, 2017), qui couvre les DOX2040, DOX2050 et DOX2100.",
+    "Le manuel donne trois liaisons : USBTMC (par VISA), RS232 et réseau (*OPT? rend « RS232,NET,USBTMC ») ; l'oscilloscope n'a pas de GPIB.",
+    "Les réponses portent l'en-tête de la commande : « C1:VDIV? » rend « C1:VDIV 5.00E-01V », « *IDN? » rend « *IDN METRIX,… ». Le nombre se lit après l'espace.",
+    "Données de trace (WF?) : le manuel décrit le bloc de données sans en donner le format ni le sélecteur DAT2 ; la commande reste à vérifier sur l'instrument."
+  ]
+}

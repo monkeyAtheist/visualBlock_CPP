@@ -6,7 +6,7 @@
 # Aucune dépendance : C++17 et la bibliothèque standard (plus Winsock et les bibliothèques du système
 # sous Windows).
 cmake_minimum_required(VERSION 3.10)
-project(filaire VERSION 0.28.0 LANGUAGES CXX)
+project(filaire VERSION 0.62.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,11 +22,17 @@ add_library(filaire_objets OBJECT
   src/analysis.cpp
   src/app.cpp
   src/blocks.cpp
+  src/cdecl.cpp
   src/codegen.cpp
+  src/compile.cpp
+  src/dll.cpp
   src/embedded_assets.cpp
   src/formats.cpp
   src/macros.cpp
   src/http.cpp
+  src/instrument_console.cpp
+  src/instrument_transport.cpp
+  src/instruments.cpp
   src/json.cpp
   src/main.cpp
   src/model.cpp
@@ -61,7 +67,8 @@ if(WIN32)
 endif()
 
 foreach(cible ${FILAIRE_CIBLES})
-  target_link_libraries(${cible} PRIVATE Threads::Threads)
+  # dlopen : VISA, chargé à la demande par la console des instruments (0.30).
+  target_link_libraries(${cible} PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
   if(WIN32)
     target_link_libraries(${cible} PRIVATE ws2_32 shell32 user32 advapi32)
     if(MINGW)

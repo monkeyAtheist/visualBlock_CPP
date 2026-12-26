@@ -5,8 +5,11 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <ios>
+#include <limits>
 #include <set>
 #include <sstream>
+#include <system_error>
 
 #if FL_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -20,7 +23,7 @@
 
 namespace fl {
 
-const char* const kVersion = "0.28.0";
+const char* const kVersion = "0.62.0";
 
 // ---------------------------------------------------------------------------------------------
 // Chemins
@@ -381,7 +384,7 @@ const std::set<std::string>& reservedWords()
         "switch", "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename",
         "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
         // Noms à éviter dans le code généré.
-        "main", "std", "flrt", "flg", "args", "argc", "argv", "NULL", "EOF", "errno", "stdin", "stdout", "stderr",
+        "main", "std", "flrt", "flg", "flt", "args", "argc", "argv", "NULL", "EOF", "errno", "stdin", "stdout", "stderr",
         "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "size_t",
         // Macros de <windows.h>, qu'un bloc C++ du projet peut inclure avant le code du VI…
         "min", "max", "near", "far", "small", "hyper", "interface", "pascal", "cdecl", "IN", "OUT", "OPTIONAL",
@@ -491,6 +494,22 @@ std::string cppDoubleLiteral(double v)
     }
     std::string s = buf;
     if (s.find_first_of(".eE") == std::string::npos) s += ".0";
+    if (std::signbit(v)) s = "(" + s + ")";
+    return s;
+}
+
+std::string cppFloatLiteral(float v)
+{
+    if (std::isnan(v)) return "std::numeric_limits<float>::quiet_NaN()";
+    if (std::isinf(v)) return v > 0 ? "std::numeric_limits<float>::infinity()" : "(-std::numeric_limits<float>::infinity())";
+    char buf[40];
+    for (int prec = 6; prec <= 9; ++prec) {
+        std::snprintf(buf, sizeof buf, "%.*g", prec, static_cast<double>(v));
+        if (std::strtof(buf, nullptr) == v) break;
+    }
+    std::string s = buf;
+    if (s.find_first_of(".eE") == std::string::npos) s += ".0";
+    s += "f";
     if (std::signbit(v)) s = "(" + s + ")";
     return s;
 }

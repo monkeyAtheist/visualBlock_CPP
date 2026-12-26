@@ -9,35 +9,79 @@
 import { h, s, clamp, snap, clone, SCOPE_GLYPHS } from './util.js';
 import {
   S, emit, proj, projectInfo, openVi, openGlobals, openMacros, openViMacros, createViWith, runCheck, reportError, Refusal, saveSettings, gatesOn,
+  typeNatures, projectTypes, memberKey, overloadSig, viOverloads, viShown, memberShown, shownText, viCalls,
 } from './store.js';
 import {
   describeNode, wirePath, routeWires, encodeRoute, moveSegment, simplifyRoute, legTo, finishTo, pointsToCotes, nearestOnPath, polylinePath,
-  ARG_NODES, GATES, gateOutline,
+  ARG_NODES, CALL_NODES, GATES, gateOutline,
 } from './geometry.js';
 import { FORMAT_NODES, formatDef } from './formats.js';
 import {
-  BASE_TYPES, typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline,
-  formatValue, lineRank,
+  typeLabel, typeClass, isConcrete, splitType, rankOf, makeType, defaultValue, valueText, parseValue, isEditable, isMultiline, isReference,
+  formatValue, lineRank, withBase, isCluster, isEnum, enumValues, enumName, isIntBase, isFloatBase, convertValue, isObject, isImage, isSound,
+  isDict, isWritableDict,
 } from './types.js';
 import {
   STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
-  frameWord, caseKind, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight,
+  frameWord, caseKind, caseEnum, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight, isParallel,
+  specializeText, parseSpecializeTypes,
 } from './structures.js';
 import { showMenu, showVariablePicker, showValuePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
 import { expectedAt, constantChoices, fitsType } from './choices.js';
 import { field, textInput, typeFields } from './fields.js';
-import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, CODE_HEAD, CODE_LINE, CODE_PAD, CODE_TAB } from './code.js';
+import { isCode, codePins, allCodePins, starterCode, pinNameError, freePinName, CODE_HEAD, CODE_LINE, CODE_PAD } from './code.js';
 import { showPose, rememberPosed } from './pose.js';
+import { plotStyles } from './plot.js';
+import { PLOTS } from './elements.js';
 import { catalog } from './catalog.js';
-import { repeatOf, inputRange, subviDef, REPEAT_PROP, memberDef, classOf, itemRange, resizeItems, blockInputs, blockOutputs } from './blocks.js';
+import {
+  repeatOf, inputRange, subviDef, REPEAT_PROP, memberDef, classOf, itemRange, resizeItems, blockInputs, blockOutputs, hasItems, itemsClass, isBundle, overlaps,
+  bundleDef, clusterOf, representedType, fieldsTypeOf, classTypeOf, classDef, isClassNode, objPropChoices, objPropItem, objPropText, objPropAllItems, resizeObjItems,
+  classMethods, classField, classFields, reachable, fieldAccess, fieldPaths, fnOf, constructorsOf,
+} from './blocks.js';
 import { macroCallDef, findMacro, visibleMacros, signatureOf } from './macrolist.js';
+import { attachEditor, renderProblems } from './editor.js';
+import { coloredLines } from './cpp.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
+
+// Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
+const OBTAIN_BLOCKS = {
+  queue: { block: 'sync.queue_obtain', label: 'Obtenir une file d\'attente' },
+  notifier: { block: 'sync.notifier_obtain', label: 'Obtenir un notificateur' },
+  mutex: { block: 'sync.mutex_obtain', label: 'Obtenir un verrou' },
+  semaphore: { block: 'sync.semaphore_obtain', label: 'Obtenir un sémaphore' },
+  barrier: { block: 'sync.barrier_obtain', label: 'Obtenir une barrière' },
+  rwlock: { block: 'sync.rwlock_obtain', label: 'Obtenir un verrou lecteurs-écrivain' },
+  counter: { block: 'sync.counter_obtain', label: 'Obtenir un compteur' },
+  stop_token: { block: 'sync.stop_obtain', label: 'Obtenir un jeton d\'arrêt' },
+  // Les références de la famille Liaisons (0.35) : plusieurs blocs en ouvrent une.
+  link: { block: 'link.serial_open', label: 'Ouvrir un port série', more: ['link.tcp_connect', 'link.pipe_open', 'link.process_start', 'ssh.open'] },
+  listener: { block: 'link.tcp_listen', label: 'Écouter un port (TCP)', more: ['link.pipe_listen'] },
+  udp: { block: 'link.udp_open', label: 'Ouvrir un socket UDP' },
+  ssh: { block: 'ssh.connection', label: 'Connexion SSH' },   // 0.37
+  // Celles de la famille Web (0.36).
+  web_session: { block: 'web.session', label: 'Session web' },
+  web_server: { block: 'web.serve', label: 'Servir (HTTP)' },
+  // pin : la sortie à câbler, quand ce n'est pas la première (« Attendre une requête » rend d'abord le serveur).
+  web_request: { block: 'web.wait_request', label: 'Attendre une requête', pin: 'request' },
+  // Celle de la famille Système (0.48) : une fenêtre se trouve, ou s'attend.
+  window: { block: 'system.window_find', label: 'Trouver une fenêtre', more: ['system.window_wait', 'system.window_active'] },
+  // Celle de la famille Image (0.50) : une image se lit, se crée ou se capture.
+  image: { block: 'image.read', label: 'Lire une image', more: ['image.new', 'image.capture_screen'] },
+  // Celles de la famille Vidéo (0.51) : une caméra s'ouvre ; une vidéo se crée, ou s'ouvre pour la lire.
+  camera: { block: 'video.camera_open', label: 'Ouvrir une caméra' },
+  video: { block: 'video.create', label: 'Créer une vidéo', more: ['video.open'] },
+  // Celle de la famille Son (0.52) : un son se lit, se génère ou s'enregistre.
+  sound: { block: 'sound.read', label: 'Lire un son', more: ['sound.generate', 'sound.record'] },
+  // Celle de la famille Bluetooth (0.58) : un appareil BLE se connecte.
+  ble: { block: 'bt.connect', label: 'Connecter un appareil BLE' },
+};
 
 // Une structure, pour la nommer dans une phrase : « le tunnel d'entrée de la boucle For » (fiche d'un fil, 0.20).
 const STRUCT_OF = {
   while: 'la boucle While', for: 'la boucle For', timed: 'la boucle cadencée', case: 'la condition', sequence: 'la séquence',
-  disable: 'la désactivation', try: 'la gestion d\'erreur',
+  disable: 'la désactivation', try: 'la gestion d\'erreur', task: 'la tâche', exclusive: 'la section exclusive', specialize: 'la spécialisation',
 };
 
 const ROOT = { owner: null, frame: 0 };
@@ -54,6 +98,9 @@ const UNWRAP = {
   case: 'Retirer la condition, garder ce cas',
   disable: 'Retirer la désactivation, garder ce cadre',
   try: 'Retirer la gestion d\'erreur, garder ce cadre',
+  task: 'Retirer la tâche, garder son contenu',
+  exclusive: 'Retirer la section exclusive, garder son contenu',
+  specialize: 'Retirer la spécialisation, garder ce cadre',
 };
 
 
@@ -139,6 +186,23 @@ function placeAside(items, moves) {
     it.n.x = it.x + (m ? m.dx : 0);
     it.n.y = it.y + (m ? m.dy : 0);
   }
+}
+
+// Les morceaux colorés d'une ligne de code, à la longueur de la ligne affichée (line), tabulations en
+// quatre espaces, « … » au bout d'une ligne coupée.
+function clipColored(parts, line) {
+  const cut = line.endsWith('…') ? line.length - 1 : Infinity;
+  const out = [];
+  let n = 0;
+  for (const p of parts) {
+    if (n >= cut) break;
+    let text = p.text.replace(/\t/g, '    ');
+    if (n + text.length > cut) text = text.slice(0, cut - n);
+    n += text.length;
+    if (text) out.push({ text, cls: p.cls });
+  }
+  if (cut !== Infinity) out.push({ text: '…', cls: '' });
+  return out.length ? out : [{ text: line, cls: '' }];
 }
 
 export class DiagramView {
@@ -230,6 +294,9 @@ export class DiagramView {
     // gates : les blocs booléens se dessinent en portes logiques (réglage du workspace, 0.23, par défaut depuis la 0.28).
     const ctx = {
       blocks: p.blocks, analysis: p.analysis, vi, coerced: new Set(vi?.coerced || []), variable,
+      types: projectTypes(doc.project),   // les types du projet (0.38) : les broches d'« Assembler » et de « Désassembler »
+      members: projectInfo(doc.project)?.members || {},   // les membres des classes (0.41) : les broches de leurs nœuds
+      here: { cls: doc.cls, member: doc.member, role: doc.role },   // le membre que l'on regarde : « Méthode parente » (0.44)
       debug: !!S.info?.settings?.debug, gates: gatesOn(),
     };
     // Appeler une macro (0.28) : la macro-fonction appelée, vue comme un bloc.
@@ -314,13 +381,14 @@ export class DiagramView {
   titleOf(node) {
     if (!node) return 'un bloc';
     if (node.type === 'var') return `${this.doc.resolve(node.props.var)?.name || 'variable'} (${node.props.access === 'write' ? 'écriture' : 'lecture'})`;
-    if (node.type === 'subvi') return node.props.vi;
+    if (node.type === 'subvi') return proj(this.doc.project).analysis?.vis?.[node.props.vi]?.fn || node.props.vi;
     if (isStructure(node)) return STRUCT[node.type].title;
     if (isCode(node)) return this.measure(node).title;
     const g = this.measure(node);
     if (g.kind === 'member') return g.title;
     if (g.kind === 'macro') return g.full ? `macro ${g.full}` : 'valeur d\'une macro';   // 0.25
     if (g.kind === 'macrocall') return g.full ? `appel de ${g.full}` : 'appel d\'une macro';   // 0.28
+    if (node.type === 'toenum') return g.title;   // « Vers État » (0.39)
     return g.kind === 'const' ? g.text : (this.blockDef(node)?.name || node.type);
   }
 
@@ -668,7 +736,7 @@ export class DiagramView {
           s('title', { text: g.full }));
         if (g.pickX) {
           el.append(s('g', { class: 'var-pick value-pick', 'data-node': node.id },
-            s('title', { text: 'Choisir une des valeurs attendues' }),
+            s('title', { text: g.enumeration ? 'Choisir une autre valeur de l\'énumération' : 'Choisir une des valeurs attendues' }),
             s('rect', { class: 'hit', x: g.pickX - 7, y: 1, width: 14, height: g.h - 2 }),
             s('path', { d: `M${g.pickX - 3.5} 8l3.5 4l3.5 -4z` })));
         }
@@ -712,13 +780,34 @@ export class DiagramView {
             s('path', { class: 'vi-glyph', d: 'M8 7h4v4h-4zM16 11h4v4h-4zM12 9h2v4h2' }),
             s('text', { class: 'nt-title', x: 26, y: 14, text: g.title }));
         } else if (g.kind === 'member') {
-          // Nœud de propriétés (trois traits, une rangée par propriété) ou de méthode (un f).
+          // Nœud de propriétés (trois traits, une rangée par propriété) ou de méthode (un f) ; « Assembler »
+          // et « Désassembler » (0.38) : les accolades d'un cluster, une rangée par champ.
+          const cluster = isBundle(node);
+          // Les nœuds d'une classe (0.41) : « + » instancie, « ƒ » appelle, « × » détruit, « • » est cet objet ; sur un
+          // objet, « Assembler » et « Désassembler » gardent leurs accolades, à la couleur des objets.
+          const klass = isClassNode(node);
+          const onObject = cluster && !!classTypeOf(projectTypes(this.doc.project), node.props.type);
+          const glyph = klass ? { new: '+', invoke: 'ƒ', delete: '×', self: '•', objprop: '≡', parent: '↑' }[node.type] : cluster ? '{}' : node.type === 'prop' ? '≡' : 'ƒ';
+          const about = klass ? { new: 'Instancier une classe', invoke: 'Appeler une méthode', delete: 'Détruire un objet', self: 'Cet objet', objprop: 'Propriétés d\'un objet',
+            parent: 'Méthode parente : ce membre, tel que la classe de base le définit' }[node.type]
+            + (g.missing ? (node.type === 'parent' ? ' : rien à exécuter ici'
+              : node.type === 'invoke' && classTypeOf(projectTypes(this.doc.project), node.props.type) ? ' : méthode à choisir' : ' : classe à choisir') : '')
+            : onObject ? (node.type === 'bundle' ? 'Changer des attributs d\'un objet' : 'Lire des attributs d\'un objet')
+              : cluster ? (node.type === 'bundle' ? 'Assembler un cluster' : 'Désassembler un cluster') + (g.missing ? ' : type à choisir' : '')
+                : (node.type === 'prop' ? 'Propriétés' : 'Méthode') + (g.missing ? ' d\'un type de valeur inconnu' : '');
           el.append(
-            s('text', { class: 'member-glyph', x: 8, y: 14.5, text: node.type === 'prop' ? '≡' : 'ƒ' }),
+            s('text', { class: 'member-glyph' + (klass || onObject ? ' object-glyph' : cluster ? ' cluster-glyph' : ''), x: cluster ? 6 : 8, y: 14.5, text: glyph }),
             s('text', { class: 'nt-title', x: 22, y: 14, text: g.title }),
-            s('title', { text: (node.type === 'prop' ? 'Propriétés' : 'Méthode') + (g.missing ? ' d\'un type de valeur inconnu' : '') }));
+            s('title', { text: about }));
         } else {
           el.append(s('text', { class: 'nt-title', x: 8, y: 14, text: g.title }));
+        }
+        if (g.caption) {
+          // La légende d'un bloc (0.30) : la commande d'un bloc d'instrument, sous son titre.
+          el.append(s('g', { class: 'caption-strip' },
+            s('title', { text: g.fullCaption }),
+            s('rect', { class: 'strip', x: 4, y: 23, width: g.w - 8, height: 15, rx: 2 }),
+            s('text', { class: 'nt-format', x: 8, y: 34.5, 'xml:space': 'preserve', text: g.caption })));
         }
         for (const p of g.inputs) el.append(s('text', { class: 'nt-pin', x: 9, y: p.y + 4, text: p.name }));
         for (const p of g.outputs) el.append(s('text', { class: 'nt-pin end', x: g.w - 9, y: p.y + 4, text: p.name }));
@@ -740,6 +829,13 @@ export class DiagramView {
           s('text', { class: 'nt-title', x: 8, y: 14, text: g.shownTitle }),
           s('text', { class: 'nt-tag', x: g.w - 8, y: 14, text: 'C++' }));
         const text = s('g', { class: 'code-text' }, s('title', { text: 'Double-clic : modifier le code' }));
+        // Le texte en couleurs (0.31), coupé comme la géométrie le coupe : tabulations en quatre espaces,
+        // une ligne trop longue finie par « … ».
+        const all = projectInfo(this.doc.project)?.macros;
+        const colored = coloredLines(String(node.props.text ?? '').replace(/\r/g, ''), {
+          pins: new Set(allCodePins(node).map((p) => p.name)),
+          macros: new Set([...visibleMacros(all, this.doc.macros, false), ...visibleMacros(all, this.doc.macros, true)].map((m) => m.name)),
+        });
         g.lines.forEach((line, i) => {
           const fault = faults?.get(i + 1);
           if (fault) {
@@ -747,7 +843,10 @@ export class DiagramView {
               class: 'code-fault ' + fault, x: g.gutterL, y: CODE_HEAD + 3 + i * CODE_LINE, width: g.w - g.gutterL - g.gutterR, height: CODE_LINE,
             }));
           }
-          if (line) text.append(s('text', { class: 'nt-code', x: textX, y: CODE_HEAD + 15 + i * CODE_LINE, 'xml:space': 'preserve', text: line }));
+          if (line) {
+            text.append(s('text', { class: 'nt-code', x: textX, y: CODE_HEAD + 15 + i * CODE_LINE, 'xml:space': 'preserve' },
+              clipColored(colored[i] || [], line).map((p) => (p.cls ? s('tspan', { class: p.cls, text: p.text }) : p.text))));
+          }
         });
         if (g.empty) text.append(s('text', { class: 'nt-code hint', x: textX, y: CODE_HEAD + 15, text: '// double-clic : écrire le code' }));
         if (g.hidden > 0) {
@@ -820,22 +919,29 @@ export class DiagramView {
     // l'origine de la structure.
     const layers = [
       s('rect', { class: 'halo', width: g.w, height: g.h, rx }),
+      // Une boucle For aux tours parallèles (0.34) : deux bords de plus derrière elle, en bas et à droite,
+      // comme une pile de feuilles : plusieurs exemplaires du cadre s'exécutent à la fois.
+      g.parallel ? s('path', { class: 'parallel-stack', d: `M8 ${g.h + 4}H${g.w + 4}V8M14 ${g.h + 8}H${g.w + 8}V14` }) : null,
       s('rect', { class: 'area', width: g.w, height: g.h, rx }),
       // Passages d'une séquence à plat : le trait qui traverse les cadres placés entre celui qui écrit
       // et celui qui lit. Il passe sous leurs blocs.
       ...g.through.map((line) => {
         const d = `M${line.x1} ${line.y}H${line.x2}`;
-        return s('g', { class: 'through ' + typeClass(line.type) }, s('path', { class: 'line', d }), lineRank(line.type) > 1 ? s('path', { class: 'core', d }) : null);
+        return s('g', { class: 'through ' + typeClass(line.type) }, s('path', { class: 'line', d }), lineRank(line.type) > 1 || isReference(line.type) || isCluster(line.type) || isImage(line.type) || isSound(line.type) || isDict(line.type) ? s('path', { class: 'core', d }) : null);
       }),
       ...visibleFrames(node).map((k) => this.renderScope(node.frames[k], node, ox + node.x, oy + node.y, k)),
     ];
     // Le cadre qu'une désactivation écarte est hachuré, comme du code mis en commentaire.
     if (g.idle) layers.push(s('rect', { class: 'idle-veil', x: 1.2, y: 1.2, width: g.w - 2.4, height: g.h - 2.4 }));
     layers.push(s('rect', { class: 'frame', width: g.w, height: g.h, rx }));
-    // Ce qui distingue d'un coup d'œil une boucle cadencée (un filet intérieur, comme un cadran) et une
-    // gestion d'erreur (un trait épais à gauche, comme un garde-fou).
+    // Ce qui distingue d'un coup d'œil une boucle cadencée (un filet intérieur, comme un cadran), une
+    // gestion d'erreur (un trait épais à gauche, comme un garde-fou) et une tâche (deux traits à gauche,
+    // comme deux fils qui avancent ensemble).
     if (node.type === 'timed') layers.push(s('rect', { class: 'timed-rim', x: 4, y: 4, width: g.w - 8, height: g.h - 8, rx: 6 }));
     if (node.type === 'try') layers.push(s('path', { class: 'try-rail', d: `M3.5 1V${g.h - 1}` }));
+    if (node.type === 'task') layers.push(s('path', { class: 'task-rail', d: `M4 1V${g.h - 1}M8 1V${g.h - 1}` }));
+    // Une section exclusive (0.33) : un double bord, comme une enceinte fermée.
+    if (node.type === 'exclusive') layers.push(s('rect', { class: 'exclusive-rim', x: 3.5, y: 3.5, width: g.w - 7, height: g.h - 7, rx: 3 }));
     layers.push(grab);
     el.append(...layers);
 
@@ -872,11 +978,15 @@ export class DiagramView {
       x += g.frameW + 40;
     }
     if (g.stateText) {
-      legend.append(s('g', { class: 'state-chip', 'data-node': node.id, transform: `translate(${x} 0)` },
-        s('title', { text: g.state === 'off' ? 'Désactivée : le cadre Inactif s\'exécute. Cliquer pour activer.'
-          : g.state === 'on' ? 'Activée : le cadre Actif s\'exécute. Cliquer pour désactiver.'
-            : g.state === 'macro' ? `Le cadre Actif est compilé quand la condition est vraie : ${node.props?.condition || '(pas de condition)'}. Cliquer pour la modifier.`
-              : 'Le cadre Actif s\'exécute quand « Débogage » est coché, le cadre Inactif sinon. Cliquer pour désactiver.' }),
+      // Celle d'une spécialisation (0.57) ne se clique pas : elle dit quels appels gardent le cadre affiché.
+      const users = g.users ? (g.users.length ? `T = ${g.users.map(typeLabel).join(', ')} : ${g.users.length === 1 ? 'cet appel garde' : 'ces appels gardent'} ce cadre.`
+        : 'Aucun appel du projet ne garde ce cadre : il n\'est pas compilé.') : null;
+      const tip = users || (g.state === 'off' ? 'Désactivée : le cadre Inactif s\'exécute. Cliquer pour activer.'
+        : g.state === 'on' ? 'Activée : le cadre Actif s\'exécute. Cliquer pour désactiver.'
+          : g.state === 'macro' ? `Le cadre Actif est compilé quand la condition est vraie : ${node.props?.condition || '(pas de condition)'}. Cliquer pour la modifier.`
+            : 'Le cadre Actif s\'exécute quand « Débogage » est coché, le cadre Inactif sinon. Cliquer pour désactiver.');
+      legend.append(s('g', { class: 'state-chip' + (users ? ' types' : ''), 'data-node': node.id, transform: `translate(${x} 0)` },
+        s('title', { text: tip }),
         s('rect', { class: 'chip-bg', x: 0, y: -8, width: g.stateW, height: 16, rx: 8 }),
         s('text', { class: 'nt-legend', x: g.stateW / 2, y: 4, 'text-anchor': 'middle', text: g.stateText })));
     }
@@ -921,6 +1031,15 @@ export class DiagramView {
       // Registre sur une variable (0.20) : le nom de la variable, dehors, devant la borne de gauche.
       if (t.bound) el.classList.add('bound');
       if (t.label !== undefined) el.append(s('text', { class: 'shift-var' + (t.missing ? ' missing' : ''), x: -11, y: 4, text: t.label }));
+    } else if (t.kind === 'token') {
+      // Le jeton d'arrêt d'une tâche (0.33) : le carré plein d'un bouton d'arrêt, de la couleur du jeton.
+      el.append(s('rect', { x: -9, y: -9, width: 18, height: 18, rx: 2 }), s('rect', { class: 'token-glyph', x: -4, y: -4, width: 8, height: 8, rx: 1 }));
+    } else if (t.kind === 'lock') {
+      // Le verrou d'une section exclusive (0.33) : un cadenas.
+      el.append(
+        s('rect', { x: -9, y: -9, width: 18, height: 18, rx: 2 }),
+        s('path', { class: 'lock-shackle', d: 'M-2.9 -0.6V-2.6A2.9 2.9 0 0 1 2.9 -2.6V-0.6' }),
+        s('rect', { class: 'lock-body', x: -4.4, y: -0.8, width: 8.8, height: 6.2, rx: 1 }));
     } else if (t.kind === 'stop') {
       // Arrêter si vrai : le carré plein d'un bouton d'arrêt. Continuer si vrai : une flèche qui reboucle.
       el.append(
@@ -936,7 +1055,9 @@ export class DiagramView {
   }
 
   drawPin(node, p, dir, side) {
-    const tip = p.name + (p.note ? ' ' + p.note : '') + ` : ${typeLabel(p.type)}` + (p.coerced ? ' (conversion automatique)' : '');
+    // Une entrée facultative (0.36) : la session d'une requête, que l'on peut laisser sans fil.
+    const tip = p.name + (p.note ? ' ' + p.note : '') + ` : ${typeLabel(p.type)}` + (p.optional && dir === 'in' ? ' (facultative)' : '') +
+      (p.coerced ? ' (conversion automatique)' : '');
     const el = s('g', {
       class: `pin ${dir} ${typeClass(p.type)}` + (p.coerced ? ' coerced' : '') + (p.bare ? ' bare' : ''),
       transform: `translate(${p.x} ${p.y})`,
@@ -1002,13 +1123,14 @@ export class DiagramView {
   }
 
   drawWire(wire, a, b, d, selected, error, pts = []) {
-    // Un fil de tableau est épais ; à deux dimensions et plus, c'est un trait double.
+    // Un fil de tableau est épais ; à deux dimensions et plus, c'est un trait double. Celui d'une référence
+    // (0.33), file d'attente, verrou…, un trait double fin, comme un conduit.
     const cls = ['wire', typeClass(a.type)];
     if (selected) cls.push('selected');
     if (error || a.missing || b.missing) cls.push('broken');
     const el = s('g', { class: cls.join(' '), 'data-id': wire.id },
       s('path', { class: 'hit', d }), s('path', { class: 'sel', d }), s('path', { class: 'line', d }),
-      lineRank(a.type) > 1 ? s('path', { class: 'core', d }) : null);
+      lineRank(a.type) > 1 || isReference(a.type) || isCluster(a.type) || isImage(a.type) || isSound(a.type) || isDict(a.type) ? s('path', { class: 'core', d }) : null);
     // Chaque segment se saisit pour être déplacé en travers de sa direction : le pointeur le dit.
     for (let k = 0; k + 1 < pts.length; k++) {
       const [x1, y1] = pts[k];
@@ -1101,7 +1223,7 @@ export class DiagramView {
     const cell = (label, value, cls) => h('div', { class: 'cart-cell ' + (cls || '') },
       h('span', { class: 'cart-key' }, label), h('span', { class: 'cart-val', title: value }, value));
     this.cartouche.replaceChildren(
-      h('div', { class: 'cart-title', title: doc.description || '' }, doc.name),
+      h('div', { class: 'cart-title', title: doc.description || '' }, doc.cls ? `${doc.member} (${doc.cls})` : doc.name),   // un membre de classe (0.41)
       cell('Projet', doc.project),
       cell('Blocs', String(doc.nodeCount)),
       cell('Fils', String(doc.wireCount)),
@@ -1497,7 +1619,7 @@ export class DiagramView {
     }
 
     const switchEl = e.target.closest('.frame-switch');
-    const chipEl = e.target.closest('.state-chip');
+    const chipEl = e.target.closest('.state-chip:not(.types)');
     const countEl = e.target.closest('.count-grip');
     const gripEl = e.target.closest('.band-grip');
     const resizeEl = e.target.closest('.resize');
@@ -1535,7 +1657,7 @@ export class DiagramView {
       if (!range) return;
       this.select([node.id]);
       this.updateSelectionClasses();
-      const had = node.type === 'prop' ? [...(node.props.items || [])] : node.props[REPEAT_PROP];
+      const had = hasItems(node) ? [...(node.props.items || [])] : node.props[REPEAT_PROP];
       this.drag = { type: 'count', node, sy: w.y, start: range.count, range, had, moved: false };
       this.capture(e);
       return;
@@ -1817,14 +1939,14 @@ export class DiagramView {
         const range = this.countRange(d.node);
         if (range.count === d.start) {
           // Revenu au nombre de départ : rien n'a changé, rien à enregistrer ni à annuler.
-          if (d.node.type === 'prop') d.node.props.items = d.had;
+          if (hasItems(d.node)) d.node.props.items = d.had;
           else if (d.had === undefined) delete d.node.props[REPEAT_PROP];
           else d.node.props[REPEAT_PROP] = d.had;
           doc.undoStack.pop();
           doc.touch();
           this.render();
         } else {
-          const lost = d.node.type === 'prop' ? doc.setItems(d.node, d.node.props.items)
+          const lost = hasItems(d.node) ? doc.setItems(d.node, d.node.props.items)
             : doc.setRepeat(d.node, this.repeatDef(d.node), range.count - range.fixed);
           this.growChain(doc.entry(d.node.id).owner);
           doc.commit();
@@ -2197,6 +2319,7 @@ export class DiagramView {
     toast(owner.type === 'sequence'
       ? `Un fil ne remonte pas vers un cadre précédent : le cadre ${to + 1} s'exécute avant le cadre ${from + 1}.`
       : owner.type === 'case' ? 'Deux cas d\'une condition ne se relient pas par un fil : un seul s\'exécute.'
+        : owner.type === 'specialize' ? 'Deux cadres d\'une spécialisation ne se relient pas par un fil : un appel n\'en garde qu\'un.'
         : owner.type === 'try' ? 'Les cadres d\'une gestion d\'erreur ne se relient pas par un fil : ce qu\'ils partagent entre par un tunnel, ou passe par une variable.'
           : 'Les deux cadres d\'une désactivation ne se relient pas par un fil : un seul s\'exécute.', 'error');
   }
@@ -2374,9 +2497,23 @@ export class DiagramView {
         // Câbler le sélecteur d'une condition lui donne la nature de ce qu'il reçoit, et ses cas
         // suivent, tant que rien de ce qui y a été saisi ne s'y perd. Sinon l'erreur de type le dit,
         // et le réglage se fait dans les propriétés.
+        // Une énumération du projet (0.39) : la condition aiguille sur elle, un cas par valeur.
         const target = made && inp.pin === 'sel' && inp.side !== 'inner' ? doc.node(inp.node) : null;
-        const kind = { bool: 'bool', i32: 'int', f64: 'int', string: 'string' }[a?.type];
-        if (target?.type === 'case' && kind && kind !== caseKind(target) && !doc.caseKindLoses(target, kind)) doc.setCaseKind(target, kind);
+        const base = rankOf(a?.type) === 0 ? splitType(a?.type).base : null;
+        const named = base && isEnum(base) ? base : null;
+        const kind = named ? 'enum' : base === 'bool' || base === 'string' ? base : isIntBase(base) || isFloatBase(base) ? 'int' : null;
+        if (target?.type === 'case' && kind && (kind !== caseKind(target) || (named && target.props.type !== named)) && !doc.caseKindLoses(target, kind, named)) {
+          doc.setCaseKind(target, kind, named);
+        }
+        // Un objet câblé sur « Méthode », « Propriétés » ou « Détruire » (0.42) : le nœud prend sa classe, comme le nœud
+        // Invoke de LabVIEW prend celle de sa référence. Sa méthode et ses lignes suivent, par leur nom.
+        const fed = made && inp.pin === 'o' && inp.side !== 'inner' ? doc.node(inp.node) : null;
+        const fedClass = rankOf(a?.type) === 0 && isObject(a?.type) ? splitType(a.type).base : null;
+        if (fed && fedClass && ['invoke', 'objprop', 'delete'].includes(fed.type) && fed.props.type !== fedClass) {
+          const props = this.classPropsFor(fed, fedClass);
+          const def = classDef({ ...fed, props }, projectTypes(doc.project), proj(doc.project).analysis, projectInfo(doc.project)?.members);
+          doc.setMember(fed, props, { ins: new Set((def?.inputs || []).map((p) => p.id)), outs: new Set((def?.outputs || []).map((p) => p.id)) });
+        }
       });
     } else if (d.apart) {
       // Ce fil ne se pose pas : on dit pourquoi. Un fil décroché pour l'occasion retrouve sa place.
@@ -2530,6 +2667,8 @@ export class DiagramView {
         name: doc.uniqueVariableName(String(props.name || base).trim() || base), type, scope,
         default: isConcrete(type) ? defaultValue(type) : undefined,
       });
+      // Un graphe (0.60) : la variable a déjà son indicateur sur la face-avant, sous cette forme.
+      if (props.panel && typeof props.panel === 'object') doc.setPanelItem('v:' + v.id, { ...props.panel });
       return { var: v.id, access };
     }
     if (item.type === 'comment') return { text: props.text ?? 'Commentaire' };
@@ -2598,7 +2737,8 @@ export class DiagramView {
       return;
     }
     if (item.project && item.project !== this.doc.project) {
-      reportError(new Refusal('Un sous-VI doit appartenir au même projet que le VI qui l\'appelle.'));
+      reportError(new Refusal(item.type === 'subvi' ? 'Un sous-VI doit appartenir au même projet que le VI qui l\'appelle.'
+        : String(item.type).startsWith('dll.') ? 'Une fonction d\'une bibliothèque ne sert que dans son projet.' : 'Une classe ne sert que dans son projet.'));
       return;
     }
     if (item.type === 'subvi' && item.props?.vi === this.doc.name) {
@@ -2699,9 +2839,9 @@ export class DiagramView {
       this.growChain(scope.owner);
     });
     emit('selection');
-    // L'ordre d'exécution, avant et après : ce qui a changé se dit, et se montre.
-    await runCheck(doc.project);
-    const analysis = proj(doc.project).analysis;
+    // L'ordre d'exécution, avant et après : ce qui a changé se dit, et se montre. L'analyse est celle de l'état d'après
+    // l'extraction, même si une autre vérification est partie depuis.
+    const analysis = (await runCheck(doc.project)) || proj(doc.project).analysis;
     const inside = analysis?.vis?.[name]?.sequence || {};
     const after = analysis?.vis?.[doc.name]?.sequence || {};
     const remarks = [];
@@ -2941,6 +3081,8 @@ export class DiagramView {
     if (!node || !g) return;
     if (node.type === 'subvi') {
       if (!g.missing) openVi(doc.project, node.props.vi).catch(reportError);
+    } else if (this.memberOf(node)) {
+      openVi(doc.project, this.memberOf(node)).catch(reportError);   // un nœud d'une classe (0.41) : le membre qu'il exécute
     } else if (g.kind === 'const' && g.type === 'bool') {
       doc.change(() => {
         node.props.value = !node.props.value;
@@ -2960,6 +3102,8 @@ export class DiagramView {
       this.pickMacro(id);
     } else if (node.type === 'case' && caseKind(node) !== 'bool') {
       this.editCaseValues(node, shownFrame(node));
+    } else if (node.type === 'specialize') {
+      this.editSpecializeTypes(node, shownFrame(node));
     }
   }
 
@@ -2972,21 +3116,54 @@ export class DiagramView {
     const kind = caseKind(node);
     const frame = node.frames[k];
     if (kind === 'bool' || !frame) return;
+    // Sur une énumération (0.39) : les noms de ses valeurs, que la boîte rappelle.
+    const enumType = caseEnum(node);
+    const names = enumType ? (enumValues(enumType) || []).map((v) => v.name) : [];
     const text = await askText({
       title: frame.default ? 'Valeurs du cas par défaut' : 'Valeurs de ce cas',
       label: kind === 'int'
         ? 'Entiers qui mènent à ce cas, séparés par des virgules'
-        : 'Textes qui mènent à ce cas, séparés par des virgules (entre guillemets s\'ils en contiennent une)',
-      value: caseValuesText(frame),
+        : kind === 'enum' ? `Valeurs de « ${enumType} » qui mènent à ce cas, séparées par des virgules${names.length ? ' : ' + names.join(', ') : ''}`
+          : 'Textes qui mènent à ce cas, séparés par des virgules (entre guillemets s\'ils en contiennent une)',
+      value: caseValuesText(frame, enumType),
       validate: (v) => {
-        const parsed = parseCaseValues(v, kind);
+        const parsed = parseCaseValues(v, kind, enumType);
         if (!parsed.ok) return parsed.error;
         return parsed.values.length || frame.default ? null : 'Il faut au moins une valeur : seul le cas par défaut peut s\'en passer.';
       },
     });
     if (typeof text !== 'string' || !this.doc?.node(node.id)) return;
-    const parsed = parseCaseValues(text, kind);
+    const parsed = parseCaseValues(text, kind, enumType);
     if (parsed.ok) this.setCaseValues(node, node.frames.indexOf(frame), parsed.values);
+  }
+
+  // Types qu'accepte un cadre d'une spécialisation (0.57) : des sortes de type, des types précis, et « défaut ».
+  async editSpecializeTypes(node, k) {
+    const frame = node.frames[k];
+    if (node.type !== 'specialize' || !frame) return;
+    const text = await askText({
+      title: 'Types de ce cadre',
+      label: 'Sortes de type (entier, flottant, booléen, chaîne, tableau…), types précis (f64, Mesure…) et « défaut », séparés par des virgules',
+      value: specializeText(frame),
+      validate: (v) => {
+        const parsed = parseSpecializeTypes(v);
+        if (!parsed.ok) return parsed.error;
+        return parsed.values.length || parsed.fallback ? null : 'Donnez au moins un type, ou « défaut ».';
+      },
+    });
+    if (typeof text !== 'string' || !this.doc?.node(node.id)) return;
+    const parsed = parseSpecializeTypes(text);
+    if (parsed.ok) this.setSpecializeTypes(node, node.frames.indexOf(frame), parsed.values, parsed.fallback);
+  }
+
+  // Les types d'un cadre de spécialisation, et s'il est le cadre par défaut.
+  setSpecializeTypes(node, k, values, fallback = !!node.frames[k]?.default) {
+    if (!node.frames[k]) return;
+    this.doc.change(() => {
+      this.doc.setSpecializeTypes(node, k, values);
+      this.doc.setSpecializeDefault(node, k, fallback);
+    });
+    emit('selection');
   }
 
   // Donne ses valeurs à un cas. Une valeur ne mène qu'à un cas : prise à un autre, on le dit.
@@ -2997,7 +3174,8 @@ export class DiagramView {
       moved = this.doc.setCaseValues(node, k, values);
     });
     if (moved.length) {
-      const list = moved.map((v) => (typeof v === 'string' ? JSON.stringify(v) : String(v))).join(', ');
+      const enumType = caseEnum(node);
+      const list = moved.map((v) => (enumType ? `« ${enumName(enumType, v)} »` : typeof v === 'string' ? JSON.stringify(v) : String(v))).join(', ');
       toast(moved.length === 1 ? `${list} menait à un autre cas : il mène maintenant à celui-ci.` : `${list} menaient à d'autres cas : ils mènent maintenant à celui-ci.`, 'info', 5000);
     }
     emit('selection');
@@ -3005,7 +3183,8 @@ export class DiagramView {
 
   // Change ce sur quoi une condition aiguille. Vers un booléen, il ne reste que deux cas : on le
   // demande avant d'en supprimer qui contiennent quelque chose.
-  async setCaseKind(node, kind) {
+  // enumType (0.39) : le nom de l'énumération, pour une condition qui aiguille sur elle.
+  async setCaseKind(node, kind, enumType = null) {
     const doc = this.doc;
     const extra = kind === 'bool' ? node.frames.slice(2) : [];
     const blocks = extra.reduce((sum, frame) => sum + frame.nodes.length, 0);
@@ -3022,7 +3201,19 @@ export class DiagramView {
       }
     }
     this.closeEditor(true);
-    doc.change(() => doc.setCaseKind(node, kind));
+    doc.change(() => doc.setCaseKind(node, kind, enumType));
+    emit('selection');
+  }
+
+  // Sur une énumération (0.39) : un cas pour chaque valeur qui n'a pas encore le sien.
+  addEnumCases(node) {
+    const doc = this.doc;
+    let added = 0;
+    this.closeEditor(true);
+    doc.change(() => {
+      added = doc.addEnumCases(node);
+    });
+    if (!added) toast(node.frames.length >= MAX_FRAMES ? `Une condition a ${MAX_FRAMES} cas au plus.` : 'Chaque valeur de l\'énumération a déjà son cas.', 'info');
     emit('selection');
   }
 
@@ -3030,7 +3221,8 @@ export class DiagramView {
   addFrameTo(node, at, copyOf = null) {
     const doc = this.doc;
     if (node.frames.length >= MAX_FRAMES) {
-      toast(node.type === 'case' ? `Une condition a ${MAX_FRAMES} cas au plus.` : `Une séquence a ${MAX_FRAMES} cadres au plus.`, 'error');
+      toast(node.type === 'case' ? `Une condition a ${MAX_FRAMES} cas au plus.`
+        : node.type === 'specialize' ? `Une spécialisation a ${MAX_FRAMES} cadres au plus.` : `Une séquence a ${MAX_FRAMES} cadres au plus.`, 'error');
       return;
     }
     this.closeEditor(true);
@@ -3057,6 +3249,13 @@ export class DiagramView {
       if (!yes || !this.doc?.node(node.id)) return;
     }
     this.doc.change(() => this.doc.removeFrame(node, node.frames.indexOf(frame)));
+    emit('selection');
+  }
+
+  // Déplace un cadre d'une place (delta : −1 ou +1) : l'ordre où une spécialisation (0.57) essaie ses cadres.
+  moveFrameOf(node, k, delta) {
+    this.closeEditor(true);
+    this.doc.change(() => this.doc.moveFrame(node, k, delta));
     emit('selection');
   }
 
@@ -3099,7 +3298,7 @@ export class DiagramView {
     let node = doc?.node(id);
     if (!isStructure(node)) return;
     this.closeEditor(true);
-    const all = isLoop(node) || node.type === 'sequence';
+    const all = isLoop(node) || node.type === 'sequence' || node.type === 'task' || node.type === 'exclusive';
     const shown = shownFrame(node);
     if (!all && node.frames.some((frame, k) => k !== shown && frame.nodes.length)) {
       const word = frameWord(node);
@@ -3185,6 +3384,21 @@ export class DiagramView {
     emit('selection');
   }
 
+  // Boucle For (0.34) : ses tours en même temps, ou l'un après l'autre ; et sur combien de fils d'exécution
+  // (0 : autant que de cœurs ; −1 : un par tour).
+  setParallel(node, on, workers) {
+    this.doc.change(() => {
+      if (on) node.props.parallel = true;
+      else delete node.props.parallel;
+      if (workers !== undefined) {
+        if (workers) node.props.workers = workers;
+        else delete node.props.workers;
+      }
+      if (!on) delete node.props.workers;
+    });
+    emit('selection');
+  }
+
   // Entrées du menu d'une structure, pour le cadre qui se trouve sous le pointeur.
   structureMenu(node, w) {
     const doc = this.doc;
@@ -3201,16 +3415,27 @@ export class DiagramView {
           else node.props.condition = 'continue';
         }),
       });
+    } else if (node.type === 'for') {
+      // Les tours l'un après l'autre, ou en même temps (0.34).
+      const parallel = isParallel(node);
+      items.push({ label: parallel ? 'Exécuter les tours l\'un après l\'autre' : 'Exécuter les tours en parallèle', action: () => this.setParallel(node, !parallel) });
     } else if (node.type === 'case') {
       if (caseKind(node) === 'bool') {
+        // Les énumérations du projet (0.39), tant qu'elles tiennent dans le menu.
+        const enums = projectTypes(doc.project).filter((t) => t.kind === 'enum').slice(0, 6);
         items.push(
           { label: `Afficher le cas ${frameLabel(node, next)}`, action: () => this.showFrame(node, next) },
           { label: 'Aiguiller sur un entier', action: () => this.setCaseKind(node, 'int') },
-          { label: 'Aiguiller sur une chaîne', action: () => this.setCaseKind(node, 'string') });
+          { label: 'Aiguiller sur une chaîne', action: () => this.setCaseKind(node, 'string') },
+          ...enums.map((t) => ({ label: `Aiguiller sur l'énumération ${t.name}`, action: () => this.setCaseKind(node, 'enum', t.name) })));
       } else {
+        const onEnum = caseKind(node) === 'enum';
         items.push(
           { label: 'Valeurs de ce cas…', action: () => this.editCaseValues(node, k) },
           { label: 'En faire le cas par défaut', disabled: !!node.frames[k].default, action: () => doc.change(() => doc.setDefaultCase(node, k)) },
+          onEnum && node.frames[k].default && (node.frames[k].values || []).length
+            ? { label: 'Ne plus en faire le cas par défaut', action: () => doc.change(() => doc.clearDefaultCase(node, k)) } : null,
+          onEnum ? { label: 'Ajouter un cas pour chaque valeur', action: () => this.addEnumCases(node) } : null,
           { label: 'Ajouter un cas après', action: () => this.addFrameTo(node, k + 1) },
           { label: 'Dupliquer ce cas', action: () => this.addFrameTo(node, k + 1, k) },
           { label: 'Supprimer ce cas', disabled: count <= 2, danger: true, action: () => this.removeFrameOf(node, k) });
@@ -3236,6 +3461,18 @@ export class DiagramView {
       for (let f = 0; f < count; f++) {
         if (f !== k) items.push({ label: `Afficher le cadre « ${frameLabel(node, f)} »`, action: () => this.showFrame(node, f) });
       }
+    } else if (node.type === 'specialize') {
+      // Spécialisation (0.57) : les types du cadre, le cadre par défaut, l'ordre des cadres, qui compte.
+      const fallback = !!node.frames[k].default;
+      items.push(
+        count > 1 ? { label: `Afficher le cadre « ${frameLabel(node, next)} »`, action: () => this.showFrame(node, next) } : null,
+        { label: 'Types de ce cadre…', action: () => this.editSpecializeTypes(node, k) },
+        { label: fallback ? 'Ne plus en faire le cadre par défaut' : 'En faire le cadre par défaut', action: () => this.setSpecializeTypes(node, k, node.frames[k].values || [], !fallback) },
+        { label: 'Ajouter un cadre après', action: () => this.addFrameTo(node, k + 1) },
+        { label: 'Dupliquer ce cadre', action: () => this.addFrameTo(node, k + 1, k) },
+        { label: 'Essayer ce cadre plus tôt', disabled: k === 0, action: () => this.moveFrameOf(node, k, -1) },
+        { label: 'Essayer ce cadre plus tard', disabled: k === count - 1, action: () => this.moveFrameOf(node, k, 1) },
+        { label: 'Supprimer ce cadre', disabled: count <= 1, danger: true, action: () => this.removeFrameOf(node, k) });
     }
     return items;
   }
@@ -3386,8 +3623,9 @@ export class DiagramView {
     const doc = this.doc;
     const v = doc.view;
     const o = this.pos.get(node.id);
-    // Un tableau se saisit comme il s'affiche : « 1; 2.5; 4 » (une chaîne par ligne pour des chaînes).
-    const lines = field === 'value' && lineRank(g.type) > 0 && isMultiline(g.type);
+    // Un tableau se saisit comme il s'affiche : « 1; 2.5; 4 » (une chaîne par ligne pour des chaînes). Un dictionnaire (0.56),
+    // une entrée par ligne.
+    const lines = field === 'value' && (lineRank(g.type) > 0 || isDict(g.type)) && isMultiline(g.type);
     const multiline = field === 'text' || lines;
     const current = field === 'value' ? valueText(g.type, node.props.value ?? defaultValue(g.type), node.props.base) : String(node.props[field] ?? '');
     const input = h(multiline ? 'textarea' : 'input', {
@@ -3503,16 +3741,18 @@ export class DiagramView {
     ed.closeComplete?.();   // la liste de complétion d'un nœud de code (0.28)
     if (save) ed.commit();
     ed.input.remove();
+    ed.remove?.();          // le calque coloré et la liste des fautes d'un nœud de code (0.31)
   }
 
   // ------------------------------------------------------------------------------------------
   // Nœud de code C++
   // ------------------------------------------------------------------------------------------
 
-  // Le texte se modifie sur place, dans un champ posé sur sa zone. Tab indente, Maj+Tab désindente,
-  // Entrée garde le retrait de la ligne ; Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne.
-  // Ctrl+Espace (0.28) propose ce que le code peut nommer : ses broches, les macros du projet et du VI.
-  // line : ligne où placer le curseur (celle d'une erreur) ; à défaut, la fin du texte.
+  // Le texte se modifie sur place, dans l'éditeur de code (0.31, editor.js) posé sur sa zone : coloré, ses
+  // fautes soulignées et listées sous lui, la complétion qui s'ouvre d'elle-même (ou par Ctrl+Espace),
+  // l'aide de signature d'une macro-fonction. Tab indente, Maj+Tab désindente, Entrée garde le retrait
+  // de la ligne ; Ctrl+Entrée ou un clic ailleurs valide, Échap abandonne (une liste ouverte se ferme
+  // d'abord). line : ligne où placer le curseur (celle d'une erreur) ; à défaut, la fin du texte.
   editCode(node, line = 0) {
     this.closeEditor(true);
     const doc = this.doc;
@@ -3520,18 +3760,20 @@ export class DiagramView {
     const g = this.geo.get(node.id);
     const o = this.pos.get(node.id);
     if (!g || !o) return;
+    const style = {
+      left: Math.round(v.x + (o.x + g.gutterL) * v.k) + 'px',
+      top: Math.round(v.y + (o.y + CODE_HEAD) * v.k) + 'px',
+      width: Math.max(220, Math.round((g.w - g.gutterL - g.gutterR) * v.k)) + 'px',
+      height: Math.max(84, Math.round((g.h - CODE_HEAD) * v.k)) + 'px',
+      fontSize: Math.max(11, 12 * v.k) + 'px',
+      lineHeight: Math.max(15, CODE_LINE * v.k) + 'px',
+      padding: `${Math.round(2 * v.k)}px ${Math.round((CODE_PAD - 2) * v.k)}px`,
+    };
     const input = h('textarea', {
-      class: 'inline-edit cpp', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', wrap: 'off', 'aria-label': 'Code C++ du nœud',
-      style: {
-        left: Math.round(v.x + (o.x + g.gutterL) * v.k) + 'px',
-        top: Math.round(v.y + (o.y + CODE_HEAD) * v.k) + 'px',
-        width: Math.max(220, Math.round((g.w - g.gutterL - g.gutterR) * v.k)) + 'px',
-        height: Math.max(84, Math.round((g.h - CODE_HEAD) * v.k)) + 'px',
-        fontSize: Math.max(11, 12 * v.k) + 'px',
-        lineHeight: Math.max(15, CODE_LINE * v.k) + 'px',
-        padding: `${Math.round(2 * v.k)}px ${Math.round((CODE_PAD - 2) * v.k)}px`,
-      },
+      class: 'inline-edit cpp', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', wrap: 'off', 'aria-label': 'Code C++ du nœud', style,
     });
+    const pre = h('pre', { class: 'inline-edit cpp cf-hl', 'aria-hidden': 'true', style });
+    const faults = h('ul', { class: 'cf-problems cf-float', hidden: true, style: { left: style.left, top: (parseFloat(style.top) + parseFloat(style.height)) + 'px' } });
     input.value = String(node.props.text ?? '');
 
     const commit = () => {
@@ -3541,151 +3783,57 @@ export class DiagramView {
         node.props.text = text;
       });
     };
-    // Insère comme si c'était tapé : l'annulation du champ (Ctrl+Z) le défait.
-    const insert = (text, start = input.selectionStart, end = input.selectionEnd) => {
-      input.setSelectionRange(start, end);
-      if (!document.execCommand?.('insertText', false, text)) input.setRangeText(text, start, end, 'end');
-    };
-    const lineStart = (at) => input.value.lastIndexOf('\n', at - 1) + 1;
-    const indent = (less) => {
-      const { selectionStart: a, selectionEnd: b, value } = input;
-      if (a === b && !less) {
-        insert(CODE_TAB);
-        return;
-      }
-      // Les lignes touchées par la sélection gagnent ou perdent un retrait.
-      const from = lineStart(a);
-      const lines = value.slice(from, b).split('\n');
-      const out = lines.map((l) => (less ? l.replace(/^( {1,4}|\t)/, '') : (l ? CODE_TAB + l : l)));
-      insert(out.join('\n'), from, b);
-      const first = out[0].length - lines[0].length;
-      input.setSelectionRange(Math.max(from, a + first), from + out.join('\n').length);
-    };
-    const newline = () => {
-      const at = input.selectionStart;
-      const current = input.value.slice(lineStart(at), at);
-      const lead = /^[ \t]*/.exec(current)[0];
-      insert('\n' + lead + (/[{(\[]\s*$/.test(current) ? CODE_TAB : ''));
-    };
-
-    // Complétion (0.28) : la liste suit le mot que l'on tape ; Entrée ou Tab l'insère, Échap la ferme. Une
-    // macro-fonction s'insère avec ses parenthèses, le curseur entre elles ; une instruction, suivie d'un
-    // point-virgule.
-    let complete = null;   // { box, items, k, from }
-    const closeComplete = () => {
-      complete?.box.remove();
-      complete = null;
-    };
-    const candidates = () => {
+    const context = () => {
       const all = projectInfo(doc.project)?.macros;
-      return [
-        ...allCodePins(node).filter((p) => p.name).map((p) => ({ label: p.name, insert: p.name, hint: 'broche' })),
-        ...visibleMacros(all, doc.macros, true).filter((m) => m.active !== false && m.name).map((m) => ({
-          label: signatureOf(m), insert: m.name + '(', after: m.statement ? ');' : ')', hint: m.statement ? 'instruction' : 'macro-fonction',
-        })),
-        ...visibleMacros(all, doc.macros, false).filter((m) => m.active !== false && m.name).map((m) => ({
-          label: m.name + (m.value ? ` = ${m.value}` : ''), insert: m.name, hint: 'macro',
-        })),
-        { label: 'FL_DEBUG', insert: 'FL_DEBUG', hint: 'mode Débogage' },
-      ];
-    };
-    const showComplete = (k = 0) => {
-      const at = input.selectionStart;
-      const before = input.value.slice(0, at);
-      const word = /[A-Za-z_]\w*$/.exec(before)?.[0] || '';
-      const low = word.toLowerCase();
-      const items = candidates().filter((c) => c.insert.toLowerCase().startsWith(low) && c.insert !== word);
-      closeComplete();
-      if (!items.length) return;
-      // Sous le curseur : sa ligne et sa colonne, en caractères d'une police à chasse fixe.
-      const style = getComputedStyle(input);
-      const measure = document.createElement('canvas').getContext('2d');
-      measure.font = `${style.fontSize} ${style.fontFamily}`;
-      const cw = measure.measureText('0').width;
-      const lines = before.split('\n');
-      const col = lines[lines.length - 1].replace(/\t/g, '    ').length - word.length;
-      const x = parseFloat(input.style.left) + parseFloat(style.paddingLeft) + col * cw - input.scrollLeft;
-      const y = parseFloat(input.style.top) + parseFloat(style.paddingTop) + lines.length * parseFloat(style.lineHeight) - input.scrollTop + 2;
-      const box = h('div', { class: 'code-complete', role: 'listbox', 'aria-label': 'Complétion', style: { left: Math.round(x) + 'px', top: Math.round(y) + 'px' } },
-        items.map((c, j) => h('div', {
-          class: 'cc-item' + (j === k ? ' active' : ''), role: 'option', 'aria-selected': j === k ? 'true' : 'false',
-          onmousedown: (e) => {
-            e.preventDefault();   // le champ garde le focus
-            accept(j);
-          },
-        }, h('span', { class: 'cc-label' }, c.label), h('span', { class: 'cc-hint' }, c.hint))));
-      this.wrap.append(box);
-      complete = { box, items, k: Math.min(k, items.length - 1), from: at - word.length };
-    };
-    const moveComplete = (delta) => {
-      const k = (complete.k + delta + complete.items.length) % complete.items.length;
-      complete.box.children[complete.k]?.classList.remove('active');
-      complete.box.children[k]?.classList.add('active');
-      complete.box.children[k]?.scrollIntoView({ block: 'nearest' });
-      complete.k = k;
-    };
-    const accept = (k = complete?.k) => {
-      const c = complete?.items[k];
-      if (!c) return;
-      const from = complete.from;
-      closeComplete();
-      insert(c.insert + (c.after || ''), from, input.selectionStart);
-      if (c.after) {
-        const at = from + c.insert.length;
-        input.setSelectionRange(at, at);
+      const macros = new Map();
+      for (const m of [...visibleMacros(all, doc.macros, false), ...visibleMacros(all, doc.macros, true)]) {
+        if (m.active !== false && m.name) macros.set(m.name, m);
       }
+      return {
+        pins: allCodePins(node).filter((p) => p.name).map((p) => ({ name: p.name, type: p.type })),
+        macros, standard: projectInfo(doc.project)?.standard || 'c++17',
+        vis: viCalls(doc.project, doc.name),   // les VI qu'il peut appeler par leur nom (0.55)
+      };
     };
-    input.addEventListener('input', () => {
-      if (complete) showComplete(complete.k);
+    const editor = attachEditor(input, pre, {
+      mode: 'code', multiline: true, tabIndents: true, context,
+      onProblems: (found) => renderProblems(faults, found, input, 3),
+      onKeyDown: (e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        const key = e.key.toLowerCase();
+        // Enregistrer, compiler, exécuter : le texte est d'abord validé, puis le raccourci suit son cours.
+        if (e.key === 'F5' || (mod && (key === 's' || key === 'b'))) {
+          this.closeEditor(true);
+          return true;
+        }
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          this.closeEditor(false);
+          return true;
+        }
+        if (e.key === 'Enter' && mod) {
+          e.preventDefault();
+          this.closeEditor(true);
+          return true;
+        }
+        return false;
+      },
     });
 
-    this.editor = { input, commit, closeComplete };
-    input.addEventListener('keydown', (e) => {
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      // Enregistrer, compiler, exécuter : le texte est d'abord validé, puis le raccourci suit son cours.
-      if (e.key === 'F5' || (mod && (key === 's' || key === 'b'))) {
-        this.closeEditor(true);
-        return;
-      }
-      e.stopPropagation();
-      if (mod && e.key === ' ') {
-        e.preventDefault();
-        showComplete();
-        return;
-      }
-      if (complete) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          moveComplete(e.key === 'ArrowDown' ? 1 : -1);
-          return;
-        }
-        if ((e.key === 'Enter' && !mod) || e.key === 'Tab') {
-          e.preventDefault();
-          accept();
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          closeComplete();
-          return;
-        }
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') closeComplete();
-      }
-      if (e.key === 'Escape') {
-        this.closeEditor(false);
-      } else if (e.key === 'Enter' && mod) {
-        this.closeEditor(true);
-      } else if (e.key === 'Tab') {
-        e.preventDefault();
-        indent(e.shiftKey);
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        newline();
-      }
+    this.editor = {
+      input, commit,
+      closeComplete: () => editor.close(),
+      remove: () => {
+        editor.destroy();
+        pre.remove();
+        faults.remove();
+      },
+    };
+    input.addEventListener('blur', () => {
+      // Un clic dans la liste de complétion ne quitte pas l'éditeur : elle garde le focus de la zone.
+      this.closeEditor(true);
     });
-    input.addEventListener('blur', () => this.closeEditor(true));
-    this.wrap.append(input);
+    this.wrap.append(pre, input, faults);
     input.focus();
     const rows = input.value.split('\n');
     if (line >= 1 && line <= rows.length) {
@@ -3695,6 +3843,7 @@ export class DiagramView {
     } else {
       input.setSelectionRange(input.value.length, input.value.length);
     }
+    editor.paint();
   }
 
   // Ouvre le texte d'un nœud de code sur une ligne, une fois le nœud dessiné là où la vue vient de l'amener.
@@ -3720,10 +3869,10 @@ export class DiagramView {
         field('Nom', textInput('pin-name', state.name, (value) => {
           state.name = value.trim();
         }), entry ? 'La variable C++ par laquelle le code lit cette valeur.' : 'La variable C++ où le code range ce qu\'il rend.'),
-        typeFields(state.type, BASE_TYPES, (type) => {
+        typeFields(state.type, typeNatures(doc.project, state.type).natures, (type) => {
           state.type = type;
           refresh();
-        }),
+        }, typeNatures(doc.project, state.type).items),
         message,
       ],
       submit: () => {
@@ -3807,11 +3956,42 @@ export class DiagramView {
       // Type de ce qu'on créerait pour cette broche. Une entrée générique encore libre prend un flottant,
       // ou un tableau de flottants si elle attend un tableau (y compris un tunnel indexé, vu de dehors).
       const expectsArray = tunnel?.mode === 'index' && tunnel.kind === 'in' && ep.side === 'outer';
-      const type = isConcrete(pin.type) ? pin.type : makeType('f64', Math.max(rankOf(pin.declared ?? pin.type), expectsArray ? 1 : 0));
-      // Une matrice (0.19) : la constante matrice.
-      const wanted = type === 'mat' ? 'alg.matrix' : rankOf(type) === 0 ? 'const.' + type : rankOf(type) === 1 ? `const.${splitType(type).base}_array` : null;
+      // Une file d'attente encore générique (0.33) : une file de flottants, dont l'inspecteur change les éléments.
+      // L'entrée des blocs de bits (0.39), qui ne prend que des entiers : un entier (I32).
+      // Un dictionnaire encore générique (0.56) : de chaînes vers des flottants ; sa clé, une chaîne.
+      const declared = pin.declared ?? pin.type;
+      const declaredBase = splitType(declared).base;
+      const type = isConcrete(pin.type) ? pin.type
+        : isReference(declared) ? withBase(declaredBase, 'f64')
+          : declaredBase === 'dict' ? 'dict<string,f64>'
+            : declaredBase === 'key' ? makeType('string', rankOf(declared))
+              : makeType(declaredBase === 'int' ? 'i32' : 'f64', Math.max(rankOf(declared), expectsArray ? 1 : 0));
+      // Une matrice (0.19) : la constante matrice. Une session d'instrument (0.30) : le bloc qui l'ouvre. Une
+      // référence (0.33) : le bloc « Obtenir » qui la crée.
+      const session = type === 'instrument_session';
+      const obtain = OBTAIN_BLOCKS[splitType(type).base];
+      // Un nombre (0.39) : la constante entière ou la constante numérique, de ce type ; de même pour un tableau.
+      // Une énumération : sa constante.
+      const number = splitType(type).base;
+      const family = isIntBase(number) ? 'i32' : isFloatBase(number) ? 'f64' : number;
+      const named = rankOf(type) === 0 && isEnum(type) ? type : null;
+      // Un dictionnaire de nombres, de booléens ou de chaînes (0.56) : la constante dictionnaire.
+      const dict = isDict(type);
+      const wanted = session ? 'instrument.open' : obtain ? obtain.block : type === 'mat' ? 'alg.matrix' : named ? 'enum'
+        : dict ? (isWritableDict(type) ? 'const.dict' : null)
+          : rankOf(type) === 0 ? 'const.' + family : rankOf(type) === 1 ? `const.${family}_array` : null;
       // Pas de constante tableau pour tous les types (un tableau de complexes, 0.17) : rien à proposer.
-      const constant = wanted && this.blockDef({ type: wanted }) ? wanted : null;
+      const constant = named ? 'enum' : wanted && this.blockDef({ type: wanted }) ? wanted : null;
+      // Ce que la constante dit de son type : rien pour celui du bloc (I32, DBL), le type sinon ; l'énumération.
+      const constantType = named ? { type: named } : dict ? (constant && type !== this.blockDef({ type: constant })?.outputs?.[0]?.type ? { type } : {})
+        : family !== number && constant ? { type } : {};
+      // Une broche d'un cluster du projet (0.38) : « Assembler » pose de quoi le composer devant une entrée,
+      // « Désassembler » de quoi en lire les champs derrière une sortie, avec tous les champs du type.
+      const cluster = rankOf(type) === 0 ? clusterOf(projectTypes(doc.project), splitType(type).base) : null;
+      const clusterProps = cluster ? { type: cluster.name, items: (cluster.fields || []).map((f) => f.id) } : null;
+      // Une broche qui porte un objet (0.41) : ses méthodes, ses attributs, « Détruire » derrière une sortie ; « Instancier »
+      // devant une entrée, et « Cet objet » dans un membre de sa classe.
+      const objectItems = isObject(type) ? this.objectItems(splitType(type).base, ep) : null;
       const name = pin.bare ? (ep.pin === 'n' ? 'N' : '') : pin.name;   // les bornes d'une structure n'ont pas de nom à reprendre
       // Registres (0.20) : un tunnel devient un registre ; un registre travaille sur une copie ou une variable.
       const registers = this.registerItems(owner, tunnel).filter(Boolean);
@@ -3839,16 +4019,35 @@ export class DiagramView {
         { label: 'Descendre', disabled: rank === mine.length - 1, action: () => doc.change(() => doc.moveCodePin(owner, ep.pin, 1)) },
         { label: 'Retirer cette broche', danger: true, action: () => this.removeCodePin(owner, ep.pin) },
       ];
+      // Broche d'un champ montré par « Assembler » ou « Désassembler » (0.40) : il se change d'ici.
+      const shownField = isBundle(owner) && ep.side !== 'inner' && ep.pin !== 'o' && ep.pin !== 'out'
+        ? this.fieldMenu(owner, (owner.props.items || []).indexOf(ep.pin)) : null;
+      // Broche d'une ligne de « Propriétés » (0.42) : sa ligne se change d'ici. La broche porte le texte de la ligne.
+      const shownLine = owner.type === 'objprop' && ep.pin !== 'o' && ep.pin !== 'out' ? this.objPropLineItems(owner, (owner.props.items || []).indexOf(ep.pin)) : [];
       if (ep.dir === 'out') {
         // Dans une séquence : la valeur peut passer aux cadres suivants (c'est la seule façon de le
         // faire quand la séquence est empilée, où un fil ne se tire pas d'un cadre à l'autre).
         const onward = this.passTarget(ep);
         showMenu(e.clientX, e.clientY, [
+          ...shownLine,
+          shownField,
+          shownField ? '-' : null,
           indexing,
           ...registers,
           indexing || registers.length ? '-' : null,
           { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'write', scope: 'local', name } }, ep, 40) },
           { label: 'Créer une sortie du VI', action: () => this.attach({ type: 'var', props: { access: 'write', scope: 'out', name } }, ep, 40) },
+          // Un graphe de cette valeur (0.60) : une variable locale, et son indicateur sur la face-avant.
+          ...plotStyles(type, (t) => clusterOf(projectTypes(doc.project), t)?.fields || []).map((style) => ({
+            label: `Tracer sur un ${PLOTS[style].toLowerCase().replace('xy', 'XY')}`,
+            action: () => {
+              this.attach({ type: 'var', props: { access: 'write', scope: 'local', name: name || PLOTS[style].toLowerCase().replace('xy', 'XY'), panel: { style } } }, ep, 40);
+              toast('Le graphe est sur la face-avant de ce VI (Ctrl+E).', 'info', 5000);
+            },
+          })),
+          cluster ? { label: `Désassembler ${cluster.name}`, action: () => this.attach({ type: 'unbundle', props: clusterProps, inPin: 'o' }, ep, 60) } : null,
+          ...(objectItems?.out || []),
+          objectItems?.out.length ? '-' : null,
           onward ? { label: 'Passer cette valeur aux cadres suivants', action: () => this.passOn(ep, onward) } : null,
           removeTunnel ? '-' : null,
           removeTunnel,
@@ -3860,16 +4059,35 @@ export class DiagramView {
         // liste s'ouvre pour en choisir une autre ou en saisir une.
         const ctx = this.ctx || this.context();
         const expected = ep.side === 'inner' ? [] : expectedAt(doc, ctx, ep.node, ep.pin).filter((v) => fitsType(type, v));
-        const constantItem = expected.length ? { type: constant, props: { value: expected[0] }, pickValue: true } : { type: constant, props: {} };
-        // Assez loin de l'entrée pour qu'aucune des valeurs proposées, chevron compris, ne la recouvre.
-        const constantDx = expected.length
-          ? -Math.max(90, ...expected.map((value) => describeNode({ id: '', type: constant, props: { value } }, ctx).w + 40))
+        const constantItem = expected.length ? { type: constant, props: { ...constantType, value: expected[0] }, pickValue: true }
+          : { type: constant, props: { ...constantType }, pickValue: !!named, pin: obtain?.block === constant ? obtain.pin : undefined };
+        // Assez loin de l'entrée pour qu'aucune des valeurs proposées, chevron compris, ne la recouvre ; ni
+        // aucun des noms d'une énumération.
+        const offered = named ? (enumValues(named) || []).map((v) => v.id) : expected;
+        const constantDx = offered.length
+          ? -Math.max(90, ...offered.map((value) => describeNode({ id: '', type: constant, props: { ...constantType, value } }, ctx).w + 40))
           : -90;
         showMenu(e.clientX, e.clientY, [
+          ...shownLine,
+          shownField,
+          shownField ? '-' : null,
           indexing,
           ...registers,
           indexing || registers.length ? '-' : null,
-          constant ? { label: 'Créer une constante', action: () => this.attach(constantItem, ep, constantDx) } : null,
+          constant ? {
+            label: session ? 'Ouvrir un instrument' : obtain ? obtain.label : 'Créer une constante',
+            action: () => this.attach(constantItem, ep, session || obtain ? -180 : constantDx),
+          } : null,
+          // Une liaison s'ouvre de plusieurs façons (0.35) : les autres blocs qui en rendent une.
+          ...(constant && obtain?.more ? obtain.more : [])
+            .filter((block) => this.blockDef({ type: block }))
+            .map((block) => ({ label: this.blockDef({ type: block }).name, action: () => this.attach({ type: block, props: {} }, ep, -180) })),
+          // Le cadenas d'une section exclusive prend aussi un verrou lecteurs-écrivain ou un sémaphore (0.34).
+          ...(owner.type === 'exclusive' && ep.pin === 'lock' && ep.side !== 'inner' ? ['mutex', 'rwlock', 'semaphore'] : [])
+            .filter((base) => OBTAIN_BLOCKS[base].block !== constant)
+            .map((base) => ({ label: OBTAIN_BLOCKS[base].label, action: () => this.attach({ type: OBTAIN_BLOCKS[base].block, props: {} }, ep, -180) })),
+          cluster ? { label: `Assembler ${cluster.name}`, action: () => this.attach({ type: 'bundle', props: clusterProps }, ep, -240) } : null,
+          ...(objectItems?.in || []),
           { label: 'Créer une variable', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'local', name, dataType: type } }, ep, -110) },
           { label: 'Créer une entrée du VI', action: () => this.attach({ type: 'var', props: { access: 'read', scope: 'in', name, dataType: type } }, ep, -110) },
           wired || removeTunnel ? '-' : null,
@@ -3900,7 +4118,18 @@ export class DiagramView {
       // Un bloc booléen qui a une forme de porte logique : le réglage du workspace se change d'ici aussi.
       const gate = !many && !!GATES[this.blockDef(node)?.gate];
       const gates = gatesOn();
+      // À la hauteur d'un champ montré par « Assembler » ou « Désassembler » (0.40) : il se change d'ici.
+      const shownField = !many ? this.fieldMenuAt(node, w) : null;
+      // « Propriétés » d'un objet (0.42) : la ligne sous le pointeur, puis toutes à la fois.
+      const objprop = !many && node.type === 'objprop';
+      const shownLine = objprop ? this.objPropLineItems(node, this.objPropIndexAt(node, w)) : [];
       showMenu(e.clientX, e.clientY, [
+        ...shownLine,
+        objprop ? { label: 'Tout changer en lecture', action: () => this.objPropAll(node, false) } : null,
+        objprop ? { label: 'Tout changer en écriture', action: () => this.objPropAll(node, true) } : null,
+        objprop ? '-' : null,
+        shownField,
+        shownField ? '-' : null,
         code ? { label: 'Modifier le code', hint: 'double-clic', action: () => this.editCode(node) } : null,
         code ? { label: 'Ajouter une entrée…', action: () => this.editCodePin(node, 'inputs').catch(reportError) } : null,
         code ? { label: 'Ajouter une sortie…', action: () => this.editCodePin(node, 'outputs').catch(reportError) } : null,
@@ -3924,6 +4153,13 @@ export class DiagramView {
         target?.scope === 'global' ? { label: 'Ouvrir les variables globales', action: () => openGlobals(doc.project) } : null,
         variable ? '-' : null,
         node.type === 'subvi' && !many ? { label: 'Ouvrir le sous-VI', action: () => openVi(doc.project, node.props.vi).catch(reportError) } : null,
+        this.memberOf(node) && !many ? {
+          label: { new: 'Ouvrir le constructeur', invoke: 'Ouvrir la méthode', delete: 'Ouvrir le destructeur' }[node.type],
+          action: () => openVi(doc.project, this.memberOf(node)).catch(reportError),
+        } : null,
+        node.type === 'invoke' && !many ? this.methodMenu(node) : null,
+        !many ? this.overloadMenu(node) : null,
+        isClassNode(node) && !many ? this.classMenu(node) : null,
         isLoop(node) && !many ? { label: 'Ajouter un registre à décalage', action: () => this.addShiftRegister(node, w.y) } : null,
         ...(isStructure(node) && !many ? this.structureMenu(node, w) : []),
         (node.type === 'subvi' || isStructure(node)) && !many ? '-' : null,
@@ -3938,10 +4174,13 @@ export class DiagramView {
             { label: 'Une séquence', action: () => this.wrapSelection('sequence') },
             { label: 'Une gestion d\'erreur', action: () => this.wrapSelection('try') },
             { label: 'Une désactivation', action: () => this.wrapSelection('disable') },
+            { label: 'Une tâche', action: () => this.wrapSelection('task') },   // en même temps que le reste (0.29)
+            { label: 'Une section exclusive', action: () => this.wrapSelection('exclusive') },   // sous un verrou (0.33)
             '-',
             { label: '#ifdef…', action: () => this.wrapSelection('disable', 'ifdef') },   // compilation conditionnelle (0.28)
             { label: '#ifndef…', action: () => this.wrapSelection('disable', 'ifndef') },
             { label: '#if…', action: () => this.wrapSelection('disable', 'if') },
+            { label: 'Une spécialisation', action: () => this.wrapSelection('specialize') },   // un cadre par sorte de type (0.57)
           ],
         },
         { label: 'Désactiver ce code', action: () => this.wrapSelection('disable') },
@@ -4059,16 +4298,286 @@ export class DiagramView {
   }
 
   // Ce que règlent la poignée, le menu et le compteur d'un nœud : les entrées d'un bloc ou d'un appel,
-  // les propriétés d'un nœud de propriétés (0.19).
+  // les propriétés d'un nœud de propriétés (0.19), les champs d'« Assembler » et de « Désassembler » (0.38).
   countRange(node) {
-    if (node?.type === 'prop') return this.doc ? itemRange(node, proj(this.doc.project).blocks) : null;
+    if (hasItems(node)) {
+      return this.doc ? itemRange(node, proj(this.doc.project).blocks, projectTypes(this.doc.project), this.doc.cls || null, proj(this.doc.project).analysis) : null;
+    }
     return inputRange(this.repeatDef(node), node?.props);
+  }
+
+  // Ce dont un nœud montre des éléments : son type de valeur, ou son type du projet (blocks.js, itemsClass). Les
+  // attributs privés d'une classe (0.41) ne se montrent que dans ses membres.
+  itemsClassOf(node) {
+    return this.doc ? itemsClass(node, proj(this.doc.project).blocks, projectTypes(this.doc.project), this.doc.cls || null, proj(this.doc.project).analysis) : null;
+  }
+
+  // Le membre de classe qu'exécute un nœud d'une classe (0.41), sa clé ; null s'il n'en exécute aucun.
+  memberOf(node) {
+    if (!this.doc || !isClassNode(node) || node.type === 'self') return null;
+    const def = classDef(node, projectTypes(this.doc.project), proj(this.doc.project).analysis, projectInfo(this.doc.project)?.members,
+      { cls: this.doc.cls, member: this.doc.member, role: this.doc.role });
+    return def?.member ? memberKey(def.owner || def.cls.name, def.member.name) : null;
+  }
+
+  // Les méthodes qu'un nœud « Méthode » peut exécuter : celles de sa classe, puis celles dont elle hérite (0.44), chacune
+  // si elle se nomme d'ici (privée, protégée : blocks.js, reachable).
+  methodsOf(cls) {
+    return classMethods(projectTypes(this.doc.project), projectInfo(this.doc.project)?.members || {}, cls, this.doc.cls || null);
+  }
+
+  // Le libellé d'une méthode dans un menu (0.45) : le nom de sa fonction, et ses entrées quand elle en a plusieurs.
+  methodLabel(x, all) {
+    const fn = fnOf(x.m);
+    const keys = all.filter((y) => fnOf(y.m) === fn).map((y) => memberKey(y.cls, y.name));
+    if (keys.length < 2) return fn;
+    return `${fn} ${overloadSig(this.doc.project, memberKey(x.cls, x.name), keys) || `« ${x.name} »`}`;
+  }
+
+  // Le menu « Méthode » d'un nœud « Méthode » : une autre méthode de la classe. Une autre surcharge de la même fonction
+  // (0.45) garde les fils des broches de même nom.
+  methodMenu(node) {
+    const methods = this.methodsOf(node.props.type);
+    if (!methods.length) return null;
+    const current = methods.find((m) => m.name === node.props.method);
+    return {
+      label: 'Méthode',
+      items: methods.map((m) => ({
+        label: (m.name === node.props.method ? '✓ ' : '') + this.methodLabel(m, methods),
+        action: () => (current && m.name !== current.name && fnOf(m.m) === fnOf(current.m) ? this.switchOverload(node.id, { ...node.props, method: m.name })
+          : this.setClassProps(node.id, { ...node.props, method: m.name })),
+      })),
+    };
+  }
+
+  // Le menu « Surcharge » d'un appel de sous-VI (0.45) : une autre fonction de même nom ; « Constructeur » d'« Instancier »,
+  // ou de « Méthode parente » dans un constructeur : un autre constructeur. Les fils suivent les broches de même nom.
+  overloadMenu(node) {
+    const doc = this.doc;
+    if (node.type === 'subvi') {
+      const group = viOverloads(doc.project, node.props.vi);
+      if (!group.length) return null;
+      return {
+        label: 'Surcharge',
+        items: group.map((vi) => ({
+          label: (vi === node.props.vi ? '✓ ' : '') + shownText(viShown(doc.project, vi)),
+          action: () => vi !== node.props.vi && this.switchOverload(node.id, { ...node.props, vi }),
+        })),
+      };
+    }
+    const members = projectInfo(doc.project)?.members || {};
+    const found = node.type === 'new' ? constructorsOf(projectTypes(doc.project), members, node.props.type)
+      : node.type === 'parent' && doc.role === 'constructor' && doc.cls ? constructorsOf(projectTypes(doc.project), members, doc.cls, true) : null;
+    if (!found || found.list.length < 2) return null;
+    const current = node.props.ctor || found.list[0].name;
+    return {
+      label: 'Constructeur',
+      items: found.list.map((m) => ({
+        label: (m.name === current ? '✓ ' : '') + shownText(memberShown(doc.project, found.cls, m)),
+        action: () => m.name !== current && this.switchOverload(node.id, { ...node.props, ctor: m.name }),
+      })),
+    };
+  }
+
+  // Le menu « Classe » d'un nœud d'une classe (0.42) : une autre classe du projet.
+  classMenu(node) {
+    const classes = projectTypes(this.doc.project).filter((t) => t.kind === 'class');
+    if (!classes.length || node.type === 'self' || node.type === 'parent') return null;
+    // « Instancier » (0.44) : une interface ne s'instancie pas, une classe abstraite non plus.
+    const abstract = (t) => t.interface || !!proj(this.doc.project).analysis?.types?.[t.name]?.abstract;
+    return {
+      label: 'Classe',
+      items: classes.map((t) => ({
+        label: (t.name === node.props.type ? '✓ ' : '') + t.name,
+        disabled: node.type === 'new' && abstract(t) && t.name !== node.props.type,
+        hint: node.type === 'new' && abstract(t) ? (t.interface ? 'interface' : 'abstraite') : undefined,
+        action: () => this.retarget(node.id, t.name),
+      })),
+    };
+  }
+
+  // Ce que deviennent les réglages d'un nœud d'une classe qui passe à la classe cls (0.42) : « Méthode » garde sa méthode
+  // si cls en a une du même nom, et prend sinon sa première ; « Propriétés » garde ses lignes dont l'attribut se retrouve
+  // dans cls, par son nom, dans le même sens, ou prend sinon une ligne.
+  classPropsFor(node, cls) {
+    const types = projectTypes(this.doc.project);
+    const props = { ...node.props, type: cls };
+    if (node.type === 'invoke') {
+      const methods = this.methodsOf(cls);
+      props.method = methods.some((m) => m.name === node.props.method) ? node.props.method : methods[0]?.name || '';
+    }
+    // « Instancier » (0.45) : le constructeur choisi, s'il est de la nouvelle classe aussi ; sinon son premier.
+    if (node.type === 'new' && node.props.ctor) {
+      const found = constructorsOf(types, projectInfo(this.doc.project)?.members || {}, cls);
+      if (!found?.list.some((m) => m.name === node.props.ctor)) delete props.ctor;
+    }
+    if (node.type === 'objprop') {
+      const before = classTypeOf(types, node.props.type);
+      const choices = objPropChoices(classTypeOf(types, cls), this.doc.cls || null, proj(this.doc.project).analysis, types);
+      const kept = [];
+      for (const s of node.props.items || []) {
+        const { write, id } = objPropItem(s);
+        const name = before ? classField(types, before, id)?.field.name : undefined;   // un attribut hérité aussi (0.44)
+        const c = choices.find((x) => x.name === name && (write ? x.write : x.read));
+        const text = c ? objPropText(c.id, write) : null;
+        if (text && !kept.includes(text)) kept.push(text);
+      }
+      props.items = kept.length ? kept : resizeObjItems([], 1, choices);
+    }
+    return props;
+  }
+
+  retarget(id, cls) {
+    const node = this.doc.node(id);
+    if (!node || node.props.type === cls) return;
+    this.setClassProps(id, this.classPropsFor(node, cls));
+  }
+
+  // « Propriétés » d'un objet (0.42) : ce que sa classe offre d'ici (blocks.js, objPropChoices).
+  objPropChoicesOf(node) {
+    const types = projectTypes(this.doc.project);
+    return objPropChoices(classTypeOf(types, node.props.type), this.doc.cls || null, proj(this.doc.project).analysis, types);
+  }
+
+  // Le rang de la ligne de « Propriétés » à la hauteur de ce point du nœud (w : coordonnées du diagramme) ; -1 ailleurs.
+  objPropIndexAt(node, w) {
+    const y = w.y - this.doc.origin(node).y;
+    const g = describeNode(node, this.ctx || this.context());
+    const p = [...g.inputs, ...g.outputs].find((q) => q.id !== 'o' && q.id !== 'out' && Math.abs(q.y - y) <= 10);
+    return p ? (node.props.items || []).indexOf(p.id) : -1;
+  }
+
+  // Le menu de la k-ième ligne de « Propriétés » (0.42) : un autre attribut, dans le même sens ; passer en lecture ou en
+  // écriture. Hors de sa classe, un attribut privé ne se lit que par son getter, ne s'écrit que par son setter.
+  objPropLineItems(node, k) {
+    const items = node.props.items || [];
+    if (k < 0 || k >= items.length) return [];
+    const { write, id } = objPropItem(items[k]);
+    const choices = this.objPropChoicesOf(node);
+    const current = choices.find((c) => c.id === id);
+    const pick = {
+      label: 'Choisir l\'attribut',
+      items: choices.filter((c) => (write ? c.write : c.read)).map((c) => {
+        const text = objPropText(c.id, write);
+        const taken = text !== items[k] && items.includes(text);
+        const via = write ? c.set : c.get;
+        return {
+          label: (c.id === id ? '✓ ' : '') + c.name + (via ? ` (par ${via})` : ''),
+          disabled: taken,
+          hint: taken ? 'déjà montré' : undefined,
+          action: () => {
+            if (text !== items[k]) this.setMemberItem(node.id, k, text);
+          },
+        };
+      }),
+    };
+    const other = objPropText(id, !write);
+    const possible = current && (write ? current.read : current.write);
+    const toggle = {
+      label: write ? 'Changer en lecture' : 'Changer en écriture',
+      disabled: !possible || items.includes(other),
+      hint: items.includes(other) ? 'déjà sur le nœud' : current && !possible ? (write ? 'pas de getter' : 'pas de setter') : undefined,
+      action: () => this.setObjPropItems(node.id, items.map((s, j) => (j === k ? other : s))),
+    };
+    return [pick.items.length ? pick : null, toggle, '-'];
+  }
+
+  // Toutes les lignes de « Propriétés » en écriture (write), ou en lecture : celles qui le peuvent (objPropAllItems).
+  objPropAll(node, write) {
+    this.setObjPropItems(node.id, objPropAllItems(node.props.items || [], this.objPropChoicesOf(node), write));
+  }
+
+  // Les lignes de « Propriétés » (0.42) changent de sens : les fils des broches qui disparaissent tombent.
+  setObjPropItems(id, items) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node || node.type !== 'objprop' || JSON.stringify(items) === JSON.stringify(node.props.items || [])) return;
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setItems(node, items);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // Ce qu'offre une broche qui porte un objet de la classe cls (0.41) : derrière une sortie, ses méthodes, « Propriétés »
+  // pour lire ou écrire ses attributs (0.42), « Détruire » ; devant une entrée, « Instancier », et « Cet objet » dans un
+  // membre.
+  objectItems(cls, ep) {
+    const t = classTypeOf(projectTypes(this.doc.project), cls);
+    if (!t) return null;
+    const own = this.doc.cls === cls;
+    const choices = objPropChoices(t, this.doc.cls || null, proj(this.doc.project).analysis, projectTypes(this.doc.project));
+    const readable = choices.find((c) => c.read);
+    const writable = choices.find((c) => c.write);
+    const methods = this.methodsOf(cls);
+    return {
+      out: [
+        methods.length ? {
+          label: 'Appeler une méthode',
+          items: methods.map((m) => ({ label: this.methodLabel(m, methods), action: () => this.attach({ type: 'invoke', props: { type: cls, method: m.name }, inPin: 'o' }, ep, 60) })),
+        } : null,
+        readable ? { label: 'Lire une propriété', action: () => this.attach({ type: 'objprop', props: { type: cls, items: [readable.id] }, inPin: 'o' }, ep, 60) } : null,
+        writable ? { label: 'Écrire une propriété', action: () => this.attach({ type: 'objprop', props: { type: cls, items: ['=' + writable.id] }, inPin: 'o' }, ep, 60) } : null,
+        { label: 'Détruire l\'objet', action: () => this.attach({ type: 'delete', props: { type: cls }, inPin: 'o' }, ep, 60) },
+      ].filter(Boolean),
+      in: [
+        { label: `Instancier ${cls}`, action: () => this.attach({ type: 'new', props: { type: cls } }, ep, -180) },
+        own ? { label: 'Cet objet', action: () => this.attach({ type: 'self', props: { type: cls } }, ep, -110) } : null,
+      ].filter(Boolean),
+    };
+  }
+
+  // Une autre surcharge (0.45) du VI, de la méthode ou du constructeur qu'exécute le nœud : props, ses nouvelles propriétés.
+  // Chaque fil suit sa broche : vers celle du même nom, puis, dans l'ordre, vers celles qui restent ; les autres tombent.
+  switchOverload(id, props) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node) return;
+    const before = this.measure(node);
+    const after = describeNode({ ...node, props }, this.ctx || this.context());
+    const mapPins = (from, to) => {
+      const map = {};
+      const used = new Set();
+      const claim = (p, q) => {
+        map[p.id] = q ? q.id : null;
+        if (q) used.add(q.id);
+      };
+      for (const p of from) claim(p, to.find((q) => !used.has(q.id) && q.name === p.name && q.id === p.id) || null);
+      for (const p of from) if (!map[p.id]) claim(p, to.find((q) => !used.has(q.id) && q.name === p.name) || null);
+      for (const p of from) if (!map[p.id]) claim(p, to.find((q) => !used.has(q.id)) || null);
+      return map;
+    };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.replaceNode(node, node.type, props, { ins: mapPins(before.inputs, after.inputs), outs: mapPins(before.outputs, after.outputs) });
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // Un nœud d'une classe (0.41) change de classe ou de méthode : les fils des broches qui disparaissent tombent.
+  setClassProps(id, props) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    if (!node || !isClassNode(node)) return;
+    const def = classDef({ ...node, props }, projectTypes(doc.project), proj(doc.project).analysis, projectInfo(doc.project)?.members);
+    const pins = { ins: new Set((def?.inputs || []).map((p) => p.id)), outs: new Set((def?.outputs || []).map((p) => p.id)) };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setMember(node, props, pins);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
   }
 
   // Pendant le geste de la poignée : le nombre d'entrées, ou de propriétés (had : celles du départ).
   applyCount(node, count, had) {
-    if (node.type === 'prop') {
-      node.props.items = resizeItems(had, count, classOf(proj(this.doc.project).blocks, node.props.class));
+    if (hasItems(node)) {
+      node.props.items = resizeItems(had, count, this.itemsClassOf(node));
       return;
     }
     node.props[REPEAT_PROP] = count - this.countRange(node).fixed;
@@ -4086,7 +4595,7 @@ export class DiagramView {
     if (wanted === range.count) return;
     let lost = 0;
     doc.change(() => {
-      if (node.type === 'prop') lost = doc.setItems(node, resizeItems(node.props.items, wanted, classOf(proj(doc.project).blocks, node.props.class)));
+      if (hasItems(node)) lost = doc.setItems(node, resizeItems(node.props.items, wanted, this.itemsClassOf(node)));
       else lost = doc.setRepeat(node, def, wanted - range.fixed);
       this.growChain(doc.entry(id).owner);
     });
@@ -4094,11 +4603,57 @@ export class DiagramView {
     this.tellDropped(lost);
   }
 
-  // Nœud de propriétés (0.19) : la k-ième propriété en devient une autre ; ses fils la suivent.
+  // Le menu d'un champ montré par « Assembler » ou « Désassembler » (0.40) : les champs du type ; un champ qui est
+  // un cluster ouvre un sous-menu, le cluster entier en tête, puis ses propres champs, à toute profondeur. Un champ
+  // déjà montré ailleurs sur le nœud ne se choisit pas, ni, pour « Assembler », un champ qui en recouvre un autre.
+  fieldMenu(node, k) {
+    const types = projectTypes(this.doc.project);
+    const t = isBundle(node) ? fieldsTypeOf(types, node.props.type) : null;
+    const items = node.props.items || [];
+    if (!t || k < 0 || k >= items.length) return null;
+    const current = items[k];
+    const others = items.filter((x, j) => j !== k);
+    const taken = (path) => path !== current && (others.includes(path) || (node.type === 'bundle' && others.some((o) => overlaps(o, path))));
+    const pick = (path, label) => ({
+      label: (path === current ? '✓ ' : '') + label,
+      disabled: taken(path),
+      hint: taken(path) ? 'déjà montré' : undefined,
+      action: () => {
+        if (path !== current) this.setMemberItem(node.id, k, path);
+      },
+    });
+    // Les attributs d'une classe (0.41) : ceux qui se nomment d'ici, les hérités compris (0.44, « t1/f2 »).
+    const top = (type) => (type.kind === 'class'
+      ? classFields(types, type).filter((c) => reachable(types, c.owner.name, fieldAccess(c.field), this.doc.cls || null, type.name)).map((c) => ({ ...c.field, item: c.item }))
+      : type.fields || []);
+    const level = (type, prefix, seen) => (prefix ? type.fields || [] : top(type)).map((f) => {
+      const path = prefix ? `${prefix}.${f.id}` : f.item || f.id;
+      const inner = clusterOf(types, f.type);
+      if (!inner || seen.has(inner.name)) return pick(path, f.name);
+      return {
+        label: (current.startsWith(path + '.') ? '✓ ' : '') + f.name,
+        items: [pick(path, `${f.name} : le cluster entier`), '-', ...level(inner, path, new Set(seen).add(inner.name))],
+      };
+    });
+    return { label: 'Choisir le champ', items: level(t, '', new Set([t.name])) };
+  }
+
+  // Le même menu, pour le champ montré sous ce point du nœud (w : coordonnées du diagramme), s'il y en a un.
+  fieldMenuAt(node, w) {
+    if (!isBundle(node)) return null;
+    const g = describeNode(node, this.ctx || this.context());
+    const y = w.y - this.doc.origin(node).y;
+    const pins = node.type === 'unbundle' ? g.outputs : g.inputs.filter((p) => p.id !== 'o');
+    const p = pins.find((q) => Math.abs(q.y - y) <= 10);
+    return p ? this.fieldMenu(node, (node.props.items || []).indexOf(p.id)) : null;
+  }
+
+  // Nœud de propriétés (0.19) : la k-ième propriété en devient une autre ; ses fils la suivent. De même le
+  // k-ième champ d'« Assembler » ou de « Désassembler » (0.38), sous-champs compris (0.40).
   setMemberItem(id, k, propId) {
     const doc = this.doc;
     const node = doc.node(id);
-    if (!node || node.type !== 'prop') return;
+    if (!node || !hasItems(node)) return;
     doc.change(() => {
       doc.setItem(node, k, propId);
       this.growChain(doc.entry(id).owner);
@@ -4121,6 +4676,61 @@ export class DiagramView {
     });
     emit('selection');
     this.tellDropped(lost);
+  }
+
+  // « Assembler », « Désassembler » (0.38) : un autre type du projet. Le nœud montre alors tous ses champs,
+  // ou autant qu'avant s'il en montrait moins ; les fils des broches qui disparaissent tombent, celui du
+  // cluster lui-même reste.
+  setBundleType(id, name) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    const t = node && isBundle(node) ? fieldsTypeOf(projectTypes(doc.project), name) : null;
+    if (!t || node.props.type === name) return;
+    const had = (node.props.items || []).length;
+    // Une classe (0.41) : ses attributs que ce VI peut voir, les hérités compris (0.44).
+    const fields = t.kind === 'class' ? fieldPaths(projectTypes(doc.project), t, doc.cls || null).filter((p) => p.depth === 0) : t.fields;
+    const props = { ...node.props, type: name, items: resizeItems([], had && node.props.type ? Math.min(had, fields.length) : fields.length, { properties: fields }) };
+    const def = bundleDef({ ...node, props }, projectTypes(doc.project));
+    const pins = { ins: new Set(def.inputs.map((p) => p.id)), outs: new Set(def.outputs.map((p) => p.id)) };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setMember(node, props, pins);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // Une constante dont le type se choisit (0.39) : un autre type d'entier, de flottant. Sa valeur le suit, ramenée
+  // dans ses bornes ; le nœud ne dit son type que s'il n'est pas celui du bloc.
+  setConstantType(id, type) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const def = this.blockDef(node);
+    // La constante dictionnaire (0.56) : une autre clé, d'autres valeurs ; ses entrées les suivent, celles qui conviennent.
+    const dict = def?.represents === 'dict';
+    if (!node || !representedType(def, node.props) || !(dict ? isWritableDict(type) : def.represents.includes(type))) return;
+    doc.change(() => {
+      const value = node.props.value ?? def.params?.find((p) => p.id === 'value')?.default;
+      if (type === (dict ? def.outputs?.[0]?.type : def.represents[0])) delete node.props.type;
+      else node.props.type = type;
+      node.props.value = convertValue(value, type);
+    });
+    emit('selection');
+  }
+
+  // La constante d'une énumération, « Vers l'énumération » (0.39) : une autre énumération du projet. La constante
+  // prend sa première valeur.
+  setEnumType(id, name) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const values = enumValues(name);
+    if (!node || (node.type !== 'enum' && node.type !== 'toenum') || !values || node.props.type === name) return;
+    doc.change(() => {
+      node.props.type = name;
+      if (node.type === 'enum') node.props.value = values[0]?.id;
+    });
+    emit('selection');
   }
 
   setMemberMethod(id, method) {
@@ -4149,7 +4759,7 @@ export class DiagramView {
     const all = catalog(doc);
     const own = all.find((it) => it.type === node.type && (node.type !== 'subvi' || it.props?.vi === node.props.vi));
     const items = all.filter((it) => it !== own && it.type !== 'var' && it.type !== 'comment' && it.type !== 'code' && !isStructure(it)
-      && it.type !== 'prop' && it.type !== 'method' && !ARG_NODES[it.type]);
+      && it.type !== 'prop' && it.type !== 'method' && it.type !== 'bundle' && it.type !== 'unbundle' && it.type !== 'enum' && it.type !== 'toenum' && !ARG_NODES[it.type] && !CALL_NODES[it.type]);
     const name = node.type === 'subvi' ? node.props.vi : this.blockDef(node)?.name || node.type;
     showPose(x, y, items, (item) => {
       this.replaceNode(id, item);
@@ -4207,6 +4817,9 @@ export class DiagramView {
     doc.change(() => {
       node.type = type;
       delete node.props.condition;
+      // Les tours parallèles sont ceux d'une boucle For (0.34) : une autre boucle n'en garde rien.
+      delete node.props.parallel;
+      delete node.props.workers;
       const after = pinsOf(describeNode(node, this.ctx || this.context()));
       const gone = [...before].filter((pin) => !after.has(pin));
       const touches = (w) => (w.from[0] === id && gone.includes(w.from[1])) || (w.to[0] === id && gone.includes(w.to[1]));
@@ -4261,7 +4874,9 @@ export class DiagramView {
     doc.change(() => {
       const node = doc.addNode(item.type, snap(at.x - o.x + dx), snap(at.y - o.y - 10), this.buildProps(item), scope);
       this.settle(node, doc.diagram(scope));
-      const other = { node: node.id, pin: ep.dir === 'out' ? 'in' : 'out', side: 'outer' };
+      // item.pin : la sortie du bloc posé qui se câble, quand ce n'est pas « out » ; item.inPin : son entrée,
+      // quand ce n'est pas « in » (« Désassembler », 0.38).
+      const other = { node: node.id, pin: ep.dir === 'out' ? (item.inPin || 'in') : (item.pin || 'out'), side: 'outer' };
       if (ep.dir === 'out') doc.connect(ep, other);
       else doc.connect(other, ep);
       this.select([node.id]);

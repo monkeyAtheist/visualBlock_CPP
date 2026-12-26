@@ -12,8 +12,8 @@ from test_ui import app, browser, name_variable, new_project, open_vi, place, sa
 from test_ui_mise_en_page import audit
 from test_ui_structures import at, save
 
-FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Algèbre", "Analyse",
-            "Signal", "Console", "Fichiers", "Temps", "Erreurs"]
+FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Dictionnaire", "Cluster", "Énumération", "Classe", "Algèbre", "Analyse",
+            "Signal", "Console", "Système", "Fichiers", "Image", "Vidéo", "Son", "Wi-Fi", "Bluetooth", "Instruments", "Liaisons", "Web", "Temps", "Synchronisation", "Erreurs"]
 
 
 # --- aides ------------------------------------------------------------------------------------
@@ -79,8 +79,8 @@ def test_une_tuile_par_famille_et_sa_plaque(app):
     tile(page, "Numérique").hover()
     expect(plate(page)).to_be_visible()
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Numérique")
-    # 52 blocs, et les nœuds de propriétés et de méthode d'un complexe (0.19).
-    expect(plate(page).locator(".pose-count")).to_have_text("54")
+    # 60 blocs (les huit conversions de la 0.39 compris), et les nœuds de propriétés et de méthode d'un complexe (0.19).
+    expect(plate(page).locator(".pose-count")).to_have_text("62")
     expect(plate(page).locator(".pose-head")).to_have_text(["Opérations", "Puissances et logarithmes", "Trigonométrie", "Hyperboliques",
                                                             "Arrondis et conversions", "Complexes"])
     expect(tile(page, "Numérique")).to_have_class(re.compile(r"\bopen\b"))
@@ -201,8 +201,8 @@ def test_recherche(app):
     pose = open_pose(page)
     page.keyboard.type("conc")
     results = pose.locator(".pose-results")
-    assert names(results) == ["Concaténer", "Concaténer des tableaux"]
-    assert results.locator(".pose-of").all_inner_texts() == ["Chaîne", "Tableau"]      # la famille de chacun
+    assert names(results) == ["Concaténer", "Concaténer des tableaux", "Mettre bout à bout"]    # celui-ci par son mot-clé « concaténer » (0.52)
+    assert results.locator(".pose-of").all_inner_texts() == ["Chaîne", "Tableau", "Son"]      # la famille de chacun
     expect(results.locator(".pose-item").first).to_have_class(re.compile(r"\bactive\b"))
     page.keyboard.press("ArrowDown")
     expect(results.locator(".pose-item").nth(1)).to_have_class(re.compile(r"\bactive\b"))
@@ -243,13 +243,13 @@ def test_tout_au_clavier(app):
     page.keyboard.press("ArrowDown")
     expect(active).to_have_attribute("data-family", "Chaîne")
     page.keyboard.press("ArrowDown")
-    expect(active).to_have_attribute("data-family", "Signal")    # les familles Analyse (0.26) et Signal (0.27) décalent la troisième rangée
+    expect(active).to_have_attribute("data-family", "Énumération")   # Dictionnaire (0.56), Cluster (0.38) et Énumération (0.39) suivent Tableau sur la troisième rangée
     for _ in range(3):
         page.keyboard.press("ArrowLeft")
     expect(active).to_have_attribute("data-family", "Tableau")
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Tableau")
     page.keyboard.press("ArrowRight")
-    expect(active).to_have_attribute("data-family", "Algèbre")
+    expect(active).to_have_attribute("data-family", "Dictionnaire")
     page.keyboard.press("ArrowLeft")
 
     # Entrée : le repère entre dans la plaque. Les flèches y suivent les deux colonnes, d'un sous-groupe
@@ -290,9 +290,11 @@ def test_tout_au_clavier(app):
     page.keyboard.press("Enter")
     expect(plate(page)).to_be_visible()
     page.keyboard.type("sin")
-    # Le début du nom d'abord, puis le début d'un mot, puis le reste.
+    # Le début du nom d'abord, puis le début d'un mot, puis le reste (« dessiner », dans le nom ou les mots-clés de trois blocs de la famille Image ;
+    # « sinus », dans les mots-clés de « Générer un son », 0.52).
     assert names(pose.locator(".pose-results")) == ["Sinus", "Sinus hyperbolique", "Sinusoïde", "Arc sinus", "Argument sinus hyperbolique",
-                                                    "Cosinus", "Arc cosinus", "Cosinus hyperbolique", "Argument cosinus hyperbolique"]
+                                                    "Cosinus", "Arc cosinus", "Cosinus hyperbolique", "Argument cosinus hyperbolique",
+                                                    "Dessiner un rectangle", "Dessiner une ligne", "Écrire un pixel", "Générer un son"]
     expect(plate(page)).to_be_hidden()
     page.keyboard.press("Enter")
     assert posed(page, srv, "Pose") == ["arr.ramp", "num.sin"]
@@ -434,12 +436,14 @@ def test_variables_existantes_sous_vi_et_blocs_du_projet(app):
     pose = open_pose_on_empty_sheet(page)
     assert pose.locator(".pose-tile-name").all_inner_texts() == FAMILIES + ["Sous-VI"]
 
-    # Les variables : celles que l'on crée, les nœuds d'arguments (0.22), puis les variables du VI, qu'un clic
-    # pose sans rien demander.
+    # Les variables : celles que l'on crée, les nœuds d'arguments (0.22), ceux de l'appel (0.55), puis les variables du VI,
+    # qu'un clic pose sans rien demander.
     tile(page, "Variables").click()
-    expect(plate(page).locator(".pose-head")).to_have_text(["Créer", "Arguments", "Variables existantes"])
+    expect(plate(page).locator(".pose-head")).to_have_text(["Créer", "Graphes", "Arguments", "Appel", "Variables existantes"])
     assert names(plate(page)) == ["Variable", "Entrée du VI", "Sortie du VI", "Entrée et sortie du VI",
-                                  "Nombre d'arguments", "Argument suivant", "Écrire l'argument suivant", "x", "y", "moyenne"]
+                                  "Graphe déroulant", "Graphe", "Graphe XY",        # 0.60 : l'écriture d'un graphe de la face-avant
+                                  "Nombre d'arguments", "Argument suivant", "Écrire l'argument suivant",
+                                  "Lieu de l'appel", "Texte de l'argument", "x", "y", "moyenne"]
     before = page.locator(".node").count()
     plate(page).locator(".pose-item", has_text=re.compile(r"^.?y$")).click()
     expect(page.locator(".node")).to_have_count(before + 1)

@@ -15,6 +15,7 @@ namespace fl {
 struct Toolchain {
     std::string id;       // "gcc", "clang" ou "msvc"
     std::string name;     // libellé affiché, ex. "g++ 13.3.0"
+    std::string target;   // ce pour quoi il compile (0.34.1) : « x86_64-w64-mingw32 », « aarch64-linux-gnu », « x64 » (MSVC)
     std::string exe;      // compilateur (gcc/clang) ou vcvars64.bat (msvc)
     std::string binDir;   // dossier du compilateur, ajouté au PATH de l'enfant (MinGW hors du PATH)
     std::vector<std::string> extraArgs;   // options placées en tête de chaque appel du compilateur
@@ -34,9 +35,35 @@ struct BuildRequest {
     bool debug = false;
     std::string standard = "c++17";         // norme du C++ du projet : « c++17 » ou « c++20 » (0.28)
     bool conformingPreprocessor = false;    // MSVC : /Zc:preprocessor, pour les macros variadiques (0.28)
+    bool threads = false;                   // le projet a des tâches (0.29) : -pthread, hors de Windows
+    bool instruments = false;               // il parle à des instruments (0.30) : -lws2_32 sous Windows, -ldl ailleurs
+    bool links = false;                     // il a des liaisons (0.35) : -lws2_32 sous Windows
+    bool web = false;                       // il fait des requêtes web (0.36) : -lwinhttp sous Windows, -ldl ailleurs
+    bool system = false;                    // il se sert du système (0.48) : -luser32 -ladvapi32 sous Windows
+    bool image = false;                     // il se sert d'images (0.50) : -lgdi32 -luser32 -lshell32 sous Windows
+    bool sound = false;                     // il se sert d'un son (0.52) : -ldl hors de Windows (ALSA)
+    bool dll = false;                       // il appelle des bibliothèques (0.49) : -ldl hors de Windows
+    bool gui = false;                       // un programme à IHM (0.61) : sans console sous Windows (-mwindows ; MSVC : son main.cpp)
+    bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
 };
 
-Command compileCommand(const Toolchain& toolchain, const BuildRequest& request);
+// Une étape d'une compilation : un source vers son objet.
+struct CompileStep {
+    Command command;
+    std::string source;   // relatif au dossier de build : « gen/vi_Main.cpp », « ../blocs/filtre.cpp »
+    std::string object;   // de même : « obj/release/vi_Main.o »
+};
+
+// Le plan d'une compilation (0.35). Avec g++ ou clang++ : un objet par source, que l'on peut compiler à
+// plusieurs à la fois et ne refaire que s'il a changé, puis l'édition de liens. Avec MSVC : une seule
+// commande, link, qui compile elle-même ses sources en parallèle (/MP) et lie.
+struct CompilePlan {
+    std::vector<CompileStep> objects;
+    Command link;
+    bool whole() const { return objects.empty(); }
+};
+
+CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request);
 fs::path builtExecutable(const BuildRequest& request);   // buildDir/bin/<exe>[.exe]
 
 // --- Lecture de la sortie du compilateur ---

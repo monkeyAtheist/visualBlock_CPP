@@ -1,0 +1,60 @@
+{
+  "format": 38,
+  "description": "Vrai si valeur est entre bas et haut ; sinon, écrit ce qui a été câblé sur « valeur » et d'où vient l'appel.",
+  "variables": [
+    {"id": "valeur", "name": "valeur", "type": "num", "scope": "in"},
+    {"id": "bas", "name": "bas", "type": "num", "scope": "in", "default": 0},
+    {"id": "haut", "name": "haut", "type": "num", "scope": "in", "default": 1},
+    {"id": "conforme", "name": "conforme", "type": "auto", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Hors des limites, « Texte de l'argument » dit ce que l'appel câble sur « valeur », et « Lieu de l'appel » d'où il vient."}},
+      {"id": "r1", "type": "var", "x": 40, "y": 90, "props": {"var": "valeur", "access": "read"}},
+      {"id": "r2", "type": "var", "x": 40, "y": 150, "props": {"var": "bas", "access": "read"}},
+      {"id": "r3", "type": "var", "x": 40, "y": 210, "props": {"var": "haut", "access": "read"}},
+      {"id": "s1", "type": "subvi", "x": 240, "y": 70, "props": {"vi": "Borner"}},
+      {"id": "b1", "type": "bool.not", "x": 470, "y": 120},
+      {"id": "o1", "type": "var", "x": 600, "y": 130, "props": {"var": "conforme", "access": "write"}},
+      {"id": "k1", "type": "case", "x": 240, "y": 260, "w": 880, "h": 440, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 109}, {"id": "t2", "kind": "in", "y": 179}, {"id": "t3", "kind": "in", "y": 249}], "frames": [
+        {
+          "nodes": [
+            {"id": "a1", "type": "argtext", "x": 80, "y": 20, "props": {"var": "valeur"}},
+            {"id": "a2", "type": "str.from_num", "x": 80, "y": 80},
+            {"id": "a3", "type": "str.from_num", "x": 80, "y": 150},
+            {"id": "a4", "type": "str.from_num", "x": 80, "y": 220},
+            {"id": "a5", "type": "callsite", "x": 80, "y": 290},
+            {"id": "a6", "type": "format", "x": 360, "y": 110, "props": {"format": "%s vaut %s, hors de [%s ; %s] : %s"}},
+            {"id": "a7", "type": "console.print", "x": 740, "y": 150}
+          ],
+          "wires": [
+            {"id": "f1", "from": ["a1", "out"], "to": ["a6", "v1"]},
+            {"id": "f2", "from": ["k1", "t1"], "to": ["a2", "x"]},
+            {"id": "f3", "from": ["a2", "out"], "to": ["a6", "v2"]},
+            {"id": "f4", "from": ["k1", "t2"], "to": ["a3", "x"]},
+            {"id": "f5", "from": ["a3", "out"], "to": ["a6", "v3"]},
+            {"id": "f6", "from": ["k1", "t3"], "to": ["a4", "x"]},
+            {"id": "f7", "from": ["a4", "out"], "to": ["a6", "v4"]},
+            {"id": "f8", "from": ["a5", "lieu"], "to": ["a6", "v5"]},
+            {"id": "f9", "from": ["a6", "out"], "to": ["a7", "x"]}
+          ]
+        },
+        {
+          "nodes": [],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["s1", "x"]},
+      {"id": "w2", "from": ["r2", "out"], "to": ["s1", "bas"]},
+      {"id": "w3", "from": ["r3", "out"], "to": ["s1", "haut"]},
+      {"id": "w4", "from": ["s1", "hors"], "to": ["b1", "x"]},
+      {"id": "w5", "from": ["b1", "out"], "to": ["o1", "in"]},
+      {"id": "w6", "from": ["s1", "hors"], "to": ["k1", "sel"]},
+      {"id": "w7", "from": ["r1", "out"], "to": ["k1", "t1"]},
+      {"id": "w8", "from": ["r2", "out"], "to": ["k1", "t2"]},
+      {"id": "w9", "from": ["r3", "out"], "to": ["k1", "t3"]}
+    ]
+  }
+}

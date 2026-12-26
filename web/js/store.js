@@ -6,7 +6,10 @@ import { clone, splitArgs } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
 import { Doc, setGlobalsProvider } from './doc.js';
-import { defaultValue } from './types.js';
+import { shapeOf } from './plot.js';
+import {
+  defaultValue, BASE_TYPES, ITEM_TYPES, splitType, isTypeName, hasItem, setNamedTypes, typeAbbr, cppType, isCluster, isGenericType,
+} from './types.js';
 
 export { on, emit, Doc };
 
@@ -40,6 +43,31 @@ export class GlobalsPage {
     this.project = project;
     this.name = 'Variables globales';
     this.dirty = false;
+  }
+}
+
+// Page « Types » d'un projet (0.38) : ses clusters, enregistrés dans types.json à chaque modification.
+export class TypesPage {
+  constructor(project) {
+    this.kind = 'types';
+    this.project = project;
+    this.name = 'Types';
+    this.dirty = false;
+  }
+}
+
+// Page d'une bibliothèque (0.49) : une DLL du projet, sa définition et son en-tête (dll/<nom>.json, dll/<nom>.h), enregistrés
+// à chaque modification.
+export class LibraryPage {
+  constructor(project, library) {
+    this.kind = 'library';
+    this.project = project;
+    this.library = library;
+    this.dirty = false;
+  }
+
+  get name() {
+    return 'DLL ' + this.library;
   }
 }
 
@@ -137,7 +165,8 @@ function saveSession() {
   try {
     localStorage.setItem('filaire.session', JSON.stringify({
       workspace: S.info?.workspace,
-      tabs: S.tabs.map((d) => (isDoc(d) ? [d.project, d.name] : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
+      tabs: S.tabs.map((d) => (isDoc(d) ? (d.face ? [d.project, d.name, 'face'] : [d.project, d.name]) : d.kind === 'library' ? [d.project, null, d.kind, d.library]
+        : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
       active: S.active,
     }));
   } catch { /* stockage indisponible : la session ne sera simplement pas restaurée */ }
@@ -152,6 +181,10 @@ export async function restoreSession() {
   for (const [project, name, kind, vi] of session?.tabs || []) {
     if (kind === 'globals') {
       if (projectInfo(project)) openGlobals(project, false);
+    } else if (kind === 'types') {
+      if (projectInfo(project)) openTypes(project, false);
+    } else if (kind === 'library') {
+      if (projectLibraries(project).some((l) => l.name === vi)) openLibrary(project, vi, false);
     } else if (kind === 'macros' && vi) {
       // Les macros d'un VI (0.28) : son document s'ouvre avec elles.
       if (projectInfo(project)?.vis.includes(vi)) {
@@ -165,6 +198,9 @@ export async function restoreSession() {
     } else if (projectInfo(project)?.vis.includes(name)) {
       try {
         await openVi(project, name, false);
+        // Sa face-avant était montrée (0.59) : elle le reste.
+        const doc = S.tabs.find((d) => isDoc(d) && d.project === project && d.name === name);
+        if (doc && kind === 'face') doc.face = true;
       } catch { /* VI disparu entre-temps */ }
     }
   }
@@ -183,7 +219,7 @@ export function openMacros(project, activate = true) {
     S.tabs.push(new MacrosPage(project));
     i = S.tabs.length - 1;
   }
-  if (activate) setActive(i);
+  if (activate) showTab(i);
 }
 
 // Les macros d'un VI ouvert (0.28), dans leur page, à côté de son onglet.
@@ -195,7 +231,7 @@ export function openViMacros(doc, activate = true) {
     i = S.tabs.indexOf(doc) + 1;
     if (S.active >= i) S.active++;   // l'onglet affiché reste le même
   }
-  if (activate) setActive(i);
+  if (activate) showTab(i);
   else saveSession();
 }
 
@@ -211,22 +247,101 @@ export function openGlobals(project, activate = true) {
     S.tabs.push(new GlobalsPage(project));
     i = S.tabs.length - 1;
   }
-  if (activate) setActive(i);
+  if (activate) showTab(i);
 }
 
-export async function openVi(project, name, activate = true) {
-  let i = S.tabs.findIndex((d) => isDoc(d) && d.project === project && d.name === name);
+export function openTypes(project, activate = true) {
+  let i = S.tabs.findIndex((t) => !isDoc(t) && t.kind === 'types' && t.project === project);
   if (i < 0) {
-    await ensureProject(project);
-    const data = await api.vi(project, name);
-    const doc = new Doc(project, name, data);
-    S.tabs.push(doc);
+    S.tabs.push(new TypesPage(project));
     i = S.tabs.length - 1;
-    if (doc.repaired) {
-      toast(`« ${name} » : ${doc.repaired === 1 ? 'un fil invalide a été retiré' : doc.repaired + ' fils invalides ont été retirés'}. Enregistrez pour conserver la correction.`, 'error');
-    }
   }
-  if (activate) setActive(i);
+  if (activate) showTab(i);
+}
+
+// La page d'une bibliothèque (0.49).
+export function openLibrary(project, library, activate = true) {
+  let i = S.tabs.findIndex((t) => !isDoc(t) && t.kind === 'library' && t.project === project && t.library === library);
+  if (i < 0) {
+    S.tabs.push(new LibraryPage(project, library));
+    i = S.tabs.length - 1;
+  }
+  if (activate) showTab(i);
+}
+
+// Les bibliothèques d'un projet, d'après son état : [{ name, enabled, broken, headerFound, errors, dllFound }].
+export const projectLibraries = (project) => projectInfo(project)?.libraries || [];
+
+// Une bibliothèque a changé (0.49) : ses blocs, ses types, l'arbre du projet. Les blocs se relisent, les diagrammes se
+// redessinent, le projet se revérifie.
+export async function libraryChanged(project) {
+  const p = proj(project);
+  p.blocks = null;
+  await ensureProject(project);
+  await loadState();
+  emit('active');
+  scheduleCheck(project, 0);
+}
+
+export async function createLibrary(project, name, file) {
+  await api.createLibrary(project, name, file);
+  emit('library-forget', { project, name });   // une page restée en mémoire d'une bibliothèque du même nom, supprimée
+  await libraryChanged(project);
+  openLibrary(project, name);
+}
+
+export async function deleteLibrary(project, name) {
+  await api.deleteLibrary(project, name);
+  emit('library-forget', { project, name });
+  const wasActive = S.tabs[S.active];
+  S.tabs = S.tabs.filter((t) => !(!isDoc(t) && t.kind === 'library' && t.project === project && t.library === name));
+  S.active = Math.max(0, Math.min(S.tabs.indexOf(wasActive) >= 0 ? S.tabs.indexOf(wasActive) : S.active, S.tabs.length - 1));
+  await libraryChanged(project);
+}
+
+// Un VI se lit une seule fois, même demandé deux fois avant d'être arrivé (un double clic dans l'arborescence) : un
+// seul onglet (0.50). Et le dernier affichage demandé l'emporte : chaque demande prend un numéro (`asked`) ; un VI qui
+// arrive après une demande plus récente s'ouvre derrière l'onglet affiché, sans prendre sa place.
+const loadingVis = new Map();
+let asked = 0;
+
+export async function openVi(project, name, activate = true) {
+  const turn = activate ? ++asked : 0;
+  let doc = S.tabs.find((d) => isDoc(d) && d.project === project && d.name === name);
+  if (!doc) {
+    const key = JSON.stringify([project, name]);
+    let load = loadingVis.get(key);
+    if (!load) {
+      load = loadVi(project, name).finally(() => loadingVis.delete(key));
+      loadingVis.set(key, load);
+    }
+    doc = await load;
+  }
+  const i = S.tabs.indexOf(doc);
+  if (i < 0 || !activate) return;   // fermé avant d'être affiché ; ou ouvert sans l'être (une session qu'on rouvre)
+  if (turn === asked) {
+    setActive(i);
+  } else {
+    emit('tabs');
+    saveSession();
+  }
+}
+
+async function loadVi(project, name) {
+  await ensureProject(project);
+  const data = await api.vi(project, name);
+  const doc = new Doc(project, name, data);
+  S.tabs.push(doc);
+  if (doc.repaired) {
+    toast(`« ${name} » : ${doc.repaired === 1 ? 'un fil invalide a été retiré' : doc.repaired + ' fils invalides ont été retirés'}. Enregistrez pour conserver la correction.`, 'error');
+  }
+  return doc;
+}
+
+// Affiche un onglet à la demande : un clic sur l'onglet, une page qu'on ouvre. Un VI encore en route n'y prendra plus la place.
+export function showTab(i) {
+  asked++;
+  setActive(i);
 }
 
 export function setActive(i) {
@@ -327,19 +442,24 @@ export function overridesFor(project) {
   return overrides;
 }
 
+// Rend l'analyse reçue, même quand une vérification plus récente est partie entre-temps et qu'elle seule sera gardée :
+// qui l'attend (le sous-VI tiré d'une sélection) veut celle de l'état où il l'a demandée (0.57 : sur un outil lent, la
+// vérification qu'une modification programme 150 ms plus tard partait avant le retour de celle-ci).
 export async function runCheck(project) {
   const p = proj(project);
   const seq = ++p.seq;
   try {
     const result = await api.check(project, overridesFor(project));
-    if (seq !== p.seq) return;   // une vérification plus récente est déjà partie
+    if (seq !== p.seq) return result;   // une vérification plus récente est déjà partie
     // Un diagnostic sur le texte d'un nœud de code dit sa ligne.
     p.checked = (result.diagnostics || []).map((d) => (d.line > 0 ? { ...d, message: `Ligne ${d.line} : ${d.message}` } : d));
     p.analysis = result;
     mergeDiagnostics(project);
     emit('analysis', project);
+    return result;
   } catch (err) {
     if (seq === p.seq) reportError(err);
+    return null;
   }
 }
 
@@ -388,7 +508,8 @@ function setCompiled(project, diagnostics, versions) {
 
 // --- Compilation et exécution -------------------------------------------------------------------
 
-export async function build(run) {
+// force (0.34.1) : recompiler même si rien n'a changé depuis la dernière compilation.
+export async function build(run, force = false) {
   const project = activeProject();
   if (S.job.running) return;
   if (!project) {
@@ -404,6 +525,7 @@ export async function build(run) {
       args: run ? splitArgs(runArgs(project)) : [],
       toolchain: S.info.settings.toolchain || '',
       debug: !!S.info.settings.debug,
+      force,
     });
     if (!res.ok) {
       emit('console', { k: 'err', t: res.error });
@@ -419,6 +541,75 @@ export async function build(run) {
     emit('console', { k: 'err', t: err.message });
     reportError(err);
   }
+}
+
+// Exécute un VI seul, depuis sa face-avant (0.59) : son programme est compilé s'il le faut, puis lancé avec les valeurs
+// de ses commandes (values, par identifiant de variable ; latched : les boutons armés ; traced : les indicateurs dont il
+// garde chaque écriture, pour un graphe déroulant, et combien). Rend vrai s'il est parti.
+export async function buildFace(doc, values, latched, traced = {}, force = false) {
+  if (S.job.running) return false;
+  const project = doc.project;
+  try {
+    await saveProject(project);
+    emit('console-clear');
+    const res = await api.faceRun({
+      project,
+      vi: doc.name,
+      values,
+      latched,
+      traced,
+      dialogs: true,   // la face-avant montre les boîtes de dialogue du VI (0.61)
+      toolchain: S.info.settings.toolchain || '',
+      debug: !!S.info.settings.debug,
+      force,
+    });
+    if (!res.ok) {
+      emit('console', { k: 'err', t: res.error });
+      emit('build-refused');
+      await runCheck(project);
+      return false;
+    }
+    S.job = { running: true, next: 0, phase: 'compile', run: true, project, versions: compiledVersions(project), compiled: false, face: doc.name };
+    setCompiled(project, null);
+    emit('job');
+    pollJob();
+    return true;
+  } catch (err) {
+    emit('console', { k: 'err', t: err.message });
+    reportError(err);
+    return false;
+  }
+}
+
+// Le type « Signal » d'un projet (0.60) : des valeurs (Y), leur origine (t0) et leur pas (dt). Un graphe trace un tel
+// cluster avec ses abscisses : t0 + i·dt. Rend le nom du premier cluster du projet qui en a la forme ; s'il n'y en a
+// pas, l'ajoute d'abord.
+export async function ensureSignalType(project) {
+  const fields = (name) => projectType(project, name)?.fields || [];
+  const known = projectTypes(project).find((t) => (t.kind || 'cluster') === 'cluster' && shapeOf(t.name, fields)?.kind === 'signal');
+  if (known) return known.name;
+  let name = 'Signal';
+  await changeTypes(project, (types) => {
+    const names = new Set(types.map((t) => t.name));
+    for (let k = 2; names.has(name); k++) name = `Signal ${k}`;
+    const ids = new Set(types.map((t) => t.id));
+    let id = 't1';
+    for (let k = 1; ids.has(id); k++) id = 't' + k;
+    return [...types, {
+      id, kind: 'cluster', name,
+      description: 'Un signal : ses valeurs, l\'abscisse de la première (t0) et l\'écart entre deux valeurs (dt). Un graphe le trace avec ses abscisses.',
+      fields: [{ id: 'f1', name: 'Y', type: 'f64[]' }, { id: 'f2', name: 't0', type: 'f64' }, { id: 'f3', name: 'dt', type: 'f64', default: 1 }],
+    }];
+  });
+  return name;
+}
+
+// Bascule un VI entre son diagramme et sa face-avant (0.59) ; on : vrai pour la face-avant, faux pour le diagramme.
+export function showFace(doc, on = !doc.face) {
+  if (!doc || doc.face === on) return;
+  doc.face = on;
+  emit('active');
+  saveSession();
 }
 
 async function pollJob() {
@@ -581,6 +772,53 @@ export async function createVi(project, name) {
   await openVi(project, name);
 }
 
+// Un membre d'une classe (0.41) : une méthode, son constructeur ou son destructeur, aussitôt ouvert.
+export async function createMember(project, cls, name, role = 'method') {
+  await api.createVi(project, memberKey(cls, name), role);
+  await loadState();
+  await openVi(project, memberKey(cls, name));
+  scheduleCheck(project, 0);
+}
+
+// Le getter ou le setter d'un attribut (0.43), créé d'un clic sur la carte de sa classe ; il ne s'ouvre pas. Rend son nom.
+export async function createAccessor(project, cls, field, kind) {
+  const res = await api.createAccessor(project, cls, field, kind);
+  await loadState();
+  scheduleCheck(project, 0);
+  return res.name;
+}
+
+// Une surcharge du VI ou de la méthode vi, ou un autre constructeur (0.45) : le serveur la crée, copie de vi sous le nom
+// de fichier libre « Fonction (2) »… Elle s'ouvre aussitôt : ses entrées restent à changer. Rend sa clé.
+export async function createOverload(project, vi) {
+  const doc = docs().find((d) => d.project === project && d.name === vi);
+  if (doc?.dirty) await saveDoc(doc);   // la copie se fait sur disque
+  const res = await api.createOverload(project, vi);
+  await loadState();
+  scheduleCheck(project, 0);
+  await openVi(project, res.name);
+  return res.name;
+}
+
+// Un opérateur de la classe cls (0.46) : le serveur crée la méthode qui le définit, nommée d'après lui (« Additionner »),
+// une entrée « autre » et une sortie « résultat ». Elle s'ouvre aussitôt. Rend sa clé.
+export async function createOperator(project, cls, op) {
+  const res = await api.createOperator(project, cls, op);
+  await loadState();
+  scheduleCheck(project, 0);
+  await openVi(project, res.name);
+  return res.name;
+}
+
+// Redéfinit dans la classe cls la méthode « method » dont elle hérite (0.44) : le serveur crée le membre, aux mêmes entrées
+// et sorties, qui exécute celle de la base par « Méthode parente ». Il s'ouvre aussitôt.
+export async function createOverride(project, cls, method) {
+  await api.createOverride(project, cls, method);
+  await loadState();
+  scheduleCheck(project, 0);
+  await openVi(project, memberKey(cls, method));
+}
+
 // Crée un VI avec son contenu, sans l'ouvrir (sous-VI tiré d'une sélection). Le fichier est écrit
 // aussitôt et le projet revérifié : l'interface du VI est connue avant que rien ne l'appelle.
 export async function createViWith(project, name, data) {
@@ -593,12 +831,14 @@ export async function createViWith(project, name, data) {
 export async function renameVi(project, oldName, newName) {
   // Le renommage réécrit les appels de sous-VI dans les autres VI : tout doit être sur disque.
   await saveProject(project);
-  await api.renameVi(project, oldName, newName);
+  // Une méthode emmène ses redéfinitions (0.44) : moved, leurs anciennes clés et les nouvelles.
+  const res = await api.renameVi(project, oldName, newName);
+  const moved = { ...(res?.moved || {}), [oldName]: newName };
   for (let i = 0; i < S.tabs.length; i++) {
     const d = S.tabs[i];
-    if (!isDoc(d) && d.kind === 'macros' && d.project === project && d.vi === oldName) d.vi = newName;   // la page de ses macros le suit (0.28)
+    if (!isDoc(d) && d.kind === 'macros' && d.project === project && moved[d.vi]) d.vi = moved[d.vi];   // la page de ses macros le suit (0.28)
     if (!isDoc(d) || d.project !== project) continue;
-    const name = d.name === oldName ? newName : d.name;
+    const name = moved[d.name] || d.name;
     const fresh = new Doc(project, name, await api.vi(project, name));
     fresh.view = d.view;
     S.tabs[i] = fresh;
@@ -700,6 +940,200 @@ export async function removeGlobal(project, id) {
   await queueGlobals(project, (globals) => globals.filter((g) => g.id !== id));
 }
 
+// --- Types du projet (0.38) ----------------------------------------------------------------------
+// Ses clusters. Comme les globales : chaque modification part aussitôt vers types.json, une écriture après
+// l'autre, la liste entière à chaque fois. Un type qui change de nom entraîne tout ce qui le désigne, dans
+// les fichiers du projet : comme pour un VI renommé, tout est d'abord enregistré, puis les VI ouverts sont
+// relus.
+const typesQueue = new Map();
+
+function queueTypes(project, compute) {
+  const run = async () => {
+    const before = projectInfo(project)?.types || [];
+    const types = compute(before);
+    const renamed = types.some((t) => before.some((o) => o.id === t.id && o.name !== t.name));
+    // Une classe retirée (0.41) emporte ses membres : leurs onglets se ferment.
+    const gone = before.filter((o) => isClassType(o) && !types.some((t) => t.id === o.id)).map((o) => o.name);
+    // Un attribut qui change de nom ou de type (0.43) emmène ses accesseurs : le serveur les réécrit, et renomme les nœuds
+    // « Méthode » qui les appellent. Tout doit être sur disque d'abord ; les onglets touchés se rouvrent ensuite.
+    const touched = types.some((t) => isClassType(t) && before.some((o) => o.id === t.id && o.name === t.name
+      && (t.fields || []).some((f) => (o.fields || []).some((g) => g.id === f.id && (g.name !== f.name || g.type !== f.type)))));
+    if (renamed || touched) await saveProject(project);
+    const res = await api.setTypes(project, types);
+    const info = projectInfo(project);
+    if (info) info.types = types;
+    if (gone.length) {
+      const wasActive = S.tabs[S.active];
+      S.tabs = S.tabs.filter((d) => !(isDoc(d) && d.project === project && gone.includes(d.cls)));
+      S.active = Math.max(0, Math.min(S.tabs.indexOf(wasActive) >= 0 ? S.tabs.indexOf(wasActive) : S.active, S.tabs.length - 1));
+      emit('active');
+    }
+    if (renamed) {
+      // Un membre d'une classe renommée (0.41) change de clé : « Ancien:lire » devient « Nouveau:lire ».
+      const moved = new Map();
+      for (const t of types) {
+        const old = before.find((o) => o.id === t.id && o.name !== t.name && isClassType(o));
+        if (old) moved.set(old.name, t.name);
+      }
+      for (let i = 0; i < S.tabs.length; i++) {
+        const d = S.tabs[i];
+        if (!isDoc(d) || d.project !== project) continue;
+        const name = moved.has(d.cls) ? memberKey(moved.get(d.cls), d.member) : d.name;
+        const fresh = new Doc(project, name, await api.vi(project, name));
+        fresh.view = d.view;
+        S.tabs[i] = fresh;
+      }
+    }
+    // Les accesseurs qui ont suivi leur attribut (0.43) : un renommage touche aussi les VI qui les appellent, tous les
+    // onglets du projet se rouvrent ; sinon, ceux des accesseurs réécrits.
+    const moved = res?.accessors || {};
+    const names = moved.renamed || {};
+    const rewritten = new Set([...(moved.changed || []), ...Object.values(names)]);
+    const all = Object.keys(names).length > 0;
+    if (all || rewritten.size) {
+      for (let i = 0; i < S.tabs.length; i++) {
+        const d = S.tabs[i];
+        if (!isDoc(d) || d.project !== project) continue;
+        const name = names[d.name] || d.name;
+        if (!all && !rewritten.has(name)) continue;
+        const fresh = new Doc(project, name, await api.vi(project, name));
+        fresh.view = d.view;
+        S.tabs[i] = fresh;
+      }
+      saveSession();
+    }
+    if (moved.kept?.length) {
+      toast(`${moved.kept.map((n) => `« ${n} »`).join(' et ')} n'a pas suivi le nouveau nom de l'attribut : son nom ne finit pas par l'ancien. `
+        + 'Renommez-le vous-même, sans quoi il n\'en est plus l\'accesseur.', 'error');
+    }
+    await loadState();
+    if (renamed || all || rewritten.size) emit('active');
+    scheduleCheck(project, 0);
+  };
+  const next = (typesQueue.get(project) || Promise.resolve()).catch(() => {}).then(run);
+  typesQueue.set(project, next);
+  return next;
+}
+
+// compute reçoit la liste des types et rend la nouvelle.
+export function changeTypes(project, compute) {
+  return queueTypes(project, compute);
+}
+
+// Les types d'un projet, et celui d'un nom donné.
+export const projectTypes = (project) => projectInfo(project)?.types || [];
+export const projectType = (project, name) => projectTypes(project).find((t) => t.name === name) || null;
+// Une énumération (0.39), ou un cluster : les deux sortes de types d'un projet ; une classe depuis la 0.41.
+export const isEnumType = (t) => t?.kind === 'enum';
+export const isClassType = (t) => t?.kind === 'class';
+// Les membres d'une classe (0.41), d'après l'état du projet : [{ name, role, private, description }], et leur clé de VI.
+export const classMembers = (project, cls) => projectInfo(project)?.members?.[cls] || [];
+export const memberKey = (cls, member) => `${cls}:${member}`;
+
+// La surcharge (0.45) : plusieurs VI, ou plusieurs méthodes d'une classe, de même nom de fonction, que distinguent leurs
+// entrées ; plusieurs constructeurs d'une classe. Le nom de fichier (« Mesure (2) ») reste leur clé ; l'éditeur montre le
+// nom de la fonction, et, quand il y en a plusieurs, les noms de leurs entrées : « Mesure (brut, gain) ».
+export const memberFunction = (m) => (m?.role === 'method' && m.op ? `opérateur ${m.op}` : m?.role === 'method' && m.overload ? m.overload : m?.name ?? '');
+export const viFunction = (project, vi) => projectInfo(project)?.fns?.[vi] || vi;
+// « Constructeur (2) » donne « Constructeur ».
+export const withoutRank = (name) => String(name).replace(/ \(\d+\)$/, '');
+// Les VI de même nom de fonction que vi, le sien compris ; vide s'il est seul.
+export function viOverloads(project, vi) {
+  const info = projectInfo(project);
+  const fn = viFunction(project, vi);
+  const list = (info?.vis || []).filter((x) => (info.fns?.[x] || x) === fn);
+  return list.length > 1 ? list : [];
+}
+// Les surcharges d'un membre dans sa classe, lui compris : ses méthodes de même nom de fonction, ou ses constructeurs.
+export function memberOverloads(project, cls, m) {
+  const list = classMembers(project, cls).filter((x) => (m.role === 'constructor' ? x.role === 'constructor'
+    : m.role === 'method' && x.role === 'method' && memberFunction(x) === memberFunction(m)));
+  return list.length > 1 ? list : [];
+}
+// Les entrées du VI key, d'après la dernière vérification : leurs noms, « (brut, gain) » ; leurs types, « ([DBL]) », si une
+// autre surcharge de group, la liste des clés de ses surcharges, a les mêmes noms. Vide tant que la vérification ne les
+// connaît pas.
+export function overloadSig(project, key, group = []) {
+  const inputs = (k) => proj(project).analysis?.vis?.[k]?.interface?.inputs || null;
+  const ins = inputs(key);
+  if (!ins) return '';
+  const names = (list) => list.map((p) => p.name).join(', ');
+  const clash = group.some((other) => other !== key && inputs(other) && names(inputs(other)) === names(ins));
+  return `(${clash ? ins.map((p) => typeAbbr(p.type)).join(', ') : names(ins)})`;
+}
+// Le nom d'un VI tel que l'éditeur le montre, et ce qui distingue ses surcharges ({ name, sig }) ; son nom de fichier
+// tant que la vérification n'a pas dit ses entrées.
+export function viShown(project, vi) {
+  const group = viOverloads(project, vi);
+  if (!group.length) return { name: viFunction(project, vi), sig: '' };
+  const sig = overloadSig(project, vi, group);
+  return sig ? { name: viFunction(project, vi), sig } : { name: vi, sig: '' };
+}
+export function memberShown(project, cls, m) {
+  const base = m.role === 'constructor' ? withoutRank(m.name) : memberFunction(m);
+  const group = memberOverloads(project, cls, m).map((x) => memberKey(cls, x.name));
+  if (!group.length) return { name: m.role === 'method' ? base : m.name, sig: '' };
+  const sig = overloadSig(project, memberKey(cls, m.name), group);
+  return sig ? { name: base, sig } : { name: m.name, sig: '' };
+}
+export const shownText = (s) => (s.sig ? `${s.name} ${s.sig}` : s.name);
+// Les VI qu'un nœud de code appelle par leur nom (0.55) : le nom de leur fonction C++ → { params, generic, what }, d'après la
+// dernière vérification ; ni les membres de classe, ni le VI « self » lui-même. Les arguments cachés ont leur valeur : on ne
+// les écrit pas.
+export function viCalls(project, self) {
+  const out = new Map();
+  const analysis = proj(project).analysis;
+  const idents = Object.fromEntries(Object.entries(analysis?.types || {}).map(([name, t]) => [name, t.ident]));
+  for (const [key, vi] of Object.entries(analysis?.vis || {})) {
+    if (key.includes(':') || key === self) continue;
+    const name = vi.callName || vi.funcName;
+    if (!name || out.has(name)) continue;
+    const ins = vi.interface?.inputs || [];
+    const outs = vi.interface?.outputs || [];
+    const generic = !!vi.generic;
+    const costly = (t) => isGenericType(t.type) || t.type === 'string' || splitType(t.type).rank > 0 || isCluster(t.type);
+    const params = [
+      ...ins.map((t) => (t.inout ? `${cppType(t.type, idents)}& ` : costly(t) && !t.written ? `const ${cppType(t.type, idents)}& ` : cppType(t.type, idents) + ' ') + t.ident),
+      ...outs.filter((t) => !t.inout).map((t) => `${cppType(t.type, idents)}& ${t.ident}`),
+    ];
+    const types = (vi.instances || []).map((x) => x.cpp);
+    out.set(name, {
+      params, generic,
+      what: generic ? `VI générique « ${key} » : ${name}<float>(…) en ajoute l'instance float${types.length ? ` ; le projet l'emploie avec ${types.join(', ')}` : ''}.`
+        : `VI « ${key} »${vi.overloads?.length ? ', une fonction surchargée' : ''}.`,
+    });
+  }
+  return out;
+}
+// Ce que le module des types sait des énumérations, il le lit ici : les types du projet que l'on regarde.
+setNamedTypes(() => projectTypes(shownProject()));
+
+// Ce que la liste « Type » d'une variable propose en plus des types de base : les types du projet. now : le
+// type de la variable, dont le nom reste proposé même si le projet ne l'a plus. kind : « cluster » ou « enum »,
+// pour n'en proposer qu'une sorte.
+// kind : null, tous ; « enum », les énumérations ; « cluster », les clusters ; « class », les classes (0.41) ; « value »,
+// ce qui est une valeur (clusters et énumérations) ; « fields », ce qui a des champs (clusters et classes).
+export function namedChoices(project, now = null, kind = null) {
+  const sort = (t) => (isEnumType(t) ? 'enum' : isClassType(t) ? 'class' : 'cluster');
+  const wanted = { enum: ['enum'], cluster: ['cluster'], class: ['class'], value: ['cluster', 'enum'], fields: ['cluster', 'class'] }[kind] || null;
+  const types = projectTypes(project).filter((t) => !wanted || wanted.includes(sort(t)));
+  const words = { enum: 'énumération', cluster: 'cluster', class: 'classe' };
+  const choices = types.map((t) => [t.name, `${t.name} (${words[sort(t)]})`]);
+  if (now && !types.some((t) => t.name === now)) choices.push([now, `${now} (${projectType(project, now) ? 'autre sorte de type' : 'type absent du projet'})`]);
+  return choices;
+}
+
+// Les listes « Type » et « Éléments » (ou « Valeurs » d'un dictionnaire, 0.56) d'une variable de ce projet : les types de
+// base, puis ses types nommés. type : celui de la variable, dont le nom reste proposé même si le projet n'a plus ce type.
+export function typeNatures(project, type = null) {
+  const { base, item } = splitType(type);
+  const element = hasItem(base) || base === 'dict' ? splitType(item).base : null;
+  return {
+    natures: [...BASE_TYPES, ...namedChoices(project, isTypeName(base) ? base : null)],
+    items: [...ITEM_TYPES, ...namedChoices(project, isTypeName(element) ? element : null, 'value')],   // pas de file d'objets (0.41)
+  };
+}
+
 // --- Macros du projet (0.25) ---------------------------------------------------------------------
 // Comme les globales : chaque modification part aussitôt vers macros.json, une écriture après l'autre.
 const macrosQueue = new Map();
@@ -737,8 +1171,18 @@ export function removeMacro(project, k) {
 }
 
 export async function saveSettings(values) {
-  const res = await api.settings(values);
-  S.info.settings = res.settings;
+  // Le réglage vaut tout de suite (0.34.1) : cocher « Débogage » puis lancer aussitôt compile dans ce mode,
+  // sans attendre la réponse du serveur. Un refus rend l'ancien réglage.
+  const before = S.info.settings;
+  S.info.settings = { ...before, ...values };
+  try {
+    const res = await api.settings(values);
+    S.info.settings = res.settings;
+  } catch (err) {
+    S.info.settings = before;
+    emit('state');
+    throw err;
+  }
   emit('state');
 }
 

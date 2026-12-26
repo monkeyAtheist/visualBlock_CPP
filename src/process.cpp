@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <system_error>
 
 #include "util.h"
 
@@ -38,6 +39,14 @@ std::string Command::display() const
         s += (a.empty() || a.find(' ') != std::string::npos) ? "\"" + a + "\"" : a;
     }
     return s;
+}
+
+// Le verrou des lancements : un enfant à la fois se crée (voir Process::start). Jamais détruit : à la sortie
+// de l'outil, rien ne dépend de l'ordre dans lequel les variables statiques disparaissent.
+static std::mutex& spawnMutex()
+{
+    static std::mutex* const m = new std::mutex();
+    return *m;
 }
 
 #if FL_WINDOWS
@@ -129,6 +138,9 @@ Process::~Process()
 
 bool Process::start(const Command& cmd, std::string& err)
 {
+    // Un lancement à la fois (0.35 : plusieurs compilateurs tournent ensemble) : entre la création des tubes
+    // et le lancement, un autre enfant lancé au même moment en hériterait, et les garderait ouverts.
+    const std::lock_guard<std::mutex> spawning(spawnMutex());
     SECURITY_ATTRIBUTES sa;
     sa.nLength = sizeof(sa);
     sa.lpSecurityDescriptor = nullptr;
@@ -386,6 +398,10 @@ bool Process::start(const Command& cmd, std::string& err)
     for (std::string& s : envStr) envp.push_back(&s[0]);
     envp.push_back(nullptr);
 
+    // Un lancement à la fois (0.35 : plusieurs compilateurs tournent ensemble) : entre la création des tubes
+    // et le moment où l'outil ferme les bouts de l'enfant, un autre enfant lancé au même moment en hériterait,
+    // et les garderait ouverts.
+    const std::lock_guard<std::mutex> spawning(spawnMutex());
     int out[2];
     int status[2];   // tube « close-on-exec » : reçoit errno si exec échoue
     if (::pipe(out) != 0) {

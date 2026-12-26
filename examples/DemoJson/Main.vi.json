@@ -1,0 +1,949 @@
+{
+  "format": 4,
+  "description": "Lit les réglages d'un banc dans un fichier JSON rangé avec le projet, chacun avec sa valeur par défaut, compte ses lancements dans le même fichier, écrit des mesures dans un autre, et lit une réponse reçue en texte JSON (blocs des groupes « Fichiers JSON » et « Texte JSON », famille Fichiers).",
+  "variables": [
+    {
+      "id": "v1",
+      "name": "nom du banc",
+      "type": "string",
+      "scope": "out",
+      "default": ""
+    },
+    {
+      "id": "v2",
+      "name": "voies",
+      "type": "i32[]",
+      "scope": "out",
+      "default": []
+    },
+    {
+      "id": "v3",
+      "name": "gain",
+      "type": "f64",
+      "scope": "out",
+      "default": 0
+    },
+    {
+      "id": "v4",
+      "name": "simulation",
+      "type": "bool",
+      "scope": "out",
+      "default": false
+    },
+    {
+      "id": "v5",
+      "name": "lancements",
+      "type": "i32",
+      "scope": "out",
+      "default": 0
+    },
+    {
+      "id": "v6",
+      "name": "noms du premier niveau",
+      "type": "string[]",
+      "scope": "out",
+      "default": []
+    },
+    {
+      "id": "v7",
+      "name": "tension de la voie 2",
+      "type": "f64",
+      "scope": "out",
+      "default": 0
+    },
+    {
+      "id": "v8",
+      "name": "mesures reçues",
+      "type": "i32",
+      "scope": "out",
+      "default": 0
+    }
+  ],
+  "diagram": {
+    "nodes": [
+      {
+        "id": "n1",
+        "type": "comment",
+        "x": 20,
+        "y": 0,
+        "props": {
+          "text": "Les réglages du banc sont dans banc.json, à côté du projet. Chaque valeur lue a sa valeur par défaut, prise si\nl'emplacement manque : « banc.simulation » n'est pas dans le fichier. Chaque exécution compte un lancement de plus\ndans le même fichier, qui garde son indentation de quatre espaces et l'écriture de ses nombres."
+        }
+      },
+      {
+        "id": "n2",
+        "type": "path.project",
+        "x": 20,
+        "y": 90
+      },
+      {
+        "id": "n3",
+        "type": "const.string",
+        "x": 20,
+        "y": 150,
+        "props": {
+          "value": "banc.json"
+        }
+      },
+      {
+        "id": "n4",
+        "type": "path.join",
+        "x": 220,
+        "y": 90
+      },
+      {
+        "id": "n50",
+        "type": "const.string",
+        "x": 420,
+        "y": 190,
+        "props": {
+          "value": "historique.lancements"
+        }
+      },
+      {
+        "id": "n51",
+        "type": "const.i32",
+        "x": 420,
+        "y": 230,
+        "props": {
+          "value": 0
+        }
+      },
+      {
+        "id": "n52",
+        "type": "json.read",
+        "x": 600,
+        "y": 150
+      },
+      {
+        "id": "n53",
+        "type": "num.inc",
+        "x": 840,
+        "y": 160
+      },
+      {
+        "id": "n54",
+        "type": "json.write",
+        "x": 960,
+        "y": 90
+      },
+      {
+        "id": "n55",
+        "type": "var",
+        "x": 1180,
+        "y": 170,
+        "props": {
+          "var": "v5",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n56",
+        "type": "json.keys",
+        "x": 1180,
+        "y": 90
+      },
+      {
+        "id": "n57",
+        "type": "var",
+        "x": 1400,
+        "y": 110,
+        "props": {
+          "var": "v6",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n10",
+        "type": "const.string",
+        "x": 420,
+        "y": 340,
+        "props": {
+          "value": "banc.nom"
+        }
+      },
+      {
+        "id": "n11",
+        "type": "const.string",
+        "x": 420,
+        "y": 380,
+        "props": {
+          "value": "banc sans nom"
+        }
+      },
+      {
+        "id": "n12",
+        "type": "json.read",
+        "x": 600,
+        "y": 300
+      },
+      {
+        "id": "n13",
+        "type": "var",
+        "x": 840,
+        "y": 320,
+        "props": {
+          "var": "v1",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n20",
+        "type": "const.string",
+        "x": 420,
+        "y": 460,
+        "props": {
+          "value": "/banc/voies"
+        }
+      },
+      {
+        "id": "n21",
+        "type": "const.i32_array",
+        "x": 420,
+        "y": 500,
+        "props": {
+          "value": [
+            1
+          ]
+        }
+      },
+      {
+        "id": "n22",
+        "type": "json.read",
+        "x": 600,
+        "y": 420
+      },
+      {
+        "id": "n23",
+        "type": "var",
+        "x": 840,
+        "y": 440,
+        "props": {
+          "var": "v2",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n30",
+        "type": "const.string",
+        "x": 420,
+        "y": 580,
+        "props": {
+          "value": "banc.gain"
+        }
+      },
+      {
+        "id": "n31",
+        "type": "const.f64",
+        "x": 420,
+        "y": 620,
+        "props": {
+          "value": 1
+        }
+      },
+      {
+        "id": "n32",
+        "type": "json.read",
+        "x": 600,
+        "y": 540
+      },
+      {
+        "id": "n33",
+        "type": "var",
+        "x": 840,
+        "y": 560,
+        "props": {
+          "var": "v3",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n40",
+        "type": "const.string",
+        "x": 420,
+        "y": 700,
+        "props": {
+          "value": "banc.simulation"
+        }
+      },
+      {
+        "id": "n41",
+        "type": "const.bool",
+        "x": 420,
+        "y": 740,
+        "props": {
+          "value": false
+        }
+      },
+      {
+        "id": "n42",
+        "type": "json.read",
+        "x": 600,
+        "y": 660
+      },
+      {
+        "id": "n43",
+        "type": "var",
+        "x": 840,
+        "y": 680,
+        "props": {
+          "var": "v4",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n60",
+        "type": "comment",
+        "x": 20,
+        "y": 800,
+        "props": {
+          "text": "Les mesures s'écrivent dans resultats.json, créé s'il n'existe pas. « Écrire une valeur JSON » rend le chemin :\nla seconde écriture se fait après la première, et ajoute un membre à l'objet « mesures » qu'elle a créé."
+        }
+      },
+      {
+        "id": "n61",
+        "type": "path.project",
+        "x": 20,
+        "y": 870
+      },
+      {
+        "id": "n62",
+        "type": "const.string",
+        "x": 20,
+        "y": 930,
+        "props": {
+          "value": "resultats.json"
+        }
+      },
+      {
+        "id": "n63",
+        "type": "path.join",
+        "x": 220,
+        "y": 870
+      },
+      {
+        "id": "n64",
+        "type": "const.string",
+        "x": 420,
+        "y": 910,
+        "props": {
+          "value": "mesures.unité"
+        }
+      },
+      {
+        "id": "n65",
+        "type": "const.string",
+        "x": 420,
+        "y": 950,
+        "props": {
+          "value": "V"
+        }
+      },
+      {
+        "id": "n66",
+        "type": "json.write",
+        "x": 600,
+        "y": 870
+      },
+      {
+        "id": "n67",
+        "type": "const.string",
+        "x": 840,
+        "y": 910,
+        "props": {
+          "value": "mesures.tensions"
+        }
+      },
+      {
+        "id": "n68",
+        "type": "const.f64_array",
+        "x": 840,
+        "y": 950,
+        "props": {
+          "value": [
+            3.31,
+            3.29,
+            3.3,
+            3.32
+          ]
+        }
+      },
+      {
+        "id": "n69",
+        "type": "json.write",
+        "x": 1060,
+        "y": 870
+      },
+      {
+        "id": "n70",
+        "type": "comment",
+        "x": 20,
+        "y": 1100,
+        "props": {
+          "text": "Une réponse reçue en texte JSON se lit avec les blocs du groupe « Texte JSON », sans passer par un fichier."
+        }
+      },
+      {
+        "id": "n71",
+        "type": "const.string",
+        "x": 20,
+        "y": 1190,
+        "props": {
+          "value": "{\"statut\": \"ok\", \"mesures\": [{\"voie\": 1, \"tension\": 3.31}, {\"voie\": 2, \"tension\": 3.29}]}"
+        }
+      },
+      {
+        "id": "n72",
+        "type": "const.string",
+        "x": 420,
+        "y": 1210,
+        "props": {
+          "value": "mesures[1].tension"
+        }
+      },
+      {
+        "id": "n73",
+        "type": "const.f64",
+        "x": 420,
+        "y": 1250,
+        "props": {
+          "value": 0
+        }
+      },
+      {
+        "id": "n74",
+        "type": "json.text_read",
+        "x": 600,
+        "y": 1170
+      },
+      {
+        "id": "n75",
+        "type": "var",
+        "x": 840,
+        "y": 1190,
+        "props": {
+          "var": "v7",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n76",
+        "type": "const.string",
+        "x": 420,
+        "y": 1350,
+        "props": {
+          "value": "mesures"
+        }
+      },
+      {
+        "id": "n77",
+        "type": "json.text_examine",
+        "x": 600,
+        "y": 1310
+      },
+      {
+        "id": "n78",
+        "type": "var",
+        "x": 840,
+        "y": 1350,
+        "props": {
+          "var": "v8",
+          "access": "write"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": [
+          "n2",
+          "out"
+        ],
+        "to": [
+          "n4",
+          "a"
+        ]
+      },
+      {
+        "id": "w2",
+        "from": [
+          "n3",
+          "out"
+        ],
+        "to": [
+          "n4",
+          "b"
+        ]
+      },
+      {
+        "id": "w3",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "p"
+        ],
+        "route": [
+          20
+        ]
+      },
+      {
+        "id": "w4",
+        "from": [
+          "n50",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "at"
+        ]
+      },
+      {
+        "id": "w5",
+        "from": [
+          "n51",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w6",
+        "from": [
+          "n52",
+          "out"
+        ],
+        "to": [
+          "n53",
+          "x"
+        ]
+      },
+      {
+        "id": "w7",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "p"
+        ]
+      },
+      {
+        "id": "w8",
+        "from": [
+          "n50",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "at"
+        ]
+      },
+      {
+        "id": "w9",
+        "from": [
+          "n53",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "value"
+        ]
+      },
+      {
+        "id": "w10",
+        "from": [
+          "n53",
+          "out"
+        ],
+        "to": [
+          "n55",
+          "in"
+        ]
+      },
+      {
+        "id": "w11",
+        "from": [
+          "n54",
+          "out"
+        ],
+        "to": [
+          "n56",
+          "p"
+        ]
+      },
+      {
+        "id": "w12",
+        "from": [
+          "n56",
+          "out"
+        ],
+        "to": [
+          "n57",
+          "in"
+        ]
+      },
+      {
+        "id": "w13",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "p"
+        ],
+        "route": [
+          20
+        ]
+      },
+      {
+        "id": "w14",
+        "from": [
+          "n10",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "at"
+        ]
+      },
+      {
+        "id": "w15",
+        "from": [
+          "n11",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w16",
+        "from": [
+          "n12",
+          "out"
+        ],
+        "to": [
+          "n13",
+          "in"
+        ]
+      },
+      {
+        "id": "w17",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "p"
+        ],
+        "route": [
+          20
+        ]
+      },
+      {
+        "id": "w18",
+        "from": [
+          "n20",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "at"
+        ]
+      },
+      {
+        "id": "w19",
+        "from": [
+          "n21",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w20",
+        "from": [
+          "n22",
+          "out"
+        ],
+        "to": [
+          "n23",
+          "in"
+        ]
+      },
+      {
+        "id": "w21",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "p"
+        ],
+        "route": [
+          20
+        ]
+      },
+      {
+        "id": "w22",
+        "from": [
+          "n30",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "at"
+        ]
+      },
+      {
+        "id": "w23",
+        "from": [
+          "n31",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w24",
+        "from": [
+          "n32",
+          "out"
+        ],
+        "to": [
+          "n33",
+          "in"
+        ]
+      },
+      {
+        "id": "w25",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "p"
+        ],
+        "route": [
+          20
+        ]
+      },
+      {
+        "id": "w26",
+        "from": [
+          "n40",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "at"
+        ]
+      },
+      {
+        "id": "w27",
+        "from": [
+          "n41",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w28",
+        "from": [
+          "n42",
+          "out"
+        ],
+        "to": [
+          "n43",
+          "in"
+        ]
+      },
+      {
+        "id": "w29",
+        "from": [
+          "n61",
+          "out"
+        ],
+        "to": [
+          "n63",
+          "a"
+        ]
+      },
+      {
+        "id": "w30",
+        "from": [
+          "n62",
+          "out"
+        ],
+        "to": [
+          "n63",
+          "b"
+        ]
+      },
+      {
+        "id": "w31",
+        "from": [
+          "n63",
+          "out"
+        ],
+        "to": [
+          "n66",
+          "p"
+        ]
+      },
+      {
+        "id": "w32",
+        "from": [
+          "n64",
+          "out"
+        ],
+        "to": [
+          "n66",
+          "at"
+        ]
+      },
+      {
+        "id": "w33",
+        "from": [
+          "n65",
+          "out"
+        ],
+        "to": [
+          "n66",
+          "value"
+        ]
+      },
+      {
+        "id": "w34",
+        "from": [
+          "n66",
+          "out"
+        ],
+        "to": [
+          "n69",
+          "p"
+        ]
+      },
+      {
+        "id": "w35",
+        "from": [
+          "n67",
+          "out"
+        ],
+        "to": [
+          "n69",
+          "at"
+        ]
+      },
+      {
+        "id": "w36",
+        "from": [
+          "n68",
+          "out"
+        ],
+        "to": [
+          "n69",
+          "value"
+        ]
+      },
+      {
+        "id": "w37",
+        "from": [
+          "n71",
+          "out"
+        ],
+        "to": [
+          "n74",
+          "text"
+        ]
+      },
+      {
+        "id": "w38",
+        "from": [
+          "n72",
+          "out"
+        ],
+        "to": [
+          "n74",
+          "at"
+        ]
+      },
+      {
+        "id": "w39",
+        "from": [
+          "n73",
+          "out"
+        ],
+        "to": [
+          "n74",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w40",
+        "from": [
+          "n74",
+          "out"
+        ],
+        "to": [
+          "n75",
+          "in"
+        ]
+      },
+      {
+        "id": "w41",
+        "from": [
+          "n71",
+          "out"
+        ],
+        "to": [
+          "n77",
+          "text"
+        ],
+        "route": [
+          30
+        ]
+      },
+      {
+        "id": "w42",
+        "from": [
+          "n76",
+          "out"
+        ],
+        "to": [
+          "n77",
+          "at"
+        ]
+      },
+      {
+        "id": "w43",
+        "from": [
+          "n77",
+          "size"
+        ],
+        "to": [
+          "n78",
+          "in"
+        ]
+      }
+    ]
+  }
+}

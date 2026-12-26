@@ -71,7 +71,7 @@ def test_poser_une_entree_et_sortie(app):
     expect(var_node(page, "n1")).to_have_class(re.compile(r"\bs-inout\b"))
     select(page, "n1")
     expect(inspector(page, "var-scope")).to_have_value("inout")
-    expect(page.locator("#inspector")).to_contain_text("Fournie par le VI appelant, et rendue à la fin")
+    expect(inspector(page, "var-scope")).to_have_attribute("title", re.compile("^Fournie par le VI appelant, et rendue à la fin"))   # au survol (0.44)
     # Pas de type « Automatique » : comme une entrée, elle reçoit une valeur avant qu'on y écrive.
     assert "auto" not in page.locator('#inspector [data-key="dataType"] option').evaluate_all("(os) => os.map((o) => o.value)")
     save(page)

@@ -16,7 +16,7 @@ import urllib.request
 
 import pytest
 
-from harness import BINARY, DEV_ARGS, free_port
+from harness import BINARY, DEV_ARGS, chromium_des_essais, free_port
 
 FAKE_BROWSER = """#!/usr/bin/env python3
 import json, os, sys, time
@@ -257,7 +257,7 @@ def test_chromium_en_mode_application(app_run):
     arrêté, l'outil s'arrête."""
     sync_api = pytest.importorskip("playwright.sync_api")
     with sync_api.sync_playwright() as p:
-        exe = p.chromium.executable_path
+        exe = chromium_des_essais() or p.chromium.executable_path
     if not os.path.exists(exe):
         pytest.skip("Chromium de Playwright absent")
     flags = "--headless=new --disable-gpu" + (" --no-sandbox" if os.geteuid() == 0 else "")

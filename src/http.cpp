@@ -1,9 +1,14 @@
 #include "http.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <functional>
+#include <memory>
+#include <system_error>
 #include <thread>
+#include <utility>
 
 #include "json.h"
 #include "util.h"
@@ -230,6 +235,24 @@ bool HttpServer::listen(int port, std::string& err)
     return false;
 }
 
+void launchDetached(std::function<void()> f)
+{
+    // La porte : fermée tant que le fil n'est pas détaché. Il l'attend en cédant son tour, quelques microsecondes.
+    const auto gate = std::make_shared<std::atomic<bool>>(false);
+    std::thread t([gate, run = std::move(f)] {
+        while (!gate->load()) std::this_thread::yield();
+        run();
+    });
+    try {
+        t.detach();
+    } catch (const std::system_error&) {
+        gate->store(true);   // il ne se détache pas : on l'attend, plutôt que de laisser derrière soi un fil à joindre
+        t.join();
+        return;
+    }
+    gate->store(true);
+}
+
 void HttpServer::serve(const HttpHandler& handler)
 {
     handler_ = handler;
@@ -256,7 +279,8 @@ void HttpServer::serve(const HttpHandler& handler)
         failures = 0;
         makePrivate(client);
         setReceiveTimeout(client, 15);
-        std::thread([this, client] { handleConnection(static_cast<long long>(client)); }).detach();
+        // Un fil par connexion, qui ne commence qu'une fois détaché (launchDetached, http.h).
+        launchDetached([this, client] { handleConnection(static_cast<long long>(client)); });
     }
 }
 
@@ -279,6 +303,63 @@ bool portAnswers(int port)
     const bool ok = ::connect(s, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0;
     closeSocket(s);
     return ok;
+}
+
+bool localRequest(int port, const std::string& method, const std::string& target, const std::string& body, int seconds, int& status,
+                  std::string& response)
+{
+    status = 0;
+    response.clear();
+    if (port <= 0 || port > 65535) return false;
+#if FL_WINDOWS
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+    const NativeSocket s = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (s == kInvalidSocket) return false;
+    makePrivate(s);
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<unsigned short>(port));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (::connect(s, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0) {
+        closeSocket(s);
+        return false;
+    }
+    setReceiveTimeout(s, seconds);
+    std::string head = method + " " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\nConnection: close\r\n";
+    if (method != "GET") head += "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+    if (!sendAll(s, head + "\r\n" + (method != "GET" ? body : std::string()))) {
+        closeSocket(s);
+        return false;
+    }
+    // La réponse entière : le serveur ferme la connexion après elle.
+    std::string data;
+    char buf[8192];
+    for (;;) {
+        const long n = receiveSome(s, buf, sizeof(buf));
+        if (n <= 0) break;
+        data.append(buf, static_cast<std::size_t>(n));
+        if (data.size() > kMaxBodyBytes) break;
+    }
+    closeSocket(s);
+    const std::size_t headerEnd = data.find("\r\n\r\n");
+    if (headerEnd == std::string::npos || data.compare(0, 5, "HTTP/") != 0) return false;
+    const std::size_t space = data.find(' ');
+    if (space == std::string::npos || space > headerEnd) return false;
+    status = std::atoi(data.c_str() + space + 1);
+    // Sa longueur annoncée : une réponse coupée en route n'est pas une réponse.
+    std::size_t length = std::string::npos;
+    for (const std::string& line : split(data.substr(0, headerEnd), '\n')) {
+        const std::size_t colon = line.find(':');
+        if (colon != std::string::npos && toLowerAscii(trim(line.substr(0, colon))) == "content-length")
+            length = static_cast<std::size_t>(std::strtoull(trim(line.substr(colon + 1)).c_str(), nullptr, 10));
+    }
+    response = data.substr(headerEnd + 4);
+    if (length != std::string::npos && response.size() < length) return false;
+    if (length != std::string::npos) response.resize(length);
+    return status > 0;
 }
 
 void HttpServer::handleConnection(long long clientValue)

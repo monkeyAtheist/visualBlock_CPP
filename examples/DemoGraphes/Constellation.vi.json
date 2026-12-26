@@ -1,0 +1,48 @@
+{
+  "format": 42,
+  "description": "Une constellation : des symboles à quatre états (±1 ± i), chacun déplacé par du bruit. Sa face-avant (Ctrl+E) les montre sur un graphe XY, la partie réelle en X et l'imaginaire en Y ; cochez « En continu » et faites glisser le bruit.",
+  "variables": [
+    {"id": "v1", "name": "symboles", "type": "i32", "scope": "in", "default": 400},
+    {"id": "v2", "name": "bruit", "type": "f64", "scope": "in", "default": 0.12},
+    {"id": "v3", "name": "points", "type": "c64[]", "scope": "out", "default": []}
+  ],
+  "panel": {"items": [
+    {"var": "v1", "x": 40, "y": 40, "min": 1, "max": 5000},
+    {"var": "v2", "x": 40, "y": 110, "style": "slider", "min": 0, "max": 0.6, "digits": 2},
+    {"var": "v3", "x": 290, "y": 30, "w": 360, "h": 360, "style": "xy", "square": true, "xMin": -2, "xMax": 2, "yMin": -2, "yMax": 2, "xLabel": "en phase (I)", "yLabel": "en quadrature (Q)"}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Le signe d'un tirage au hasard donne ±1 ; le bruit s'y ajoute. La graine 0 tire une suite nouvelle à chaque exécution."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 150, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "sig.uniform", "x": 200, "y": 70},
+      {"id": "n3", "type": "num.sign", "x": 380, "y": 80},
+      {"id": "n4", "type": "sig.uniform", "x": 200, "y": 290},
+      {"id": "n5", "type": "num.sign", "x": 380, "y": 300},
+      {"id": "n6", "type": "var", "x": 40, "y": 220, "props": {"var": "v2", "access": "read"}},
+      {"id": "n7", "type": "sig.gauss", "x": 200, "y": 170},
+      {"id": "n8", "type": "sig.gauss", "x": 200, "y": 390},
+      {"id": "n9", "type": "num.add", "x": 490, "y": 110},
+      {"id": "n10", "type": "num.add", "x": 490, "y": 330},
+      {"id": "n11", "type": "num.complex", "x": 610, "y": 210},
+      {"id": "n12", "type": "var", "x": 730, "y": 214, "props": {"var": "v3", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w40", "from": ["n1", "out"], "to": ["n2", "n"]},
+      {"id": "w41", "from": ["n1", "out"], "to": ["n4", "n"]},
+      {"id": "w42", "from": ["n1", "out"], "to": ["n7", "n"]},
+      {"id": "w43", "from": ["n1", "out"], "to": ["n8", "n"]},
+      {"id": "w44", "from": ["n6", "out"], "to": ["n7", "sd"]},
+      {"id": "w45", "from": ["n6", "out"], "to": ["n8", "sd"]},
+      {"id": "w46", "from": ["n2", "out"], "to": ["n3", "x"]},
+      {"id": "w47", "from": ["n4", "out"], "to": ["n5", "x"]},
+      {"id": "w48", "from": ["n3", "out"], "to": ["n9", "x"]},
+      {"id": "w49", "from": ["n7", "out"], "to": ["n9", "y"]},
+      {"id": "w50", "from": ["n5", "out"], "to": ["n10", "x"]},
+      {"id": "w51", "from": ["n8", "out"], "to": ["n10", "y"]},
+      {"id": "w52", "from": ["n9", "out"], "to": ["n11", "re"]},
+      {"id": "w53", "from": ["n10", "out"], "to": ["n11", "im"]},
+      {"id": "w54", "from": ["n11", "out"], "to": ["n12", "in"]}
+    ]
+  }
+}

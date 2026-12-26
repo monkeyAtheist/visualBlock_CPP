@@ -2,11 +2,51 @@
 // Servent au panneau des propriétés et aux boîtes de dialogue.
 
 import { h } from './util.js';
+import { closeEditorPopups } from './editor.js';
 import {
-  isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline, INT_BASES,
+  isConcrete, splitType, makeType, formatValue, valueText, parseValue, isEditable, isMultiline, isUnarrayable, INT_BASES,
+  hasItem, makeRef, withBase, ITEM_TYPES, isRealBase, enumValues, isGenericType, KEY_TYPES, makeDict,
 } from './types.js';
 
 export const SHAPES = [['0', 'Valeur simple'], ['1', 'Tableau'], ['2', 'Tableau à 2 dimensions']];
+
+// Les formes proposées pour un type de ce nombre de dimensions : au-delà de deux, la sienne en plus.
+export const shapesFor = (rank) => (rank > 2 ? [...SHAPES, [String(rank), `Tableau à ${rank} dimensions`]] : SHAPES);
+
+// Le type des éléments d'une file d'attente ou d'un notificateur (0.33), et leur forme : deux listes.
+// items : ce que ces éléments peuvent être ; les valeurs de base à défaut, les types du projet en plus (0.38).
+export function itemSelects(type, keys, onChange, items = ITEM_TYPES) {
+  const { base, item } = splitType(type);
+  const element = splitType(item);
+  const choose = select(keys[0], element.base, items, (v) => onChange(makeRef(base, withBase(v, item))));
+  const shape = isUnarrayable(element.base) ? null
+    : select(keys[1], String(element.rank), shapesFor(element.rank), (v) => onChange(makeRef(base, makeType(element.base, Number(v)))));
+  return [choose, shape];
+}
+
+// Un dictionnaire (0.56) : sa clé, le type de ses valeurs et leur forme ; trois listes, la dernière nulle pour des valeurs qui
+// ne forment pas de tableau. items : ce que ses valeurs peuvent être, comme les éléments d'une file. onRetype reçoit ce que
+// fait le choix, une fonction du type du moment vers le nouveau : la page des globales l'applique au type tel qu'il est
+// quand elle écrit, qui a pu changer depuis le dessin.
+export function dictSelects(type, keys, onRetype, items = ITEM_TYPES) {
+  const { key, item } = splitType(type);
+  const value = splitType(item);
+  const chooseKey = select(keys[0], key, KEY_TYPES, (v) => onRetype((now) => makeDict(v, splitType(now).item)));
+  const choose = select(keys[1], value.base, items, (v) => onRetype((now) => makeDict(splitType(now).key, withBase(v, splitType(now).item))));
+  const shape = isUnarrayable(value.base) ? null
+    : select(keys[2], String(value.rank), shapesFor(value.rank),
+      (v) => onRetype((now) => makeDict(splitType(now).key, makeType(splitType(splitType(now).item).base, Number(v)))));
+  return [chooseKey, choose, shape];
+}
+
+// Les trois listes d'un dictionnaire dans une case de tableau (pages des globales et des types) : sa clé, puis ses valeurs
+// et leur forme, l'une sous l'autre.
+export function dictBox(chooseKey, choose, shape) {
+  return h('div', { class: 'g-dict' },
+    h('span', { class: 'g-items-of' }, 'clé'), chooseKey,
+    h('span', { class: 'g-items-of', title: 'Les valeurs' }, '→'), choose,
+    shape ? h('span', {}) : null, shape);
+}
 
 // Reconstruit un panneau sans faire perdre la main : le champ en cours de saisie (repéré par son
 // attribut data-key) retrouve le focus, son texte et sa sélection.
@@ -16,6 +56,7 @@ export function rebuild(root, render) {
     ? { key: focused.dataset.key, value: focused.value, start: focused.selectionStart, end: focused.selectionEnd, text: focused.matches('input[type=text], textarea') }
     : null;
   if (focused) focused.suspended = true;   // son retrait ne vaut pas validation (voir textInput)
+  if (focused?.classList.contains('cf-input')) closeEditorPopups();   // la liste de complétion du champ remplacé
   render(root);
   if (!keep) return;
   const el = root.querySelector(`[data-key="${keep.key}"]`);
@@ -25,13 +66,19 @@ export function rebuild(root, render) {
     try {
       el.setSelectionRange(keep.start, keep.end);
     } catch { /* champ sans sélection */ }
+    el.cfRefresh?.();   // un champ de code (editor.js) recolore le texte rendu
   }
   el.focus();
 }
 
-export function field(label, control, hint) {
-  return h('label', { class: 'insp-field' }, h('span', { class: 'insp-label' }, label), control,
-    hint ? h('span', { class: 'insp-hint' }, hint) : null);
+// Un champ : son nom, sa commande, et ce qu'il règle (hint). Depuis la 0.44, l'indication se lit au survol, du nom (souligné
+// de points) comme de la commande : la fiche ne montre que les réglages. shown : une indication qui dit un état, ou ce
+// qui manque (« en ce moment… », « aucune macro… »), reste visible sous la commande, comme un texte qui n'en est pas un.
+export function field(label, control, hint, shown = false) {
+  const tip = hint && !shown && typeof hint === 'string' ? hint : null;
+  if (tip && control && control.nodeType === 1 && !control.title) control.title = tip;
+  return h('label', { class: 'insp-field' }, h('span', { class: 'insp-label' + (tip ? ' has-tip' : ''), title: tip }, label), control,
+    hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
 }
 
 // La valeur est validée quand le champ perd le focus, ou à la touche Entrée, si elle a changé.
@@ -84,6 +131,14 @@ export function valueField(key, type, value, onCommit, onInvalid = () => {}, onT
     return h('span', { class: 'insp-check' }, box, text);
   }
   if (!isEditable(type)) return h('span', { class: 'insp-static' }, formatValue(type, value, intBase));   // affiché, non modifiable ici
+  // Une énumération (0.39) : la liste des noms de ses valeurs. Une valeur qu'elle n'a plus reste visible.
+  const named = splitType(type).rank ? null : enumValues(type);
+  if (named) {
+    const current = value ?? named[0]?.id ?? '';
+    const options = named.map((v) => [v.id, v.name]);
+    if (!named.some((v) => v.id === current)) options.push([current, formatValue(type, current)]);
+    return select(key, current, options, onCommit);
+  }
   const el = textInput(key, valueText(type, value, intBase), (text) => {
     if (onText) {
       onText(text);
@@ -96,27 +151,38 @@ export function valueField(key, type, value, onCommit, onInvalid = () => {}, onT
     }
     onCommit(parsed.value);
   }, isMultiline(type));
-  if (type === 'f64' || (type === 'i32' && !intBase)) el.inputMode = 'decimal';
+  if (isRealBase(type) && !intBase) el.inputMode = 'decimal';
   return el;
 }
 
 // Base d'affichage d'un entier : décimal, hexadécimal ou binaire.
 export function intBaseField(key, base, onCommit) {
   return field('Affichage', select(key, base || '', INT_BASES, onCommit),
-    'Hexadécimal : 0x0FFF ; binaire : 0b0101_1010 ; un entier négatif s\'y montre par son motif de 32 bits. '
+    'Hexadécimal : 0x0FFF ; binaire : 0b0101_1010 ; un entier négatif s\'y montre par le motif de ses bits (32 pour un I32, 8 pour un I8). '
     + 'Une valeur se saisit dans l\'une ou l\'autre base, quel que soit l\'affichage.');
 }
 
 // Type d'une variable : sa nature (flottant, entier…) et sa forme (valeur simple, tableau).
 // natures : [valeur, libellé] ; la valeur « auto » désigne le type automatique, qui n'a pas de forme.
-export function typeFields(type, natures, onChange) {
+export function typeFields(type, natures, onChange, items = ITEM_TYPES) {
   const { base, rank } = splitType(type);
-  const concrete = isConcrete(type);
-  // Une matrice (0.19) ne forme pas de tableau : elle n'a pas de forme à choisir.
-  const fields = [field('Type', select('dataType', concrete ? base : 'auto', natures, (v) => onChange(v === 'auto' ? 'auto' : makeType(v, v === 'mat' ? 0 : rank))))];
-  if (concrete && base !== 'mat') {
-    const shapes = rank > 2 ? [...SHAPES, [String(rank), `Tableau à ${rank} dimensions`]] : SHAPES;
-    fields.push(field('Forme', select('shape', String(rank), shapes, (v) => onChange(makeType(base, Number(v))))));
+  // Un type générique d'une entrée ou d'une sortie de VI (0.55) se choisit comme un type, avec sa forme : T, un tableau de T.
+  const concrete = isConcrete(type) || isGenericType(type);
+  // Une matrice (0.19), une session d'instrument (0.30), une référence (0.33) ne forment pas de tableau :
+  // pas de forme à choisir. Une file d'attente, un notificateur : le type de leurs éléments, et leur forme.
+  const fields = [field('Type', select('dataType', concrete ? base : 'auto', natures, (v) => onChange(v === 'auto' ? 'auto' : withBase(v, type))))];
+  if (concrete && hasItem(base)) {
+    const [choose, shape] = itemSelects(type, ['itemType', 'itemShape'], onChange, items);
+    fields.push(field('Éléments', choose));
+    if (shape) fields.push(field('Forme des éléments', shape));
+  } else if (concrete && base === 'dict') {
+    // Un dictionnaire (0.56) : sa clé, ses valeurs et leur forme.
+    const [chooseKey, choose, shape] = dictSelects(type, ['keyType', 'itemType', 'itemShape'], (make) => onChange(make(type)), items);
+    fields.push(field('Clé', chooseKey, 'Une chaîne, ou un entier.'));
+    fields.push(field('Valeurs', choose));
+    if (shape) fields.push(field('Forme des valeurs', shape));
+  } else if (concrete && !isUnarrayable(base)) {
+    fields.push(field('Forme', select('shape', String(rank), shapesFor(rank), (v) => onChange(makeType(base, Number(v))))));
   }
   return fields;
 }

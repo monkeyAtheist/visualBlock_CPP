@@ -1,0 +1,683 @@
+{
+  "format": 4,
+  "description": "Lit les réglages d'un banc dans un fichier INI rangé avec le projet, chacun avec sa valeur par défaut, et compte ses lancements dans le même fichier (blocs du groupe « Fichiers INI », famille Fichiers).",
+  "variables": [
+    {
+      "id": "v1",
+      "name": "nom du banc",
+      "type": "string",
+      "scope": "out",
+      "default": ""
+    },
+    {
+      "id": "v2",
+      "name": "voies",
+      "type": "i32",
+      "scope": "out",
+      "default": 0
+    },
+    {
+      "id": "v3",
+      "name": "gain",
+      "type": "f64",
+      "scope": "out",
+      "default": 0
+    },
+    {
+      "id": "v4",
+      "name": "simulation",
+      "type": "bool",
+      "scope": "out",
+      "default": false
+    },
+    {
+      "id": "v5",
+      "name": "lancements",
+      "type": "i32",
+      "scope": "out",
+      "default": 0
+    },
+    {
+      "id": "v6",
+      "name": "sections",
+      "type": "string[]",
+      "scope": "out",
+      "default": []
+    }
+  ],
+  "diagram": {
+    "nodes": [
+      {
+        "id": "n1",
+        "type": "comment",
+        "x": 20,
+        "y": 0,
+        "props": {
+          "text": "Les réglages du banc sont dans reglages.ini, à côté du projet. Chaque clé lue a sa valeur par défaut,\nprise si la clé manque : « simulation » est en commentaire dans le fichier.\nChaque exécution compte un lancement de plus, écrit dans le même fichier."
+        }
+      },
+      {
+        "id": "n2",
+        "type": "path.project",
+        "x": 20,
+        "y": 70
+      },
+      {
+        "id": "n3",
+        "type": "const.string",
+        "x": 20,
+        "y": 140,
+        "props": {
+          "value": "reglages.ini"
+        }
+      },
+      {
+        "id": "n4",
+        "type": "path.join",
+        "x": 220,
+        "y": 70
+      },
+      {
+        "id": "n5",
+        "type": "const.string",
+        "x": 220,
+        "y": 190,
+        "props": {
+          "value": "Banc"
+        }
+      },
+      {
+        "id": "n6",
+        "type": "const.string",
+        "x": 220,
+        "y": 430,
+        "props": {
+          "value": "Mesure"
+        }
+      },
+      {
+        "id": "n7",
+        "type": "const.string",
+        "x": 220,
+        "y": 670,
+        "props": {
+          "value": "Historique"
+        }
+      },
+      {
+        "id": "n10",
+        "type": "const.string",
+        "x": 400,
+        "y": 190,
+        "props": {
+          "value": "nom"
+        }
+      },
+      {
+        "id": "n11",
+        "type": "const.string",
+        "x": 400,
+        "y": 230,
+        "props": {
+          "value": "banc sans nom"
+        }
+      },
+      {
+        "id": "n12",
+        "type": "ini.read",
+        "x": 600,
+        "y": 170
+      },
+      {
+        "id": "n13",
+        "type": "var",
+        "x": 840,
+        "y": 170,
+        "props": {
+          "var": "v1",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n20",
+        "type": "const.string",
+        "x": 400,
+        "y": 310,
+        "props": {
+          "value": "voies"
+        }
+      },
+      {
+        "id": "n21",
+        "type": "const.i32",
+        "x": 400,
+        "y": 350,
+        "props": {
+          "value": 4
+        }
+      },
+      {
+        "id": "n22",
+        "type": "ini.read",
+        "x": 600,
+        "y": 290
+      },
+      {
+        "id": "n23",
+        "type": "var",
+        "x": 840,
+        "y": 290,
+        "props": {
+          "var": "v2",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n30",
+        "type": "const.string",
+        "x": 400,
+        "y": 430,
+        "props": {
+          "value": "gain"
+        }
+      },
+      {
+        "id": "n31",
+        "type": "const.f64",
+        "x": 400,
+        "y": 470,
+        "props": {
+          "value": 1
+        }
+      },
+      {
+        "id": "n32",
+        "type": "ini.read",
+        "x": 600,
+        "y": 410
+      },
+      {
+        "id": "n33",
+        "type": "var",
+        "x": 840,
+        "y": 410,
+        "props": {
+          "var": "v3",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n40",
+        "type": "const.string",
+        "x": 400,
+        "y": 550,
+        "props": {
+          "value": "simulation"
+        }
+      },
+      {
+        "id": "n41",
+        "type": "const.bool",
+        "x": 400,
+        "y": 590,
+        "props": {
+          "value": false
+        }
+      },
+      {
+        "id": "n42",
+        "type": "ini.read",
+        "x": 600,
+        "y": 530
+      },
+      {
+        "id": "n43",
+        "type": "var",
+        "x": 840,
+        "y": 530,
+        "props": {
+          "var": "v4",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n50",
+        "type": "const.string",
+        "x": 400,
+        "y": 670,
+        "props": {
+          "value": "lancements"
+        }
+      },
+      {
+        "id": "n51",
+        "type": "const.i32",
+        "x": 400,
+        "y": 710,
+        "props": {
+          "value": 0
+        }
+      },
+      {
+        "id": "n52",
+        "type": "ini.read",
+        "x": 600,
+        "y": 650
+      },
+      {
+        "id": "n53",
+        "type": "num.inc",
+        "x": 820,
+        "y": 650
+      },
+      {
+        "id": "n54",
+        "type": "ini.write",
+        "x": 960,
+        "y": 640
+      },
+      {
+        "id": "n55",
+        "type": "var",
+        "x": 1180,
+        "y": 760,
+        "props": {
+          "var": "v5",
+          "access": "write"
+        }
+      },
+      {
+        "id": "n56",
+        "type": "ini.sections",
+        "x": 1180,
+        "y": 640
+      },
+      {
+        "id": "n57",
+        "type": "var",
+        "x": 1400,
+        "y": 640,
+        "props": {
+          "var": "v6",
+          "access": "write"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": [
+          "n2",
+          "out"
+        ],
+        "to": [
+          "n4",
+          "a"
+        ]
+      },
+      {
+        "id": "w2",
+        "from": [
+          "n3",
+          "out"
+        ],
+        "to": [
+          "n4",
+          "b"
+        ]
+      },
+      {
+        "id": "w3",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "p"
+        ]
+      },
+      {
+        "id": "w4",
+        "from": [
+          "n5",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "section"
+        ]
+      },
+      {
+        "id": "w5",
+        "from": [
+          "n10",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "key"
+        ]
+      },
+      {
+        "id": "w6",
+        "from": [
+          "n11",
+          "out"
+        ],
+        "to": [
+          "n12",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w7",
+        "from": [
+          "n12",
+          "out"
+        ],
+        "to": [
+          "n13",
+          "in"
+        ]
+      },
+      {
+        "id": "w8",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "p"
+        ]
+      },
+      {
+        "id": "w9",
+        "from": [
+          "n5",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "section"
+        ]
+      },
+      {
+        "id": "w10",
+        "from": [
+          "n20",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "key"
+        ]
+      },
+      {
+        "id": "w11",
+        "from": [
+          "n21",
+          "out"
+        ],
+        "to": [
+          "n22",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w12",
+        "from": [
+          "n22",
+          "out"
+        ],
+        "to": [
+          "n23",
+          "in"
+        ]
+      },
+      {
+        "id": "w13",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "p"
+        ]
+      },
+      {
+        "id": "w14",
+        "from": [
+          "n6",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "section"
+        ]
+      },
+      {
+        "id": "w15",
+        "from": [
+          "n30",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "key"
+        ]
+      },
+      {
+        "id": "w16",
+        "from": [
+          "n31",
+          "out"
+        ],
+        "to": [
+          "n32",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w17",
+        "from": [
+          "n32",
+          "out"
+        ],
+        "to": [
+          "n33",
+          "in"
+        ]
+      },
+      {
+        "id": "w18",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "p"
+        ]
+      },
+      {
+        "id": "w19",
+        "from": [
+          "n6",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "section"
+        ]
+      },
+      {
+        "id": "w20",
+        "from": [
+          "n40",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "key"
+        ]
+      },
+      {
+        "id": "w21",
+        "from": [
+          "n41",
+          "out"
+        ],
+        "to": [
+          "n42",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w22",
+        "from": [
+          "n42",
+          "out"
+        ],
+        "to": [
+          "n43",
+          "in"
+        ]
+      },
+      {
+        "id": "w23",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "p"
+        ]
+      },
+      {
+        "id": "w24",
+        "from": [
+          "n7",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "section"
+        ]
+      },
+      {
+        "id": "w25",
+        "from": [
+          "n50",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "key"
+        ]
+      },
+      {
+        "id": "w26",
+        "from": [
+          "n51",
+          "out"
+        ],
+        "to": [
+          "n52",
+          "fallback"
+        ]
+      },
+      {
+        "id": "w27",
+        "from": [
+          "n52",
+          "out"
+        ],
+        "to": [
+          "n53",
+          "x"
+        ]
+      },
+      {
+        "id": "w28",
+        "from": [
+          "n4",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "p"
+        ]
+      },
+      {
+        "id": "w29",
+        "from": [
+          "n7",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "section"
+        ]
+      },
+      {
+        "id": "w30",
+        "from": [
+          "n50",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "key"
+        ]
+      },
+      {
+        "id": "w31",
+        "from": [
+          "n53",
+          "out"
+        ],
+        "to": [
+          "n54",
+          "value"
+        ]
+      },
+      {
+        "id": "w32",
+        "from": [
+          "n53",
+          "out"
+        ],
+        "to": [
+          "n55",
+          "in"
+        ]
+      },
+      {
+        "id": "w33",
+        "from": [
+          "n54",
+          "out"
+        ],
+        "to": [
+          "n56",
+          "p"
+        ]
+      },
+      {
+        "id": "w34",
+        "from": [
+          "n56",
+          "out"
+        ],
+        "to": [
+          "n57",
+          "in"
+        ]
+      }
+    ]
+  }
+}

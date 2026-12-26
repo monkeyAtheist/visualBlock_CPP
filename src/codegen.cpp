@@ -4,10 +4,13 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <initializer_list>
 #include <limits>
 #include <map>
+#include <memory>
 #include <set>
 
+#include "dll.h"
 #include "macros.h"
 #include "resources.h"
 
@@ -68,7 +71,10 @@ std::string paramDecl(const Terminal& t, bool output, bool definition, bool unna
     // Une entrée et sortie : la variable de l'appelant, que le VI modifie sur place.
     if (t.inout) return std::string(definition && unnamed ? "[[maybe_unused]] " : "") + type + "& " + t.ident;
     // Ce qui se copie cher passe par référence, sauf si le VI écrit dans cette entrée : il lui faut sa copie.
-    const bool byReference = (t.type == Type::String || t.type.isArray() || t.type == Type::Matrix) && !t.written;
+    const bool byReference =
+        (t.type == Type::String || t.type.isArray() || t.type == Type::Matrix || t.type == Type::Instrument || isReference(t.type) ||
+         t.type.base == Base::Cluster || isObject(t.type) || t.type == Type::Image || t.type == Type::Sound || isDict(t.type)) &&
+        !t.written;
     // Une entrée que le VI ne lit pas, ou qu'il ne lit que pour la confier à un tunnel dont rien ne se sert.
     const std::string unused = definition && (!t.read || unnamed) ? "[[maybe_unused]] " : "";
     return unused + (byReference ? "const " + type + "& " : type + " ") + t.ident;
@@ -82,11 +88,38 @@ struct Variadic {
     std::string outPack;   // modèle, sortie répétable seule : le paquet des références de ses sorties
 };
 
+// Les paramètres cachés d'un VI (0.55) : « const flrt::Appel& fl_appel » s'il a « Lieu de l'appel », puis « const char*
+// fl_texte_<entrée> » pour chaque entrée dont « Texte de l'argument » lit le texte. Dans sa déclaration (definition faux), avec
+// la valeur que prend l'appel d'un nœud de code : flrt::ici(), le fichier et la ligne de cet appel ; nullptr pour un texte.
+std::vector<std::string> hiddenParams(const ViInterface& iface, bool definition)
+{
+    std::vector<std::string> out;
+    if (iface.callSite) out.push_back(std::string("const flrt::Appel& fl_appel") + (definition ? "" : " = flrt::ici()"));
+    for (const Terminal& t : iface.inputs)
+        if (t.texted) out.push_back("const char* fl_texte_" + t.ident + (definition ? "" : " = nullptr"));
+    return out;
+}
+
 // body : pour la définition, le corps de la fonction ; vide pour la déclaration de l'en-tête. Sous une
 // forme variadique, l'entrée répétable passe dans la liste ou le paquet, qui viennent les derniers ; la
 // sortie répétable aussi, sous la forme du C, ou quand elle est seule sous le modèle.
 std::string signature(const ViInterface& iface, bool definition, const std::string& body = std::string(), const Variadic& vd = Variadic())
 {
+    // Un opérateur de la classe (0.46) : sa fonction rend sa sortie, et ne prend que son entrée.
+    //   flrt::Ref<flt::Vecteur> operator+(const flrt::Ref<flt::Vecteur>& autre)
+    if (!iface.op.empty()) {
+        std::vector<std::string> params;
+        std::string result = "void";
+        for (const Terminal& t : iface.inputs)
+            if (!t.inout) params.push_back(paramDecl(t, false, definition, definition && !namedInCode(body, t.ident)));
+        for (const Terminal& t : iface.outputs)
+            if (!t.inout) {
+                result = cppType(t.type);
+                break;
+            }
+        return result + " " + (definition ? "flt::" + iface.owner + "::" : std::string()) + iface.member + "(" + join(params, ", ") + ")" +
+               (iface.isConst ? " const" : "");   // un opérateur constant (0.47)
+    }
     const bool list = iface.form == "c";
     const bool pack = iface.form == "template";
     const Terminal* rin = iface.repeatedInput();
@@ -101,26 +134,41 @@ std::string signature(const ViInterface& iface, bool definition, const std::stri
         if (t.repeats && (list || (pack && !rin))) continue;
         params.push_back(paramDecl(t, true, definition, false));
     }
+    // Les arguments cachés (0.55) : le lieu de l'appel, puis le texte des entrées que lit « Texte de l'argument ». La déclaration
+    // leur donne une valeur, celle d'un appel venu d'un nœud de code. (Une forme variadique n'en a pas : l'analyse le refuse.)
+    for (const std::string& hidden : hiddenParams(iface, definition)) params.push_back(hidden);
     if (list) params.push_back("int32_t " + vd.count + ", ...");
     if (pack && rin) params.push_back(std::string(definition && !namedInCode(body, vd.inPack) ? "[[maybe_unused]] " : "") + "const T&... " + vd.inPack);
     else if (pack && rout) params.push_back("T&... " + vd.outPack);
-    return std::string(pack ? "template <typename... T>\n" : "") + "void " + iface.funcName + "(" + join(params, ", ") + ")";
+    // Un membre de classe (0.41) : une fonction membre, déclarée dans la classe, définie sous son nom complet. Un VI : le nom
+    // que ses surcharges partagent (0.45), celui de son fichier s'il n'en a pas.
+    const std::string name = iface.member.empty() ? (iface.callName.empty() ? iface.funcName : iface.callName)
+                             : definition         ? "flt::" + iface.owner + "::" + iface.member
+                                                  : iface.member;
+    // Membres de classe (0.47) : une méthode de classe est « static » dans sa classe (pas dans sa définition) ; une méthode
+    // constante, « const » dans les deux.
+    return std::string(pack ? "template <typename... T>\n" : "") + (iface.isStatic && !definition ? "static " : "") + "void " + name + "(" +
+           join(params, ", ") + ")" + (iface.isConst ? " const" : "");
 }
 
 // Type que va_arg lit pour un élément transmis par la liste variable du C : un booléen y arrive promu en int.
 std::string promotedType(Type t)
 {
-    return t == Type::Bool ? "int" : cppType(t);
+    // Un entier plus étroit que int y arrive en int, un flottant simple en double (0.39).
+    if (t == Type::Bool || (t.rank == 0 && isNarrowBase(t.base))) return "int";
+    return t == Type::F32 ? "double" : cppType(t);
 }
 
 // Entier écrit dans sa base d'affichage, comme l'éditeur et le programme l'affichent : « 0x0FFF » (un
 // nombre pair de chiffres hexadécimaux, deux au moins), « 0b0101_1010 » (des groupes de quatre
 // chiffres binaires) ; un entier négatif, par son motif de 32 bits. En décimal si la base est vide.
-std::string basedIntText(int v, const std::string& base)
+// Depuis la 0.39, pour tout type d'entier : le motif a les bits du type (« bits », étendu à 64 bits selon le signe).
+std::string basedIntText(Base type, unsigned long long bits, const std::string& base)
 {
-    if (base != "hex" && base != "bin") return std::to_string(v);
-    const unsigned radix = base == "hex" ? 16u : 2u;
-    unsigned u = static_cast<unsigned>(v);
+    if (base != "hex" && base != "bin") return integerText(type, bits);
+    const unsigned long long radix = base == "hex" ? 16u : 2u;
+    const int width = bitsOf(type);
+    unsigned long long u = width >= 64 ? bits : bits & ((1ULL << width) - 1);
     std::string digits;
     do {
         digits += "0123456789ABCDEF"[u % radix];
@@ -135,6 +183,11 @@ std::string basedIntText(int v, const std::string& base)
     return grouped;
 }
 
+std::string basedIntText(int v, const std::string& base)
+{
+    return basedIntText(Base::I32, static_cast<unsigned long long>(static_cast<long long>(v)), base);
+}
+
 // Littéral C++ d'un entier dans sa base d'affichage : 0x0FFF, 0b0101'1010. Un motif négatif est un
 // littéral sans signe, qui ne tient pas dans un int32_t : il y est converti, en complément à deux.
 std::string cppBasedIntLiteral(int v, const std::string& base)
@@ -146,7 +199,58 @@ std::string cppBasedIntLiteral(int v, const std::string& base)
 }
 
 std::string unparenthesized(const std::string& expr);
+
+// Le nombre seul d'un entier d'un autre type que int32_t (0.39), tel qu'il s'écrit à droite d'une déclaration
+// de ce type : « 200 », « 0x0F », « 18446744073709551615u », « (-9223372036854775807 - 1) ». Dans une base, un
+// motif : le littéral, sans signe, peut ne pas tenir dans un type signé, où « wrapped » dit de le convertir.
+std::string plainIntLiteral(Base type, unsigned long long bits, const std::string& base, bool* wrapped = nullptr)
+{
+    if (wrapped) *wrapped = false;
+    const bool isSigned = isSignedBase(type);
+    if (base == "hex" || base == "bin") {
+        std::string text = basedIntText(type, bits, base);
+        std::replace(text.begin(), text.end(), '_', '\'');
+        const int width = bitsOf(type);
+        const unsigned long long pattern = width >= 64 ? bits : bits & ((1ULL << width) - 1);
+        const bool negative = isSigned && (pattern >> (width - 1)) != 0;
+        if (negative && wrapped) *wrapped = true;
+        // Un littéral sans suffixe prend le premier type qui le contient, signé d'abord : au-delà de 31 bits, « u ».
+        return pattern > 0x7FFFFFFFull ? text + "u" : text;
+    }
+    if (isSigned) {
+        const long long v = static_cast<long long>(bits);
+        if (v == (-9223372036854775807LL - 1)) return "(-9223372036854775807 - 1)";
+        return v < 0 ? "(" + std::to_string(v) + ")" : std::to_string(v);
+    }
+    return bits > 0x7FFFFFFFull ? std::to_string(bits) + "u" : std::to_string(bits);
+}
+
+// Le littéral C++ d'un entier d'un autre type que int32_t (0.39), d'un seul tenant, du type voulu où qu'il
+// soit écrit : « uint8_t{200} », « int64_t{-5} », « 4000000000u » (uint32_t), « static_cast<int8_t>(0xFF) ».
+std::string cppIntegerLiteral(Type t, const Json& v, const std::string& base)
+{
+    unsigned long long bits = 0;
+    integerBits(t.base, v, bits);   // une valeur qui ne convient pas vaut 0 : l'analyse l'a dit
+    bool wrapped = false;
+    const std::string number = unparenthesized(plainIntLiteral(t.base, bits, base, &wrapped));
+    if (wrapped) return "static_cast<" + cppType(t) + ">(" + number + ")";
+    return cppType(t) + "{" + number + "}";
+}
+
+// De même là où le type est déjà dit, à droite d'une déclaration ou parmi les éléments d'un tableau :
+// « uint8_t voie = 200; », « std::vector<uint8_t>{1, 2, 3} ».
+std::string bareIntegerLiteral(Type t, const Json& v, const std::string& base)
+{
+    unsigned long long bits = 0;
+    integerBits(t.base, v, bits);
+    bool wrapped = false;
+    const std::string number = unparenthesized(plainIntLiteral(t.base, bits, base, &wrapped));
+    return wrapped ? "static_cast<" + cppType(t) + ">(" + number + ")" : number;
+}
+
+std::string unparenthesized(const std::string& expr);
 std::string literal(const Json& v, Type t, const std::string& base = std::string());
+std::string dictEntries(const Json& v, Type t);   // les entrées d'un dictionnaire (0.56), entre accolades
 bool isSimpleToken(const std::string& s);
 
 // Éléments d'un tableau, entre accolades : le type n'est écrit qu'une fois, devant le tableau entier
@@ -158,6 +262,7 @@ std::string arrayItems(const Json& v, Type t, const std::string& base)
         const Type element = t.element();
         if (element.isArray()) items.push_back(arrayItems(e, element, base));
         else if (element == Type::String) items.push_back(cppStringLiteral(e.asString()));
+        else if (isIntegerBase(element.base) && element.base != Base::I32) items.push_back(bareIntegerLiteral(element, e, base));   // 0.39
         else items.push_back(literal(e, element, base));
     }
     return "{" + join(items, ", ") + "}";
@@ -171,6 +276,15 @@ std::string literal(const Json& v, Type t, const std::string& base)
         case Base::Bool: return v.asBool(false) ? "true" : "false";
         case Base::I32: return cppBasedIntLiteral(v.asInt(0), base);
         case Base::F64: return cppDoubleLiteral(v.asNumber(0.0));
+        // Les autres nombres (0.39) : un entier sous son type, un flottant simple avec son « f ».
+        case Base::I8:
+        case Base::U8:
+        case Base::I16:
+        case Base::U16:
+        case Base::U32:
+        case Base::I64:
+        case Base::U64: return cppIntegerLiteral(t, v, base);
+        case Base::F32: return cppFloatLiteral(static_cast<float>(v.asNumber(0.0)));
         case Base::String: return "std::string(" + cppStringLiteral(v.asString()) + ")";
         case Base::Complex: {
             // Un complexe s'écrit [réel, imaginaire] ; un nombre seul est un réel.
@@ -180,9 +294,74 @@ std::string literal(const Json& v, Type t, const std::string& base)
         }
         // Une matrice s'écrit comme un tableau de tableaux, sous son type : flrt::Matrix{{1.0, 0.0}, {0.0, 1.0}} (0.19).
         case Base::Matrix: return "flrt::Matrix" + arrayItems(v, Type(Base::F64, 2), base);
+        // Une session d'instrument (0.30) n'a pas de valeur écrite : elle part fermée.
+        case Base::Instrument: return "flrt::InstrumentSession()";
+        // Une file d'attente, un notificateur, un jeton d'arrêt (0.33) non plus : ils partent non créés.
+        case Base::Queue:
+        case Base::Notifier:
+        case Base::Stop:
+        case Base::Mutex:
+        case Base::Semaphore:
+        case Base::Barrier:
+        case Base::RwLock:
+        case Base::Counter:
+        // Une liaison, une écoute, un socket UDP (0.35) : ils partent fermés.
+        case Base::Link:
+        case Base::Listener:
+        case Base::Udp:
+        // Une session web, un serveur HTTP, une requête reçue (0.36) : non créés. C'est aussi ce que vaut
+        // l'entrée « session » d'une requête web laissée sans fil : la session ordinaire.
+        case Base::WebSession:
+        case Base::WebServer:
+        case Base::WebRequest:
+        // Une connexion SSH (0.37) : non créée.
+        case Base::Ssh:
+        // Une fenêtre (0.48) : aucune, tant qu'un bloc de la famille Système ne l'a pas trouvée.
+        case Base::Window:
+        // Une caméra, une vidéo (0.51) : aucune, tant qu'un bloc de la famille Vidéo ne l'a pas ouverte.
+        case Base::Camera:
+        case Base::Video:
+        // Un appareil BLE (0.58) : aucun, tant que « Connecter un appareil BLE » ne l'a pas connecté.
+        case Base::Ble: return cppType(t) + "()";
+        // Un cluster (0.38) n'a pas de valeur écrite : il part des valeurs initiales de ses champs.
+        case Base::Cluster: return cppType(t) + "{}";
+        // Une énumération (0.39) : l'analyse a remplacé l'identifiant de sa valeur par son nom C++ (enumDefault).
+        case Base::Enum: return v.isString() ? cppType(t) + "::" + v.asString() : cppType(t) + "{}";
+        // Un objet (0.41) : aucun, tant que « Instancier » n'en a pas créé.
+        case Base::Object:
+        // Une image (0.50) n'a pas de valeur écrite : elle part vide. Un son (0.52) de même.
+        case Base::Image:
+        case Base::Sound: return cppType(t) + "()";
+        // Un dictionnaire (0.56) : ses entrées, sous son type, que std::map range par clé :
+        // « std::map<std::string, double>{{"I_repos", 0.18}, {"U_alim", 5.0}} » ; sans entrée, vide.
+        case Base::Dict: return cppType(t) + dictEntries(v, t);
         default: break;
     }
     return "0";
+}
+
+std::string dictEntries(const Json& v, Type t)
+{
+    if (!v.isObject() || v.members().empty()) return "{}";
+    const Type value = t.itemType();
+    std::vector<std::string> entries;
+    for (const auto& m : v.members()) {
+        std::string key;
+        if (t.key == Base::String) {
+            key = cppStringLiteral(m.first);
+        } else {
+            unsigned long long bits = 0;
+            dictKeyBits(t.key, m.first, bits);   // une clé qui ne convient pas vaut 0 : l'analyse l'a dit
+            bool wrapped = false;
+            key = unparenthesized(plainIntLiteral(t.key, bits, std::string(), &wrapped));
+        }
+        const Json& x = m.second;
+        const std::string written = value == Type::String                                         ? cppStringLiteral(x.asString())
+                                    : isIntegerBase(value.base) && value.base != Base::I32 ? bareIntegerLiteral(value, x, std::string())
+                                                                                           : literal(x, value);
+        entries.push_back("{" + key + ", " + unparenthesized(written) + "}");
+    }
+    return "{" + join(entries, ", ") + "}";
 }
 
 // Valeur telle qu'on l'écrit sur la ligne de commande : « 2.5 », « true », « 1,2,3 », « 0x0FFF ».
@@ -196,12 +375,25 @@ std::string plainValue(const Json& v, Type t, const std::string& base = std::str
     switch (t.base) {
         case Base::Bool: return v.asBool(false) ? "true" : "false";
         case Base::I32: return basedIntText(v.asInt(0), base);
-        case Base::F64: return Json::numberToString(v.asNumber(0.0));
+        case Base::F64:
+        case Base::F32: return Json::numberToString(v.asNumber(0.0));
+        case Base::I8:
+        case Base::U8:
+        case Base::I16:
+        case Base::U16:
+        case Base::U32:
+        case Base::I64:
+        case Base::U64: {
+            unsigned long long bits = 0;
+            integerBits(t.base, v, bits);
+            return basedIntText(t.base, bits, base);
+        }
         case Base::Complex: {
             const double re = v.isArray() ? v.at(0).asNumber(0.0) : v.asNumber(0.0);
             const double im = v.isArray() && v.size() > 1 ? v.at(1).asNumber(0.0) : 0.0;
             return Json::numberToString(re) + (std::signbit(im) ? "-" : "+") + Json::numberToString(std::fabs(im)) + "i";
         }
+        case Base::Instrument: return "session fermée";
         default: break;
     }
     return v.asString();
@@ -289,6 +481,15 @@ std::string declaration(const std::string& ident, const Json& def, Type t, const
         const std::string text = def.asString();
         return type + " " + ident + (text.empty() ? std::string() : " = " + cppStringLiteral(text)) + ";";
     }
+    // Une session fermée (0.30), une référence non créée (0.33), aucun objet (0.41), une image vide (0.50), un son vide (0.52).
+    if (t == Type::Instrument || isReference(t) || isObject(t) || t == Type::Image || t == Type::Sound) return type + " " + ident + ";";
+    if (t.base == Base::Cluster) return type + " " + ident + "{};";                  // un cluster (0.38) : les valeurs initiales de ses champs
+    if (isDict(t)) {   // un dictionnaire (0.56) : ses entrées, s'il en a
+        const std::string entries = dictEntries(def, t);
+        return type + " " + ident + (entries == "{}" ? std::string() : entries) + ";";
+    }
+    // Un entier d'un autre type que int32_t (0.39) : son nombre seul, le type est déjà dit.
+    if (isIntegerBase(t.base) && t.base != Base::I32) return type + " " + ident + " = " + bareIntegerLiteral(t, def, base) + ";";
     return type + " " + ident + " = " + unparenthesized(literal(def, t, base)) + ";";
 }
 
@@ -302,11 +503,36 @@ std::string convert(const std::string& expr, Type from, Type to)
     }
     if (from == Type::Matrix) return (isSimpleToken(expr) ? expr : "(" + unparenthesized(expr) + ")") + ".to_array()";
     if (to.isArray()) return "flrt::converted<" + cppType(to) + ">(" + unparenthesized(expr) + ")";
+    // Un objet d'une classe dérivée vers sa base, ou vers une interface qu'il implémente (0.44) : la même référence, vue par
+    // la classe qu'attend l'entrée ; écrite, pour qu'un modèle de fonction ou un « ?: » la voient de ce type.
+    if (isObject(from) && isObject(to)) return cppType(to) + "(" + unparenthesized(expr) + ")";
     if (to == Type::F64 && from == Type::I32) return "static_cast<double>(" + unparenthesized(expr) + ")";
     if (to == Type::I32 && from == Type::F64) return "flrt::to_i32(" + unparenthesized(expr) + ")";
     if (to == Type::Complex && from == Type::F64) return "flrt::Complex(" + unparenthesized(expr) + ")";
-    if (to == Type::Complex && from == Type::I32) return "flrt::Complex(static_cast<double>(" + unparenthesized(expr) + "))";
+    if (to == Type::Complex && isRealBase(from.base)) return "flrt::Complex(static_cast<double>(" + unparenthesized(expr) + "))";
+    // Entre deux nombres réels (0.39). D'un flottant vers un entier : arrondi et borné, par la bibliothèque
+    // d'exécution ; tout le reste est une conversion du C++ : la valeur la plus proche vers un flottant, les bits
+    // de poids faible vers un entier plus étroit. Une énumération donne sa valeur de la même façon.
+    if (isRealBase(to.base) && (isRealBase(from.base) || from.base == Base::Enum)) {
+        if (isIntegerBase(to.base) && isFloatBase(from.base))
+            return (to == Type::I32 ? std::string("flrt::to_i32(") : "flrt::to<" + cppType(to) + ">(") + unparenthesized(expr) + ")";
+        return "static_cast<" + cppType(to) + ">(" + unparenthesized(expr) + ")";
+    }
     return expr;
+}
+
+bool isBraceGroup(const std::string& s);
+
+// Un argument d'une fonction surchargée (0.45), du type exact de son paramètre : le C++ choisit la surcharge d'après lui.
+// Un entier de 8 ou 16 bits ou un flottant simple calculés sur place, qu'un opérateur du C++ peut rendre en int ou en
+// double, sont convertis ; un nom, un littéral déjà typé, ne le sont pas.   vi_Moyenne(static_cast<uint8_t>(a + b));
+std::string exactArgument(const std::string& expr, Type t)
+{
+    if (t.rank != 0 || !(isNarrowBase(t.base) || t.base == Base::F32)) return expr;
+    const std::string bare = unparenthesized(expr);
+    const std::string type = cppType(t);
+    if (isSimpleToken(bare) || (startsWith(bare, type) && isBraceGroup(bare.substr(type.size())))) return expr;
+    return "static_cast<" + type + ">(" + bare + ")";
 }
 
 // Vrai si s est un seul groupe d'accolades, du premier caractère au dernier : « {1.0, {2}} », pas
@@ -436,12 +662,37 @@ std::string macroLines(const std::vector<Macro>& list, bool notes)
     return out;
 }
 
+}  // namespace
+
+// Le projet a-t-il des tâches (0.29) ? Alors chaque fichier généré définit FLRT_TASKS, qui fait compiler
+// par fl_runtime.h les fils d'exécution (<thread>) et les verrous (<mutex>). Un projet sans tâche ne les
+// inclut pas : sous MinGW, ils dépendent du modèle de fils avec lequel le compilateur a été construit. Tout
+// le projet décide ensemble, comme pour FLRT_COMPLEX, pour que chaque fichier voie le même runtime.
+bool usesTasks(const Project& project)
+{
+    for (const auto& kv : project.vis) {
+        if (kv.second.hasTasks()) return true;
+        // Une boucle For aux tours parallèles (0.34) a ses fils d'exécution elle aussi ; de même une liaison
+        // qui reçoit ou émet en arrière-plan (0.35).
+        bool threads = false;
+        forEachNode(kv.second.diagram, [&](const Node& n) {
+            threads = threads || isParallel(n) || n.type == "link.receive_to_queue" || n.type == "link.receive_to_notifier" ||
+                      n.type == "link.send_from_queue" || n.type == "link.background_stop" || n.type == "link.background_wait";
+        });
+        if (threads) return true;
+    }
+    return false;
+}
+
+namespace {
+
 // Le projet emploie-t-il des nombres complexes (0.17) ? Alors chaque fichier généré définit FLRT_COMPLEX,
 // qui fait inclure <complex> et leurs fonctions par fl_runtime.h ; sinon, ils ne coûtent rien à la
 // compilation. Tout le projet décide ensemble, pour que chaque fichier voie le même runtime.
 bool usesComplex(const ProjectAnalysis& analysis)
 {
-    const auto complex = [](Type t) { return t.base == Base::Complex; };
+    // Les valeurs d'un dictionnaire (0.56) comptent aussi.
+    const auto complex = [](Type t) { return t.base == Base::Complex || (isDict(t) && t.item == Base::Complex); };
     for (const auto& kv : analysis.globals)
         if (complex(kv.second.type)) return true;
     for (const auto& vk : analysis.vis) {
@@ -469,16 +720,86 @@ bool usesComplex(const ProjectAnalysis& analysis)
 }
 
 const char* const kComplexDefine = "#define FLRT_COMPLEX   // nombres complexes : <complex> et leurs fonctions, dans fl_runtime.h\n";
+
+// Le projet emploie-t-il des dictionnaires (0.56) ? Alors chaque fichier généré définit FLRT_DICT, qui fait inclure <map> et
+// les fonctions des dictionnaires par fl_runtime.h ; sinon, ils ne coûtent rien à la compilation, comme les complexes.
+bool usesDicts(const ProjectAnalysis& analysis)
+{
+    const auto dict = [](Type t) { return isDict(t); };
+    for (const auto& kv : analysis.globals)
+        if (dict(kv.second.type)) return true;
+    for (const TypeInfo& t : analysis.types)
+        for (const FieldInfo& f : t.fields)
+            if (dict(f.type)) return true;
+    for (const auto& vk : analysis.vis) {
+        const ViAnalysis& va = vk.second;
+        for (const auto& v : va.vars)
+            if (dict(v.second.type)) return true;
+        for (const std::vector<Terminal>* side : {&va.iface.inputs, &va.iface.outputs})
+            for (const Terminal& t : *side)
+                if (dict(t.type)) return true;
+        for (const auto& nk : va.nodes) {
+            const NodeInfo& info = nk.second;
+            if (dict(info.generic)) return true;
+            for (const auto& o : info.out)
+                if (dict(o.second)) return true;
+            for (const auto& i : info.in)
+                if (dict(i.second.type) || dict(i.second.sourceType)) return true;
+            for (const auto& o : info.innerOut)
+                if (dict(o.second)) return true;
+        }
+    }
+    // Un VI générique (0.55) dont T est un dictionnaire dans l'une de ses instances.
+    for (const auto& kv : analysis.instances)
+        for (const ViInstance& instance : kv.second)
+            if (dict(instance.param)) return true;
+    return false;
+}
+const char* const kDictDefine = "#define FLRT_DICT   // dictionnaires : <map> et leurs fonctions, dans fl_runtime.h\n";
+// Les tâches (0.29) : FLRT_TASKS fait compiler par fl_runtime.h les fils d'exécution et les verrous.
+const char* const kTasksDefine = "#define FLRT_TASKS   // tâches : fils d'exécution et verrous, dans fl_runtime.h\n";
 // Un en-tête qui n'inclut pas fl_runtime.h nomme le complexe comme lui (redire un alias est permis).
 const char* const kComplexAlias = "\nnamespace flrt { using Complex = std::complex<double>; }\n";
 // La matrice (0.19) : l'en-tête d'un VI la déclare seulement ; qui s'en sert inclut fl_algebra.h, après
 // fl_runtime.h et FLRT_COMPLEX.
 const char* const kMatrixDecl = "\nnamespace flrt { class Matrix; }\n";
+// Les références (0.33) de même : l'en-tête d'un VI, ou celui des globales, les déclare seulement ; qui s'en
+// sert inclut fl_sync.h (files d'attente, notificateurs) ou fl_runtime.h (jeton d'arrêt), après FLRT_TASKS.
+const char* const kReferenceDecl =
+    "\nnamespace flrt {\ntemplate <typename T> class Queue;\ntemplate <typename T> class Notifier;\nclass StopToken;\nclass Mutex;\nclass Semaphore;\nclass Barrier;\nclass RwLock;\nclass Counter;\n}  // namespace flrt\n";
+// Les liaisons, les écoutes, les sockets UDP (0.35) : déclarés de même ; qui s'en sert inclut fl_link.h.
+const char* const kLinkDecl = "\nnamespace flrt {\nclass Link;\nclass Listener;\nclass Udp;\nclass Ssh;\n}  // namespace flrt\n";
+// Les sessions web, les serveurs HTTP, les requêtes reçues (0.36) : de même ; qui s'en sert inclut fl_web.h
+// ou fl_serve.h.
+const char* const kWebDecl = "\nnamespace flrt {\nclass WebSession;\nclass WebServer;\nclass WebRequest;\n}  // namespace flrt\n";
+// Les fenêtres (0.48) : de même ; qui s'en sert inclut fl_system.h.
+const char* const kSystemDecl = "\nnamespace flrt {\nclass Window;\n}  // namespace flrt\n";
+// Les images (0.50) : de même ; qui s'en sert inclut fl_image.h.
+const char* const kImageDecl = "\nnamespace flrt { class Image; }\n";
+// Les caméras et les vidéos (0.51) : de même ; qui s'en sert inclut fl_video.h.
+const char* const kVideoDecl = "\nnamespace flrt {\nclass Camera;\nclass Video;\n}  // namespace flrt\n";
+// Les sons (0.52) : de même ; qui s'en sert inclut fl_sound.h.
+const char* const kSoundDecl = "\nnamespace flrt { class Sound; }\n";
+// Les appareils BLE (0.58) : de même ; qui s'en sert inclut fl_bluetooth.h.
+const char* const kBleDecl = "\nnamespace flrt { class BleDevice; }\n";
+// Le lieu d'un appel (0.55), argument caché d'un VI qui a « Lieu de l'appel » : défini dans l'en-tête du VI, que son appelant
+// inclut, à l'identique de fl_runtime.h, sous la même garde. flrt::ici(), la valeur que prend l'appel d'un nœud de code : le
+// fichier et la ligne de cet appel, que le compilateur donne en valeur par défaut (__builtin_FILE), s'il sait le faire.
+const char* const kAppelDecl =
+    "\n// Le lieu d'un appel de VI : le VI et le bloc qui appellent, le fichier et la ligne du code de l'appel.\n"
+    "#ifndef FLRT_APPEL\n#define FLRT_APPEL\nnamespace flrt {\n"
+    "struct Appel {\n    const char* vi;\n    const char* bloc;\n    const char* fichier;\n    int ligne;\n};\n"
+    "#if defined(__clang__) || defined(__GNUC__) || (defined(_MSC_VER) && _MSC_VER >= 1929)\n"
+    "inline Appel ici(const char* fichier = __builtin_FILE(), int ligne = __builtin_LINE())\n#else\n"
+    "inline Appel ici(const char* fichier = \"\", int ligne = 0)\n#endif\n{\n    return Appel{\"\", \"\", fichier, ligne};\n}\n"
+    "}  // namespace flrt\n#endif\n";
 
-// Un type, ou ce qu'emploie un nœud analysé, fait-il appel aux matrices ?
-bool usesMatrix(const ViAnalysis& va)
+// Un type, ou ce qu'emploie un nœud analysé, fait-il appel à cette base : aux matrices, aux sessions
+// d'instrument (0.30) ?
+bool usesBase(const ViAnalysis& va, Base base)
 {
-    const auto matrix = [](Type t) { return t.base == Base::Matrix; };
+    // Les valeurs d'un dictionnaire (0.56) comptent aussi : une matrice par clé.
+    const auto matrix = [base](Type t) { return t.base == base || (isDict(t) && t.item == base); };
     for (const auto& v : va.vars)
         if (matrix(v.second.type)) return true;
     for (const Terminal& t : va.iface.inputs)
@@ -497,14 +818,102 @@ bool usesMatrix(const ViAnalysis& va)
     return false;
 }
 
+// Le VI manie-t-il une valeur que needs reconnaît : une image (0.50), un son (0.52), ou une file, un notificateur de
+// celles-ci ? Son code inclut alors fl_image.h, fl_sound.h.
+bool usesValue(const ViAnalysis& va, bool (*needs)(Type))
+{
+    for (const auto& v : va.vars)
+        if (needs(v.second.type)) return true;
+    for (const Terminal& t : va.iface.inputs)
+        if (needs(t.type)) return true;
+    for (const Terminal& t : va.iface.outputs)
+        if (needs(t.type)) return true;
+    for (const auto& nk : va.nodes) {
+        const NodeInfo& info = nk.second;
+        for (const auto& o : info.out)
+            if (needs(o.second)) return true;
+        for (const auto& i : info.in)
+            if (needs(i.second.type) || needs(i.second.sourceType)) return true;
+        for (const auto& o : info.innerOut)
+            if (needs(o.second)) return true;
+    }
+    return false;
+}
+
+// Le VI manie-t-il une valeur d'un type nommé du projet (0.38) : un cluster, un tableau ou une file de clusters ?
+// Son code inclut alors fl_types.h.
+bool usesNamed(const ViAnalysis& va)
+{
+    for (const auto& v : va.vars)
+        if (isNamed(v.second.type)) return true;
+    for (const Terminal& t : va.iface.inputs)
+        if (isNamed(t.type)) return true;
+    for (const Terminal& t : va.iface.outputs)
+        if (isNamed(t.type)) return true;
+    for (const auto& nk : va.nodes) {
+        const NodeInfo& info = nk.second;
+        // Un nœud d'une classe (0.47) : « Propriétés de la classe » ou une méthode de classe nomment la classe sans objet.
+        if (info.node && (info.node->type == kNodeObjProp || info.node->type == kNodeInvoke || info.node->type == kNodeNew)) return true;
+        for (const auto& o : info.out)
+            if (isNamed(o.second)) return true;
+        for (const auto& i : info.in)
+            if (isNamed(i.second.type) || isNamed(i.second.sourceType)) return true;
+        for (const auto& o : info.innerOut)
+            if (isNamed(o.second)) return true;
+        for (const PinDef& p : info.inputs)
+            if (isNamed(p.type)) return true;
+        for (const PinDef& p : info.outputs)
+            if (isNamed(p.type)) return true;
+    }
+    return false;
+}
+
+// Le projet emploie-t-il des jetons d'arrêt (0.33) ? Alors ses boucles While et cadencées s'arrêtent aussi
+// quand la tâche qui les exécute est priée de s'arrêter : un sous-VI peut être appelé depuis une telle tâche.
+// Sans jeton, rien ne change au code généré.
+bool usesStopTokens(const ProjectAnalysis& analysis)
+{
+    for (const auto& kv : analysis.globals)
+        if (kv.second.type == Type::Stop) return true;
+    for (const auto& vk : analysis.vis) {
+        const ViAnalysis& va = vk.second;
+        if (usesBase(va, Base::Stop)) return true;
+    }
+    return false;
+}
+
+// La variante « face-avant » d'un VI (0.59) : le nom de ses fichiers, face_<VI> pour vi_<VI>. Sa fonction garde le nom du
+// VI, dans l'espace flp : flp::vi_<VI> ne se confond ni avec une variable (aucune ne commence par « vi_ »), ni avec un VI.
+std::string faceFile(const ViInterface& iface)
+{
+    return "face_" + (startsWith(iface.funcName, "vi_") ? iface.funcName.substr(3) : iface.funcName);
+}
+
 class ViGenerator {
 public:
-    ViGenerator(const Project& project, const ProjectAnalysis& analysis, const Vi& vi)
-        : project_(project), analysis_(analysis), vi_(vi), va_(analysis.vis.at(vi.name)), complex_(usesComplex(analysis))
+    // instance (0.55) : l'analyse d'une instance d'un VI générique, à la place de celle du VI.
+    ViGenerator(const Project& project, const ProjectAnalysis& analysis, const Vi& vi, const ViAnalysis* instance = nullptr)
+        : project_(project), analysis_(analysis), vi_(vi), va_(instance ? *instance : analysis.vis.at(vi.name)), complex_(usesComplex(analysis)),
+          dicts_(usesDicts(analysis)), tasks_(usesTasks(project)), stops_(usesStopTokens(analysis))
     {
         for (const auto& kv : va_.vars)
             if (kv.second.scope != "global") used_.insert(kv.second.ident);
-        if (usesMatrix(va_)) includes_.insert("\"fl_algebra.h\"");
+        // Un membre de classe (0.41) : ni ses variables ni celles du code ne prennent le nom d'un attribut ou d'un membre.
+        if (const TypeInfo* cls = vi.isMember() ? analysis.findType(vi.cls) : nullptr) {
+            used_.insert(cls->ident);
+            for (const FieldInfo& f : cls->fields) used_.insert(f.ident);
+            for (const std::string& key : cls->members)
+                if (analysis.vis.count(key)) used_.insert(analysis.vis.at(key).iface.member);
+        }
+        if (usesBase(va_, Base::Matrix)) includes_.insert("\"fl_algebra.h\"");
+        if (usesValue(va_, needsImage)) includes_.insert("\"fl_image.h\"");   // une image (0.50)
+        if (usesValue(va_, needsSound)) includes_.insert("\"fl_sound.h\"");   // un son (0.52)
+        if (usesBase(va_, Base::Instrument)) includes_.insert("\"fl_instrument.h\"");
+        for (const Base b : {Base::Queue, Base::Notifier, Base::Mutex, Base::Semaphore, Base::Barrier, Base::RwLock, Base::Counter})
+            if (usesBase(va_, b)) includes_.insert("\"fl_sync.h\"");
+        for (const Base b : {Base::Link, Base::Listener, Base::Udp, Base::Ssh, Base::WebSession, Base::WebServer, Base::WebRequest, Base::Window,
+                             Base::Camera, Base::Video, Base::Ble})
+            if (usesBase(va_, b)) includes_.insert(std::string("\"") + runtimeHeader(b) + "\"");
         survey(vi_.diagram);
         // Aide à la vérification : FILAIRE_LECTURES=copie fait prendre une copie à chaque lecture de
         // variable. Le programme doit se comporter de même avec et sans (voir changesWhileUsed).
@@ -517,6 +926,14 @@ public:
 
     std::vector<GeneratedFile> run()
     {
+        writeBody();
+        return assemble();
+    }
+
+    // Le corps de la fonction (body_), et ce qu'il demande : les fonctions de ses nœuds de code (functions_), ses inclusions,
+    // les en-têtes des VI qu'il appelle. Un VI générique (0.55) l'écrit pour chacune de ses instances.
+    void writeBody()
+    {
         // Forme variadique (0.22) : la liste du C ouverte, ou le paquet du modèle déplié, d'abord.
         prepareVariadic();
         emitVariadicHead();
@@ -526,6 +943,12 @@ public:
             const VarInfo& v = va_.vars.at(id);
             if (v.liveReads + v.liveWrites == 0) continue;   // aucun accès câblé : rien ne s'en sert
             if (fresh_) line("// Variables locales");
+            if (live(v)) {
+                // Posée sur la face-avant (0.59) : une commande ou un indicateur, qui s'y inscrit le temps de la fonction.
+                line(std::string("flrt::") + (face_.at(v.id) ? "Control<" : "Indicator<") + cppType(v.type) + "> " + v.ident + "(" + cppStringLiteral(v.id) + ", " +
+                     cppStringLiteral(v.name) + ", " + unparenthesized(literal(v.def, v.type, v.base)) + ");");
+                continue;
+            }
             // Une variable écrite mais jamais lue ne sert à rien ; le compilateur le signalerait.
             line(std::string(v.liveReads == 0 ? "[[maybe_unused]] " : "") + declaration(v.ident, v.def, v.type, v.base));
         }
@@ -534,7 +957,16 @@ public:
         const bool list = va_.iface.form == "c";
         const bool pack = va_.iface.form == "template";
         const bool alone = !va_.iface.repeatedInput();
+        // Un opérateur (0.46) : sa sortie est une variable de sa fonction, qu'elle rend à la fin.
+        const Terminal* returned = nullptr;
         for (const Terminal& t : va_.iface.outputs) {
+            if (!va_.iface.op.empty() && !t.inout && !returned) {
+                returned = &t;
+                gap();
+                line("// Son résultat, que rend l'opérateur");
+                line(declaration(t.ident, t.def, t.type, t.base));
+                continue;
+            }
             if (!t.needsInit) continue;
             // Sous la liste du C, la sortie répétable n'est que des adresses ; seule sous le modèle, elle
             // est déclarée en tête (emitVariadicHead).
@@ -548,26 +980,165 @@ public:
         }
         emitScope(va_.order, std::string());
         emitVariadicTail();
+        if (returned) {
+            gap();
+            line("return " + returned->ident + ";");
+        }
         markUnused();
+    }
 
+    // Les inclusions du source d'un VI, une fois son corps écrit. defines : ce que la face-avant demande de plus (0.59).
+    std::string sourceIncludes(bool member, const std::string& defines) const
+    {
+        std::string includes;
+        std::vector<std::string> system, local;
+        for (const std::string& inc : includes_) (inc[0] == '<' ? system : local).push_back(inc);
+        for (const std::string& inc : system) includes += "#include " + inc + "\n";
+        if (!system.empty()) includes += "\n";
+        if (complex_) includes += kComplexDefine;
+        if (dicts_) includes += kDictDefine;
+        if (tasks_) includes += kTasksDefine;
+        includes += defines;
+        includes += "#include \"fl_runtime.h\"\n";
+        for (const std::string& inc : local) includes += "#include " + inc + "\n";
+        // Les types du projet (0.38), avant ses macros : leurs structs ne les voient pas. Un membre de classe (0.41) y
+        // trouve la déclaration de sa classe.
+        if (usesNamed(va_) || member) includes += "#include \"fl_types.h\"\n";
+        // Les macros du projet (0.25), après la bibliothèque d'exécution et les en-têtes des blocs, qui ne
+        // les voient pas ; avant les globales et les VI appelés, dont l'analyse a vérifié les noms.
+        if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
+        if (usesGlobals_) includes += "#include \"fl_globals.h\"\n";
+        for (const std::string& callee : calleeHeaders_) includes += "#include \"" + callee + "\"\n";
+        return includes;
+    }
+
+    // La face-avant (0.59) : ce VI est exécuté seul, depuis elle. bound : ses variables qui y sont posées, par leur
+    // identifiant ; vrai pour une commande, faux pour un indicateur. Leurs lectures prennent toujours une copie, et la
+    // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. À dire avant writeBody.
+    void setFace(std::map<std::string, bool> bound) { face_ = std::move(bound); }
+
+    // L'en-tête et le source de la variante « face-avant » du VI, une fois son corps écrit : face_<VI>.h et face_<VI>.cpp.
+    // defines : les définitions que la face-avant demande à la bibliothèque d'exécution (FLRT_PANEL_MATRIX…) ; types : le
+    // projet a des types, dont fl_panel_types.h donne l'écriture en JSON.
+    std::vector<GeneratedFile> assembleFace(const std::string& defines, bool types)
+    {
         const ViInterface& iface = va_.iface;
+        const std::string name = faceFile(iface);
         const std::string source = "« " + vi_.name + kViExt + " » (projet « " + project_.name + " »)";
+        const auto signatureOf = [&](bool definition) {
+            std::vector<std::string> params;
+            const auto unused = [&](const Terminal& t) { return std::string(definition && !namedInCode(body_, t.ident) ? "[[maybe_unused]] " : ""); };
+            for (const Terminal& t : iface.inputs) {
+                if (face_.count(t.id)) params.push_back(unused(t) + "flrt::Control<" + cppType(t.type) + ">& " + t.ident);
+                else params.push_back(paramDecl(t, false, definition, definition && !namedInCode(body_, t.ident)));
+            }
+            for (const Terminal& t : iface.outputs) {
+                if (t.inout) continue;   // une entrée et sortie est déjà parmi les entrées
+                if (face_.count(t.id)) params.push_back(unused(t) + "flrt::Indicator<" + cppType(t.type) + ">& " + t.ident);
+                else params.push_back(paramDecl(t, true, definition, false));
+            }
+            for (const std::string& hidden : hiddenParams(iface, definition)) params.push_back(hidden);
+            return "void " + iface.funcName + "(" + join(params, ", ") + ")";
+        };
+
+        // --- En-tête : il n'est inclus que par les deux sources de la variante, après la bibliothèque d'exécution ---
+        std::vector<Type> plain;   // les bornes qui ne sont pas sur la face-avant : une référence, un objet
+        for (const std::vector<Terminal>* side : {&iface.inputs, &iface.outputs})
+            for (const Terminal& t : *side)
+                if (!face_.count(t.id)) plain.push_back(t.type);
+        std::string h = banner("déclaration du VI " + source + ", exécuté depuis sa face-avant");
+        h += headerTypes(plain, iface.callSite);
+        h += "\n#include \"fl_panel.h\"\n";
+        if (types) h += "#include \"fl_panel_types.h\"\n";
+        h += "\n// VI « " + vi_.name + " », exécuté depuis sa face-avant : ses entrées sont des commandes, ses sorties des indicateurs.\n";
+        h += "namespace flp {\n" + signatureOf(false) + ";\n}  // namespace flp\n";
+
+        // --- Source ---
+        std::string functions;
+        if (!functions_.empty()) functions = "namespace {\n\n" + functions_ + "}  // namespace\n\n";
+        std::string viMacros = macroLines(vi_.macros, true);
+        if (!viMacros.empty()) viMacros = "// Macros du VI.\n" + viMacros + "\n";
+        std::string c = banner("code du VI " + source + ", exécuté depuis sa face-avant");
+        c += sourceIncludes(false, defines);
+        c += "#include \"" + name + ".h\"\n\n";
+        c += viMacros + functions;
+        c += "// La même fonction que « " + iface.funcName + " », dont les variables posées sur la face-avant sont des commandes et des\n";
+        c += "// indicateurs : chaque lecture prend leur valeur du moment, chaque écriture se voit sur la face-avant.\n";
+        c += "namespace flp {\n\n" + signatureOf(true) + "\n{\n" + body_ + "}\n\n}  // namespace flp\n";
+
+        std::vector<GeneratedFile> files;
+        files.push_back({name + ".h", h});
+        files.push_back({name + ".cpp", c});
+        files[1].vi = vi_.name;
+        files[1].marks = marksOf(files[1].content);
+        return files;
+    }
+
+    // L'en-tête et le source du VI, une fois son corps écrit (writeBody).
+    std::vector<GeneratedFile> assemble()
+    {
+        const bool list = va_.iface.form == "c";
+        const bool pack = va_.iface.form == "template";
+        const bool alone = !va_.iface.repeatedInput();
+        const ViInterface& iface = va_.iface;
+        const bool member = !iface.member.empty();   // un membre de classe (0.41)
+        const std::string source = member ? "« " + std::string(kClassesDir) + "/" + vi_.cls + "/" + vi_.member + kViExt + " » (projet « " + project_.name + " »)"
+                                          : "« " + vi_.name + kViExt + " » (projet « " + project_.name + " »)";
 
         // --- En-tête ---
         std::string h = banner("déclaration du VI " + source);
         bool arrays = false, complexes = false, matrices = false;
-        for (const Terminal& t : iface.inputs) arrays = arrays || t.type.isArray();
-        for (const Terminal& t : iface.outputs) arrays = arrays || t.type.isArray();
-        for (const Terminal& t : iface.inputs) complexes = complexes || t.type.base == Base::Complex;
-        for (const Terminal& t : iface.outputs) complexes = complexes || t.type.base == Base::Complex;
-        for (const Terminal& t : iface.inputs) matrices = matrices || t.type == Type::Matrix;
-        for (const Terminal& t : iface.outputs) matrices = matrices || t.type == Type::Matrix;
+        bool sessions = false;     // une borne de type session d'instrument (0.30) : l'en-tête a besoin du type
+        bool references = false;   // une file d'attente, un notificateur, un jeton d'arrêt (0.33) : déclarés seulement
+        bool links = false;        // une liaison, une écoute, un socket UDP (0.35) : de même
+        bool webs = false;         // une session web, un serveur HTTP, une requête reçue (0.36) : de même
+        bool systems = false;      // une fenêtre (0.48) : de même
+        bool images = false;       // une image (0.50), ou une file d'images : de même
+        bool videos = false;       // une caméra, une vidéo (0.51) : de même
+        bool bles = false;         // un appareil BLE (0.58) : de même
+        bool sounds = false;       // un son (0.52), ou une file de sons : de même
+        bool named = false;        // un cluster (0.38) : l'en-tête inclut fl_types.h, qui en donne la struct
+        bool dicts = false;        // un dictionnaire (0.56) : <map>
+        for (const std::vector<Terminal>* side : {&iface.inputs, &iface.outputs}) {
+            for (const Terminal& t : *side) {
+                named = named || isNamed(t.type);
+                dicts = dicts || isDict(t.type);
+                // Les éléments d'une file d'attente ou d'un notificateur comptent comme le reste (0.33), les valeurs d'un
+                // dictionnaire aussi (0.56).
+                const Type value = valuePart(t.type);
+                arrays = arrays || value.isArray();
+                complexes = complexes || value.base == Base::Complex;
+                matrices = matrices || value == Type::Matrix;
+                sessions = sessions || t.type == Type::Instrument;
+                references = references || (isReference(t.type) && !needsLink(t.type) && !hasOwnHeader(t.type));
+                links = links || needsLink(t.type);
+                webs = webs || needsWeb(t.type);
+                systems = systems || needsSystem(t.type);
+                images = images || needsImage(t.type);
+                videos = videos || needsVideo(t.type);
+                bles = bles || needsBle(t.type);
+                sounds = sounds || needsSound(t.type);
+            }
+        }
         h += "#pragma once\n\n";
         if (complexes) h += "#include <complex>\n";
-        h += "#include <cstdint>\n#include <string>\n";
+        h += "#include <cstdint>\n";
+        if (dicts) h += "#include <map>\n";
+        h += "#include <string>\n";
         if (arrays) h += "#include <vector>\n";
+        if (sessions) h += "\n#include \"fl_instrument_session.h\"\n";
+        if (named && !pack) h += "\n#include \"fl_types.h\"\n";
         if (complexes) h += kComplexAlias;
         if (matrices) h += kMatrixDecl;
+        if (references) h += kReferenceDecl;
+        if (links) h += kLinkDecl;
+        if (webs) h += kWebDecl;
+        if (systems) h += kSystemDecl;
+        if (images) h += kImageDecl;
+        if (videos) h += kVideoDecl;
+        if (bles) h += kBleDecl;
+        if (sounds) h += kSoundDecl;
+        if (iface.callSite) h += kAppelDecl;   // « Lieu de l'appel » (0.55)
         const auto describe = [&](const std::vector<Terminal>& terminals) {
             std::vector<std::string> parts;
             for (const Terminal& t : terminals) {
@@ -582,19 +1153,14 @@ public:
         // Les inclusions du code, et les fonctions des nœuds de code, propres à ce fichier. Sous le modèle
         // variadique (0.22), la définition vit dans l'en-tête, que chaque appelant inclut : ses fonctions de
         // nœuds de code y sont « inline », dans un espace de noms à elle.
-        std::string includes;
-        std::vector<std::string> system, local;
-        for (const std::string& inc : includes_) (inc[0] == '<' ? system : local).push_back(inc);
-        for (const std::string& inc : system) includes += "#include " + inc + "\n";
-        if (!system.empty()) includes += "\n";
-        if (complex_) includes += kComplexDefine;
-        includes += "#include \"fl_runtime.h\"\n";
-        for (const std::string& inc : local) includes += "#include " + inc + "\n";
-        // Les macros du projet (0.25), après la bibliothèque d'exécution et les en-têtes des blocs, qui ne
-        // les voient pas ; avant les globales et les VI appelés, dont l'analyse a vérifié les noms.
-        if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
-        if (usesGlobals_) includes += "#include \"fl_globals.h\"\n";
-        for (const std::string& callee : calleeHeaders_) includes += "#include \"" + callee + "\"\n";
+        const std::string includes = sourceIncludes(member, std::string());
+        // Le constructeur d'une classe dérivée (0.44) que le diagramme n'appelle pas par « Méthode parente » : celui de la
+        // classe de base s'exécute d'abord, de lui-même, comme en C++.
+        if (!va_.baseConstructor.empty()) {
+            const ViInterface& bi = analysis_.vis.at(va_.baseConstructor).iface;
+            body_ = "    // Le constructeur de « " + commentText(project_.vis.at(va_.baseConstructor).cls) + " », sa classe de base, s'exécute d'abord.\n" +
+                    "    flt::" + bi.owner + "::fl_construire();\n" + (body_.empty() ? "" : "\n") + body_;
+        }
         std::string functions, body = body_;
         if (!functions_.empty() && !pack) functions = "namespace {\n\n" + functions_ + "}  // namespace\n\n";
         if (!functions_.empty() && pack) {
@@ -617,7 +1183,7 @@ public:
         if (!viMacros.empty()) viMacros = "// Macros du VI.\n" + viMacros + "\n";
 
         if (pack) h += includes;
-        h += "\n// VI « " + vi_.name + " »\n";
+        h += "\n// VI « " + vi_.name + " »" + (vi_.function() != vi_.name ? ", une surcharge de « " + vi_.function() + " »" : std::string()) + "\n";
         if (!trim(vi_.description).empty()) {
             for (const std::string& l : split(vi_.description, '\n')) h += "//   " + commentText(l) + "\n";
         }
@@ -627,6 +1193,55 @@ public:
             h += "//   Un modèle variadique : la définition est ici, et chaque appel en fait une fonction.\n\n" + viMacros + functions + definition +
                  (viUndefs.empty() ? "" : "\n" + viUndefs);
         else h += signature(iface, false, std::string(), vd_) + ";\n";
+
+        if (member) {
+            // Un membre de classe (0.41) : sa classe le déclare dans fl_types.h ; son fichier n'a que sa définition. Celui
+            // du destructeur définit aussi le destructeur C++ de la classe, qui exécute son diagramme quand l'objet
+            // disparaît sans « Détruire ».
+            const std::string role = vi_.role == kRoleConstructor ? "constructeur" : vi_.role == kRoleDestructor ? "destructeur" : "méthode";
+            const TypeInfo* owner = analysis_.findType(vi_.cls);
+            if (vi_.isPure || (owner && owner->isInterface)) {
+                // Une méthode virtuelle pure (0.44) : sa classe la déclare « = 0 », elle n'a pas de code. Rien à compiler.
+                std::string c = banner("méthode virtuelle pure " + source);
+                c += "// « " + commentText(vi_.member) + " » de " + (owner && owner->isInterface ? "l'interface « " : "la classe « ") + commentText(vi_.cls) +
+                     " » est virtuelle pure : elle n'a pas de code.\n// Ses entrées et ses sorties seules comptent ; les classes qui en dérivent la redéfinissent.\n";
+                std::vector<GeneratedFile> files;
+                files.push_back({iface.funcName + ".cpp", c});
+                files[0].vi = vi_.name;
+                return files;
+            }
+            std::string c = banner((vi_.role == kRoleConstructor || vi_.role == kRoleDestructor ? "code du " : "code de la ") + role + " " + source);
+            c += includes + "\n" + viMacros + functions;
+            c += "// Membre « " + commentText(vi_.member) + " » de la classe « " + commentText(vi_.cls) + " »\n" + definition;
+            if (vi_.role == kRoleDestructor) {
+                // Les diagrammes « Destructeur » de l'objet (0.44) : celui-ci, puis ceux de sa classe de base, même s'il lève une
+                // erreur ; la première continue son chemin. « Détruire » et le destructeur C++ passent par là.
+                std::string base;
+                if (owner)
+                    for (const std::string& name : owner->ancestors)
+                        if (const TypeInfo* b = analysis_.findType(name); b && !b->destructor.empty()) {
+                            base = b->ident;
+                            break;
+                        }
+                const std::string cls = "flt::" + iface.owner;
+                c += "\n// Les destructeurs de l'objet : celui de sa classe, puis ceux de ses classes de base.\n";
+                if (base.empty()) {
+                    c += "void " + cls + "::fl_fermer()\n{\n    fl_detruire();\n}\n";
+                } else {
+                    c += "void " + cls + "::fl_fermer()\n{\n    std::exception_ptr first;\n    try {\n        fl_detruire();\n    } catch (...) {\n" +
+                         "        first = std::current_exception();\n    }\n    try {\n        flt::" + base + "::fl_fermer();\n    } catch (...) {\n" +
+                         "        if (!first) first = std::current_exception();\n    }\n    if (first) std::rethrow_exception(first);\n}\n";
+                }
+                c += "\n// L'objet disparaît sans « Détruire » : ses destructeurs s'exécutent ici, et une erreur qu'ils lèvent est seulement signalée.\n";
+                c += cls + "::~" + iface.owner + "()\n{\n    if (fl_closed_) return;\n    fl_closed_ = true;\n    try {\n" +
+                     "        fl_fermer();\n    } catch (...) {\n        flrt::lost_error(fl_name);\n    }\n}\n";
+            }
+            std::vector<GeneratedFile> files;
+            files.push_back({iface.funcName + ".cpp", c});
+            files[0].vi = vi_.name;
+            files[0].marks = marksOf(files[0].content);
+            return files;
+        }
 
         // --- Source ---
         std::string c = banner("code du VI " + source);
@@ -641,6 +1256,208 @@ public:
         code.vi = vi_.name;
         code.marks = marksOf(code.content);
         return files;
+    }
+
+    // Deux corps de la même fonction, écrits pour deux instances d'un VI générique (0.55), T écrit « T » : le même texte, et le
+    // même texte des fonctions de leurs nœuds de code ?
+    bool sameCode(const ViGenerator& other) const { return body_ == other.body_ && functions_ == other.functions_; }
+
+    // Un VI générique (0.55) : un modèle de fonction, template <typename T>, que son en-tête déclare. parts : un générateur par
+    // instance que le programme exécute, son corps écrit (writeBody), dans l'ordre de « instances » ; single : un seul corps
+    // vaut pour toutes, T écrit « T ». Le source définit alors le modèle, puis une instanciation par type ; sinon, une
+    // spécialisation par type, chacune avec son corps. Ce générateur est celui du VI lui-même : son interface, ses nœuds.
+    std::vector<GeneratedFile> assembleGeneric(const std::vector<ViGenerator*>& parts, const std::vector<const ViInstance*>& instances, bool single)
+    {
+        const ViInterface& own = va_.iface;
+        const std::string name = own.callName.empty() ? own.funcName : own.callName;
+        const std::string source = "« " + vi_.name + kViExt + " » (projet « " + project_.name + " »)";
+        // Ce que demandent les corps : leurs inclusions, les en-têtes des VI qu'ils appellent, les globales, les types du projet.
+        bool named = false;
+        for (const ViGenerator* p : parts) {
+            includes_.insert(p->includes_.begin(), p->includes_.end());
+            calleeHeaders_.insert(p->calleeHeaders_.begin(), p->calleeHeaders_.end());
+            usesGlobals_ = usesGlobals_ || p->usesGlobals_;
+            named = named || usesNamed(p->va_);
+            codeTexts_.insert(p->codeTexts_.begin(), p->codeTexts_.end());
+        }
+        std::vector<Type> types;   // les types de ses bornes, dans chaque instance : ce que l'en-tête déclare
+        for (const std::vector<Terminal>* side : {&own.inputs, &own.outputs})
+            for (const Terminal& t : *side)
+                if (isConcrete(t.type)) types.push_back(t.type);
+        for (const ViInstance* inst : instances)
+            for (const std::vector<Terminal>* side : {&inst->analysis.iface.inputs, &inst->analysis.iface.outputs})
+                for (const Terminal& t : *side) types.push_back(t.type);
+        for (const Type& t : types) named = named || isNamed(t);
+
+        // --- En-tête ---
+        std::string h = banner("déclaration du VI générique " + source) + headerTypes(types, own.callSite);
+        h += "\n// VI « " + vi_.name + " » : un VI générique, un modèle de fonction de type T\n";
+        if (!trim(vi_.description).empty())
+            for (const std::string& l : split(vi_.description, '\n')) h += "//   " + commentText(l) + "\n";
+        const auto describe = [&](const std::vector<Terminal>& terminals, bool inputs) {
+            std::vector<std::string> pieces;
+            for (const Terminal& t : terminals) {
+                if (!inputs && t.inout) continue;
+                std::string how = genericParamType(t, Type::Unknown);
+                if (t.type.base == Base::Num) how += ", un nombre";
+                pieces.push_back(commentText(t.name) + " (" + how + (t.inout ? ", entrée et sortie" : "") + ")");
+            }
+            return pieces.empty() ? std::string("aucune") : join(pieces, ", ");
+        };
+        h += "//   Entrées : " + describe(own.inputs, true) + "\n";
+        h += "//   Sorties : " + describe(own.outputs, false) + "\n";
+        std::vector<std::string> kinds;
+        for (const ViInstance* inst : instances) kinds.push_back(plainType(inst->param));
+        h += "//   Instances : " + (kinds.empty() ? std::string("aucune, le programme ne l'appelle avec aucun type") : "T = " + join(kinds, ", T = ")) + "\n";
+        h += "template <typename T>\nvoid " + name + "(" + genericParams(own, Type::Unknown, true, true, nullptr) + ");\n";
+        if (!instances.empty() && single) {
+            h += "\n// Ses instances, définies dans " + own.funcName + ".cpp : une par type que le programme emploie.\n";
+            for (const ViInstance* inst : instances)
+                h += "extern template void " + name + "<" + plainType(inst->param) + ">(" + genericParams(own, inst->param, false, false, nullptr) + ");\n";
+        } else if (!instances.empty()) {
+            h += "\n// Une spécialisation par type, définie dans " + own.funcName + ".cpp : le C++ du VI change d'un type à l'autre.\n";
+            for (const ViInstance* inst : instances)
+                h += "template <>\nvoid " + name + "<" + plainType(inst->param) + ">(" + genericParams(own, inst->param, true, false, nullptr) + ");\n";
+        }
+
+        // --- Source ---
+        std::string includes;
+        std::vector<std::string> system, local;
+        for (const std::string& inc : includes_) (inc[0] == '<' ? system : local).push_back(inc);
+        for (const std::string& inc : system) includes += "#include " + inc + "\n";
+        if (!system.empty()) includes += "\n";
+        if (complex_) includes += kComplexDefine;
+        if (dicts_) includes += kDictDefine;
+        if (tasks_) includes += kTasksDefine;
+        includes += "#include \"fl_runtime.h\"\n";
+        for (const std::string& inc : local) includes += "#include " + inc + "\n";
+        if (named) includes += "#include \"fl_types.h\"\n";
+        if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
+        if (usesGlobals_) includes += "#include \"fl_globals.h\"\n";
+        for (const std::string& callee : calleeHeaders_) includes += "#include \"" + callee + "\"\n";
+        std::string viMacros = macroLines(vi_.macros, true);
+        if (!viMacros.empty()) viMacros = "// Macros du VI.\n" + viMacros + "\n";
+        std::string c = banner("code du VI générique " + source);
+        c += "#include \"" + own.funcName + ".h\"\n\n" + includes + "\n" + viMacros;
+        if (!parts.empty() && !parts[0]->functions_.empty()) c += "namespace {\n\n" + parts[0]->functions_ + "}  // namespace\n\n";
+        if (parts.empty()) {
+            c += "// Le VI « " + commentText(vi_.name) + " » est générique, et le programme ne l'appelle avec aucun type : il n'a pas d'instance.\n";
+        } else if (single) {
+            const std::string& body = parts[0]->body_;
+            c += "// VI générique « " + commentText(vi_.name) + " » : le même corps pour tous les types qu'il prend.\n";
+            c += "template <typename T>\nvoid " + name + "(" + genericParams(own, Type::Unknown, true, false, &body) + ")\n{\n" + body + "}\n";
+            c += "\n// Ses instances : une par type que le programme emploie.\n";
+            for (const ViInstance* inst : instances)
+                c += "template void " + name + "<" + plainType(inst->param) + ">(" + genericParams(own, inst->param, false, false, nullptr) + ");\n";
+        } else {
+            // Une structure de spécialisation (0.57) y garde un cadre par type : elle est la raison la plus probable.
+            bool specializes = false;
+            forEachNode(vi_.diagram, [&](const Node& n) { specializes = specializes || n.type == kNodeSpecialize; });
+            c += "// VI générique « " + commentText(vi_.name) + " » : son C++ change d'un type à l'autre (" +
+                 (specializes ? "sa structure de spécialisation, des conversions, des littéraux" : "conversions, littéraux") +
+                 "), d'où une spécialisation par type.\n";
+            for (std::size_t k = 0; k < parts.size(); ++k) {
+                const std::string& body = parts[k]->body_;
+                c += "\n// Avec T = " + plainType(instances[k]->param) + "\ntemplate <>\nvoid " + name + "<" + plainType(instances[k]->param) + ">(" +
+                     genericParams(own, instances[k]->param, true, false, &body) + ")\n{\n" + body + "}\n";
+            }
+        }
+        std::vector<GeneratedFile> files;
+        files.push_back({own.funcName + ".h", h});
+        files.push_back({own.funcName + ".cpp", c});
+        files[1].vi = vi_.name;
+        files[1].marks = marksOf(files[1].content);
+        return files;
+    }
+
+    // Le type C++ de t, hors de tout modèle.
+    static std::string plainType(Type t)
+    {
+        const TypeParamScope none(Type::Unknown);
+        return cppType(t);
+    }
+
+    // Le type d'une borne d'un VI générique (0.55) dans sa fonction : pour une borne générique, T, ou un tableau de T, et le type
+    // de l'instance si bound est connu ; pour une autre, son type.
+    static std::string genericParamType(const Terminal& t, Type bound)
+    {
+        if (!isGenericBase(t.type.base)) return plainType(t.type);
+        if (bound.base != Base::Unknown) return plainType(bound.withRank(bound.rank + t.type.rank));
+        std::string s = "T";
+        for (int k = 0; k < t.type.rank; ++k) s = "std::vector<" + s + ">";
+        return s;
+    }
+
+    // Les paramètres de la fonction d'un VI générique (0.55), pour T générique (bound Unknown) ou celui d'une instance. Une entrée
+    // générique passe par référence constante, ou par copie si le VI y écrit ; une autre entrée comme dans tout VI ; une sortie,
+    // une entrée et sortie, par référence ; puis les arguments cachés. names : avec leurs noms ; declaration : avec la valeur
+    // des arguments cachés ; body : le corps de la définition, qui dit quels paramètres il n'emploie pas.
+    static std::string genericParams(const ViInterface& own, Type bound, bool names, bool declaration, const std::string* body)
+    {
+        std::vector<std::string> params;
+        for (const Terminal& t : own.inputs) {
+            const std::string type = genericParamType(t, bound);
+            const Type value = isGenericBase(t.type.base) ? Type::F64 : t.type;
+            const bool costly = isGenericBase(t.type.base) || value == Type::String || value.isArray() || value == Type::Matrix ||
+                                value == Type::Instrument || isReference(value) || value.base == Base::Cluster || isObject(value) ||
+                                value == Type::Image || value == Type::Sound || isDict(value);
+            std::string p = t.inout ? type + "&" : (costly && !t.written ? "const " + type + "&" : type);
+            const bool unused = body && (!namedInCode(*body, t.ident) || (!t.inout && !t.read));
+            if (names) p = (unused ? "[[maybe_unused]] " : "") + p + " " + t.ident;
+            params.push_back(p);
+        }
+        for (const Terminal& t : own.outputs)
+            if (!t.inout) params.push_back(genericParamType(t, bound) + "&" + (names ? " " + t.ident : std::string()));
+        if (own.callSite) params.push_back(std::string("const flrt::Appel&") + (names ? " fl_appel" : "") + (declaration ? " = flrt::ici()" : ""));
+        for (const Terminal& t : own.inputs)
+            if (t.texted) params.push_back("const char*" + (names ? " fl_texte_" + t.ident : std::string()) + (declaration ? " = nullptr" : ""));
+        return join(params, ", ");
+    }
+
+    // Ce que l'en-tête d'un VI générique (0.55) déclare pour les types de ses bornes, dans toutes ses instances : <vector>, le
+    // nombre complexe, les classes de la bibliothèque d'exécution qu'il nomme seulement, fl_types.h pour un type du projet, le
+    // lieu d'un appel.
+    static std::string headerTypes(const std::vector<Type>& types, bool callSite)
+    {
+        bool arrays = false, complexes = false, matrices = false, sessions = false, references = false, links = false, webs = false;
+        bool systems = false, images = false, videos = false, bles = false, sounds = false, named = false, dicts = false;
+        for (const Type& t : types) {
+            named = named || isNamed(t);
+            dicts = dicts || isDict(t);   // un dictionnaire (0.56)
+            const Type value = valuePart(t);
+            arrays = arrays || value.isArray();
+            complexes = complexes || value.base == Base::Complex;
+            matrices = matrices || value == Type::Matrix;
+            sessions = sessions || t == Type::Instrument;
+            references = references || (isReference(t) && !needsLink(t) && !hasOwnHeader(t));
+            links = links || needsLink(t);
+            webs = webs || needsWeb(t);
+            systems = systems || needsSystem(t);
+            images = images || needsImage(t);
+            videos = videos || needsVideo(t);
+            bles = bles || needsBle(t);
+            sounds = sounds || needsSound(t);
+        }
+        std::string h = "#pragma once\n\n";
+        if (complexes) h += "#include <complex>\n";
+        h += "#include <cstdint>\n";
+        if (dicts) h += "#include <map>\n";
+        h += "#include <string>\n";
+        if (arrays) h += "#include <vector>\n";
+        if (sessions) h += "\n#include \"fl_instrument_session.h\"\n";
+        if (named) h += "\n#include \"fl_types.h\"\n";
+        if (complexes) h += kComplexAlias;
+        if (matrices) h += kMatrixDecl;
+        if (references) h += kReferenceDecl;
+        if (links) h += kLinkDecl;
+        if (webs) h += kWebDecl;
+        if (systems) h += kSystemDecl;
+        if (images) h += kImageDecl;
+        if (videos) h += kVideoDecl;
+        if (bles) h += kBleDecl;
+        if (sounds) h += kSoundDecl;
+        if (callSite) h += kAppelDecl;
+        return h;
     }
 
     // Repères du fichier, relevés sur son texte une fois celui-ci définitif. Le commentaire qui précède
@@ -814,6 +1631,8 @@ private:
         const bool list = iface.form == "c";
         const bool pack = iface.form == "template";
         if (info.argVar.empty()) return;
+        // Sur la face-avant (0.59), le tableau est une commande ou un indicateur : sa valeur du moment se prend par get().
+        const std::string inAll = rin ? rin->ident + (face_.count(rin->id) ? ".get()" : "") : std::string();
         if (info.kind == NodeKind::ArgCount) {
             const bool input = rin && rin->id == info.argVar;
             if (list) {
@@ -824,7 +1643,7 @@ private:
                 // Le tableau peut changer, si le VI écrit dans son entrée : le nombre se prend ici.
                 const std::string var = newVar("nombre_" + n.id);
                 heading("Nombre d'arguments", n);
-                line("const int32_t " + var + " = static_cast<int32_t>(" + rin->ident + ".size());");
+                line("const int32_t " + var + " = static_cast<int32_t>(" + inAll + ".size());");
                 vars_[n.id + ".out"] = var;
             }
             return;
@@ -835,13 +1654,16 @@ private:
             const std::string var = newVar("suivant_" + n.id);
             heading("Argument suivant", n);
             if (!list) {
-                line("const " + type + " " + var + " = flrt::at(" + rin->ident + ", " + inRank_ + "++);");
+                line("const " + type + " " + var + " = flrt::at(" + inAll + ", " + inRank_ + "++);");
             } else if (element == Type::Bool) {
                 line("const bool " + var + " = " + inRank_ + "++ < " + vd_.count + " && va_arg(" + rin->ident + ", int) != 0;");
             } else {
                 // Au-delà du nombre d'arguments, la liste n'est pas lue : la valeur nulle du type.
-                line("const " + type + " " + var + " = " + inRank_ + "++ < " + vd_.count + " ? va_arg(" + rin->ident + ", " + type + ") : " +
-                     unparenthesized(literal(Json(), element)) + ";");
+                // Un entier étroit y est arrivé en int, un flottant simple en double (0.39) : il revient à son type.
+                const std::string promoted = promotedType(element);
+                const std::string read = "va_arg(" + rin->ident + ", " + promoted + ")";
+                line("const " + type + " " + var + " = " + inRank_ + "++ < " + vd_.count + " ? " +
+                     (promoted == type ? read : "static_cast<" + type + ">(" + read + ")") + " : " + unparenthesized(literal(Json(), element)) + ";");
             }
             vars_[n.id + ".out"] = var;
             return;
@@ -853,7 +1675,13 @@ private:
         heading("Écrire l'argument suivant", n);
         if (list)
             line("if (" + outRank_ + "++ < " + vd_.count + ") *va_arg(" + rout->ident + ", " + cppType(rout->type.element()) + "*) = " + value + ";");
-        else
+        else if (face_.count(rout->id)) {
+            // Un indicateur : le tableau se relit, reçoit son élément, puis se réécrit, pour que la face-avant le voie.
+            const std::string all = newVar("sorties_" + n.id);
+            line(cppType(rout->type) + " " + all + " = " + rout->ident + ".get();");
+            line("flrt::put(" + all + ", " + outRank_ + "++, " + value + ");");
+            line(rout->ident + " = " + all + ";");
+        } else
             line("flrt::put(" + rout->ident + ", " + outRank_ + "++, " + value + ");");
     }
 
@@ -1119,12 +1947,42 @@ private:
     // --- Nœuds ---
 
     // Émet les nœuds d'un diagramme dans l'ordre d'exécution. owner : structure dont c'est un cadre.
+    // Une tâche (0.29) y part à son rang ; elle est attendue juste avant le premier nœud qui lit l'une de
+    // ses sorties, et au plus tard à la fin du diagramme, avant ce que la structure propriétaire fait de
+    // ses tunnels de sortie et de ses registres.
     void emitScope(const std::vector<std::string>& order, const std::string& owner)
     {
         const std::string outer = owner_;
         owner_ = owner;
-        for (const std::string& id : order) emitNode(va_.nodes.at(id));
+        pendingTasks_.emplace_back();
+        for (const std::string& id : order) {
+            const NodeInfo& info = va_.nodes.at(id);
+            std::set<std::string> needed;
+            for (const auto& in : info.in)
+                if (in.second.connected) needed.insert(in.second.source.node);
+            joinTasks(needed);
+            emitNode(info);
+        }
+        joinTasks(std::set<std::string>(), true);
+        pendingTasks_.pop_back();
         owner_ = outer;
+    }
+
+    // Attend les tâches du diagramme en cours dont un nœud de « needed » est la tâche, ou toutes.
+    void joinTasks(const std::set<std::string>& needed, bool all = false)
+    {
+        std::vector<std::pair<std::string, std::string>>& pending = pendingTasks_.back();
+        bool first = true;
+        for (auto it = pending.begin(); it != pending.end();) {
+            if (!all && !needed.count(it->first)) {
+                ++it;
+                continue;
+            }
+            if (first) gap();
+            first = false;
+            line(it->second + ".join();   // attend la fin de la tâche [" + it->first + "], et relance son erreur");
+            it = pending.erase(it);
+        }
     }
 
     void emitNode(const NodeInfo& info)
@@ -1139,13 +1997,21 @@ private:
                 const VarInfo& v = va_.vars.at(info.var);
                 if (!info.usedOut.count("out")) return;   // lecture que rien n'utilise
                 if (v.scope == "global") usesGlobals_ = true;
-                if (!alwaysCopy_ && !changesWhileUsed(info, v)) {
+                if (!v.shared && !alwaysCopy_ && !live(v) && !changesWhileUsed(info, v)) {
                     vars_[n.id + ".out"] = v.ident;   // la variable elle-même fait l'affaire
                     return;
                 }
                 const std::string var = newVar(localName(v) + "_" + n.id);
-                heading("Lecture de « " + v.name + " »", n);
-                line("const " + cppType(v.type) + " " + var + " = " + v.ident + ";");
+                if (live(v)) {
+                    // Sur la face-avant (0.59) : sa valeur de cet instant, que la page a pu régler ; la variable a son verrou.
+                    heading(std::string("Lecture de ") + (face_.at(v.id) ? "la commande" : "l'indicateur") + " « " + v.name + " »", n);
+                    line("const " + cppType(v.type) + " " + var + " = " + v.ident + ";");
+                    vars_[n.id + ".out"] = var;
+                    return;
+                }
+                // Partagée entre des tâches (0.29) : une copie, prise sous son verrou.
+                heading("Lecture de « " + v.name + " »" + (v.shared ? ", partagée entre des tâches" : ""), n);
+                line("const " + cppType(v.type) + " " + var + " = " + (v.shared ? "flrt::shared_get(" + v.ident + ")" : v.ident) + ";");
                 vars_[n.id + ".out"] = var;
                 return;
             }
@@ -1159,13 +2025,23 @@ private:
                 // rien, et un compilateur le signale (-Wself-assign).
                 if (value == v.ident) return;
                 if (v.scope == "global") usesGlobals_ = true;
-                heading("Écriture de « " + v.name + " »", n);
-                line(v.ident + " = " + value + ";");
+                if (live(v)) {
+                    // Sur la face-avant (0.59) : la page la montre ; la variable a son verrou.
+                    heading(std::string("Écriture de ") + (face_.at(v.id) ? "la commande" : "l'indicateur") + " « " + v.name + " »", n);
+                    line(v.ident + " = " + value + ";");
+                    return;
+                }
+                heading("Écriture de « " + v.name + " »" + (v.shared ? ", partagée entre des tâches" : ""), n);
+                if (v.shared) line("flrt::shared_set(" + v.ident + ", " + value + ");");
+                else line(v.ident + " = " + value + ";");
                 return;
             }
 
             case NodeKind::SubVi: {
-                const ViInterface& ci = analysis_.vis.at(info.callee).iface;
+                // Un VI générique (0.55) : l'instance de son type, appelée sous son nom suivi de T entre chevrons.
+                const ViInterface& own = analysis_.vis.at(info.callee).iface;
+                const ViInstance* instance = own.generic ? analysis_.instance(info.callee, info.instance) : nullptr;
+                const ViInterface& ci = instance ? instance->analysis.iface : own;
                 heading("Sous-VI « " + info.callee + " »", n);
                 std::vector<std::string> args, values, elements;
                 const std::string base = asciiIdent(info.callee);
@@ -1174,6 +2050,7 @@ private:
                 // seules par référence. Les unes et les autres viennent après tout le reste.
                 const bool list = ci.form == "c";
                 const bool pack = ci.form == "template";
+                const bool exact = ci.overloads.size() > 1;   // une surcharge (0.45) : des arguments du type exact
                 const Terminal* rin = ci.repeatedInput();
                 int copies = 0;
                 for (const PinDef& pin : rin ? info.inputs : info.outputs)
@@ -1186,13 +2063,13 @@ private:
                         for (const PinDef& pin : info.inputs)
                             if (pin.origin == t.id) items.push_back(unparenthesized(operand(info, pin)));
                         if (list || pack) values = items;
-                        else args.push_back("{" + join(items, ", ") + "}");
+                        else args.push_back((exact ? cppType(t.type) : std::string()) + "{" + join(items, ", ") + "}");
                         continue;
                     }
                     for (const PinDef& pin : info.inputs) {
                         if (pin.id != t.id) continue;
                         if (!t.inout) {
-                            args.push_back(operand(info, pin));
+                            args.push_back(exact ? exactArgument(operand(info, pin), t.type) : operand(info, pin));
                             continue;
                         }
                         // Entrée et sortie : une variable de l'appel part de ce que reçoit la broche de
@@ -1229,10 +2106,20 @@ private:
                         vars_[n.id + "." + t.id] = var;
                     }
                 }
+                // Les arguments cachés (0.55) : le lieu de l'appel, et le texte de ce qui est câblé sur les entrées qui le demandent.
+                if (own.callSite) args.push_back("flrt::Appel{" + cppStringLiteral(vi_.name) + ", " + cppStringLiteral(n.id) + ", __FILE__, __LINE__}");
+                for (const Terminal& t : own.inputs) {
+                    if (!t.texted) continue;
+                    std::string text;
+                    for (const PinDef& pin : info.inputs)
+                        if (pin.id == t.id) text = argumentText(info, pin);
+                    args.push_back(cppStringLiteral(text));
+                }
                 if (list) args.push_back(std::to_string(copies));
                 args.insert(args.end(), values.begin(), values.end());
                 args.insert(args.end(), elements.begin(), elements.end());
-                line(ci.funcName + "(" + join(args, ", ") + ");");
+                const std::string callee = (ci.callName.empty() ? ci.funcName : ci.callName) + (instance ? "<" + cppType(instance->param) + ">" : "");
+                line(callee + "(" + join(args, ", ") + ");");
                 calleeHeaders_.insert(ci.funcName + ".h");
                 if (repeated) {
                     // Sortie répétable (0.21) : le VI rend un tableau, dont chaque sortie de l'appel prend
@@ -1255,6 +2142,11 @@ private:
 
             case NodeKind::Code:
                 emitCode(info);
+                return;
+
+            case NodeKind::CallSite:
+            case NodeKind::ArgText:
+                emitCallNode(info);
                 return;
 
             case NodeKind::ArgCount:
@@ -1289,7 +2181,456 @@ private:
             case NodeKind::Disable:
                 emitDisable(info);
                 return;
+
+            case NodeKind::Specialize:
+                emitSpecialize(info);
+                return;
+
+            case NodeKind::Task:
+                emitTask(info);
+                return;
+
+            case NodeKind::Exclusive:
+                emitExclusive(info);
+                return;
         }
+    }
+
+    // L'objet d'un nœud d'une classe (0.41) vient-il de « Cet objet », tout droit ou par la sortie « objet » d'autres
+    // nœuds d'objet, qui rendent celui qu'ils ont reçu ? Le membre s'en sert alors sans détour, par this : ses attributs
+    // et ses fonctions membres se nomment seuls.
+    bool fromSelf(const NodeInfo& info, const std::string& pin = "o") const
+    {
+        const NodeInfo* at = &info;
+        for (int depth = 0; depth < 256; ++depth) {
+            const auto it = at->in.find(depth == 0 ? pin : std::string("o"));
+            if (it == at->in.end() || !it->second.connected) return false;
+            const auto source = va_.nodes.find(it->second.source.node);
+            if (source == va_.nodes.end() || !source->second.node) return false;
+            const std::string& type = source->second.node->type;
+            if (type == kNodeSelf) return true;
+            const BlockDef* b = source->second.block;
+            const bool passes = it->second.source.pin == "out" &&
+                                (type == kNodeInvoke || type == kNodeObjProp ||
+                                 ((type == kNodeBundle || type == kNodeUnbundle) && b && b->input("o") && isObject(b->input("o")->type)));
+            if (!passes) return false;
+            at = &source->second;
+        }
+        return false;
+    }
+
+    // Une expression qui a un espace hors de toute parenthèse, accolade, crochet ou chaîne (0.46) : « a + b », que la droite
+    // d'un opérateur met entre parenthèses ; pas « flrt::Ref<flt::Base>(objet) » ni « static_cast<double>(x + 1) ».
+    static bool spacedOut(const std::string& expr)
+    {
+        int depth = 0;
+        for (std::size_t i = 0; i < expr.size(); ++i) {
+            const char c = expr[i];
+            if (c == '"' || c == '\'') {
+                for (++i; i < expr.size() && expr[i] != c; ++i)
+                    if (expr[i] == '\\') ++i;
+                continue;
+            }
+            if (c == '(' || c == '[' || c == '{') ++depth;
+            else if (c == ')' || c == ']' || c == '}') --depth;
+            else if (c == ' ' && depth == 0) return true;
+        }
+        return false;
+    }
+
+    // Un opérateur d'une classe (0.46), qu'applique « Additionner » ou un autre bloc à des objets : la fonction operator de
+    // la classe, appelée sur l'objet de gauche, que l'expression tient le temps de l'appel ; sur « Cet objet », dans un
+    // membre, sur this. L'argument a le type exact de l'entrée de l'opérateur s'il est surchargé. « Supérieur ? » et
+    // « Inférieur ou égal ? » échangent les entrées, « Différent ? », « Supérieur ou égal ? » et « Inférieur ou égal ? »
+    // nient le résultat ; « Additionner » et « Multiplier » à plusieurs entrées appliquent l'opérateur de proche en proche.
+    //   const flrt::Ref<flt::Vecteur> add_n3 = (*flrt::use(a_n1, "VI « Main », bloc n3")) + b_n2;
+    //   const bool gt_n4 = (*flrt::use(b_n2, "VI « Main », bloc n4")) < a_n1;
+    void emitObjectOperator(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const BlockDef& b = *info.block;
+        const std::string where = cppStringLiteral(placeName() + ", bloc " + n.id);
+        const bool swapped = b.id == "cmp.gt" || b.id == "cmp.le";
+        const bool negated = b.id == "cmp.ne" || b.id == "cmp.ge" || b.id == "cmp.le";
+        const std::string idPart = b.id.substr(b.id.rfind('.') == std::string::npos ? 0 : b.id.rfind('.') + 1);
+        const PinDef& out = info.outputs.front();
+        heading(b.name, n);
+        const PinDef& first = swapped ? info.inputs[1] : info.inputs[0];
+        std::string object = fromSelf(info, first.id) ? std::string() : unparenthesized(operand(info, first));   // vide : this
+        Type objectType = info.in.at(first.id).type;
+        for (std::size_t k = 0; k < info.operators.size(); ++k) {
+            const ViInterface& oi = analysis_.vis.at(info.operators[k]).iface;
+            const PinDef& right = swapped ? info.inputs[0] : info.inputs[k + 1];
+            const Terminal* input = nullptr;
+            const Terminal* result = nullptr;
+            for (const Terminal& t : oi.inputs)
+                if (!t.inout && !input) input = &t;
+            for (const Terminal& t : oi.outputs)
+                if (!t.inout && !result) result = &t;
+            if (!input || !result) return;   // l'analyse l'a refusé
+            const TypeInfo* cls = analysis_.findType(objectType);
+            std::string argument = operand(info, right);
+            if (cls && cls->overloadedIdents.count(oi.member)) argument = exactArgument(argument, input->type);
+            if (spacedOut(argument)) argument = "(" + argument + ")";
+            const std::string symbol = oi.member.substr(std::string("operator").size());
+            const std::string left = object.empty() ? "(*this)" : "(*flrt::use(" + object + ", " + where + "))";
+            std::string expr = left + " " + symbol + " " + argument;
+            const bool last = k + 1 == info.operators.size();
+            if (last && negated) expr = "!(" + expr + ")";
+            const std::string var = newVar(idPart + "_" + n.id + (last ? std::string() : "_" + std::to_string(k + 1)));
+            const std::string unused = !last || info.usedOut.count(out.id) ? "" : "[[maybe_unused]] ";
+            line(unused + "const " + std::string(cppType(last && (negated || symbol == "==" || symbol == "<") ? Type::Bool : result->type)) + " " + var + " = " +
+                 expr + ";");
+            object = var;
+            objectType = result->type;
+            if (last) vars_[n.id + "." + out.id] = var;
+        }
+    }
+
+    // L'endroit du VI que disent les messages du programme : « VI « Mesure » », ou pour un membre de classe (0.41)
+    // « membre « lire » de « Capteur » ».
+    // Les deux nœuds de l'appel (0.55), sans instruction : leurs sorties lisent les arguments cachés de la fonction.
+    //   Lieu de l'appel :         flrt::lieu(fl_appel), « VI « Main », bloc n7 (vi_Main.cpp, ligne 42) »
+    //   Texte de l'argument :     flrt::texte_argument(fl_texte_tension), « variable « tension » »
+    void emitCallNode(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        if (info.kind == NodeKind::CallSite) {
+            vars_[n.id + ".lieu"] = "flrt::lieu(fl_appel)";
+            vars_[n.id + ".vi"] = "std::string(fl_appel.vi)";
+            vars_[n.id + ".bloc"] = "std::string(fl_appel.bloc)";
+            vars_[n.id + ".fichier"] = "flrt::nom_de_fichier(fl_appel.fichier)";
+            vars_[n.id + ".ligne"] = "fl_appel.ligne";
+            return;
+        }
+        std::string ident;
+        for (const Terminal& t : va_.iface.inputs)
+            if (t.id == info.argVar) ident = t.ident;
+        vars_[n.id + ".out"] = "flrt::texte_argument(fl_texte_" + ident + ")";
+    }
+
+    // Ce qui est câblé sur l'entrée « pin » d'un appel, en mots (0.55), pour « Texte de l'argument » : « constante 2.5 »,
+    // « variable « tension » », « sortie « résultat » de « Additionner » ». Ce qui entre dans une structure se suit jusqu'à
+    // ce qui l'alimente au-dehors.
+    std::string argumentText(const NodeInfo& info, const PinDef& pin) const
+    {
+        const auto it = info.in.find(pin.id);
+        if (it == info.in.end() || !it->second.connected)
+            return "entrée non câblée" + (pin.def.isNull() ? std::string() : " (valeur initiale " + pin.def.dumpInline() + ")");
+        return sourceText(*info.node, it->second.source, 0);
+    }
+
+    // La source « src » d'une valeur que reçoit le nœud « user », en mots.
+    std::string sourceText(const Node& user, const Endpoint& src, int depth) const
+    {
+        const auto found = va_.nodes.find(src.node);
+        if (found == va_.nodes.end() || !found->second.node || depth > 32) return "bloc " + src.node;
+        const NodeInfo& s = found->second;
+        const Node& n = *s.node;
+        const auto pinName = [&](const std::vector<PinDef>& pins) {
+            for (const PinDef& p : pins)
+                if (p.id == src.pin) return p.name;
+            return src.pin;
+        };
+        switch (s.kind) {
+            case NodeKind::VarRead: {
+                const auto v = va_.vars.find(s.var);
+                return "variable « " + (v == va_.vars.end() ? s.var : v->second.name) + " »";
+            }
+            case NodeKind::SubVi: return "sortie « " + pinName(s.outputs) + " » du VI « " + s.callee + " »";
+            case NodeKind::Code: return "sortie « " + pinName(s.outputs) + " » du nœud de code";
+            case NodeKind::ArgNext: return "argument suivant du VI";
+            case NodeKind::CallSite: return "lieu de l'appel";
+            case NodeKind::ArgText: return "texte d'un argument";
+            case NodeKind::Block: {
+                const BlockDef& b = *s.block;
+                if (startsWith(b.id, "const.") && b.param("value")) {
+                    const Json& value = n.props.has("value") ? n.props["value"] : b.param("value")->def;
+                    return "constante " + (value.isString() ? cppStringLiteral(value.asString()) : value.dumpInline());
+                }
+                if (n.type == kNodeEnum) return "constante « " + n.props["value"].asString() + " »";
+                return (s.outputs.size() > 1 ? "sortie « " + pinName(s.outputs) + " » de « " : "« ") + b.name + " »";
+            }
+            default: break;
+        }
+        if (isStructure(s.kind)) {
+            // Une source intérieure de la structure qui contient l'appel : un tunnel d'entrée, que l'on suit au-dehors ; l'indice
+            // d'une boucle ; un registre.
+            if (contains(n, user.id)) {
+                if (src.pin == kPinIndex) return "indice i de la boucle";
+                if (src.pin == kPinCount) return "nombre de tours N de la boucle";
+                const Tunnel* t = n.findTunnel(src.pin);
+                if (t && t->kind == "in") {
+                    const auto outer = s.in.find(t->id);
+                    if (outer == s.in.end() || !outer->second.connected) return "tunnel d'entrée non câblé";
+                    const std::string text = sourceText(n, outer->second.source, depth + 1);
+                    return t->indexing ? "élément de " + text : text;
+                }
+                if (t && t->kind == "shift") return "registre à décalage de la boucle";
+                if (t && t->kind == "pass") return "passage entre les cadres de la séquence";
+                return "bloc " + n.id;
+            }
+            return "sortie de " + structureWord(s.kind);
+        }
+        return "bloc " + n.id;
+    }
+
+    // Vrai si le nœud « id » est dans l'un des cadres de la structure n, à quelque profondeur que ce soit.
+    static bool contains(const Node& n, const std::string& id)
+    {
+        for (const Diagram& f : n.frames)
+            for (const Node& m : f.nodes)
+                if (m.id == id || contains(m, id)) return true;
+        return false;
+    }
+
+    static std::string structureWord(NodeKind kind)
+    {
+        switch (kind) {
+            case NodeKind::While: return "la boucle While";
+            case NodeKind::For: return "la boucle For";
+            case NodeKind::Timed: return "la boucle cadencée";
+            case NodeKind::Case: return "la condition";
+            case NodeKind::Sequence: return "la séquence";
+            case NodeKind::Disable: return "la désactivation";
+            case NodeKind::Try: return "la gestion d'erreur";
+            case NodeKind::Task: return "la tâche";
+            case NodeKind::Exclusive: return "la section exclusive";
+            case NodeKind::Specialize: return "la spécialisation";
+            default: break;
+        }
+        return "la structure";
+    }
+
+    std::string placeName() const
+    {
+        return vi_.isMember() ? "membre « " + vi_.member + " » de « " + vi_.cls + " »" : "VI « " + vi_.name + " »";
+    }
+
+    // Les nœuds d'une classe du projet (0.41). « Cet objet » n'écrit rien : qui s'en sert nomme l'objet, this, ou la
+    // référence qui le désigne, flrt::self(this).
+    //   Instancier :  const flrt::Ref<flt::Compteur> compteur_n1 = flrt::make<flt::Compteur>([&](flt::Compteur& neuf_n1) { neuf_n1.fl_construire(5); }, "…");
+    //   Appeler :     flrt::use(compteur_n1, "…")->incrementer(valeur_n2);     sur cet objet, dans un membre :   incrementer(valeur_n2);
+    //   Détruire :    flrt::destroy(compteur_n1, "…");
+    //   Méthode parente (0.44), dans un membre :   flt::Compteur::incrementer(valeur_n2);
+    // Un constructeur hérité (0.44) se trouve par son nom : la classe qui n'en a pas prend celui de son ancêtre le plus proche.
+    void emitClassNode(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const BlockDef& b = *info.block;
+        const std::string where = cppStringLiteral(placeName() + ", bloc " + n.id);
+        if (n.type == kNodeParent) {
+            heading(b.name, n);
+            const ViInterface& ci = analysis_.vis.at(info.callee).iface;
+            const TypeInfo* owner = analysis_.findType(project_.vis.at(info.callee).cls);
+            const bool exact = owner && owner->overloadedIdents.count(ci.member);
+            if (!ci.op.empty()) {
+                // L'opérateur de la classe de base (0.46) : ce qu'il rend, dans la variable de sa sortie.
+                //   const flrt::Ref<flt::Vecteur> parent_p1_resultat = flt::Vecteur::operator+(autre);
+                std::vector<std::string> args;
+                for (const Terminal& term : ci.inputs)
+                    for (const PinDef& pin : info.inputs)
+                        if (pin.id == term.id && !term.inout) args.push_back(exact ? exactArgument(operand(info, pin), term.type) : operand(info, pin));
+                for (const Terminal& term : ci.outputs) {
+                    if (term.inout) continue;
+                    const std::string var = newVar("parent_" + n.id + "_" + term.ident);
+                    line(std::string(info.usedOut.count(term.id) ? "" : "[[maybe_unused]] ") + "const " + cppType(term.type) + " " + var + " = flt::" + ci.owner +
+                         "::" + ci.member + "(" + join(args, ", ") + ");");
+                    vars_[n.id + "." + term.id] = var;
+                    break;
+                }
+                return;
+            }
+            line("flt::" + ci.owner + "::" + ci.member + "(" + join(memberArgs(info, ci, exact), ", ") + ");");
+            return;
+        }
+        const TypeInfo* t = analysis_.findType(n.props["type"].asString());
+        const std::string cls = "flt::" + t->ident;
+        if (n.type == kNodeSelf) {
+            vars_[n.id + ".out"] = "flrt::self(this)";
+            return;
+        }
+        heading(b.name, n);
+        if (n.type == kNodeDelete) {
+            line("flrt::destroy(" + unparenthesized(operand(info, *b.input("o"))) + ", " + where + ");");
+            return;
+        }
+        if (n.type == kNodeNew && t->isSingleton) {
+            // Une classe à instance unique (0.47) : son objet, créé au premier appel.
+            //   const flrt::Ref<flt::Journal> journal_n1 = flt::Journal::fl_instance();
+            const std::string var = newVar(toLowerAscii(cppIdent(t->name, "objet")) + "_" + n.id);
+            line(std::string(info.usedOut.count("out") ? "" : "[[maybe_unused]] ") + "const flrt::Ref<" + cls + "> " + var + " = " + cls + "::fl_instance();");
+            vars_[n.id + ".out"] = var;
+            return;
+        }
+        if (n.type == kNodeNew) {
+            const std::string var = newVar(toLowerAscii(cppIdent(t->name, "objet")) + "_" + n.id);
+            std::string args;
+            if (!info.callee.empty()) {
+                // Plusieurs constructeurs (0.45) : des arguments du type exact de celui que le nœud choisit.
+                const bool exact = t->overloadedIdents.count("fl_construire") > 0;
+                std::vector<std::string> values;
+                for (const PinDef& p : info.inputs) values.push_back(unparenthesized(exact ? exactArgument(operand(info, p), p.type) : operand(info, p)));
+                const std::string fresh = newVar("neuf_" + n.id);
+                args = "[&](" + cls + "& " + fresh + ") { " + fresh + ".fl_construire(" + join(values, ", ") + "); }, ";
+            }
+            line(std::string(info.usedOut.count("out") ? "" : "[[maybe_unused]] ") + "const flrt::Ref<" + cls + "> " + var + " = flrt::make<" + cls + ">(" +
+                 args + where + ");");
+            vars_[n.id + ".out"] = var;
+            return;
+        }
+        // Appeler : les entrées et les sorties de la méthode, comme celles d'un sous-VI ; l'objet ressort tel quel.
+        const ViInterface& ci = analysis_.vis.at(info.callee).iface;
+        if (ci.isStatic) {
+            // Une méthode de classe (0.47) : sans objet, sous le nom de la classe qui la déclare.
+            //   flt::Convertisseur::vers_kelvin(celsius_n2, vers_kelvin_m1_kelvin);
+            const TypeInfo* owner = analysis_.findType(project_.vis.at(info.callee).cls);
+            const bool exact = owner && owner->overloadedIdents.count(ci.member) > 0;
+            std::vector<std::string> args = memberArgs(info, ci, exact);
+            for (std::string& a : args) a = unparenthesized(a);
+            line("flt::" + ci.owner + "::" + ci.member + "(" + join(args, ", ") + ");");
+            return;
+        }
+        const std::string object = operand(info, *b.input("o"));
+        // Une fonction membre surchargée (0.45), dans la classe de l'objet ou dans celle du membre qui l'appelle sur lui-même.
+        const TypeInfo* here = vi_.isMember() ? analysis_.findType(vi_.cls) : nullptr;
+        const bool exact = t->overloadedIdents.count(ci.member) || (here && fromSelf(info) && here->overloadedIdents.count(ci.member));
+        const std::string call = ci.member + "(" + join(memberArgs(info, ci, exact), ", ") + ");";
+        line(fromSelf(info) ? call : "flrt::use(" + unparenthesized(object) + ", " + where + ")->" + call);
+        vars_[n.id + ".out"] = object;
+    }
+
+    // Les arguments d'un appel de méthode (0.41), « Méthode » ou « Méthode parente » (0.44) : ses entrées comme celles
+    // d'un sous-VI, une entrée et sortie dans une variable à elle, et une variable pour chaque sortie.
+    // exact : une fonction membre surchargée (0.45), dont les entrées reçoivent le type exact de leur paramètre.
+    std::vector<std::string> memberArgs(const NodeInfo& info, const ViInterface& ci, bool exact)
+    {
+        const Node& n = *info.node;
+        std::vector<std::string> args;
+        for (const Terminal& term : ci.inputs) {
+            for (const PinDef& pin : info.inputs) {
+                if (pin.id != term.id) continue;
+                if (!term.inout) {
+                    args.push_back(exact ? exactArgument(operand(info, pin), term.type) : operand(info, pin));
+                    continue;
+                }
+                const std::string var = newVar(ci.member + "_" + n.id + "_" + term.ident);
+                line(std::string(cppType(term.type)) + " " + var + " = " + unparenthesized(operand(info, pin)) + ";");
+                args.push_back(var);
+                vars_[n.id + "." + term.id] = var;
+            }
+        }
+        for (const Terminal& term : ci.outputs) {
+            if (term.inout) continue;
+            const std::string var = newVar(ci.member + "_" + n.id + "_" + term.ident);
+            line(std::string(cppType(term.type)) + " " + var + "{};");
+            args.push_back(var);
+            vars_[n.id + "." + term.id] = var;
+        }
+        return args;
+    }
+
+    // « Désassembler » et « Assembler » sur un objet (0.41) : ses attributs, lus et changés dans l'objet même, que le nœud
+    // tient le temps de ses lectures ou de ses écritures ; sur « Cet objet », dans un membre de sa classe, sans détour.
+    // Avec des tâches, chaque accès passe par le verrou des variables partagées, comme celui d'une globale.
+    //   const auto objet_u1 = flrt::use(compteur_n1, "…");
+    //   const int32_t valeur_u1 = objet_u1->valeur_;
+    //   objet_b2->limites_.min_ = mini_n7;      dans un membre, sur cet objet :   valeur_ = add_n3;
+    void emitObjectFields(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const BlockDef& b = *info.block;
+        const TypeInfo* t = analysis_.findType(b.input("o")->type);
+        const std::string object = operand(info, *b.input("o"));
+        heading(b.name, n);
+        std::string holder;   // vide : this
+        if (!fromSelf(info)) {
+            holder = newVar("objet_" + n.id);
+            line("const auto " + holder + " = flrt::use(" + unparenthesized(object) + ", " + cppStringLiteral(placeName() + ", bloc " + n.id) + ");");
+        }
+        const auto member = [&](const std::string& path) {
+            std::string m;
+            for (const FieldInfo* f : analysis_.fieldPath(*t, path)) m += (m.empty() ? "" : ".") + f->ident;
+            return holder.empty() ? m : holder + "->" + m;
+        };
+        if (n.type == kNodeBundle) {
+            for (const PinDef& p : b.inputs) {
+                if (p.id == "o") continue;
+                const std::string value = unparenthesized(operand(info, p));
+                line(tasks_ ? "flrt::shared_set(" + member(p.id) + ", " + value + ");" : member(p.id) + " = " + value + ";");
+            }
+        } else {
+            for (const PinDef& out : b.outputs) {
+                if (out.id == "out") continue;
+                const std::string var = newVar(cppIdent(out.name, out.id) + "_" + n.id);
+                const std::string unused = info.usedOut.count(out.id) ? "" : "[[maybe_unused]] ";
+                line(unused + "const " + std::string(cppType(info.out.at(out.id))) + " " + var + " = " +
+                     (tasks_ ? "flrt::shared_get(" + member(out.id) + ")" : member(out.id)) + ";");
+                vars_[n.id + "." + out.id] = var;
+            }
+        }
+        vars_[n.id + ".out"] = object;
+    }
+
+    // Le nœud « Propriétés » d'un objet (0.42) : ses lignes dans l'ordre, lues ou écrites dans l'objet même, que le nœud
+    // tient le temps de son travail ; sur « Cet objet », sans détour. Hors de sa classe, un attribut privé passe par son
+    // getter ou son setter ; avec des tâches, un accès direct par le verrou des variables partagées.
+    //   const auto objet_p1 = flrt::use(capteur_n1, "…");
+    //   const int32_t lectures_p1 = objet_p1->lectures_;
+    //   double gain_p1{};
+    //   objet_p1->get_gain(gain_p1);
+    //   objet_p1->set_decalage(add_n3);
+    void emitObjProp(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const BlockDef& b = *info.block;
+        // « Propriétés » de la classe (0.47) : ses attributs et ses constantes de classe, sous le nom de la classe qui les déclare.
+        //   const int32_t compteur_p1 = flt::Mesure::compteur_;
+        const bool classWide = n.props[kPropStatic].asBool(false);
+        const TypeInfo* t = classWide ? analysis_.findType(n.props["type"].asString()) : analysis_.findType(b.input("o")->type);
+        const std::string object = classWide ? std::string() : operand(info, *b.input("o"));
+        heading(b.name, n);
+        std::string holder;   // vide : this
+        if (!classWide && !fromSelf(info)) {
+            holder = newVar("objet_" + n.id);
+            line("const auto " + holder + " = flrt::use(" + unparenthesized(object) + ", " + cppStringLiteral(placeName() + ", bloc " + n.id) + ");");
+        }
+        const std::string to = holder.empty() ? "" : holder + "->";
+        for (const Json& item : n.props["items"].items()) {
+            const std::string s = item.asString();
+            const bool write = !s.empty() && s[0] == '=';
+            const std::string id = write ? s.substr(1) : s;
+            const FieldInfo* f = analysis_.classField(*t, id);   // un attribut hérité : « t1/f2 » (0.44)
+            if (!f) continue;
+            // L'accesseur d'abord, même pour un attribut public (0.43) ; l'attribut lui-même dans un membre de la classe qui le
+            // déclare. Hérité (0.44), il se nomme de même : son nom C++ n'est celui d'aucun autre attribut de la chaîne.
+            const std::string& via = write ? f->setter : f->getter;
+            const bool direct = vi_.cls == f->owner || via.empty() || classWide;
+            const TypeInfo* declarer = classWide ? analysis_.findType(f->owner) : nullptr;
+            const std::string at = declarer ? "flt::" + declarer->ident + "::" : to;   // un attribut de classe (0.47)
+            const auto accessor = [&](const std::string& name) { return analysis_.vis.at(memberKey(f->owner, name)).iface.member; };
+            if (write) {
+                const std::string value = unparenthesized(operand(info, *b.input(s)));
+                // Un setter surchargé (0.45) : la valeur au type exact de l'attribut, pour que le C++ prenne le sien.
+                const TypeInfo* owner = analysis_.findType(f->owner);
+                const bool exact = !direct && ((owner && owner->overloadedIdents.count(accessor(via))) || t->overloadedIdents.count(accessor(via)));
+                if (!direct) line(to + accessor(via) + "(" + (exact ? unparenthesized(exactArgument(value, f->type)) : value) + ");");
+                else line(tasks_ ? "flrt::shared_set(" + at + f->ident + ", " + value + ");" : at + f->ident + " = " + value + ";");
+                continue;
+            }
+            const std::string var = newVar(cppIdent(f->name, f->id) + "_" + n.id);
+            const std::string unused = info.usedOut.count(id) ? "" : "[[maybe_unused]] ";
+            if (direct) {
+                // Une constante (0.47) ne change pas : elle se lit sans verrou.
+                line(unused + "const " + std::string(cppType(f->type)) + " " + var + " = " +
+                     (tasks_ && !f->isConst ? "flrt::shared_get(" + at + f->ident + ")" : at + f->ident) + ";");
+            } else {
+                line(std::string(cppType(f->type)) + " " + var + "{};");
+                line(to + accessor(via) + "(" + var + ");");
+            }
+            vars_[n.id + "." + id] = var;
+        }
+        if (!classWide) vars_[n.id + ".out"] = object;
     }
 
     void emitBlock(const NodeInfo& info)
@@ -1297,6 +2638,11 @@ private:
         const Node& n = *info.node;
         const BlockDef& b = *info.block;
         for (const std::string& inc : b.includes) includes_.insert(inc);
+        // Un opérateur d'une classe (0.46), sur des objets.
+        if (!info.operators.empty()) {
+            emitObjectOperator(info);
+            return;
+        }
 
         std::map<std::string, std::string> outVars;
         // Expression calculée exemplaire par exemplaire (sortie répétée, repli) : « $y » désigne
@@ -1308,8 +2654,12 @@ private:
                 value = cppType(info.generic);
                 return true;
             }
+            if (name == "K" && info.key != Base::Unknown) {   // la clé d'un dictionnaire (0.56)
+                value = cppType(Type(info.key));
+                return true;
+            }
             if (name == "ICI") {   // où se trouve ce bloc : pour dire d'où vient une erreur
-                value = cppStringLiteral("VI « " + vi_.name + " », bloc " + n.id);
+                value = cppStringLiteral(placeName() + ", bloc " + n.id);
                 return true;
             }
             if (!name.empty() && name[0] == '*') {
@@ -1344,15 +2694,68 @@ private:
                 return true;
             }
             if (const ParamDef* p = b.param(name)) {
-                // Une constante entière s'écrit dans la base où l'éditeur l'affiche (props.base).
-                value = literal(n.props.has(p->id) ? n.props[p->id] : p->def, p->type, n.props["base"].asString());
+                // Une constante entière s'écrit dans la base où l'éditeur l'affiche (props.base), et dans le type
+                // que dit son nœud (0.39).
+                const Type type = p->id == "value" && info.represented != Type::Unknown ? info.represented : p->type;
+                value = literal(n.props.has(p->id) ? n.props[p->id] : p->def, type, n.props["base"].asString());
                 return true;
             }
             return false;
         };
+        // L'expression du bloc : celle des entiers non signés s'il en a une et s'il calcule sur eux (0.39 : l'opposé,
+        // la valeur absolue).
+        const std::string& exprTemplate =
+            !b.exprUnsigned.empty() && isIntegerBase(info.generic.base) && !isSignedBase(info.generic.base) ? b.exprUnsigned : b.expr;
+        // Un opérateur du C++ calcule en int sur un entier de 8 ou 16 bits (« narrow », 0.39) : le résultat revient
+        // à son type, où un débordement reboucle.   static_cast<uint8_t>(x + y)
+        const auto narrowed = [&](const std::string& expression, Type result) {
+            if (!b.narrow || !isNarrowBase(result.base)) return expression;
+            return "static_cast<" + cppType(result.withRank(0)) + ">(" + unparenthesized(expression) + ")";
+        };
 
         const std::string idPart = b.id.substr(b.id.rfind('.') == std::string::npos ? 0 : b.id.rfind('.') + 1);
         std::string expanded, unknown;
+
+        // Les nœuds d'une classe, et « Assembler » ou « Désassembler » sur un objet (0.41).
+        if (n.type == kNodeNew || n.type == kNodeInvoke || n.type == kNodeDelete || n.type == kNodeSelf || n.type == kNodeParent) {
+            emitClassNode(info);
+            return;
+        }
+        if ((n.type == kNodeBundle || n.type == kNodeUnbundle) && b.input("o") && isObject(b.input("o")->type)) {
+            emitObjectFields(info);
+            return;
+        }
+        if (n.type == kNodeObjProp) {
+            emitObjProp(info);
+            return;
+        }
+
+        if (n.type == kNodeBundle && b.outputs.size() == 1) {
+            // « Assembler » (0.38) : le cluster part de celui que reçoit l'entrée « à partir de », ou des valeurs
+            // initiales de son type, puis reçoit chaque champ montré.
+            //   flt::Mesure bundle_n4{};              ou   flt::Mesure bundle_n4 = base;
+            //   bundle_n4.valeur = add_n2;
+            //   bundle_n4.limites.min = mini_n7;      le champ d'un champ (0.40)
+            const PinDef& out = b.outputs[0];
+            const Type type = info.out.at(out.id);
+            const TypeInfo* named = analysis_.findType(type);
+            const auto from = info.in.find("o");
+            const bool based = from != info.in.end() && from->second.connected;
+            std::vector<std::string> sets;
+            for (const PinDef& p : b.inputs) {
+                if (!named || p.id == "o") continue;
+                std::string member;
+                for (const FieldInfo* f : analysis_.fieldPath(*named, p.id)) member += "." + f->ident;
+                if (!member.empty()) sets.push_back(member + " = " + unparenthesized(operand(info, p)) + ";");
+            }
+            const std::string var = newVar(idPart + "_" + n.id);
+            heading(b.name, n);
+            line(std::string(info.usedOut.count(out.id) ? "" : "[[maybe_unused]] ") + (sets.empty() ? "const " : "") + cppType(type) + " " + var +
+                 (based ? " = " + unparenthesized(operand(info, *b.input("o"))) : std::string("{}")) + ";");
+            for (const std::string& set : sets) line(var + set);
+            vars_[n.id + "." + out.id] = var;
+            return;
+        }
 
         if (!b.expr.empty() && info.mapRank > 0) {
             // Élément par élément (« map ») : l'expression devient le corps d'une fonction des éléments,
@@ -1374,8 +2777,8 @@ private:
                 }
                 const std::string name = "e" + std::to_string(params.size());
                 element[p.id] = name;
-                const Type item(info.in.at(p.id).type.base, 0);   // une chaîne se passe par référence
-                params.push_back((item == Type::String ? std::string("const std::string&") : std::string(cppType(item))) + " " + name);
+                const Type item = info.in.at(p.id).type.withRank(0);   // une chaîne, un cluster se passent par référence
+                params.push_back((item == Type::String || item.base == Base::Cluster ? "const " + cppType(item) + "&" : std::string(cppType(item))) + " " + name);
                 args.push_back(unparenthesized(operand(info, p)));
             }
             const auto resolveElement = [&](const std::string& name, std::string& value) {
@@ -1398,7 +2801,7 @@ private:
                 }
                 return resolve(name, value);
             };
-            expandTemplate(b.expr, resolveElement, expanded, unknown);
+            expandTemplate(exprTemplate, resolveElement, expanded, unknown);
             // Une entrée que l'expression ne cite pas garde son paramètre (elle compte pour la taille du
             // résultat), marqué pour que le compilateur ne le signale pas.
             for (std::size_t k = 0; k < params.size(); ++k) {
@@ -1409,7 +2812,7 @@ private:
             heading(b.name, n);
             const std::string unused = info.usedOut.count(out.id) ? "" : "[[maybe_unused]] ";
             line(unused + "const " + std::string(cppType(result)) + " " + var + " = flrt::map_n([" + (captures ? "&" : "") + "](" + join(params, ", ") + ") -> " +
-                 cppType(Type(result.base, 0)) + " { return " + unparenthesized(expanded) + "; }, " + join(args, ", ") + ");");
+                 cppType(result.withRank(0)) + " { return " + unparenthesized(narrowed(expanded, result)) + "; }, " + join(args, ", ") + ");");
             vars_[n.id + "." + out.id] = var;
             return;
         }
@@ -1420,7 +2823,8 @@ private:
             heading(b.name, n);
             for (const PinDef& out : b.outputs) {
                 expandTemplate(out.expr, resolve, expanded, unknown);
-                const std::string var = newVar(out.id + "_" + n.id);
+                // « Désassembler » (0.38) : la sortie porte l'identifiant de son champ, la variable son nom.
+                const std::string var = newVar((n.type == kNodeUnbundle ? cppIdent(out.name, out.id) : out.id) + "_" + n.id);
                 const std::string unused = info.usedOut.count(out.id) ? "" : "[[maybe_unused]] ";
                 line(unused + "const " + std::string(cppType(info.out.at(out.id))) + " " + var + " = " + unparenthesized(expanded) + ";");
                 vars_[n.id + "." + out.id] = var;
@@ -1435,7 +2839,8 @@ private:
                 heading(b.name, n);
                 for (const PinDef& copy : info.outputs) {
                     current = copy.copy;
-                    expandTemplate(b.expr, resolve, expanded, unknown);
+                    expandTemplate(exprTemplate, resolve, expanded, unknown);
+                    expanded = narrowed(expanded, info.out.at(copy.id));
                     const std::string var = newVar(idPart + "_" + n.id + (copy.copy > 1 ? "_" + copy.id : std::string()));
                     const std::string unused = info.usedOut.count(copy.id) ? "" : "[[maybe_unused]] ";
                     line(unused + "const " + std::string(cppType(info.out.at(copy.id))) + " " + var + " = " + expanded + ";");
@@ -1447,11 +2852,13 @@ private:
                 // Repli : chaque exemplaire s'applique au résultat du précédent, comme des blocs à la suite.
                 const int count = b.repeatCount(n.props);
                 for (current = 1; current <= count; ++current) {
-                    expandTemplate(b.expr, resolve, expanded, unknown);
+                    expandTemplate(exprTemplate, resolve, expanded, unknown);
+                    expanded = narrowed(expanded, info.out.at(out.id));
                     accumulator = expanded;
                 }
             } else {
-                expandTemplate(b.expr, resolve, expanded, unknown);
+                expandTemplate(exprTemplate, resolve, expanded, unknown);
+                expanded = narrowed(expanded, info.out.at(out.id));
             }
             if (b.isInline) {
                 // Constante : l'expression est recopiée chez les blocs qui l'utilisent.
@@ -1535,16 +2942,25 @@ private:
         const std::string what = title.empty() ? "Code C++" : "Code C++ « " + title + " »";
         const std::string function = kCodePrefix + n.id;
         heading(what, n);
+        // Les VI que son texte appelle par leur nom (0.55) : leur en-tête, en tête du fichier.
+        for (const std::string& callee : info.named) calleeHeaders_.insert(analysis_.vis.at(callee).iface.funcName + ".h");
         std::vector<std::string> params, args;
+        // Sa fonction n'est pas un modèle (0.55) : ses paramètres ont leur type, même dans le corps d'un VI générique.
+        const auto plain = [](Type t) {
+            const TypeParamScope none(Type::Unknown);
+            return cppType(t);
+        };
         for (const PinDef& pin : info.inputs) {
-            const bool byReference = pin.type == Type::String || pin.type.isArray() || pin.type == Type::Matrix;
-            params.push_back((byReference ? "const " + cppType(pin.type) + "& " : cppType(pin.type) + " ") + pin.name);
+            const bool byReference =
+                pin.type == Type::String || pin.type.isArray() || pin.type == Type::Matrix || pin.type == Type::Instrument || isReference(pin.type) ||
+                pin.type.base == Base::Cluster || pin.type == Type::Image || pin.type == Type::Sound || isDict(pin.type);
+            params.push_back((byReference ? "const " + plain(pin.type) + "& " : plain(pin.type) + " ") + pin.name);
             args.push_back(unparenthesized(operand(info, pin)));
         }
         for (const PinDef& pin : info.outputs) {
             const std::string var = newVar(pin.name + "_" + n.id);
             line(cppType(pin.type) + " " + var + "{};");
-            params.push_back(cppType(pin.type) + "& " + pin.name);
+            params.push_back(plain(pin.type) + "& " + pin.name);
             args.push_back(var);
             vars_[n.id + "." + pin.id] = var;
         }
@@ -1639,6 +3055,10 @@ private:
     void emitStructure(const NodeInfo& info)
     {
         const Node& n = *info.node;
+        if (info.kind == NodeKind::For && isParallel(n)) {
+            emitParallelFor(info);
+            return;
+        }
         const bool isLoop = info.kind != NodeKind::Case;
         const auto inner = [&](const std::string& pin) { return n.id + ":" + pin; };
         const auto outer = [&](const std::string& pin) { return n.id + "." + pin; };
@@ -1695,7 +3115,7 @@ private:
                 line("// Registre sur « " + v.name + " » : la boucle la lit au début de chaque tour, et l'écrit à la fin");
                 onVariables.push_back({&t, &v});
                 if (info.innerUsed.count(t.id)) {
-                    if (alwaysCopy_ || contentChanges(n, v)) turnCopies.push_back({&t, &v});
+                    if (alwaysCopy_ || live(v) || contentChanges(n, v)) turnCopies.push_back({&t, &v});   // sur la face-avant (0.59) : toujours
                     else vars_[inner(t.id)] = v.ident;
                 }
                 if (writes) registers.push_back({&t, v.ident, localName(v)});
@@ -1832,7 +3252,7 @@ private:
         for (const auto& rv : onVariables) {
             if (!info.usedOut.count(rv.first->id)) continue;
             const VarInfo& v = *rv.second;
-            if (!alwaysCopy_ && !changesWhileUsed(info, v)) {
+            if (!alwaysCopy_ && !live(v) && !changesWhileUsed(info, v)) {
                 vars_[outer(rv.first->id)] = v.ident;
                 continue;
             }
@@ -1840,6 +3260,119 @@ private:
             line("const " + cppType(v.type) + " " + var + " = " + v.ident + ";   // après la boucle");
             vars_[outer(rv.first->id)] = var;
         }
+    }
+
+    // Boucle For aux tours parallèles (0.34). Son cadre devient le corps d'une fonction sans nom, celle d'un
+    // tour, que flrt::parallel_for exécute sur plusieurs fils d'exécution avant de les attendre. Un tunnel
+    // de sortie indexé a une case par tour (flrt::Slots), que chaque tour remplit sans gêner les autres ; un
+    // tunnel de sortie ordinaire garde la valeur du dernier tour, N − 1. Pas de registre : l'analyse les refuse.
+    //
+    //   // Boucle For aux tours parallèles [n4]
+    //   flrt::Slots<double> tours_n4_t2(n_n4);   // tunnel de sortie indexé : une case par tour
+    //   flrt::parallel_for(n_n4, 0, "un tour de la boucle For n4 du VI « Main »", [&](const int32_t i_n4) {
+    //       const double elem_n4_t1 = flrt::at(voies, i_n4);
+    //       ...
+    //       tours_n4_t2.put(i_n4, ...);
+    //   });
+    //   const std::vector<double> tunnel_n4_t2 = tours_n4_t2.take();
+    void emitParallelFor(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const auto inner = [&](const std::string& pin) { return n.id + ":" + pin; };
+        const auto outer = [&](const std::string& pin) { return n.id + "." + pin; };
+        heading("Boucle For aux tours parallèles", n);
+
+        // Ce que la boucle reçoit de l'extérieur : les tours le lisent, aucun ne l'écrit.
+        std::vector<Indexed> indexed;
+        for (const Tunnel& t : n.tunnels) {
+            if (t.kind != "in") continue;
+            const InputInfo& ii = info.in.at(t.id);
+            if (!ii.connected) continue;
+            if (t.indexing) indexed.push_back({&t, valueOf(ii.source)});
+            else vars_[inner(t.id)] = valueOf(ii.source);
+        }
+
+        // Nombre de tours : N, limité par la taille des tableaux indexés en entrée.
+        const InputInfo& wired = info.in.at(kPinCount);
+        std::vector<std::string> limits;
+        if (wired.connected) limits.push_back(valueOf(wired));
+        for (const Indexed& x : indexed) limits.push_back("flrt::size(" + x.array + ")");
+        std::string count = limits.empty() ? std::string("0") : limits[0];
+        if (limits.size() > 1) count = "flrt::fewest(" + join(limits, ", ") + ")";
+        if (!isSimpleToken(count)) {
+            const std::string var = newVar("n_" + n.id);
+            line("const int32_t " + var + " = " + count + ";");
+            count = var;
+        }
+        vars_[inner(kPinCount)] = count;
+
+        // Tunnels de sortie lus à l'extérieur.
+        struct Output {
+            const Tunnel* tunnel;
+            std::string var;     // la variable lue après la boucle
+            std::string slots;   // tunnel indexé : ses cases, une par tour
+        };
+        std::vector<Output> outputs;
+        for (const Tunnel& t : n.tunnels) {
+            if (t.kind != "out" || !info.usedOut.count(t.id)) continue;
+            const std::string var = newVar("tunnel_" + n.id + "_" + t.id);
+            vars_[outer(t.id)] = var;
+            if (t.indexing) {
+                const std::string slots = newVar("tours_" + n.id + "_" + t.id);
+                line("flrt::Slots<" + cppType(info.out.at(t.id).element()) + "> " + slots + "(" + count +
+                     ");   // tunnel de sortie indexé : une case par tour");
+                outputs.push_back({&t, var, slots});
+                continue;
+            }
+            // Une valeur qui traverse la boucle, d'un tunnel d'entrée à ce tunnel de sortie, se prend à l'entrée.
+            const std::string through = throughTunnel(info, t);
+            const auto entering = through.empty() ? vars_.end() : vars_.find(inner(through));
+            if (entering != vars_.end()) {
+                line("const " + std::string(cppType(info.out.at(t.id))) + " " + var + " = " + unparenthesized(entering->second) +
+                     ";   // traverse la boucle");
+                continue;
+            }
+            line(cppType(info.out.at(t.id)) + " " + var + "{};   // tunnel de sortie : la valeur du dernier tour");
+            outputs.push_back({&t, var, std::string()});
+        }
+
+        const std::string index = newVar("i_" + n.id);
+        vars_[inner(kPinIndex)] = index;
+        const std::string name = cppStringLiteral("un tour de la boucle For " + n.id + " du " + placeName());
+        const std::string head = "flrt::parallel_for(" + count + ", " + std::to_string(parallelWorkers(n)) + ", " + name + ", [&](const int32_t";
+        const std::size_t openAt = body_.size();
+        open(head + " " + index + ") {");
+        const std::size_t inside = body_.size();
+
+        // Élément courant de chaque tableau indexé que le tour lit.
+        for (const Indexed& x : indexed) {
+            if (!info.innerUsed.count(x.tunnel->id)) continue;
+            const std::string var = newVar("elem_" + n.id + "_" + x.tunnel->id);
+            line("const " + cppType(info.innerOut.at(x.tunnel->id)) + " " + var + " = flrt::at(" + x.array + ", " + index + ");");
+            vars_[inner(x.tunnel->id)] = var;
+        }
+        emitScope(info.frameOrder[0], n.id);
+
+        // Fin du tour : ses lectures se font avec la structure comme propriétaire.
+        const std::string outerOwner = owner_;
+        owner_ = n.id;
+        const std::map<std::string, InputInfo>& sinks = info.innerIn[0];
+        if (!outputs.empty()) gap();
+        for (const Output& out : outputs) {
+            const InputInfo& value = sinks.at(out.tunnel->id);
+            if (!out.slots.empty()) line(out.slots + ".put(" + index + ", " + unparenthesized(valueOf(value)) + ");");
+            else line("if (" + index + " == " + count + " - 1) " + out.var + " = " + valueOf(value) + ";   // le dernier tour");
+        }
+        owner_ = outerOwner;
+        // Un tour qui ne lit pas son numéro : le paramètre reste sans nom, pour ne pas en être un inutilisé.
+        if (!namedInCode(body_.substr(inside), index)) {
+            const std::string indent(static_cast<std::size_t>(depth_ - 1) * 4, ' ');
+            body_.replace(openAt, inside - openAt, indent + head + ") {\n");
+        }
+        close("});");
+        for (const Output& out : outputs)
+            if (!out.slots.empty())
+                line("const " + std::string(cppType(info.out.at(out.tunnel->id))) + " " + out.var + " = " + out.slots + ".take();");
     }
 
     // Le registre « pin » d'une boucle écrit-il dans sa variable ? Oui si une autre valeur que la sienne
@@ -1922,6 +3455,8 @@ private:
             const InputInfo& next = sinks.at(r.tunnel->id);
             if (next.source.node == n.id && next.source.pin == r.tunnel->id) continue;   // relié à lui-même : inchangé
             std::string value = valueOf(next);
+            // Ce qui revient est le registre lui-même : l'objet (0.41) que « Méthode » rend tel qu'il l'a reçu.
+            if (unparenthesized(value) == r.var) continue;
             if (crossed) {
                 const std::string tmp = newVar((r.stem.empty() ? r.var : r.stem) + "_suivant");
                 line("const " + std::string(cppType(info.out.at(r.tunnel->id))) + " " + tmp + " = " + value + ";");
@@ -1930,8 +3465,15 @@ private:
             updates.push_back({r.var, value});
         }
         for (const auto& u : updates) line(u.first + " = " + u.second + ";");
-        // « Arrêter si vrai », ou « continuer si vrai » : la même borne, lue dans l'autre sens.
-        if (info.kind == NodeKind::While) line("if (" + (continuesWhileTrue(n) ? negated(stop) : stop) + ") break;");
+        // « Arrêter si vrai », ou « continuer si vrai » : la même borne, lue dans l'autre sens. Une tâche priée
+        // de s'arrêter (0.33) arrête aussi la boucle, comme si sa condition le disait.
+        if (info.kind == NodeKind::While) {
+            std::string condition = continuesWhileTrue(n) ? negated(stop) : stop;
+            if (stops_) condition = condition == "false" ? std::string("flrt::stop_requested()")
+                                                         : (isSimpleToken(condition) || condition[0] == '!' ? condition : "(" + condition + ")") +
+                                                               " || flrt::stop_requested()";
+            line("if (" + condition + ") break;");
+        }
         if (info.kind == NodeKind::Timed) {
             // Dans cet ordre : s'arrêter ; sinon repartir du tour 0 si on le demande ; sinon s'arrêter au
             // bout de N tours ; sinon attendre l'échéance du tour suivant.
@@ -1939,6 +3481,8 @@ private:
             if (!reset.empty() && reset != "false") line((reset == "true" ? std::string() : "if (" + reset + ") ") + pacer + ".restart();");
             if (!turns.empty()) line("if (" + pacer + ".done(" + turns + ")) break;");
             line(pacer + ".wait(" + (period.empty() ? std::string("0.0") : period) + ");");
+            // Une tâche priée de s'arrêter (0.33) : l'attente a tourné court, et la boucle s'arrête.
+            if (stops_) line("if (flrt::stop_requested()) break;");
         }
     }
 
@@ -2146,12 +3690,164 @@ private:
         }
     }
 
+    // Tâche (0.29). Son cadre devient le corps d'une fonction sans nom, que flrt::Task exécute dans un fil
+    // à elle dès sa création ; le diagramme continue pendant ce temps. Ce qui entre par un tunnel est
+    // pris au départ : une variable intermédiaire ne change plus d'ici à ce que la tâche soit attendue,
+    // ni une variable que rien n'écrit ; tout le reste (une variable écrite, une expression) est copié. Un
+    // tunnel de sortie est une variable déclarée avant la tâche, qu'elle remplit, et qu'on ne lit qu'après
+    // l'avoir attendue (emitScope) ; join() relance l'erreur qui l'aurait arrêtée.
+    //
+    //   // Tâche [n5]
+    //   const int32_t entree_n5_t1 = compteur;   // pris au départ de la tâche
+    //   double tunnel_n5_t2{};   // tunnel de sortie
+    //   flrt::Task tache_n5("la tâche « Acquisition »", [&] {
+    //       ...
+    //       tunnel_n5_t2 = ...;
+    //   });
+    //   ...
+    //   tache_n5.join();   // attend la fin de la tâche [n5], et relance son erreur
+    void emitTask(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const std::size_t start = body_.size();
+        const bool wasFresh = fresh_;
+        heading("Tâche", n);
+        for (const Tunnel& t : n.tunnels) {
+            if (t.kind != "in") continue;
+            const InputInfo& ii = info.in.at(t.id);
+            if (!ii.connected) continue;
+            const std::string value = valueOf(ii.source);
+            if (!info.innerUsed.count(t.id) || isLiteralValue(value) || (isLocalName(value) && temps_.count(value)) || neverWritten(value)) {
+                vars_[n.id + ":" + t.id] = value;
+                continue;
+            }
+            const std::string var = newVar("entree_" + n.id + "_" + t.id);
+            const std::string type = isConcrete(ii.sourceType) ? cppType(ii.sourceType) : std::string("auto");
+            line("const " + type + " " + var + " = " + unparenthesized(value) + ";   // pris au départ de la tâche");
+            vars_[n.id + ":" + t.id] = var;
+        }
+        const std::vector<Register> outputs = declareOutputs(info);
+        const std::string task = newVar("tache_" + n.id);
+        // Le jeton d'arrêt câblé sur la tâche (0.33) ; sans lui, elle prend celui du fil qui la lance.
+        std::string token;
+        const auto tokenIn = info.in.find(kPinToken);
+        if (tokenIn != info.in.end() && tokenIn->second.connected) token = unparenthesized(valueOf(tokenIn->second.source)) + ", ";
+        // Son nom (0.34), pour le message d'un interblocage : celui qu'on lui a donné, sinon son repère.
+        const std::string given = taskName(n);
+        const std::string name =
+            cppStringLiteral(given.empty() ? "la tâche " + n.id + " du " + placeName() : "la tâche « " + given + " »");
+        open("flrt::Task " + task + "(" + name + ", " + token + "[&] {");
+        const std::size_t inside = body_.size();
+        emitFrame(info, 0, outputs);
+        if (body_.size() == inside) {   // une tâche vide ne part pas
+            body_.erase(start);
+            --depth_;
+            fresh_ = wasFresh;
+            return;
+        }
+        close("});");
+        pendingTasks_.back().push_back({n.id, task});
+    }
+
+    // Section exclusive (0.33) : son cadre s'exécute sous le verrou des variables partagées. Toute autre
+    // lecture ou écriture d'une variable partagée, et toute autre section exclusive, attendent qu'il finisse.
+    //
+    //   // Section exclusive [n7]
+    //   {
+    //       const flrt::Guard section_n7(flrt::Lock::Shared, "VI « Main », section exclusive n7");
+    //       ...
+    //   }
+    void emitExclusive(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const std::size_t start = body_.size();
+        const bool wasFresh = fresh_;
+        heading("Section exclusive", n);
+        bindInputs(info);
+        const std::vector<Register> outputs = declareOutputs(info);
+        // Un verrou ou un sémaphore câblé : la section le tient, et n'exclut que les sections du même verrou.
+        std::string lock;
+        const auto lockIn = info.in.find(kPinLock);
+        if (lockIn != info.in.end() && lockIn->second.connected) lock = unparenthesized(valueOf(lockIn->second.source));
+        open("{");
+        const std::string where = cppStringLiteral(placeName() + ", section exclusive " + n.id);
+        // Le garde ne se lit jamais : il agit par sa construction et sa destruction. Ce n'est pas une variable
+        // intermédiaire, que markUnused marquerait [[maybe_unused]].
+        const std::string guard = newVar("section_" + n.id);
+        temps_.erase(guard);
+        if (lock.empty())
+            line("const flrt::Guard " + guard + "(flrt::Lock::Shared, " + where + ");   // les variables partagées attendent la fin de la section");
+        else if (lockIn->second.type == Type::Semaphore)
+            line("const flrt::Hold " + guard + "(" + lock + ", " + where + ");   // une place du sémaphore, rendue à la fin de la section");
+        else if (lockIn->second.type == Type::RwLock)
+            // Un verrou lecteurs-écrivain (0.34) : pour lire, avec les autres lecteurs, ou pour écrire, seule.
+            line("const flrt::Hold " + guard + "(" + lock + ", " + (readsOnly(n) ? "true" : "false") + ", " + where + ");   // le verrou, tenu pour " +
+                 (readsOnly(n) ? "lire" : "écrire") + ", rendu à la fin de la section");
+        else
+            line("const flrt::Hold " + guard + "(" + lock + ", " + where + ");   // le verrou, rendu à la fin de la section");
+        const std::size_t inside = body_.size();
+        emitFrame(info, 0, outputs);
+        if (body_.size() == inside) {   // une section vide ne prend pas le verrou
+            body_.erase(start);
+            --depth_;
+            fresh_ = wasFresh;
+            return;
+        }
+        close("}");
+    }
+
+    // Une variable du VI, ou une globale, que rien n'écrit : elle ne change pas pendant qu'une tâche la lit.
+    bool neverWritten(const std::string& ident) const
+    {
+        for (const auto& kv : va_.vars) {
+            const VarInfo& v = kv.second;
+            if (v.ident != ident) continue;
+            if (v.scope == "global") return analysis_.globals.count(kv.first) && analysis_.globals.at(kv.first).writes == 0;
+            return v.writes == 0;
+        }
+        return false;
+    }
+
+    // Un littéral, nombre ou booléen : rien qu'une tâche aurait à copier.
+    static bool isLiteralValue(const std::string& s)
+    {
+        if (s == "true" || s == "false") return true;
+        const std::size_t first = !s.empty() && s[0] == '-' ? 1 : 0;
+        if (first >= s.size() || s[first] < '0' || s[first] > '9') return false;
+        for (std::size_t k = first; k < s.size(); ++k) {
+            const char c = s[k];
+            const bool alnum = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+            const bool exponent = (c == '-' || c == '+') && (s[k - 1] == 'e' || s[k - 1] == 'E');
+            if (!alnum && c != '.' && !exponent) return false;
+        }
+        return true;
+    }
+
     // Identifiant local à la fonction (variable, paramètre, résultat d'un bloc), par opposition à un
     // littéral, une globale ou une expression.
     static bool isLocalName(const std::string& expr)
     {
         if (!isSimpleToken(expr) || expr.find(':') != std::string::npos || expr.find('.') != std::string::npos) return false;
         return !(expr[0] >= '0' && expr[0] <= '9') && expr != "true" && expr != "false";
+    }
+
+    // Structure de spécialisation (0.57) : l'instance du VI générique n'en génère que le cadre que T choisit ; le choix est
+    // fait à la compilation, rien ne se décide à l'exécution.
+    void emitSpecialize(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        if (info.chosen < 0 || static_cast<std::size_t>(info.chosen) >= n.frames.size()) return;   // l'analyse l'a dit
+        const std::size_t f = static_cast<std::size_t>(info.chosen);
+        const std::string title = "// Structure de spécialisation [" + n.id + "] : cadre « " + commentText(specializeFrameLabel(n.frames[f])) + " »";
+        bindInputs(info);
+        gap();
+        const std::size_t titleAt = body_.size();
+        line(title);
+        const std::vector<Register> outputs = declareOutputs(info);
+        if (!emitBlockFrame(info, f, outputs, "spécialisation") && outputs.empty()) {
+            body_.erase(titleAt);
+            line(title + ", rien à exécuter");
+        }
     }
 
     void emitDisable(const NodeInfo& info)
@@ -2232,12 +3928,20 @@ private:
         const std::vector<Register> outputs = declareOutputs(info);
         std::string selector = valueOf(info.in.at(kPinSelector));
 
-        if (info.caseKind == CaseKind::Int) {
+        if (info.caseKind == CaseKind::Int || info.caseKind == CaseKind::Enum) {
+            // Sur une énumération (0.39), les cas portent ses noms :   case flt::Etat::Marche:
+            const TypeInfo* named = info.caseKind == CaseKind::Enum ? analysis_.findType(n.props["type"].asString()) : nullptr;
             open("switch (" + unparenthesized(selector) + ") {");
             for (std::size_t f = 0; f < n.frames.size(); ++f) {
                 const Diagram& frame = n.frames[f];
                 std::vector<std::string> labels;
-                for (const Json& v : frame.values.items()) labels.push_back("case " + unparenthesized(cppIntLiteral(v.asInt(0))) + ":");
+                for (const Json& v : frame.values.items()) {
+                    if (named) {
+                        if (const ValueInfo* value = named->value(v.asString())) labels.push_back("case flt::" + named->ident + "::" + value->ident + ":");
+                    } else {
+                        labels.push_back("case " + unparenthesized(cppIntLiteral(v.asInt(0))) + ":");
+                    }
+                }
                 if (frame.isDefault) labels.push_back("default:");
                 if (labels.empty()) continue;
                 for (std::size_t k = 0; k + 1 < labels.size(); ++k) line(labels[k]);
@@ -2307,6 +4011,8 @@ private:
     std::set<std::string> calleeHeaders_;
     bool usesGlobals_ = false;                  // le VI lit ou écrit une variable globale
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
+    std::map<std::string, bool> face_;          // exécuté depuis sa face-avant (0.59) : ses variables posées ; vrai : une commande
+    bool live(const VarInfo& v) const { return face_.count(v.id) > 0; }
     std::map<std::string, Effects> effects_;           // par nœud : ce que son exécution peut changer
     std::map<std::string, const Diagram*> frameOf_;   // diagramme qui contient chaque nœud
     std::map<std::string, std::pair<int, int>> codeTexts_;   // par nœud de code : lignes de son texte, espaces ajoutées devant
@@ -2314,6 +4020,12 @@ private:
     std::string body_;
     std::string owner_;                         // structure dont on émet un cadre ; vide au niveau du VI
     bool complex_ = false;                      // le projet emploie des nombres complexes : FLRT_COMPLEX
+    bool dicts_ = false;                        // le projet emploie des dictionnaires : FLRT_DICT (0.56)
+    bool tasks_ = false;                        // le projet a des tâches : FLRT_TASKS (0.29)
+    bool stops_ = false;                        // le projet a des jetons d'arrêt : les boucles s'en enquièrent (0.33)
+    // Tâches parties dans chaque diagramme en cours d'émission, du VI au cadre le plus profond, et pas
+    // encore attendues : leur nœud, et le nom de leur flrt::Task.
+    std::vector<std::vector<std::pair<std::string, std::string>>> pendingTasks_;
     // Forme variadique (0.22) : les noms de la signature, et les rangs de la prochaine valeur lue et de
     // la prochaine sortie écrite par les nœuds d'arguments (vides s'il n'y en a pas).
     Variadic vd_;
@@ -2333,6 +4045,8 @@ std::string typeWord(Type t)
         case Base::Complex: return "complexe";
         default: break;
     }
+    if (isIntegerBase(t.base)) return "entier";
+    if (isFloatBase(t.base)) return "nombre";
     return "valeur";
 }
 
@@ -2347,7 +4061,11 @@ std::string argReader(Type t)
         case Base::I32: name = "get_i32"; break;
         case Base::F64: name = "get_f64"; break;
         case Base::String: name = "get_string"; break;
-        default: return std::string();
+        case Base::F32: name = "get_f32"; break;   // 0.39
+        default:
+            // Un entier d'un autre type (0.39) : args.get_int<uint8_t>(…), args.get_int_array<uint8_t>(…).
+            if (isIntegerBase(t.base)) return std::string(t.rank == 1 ? "get_int_array<" : "get_int<") + cppType(t.withRank(0)) + ">";
+            return std::string();
     }
     return t.rank == 1 ? name + "_array" : name;
 }
@@ -2372,7 +4090,8 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += std::string("cmake_minimum_required(VERSION ") + (cxx20 ? "3.12" : "3.10") + ")\n";
     s += "project(" + gen.exeName + " LANGUAGES " + (hasC ? "C CXX" : "CXX") + ")\n\n";
     s += std::string("set(CMAKE_CXX_STANDARD ") + (cxx20 ? "20" : "17") + ")\nset(CMAKE_CXX_STANDARD_REQUIRED ON)\nset(CMAKE_CXX_EXTENSIONS OFF)\n";
-    s += std::string("if(MSVC)\n  add_compile_options(/utf-8") + (variadic ? " /Zc:preprocessor" : "") + ")\nendif()\n\n";
+    // -fwrapv (0.39) : un entier signé qui déborde reboucle, comme la compilation par Filaire le demande (toolchain.cpp).
+    s += std::string("if(MSVC)\n  add_compile_options(/utf-8") + (variadic ? " /Zc:preprocessor" : "") + ")\nelse()\n  add_compile_options(-fwrapv)\nendif()\n\n";
     s += "add_executable(" + gen.exeName + "\n";
     for (const std::string& src : gen.sources) s += "  " + src + "\n";
     for (const fs::path& p : project.userSources) s += "  \"../../blocs/" + fromPath(p.filename()) + "\"\n";
@@ -2382,6 +4101,76 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += ")\n";
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
+    if (usesTasks(project) || gen.video || gen.sound || gen.panel) {
+        // Les tâches (0.29) : la bibliothèque des fils d'exécution du système (-pthread, ou rien sous Windows). Une caméra
+        // (0.51) a aussi son fil, qui reçoit ses images ; le son (0.52), le sien, qui joue sans qu'on l'attende ; l'IHM et
+        // les boîtes de dialogue (0.61), celui du serveur de la fenêtre.
+        s += usesTasks(project) ? "# Les tâches du projet s'exécutent dans des fils à elles.\n"
+             : gen.video        ? "# La caméra reçoit ses images dans un fil à elle.\n"
+             : gen.sound        ? "# Le son joué sans attendre a son fil à lui.\n"
+                                : "# La fenêtre du programme est servie par un fil à elle.\n";
+        s += "find_package(Threads REQUIRED)\n";
+        s += "target_link_libraries(" + gen.exeName + " PRIVATE Threads::Threads)\n";
+    }
+    if (gen.panel) {
+        // La face-avant et sa fenêtre (0.61) : le registre, le navigateur par défaut, une boîte de message. Avec MSVC,
+        // ihm_transport.cpp les demande lui-même.
+        s += "# La face-avant : sa fenêtre cherche Edge ou Chrome dans le registre, et sait ouvrir le navigateur par défaut.\n";
+        s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE user32 advapi32 shell32)\nendif()\n";
+    }
+    if (gen.window) {
+        // L'IHM (0.61) : sous Windows, un programme sans console. Avec MSVC, main.cpp demande lui-même son point d'entrée.
+        s += "# L'IHM : la face-avant du VI principal dans la fenêtre du programme, sans console sous Windows.\n";
+        s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+    }
+    if (gen.instruments) {
+        // Les instruments (0.30) : les sockets de Windows, et le chargement de VISA à la demande ailleurs
+        // (dlopen). Avec MSVC, instrument_transport.cpp demande lui-même ses bibliothèques.
+        s += "# Les instruments : TCP, port série, et VISA chargé à la demande.\n";
+        s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ws2_32 advapi32)\nelse()\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
+    }
+    if (gen.links) {
+        // Les liaisons (0.35) : les sockets de Windows, et son registre pour la liste des ports série. Avec
+        // MSVC, link_transport.cpp demande lui-même ses bibliothèques.
+        s += "# Les liaisons : port série, TCP, UDP, pipes nommés, programmes lancés.\n";
+        s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ws2_32 advapi32)\nendif()\n";
+    }
+    if (gen.web) {
+        // Le web (0.36) : WinHTTP, qui fait partie de Windows ; ailleurs, libcurl chargée à la demande (dlopen).
+        s += "# Les requêtes web : WinHTTP sous Windows, libcurl chargée à la demande ailleurs.\n";
+        s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE winhttp)\nelse()\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
+    }
+    if (gen.system) {
+        // Le système (0.48) : user32 (l'écran, le clavier, la souris, les fenêtres) et advapi32 (l'utilisateur, le
+        // registre). Avec MSVC, system_transport.cpp les demande lui-même.
+        s += "# Le système : l'écran, le clavier, la souris et les fenêtres de Windows.\n";
+        s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE user32 advapi32)\nendif()\n";
+    }
+    if (gen.image) {
+        // L'image (0.50) : gdi32 et user32 (la capture), shell32 (la visionneuse). Avec MSVC, image_transport.cpp les
+        // demande lui-même.
+        s += "# L'image : la capture de l'écran et la visionneuse de Windows.\n";
+        s += "if(WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE gdi32 user32 shell32)\nendif()\n";
+    }
+    if (gen.sound) {
+        // Le son (0.52) : WASAPI, par COM, que sound_transport.cpp charge lui-même sous Windows ; ailleurs, ALSA chargée à
+        // la demande (dlopen).
+        s += "# Le son : WASAPI sous Windows, ALSA chargée à la demande ailleurs.\n";
+        s += "if(NOT WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
+    }
+    if (gen.dll) {
+        // Les bibliothèques (0.49) : LoadLibrary fait partie de kernel32 ; ailleurs, dlopen (libdl). Les DLL à copier le
+        // sont à côté de l'exécutable, après chaque compilation.
+        s += "# Les bibliothèques (DLL) du projet : chargées pendant l'exécution.\n";
+        s += "if(NOT WIN32)\n  target_link_libraries(" + gen.exeName + " PRIVATE ${CMAKE_DL_LIBS})\nendif()\n";
+        for (const auto& copy : gen.copies) {
+            std::string from = fromPath(copy.first);
+            s += "add_custom_command(TARGET " + gen.exeName + " POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different \"" + from +
+                 "\" $<TARGET_FILE_DIR:" + gen.exeName + ">)\n";
+        }
+    }
     return s;
 }
 
@@ -2403,9 +4192,36 @@ GeneratedFile generateMacros(const Project& project)
 std::vector<GeneratedFile> generateGlobals(const Project& project, const ProjectAnalysis& analysis)
 {
     bool arrays = false, complexes = false, matrices = false;
-    for (const auto& kv : analysis.globals) arrays = arrays || kv.second.type.isArray();
-    for (const auto& kv : analysis.globals) complexes = complexes || kv.second.type.base == Base::Complex;
-    for (const auto& kv : analysis.globals) matrices = matrices || kv.second.type == Type::Matrix;
+    bool sessions = false;     // une variable globale de type session d'instrument (0.30)
+    bool references = false;   // une file d'attente, un notificateur, un jeton d'arrêt (0.33)
+    bool links = false;        // une liaison, une écoute, un socket UDP (0.35)
+    bool named = false;        // un cluster (0.38)
+    // Les en-têtes des sessions web, serveurs HTTP et requêtes reçues (0.36), et des fenêtres (0.48).
+    std::set<std::string> webs;
+    bool systems = false;   // une fenêtre (0.48)
+    bool images = false;    // une image (0.50), ou une file d'images
+    bool videos = false;    // une caméra, une vidéo (0.51)
+    bool bles = false;      // un appareil BLE (0.58)
+    bool sounds = false;    // un son (0.52), ou une file de sons
+    bool dicts = false;     // un dictionnaire (0.56)
+    for (const auto& kv : analysis.globals) {
+        const Type t = kv.second.type;
+        dicts = dicts || isDict(t);
+        const Type value = valuePart(t);   // les éléments d'une file d'attente comptent aussi, les valeurs d'un dictionnaire (0.56)
+        arrays = arrays || value.isArray();
+        complexes = complexes || value.base == Base::Complex;
+        matrices = matrices || value == Type::Matrix;
+        sessions = sessions || t == Type::Instrument;
+        references = references || (isReference(t) && !needsLink(t) && !hasOwnHeader(t));
+        links = links || needsLink(t);
+        if (hasOwnHeader(t)) webs.insert(runtimeHeader(t.base));
+        systems = systems || needsSystem(t);
+        images = images || needsImage(t);
+        videos = videos || needsVideo(t);
+        bles = bles || needsBle(t);
+        sounds = sounds || needsSound(t);
+        named = named || isNamed(t);
+    }
 
     std::string constants, declared, defined;
     for (const Variable& g : project.globals) {
@@ -2414,7 +4230,8 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
         std::string note = "   // « " + commentText(v.name) + " »";
         if (!trim(g.description).empty()) note += " : " + commentText(g.description);
         if (v.constant) {
-            const bool scalar = !v.type.isArray() && !(v.type == Type::String) && !(v.type == Type::Matrix);
+            const bool scalar = !v.type.isArray() && !(v.type == Type::String) && !(v.type == Type::Matrix) && !(v.type == Type::Instrument) &&
+                                !isReference(v.type) && v.type.base != Base::Cluster && !isDict(v.type);
             constants += std::string("inline ") + (scalar ? "constexpr " : "const ") + declaration(name, v.def, v.type, v.base) + note + "\n";
         } else {
             declared += "extern " + cppType(v.type) + " " + name + ";" + note + "\n";
@@ -2425,10 +4242,22 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     std::string h = banner("variables globales du projet « " + project.name + " »");
     h += "#pragma once\n\n";
     if (complexes) h += "#include <complex>\n";
-    h += "#include <cstdint>\n#include <string>\n";
+    h += "#include <cstdint>\n";
+    if (dicts) h += "#include <map>\n";
+    h += "#include <string>\n";
     if (arrays) h += "#include <vector>\n";
     if (matrices) h += "\n#include \"fl_algebra.h\"\n";
+    if (sessions) h += "\n#include \"fl_instrument_session.h\"\n";
+    if (named) h += "\n#include \"fl_types.h\"\n";
     if (complexes) h += kComplexAlias;
+    if (references) h += kReferenceDecl;
+    if (links) h += kLinkDecl;
+    if (webs.size() > (systems ? 1u : 0u) + (videos ? 1u : 0u) + (bles ? 1u : 0u)) h += kWebDecl;
+    if (systems) h += kSystemDecl;
+    if (images) h += kImageDecl;
+    if (videos) h += kVideoDecl;
+    if (bles) h += kBleDecl;
+    if (sounds) h += kSoundDecl;
     h += "\nnamespace flg {\n";
     if (!constants.empty()) h += "\n// Constantes du projet.\n" + constants;
     if (!declared.empty())
@@ -2436,11 +4265,277 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     h += "\n}  // namespace flg\n";
 
     std::string c = banner("valeur initiale des variables globales du projet « " + project.name + " »");
-    if (matrices && usesComplex(analysis)) c += kComplexDefine;
+    if ((matrices || references || links || !webs.empty() || images || sounds) && usesComplex(analysis)) c += kComplexDefine;
+    if ((matrices || references || links || !webs.empty() || images || sounds) && usesDicts(analysis)) c += kDictDefine;
+    if ((matrices || references || links || !webs.empty() || images || sounds) && usesTasks(project)) c += kTasksDefine;   // fl_algebra.h, fl_sync.h, fl_link.h… incluent fl_runtime.h
+    // Une référence (0.33) se définit avec son type complet : fl_sync.h, qui inclut fl_runtime.h (jeton d'arrêt) ;
+    // fl_link.h pour une liaison, une écoute, un socket UDP (0.35).
+    if (references) c += "#include \"fl_sync.h\"\n";
+    if (links) c += "#include \"fl_link.h\"\n";
+    for (const std::string& header : webs) c += "#include \"" + header + "\"\n";   // fl_serve.h, fl_web.h (0.36), fl_system.h (0.48), fl_video.h (0.51)
+    if (images) c += "#include \"fl_image.h\"\n";   // une image (0.50) se définit avec son type complet
+    if (sounds) c += "#include \"fl_sound.h\"\n";   // un son (0.52) de même
     c += "#include \"fl_globals.h\"\n\nnamespace flg {\n\n";
     c += defined.empty() ? std::string("// Ce projet n'a que des constantes : elles sont tout entières dans fl_globals.h.\n") : defined;
     c += "\n}  // namespace flg\n";
     return {{"fl_globals.h", h}, {"fl_globals.cpp", c}};
+}
+
+// Les types nommés du projet (0.38) : fl_types.h, une struct par cluster dans l'espace flt, un type après ceux
+// qu'il contient ; fl_types.cpp, leur comparaison et leur texte.
+//
+//   struct Mesure {
+//       double valeur = 0.0;
+//       std::string unite = "V";   // « unité »
+//   };
+//
+// La struct n'a ni constructeur ni méthode : elle se copie, s'initialise par ses valeurs initiales
+// (« flt::Mesure m{}; ») et se lit membre par membre, comme on l'écrirait à la main. « == » compare ses
+// champs un à un ; to_string en donne le texte, « {valeur: 1.5, unité: "V"} », que le runtime trouve pour
+// « Afficher » et pour le texte d'un tableau de clusters.
+std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAnalysis& analysis)
+{
+    bool complexes = false, matrices = false, classes = false, images = false, sounds = false, dicts = false;
+    for (const TypeInfo& t : analysis.types) {
+        classes = classes || t.isClass;
+        for (const FieldInfo& f : t.fields) {
+            dicts = dicts || isDict(f.type);   // un dictionnaire (0.56) : <map>
+            complexes = complexes || valuePart(f.type).base == Base::Complex;
+            matrices = matrices || valuePart(f.type) == Type::Matrix;   // depuis la 0.56, celles d'un dictionnaire
+            images = images || needsImage(f.type);
+            sounds = sounds || needsSound(f.type);
+        }
+    }
+    const bool complexRuntime = complexes || usesComplex(analysis);
+    const bool dictRuntime = dicts || usesDicts(analysis);
+
+    std::string h = banner("types du projet « " + project.name + " »");
+    h += "#pragma once\n\n";
+    if (complexes) h += "#include <complex>\n";
+    h += "#include <cstdint>\n";
+    if (dicts) h += "#include <map>\n";
+    h += "#include <string>\n#include <vector>\n";
+    if (matrices || classes || images || sounds) {
+        // Une matrice se range entière dans la struct : fl_algebra.h, qui inclut fl_runtime.h, sous les
+        // réglages des fichiers des VI, que cet en-tête peut précéder. Une classe (0.41) hérite de flrt::Object, et
+        // ses objets sont des flrt::Ref : fl_object.h, de même. Une image (0.50) aussi : fl_image.h ; un son (0.52),
+        // fl_sound.h.
+        h += "\n";
+        if (complexRuntime) h += std::string("#ifndef FLRT_COMPLEX\n") + kComplexDefine + "#endif\n";
+        if (dictRuntime) h += std::string("#ifndef FLRT_DICT\n") + kDictDefine + "#endif\n";
+        if (usesTasks(project)) h += std::string("#ifndef FLRT_TASKS\n") + kTasksDefine + "#endif\n";
+        if (matrices) h += "#include \"fl_algebra.h\"\n";
+        if (images) h += "#include \"fl_image.h\"\n";
+        if (sounds) h += "#include \"fl_sound.h\"\n";
+        if (classes) h += "#include \"fl_object.h\"\n";
+    }
+    if (complexes) h += kComplexAlias;
+    h += "\nnamespace flt {\n";
+    // Les classes (0.41), déclarées d'avance : un attribut, un paramètre peut désigner un objet de n'importe laquelle.
+    if (classes) {
+        h += "\n";
+        for (const TypeInfo& t : analysis.types)
+            if (t.isClass) h += "class " + t.ident + ";\n";
+    }
+    std::string c = banner("comparaison et texte des types du projet « " + project.name + " »");
+    if (complexRuntime) c += kComplexDefine;
+    if (dictRuntime) c += kDictDefine;
+    if (usesTasks(project)) c += kTasksDefine;
+    c += "#include \"fl_runtime.h\"\n#include \"fl_types.h\"\n\nnamespace flt {\n";
+    for (const TypeInfo& t : analysis.types) {
+        h += "\n// " + commentText(t.name);
+        if (!trim(t.description).empty()) h += " : " + commentText(t.description);
+        if (t.isClass) {
+            // Une classe (0.41) : ses membres, ses fonctions membres définies dans leurs propres fichiers ; ses attributs,
+            // publics ou privés. Un membre qui a une erreur n'est pas déclaré : rien ne l'appelle dans le programme.
+            //   class Compteur : public flrt::Object {
+            //   public:
+            //       static constexpr const char* fl_name = "Compteur";
+            //       void fl_construire(int32_t pas);   // « Constructeur »
+            //       void incrementer(int32_t& valeur);
+            //       int32_t valeur_ = 0;   // « valeur »
+            //   private:
+            //       int32_t pas_ = 1;      // « pas »
+            //   };
+            const auto note = [](const std::string& name, const std::string& ident, const std::string& description) {
+                std::string s;
+                if (name != ident || !trim(description).empty()) {
+                    s = "   // « " + commentText(name) + " »";
+                    if (!trim(description).empty()) s += " : " + commentText(description);
+                }
+                return s;
+            };
+            // Depuis la 0.44 : sa classe de base et ses interfaces, ses membres protégés, ses méthodes virtuelles (« virtual »,
+            // « override » pour une redéfinition, « = 0 » pour une virtuelle pure). Une interface n'hérite pas de
+            // flrt::Object : elle n'a que son destructeur virtuel et ses méthodes virtuelles pures.
+            //   class Thermocouple : public Capteur, public Etalonnable {
+            //   public:
+            //       static constexpr const char* fl_name = "Thermocouple";
+            //       void mesurer(double brut, double& mesure) override;
+            //   protected:
+            //       int32_t type_ = 0;
+            //   };
+            std::string open, kept, hidden;
+            const auto section = [&](bool isPrivate, bool isProtected) -> std::string& { return isPrivate ? hidden : isProtected ? kept : open; };
+            for (const std::string& key : t.members) {
+                const auto va = analysis.vis.find(key);
+                const auto vi = project.vis.find(key);
+                if (va == analysis.vis.end() || vi == project.vis.end()) continue;
+                const Vi& m = vi->second;
+                const std::string role = m.role == kRoleConstructor ? "constructeur" : m.role == kRoleDestructor ? "destructeur" : "";
+                if (!va->second.ok) {
+                    section(m.isPrivate, m.isProtected) += "    // « " + commentText(m.member) + " » : non déclaré, il a une erreur.\n";
+                    continue;
+                }
+                const bool method = m.role == kRoleMethod;
+                const bool redefines = method && t.overrides.count(m.member) > 0;
+                // Une méthode de classe (0.47) : « static » (signature), jamais virtuelle.
+                const bool pure = method && (m.isPure || t.isInterface);
+                std::string decl = "    " + std::string(method && !redefines && (m.isVirtual || pure) ? "virtual " : "") + signature(va->second.iface, false) +
+                                   (redefines ? " override" : "") + (pure ? " = 0" : "") + ";";
+                const std::string described = role.empty() ? m.description : role + (trim(m.description).empty() ? "" : " ; " + m.description);
+                decl += note(m.member, va->second.iface.member, described);
+                section(m.isPrivate, m.isProtected) += decl + "\n";
+                if (m.role == kRoleDestructor) open = "    ~" + t.ident + "() override;\n    void fl_fermer() override;\n" + open;
+            }
+            // Les surcharges héritées que la classe garde visibles à côté des siennes (0.45).
+            //   using Capteur::mesurer;   // les surcharges de « mesurer » héritées de « Capteur »
+            std::string usedOpen, usedKept;
+            for (const TypeInfo::Using& u : t.usings) {
+                const TypeInfo* parent = analysis.findType(u.parent);
+                if (!parent) continue;
+                std::string fn = u.ident;
+                std::vector<std::string> chain{parent->name};
+                chain.insert(chain.end(), parent->ancestors.begin(), parent->ancestors.end());
+                chain.insert(chain.end(), parent->allInterfaces.begin(), parent->allInterfaces.end());
+                for (auto level = chain.rbegin(); level != chain.rend(); ++level)
+                    if (const TypeInfo* ct = analysis.findType(*level))
+                        for (const std::string& key : ct->members)
+                            if (const auto pa = analysis.vis.find(key); pa != analysis.vis.end() && pa->second.iface.member == u.ident) fn = pa->second.iface.fn;
+                (u.isProtected ? usedKept : usedOpen) += "    using " + parent->ident + "::" + u.ident + ";   // les surcharges de « " + commentText(fn) +
+                                                         " » héritées de « " + commentText(parent->name) + " »\n";
+            }
+            open = usedOpen + open;
+            kept = usedKept + kept;
+            // Une classe à instance unique (0.47) : son objet, que rend fl_instance, défini plus bas, en ligne, dans cet en-tête.
+            if (t.isSingleton) open = "    static flrt::Ref<flt::" + t.ident + "> fl_instance();   // son instance unique, créée au premier appel\n" + open;
+            // Les attributs de classe (0.47), « static inline », un seul pour toute la classe ; les constantes de classe, « static
+            // constexpr » pour un nombre, un booléen ou une énumération, « static inline const » sinon.
+            //   static inline int32_t compteur_ = 0;   // « compteur »
+            //   static constexpr double zero_absolu_ = -273.15;   // « zéro absolu »
+            for (const FieldInfo& f : t.fields) {
+                const bool literal = f.type.rank == 0 && (isRealBase(f.type.base) || f.type == Type::Bool || f.type.base == Base::Enum);
+                const std::string kind = f.isConst ? (literal ? "static constexpr " : "static inline const ") : f.isStatic ? "static inline " : "";
+                section(!f.isPublic && !f.isProtected, f.isProtected) += "    " + kind + declaration(f.ident, f.def, f.type) + note(f.name, f.ident, f.description) + "\n";
+            }
+            std::vector<std::string> parents;
+            if (!t.isInterface) {
+                const TypeInfo* base = t.base.empty() ? nullptr : analysis.findType(t.base);
+                parents.push_back(base ? "public " + base->ident : std::string("public flrt::Object"));
+            }
+            for (const std::string& name : t.interfaces)
+                if (const TypeInfo* i = analysis.findType(name)) parents.push_back("public " + i->ident);
+            // Une classe finale, ou à instance unique (0.47) : aucune classe n'en dérive.
+            h += "\nclass " + t.ident + (t.isFinal || t.isSingleton ? " final" : "") + (parents.empty() ? std::string() : " : " + join(parents, ", ")) +
+                 " {\npublic:\n";
+            if (t.isInterface) h += "    virtual ~" + t.ident + "() = default;\n";
+            else h += "    static constexpr const char* fl_name = " + cppStringLiteral(t.name) + ";\n";
+            h += open;
+            if (!kept.empty()) h += "\nprotected:\n" + kept;
+            if (!hidden.empty()) h += "\nprivate:\n" + hidden;
+            h += "};\n";
+            if (t.isSingleton) {
+                // Son instance unique (0.47) : créée au premier appel, par son constructeur s'il en a un, et gardée jusqu'à la fin du
+                // programme ; le C++ la crée une seule fois, même si des tâches la demandent ensemble. Une fonction « inline » de
+                // l'en-tête : un programme qui ne s'en sert pas ne compile pas les membres de la classe, et ne la voit pas.
+                //   inline flrt::Ref<Journal> Journal::fl_instance()
+                //   {
+                //       static const flrt::Ref<Journal> unique = flrt::make_single<Journal>([](Journal& o) { o.fl_construire(); }, "…");
+                //       return unique;
+                //   }
+                std::string ctor;
+                for (const TypeInfo* at = &t; at && ctor.empty();) {
+                    if (!at->constructor.empty()) ctor = at->constructor;
+                    at = at->base.empty() ? nullptr : analysis.findType(at->base);
+                }
+                const auto ca = ctor.empty() ? analysis.vis.end() : analysis.vis.find(ctor);
+                const std::string init = ca != analysis.vis.end() && ca->second.ok ? "[](" + t.ident + "& objet) { objet.fl_construire(); }, " : "";
+                h += "\n// " + commentText(t.name) + " : son instance unique, créée au premier appel\n";
+                h += "inline flrt::Ref<" + t.ident + "> " + t.ident + "::fl_instance()\n{\n    static const flrt::Ref<" + t.ident + "> unique = flrt::make_single<" + t.ident +
+                     ">(" + init + cppStringLiteral("instance unique de « " + t.name + " »") + ");\n    return unique;\n}\n";
+            }
+            continue;
+        }
+        if (t.isEnum) {
+            // Une énumération (0.39) : un enum class sur 32 bits, son texte (le nom de la valeur), et de quoi la
+            // retrouver d'après un entier ou d'après un nom (« Vers l'énumération »).
+            //   enum class Etat : int32_t {
+            //       Arret = 0,   // « Arrêt »
+            //       Marche = 1,
+            //   };
+            h += "\nenum class " + t.ident + " : int32_t {\n";
+            std::string names, byValue, byName;
+            for (const ValueInfo& v : t.values) {
+                std::string note;
+                if (v.name != v.ident || !trim(v.description).empty()) {
+                    note = "   // « " + commentText(v.name) + " »";
+                    if (!trim(v.description).empty()) note += " : " + commentText(v.description);
+                }
+                h += "    " + v.ident + " = " + unparenthesized(cppIntLiteral(static_cast<int>(v.value))) + "," + note + "\n";
+                names += "        case " + t.ident + "::" + v.ident + ": return " + cppStringLiteral(v.name) + ";\n";
+                byValue += "        case " + unparenthesized(cppIntLiteral(static_cast<int>(v.value))) + ": return " + t.ident + "::" + v.ident + ";\n";
+                byName += "    if (name == " + cppStringLiteral(v.name) + ") return " + t.ident + "::" + v.ident + ";\n";
+            }
+            h += "};\n";
+            h += "std::string to_string(" + t.ident + " v);\n";
+            h += t.ident + " from_value(int64_t value, " + t.ident + " fallback, bool& found);\n";
+            h += t.ident + " from_value(const std::string& name, " + t.ident + " fallback, bool& found);\n";
+
+            c += "\n// " + commentText(t.name) + "\n";
+            c += "std::string to_string(" + t.ident + " v)\n{\n    switch (v) {\n" + names + "    }\n";
+            c += "    return std::to_string(static_cast<int32_t>(v));   // un entier converti qui n'est la valeur d'aucun nom\n}\n";
+            c += "\n" + t.ident + " from_value(int64_t value, " + t.ident + " fallback, bool& found)\n{\n    found = true;\n    switch (value) {\n" +
+                 byValue + "        default: break;\n    }\n    found = false;\n    return fallback;\n}\n";
+            c += "\n" + t.ident + " from_value(const std::string& name, " + t.ident + " fallback, bool& found)\n{\n    found = true;\n" + byName +
+                 "    found = false;\n    return fallback;\n}\n";
+            continue;
+        }
+        h += "\nstruct " + t.ident + " {\n";
+        std::vector<std::string> same, shown;
+        for (const FieldInfo& f : t.fields) {
+            std::string note;
+            if (f.name != f.ident || !trim(f.description).empty()) {
+                note = "   // « " + commentText(f.name) + " »";
+                if (!trim(f.description).empty()) note += " : " + commentText(f.description);
+            }
+            h += "    " + declaration(f.ident, f.def, f.type) + note + "\n";
+            same.push_back("a." + f.ident + " == b." + f.ident);
+            shown.push_back(cppStringLiteral(std::string(shown.empty() ? "{" : ", ") + f.name + ": ") + " + flrt::element_text(v." + f.ident + ")");
+        }
+        h += "};\n";
+        h += "bool operator==(const " + t.ident + "& a, const " + t.ident + "& b);\n";
+        h += "bool operator!=(const " + t.ident + "& a, const " + t.ident + "& b);\n";
+        h += "std::string to_string(const " + t.ident + "& v);\n";
+
+        c += "\n// " + commentText(t.name) + "\n";
+        if (t.fields.empty()) {
+            c += "bool operator==(const " + t.ident + "&, const " + t.ident + "&)\n{\n    return true;\n}\n";
+        } else {
+            c += "bool operator==(const " + t.ident + "& a, const " + t.ident + "& b)\n{\n    return " + join(same, " && ") + ";\n}\n";
+        }
+        c += "\nbool operator!=(const " + t.ident + "& a, const " + t.ident + "& b)\n{\n    return !(a == b);\n}\n";
+        if (t.fields.empty()) {
+            c += "\nstd::string to_string(const " + t.ident + "&)\n{\n    return \"{}\";\n}\n";
+        } else {
+            c += "\nstd::string to_string(const " + t.ident + "& v)\n{\n    return std::string(" + shown[0].substr(0, shown[0].find(" + flrt::")) + ")" +
+                 shown[0].substr(shown[0].find(" + flrt::"));
+            for (std::size_t k = 1; k < shown.size(); ++k) c += " + " + shown[k];
+            c += " + \"}\";\n}\n";
+        }
+    }
+    h += "\n}  // namespace flt\n";
+    c += "\n}  // namespace flt\n";
+    return {{"fl_types.h", h}, {"fl_types.cpp", c}};
 }
 
 SourcePlace locate(const GeneratedProject& generated, const std::string& file, int line, int column)
@@ -2475,9 +4570,42 @@ std::string executableName(const Project& project)
     return id.empty() ? std::string("programme") : id;
 }
 
+// Un VI générique (0.55) : le corps de chaque instance que le programme exécute, T écrit « T » là où l'instance a son type.
+// Le même texte pour toutes : un seul modèle ; sinon, une spécialisation par type, chaque corps écrit avec ses types.
+static std::vector<GeneratedFile> generateGeneric(const Project& project, const ProjectAnalysis& analysis, const Vi& vi,
+                                                  std::map<std::string, std::string>* values)
+{
+    std::vector<const ViInstance*> live;
+    if (const auto it = analysis.instances.find(vi.name); it != analysis.instances.end())
+        for (const ViInstance& inst : it->second)
+            if (inst.live) live.push_back(&inst);
+    std::vector<std::unique_ptr<ViGenerator>> parts;
+    for (const ViInstance* inst : live) {
+        parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis));
+        const TypeParamScope param(inst->param);
+        parts.back()->writeBody();
+    }
+    bool single = true;
+    for (std::size_t k = 1; k < parts.size(); ++k) single = single && parts[k]->sameCode(*parts[0]);
+    if (!single) {
+        parts.clear();
+        for (const ViInstance* inst : live) {
+            parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis));
+            parts.back()->writeBody();
+        }
+    }
+    std::vector<ViGenerator*> bodies;
+    for (const auto& p : parts) bodies.push_back(p.get());
+    ViGenerator own(project, analysis, vi);
+    std::vector<GeneratedFile> files = own.assembleGeneric(bodies, live, single);
+    if (values && !parts.empty()) *values = parts[0]->values();
+    return files;
+}
+
 std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
                                       std::map<std::string, std::string>* values)
 {
+    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values);
     ViGenerator gen(project, analysis, project.vis.at(viName));
     std::vector<GeneratedFile> files = gen.run();
     if (values) *values = gen.values();
@@ -2498,24 +4626,105 @@ static bool readsOwnArguments(const Project& project, const ProjectAnalysis& ana
     return false;
 }
 
-GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+// Un fichier généré qui se sert de SSH (0.37) : il inclut fl_ssh.h.
+static bool usesSsh(const GeneratedFile& f) { return f.content.find("#include \"fl_ssh.h\"") != std::string::npos; }
+
+// ssh : un VI du projet se sert de SSH (0.37). Le programme commence alors par répondre à ssh, qui le relance
+// pour lui demander le mot de passe d'une connexion (fl_ssh.h).
+//
+// face (0.59) : le VI est exécuté seul, depuis sa face-avant. Ses entrées et ses sorties posées sur elle sont des commandes
+// et des indicateurs (fl_panel.h), que l'éditeur lit et règle pendant l'exécution par un serveur local ; la fonction
+// appelée est la variante du VI qui les reçoit, flp::vi_<VI>.
+//
+// window (0.61) : ce VI est le VI principal d'un programme à IHM. Le programme est celui du projet (main.cpp, le nom du
+// projet) ; il sert lui-même la page de sa face-avant (fl_ihm_page.cpp, et panel.json compilé ici), l'ouvre dans sa
+// fenêtre, exécute le diagramme quand elle s'est présentée, et finit quand elle se ferme.
+struct FaceMain {
+    std::map<std::string, bool> bound;   // les variables posées, par leur identifiant ; vrai : une commande
+    std::set<std::string> graphed;       // les sorties qu'un graphe montre (0.60) : la console ne les écrit pas
+    std::string defines;                 // ce que la face-avant demande à la bibliothèque d'exécution
+    bool types = false;                  // le projet a des types : fl_panel_types.h
+    bool window = false;                 // l'IHM du programme (0.61)
+    std::string app;                     // le nom du programme : le profil du navigateur de sa fenêtre le porte
+    int width = 0;                       // la zone que la fenêtre montre
+    int height = 0;
+    bool closeAtEnd = false;             // la fenêtre se ferme quand le diagramme a fini
+    int start = 0;                       // la fenêtre au démarrage (0.62) : 0, à sa taille ; 1, agrandie ; 2, en plein écran
+    std::string stop;                    // la commande que la fermeture de la fenêtre met à vrai
+    std::string panelJson;               // la face-avant telle que la page la lit (panel.json)
+};
+
+// Les octets d'un texte en décimal, trente-deux par ligne, chacun suivi d'une virgule : un tableau d'octets est accepté
+// par tous les compilateurs, quelle que soit sa taille (une chaîne littérale ne l'est pas, passé 64 Ko, par MSVC).
+static std::string byteList(const std::string& data)
+{
+    std::string s;
+    s.reserve(data.size() * 4 + data.size() / 32 + 8);
+    for (std::size_t k = 0; k < data.size(); ++k) {
+        if (k % 32 == 0) s += '\n';
+        s += std::to_string(static_cast<unsigned>(static_cast<unsigned char>(data[k])));
+        s += ',';
+    }
+    return s;
+}
+
+static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& analysis, const std::string& viName, bool ssh, const FaceMain* face = nullptr)
 {
     const ViInterface& iface = analysis.vis.at(viName).iface;
-    const std::string exe = executableName(project);
+    const bool window = face && face->window;
+    const std::string exe = face && !window ? faceFile(iface) : executableName(project);
     const bool ownArguments = readsOwnArguments(project, analysis, viName);
+    const auto bound = [&](const Terminal& t) { return face && face->bound.count(t.id) > 0; };
 
-    std::string s = banner("point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " ».");
-    s += "#include <cstdio>\n#include <string>\n\n";
+    std::string s = banner(window ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la face-avant est l'IHM du programme."
+                           : face ? "point d'entrée du VI « " + viName + " » du projet « " + project.name + " », exécuté seul depuis sa face-avant."
+                                  : "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " ».");
+    s += window ? "#include <cstddef>\n#include <cstdio>\n#include <string>\n#include <vector>\n\n" : "#include <cstdio>\n#include <string>\n\n";
     s += "#define FLRT_MAIN   // active la lecture des options (flrt::Args) dans fl_runtime.h\n";
     if (usesComplex(analysis)) s += kComplexDefine;
-    bool matrices = false;
-    for (const Terminal& t : iface.inputs) matrices = matrices || t.type == Type::Matrix;
-    for (const Terminal& t : iface.outputs) matrices = matrices || t.type == Type::Matrix;
+    if (usesDicts(analysis)) s += kDictDefine;
+    if (usesTasks(project)) s += kTasksDefine;
+    if (face) s += face->defines;
+    bool matrices = false, references = false, links = false, images = false, sounds = false;
+    std::set<std::string> webs;   // les en-têtes des sessions web, serveurs HTTP et requêtes reçues (0.36), des fenêtres (0.48)
+    for (const std::vector<Terminal>* side : {&iface.inputs, &iface.outputs}) {
+        for (const Terminal& t : *side) {
+            matrices = matrices || t.type == Type::Matrix || ((hasItem(t.type) || isDict(t.type)) && t.type.item == Base::Matrix);
+            images = images || needsImage(t.type);   // une image (0.50)
+            sounds = sounds || needsSound(t.type);   // un son (0.52)
+            references = references || needsSync(t.type);   // une file d'attente, un verrou… (0.33)
+            links = links || needsLink(t.type);             // une liaison, une écoute, un socket UDP (0.35)
+            if (hasOwnHeader(t.type)) webs.insert(runtimeHeader(t.type.base));
+        }
+    }
     s += "#include \"fl_runtime.h\"\n";
     if (matrices) s += "#include \"fl_algebra.h\"\n";
-    s += "#include \"" + iface.funcName + ".h\"\n\n";
+    if (images) s += "#include \"fl_image.h\"\n";
+    if (sounds) s += "#include \"fl_sound.h\"\n";
+    if (references) s += "#include \"fl_sync.h\"\n";
+    if (links) s += "#include \"fl_link.h\"\n";
+    for (const std::string& header : webs) s += "#include \"" + header + "\"\n";
+    if (ssh) s += "#include \"fl_ssh.h\"\n";
+    s += "#include \"" + (face ? faceFile(iface) : iface.funcName) + ".h\"\n\n";
+    if (window) {
+        s += "#if defined(_MSC_VER)\n";
+        s += "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa face-avant. (MinGW : -mwindows, à l'édition de liens.)\n";
+        s += "#pragma comment(linker, \"/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup\")\n#endif\n\n";
+        s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : la page de l'IHM, la même pour tous les programmes\n}\n\n";
+        s += "namespace {\n// La face-avant du VI principal, telle que la page la lit (panel.json) ; un zéro la termine.\nconst unsigned char kPanel[] = {" +
+             byteList(face->panelJson) + "\n0};\n}  // namespace\n\n";
+    }
     s += "int main(int argc, char** argv)\n{\n";
+    if (ssh) {
+        s += "    // SSH : pour une connexion par mot de passe, ssh relance ce programme et lui pose sa question. Il\n";
+        s += "    // lui rend alors le mot de passe, et finit là.\n";
+        s += "    if (const int asked = flrt::ssh_askpass(argc, argv); asked >= 0) return asked;\n";
+    }
     s += "    flrt::init_console();\n";
+    if (face && !window) {
+        s += "    // La face-avant : le dossier de l'exécution, que l'éditeur donne par « --filaire-face= » (retiré des arguments).\n";
+        s += "    flrt::panel_open(argc, argv);\n";
+    }
     if (ownArguments) {
         s += "    // Le programme lit ses arguments (bloc « Arguments du programme ») : ce qui n'est pas une\n";
         s += "    // entrée du VI principal lui revient, --help compris.\n";
@@ -2524,13 +4733,36 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
         s += "    flrt::Args args(argc, argv);\n";
     }
 
+    // Une entrée d'une énumération du projet (0.39) se donne par le nom de l'une de ses valeurs : --etat=Marche.
+    const auto enumOf = [&](const Terminal& t) -> const TypeInfo* {
+        if (t.type.base != Base::Enum || t.type.rank != 0) return nullptr;
+        const TypeInfo* info = analysis.findType(t.type);
+        return info && info->isEnum && !info->values.empty() ? info : nullptr;
+    };
+    const auto enumNames = [](const TypeInfo& info) {
+        std::vector<std::string> names;
+        for (const ValueInfo& v : info.values) names.push_back(v.name);
+        return join(names, ", ");
+    };
+
     // Aide : une ligne par entrée.
     std::string usage = "Usage : " + exe;
-    for (const Terminal& t : iface.inputs)
-        if (!argReader(t.type).empty()) usage += " [--" + t.ident + "=<" + typeWord(t.type) + ">]";
+    for (const Terminal& t : iface.inputs) {
+        if (enumOf(t)) usage += " [--" + t.ident + "=<valeur>]";
+        else if (!argReader(t.type).empty()) usage += " [--" + t.ident + "=<" + typeWord(t.type) + ">]";
+    }
     s += "    if (args.help()) {\n";
     s += "        std::puts(" + cppStringLiteral(usage) + ");\n";
     for (const Terminal& t : iface.inputs) {
+        if (const TypeInfo* info = enumOf(t)) {
+            // Sa valeur initiale par son nom, puis les valeurs qu'elle peut prendre.
+            std::string def = info->values[0].name;
+            for (const ValueInfo& v : info->values)
+                if (t.def.isString() && v.ident == t.def.asString()) def = v.name;
+            s += "        std::puts(" + cppStringLiteral("  --" + t.ident + "   " + t.name + " (" + typeLabel(t.type) + ", défaut : " + def + " ; valeurs : " +
+                                                   enumNames(*info) + ")") + ");\n";
+            continue;
+        }
         if (argReader(t.type).empty()) continue;
         std::string def = plainValue(t.def, t.type, t.base);
         if (t.type == Type::String) def = "\"" + def + "\"";
@@ -2540,14 +4772,30 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
     s += "        return 0;\n    }\n";
 
     if (!iface.inputs.empty()) {
-        s += "\n    // Entrées du VI principal : valeur initiale, modifiable par --nom=valeur.\n";
+        s += window ? "\n    // Entrées du VI principal : des commandes de l'IHM. Valeur initiale, modifiable par --nom=valeur, puis réglée dans la fenêtre.\n"
+             : face ? "\n    // Entrées du VI : des commandes de sa face-avant. Valeur initiale, modifiable par --nom=valeur, puis celle que donne l'éditeur.\n"
+                    : "\n    // Entrées du VI principal : valeur initiale, modifiable par --nom=valeur.\n";
         for (const Terminal& t : iface.inputs) {
             const std::string reader = argReader(t.type);
             const std::string value = literal(t.def, t.type, t.base);
+            if (bound(t)) {
+                // Une commande (0.59) : la même valeur de départ, que la face-avant remplace par la sienne.
+                std::string init = reader.empty() ? value : "args." + reader + "(" + cppStringLiteral(t.ident) + ", " + value + ")";
+                if (const TypeInfo* info = enumOf(t))
+                    init = "args.get_enum(" + cppStringLiteral(t.ident) + ", " + value + ", " + cppStringLiteral(enumNames(*info)) + ")";
+                s += "    flrt::Control<" + std::string(cppType(t.type)) + "> " + t.ident + "(" + cppStringLiteral(t.id) + ", " + cppStringLiteral(t.name) + ", " + init +
+                     ");\n";
+                continue;
+            }
             // Une entrée et sortie est modifiée par le VI, puis affichée avec les sorties. Un tableau qui ne se
             // lit pas sur la ligne de commande s'écrit avec son type une seule fois (0.18).
             const std::string type = cppType(t.type);
-            if (reader.empty() && (t.type.isArray() || t.type == Type::Matrix))
+            if (isReference(t.type))   // une référence (0.33) ne se lit pas sur la ligne de commande : non créée
+                s += "    " + std::string(t.inout ? "" : "const ") + type + " " + t.ident + "{};\n";
+            else if (const TypeInfo* info = enumOf(t))   // une énumération (0.39) : par le nom de sa valeur
+                s += "    " + std::string(t.inout ? "" : "const ") + type + " " + t.ident + " = args.get_enum(" + cppStringLiteral(t.ident) + ", " + value + ", " +
+                     cppStringLiteral(enumNames(*info)) + ");\n";
+            else if (reader.empty() && (t.type.isArray() || t.type == Type::Matrix || t.type.base == Base::Cluster || isDict(t.type)))
                 s += "    " + std::string(t.inout ? "" : "const ") + type + " " + t.ident + value.substr(type.size()) + ";\n";
             else
                 s += "    " + std::string(t.inout ? "" : "const ") + type + " " + t.ident + " = " +
@@ -2561,72 +4809,560 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
     bool declared = false;
     for (const Terminal& t : iface.outputs) {
         if (t.inout) continue;
-        if (!declared) s += "\n    // Sorties du VI principal.\n";
+        if (!declared)
+            s += window ? "\n    // Sorties du VI principal : des indicateurs de l'IHM.\n"
+                 : face ? "\n    // Sorties du VI : des indicateurs de sa face-avant.\n" : "\n    // Sorties du VI principal.\n";
         declared = true;
-        s += "    " + std::string(cppType(t.type)) + " " + t.ident + "{};\n";
+        // Un indicateur (0.59) part de la valeur initiale de sa sortie : la face-avant la montre tant que le diagramme n'y a
+        // rien écrit, et elle y reste si une erreur l'en empêche.
+        if (bound(t))
+            s += "    flrt::Indicator<" + std::string(cppType(t.type)) + "> " + t.ident + "(" + cppStringLiteral(t.id) + ", " + cppStringLiteral(t.name) + ", " +
+                 literal(t.def, t.type, t.base) + ");\n";
+        else s += "    " + std::string(cppType(t.type)) + " " + t.ident + "{};\n";
         callArgs.push_back(t.ident);
     }
-    s += "\n    try {\n        " + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
-    s += "    } catch (...) {\n";
-    s += "        return flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
-    s += "    }\n";
+    // Les arguments cachés (0.55) : le programme appelle le VI principal, dont les entrées viennent de la ligne de commande.
+    if (iface.callSite) callArgs.push_back("flrt::Appel{\"\", \"\", __FILE__, __LINE__}");
+    for (const Terminal& t : iface.inputs)
+        if (t.texted) callArgs.push_back(cppStringLiteral("ligne de commande (" + t.ident + ")"));
+    if (window) {
+        s += "\n    // La fenêtre du programme : sa page, compilée dans le programme. Le diagramme part quand elle s'est ouverte.\n";
+        s += "    std::size_t pageCount = 0;\n";
+        s += "    const fl::panel::Asset* page = flrt::ihm_page(pageCount);\n";
+        s += "    std::vector<fl::panel::Asset> assets(page, page + pageCount);\n";
+        s += "    assets.push_back({\"panel.json\", \"application/json; charset=utf-8\", kPanel, sizeof kPanel - 1});\n";
+        s += "    fl::panel::Ihm ihm;\n";
+        s += "    ihm.app = " + cppStringLiteral(face->app) + ";\n";
+        s += "    ihm.width = " + std::to_string(face->width) + ";\n";
+        s += "    ihm.height = " + std::to_string(face->height) + ";\n";
+        if (face->closeAtEnd) s += "    ihm.closeAtEnd = true;   // la fenêtre se ferme quand le diagramme a fini\n";
+        if (face->start == 1) s += "    ihm.start = 1;   // la fenêtre s'ouvre agrandie\n";
+        if (face->start == 2) s += "    ihm.start = 2;   // la fenêtre s'ouvre en plein écran, sans barre de titre ni croix\n";
+        if (!face->stop.empty()) s += "    ihm.stop = " + cppStringLiteral(face->stop) + ";   // la commande que la fermeture de la fenêtre met à vrai\n";
+        s += "    ihm.assets = assets.data();\n";
+        s += "    ihm.assetCount = assets.size();\n";
+        s += "    if (!flrt::panel_window(ihm)) return 3;   // la fenêtre ne s'est pas ouverte : c'est dit, et le programme finit\n";
+        s += "    try {\n        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
+        s += "    } catch (...) {\n";
+        s += "        // Une erreur que rien n'a attrapée : la fenêtre la montre, et reste ouverte tant qu'on ne l'a pas fermée.\n";
+        s += "        const std::string error = flrt::uncaught_text();\n";
+        s += "        return flrt::panel_close(flrt::uncaught_error(), error);\n";
+        s += "    }\n";
+    } else if (face) {
+        s += "\n    flrt::panel_start();   // le serveur local de la face-avant : l'éditeur y lit les indicateurs et y règle les commandes\n";
+        s += "    try {\n        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
+        s += "    } catch (...) {\n";
+        s += "        const int code = flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
+        s += "        flrt::panel_finish(code);\n";
+        s += "        return code;\n";
+        s += "    }\n";
+        s += "    flrt::panel_finish(0);   // la face-avant sait que le VI a fini, et lit ses dernières valeurs\n";
+    } else {
+        s += "\n    try {\n        " + (iface.callName.empty() ? iface.funcName : iface.callName) + "(" + join(callArgs, ", ") + ");\n";
+        s += "    } catch (...) {\n";
+        s += "        return flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
+        s += "    }\n";
+    }
     if (!iface.outputs.empty()) {
         s += "\n";
         for (const Terminal& t : iface.outputs) {
+            // Sur un graphe de la face-avant (0.60), une sortie n'est pas réécrite ici : un tableau de mille points noierait
+            // la console, à chaque exécution d'un VI lancé en continu.
+            if (face && face->graphed.count(t.id) > 0) continue;
             // Une sortie entière s'affiche dans sa base : « masque = 0x0FFF ».
-            if (!t.base.empty() && t.type.base == Base::I32)
-                s += "    flrt::show_based(" + cppStringLiteral(t.name) + ", " + t.ident + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
+            const std::string shown = t.ident + (bound(t) ? ".get()" : "");
+            if (!t.base.empty() && isIntegerBase(t.type.base))
+                s += "    flrt::show_based(" + cppStringLiteral(t.name) + ", " + shown + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
             else
-                s += "    flrt::show(" + cppStringLiteral(t.name) + ", " + t.ident + ");\n";
+                s += "    flrt::show(" + cppStringLiteral(t.name) + ", " + shown + ");\n";
         }
     }
-    s += "    return 0;\n}\n";
-    return {"main.cpp", s};
+    s += window ? "    return flrt::panel_close(0);   // la fenêtre reste sur les résultats, ou se ferme : le programme finit avec elle\n}\n" : "    return 0;\n}\n";
+    return {face && !window ? faceFile(iface) + "_main.cpp" : std::string("main.cpp"), s};
 }
 
-bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err)
+// Le point d'entrée tel que la génération du projet l'écrit : il dépend de ce qu'emploient ce VI et ceux qu'il
+// appelle (SSH, 0.37).
+GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+{
+    bool ssh = false;
+    for (const std::string& vi : analysis.closure(viName)) {
+        const auto it = analysis.vis.find(vi);
+        if (ssh || it == analysis.vis.end() || !it->second.ok) continue;
+        for (const GeneratedFile& f : generateVi(project, analysis, vi)) ssh = ssh || usesSsh(f);
+    }
+    return mainFile(project, analysis, viName, ssh);
+}
+
+// fl_ihm_page.cpp (0.61) : la page de l'IHM d'un programme, compilée dans le programme, qui la sert lui-même à sa
+// fenêtre. Ce sont les fichiers de l'éditeur : la page qui tient lieu de fenêtre (web/ihm.html), sa feuille de style, et
+// les modules qui dessinent une face-avant et la font vivre. Chacun : le nom sous lequel le programme le sert, la
+// ressource de l'outil, son type.
+static const char* const kIhmPage[][3] = {
+    {"index.html", "web/ihm.html", "text/html; charset=utf-8"},
+    {"style.css", "web/style.css", "text/css; charset=utf-8"},
+    {"js/ihm.js", "web/js/ihm.js", "text/javascript; charset=utf-8"},
+    {"js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
+    {"js/dialogbox.js", "web/js/dialogbox.js", "text/javascript; charset=utf-8"},
+    {"js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
+    {"js/graph.js", "web/js/graph.js", "text/javascript; charset=utf-8"},
+    {"js/plot.js", "web/js/plot.js", "text/javascript; charset=utf-8"},
+    {"js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
+    {"js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
+};
+
+static bool generateIhmPage(GeneratedFile& out, std::string& err)
+{
+    std::string s = banner("la page de l'IHM : les fichiers de l'éditeur qui dessinent une face-avant, que le programme sert lui-même à sa fenêtre.");
+    s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
+    std::string table;
+    std::size_t k = 0;
+    for (const auto& file : kIhmPage) {
+        std::string data;
+        if (!loadResource(file[1], data)) {
+            err = std::string("ressource interne manquante : ") + file[1];
+            return false;
+        }
+        // Un zéro de plus à la fin : jamais de tableau vide.
+        s += std::string("\n// ") + file[0] + "\nconst unsigned char kData" + std::to_string(k) + "[] = {" + byteList(data) + "\n0};\n";
+        table += std::string("    {\"") + file[0] + "\", \"" + file[2] + "\", kData" + std::to_string(k) + ", " + std::to_string(data.size()) + "},\n";
+        ++k;
+    }
+    s += "\nconst fl::panel::Asset kPage[] = {\n" + table + "};\n\n}  // namespace\n\nnamespace flrt {\n\n";
+    s += "const fl::panel::Asset* ihm_page(std::size_t& count)\n{\n    count = sizeof kPage / sizeof kPage[0];\n    return kPage;\n}\n\n}  // namespace flrt\n";
+    out = {"fl_ihm_page.cpp", s};
+    return true;
+}
+
+// panel.json (0.61) : la face-avant du VI principal telle que la page de l'IHM la lit — ce que l'éditeur sait de ce VI
+// quand il dessine sa face-avant : ses variables, leur type tel que l'analyse l'a résolu (une sortie « auto » y a le
+// sien), les éléments posés ou réglés, les types du projet ; et la fenêtre : son titre, sa zone, ce qu'elle fait à la fin.
+static std::string ihmPanel(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+{
+    const Vi& vi = project.vis.at(viName);
+    const ViAnalysis& va = analysis.vis.at(viName);
+    Json j = Json::object();
+    j.set("format", Json(1));
+    j.set("project", Json(project.name));
+    j.set("vi", Json(viName));
+    const std::string title = vi.ihm["title"].asString();
+    j.set("title", Json(title.empty() ? project.name : title));
+    j.set("zone", vi.ihm["zone"]);
+    j.set("end", Json(vi.ihm["end"].asString() == "close" ? "close" : "stay"));
+    // La fenêtre au démarrage et son contenu (0.62) : la page ne remet pas à la taille de la zone une fenêtre agrandie ou
+    // en plein écran, et met la zone à l'échelle de la fenêtre si on le lui demande.
+    const std::string start = vi.ihm["start"].asString();
+    j.set("start", Json(start == "maximized" || start == "fullscreen" ? start : "sized"));
+    j.set("fit", Json(vi.ihm["fit"].asString() == "scale" ? "scale" : "fixed"));
+    Json variables = Json::array();
+    for (const Variable& v : vi.variables) {
+        Json vj = v.toJson();
+        if (const auto it = va.vars.find(v.id); it != va.vars.end()) vj.set("type", Json(typeId(it->second.type)));
+        variables.push(vj);
+    }
+    j.set("variables", variables);
+    Json items = Json::array();
+    for (const PanelItem& item : vi.panel) items.push(item.data);
+    j.set("items", items);
+    Json types = Json::array();
+    for (const TypeDef& t : project.types) types.push(t.toJson());
+    j.set("types", types);
+    return j.dump();
+}
+
+// Ce qui va sur une face-avant (0.59) : une valeur. Une référence, un objet, une session n'y ont pas d'élément.
+static bool onPanel(Type t)
+{
+    return isValueBase(t.base) && !isGeneric(t);
+}
+
+std::map<std::string, bool> faceBindings(const Vi& vi, const ViAnalysis& va)
+{
+    std::map<std::string, bool> bound;
+    for (const auto& kv : va.vars) {
+        const VarInfo& v = kv.second;
+        if (!onPanel(v.type)) continue;
+        if (v.scope == "in" || v.scope == kScopeInOut) bound[v.id] = true;
+        else if (v.scope == "out") bound[v.id] = false;
+        else if (const PanelItem* item = v.scope == "local" ? vi.panelItem(v.id) : nullptr) bound[v.id] = item->isControl();
+    }
+    return bound;
+}
+
+std::string faceName(const ProjectAnalysis& analysis, const std::string& viName)
+{
+    const auto it = analysis.vis.find(viName);
+    return it == analysis.vis.end() ? std::string("face") : faceFile(it->second.iface);
+}
+
+std::string faceRefusal(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+{
+    const auto it = project.vis.find(viName);
+    if (it == project.vis.end() || !analysis.vis.count(viName)) return "Le VI « " + viName + " » n'existe pas dans ce projet.";
+    const Vi& vi = it->second;
+    const ViInterface& iface = analysis.vis.at(viName).iface;
+    if (vi.isMember())
+        return "« " + vi.member + " » est un membre de la classe « " + vi.cls + " » : il lui faut un objet, et ne s'exécute pas seul. Appelez-le depuis un VI.";
+    if (iface.generic) return "« " + viName + " » est un VI générique : il ne s'exécute pas seul, son type T venant de chaque appel. Appelez-le depuis un VI.";
+    if (!iface.form.empty())
+        return "« " + viName + " » reçoit ses valeurs sous une forme variadique du C++ : il ne s'exécute pas seul. Appelez-le depuis un VI.";
+    return std::string();
+}
+
+// Les définitions que la face-avant demande à fl_panel.h : les valeurs qui ont leur en-tête (une matrice, une image, un
+// son), parmi les variables posées et les champs des clusters du projet.
+static std::string panelDefines(const ProjectAnalysis& analysis, const std::map<std::string, bool>& bound, const ViAnalysis& va)
+{
+    bool matrices = false, images = false, sounds = false;
+    const auto see = [&](Type t) {
+        const Base b = isDict(t) ? t.item : t.base;
+        matrices = matrices || b == Base::Matrix;
+        images = images || b == Base::Image;
+        sounds = sounds || b == Base::Sound;
+    };
+    for (const auto& kv : bound) see(va.vars.at(kv.first).type);
+    for (const TypeInfo& t : analysis.types)
+        if (!t.isClass && !t.isEnum)
+            for (const FieldInfo& fi : t.fields)
+                if (onPanel(fi.type)) see(fi.type);
+    std::string s;
+    if (matrices) s += "#define FLRT_PANEL_MATRIX   // face-avant : une matrice y est posée (fl_panel.h)\n";
+    if (images) s += "#define FLRT_PANEL_IMAGE   // face-avant : une image y est posée (fl_panel.h)\n";
+    if (sounds) s += "#define FLRT_PANEL_SOUND   // face-avant : un son y est posé (fl_panel.h)\n";
+    return s;
+}
+
+// Le projet a-t-il des types dont la face-avant écrit et lit les valeurs : un cluster, une énumération ?
+static bool hasPanelTypes(const ProjectAnalysis& analysis)
+{
+    for (const TypeInfo& t : analysis.types)
+        if (!t.isClass) return true;
+    return false;
+}
+
+// fl_panel_types.h (0.59) : les valeurs des types du projet écrites et lues en JSON, pour la face-avant. Une énumération
+// voyage par son entier, un cluster en objet, un champ par identifiant ; un champ qui n'est pas une valeur (une référence,
+// un objet) n'y est pas.
+static GeneratedFile generatePanelTypes(const Project& project, const ProjectAnalysis& analysis)
+{
+    std::string h = banner("les types du projet « " + project.name + " » sur une face-avant : leurs valeurs écrites et lues en JSON (fl_panel.h).");
+    h += "#pragma once\n\n#include \"fl_types.h\"\n#include \"fl_panel.h\"\n\nnamespace flt {\n\n";
+    for (const TypeInfo& t : analysis.types) {
+        if (t.isClass) continue;
+        h += "inline void panel_put(std::string& o, const " + t.ident + "& v);\n";
+        h += "inline bool panel_get(const flrt::JsonValue& j, " + t.ident + "& v, std::string& why);\n";
+    }
+    // Une valeur d'un type du projet s'écrit par sa fonction d'ici ; toute autre, par celle de la bibliothèque d'exécution.
+    const auto space = [](Type t) { return (t.base == Base::Cluster || t.base == Base::Enum) && t.rank == 0 ? std::string() : std::string("flrt::"); };
+    for (const TypeInfo& t : analysis.types) {
+        if (t.isClass) continue;
+        if (t.isEnum) {
+            std::set<long long> values;
+            for (const ValueInfo& v : t.values) values.insert(v.value);
+            std::string cases;
+            for (const long long v : values) cases += "        case " + std::to_string(v) + ":\n";
+            h += "\n// « " + commentText(t.name) + " », une énumération : par son entier.\n";
+            h += "inline void panel_put(std::string& o, const " + t.ident + "& v)\n{\n    flrt::panel_put(o, static_cast<int32_t>(v));\n}\n";
+            h += "inline bool panel_get(const flrt::JsonValue& j, " + t.ident + "& v, std::string& why)\n{\n";
+            h += "    int32_t n = 0;\n    if (!flrt::panel_get(j, n, why)) return false;\n    switch (n) {\n" + cases;
+            if (!values.empty()) h += "            break;\n";
+            h += "        default:\n            why = " + cppStringLiteral("ce n'est pas une valeur de « " + t.name + " »") + ";\n            return false;\n    }\n";
+            h += "    v = static_cast<" + t.ident + ">(n);\n    return true;\n}\n";
+            continue;
+        }
+        std::vector<const FieldInfo*> fields;
+        for (const FieldInfo& fi : t.fields)
+            if (onPanel(fi.type)) fields.push_back(&fi);
+        h += "\n// « " + commentText(t.name) + " », un cluster : un objet, un champ par identifiant.\n";
+        h += "inline void panel_put(std::string& o, const " + t.ident + "& v)\n{\n";
+        if (fields.empty()) h += "    (void)v;\n    o += \"{}\";\n";
+        for (std::size_t k = 0; k < fields.size(); ++k) {
+            const FieldInfo& fi = *fields[k];
+            h += "    o += " + cppStringLiteral(std::string(k ? "," : "{") + Json::quote(fi.id) + ":") + ";\n";
+            h += "    " + space(fi.type) + "panel_put(o, v." + fi.ident + ");\n";
+        }
+        if (!fields.empty()) h += "    o += \"}\";\n";
+        h += "}\n";
+        h += "inline bool panel_get(const flrt::JsonValue& j, " + t.ident + "& v, std::string& why)\n{\n";
+        h += "    if (j.kind != flrt::JsonKind::Object) {\n        why = \"un cluster est attendu : un objet, un champ par identifiant\";\n        return false;\n    }\n";
+        if (fields.empty()) h += "    (void)v;\n";
+        for (const FieldInfo* fp : fields) {
+            const FieldInfo& fi = *fp;
+            h += "    if (const flrt::JsonValue* f = flrt::panel_member(j, " + cppStringLiteral(fi.id) + "); f && !" + space(fi.type) + "panel_get(*f, v." + fi.ident +
+                 ", why)) {\n";
+            h += "        why = " + cppStringLiteral("champ « " + fi.name + " » : ") + " + why;\n        return false;\n    }\n";
+        }
+        h += "    return true;\n}\n";
+    }
+    h += "\n}  // namespace flt\n";
+    return {"fl_panel_types.h", h};
+}
+
+bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err, const std::string& face, bool ihm)
 {
     out = GeneratedProject();
-    if (project.mainVi.empty() || !project.vis.count(project.mainVi)) {
+    // Le VI d'où part le programme : le VI principal, ou celui qu'on exécute seul depuis sa face-avant (0.59).
+    const std::string root = face.empty() ? project.mainVi : face;
+    if (!face.empty()) {
+        err = faceRefusal(project, analysis, face);
+        if (!err.empty()) return false;
+    } else if (project.mainVi.empty() || !project.vis.count(project.mainVi)) {
         err = "Le projet n'a pas de VI principal valide.";
         return false;
     }
-    const std::vector<std::string> needed = analysis.closure(project.mainVi);
+    if (!analysis.typesOk) {
+        err = "Les types du projet contiennent des erreurs : corrigez-les avant de générer le code.";
+        return false;
+    }
+    const std::vector<std::string> needed = analysis.closure(root);
     for (const std::string& vi : needed) {
         if (!analysis.vis.at(vi).ok) {
-            err = "Le VI « " + vi + " » contient des erreurs : corrigez-les avant de générer le code.";
+            const Vi& v = project.vis.at(vi);
+            err = (v.isMember() ? "Le membre « " + v.member + " » de la classe « " + v.cls + " »" : "Le VI « " + vi + " »") +
+                  " contient des erreurs : corrigez-les avant de générer le code.";
             return false;
         }
     }
 
-    out.exeName = executableName(project);
-    out.files.push_back(generateMain(project, analysis, project.mainVi));
-    out.sources.push_back("main.cpp");
+    // L'IHM du programme (0.61) : la face-avant du VI principal, dans la fenêtre du programme. Son point d'entrée est celui
+    // d'un VI exécuté seul, qui ouvre lui-même sa fenêtre.
+    const bool window = face.empty() && ihm && project.vis.at(root).ihmOn();
+    if (window) {
+        const std::string refusal = faceRefusal(project, analysis, root);
+        if (!refusal.empty()) {
+            err = "L'IHM du programme est la face-avant de son VI principal, qui ne s'y prête pas. " + refusal;
+            return false;
+        }
+    }
+    const bool faced = !face.empty() || window;
+    out.exeName = face.empty() ? executableName(project) : faceFile(analysis.vis.at(root).iface);
+    // Les VI d'abord : le point d'entrée dépend de ce qu'ils emploient (SSH, 0.37). Il reste le premier fichier.
+    std::vector<GeneratedFile> viFiles;
     for (const std::string& vi : needed) {
-        for (GeneratedFile& f : generateVi(project, analysis, vi)) {
+        // Exécuté seul, le VI n'est appelé par personne (un appel en rond est refusé) : sa fonction ordinaire ne sert pas.
+        if (faced && vi == root) continue;
+        for (GeneratedFile& f : generateVi(project, analysis, vi)) viFiles.push_back(std::move(f));
+    }
+    // La variante du VI exécuté depuis sa face-avant (0.59), à la place de sa fonction ordinaire.
+    FaceMain faceMain;
+    if (faced) {
+        const ViAnalysis& va = analysis.vis.at(root);
+        faceMain.bound = faceBindings(project.vis.at(root), va);
+        for (const PanelItem& item : project.vis.at(root).panel)
+            if (!item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
+        faceMain.defines = panelDefines(analysis, faceMain.bound, va);
+        faceMain.types = hasPanelTypes(analysis);
+        ViGenerator gen(project, analysis, project.vis.at(root));
+        gen.setFace(faceMain.bound);
+        gen.writeBody();
+        for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
+    }
+    if (window) {
+        const Vi& main = project.vis.at(root);
+        faceMain.window = true;
+        faceMain.app = project.name;
+        faceMain.width = main.ihm["zone"]["w"].asInt(0);
+        faceMain.height = main.ihm["zone"]["h"].asInt(0);
+        faceMain.closeAtEnd = main.ihm["end"].asString() == "close";
+        faceMain.start = main.ihm["start"].asString() == "fullscreen" ? 2 : main.ihm["start"].asString() == "maximized" ? 1 : 0;
+        // La commande d'arrêt : une commande booléenne de cette face-avant, sinon rien.
+        const std::string stop = main.ihm["stop"].asString();
+        const auto found = faceMain.bound.find(stop);
+        const auto info = analysis.vis.at(root).vars.find(stop);
+        if (found != faceMain.bound.end() && found->second && info != analysis.vis.at(root).vars.end() && info->second.type == Type::Bool) faceMain.stop = stop;
+        faceMain.panelJson = ihmPanel(project, analysis, root);
+    }
+    for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
+    out.files.push_back(mainFile(project, analysis, root, out.ssh, faced ? &faceMain : nullptr));
+    out.sources.push_back(out.files.back().name);
+    for (GeneratedFile& f : viFiles) {
+        if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
+        out.files.push_back(std::move(f));
+    }
+
+    if (!project.macros.empty()) out.files.push_back(generateMacros(project));
+    // Les types du projet (0.38), dès qu'il en a : fl_types.h et fl_types.cpp.
+    if (!analysis.types.empty()) {
+        for (GeneratedFile& f : generateTypes(project, analysis)) {
             if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
             out.files.push_back(std::move(f));
         }
     }
-
-    if (!project.macros.empty()) out.files.push_back(generateMacros(project));
     if (!project.globals.empty()) {
         for (GeneratedFile& f : generateGlobals(project, analysis)) {
             if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
             out.files.push_back(std::move(f));
         }
     }
+    if (faced && faceMain.types) out.files.push_back(generatePanelTypes(project, analysis));
+    if (window) {
+        // La page de l'IHM (0.61), compilée dans le programme.
+        GeneratedFile page;
+        if (!generateIhmPage(page, err)) return false;
+        out.sources.push_back(page.name);
+        out.files.push_back(std::move(page));
+        out.window = true;
+    }
 
     // La bibliothèque d'exécution : fl_runtime.h, inclus partout ; fl_text.h, fl_files.h, fl_algebra.h,
-    // fl_analysis.h (0.26) et fl_signal.h (0.27), par les blocs de chaînes, de fichiers, d'algèbre,
-    // d'analyse et de signal qui s'en servent.
-    for (const char* header : {"fl_runtime.h", "fl_text.h", "fl_files.h", "fl_algebra.h", "fl_analysis.h", "fl_signal.h"}) {
+    // fl_analysis.h (0.26), fl_signal.h (0.27) et fl_json.h (0.32), par les blocs de chaînes, de fichiers,
+    // d'algèbre, d'analyse, de signal et de JSON qui s'en servent.
+    for (const char* header :
+         {"fl_runtime.h", "fl_text.h", "fl_files.h", "fl_algebra.h", "fl_analysis.h", "fl_signal.h", "fl_json.h", "fl_sync.h", "fl_bytes.h", "fl_http.h"}) {
         std::string text;
         if (!loadResource(std::string("resources/") + header, text)) {
             err = std::string("ressource interne manquante : ") + header;
             return false;
         }
         out.files.push_back({header, text});
+    }
+    // Les classes (0.41) : fl_object.h, que fl_types.h inclut.
+    for (const TypeInfo& t : analysis.types) {
+        if (!t.isClass) continue;
+        std::string text;
+        if (!loadResource("resources/fl_object.h", text)) {
+            err = "ressource interne manquante : fl_object.h";
+            return false;
+        }
+        out.files.push_back({"fl_object.h", text});
+        break;
+    }
+    // Les instruments (0.30) : un fichier qui inclut fl_instrument.h ou fl_instrument_session.h (un bloc de
+    // la famille, une borne ou une variable de type session, ou un nœud de code qui s'en sert) amène la
+    // liaison, compilée avec le reste.
+    for (const GeneratedFile& f : out.files)
+        out.instruments = out.instruments || f.content.find("#include \"fl_instrument") != std::string::npos;
+    if (out.instruments) {
+        for (const char* name : {"fl_instrument.h", "fl_instrument_session.h", "instrument_transport.h", "instrument_transport.cpp"}) {
+            std::string text;
+            if (!loadResource(std::string("resources/") + name, text)) {
+                err = std::string("ressource interne manquante : ") + name;
+                return false;
+            }
+            out.files.push_back({name, text});
+        }
+        out.sources.push_back("instrument_transport.cpp");
+    }
+    // Le web (0.36). Un fichier qui inclut fl_web.h (une requête, une session) amène le client, compilé avec le
+    // reste : web_transport.cpp, qui parle à WinHTTP ou charge libcurl. Un fichier qui inclut fl_serve.h (le
+    // serveur HTTP) amène cet en-tête, qui inclut fl_link.h : les liaisons suivent, juste après.
+    const auto includes = [&](const char* header) {
+        const std::string line = std::string("#include \"") + header + "\"";
+        for (const GeneratedFile& f : out.files)
+            if (f.content.find(line) != std::string::npos) return true;
+        return false;
+    };
+    const auto bring = [&](std::initializer_list<const char*> names) {
+        for (const char* name : names) {
+            std::string text;
+            if (!loadResource(std::string("resources/") + name, text)) {
+                err = std::string("ressource interne manquante : ") + name;
+                return false;
+            }
+            out.files.push_back({name, text});
+        }
+        return true;
+    };
+    out.web = includes("fl_web.h");
+    if (out.web) {
+        if (!bring({"fl_web.h", "web_transport.h", "web_transport.cpp"})) return false;
+        out.sources.push_back("web_transport.cpp");
+    }
+    if (includes("fl_serve.h") && !bring({"fl_serve.h"})) return false;
+    // SSH (0.37) : fl_ssh.h, qui lance le client ssh du système par les liaisons (il inclut fl_link.h).
+    if (out.ssh && !bring({"fl_ssh.h"})) return false;
+    // Le système (0.48) : un fichier qui inclut fl_system.h amène system_transport.cpp, qui parle à Windows (user32,
+    // advapi32), ou lit ce que les autres systèmes disent du PC.
+    out.system = includes("fl_system.h");
+    if (out.system) {
+        if (!bring({"fl_system.h", "system_transport.h", "system_transport.cpp"})) return false;
+        out.sources.push_back("system_transport.cpp");
+    }
+    // La vidéo (0.51) : un fichier qui inclut fl_video.h amène la caméra (video_transport.cpp : V4L2 sous Linux, Media
+    // Foundation cherché à la demande sous Windows) et l'AVI (video_avi.cpp). fl_video.h inclut fl_image.h : l'image suit.
+    out.video = includes("fl_video.h");
+    if (out.video) {
+        if (!bring({"fl_video.h", "video_transport.h", "video_transport.cpp", "video_avi.cpp"})) return false;
+        out.sources.push_back("video_transport.cpp");
+        out.sources.push_back("video_avi.cpp");
+    }
+    // L'image (0.50) : un fichier qui inclut fl_image.h amène les codecs et les traitements (image_codecs.cpp), la
+    // capture de l'écran et la visionneuse (image_transport.cpp, qui parle à user32, gdi32 et shell32 sous Windows).
+    out.image = includes("fl_image.h");
+    if (out.image) {
+        if (!bring({"fl_image.h", "image_transport.h", "image_codecs.cpp", "image_transport.cpp"})) return false;
+        out.sources.push_back("image_codecs.cpp");
+        out.sources.push_back("image_transport.cpp");
+    }
+    // Le son (0.52) : un fichier qui inclut fl_sound.h amène le WAV et les traitements (sound_codecs.cpp), le micro et la
+    // sortie (sound_transport.cpp : WASAPI par COM sous Windows, ALSA chargée à la demande sous Linux).
+    out.sound = includes("fl_sound.h");
+    if (out.sound) {
+        if (!bring({"fl_sound.h", "sound_transport.h", "sound_codecs.cpp", "sound_transport.cpp"})) return false;
+        out.sources.push_back("sound_codecs.cpp");
+        out.sources.push_back("sound_transport.cpp");
+    }
+    // Le Wi-Fi (0.53) : un fichier qui inclut fl_wifi.h amène les calculs du RSSI et la lecture des trames
+    // (wifi_calc.cpp), et le système (wifi_transport.cpp : Native Wifi chargé à la demande sous Windows, nl80211 par une
+    // socket netlink sous Linux). Rien de plus à lier.
+    out.wifi = includes("fl_wifi.h");
+    if (out.wifi) {
+        if (!bring({"fl_wifi.h", "wifi_transport.h", "wifi_calc.cpp", "wifi_transport.cpp"})) return false;
+        out.sources.push_back("wifi_calc.cpp");
+        out.sources.push_back("wifi_transport.cpp");
+    }
+    // Le Bluetooth (0.54) : un fichier qui inclut fl_bluetooth.h amène la lecture des annonces et le protocole D-Bus
+    // (bluetooth_calc.cpp), et le système (bluetooth_transport.cpp : l'API Bluetooth et WinRT chargés à la demande sous
+    // Windows, BlueZ par le bus système D-Bus sous Linux). Rien de plus à lier ; les calculs du RSSI restent ceux du Wi-Fi.
+    out.bluetooth = includes("fl_bluetooth.h");
+    if (out.bluetooth) {
+        if (!bring({"fl_bluetooth.h", "bluetooth_transport.h", "bluetooth_calc.cpp", "bluetooth_transport.cpp"})) return false;
+        out.sources.push_back("bluetooth_calc.cpp");
+        out.sources.push_back("bluetooth_transport.cpp");
+    }
+    // Les bibliothèques (0.49) : un fichier qui inclut l'en-tête généré d'une bibliothèque (fl_dll_<nom>.h, que ses blocs
+    // demandent) amène cet en-tête, écrit d'après l'en-tête C de la bibliothèque, puis fl_dll.h et dll_transport.cpp, qui
+    // chargent la DLL. Celles qu'on a trouvées pour ce système, et que la bibliothèque demande de copier, vont à côté de
+    // l'exécutable.
+    for (const std::shared_ptr<const DllLibrary>& lib : project.libraries) {
+        if (!includes(lib->generatedHeader().c_str())) continue;
+        std::string text;
+        if (!generateLibraryHeader(*lib, analysis, text, err)) return false;
+        out.files.push_back({lib->generatedHeader(), text});
+        out.dll = true;
+        if (lib->def.copy && !lib->dllFile.empty()) out.copies.push_back({lib->dllFile, fromPath(lib->dllFile.filename())});
+    }
+    if (out.dll) {
+        if (!bring({"fl_dll.h", "dll_transport.h", "dll_transport.cpp"})) return false;
+        out.sources.push_back("dll_transport.cpp");
+    }
+    // La face-avant (0.59) : un fichier qui inclut fl_panel.h amène le registre des commandes et des indicateurs et son serveur
+    // local (panel_transport.cpp), qui écoute par les liaisons : elles suivent.
+    // Les boîtes de dialogue (0.61, fl_dialog.h) s'ouvrent dans la fenêtre d'un programme à IHM : elles amènent le même
+    // serveur. Et lui sait ouvrir cette fenêtre (ihm_transport.cpp).
+    const bool dialogs = includes("fl_dialog.h");
+    out.panel = includes("fl_panel.h");
+    if (dialogs && !bring({"fl_dialog.h"})) return false;
+    if (out.panel && !bring({"fl_panel.h"})) return false;
+    if (out.panel || dialogs) {
+        if (!bring({"panel_transport.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp"})) return false;
+        out.sources.push_back("panel_transport.cpp");
+        out.sources.push_back("ihm_transport.cpp");
+        out.panel = true;   // son fil : -pthread
+        out.links = true;
+    }
+    // Les liaisons (0.35), de même : un fichier qui inclut fl_link.h amène link_transport.cpp.
+    for (const GeneratedFile& f : out.files) out.links = out.links || f.content.find("#include \"fl_link.h\"") != std::string::npos;
+    if (out.links) {
+        for (const char* name : {"fl_link.h", "link_transport.h", "link_transport.cpp"}) {
+            std::string text;
+            if (!loadResource(std::string("resources/") + name, text)) {
+                err = std::string("ressource interne manquante : ") + name;
+                return false;
+            }
+            out.files.push_back({name, text});
+        }
+        out.sources.push_back("link_transport.cpp");
     }
     out.files.push_back({"CMakeLists.txt", cmakeLists(project, out)});
     return true;

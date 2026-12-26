@@ -1,0 +1,675 @@
+"""Sous Windows, pour de bon (0.61) : des programmes générés par Filaire, compilés pour Windows par un MinGW-w64 croisé
+(x86_64-w64-mingw32-g++) et exécutés par Wine. Les branches Windows du runtime s'exécutent enfin : les arguments relus par
+GetCommandLineW, Winsock, le serveur de la face-avant, la fenêtre d'un programme à IHM lancée par CreateProcessW, le
+profil du navigateur sous %LOCALAPPDATA%, un programme sans console (-mwindows).
+
+Ce que ces essais auraient vu : la 0.59 et la 0.60 refusaient « --filaire-face » sous Windows (« argument inconnu »,
+corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne le montrait.
+
+L'outil lui-même y passe aussi : filaire-console.exe, compilé comme le fait build.bat, vérifie, génère (les mêmes fichiers
+que sous Linux, à l'octet près), compile et exécute un projet, et sert l'éditeur : F5, « Exécuter ce VI » depuis la
+face-avant — ce que fait l'utilisateur. Son compilateur est un g++.exe de substitution (tests/wine/gxx_shim.cpp), qui
+passe la main au compilateur croisé de Linux.
+
+Les fils détachés (0.62) : sous Windows, les fils de MinGW-w64 (winpthreads, jusqu'à son correctif d'octobre 2026) recyclent
+la fiche d'un fil que l'on détache alors qu'il a déjà fini, et le fil créé juste après peut ne jamais tourner, ou planter
+le programme. Un programme à IHM laissait ainsi, parfois, une demande sans réponse : c'est ici qu'on l'a vu, une fois, puis
+une fois sur trente lancements sur une machine chargée. Le banc tests/banc_fils_detaches.cpp lance deux cents fils par ce
+que Filaire emploie désormais, et tous doivent tourner.
+
+Ce qu'ils ne voient pas : Wine n'est pas Windows, ce MinGW n'est pas forcément celui de l'utilisateur, et ni Edge ni
+Chrome ne sont là — la fenêtre est un faux navigateur, et celle de l'éditeur n'est pas ouverte.
+
+Il faut les deux outils ; sans eux, ces essais sont sautés :
+
+    apt-get install g++-mingw-w64-x86-64-posix wine64
+    python3 -m pytest tests/test_windows.py
+"""
+import http.client
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+import pytest
+
+from harness import ROOT, Server
+from test_code import code as noeud_de_code
+from test_code import diagnostics
+from test_core import cli, make_project, node, wire
+from test_face_avant import attend_etat, boucle, projet
+from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
+from test_variables import const, show
+
+GXX = shutil.which("x86_64-w64-mingw32-g++")
+WINE = shutil.which("wine64") or ("/usr/lib/wine/wine64" if os.path.exists("/usr/lib/wine/wine64") else None)
+SERVEUR = shutil.which("wineserver") or ("/usr/lib/wine/wineserver" if os.path.exists("/usr/lib/wine/wineserver") else None)
+
+pytestmark = pytest.mark.skipif(os.name == "nt" or not GXX or not WINE, reason="il faut x86_64-w64-mingw32-g++ et wine64 (voir l'en-tête du fichier)")
+
+OUI = {"ok": True}
+
+
+@pytest.fixture(scope="module")
+def prefixe(tmp_path_factory):
+    """Un Windows neuf pour ces essais (le préfixe de Wine), et son serveur gardé en marche : chaque programme part plus vite."""
+    # Le wineserver de Debian et d'Ubuntu range ses fichiers sous /run/user/<uid> ; sans ce dossier, il s'arrête (free():
+    # invalid pointer). On le crée si on peut.
+    courant = f"/run/user/{os.getuid()}"
+    if not os.path.isdir(courant):
+        try:
+            os.makedirs(courant, mode=0o700)
+        except OSError:
+            pytest.skip(f"{courant} n'existe pas et ne se crée pas : ce wineserver ne démarre pas sans lui")
+    d = str(tmp_path_factory.mktemp("wine"))
+    env = dict(os.environ, WINEPREFIX=os.path.join(d, "prefixe"), WINEDEBUG="-all", WINEDLLOVERRIDES="mscoree,mshtml=")
+    env.pop("DISPLAY", None)
+    # Le serveur de Wine et les services de ce Windows (services.exe, explorer.exe…) restent en marche jusqu'à la fin des
+    # essais. Ils héritent des flux de qui les fait démarrer : on les démarre donc ici, sans flux — sinon ils tiendraient
+    # ouverts les tubes du premier programme lancé, dont la sortie ne finirait jamais.
+    muet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if SERVEUR:
+        subprocess.run([SERVEUR, "-p"], env=env, timeout=60, **muet)
+    journal = os.path.join(d, "pret.txt")
+    r = subprocess.run([WINE, "cmd", "/c", "echo pret > " + "Z:" + journal.replace("/", "\\")], timeout=300, env=env, **muet)
+    if r.returncode != 0 or not os.path.exists(journal):
+        if SERVEUR:
+            subprocess.run([SERVEUR, "-k"], env=env, timeout=60, **muet)
+        pytest.skip("Wine ne démarre pas ici")
+    yield env
+    if SERVEUR:
+        subprocess.run([SERVEUR, "-k"], env=env, timeout=60, **muet)
+
+
+def croise(d):
+    """Compile pour Windows le programme que l'outil vient de générer dans <projet>/build/gen, comme il le ferait lui-même
+    sous Windows : les sources que son CMakeLists.txt nomme, chacune en objet, puis l'édition de liens (-static ; -mwindows
+    pour un programme à IHM ; les bibliothèques de Windows qu'il demande). Rend le chemin de l'exécutable, à côté de celui
+    de Linux."""
+    gen = os.path.join(d, "build", "gen")
+    with open(os.path.join(gen, "CMakeLists.txt"), encoding="utf-8") as f:
+        cmake = f.read()
+    cible = re.search(r"^add_executable\((\S+)\n((?:  \S+\n)+)\)", cmake, re.M)
+    assert cible, cmake
+    exe, sources = cible.group(1), cible.group(2).split()
+    libs = []
+    for bloc in re.findall(r"^if\(WIN32\)\n((?:  .*\n)+?)(?:else\(\)|endif\(\))", cmake, re.M):
+        for ligne in bloc.splitlines():
+            if "target_link_libraries" in ligne:
+                libs += ["-l" + lib for lib in ligne.split("PRIVATE")[1].strip(" )").split()]
+    objets = os.path.join(d, "build", "win", exe)
+    os.makedirs(objets, exist_ok=True)
+    faits = []
+    for src in sources:
+        obj = os.path.join(objets, os.path.basename(src)[:-4] + ".o")
+        r = subprocess.run([GXX, "-std=c++17", "-fwrapv", "-O1", "-Wall", "-Wextra", "-Werror", "-I", gen, "-c", os.path.join(gen, src), "-o", obj], capture_output=True, text=True, timeout=600)
+        assert r.returncode == 0, (src, r.stderr[:3000])
+        faits.append(obj)
+    sortie = os.path.join(d, "build", "bin", exe + ".exe")
+    os.makedirs(os.path.dirname(sortie), exist_ok=True)
+    fenetre = ["-mwindows"] if "WIN32_EXECUTABLE ON" in cmake else []
+    r = subprocess.run([GXX, "-static", *fenetre, "-o", sortie, *faits, *sorted(set(libs))], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    return sortie
+
+
+def sous_systeme(exe):
+    """Le sous-système de l'exécutable, lu dans son en-tête : 2, une fenêtre (pas de console) ; 3, la console."""
+    with open(exe, "rb") as f:
+        octets = f.read(4096)
+    pe = int.from_bytes(octets[0x3C:0x40], "little")
+    assert octets[pe:pe + 4] == b"PE\0\0"
+    return int.from_bytes(octets[pe + 24 + 68:pe + 24 + 70], "little")
+
+
+def texte(octets):
+    return octets.decode("utf-8").replace("\r\n", "\n")
+
+
+def wine(env, exe, *args, cwd=None, entree=None, delai=60, **plus):
+    """Exécute un programme de Windows jusqu'à sa fin : (code, sortie, erreurs)."""
+    r = subprocess.run([WINE, exe, *args], cwd=cwd, input=entree.encode("utf-8") if entree is not None else None, stdin=None if entree is not None else subprocess.DEVNULL,
+                       capture_output=True, timeout=delai, env={**env, **plus})
+    return r.returncode, texte(r.stdout), texte(r.stderr)
+
+
+class Programme:
+    """Un programme de Windows qui tourne, et la page que l'essai joue auprès de lui."""
+
+    def __init__(self, env, exe, *args, cwd=None, **plus):
+        self.p = subprocess.Popen([WINE, exe, *args], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**env, **plus})
+        self.sorties, self.erreurs = [], []
+        self._fils = [threading.Thread(target=self._pompe, args=(flux, ou), daemon=True) for flux, ou in ((self.p.stdout, self.sorties), (self.p.stderr, self.erreurs))]
+        for f in self._fils:
+            f.start()
+        self.port, self.jeton, self.version, self.valeurs, self.dernier = 0, "", 0, {}, {}
+
+    @staticmethod
+    def _pompe(flux, ou):
+        for ligne in flux:
+            ou.append(ligne.decode("utf-8", "replace").rstrip("\r\n"))
+
+    def adresse(self, url=None, delai=30):
+        """L'adresse de la page : celle qu'on donne, ou celle que le programme écrit quand aucune fenêtre ne s'ouvre."""
+        limite = time.time() + delai
+        while url is None and time.time() < limite:
+            for ligne in list(self.erreurs):
+                if ligne.startswith("IHM : "):
+                    url = ligne[len("IHM : "):]
+            assert url or self.p.poll() is None, (self.p.returncode, self.erreurs)
+            time.sleep(0.01)
+        m = re.fullmatch(r"http://127\.0\.0\.1:(\d+)/\?t=([0-9a-f]{32})", url or "")
+        assert m, (url, self.erreurs)
+        self.port, self.jeton = int(m.group(1)), m.group(2)
+        return self
+
+    def brut(self, methode, chemin, corps=None, hote=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        try:
+            c.request(methode, chemin, body=json.dumps(corps) if corps is not None else None, headers={"Host": hote} if hote else {})
+            r = c.getresponse()
+            donnees = r.read()
+        except (OSError, http.client.HTTPException) as e:
+            # Le programme ne répond pas (une demande d'état attend cinq secondes au plus) : dire ce qu'on sait de lui. C'est
+            # arrivé une fois, à la 0.62, sans qu'on sache pourquoi ; rejoué des dizaines de fois, cela n'est pas revenu.
+            en_cours = subprocess.run(["ps", "-eo", "pid,etime,stat,args"], capture_output=True, text=True).stdout
+            wine = [ligne[:140] for ligne in en_cours.splitlines() if ".exe" in ligne or "wineserver" in ligne or "winedbg" in ligne]
+            etat = "vivant" if self.p.poll() is None else f"fini (code {self.p.returncode})"
+            raise AssertionError(("le programme ne répond pas", methode, chemin.split("?")[0], type(e).__name__, str(e), etat, self.erreurs[-10:], wine)) from e
+        finally:
+            c.close()
+        return r.status, donnees
+
+    def demande(self, methode, chemin, corps=None, **k):
+        code, donnees = self.brut(methode, chemin + ("&" if "?" in chemin else "?") + "t=" + self.jeton, corps, **k)
+        return code, json.loads(donnees.decode("utf-8"))
+
+    def etat(self, since=None, page="p1"):
+        code, st = self.demande("GET", f"/state?since={self.version if since is None else since}" + (f"&page={page}" if page else ""))
+        assert code == 200, (code, st)
+        self.valeurs.update(st["values"])
+        self.version, self.dernier = st["version"], st
+        return st
+
+    def attend(self, condition, delai=20):
+        limite = time.time() + delai
+        while time.time() < limite:
+            self.etat()
+            if condition(self):
+                return self
+        raise AssertionError(("pas à temps", self.valeurs, self.dernier, self.erreurs))
+
+    def boite(self):
+        return self.attend(lambda p: "dialog" in p.dernier).dernier["dialog"]
+
+    def sortie(self, delai=30):
+        try:
+            code = self.p.wait(delai)
+        except subprocess.TimeoutExpired:
+            self.tue()
+            raise AssertionError(("le programme ne s'est pas arrêté", self.sorties, self.erreurs))
+        for f in self._fils:
+            f.join(5)
+        return code
+
+    def tue(self):
+        if self.p.poll() is None:
+            self.p.kill()
+            self.p.wait(10)
+
+
+@pytest.fixture
+def lance(prefixe):
+    lances = []
+
+    def lanceur(exe, *args, **k):
+        lances.append(Programme(prefixe, exe, *args, **k))
+        return lances[-1]
+
+    yield lanceur
+    for p in lances:
+        p.tue()
+
+
+def genere(d, *options):
+    code, out = cli("gen", d, *options)
+    assert code == 0, out[-2000:]
+
+
+# --- l'outil ----------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def outil(tmp_path_factory, prefixe):
+    """L'outil compilé pour Windows comme le fait build.bat (filaire-console.exe), et l'environnement où il trouve son
+    compilateur : un g++.exe de substitution, qui passe la main au compilateur croisé de Linux."""
+    d = tmp_path_factory.mktemp("outil")
+    objets = []
+    sources = sorted(f for f in os.listdir(os.path.join(ROOT, "src")) if f.endswith(".cpp"))
+    en_cours = []
+    for src in sources:
+        obj = str(d / (src[:-4] + ".o"))
+        objets.append(obj)
+        en_cours.append((src, subprocess.Popen([GXX, "-std=c++17", "-O0", "-c", os.path.join(ROOT, "src", src), "-o", obj], stderr=subprocess.PIPE, text=True)))
+        while len(en_cours) >= (os.cpu_count() or 2):
+            nom, p = en_cours.pop(0)
+            assert p.wait(900) == 0, (nom, p.stderr.read()[:3000])
+    for nom, p in en_cours:
+        assert p.wait(900) == 0, (nom, p.stderr.read()[:3000])
+    exe = str(d / "filaire-console.exe")
+    r = subprocess.run([GXX, "-o", exe, *objets, "-static", "-lws2_32"], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    # Le compilateur : g++.exe, son script, le dossier où ils se passent le code de sortie.
+    gxx = d / "gxx"
+    (gxx / "st").mkdir(parents=True)
+    shutil.copy(os.path.join(ROOT, "tests", "wine", "run.sh"), gxx / "run.sh")
+    os.chmod(gxx / "run.sh", 0o755)
+    r = subprocess.run([GXX, "-static", "-O1", "-o", str(gxx / "g++.exe"), os.path.join(ROOT, "tests", "wine", "gxx_shim.cpp")], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:2000]
+    env = {**prefixe, "FILAIRE_GXX": windows(str(gxx / "g++.exe")), "GXX_SHIM_DIR": str(gxx), "FILAIRE_IHM_BROWSER": "aucun"}
+    return exe, env
+
+
+def filaire(outil, *args, cwd=None, delai=180):
+    """Une commande de l'outil sous Wine : (code, sortie et erreurs)."""
+    exe, env = outil
+    r = subprocess.run([WINE, exe, args[0], "--dev", windows(ROOT), *args[1:]], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=delai, env=env)
+    return r.returncode, texte(r.stdout + r.stderr)
+
+
+class ServeurWindows(Server):
+    """L'éditeur servi par l'outil de Windows, sous Wine."""
+
+    def __init__(self, outil, workspace):
+        super().__init__(workspace=workspace)
+        self.exe, self.env = outil
+
+    def start(self):
+        cmd = [WINE, self.exe, "serve", windows(self.workspace), "--port", str(self.port), "--no-browser", "--dev", windows(ROOT)]
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**self.env, "FILAIRE_CONFIG": windows(self.config)})
+        limite = time.time() + 60
+        while time.time() < limite:
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+                c.request("GET", "/")
+                html = c.getresponse().read().decode("utf-8")
+                c.close()
+                self.token = re.search(r'name="filaire-token" content="([0-9a-f]+)"', html).group(1)
+                return self
+            except (OSError, AttributeError, http.client.HTTPException):
+                assert self.proc.poll() is None, "le serveur s'est arrêté"
+                time.sleep(0.2)
+        raise RuntimeError("le serveur ne répond pas")
+
+
+def test_l_outil(tmp_path, outil):
+    """L'outil de Windows : sa version, sa vérification d'un projet, les fichiers qu'il génère (ceux de Linux, à l'octet
+    près), son compilateur, la compilation et l'exécution d'un projet, d'un VI seul avec ses options. Lancé sans console
+    par un autre programme, sa sortie dans un tube : une ligne de commande comme une autre."""
+    code, out = filaire(outil, "--version")
+    with open(os.path.join(ROOT, "src", "util.cpp"), encoding="utf-8") as f:
+        version = re.search(r'kVersion = "([^"]+)"', f.read()).group(1)
+    assert (code, out) == (0, f"filaire {version}\n")
+    code, out = filaire(outil, "toolchains")
+    assert code == 0 and re.search(r"^gcc +g\+\+ \d+", out, re.M) and "Cible : x86_64-w64-mingw32" in out, out
+    for exemple in ("Demo", "DemoGraphes", "DemoClasses", "DemoFaceAvant"):
+        for cote in ("w", "l"):
+            shutil.copytree(os.path.join(ROOT, "examples", exemple), tmp_path / cote / exemple)
+        code, out = filaire(outil, "check", exemple, cwd=tmp_path / "w")
+        assert code == 0 and "aucune erreur" in out, out
+        code, out = filaire(outil, "gen", exemple, cwd=tmp_path / "w")
+        assert code == 0, out
+        assert cli("gen", str(tmp_path / "l" / exemple))[0] == 0
+        w, l = tmp_path / "w" / exemple / "build" / "gen", tmp_path / "l" / exemple / "build" / "gen"
+        assert sorted(os.listdir(w)) == sorted(os.listdir(l))
+        for f in os.listdir(l):
+            assert (w / f).read_bytes() == (l / f).read_bytes(), (exemple, f)
+    code, out = filaire(outil, "run", "Demo", cwd=tmp_path / "w")
+    assert code == 0 and out.endswith("\nMoyenne = 9.75\nen dessous du seuil\nmoyenne = 9.75\n") and "\r" not in out, out
+    assert " -o bin/Demo.exe " in out and "-static" in out
+    code, out = filaire(outil, "build", "Demo", cwd=tmp_path / "w")
+    assert code == 0 and "Déjà compilé" in out, out
+    code, out = filaire(outil, "run", "DemoGraphes", "--face", "Main", "--", "--frequence=250", cwd=tmp_path / "w")
+    assert code == 0 and re.search(r"^fréquence mesurée = 249\.9\d+$", out, re.M) and "-lws2_32" in out, out[-600:]
+    # Une erreur de compilation revient à l'outil, qui la rend au nœud de code, à la ligne de son texte.
+    noeuds = [const("n1", "f64", 2, 40, 40), noeud_de_code("n2", 160, 40, "double k = 3;\n\ny = x * coef;\ny += k;", [("a", "x", "f64")], [("b", "y", "f64")]), show("n3", 500, 40)]
+    make_project(str(tmp_path / "w"), {"Main": (noeuds, [wire(1, ("n1", "out"), ("n2", "a")), wire(2, ("n2", "b"), ("n3", "x"))])}, name="Faute")
+    code_, out = filaire(outil, "build", "Faute", cwd=tmp_path / "w")
+    trouvees = diagnostics(out)
+    assert code_ == 1 and [ou for ou, _ in trouvees] == ["Main / n2, ligne 3"] and "coef" in trouvees[0][1] and "Échec de la compilation" in out, out[-800:]
+
+
+def dit(entrees):
+    """Ce que la console de l'éditeur a reçu : le texte de ses entrées, ligne par ligne."""
+    return "".join(e["t"] if e["t"].endswith("\n") else e["t"] + "\n" for e in entrees).replace("\r\n", "\n").splitlines()
+
+
+def test_l_editeur(tmp_path, outil):
+    """L'éditeur servi par l'outil de Windows. F5 compile et exécute le projet ; « Exécuter ce VI » lance le VI seul avec
+    sa face-avant — « --filaire-face », que la 0.59 et la 0.60 faisaient refuser par le programme : l'outil relaie son
+    état, ses réglages, et l'arrête. Un programme à IHM, lancé par F5, attend sa fenêtre et finit avec elle."""
+    for exemple in ("Demo", "DemoGraphes"):
+        shutil.copytree(os.path.join(ROOT, "examples", exemple), tmp_path / exemple)
+    compteur(tmp_path)
+    with ServeurWindows(outil, str(tmp_path)) as srv:
+        code, etat = srv.get("/api/state")
+        assert code == 200 and any(t["id"] == "gcc" for t in etat["toolchains"]), etat.get("toolchains")
+        # F5.
+        code, res = srv.post("/api/build", {"project": "Demo", "run": True})
+        assert code == 200 and res.get("job"), res
+        job, sortie = srv.wait_job(timeout=300)
+        lignes = dit(sortie)
+        assert job["ok"] and ["Moyenne = 9.75", "en dessous du seuil", "moyenne = 9.75"] == [x for x in lignes if "oyenne" in x or "seuil" in x][-3:], lignes[-8:]
+        # « Exécuter ce VI » : un VI qui ne fait qu'un calcul, puis un VI qui tourne.
+        code, res = srv.post("/api/face/run", {"project": "DemoGraphes", "vi": "Main", "values": {"v1": 250}})
+        assert code == 200 and res.get("job"), res
+        valeurs, st = attend_etat(srv, lambda s, v: s.get("done") is True, delai=300)
+        job, sortie = srv.wait_job(timeout=120)
+        lignes = dit(sortie)
+        assert st["code"] == 0 and abs(valeurs["v5"] - 250) < 0.5 and job["ok"], (st["code"], valeurs.get("v5"), lignes[-6:])
+        assert any("Exécution de face_Main.exe --filaire-face=build/face/face_Main" in x for x in lignes) and not any("argument inconnu" in x for x in lignes), lignes[-6:]
+        code, res = srv.post("/api/face/run", {"project": "DemoGraphes", "vi": "Oscilloscope", "values": {}, "traced": {"v6": 64}})
+        assert code == 200 and res.get("job"), res
+        valeurs, st = attend_etat(srv, lambda s, v: v.get("v8", 0) >= 3, delai=300)
+        assert st["done"] is False and valeurs["v1"] == 50
+        assert srv.post("/api/face/set", {"id": "v1", "value": 75})[1]["ok"] is True
+        valeurs, st = attend_etat(srv, lambda s, v: v.get("v1") == 75)
+        assert srv.post("/api/face/set", {"id": "v4", "value": True})[1]["ok"] is True               # « arrêter »
+        valeurs, st = attend_etat(srv, lambda s, v: s.get("done") is True)
+        job, sortie = srv.wait_job(timeout=60)
+        assert st["code"] == 0 and job["ok"] and any(re.fullmatch(r"tours = \d+", x) for x in dit(sortie))
+        # « Arrêter » : le programme qui tourne est arrêté.
+        code, res = srv.post("/api/face/run", {"project": "DemoGraphes", "vi": "Oscilloscope", "values": {}})
+        attend_etat(srv, lambda s, v: v.get("v8", 0) >= 2, delai=120)
+        assert srv.post("/api/job/stop", {})[0] == 200
+        job, sortie = srv.wait_job(timeout=60)
+        assert not job["running"] and any("Programme arrêté" in x for x in dit(sortie))
+        attend_etat(srv, lambda s, v: s.get("waiting") is True and s["active"] is False)
+        # Un programme à IHM : F5 le compile sans console et le lance ; il dit son adresse, attend sa page, finit avec elle.
+        code, res = srv.post("/api/build", {"project": "Compteur", "run": True})
+        assert code == 200 and res.get("job"), res
+        adresse, entrees, since, limite = None, [], 0, time.time() + 300
+        while adresse is None and time.time() < limite:
+            _, st = srv.get(f"/api/job?since={since}")
+            entrees += st["entries"]
+            since = st["next"]
+            for e in entrees:
+                m = re.search(r"IHM : (http://127\.0\.0\.1:\d+/\?t=[0-9a-f]{32})", e["t"])
+                if m:
+                    adresse = m.group(1)
+            assert st["running"] or adresse, [e["t"] for e in entrees[-6:]]
+            time.sleep(0.05)
+        assert adresse and any(" -mwindows" in e["t"] and "-o bin/Compteur.exe" in e["t"] for e in entrees), [e["t"] for e in entrees[-6:]]
+        assert sous_systeme(str(tmp_path / "Compteur" / "build" / "bin" / "Compteur.exe")) == 2
+        page = Programme.__new__(Programme)
+        page.erreurs, page.version, page.valeurs, page.dernier = [], 0, {}, {}
+        page.adresse(adresse)
+        assert page.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
+        page.attend(lambda q: q.valeurs.get("tours", 0) >= 3)
+        assert page.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+        job, sortie = srv.wait_job(timeout=60)
+        assert job["ok"] and any(re.fullmatch(r"tours = \d+", x) for x in dit(entrees + sortie)), dit(sortie)[-6:]
+
+
+# --- la face-avant d'un VI exécuté seul --------------------------------------------------------------------------------------
+
+def test_face_avant(tmp_path, prefixe, lance):
+    """Le VI exécuté depuis sa face-avant, comme l'éditeur le lance : « --filaire-face=<dossier> ». Le programme ne voit
+    pas cette option parmi les siennes (la faute de la 0.59 et de la 0.60 sous Windows), écrit son port, répond à qui a le
+    jeton, prend les réglages, finit par sa commande, et laisse ses dernières valeurs. Sans l'option : un programme comme
+    un autre, avec ses options à lui ; une option inconnue reste refusée."""
+    d = projet(tmp_path, {"Main": ([node("p", "console.print", 200, 40), const("c", "string", "été", 40, 40)], [wire(1, ("c", "out"), ("p", "x"))], []), "Boucle": boucle()})
+    genere(d, "--face", "Boucle")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    dossier = os.path.join(d, "build", "face", "face_Boucle")
+    os.makedirs(dossier)
+    with open(os.path.join(dossier, "init.json"), "w", encoding="utf-8") as f:
+        json.dump({"token": "abc", "values": {"gain": 4, "pas": 2}, "latched": [], "traced": {"tours": 8}}, f)
+    p = lance(exe, "--filaire-face=build/face/face_Boucle", cwd=d)
+    limite = time.time() + 30
+    while time.time() < limite and not os.path.exists(os.path.join(dossier, "port")):
+        assert p.p.poll() is None, (p.p.returncode, p.sorties, p.erreurs)        # 0.60.0 : code 2, « argument inconnu : --filaire-face »
+        time.sleep(0.02)
+    with open(os.path.join(dossier, "port"), encoding="utf-8") as f:
+        p.port, p.jeton = int(f.read()), "abc"
+    p.attend(lambda q: q.valeurs.get("tours", 0) >= 3)
+    assert p.valeurs["gain"] == 4 and p.valeurs["pas"] == 2 and p.valeurs["seuil"] == 1000000
+    assert p.brut("GET", "/state?since=0&t=mauvais")[0] == 403 and p.brut("GET", "/state?since=0&t=abc", hote="evil.example")[0] == 403
+    assert p.demande("POST", "/set", {"id": "gain", "value": 10})[1]["ok"] is True
+    assert p.demande("POST", "/set", {"id": "gain", "value": "x"})[1] == {"ok": False, "error": "un nombre est attendu"}
+    p.attend(lambda q: q.valeurs.get("gain") == 10 and q.valeurs.get("produit", 0) >= 100 and q.valeurs["produit"] % 10 == 0)
+    trace = p.etat(0)["trails"]["tours"]
+    assert len(trace["p"]) <= 16 and trace["p"][1::2] == list(range(trace["at"] + 1, trace["at"] + 1 + len(trace["p"]) // 2))
+    assert p.demande("POST", "/set", {"id": "arreter", "value": True})[1]["ok"] is True
+    assert p.sortie() == 0
+    tours = int(p.sorties[1].split(" = ")[1])
+    assert p.sorties == [p.sorties[0], f"tours = {tours}", f"total = {100 + 2 * tours}"] and p.erreurs == []
+    with open(os.path.join(dossier, "final.json"), encoding="utf-8") as f:
+        final = json.load(f)
+    assert final["done"] is True and final["code"] == 0 and final["values"]["tours"] == tours and not os.path.exists(os.path.join(dossier, "port"))
+    # Sans face-avant : ses entrées sont des options, les accents passent.
+    assert wine(prefixe, exe, "--arreter=true", "--gain=1.5", "--total=7", "--pas=3", cwd=d) == (0, "produit = 0\ntours = 1\ntotal = 10\n", "")
+    code, out, err = wine(prefixe, exe, "--inconnue=1", cwd=d)
+    assert code == 2 and "argument inconnu : --inconnue" in err, (code, out, err)
+    code, out, err = wine(prefixe, exe, "--filaire-face=build/absent", "--arreter=true", cwd=d)
+    assert code == 0 and "init.json » ne se lit pas : le programme tourne sans face-avant" in err and "tours = 1" in out
+    # Le programme du projet : la console de Windows en UTF-8.
+    genere(d)
+    assert wine(prefixe, croise(d), cwd=d) == (0, "été\n", "")
+
+
+# --- le programme à IHM ------------------------------------------------------------------------------------------------------
+
+def test_programme_a_ihm(tmp_path, prefixe, lance):
+    """Le programme à IHM : sans console (le sous-système « fenêtre »), il sert sa page, attend qu'elle se présente, vit,
+    et finit quand elle s'en va — la commande d'arrêt d'abord, s'il en a une. Sa sortie se lit quand on la lui a donnée."""
+    d = compteur(tmp_path)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    p = lance(exe, "--gain=3", cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    with open(os.path.join(ROOT, "web", "ihm.html"), "rb") as f:
+        assert p.brut("GET", "/") == (200, f.read())
+    with open(os.path.join(ROOT, "web", "style.css"), "rb") as f:
+        assert p.brut("GET", "/style.css") == (200, f.read())
+    panel = json.loads(p.brut("GET", "/panel.json")[1].decode("utf-8"))
+    assert panel["title"] == "Compteur d'essai" and panel["zone"] == ZONE
+    assert p.brut("GET", "/state?since=0")[0] == 403
+    time.sleep(0.4)
+    assert p.p.poll() is None and p.sorties == []                                     # le diagramme attend la page
+    assert p.demande("POST", "/hello", {"page": "p1", "traced": {"tours": 8}, "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("tours", 0) >= 3)
+    assert p.valeurs["gain"] == 3
+    assert p.demande("POST", "/set", {"id": "gain", "value": 10})[1]["ok"] is True
+    p.attend(lambda q: q.valeurs.get("gain") == 10 and q.valeurs.get("produit", 0) >= 100)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    tours = int(p.sorties[1].split(" = ")[1])
+    assert p.sorties == [p.sorties[0], f"tours = {tours}", f"total = {100 + tours}"] and tours >= 3
+    # Personne ne vient : il le dit (sur sa sortie d'erreur, quand on la lit) et rend 3.
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_FIRST_MS="300")
+    assert p.sortie() == 3 and any("sa page ne s'est pas présentée" in ligne for ligne in p.erreurs), p.erreurs
+    # Sans commande d'arrêt : la fenêtre fermée, le programme s'arrête là.
+    d = compteur(tmp_path / "net", ihm={"on": True, "zone": ZONE})
+    genere(d)
+    p = lance(croise(d), cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("tours", 0) >= 3)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and p.sorties == []
+
+
+def test_boites_de_dialogue(tmp_path, prefixe, lance):
+    """Les boîtes de dialogue : dans la fenêtre d'un programme à IHM ; dans la console d'un programme qui n'en a pas, où
+    ce qu'on tape arrive en UTF-8."""
+    d = avec_ihm(projet(tmp_path, {"Main": dialogues()}, nom="Boites"), {"on": True, "zone": ZONE})
+    genere(d)
+    p = lance(croise(d), cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    assert p.boite() == MESSAGE
+    assert p.demande("POST", "/answer", {"id": 1, "button": 0}) == (200, OUI)
+    assert p.boite() == QUESTION
+    assert p.demande("POST", "/answer", {"id": 2, "button": 1}) == (200, OUI)
+    assert p.boite() == SAISIE
+    assert p.demande("POST", "/answer", {"id": 3, "button": 0, "text": "Zoé"}) == (200, OUI)
+    p.attend(lambda q: q.dernier["done"])
+    assert (p.valeurs["oui"], p.valeurs["nom"], p.valeurs["valide"]) == (False, "Zoé", True)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and p.sorties == ["oui = false", "nom = Zoé", "validé = true"]
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, cwd=d, entree="oui\nLéa\n")
+    assert (code, out.splitlines(), err) == (0, ["Banc : Prêt ?", "Continuer ? (o/n) Votre nom [personne] oui = true", "nom = Léa", "validé = true"], ""), (code, out, err)
+
+
+# --- les fils détachés ------------------------------------------------------------------------------------------------------
+
+BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")
+RESSOURCES = os.path.join(ROOT, "resources")
+# Ce que Filaire emploie pour lancer un fil détaché : les options du banc, ce qui se compile avec lui, ses bibliothèques.
+FILS_DETACHES = {
+    "fenetre": (["-DBANC_FENETRE", "-I", RESSOURCES], [os.path.join(RESSOURCES, "ihm_transport.cpp")], []),
+    "liaison": (["-DBANC_LIAISON", "-I", RESSOURCES], [], []),
+    "outil": (["-DBANC_OUTIL"], [os.path.join(ROOT, "src", source) for source in ("http.cpp", "json.cpp", "util.cpp")], ["-lws2_32"]),
+}
+
+
+def banc_fils(d, nom):
+    """Le banc compilé pour Windows : avec l'une des trois fonctions, ou, sans nom connu, avec std::thread(f).detach()."""
+    options, sources, libs = FILS_DETACHES.get(nom, ([], [], []))
+    exe = os.path.join(d, nom + ".exe")
+    r = subprocess.run([GXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", *options, "-static", "-o", exe, BANC_FILS, *sources, *libs],
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[:3000]
+    return exe
+
+
+@pytest.mark.parametrize("nom", sorted(FILS_DETACHES))
+def test_un_fil_detache_tourne_toujours(tmp_path, prefixe, nom):
+    """Deux cents fils très courts, lancés à la suite par ce que Filaire emploie pour lancer un fil détaché — celui de chaque
+    requête du serveur de la face-avant (fenetre), les travaux en arrière-plan d'une liaison (liaison), le serveur de
+    l'éditeur (outil) : tous ont tourné, dans cent programmes de suite. Avec std::thread(f).detach(), ce que Filaire
+    faisait jusqu'à la 0.61, un programme sur sept environ perd un fil ou plante, sous ce Wine et avec ce MinGW."""
+    exe = banc_fils(str(tmp_path), nom)
+    sortie = str(tmp_path / "sortie.txt")
+    mauvais = []
+    for k in range(100):
+        # Dans un fichier, pas dans un tube : les services de Wine, quand ils redémarrent avec un programme, héritent de ses
+        # flux, et un tube ne finirait qu'avec eux — deux secondes et demie par programme, au lieu de quinze centièmes.
+        with open(sortie, "wb") as f:
+            r = subprocess.run([WINE, exe, "200"], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.DEVNULL, env=prefixe, timeout=60)
+        with open(sortie, "rb") as f:
+            out = texte(f.read())
+        if (r.returncode, out.split()) != (0, ["200", "200"]):
+            mauvais.append((k, r.returncode, out.strip()))
+    assert not mauvais, (len(mauvais), mauvais[:5])
+
+
+# --- la fenêtre --------------------------------------------------------------------------------------------------------------
+
+FAUX_NAVIGATEUR = r"""
+// Un faux navigateur : écrit sa ligne de commande (en UTF-8) dans le fichier que dit FAUX_NAV_JOURNAL, puis vit le temps que
+// dit FAUX_NAV_MS (toujours, sans elle).
+#include <windows.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+int main()
+{
+    const wchar_t* line = GetCommandLineW();
+    const int n = WideCharToMultiByte(CP_UTF8, 0, line, -1, nullptr, 0, nullptr, nullptr);
+    std::string utf8(static_cast<size_t>(n > 0 ? n - 1 : 0), '\0');
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, line, -1, &utf8[0], n, nullptr, nullptr);
+    if (const char* journal = std::getenv("FAUX_NAV_JOURNAL")) {
+        if (FILE* f = std::fopen(journal, "wb")) {
+            std::fwrite(utf8.data(), 1, utf8.size(), f);
+            std::fclose(f);
+        }
+    }
+    const char* ms = std::getenv("FAUX_NAV_MS");
+    Sleep(ms ? static_cast<DWORD>(std::atoi(ms)) : INFINITE);
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def navigateur(tmp_path_factory):
+    d = tmp_path_factory.mktemp("faux navigateur")                # une espace dans son chemin : la ligne de commande la garde
+    source = d / "nav.cpp"
+    source.write_text(FAUX_NAVIGATEUR, encoding="utf-8")
+    exe = str(d / "nav.exe")
+    r = subprocess.run([GXX, "-static", "-O1", "-o", exe, str(source)], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[:2000]
+    return exe
+
+
+def windows(chemin):
+    """Un chemin de Linux tel que Wine le montre aux programmes : sur le lecteur Z:."""
+    return "Z:" + chemin.replace("/", "\\")
+
+
+def ligne_du_navigateur(journal, delai=30):
+    limite = time.time() + delai
+    while time.time() < limite:
+        try:
+            with open(journal, encoding="utf-8") as f:
+                ligne = f.read()
+            if ligne:
+                return ligne
+        except OSError:
+            pass
+        time.sleep(0.02)
+    raise AssertionError("le navigateur n'a pas été lancé")
+
+
+def test_fenetre(tmp_path, prefixe, lance, navigateur):
+    """Le programme lance le navigateur qu'on lui donne (CreateProcessW) : en fenêtre d'application sur sa page, avec un
+    profil à lui sous %LOCALAPPDATA%\\Filaire\\IHM\\<programme>, créé avec son témoin de premier lancement, et à la taille de
+    la zone. Quand ce navigateur s'arrête et que plus aucune page ne parle, la fenêtre est fermée : le programme finit. Un
+    navigateur introuvable : le programme le dit et rend 3."""
+    d = compteur(tmp_path)
+    genere(d)
+    exe = croise(d)
+    journal = str(tmp_path / "journal.txt")
+    commun = {"FILAIRE_IHM_BROWSER": windows(navigateur), "FAUX_NAV_JOURNAL": windows(journal), "FILAIRE_IHM_GONE_MS": "400", "FILAIRE_IHM_HANDOFF_MS": "300",
+              "FILAIRE_IHM_GRACE_MS": "300"}
+    p = lance(exe, cwd=d, FAUX_NAV_MS="2500", **commun)
+    ligne = ligne_du_navigateur(journal)
+    m = re.fullmatch(r'"?(.+?nav\.exe)"? --app=(http://127\.0\.0\.1:\d+/\?t=[0-9a-f]{32}) --user-data-dir=(\S+) --no-first-run --no-default-browser-check --disable-sync '
+                     r"--hide-crash-restore-bubble --window-size=516,419", ligne)
+    assert m, ligne
+    assert m.group(1) == windows(navigateur) and ligne.startswith('"')                 # son chemin a une espace : entre guillemets
+    assert re.fullmatch(r"C:\\users\\[^\\]+\\AppData\\Local\\Filaire\\IHM\\Compteur", m.group(3)), m.group(3)
+    profil = os.path.join(prefixe["WINEPREFIX"], "drive_c", *m.group(3)[3:].split("\\"))
+    assert os.path.isdir(profil) and os.path.isfile(os.path.join(profil, "First Run"))
+    p.adresse(m.group(2))
+    assert p.demande("POST", "/hello", {"page": "p1"}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("tours", 0) >= 3)
+    # Le navigateur vit encore : la page se tait, mais rien ne dit que la fenêtre est fermée.
+    assert p.p.poll() is None
+    # Il s'arrête (2,5 s après son lancement) ; plus aucune page ne parle : la fenêtre est fermée, la commande d'arrêt joue.
+    assert p.sortie(delai=20) == 0
+    assert len(p.sorties) == 3 and p.sorties[1].startswith("tours = ")
+    # Un profil déjà là : le témoin n'est pas refait, et un profil imposé est pris tel quel.
+    os.remove(os.path.join(profil, "First Run"))
+    os.remove(journal)
+    autre = str(tmp_path / "profil à moi")
+    p = lance(exe, cwd=d, FAUX_NAV_MS="700", FILAIRE_IHM_FIRST_MS="1500", **commun)
+    assert "--user-data-dir=" + m.group(3) + " " in ligne_du_navigateur(journal)
+    assert p.sortie(delai=30) == 3                                                      # personne ne vient : il le dit, et finit
+    assert any("sa page ne s'est pas présentée" in x for x in p.erreurs) and not os.path.exists(os.path.join(profil, "First Run"))
+    os.remove(journal)
+    p = lance(exe, cwd=d, FAUX_NAV_MS="700", FILAIRE_IHM_PROFILE=windows(autre), FILAIRE_IHM_FIRST_MS="1500", **commun)
+    ligne = ligne_du_navigateur(journal)
+    assert f'"--user-data-dir={windows(autre)}"' in ligne, ligne                         # une espace : l'argument entier entre guillemets
+    assert p.sortie(delai=30) == 3 and os.path.isfile(os.path.join(autre, "First Run"))
+    # Introuvable : le programme s'en remet au navigateur par défaut (ShellExecuteW) ; ici il n'y en a pas, ou sa page ne
+    # vient pas. Dans les deux cas le programme le dit, et rend 3.
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="Z:\\nulle\\part\\nav.exe", FILAIRE_IHM_FIRST_MS="1500")
+    assert p.sortie(delai=40) == 3
+    assert any("La fenêtre du programme ne s'ouvre pas" in x or "sa page ne s'est pas présentée" in x for x in p.erreurs), p.erreurs

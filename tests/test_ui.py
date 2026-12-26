@@ -9,13 +9,13 @@ import os
 import pytest
 from playwright.sync_api import sync_playwright, expect
 
-from harness import Server
+from harness import Server, chromium_des_essais
 
 
 @pytest.fixture(scope="module")
 def browser():
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=chromium_des_essais())
         yield b
         b.close()
 
@@ -158,6 +158,17 @@ def run(page):
     page.keyboard.press("F5")
     page.wait_for_selector("#console-out .c-line:not([data-old]) >> text=/Programme terminé|Échec|erreur/i", timeout=60000)
     return page.locator("#console-out").inner_text()
+
+
+def aide(page, topic, texte):
+    """Le « ? » de la fiche ouvre l'aide au sujet topic, où se lit texte (0.44 : les explications ont quitté les fiches) ;
+    Échap la referme."""
+    page.locator("#inspector .insp-title-line .help-q").click()
+    fenetre = page.locator(".help-window")
+    expect(fenetre.locator(".help-topic.active")).to_have_attribute("data-topic", topic)
+    expect(fenetre.locator(".help-body")).to_contain_text(texte)
+    page.keyboard.press("Escape")
+    expect(fenetre).to_have_count(0)
 
 
 def saved_vi(srv, project, name):

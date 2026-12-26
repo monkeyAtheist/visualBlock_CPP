@@ -25,7 +25,7 @@ def test_etat_initial_et_exemples_installes(srv):
     code, st = srv.get("/api/state")
     assert code == 200
     assert st["version"] and st["platform"] in ("linux", "macos", "windows")
-    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBlocsCpp", "DemoBoucles", "DemoCadence", "DemoCode", "DemoJournal", "DemoSequence", "DemoTableaux", "DemoVariables"]
+    assert [p["name"] for p in st["projects"]] == ["Demo", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoFaceAvant", "DemoGatt", "DemoGenerique", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoOperateurs", "DemoParallele", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoWeb", "DemoWifi"]
     by_name = {p["name"]: p for p in st["projects"]}
     assert [g["name"] for g in by_name["DemoVariables"]["globals"]] == ["limite basse (V)", "limite haute (V)", "défauts"]
     assert [(g["name"], g.get("const")) for g in by_name["DemoSequence"]["globals"]] == [("tolérance basse (V)", True), ("tolérance haute (V)", True)]
@@ -730,7 +730,7 @@ def test_exemples_et_import(srv):
     import shutil
     ws = srv.workspace
     _, res = srv.get("/api/examples")
-    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBlocsCpp", "DemoBoucles", "DemoCadence", "DemoCode", "DemoJournal", "DemoSequence", "DemoTableaux", "DemoVariables"]
+    assert [e["name"] for e in res["examples"]] == ["Demo", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoFaceAvant", "DemoGatt", "DemoGenerique", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoOperateurs", "DemoParallele", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoWeb", "DemoWifi"]
     assert res["examples"][0]["description"].startswith("VI principal de l'exemple")
     assert all(e["description"] for e in res["examples"])
 
@@ -803,8 +803,8 @@ def test_parcourir_les_dossiers(srv):
     srv.post("/api/project/create", {"name": "Jetable"})
     srv.post("/api/project/delete", {"project": "Jetable"})
     _, ls = srv.get("/api/fs/list?path=" + urllib.request.quote(ws))
-    assert ls["isWorkspace"] and ls["projects"] == 9 and not ls["truncated"]
-    assert [d["name"] for d in ls["dirs"]] == ["Demo", "DemoBlocsCpp", "DemoBoucles", "DemoCadence", "DemoCode", "DemoJournal", "DemoSequence", "DemoTableaux", "DemoVariables"]
+    assert ls["isWorkspace"] and ls["projects"] == 39 and not ls["truncated"]
+    assert [d["name"] for d in ls["dirs"]] == ["Demo", "DemoBlocsCpp", "DemoBluetooth", "DemoBoucles", "DemoCadence", "DemoClasses", "DemoClusters", "DemoCode", "DemoDictionnaire", "DemoDll", "DemoFaceAvant", "DemoGatt", "DemoGenerique", "DemoGraphes", "DemoHeritage", "DemoIHM", "DemoImage", "DemoInstruments", "DemoJournal", "DemoJson", "DemoLiaisons", "DemoOperateurs", "DemoParallele", "DemoReglages", "DemoSequence", "DemoSon", "DemoSpecialisation", "DemoSsh", "DemoStatiques", "DemoSurcharge", "DemoSynchro", "DemoSysteme", "DemoTableaux", "DemoTaches", "DemoTrames", "DemoVariables", "DemoVideo", "DemoWeb", "DemoWifi"]
     assert all(d["project"] for d in ls["dirs"])                                      # la corbeille, dossier caché, n'y figure pas
     _, ls = srv.get("/api/fs/list?path=" + urllib.request.quote(os.path.join(ws, "Demo") + os.sep))
     assert ls["isProject"] and ls["path"] == os.path.join(ws, "Demo") and ls["dirs"] == []
@@ -836,7 +836,7 @@ def test_changer_de_workspace(srv):
 
     # Retour au premier : rien n'y a changé.
     code, st = srv.post("/api/workspace/open", {"path": ws})
-    assert code == 200 and len(st["projects"]) == 9 and st["recentWorkspaces"] == [other]
+    assert code == 200 and len(st["projects"]) == 39 and st["recentWorkspaces"] == [other]
     assert read_json(srv.config) == {"workspace": ws, "recent": [other]}
 
     code, res = srv.post("/api/workspace/open", {"path": os.path.join(ws, "Demo")})

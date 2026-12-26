@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "description": "Les fonctions mathématiques de la bibliothèque C",
+  "file": {
+    "windows": "msvcrt.dll",
+    "linux": "libm.so.6"
+  },
+  "header": "maths.h",
+  "convention": "c",
+  "encoding": "utf8",
+  "copy": true,
+  "functions": [
+    {
+      "name": "pow"
+    },
+    {
+      "name": "sqrt"
+    },
+    {
+      "name": "frexp"
+    }
+  ]
+}
+

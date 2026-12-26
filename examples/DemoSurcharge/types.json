@@ -1,0 +1,16 @@
+{
+  "format": 2,
+  "types": [
+    {
+      "id": "t1", "kind": "class", "name": "Journal", "description": "Le journal d'un banc : chaque ligne porte son nom, et il compte ses lignes",
+      "fields": [
+        {"id": "f1", "name": "nom", "type": "string", "access": "protected"},
+        {"id": "f2", "name": "lignes", "type": "i32", "access": "public", "description": "nombre de lignes écrites"}
+      ]
+    },
+    {
+      "id": "t2", "kind": "class", "name": "JournalMesures", "description": "Un journal de mesures : il marque ses lignes, et écrit aussi des séries", "base": "Journal",
+      "fields": []
+    }
+  ]
+}

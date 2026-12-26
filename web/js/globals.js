@@ -4,11 +4,15 @@
 
 import { h, scopeGlyph } from './util.js';
 import {
-  on, proj, projectInfo, activePage, activeDoc, openVi, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError,
+  on, proj, projectInfo, activePage, activeDoc, openVi, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError, typeNatures,
 } from './store.js';
-import { BASE_TYPES, INT_BASES, typeClass, splitType, makeType, convertValue, parseValue, defaultValue, valueHint, isIntegerType } from './types.js';
-import { textInput, select, valueField, rebuild, SHAPES } from './fields.js';
+import {
+  INT_BASES, typeClass, splitType, makeType, convertValue, parseValue, defaultValue, valueHint, isIntegerType, isUnarrayable,
+  hasItem, makeRef, withBase, isReference, isImage, isSound, isDict,
+} from './types.js';
+import { textInput, select, valueField, rebuild, SHAPES, dictSelects, dictBox } from './fields.js';
 import { toast, askConfirm } from './dialogs.js';
+import { helpButton } from './help.js';
 
 let view = null;
 let pending = 0;
@@ -120,6 +124,27 @@ async function remove(project, g) {
   }
 }
 
+// Les éléments d'une file d'attente ou d'un notificateur (0.33) : leur type, et leur forme.
+function itemCell(project, g, reitem, reshapeItem) {
+  const element = splitType(splitType(g.type).item);
+  const choose = select('g-item-' + g.id, element.base, typeNatures(project, g.type).items, reitem);
+  choose.setAttribute('aria-label', `Type des éléments de « ${g.name} »`);
+  const shapes = element.rank > 2 ? [...SHAPES, [String(element.rank), `Tableau à ${element.rank} dimensions`]] : SHAPES;
+  const shape = isUnarrayable(element.base) ? null : select('g-item-shape-' + g.id, String(element.rank), shapes, reshapeItem);
+  shape?.setAttribute('aria-label', `Forme des éléments de « ${g.name} »`);
+  return h('div', { class: 'g-items' }, h('span', { class: 'g-items-of' }, 'de'), choose, shape);
+}
+
+// Un dictionnaire (0.56) : sa clé, le type de ses valeurs et leur forme, chaque choix appliqué au type du moment.
+function dictCell(project, g, change, retype) {
+  const [key, item, form] = dictSelects(g.type, ['g-key-' + g.id, 'g-item-' + g.id, 'g-item-shape-' + g.id],
+    (make) => change((now) => (isDict(now.type) ? retype(make(now.type))(now) : {})), typeNatures(project, g.type).items);
+  key.setAttribute('aria-label', `Clé de « ${g.name} »`);
+  item.setAttribute('aria-label', `Type des valeurs de « ${g.name} »`);
+  form?.setAttribute('aria-label', `Forme des valeurs de « ${g.name} »`);
+  return dictBox(key, item, form);
+}
+
 function row(project, g, analysis) {
   const change = (patch) => updateGlobal(project, g.id, patch).catch((err) => {
     reportError(err);
@@ -131,13 +156,25 @@ function row(project, g, analysis) {
   // type. Ce qui dépend du type se calcule donc au moment de l'écriture, sur la variable telle qu'elle
   // est alors. La nature et la forme se changent séparément : chacune garde de l'autre ce qui vient
   // peut-être d'être choisi. La valeur convertie part de celle qui vient peut-être d'être saisie.
-  // Un type qui n'est plus entier perd sa base d'affichage.
+  // Un type qui n'est plus entier perd sa base d'affichage ; une référence, une image (0.50), qui ne sont jamais des
+  // constantes, perdent cette marque, que plus aucune case ne permettrait d'ôter.
   const retype = (type) => (now) => ({
     type, default: convertValue(now.default ?? defaultValue(now.type), type), ...(isIntegerType(type) ? {} : { base: undefined }),
+    ...(isReference(type) || isImage(type) || isSound(type) ? { const: undefined } : {}),
   });
-  // Une matrice (0.19) ne forme pas de tableau : elle n'a pas de forme.
-  const rebase = (b) => change((now) => retype(makeType(b, b === 'mat' ? 0 : splitType(now.type).rank))(now));
-  const reshape = (r) => change((now) => (splitType(now.type).base === 'mat' ? {} : retype(makeType(splitType(now.type).base, Number(r)))(now)));
+  // Une matrice (0.19), une session d'instrument (0.30), une référence (0.33) ne forment pas de tableau :
+  // pas de forme. Une file d'attente, un notificateur : à la place, le type de leurs éléments et leur forme.
+  const rebase = (b) => change((now) => retype(withBase(b, now.type))(now));
+  const reshape = (r) => change((now) => (isUnarrayable(splitType(now.type).base) ? {} : retype(makeType(splitType(now.type).base, Number(r)))(now)));
+  const reitem = (b) => change((now) => {
+    const t = splitType(now.type);
+    return hasItem(t.base) ? retype(makeRef(t.base, withBase(b, t.item)))(now) : {};
+  });
+  const reshapeItem = (r) => change((now) => {
+    const t = splitType(now.type);
+    const element = hasItem(t.base) ? splitType(t.item) : null;
+    return element && !isUnarrayable(element.base) ? retype(makeRef(t.base, makeType(element.base, Number(r))))(now) : {};
+  });
   // La valeur saisie se lit de même avec le type du moment. Lue avec celui du champ affiché, « 1 2,5 »
   // saisi aussitôt après le passage à « Tableau » était refusé, et perdu.
   const typed = (text) => change((now) => {
@@ -168,10 +205,13 @@ function row(project, g, analysis) {
         h('div', { class: 'g-name-line' },
           h('span', { class: 'pin-chip ' + typeClass(g.type), title: g.const ? 'Constante' : 'Variable globale' }, scopeGlyph(g.const ? 'const' : 'global', 14)),
           textInput('g-name-' + g.id, g.name, (text) => rename(project, g, text)))),
-      h('td', {}, select('g-type-' + g.id, base, BASE_TYPES, rebase)),
-      h('td', {}, base === 'mat' ? null : select('g-shape-' + g.id, String(rank), shapes, reshape)),
+      h('td', {}, select('g-type-' + g.id, base, typeNatures(project, g.type).natures, rebase)),
+      h('td', {}, hasItem(base) ? itemCell(project, g, reitem, reshapeItem) : base === 'dict' ? dictCell(project, g, change, retype)
+        : isUnarrayable(base) ? null : select('g-shape-' + g.id, String(rank), shapes, reshape)),
       h('td', { class: 'g-value', title: valueHint(g.type) || null }, valueField('g-default-' + g.id, g.type, value, ticked, schedule, typed, g.base)),
-      h('td', { class: 'g-const' }, constant),
+      // Une référence (0.33) se crée pendant l'exécution : constante, elle resterait non créée. Une image (0.50) n'a
+      // pas de valeur à écrire : constante, elle resterait vide.
+      h('td', { class: 'g-const' }, isReference(g.type) || isImage(g.type) || isSound(g.type) ? null : constant),
       h('td', { class: 'g-usage', rowspan: '2' }, usage(project, g, analysis)),
       h('td', { class: 'g-actions', rowspan: '2' },
         h('button', { class: 'mini g-delete', title: `Supprimer « ${g.name} »`, 'aria-label': `Supprimer « ${g.name} »`, onclick: () => remove(project, g) }, '×'))),
@@ -196,19 +236,16 @@ function render(root) {
   const globals = projectInfo(project)?.globals || [];
   const analysis = proj(project).analysis;
 
+  // Ce que sont ces variables, et où elles s'enregistrent : dans l'aide, au « ? » du titre (0.44).
   root.append(
     h('header', { class: 'page-head' },
       h('div', {},
-        h('h1', {}, 'Variables globales'),
+        h('div', { class: 'page-title-line' }, h('h1', {}, 'Variables globales'), helpButton('globales', 'les variables globales')),
         h('p', { class: 'page-sub' }, `Projet « ${project} »`)),
-      h('button', { class: 'btn primary', 'data-key': 'g-add', onclick: () => add(project) }, 'Ajouter une variable')),
-    h('p', { class: 'page-text' },
-      'Elles se déclarent ici, et nulle part ailleurs ; tous les VI du projet les lisent et y écrivent. Dans un VI, posez une variable '
-      + 'et choisissez-la dans sa liste, ou prenez-la dans la palette sous « Variables existantes ». Une constante se lit, elle ne s\'écrit pas.'));
+      h('button', { class: 'btn primary', 'data-key': 'g-add', onclick: () => add(project) }, 'Ajouter une variable')));
 
   if (!globals.length) {
-    root.append(h('p', { class: 'page-empty' },
-      'Ce projet n\'a pas encore de variable globale. Ajoutez-en une pour partager une valeur entre plusieurs VI, ou pour donner un nom à une constante du projet.'));
+    root.append(h('p', { class: 'page-empty' }, 'Aucune variable globale pour l\'instant.'));
   } else {
     root.append(h('table', { class: 'globals' },
       h('colgroup', {}, ['c-name', 'c-type', 'c-shape', 'c-value', 'c-const', 'c-usage', 'c-actions'].map((c) => h('col', { class: c }))),
@@ -222,6 +259,4 @@ function render(root) {
         h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Actions')))),
       globals.map((g) => row(project, g, analysis))));
   }
-  root.append(h('p', { class: 'page-note' },
-    'Chaque modification est enregistrée aussitôt dans ', h('code', {}, 'globals.json'), ', à la racine du projet : elle ne passe ni par « Enregistrer » ni par « Annuler ».'));
 }

@@ -360,7 +360,7 @@ bool validResult(const std::string& r)
 {
     if (r.empty() || r == "first" || r == "none") return true;
     const Type t = parseType(r);
-    return isConcrete(t);
+    return isConcrete(t) && !isNamed(t);   // un type nommé du projet (0.38) n'est pas le résultat d'une macro
 }
 
 // Le nom X de « defined(X) » ou « defined X », toute la condition à elle seule ; vide sinon.

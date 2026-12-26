@@ -1,0 +1,148 @@
+# Filaire — où en est le projet
+
+État à la version **0.62.0**, le 26 décembre 2026. À tenir à jour à chaque version.
+La suite prévue : `docs/feuille-de-route.md`. Comment travailler dans ce dépôt : `CLAUDE.md`.
+
+## En deux mots
+
+Filaire est un outil de programmation visuelle à la manière de LabVIEW : on y dessine des diagrammes de blocs reliés
+par des fils, il en génère du C++17 lisible, le compile et produit un exécutable natif. Rien n'est interprété.
+Il gère un workspace de projets, des sous-VI, et, depuis la 0.59, une face-avant par VI.
+
+« Filaire » est un nom de travail. Le projet a commencé début décembre 2026 ; il a un seul utilisateur, son commanditaire,
+qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français et au « vous ».
+
+## Les chiffres
+
+| | |
+| --- | --- |
+| Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
+| Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Blocs du catalogue | 526 (`resources/core.blocks.json`) |
+| Exemples | 39 (`examples/`) |
+| Sujets de l'aide | 46 (`web/js/help.js`) |
+| Cœur C++ | 43 fichiers, 31 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 55 fichiers, 40 000 lignes (`resources/`) |
+| Éditeur | 45 modules, 27 000 lignes (`web/js/`) |
+| Essais | 165 suites pytest, un peu plus de 2 000 essais, 84 000 lignes ; quatre essais node (`tests/`) |
+
+## Ce qui est fait
+
+- **Le socle** : diagramme, typage, génération du C++, compilation (g++, clang++, MSVC détectés), exécution,
+  « Déjà compilé », compilation fichier par fichier sur plusieurs cœurs ; workspace, projets, sous-VI ;
+  l'éditeur dans sa fenêtre, sans console.
+- **Le langage** : boucles While, For et cadencée, condition à plusieurs cas, séquences, désactivation,
+  gestion d'erreur, tunnels, registres à décalage ; variables locales et globales ; tâches, boucle For parallèle
+  et toute la synchronisation ; VI génériques et structure de spécialisation ; classes (attributs, méthodes,
+  héritage, interfaces, surcharge, virtuel) ; macros ; nœud de code C++.
+- **Les types** : entiers de 8 à 64 bits, flottants, complexes, chaînes, tableaux, matrices, clusters, énumérations,
+  dictionnaires, références (files, verrous, liaisons, objets…), image, son.
+- **Les 526 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,
+  fichiers (texte, INI, JSON), console et boîtes de dialogue, temps, système, synchronisation, liaisons (série, TCP,
+  UDP, pipes), web (client et serveur HTTP), SSH, instruments (SCPI, VISA), bibliothèques (DLL), image, vidéo et
+  caméra, son, Wi-Fi, Bluetooth et BLE.
+- **L'éditeur** : menu de pose par familles, câblage au clic, fils déplaçables, traversée des structures,
+  pages Types, Variables globales, Macros, Bibliothèques ; éditeur de code avec coloration et complétion ; aide.
+- **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
+  depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
+  principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
+
+Le détail, version par version, est dans `README.md` et `docs/architecture.md`.
+
+## Ce qui a tourné, et où
+
+C'est la partie à lire avant d'affirmer que quelque chose marche.
+
+**Sous Linux, sur la machine où Filaire a été écrit** (Ubuntu 24.04, g++ 13.3, clang++ 18.1) : tout.
+Chaque version passe la chaîne de `tools/verifier.sh` ; `docs/verifications.md` dit ce que chacune a donné.
+
+**Sous Windows, chez l'utilisateur** (MinGW-w64, g++ 16.1 ; un PC sur ARM64 où ce MinGW tourne par émulation,
+et un PC Intel) — ce qu'il a rapporté :
+- il compile l'outil avec `build.bat` et s'en sert depuis la 0.2 ; « ça marche très bien » (0.9, 9 décembre),
+  « tous marche parfaitement bien » (15 décembre), « ça fonctionne bien » (0.58, 23 décembre) ;
+- la 0.60.0 : « Exécuter ce VI » échouait (« argument inconnu : --filaire-face ») ; signalé le 25 décembre à 1 h 58,
+  corrigé par la 0.60.1 ; il n'a pas dit depuis ce que donne le mode labo chez lui ;
+- la 0.61.0 : `DemoIHM` s'ouvre dans sa fenêtre Edge et tourne (ses captures du 25 décembre à 17 h 46) —
+  le premier programme à IHM vu sous un vrai Windows ;
+- la 0.62.0 : rien encore.
+
+**Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
+les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`).
+Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64
+(un fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il
+donne sous un vrai Windows.
+
+**Jamais** :
+- MSVC, ni pour l'outil (`build_msvc.bat`) ni pour le C++ généré ;
+- Edge pour de bon ailleurs que chez l'utilisateur — et le plein écran de la 0.62 pas même là ;
+- un vrai matériel : instrument, port série, caméra, carte son, réseau Wi-Fi, appareil Bluetooth ou BLE,
+  serveur SSH — tout est joué par des faux (`tests/faux_*.py`, `tests/banc_*.cpp`) ;
+- les suites pytest sous Windows natif.
+
+`docs/architecture.md`, à la fin du § 10 (« Reste à constater sous Windows »), tient la liste de ce qui attend son œil.
+
+## Ce que l'utilisateur a décidé, et qui tient
+
+- Un cœur en C++ avec une interface web ; pas de dépendance ; des programmes natifs, rien d'interprété.
+- Tout est en français : l'interface, l'aide, les messages, la documentation.
+- Les classes se manipulent par référence (16 décembre) ; interfaces, getters et setters générés (17 décembre) ;
+  héritage à plusieurs niveaux, portée protégée, objet dérivé accepté là où sa base est attendue (17 décembre).
+- Les VI génériques deviennent des modèles (templates) du C++ : c'était sa question du 21 décembre, et c'est le cas.
+- La face-avant : une par VI, que l'on affiche en basculant (onglet, raccourci, icône), pas une fenêtre volante ;
+  elle sert d'abord de labo (23 décembre, 23 h 04).
+- L'IHM d'un programme : aucune, la face-avant de son VI principal, ou une vue web — l'une ou l'autre (23 h 24).
+- La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
+- Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
+- La zone d'affichage de l'IHM : « la partie de la face avant qu'elle montre » (25 décembre, 1 h 23).
+- Les réglages de fenêtre faits avant le passage à Claude Code ; Claude Code sur son PC et sur le web (25 décembre, 17 h 52).
+
+## Ce qui est en suspens avec lui
+
+- **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
+- **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme
+  un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
+- **Le signal en type de base** : il a demandé avantages et inconvénients (25 décembre, 1 h 23) ; conseil donné de le
+  laisser en cluster ; sa réaction n'est pas connue.
+- **Le mode labo sous Windows depuis la 0.60.1**, et **la 0.62** (fenêtre agrandie, plein écran d'Edge) : à constater.
+- **Le défaut des fils de MinGW-w64** (0.62), vu sous Wine seulement : savoir si son MinGW l'a (`g++ -v` : « Thread
+  model: posix », et une date d'avant octobre 2026), et si une fenêtre d'IHM ou l'éditeur s'est déjà figé chez lui.
+- Sa capture montre « Norton CyberCapture » au-dessus de la fenêtre : son antivirus examine chaque exe nouvellement
+  compilé, ce qui peut retarder un premier lancement. Rien à corriger dans Filaire ; à savoir si un lancement tarde.
+
+## Ce que le travail a appris
+
+- **Un essai attend ce qu'il lit, et le lit en une fois.** La fiche de l'éditeur est redessinée de façon différée
+  (et une seconde fois quand l'analyse du VI revient) ; un graphe se dessine à l'image suivante. Les rares échecs
+  isolés des suites `test_ui_*` sont souvent des lectures trop promptes — pas toujours : celui de la complétion,
+  pris pour tel à la 0.61, était un vrai défaut de l'éditeur (0.62). Avant d'ajouter une attente, rejouer l'essai
+  en boucle avec le journal des événements de la page, et comprendre.
+- **Un échec vu une seule fois se fait revenir avant d'être classé.** Celui des boîtes de dialogue sous Wine (0.62) ne
+  revenait pas en rejouant l'essai ; il est revenu une fois sur vingt-cinq dès que la machine a été chargée, et une copie
+  instrumentée du runtime a montré un fil créé qui ne partait jamais : un défaut de la bibliothèque de fils de MinGW-w64.
+  « C'est Wine » se prouve comme le reste.
+- **`node --check` ne voit pas les fautes des modules de l'éditeur** (il a laissé passer un `let` en double) : c'est
+  ESLint qui tranche (`tools/eslint.config.mjs`).
+- **Les branches Windows se compilent ici contre un faux Windows** (`tests/winstub`) : cela attrape les fautes de
+  syntaxe et de noms (`macros_hostiles.h` interdit `small`, `near`, `far`… ; le code de transport écrit `(std::min)`),
+  pas les fautes de comportement. La 0.60.0 l'a montré.
+- **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
+  l'utilisateur essaie, et son retour vaut plus que nos passes.
+- **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
+  pas reste lisible par la version d'avant. Onze suites écrivent un VI « au format à venir » (45 aujourd'hui) :
+  elles sont à avancer avec `kViFormat`.
+- **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
+  des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
+
+## Les documents
+
+| Document | Ce qu'on y trouve |
+| --- | --- |
+| `CLAUDE.md` | comment travailler dans ce dépôt : compiler, essayer, les règles |
+| `README.md` | le mode d'emploi complet, ce que fait chaque version, les limites, la feuille de route vue de l'utilisateur |
+| `docs/architecture.md` | comment c'est fait, module par module ; les essais ; l'histoire et les raisons de chaque version (§ 12) |
+| `docs/verifications.md` | ce que chaque version a vérifié avant d'être livrée |
+| `docs/feuille-de-route.md` | les lots à venir et leur contenu |
+| `docs/face-avant.md` | la face-avant : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
+| `docs/claude-code.md` | ouvrir ce projet dans Claude Code, sur le PC et sur le web |
+| `tools/README.md` | vérifier et empaqueter une version |
+| `docs/instruments*.md`, `docs/macros-dessinees.md` | les instruments et leurs profils ; l'étude des macros dessinées |

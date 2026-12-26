@@ -45,6 +45,11 @@ function recentKey(item) {
   if (item.type === 'var') return item.props?.var ? null : 'var:' + (item.props?.scope || 'local');
   if (item.type === 'subvi') return 'subvi:' + item.props?.vi;
   if (item.type === 'prop' || item.type === 'method') return item.type + ':' + item.props?.class;
+  if (item.type === 'bundle' || item.type === 'unbundle') return item.type + ':' + (item.props?.type || '');   // un type du projet (0.38)
+  if (item.type === 'enum' || item.type === 'toenum') return item.type + ':' + (item.props?.type || '');     // une énumération du projet (0.39)
+  // Les nœuds d'une classe (0.42) : cinq blocs, quelle que soit la classe ; elle se choisit dans le nœud. « Méthode
+  // parente » (0.44) : le membre où il est posé dit tout.
+  if (['new', 'invoke', 'delete', 'self', 'objprop', 'parent'].includes(item.type)) return item.type;
   if (item.type === 'disable' && item.props?.ask) return 'disable:' + item.props.ask;   // #ifdef, #ifndef, #if (0.28)
   return item.type;
 }
@@ -63,7 +68,12 @@ export function rememberPosed(item) {
 
 // Ordre des tuiles. Une famille que cette liste ne connaît pas (la catégorie d'une bibliothèque de
 // blocs du projet) vient après, dans l'ordre où le catalogue la présente.
-const FAMILY_ORDER = ['Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Algèbre', 'Analyse', 'Signal', 'Console', 'Fichiers', 'Temps', 'Erreurs', 'Sous-VI'];
+const FAMILY_ORDER = [
+  'Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Dictionnaire', 'Cluster', 'Énumération', 'Classe',
+  'Algèbre', 'Analyse',
+  'Signal', 'Console', 'Système',
+  'Fichiers', 'Image', 'Vidéo', 'Son', 'Wi-Fi', 'Bluetooth', 'Instruments', 'Liaisons', 'Web', 'Temps', 'Synchronisation', 'Erreurs', 'Sous-VI', 'Bibliothèques',
+];
 
 // Pictogrammes, dessinés à l'encre sur 32 × 32 comme les symboles d'un plan. La couleur n'y dit que
 // le type que la famille manipule : orange pour les nombres, bleu pour les entiers, vert pour les
@@ -96,6 +106,38 @@ const ICONS = {
     s('rect', { x: 14.3, y: 13.5, width: 3.5, height: 5, class: 'solid' }),
     s('rect', { x: 19, y: 13.5, width: 3.5, height: 5, class: 'solid' }),
   ],
+  // Un dictionnaire (0.56) : trois clés, chacune avec sa valeur.
+  Dictionnaire: () => [
+    s('rect', { x: 4.5, y: 6.5, width: 8, height: 5, class: 't-dict' }),
+    s('rect', { x: 4.5, y: 13.5, width: 8, height: 5, class: 't-dict' }),
+    s('rect', { x: 4.5, y: 20.5, width: 8, height: 5, class: 't-dict' }),
+    s('path', { d: 'M14 9h5M14 16h5M14 23h5' }),
+    s('rect', { x: 20.5, y: 6.5, width: 7, height: 5, class: 't-dict solid' }),
+    s('rect', { x: 20.5, y: 13.5, width: 7, height: 5, class: 't-dict solid' }),
+    s('rect', { x: 20.5, y: 20.5, width: 7, height: 5, class: 't-dict solid' }),
+  ],
+  // Un cluster entre ses accolades (0.38) : trois champs, de trois types.
+  Cluster: () => [
+    s('path', { d: 'M10.5 6.5c-3 0-3 2-3 4.5s0 5-2.5 5c2.5 0 2.5 2.5 2.5 5s0 4.5 3 4.5M21.5 6.5c3 0 3 2 3 4.5s0 5 2.5 5c-2.5 0-2.5 2.5-2.5 5s0 4.5-3 4.5', class: 't-cluster' }),
+    s('rect', { x: 12.5, y: 9, width: 7, height: 3.6, class: 't-f64 solid' }),
+    s('rect', { x: 12.5, y: 14.2, width: 7, height: 3.6, class: 't-string solid' }),
+    s('rect', { x: 12.5, y: 19.4, width: 7, height: 3.6, class: 't-bool solid' }),
+  ],
+  // Une énumération (0.39) : la valeur choisie dans sa case à chevron, et les autres noms de la liste dessous.
+  Énumération: () => [
+    s('rect', { x: 4.5, y: 6.5, width: 23, height: 8.5, class: 't-enum' }),
+    s('path', { d: 'M8 10.8h8.5', class: 't-enum thick' }),
+    s('path', { d: 'M20.3 9.3l2.2 2.8 2.2-2.8', class: 't-enum' }),
+    s('path', { d: 'M8 19.5h13M8 24.5h9.5' }),
+  ],
+  // Une classe (0.41) : un objet, losange plein à la couleur des objets, d'où part un fil à trait double vers une
+  // méthode, f.
+  Classe: () => [
+    s('path', { d: 'M10 9.5l5.5 6.5-5.5 6.5-5.5-6.5z', class: 't-object solid' }),
+    s('path', { d: 'M15.5 14.6h5M15.5 17.4h5', class: 't-object' }),
+    s('rect', { x: 20.5, y: 9.5, width: 7, height: 13, rx: 1 }),
+    text(24, 19.6, 9, 'ƒ'),
+  ],
   // Une matrice entre ses crochets : l'identité, sa diagonale pleine.
   Algèbre: () => [
     s('path', { d: 'M9.5 6.5h-4v19h4M22.5 6.5h4v19h-4' }),
@@ -117,13 +159,83 @@ const ICONS = {
     s('path', { d: 'M9.5 27.5v-3M16 27.5v-7.5M22.5 27.5v-4.5', class: 't-f64 thick' }),
   ],
   Console: () => [s('rect', { x: 4.5, y: 7.5, width: 23, height: 17 }), s('path', { d: 'M9 12.5l4 3.5-4 3.5M15.5 20h7' })],
+  // Un écran sur son pied, une fenêtre et sa barre de titre, le pointeur de la souris : ce PC, ses fenêtres, le clavier
+  // et la souris (0.48).
+  Système: () => [
+    s('rect', { x: 3.5, y: 4.5, width: 25, height: 18, rx: 1.5 }),
+    s('path', { d: 'M16 22.5v4M11.5 26.5h9' }),
+    s('rect', { x: 7, y: 8.5, width: 12.5, height: 9.5, class: 't-window' }),
+    s('rect', { x: 7, y: 8.5, width: 12.5, height: 3, class: 't-window solid' }),
+    s('path', { d: 'M20.5 12.5v9.5l2.3-2.2 1.7 3.6 1.8-.9-1.7-3.5h3.2z', class: 'solid' }),
+  ],
+  // Un composant et ses broches : une DLL et les fonctions qu'elle offre (0.49).
+  Bibliothèques: () => [
+    s('rect', { x: 7.5, y: 6.5, width: 17, height: 19, rx: 1.5 }),
+    s('path', { d: 'M3.5 11h4M3.5 16h4M3.5 21h4M24.5 11h4M24.5 16h4M24.5 21h4' }),
+    text(16, 19, 7, 'DLL'),
+  ],
   // Une feuille au coin corné, et ses lignes de texte.
   Fichiers: () => [
     s('path', { d: 'M7.5 4.5h11l6 6v17h-17z' }),
     s('path', { d: 'M18.5 4.5v6h6' }),
     s('path', { d: 'M11 15.5h10M11 19.5h10M11 23.5h6', class: 't-string' }),
   ],
+  // Un tableau dans son cadre : des montagnes et un soleil (0.50).
+  Image: () => [
+    s('rect', { x: 4.5, y: 6.5, width: 23, height: 19, rx: 1.5 }),
+    s('path', { d: 'M4.5 22.5l7-7.5 5 5.5 3.5-3.5 7.5 7', class: 't-image' }),
+    s('circle', { cx: 21, cy: 12, r: 2.5, class: 't-image solid' }),
+  ],
+  // Une caméra : son boîtier, son objectif, et la pellicule qui défile (0.51).
+  Vidéo: () => [
+    s('rect', { x: 3.5, y: 9.5, width: 17, height: 13, rx: 2 }),
+    s('circle', { cx: 12, cy: 16, r: 3.5, class: 't-camera' }),
+    s('path', { d: 'M20.5 13.5l7-3.5v12l-7-3.5', class: 't-video' }),
+    s('circle', { cx: 12, cy: 16, r: 1.2, class: 't-camera solid' }),
+  ],
+  // Un haut-parleur et ses ondes (0.52).
+  Son: () => [
+    s('path', { d: 'M4.5 12.5h5l6.5-5.5v18l-6.5-5.5h-5z' }),
+    s('path', { d: 'M20 12.5a5 5 0 0 1 0 7M23.5 9a10 10 0 0 1 0 14', class: 't-sound' }),
+  ],
+  // Le signe du Wi-Fi : trois ondes autour d'un point d'accès (0.53).
+  'Wi-Fi': () => [
+    s('path', { d: 'M12.5 20.5a5 5 0 0 1 7 0M9 17a10 10 0 0 1 14 0M5.5 13.5a15 15 0 0 1 21 0' }),
+    s('circle', { cx: 16, cy: 24, r: 1.8, class: 't-f64 solid' }),
+  ],
+  // Une balise qui annonce tout autour d'elle : deux ondes autour d'un point (0.54).
+  Bluetooth: () => [
+    s('circle', { cx: 16, cy: 16, r: 6.5 }),
+    s('circle', { cx: 16, cy: 16, r: 11.5, 'stroke-dasharray': '3.2 2.6' }),
+    s('circle', { cx: 16, cy: 16, r: 2.2, class: 't-f64 solid' }),
+  ],
+  // Un appareil de mesure : son écran et sa trace, un bouton, des prises (0.30).
+  Instruments: () => [
+    s('rect', { x: 4.5, y: 7.5, width: 23, height: 17, rx: 1.5 }),
+    s('rect', { x: 7.5, y: 10.5, width: 12, height: 8.5 }),
+    s('path', { d: 'M9 16.5h2l1.5-3.5 2 5.5 1.5-2h3', class: 't-instrument_session' }),
+    s('circle', { cx: 23.5, cy: 13.5, r: 2 }),
+    s('path', { d: 'M21.5 21h0.5M25 21h0.5', class: 'thick' }),
+  ],
+  // Deux bouts, et ce qui va de l'un à l'autre dans les deux sens : port série, réseau, pipes (0.35).
+  Liaisons: () => [
+    s('rect', { x: 3.5, y: 11.5, width: 6.5, height: 9, class: 't-link solid' }),
+    s('rect', { x: 22, y: 11.5, width: 6.5, height: 9, class: 't-link' }),
+    s('path', { d: 'M12 13.5h7.5M17 11l2.5 2.5-2.5 2.5M20 18.5h-7.5M15 16l-2.5 2.5 2.5 2.5' }),
+  ],
+  // Le globe des adresses : requêtes HTTP et HTTPS, serveur de pages (0.36).
+  Web: () => [
+    s('circle', { cx: 16, cy: 16, r: 10.5 }),
+    s('path', { d: 'M5.5 16h21M7.5 10.5h17M7.5 21.5h17' }),
+    s('path', { d: 'M16 5.5c-5.5 5-5.5 16 0 21M16 5.5c5.5 5 5.5 16 0 21', class: 't-web_session' }),
+  ],
   Temps: () => [s('circle', { cx: 16, cy: 17.5, r: 8.5 }), s('path', { d: 'M16 12.5v5l3.5 2.5M13.5 5.5h5M16 5.5v3.5' })],
+  // Deux fils d'exécution qui se rejoignent devant un cadenas : verrous, files d'attente, arrêt (0.33).
+  Synchronisation: () => [
+    s('path', { d: 'M3.5 9.5h5.5l4.5 6.5M3.5 23.5h5.5l4.5-6.5' }),
+    s('path', { d: 'M19.5 14.5v-3.2a3.5 3.5 0 0 1 7 0v3.2' }),
+    s('rect', { x: 17, y: 14.5, width: 12, height: 10.5, rx: 1.5, class: 't-mutex solid' }),
+  ],
   Erreurs: () => [s('path', { d: 'M16 6.5l11 18.5h-22z' }), s('path', { d: 'M16 13v6M16 21.6v0.4', class: 'thick' })],
   'Sous-VI': () => [
     s('rect', { x: 6.5, y: 8.5, width: 19, height: 16 }),

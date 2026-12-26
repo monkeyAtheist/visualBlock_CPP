@@ -1,0 +1,79 @@
+{
+  "format": 42,
+  "description": "Un oscilloscope : à chaque tour, 40 ms d'un signal dont la face-avant (Ctrl+E) règle la fréquence, l'amplitude et le bruit. Le graphe montre le signal du tour ; le graphe déroulant, sa valeur efficace et sa crête au fil des tours.",
+  "variables": [
+    {"id": "v1", "name": "fréquence", "type": "f64", "scope": "in", "default": 50},
+    {"id": "v2", "name": "amplitude", "type": "f64", "scope": "in", "default": 1},
+    {"id": "v3", "name": "bruit", "type": "f64", "scope": "in", "default": 0.05},
+    {"id": "v4", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "signal", "type": "Signal", "scope": "local"},
+    {"id": "v6", "name": "valeur efficace", "type": "f64", "scope": "local", "default": 0},
+    {"id": "v7", "name": "crête", "type": "f64", "scope": "local", "default": 0},
+    {"id": "v8", "name": "tours", "type": "i32", "scope": "out", "default": 0}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 442, "text": "Réglages"},
+    {"var": "v1", "x": 40, "y": 50, "style": "slider", "min": 10, "max": 200, "step": 1, "unit": "Hz", "digits": 0},
+    {"var": "v2", "x": 40, "y": 120, "style": "slider", "min": 0, "max": 2, "unit": "V", "digits": 2},
+    {"var": "v3", "x": 40, "y": 190, "style": "slider", "min": 0, "max": 0.5, "unit": "V", "digits": 2},
+    {"var": "v7", "x": 40, "y": 270, "unit": "V", "digits": 3},
+    {"var": "v8", "x": 40, "y": 340},
+    {"var": "v4", "x": 40, "y": 400, "style": "button", "action": "latch-release", "text": "Arrêter"},
+    {"var": "v5", "x": 290, "y": 20, "w": 480, "h": 225, "style": "graph", "xLabel": "temps (s)", "yLabel": "tension (V)", "yMin": -2.5, "yMax": 2.5},
+    {"var": "v6", "x": 290, "y": 262, "w": 480, "h": 200, "style": "chart", "more": ["v7"], "yLabel": "tension (V)", "yMin": 0, "history": 400}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Sa face-avant (Ctrl+E) pilote ce VI : « Exécuter ce VI », puis faites glisser la fréquence. Chaque écriture de « valeur efficace » et de « crête » ajoute un point à leur graphe déroulant."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 70, "w": 1000, "h": 470, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b1", "type": "var", "x": 40, "y": 56, "props": {"var": "v2", "access": "read"}},
+            {"id": "b2", "type": "var", "x": 40, "y": 106, "props": {"var": "v1", "access": "read"}},
+            {"id": "b3", "type": "const.f64", "x": 40, "y": 160, "props": {"value": 10000}},
+            {"id": "b4", "type": "const.i32", "x": 40, "y": 210, "props": {"value": 400}},
+            {"id": "b5", "type": "sig.sine", "x": 200, "y": 50},
+            {"id": "b6", "type": "var", "x": 40, "y": 290, "props": {"var": "v3", "access": "read"}},
+            {"id": "b7", "type": "sig.gauss", "x": 200, "y": 270},
+            {"id": "b8", "type": "num.add", "x": 390, "y": 150},
+            {"id": "b9", "type": "const.f64", "x": 480, "y": 70, "props": {"value": 0.0001}},
+            {"id": "b10", "type": "bundle", "x": 580, "y": 30, "props": {"type": "Signal", "items": ["f1", "f3"]}},
+            {"id": "b11", "type": "var", "x": 760, "y": 46, "props": {"var": "v5", "access": "write"}},
+            {"id": "b12", "type": "stat.rms", "x": 580, "y": 170},
+            {"id": "b13", "type": "var", "x": 760, "y": 174, "props": {"var": "v6", "access": "write"}},
+            {"id": "b14", "type": "arr.minmax", "x": 580, "y": 250},
+            {"id": "b15", "type": "var", "x": 760, "y": 254, "props": {"var": "v7", "access": "write"}},
+            {"id": "b16", "type": "num.inc", "x": 580, "y": 370},
+            {"id": "b17", "type": "var", "x": 760, "y": 374, "props": {"var": "v8", "access": "write"}},
+            {"id": "b18", "type": "const.i32", "x": 200, "y": 400, "props": {"value": 50}},
+            {"id": "b19", "type": "time.wait", "x": 290, "y": 390},
+            {"id": "b20", "type": "var", "x": 860, "y": 420, "props": {"var": "v4", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w20", "from": ["b1", "out"], "to": ["b5", "a"]},
+            {"id": "w21", "from": ["b2", "out"], "to": ["b5", "f"]},
+            {"id": "w22", "from": ["b3", "out"], "to": ["b5", "fe"]},
+            {"id": "w23", "from": ["b4", "out"], "to": ["b5", "n"]},
+            {"id": "w24", "from": ["b6", "out"], "to": ["b7", "sd"]},
+            {"id": "w25", "from": ["b4", "out"], "to": ["b7", "n"]},
+            {"id": "w26", "from": ["n1", "i"], "to": ["b7", "seed"]},
+            {"id": "w27", "from": ["b5", "out"], "to": ["b8", "x"]},
+            {"id": "w28", "from": ["b7", "out"], "to": ["b8", "y"]},
+            {"id": "w29", "from": ["b8", "out"], "to": ["b10", "f1"]},
+            {"id": "w30", "from": ["b9", "out"], "to": ["b10", "f3"]},
+            {"id": "w31", "from": ["b10", "out"], "to": ["b11", "in"]},
+            {"id": "w32", "from": ["b8", "out"], "to": ["b12", "x"]},
+            {"id": "w33", "from": ["b12", "out"], "to": ["b13", "in"]},
+            {"id": "w34", "from": ["b8", "out"], "to": ["b14", "a"]},
+            {"id": "w35", "from": ["b14", "max"], "to": ["b15", "in"]},
+            {"id": "w36", "from": ["n1", "i"], "to": ["b16", "x"]},
+            {"id": "w37", "from": ["b16", "out"], "to": ["b17", "in"]},
+            {"id": "w38", "from": ["b18", "out"], "to": ["b19", "ms"]},
+            {"id": "w39", "from": ["b20", "out"], "to": ["n1", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

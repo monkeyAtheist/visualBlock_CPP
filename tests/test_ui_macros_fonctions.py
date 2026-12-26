@@ -261,25 +261,34 @@ def test_completion_dans_un_noeud_de_code(app):
     page.locator('.node[data-id="k"] .code-text').dblclick()
     editor = page.locator("textarea.inline-edit.cpp")
     expect(editor).to_be_focused()
+    # 0.31 : la liste s'ouvre d'elle-même dès la deuxième lettre d'un nom ; ce qui commence comme lui
+    # d'abord, à la casse près.
     page.keyboard.type("y = CA")
-    page.keyboard.press("Control+Space")
-    items = page.locator(".code-complete .cc-label")
-    expect(items).to_have_text(["CARRE(x)"])
+    items = page.locator(".cf-complete .cf-label")
+    expect(items.first).to_have_text("CARRE(x)")
     page.keyboard.press("Enter")
     expect(editor).to_have_value("y = CARRE()")
+    # Entre ses parenthèses, l'aide de signature ; « ) » passe sur celle que la complétion a posée.
+    expect(page.locator(".cf-sig .cf-sig-call")).to_have_text("CARRE(x)")
     page.keyboard.type("x) + SE")
-    page.keyboard.press("Control+Space")
-    expect(items).to_have_text(["SEUIL = 4"])
+    expect(items.first).to_have_text("SEUIL = 4")
     page.keyboard.press("Tab")
     page.keyboard.type(";")
+    expect(editor).to_have_value("y = CARRE(x) + SEUIL;")
     page.keyboard.press("Enter")
     page.keyboard.press("Control+Space")
-    # Tout ce que le code peut nommer : ses broches, les macros-fonctions, les macros, FL_DEBUG.
-    expect(items).to_have_text(["x", "y", "CARRE(x)", "RAZ(v)", "SEUIL = 4", "FL_DEBUG"])
+    # Tout ce que le code peut nommer : ses broches, les macros-fonctions et les macros du projet, puis
+    # celles que le compilateur et Filaire définissent (FL_DEBUG…), le C++ et sa bibliothèque.
+    expect(items.nth(0)).to_have_text("x")
+    expect(items.nth(1)).to_have_text("y")
+    expect(items.nth(2)).to_have_text("CARRE(x)")
+    expect(items.nth(3)).to_have_text("RAZ(v)")
+    expect(items.nth(4)).to_have_text("SEUIL = 4")
+    expect(page.locator(".cf-complete .cf-item", has_text="FL_DEBUG")).to_have_count(1)
     page.keyboard.type("R")
-    expect(items).to_have_text(["RAZ(v)"])
+    expect(items.first).to_have_text("RAZ(v)")
     page.keyboard.press("Escape")                      # ferme la liste, pas l'éditeur
-    expect(page.locator(".code-complete")).to_have_count(0)
+    expect(page.locator(".cf-complete")).to_have_count(0)
     expect(editor).to_be_focused()
     page.keyboard.press("Backspace")
     page.keyboard.press("Control+Enter")

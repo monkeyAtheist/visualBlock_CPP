@@ -4,16 +4,18 @@
 // Ctrl+B), et sous chacun ses variables globales puis ses VI, les sous-VI rangés sous les VI qui les
 // appellent. Chaque ligne a son menu, au clic droit comme par son bouton « ⋯ ».
 
-import { h, clamp, scopeGlyph, symClass } from './util.js';
+import { h, s, clamp, scopeGlyph, symClass } from './util.js';
 import {
-  S, on, proj, docs, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, openMacros, createProject, createVi, renameVi, deleteVi,
+  S, on, proj, docs, activeDoc, activePage, activeProject, isDoc, openVi, openGlobals, openMacros, openTypes, createProject, createVi, renameVi, deleteVi,
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
-  saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, openViMacrosByName,
+  saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, openViMacrosByName, classMembers, memberKey,
+  createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
 import { pickFolder, askExample, freeName, baseName } from './workspace.js';
 import { catalog } from './catalog.js';
 import { subgroups } from './pose.js';
+import { operatorOf, OPERATORS } from './blocks.js';
 
 let view = null;
 const expanded = new Set();          // projets dépliés
@@ -62,7 +64,8 @@ export function initSidebar(diagramView) {
 let paletteKey = '';
 
 function variablesKey() {
-  return JSON.stringify(catalog(activeDoc()).filter((it) => it.type === 'var').map((it) => [it.label, it.symbol, it.tone]));
+  // Les variables, et les sous-VI, que la surcharge (0.45) montre avec leurs entrées.
+  return JSON.stringify(catalog(activeDoc()).filter((it) => it.type === 'var' || it.type === 'subvi').map((it) => [it.label, it.symbol, it.tone]));
 }
 
 function renderPaletteIfChanged() {
@@ -192,12 +195,18 @@ async function newVi(project) {
 
 async function renameViDialog(project, vi) {
   const info = S.info.projects.find((p) => p.name === project);
+  // Une surcharge (0.45) : renommée, elle devient une fonction à elle, sauf sous le nom de la sienne ; le nom d'une autre
+  // fonction surchargée est refusé.
+  const own = viFunction(project, vi);
+  const overloaded = (v) => Object.values(info.fns || {}).some((fn) => sameName(fn, v) && !sameName(fn, own));
   const name = await askText({
     title: `Renommer « ${vi} »`,
-    label: 'Nouveau nom (les appels de ce sous-VI seront mis à jour)',
+    label: viOverloads(project, vi).length ? 'Nouveau nom de fichier : renommée, cette surcharge de « ' + own + ' » devient une fonction à elle ; les appels seront mis à jour'
+      : 'Nouveau nom (les appels de ce sous-VI seront mis à jour)',
     value: vi,
     okLabel: 'Renommer',
-    validate: (v) => nameError(v) || (v !== vi && info.vis.some((x) => sameName(x, v) && x !== vi) ? 'Un VI porte déjà ce nom dans ce projet.' : null),
+    validate: (v) => nameError(v) || (v !== vi && info.vis.some((x) => sameName(x, v) && x !== vi) ? 'Un VI porte déjà ce nom dans ce projet.'
+      : overloaded(v) ? `« ${v.trim()} » est le nom d'une fonction surchargée : « Ajouter une surcharge » sur l'une des siennes en crée une autre.` : null),
   });
   if (name && name !== vi) await run(renameVi(project, vi, name));
 }
@@ -212,6 +221,60 @@ async function duplicateViDialog(project, vi) {
     validate: (v) => nameError(v) || (info.vis.some((x) => sameName(x, v)) ? 'Un VI porte déjà ce nom dans ce projet.' : null),
   });
   if (name) await run(duplicateVi(project, vi, name));
+}
+
+// Les membres d'une classe (0.41) : renommés, dupliqués, supprimés dans leur classe.
+async function renameMemberDialog(project, cls, m) {
+  const taken = classMembers(project, cls).map((x) => x.name);
+  // Une surcharge (0.45) : le nom de fonction d'une autre méthode surchargée de la classe est refusé.
+  const overloaded = (v) => m.role === 'method' && classMembers(project, cls).some((x) => x.role === 'method' && x.overload && sameName(x.overload, v)
+    && !sameName(x.overload, memberFunction(m)));
+  const name = await askText({
+    title: `Renommer « ${m.name} » (${cls})`,
+    label: 'Nouveau nom (les nœuds qui l\'appellent seront mis à jour)',
+    value: m.name,
+    okLabel: 'Renommer',
+    validate: (v) => nameError(v) || (v !== m.name && taken.some((x) => sameName(x, v) && x !== m.name) ? `La classe « ${cls} » a déjà un membre de ce nom.`
+      : overloaded(v) ? `« ${v.trim()} » est le nom d'une méthode surchargée : « Ajouter une surcharge » sur l'une des siennes en crée une autre.` : null),
+  });
+  if (name && name !== m.name) await run(renameVi(project, memberKey(cls, m.name), memberKey(cls, name)));
+}
+
+async function duplicateMemberDialog(project, cls, m) {
+  const taken = classMembers(project, cls).map((x) => x.name);
+  const name = await askText({
+    title: `Dupliquer « ${m.name} » (${cls})`,
+    label: 'Nom de la copie',
+    value: freeName(m.name + ' copie', taken),
+    okLabel: 'Dupliquer',
+    validate: (v) => nameError(v) || (taken.some((x) => sameName(x, v)) ? `La classe « ${cls} » a déjà un membre de ce nom.` : null),
+  });
+  if (name) await run(duplicateVi(project, memberKey(cls, m.name), memberKey(cls, name)));
+}
+
+async function deleteMemberDialog(project, cls, m) {
+  const yes = await askConfirm({
+    title: `Supprimer « ${m.name} » (${cls}) ?`,
+    message: 'Son fichier est déplacé dans la corbeille du workspace (le dossier « .corbeille »). Les nœuds qui l\'appellent signaleront une erreur.',
+    okLabel: 'Supprimer',
+    danger: true,
+  });
+  if (yes) await run(deleteVi(project, memberKey(cls, m.name)));
+}
+
+function memberMenu(p, cls, m, x, y) {
+  showMenu(x, y, [
+    { label: 'Ouvrir', action: () => run(openVi(p.name, memberKey(cls, m.name))) },
+    { label: 'Page des types', action: () => openTypes(p.name) },
+    '-',
+    // La surcharge (0.45) : une copie, de même nom de fonction, dont les entrées restent à changer ; un autre constructeur.
+    m.role === 'destructor' ? null : { label: m.role === 'constructor' ? 'Ajouter un constructeur' : 'Ajouter une surcharge',
+      action: () => run(createOverload(p.name, memberKey(cls, m.name))) },
+    { label: 'Renommer…', action: () => renameMemberDialog(p.name, cls, m) },
+    { label: 'Dupliquer…', disabled: m.role === 'destructor', action: () => duplicateMemberDialog(p.name, cls, m) },
+    '-',
+    { label: 'Supprimer…', danger: true, action: () => deleteMemberDialog(p.name, cls, m) },
+  ]);
 }
 
 async function deleteViDialog(project, vi) {
@@ -325,7 +388,9 @@ function projectMenu(p, x, y) {
     '-',
     { label: 'Nouveau VI…', action: () => newVi(p.name) },
     { label: 'Variables globales', action: () => openGlobals(p.name) },
+    { label: 'Types', action: () => openTypes(p.name) },
     { label: 'Macros', action: () => openMacros(p.name) },
+    { label: 'Ajouter une bibliothèque (DLL)…', action: () => newLibrary(p.name) },   // 0.49
     {
       // La norme du C++ de ses programmes (0.28) : le C++20 apporte __VA_OPT__ aux macros variadiques.
       label: 'Norme du C++',
@@ -356,7 +421,58 @@ function globalsMenu(p, x, y) {
   ]);
 }
 
+// Les types du projet (0.38) : ouvrir leur page, ou y ajouter un cluster, une énumération (0.39), une classe (0.41), une
+// interface (0.44).
+function typesMenu(p, x, y) {
+  const add = (key) => () => {
+    openTypes(p.name);
+    setTimeout(() => document.querySelector(`#page [data-key="${key}"]`)?.click(), 0);
+  };
+  showMenu(x, y, [
+    { label: 'Ouvrir', action: () => openTypes(p.name) },
+    { label: 'Ajouter un cluster', action: add('t-add') },
+    { label: 'Ajouter une énumération', action: add('t-add-enum') },
+    { label: 'Ajouter une classe', action: add('t-add-class') },   // 0.41
+    { label: 'Ajouter une interface', action: add('t-add-interface') },   // 0.44
+  ]);
+}
+
 // Les macros du projet (0.25) : ouvrir leur page, ou y ajouter une macro.
+// Une bibliothèque (0.49) : son nom, celui de son fichier dans dll/ ; elle commence sans fonction, sa page la remplit.
+async function newLibrary(project) {
+  const taken = projectLibraries(project).map((l) => l.name.toLowerCase());
+  const name = await askText({
+    title: 'Nouvelle bibliothèque (DLL)',
+    label: 'Son nom (celui de la DLL sans « .dll », par exemple)',
+    okLabel: 'Créer',
+    validate: (v) => (!v ? 'Saisissez un nom.'
+      : !/^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(v) ? 'Des lettres sans accent, des chiffres, « _ » ou « - », une lettre d\'abord.'
+        : taken.includes(v.toLowerCase()) ? 'Le projet a déjà une bibliothèque de ce nom.' : null),
+  });
+  if (name) await run(createLibrary(project, name, name + '.dll'));
+}
+
+function libraryMenu(p, lib, x, y) {
+  showMenu(x, y, [
+    { label: 'Ouvrir', action: () => openLibrary(p.name, lib.name) },
+    { label: 'Ajouter une bibliothèque (DLL)…', action: () => newLibrary(p.name) },
+    { label: 'Ouvrir le dossier dll', action: () => run(reveal('dll', p.name)) },
+    '-',
+    {
+      label: 'Supprimer…', danger: true,
+      action: async () => {
+        const yes = await askConfirm({
+          title: `Supprimer la bibliothèque « ${lib.name} » ?`,
+          message: 'Sa définition et son en-tête vont dans la corbeille du workspace ; la DLL reste dans le dossier dll/. Les blocs de ses fonctions signaleront une erreur.',
+          okLabel: 'Supprimer',
+          danger: true,
+        });
+        if (yes) await run(deleteLibrary(p.name, lib.name));
+      },
+    },
+  ]);
+}
+
 function macrosMenu(p, x, y) {
   showMenu(x, y, [
     { label: 'Ouvrir', action: () => openMacros(p.name) },
@@ -370,12 +486,27 @@ function macrosMenu(p, x, y) {
   ]);
 }
 
+// Ouvre un VI sur sa face-avant (0.59).
+async function openFace(project, vi) {
+  await openVi(project, vi);
+  const doc = S.tabs.find((d) => isDoc(d) && d.project === project && d.name === vi);
+  if (doc) showFace(doc, true);
+}
+
+// Le dessin d'une face-avant, pour l'arborescence : un pupitre, un voyant et deux réglettes.
+const faceGlyph = () => s('svg', { viewBox: '0 0 14 12', width: 14, height: 12, 'aria-hidden': 'true' },
+  s('rect', { x: 0.5, y: 0.5, width: 13, height: 11, fill: 'none', stroke: 'currentColor' }),
+  s('circle', { cx: 3.5, cy: 4, r: 1.5, fill: 'currentColor' }),
+  s('path', { d: 'M7 4h4.5M2.5 8h9', fill: 'none', stroke: 'currentColor' }));
+
 function viMenu(p, vi, x, y) {
   showMenu(x, y, [
     { label: 'Ouvrir', action: () => run(openVi(p.name, vi)) },
+    { label: 'Ouvrir sa face-avant', hint: 'Ctrl+E', action: () => run(openFace(p.name, vi)) },   // 0.59
     { label: 'Définir comme VI principal', disabled: p.main === vi, action: () => run(setMain(p.name, vi)) },
     { label: 'Macros du VI', action: () => run(openViMacrosByName(p.name, vi)) },   // 0.28
     '-',
+    { label: 'Ajouter une surcharge', action: () => run(createOverload(p.name, vi)) },   // 0.45
     { label: 'Renommer…', action: () => renameViDialog(p.name, vi) },
     { label: 'Dupliquer…', action: () => duplicateViDialog(p.name, vi) },
     '-',
@@ -483,6 +614,9 @@ export function showInTree(project, vi = null, pageKind = 'globals') {
   setTimeout(() => row.classList.remove('flash'), 1600);
 }
 
+// Le nom d'une ligne : celui de la fonction, et pour une surcharge (0.45), en plus discret, les noms de ses entrées.
+const treeName = (shown) => h('span', { class: 'tree-name' }, shown.name, shown.sig ? h('span', { class: 'tree-sig' }, ' ' + shown.sig) : null);
+
 export function renderTree() {
   const root = document.getElementById('tree');
   if (!S.info) return;
@@ -560,6 +694,23 @@ export function renderTree() {
     h('span', { class: 'tree-name' }, 'Variables globales'),
     count ? h('span', { class: 'tree-count' }, String(count)) : null,
     moreButton('Actions sur les variables globales', (x, y) => globalsMenu(p, x, y))));
+    // Ses types (0.38), les clusters et les énumérations (0.39), sur une page à eux.
+    const typeCount = (p.types || []).length;
+    root.append(h('div', {
+      class: 'tree-row vi types' + (page?.kind === 'types' && page.project === p.name ? ' active' : ''),
+      dataset: { project: p.name, page: 'types' },
+      title: 'Types du projet : ses clusters, qui réunissent plusieurs valeurs sous un nom, et ses énumérations, des listes de noms',
+      onclick: () => openTypes(p.name),
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        typesMenu(p, e.clientX, e.clientY);
+      },
+    },
+    h('span', { class: 'twisty' }),
+    h('span', { class: 'vi-icon type-icon' }, '{}'),
+    h('span', { class: 'tree-name' }, 'Types'),
+    typeCount ? h('span', { class: 'tree-count' }, String(typeCount)) : null,
+    moreButton('Actions sur les types', (x, y) => typesMenu(p, x, y))));
     // Ses macros (0.25), sur une page à elles aussi.
     const macroCount = (p.macros || []).length;
     root.append(h('div', {
@@ -577,6 +728,149 @@ export function renderTree() {
     h('span', { class: 'tree-name' }, 'Macros'),
     macroCount ? h('span', { class: 'tree-count' }, String(macroCount)) : null,
     moreButton('Actions sur les macros', (x, y) => macrosMenu(p, x, y))));
+
+    // Ses bibliothèques (0.49) : une ligne chacune, ses fonctions dessous, qui se glissent sur un diagramme comme des blocs.
+    for (const lib of projectLibraries(p.name)) {
+      const key = [p.name, '#dll', lib.name].join('\n');
+      const fns = lib.blocks || [];
+      const libOpen = !collapsed.has(key);
+      const trouble = !lib.headerFound ? 'son en-tête manque' : lib.broken ? `${lib.broken} fonction${lib.broken > 1 ? 's' : ''} cochée${lib.broken > 1 ? 's' : ''} sans bloc` : '';
+      root.append(h('div', {
+        class: 'tree-row vi library-row' + (page?.kind === 'library' && page.project === p.name && page.library === lib.name ? ' active' : '') + (trouble ? ' warn' : ''),
+        dataset: { project: p.name, library: lib.name },
+        title: `Bibliothèque « ${lib.name} » (dll/${lib.name}.json)` + (trouble ? ` : ${trouble}` : '') + '. Ses fonctions se glissent sur un diagramme.',
+        onclick: () => openLibrary(p.name, lib.name),
+        oncontextmenu: (e) => {
+          e.preventDefault();
+          libraryMenu(p, lib, e.clientX, e.clientY);
+        },
+      },
+      h('span', {
+        class: 'twisty' + (fns.length ? ' fold' : ''),
+        title: fns.length ? (libOpen ? 'Replier ses fonctions' : 'Montrer ses fonctions') : null,
+        onclick: fns.length ? (e) => {
+          e.stopPropagation();
+          if (libOpen) collapsed.add(key);
+          else collapsed.delete(key);
+          saveTree();
+          renderTree();
+        } : null,
+      }, fns.length ? (libOpen ? '▾' : '▸') : ''),
+      h('span', { class: 'vi-icon dll-icon' }, 'DLL'),
+      h('span', { class: 'tree-name' }, lib.name),
+      fns.length ? h('span', { class: 'tree-count' }, String(fns.length)) : null,
+      moreButton('Actions sur la bibliothèque', (x, y) => libraryMenu(p, lib, x, y))));
+      if (!libOpen) continue;
+      for (const fn of fns) {
+        root.append(h('div', {
+          class: 'tree-row vi member-row dll-fn-row',
+          dataset: { project: p.name, library: lib.name, fn },
+          draggable: 'true',
+          title: `Fonction « ${fn} » de la bibliothèque « ${lib.name} » : glissez-la sur un diagramme`,
+          onclick: () => openLibrary(p.name, lib.name),
+          ondragstart: (e) => {
+            e.dataTransfer.setData('application/x-filaire', JSON.stringify({ type: `dll.${lib.name}.${fn}`, project: p.name }));
+            e.dataTransfer.effectAllowed = 'copy';
+          },
+        },
+        h('span', { class: 'twisty' }),
+        h('span', { class: 'vi-icon member-icon' }, 'ƒ'),
+        h('span', { class: 'tree-name' }, fn)));
+      }
+    }
+
+    // Ses classes (0.41) : une ligne chacune, ses membres dessous, qui s'ouvrent comme des VI. Glissé sur un diagramme,
+    // un membre pose ce qui l'exécute : « Méthode » pour une méthode, « Instancier » pour le constructeur, « Détruire »
+    // pour le destructeur ; la classe elle-même pose « Instancier » (0.42).
+    const ROLE_GLYPH = { constructor: '+', destructor: '×', method: 'ƒ' };
+    const ROLE_WORD = { constructor: 'Constructeur', destructor: 'Destructeur', method: 'Méthode' };
+    for (const t of (p.types || []).filter((x) => x.kind === 'class')) {
+      const key = [p.name, '#classe', t.name].join('\n');
+      const members = classMembers(p.name, t.name);
+      const unfolded = !collapsed.has(key);
+      // Une interface (0.44) ne s'instancie pas : elle ne se glisse pas.
+      const iface = !!t.interface;
+      root.append(h('div', {
+        class: 'tree-row vi class-row' + (iface ? ' interface-row' : ''),
+        dataset: { project: p.name, cls: t.name },
+        draggable: iface ? null : 'true',
+        // Finale, à instance unique (0.47) : glissée, une classe à instance unique pose « Instancier », qui rend son objet.
+        title: `${iface ? 'Interface' : t.singleton ? 'Classe à instance unique' : t.final ? 'Classe finale' : 'Classe'} « ${t.name} »${t.base ? `, dérivée de « ${t.base} »` : ''}`
+          + `${t.description ? ' : ' + t.description.replace(/\.$/, '') : ''}`
+          + (iface ? '' : t.singleton ? '. Glissez-la sur un diagramme pour obtenir son instance.' : '. Glissez-la sur un diagramme pour l\'instancier.'),
+        onclick: () => openTypes(p.name),
+        oncontextmenu: (e) => {
+          e.preventDefault();
+          typesMenu(p, e.clientX, e.clientY);
+        },
+        ondragstart: iface ? null : (e) => {
+          e.dataTransfer.setData('application/x-filaire', JSON.stringify({ type: 'new', props: { type: t.name }, project: p.name }));
+          e.dataTransfer.effectAllowed = 'copy';
+        },
+      },
+      h('span', {
+        class: 'twisty' + (members.length ? ' fold' : ''),
+        title: members.length ? (unfolded ? 'Replier ses membres' : 'Montrer ses membres') : null,
+        onclick: members.length ? (e) => {
+          e.stopPropagation();
+          if (unfolded) collapsed.add(key);
+          else collapsed.delete(key);
+          saveTree();
+          renderTree();
+        } : null,
+      }, members.length ? (unfolded ? '▾' : '▸') : ''),
+      h('span', { class: 'vi-icon class-icon' }, iface ? '◇' : '◆'),
+      h('span', { class: 'tree-name' }, t.name),
+      t.singleton ? h('span', { class: 'tree-tag', title: 'Une seule instance, créée à son premier usage' }, 'unique')
+        : t.final ? h('span', { class: 'tree-tag', title: 'Aucune classe n\'en dérive' }, 'finale') : null,
+      members.length ? h('span', { class: 'tree-count' }, String(members.length)) : null));
+      if (!unfolded) continue;
+      const order = { constructor: 0, destructor: 1, method: 2, operator: 3 };
+      const rank = (m) => order[m.op ? 'operator' : m.role] * 10 + (m.op ? OPERATORS.findIndex((o) => o.op === m.op) : 0);
+      for (const m of [...members].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'fr'))) {
+        const vi = memberKey(t.name, m.name);
+        const doc = S.tabs.find((d) => isDoc(d) && d.project === p.name && d.name === vi);
+        const hasErrors = proj(p.name).analysis?.vis?.[vi]?.ok === false;
+        // Un constructeur parmi plusieurs (0.45) : « Instancier » le choisit.
+        const several = members.filter((x) => x.role === 'constructor').length > 1;
+        // Un opérateur (0.46) pose le bloc qui l'applique : « Additionner » pour « + ».
+        const op = m.op ? operatorOf(m.op) : null;
+        const item = m.role === 'constructor' ? { type: 'new', props: several ? { type: t.name, ctor: m.name } : { type: t.name } }
+          : m.role === 'destructor' ? { type: 'delete', props: { type: t.name } } : op ? { type: op.block } : { type: 'invoke', props: { type: t.name, method: m.name } };
+        root.append(h('div', {
+          class: 'tree-row vi member-row' + (shown && doc === shown ? ' active' : ''),
+          style: { paddingLeft: '40px' },
+          dataset: { project: p.name, vi, member: m.name, role: m.role },
+          draggable: 'true',
+          title: `${op ? `Opérateur ${m.op}` : m.static ? 'Méthode de classe' : ROLE_WORD[m.role]}${m.const ? (op ? ' constant' : ' constante') : ''}`
+            + `${m.private ? ' privée' : m.protected ? ' protégée' : ''}${m.pure || iface ? ' virtuel' + (op ? '' : 'le') + ' pur' + (op ? '' : 'e') : m.virtual ? (op ? ' virtuel' : ' virtuelle') : ''} de `
+            + `${iface ? 'l\'interface' : 'la classe'} « ${t.name} »${m.description ? ' : ' + m.description.replace(/\.$/, '') : ''}. Glissez-le sur un diagramme pour ${
+              m.role === 'constructor' ? 'instancier la classe' : m.role === 'destructor' ? 'détruire un objet' : op ? `poser « ${op.name} », qui l'applique` : 'l\'appeler'}.`,
+          onclick: () => run(openVi(p.name, vi)),
+          oncontextmenu: (e) => {
+            e.preventDefault();
+            memberMenu(p, t.name, m, e.clientX, e.clientY);
+          },
+          ondragstart: (e) => {
+            e.dataTransfer.setData('application/x-filaire', JSON.stringify({ ...item, project: p.name }));
+            e.dataTransfer.effectAllowed = 'copy';
+          },
+        },
+        h('span', { class: 'twisty' }),
+        h('span', { class: 'vi-icon member-icon' }, op ? op.glyph : ROLE_GLYPH[m.role]),
+        treeName(memberShown(p.name, t.name, m)),
+        m.private ? h('span', { class: 'tree-tag', title: 'Méthode privée : seuls les membres de la classe l\'appellent' }, 'privée') : null,
+        m.protected ? h('span', { class: 'tree-tag', title: 'Méthode protégée : les membres de la classe et des classes qui en dérivent l\'appellent' }, 'protégée') : null,
+        !iface && (m.pure || m.virtual) ? h('span', { class: 'tree-tag', title: m.pure ? 'Virtuelle pure : pas de code, les classes dérivées la redéfinissent'
+          : 'Virtuelle : une classe dérivée peut la redéfinir' }, m.pure ? 'pure' : 'virtuelle') : null,
+        // Une méthode de classe, une méthode constante (0.47).
+        m.static ? h('span', { class: 'tree-tag', title: 'Méthode de classe : elle s\'exécute sans objet' }, 'de classe') : null,
+        m.const ? h('span', { class: 'tree-tag', title: 'Constante : elle ne change pas l\'objet' }, op ? 'constant' : 'constante') : null,
+        doc?.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
+        hasErrors ? h('span', { class: 'dot-error', title: 'Ce membre contient des erreurs' }) : null,
+        moreButton(`Actions sur « ${m.name} »`, (x, y) => memberMenu(p, t.name, m, x, y))));
+      }
+    }
 
     const analysis = proj(p.name).analysis;
     const calls = flat ? new Map() : callsOf(p);
@@ -618,10 +912,20 @@ export function renderTree() {
         } : null,
       }, kids.length ? (unfolded ? '▾' : '▸') : ''),
       h('span', { class: 'vi-icon' + (isMain ? ' main' : '') }, isMain ? '▶' : '▣'),
-      h('span', { class: 'tree-name' }, vi),
+      treeName(viShown(p.name, vi)),
       again ? h('span', { class: 'tree-tag', title: 'Ce VI s\'appelle lui-même, directement ou non' }, 'récursif') : null,
       doc?.dirty ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null,
       hasErrors ? h('span', { class: 'dot-error', title: 'Ce VI contient des erreurs' }) : null,
+      // Sa face-avant (0.59), d'un clic : ses commandes et ses indicateurs, pour l'exécuter seul.
+      h('button', {
+        class: 'row-action face-action' + (doc?.face ? ' shown' : ''),
+        title: `Ouvrir la face-avant de « ${vi} »`,
+        'aria-label': `Ouvrir la face-avant de « ${vi} »`,
+        onclick: (e) => {
+          e.stopPropagation();
+          run(openFace(p.name, vi));
+        },
+      }, faceGlyph()),
       moreButton(`Actions sur le VI « ${vi} »`, (x, y) => viMenu(p, vi, x, y))));
       if (unfolded) {
         for (const kid of kids) addVi(kid, depth + 1, [...trail, vi]);

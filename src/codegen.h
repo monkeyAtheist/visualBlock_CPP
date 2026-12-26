@@ -58,6 +58,21 @@ struct GeneratedProject {
     std::vector<GeneratedFile> files;
     std::vector<std::string> sources;       // .cpp générés, relatifs à build/gen
     std::string exeName;                    // nom de l'exécutable, sans extension
+    bool instruments = false;               // il parle à des instruments (0.30) : sockets, VISA chargé à la demande
+    bool links = false;                     // il a des liaisons (0.35) : port série, TCP, UDP, pipes, programmes lancés
+    bool web = false;                       // il fait des requêtes web (0.36) : WinHTTP, ou libcurl chargée à la demande
+    bool ssh = false;                       // il se sert de SSH (0.37) : son point d'entrée rend le mot de passe à ssh
+    bool system = false;                    // il se sert du système (0.48) : user32 et advapi32 sous Windows
+    bool image = false;                     // il se sert d'images (0.50) : gdi32, user32 et shell32 sous Windows
+    bool video = false;                     // il se sert d'une caméra ou d'une vidéo (0.51) : un fil de capture (-pthread)
+    bool sound = false;                     // il se sert d'un son (0.52) : un fil pour le son joué sans attendre, ALSA (-ldl)
+    bool wifi = false;                      // il se sert du Wi-Fi (0.53) : Native Wifi chargé à la demande, ou netlink
+    bool bluetooth = false;                 // il se sert du Bluetooth (0.54) : WinRT chargé à la demande, ou le bus D-Bus
+    bool dll = false;                       // il appelle des bibliothèques (0.49) : dlopen hors de Windows
+    bool panel = false;                     // un VI exécuté depuis sa face-avant (0.59) : un serveur local, son fil (-pthread)
+    bool window = false;                    // un programme à IHM (0.61) : sa fenêtre, pas de console sous Windows (-mwindows)
+    // Les DLL à copier à côté de l'exécutable (0.49) : leur fichier, et le nom qu'elles y prennent.
+    std::vector<std::pair<fs::path, std::string>> copies;
 };
 
 // En-tête et source d'un VI. Le VI doit être sans erreur (ViAnalysis::ok).
@@ -69,15 +84,40 @@ std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnaly
 
 // fl_globals.h et fl_globals.cpp : les variables globales et les constantes du projet.
 std::vector<GeneratedFile> generateGlobals(const Project& project, const ProjectAnalysis& analysis);
+// fl_types.h et fl_types.cpp : les types nommés du projet (0.38), une struct par cluster.
+std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAnalysis& analysis);
 // fl_macros.h : les macros du projet (0.25), incluses par chaque VI quand le projet en a.
 GeneratedFile generateMacros(const Project& project);
+
+// Le projet a des tâches (0.29), une boucle For aux tours parallèles (0.34) ou une liaison qui travaille en
+// arrière-plan (0.35) : son code se compile avec les fils d'exécution (FLRT_TASKS, -pthread).
+bool usesTasks(const Project& project);
 
 // main.cpp exécutant le VI indiqué.
 GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
 
 // Tout le nécessaire pour compiler le VI principal du projet. Échoue si le VI principal ou l'un
 // des VI qu'il appelle contient des erreurs.
-bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err);
+//
+// face (0.59) : le nom d'un VI à exécuter seul, depuis sa face-avant, à la place du VI principal. Le programme est fait de
+// ce VI et de ceux qu'il appelle ; son point d'entrée, face_<VI>_main.cpp, appelle la variante du VI dont les entrées et
+// les sorties sont des commandes et des indicateurs (face_<VI>.cpp). Échoue pour un VI qui ne s'exécute pas seul.
+//
+// ihm (0.61) : le VI principal dont la face-avant est l'IHM du programme (« ihm » de sa face-avant, en service) donne un
+// programme à IHM : son point d'entrée, main.cpp, est celui d'un VI exécuté seul, qui sert la page de sa face-avant
+// (fl_ihm_page.cpp) et l'ouvre dans sa fenêtre. Faux : le programme console, quoi que dise le VI.
+bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err,
+                     const std::string& face = std::string(), bool ihm = true);
+
+// Pourquoi ce VI ne s'exécute pas seul, depuis sa face-avant (0.59) : un membre de classe, un VI générique, une forme
+// variadique. Vide s'il le peut.
+std::string faceRefusal(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
+// Les variables d'un VI qui vont sur sa face-avant, par leur identifiant : vrai pour une commande (une entrée, une entrée et
+// sortie, une variable locale posée en commande), faux pour un indicateur (une sortie, une variable locale posée). Une
+// référence, un objet, une session n'y vont pas.
+std::map<std::string, bool> faceBindings(const Vi& vi, const ViAnalysis& va);
+// Le nom du programme d'un VI exécuté seul, et le début du nom de ses fichiers : face_<VI>.
+std::string faceName(const ProjectAnalysis& analysis, const std::string& viName);
 
 // Rend à son nœud la ligne « line » (à partir de 1) du fichier généré « file », nommé comme le
 // compilateur le nomme : seul compte le nom, sans les dossiers.

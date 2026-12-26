@@ -1,0 +1,71 @@
+#!/bin/bash
+# Installe ce qu'il faut pour compiler Filaire et jouer ses essais sous Ubuntu ou Debian : WSL, une machine Linux, ou le
+# script de préparation d'une session cloud de Claude Code. À lancer en administrateur (sudo), depuis la racine du dépôt.
+#
+#   tools/installer-dependances.sh               le nécessaire, et ce qui est facultatif
+#   tools/installer-dependances.sh --windows     en plus : MinGW-w64 et Wine (tests/test_windows.py, tools/windows/)
+#   tools/installer-dependances.sh --verifier    n'installe rien : dit ce que la machine a, et ce qui lui manque
+#
+# Ce que les essais demandent :
+#   - nécessaire : g++, clang++, cmake, python3 avec pytest et playwright, un Chromium pour Playwright, node et eslint ;
+#   - facultatif, les essais concernés sont sautés sans eux : numpy, scipy, Pillow, OpenCV (calcul, signal, image, son,
+#     vidéo, Wi-Fi) ; FFmpeg ; D-Bus (Bluetooth) ; xvfb, openbox et xdotool (la fenêtre d'un programme à l'écran) ;
+#     MinGW-w64 et Wine (les branches Windows exécutées).
+# Là où Playwright ne peut pas télécharger son Chromium mais où un Chrome est installé (une session cloud) :
+#   export FILAIRE_CHROMIUM=/chemin/de/chrome      les essais le prennent (tests/harness.py)
+# Chaque étape dit si elle a réussi ; une étape manquée n'arrête pas les suivantes. N'a été exécuté, à ce jour, que par
+# morceaux sur la machine où Filaire a été écrit (Ubuntu 24.04) : relisez ce qu'il affiche.
+set -u
+MODE="${1:-}"
+
+a() { command -v "$1" > /dev/null 2>&1; }
+module() { python3 -c "import $1" > /dev/null 2>&1; }
+
+bilan() {
+  echo "--- ce que la machine a"
+  for outil in g++ clang++ cmake python3 node eslint; do
+    if a "$outil"; then echo "  $outil : $("$outil" --version 2>&1 | head -1)"; else echo "  $outil : ABSENT (nécessaire)"; fi
+  done
+  for outil in zip unzip; do
+    if a "$outil"; then echo "  $outil : présent"; else echo "  $outil : ABSENT (nécessaire pour empaqueter une version)"; fi
+  done
+  for m in pytest playwright; do
+    if module "$m"; then echo "  python : $m présent"; else echo "  python : $m ABSENT (nécessaire)"; fi
+  done
+  if [ -n "${FILAIRE_CHROMIUM:-}" ]; then
+    if [ -x "$FILAIRE_CHROMIUM" ]; then echo "  Chromium des essais : $FILAIRE_CHROMIUM (FILAIRE_CHROMIUM)"; else echo "  FILAIRE_CHROMIUM désigne $FILAIRE_CHROMIUM, qui n'existe pas"; fi
+  else
+    chemin="$(python3 -c 'from playwright.sync_api import sync_playwright
+with sync_playwright() as p: print(p.chromium.executable_path)' 2> /dev/null)"
+    if [ -n "$chemin" ] && [ -x "$chemin" ]; then echo "  Chromium de Playwright : présent"; else echo "  Chromium de Playwright : ABSENT (python3 -m playwright install chromium, ou FILAIRE_CHROMIUM)"; fi
+  fi
+  for m in numpy scipy PIL cv2; do
+    if module "$m"; then echo "  python : $m présent"; else echo "  python : $m absent (facultatif : des essais seront sautés)"; fi
+  done
+  for outil in ffmpeg ffprobe openssl dbus-daemon busctl xvfb-run openbox xdotool x86_64-w64-mingw32-g++; do
+    if a "$outil"; then echo "  $outil : présent"; else echo "  $outil : absent (facultatif)"; fi
+  done
+  # Debian et Ubuntu rangent wine64 hors du PATH.
+  if a wine64 || [ -x /usr/lib/wine/wine64 ]; then echo "  wine64 : présent"; else echo "  wine64 : absent (facultatif)"; fi
+}
+
+if [ "$MODE" = "--verifier" ]; then bilan; exit 0; fi
+
+etape() { echo "--- $1"; shift; if "$@"; then echo "    fait"; else echo "    ÉCHEC : $*"; fi; }
+export DEBIAN_FRONTEND=noninteractive
+etape "liste des paquets" apt-get update -q
+etape "compilateurs et outils" apt-get install -y -q g++ clang cmake make python3 python3-pip nodejs npm zip unzip
+etape "facultatif : écran virtuel, FFmpeg, D-Bus, OpenSSL" apt-get install -y -q xvfb openbox xdotool ffmpeg dbus openssl
+if [ "$MODE" = "--windows" ]; then
+  etape "MinGW-w64 et Wine" apt-get install -y -q g++-mingw-w64-x86-64-posix wine64
+fi
+# pip refuse d'écrire dans le Python du système depuis Ubuntu 23.04 (PEP 668) : on le lui demande explicitement.
+PIP="python3 -m pip install -q"
+python3 -m pip install --help 2> /dev/null | grep -q -- "--break-system-packages" && PIP="$PIP --break-system-packages"
+etape "pytest et Playwright" $PIP pytest playwright
+etape "facultatif : numpy, scipy, Pillow, OpenCV" $PIP numpy scipy pillow opencv-python-headless
+if [ -z "${FILAIRE_CHROMIUM:-}" ]; then
+  etape "le Chromium de Playwright" python3 -m playwright install --with-deps chromium
+fi
+a eslint || etape "ESLint" npm install -g eslint
+bilan

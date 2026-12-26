@@ -1,0 +1,1078 @@
+{
+  "format": "filaire-instrument-profile",
+  "schemaVersion": 1,
+  "id": "owon.xdm2041",
+  "name": "OWON XDM2041",
+  "kind": "dmm",
+  "protocol": "scpi",
+  "revision": 1,
+  "sources": {
+    "manual": "https://files.owon.com.cn/probook/XDM2041_Digital_Multimeter_Programming_Manual.pdf",
+    "user_manual": "https://files.owon.com.cn/probook/XDM2041_USER_MANUAL.pdf",
+    "community": "https://www.sigrok.org/wiki/Owon_XDM2041"
+  },
+  "commands": [
+    {
+      "id": "idn",
+      "category": "Système",
+      "label": "Identification",
+      "template": "*IDN?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read",
+      "notes": "Le manuel omet le point d’interrogation dans son titre ; syntaxe SCPI de requête."
+    },
+    {
+      "id": "reset",
+      "category": "Système",
+      "label": "Réinitialiser",
+      "template": "*RST",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_dcv",
+      "category": "Configuration",
+      "label": "Configurer Tension continue",
+      "template": "CONF:VOLT:DC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_acv",
+      "category": "Configuration",
+      "label": "Configurer Tension alternative",
+      "template": "CONF:VOLT:AC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_dci",
+      "category": "Configuration",
+      "label": "Configurer Courant continu",
+      "template": "CONF:CURR:DC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_aci",
+      "category": "Configuration",
+      "label": "Configurer Courant alternatif",
+      "template": "CONF:CURR:AC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_res",
+      "category": "Configuration",
+      "label": "Configurer Résistance 2 fils",
+      "template": "CONF:RES",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_fres",
+      "category": "Configuration",
+      "label": "Configurer Résistance 4 fils",
+      "template": "CONF:FRES",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_freq",
+      "category": "Configuration",
+      "label": "Configurer Fréquence",
+      "template": "CONF:FREQ",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_period",
+      "category": "Configuration",
+      "label": "Configurer Période",
+      "template": "CONF:PER",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_cap",
+      "category": "Configuration",
+      "label": "Configurer Capacité",
+      "template": "CONF:CAP",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_diode",
+      "category": "Configuration",
+      "label": "Configurer Diode",
+      "template": "CONF:DIOD",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_cont",
+      "category": "Configuration",
+      "label": "Configurer Continuité",
+      "template": "CONF:CONT",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_dcv_range",
+      "category": "Configuration",
+      "label": "Tension continue avec calibre",
+      "template": "CONF:VOLT:DC {range}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "range",
+          "type": "number",
+          "values": [
+            0.5,
+            5,
+            50,
+            500,
+            1000
+          ],
+          "unit": "V",
+          "example": 0.5
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_acv_range",
+      "category": "Configuration",
+      "label": "Tension alternative avec calibre",
+      "template": "CONF:VOLT:AC {range}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "range",
+          "type": "number",
+          "values": [
+            0.5,
+            5,
+            50,
+            500,
+            750
+          ],
+          "unit": "V",
+          "example": 0.5
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_res_range",
+      "category": "Configuration",
+      "label": "Résistance 2 fils avec calibre",
+      "template": "CONF:RES {range}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "range",
+          "type": "number",
+          "values": [
+            500,
+            5000,
+            50000,
+            500000,
+            5000000,
+            50000000
+          ],
+          "unit": "ohm",
+          "example": 500
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_fres_range",
+      "category": "Configuration",
+      "label": "Résistance 4 fils avec calibre",
+      "template": "CONF:FRES {range}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "range",
+          "type": "number",
+          "values": [
+            500,
+            5000,
+            50000
+          ],
+          "unit": "ohm",
+          "example": 500
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_cap_range",
+      "category": "Configuration",
+      "label": "Capacité avec calibre",
+      "template": "CONF:CAP {range}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "range",
+          "type": "number",
+          "values": [
+            5e-08,
+            5e-07,
+            5e-06,
+            5e-05,
+            0.0005,
+            0.005,
+            0.05
+          ],
+          "unit": "F",
+          "example": 5e-08
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "conf_temp",
+      "category": "Configuration",
+      "label": "Température RTD",
+      "template": "CONF:TEMP:RTD {sensor}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "sensor",
+          "type": "enum",
+          "values": [
+            "PT100",
+            "KITS90"
+          ],
+          "example": "PT100"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "func_main_get",
+      "category": "Configuration",
+      "label": "Fonction principale",
+      "template": "FUNC1?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "func_second_get",
+      "category": "Configuration",
+      "label": "Fonction secondaire",
+      "template": "FUNC2?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "func_second_set",
+      "category": "Configuration",
+      "label": "Fonction secondaire",
+      "template": "FUNC2 \"{function}\"",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "function",
+          "type": "enum",
+          "values": [
+            "NONE",
+            "FREQ"
+          ],
+          "example": "NONE"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "rtd_type_set",
+      "category": "Réglages / calcul",
+      "label": "Type RTD",
+      "template": "TEMP:RTD:TYP {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "PT100",
+            "KITS90"
+          ],
+          "example": "PT100"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "rtd_type_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Type RTD",
+      "template": "TEMP:RTD:TYP?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "rtd_unit_set",
+      "category": "Réglages / calcul",
+      "label": "Unité température",
+      "template": "TEMP:RTD:UNIT {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "C",
+            "F",
+            "K"
+          ],
+          "example": "C"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "rtd_show_set",
+      "category": "Réglages / calcul",
+      "label": "Affichage température",
+      "template": "TEMP:RTD:SHOW {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "TEMP",
+            "MEAS",
+            "ALL"
+          ],
+          "example": "TEMP"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "threshold_set",
+      "category": "Réglages / calcul",
+      "label": "Seuil continuité",
+      "template": "CONT:THRE {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "ohm",
+          "example": 20
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "rate_set",
+      "category": "Réglages / calcul",
+      "label": "Cadence",
+      "template": "RATE {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "L",
+            "M",
+            "F"
+          ],
+          "example": "L"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "rate_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Cadence",
+      "template": "RATE?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "beeper_set",
+      "category": "Réglages / calcul",
+      "label": "Buzzer",
+      "template": "SYST:BEEP:STAT {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "example": "ON"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "beeper_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Buzzer",
+      "template": "SYST:BEEP:STAT?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "calc_func_set",
+      "category": "Réglages / calcul",
+      "label": "Mode mathématique",
+      "template": "CALC:FUNC {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "enum",
+          "values": [
+            "NULL",
+            "DB",
+            "DBM",
+            "AVER"
+          ],
+          "example": "NULL"
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "calc_func_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Mode mathématique",
+      "template": "CALC:FUNC?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "calc_db_set",
+      "category": "Réglages / calcul",
+      "label": "Référence dB",
+      "template": "CALC:DB:REF {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "ohm",
+          "example": 50
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "calc_db_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Référence dB",
+      "template": "CALC:DB:REF?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "calc_dbm_set",
+      "category": "Réglages / calcul",
+      "label": "Référence dBm",
+      "template": "CALC:DBM:REF {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "unit": "ohm",
+          "example": 50
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "calc_dbm_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Référence dBm",
+      "template": "CALC:DBM:REF?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "calc_null_set",
+      "category": "Réglages / calcul",
+      "label": "Offset relatif",
+      "template": "CALC:NULL:OFFS {value}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "example": 0
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "calc_null_get",
+      "category": "Réglages / calcul",
+      "label": "Lire Offset relatif",
+      "template": "CALC:NULL:OFFS?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "calc_off",
+      "category": "Calcul",
+      "label": "Désactiver calcul",
+      "template": "CALC:STAT OFF",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "auto",
+      "category": "Configuration",
+      "label": "Calibre automatique",
+      "template": "AUTO",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "auto_get",
+      "category": "Configuration",
+      "label": "État calibre automatique",
+      "template": "AUTO?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "integer"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "range_set",
+      "category": "Configuration",
+      "label": "Calibre par indice",
+      "template": "RANGE {index}",
+      "operation": "write",
+      "parameters": [
+        {
+          "name": "index",
+          "type": "integer",
+          "min": 1,
+          "max": 7,
+          "example": 2
+        }
+      ],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change",
+      "notes": "Indice dépend du mode actif ; vérifier le tableau de calibres du manuel avant envoi."
+    },
+    {
+      "id": "range_default",
+      "category": "Configuration",
+      "label": "Calibre par défaut",
+      "template": "RANGE DEF",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "meas",
+      "category": "Mesures / système",
+      "label": "Mesures affichées",
+      "template": "MEAS?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string",
+        "framing": "csv_variable_length"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "meas1",
+      "category": "Mesures / système",
+      "label": "Mesure principale",
+      "template": "MEAS1?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "meas2",
+      "category": "Mesures / système",
+      "label": "Mesure secondaire",
+      "template": "MEAS2?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "avg",
+      "category": "Mesures / système",
+      "label": "Moyenne",
+      "template": "CALC:AVER:AVER?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "min",
+      "category": "Mesures / système",
+      "label": "Minimum",
+      "template": "CALC:AVER:MIN?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "max",
+      "category": "Mesures / système",
+      "label": "Maximum",
+      "template": "CALC:AVER:MAX?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "number"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "stats",
+      "category": "Mesures / système",
+      "label": "Statistiques min/max/moyenne/compte",
+      "template": "CALC:AVER:ALL?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "date",
+      "category": "Mesures / système",
+      "label": "Date instrument",
+      "template": "SYST:DATE?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "time",
+      "category": "Mesures / système",
+      "label": "Heure instrument",
+      "template": "SYST:TIME?",
+      "operation": "query",
+      "parameters": [],
+      "response": {
+        "mode": "data",
+        "type": "string"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "read"
+    },
+    {
+      "id": "remote",
+      "category": "Système",
+      "label": "Passer en mode distant",
+      "template": "SYST:REM",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    },
+    {
+      "id": "local",
+      "category": "Système",
+      "label": "Retour mode local",
+      "template": "SYST:LOC",
+      "operation": "write",
+      "parameters": [],
+      "response": {
+        "mode": "none"
+      },
+      "verification": "documented",
+      "source": "manual",
+      "allowExecution": true,
+      "effect": "state_change"
+    }
+  ],
+  "hardwareTested": false,
+  "manufacturer": "OWON",
+  "model": "XDM2041",
+  "transport": {
+    "type": "serial",
+    "alternatives": [
+      "usb_serial",
+      "rs232"
+    ],
+    "baudRate": 115200,
+    "dataBits": 8,
+    "parity": "none",
+    "stopBits": 1,
+    "txTerminator": "\n",
+    "rxTerminator": "\n",
+    "timeoutMs": 3000,
+    "settingsStatus": "verify_on_device"
+  },
+  "notes": [
+    "MEAS1? lit la mesure du mode actif. Ne pas supposer MEAS:VOLT:DC?, READ? ou *OPC? disponibles.",
+    "Les calibres numériques de courant dans CONF sont incohérents dans le manuel ; ils ne sont pas inclus. Unité de MEAS1? dépend du mode actif.",
+    "Contrôler la connectique et le mode de mesure avant de commuter tension/courant/résistance."
+  ]
+}
