@@ -19,8 +19,11 @@ const isNum = (base) => isIntBase(base) || isFloatBase(base);
 
 // Les couleurs des courbes, dans cet ordre, jamais recyclées : au-delà de la huitième, une courbe est grise.
 export const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+// Les mêmes teintes dans le même ordre, au pas qu'il leur faut sur le fond sombre d'un graphe (le thème sombre de
+// l'éditeur) : une courbe garde sa teinte d'un thème à l'autre.
+export const COLORS_DARK = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 export const GREY = '#8a94a0';
-export const colorOf = (k) => (k < COLORS.length ? COLORS[k] : GREY);
+export const colorOf = (k, dark = false) => (k < COLORS.length ? (dark ? COLORS_DARK : COLORS)[k] : GREY);
 // Les marques des points, une par courbe : la couleur n'est pas seule à les distinguer.
 export const MARKS = ['circle', 'square', 'triangle', 'diamond', 'down', 'cross', 'plus', 'bar'];
 

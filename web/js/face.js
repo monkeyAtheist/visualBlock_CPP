@@ -322,10 +322,11 @@ function renderBar() {
     h('span', { id: 'face-state', class: 'face-state ' + doc.faceRun.state + (doc.faceRun.state === 'done' && doc.faceRun.code !== 0 ? ' bad' : ''), role: 'status' },
       stateText(doc.faceRun, doc.faceLoop)),
     h('span', { class: 'face-fill' }),
-    isMain(doc) ? h('label', {
+    // Un sous-VI n'a pas cette case. Rien à sa place : replaceChildren écrirait « null » dans la barre.
+    ...(isMain(doc) ? [h('label', {
       class: 'tb-check', title: 'La face-avant de ce VI, le VI principal du projet, devient l\'IHM du programme compilé : il l\'ouvre dans une fenêtre à lui, à la place de la console',
     }, h('input', { type: 'checkbox', id: 'face-ihm', checked: ihmOn(doc) ? true : null, disabled: own ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
-    ' IHM du programme') : null,
+    ' IHM du programme')] : []),
     button({
       id: 'face-defaults', title: 'Les valeurs initiales des commandes', disabled: own ? true : null,
       onclick: (e) => {

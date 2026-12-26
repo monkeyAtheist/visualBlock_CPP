@@ -20,11 +20,18 @@ def browser():
         b.close()
 
 
+# La fenêtre des essais de l'éditeur. Leurs gestes sont écrits en pixels d'écran, pour la feuille que laissait une fenêtre de
+# 1440 × 900 : 588 pixels de haut. La barre de menus et la barre d'état (après la 0.62) lui en prennent 48 ; la fenêtre des
+# essais est plus haute d'autant, et de 6 pixels encore pour le panneau du bas, dont la hauteur suit celle de la fenêtre.
+# Sans cela, un clic d'essai tombe sur le cartouche, et un diagramme qui tenait tout juste s'ouvre réduit.
+FENETRE = {"width": 1440, "height": 954}
+
+
 @pytest.fixture()
 def app(browser):
     """(serveur, page) sur un workspace neuf ; échoue si la page a journalisé une erreur."""
     with Server() as srv:
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = browser.new_page(viewport=dict(FENETRE))
         problems = []
         page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: problems.append(str(e)))

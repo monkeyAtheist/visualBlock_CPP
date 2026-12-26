@@ -1,0 +1,214 @@
+// menubar.js — la barre de menus : toutes les commandes de l'éditeur, rangées, chacune avec son raccourci.
+// Elle n'en invente aucune : ce sont celles de la barre d'outils, des menus de l'arborescence, du clavier. Les entrées d'un
+// menu sont calculées quand il s'ouvre : ce qui ne peut pas se faire à cet instant est grisé.
+// Un clic ouvre un menu ; tant qu'il est ouvert, survoler un autre titre l'ouvre à sa place, et les flèches de côté passent
+// de l'un à l'autre.
+
+import { h } from './util.js';
+import {
+  S, activeDoc, activeTab, activePage, activeProject, projectInfo, editedDoc, build, stopJob, saveSettings, setActiveProject, reportError,
+  closeTab, closeTabs, showFace, gatesOn, loadState,
+} from './store.js';
+import { api } from './api.js';
+import { showMenu, closeMenu } from './dialogs.js';
+import { workspaceItems, projectItems, treeFlat, setTreeFlat } from './sidebar.js';
+import { showHelp } from './help.js';
+import { openInstruments } from './instruments.js';
+import { runFace } from './face.js';
+import { showSettings } from './settings.js';
+import { THEMES, prefs, setPrefs } from './theme.js';
+import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
+
+let view = null;      // la vue du diagramme
+let actions = null;   // { save, saveAll } : ce que main.js sait faire d'un onglet
+let open = null;      // le titre dont le menu est déroulé
+
+const run = (promise) => Promise.resolve(promise).catch(reportError);
+const diagramShown = () => !!activeDoc() && !activeDoc().face;
+
+function fileMenu() {
+  const tab = activeTab();
+  const dirty = S.tabs.filter((d) => d.dirty);
+  return [
+    ...workspaceItems(),
+    '-',
+    { key: 'm-save', label: 'Enregistrer', hint: 'Ctrl+S', disabled: !(activePage()?.kind === 'file' ? activePage() : editedDoc())?.dirty, action: () => actions.save() },
+    { key: 'm-save-all', label: 'Tout enregistrer', disabled: !dirty.length, action: () => actions.saveAll() },
+    '-',
+    { key: 'm-close-tab', label: 'Fermer l\'onglet', hint: 'clic milieu', disabled: !tab, action: () => closeTab(S.active) },
+    { key: 'm-close-all', label: 'Fermer tous les onglets', disabled: !S.tabs.length, action: () => closeTabs([...S.tabs]) },
+    '-',
+    { key: 'm-settings', label: 'Paramètres…', hint: 'Ctrl+,', action: () => showSettings() },
+  ];
+}
+
+function editMenu() {
+  const doc = activeDoc();
+  const undoable = doc || editedDoc();   // la page des macros d'un VI annule dans son VI
+  const on = diagramShown();
+  return [
+    { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !undoable?.undoStack.length, action: () => undoable.undo() },
+    { key: 'm-redo', label: 'Rétablir', hint: 'Ctrl+Y', disabled: !undoable?.redoStack.length, action: () => undoable.redo() },
+    '-',
+    { key: 'm-cut', label: 'Couper', hint: 'Ctrl+X', disabled: !on, action: () => view.cut() },
+    { key: 'm-copy', label: 'Copier', hint: 'Ctrl+C', disabled: !on, action: () => view.copy() },
+    { key: 'm-paste', label: 'Coller', hint: 'Ctrl+V', disabled: !on, action: () => view.paste(false) },
+    { key: 'm-duplicate', label: 'Dupliquer', hint: 'Ctrl+D', disabled: !on, action: () => view.duplicate() },
+    '-',
+    { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: !on, action: () => view.selectAll() },
+    { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: !on, action: () => view.deleteSelection() },
+  ];
+}
+
+function viewMenu() {
+  const doc = activeDoc();
+  const on = diagramShown();
+  const theme = prefs().theme;
+  return [
+    { key: 'm-diagram', label: 'Diagramme', hint: 'Ctrl+E', checked: !!doc && !doc.face, disabled: !doc, action: () => showFace(doc, false) },
+    { key: 'm-face', label: 'Face-avant', hint: 'Ctrl+E', checked: !!doc?.face, disabled: !doc, action: () => showFace(doc, true) },
+    '-',
+    { key: 'm-fit', label: 'Afficher tout le diagramme', hint: 'F', disabled: !on, action: () => view.fit() },
+    { key: 'm-zoom-100', label: 'Taille réelle (100 %)', disabled: !on, action: () => view.zoomStep(0) },
+    { key: 'm-zoom-in', label: 'Agrandir', hint: 'molette', disabled: !on, action: () => view.zoomStep(1.25) },
+    { key: 'm-zoom-out', label: 'Réduire', hint: 'molette', disabled: !on, action: () => view.zoomStep(1 / 1.25) },
+    { key: 'm-order', label: 'Numéroter les blocs', hint: 'O', checked: !!view.showOrder, disabled: !on, action: () => view.setShowOrder(!view.showOrder) },
+    '-',
+    ...PANELS.map(([name, label]) => ({ key: 'm-panel-' + name, label, checked: panelShown(name), action: () => togglePanel(name) })),
+    { key: 'm-panels', label: PANELS.some(([name]) => panelShown(name)) ? 'La feuille seule' : 'Tous les panneaux', action: toggleAllPanels },
+    '-',
+    {
+      key: 'm-theme',
+      label: 'Thème',
+      items: THEMES.map(([value, label]) => ({ key: 'm-theme-' + value, label, checked: theme === value, action: () => run(setPrefs({ theme: value })) })),
+    },
+    { key: 'm-gates', label: 'Blocs booléens en portes logiques', checked: gatesOn(), action: () => run(saveSettings({ gates: !gatesOn() })) },
+    { key: 'm-tree-flat', label: 'VI en liste simple dans l\'arborescence', checked: treeFlat(), action: () => setTreeFlat(!treeFlat()) },
+  ];
+}
+
+function projectMenu() {
+  const list = S.info?.projects || [];
+  const active = projectInfo(activeProject());
+  if (!active) return [{ label: 'Aucun projet dans ce workspace', disabled: true, action: () => {} }];
+  return [
+    { head: active.name },
+    {
+      key: 'm-active',
+      label: 'Projet actif',
+      items: list.map((p) => ({ label: p.name, checked: p.name === active.name, action: () => run(setActiveProject(p.name)) })),
+    },
+    '-',
+    ...projectItems(active, true),
+  ];
+}
+
+function runMenu() {
+  const project = activeProject();
+  const running = !!S.job.running;
+  const doc = activeDoc();
+  const library = (projectInfo(project)?.type || 'exe') !== 'exe';
+  const chains = S.info?.toolchains || [];
+  const wanted = S.info?.settings?.toolchain;
+  const current = chains.some((t) => t.id === wanted) ? wanted : chains[0]?.id;
+  return [
+    { key: 'm-run', label: library ? 'Compiler la bibliothèque' : 'Exécuter', hint: 'F5', disabled: !project || running, action: () => build(true) },
+    { key: 'm-build', label: 'Compiler sans exécuter', hint: 'Ctrl+B', disabled: !project || running, action: () => build(false) },
+    { key: 'm-rebuild', label: 'Tout recompiler', hint: 'Ctrl+Maj+B', disabled: !project || running, action: () => build(false, true) },
+    { key: 'm-stop', label: 'Arrêter', disabled: !running, action: () => stopJob() },
+    '-',
+    { key: 'm-run-vi', label: 'Exécuter ce VI seul', hint: 'Ctrl+R', disabled: !doc, action: () => runFace(doc) },
+    '-',
+    {
+      key: 'm-toolchain',
+      label: 'Compilateur',
+      items: [
+        ...chains.map((t) => ({ label: t.name, checked: t.id === current, action: () => run(saveSettings({ toolchain: t.id })) })),
+        chains.length ? '-' : null,
+        { label: 'Rechercher à nouveau…', action: () => run(api.refreshToolchains().then(loadState)) },
+      ],
+    },
+    { key: 'm-debug', label: 'Débogage', checked: !!S.info?.settings?.debug, action: () => run(saveSettings({ debug: !S.info?.settings?.debug })) },
+  ];
+}
+
+function toolsMenu() {
+  return [
+    { key: 'm-instruments', label: 'Instruments…', action: () => openInstruments(view) },
+    '-',
+    { key: 'm-settings', label: 'Paramètres…', hint: 'Ctrl+,', action: () => showSettings() },
+  ];
+}
+
+function helpMenu() {
+  return [
+    { key: 'm-help', label: 'Aide de Filaire', hint: 'F1', action: () => showHelp() },
+    { key: 'm-keys', label: 'Raccourcis clavier', action: () => showHelp('clavier') },
+    { key: 'm-interface', label: 'La fenêtre, le thème, les paramètres', action: () => showHelp('interface') },
+    '-',
+    { key: 'm-about', label: 'À propos de Filaire', action: () => showSettings('apropos') },
+  ];
+}
+
+const MENUS = [
+  ['fichier', 'Fichier', fileMenu],
+  ['edition', 'Édition', editMenu],
+  ['affichage', 'Affichage', viewMenu],
+  ['projet', 'Projet', projectMenu],
+  ['execution', 'Exécution', runMenu],
+  ['outils', 'Outils', toolsMenu],
+  ['aide', 'Aide', helpMenu],
+];
+
+function show(button) {
+  const entry = MENUS.find(([id]) => id === button.dataset.menu);
+  const r = button.getBoundingClientRect();
+  const buttons = [...document.querySelectorAll('.menu-top')];
+  open = button;
+  button.setAttribute('aria-expanded', 'true');
+  showMenu(r.left, r.bottom + 1, entry[2](), {
+    className: 'bar',
+    anchor: button,   // un appui sur le titre du menu déroulé est pour lui : il le referme, sans qu'il se rouvre
+    onClose: () => {
+      button.setAttribute('aria-expanded', 'false');
+      if (open === button) open = null;
+    },
+    // Les flèches de côté que le menu n'a pas prises (aucun sous-menu à ouvrir ou à fermer) passent au menu voisin.
+    onKey: (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const i = buttons.indexOf(button) + (e.key === 'ArrowRight' ? 1 : -1);
+      show(buttons[(i + buttons.length) % buttons.length]);
+    },
+  });
+}
+
+export function initMenubar(diagramView, tabActions) {
+  view = diagramView;
+  actions = tabActions;
+  const root = document.getElementById('menus');
+  for (const [id, label] of MENUS) {
+    root.append(h('button', {
+      class: 'menu-top', type: 'button', role: 'menuitem', 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { menu: id },
+      onclick: (e) => {
+        if (open === e.currentTarget) closeMenu();
+        else show(e.currentTarget);
+      },
+      onpointerenter: (e) => {
+        if (open && open !== e.currentTarget) show(e.currentTarget);
+      },
+      onkeydown: (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          show(e.currentTarget);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const buttons = [...root.querySelectorAll('.menu-top')];
+          const i = buttons.indexOf(e.currentTarget) + (e.key === 'ArrowRight' ? 1 : -1);
+          buttons[(i + buttons.length) % buttons.length].focus();
+        }
+      },
+    }, label));
+  }
+}
+

@@ -92,6 +92,11 @@ export function textWidth(text, cls) {
   return w;
 }
 
+// La police a changé (Paramètres, Apparence) : les largeurs mesurées avec l'ancienne ne valent plus rien.
+export function forgetWidths() {
+  measureCache.clear();
+}
+
 // Classes de la pastille d'un bloc, dans la palette et dans le menu de pose. Un symbole trop large pour
 // elle (« asinh », « °→rad ») y est écrit plus petit et plus serré, au lieu d'être rogné.
 export function symClass(item) {

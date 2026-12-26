@@ -69,8 +69,11 @@ docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la te
 docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
 docs/vue-web.png : la fenêtre du programme DemoVueWeb pendant qu'il tourne : sa page écrite à la main, la consigne montée d'une
 marche que la courbe suit, trois relevés (la vue web, après la 0.62).
+docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
+ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
+docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
 
-Usage : python3 tests/apercu.py
+Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
 import math
 import os
@@ -80,13 +83,29 @@ import subprocess
 
 from playwright.sync_api import sync_playwright
 
-from harness import ROOT, Server
+from harness import ROOT, Server, chromium_des_essais
 from test_ui import center, new_project, pin, place, unfold
 from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
 
 workspace = "/tmp/filaire/workspace"
 shutil.rmtree("/tmp/filaire", ignore_errors=True)
+
+# Depuis la barre de menus (après la 0.62), ce qui surmonte la feuille est plus haut de 24 pixels : les cadrages donnés en
+# pixels de la fenêtre en tiennent compte.
+HAUT = 24
+
+
+def taille(largeur, hauteur):
+    """La fenêtre d'une capture de l'éditeur, pour une feuille de la hauteur que laissait une fenêtre de largeur × hauteur
+    avant la barre de menus et la barre d'état (après la 0.62) : les cadrages de ce script ont été réglés sur cette feuille-là.
+    Les barres prennent 48 pixels de plus ; le panneau du bas suit la hauteur de la fenêtre (26 %, de 120 à 240 pixels)."""
+    bas = min(240.0, max(120.0, 0.26 * hauteur))
+    feuille = hauteur - 42 - 36 - bas                # la barre d'outils d'alors ; les onglets, la poignée du panneau du bas
+    haute = feuille + 90 + 36 + 240                  # les trois barres d'aujourd'hui, et un panneau du bas à son maximum
+    if 0.26 * haute < 240:
+        haute = (feuille + 90 + 36) / 0.74
+    return {"width": largeur, "height": round(haute)}
 
 
 def show(page, project, vi="Main"):
@@ -97,8 +116,8 @@ def show(page, project, vi="Main"):
 
 
 with Server(workspace=workspace) as srv, sync_playwright() as p:
-    browser = p.chromium.launch()
-    page = browser.new_page(viewport={"width": 1600, "height": 960})
+    browser = p.chromium.launch(executable_path=chromium_des_essais())
+    page = browser.new_page(viewport=taille(1600, 960))
     page.goto(srv.url + "/")
     page.wait_for_selector(".node")
     show(page, "DemoSequence")
@@ -132,7 +151,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # DemoCadence : la gestion d'erreur sur son cadre « Essayer », la boucle cadencée et ses bornes.
-    page = browser.new_page(viewport={"width": 1600, "height": 900})
+    page = browser.new_page(viewport=taille(1600, 900))
     page.goto(srv.url + "/")
     page.wait_for_selector(".node")
     show(page, "DemoCadence")
@@ -148,7 +167,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     # Le panneau Workspace : DemoBoucles est le projet actif, déplié sur son VI principal et le
     # sous-VI qu'il appelle ; le menu d'un autre projet est ouvert. Un contexte neuf : l'arborescence
     # et les onglets ne gardent rien des captures précédentes.
-    page = browser.new_context(viewport={"width": 1280, "height": 800}).new_page()
+    page = browser.new_context(viewport=taille(1280, 800)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".node")
     show(page, "DemoBoucles")
@@ -157,12 +176,12 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator('.tree-row.project[data-project="DemoCadence"]').click(button="right")
     page.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "projets.png")
-    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": 520})
+    page.screenshot(path=out, clip={"x": 0, "y": 0, "width": 760, "height": 520 + HAUT})
     print("capture écrite :", out)
 
     # Le menu de pose, sur un projet neuf où quelques blocs viennent d'être posés : ils figurent parmi
     # les « derniers posés ». La tuile « Numérique » est survolée, sa plaque ouverte, un bloc repéré.
-    page = browser.new_context(viewport={"width": 1280, "height": 1130}).new_page()   # la plaque de Numérique y tient entière (0.39)
+    page = browser.new_context(viewport=taille(1280, 1130)).new_page()   # la plaque de Numérique y tient entière (0.39)
     page.goto(srv.url + "/")
     page.wait_for_selector(".node")
     page.locator("#btn-new-project").click()
@@ -186,12 +205,13 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.locator('.pose-family .pose-item[title="Sinus"]').hover()
     page.wait_for_timeout(200)
     out = os.path.join(ROOT, "docs", "menu.png")
-    page.screenshot(path=out, clip={"x": 250, "y": 42, "width": 1010, "height": 1070})
+    # De sous la barre d'outils au bas de la fenêtre : la plaque, haute de 1079 pixels, y est calée.
+    page.screenshot(path=out, clip={"x": 250, "y": 42 + HAUT, "width": 1010, "height": page.viewport_size["height"] - 42 - HAUT})
     print("capture écrite :", out)
 
     # Fils et structures. Trois fois la même scène : une valeur à gauche, une boucle For de trois tours
     # qui affiche son indice, une destination à droite, et une légende en commentaire.
-    page = browser.new_context(viewport={"width": 1440, "height": 1200}).new_page()
+    page = browser.new_context(viewport=taille(1440, 1200)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")              # le projet actif est celui de la capture précédente : sa feuille est vide
     new_project(page, "Traversee")
@@ -234,7 +254,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Nœud de code C++ : une variable mal orthographiée dans le texte, F5, et l'onglet Erreurs.
-    page = browser.new_context(viewport={"width": 1900, "height": 900}).new_page()
+    page = browser.new_context(viewport=taille(1900, 900)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     show(page, "DemoCode")
@@ -252,11 +272,12 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.wait_for_timeout(300)
     canvas = page.locator("#canvas").bounding_box()
     out = os.path.join(ROOT, "docs", "code.png")
-    page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 60, "width": canvas["width"], "height": 900 - canvas["y"] - 60 - 110})
+    # La feuille sous sa légende, puis la poignée du panneau du bas et le haut de l'onglet des erreurs : 130 pixels.
+    page.screenshot(path=out, clip={"x": canvas["x"], "y": canvas["y"] + 60, "width": canvas["width"], "height": canvas["height"] - 60 + 130})
     print("capture écrite :", out)
 
     # La page « Types » de DemoClusters (0.38) : ses deux clusters, et fl_types.h dans l'onglet du code.
-    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page = browser.new_context(viewport=taille(1440, 900)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoClusters"] .tree-name').click()      # déplié
@@ -271,7 +292,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # La page « Types » de DemoTrames (0.39) : ses deux énumérations, et fl_types.h dans l'onglet du code.
-    page = browser.new_context(viewport={"width": 1440, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1440, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoTrames"] .tree-name').click()        # déplié
@@ -291,7 +312,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Son diagramme, après exécution : la machine à états, ses constantes d'énumération, la trame d'octets.
-    page = browser.new_context(viewport={"width": 1800, "height": 1240}).new_page()
+    page = browser.new_context(viewport=taille(1800, 1240)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoTrames"] .tree-name').click()
@@ -309,7 +330,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # Le champ d'un champ (0.40) : le sous-VI Verifier de DemoClusters à 100 %, et le menu d'un champ montré par
     # « Désassembler », ouvert jusqu'au sous-cluster « limites ».
-    page = browser.new_context(viewport={"width": 1500, "height": 900}).new_page()
+    page = browser.new_context(viewport=taille(1500, 900)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoClusters"] .tree-name').click()
@@ -329,7 +350,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # Les classes (0.41) : la page « Types » de DemoClasses, la carte de la classe Capteur en haut, fl_types.h dessous. Plus
     # large depuis la 0.43, pour la colonne « Getter et setter ».
-    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1700, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoClasses"] .tree-name').click()        # déplié
@@ -350,7 +371,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # Son VI principal, après exécution : le diagramme et ce qu'affiche le programme. Le projet actif change par une
     # requête : F5 attend que la barre d'outils le montre.
-    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page = browser.new_context(viewport=taille(1600, 1000)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoClasses"] .tree-name').click()
@@ -382,7 +403,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     # « Propriétés » (0.42) : le VI principal de DemoClasses à 100 %, glissé vers la gauche (bouton du milieu, sur un
     # endroit libre) pour que le menu tienne entre le nœud et la fiche ; le nœud u1 sélectionné, et le menu de sa ligne
     # « gain », lue par le getter « lire_gain » : « Choisir l'attribut » ouvert, « Changer en écriture » grisé.
-    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page = browser.new_context(viewport=taille(1600, 1000)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoClasses")                        # le projet actif est déjà déplié
@@ -412,7 +433,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # L'héritage (0.44) : la page « Types » de DemoHeritage, la carte de la classe Voltmètre en haut (« Hérite de »,
     # « Implémente », ce qu'elle hérite, les colonnes « Portée » et « Virtuelle »), et fl_types.h dessous, sur sa classe C++.
-    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1700, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     page.locator('.tree-row.project[data-project="DemoHeritage"] .tree-name').click()        # déplié
@@ -439,7 +460,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # La surcharge (0.45) : DemoSurcharge exécuté, l'arbre sur ses lignes, l'appel de « Moyenne (2) » et sa fiche.
-    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1700, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoSurcharge")
@@ -458,7 +479,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Les opérateurs (0.46) : DemoOperateurs exécuté, l'arbre sur sa classe, « Additionner » sur deux vecteurs et sa fiche.
-    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1700, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoOperateurs")
@@ -477,7 +498,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Les membres de classe (0.47) : DemoStatiques exécuté, l'arbre sur ses classes, « Propriétés de la classe » et sa fiche.
-    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1700, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoStatiques")
@@ -496,7 +517,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # La famille Système (0.48) : DemoSysteme exécuté, le haut de son diagramme à 100 %, la plaque de la famille ouverte.
-    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page = browser.new_context(viewport=taille(1600, 1000)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoSysteme")
@@ -523,7 +544,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # Les bibliothèques (0.49) : la page de « crt » de DemoDll, la fin de son en-tête, ses fonctions, les réglages de
     # « strncpy » dépliés ; dans l'arbre, ses bibliothèques et leurs fonctions.
-    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page = browser.new_context(viewport=taille(1600, 1000)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoDll")
@@ -550,7 +571,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # L'image (0.50) : le diagramme du sous-VI « Mire » de DemoImage, à 70 % ; la boucle et son registre d'image.
-    page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1920, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoImage")
@@ -581,7 +602,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # La vidéo (0.51) : le VI principal de DemoVideo, à 65 % ; le film écrit, rouvert, comparé image à image.
-    page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1920, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoVideo")
@@ -624,7 +645,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Le son (0.52) : le VI principal de DemoSon, à 62 %, tout entier.
-    page = browser.new_context(viewport={"width": 2600, "height": 1500}).new_page()
+    page = browser.new_context(viewport=taille(2600, 1500)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoSon")
@@ -648,7 +669,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Le Wi-Fi (0.53) : le VI principal de DemoWifi, à 60 %, tout entier.
-    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page = browser.new_context(viewport=taille(2600, 1800)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoWifi")
@@ -672,7 +693,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Le Bluetooth (0.54) : le VI principal de DemoBluetooth, à 60 %, tout entier.
-    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page = browser.new_context(viewport=taille(2600, 1800)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoBluetooth")
@@ -697,7 +718,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # Le VI générique (0.55) : DemoGenerique exécuté, son VI « Verifier » ouvert, et sa fiche, avec son modèle de fonction et ses
     # instances.
-    page = browser.new_context(viewport={"width": 1700, "height": 1080}).new_page()
+    page = browser.new_context(viewport=taille(1700, 1080)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoGenerique")
@@ -720,7 +741,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Les dictionnaires (0.56) : le VI principal de DemoDictionnaire, à 70 %, tout entier.
-    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page = browser.new_context(viewport=taille(2600, 1800)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoDictionnaire")
@@ -746,7 +767,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
 
     # La structure de spécialisation (0.57) : DemoSpecialisation exécuté, « Formater » ouvert, la structure sur son cadre
     # « flottant », et sa fiche.
-    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page = browser.new_context(viewport=taille(1600, 1000)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoSpecialisation")
@@ -771,7 +792,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # La connexion BLE (0.58) : le VI principal de DemoGatt, à 70 %, tout entier.
-    page = browser.new_context(viewport={"width": 2600, "height": 1800}).new_page()
+    page = browser.new_context(viewport=taille(2600, 1800)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoGatt")
@@ -796,7 +817,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # La face-avant (0.59) : « Banc », de DemoFaceAvant, pendant qu'il tourne, puis en mode « Modifier ».
-    page = browser.new_context(viewport={"width": 1440, "height": 820}).new_page()
+    page = browser.new_context(viewport=taille(1440, 820)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoFaceAvant")
@@ -829,7 +850,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     print("capture écrite :", out)
 
     # Les graphes (0.60) : « Oscilloscope », de DemoGraphes, pendant qu'il tourne ; puis « Main » et « Constellation », exécutés.
-    page = browser.new_context(viewport={"width": 1440, "height": 820}).new_page()
+    page = browser.new_context(viewport=taille(1440, 820)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoGraphes")
@@ -859,7 +880,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     element("v4").locator(".fe-key").click()
     page.locator("#face-state", has_text="Terminé").wait_for(timeout=30000)
 
-    feuille = {"x": 250, "y": 72, "width": 920, "height": 528}
+    feuille = {"x": 250, "y": 72 + HAUT, "width": 920, "height": 528}
     face_de("Main")
     page.locator("#face-state", has_text="Terminé").wait_for(timeout=120000)
     points("v4", 251)
@@ -875,14 +896,14 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     face_de("Constellation")
     page.locator("#face-state", has_text="Terminé").wait_for(timeout=120000)
     points("v3", 400)
-    page.mouse.move(300, 600)
+    page.mouse.move(300, 600 + HAUT)
     page.wait_for_timeout(200)
     out = os.path.join(ROOT, "docs", "graphes-xy.png")
-    page.screenshot(path=out, clip={"x": 250, "y": 72, "width": 720, "height": 450})
+    page.screenshot(path=out, clip={"x": 250, "y": 72 + HAUT, "width": 720, "height": 450})
     print("capture écrite :", out)
 
     # L'IHM du programme (0.61) : la face-avant du VI principal de DemoIHM, son cadre et sa fiche ; puis la fenêtre du programme.
-    page = browser.new_context(viewport={"width": 1440, "height": 960}).new_page()
+    page = browser.new_context(viewport=taille(1440, 960)).new_page()
     page.goto(srv.url + "/")
     page.wait_for_selector(".tab.active")
     unfold(page, "DemoIHM")
@@ -982,4 +1003,41 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # L'interface de l'éditeur (après la 0.62). En sombre : DemoSequence exécuté, le menu « Affichage » déroulé, son sous-menu
+    # « Thème » ouvert. Puis, en clair : la fenêtre « Paramètres », sur sa rubrique « Apparence ». Le thème est une préférence
+    # de la personne — le serveur des captures a son propre fichier de réglages : elle revient au clair avant de finir.
+    code, res = srv.post("/api/prefs", {"theme": "dark"})
+    assert code == 200, res
+    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page.goto(srv.url + "/")
+    page.wait_for_selector(".tab.active")
+    show(page, "DemoSequence")
+    page.wait_for_selector(".node.s-sequence")
+    page.keyboard.press("F5")
+    page.wait_for_selector("#console-out .c-ok >> text=Programme terminé", timeout=60000)
+    # Le diagramme s'ouvre tout entier, à 37 % : à 65 %, son dernier cadre tient à droite du menu et de son sous-menu.
+    k = float(page.locator(".cart-cell.zoom .cart-btn.wide").first.inner_text().replace("%", "").strip()) / 100
+    box = page.locator("#canvas").bounding_box()
+    page.mouse.move(box["x"] + 0.863 * box["width"], box["y"] + 0.517 * box["height"])
+    page.mouse.wheel(0, -math.log(0.65 / k) / 0.0016)
+    page.wait_for_timeout(300)
+    page.locator('.menu-top[data-menu="affichage"]').click()
+    page.locator('.menu.bar [data-key="m-theme"]').hover()
+    page.locator('.menu.sub [data-key="m-theme-dark"]').wait_for()
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "interface.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    code, res = srv.post("/api/prefs", {"theme": "light"})
+    assert code == 200, res
+    page.reload()
+    page.wait_for_selector(".tab.active")
+    page.locator("#btn-settings").click()
+    page.locator(".settings-window .theme-card").first.wait_for()
+    page.wait_for_timeout(200)
+    out = os.path.join(ROOT, "docs", "parametres.png")
+    page.screenshot(path=out)
+    print("capture écrite :", out)
     browser.close()

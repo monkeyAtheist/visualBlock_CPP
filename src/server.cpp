@@ -590,7 +590,13 @@ private:
         const std::string path = req.path == "/" ? "/index.html" : req.path;
         std::string data;
         if (path.find("..") != std::string::npos || !loadResource("web" + path, data)) fail(404, "introuvable : " + path);
-        if (path == "/index.html") data = replaceAll(data, "__FILAIRE_TOKEN__", token_);
+        if (path == "/index.html") {
+            data = replaceAll(data, "__FILAIRE_TOKEN__", token_);
+            // Le thème retenu, dès la page : elle le prend avant de se dessiner, sans passer par le thème clair.
+            const Json prefs = userPrefs();
+            data = replaceAll(data, "__FILAIRE_THEME__", prefs["theme"].asString("light"));
+            data = replaceAll(data, "__FILAIRE_FONT__", prefs["font"].asString("technique"));
+        }
         res.contentType = mimeType(path);
         res.body = data;
     }
@@ -733,6 +739,9 @@ private:
         for (const Toolchain& t : toolchains_) tcs.push(t.toJson());
         j.set("toolchains", tcs);
         j.set("settings", ws_.settings());
+        // Les préférences de l'utilisateur (son thème…), qui le suivent d'un workspace à l'autre, et le fichier qui les garde.
+        j.set("prefs", userPrefs());
+        j.set("prefsFile", nativePath(userConfigPath()));
 
         Json projects = Json::array();
         for (const std::string& name : ws_.projectNames()) {
@@ -1142,6 +1151,10 @@ private:
             if (body.has("gates")) s.set("gates", body["gates"].asBool());   // blocs booléens en portes logiques (0.23)
             if (!ws_.saveSettings(s, err)) fail(400, err);
             out.set("settings", s);
+        } else if (post && path == "/api/prefs") {
+            // Les préférences de l'utilisateur : celles que la requête nomme changent, les autres restent.
+            if (!saveUserPrefs(body, err)) fail(400, err);
+            out.set("prefs", userPrefs());
         } else if (post && path == "/api/toolchains/refresh") {
             toolchains_ = detectToolchains();
             Json tcs = Json::array();

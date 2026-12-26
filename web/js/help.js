@@ -660,6 +660,28 @@ const TOPICS = [
       ['Ctrl+Z, Ctrl+Y', 'annuler, rétablir'],
       ['Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D', 'copier, couper, coller, dupliquer'],
       ['Ctrl+A, Suppr, flèches', 'tout sélectionner, supprimer, décaler la sélection'],
+      ['F1', 'ouvrir l\'aide'],
+      ['Ctrl+,', 'ouvrir les paramètres'],
+    ],
+  },
+  {
+    id: 'interface', group: 'Prise en main', title: 'Fenêtre, thème et paramètres',
+    intro: [
+      'La fenêtre de l\'éditeur se lit de haut en bas : la barre de menus, où chaque commande a sa place et rappelle son raccourci ; la barre d\'outils, pour les commandes de tous les instants ; la feuille, entre ses trois panneaux ; la barre d\'état.',
+      'Vos préférences — le thème, la police, la grille — vous suivent d\'un workspace à l\'autre. Le compilateur, le débogage et le dessin des blocs booléens restent avec le workspace. Le thème ne change que l\'éditeur : la fenêtre d\'un programme à IHM reste claire.',
+    ],
+    rows: [
+      ['Barre de menus', 'Fichier (le workspace, enregistrer, les onglets), Édition, Affichage, Projet (le projet actif), Exécution, Outils, Aide. Les flèches de côté passent d\'un menu au suivant, Échap referme ; ce qui ne peut pas se faire à cet instant est grisé'],
+      ['Barre d\'outils', 'enregistrer, annuler, rétablir ; le projet actif, « Exécuter », compiler, arrêter ; le compilateur et le débogage ; à droite, les instruments, les paramètres, l\'aide. Le nom d\'un pictogramme se lit au survol'],
+      ['Barre d\'état', 'le workspace (un clic ouvre son dossier) ; le projet actif et son état — exécutable, compilable, ou ses erreurs : un clic les montre ; le dernier message ; le compilateur (un clic en change) ; les trois panneaux ; le thème'],
+      ['Ctrl+, ; la roue dentée ; « Outils › Paramètres… »', 'ouvre les paramètres : Apparence, Éditeur, Compilation, À propos. Un réglage s\'applique dès qu\'on le change, et dit où il est retenu : pour vous, pour ce workspace, ou sur ce poste'],
+      ['Thème', 'clair, sombre, ou comme le système : l\'éditeur suit alors le réglage de Windows quand il change. Le bouton de la barre d\'état passe de l\'un à l\'autre'],
+      ['Police de l\'interface', 'la police technique des plans, ou celle des fenêtres de Windows ; les blocs du diagramme suivent'],
+      ['Grille de la feuille', 'ses points se cachent ; les blocs s\'alignent sur elle même cachée'],
+      ['Panneaux', 'les projets et les blocs à gauche, les propriétés à droite, la console en bas : chacun se replie par le menu « Affichage » ou par la barre d\'état, et « La feuille seule » les replie tous. La console revient d\'elle-même quand une compilation part'],
+      ['Graphes', 'en thème sombre, leur tracé est sombre et leurs courbes gardent leur teinte ; l\'image qu\'on enregistre reste sur fond blanc, pour un document'],
+      ['Fenêtre étroite', 'le compilateur et le débogage quittent la barre d\'outils : ils restent dans le menu « Exécution » et dans la barre d\'état'],
+      ['F1', 'ouvre l\'aide'],
     ],
   },
   {

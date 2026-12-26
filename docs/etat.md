@@ -20,7 +20,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
 | Exemples | 42 (`examples/`) |
-| Sujets de l'aide | 49 (`web/js/help.js`) |
+| Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 34 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
 | Éditeur | 47 fichiers, 28 000 lignes (`web/js/` : 46 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
