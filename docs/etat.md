@@ -156,8 +156,8 @@ aucun échec, 1 sauté (il lui faut un écran virtuel et `openbox`, absents de l
 les panneaux, les paramètres, sept tailles de fenêtre. `tools/controles.sh`, sans remarque : g++ et clang++ avec `-Wshadow`,
 les branches Windows contre le faux Windows, les en-têtes, ESLint, les cinq essais node, et l'outil compilé pour Windows par
 MinGW-w64 13 (croisé) — compilé, non exécuté. Les ressources ré-embarquées : `tests/test_embedded.py`, et quatre suites sur
-le binaire autonome (`FILAIRE_DEV=0`). Les 45 captures du mode d'emploi sont refaites ; pour les 40 de la 0.62, le cadrage a
-été comparé à l'ancien, point par point.
+le binaire autonome (`FILAIRE_DEV=0`). Les 45 captures du mode d'emploi sont refaites ; les 40 de la 0.62 ont
+été comparées aux anciennes point par point, et les quinze qui s'en écartent de plus de 0,25 % regardées une à une.
 
 **Pas vérifié** : Edge, qui est la fenêtre de `filaire.exe` ; un vrai Windows ; MSVC ; l'outil compilé pour Windows par
 MinGW-w64 n'a pas été exécuté, ni sous Wine ni sous Windows ; « Comme le système » ailleurs que dans un Chromium à qui l'essai

@@ -124,6 +124,13 @@ def show(page, project, vi="Main"):
     page.locator(f'.tree-row.vi[data-project="{project}"][data-vi="{vi}"]').first.click()
 
 
+def sans_cartouche(page):
+    """Retire le cartouche d'un diagramme, quand il en couvrirait un coin. Par une règle de style, et non par son attribut
+    `hidden` : le diagramme le remet à chaque fois qu'il se redessine (`updateChrome`), et un redessin venu entre le geste
+    et la capture l'a fait reparaître une fois, sur celle du VI générique (après la 0.62)."""
+    page.add_style_tag(content="#cartouche { display: none !important; }")
+
+
 with Server(workspace=workspace) as srv, sync_playwright() as p:
     browser = p.chromium.launch(executable_path=chromium_des_essais())
     page = browser.new_page(viewport=taille(1600, 960))
@@ -644,7 +651,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move(cx + cx - (x0 + x1) / 2, cy + cy - (y0 + y1) / 2, steps=8)
     page.mouse.up(button="middle")
     page.wait_for_timeout(400)
-    page.evaluate("document.querySelector('#cartouche').hidden = true")   # le cartouche du VI couvrirait la moyenne
+    sans_cartouche(page)   # le cartouche du VI couvrirait la moyenne
     x0, y0, x1, y1 = haut()
     box = page.locator("#canvas").bounding_box()
     left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
@@ -668,7 +675,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
     page.mouse.wheel(0, -math.log(0.62 / k) / 0.0016)   # à 62 %, autour du diagramme
     page.wait_for_timeout(400)
-    page.evaluate("document.querySelector('#cartouche').hidden = true")   # le cartouche du VI couvrirait la gestion d'erreur
+    sans_cartouche(page)   # le cartouche du VI couvrirait la gestion d'erreur
     x0, y0, x1, y1 = drawn()
     box = page.locator("#canvas").bounding_box()
     left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
@@ -692,7 +699,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
     page.mouse.wheel(0, -math.log(0.6 / k) / 0.0016)   # à 60 %, autour du diagramme
     page.wait_for_timeout(400)
-    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    sans_cartouche(page)
     x0, y0, x1, y1 = drawn()
     box = page.locator("#canvas").bounding_box()
     left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
@@ -716,7 +723,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
     page.mouse.wheel(0, -math.log(0.6 / k) / 0.0016)   # à 60 %, autour du diagramme
     page.wait_for_timeout(400)
-    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    sans_cartouche(page)
     x0, y0, x1, y1 = drawn()
     box = page.locator("#canvas").bounding_box()
     left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
@@ -743,7 +750,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     box = page.locator("#canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] - 60, box["y"] + 40)      # la feuille vide : la fiche du VI
     page.locator("#inspector", has_text="T = int32_t").wait_for()            # ses deux instances
-    page.evaluate("document.querySelector('#cartouche').hidden = true")      # le cartouche couvrirait le coin de la condition
+    sans_cartouche(page)      # le cartouche couvrirait le coin de la condition
     page.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "generique.png")
     page.screenshot(path=out)
@@ -765,7 +772,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
     page.mouse.wheel(0, -math.log(0.7 / k) / 0.0016)   # à 70 %, autour du diagramme
     page.wait_for_timeout(400)
-    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    sans_cartouche(page)
     x0, y0, x1, y1 = drawn()
     box = page.locator("#canvas").bounding_box()
     left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)
@@ -794,7 +801,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     sp.locator(".state-chip.types", has_text="T = DBL").wait_for()
     sp.locator(".legend > text.nt-legend").first.click()             # la structure : sa fiche
     page.locator('#inspector [data-key="specialize-users"]').wait_for()
-    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    sans_cartouche(page)
     page.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "specialisation.png")
     page.screenshot(path=out)
@@ -816,7 +823,7 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2)
     page.mouse.wheel(0, -math.log(0.7 / k) / 0.0016)   # à 70 %, autour du diagramme
     page.wait_for_timeout(400)
-    page.evaluate("document.querySelector('#cartouche').hidden = true")
+    sans_cartouche(page)
     x0, y0, x1, y1 = drawn()
     box = page.locator("#canvas").bounding_box()
     left, top = max(box["x"], x0 - 24), max(box["y"], y0 - 24)

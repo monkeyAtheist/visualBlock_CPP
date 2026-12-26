@@ -87,6 +87,12 @@ et la barre de menus comme la barre d'état sont des modules à part.
   gardés (`tests/apercu.py`). Deux s'y ajoutent : `docs/interface.png`, l'éditeur en sombre et un menu déroulé, et
   `docs/parametres.png`. Les trois du navigateur de fichiers, fusionné dans `main` le même soir et repris par la branche,
   ont été refaites de même ; ses écrans, regardés en sombre, n'ont demandé aucune retouche.
+  Les quarante ont été comparées aux anciennes point par point, sous les nouvelles barres : vingt-cinq en diffèrent par moins
+  de 0,25 % de leurs points (une durée de compilation, une ligne de l'arbre des projets) ; les quinze autres ont été regardées
+  une à une, l'ancienne à côté (des mesures qui vivent, un exemple de plus dans l'arbre, une fiche qui a gagné une ligne).
+  Une était à refaire, `generique.png` : son cartouche était resté sur un coin du diagramme. Le script le cachait par son
+  attribut `hidden`, que le diagramme remet à chaque redessin ; il le retire depuis par une règle de style (`sans_cartouche`),
+  et ses huit captures sans cartouche ont été rejouées : six au point près, une à sa durée de compilation près, et celle-là.
 - **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
   dans une fenêtre de 1440 × 900. « La feuille seule », au menu « Affichage », replie les trois panneaux d'un coup.
 
