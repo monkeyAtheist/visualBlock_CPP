@@ -7,6 +7,7 @@
 //   <workspace>/<Projet>/classes/<Classe>/<Membre>.vi.json
 //                                            un membre d'une classe du projet (0.41) : une méthode, son
 //                                            constructeur, son destructeur ; un diagramme au format d'un VI
+//   <workspace>/<Projet>/code/               fichiers C et C++ libres du projet (codefiles.h)
 //   <workspace>/<Projet>/blocs/              blocs C++ du projet (*.blocks.json, *.h, *.cpp)
 //   <workspace>/<Projet>/dll/                bibliothèques (DLL) du projet (0.49) : <nom>.json, <nom>.h, et la DLL (dll.h)
 //   <workspace>/<Projet>/build/              produits : gen/ (C++ généré), bin/ (exécutable)
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include "blocks.h"
+#include "codefiles.h"
 #include "json.h"
 #include "util.h"
 
@@ -552,6 +554,7 @@ struct Project {
     BlockLibrary blocks;                   // blocs de base + blocs du projet
     std::vector<fs::path> userSources;     // blocs/*.cpp et *.c, compilés avec le programme
     bool hasUserBlocksDir = false;
+    std::vector<CodeFile> codeFiles;       // les fichiers C et C++ libres de code/, compilés avec le programme
     std::vector<std::shared_ptr<const DllLibrary>> libraries;   // les bibliothèques de dll/ (0.49)
     std::vector<std::string> warnings;     // fichiers illisibles, blocs invalides…
 

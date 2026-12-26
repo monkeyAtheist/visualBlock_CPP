@@ -90,7 +90,7 @@ def test_arborescence_projet_actif_et_sous_vi(app):
     appellent. Seul le projet actif est déplié à la première visite."""
     srv, page = app
     assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "types", 0], ["V", "macros", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
-                          ["P", "DemoBlocsCpp"], ["P", "DemoBluetooth"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoClasses"], ["P", "DemoClusters"], ["P", "DemoCode"], ["P", "DemoDictionnaire"], ["P", "DemoDll"], ["P", "DemoFaceAvant"], ["P", "DemoGatt"], ["P", "DemoGenerique"], ["P", "DemoGraphes"], ["P", "DemoHeritage"], ["P", "DemoIHM"], ["P", "DemoImage"], ["P", "DemoInstruments"], ["P", "DemoJournal"],
+                          ["P", "DemoBlocsCpp"], ["P", "DemoBluetooth"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoClasses"], ["P", "DemoClusters"], ["P", "DemoCode"], ["P", "DemoDictionnaire"], ["P", "DemoDll"], ["P", "DemoFaceAvant"], ["P", "DemoFichiers"], ["P", "DemoGatt"], ["P", "DemoGenerique"], ["P", "DemoGraphes"], ["P", "DemoHeritage"], ["P", "DemoIHM"], ["P", "DemoImage"], ["P", "DemoInstruments"], ["P", "DemoJournal"],
                           ["P", "DemoJson"], ["P", "DemoLiaisons"], ["P", "DemoOperateurs"], ["P", "DemoParallele"], ["P", "DemoReglages"], ["P", "DemoSequence"], ["P", "DemoSon"], ["P", "DemoSpecialisation"], ["P", "DemoSsh"], ["P", "DemoStatiques"], ["P", "DemoSurcharge"], ["P", "DemoSynchro"], ["P", "DemoSysteme"], ["P", "DemoTableaux"], ["P", "DemoTaches"], ["P", "DemoTrames"], ["P", "DemoVariables"], ["P", "DemoVideo"], ["P", "DemoWeb"], ["P", "DemoWifi"]]
     active(page, "Demo")
     expect(page.locator("#tree-panel h2")).to_have_text("Workspace")
@@ -240,8 +240,8 @@ def test_clic_droit_dans_l_arborescence(app):
         return labels
 
     assert items(project_row(page, "DemoBoucles")) == [
-        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Types", "Macros", "Ajouter une bibliothèque (DLL)…", "Norme du C++", "Renommer…",
-        "Dupliquer…", "Ouvrir le dossier du projet", "Supprimer…"]   # la bibliothèque : 0.49
+        "Définir comme projet actif", "Nouveau VI…", "Variables globales", "Types", "Macros", "Ajouter une bibliothèque (DLL)…",
+        "Nouveau fichier C/C++…", "Ajouter des fichiers C/C++…", "Norme du C++", "Renommer…", "Dupliquer…", "Ouvrir le dossier du projet", "Supprimer…"]   # la bibliothèque : 0.49
     assert items(page.locator('.tree-row.globals[data-project="Demo"]')) == ["Ouvrir", "Ajouter une variable globale"]
     assert items(page.locator('.tree-row.types[data-project="Demo"]')) == ["Ouvrir", "Ajouter un cluster", "Ajouter une énumération", "Ajouter une classe",
                                                                          "Ajouter une interface"]      # 0.38, 0.39, 0.41, 0.44
@@ -416,7 +416,7 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     srv, page = app
     ws = srv.workspace
     workspace_menu(page, "Ajouter un exemple…")
-    expect(page.locator(".example-row")).to_have_count(39)
+    expect(page.locator(".example-row")).to_have_count(40)
     expect(page.locator(".example-row.chosen .example-name")).to_have_text("Demo")
     expect(page.locator(".dialog input[type=text]")).to_have_value("Demo 2")          # « Demo » est pris
     page.locator('.example-row[data-example="DemoCadence"]').click()
@@ -526,7 +526,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".menu-item", has_text="ws").click()
     page.locator(".dialog button", has_text="Continuer sans enregistrer").click()
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(39)
+    expect(page.locator(".tree-row.project")).to_have_count(40)
     expect(page.locator(".tab.active")).to_have_attribute("title", "Demo / Main")     # le VI principal du projet actif
     assert len(saved_vi(srv, os.path.join("..", "bancs", "Demo"), "Main")["diagram"]["nodes"]) == 15     # rien n'a été enregistré
 
@@ -543,7 +543,7 @@ def test_nouveau_workspace_et_retour(app):
     expect(page.locator(".dialog .folder-path input")).to_have_value(srv.tmp)
     expect(page.locator('.folder-row[data-name="ws"] .folder-tag')).to_have_text("workspace")
     page.locator('.folder-row[data-name="ws"]').click()
-    expect(page.locator(".dialog .folder-note")).to_have_text("39 projets dans ce dossier.")
+    expect(page.locator(".dialog .folder-note")).to_have_text("40 projets dans ce dossier.")
     page.locator('.folder-row[data-name="DemoBoucles"]').click()
     expect(page.locator(".dialog .folder-note")).to_contain_text("celui d'un projet")
     submit(page)
@@ -551,7 +551,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".dialog button", has_text="Dossier parent").click()
     submit(page)
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(39)
+    expect(page.locator(".tree-row.project")).to_have_count(40)
 
     # Rechargée, la page reste sur ce workspace et rouvre les onglets qui étaient les siens.
     open_vi(page, "Moyenne")

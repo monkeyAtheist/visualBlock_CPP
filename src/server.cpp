@@ -755,6 +755,9 @@ private:
                 Json libraries = Json::array();   // ses bibliothèques (0.49)
                 for (const std::shared_ptr<const DllLibrary>& lib : p.libraries) libraries.push(libraryJson(*lib, false));
                 pj.set("libraries", libraries);
+                Json files = Json::array();   // ses fichiers C et C++ libres
+                for (const CodeFile& file : p.codeFiles) files.push(codeFileJson(file));
+                pj.set("files", files);
                 Json vis = Json::array();
                 // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI.
                 Json calls = Json::object();
@@ -966,12 +969,12 @@ private:
             // Montre dans l'explorateur de fichiers le workspace, un de ses projets ou sa corbeille.
             const std::string what = body["what"].asString();
             fs::path dir = ws_.root();
-            if (what == "project" || what == "dll") {
+            if (what == "project" || what == "dll" || what == "code") {
                 const std::string name = body["project"].asString();
                 if (!ws_.hasProject(name)) fail(404, "Projet introuvable : « " + name + " ».");
                 dir = ws_.projectDir(name);
-                if (what == "dll") {   // le dossier de ses bibliothèques (0.49), créé au besoin : on y range les DLL
-                    dir /= kDllDir;
+                if (what != "project") {   // le dossier de ses bibliothèques (0.49) ou de ses fichiers libres, créé au besoin
+                    dir /= what == "dll" ? kDllDir : kCodeDir;
                     std::error_code ec;
                     fs::create_directories(dir, ec);
                 }
@@ -1061,6 +1064,24 @@ private:
         } else if (post && path == "/api/library/delete") {
             if (job_.running()) fail(409, "Arrêtez d'abord la compilation ou le programme en cours.");
             if (!ws_.deleteLibrary(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
+        } else if (get && path == "/api/code") {
+            // Un fichier C ou C++ libre : son texte, et l'empreinte à rendre pour l'enregistrer.
+            std::string text, digest;
+            if (!ws_.readCode(req.param("project"), req.param("name"), text, digest, err)) fail(400, err);
+            out.set("text", text);
+            out.set("digest", digest);
+        } else if (post && path == "/api/code/save") {
+            std::string digest = body["digest"].asString();
+            bool conflict = false;
+            if (!ws_.saveCode(body["project"].asString(), body["name"].asString(), body["text"].asString(), digest, conflict, err)) fail(conflict ? 409 : 400, err);
+            out.set("digest", digest);
+        } else if (post && path == "/api/code/create") {
+            const std::string text = body["text"].asString();
+            if (!ws_.createCode(body["project"].asString(), body["name"].asString(), body.has("text") ? &text : nullptr, err)) fail(400, err);
+        } else if (post && path == "/api/code/rename") {
+            if (!ws_.renameCode(body["project"].asString(), body["name"].asString(), body["newName"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/code/delete") {
+            if (!ws_.deleteCode(body["project"].asString(), body["name"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/class/accessor") {
             // Le getter ou le setter d'un attribut (0.43), créé d'un clic sur la carte de la classe.
             const std::string kind = body["kind"].asString();

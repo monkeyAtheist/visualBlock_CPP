@@ -339,6 +339,134 @@ bool Workspace::saveLibrary(const std::string& project, const std::string& name,
     return writeFile(dir / toPath(name + ".json"), def.toJson().dump(2) + "\n", &err);
 }
 
+// --- Les fichiers C et C++ libres (code/) ---------------------------------------------------------------------------
+
+bool Workspace::codePath(const std::string& project, const std::string& name, bool exists, fs::path& path, std::string& err) const
+{
+    if (!checkProject(project, err)) return false;
+    // Un fichier rangé là par un autre programme peut porter un nom que Filaire ne donnerait pas : il s'ouvre quand même.
+    if (!isValidName(name) || codeKind(name) == CodeKind::None) {
+        err = "« " + name + " » n'est pas le nom d'un fichier C ou C++.";
+        return false;
+    }
+    path = projectDir(project) / kCodeDir / toPath(name);
+    std::error_code ec;
+    if (exists && !fs::is_regular_file(path, ec)) {
+        err = "Le projet n'a pas de fichier « " + std::string(kCodeDir) + "/" + name + " ».";
+        return false;
+    }
+    return true;
+}
+
+bool Workspace::readCode(const std::string& project, const std::string& name, std::string& text, std::string& digest, std::string& err) const
+{
+    fs::path path;
+    if (!codePath(project, name, true, path, err)) return false;
+    std::string raw;
+    if (!readFile(path, raw)) {
+        err = "Lecture impossible : " + nativePath(path);
+        return false;
+    }
+    if (raw.size() > kMaxCodeFile) {
+        err = "« " + name + " » dépasse 2 Mo : l'éditeur ne l'ouvre pas. Il est compilé avec le projet comme les autres.";
+        return false;
+    }
+    digest = contentDigest(raw);
+    if (startsWith(raw, "\xEF\xBB\xBF")) raw.erase(0, 3);
+    if (!isUtf8Text(raw)) {
+        err = "« " + name + " » n'est pas un texte en UTF-8 : l'éditeur abîmerait ses accents. Convertissez-le d'abord (dans VS Code : « Save with Encoding », UTF-8). "
+              "Il est compilé avec le projet comme les autres.";
+        return false;
+    }
+    text.clear();
+    for (std::size_t i = 0; i < raw.size(); ++i)
+        if (raw[i] != '\r' || i + 1 >= raw.size() || raw[i + 1] != '\n') text += raw[i];
+    return true;
+}
+
+bool Workspace::saveCode(const std::string& project, const std::string& name, const std::string& text, std::string& digest, bool& conflict, std::string& err)
+{
+    conflict = false;
+    fs::path path;
+    if (!codePath(project, name, false, path, err)) return false;
+    if (text.size() > kMaxCodeFile) {
+        err = "Ce texte dépasse 2 Mo.";
+        return false;
+    }
+    std::string raw;
+    std::error_code ec;
+    const bool present = fs::is_regular_file(path, ec);
+    if (present && !readFile(path, raw)) {
+        err = "Lecture impossible : " + nativePath(path);
+        return false;
+    }
+    if (!digest.empty() && (!present || contentDigest(raw) != digest)) {
+        conflict = true;
+        err = present ? "« " + name + " » a changé sur le disque depuis son ouverture : un autre programme l'a modifié."
+                      : "« " + name + " » n'est plus sur le disque : un autre programme l'a supprimé ou renommé.";
+        return false;
+    }
+    // Il garde ses fins de ligne et sa marque d'ordre : seul ce qui a été tapé change.
+    const bool crlf = raw.find("\r\n") != std::string::npos;
+    std::string out = startsWith(raw, "\xEF\xBB\xBF") ? "\xEF\xBB\xBF" : "";
+    for (const char c : text) {
+        if (c == '\n' && crlf) out += '\r';
+        out += c;
+    }
+    fs::create_directories(path.parent_path(), ec);
+    if (!writeFile(path, out, &err)) return false;
+    digest = contentDigest(out);
+    return true;
+}
+
+bool Workspace::freeCodeName(const std::string& project, const std::string& name, const std::string& except, std::string& err) const
+{
+    std::string why;
+    if (!isCodeFileName(name, &why)) {
+        err = "« " + name + " » ne convient pas : " + why + ".";
+        return false;
+    }
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(projectDir(project) / kCodeDir, ec)) {
+        const std::string other = fromPath(entry.path().filename());
+        if (other == except || toLowerAscii(other) != toLowerAscii(name)) continue;
+        err = "Le projet a déjà un fichier « " + other + " ».";
+        return false;
+    }
+    return true;
+}
+
+bool Workspace::createCode(const std::string& project, const std::string& name, const std::string* text, std::string& err)
+{
+    if (!checkProject(project, err) || !freeCodeName(project, name, std::string(), err)) return false;
+    if (text && (text->size() > kMaxCodeFile || !isUtf8Text(*text))) {
+        err = "« " + name + " » dépasse 2 Mo, ou n'est pas un texte en UTF-8. Copiez-le vous-même dans le dossier " + kCodeDir + "/ du projet.";
+        return false;
+    }
+    const fs::path dir = projectDir(project) / kCodeDir;
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    return writeFile(dir / toPath(name), text ? *text : starterCodeFile(name), &err);
+}
+
+bool Workspace::renameCode(const std::string& project, const std::string& name, const std::string& newName, std::string& err)
+{
+    fs::path path;
+    if (!codePath(project, name, true, path, err) || !freeCodeName(project, newName, name, err)) return false;
+    std::error_code ec;
+    fs::rename(path, path.parent_path() / toPath(newName), ec);
+    if (!ec) return true;
+    err = "« " + name + " » n'a pas pu être renommé : il est peut-être ouvert dans un autre programme.";
+    return false;
+}
+
+bool Workspace::deleteCode(const std::string& project, const std::string& name, std::string& err)
+{
+    fs::path path;
+    if (!codePath(project, name, true, path, err)) return false;
+    return moveToTrash(path, project + " - " + fromPath(path.stem()), fromPath(path.extension()), err);
+}
+
 bool Workspace::deleteLibrary(const std::string& project, const std::string& name, std::string& err)
 {
     if (!checkProject(project, err)) return false;
@@ -1927,6 +2055,10 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     if (project.hasUserBlocksDir) out.request.includeDirs.push_back("../blocs");
     for (const std::string& src : out.generated.sources) out.request.sources.push_back("gen/" + src);
     for (const fs::path& src : project.userSources) out.request.sources.push_back("../blocs/" + fromPath(src.filename()));
+    // Les fichiers libres du projet.
+    if (!project.codeFiles.empty()) out.request.includeDirs.push_back("../" + std::string(kCodeDir));
+    for (const CodeFile& f : project.codeFiles)
+        if (f.kind != CodeKind::Header) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
     out.executable = builtExecutable(out.request);
     // Les DLL du dossier dll/ (0.49) : à côté de l'exécutable, où le programme les cherche d'abord. Une copie déjà
     // identique (même taille, même date) n'est pas refaite : elle peut être tenue par le programme qui tourne.
@@ -1948,13 +2080,45 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     return true;
 }
 
+// « ../code/outils.cpp », ou son chemin entier : « outils.cpp » ; vide si ce n'est pas un fichier libre du projet.
+static std::string freeFile(const PreparedBuild& build, std::string path)
+{
+    std::replace(path.begin(), path.end(), '\\', '/');
+    const std::string relative = "../" + std::string(kCodeDir) + "/";
+    if (startsWith(path, relative)) return path.substr(relative.size());
+    const std::string absolute = fromPath(build.request.buildDir.parent_path() / kCodeDir) + "/";
+    return startsWith(toLowerAscii(path), toLowerAscii(absolute)) ? path.substr(absolute.size()) : std::string();
+}
+
 std::vector<Diagnostic> compileDiagnostics(const PreparedBuild& build, const std::string& output)
 {
     const std::size_t kMax = 40;   // au-delà, une erreur en entraîne surtout d'autres
     std::vector<Diagnostic> out;
     std::set<std::string> seen;
     for (const CompilerMessage& m : parseCompilerOutput(output)) {
-        SourcePlace place = locate(build.generated, m.at.file, m.at.line, m.at.column);
+        // Un fichier libre du projet : l'erreur y est, ou elle est signalée dans un en-tête du système à cause de lui.
+        SourceRef own = m.at;
+        std::string file = freeFile(build, own.file);
+        SourcePlace place;
+        if (file.empty()) place = locate(build.generated, m.at.file, m.at.line, m.at.column);
+        for (std::size_t k = 0; file.empty() && place.node.empty() && k < m.related.size(); ++k) {
+            if (!locate(build.generated, m.related[k].file, m.related[k].line, m.related[k].column).node.empty()) break;
+            own = m.related[k];
+            file = freeFile(build, own.file);
+        }
+        if (!file.empty() && own.line > 0) {
+            Diagnostic d;
+            d.compiler = true;
+            d.severity = m.error ? "error" : "warning";
+            d.message = m.text;
+            d.file = file;
+            d.line = own.line;
+            d.column = own.column;
+            if (!seen.insert(d.severity + "\n" + d.file + "\n" + std::to_string(d.line) + "\n" + d.message).second) continue;
+            out.push_back(d);
+            if (out.size() >= kMax) break;
+            continue;
+        }
         bool elsewhere = false;   // signalé ailleurs que dans le code du nœud : le message garde son emplacement
         if (place.node.empty()) {
             elsewhere = !m.at.file.empty();
@@ -1970,9 +2134,9 @@ std::vector<Diagnostic> compileDiagnostics(const PreparedBuild& build, const std
         d.severity = m.error ? "error" : "warning";
         d.message = m.text;
         if (elsewhere) {
-            std::string file = m.at.file;
-            std::replace(file.begin(), file.end(), '\\', '/');
-            d.message = file + ":" + std::to_string(m.at.line) + " : " + m.text;
+            std::string path = m.at.file;
+            std::replace(path.begin(), path.end(), '\\', '/');
+            d.message = path + ":" + std::to_string(m.at.line) + " : " + m.text;
         }
         if (!place.node.empty()) {
             d.vi = place.vi;

@@ -19,12 +19,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 39 (`examples/`) |
-| Sujets de l'aide | 46 (`web/js/help.js`) |
-| Cœur C++ | 43 fichiers, 31 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Exemples | 40 (`examples/`) |
+| Sujets de l'aide | 47 (`web/js/help.js`) |
+| Cœur C++ | 45 fichiers, 32 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 55 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 45 modules, 27 000 lignes (`web/js/`) |
-| Essais | 165 suites pytest, un peu plus de 2 000 essais, 84 000 lignes ; quatre essais node (`tests/`) |
+| Éditeur | 46 modules, 28 000 lignes (`web/js/`) |
+| Essais | 167 suites pytest, un peu plus de 2 000 essais, 84 000 lignes ; quatre essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -35,6 +35,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   gestion d'erreur, tunnels, registres à décalage ; variables locales et globales ; tâches, boucle For parallèle
   et toute la synchronisation ; VI génériques et structure de spécialisation ; classes (attributs, méthodes,
   héritage, interfaces, surcharge, virtuel) ; macros ; nœud de code C++.
+- **Le code textuel** (après la 0.62.0, pas encore dans une version livrée) : des fichiers `.c`, `.cpp` et `.h` libres dans `code/`,
+  édités dans des onglets, compilés avec le projet ; les fonctions de leurs en-têtes sont des blocs (`DemoFichiers`).
+  Essayé sous Linux et sous Wine ; ni sous un vrai Windows, ni avec MSVC.
 - **Les types** : entiers de 8 à 64 bits, flottants, complexes, chaînes, tableaux, matrices, clusters, énumérations,
   dictionnaires, références (files, verrous, liaisons, objets…), image, son.
 - **Les 526 blocs**, par familles : numérique, comparaison, booléen, chaînes, tableaux, algèbre, analyse, signal,

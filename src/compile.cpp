@@ -179,10 +179,13 @@ private:
                 if (text.compare(i, 7, "include") == 0) {
                     i += 7;
                     blanks();
-                    const std::size_t close = i < end && text[i] == '"' ? text.find('"', i + 1) : std::string::npos;
+                    // <nom> aussi : un fichier du projet s'y trouve par les dossiers d'en-têtes.
+                    const bool angle = i < end && text[i] == '<';
+                    const std::size_t close = i < end && (angle || text[i] == '"') ? text.find(angle ? '>' : '"', i + 1) : std::string::npos;
                     if (close != std::string::npos && close < end) {
                         const std::string name = text.substr(i + 1, close - i - 1);
-                        std::vector<std::string> candidates{normalized(here + name)};
+                        std::vector<std::string> candidates;
+                        if (!angle) candidates.push_back(normalized(here + name));
                         for (const std::string& dir : build_.request.includeDirs) candidates.push_back(normalized(dir + "/" + name));
                         for (const std::string& c : candidates) {
                             if (!content(c)) continue;
@@ -285,10 +288,11 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
         d.field(f.name);
         d.field(f.content);
     }
-    // Les blocs C++ du projet (blocs/) : tous ses fichiers, sous-dossiers compris, dans l'ordre de leurs noms.
+    // Les blocs C++ du projet (blocs/), ses fichiers libres (code/) : tout, sous-dossiers compris, dans l'ordre des noms.
     std::error_code ec;
-    const fs::path blocks = build.request.buildDir.parent_path() / "blocs";
-    if (fs::is_directory(blocks, ec)) {
+    for (const char* folder : {"blocs", "code"}) {
+        const fs::path blocks = build.request.buildDir.parent_path() / folder;
+        if (!fs::is_directory(blocks, ec)) continue;
         std::vector<fs::path> files;
         for (fs::recursive_directory_iterator it(blocks, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
             if (it->is_regular_file(ec)) files.push_back(it->path());

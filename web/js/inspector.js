@@ -72,7 +72,7 @@ function about(text) {
 
 // Le sujet de l'aide pour un bloc : celui de sa sorte, ou de sa famille.
 const FAMILY_TOPIC = {
-  Instruments: 'instruments', Liaisons: 'liaisons', Octets: 'liaisons', Web: 'web', Système: 'systeme', Image: 'images', Vidéo: 'video', Son: 'son', Bibliothèques: 'bibliotheques', Synchronisation: 'synchro', Tableaux: 'tableaux', Algèbre: 'matrices',
+  Instruments: 'instruments', Liaisons: 'liaisons', Octets: 'liaisons', Web: 'web', Système: 'systeme', Image: 'images', Vidéo: 'video', Son: 'son', Bibliothèques: 'bibliotheques', 'Fichiers C/C++': 'fichiers', Synchronisation: 'synchro', Tableaux: 'tableaux', Algèbre: 'matrices',
   Analyse: 'tableaux', Signal: 'tableaux', Bits: 'nombres', Numérique: 'nombres', Cluster: 'clusters', Énumération: 'enumerations', Classe: 'classes',
   Dictionnaire: 'dictionnaires', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth',
 };

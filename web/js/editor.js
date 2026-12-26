@@ -187,7 +187,7 @@ export function attachEditor(input, pre, opts = {}) {
     if (mode === 'code') for (const p of c.pins || []) if (p.name) out.push(item(p.name, p.name, '', 'pin', p.name, p.type ? `broche, ${p.type}` : 'broche'));
     // Les VI du projet (0.55), qu'un nœud de code appelle par le nom de leur fonction.
     if (mode === 'code' && c.vis instanceof Map) {
-      for (const [name, f] of c.vis) out.push(item(name, name + '(', ');', 'fn', `${name}${f.generic ? '<T>' : ''}(${f.params.join(', ')})`, f.what));
+      for (const [name, f] of c.vis) out.push(item(name, (f.insert || name) + '(', f.insert ? ')' : ');', 'fn', `${name}${f.generic ? '<T>' : ''}(${f.params.join(', ')})`, f.what));
     }
     for (const [name, m] of macros) {
       if (name === c.name && (mode === 'body' || mode === 'value')) continue;

@@ -1,0 +1,20 @@
+{
+  "format": 26,
+  "description": "Le carré d'un nombre. Appelé par code/mesures.cpp, qui inclut « vi_Carre.h ».",
+  "variables": [
+    {"id": "v1", "name": "x", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v2", "name": "y", "type": "f64", "scope": "out", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n1", "type": "var", "x": 60, "y": 60, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "num.mul", "x": 200, "y": 50},
+      {"id": "n3", "type": "var", "x": 340, "y": 60, "props": {"var": "v2", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "x"]},
+      {"id": "w2", "from": ["n1", "out"], "to": ["n2", "y"]},
+      {"id": "w3", "from": ["n2", "out"], "to": ["n3", "in"]}
+    ]
+  }
+}

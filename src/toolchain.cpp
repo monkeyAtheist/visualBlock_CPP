@@ -277,12 +277,20 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     for (const std::string& src : request.sources) {
         CompileStep step;
         step.source = src;
-        const std::string stem = (startsWith(src, "gen/") ? std::string() : std::string("blocs_")) + fromPath(toPath(src).stem());
+        const bool free = startsWith(src, "../code/");   // un fichier libre du projet
+        const std::string stem = (startsWith(src, "gen/") ? std::string() : std::string(free ? "code_" : "blocs_")) + fromPath(toPath(src).stem());
         std::string name = stem;
         for (int k = 2; !names.insert(toLowerAscii(name)).second; ++k) name = stem + "_" + std::to_string(k);
         step.object = dir + "/" + name + ".o";
         step.command = base;
         step.command.args = common;
+        if (free && endsWith(toLowerAscii(src), ".c")) {
+            // Un fichier C du projet se compile en C, avec les extensions que ses auteurs attendent (M_PI, strdup…).
+            for (std::string& a : step.command.args)
+                if (a == "-std=" + request.standard) a = "-std=gnu11";
+            step.command.args.push_back("-x");
+            step.command.args.push_back("c");
+        }
         step.command.args.push_back("-c");
         step.command.args.push_back(src);
         step.command.args.push_back("-o");

@@ -29,6 +29,8 @@ struct Diagnostic {
     // Une ligne d'une liste de macros (0.28) : son rang, dans celle du projet (vi vide) ou celle du VI ;
     // -1 sinon. La page des macros marque la ligne.
     int macro = -1;
+    // Un fichier libre du projet, « outils.cpp » (dossier code/) : line et column y sont. Vide sinon.
+    std::string file;
 
     Json toJson() const;
 };

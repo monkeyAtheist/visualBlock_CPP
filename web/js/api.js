@@ -77,6 +77,12 @@ export const api = {
   saveLibrary: (project, name, definition, header) => request('POST', '/api/library/save', header === undefined ? { project, name, definition } : { project, name, definition, header }),
   createLibrary: (project, name, file) => request('POST', '/api/library/create', { project, name, file }),
   deleteLibrary: (project, name) => request('POST', '/api/library/delete', { project, name }),
+  // Les fichiers C et C++ libres (code/) : leur texte, et l'empreinte du fichier, à rendre pour l'enregistrer.
+  code: (project, name) => request('GET', '/api/code?' + q({ project, name })),
+  saveCode: (project, name, text, digest) => request('POST', '/api/code/save', { project, name, text, digest }),
+  createCode: (project, name, text) => request('POST', '/api/code/create', { project, name, text }),   // text absent : un modèle
+  renameCode: (project, name, newName) => request('POST', '/api/code/rename', { project, name, newName }),
+  deleteCode: (project, name) => request('POST', '/api/code/delete', { project, name }),
   check: (project, overrides) => request('POST', '/api/check', { project, overrides }),
   // values (0.20) : l'expression C++ de chaque valeur du VI, pour la fiche d'un fil.
   codegen: (project, vi, overrides, values = false) => request('POST', '/api/codegen', { project, vi, overrides, values }),

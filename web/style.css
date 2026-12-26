@@ -602,6 +602,24 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .tree-row.library-row.warn .tree-name { color: var(--warn); }
 .tree-row.dll-fn-row .member-icon { color: var(--slate); }
 
+/* Les fichiers C et C++ libres : leur ligne, et leur page, un éditeur qui prend toute la place. */
+.tree-row.file-row .file-icon { font: 700 8px var(--mono); color: var(--slate); text-align: center; letter-spacing: -0.4px; }
+#page.file { padding: 0; overflow: hidden; }
+.fp { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+.fp-head { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
+.fp-head h1 { margin: 0; font: 700 13px var(--mono); }
+.fp-kind { margin-right: auto; color: var(--slate); font-size: 12px; }
+.fp-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; background: #fff; }
+.fp-gutter { margin: 0; padding: 5px 8px 5px 14px; overflow: hidden; font: 12.5px/1.45 var(--mono); text-align: right; color: var(--slate); background: var(--paper); border-right: 1px solid var(--line-2); user-select: none; }
+.fp .cf-box { min-height: 0; }
+.fp .cf-box .cf-hl { height: 100%; max-height: none; }
+.fp.cf textarea.cf-input, .fp .cf.multi textarea.cf-input, .fp.plain textarea { width: 100%; height: 100%; max-height: none; resize: none; border: 1px solid transparent; }
+.fp.plain textarea { padding: 4px 7px; font: 12.5px/1.45 var(--mono); white-space: pre; }
+.fp-notes { list-style: none; margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); font-size: 12px; }
+.fp-note { display: block; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--slate); font: inherit; }
+.fp-note.error { color: var(--err); }
+.fp-note.warning { color: var(--warn); }
+
 /* Page d'une bibliothèque (0.49) : ses fichiers, son en-tête, ses fonctions, les types qu'elle crée. */
 .lib-page { display: grid; gap: 22px; margin-top: 16px; max-width: 1180px; }
 .lib-section h2 { margin: 0; font-size: 14px; font-weight: 700; }

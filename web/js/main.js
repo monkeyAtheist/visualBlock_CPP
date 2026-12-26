@@ -2,7 +2,7 @@
 
 import { h, s, wheelSideways } from './util.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
   build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
 } from './store.js';
 import { api } from './api.js';
@@ -15,6 +15,7 @@ import { initGlobalsPage } from './globals.js';
 import { initMacrosPage } from './macros.js';
 import { initTypesPage } from './typespage.js';
 import { initLibraryPage } from './libpage.js';
+import { initFilePage } from './filepage.js';
 import { showMenu } from './dialogs.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
@@ -30,6 +31,7 @@ initGlobalsPage(view);
 initMacrosPage();
 initTypesPage();
 initLibraryPage();
+initFilePage();
 initFace();
 
 // ---------------------------------------------------------------------------------------------
@@ -98,13 +100,13 @@ function tabMenu(tab, x, y) {
     { label: 'Fermer les onglets sans modification', disabled: !saved.length || saved.length === S.tabs.length, action: () => closeTabs(saved) },
     { label: 'Tout fermer', action: () => closeTabs([...S.tabs]) },
     '-',
-    vi ? {
+    vi || tab.kind === 'file' ? {
       label: 'Enregistrer',
       hint: 'Ctrl+S',
       disabled: !tab.dirty,
-      action: () => saveDoc(tab).then(() => setStatus('Enregistré', 'good')).catch(reportError),
+      action: () => saveTab(tab),
     } : null,
-    { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null, vi ? undefined : tab.kind) },
+    { label: 'Montrer dans l\'arborescence', action: () => showInTree(tab.project, vi ? tab.name : null, vi ? undefined : tab.kind, tab.file) },
     { label: 'Ouvrir le dossier du projet', action: () => reveal('project', tab.project).catch(reportError) },
   ]);
 }
@@ -135,7 +137,7 @@ function drawRunArrow(broken) {
 function updateToolbar() {
   const doc = activeDoc();
   const running = S.job.running;
-  $('btn-save').disabled = !doc || !doc.dirty;
+  $('btn-save').disabled = !(doc || editedFile())?.dirty;
   $('btn-undo').disabled = !doc || !doc.undoStack.length;
   $('btn-redo').disabled = !doc || !doc.redoStack.length;
   const project = activeProject();
@@ -195,11 +197,16 @@ function renderToolchains() {
   $('chk-debug').checked = !!S.info?.settings?.debug;
 }
 
-async function save() {
-  const doc = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros (0.28)
-  if (!doc || !doc.dirty) return;
+const editedFile = () => (activePage()?.kind === 'file' ? activePage() : null);
+
+function save() {
+  return saveTab(editedFile() || editedDoc());   // le VI de l'onglet, ou celui dont la page montre les macros (0.28)
+}
+
+async function saveTab(tab) {
+  if (!tab || !tab.dirty) return;
   try {
-    await saveDoc(doc);
+    if (!(isDoc(tab) ? (await saveDoc(tab), true) : await saveFile(tab))) return;
     setStatus('Enregistré', 'good');
   } catch (err) {
     reportError(err);
@@ -317,7 +324,7 @@ document.addEventListener('keydown', (e) => {
   // Raccourcis valables partout, même pendant une saisie.
   if (mod && key === 's') {
     e.preventDefault();
-    if (editing) t.blur();   // valide le champ en cours avant d'enregistrer
+    if (editing && !editedFile()) t.blur();   // valide le champ en cours avant d'enregistrer
     setTimeout(save, 0);
     return;
   }

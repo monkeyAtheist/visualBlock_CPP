@@ -22,7 +22,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
 | 6 | Face-avant | en cours (0.59 à 0.62) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
-| 8 | Code textuel | commencée (0.10, 0.31) | lot 8 |
+| 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
 | 10 | Application sans navigateur | faite pour l'éditeur (0.13) | la vue web du système : voir lot 2 |
 | 11 | Image et son | faite (0.50 à 0.52) | — |
@@ -157,9 +157,11 @@ Voir « Notes de conception : build avancé et bibliothèques », `docs/architec
 
 Voir « Notes de conception : code textuel », même endroit. L'utilisateur l'a dit dès le début :
 la vue graphique doit pouvoir servir d'aide au codage textuel.
-- Les fichiers C et C++ du projet ouverts dans des onglets de l'éditeur.
-- Des fichiers libres compilés avec le projet, qui appellent les VI et que les VI appellent.
-- Un bloc créé à partir du prototype d'une fonction (`src/cdecl.cpp` lit déjà des déclarations C, depuis la 0.49).
+- **Fait** (26 décembre, après la 0.62.0) : des fichiers `.c`, `.cpp` et `.h` libres dans le dossier `code/`, ouverts dans des
+  onglets, compilés avec le projet ; ils appellent les VI, et chaque fonction déclarée dans un en-tête est un bloc
+  (`src/codefiles.cpp`, `web/js/filepage.js`, exemple `DemoFichiers`).
+- La suite de ces blocs : les `struct` et `enum` de l'utilisateur (comme ceux des DLL), les pointeurs, les surcharges,
+  les sous-dossiers de `code/` ; les fichiers du dossier `blocs/` ouverts eux aussi dans des onglets.
 - Un projet dont le point d'entrée est un `main.cpp` écrit à la main.
 - Son extension VS Code « CPM » (une bibliothèque des fonctions du langage et de leurs prototypes) : un panneau
   de référence d'où l'on insère dans le code. Son contenu est à lui demander.

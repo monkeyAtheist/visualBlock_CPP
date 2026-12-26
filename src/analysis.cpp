@@ -23,6 +23,7 @@ Json Diagnostic::toJson() const
     if (column > 0) j.set("column", column);
     if (compiler) j.set("compiler", true);
     if (macro >= 0) j.set("macro", macro);
+    if (!file.empty()) j.set("file", file);
     return j;
 }
 
@@ -3026,6 +3027,14 @@ private:
             else
                 error(vi.name, n.id, "La fonction « " + fn + " » de la bibliothèque « " + lib +
                                          " » n'est pas un bloc : cochez-la sur la page de la bibliothèque, ou voyez ce que son en-tête en dit.");
+        } else if (startsWith(n.type, "fn.")) {
+            // Une fonction d'un fichier libre (code/) : plus déclarée, ou d'une façon qui n'en fait plus un bloc.
+            std::string fn, why;
+            for (const char c : n.type.substr(3)) fn += c == '.' ? std::string("::") : std::string(1, c);
+            for (const CodeFile& f : project_.codeFiles)
+                for (const CodeFunction& d : f.functions)
+                    if (d.name == fn && !d.ok && why.empty()) why = "La fonction « " + fn + " », déclarée dans " + kCodeDir + "/" + f.name + ", ne devient pas un bloc : " + d.why + ".";
+            error(vi.name, n.id, !why.empty() ? why : "Aucun en-tête du dossier " + std::string(kCodeDir) + "/ ne déclare plus la fonction « " + fn + " ».");
         } else {
             error(vi.name, n.id, "Bloc inconnu : « " + n.type + " ».");
         }
