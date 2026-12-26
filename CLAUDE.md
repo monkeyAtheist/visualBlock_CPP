@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
-| `examples/` | 39 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 165 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 40 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 167 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
@@ -31,7 +31,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 - Windows : `build.bat` (MinGW-w64) donne `filaire.exe` et `filaire-console.exe` ; `build_msvc.bat` existe, jamais essayé.
 - Linux : `./build.sh` donne `./filaire` ; pour les essais, `tools/construire.sh` donne `out/filaire` (CMake, incrémental).
 - `filaire` ouvre l'éditeur. Sous-commandes : `check`, `gen`, `build`, `run`, `diagnose`, `toolchains`, `embed`, `serve`,
-  `--help`, `--version`. Options de `gen`, `build`, `run` : `--face <VI>` (un VI exécuté seul), `--sans-ihm`.
+  `--help`, `--version`. Options de `gen`, `build`, `run` : `--face <VI>` (un VI exécuté seul), `--sans-ihm`,
+  `--sortie exe|dll|lib` (un programme, une DLL, une bibliothèque statique, à la place de ce que dit le projet).
 - **Pendant le travail, lancer avec `--dev <racine>`** juste après la sous-commande (`filaire serve --dev . …`) :
   l'outil relit `web/` et `resources/` sur le disque, sans recompiler.
 - **Avant de livrer** : `filaire embed . src/embedded_assets.cpp` puis recompiler (`tools/construire.sh --embarquer`) ;

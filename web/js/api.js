@@ -62,6 +62,8 @@ export const api = {
   openWorkspace: (path, create) => request('POST', '/api/workspace/open', { path, create: !!create }),
   reveal: (what, project) => request('POST', '/api/reveal', { what, project }),
   setMain: (project, vi) => request('POST', '/api/project/main', { project, vi }),
+  setOutput: (project, type) => request('POST', '/api/project/output', { project, type }),   // programme, DLL ou bibliothèque statique
+  setExported: (project, vi, exported) => request('POST', '/api/project/export', { project, vi, exported }),
   setStandard: (project, standard) => request('POST', '/api/project/standard', { project, standard }),   // norme du C++ (0.28)
   setGlobals: (project, globals) => request('POST', '/api/project/globals', { project, globals }),
   // Instruments (0.30) : la bibliothèque des profils, et la console.

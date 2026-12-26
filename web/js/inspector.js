@@ -5,7 +5,7 @@
 
 import { h, put, scopeGlyph } from './util.js';
 import {
-  S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, pageDoc, setMain, setStandard, reportError, overridesFor,
+  S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, pageDoc, setMain, setStandard, setOutput, setExported, reportError, overridesFor,
   typeNatures, projectTypes, projectType, openTypes, namedChoices, memberKey, saveDoc, loadState, scheduleCheck,
   viFunction, viOverloads, viShown, memberShown, shownText, overloadSig, classMembers, createOverload,
 } from './store.js';
@@ -806,6 +806,27 @@ function renderVi(root, doc) {
     h('div', { class: 'insp-sub insp-sub-line' }, 'Ordre d\'exécution', helpButton('ordre', 'l\'ordre d\'exécution')),
     h('label', { class: 'insp-check', title: 'Touche O. Sans fil entre eux, les blocs d\'un cadre s\'exécutent de gauche à droite, puis de haut en bas.' },
       order, 'Numéroter tous les blocs'));
+
+  // Ce que produit le projet, dans la fiche de son VI principal ; et dans celle de chaque VI d'une bibliothèque, son export.
+  const library = !!info && (info.type || 'exe') !== 'exe';
+  if (!doc.cls && (isMain || library)) {
+    put(root,
+      h('div', { class: 'insp-sub insp-sub-line' }, 'Sortie du projet', helpButton('bibliotheque', 'la sortie en bibliothèque')),
+      field('Produit', select('project-output', info?.type || 'exe',
+        [['exe', 'Programme (.exe)'], ['dll', 'Bibliothèque (.dll)'], ['lib', 'Bibliothèque statique (.lib)']],
+        (v) => setOutput(doc.project, v).catch(reportError)), 'Une bibliothèque n\'a pas de VI principal : d\'autres programmes appellent les VI qu\'elle exporte.'));
+  }
+  if (library && !doc.cls) {
+    const known = analysis?.exportable?.[doc.name];
+    const on = (info.exports || []).includes(doc.name);
+    const box = h('input', { type: 'checkbox', 'data-key': 'vi-export' });
+    box.checked = on;
+    box.disabled = !on && !!known?.why;
+    box.addEventListener('change', () => setExported(doc.project, doc.name, box.checked).catch(reportError));
+    put(root,
+      h('label', { class: 'insp-check', title: 'Les autres programmes l\'appellent par une fonction C' }, box, 'Exporter ce VI'),
+      known ? h('p', { class: known.why ? 'insp-diag ' + (on ? 'error' : 'warning') : 'insp-hint', 'data-key': 'vi-export-name' }, known.why || `Fonction C : ${known.name}`) : null);
+  }
 
   if (!isMain && !doc.cls) {   // un membre de classe n'est pas un VI principal
     put(root, h('div', { class: 'insp-actions' },

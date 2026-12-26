@@ -875,6 +875,22 @@ export async function setStandard(project, standard) {
   scheduleCheck(project, 0);
 }
 
+// Ce que le projet produit : « exe » (un programme), « dll » ou « lib » (une bibliothèque statique).
+export async function setOutput(project, type) {
+  await api.setOutput(project, type);
+  const info = projectInfo(project);
+  if (info) info.type = type;
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
+// Un VI que la bibliothèque du projet exporte, ou n'exporte plus.
+export async function setExported(project, vi, exported) {
+  await api.setExported(project, vi, exported);
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
 export async function setMain(project, name) {
   await api.setMain(project, name);
   await loadState();

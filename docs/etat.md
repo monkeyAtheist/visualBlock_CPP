@@ -19,12 +19,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 39 (`examples/`) |
-| Sujets de l'aide | 46 (`web/js/help.js`) |
-| Cœur C++ | 43 fichiers, 31 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 55 fichiers, 40 000 lignes (`resources/`) |
+| Exemples | 40 (`examples/`) |
+| Sujets de l'aide | 47 (`web/js/help.js`) |
+| Cœur C++ | 45 fichiers, 31 500 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
 | Éditeur | 45 modules, 27 000 lignes (`web/js/`) |
-| Essais | 165 suites pytest, un peu plus de 2 000 essais, 84 000 lignes ; quatre essais node (`tests/`) |
+| Essais | 167 suites pytest, un peu plus de 2 000 essais, 84 000 lignes ; quatre essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -48,6 +48,21 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
 
 Le détail, version par version, est dans `README.md` et `docs/architecture.md`.
+
+## Après la 0.62, pas encore dans une version : la sortie en DLL et en .lib
+
+Le but du projet, tel que l'utilisateur l'a écrit le 26 décembre 2026 : « L'application permet de build un .exe, une DLL,
+un .lib etc... ». Le premier morceau du lot 7 est fait sur une branche à part, sans changer le numéro de version :
+- `project.json` dit ce que le projet produit (`"type"` : `exe`, `dll` ou `lib`) et les VI qu'il exporte (`"exports"`) ;
+- chaque VI exporté est une fonction C, `<Projet>_<VI>` ; l'en-tête `<Projet>.h` va dans `build/bin`, à côté de la bibliothèque ;
+- l'exemple `DemoBibliotheque`, et `programme/appel.cpp`, un programme C++ écrit hors de Filaire qui l'appelle.
+
+Vérifié : sous Linux (g++ 13, clang++ 18 : un `.so`, un `.a`), et sous Wine avec MinGW-w64 croisé (GCC 13 : la `.dll`, sa
+bibliothèque d'importation, son `.def`, la `.lib`, appelées par un programme compilé à part, et la DLL chargée par
+`LoadLibrary`) — `tests/test_bibliotheque.py`, `tests/test_ui_bibliotheque.py`, `tests/test_windows.py`.
+**Pas vérifié** : MSVC. Ses lignes de commande (`cl /LD`, `lib`) sont écrites et comparées à ce qu'on en attend, jamais
+exécutées ; un vrai Windows ; un programme de Visual Studio qui appelle une DLL faite par MinGW (l'en-tête dit comment).
+Ce qui reste du lot 7 : `docs/feuille-de-route.md`.
 
 ## Ce qui a tourné, et où
 

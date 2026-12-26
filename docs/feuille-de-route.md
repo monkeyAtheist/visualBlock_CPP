@@ -150,8 +150,13 @@ Voir « Notes de conception : build avancé et bibliothèques », `docs/architec
 - Des configurations nommées par projet (Release, Debug, celles de l'utilisateur), et un menu de build.
 - Les cibles 32 et 64 bits : ce sont des chaînes de compilation, pas une option ; la détection les liste.
 - La sortie : exécutable, DLL (les VI marqués, exportés en C, avec leur en-tête), bibliothèque statique.
+  **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/library.cpp`, `resources/fl_export.h`,
+  l'exemple `DemoBibliotheque`). S'exportent : les nombres, les booléens, les énumérations, les chaînes, les tableaux à une
+  dimension de nombres ou de booléens. Restent : les clusters (en `struct` du C), les tableaux de chaînes, les matrices ;
+  un rappel (callback) ; un numéro de version dans la DLL. À lui demander : s'il veut les clusters d'abord.
 - La liaison à une `.lib` ou à une DLL à l'édition de liens (par là passeront OpenCV et les pilotes d'instruments).
-- MSVC : jamais essayé ; `build_msvc.bat` et le C++ généré sont à compiler avec lui.
+- MSVC : jamais essayé ; `build_msvc.bat` et le C++ généré sont à compiler avec lui. Les lignes de commande d'une DLL
+  (`cl /LD`, `/IMPLIB`) et d'une bibliothèque statique (`cl /c /MD`, puis `lib`) sont écrites, et jamais exécutées.
 
 ### Lot 8 — le code textuel
 

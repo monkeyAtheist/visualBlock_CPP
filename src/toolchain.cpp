@@ -217,9 +217,41 @@ std::vector<Toolchain> detectToolchains()
     return out;
 }
 
+namespace {
+
+std::string builtName(const BuildRequest& request)
+{
+#if FL_WINDOWS
+    if (request.output == "dll") return request.exeName + ".dll";
+    if (request.output == "lib") return request.exeName + ".lib";
+#else
+    if (request.output == "dll") return "lib" + request.exeName + ".so";
+    if (request.output == "lib") return "lib" + request.exeName + ".a";
+#endif
+    return request.exeName + exeSuffix();
+}
+
+// L'archiveur, qui fait une bibliothèque statique des objets de g++ ou de clang++ : celui qui accompagne le compilateur,
+// sinon celui du PATH.
+std::string archiver(const Toolchain& toolchain)
+{
+    std::vector<fs::path> dirs;
+    if (!toolchain.binDir.empty()) dirs.push_back(toPath(toolchain.binDir));
+    if (toPath(toolchain.exe).has_parent_path()) dirs.push_back(toPath(toolchain.exe).parent_path());
+    std::error_code ec;
+    for (const fs::path& dir : dirs)
+        for (const char* name : {"ar", "llvm-ar"}) {
+            const fs::path file = dir / toPath(std::string(name) + exeSuffix());
+            if (fs::is_regular_file(file, ec)) return nativePath(file);
+        }
+    return "ar";
+}
+
+}  // namespace
+
 fs::path builtExecutable(const BuildRequest& request)
 {
-    return request.buildDir / "bin" / toPath(request.exeName + exeSuffix());
+    return request.buildDir / "bin" / toPath(builtName(request));
 }
 
 CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
@@ -227,7 +259,8 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     CompilePlan plan;
     Command base;
     base.cwd = nativePath(request.buildDir);
-    const std::string exeRel = "bin/" + request.exeName + exeSuffix();
+    const std::string exeRel = "bin/" + builtName(request);
+    const bool dll = request.output == "dll", lib = request.output == "lib";
 
     if (toolchain.id == "msvc") {
         // cl.exe n'est utilisable qu'après vcvars64.bat : les deux sont enchaînés dans le même cmd.exe. Une
@@ -236,9 +269,21 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         // Le préprocesseur conforme (0.28) : __VA_OPT__, et __VA_ARGS__ transmis comme le font les autres compilateurs.
         if (request.conformingPreprocessor) line += " /Zc:preprocessor";
         line += request.debug ? " /Od /Zi /DFL_DEBUG" : " /O2";
+        // Une bibliothèque statique prend la bibliothèque C du programme qui la recevra : /MD, le choix d'office d'un projet
+        // de Visual Studio. Un programme et une DLL gardent la leur, comprise dans le fichier (/MT, celui de cl).
+        if (lib) line += request.debug ? " /c /MDd" : " /c /MD";
+        if (dll) line += " /LD";
         for (const std::string& dir : request.includeDirs) line += " /I\"" + toBackslashes(dir) + "\"";
-        line += " /Fo\"obj\\\\\" /Fd\"obj\\\\\" /Fe\"" + toBackslashes(exeRel) + "\"";
+        line += " /Fo\"obj\\\\\" /Fd\"obj\\\\\"";
+        if (!lib) line += " /Fe\"" + toBackslashes(exeRel) + "\"";
         for (const std::string& src : request.sources) line += " \"" + toBackslashes(src) + "\"";
+        // La bibliothèque d'importation de la DLL, <exe>.dll.lib : <exe>.lib est le nom de la bibliothèque statique.
+        if (dll) line += " /link /IMPLIB:\"bin\\" + request.exeName + ".dll.lib\"";
+        // Les objets se nomment un par un : obj peut en garder d'une compilation précédente.
+        if (lib) {
+            line += " && lib /nologo /OUT:\"" + toBackslashes(exeRel) + "\"";
+            for (const std::string& src : request.sources) line += " \"obj\\" + fromPath(toPath(src).stem()) + ".obj\"";
+        }
         plan.link = base;
         plan.link.shellLine = line;
         return plan;
@@ -258,6 +303,15 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     // quand son modèle de fils l'exige, et cl n'en a pas besoin.
     if (request.threads) common.push_back("-pthread");
 #endif
+#if !FL_WINDOWS
+    // Une bibliothèque : du code qui se place n'importe où, et rien du projet de visible que les fonctions exportées. Deux
+    // bibliothèques de Filaire dans un même programme ne se prennent alors pas leurs fonctions l'une à l'autre.
+    if (dll || lib) {
+        common.push_back("-fPIC");
+        common.push_back("-fvisibility=hidden");
+        common.push_back("-fvisibility-inlines-hidden");
+    }
+#endif
     if (request.debug) {
         common.push_back("-g");
         common.push_back("-O0");
@@ -272,7 +326,8 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     // Un objet par source, dans un dossier par mode : passer de Débogage à Release, et retour, ne refait pas tout.
     // « gen/vi_Main.cpp » donne vi_Main.o ; « ../blocs/filtre.cpp », blocs_filtre.o : un bloc C++ du projet
     // peut porter le nom d'un fichier généré.
-    const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release");
+    // Les objets d'une bibliothèque ne sont pas ceux d'un programme : ils ont le leur.
+    const std::string dir = std::string("obj/") + (request.debug ? "debug" : "release") + (dll ? "-dll" : lib ? "-lib" : "");
     std::set<std::string> names;
     for (const std::string& src : request.sources) {
         CompileStep step;
@@ -290,12 +345,29 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
         plan.objects.push_back(step);
     }
 
+    // Une bibliothèque statique : une archive des objets, sans édition de liens.
+    if (lib) {
+        plan.link = base;
+        plan.link.exe = archiver(toolchain);
+        plan.link.args = {"rcs", exeRel};
+        for (const CompileStep& step : plan.objects) plan.link.args.push_back(step.object);
+        return plan;
+    }
+
     // L'édition de liens.
     plan.link = base;
     plan.link.args = toolchain.extraArgs;
 #if !FL_WINDOWS
     if (request.threads) plan.link.args.push_back("-pthread");
 #endif
+    if (dll) {
+        plan.link.args.push_back("-shared");
+#if FL_WINDOWS
+        // Avec la DLL : sa bibliothèque d'importation pour MinGW, et la liste de ses fonctions, dont MSVC tire la sienne.
+        plan.link.args.push_back("-Wl,--out-implib,bin/lib" + request.exeName + ".dll.a");
+        plan.link.args.push_back("-Wl,--output-def,bin/" + request.exeName + ".def");
+#endif
+    }
     plan.link.args.push_back("-o");
     plan.link.args.push_back(exeRel);
     for (const CompileStep& step : plan.objects) plan.link.args.push_back(step.object);

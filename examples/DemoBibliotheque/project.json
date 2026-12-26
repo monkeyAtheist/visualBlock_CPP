@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "DemoBibliotheque",
+  "type": "dll",
+  "main": "Main",
+  "exports": [
+    "Statistiques",
+    "Corriger",
+    "Libelle"
+  ]
+}

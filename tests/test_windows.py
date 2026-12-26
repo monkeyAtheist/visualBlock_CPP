@@ -268,6 +268,7 @@ def outil(tmp_path_factory, prefixe):
     os.chmod(gxx / "run.sh", 0o755)
     r = subprocess.run([GXX, "-static", "-O1", "-o", str(gxx / "g++.exe"), os.path.join(ROOT, "tests", "wine", "gxx_shim.cpp")], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr[:2000]
+    shutil.copy(gxx / "g++.exe", gxx / "ar.exe")   # l'archiveur, à côté du compilateur (run.sh les distingue)
     env = {**prefixe, "FILAIRE_GXX": windows(str(gxx / "g++.exe")), "GXX_SHIM_DIR": str(gxx), "FILAIRE_IHM_BROWSER": "aucun"}
     return exe, env
 
@@ -339,6 +340,55 @@ def test_l_outil(tmp_path, outil):
     code_, out = filaire(outil, "build", "Faute", cwd=tmp_path / "w")
     trouvees = diagnostics(out)
     assert code_ == 1 and [ou for ou, _ in trouvees] == ["Main / n2, ligne 3"] and "coef" in trouvees[0][1] and "Échec de la compilation" in out, out[-800:]
+
+
+def test_bibliotheque_windows(tmp_path, outil):
+    """DemoBibliotheque sous Windows : l'outil produit la DLL, sa bibliothèque d'importation, son .def et son en-tête, puis la
+    .lib ; programme/appel.cpp, compilé à part, appelle l'une et l'autre. La DLL se suffit : elle ne demande aucune DLL de
+    MinGW. Elle se charge aussi à la main, sans bibliothèque d'importation (LoadLibrary), d'un programme d'un autre tas."""
+    d = tmp_path / "DemoBibliotheque"
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoBibliotheque"), d)
+    code, out = filaire(outil, "build", "DemoBibliotheque", cwd=tmp_path)
+    assert code == 0 and "-shared" in out and "DemoBibliotheque.dll\n" in out and "-fPIC" not in out, out[-1500:]
+    code, out = filaire(outil, "build", "DemoBibliotheque", "--sortie", "lib", cwd=tmp_path)
+    assert code == 0 and "rcs" in out and "DemoBibliotheque.lib\n" in out, out[-1500:]
+    code, out = filaire(outil, "build", "DemoBibliotheque", cwd=tmp_path)
+    assert code == 0 and "Déjà compilé" in out, out
+    bin_ = d / "build" / "bin"
+    assert {"DemoBibliotheque.dll", "libDemoBibliotheque.dll.a", "DemoBibliotheque.def", "DemoBibliotheque.lib", "DemoBibliotheque.h"} == set(os.listdir(bin_))
+    objdump = subprocess.run(["x86_64-w64-mingw32-objdump", "-p", str(bin_ / "DemoBibliotheque.dll")], capture_output=True, text=True, check=True).stdout
+    assert {x.lower() for x in re.findall(r"DLL Name: (\S+)", objdump)} <= {"kernel32.dll", "msvcrt.dll"}, objdump[:3000]
+    fonctions = ["DemoBibliotheque_" + f for f in ("Corriger", "Libelle", "Statistiques", "free", "last_error", "last_error_code")]
+    assert re.findall(r"^\s+(DemoBibliotheque_\w+)", (bin_ / "DemoBibliotheque.def").read_text(), re.M) == fonctions
+    attendu = "corrigees : 10.5 10.75 10.25 11\nmoyenne = 10.625, maximum = 11\nU_alim = 10.62 V\n" \
+              "serie vide : 1, erreur 10, la série de mesures est vide (VI « Statistiques », bloc l)\n"
+    source = [str(d / "programme" / "appel.cpp"), "-I", str(bin_), "-Wall", "-Wextra", "-Werror"]
+    for nom, lien in (("avec_dll", [str(bin_ / "libDemoBibliotheque.dll.a")]), ("avec_lib", [str(bin_ / "DemoBibliotheque.lib")])):
+        exe = (bin_ if nom == "avec_dll" else tmp_path) / (nom + ".exe")       # avec la .lib, le programme est seul dans son dossier
+        r = subprocess.run([GXX, "-static", *source, *lien, "-o", str(exe)], capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0, r.stderr[:3000]
+        assert wine(outil[1], str(exe)) == (0, attendu, ""), nom
+    charge = tmp_path / "charge.c"
+    charge.write_text("""#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+typedef int32_t (*libelle_t)(const char*, double, char**);
+typedef void (*libere_t)(void*);
+int main(void)
+{
+    HMODULE m = LoadLibraryA("DemoBibliotheque.dll");
+    libelle_t libelle = m ? (libelle_t)(void*)GetProcAddress(m, "DemoBibliotheque_Libelle") : NULL;
+    libere_t libere = m ? (libere_t)(void*)GetProcAddress(m, "DemoBibliotheque_free") : NULL;
+    char* texte = NULL;
+    if (!libelle || !libere || libelle("I", 1.5, &texte) != 0) return 1;
+    printf("%s\\n", texte);
+    libere(texte);
+    return FreeLibrary(m) ? 0 : 2;
+}
+""")
+    r = subprocess.run([GXX.replace("g++", "gcc"), "-static", str(charge), "-o", str(bin_ / "charge.exe")], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr
+    assert wine(outil[1], str(bin_ / "charge.exe")) == (0, "I = 1.50 V\n", "")
 
 
 def dit(entrees):

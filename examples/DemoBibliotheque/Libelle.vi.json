@@ -1,0 +1,28 @@
+{
+  "format": 4,
+  "description": "Le texte d'une mesure : « voie = 5.06 V ».",
+  "variables": [
+    {"id": "v", "name": "voie", "type": "string", "scope": "in", "default": "U_alim"},
+    {"id": "x", "name": "valeur", "type": "f64", "scope": "in", "default": 5},
+    {"id": "t", "name": "texte", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "r1", "type": "var", "x": 40, "y": 60, "props": {"var": "v", "access": "read"}},
+      {"id": "r2", "type": "var", "x": 40, "y": 160, "props": {"var": "x", "access": "read"}},
+      {"id": "e", "type": "const.string", "x": 180, "y": 100, "props": {"value": " = "}},
+      {"id": "f", "type": "str.format", "x": 180, "y": 150},
+      {"id": "u", "type": "const.string", "x": 180, "y": 250, "props": {"value": " V"}},
+      {"id": "c", "type": "str.concat", "x": 380, "y": 80, "props": {"repeat": 3}},
+      {"id": "o", "type": "var", "x": 540, "y": 100, "props": {"var": "t", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["c", "a"]},
+      {"id": "w2", "from": ["e", "out"], "to": ["c", "b"]},
+      {"id": "w3", "from": ["r2", "out"], "to": ["f", "x"]},
+      {"id": "w4", "from": ["f", "out"], "to": ["c", "b2"]},
+      {"id": "w5", "from": ["u", "out"], "to": ["c", "b3"]},
+      {"id": "w6", "from": ["c", "out"], "to": ["o", "in"]}
+    ]
+  }
+}

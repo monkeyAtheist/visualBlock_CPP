@@ -443,7 +443,11 @@ private:
             recordBuild(build, fingerprint, toolchain, said);
             add("ok", "Compilation réussie en " + seconds(std::chrono::steady_clock::now() - t0) + " : " + nativePath(build.executable));
         }
-        if (!run) {
+        if (!build.header.empty()) {
+            add("info", "Son en-tête, pour les programmes qui l'appellent : " + nativePath(build.header));
+            if (run) add("info", "Une bibliothèque ne s'exécute pas seule : essayez un VI depuis sa face-avant (Ctrl+E), « Exécuter ce VI ».");
+        }
+        if (!run || !build.header.empty()) {
             finish(true, 0);
             return;
         }
@@ -739,6 +743,10 @@ private:
             if (ws_.load(name, p, err)) {
                 pj.set("main", p.mainVi);
                 pj.set("standard", p.standard);   // norme du C++ (0.28)
+                pj.set("type", p.type);           // ce qu'il produit : exe, dll ou lib
+                Json exported = Json::array();    // les VI qu'une bibliothèque exporte
+                for (const std::string& vi : p.exports) exported.push(Json(vi));
+                pj.set("exports", exported);
                 Json globals = Json::array();
                 for (const Variable& g : p.globals) {
                     Json gj = g.toJson();
@@ -1084,6 +1092,10 @@ private:
             out.set("name", body["method"].asString());
         } else if (post && path == "/api/project/standard") {
             if (!ws_.setStandard(body["project"].asString(), body["standard"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/project/output") {
+            if (!ws_.setOutput(body["project"].asString(), body["type"].asString(), err)) fail(400, err);
+        } else if (post && path == "/api/project/export") {
+            if (!ws_.setExported(body["project"].asString(), body["vi"].asString(), body["exported"].asBool(true), err)) fail(400, err);
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());
@@ -1152,7 +1164,7 @@ private:
                 std::map<std::string, std::string> values;
                 const bool wantValues = body["values"].asBool(false);
                 std::vector<GeneratedFile> generated = generateVi(p, analysis, vi, wantValues ? &values : nullptr);
-                if (vi == p.mainVi) generated.push_back(generateMain(p, analysis, vi));
+                if (vi == p.mainVi && !p.isLibrary()) generated.push_back(generateMain(p, analysis, vi));
                 // Un membre de classe (0.41) : sa classe se déclare dans fl_types.h, que l'onglet montre après lui.
                 if (p.vis.at(vi).isMember() && analysis.typesOk)
                     for (GeneratedFile& f : generateTypes(p, analysis))
