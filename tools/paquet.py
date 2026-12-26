@@ -7,6 +7,9 @@ un dossier filaire/ ; elle est relue (extraite à côté et comparée fichier pa
 Affiche le nombre de fichiers, la taille et le SHA-256 de l'archive, l'empreinte de l'arbre (le SHA-256 de la liste des
 SHA-256 de ses fichiers, triés par nom), et, si l'arbre de la version précédente est donné, ce qui est nouveau, modifié ou
 disparu. Écrit le tout dans <archive>.json. N'écrase rien : l'archive et les dossiers de travail ne doivent pas exister.
+
+L'archive est écrite par Python, pas par la commande zip : celle d'Ubuntu n'y dit pas que les noms sont en UTF-8, et un
+Windows français les lit alors en CP850 (« écrire » devient « ├®crire »).
 """
 import hashlib
 import json
@@ -14,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 
 REL, OUT = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 OLD = os.path.abspath(sys.argv[3]) if len(sys.argv) > 3 else None
@@ -33,8 +37,14 @@ def digest(path):
 
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-subprocess.run(['zip', '-r', '-q', '-X', OUT, 'filaire'], cwd=PKG, check=True)
-subprocess.run(['unzip', '-q', OUT, '-d', CHECK], check=True)
+with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
+    for f in files:
+        z.write(os.path.join(PKG, 'filaire', f), os.path.normpath(os.path.join('filaire', f)))
+with zipfile.ZipFile(OUT) as z:
+    # Le bit 11 : « ce nom est en UTF-8 ». Sans lui, Windows abîme les noms accentués en extrayant.
+    sans = [i.filename for i in z.infolist() if not i.filename.isascii() and not i.flag_bits & 0x800]
+    assert not sans, f"noms accentués que l'archive ne dit pas en UTF-8 : {sans}"
+    z.extractall(CHECK)
 subprocess.run(['diff', '-r', os.path.join(PKG, 'filaire'), os.path.join(CHECK, 'filaire')], check=True)
 relus = sorted('./' + os.path.relpath(os.path.join(r, n), os.path.join(CHECK, 'filaire')) for r, _, ns in os.walk(os.path.join(CHECK, 'filaire')) for n in ns)
 assert relus == sorted(files), "l'archive relue n'a pas les fichiers de l'arbre figé"
