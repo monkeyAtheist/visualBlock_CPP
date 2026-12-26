@@ -12,6 +12,7 @@
 #include "dll.h"
 #include "library.h"
 #include "resources.h"
+#include "view.h"
 
 namespace fl {
 
@@ -671,6 +672,90 @@ bool Workspace::setOutput(const std::string& project, const std::string& type, s
     if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
     manifest.set("type", type);   // les VI exportés restent notés : revenir à une bibliothèque les retrouve
     return writeManifest(project, manifest, err);
+}
+
+bool Workspace::setIhm(const std::string& project, const std::string& kind, std::string& err, bool* rewritten, std::string* created)
+{
+    if (rewritten) *rewritten = false;
+    if (created) created->clear();
+    if (!checkProject(project, err)) return false;
+    if (kind != "none" && kind != "panel" && kind != "web") {
+        err = "IHM inconnue : « " + kind + " » (none, panel ou web).";
+        return false;
+    }
+    Json manifest;
+    if (!parseJsonFile(projectDir(project) / kProjectFile, manifest, err)) return false;
+    std::error_code ec;
+    if (kind == "web") {
+        // La vue que le projet nomme déjà ; sinon la seule que son dossier ihm/ contient ; sinon « principale ».
+        std::string view = manifest["ihm"]["view"].asString();
+        if (!isViewName(view)) {
+            std::vector<std::string> found;
+            for (const auto& entry : fs::directory_iterator(projectDir(project) / kIhmDir, ec)) {
+                const std::string name = fromPath(entry.path().filename());
+                if (isViewName(name) && fs::is_regular_file(entry.path() / kViewFile, ec)) found.push_back(name);
+            }
+            view = found.size() == 1 ? found.front() : std::string(kViewName);
+        }
+        // Une vue sans modèle : la page de départ, sans toucher à ce qui s'y trouve déjà.
+        const fs::path dir = projectDir(project) / kIhmDir / toPath(view);
+        if (!fs::is_regular_file(dir / kViewFile, ec)) {
+            std::vector<std::pair<std::string, std::string>> files;
+            if (!starterView(files, err)) return false;
+            fs::create_directories(dir, ec);
+            if (ec) {
+                err = "Impossible de créer le dossier de la vue web, " + std::string(kIhmDir) + "/" + view + ".";
+                return false;
+            }
+            for (const auto& file : files) {
+                const fs::path target = dir / toPath(file.first);
+                if (fs::exists(target, ec)) continue;
+                fs::create_directories(target.parent_path(), ec);
+                if (!writeFile(target, file.second, &err)) return false;
+            }
+            if (created) *created = std::string(kIhmDir) + "/" + view;
+        }
+        Json ihm = Json::object();
+        ihm.set("kind", "web");
+        ihm.set("view", view);
+        manifest.set("format", kProjectFormat);   // une version qui ne connaît pas les vues web le dira
+        manifest.set("ihm", ihm);
+        return writeManifest(project, manifest, err);
+    }
+    // La face-avant du VI principal, ou rien : c'est ce VI qui le dit (« panel.ihm.on »).
+    const std::string main = manifest["main"].asString("Main");
+    const bool on = kind == "panel";
+    if (isValidName(main) && fs::is_regular_file(viPath(project, main), ec)) {
+        Vi vi;
+        if (!readViFile(viPath(project, main), vi, err)) {
+            err = "Le VI principal du projet, « " + main + " », ne se lit pas : " + err;
+            return false;
+        }
+        if (vi.ihmOn() != on) {
+            if (!vi.hasIhm()) vi.ihm = Json::object();
+            vi.ihm.set("on", on);
+            // Relu avant d'être écrit : une IHM qui ne disait rien de sa zone prend celle d'office, et le fichier est celui
+            // que l'éditeur aurait enregistré.
+            Vi written;
+            try {
+                if (!Vi::fromJson(Json::parse(vi.toText()), written, err)) return false;
+            } catch (const JsonError& e) {
+                err = e.what();
+                return false;
+            }
+            if (!writeFile(viPath(project, main), written.toText(), &err)) return false;
+            if (rewritten) *rewritten = true;
+        }
+    } else if (on) {
+        err = "Le VI principal du projet, « " + main + " », est introuvable : sa face-avant ne peut pas être l'IHM du programme.";
+        return false;
+    }
+    if (manifest.has("ihm")) {
+        manifest.remove("ihm");
+        if (manifest["format"].asInt(1) == kProjectFormat) manifest.set("format", 1);
+        return writeManifest(project, manifest, err);
+    }
+    return true;
 }
 
 namespace {

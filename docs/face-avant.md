@@ -1,6 +1,7 @@
 # Filaire — la face-avant : ce qui a été demandé, ce qui est décidé, le découpage
 
-Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre).
+Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre) et de la première
+étape de la vue web, faite le même jour sur une branche.
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -13,6 +14,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | Correctif : un VI s'exécute de nouveau depuis sa face-avant sous Windows | 0.60.1 | 25 décembre, vers 2 h 33 |
 | L'IHM du programme construit, les boîtes de dialogue | 0.61.0 | 25 décembre, vers 17 h 15 |
 | Les réglages de la fenêtre de l'IHM | 0.62.0 | 26 décembre, dans la matinée |
+| La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche |
 
 ## Ce qu'il a écrit
 
@@ -62,6 +64,23 @@ Lu ainsi, et dit à l'utilisateur : des réglages à offrir (une fenêtre verrou
 se redimensionne), non des défauts constatés. La 0.62 fait ce que la fenêtre d'un navigateur permet ;
 la fenêtre verrouillée de taille ordinaire est le lot 2 de la feuille de route.
 
+**26 décembre** — la vue web et son éditeur visuel. Un document de conception de l'« UI designer » lui a été remis ce
+jour-là (« Filaire : conception de l'UI designer », un document de son projet Claude, hors du dépôt). Il y a répondu deux
+fois ; les heures sont en temps universel.
+
+À 13 h 05, par carte. La question : « Choisir ce qui fait foi pour une vue web : le modèle ou le HTML ? ». Son choix :
+« Le modèle du designer », que la carte décrivait ainsi : « Le designer enregistre un fichier neutre ; vous ajoutez du CSS,
+du JS et des blocs HTML. SDL reste possible. » L'autre choix était « Le HTML sur le disque ».
+
+À 13 h 09, à la question « Votre choix est inscrit dans le document de l'UI designer. Les cinq questions restantes ne
+bloquent pas la première étape, une page web liée aux variables du programme. Voulez-vous que je lance son développement ? » :
+
+> Oui tu peux commencer
+
+Le but de son projet, tel que la mémoire du projet le résume ce jour-là (ce ne sont pas ses mots) : une IHM facultative, au
+choix — la face-avant façon LabVIEW, une IHM web en application de bureau avec son UI designer, ou une IHM SDL avec son UI
+designer, celle-ci à l'étude.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -72,10 +91,14 @@ la fenêtre verrouillée de taille ordinaire est le lot 2 de la feuille de route
 - Des graphes : déroulant, d'un tableau, XY, et le signal (0.60).
 - Sur le VI principal, le choix d'afficher sa face-avant comme IHM du programme, et la zone d'affichage (0.61).
 - Le mode de la fenêtre : agrandie, plein écran ; le contenu qui se redimensionne (0.62).
+- Le choix de l'IHM d'un programme — aucune, la face-avant, une vue web — et une vue web écrite à la main, en HTML, CSS et
+  JavaScript, liée aux variables (première étape du lot 6, après la 0.62).
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
-- La vue web, l'autre choix d'IHM, avec son éditeur visuel et son code modifiable à la main (lot 6).
+- L'éditeur visuel de la vue web (« UI designer »), et ce que l'on ajoute à la main à une vue dessinée (lot 6, étapes 2 et 3).
+- Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
+  et de la juger sur un essai court. Rien n'en est écrit.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
@@ -128,6 +151,30 @@ Tranché en faisant la 0.62, et dit à la livraison :
     pas ; une mise en page qui s'adapte à la forme de la fenêtre serait un autre réglage, à voir avec la vue web.
 16. **À sa taille, la zone est au centre** d'une fenêtre plus grande qu'elle.
 
+Par carte, le 26 décembre :
+
+17. **Pour une vue web, c'est le modèle du designer qui fait foi**, non le HTML sur le disque. Le designer enregistre un
+    fichier neutre (`vue.ihm.json`) ; on y ajoute du CSS, du JavaScript et des blocs de HTML. Une page reprise à la main ne
+    revient pas dans le designer ; une IHM SDL reste possible à partir du même modèle.
+
+Tranché en faisant la première étape de la vue web, et dit à la livraison :
+
+18. **Le choix de l'IHM est dans le projet** (`"ihm"` de `project.json`), et se fait par le menu du projet ou à sa création.
+    Sans la clé, rien ne change : la case « IHM du programme » de la face-avant du VI principal fait foi, comme depuis la
+    0.61 ; la cocher dans un projet à vue web, c'est revenir à la face-avant. Changer d'IHM ne supprime jamais rien.
+19. **Les liaisons d'une vue sont celles d'une face-avant** : les entrées du VI principal sont des commandes, ses sorties des
+    indicateurs, d'office ; seule une variable locale se déclare dans le modèle (`vars`), avec son rôle. Le document de
+    conception voulait que le modèle nomme toutes les variables que la page lit et règle : le programme n'en a pas besoin
+    pour les entrées et les sorties, que la variante du VI prend déjà toutes en commandes et en indicateurs, et cela aurait
+    fait deux listes à tenir d'accord.
+20. **La vue est dans l'exécutable** : ses fichiers y sont compilés, huit mégaoctets au plus. Changer la page demande de
+    recompiler.
+21. **`filaire.js` vient du programme**, non du dossier de la vue : la page ne le copie pas, et il suit la version de l'outil.
+    Ses fonctions ont des noms français sans accent (`lire`, `ecrire`, `ecouter`) ; une variable se nomme par son nom.
+22. **Ce que le diagramme demande se montre sans que la page ait rien à écrire** : les boîtes de dialogue, les demandes de
+    la console, l'erreur que rien n'attrape — par `filaire.js`, avec un habillage que la feuille de style de la page ne
+    déforme pas.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -140,6 +187,9 @@ Tranché en faisant la 0.62, et dit à la livraison :
 
 ## Ouvert
 
+- La vue web : les cinq questions du 26 décembre (une seule vue par programme ; des positions en pixels mises à l'échelle ;
+  les variables globales liées ; ce qu'il attend de SDL ; une bibliothèque tierce dans les programmes SDL). Le premier essai,
+  sous son Windows et dans Edge, de `DemoVueWeb`.
 - Le premier essai, sous son Windows, du mode labo depuis la 0.60.1, et de la 0.62 (fenêtre agrandie, plein écran).
 - Le défaut des fils de MinGW-w64 que la 0.62 contourne (`docs/architecture.md` § 8, « Un fil par requête »), vu sous
   Wine seulement : savoir si une fenêtre d'IHM, ou l'éditeur, s'est déjà figé chez lui, et quel MinGW il a (`g++ -v`).

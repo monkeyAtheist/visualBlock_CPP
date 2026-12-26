@@ -4,6 +4,7 @@
 #include "formats.h"
 #include "library.h"
 #include "macros.h"
+#include "view.h"
 
 #include <algorithm>
 #include <set>
@@ -6704,6 +6705,7 @@ ProjectAnalysis analyzeProject(const Project& project)
     Analyzer analyzer(project, result);
     analyzer.run();
     checkExports(project, result);
+    checkView(project, result);   // la vue web du projet, s'il en choisit une (view.h)
     return result;
 }
 

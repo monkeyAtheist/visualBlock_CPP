@@ -17,7 +17,7 @@
 // de sa variable : le programme les garde toutes (« traced »), et les rend avec son état (« trails »).
 
 import { h, put, snap, clamp } from './util.js';
-import { S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType } from './store.js';
+import { S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm } from './store.js';
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
@@ -126,7 +126,7 @@ export function render(force = false) {
   // Ce dont dépend le dessin : les éléments, leurs types et leurs réglages, le mode, les types du projet.
   const signature = JSON.stringify([shownDoc.project, shownDoc.name, shownDoc.faceMode,
     items.map((it) => [it.key, it.type, it.control, it.v?.name, it.v?.base, it.item]), projectInfo(shownDoc.project)?.types,
-    isMain(shownDoc) ? shownDoc.ihm : null]);
+    isMain(shownDoc) ? shownDoc.ihm : null, webView(shownDoc)]);
   if (!force && signature === drawn) {
     paintSelection();
     return;
@@ -148,7 +148,7 @@ function build(items) {
       h('p', {}, 'Donnez-lui une entrée ou une sortie sur son diagramme (une variable « Entrée du VI », « Sortie du VI ») : elle aura ici sa commande, son indicateur.')));
   }
   // L'IHM du programme (0.61) : la zone de la face-avant que sa fenêtre montre.
-  if (doc.ihm?.on && isMain(doc)) {
+  if (ihmOn(doc)) {
     const z = doc.ihm.zone;
     sheet.append(zoneFrame(z, editing));
     const reach = extentOf(els);
@@ -164,6 +164,10 @@ function build(items) {
 
 // Ce VI est le VI principal de son projet : c'est sa face-avant qui peut être l'IHM du programme.
 const isMain = (doc) => !doc.cls && projectInfo(doc.project)?.main === doc.name;
+// Le projet a choisi une vue web : c'est elle que le programme ouvre, et la face-avant du VI principal reste pour le labo.
+const webView = (doc) => projectInfo(doc.project)?.ihm === 'web';
+// Cette face-avant est l'IHM du programme.
+const ihmOn = (doc) => isMain(doc) && !!doc.ihm?.on && !webView(doc);
 
 const zoneText = (z) => `Fenêtre du programme, ${z.w} × ${z.h}`;
 
@@ -191,6 +195,18 @@ function zoneAround() {
 function setIhm(doc, patch) {
   doc.change(() => doc.setIhm(doc.ihm ? patch : { zone: zoneAround(), ...patch }));
   emit('selection');   // la fiche montre la fenêtre
+}
+
+// La case « IHM du programme ». Dans un projet qui avait choisi sa vue web, la cocher revient à choisir « Face avant du VI
+// principal » dans le menu du projet : project.json ne nomme plus la vue, dont les fichiers restent.
+function checkIhm(doc, checked) {
+  if (!webView(doc)) {
+    setIhm(doc, { on: checked });
+    return;
+  }
+  if (!checked) return;
+  if (!doc.ihm?.on) setIhm(doc, { on: true });
+  setProjectIhm(doc.project, 'panel').then(() => emit('selection'), reportError);
 }
 
 // Déplace la zone (son étiquette) ou la redimensionne (ses poignées).
@@ -226,7 +242,7 @@ function dragZone(doc, e, part) {
 // La fiche de l'IHM : sur la face-avant du VI principal, quand aucun élément n'est choisi.
 function ihmSheet(rootEl, doc) {
   const ihm = doc.ihm;
-  const on = !!ihm?.on;
+  const on = ihmOn(doc);
   const z = ihm?.zone || IHM_ZONE;
   const side = (k, label, hint) => field(label, textInput('ihm-' + k, String(z[k]), (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -237,11 +253,12 @@ function ihmSheet(rootEl, doc) {
   put(rootEl,
     h('div', { class: 'insp-sub' }, 'IHM du programme'),
     h('label', { class: 'insp-check' },
-      h('input', { type: 'checkbox', 'data-key': 'ihm-on', checked: on ? true : null, onchange: (e) => setIhm(doc, { on: e.target.checked }) }),
+      h('input', { type: 'checkbox', 'data-key': 'ihm-on', checked: on ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
       h('span', {}, 'Cette face-avant est l\'IHM du programme')),
     h('p', { class: 'insp-hint', 'data-key': 'ihm-hint' }, on
       ? 'Compilé, le programme ouvre cette face-avant dans une fenêtre à lui, sans console, et finit quand on la ferme. « Exécuter » (F5) le lance ainsi.'
-      : 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
+      : webView(doc) ? 'Le projet a choisi une vue web : c\'est elle que le programme compilé ouvre, et cette face-avant reste pour le labo. Cochée, c\'est de nouveau cette face-avant, et la vue web reste dans son dossier.'
+        : 'Cochée, le programme compilé ouvre cette face-avant dans une fenêtre à lui, à la place de la console.'));
   if (!on) return;
   put(rootEl,
     field('Titre de la fenêtre', textInput('ihm-title', ihm.title ?? '', (v) => setIhm(doc, { title: v.trim() })), 'Écrit dans sa barre de titre ; vide : le nom du projet.'),
@@ -307,7 +324,7 @@ function renderBar() {
     h('span', { class: 'face-fill' }),
     isMain(doc) ? h('label', {
       class: 'tb-check', title: 'La face-avant de ce VI, le VI principal du projet, devient l\'IHM du programme compilé : il l\'ouvre dans une fenêtre à lui, à la place de la console',
-    }, h('input', { type: 'checkbox', id: 'face-ihm', checked: doc.ihm?.on ? true : null, disabled: own ? true : null, onchange: (e) => setIhm(doc, { on: e.target.checked }) }),
+    }, h('input', { type: 'checkbox', id: 'face-ihm', checked: ihmOn(doc) ? true : null, disabled: own ? true : null, onchange: (e) => checkIhm(doc, e.target.checked) }),
     ' IHM du programme') : null,
     button({
       id: 'face-defaults', title: 'Les valeurs initiales des commandes', disabled: own ? true : null,

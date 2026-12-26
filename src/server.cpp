@@ -747,6 +747,11 @@ private:
                 Json exported = Json::array();    // les VI qu'une bibliothèque exporte
                 for (const std::string& vi : p.exports) exported.push(Json(vi));
                 pj.set("exports", exported);
+                // L'IHM du programme : « web » (la vue web que le projet choisit, « view »), « panel » (la face-avant du
+                // VI principal, qui se dit l'IHM du programme) ou « none ».
+                const auto mainVi = p.vis.find(p.mainVi);
+                pj.set("ihm", !p.ihmKind.empty() ? p.ihmKind : mainVi != p.vis.end() && mainVi->second.ihmOn() ? "panel" : "none");
+                if (p.hasView()) pj.set("view", p.ihmView);
                 Json globals = Json::array();
                 for (const Variable& g : p.globals) {
                     Json gj = g.toJson();
@@ -977,11 +982,16 @@ private:
             // Montre dans l'explorateur de fichiers le workspace, un de ses projets ou sa corbeille.
             const std::string what = body["what"].asString();
             fs::path dir = ws_.root();
-            if (what == "project" || what == "dll" || what == "code") {
+            if (what == "project" || what == "dll" || what == "code" || what == "view") {
                 const std::string name = body["project"].asString();
                 if (!ws_.hasProject(name)) fail(404, "Projet introuvable : « " + name + " ».");
                 dir = ws_.projectDir(name);
-                if (what != "project") {   // le dossier de ses bibliothèques (0.49) ou de ses fichiers libres, créé au besoin
+                if (what == "view") {   // le dossier de sa vue web, où sa page s'écrit : celui que le projet a choisi, s'il existe
+                    Project p;
+                    std::error_code ec;
+                    if (!ws_.load(name, p, err) || !p.hasView() || !fs::is_directory(p.view.dir, ec)) fail(404, "Le projet « " + name + " » n'a pas de vue web.");
+                    dir = p.view.dir;
+                } else if (what != "project") {   // le dossier de ses bibliothèques (0.49) ou de ses fichiers libres, créé au besoin
                     dir /= what == "dll" ? kDllDir : kCodeDir;
                     std::error_code ec;
                     fs::create_directories(dir, ec);
@@ -1117,6 +1127,14 @@ private:
             if (!ws_.setOutput(body["project"].asString(), body["type"].asString(), err)) fail(400, err);
         } else if (post && path == "/api/project/export") {
             if (!ws_.setExported(body["project"].asString(), body["vi"].asString(), body["exported"].asBool(true), err)) fail(400, err);
+        } else if (post && path == "/api/project/ihm") {
+            // L'IHM du programme : aucune, la face-avant du VI principal, ou la vue web du projet. « rewritten » : le VI
+            // principal a été réécrit (sa face-avant dit si elle est l'IHM), l'éditeur le relit.
+            bool rewritten = false;
+            std::string created;   // le dossier de la vue web, quand il vient d'être créé avec sa page de départ
+            if (!ws_.setIhm(body["project"].asString(), body["kind"].asString(), err, &rewritten, &created)) fail(400, err);
+            out.set("rewritten", rewritten);
+            if (!created.empty()) out.set("created", created);
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());

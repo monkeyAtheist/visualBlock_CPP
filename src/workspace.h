@@ -85,6 +85,12 @@ public:
     // Ce que le projet produit : « exe », « dll » ou « lib », et les VI qu'une bibliothèque exporte, dans project.json.
     bool setOutput(const std::string& project, const std::string& type, std::string& err);
     bool setExported(const std::string& project, const std::string& vi, bool exported, std::string& err);
+    // L'IHM du programme : « none » (aucune), « panel » (la face-avant du VI principal) ou « web » (la vue web du projet,
+    // view.h). « web » l'écrit dans project.json (« ihm ») et, si la vue n'a pas encore de modèle, crée son dossier avec la
+    // page de départ, sans rien y écraser : created reçoit alors son chemin dans le projet (« ihm/principale »). « panel »
+    // et « none » retirent la clé et règlent « panel.ihm.on » dans le VI principal : rewritten dit s'il a été réécrit. Les
+    // fichiers de la vue et les réglages de la fenêtre restent sur le disque.
+    bool setIhm(const std::string& project, const std::string& kind, std::string& err, bool* rewritten = nullptr, std::string* created = nullptr);
 
     // Les bibliothèques (0.49), dans dll/ : une définition, <nom>.json, et son en-tête, <nom>.h. Une nouvelle commence
     // sans fonction, avec le fichier de sa DLL sous Windows (« ftd2xx.dll ») et un en-tête qui dit quoi y mettre.

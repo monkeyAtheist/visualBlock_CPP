@@ -1,0 +1,81 @@
+/* banc.css — l'habillage du banc de mesure. La page s'étire avec la fenêtre. */
+
+:root {
+  --encre: #18222e;
+  --encre-2: #566373;
+  --papier: #ffffff;
+  --fond: #eef1f4;
+  --trait: #c6cdd6;
+  --bon: #1b7f38;
+  --mauvais: #cf2b2b;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--fond);
+  color: var(--encre);
+  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+}
+
+header, footer {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+  padding: 8px 16px;
+  background: var(--papier);
+}
+header { justify-content: space-between; border-bottom: 1px solid var(--trait); }
+footer { border-top: 1px solid var(--trait); color: var(--encre-2); font-size: 13px; }
+footer strong { color: var(--encre); font-variant-numeric: tabular-nums; }
+#etat { margin-left: auto; }
+
+h1 { margin: 0; font-size: 18px; }
+h2, h3 { margin: 0 0 10px; color: var(--encre-2); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+p { margin: 0; }
+
+main { flex: 1; display: flex; gap: 12px; min-height: 0; padding: 12px; }
+section { display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--trait); border-radius: 6px; background: var(--papier); }
+
+/* Les commandes */
+.commandes { flex: 0 0 220px; }
+.commandes label { display: flex; justify-content: space-between; margin: 8px 0 4px; }
+.commandes output { font-variant-numeric: tabular-nums; }
+.commandes input[type=range] { width: 100%; margin: 0; accent-color: var(--encre); }
+.commandes input[type=text] { width: 100%; padding: 6px 8px; border: 1px solid var(--trait); border-radius: 4px; color: inherit; font: inherit; }
+.refus { min-height: 2.8em; margin-top: 4px; color: var(--mauvais); font-size: 12px; }
+button { width: 100%; margin-top: 8px; padding: 9px; border: 1px solid var(--encre); border-radius: 4px; background: var(--papier); color: var(--encre); font: inherit; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--fond); }
+button.arret { margin-top: auto; background: var(--encre); color: var(--papier); }
+button.arret:hover:not(:disabled) { background: #33404f; }
+:disabled { opacity: 0.5; cursor: default; }
+
+/* Les mesures */
+.mesures { flex: 1; min-width: 0; }
+.lecture { display: flex; align-items: center; gap: 24px; margin-bottom: 12px; }
+.tension { font-size: 36px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.unite { color: var(--encre-2); font-size: 18px; font-weight: 400; }
+.voyant { display: flex; align-items: center; gap: 8px; color: var(--encre-2); }
+.lampe { width: 14px; height: 14px; border: 1px solid var(--trait); border-radius: 50%; background: var(--fond); }
+.voyant.allume { color: var(--encre); }
+.voyant.allume .lampe { border-color: var(--bon); background: var(--bon); }
+
+.suite { flex: 1; display: flex; gap: 14px; min-height: 0; }
+.courbe { flex: 1; display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.courbe figcaption { margin-bottom: 4px; color: var(--encre-2); font-size: 12px; }
+.trace { position: relative; flex: 1; min-height: 120px; }
+.trace canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bulle {
+  position: absolute; z-index: 1; padding: 4px 8px; border-radius: 4px; background: var(--encre); color: var(--papier);
+  font-size: 12px; white-space: nowrap; pointer-events: none; transform: translate(-50%, calc(-100% - 10px));
+}
+.bulle.dessous { transform: translate(-50%, 10px); }
+.bulle strong { display: block; font-size: 13px; }
+
+.releves { flex: 0 0 110px; display: flex; flex-direction: column; min-height: 0; }
+.releves ol { flex: 1; margin: 0; padding: 0 0 0 28px; overflow: auto; font-variant-numeric: tabular-nums; }
+.releves li::marker { color: var(--encre-2); }

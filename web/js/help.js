@@ -772,6 +772,31 @@ const TOPICS = [
     ],
   },
   {
+    id: 'vueweb', group: 'Projet', title: 'Vue web',
+    intro: [
+      'L\'IHM du programme peut être une page web que vous écrivez : du HTML, du CSS et du JavaScript, rangés dans le projet. Le programme compilé l\'ouvre dans sa fenêtre, à la place de la face-avant du VI principal et de la même façon : une fenêtre de Microsoft Edge ou de Google Chrome sans onglets ni barre d\'adresse, une page que le programme contient et sert lui-même, sur ce PC seulement. Il reste un seul exécutable.',
+      'La page lit et règle les variables du VI principal par `filaire.js`, que le programme lui fournit. Les entrées du VI sont des commandes, que la page règle ; ses sorties, des indicateurs, qu\'elle lit. La face-avant de chaque VI, celle du VI principal comprise, reste là pour le labo.',
+      'Cette version sert une page écrite à la main ; l\'éditeur visuel de la vue (palette, canevas, propriétés) vient ensuite.',
+    ],
+    rows: [
+      ['Clic droit sur le projet, « IHM du programme »', '« Aucune » (la console), « Face avant du VI principal » ou « Vue web » ; aussi dans la boîte « Nouveau projet ». Choisie pour la première fois, la vue web est créée avec une page de départ, qui montre toutes les variables liées'],
+      ['« Ouvrir le dossier de la vue web »', 'dans le même menu : le dossier `ihm/principale` du projet. Sa page est `index.html` ; ce que vous y rangez (feuilles de style, scripts, images, sous-dossiers) est servi à la page et entre dans l\'exécutable à la compilation. Les noms de fichiers s\'écrivent sans accent ni espace'],
+      ['`<script src="filaire.js"></script>`', 'à mettre dans la page, avant vos scripts : il lui donne `filaire`, la lie au programme, met la fenêtre à sa taille et à son titre, montre les boîtes de dialogue du diagramme et l\'erreur que rien n\'attrape'],
+      ['`filaire.ecouter(nom, f)`', 'appelle `f(valeur)` à chaque changement de la variable, et d\'abord avec sa valeur du moment ; `filaire.lire(nom)` rend la dernière valeur connue'],
+      ['`filaire.ecrire(nom, valeur)`', 'règle une commande. Le programme refuse une valeur qui ne convient pas à son type : la promesse rendue est alors rompue, avec la raison'],
+      ['`filaire.appuyer(nom)`', 'un bouton : la commande booléenne passe à vrai, et revient à faux dès que le diagramme l\'a lue. `filaire.tenir(nom)`, `filaire.relacher(nom)` : vraie tant qu\'on la tient'],
+      ['`filaire.suivre(nom, f)`', 'appelle `f(valeur, instant, rang)` pour chaque écriture d\'un nombre, sans en perdre : de quoi tracer une courbe. L\'instant est en secondes, depuis le départ du diagramme'],
+      ['`filaire.pret`, `filaire.fini`', 'deux promesses : le programme a donné ses premières valeurs ; le diagramme a fini (`{ code, erreur }`). `filaire.variables` liste les variables liées'],
+      ['Nommer une variable', 'par son nom, tel qu\'il est écrit dans l\'éditeur. Les valeurs sont celles de JavaScript : un nombre, un booléen, un texte, un tableau ; un objet pour un cluster, le nom de sa valeur pour une énumération'],
+      ['`vue.ihm.json`', 'le modèle de la vue, à côté de sa page : la fenêtre (« window » : « title », « w », « h », « start », « end », « stop », comme pour une face-avant), la page (« page ») et, pour lier une variable locale du VI principal, « vars » : `[{ "var": "seuil", "role": "control" }]` ; sans rôle, la page la lit seulement'],
+      ['L\'onglet « Erreurs »', 'dit ce qui ne va pas dans la vue : un modèle illisible, une page absente, une variable que le VI principal n\'a pas, une commande d\'arrêt qui n\'en est pas une'],
+      ['Changer la page', 'elle entre dans le programme à la compilation : relancez-le (F5) pour voir le changement'],
+      ['La case « IHM du programme » de la face-avant', 'cochée, le projet revient à la face-avant du VI principal ; la vue web reste dans son dossier'],
+      ['`filaire build <projet> --sans-ihm`', 'compile le programme console, sans la vue'],
+      ['Exemple « DemoVueWeb »', 'un banc de mesure : sa page règle une consigne, lit une tension, trace sa courbe et arrête le programme'],
+    ],
+  },
+  {
     id: 'bibliotheque', group: 'Projet', title: 'Produire une DLL ou une .lib',
     intro: [
       'Un projet produit un programme, ou une bibliothèque que d\'autres programmes appellent, écrits en C, en C++ ou dans un langage qui sait appeler du C. Chaque VI exporté y devient une fonction C, `Projet_VI`. (Pour appeler la DLL d\'un autre depuis un diagramme : « Bibliothèques ».)',

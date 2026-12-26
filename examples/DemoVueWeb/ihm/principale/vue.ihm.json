@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "window": {"w": 820, "h": 500, "end": "close", "stop": "arrêter"},
+  "page": "index.html",
+  "vars": [
+    {"var": "évolution"},
+    {"var": "écart"},
+    {"var": "tours"}
+  ]
+}

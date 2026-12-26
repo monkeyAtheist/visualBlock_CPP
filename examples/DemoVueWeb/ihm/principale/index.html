@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banc de mesure</title>
+<link rel="stylesheet" href="banc.css">
+<!-- filaire.js vient du programme : il lie cette page aux variables de son VI principal. -->
+<script src="filaire.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>Banc de mesure</h1>
+  <p>Opérateur : <strong id="operateur">—</strong></p>
+</header>
+
+<main>
+  <section class="commandes" aria-label="Commandes">
+    <h2>Commandes</h2>
+    <label for="consigne">Consigne <output id="consigne-lue" for="consigne">—</output></label>
+    <input id="consigne" type="range" min="0" max="10" step="0.05" value="5">
+    <label for="tolerance">Tolérance (V)</label>
+    <input id="tolerance" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
+    <p id="tolerance-refus" class="refus" role="alert"></p>
+    <button id="relever" type="button">Relever</button>
+    <button id="arreter" type="button" class="arret">Arrêter</button>
+  </section>
+
+  <section class="mesures" aria-label="Mesures">
+    <h2>Mesures</h2>
+    <div class="lecture">
+      <p class="tension"><span id="tension">—</span> <span class="unite">V</span></p>
+      <p class="voyant" id="voyant"><span class="lampe" aria-hidden="true"></span><span id="voyant-texte">—</span></p>
+    </div>
+    <div class="suite">
+      <figure class="courbe">
+        <figcaption>Tension au fil des mesures (V)</figcaption>
+        <div class="trace" id="trace">
+          <canvas id="courbe" role="img" aria-label="La tension au fil des mesures"></canvas>
+          <div class="bulle" id="bulle" hidden><strong id="bulle-valeur"></strong><span id="bulle-instant"></span></div>
+        </div>
+      </figure>
+      <div class="releves">
+        <h3>Relevés</h3>
+        <ol id="releves"></ol>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Écart à la consigne : <strong id="ecart">—</strong> V</span>
+  <span><strong id="tours">0</strong> mesures</span>
+  <span id="etat" role="status"></span>
+</footer>
+
+<script src="banc.js"></script>
+</body>
+</html>

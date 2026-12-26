@@ -15,10 +15,10 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | Dossier | Contenu |
 | --- | --- |
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
-| `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build |
+| `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et `web/js/filaire.js`, le script que les programmes à vue web servent à leur page |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
-| `examples/` | 41 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 169 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 42 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 171 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
@@ -109,6 +109,6 @@ les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `
 | Que fait-on ensuite ? | `docs/feuille-de-route.md` |
 | Comment est fait tel module ? | `docs/architecture.md` (§ 3 le cœur, § 4 les formats, § 6 la génération, § 9 l'éditeur) |
 | Pourquoi tel choix ? | `docs/architecture.md` § 12, « Ce que la 0.xx a tranché » |
-| Qu'a demandé l'utilisateur pour la face-avant ? | `docs/face-avant.md` |
+| Qu'a demandé l'utilisateur pour la face-avant, pour la vue web ? | `docs/face-avant.md` |
 | Que voit l'utilisateur ? | `README.md`, le mode d'emploi |
 | Comment vérifier, empaqueter ? | `tools/README.md` |

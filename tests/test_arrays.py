@@ -40,9 +40,10 @@ def project_standard(d):
         return "c++17"
 
 
-def strict(d, *defines):
+def strict(d, *defines, only=None):
     """Le code généré et le runtime se compilent sans le moindre avertissement, avec g++ et clang++.
-    defines : symboles à définir (-DFL_DEBUG pour le mode Débogage).
+    defines : symboles à définir (-DFL_DEBUG pour le mode Débogage). only : ces sources-là seulement (un programme à
+    fenêtre : le transport de sa fenêtre a ses propres bancs, tests/test_ihm_transport.py).
 
     Troisième passe : les mêmes fichiers, lus après les macros de <windows.h> (min, max, far, near…),
     comme dans un projet dont un bloc C++ l'inclut avant le runtime. Les en-têtes standard sont lus
@@ -64,6 +65,8 @@ def strict(d, *defines):
     with open(before, "w", encoding="utf-8") as f:
         f.write("".join(f"#include {header}\n" for header in sorted(standard)))
     for source in sorted(glob.glob(os.path.join(gen, "*.cpp"))):
+        if only is not None and os.path.basename(source) not in only:
+            continue
         for compiler in ("g++", "clang++"):
             r = subprocess.run([compiler, *flags, source], capture_output=True, text=True, timeout=120)
             assert r.returncode == 0, f"{compiler} {os.path.basename(source)} :\n{r.stderr}"
