@@ -1,12 +1,33 @@
-// view.h — la vue web d'un projet : une page écrite à la main, que le programme sert à sa fenêtre à la place de la
-// face-avant de son VI principal, et qui lit et règle ses variables.
+// view.h — la vue web d'un projet : la page que le programme sert à sa fenêtre à la place de la face-avant de son VI
+// principal, et qui lit et règle ses variables. Elle est dessinée dans l'éditeur visuel (l'onglet « Vue web »), ou écrite
+// à la main.
 //
 // Le projet la choisit dans project.json : "ihm": {"kind": "web", "view": "principale"}. Sans cette clé, rien ne change :
 // l'IHM du programme est la face-avant de son VI principal si elle se dit telle (panel.ihm.on), sinon il n'en a pas.
 //
 // Une vue est un dossier du projet, ihm/<nom>/ :
-//   vue.ihm.json        son modèle : la fenêtre, la page, les variables locales liées
-//   index.html, …       la page et ses fichiers (feuilles de style, scripts, images, dans des sous-dossiers au besoin)
+//   vue.ihm.json        son modèle : la fenêtre, ses éléments ou sa page, les variables locales liées
+//   images/…, …         ses fichiers : des images, perso.css et perso.js, la page écrite à la main et les siens
+//
+// Une vue dessinée — le modèle a des éléments (« items ») et ne nomme pas de page :
+//
+//   {
+//     "format": 2,
+//     "window": {"title": "Banc de mesure", "w": 800, "h": 480, "fit": "scale"},
+//     "items": [
+//       {"id": "e1", "kind": "slider", "var": "v1", "x": 40, "y": 60, "w": 240, "min": 0, "max": 10, "unit": "V"},
+//       {"id": "e2", "kind": "chart", "var": "v2", "x": 320, "y": 40, "w": 420, "h": 260},
+//       {"id": "e3", "kind": "label", "x": 40, "y": 20, "text": "Banc de mesure"}
+//     ]
+//   }
+//
+// Un élément montre une variable du VI principal (« var » : son identifiant, ou son nom) sous une forme (« kind »), celles
+// des éléments d'une face-avant (web/js/elements.js) ; ou c'est un décor : un texte (« label »), un cadre (« frame »), une
+// image du dossier (« image », « src ») ou un bloc de HTML (« html »). Plusieurs éléments peuvent montrer la même variable.
+// Le programme dessine ces éléments lui-même (web/vue.html, web/js/vue.js) : aucun HTML n'est écrit dans le dossier. S'ils
+// s'y trouvent, perso.css et perso.js sont chargés après le dessin : la feuille de style et le script de l'utilisateur.
+//
+// Une vue écrite à la main — le modèle nomme sa page (« page ») ; ses éléments, s'il en a, ne sont pas dessinés :
 //
 //   {
 //     "format": 1,
@@ -16,14 +37,15 @@
 //   }
 //
 // Les liaisons sont celles d'une face-avant (faceBindings, codegen.h) : une entrée du VI principal, une entrée et sortie,
-// est une commande, que la page règle ; une sortie, un indicateur, qu'elle lit. Une variable locale ne se lie que si
-// « vars » la nomme, par son identifiant ou par son nom, avec son rôle. Le diagramme les lit et les écrit comme toujours.
+// est une commande, que la page règle ; une sortie, un indicateur, qu'elle lit. Une variable locale ne se lie que si un
+// élément la montre (son « role » : « control », sinon un indicateur) ou si « vars » la nomme, par son identifiant ou par
+// son nom, avec son rôle. Le diagramme les lit et les écrit comme toujours.
 //
-// Le programme emporte les fichiers du dossier (fl_ihm_page.cpp), avec deux fichiers que l'outil y ajoute : filaire.js,
-// par lequel la page lit, règle et écoute les variables (web/js/filaire.js), et vue.json, ce que l'outil sait de la vue
-// à la compilation — la fenêtre, et chaque variable liée avec son rôle, son type et la forme de ses valeurs.
-//
-// L'éditeur visuel, qui posera des éléments (« items ») dans ce même modèle, n'existe pas encore.
+// Le programme emporte les fichiers du dossier (fl_ihm_page.cpp), avec ceux que l'outil y ajoute : filaire.js, par lequel
+// la page lit, règle et écoute les variables (web/js/filaire.js) ; vue.json, ce que l'outil sait de la vue à la
+// compilation — la fenêtre, chaque variable liée avec son rôle, son type et la forme de ses valeurs, et pour une vue
+// dessinée ses éléments et les types du projet ; et, pour une vue dessinée, la page qui la dessine et ses modules, sous
+// « filaire/ ».
 #pragma once
 
 #include <map>
@@ -39,7 +61,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 1
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 2 (une vue dessinée)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -47,13 +69,33 @@ extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers
 bool isViewName(const std::string& name);
 
 // Lit la vue « name » du projet de ce dossier : son modèle, et la liste de ses fichiers. Ce qui empêche de s'en servir
-// est dans View::problems ; ce que la lecture a écarté, dans View::remarks.
-View loadView(const fs::path& projectDir, const std::string& name);
+// est dans View::problems ; ce que la lecture a écarté, dans View::remarks. model : le modèle à lire à la place de celui
+// du dossier — celui que l'éditeur visuel n'a pas encore enregistré.
+View loadView(const fs::path& projectDir, const std::string& name, const Json* model = nullptr);
+
+// Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, items, vars }.
+Json viewModel(const View& view);
+// Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
+// décrit (2 s'il a des éléments, 1 sinon).
+std::string viewText(const View& view);
+
+// Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
+// « une glissière ».
+bool isViewForm(const std::string& kind);
+bool isViewDecor(const std::string& kind);
+std::string viewKindName(const std::string& kind);
+// Les formes qui conviennent à une variable de ce type, selon son rôle, celle d'office en premier : la table de l'éditeur
+// (stylesFor, web/js/elements.js ; plotStyles, web/js/plot.js), que tests/test_vue_dessinee.py compare à la sienne.
+std::vector<std::string> viewForms(Type type, bool control, const ProjectAnalysis& analysis);
 
 // Les liaisons de la vue du projet avec son VI principal.
 struct ViewLinks {
     std::map<std::string, bool> bound;   // les variables liées, par identifiant ; vrai : une commande
     std::string stop;                    // la commande booléenne que la fermeture de la fenêtre met à vrai ; vide : aucune
+    // Une vue dessinée : pour chaque élément lié (son identifiant), l'identifiant de la variable qu'il montre ; et, pour un
+    // graphe, ceux des autres indicateurs qu'il trace avec elle (« more »).
+    std::map<std::string, std::string> shown;
+    std::map<std::string, std::vector<std::string>> more;
     std::vector<std::string> errors;     // ce qui empêche de construire le programme
     std::vector<std::string> warnings;
 };
@@ -62,16 +104,25 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis);
 // Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet.
 void checkView(const Project& project, ProjectAnalysis& result);
 
-// fl_ihm_page.cpp pour un programme à vue web : les fichiers de la vue, filaire.js et vue.json, compilés dans le
-// programme, qui les sert lui-même à sa fenêtre. Faux, et pourquoi, si une ressource de l'outil manque ou si un fichier
-// de la vue ne se lit plus.
+// fl_ihm_page.cpp pour un programme à vue web : les fichiers de la vue, filaire.js et vue.json — et, pour une vue
+// dessinée, la page qui la dessine et ses modules —, compilés dans le programme, qui les sert lui-même à sa fenêtre.
+// Faux, et pourquoi, si une ressource de l'outil manque ou si un fichier de la vue ne se lit plus.
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err);
 
-// vue.json : ce que la page sait de la vue — la fenêtre, et chaque variable liée (identifiant, nom, rôle, type, forme).
+// vue.json : ce que la page sait de la vue — la fenêtre, et chaque variable liée (identifiant, nom, rôle, type, forme) ;
+// pour une vue dessinée, ses éléments, la valeur initiale de ses variables et les types du projet.
 std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
 
 // Les fichiers d'une vue neuve, pris dans les ressources de l'outil (resources/vue) : leur chemin dans le dossier de la
-// vue, et leur contenu. Faux si une ressource manque.
+// vue, et leur contenu — son modèle, celui d'une vue dessinée encore vide. Faux si une ressource manque.
 bool starterView(std::vector<std::pair<std::string, std::string>>& files, std::string& err);
+// La page de départ d'une vue écrite à la main (resources/vue/index.html) : pour qui préfère l'écrire.
+bool starterPage(std::string& html, std::string& err);
+
+// Un fichier que l'éditeur ajoute au dossier d'une vue : une image. Son chemin dans le dossier, tel que la page le
+// demandera : des lettres sans accent, des chiffres, « - », « _ » et « . », dans des sous-dossiers au besoin.
+bool isViewFilePath(const std::string& path);
+// Le type MIME d'un fichier d'une vue, d'après son extension : celui sous lequel le programme le sert.
+std::string viewFileType(const std::string& path);
 
 }  // namespace fl

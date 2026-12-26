@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62, vue web à la main) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62, vue web écrite à la main puis dessinée) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -133,7 +133,8 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
   image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
-- Les variables globales du projet sur une face-avant.
+- Les variables globales du projet sur une face-avant : étudiées le 26 décembre avec celles de la vue web (lot 6,
+  « À lui demander ») ; la décision lui revient.
 
 **Où.** `web/js/elements.js`, `sheet.js`, `graph.js`, `plot.js` (partagés entre l'éditeur et la page du programme) ;
 `resources/fl_panel.h` pour ce qui passe de nouveau entre programme et page.
@@ -149,32 +150,49 @@ HTML sur le disque : le designer enregistre un fichier neutre, auquel on ajoute 
 Une page reprise à la main ne revient pas dans le designer ; une IHM SDL reste possible à partir du même modèle.
 Le même jour, à « Voulez-vous que je lance son développement ? » (la première étape) : « Oui tu peux commencer ».
 
+**Décidé le 26 décembre à 17 h 44 (temps universel)**, par sa réponse à trois questions, que `docs/face-avant.md` cite en
+entier. Une seule vue par programme pour commencer — plusieurs, « à étudier ». Des positions en pixels, mises à l'échelle de
+la fenêtre : « Oui cela me convient ». Les variables globales liées à une vue : intéressant, après une étude des
+conséquences, des avantages, des inconvénients, des risques et de la plus-value. Les deux études sont dans le document de
+conception de l'UI designer (« Deux études demandées le 26 décembre »), hors du dépôt.
+
 **Contenu, en deux ou trois versions.**
-1. **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`src/view.cpp`, `web/js/filaire.js`, l'exemple
+1. **Fait le 26 décembre, dans `main`, sans numéro de version encore** (`src/view.cpp`, `web/js/filaire.js`, l'exemple
    `DemoVueWeb`). Le projet choisit son IHM (`"ihm"` dans `project.json` ; le menu du projet, la boîte « Nouveau projet ») ;
    le programme sert une page écrite à la main, rangée dans `ihm/<vue>/`, à la place de la face-avant ; `filaire.js` lit,
    règle et écoute les variables du VI principal ; les erreurs de la vue sont dans l'onglet « Erreurs ».
-2. L'éditeur visuel (« UI designer ») : un onglet « Vue » à trois volets — palette, canevas, propriétés ; il pose des
-   éléments (`items`, ceux de la face-avant, plus l'image et le bloc de HTML) dans le modèle de la vue et les lie aux
-   variables ; la page du programme dessine le modèle, comme `ihm.js` dessine une face-avant. Il n'écrit pas de HTML :
-   c'est la décision du 26 décembre. Une entrée « IHM » sous le projet, dans l'arborescence, l'ouvre.
-3. Ce que l'on ajoute à la main à une vue dessinée : une feuille de style et un script à côté du modèle, édités dans
-   l'éditeur de code ; « Reprendre la page à la main », qui écrit le HTML de la vue une fois pour toutes ; les thèmes.
+2. **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`web/js/designer.js`, `web/js/viewsheet.js`,
+   `web/js/vue.js`, `src/view.cpp`, l'exemple `DemoVueDessinee`). L'éditeur visuel (« UI designer ») : l'onglet « Vue web »,
+   à trois volets — la palette (les variables du VI principal, les formes, le décor), le canevas (la fenêtre du programme,
+   où l'on pose, déplace, redimensionne et aligne) et la fiche de la fenêtre ou de l'élément choisi. Il pose des éléments
+   (`items` : ceux de la face-avant, plus le texte, le cadre, l'image et le bloc de HTML) dans le modèle de la vue et les
+   lie aux variables ; la page du programme dessine le modèle, comme `ihm.js` dessine une face-avant. Il n'écrit pas de
+   HTML : c'est la décision du 26 décembre. Une ligne « Vue web », sous le projet, l'ouvre. Une vue neuve est dessinée ;
+   `perso.css` et `perso.js`, rangés dans son dossier, sont chargés par le programme une fois la vue dessinée.
+3. Ce que l'on ajoute à la main à une vue dessinée, dans Filaire : sa feuille de style et son script (`perso.css`,
+   `perso.js`) édités dans l'éditeur de code et appliqués au canevas ; « Reprendre la page à la main », qui écrit le HTML de
+   la vue une fois pour toutes ; les thèmes. Et ce que l'éditeur visuel n'a pas encore : « Aperçu », la vue jouée sans
+   compiler ; « Créer une variable » depuis la palette ; la répartition des éléments ; l'ordre de tabulation.
    L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
 
-**Ce que la première étape laisse.** Une page que l'on verrait changer sans recompiler le programme (elle est compilée
-dedans) ; plusieurs vues dans un projet, et le choix entre elles ; les variables globales du projet sur une vue ; une vue
-pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux de `code/`.
+**Ce que les deux premières étapes laissent.** Une vue que l'on verrait changer sans recompiler le programme (elle est
+compilée dedans) ; plusieurs vues dans un projet et les variables globales du projet sur une vue, étudiées le 26 décembre
+et à décider ; une vue pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux
+de `code/` ; « Importer une image… », qui passe par la boîte du navigateur web et non par le navigateur de fichiers de
+Filaire, arrivé dans `main` pendant la deuxième étape (`browse`, `web/js/workspace.js`).
 
-**Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : la
-première étape n'y a rien changé. `src/view.cpp` lit la vue et écrit ses fichiers dans le programme ; `web/js/filaire.js`
-est ce que la page appelle. L'éditeur de code de la 0.31 (`web/js/editor.js`) servira pour le CSS et le JavaScript, dont
-la coloration est à ajouter.
+**Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
+des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
+`web/js/filaire.js` est ce que la page appelle ; `web/js/viewsheet.js` dessine les éléments d'une vue, pour l'éditeur
+(`web/js/designer.js`) comme pour le programme (`web/vue.html`, `web/js/vue.js`). L'éditeur de code de la 0.31
+(`web/js/editor.js`) servira pour le CSS et le JavaScript, dont la coloration est à ajouter.
 
-**À lui demander avant l'éditeur visuel.** Si une seule vue par programme suffit pour commencer ; si des positions en
-pixels, mises à l'échelle de la fenêtre (le réglage de la 0.62), suffisent, ou s'il veut une mise en page qui se réarrange ;
-si les variables globales doivent se lier. Et, pour SDL, qu'il a mis à l'étude : ce qu'il en attend (un programme sans
-navigateur, une vraie fenêtre, la vitesse, du dessin libre), et s'il admet une bibliothèque tierce dans ces programmes-là.
+**À lui demander.** Après les deux études : s'il veut lier les variables globales à une IHM — conseillé : oui, dans un lot
+à part, qui vaut pour la face-avant (c'est une ligne du lot 5) comme pour la vue web, avec des règles strictes pour
+commencer ; il peut se faire avant l'étape 3. Ce qu'il entend par « plusieurs » vues : des écrans dans une même fenêtre
+(conseillé d'abord, c'est aussi les « onglets » du lot 5), plusieurs fenêtres à la fois, ou des vues au choix. Et, pour
+SDL, qu'il a mis à l'étude : ce qu'il en attend (un programme sans navigateur, une vraie fenêtre, la vitesse, du dessin
+libre), et s'il admet une bibliothèque tierce dans ces programmes-là.
 
 ### Lot 7 — le build avancé
 

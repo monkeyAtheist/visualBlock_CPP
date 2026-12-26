@@ -86,11 +86,23 @@ public:
     bool setOutput(const std::string& project, const std::string& type, std::string& err);
     bool setExported(const std::string& project, const std::string& vi, bool exported, std::string& err);
     // L'IHM du programme : « none » (aucune), « panel » (la face-avant du VI principal) ou « web » (la vue web du projet,
-    // view.h). « web » l'écrit dans project.json (« ihm ») et, si la vue n'a pas encore de modèle, crée son dossier avec la
-    // page de départ, sans rien y écraser : created reçoit alors son chemin dans le projet (« ihm/principale »). « panel »
-    // et « none » retirent la clé et règlent « panel.ihm.on » dans le VI principal : rewritten dit s'il a été réécrit. Les
-    // fichiers de la vue et les réglages de la fenêtre restent sur le disque.
+    // view.h). « web » l'écrit dans project.json (« ihm ») et, si la vue n'a pas encore de modèle, crée son dossier avec le
+    // modèle d'une vue dessinée encore vide, sans rien y écraser : created reçoit alors son chemin dans le projet
+    // (« ihm/principale »). « panel » et « none » retirent la clé et règlent « panel.ihm.on » dans le VI principal :
+    // rewritten dit s'il a été réécrit. Les fichiers de la vue et les réglages de la fenêtre restent sur le disque.
     bool setIhm(const std::string& project, const std::string& kind, std::string& err, bool* rewritten = nullptr, std::string* created = nullptr);
+    // La vue web du projet, pour l'éditeur visuel. readView rend son nom, son dossier (« ihm/principale »), son modèle tel
+    // que l'outil le lit (viewModel), les fichiers du dossier et l'empreinte de vue.ihm.json. saveView écrit le modèle,
+    // relu et remis en forme (viewText) ; il refuse (conflict) si le fichier n'a plus cette empreinte, sauf digest vide, et
+    // rend la nouvelle. viewPage écrit la page de départ d'une vue écrite à la main, index.html, si le dossier n'en a pas
+    // (created). addViewFile range dans le dossier un fichier que l'éditeur y ajoute (une image), sans rien écraser : name,
+    // le chemin voulu, reçoit celui qu'il a pris (« images/logo-2.png » si « images/logo.png » est un autre fichier) ;
+    // readViewFile rend les octets d'une image du dossier, que l'éditeur montre.
+    bool readView(const std::string& project, Json& out, std::string& err) const;
+    bool saveView(const std::string& project, const Json& model, std::string& digest, bool& conflict, std::string& err);
+    bool viewPage(const std::string& project, bool& created, std::string& err);
+    bool addViewFile(const std::string& project, std::string& name, const std::string& data, std::string& err);
+    bool readViewFile(const std::string& project, const std::string& name, std::string& data, std::string& err) const;
 
     // Les bibliothèques (0.49), dans dll/ : une définition, <nom>.json, et son en-tête, <nom>.h. Une nouvelle commence
     // sans fonction, avec le fichier de sa DLL sous Windows (« ftd2xx.dll ») et un en-tête qui dit quoi y mettre.

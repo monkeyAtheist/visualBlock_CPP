@@ -1,0 +1,101 @@
+/* vue.css — une vue web dessinée : ses éléments, dans l'éditeur de la vue et dans la page du programme (qui la sert
+   sous « filaire/vue.css », après style.css). */
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Les éléments d'une vue
+   ------------------------------------------------------------------------------------------------------------------ */
+
+/* Dans l'ordre du modèle, le dernier dessus ; un cadre reste derrière ce qu'il entoure, comme sur une face-avant
+   (style.css : .face-item, .face-item.decor-frame). Il laisse passer la souris ; une image, un bloc de HTML la reçoivent. */
+.face-sheet:not(.editing) .vue-item.decor { pointer-events: auto; }
+.face-sheet:not(.editing) .vue-item.decor-frame, .face-sheet:not(.editing) .vue-item.decor-label { pointer-events: none; }
+.vue-item .fd-text { overflow-wrap: anywhere; }
+.vue-item .fd-image { display: block; max-width: none; }
+.vue-item.sized > .fd-image, .vue-item[style*="width"] > .fd-image { width: 100%; }
+.vue-item.sized > .fd-image { object-fit: contain; }
+.vue-item .fd-empty { display: flex; align-items: center; justify-content: center; min-width: 120px; min-height: 80px; border: 1px dashed var(--slate-2); color: var(--slate); font-size: 12px; }
+.vue-item .fd-html { width: 100%; height: 100%; }
+/* Un élément que rien ne lie encore. */
+.fe-loose > .fe-note { padding: 5px 7px; border: 1px dashed var(--slate-2); }
+
+/* ------------------------------------------------------------------------------------------------------------------
+   La page du programme (vue.html)
+   ------------------------------------------------------------------------------------------------------------------ */
+
+/* La zone à sa taille : centrée dans une fenêtre plus grande qu'elle, en haut à gauche d'une fenêtre plus petite, qui
+   défile alors. */
+body.filaire-vue { display: flex; overflow: auto; background: var(--paper); }
+#filaire-zone { position: relative; overflow: hidden; flex: none; margin: auto; }
+/* À l'échelle de la fenêtre : filaire/js/vue.js la place et la dimensionne ; rien ne défile. La page tient dans la
+   fenêtre et coupe ce qui en sort, sans pouvoir défiler du tout : après un changement d'échelle, Chromium garde parfois à
+   un document la hauteur de la zone d'avant (un graphe qui se redessine au même instant), et il défilerait d'autant. */
+html.filaire-fit { overflow: hidden; }
+body.filaire-vue.fit { display: block; position: fixed; inset: 0; overflow: clip; }
+body.filaire-vue.fit #filaire-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
+#filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; background-image: none; }
+/* Le diagramme a fini : ses commandes ne sont plus lues. */
+body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
+
+/* ------------------------------------------------------------------------------------------------------------------
+   L'éditeur de la vue (designer.js) : sa barre, sa palette, son canevas
+   ------------------------------------------------------------------------------------------------------------------ */
+
+#page.view { padding: 0; overflow: hidden; }
+.vd { display: grid; grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr); height: 100%; }
+.vd-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.vd-title { margin-right: 2px; font-size: 13px; }
+.vd-sep { width: 1px; height: 18px; background: var(--line); }
+.vd-grow { flex: 1 1 auto; }
+.vd-bar .tb-field select { height: 24px; }
+
+/* La palette : les variables du VI principal, puis ce qu'on peut poser. */
+.vd-side { overflow: auto; padding-bottom: 10px; border-right: 1px solid var(--line); background: var(--panel); }
+.vd-side.off { opacity: 0.45; pointer-events: none; }
+.vd-pal { cursor: grab; }
+.vd-pal:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.vd-pal.vd-used .pal-name { color: var(--slate); }
+.vd-note { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
+.vd-var { color: var(--tc, var(--ink)); border-color: var(--tc, var(--ink)); background: #fff; }
+.vd-var .glyph { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.view-icon .glyph { fill: none; stroke: currentColor; stroke-width: 1.3; }
+/* Les pastilles des éléments : un trait qui dit leur forme, épais pour une commande. */
+.vd-sym { position: relative; border-color: var(--slate); background: #fff; }
+.vd-sym.vd-control { border-width: 2px; border-color: var(--ink); }
+.vd-sym::before, .vd-sym::after { content: ''; position: absolute; }
+.vs-button { box-shadow: 0 2px 0 var(--ink); }
+.vs-switch::before { left: 3px; top: 3px; width: 9px; height: 9px; background: var(--slate-2); }
+.vs-check::before { left: 9px; top: 1px; width: 5px; height: 9px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.vs-led::before { left: 9px; top: 3px; width: 10px; height: 10px; border: 1px solid var(--ink); border-radius: 50%; background: var(--t-bool); }
+.vs-field::before { left: 4px; right: 4px; top: 8px; height: 2px; background: var(--slate); }
+.vs-slider::before { left: 3px; right: 3px; top: 7px; height: 2px; background: var(--slate); }
+.vs-slider::after { left: 14px; top: 3px; width: 4px; height: 10px; background: var(--ink); }
+.vs-bar::before { left: 3px; top: 5px; width: 14px; height: 8px; background: var(--t-f64); }
+.vs-text::before { left: 4px; right: 9px; top: 5px; height: 2px; background: var(--slate); box-shadow: 0 5px 0 var(--slate); }
+.vs-list::before { left: 4px; right: 4px; top: 3px; height: 2px; background: var(--slate); box-shadow: 0 4px 0 var(--slate), 0 8px 0 var(--slate); }
+.vs-chart::before, .vs-graph::before { left: 3px; right: 3px; top: 4px; bottom: 4px; border-left: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
+  background: linear-gradient(to top right, transparent 46%, #257de0 47%, #257de0 55%, transparent 56%); }
+.vs-xy::before { left: 3px; right: 3px; top: 4px; bottom: 4px; border-left: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
+  background: radial-gradient(circle at 35% 60%, #257de0 1.5px, transparent 2px), radial-gradient(circle at 60% 35%, #257de0 1.5px, transparent 2px), radial-gradient(circle at 80% 65%, #257de0 1.5px, transparent 2px); }
+.vs-label::before { content: 'T'; position: static; font-weight: 700; }
+.vs-frame::before { inset: 3px; border: 1px solid var(--ink); }
+.vs-image::before { inset: 3px; border: 1px solid var(--slate); background: linear-gradient(to top right, var(--line) 49%, transparent 51%); }
+.vs-html::before { content: '</>'; position: static; font: 700 9px var(--mono); }
+
+/* Le canevas : la fenêtre du programme, à sa taille, sur un fond qui n'en est pas. */
+.vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); }
+.vd-stage { position: relative; flex: none; }
+.vd-window { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(24, 34, 46, 0.18); }
+.vd-sheet { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+.vd-tag { position: absolute; top: 100%; left: 0; margin-top: 8px; color: var(--slate); font-size: 11.5px; white-space: nowrap; }
+.vd-grip.se { right: -6px; bottom: -6px; z-index: 3; }
+.vd-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(255, 210, 63, 0.18); pointer-events: none; }
+.vd-empty { left: 30px; top: 30px; right: 30px; max-width: 60ch; }
+.vd-hand { max-width: 62ch; padding: 6px 18px; border: 1px dashed var(--line); background: #fff; color: var(--slate); }
+/* Un élément que rien ne lie, ou qui nomme une variable que le VI principal n'a pas. */
+.vd-sheet .vue-item.loose { outline: 1px dashed var(--slate-2); outline-offset: 4px; }
+.vd-sheet .vue-item.missing { outline: 1px dashed var(--err); outline-offset: 4px; }
+.vd-sheet .vue-item.unfit { outline: 1px dashed var(--warn); outline-offset: 4px; }
+.vd-sheet .vue-item.selected { outline: 2px solid var(--hi); outline-offset: 4px; }
+.vd-sheet .vue-item > .fd-image, .vd-sheet .vue-item > .fd-html { pointer-events: none; }
+.vd-html { display: block; width: 100%; height: 100%; min-height: 20px; border: 0; pointer-events: none; }
+.vd-sheet .decor-html { outline: 1px dotted var(--line); outline-offset: 0; }

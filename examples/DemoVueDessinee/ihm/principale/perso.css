@@ -1,0 +1,8 @@
+/* perso.css — la feuille de style de la vue : la page la charge une fois ses éléments dessinés.
+   Chaque élément y porte le nom que lui donne sa fiche dans l'éditeur : « #titre », « #tension ». */
+
+/* Le titre, souligné d'un trait. */
+#titre .fd-text { padding-bottom: 2px; border-bottom: 2px solid currentColor; }
+
+/* La tension passe au rouge quand elle sort de la tolérance : perso.js lui donne alors la classe « hors ». */
+#tension.hors .fe-box { border-color: #b3261e; color: #b3261e; }

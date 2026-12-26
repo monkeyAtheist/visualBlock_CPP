@@ -10,7 +10,7 @@ import {
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
   saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, setOutput, setExported, openViMacrosByName, classMembers, memberKey,
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
-  projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm,
+  projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm, openView,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
 import { pickProject, pickWorkspace, pickNewWorkspace, askExample, freeName, baseName } from './workspace.js';
@@ -113,7 +113,7 @@ const IHMS = [['none', 'Aucune'], ['panel', 'Face avant du VI principal'], ['web
 const IHM_HINTS = {
   none: 'Le programme parle dans la console.',
   panel: 'Le programme ouvre la face-avant de son VI principal dans une fenêtre à lui.',
-  web: 'Le programme ouvre dans sa fenêtre une page web du projet, liée aux variables de son VI principal. Sa page de départ est créée dans ihm/principale.',
+  web: 'Le programme ouvre dans sa fenêtre la vue web du projet, liée aux variables de son VI principal. Elle se dessine dans l\'éditeur : « Vue web », sous le projet.',
 };
 
 async function newProject() {
@@ -151,13 +151,19 @@ async function newProject() {
   if (made) viewCreated(await run(createProject(made.name, made.ihm)));
 }
 
-// La vue web, choisie pour la première fois, vient avec sa page de départ : on dit où elle est.
+// La vue web, choisie pour la première fois, est créée vide : on dit où elle se dessine.
 function viewCreated(res) {
   if (!res?.created) return;
-  toast(`La vue web du projet est créée dans ${res.created} : sa page, index.html, s'écrit à la main. « IHM du programme », dans le menu du projet, ouvre son dossier.`, 'info', 9000);
+  toast(`La vue web du projet est créée dans ${res.created}. Elle se dessine dans l'onglet « Vue web », sous le projet : posez-y des éléments, liés aux variables du VI principal.`, 'info', 9000);
 }
 
-const chooseIhm = async (project, kind) => viewCreated(await run(setProjectIhm(project, kind)));
+// Choisir la vue web ouvre son éditeur.
+async function chooseIhm(project, kind) {
+  const res = await run(setProjectIhm(project, kind));
+  if (!res) return;
+  viewCreated(res);
+  if (kind === 'web') openView(project);
+}
 
 async function addExampleDialog() {
   try {
@@ -455,6 +461,7 @@ function projectMenu(p, x, y) {
       items: [
         ...IHMS.map(([v, label]) => ({ label: (projectIhm(p.name) === v ? '✓ ' : '') + label, action: () => chooseIhm(p.name, v) })),
         '-',
+        { label: 'Dessiner la vue web', disabled: projectIhm(p.name) !== 'web', action: () => openView(p.name) },
         { label: 'Ouvrir le dossier de la vue web', disabled: projectIhm(p.name) !== 'web', action: () => run(reveal('view', p.name)) },
       ],
     },
@@ -866,6 +873,27 @@ export function renderTree() {
     h('span', { class: 'tree-name' }, 'Macros'),
     macroCount ? h('span', { class: 'tree-count' }, String(macroCount)) : null,
     moreButton('Actions sur les macros', (x, y) => macrosMenu(p, x, y))));
+    // Sa vue web, s'il en a choisi une : elle se dessine dans un onglet à elle.
+    if (p.ihm === 'web') {
+      const viewMenu = (x, y) => showMenu(x, y, [
+        { label: 'Ouvrir', action: () => openView(p.name) },
+        { label: 'Ouvrir le dossier de la vue web', action: () => run(reveal('view', p.name)) },
+      ]);
+      root.append(h('div', {
+        class: 'tree-row vi view' + (page?.kind === 'view' && page.project === p.name ? ' active' : ''),
+        dataset: { project: p.name, page: 'view' },
+        title: 'Vue web : l\'IHM du programme, qui se dessine dans cet onglet — ses éléments, liés aux variables du VI principal',
+        onclick: () => openView(p.name),
+        oncontextmenu: (e) => {
+          e.preventDefault();
+          viewMenu(e.clientX, e.clientY);
+        },
+      },
+      h('span', { class: 'twisty' }),
+      h('span', { class: 'vi-icon view-icon' }, s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M0.5 1.5h10v8h-10zM0.5 4h10' }))),
+      h('span', { class: 'tree-name' }, 'Vue web'),
+      moreButton('Actions sur la vue web', viewMenu)));
+    }
 
     // Ses bibliothèques (0.49) : une ligne chacune, ses fonctions dessous, qui se glissent sur un diagramme comme des blocs.
     for (const lib of projectLibraries(p.name)) {

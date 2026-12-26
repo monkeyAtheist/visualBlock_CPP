@@ -3,6 +3,7 @@
 import { h, s, wheelSideways } from './util.js';
 import {
   S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc, saveFile,
+  saveView, undoView,
   build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
 } from './store.js';
 import { api } from './api.js';
@@ -20,6 +21,7 @@ import { showMenu } from './dialogs.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
 import { initFace, runFace, faceKey } from './face.js';
+import { initDesigner, designerKey } from './designer.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +34,7 @@ initMacrosPage();
 initTypesPage();
 initLibraryPage();
 initFilePage();
+initDesigner();
 initFace();
 
 // ---------------------------------------------------------------------------------------------
@@ -100,7 +103,7 @@ function tabMenu(tab, x, y) {
     { label: 'Fermer les onglets sans modification', disabled: !saved.length || saved.length === S.tabs.length, action: () => closeTabs(saved) },
     { label: 'Tout fermer', action: () => closeTabs([...S.tabs]) },
     '-',
-    vi || tab.kind === 'file' ? {
+    vi || tab.kind === 'file' || tab.kind === 'view' ? {
       label: 'Enregistrer',
       hint: 'Ctrl+S',
       disabled: !tab.dirty,
@@ -137,9 +140,10 @@ function drawRunArrow(broken) {
 function updateToolbar() {
   const doc = activeDoc();
   const running = S.job.running;
-  $('btn-save').disabled = !(doc || editedFile())?.dirty;
-  $('btn-undo').disabled = !doc || !doc.undoStack.length;
-  $('btn-redo').disabled = !doc || !doc.redoStack.length;
+  $('btn-save').disabled = !(doc || editedFile() || editedView())?.dirty;
+  const undoable = doc || editedView();   // un VI, ou la vue web dans son éditeur
+  $('btn-undo').disabled = !undoable || !undoable.undoStack.length;
+  $('btn-redo').disabled = !undoable || !undoable.redoStack.length;
   const project = activeProject();
   $('btn-run').disabled = !project || running;
   $('btn-build').disabled = !project || running;
@@ -199,15 +203,17 @@ function renderToolchains() {
 }
 
 const editedFile = () => (activePage()?.kind === 'file' ? activePage() : null);
+// La vue web d'un projet, dans son éditeur : elle s'enregistre et s'annule comme un VI.
+const editedView = () => (activePage()?.kind === 'view' ? activePage() : null);
 
 function save() {
-  return saveTab(editedFile() || editedDoc());   // le VI de l'onglet, ou celui dont la page montre les macros (0.28)
+  return saveTab(editedFile() || editedView() || editedDoc());   // le VI de l'onglet, ou celui dont la page montre les macros (0.28)
 }
 
 async function saveTab(tab) {
   if (!tab || !tab.dirty) return;
   try {
-    if (!(isDoc(tab) ? (await saveDoc(tab), true) : await saveFile(tab))) return;
+    if (!(isDoc(tab) ? (await saveDoc(tab), true) : tab.kind === 'view' ? await saveView(tab) : await saveFile(tab))) return;
     setStatus('Enregistré', 'good');
   } catch (err) {
     reportError(err);
@@ -217,8 +223,8 @@ async function saveTab(tab) {
 $('btn-help').addEventListener('click', () => showHelp());
 $('btn-instruments').addEventListener('click', () => openInstruments(view));
 $('btn-save').addEventListener('click', save);
-$('btn-undo').addEventListener('click', () => activeDoc()?.undo());
-$('btn-redo').addEventListener('click', () => activeDoc()?.redo());
+$('btn-undo').addEventListener('click', () => (editedView() ? undoView(editedView()) : activeDoc()?.undo()));
+$('btn-redo').addEventListener('click', () => (editedView() ? undoView(editedView(), true) : activeDoc()?.redo()));
 $('btn-run').addEventListener('click', () => build(true));
 $('btn-build').addEventListener('click', (e) => build(false, e.shiftKey));   // Maj : recompiler quand même (0.34.1)
 $('btn-stop').addEventListener('click', () => stopJob());
@@ -354,6 +360,11 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (editing || document.querySelector('.backdrop, .menu')) return;
+  // L'éditeur de la vue web a ses raccourcis : annuler, choisir, déplacer, retirer ses éléments.
+  if (editedView()) {
+    if (designerKey(e)) e.preventDefault();
+    return;
+  }
   // La page des macros d'un VI (0.28) : Ctrl+Z et Ctrl+Y y annulent et rétablissent dans le VI.
   const page = !activeDoc() ? editedDoc() : null;
   if (page && mod && (key === 'z' || key === 'y')) {

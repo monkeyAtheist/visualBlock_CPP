@@ -544,8 +544,9 @@ struct TypeDef {
 
 struct DllLibrary;
 
-// Une vue web du projet (view.h) : le dossier ihm/<nom>, dont le modèle, vue.ihm.json, dit la fenêtre, la page écrite à la
-// main et les variables du VI principal qu'elle lit et règle. Le programme sert ses fichiers à sa fenêtre, à la place de la
+// Une vue web du projet (view.h) : le dossier ihm/<nom>, dont le modèle, vue.ihm.json, dit la fenêtre, puis soit les éléments
+// que l'éditeur visuel y a posés (« items ») et que le programme dessine, soit la page écrite à la main (« page ») ; et les
+// variables du VI principal que la vue lit et règle. Le programme sert la page et ses fichiers à sa fenêtre, à la place de la
 // face-avant du VI principal.
 struct ViewVar {
     std::string var;    // une variable du VI principal : son identifiant (« v3 »), ou son nom
@@ -555,12 +556,24 @@ struct ViewFile {
     std::string path;   // son chemin dans le dossier de la vue, celui que la page demande : « images/fond.png »
     std::uintmax_t size = 0;
 };
+// Un élément d'une vue dessinée : la commande ou l'indicateur d'une variable (« var »), sous une forme (« kind » : « slider »,
+// « led », « chart »… celles d'une face-avant), ou un décor (« kind » : « label », « frame », « image », « html »). Sa place,
+// sa taille et ses réglages sont ceux que l'éditeur écrit : le cœur les garde tels quels (comme PanelItem).
+struct ViewItem {
+    std::string id;     // son nom dans la vue, unique : « e3 »
+    std::string kind;   // sa forme, ou la sorte du décor
+    std::string var;    // la variable du VI principal qu'il montre : son identifiant, ou son nom ; vide : un décor, ou pas encore lié
+    Json data;          // l'élément entier, tel qu'il s'écrit
+};
 struct View {
     std::string name;                    // le nom de la vue, celui de son dossier
     fs::path dir;                        // <projet>/ihm/<nom>
     int format = 1;
-    std::string page;                    // la page écrite à la main : « index.html »
-    bool hasItems = false;               // le modèle décrit des éléments, que seul l'éditeur visuel (à venir) sait dessiner
+    std::string page;                    // la page écrite à la main : « index.html » ; vide : la vue est dessinée
+    bool hasItems = false;               // le modèle a une liste d'éléments (« items »), même vide
+    std::vector<ViewItem> items;         // ses éléments, dans l'ordre où ils se dessinent
+    // La vue est dessinée par le programme, d'après ses éléments : elle n'a pas de page écrite à la main.
+    bool drawn() const { return page.empty() && hasItems; }
     // La fenêtre, normalisée comme celle d'une face-avant (Vi::ihm) : « title », « w » et « h » en pixels, « start »
     // (« maximized », « fullscreen »), « fit » (« scale »), « end » (« close »), « stop » (une commande booléenne).
     Json window;

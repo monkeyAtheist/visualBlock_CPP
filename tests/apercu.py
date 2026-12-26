@@ -69,6 +69,8 @@ docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la te
 docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
 docs/vue-web.png : la fenêtre du programme DemoVueWeb pendant qu'il tourne : sa page écrite à la main, la consigne montée d'une
 marche que la courbe suit, trois relevés (la vue web, après la 0.62).
+docs/vue-dessinee.png : l'onglet « Vue web » de DemoVueDessinee : la palette, la fenêtre du programme sur le canevas, la glissière
+de la consigne choisie, et sa fiche (la vue dessinée, après la 0.62).
 docs/chemins.png : un diagramme dont les blocs attendent des chemins : le petit dossier à droite de deux constantes et d'une
 entrée du VI, pas à droite du motif ; la fiche de la constante choisie et son bouton « Parcourir… » (après la 0.62).
 docs/chemins-navigateur.png : le navigateur de fichiers ouvert par ce petit dossier, réglé pour « Lire un fichier texte » : le
@@ -991,6 +993,21 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # La vue dessinée (deuxième étape de la vue web, après la 0.62) : l'onglet « Vue web » de DemoVueDessinee — la palette, la
+    # fenêtre du programme sur le canevas, et la fiche de la glissière « consigne », choisie. Deux pixels par point.
+    editeur = browser.new_context(viewport={"width": 1660, "height": 960}, device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueDessinee")
+    editeur.locator('.tree-row.view[data-project="DemoVueDessinee"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="tours"]').wait_for()
+    editeur.locator('.vd-sheet .vue-item[data-key="consigne"]').click(position={"x": 4, "y": 4})
+    editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'consigne'")
+    editeur.mouse.move(1650, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-dessinee.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
     # Le navigateur de fichiers (après la 0.62). Un dossier personnel d'essai, pour que ses emplacements s'y voient — le
     # Bureau, les Documents, les Téléchargements —, et un workspace dans ses Documents : l'outil est lancé une seconde
     # fois, sur eux. Les dates des fichiers sont fixées : une capture refaite montre les mêmes.

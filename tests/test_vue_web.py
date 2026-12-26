@@ -198,10 +198,10 @@ REFUS = [
     ("le modèle absent", None, None, None, "La vue web « principale » : son modèle, ihm/principale/vue.ihm.json, n'existe pas ou ne se lit pas."),
     ("un modèle qui n'est pas du JSON", '{"page": ', None, None, "ihm/principale/vue.ihm.json : "),
     ("un modèle qui n'est pas un objet", "[1, 2]", None, None, "ihm/principale/vue.ihm.json : un objet JSON est attendu."),
-    ("un format plus récent", {**MODELE, "format": 2}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
-    ("pas de page", {"format": 1}, None, None, "La vue web « principale » ne nomme pas sa page : ajoutez « \"page\": \"index.html\" » à ihm/principale/vue.ihm.json."),
-    ("des éléments sans page", {"format": 1, "items": [{"var": "gain"}]}, None, None,
-     "La vue web « principale » décrit des éléments (« items »), que seul l'éditeur visuel saura dessiner : cette version de l'outil ne sert qu'une page écrite à la main (« page »)."),
+    ("un format plus récent", {**MODELE, "format": 3}, None, None, "ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."),
+    ("ni éléments ni page", {"format": 1}, None, None,
+     "La vue web « principale » n'a ni éléments ni page : ouvrez-la dans l'éditeur (« Vue web », sous le projet) pour la dessiner, ou ajoutez « \"page\": \"index.html\" » à "
+     "ihm/principale/vue.ihm.json pour l'écrire à la main."),
     ("une page dans un sous-dossier", {**MODELE, "page": "pages/index.html"}, {"pages/index.html": PAGE}, None,
      "La vue web « principale » : sa page, « pages/index.html », doit être à la racine de son dossier, ihm/principale — le programme la sert à « / », et ses liens partent de là."),
     ("une page absente", {**MODELE, "page": "accueil.html"}, None, None, "La vue web « principale » : sa page, ihm/principale/accueil.html, n'existe pas."),
@@ -465,8 +465,8 @@ def etat_de(srv, nom):
 
 def test_l_outil_choisit_l_ihm(tmp_path):
     """/api/project/ihm choisit l'IHM du programme. « web » : project.json nomme la vue et passe au format 2 ; la première
-    fois, le dossier de la vue est créé avec le modèle et la page de départ de l'outil, et la réponse le dit ; ensuite, rien
-    n'y est touché. « panel » : la clé s'en va, le manifeste revient au format 1, et la face-avant du VI principal se dit
+    fois, le dossier de la vue est créé avec le modèle de départ de l'outil — une vue dessinée, encore vide —, et la réponse
+    le dit ; ensuite, rien n'y est touché. « panel » : la clé s'en va, le manifeste revient au format 1, et la face-avant du VI principal se dit
     l'IHM du programme, avec sa zone d'office ; « none » : elle ne le dit plus, ses réglages restent. L'état du workspace
     dit l'IHM de chaque projet. Les fichiers de la vue restent sur le disque."""
     ws = tmp_path / "ws"
@@ -477,16 +477,18 @@ def test_l_outil_choisit_l_ihm(tmp_path):
         manifeste = json.loads(lit(d, "project.json"))
         assert manifeste == {"format": 2, "name": "Banc", "type": "exe", "main": "Main", "ihm": {"kind": "web", "view": "principale"}}
         assert list(manifeste) == ["format", "name", "type", "main", "ihm"]
-        assert sorted(os.listdir(os.path.join(d, "ihm", "principale"))) == ["index.html", "vue.ihm.json"]
-        for f in ("index.html", "vue.ihm.json"):
-            assert lit(d, "ihm", "principale", f).encode("utf-8") == ressource("resources/vue/" + f), f
+        assert os.listdir(os.path.join(d, "ihm", "principale")) == ["vue.ihm.json"]                  # une vue dessinée : pas de page à écrire
+        assert lit(d, "ihm", "principale", "vue.ihm.json").encode("utf-8") == ressource("resources/vue/vue.ihm.json")
+        assert json.loads(ressource("resources/vue/vue.ihm.json")) == {"format": 2, "window": {"w": 640, "h": 480, "fit": "scale"}, "items": []}
         assert (etat_de(srv, "Banc")["ihm"], etat_de(srv, "Banc")["view"]) == ("web", "principale")
-        assert verifie(d) == (0, [], [])                                          # la page de départ : rien à redire
+        assert verifie(d) == (0, [], [])                                          # la vue de départ, vide : rien à redire
         # Une seconde fois : rien n'est recréé, rien n'est écrasé.
-        with open(os.path.join(d, "ihm", "principale", "index.html"), "w", encoding="utf-8") as f:
-            f.write(PAGE)
+        modele = json.dumps({"format": 2, "items": [{"id": "titre", "kind": "label", "x": 20, "y": 20, "text": "Banc"}]})
+        for f, texte in (("vue.ihm.json", modele), ("index.html", PAGE)):
+            with open(os.path.join(d, "ihm", "principale", f), "w", encoding="utf-8") as cible:
+                cible.write(texte)
         assert srv.post("/api/project/ihm", {"project": "Banc", "kind": "web"}) == (200, {"ok": True, "rewritten": False})
-        assert lit(d, "ihm", "principale", "index.html") == PAGE
+        assert lit(d, "ihm", "principale", "vue.ihm.json") == modele and lit(d, "ihm", "principale", "index.html") == PAGE
         # La face-avant du VI principal.
         assert srv.post("/api/project/ihm", {"project": "Banc", "kind": "panel"}) == (200, {"ok": True, "rewritten": True})
         assert json.loads(lit(d, "project.json")) == {"format": 1, "name": "Banc", "type": "exe", "main": "Main"}
@@ -514,7 +516,7 @@ def test_l_outil_choisit_l_ihm(tmp_path):
 
 def test_la_vue_que_le_projet_a_deja(tmp_path):
     """Choisir la vue web ne touche pas à ce que le projet contient : un dossier ihm/principale où l'on a déjà écrit une
-    page reçoit son modèle, et garde sa page ; un projet dont le dossier ihm/ contient une seule vue, sous un autre nom,
+    page reçoit un modèle qui la nomme — la vue reste écrite à la main —, et garde sa page ; un projet dont le dossier ihm/ contient une seule vue, sous un autre nom,
     la retrouve. Dupliqué, un projet emporte sa vue."""
     ws = tmp_path / "ws"
     a = projet(ws, {"Main": boucle()}, nom="A")
@@ -524,7 +526,9 @@ def test_la_vue_que_le_projet_a_deja(tmp_path):
     b = vue(projet(ws, {"Main": boucle()}, nom="B"), nom="atelier", choisie=False)
     with Server(workspace=str(ws)) as srv:
         assert srv.post("/api/project/ihm", {"project": "A", "kind": "web"}) == (200, {"ok": True, "rewritten": False, "created": "ihm/principale"})
-        assert lit(a, "ihm", "principale", "index.html") == PAGE and lit(a, "ihm", "principale", "vue.ihm.json").encode("utf-8") == ressource("resources/vue/vue.ihm.json")
+        assert lit(a, "ihm", "principale", "index.html") == PAGE
+        assert lit(a, "ihm", "principale", "vue.ihm.json") == '{\n  "format": 1,\n  "window": {"w": 640, "h": 480},\n  "page": "index.html"\n}\n'
+        assert verifie(a) == (0, [], [])
         assert srv.post("/api/project/ihm", {"project": "B", "kind": "web"}) == (200, {"ok": True, "rewritten": False})
         assert json.loads(lit(b, "project.json"))["ihm"] == {"kind": "web", "view": "atelier"} and os.listdir(os.path.join(b, "ihm")) == ["atelier"]
         assert etat_de(srv, "B")["view"] == "atelier"
