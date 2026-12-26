@@ -1,0 +1,33 @@
+{
+  "format": 4,
+  "description": "Une bibliothèque : ses VI « Statistiques », « Corriger » et « Libelle » sont exportés en fonctions C, que programme/appel.cpp appelle. Ce VI les essaie dans Filaire, sans la bibliothèque : ouvrez sa face-avant (Ctrl+E), puis « Exécuter ce VI ».",
+  "variables": [
+    {"id": "mes", "name": "mesures", "type": "f64[]", "scope": "in", "default": [5, 5.125, 4.875, 5.25]},
+    {"id": "cor", "name": "corrigées", "type": "f64[]", "scope": "out"},
+    {"id": "t", "name": "texte", "type": "string", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "c1", "type": "comment", "x": 40, "y": 20, "props": {"text": "Ce projet produit une DLL (clic droit sur le projet, « Sortie »). Ce VI n'en fait pas partie : il essaie ceux qu'elle exporte."}},
+      {"id": "r1", "type": "var", "x": 40, "y": 120, "props": {"var": "mes", "access": "read"}},
+      {"id": "g", "type": "const.f64", "x": 40, "y": 180, "props": {"value": 2}},
+      {"id": "d", "type": "const.f64", "x": 40, "y": 230, "props": {"value": 0.5}},
+      {"id": "s1", "type": "subvi", "x": 200, "y": 120, "props": {"vi": "Corriger"}},
+      {"id": "o1", "type": "var", "x": 420, "y": 80, "props": {"var": "cor", "access": "write"}},
+      {"id": "s2", "type": "subvi", "x": 420, "y": 140, "props": {"vi": "Statistiques"}},
+      {"id": "k", "type": "const.string", "x": 420, "y": 260, "props": {"value": "U_alim"}},
+      {"id": "s3", "type": "subvi", "x": 620, "y": 180, "props": {"vi": "Libelle"}},
+      {"id": "o2", "type": "var", "x": 800, "y": 190, "props": {"var": "t", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["s1", "mes"]},
+      {"id": "w2", "from": ["g", "out"], "to": ["s1", "g"]},
+      {"id": "w3", "from": ["d", "out"], "to": ["s1", "d"]},
+      {"id": "w4", "from": ["s1", "cor"], "to": ["o1", "in"]},
+      {"id": "w5", "from": ["s1", "cor"], "to": ["s2", "mes"]},
+      {"id": "w6", "from": ["k", "out"], "to": ["s3", "v"]},
+      {"id": "w7", "from": ["s2", "moy"], "to": ["s3", "x"]},
+      {"id": "w8", "from": ["s3", "t"], "to": ["o2", "in"]}
+    ]
+  }
+}

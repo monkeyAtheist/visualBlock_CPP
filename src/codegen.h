@@ -70,6 +70,7 @@ struct GeneratedProject {
     bool bluetooth = false;                 // il se sert du Bluetooth (0.54) : WinRT chargé à la demande, ou le bus D-Bus
     bool dll = false;                       // il appelle des bibliothèques (0.49) : dlopen hors de Windows
     bool panel = false;                     // un VI exécuté depuis sa face-avant (0.59) : un serveur local, son fil (-pthread)
+    std::string output = "exe";             // ce qu'il produit : « exe », « dll » ou « lib » (Project::type ; un VI exécuté seul : « exe »)
     bool window = false;                    // un programme à IHM (0.61) : sa fenêtre, pas de console sous Windows (-mwindows)
     // Les DLL à copier à côté de l'exécutable (0.49) : leur fichier, et le nom qu'elles y prennent.
     std::vector<std::pair<fs::path, std::string>> copies;
@@ -98,6 +99,9 @@ GeneratedFile generateMain(const Project& project, const ProjectAnalysis& analys
 
 // Tout le nécessaire pour compiler le VI principal du projet. Échoue si le VI principal ou l'un
 // des VI qu'il appelle contient des erreurs.
+//
+// Un projet qui produit une bibliothèque (Project::isLibrary) n'a pas de point d'entrée : son code est celui des VI qu'il
+// exporte et de ceux qu'ils appellent, et les fonctions C de library.h. Un VI exécuté seul (face) reste un programme.
 //
 // face (0.59) : le nom d'un VI à exécuter seul, depuis sa face-avant, à la place du VI principal. Le programme est fait de
 // ce VI et de ceux qu'il appelle ; son point d'entrée, face_<VI>_main.cpp, appelle la variante du VI dont les entrées et

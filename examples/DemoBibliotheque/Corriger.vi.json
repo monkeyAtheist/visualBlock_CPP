@@ -1,0 +1,27 @@
+{
+  "format": 4,
+  "description": "Corrige une série de mesures : gain × mesure + décalage.",
+  "variables": [
+    {"id": "mes", "name": "mesures", "type": "f64[]", "scope": "in", "default": [5, 5.125, 4.875, 5.25]},
+    {"id": "g", "name": "gain", "type": "f64", "scope": "in", "default": 1},
+    {"id": "d", "name": "décalage", "type": "f64", "scope": "in", "default": 0},
+    {"id": "cor", "name": "corrigées", "type": "f64[]", "scope": "out"}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "r1", "type": "var", "x": 40, "y": 60, "props": {"var": "mes", "access": "read"}},
+      {"id": "r2", "type": "var", "x": 40, "y": 120, "props": {"var": "g", "access": "read"}},
+      {"id": "r3", "type": "var", "x": 40, "y": 180, "props": {"var": "d", "access": "read"}},
+      {"id": "p", "type": "num.mul", "x": 200, "y": 80},
+      {"id": "s", "type": "num.add", "x": 320, "y": 120},
+      {"id": "o", "type": "var", "x": 440, "y": 130, "props": {"var": "cor", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["r1", "out"], "to": ["p", "x"]},
+      {"id": "w2", "from": ["r2", "out"], "to": ["p", "y"]},
+      {"id": "w3", "from": ["p", "out"], "to": ["s", "x"]},
+      {"id": "w4", "from": ["r3", "out"], "to": ["s", "y"]},
+      {"id": "w5", "from": ["s", "out"], "to": ["o", "in"]}
+    ]
+  }
+}

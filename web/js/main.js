@@ -2,7 +2,7 @@
 
 import { h, s, wheelSideways } from './util.js';
 import {
-  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc,
+  S, on, emit, proj, activeDoc, activeTab, activePage, activeProject, projectInfo, isDoc, loadState, restoreSession, showTab, closeTab, closeTabs, saveDoc,
   build, stopJob, saveSettings, scheduleCheck, setActiveProject, reportError, reveal, editedDoc, classMembers, viShown, memberShown, showFace,
 } from './store.js';
 import { api } from './api.js';
@@ -149,7 +149,8 @@ function updateToolbar() {
   $('btn-run').classList.toggle('broken', errors > 0);
   $('btn-run').title = !project ? 'Ce workspace ne contient aucun projet'
     : errors > 0 ? `Le projet actif, « ${project} », contient des erreurs : voir l'onglet Erreurs`
-      : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
+      : (projectInfo(project)?.type || 'exe') !== 'exe' ? `Compiler la bibliothèque du projet actif, « ${project} » (F5). Pour essayer un VI : sa face-avant, « Exécuter ce VI »`
+        : `Exécuter le projet actif, « ${project} » (F5). Il n'est recompilé que si quelque chose a changé`;
   $('btn-build').title = project ? `Compiler « ${project} » sans l'exécuter (Ctrl+B). Rien n'est recompilé si rien n'a changé ; avec Maj, tout l'est`
     : 'Compiler sans exécuter (Ctrl+B)';
   $('run-label').textContent = !running ? RUN_LABELS[0] : S.job.phase === 'run' ? RUN_LABELS[2] : RUN_LABELS[1];

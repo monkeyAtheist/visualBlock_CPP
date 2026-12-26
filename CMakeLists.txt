@@ -34,6 +34,7 @@ add_library(filaire_objets OBJECT
   src/instrument_transport.cpp
   src/instruments.cpp
   src/json.cpp
+  src/library.cpp
   src/main.cpp
   src/model.cpp
   src/process.cpp

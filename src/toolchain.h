@@ -32,6 +32,7 @@ struct BuildRequest {
     std::vector<std::string> sources;       // relatifs à buildDir, ex. "gen/main.cpp"
     std::vector<std::string> includeDirs;   // relatifs à buildDir
     std::string exeName;                    // sans extension
+    std::string output = "exe";             // « exe », « dll » ou « lib » : un programme, une DLL, une bibliothèque statique
     bool debug = false;
     std::string standard = "c++17";         // norme du C++ du projet : « c++17 » ou « c++20 » (0.28)
     bool conformingPreprocessor = false;    // MSVC : /Zc:preprocessor, pour les macros variadiques (0.28)
@@ -64,7 +65,9 @@ struct CompilePlan {
 };
 
 CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request);
-fs::path builtExecutable(const BuildRequest& request);   // buildDir/bin/<exe>[.exe]
+// Ce que la compilation produit, dans buildDir/bin : <exe>[.exe] ; une DLL, <exe>.dll (lib<exe>.so hors de Windows) ; une
+// bibliothèque statique, <exe>.lib (lib<exe>.a).
+fs::path builtExecutable(const BuildRequest& request);
 
 // --- Lecture de la sortie du compilateur ---
 

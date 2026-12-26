@@ -350,6 +350,9 @@ struct ProjectAnalysis {
     std::vector<std::pair<bool, bool>> macroLive;   // les lignes des macros du projet : compilées sans, puis avec FL_DEBUG (0.28)
     // Les instances des VI génériques (0.55) : par VI, une par type T employé, dans l'ordre où l'analyse les a rencontrées.
     std::map<std::string, std::vector<ViInstance>> instances;
+    // Un projet qui produit une bibliothèque : par VI (hors membres de classe), sa fonction C, et pourquoi il ne s'exporte pas
+    // (vide s'il le peut). Vide pour un programme.
+    std::map<std::string, std::pair<std::string, std::string>> exportable;
     const ViInstance* instance(const std::string& vi, const std::string& key) const;
 
     bool hasErrors(const std::string& vi) const;
