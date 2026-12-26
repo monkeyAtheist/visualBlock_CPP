@@ -369,6 +369,24 @@ const TOPICS = [
     ],
   },
   {
+    id: 'fichiers', group: 'Communication', title: 'Fichiers C/C++',
+    intro: [
+      'Un projet peut contenir des fichiers C et C++ écrits à la main, dans son dossier code/. Ils sont compilés et liés avec le code des VI ; le diagramme appelle leurs fonctions, et ils appellent les VI.',
+    ],
+    rows: [
+      ['Menu « ⋯ » du projet, « Nouveau fichier C/C++… »', 'crée un fichier .cpp, .c ou .h, et l\'ouvre dans un onglet ; « Ajouter des fichiers C/C++… » copie ceux de votre disque'],
+      ['L\'onglet du fichier', 'l\'éditeur du nœud de code : coloration, complétion (Ctrl+Espace), aide de signature. Ctrl+S enregistre ; compiler enregistre aussi'],
+      ['Une fonction devient un bloc', 'il suffit de la déclarer dans un .h : « double moyenne(const std::vector<double>& valeurs); ». Elle se glisse depuis l\'arbre du projet, ou se choisit dans la famille « Fichiers C/C++ »'],
+      ['Les types', 'les entiers de 8 à 64 bits, float, double, bool, std::string, const char*, et les std::vector de ces valeurs'],
+      ['Une référence non constante', '« double& x » se lit et s\'écrit : une entrée facultative et une sortie'],
+      ['Appeler un VI', '#include "vi_Nom.h", puis vi_Nom(entrées, sorties) ; l\'onglet « Code C++ » montre sa déclaration exacte'],
+      ['Un fichier .c', 'est compilé en C : son en-tête entoure ses déclarations de extern "C", sans quoi l\'édition de liens ne trouve pas ses fonctions'],
+      ['Une erreur du compilateur', 'est rendue au fichier et à la ligne : un clic dessus l\'ouvre'],
+      ['Un autre éditeur en parallèle', 'un fichier modifié ailleurs est relu au retour dans Filaire ; s\'il a changé des deux côtés, l\'enregistrement demande avant d\'écraser'],
+      ['Pas encore', 'les pointeurs autres que const char*, les struct, enum et classes de vos fichiers, les surcharges (la première compte), les sous-dossiers de code/, un main() écrit à la main'],
+    ],
+  },
+  {
     id: 'tableaux', group: 'Données', title: 'Tableaux',
     rows: [
       ['Fil épais', 'porte un tableau ; un trait double, un tableau à deux dimensions'],

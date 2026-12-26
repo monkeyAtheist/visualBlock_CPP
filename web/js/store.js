@@ -71,6 +71,29 @@ export class LibraryPage {
   }
 }
 
+// Un fichier C ou C++ libre du projet (code/), dans un onglet : il se modifie et s'enregistre comme un VI. text est ce qu'on
+// voit, saved ce que contient le fichier, digest son empreinte sur le disque ; view, sa zone de texte (filepage.js) ; goto,
+// la ligne à montrer en l'ouvrant.
+export class FilePage {
+  constructor(project, file) {
+    this.kind = 'file';
+    this.project = project;
+    this.file = file;
+    this.dirty = false;
+    this.loaded = false;
+    this.error = '';
+    this.text = '';
+    this.saved = '';
+    this.digest = '';
+    this.view = null;
+    this.goto = 0;
+  }
+
+  get name() {
+    return this.file;
+  }
+}
+
 // Page des macros d'un projet (0.25) : ses #define, enregistrés dans macros.json. Page des macros d'un
 // VI (0.28) : celles de son document, qui s'enregistrent et s'annulent avec lui (Ctrl+S, Ctrl+Z) ; elle
 // suit le VI quand il change de nom, et se ferme avec lui.
@@ -166,6 +189,7 @@ function saveSession() {
     localStorage.setItem('filaire.session', JSON.stringify({
       workspace: S.info?.workspace,
       tabs: S.tabs.map((d) => (isDoc(d) ? (d.face ? [d.project, d.name, 'face'] : [d.project, d.name]) : d.kind === 'library' ? [d.project, null, d.kind, d.library]
+        : d.kind === 'file' ? [d.project, null, d.kind, d.file]
         : d.vi ? [d.project, null, d.kind, d.vi] : [d.project, null, d.kind])),
       active: S.active,
     }));
@@ -185,6 +209,8 @@ export async function restoreSession() {
       if (projectInfo(project)) openTypes(project, false);
     } else if (kind === 'library') {
       if (projectLibraries(project).some((l) => l.name === vi)) openLibrary(project, vi, false);
+    } else if (kind === 'file') {
+      if (projectFiles(project).some((f) => f.name === vi)) openFile(project, vi, 0, false);
     } else if (kind === 'macros' && vi) {
       // Les macros d'un VI (0.28) : son document s'ouvre avec elles.
       if (projectInfo(project)?.vis.includes(vi)) {
@@ -271,6 +297,130 @@ export function openLibrary(project, library, activate = true) {
 
 // Les bibliothèques d'un projet, d'après son état : [{ name, enabled, broken, headerFound, errors, dllFound }].
 export const projectLibraries = (project) => projectInfo(project)?.libraries || [];
+
+// --- Les fichiers C et C++ libres (code/) ---
+
+// Les fichiers d'un projet, d'après son état : [{ name, kind, functions: [{ name, text, line, block, why }] }].
+export const projectFiles = (project) => projectInfo(project)?.files || [];
+
+const isHeader = (name) => /\.(h|hpp|hxx)$/i.test(name);
+
+export function openFile(project, file, line = 0, activate = true) {
+  let i = S.tabs.findIndex((t) => t.kind === 'file' && t.project === project && t.file === file);
+  if (i < 0) {
+    S.tabs.push(new FilePage(project, file));
+    i = S.tabs.length - 1;
+  }
+  S.tabs[i].goto = line;
+  if (activate) showTab(i);
+}
+
+// Lit le fichier d'un onglet, ou le relit. quiet : au retour dans la fenêtre, sans rien dire s'il ne se lit plus.
+export async function reloadFile(page, quiet = false) {
+  const before = page.text;
+  try {
+    const { text, digest } = await api.code(page.project, page.file);
+    if (quiet && (page.dirty || page.text !== before || digest === page.digest)) return;
+    Object.assign(page, { text, saved: text, digest, dirty: false, loaded: true, error: '' });
+    emit('file-loaded', page);
+    emit('tabs');
+    if (quiet) await filesChanged(page.project, isHeader(page.file));
+  } catch (err) {
+    if (quiet) return;
+    if (page.loaded) {
+      reportError(err);
+      return;
+    }
+    page.error = err.message;
+    emit('file-loaded', page);
+  }
+}
+
+export const fileText = (page) => {
+  page.reading ||= reloadFile(page).finally(() => {
+    page.reading = null;
+  });
+  return page.reading;
+};
+
+export function fileEdited(page, text) {
+  const was = page.dirty;
+  page.text = text;
+  page.dirty = text !== page.saved;
+  if (was !== page.dirty) {
+    emit('tabs');
+    if (page.view) page.view.store.disabled = !page.dirty;
+  }
+}
+
+// Enregistre un fichier. S'il a changé sur le disque depuis, il demande avant de l'écraser. Rend vrai s'il est enregistré.
+export async function saveFile(page) {
+  if (!page?.dirty) return true;
+  const { text } = page;
+  let res;
+  try {
+    res = await api.saveCode(page.project, page.file, text, page.digest);
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    const yes = await askConfirm({
+      title: 'Écraser le fichier ?',
+      message: `${err.message} L'enregistrer d'ici remplacerait cette autre version. Pour la garder, annulez, puis « Relire ».`,
+      okLabel: 'Écraser',
+      danger: true,
+    });
+    if (!yes) return false;
+    res = await api.saveCode(page.project, page.file, text, '');
+  }
+  Object.assign(page, { saved: text, digest: res.digest, dirty: page.text !== text });
+  if (page.view) page.view.store.disabled = !page.dirty;
+  // Ce que le compilateur y avait signalé ne vaut plus.
+  const p = proj(page.project);
+  if (p.compiled) p.compiled.diagnostics = p.compiled.diagnostics.filter((d) => d.file !== page.file);
+  emit('tabs');
+  await filesChanged(page.project, isHeader(page.file));
+  return true;
+}
+
+// Un fichier libre a changé : l'arbre du projet ; pour un en-tête, ses blocs aussi.
+async function filesChanged(project, blocks) {
+  if (blocks) {
+    await libraryChanged(project);
+    return;
+  }
+  await loadState();
+  scheduleCheck(project, 0);
+}
+
+export async function createFile(project, name, text = undefined, open = true) {
+  await api.createCode(project, name, text);
+  await filesChanged(project, isHeader(name));
+  if (open) openFile(project, name);
+}
+
+export async function renameFile(project, name, newName) {
+  await api.renameCode(project, name, newName);
+  for (const t of S.tabs) {
+    if (t.kind !== 'file' || t.project !== project || t.file !== name) continue;
+    t.file = newName;
+    if (t.view) {
+      t.view.root.remove();
+      t.view = null;   // son titre et son modèle suivent son nom ; text garde les modifications en cours
+    }
+  }
+  await filesChanged(project, isHeader(name) || isHeader(newName));
+  emit('active');
+  saveSession();
+}
+
+export async function deleteFile(project, name) {
+  await api.deleteCode(project, name);
+  const wasActive = S.tabs[S.active];
+  S.tabs = S.tabs.filter((t) => !(t.kind === 'file' && t.project === project && t.file === name));
+  S.active = S.tabs.indexOf(wasActive) >= 0 ? S.tabs.indexOf(wasActive) : Math.min(S.active, S.tabs.length - 1);
+  await filesChanged(project, isHeader(name));
+  emit('active');
+  saveSession();
+}
 
 // Une bibliothèque a changé (0.49) : ses blocs, ses types, l'arbre du projet. Les blocs se relisent, les diagrammes se
 // redessinent, le projet se revérifie.
@@ -424,6 +574,9 @@ export async function saveProject(project) {
   for (const d of docs()) {
     if (d.project === project) await saveDoc(d);
   }
+  for (const t of S.tabs.filter((x) => x.kind === 'file' && x.project === project)) {
+    if (!(await saveFile(t))) throw new Refusal(`« ${t.file} » n'est pas enregistré : rien n'a été lancé.`);
+  }
 }
 
 // La vérification (types, erreurs, interfaces) est faite par le cœur C++ : l'éditeur lui envoie
@@ -500,7 +653,7 @@ function setCompiled(project, diagnostics, versions) {
   const p = proj(project);
   p.compiled = diagnostics ? {
     versions,
-    diagnostics: diagnostics.map((d) => ({ ...d, message: (d.line > 0 ? `Compilation, ligne ${d.line} : ` : 'Compilation : ') + d.message })),
+    diagnostics: diagnostics.map((d) => ({ ...d, message: (d.file ? `code/${d.file}, ligne ${d.line} : ` : d.line > 0 ? `Compilation, ligne ${d.line} : ` : 'Compilation : ') + d.message })),
   } : null;
   mergeDiagnostics(project);
   emit('analysis', project);

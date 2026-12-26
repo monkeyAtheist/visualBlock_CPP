@@ -52,6 +52,8 @@ def strict(d, *defines):
     macos_only = {"<sys/sysctl.h>", "<mach-o/dyld.h>"}   # sous #if defined(__APPLE__) (la famille Système, 0.48 ; les bibliothèques, 0.49)
     std = "-std=" + project_standard(d)   # la norme du projet (0.28)
     flags = [std, "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", *defines, "-I", gen, "-c", "-o", os.devnull]
+    code = ["-I", os.path.join(d, "code")] if os.path.isdir(os.path.join(d, "code")) else []   # les en-têtes libres du projet
+    flags += code
     standard = set()
     for path in glob.glob(os.path.join(gen, "*")):
         if path.endswith((".h", ".hpp", ".cpp")):
@@ -65,7 +67,7 @@ def strict(d, *defines):
         for compiler in ("g++", "clang++"):
             r = subprocess.run([compiler, *flags, source], capture_output=True, text=True, timeout=120)
             assert r.returncode == 0, f"{compiler} {os.path.basename(source)} :\n{r.stderr}"
-        r = subprocess.run(["g++", std, "-fsyntax-only", *defines, "-I", gen, "-include", before, "-include", HOSTILE, source],
+        r = subprocess.run(["g++", std, "-fsyntax-only", *defines, "-I", gen, *code, "-include", before, "-include", HOSTILE, source],
                            capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, f"après les macros de <windows.h>, {os.path.basename(source)} :\n{r.stderr}"
 

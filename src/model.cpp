@@ -1907,6 +1907,10 @@ bool loadProject(const fs::path& dir, Project& out, std::string& err)
         }
     }
 
+    // Les fichiers C et C++ libres, dans code/ : les fonctions de leurs en-têtes deviennent des blocs.
+    out.codeFiles = loadCodeFiles(dir, out.warnings);
+    out.blocks.addFromJson(codeBlocks(out.codeFiles), std::string(kCodeDir) + "/", out.warnings);
+
     // VI : tous les fichiers *.vi.json du dossier du projet.
     std::vector<fs::path> files;
     for (const auto& entry : fs::directory_iterator(dir, ec)) {

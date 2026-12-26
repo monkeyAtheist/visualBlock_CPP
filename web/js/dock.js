@@ -2,7 +2,7 @@
 
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
@@ -326,15 +326,19 @@ function renderProjectErrors(root, project, titled) {
     // Une faute d'une ligne d'une liste de macros (0.28) mène à cette ligne, sur la page du projet ou du VI.
     const row = typeof d.macro === 'number' ? d.macro : -1;
     // Celle d'un type (0.38), à la page des types : les messages du cœur y parlent du type ou de son champ.
-    const page = row >= 0 ? 'macros' : d.vi ? null
+    const page = row >= 0 ? 'macros' : d.vi || d.file ? null
       : /^(Le|Les|Un|Deux) (types?|champs?) |^La valeur initiale du champ |^types\.json/.test(d.message) ? 'types'
         : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
     root.append(h('button', {
       class: 'diag ' + d.severity,
-      title: row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.vi ? 'Afficher le bloc concerné'
+      title: d.file ? `Ouvrir code/${d.file} à la ligne ${d.line}` : row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.vi ? 'Afficher le bloc concerné'
         : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types'
           : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
       onclick: async () => {
+        if (d.file) {
+          openFile(project, d.file, d.line);
+          return;
+        }
         if (row >= 0) {
           try {
             if (d.vi) await openViMacrosByName(project, d.vi);
@@ -383,6 +387,12 @@ async function refreshCode() {
     return;
   }
   const seq = ++codeSeq;
+  if (page?.kind === 'file') {
+    codeFiles = [];
+    root.replaceChildren(h('div', { class: 'dock-note' }, 'Ce fichier est compilé tel que vous l\'écrivez : rien n\'est généré à partir de lui.'));
+    renderTools();
+    return;
+  }
   try {
     // La page des variables globales montre les deux fichiers qui les portent.
     // La page des macros (0.25), fl_macros.h.

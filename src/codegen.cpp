@@ -4076,6 +4076,7 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     bool hasC = false;
     for (const fs::path& p : project.userSources)
         if (toLowerAscii(fromPath(p.extension())) == ".c") hasC = true;
+    for (const CodeFile& f : project.codeFiles) hasC = hasC || f.kind == CodeKind::C;
 
     std::string s;
     s += "# Généré par Filaire " + std::string(kVersion) + " — projet « " + project.name + " ».\n";
@@ -4099,9 +4100,12 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
                                : "add_executable(" + gen.exeName + "\n";
     for (const std::string& src : gen.sources) s += "  " + src + "\n";
     for (const fs::path& p : project.userSources) s += "  \"../../blocs/" + fromPath(p.filename()) + "\"\n";
+    for (const CodeFile& f : project.codeFiles)
+        if (f.kind != CodeKind::Header) s += "  \"../../" + std::string(kCodeDir) + "/" + f.name + "\"\n";
     s += ")\n";
     s += "target_include_directories(" + gen.exeName + " PRIVATE .";
     if (project.hasUserBlocksDir) s += " ../../blocs";
+    if (!project.codeFiles.empty()) s += " ../../" + std::string(kCodeDir);
     s += ")\n";
     if (gen.output != "exe") {
         s += "set_target_properties(" + gen.exeName + " PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)\n";
@@ -5143,6 +5147,15 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     } else {
         needed = analysis.closure(root);
     }
+    // Les VI qu'un fichier libre (code/) inclut par leur en-tête, vi_Nom.h : il les appelle, le programme les contient.
+    std::set<std::string> fromCode;
+    for (const CodeFile& f : project.codeFiles)
+        for (const std::string& header : f.viHeaders)
+            for (const auto& kv : analysis.vis)
+                if (kv.second.iface.funcName + ".h" == header) fromCode.insert(kv.first);
+    for (const std::string& vi : fromCode)
+        for (const std::string& name : analysis.closure(vi))
+            if (std::find(needed.begin(), needed.end(), name) == needed.end()) needed.push_back(name);
     for (const std::string& vi : needed) {
         if (!analysis.vis.at(vi).ok) {
             const Vi& v = project.vis.at(vi);
@@ -5168,7 +5181,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     std::vector<GeneratedFile> viFiles;
     for (const std::string& vi : needed) {
         // Exécuté seul, le VI n'est appelé par personne (un appel en rond est refusé) : sa fonction ordinaire ne sert pas.
-        if (faced && vi == root) continue;
+        // Sauf pour un fichier libre qui inclut son en-tête.
+        if (faced && vi == root && !fromCode.count(vi)) continue;
         for (GeneratedFile& f : generateVi(project, analysis, vi)) viFiles.push_back(std::move(f));
     }
     // La variante du VI exécuté depuis sa face-avant (0.59), à la place de sa fonction ordinaire.

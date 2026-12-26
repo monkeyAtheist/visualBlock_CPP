@@ -342,6 +342,21 @@ def test_l_outil(tmp_path, outil):
     assert code_ == 1 and [ou for ou, _ in trouvees] == ["Main / n2, ligne 3"] and "coef" in trouvees[0][1] and "Échec de la compilation" in out, out[-800:]
 
 
+def test_des_fichiers_libres(tmp_path, outil):
+    """DemoFichiers, dont le diagramme se mêle à du C++ et à du C écrits à la main (code/), compilé en .exe et exécuté par
+    l'outil de Windows ; une erreur dans un de ces fichiers lui est rendue, à sa ligne."""
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoFichiers"), tmp_path / "DemoFichiers")
+    code, out = filaire(outil, "run", "DemoFichiers", cwd=tmp_path)
+    assert code == 0 and "\nénergie = 120\nrésumé = Essai : 4 valeurs, moyenne 5\ncontrôle = 44790\n" in out, out[-1500:]
+    exe = tmp_path / "DemoFichiers" / "build" / "bin" / "DemoFichiers.exe"
+    assert exe.read_bytes()[:2] == b"MZ" and "-x c -c ../code/controle.c" in out
+    with open(tmp_path / "DemoFichiers" / "code" / "mesures.cpp", "a", encoding="utf-8") as f:
+        f.write("int fautive() { return absente; }\n")
+    ligne = (tmp_path / "DemoFichiers" / "code" / "mesures.cpp").read_text(encoding="utf-8").count("\n")
+    code, out = filaire(outil, "build", "DemoFichiers", cwd=tmp_path)
+    assert code == 1 and f"[code/mesures.cpp, ligne {ligne}]" in out and "absente" in out, out[-1500:]
+
+
 def test_bibliotheque_windows(tmp_path, outil):
     """DemoBibliotheque sous Windows : l'outil produit la DLL, sa bibliothèque d'importation, son .def et son en-tête, puis la
     .lib ; programme/appel.cpp, compilé à part, appelle l'une et l'autre. La DLL se suffit : elle ne demande aucune DLL de

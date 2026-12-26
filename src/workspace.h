@@ -94,6 +94,15 @@ public:
     // Déplace sa définition et son en-tête dans la corbeille du workspace ; sa DLL reste.
     bool deleteLibrary(const std::string& project, const std::string& name, std::string& err);
 
+    // Les fichiers C et C++ libres, dans code/. readCode rend le texte (UTF-8, fins de ligne « \n ») et l'empreinte du fichier ;
+    // saveCode refuse (conflict) si le fichier n'a plus cette empreinte, sauf digest vide, et rend la nouvelle. Il garde les
+    // fins de ligne du fichier. createCode : text nul, un modèle.
+    bool readCode(const std::string& project, const std::string& name, std::string& text, std::string& digest, std::string& err) const;
+    bool saveCode(const std::string& project, const std::string& name, const std::string& text, std::string& digest, bool& conflict, std::string& err);
+    bool createCode(const std::string& project, const std::string& name, const std::string* text, std::string& err);
+    bool renameCode(const std::string& project, const std::string& name, const std::string& newName, std::string& err);
+    bool deleteCode(const std::string& project, const std::string& name, std::string& err);   // dans la corbeille
+
     // Texte du VI dans le format courant : un VI d'un format antérieur est converti à la lecture.
     bool readVi(const std::string& project, const std::string& vi, std::string& text, std::string& err) const;
     bool saveVi(const std::string& project, const std::string& vi, const Json& data, std::string& err);
@@ -117,6 +126,8 @@ public:
 
 private:
     bool checkProject(const std::string& project, std::string& err) const;
+    bool codePath(const std::string& project, const std::string& name, bool exists, fs::path& path, std::string& err) const;
+    bool freeCodeName(const std::string& project, const std::string& name, const std::string& except, std::string& err) const;
     // Un nouveau projet ne prend pas le nom d'un dossier déjà présent, à la casse près.
     bool checkFreeName(const std::string& name, std::string& err) const;
     fs::path viPath(const std::string& project, const std::string& vi) const;

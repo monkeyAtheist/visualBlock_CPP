@@ -2738,7 +2738,8 @@ export class DiagramView {
     }
     if (item.project && item.project !== this.doc.project) {
       reportError(new Refusal(item.type === 'subvi' ? 'Un sous-VI doit appartenir au même projet que le VI qui l\'appelle.'
-        : String(item.type).startsWith('dll.') ? 'Une fonction d\'une bibliothèque ne sert que dans son projet.' : 'Une classe ne sert que dans son projet.'));
+        : String(item.type).startsWith('dll.') ? 'Une fonction d\'une bibliothèque ne sert que dans son projet.'
+          : String(item.type).startsWith('fn.') ? 'Une fonction d\'un fichier ne sert que dans son projet.' : 'Une classe ne sert que dans son projet.'));
       return;
     }
     if (item.type === 'subvi' && item.props?.vi === this.doc.name) {

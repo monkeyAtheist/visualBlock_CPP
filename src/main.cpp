@@ -135,6 +135,7 @@ void printCompileDiagnostics(const PreparedBuild& build, const std::string& outp
     for (const Diagnostic& d : compileDiagnostics(build, output)) {
         std::string where;
         if (!d.vi.empty()) where = " [" + d.vi + " / " + d.node + (d.line > 0 ? ", ligne " + std::to_string(d.line) : "") + "]";
+        if (!d.file.empty()) where = " [" + std::string(kCodeDir) + "/" + d.file + ", ligne " + std::to_string(d.line) + "]";
         std::printf("%s de compilation%s : %s\n", d.severity == "error" ? "erreur" : "avertissement", where.c_str(), d.message.c_str());
     }
 }

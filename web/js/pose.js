@@ -72,7 +72,7 @@ const FAMILY_ORDER = [
   'Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Dictionnaire', 'Cluster', 'Énumération', 'Classe',
   'Algèbre', 'Analyse',
   'Signal', 'Console', 'Système',
-  'Fichiers', 'Image', 'Vidéo', 'Son', 'Wi-Fi', 'Bluetooth', 'Instruments', 'Liaisons', 'Web', 'Temps', 'Synchronisation', 'Erreurs', 'Sous-VI', 'Bibliothèques',
+  'Fichiers', 'Image', 'Vidéo', 'Son', 'Wi-Fi', 'Bluetooth', 'Instruments', 'Liaisons', 'Web', 'Temps', 'Synchronisation', 'Erreurs', 'Sous-VI', 'Bibliothèques', 'Fichiers C/C++',
 ];
 
 // Pictogrammes, dessinés à l'encre sur 32 × 32 comme les symboles d'un plan. La couleur n'y dit que
@@ -173,6 +173,12 @@ const ICONS = {
     s('rect', { x: 7.5, y: 6.5, width: 17, height: 19, rx: 1.5 }),
     s('path', { d: 'M3.5 11h4M3.5 16h4M3.5 21h4M24.5 11h4M24.5 16h4M24.5 21h4' }),
     text(16, 19, 7, 'DLL'),
+  ],
+  // Une feuille au coin corné, et le nom du langage : les fonctions des fichiers libres du projet.
+  'Fichiers C/C++': () => [
+    s('path', { d: 'M7.5 4.5h11l6 6v17h-17z' }),
+    s('path', { d: 'M18.5 4.5v6h6' }),
+    text(16, 21.5, 8, 'C++'),
   ],
   // Une feuille au coin corné, et ses lignes de texte.
   Fichiers: () => [
