@@ -18,7 +18,7 @@ import { runFace } from './face.js';
 import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
-import { designerEdit } from './designer.js';
+import { designerEdit, designerPanes } from './designer.js';
 
 let view = null;      // la vue du diagramme
 let actions = null;   // { save, saveAll } : ce que main.js sait faire d'un onglet
@@ -86,9 +86,12 @@ function viewMenu() {
   const doc = activeDoc();
   const on = diagramShown();
   const theme = prefs().theme;
+  // Les sous-onglets de la vue web, quand c'est elle que l'onglet montre : le dessin, la feuille de style, le script.
+  const panes = designerPanes();
   return [
     { key: 'm-diagram', label: 'Diagramme', hint: 'Ctrl+E', checked: !!doc && !doc.face, disabled: !doc, action: () => showFace(doc, false) },
     { key: 'm-face', label: 'Face-avant', hint: 'Ctrl+E', checked: !!doc?.face, disabled: !doc, action: () => showFace(doc, true) },
+    ...(panes.length ? ['-', { head: 'Vue web' }, ...panes.map((p, k) => ({ key: 'm-view-pane-' + k, label: p.label, checked: p.checked, action: p.show }))] : []),
     '-',
     { key: 'm-fit', label: 'Afficher tout le diagramme', hint: 'F', disabled: !on, action: () => view.fit() },
     { key: 'm-zoom-100', label: 'Taille réelle (100 %)', disabled: !on, action: () => view.zoomStep(0) },

@@ -134,5 +134,8 @@ bool starterPage(std::string& html, std::string& err);
 bool isViewFilePath(const std::string& path);
 // Le type MIME d'un fichier d'une vue, d'après son extension : celui sous lequel le programme le sert.
 std::string viewFileType(const std::string& path);
+// Un texte du dossier d'une vue, que l'éditeur ouvre et enregistre : sa feuille de style et son script (perso.css,
+// perso.js), la page écrite à la main, ce qu'elle charge. Un chemin de fichier de la vue, à l'extension d'un texte.
+bool isViewTextPath(const std::string& path);
 
 }  // namespace fl

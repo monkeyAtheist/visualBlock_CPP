@@ -76,7 +76,11 @@ function load(node, parent, name) {
 
 async function loadOwn(own) {
   const files = Array.isArray(own) ? own : [];
-  if (files.includes('perso.css')) await load(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'perso.css' }), document.head, 'perso.css');
+  if (files.includes('perso.css')) {
+    await load(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'perso.css' }), document.head, 'perso.css');
+    // Elle a pu changer les couleurs de la vue (ses variables « --… ») : ce qui les a lues une fois, un graphe, les relit.
+    document.dispatchEvent(new Event('filaire-theme'));
+  }
   if (files.includes('perso.js')) await load(Object.assign(document.createElement('script'), { src: 'perso.js' }), document.body, 'perso.js');
 }
 

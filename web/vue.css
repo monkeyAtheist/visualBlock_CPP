@@ -32,7 +32,9 @@ body.filaire-vue { display: flex; overflow: auto; background: var(--paper); }
 html.filaire-fit { overflow: hidden; }
 body.filaire-vue.fit { display: block; position: fixed; inset: 0; overflow: clip; }
 body.filaire-vue.fit #filaire-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
-#filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; background-image: none; }
+#filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+/* Sans la grille de l'éditeur, que seul son canevas montre (la même feuille, « editing »). */
+#filaire-feuille:not(.editing) { background-image: none; }
 /* Le diagramme a fini : ses commandes ne sont plus lues. */
 body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 
@@ -43,10 +45,20 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 #page.view { padding: 0; overflow: hidden; }
 .vd { display: grid; grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr); height: 100%; }
 .vd-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.vd-title { margin-right: 2px; font-size: 13px; }
 .vd-sep { width: 1px; height: 18px; background: var(--line); }
 .vd-grow { flex: 1 1 auto; }
 .vd-bar .tb-field select { height: 24px; }
+/* Les sous-onglets : le dessin, puis les textes de la vue ; un point dit ce qui n'est pas enregistré. */
+.vd-tabs .dot-dirty { display: inline-block; margin-left: 6px; vertical-align: 1px; }
+.vd-tabs .tb.on .dot-dirty { background: var(--on-ink); }
+
+/* Un texte de la vue — sa feuille de style, son script, sa page — dans l'éditeur de code, sur toute la place. */
+.vd-code { grid-column: 1 / -1; min-height: 0; overflow: hidden; background: var(--sheet); }
+.vd-text { grid-template-columns: minmax(0, 1fr); }   /* rien de ce qu'il contient ne l'élargit : une ligne trop longue se coupe */
+.vd-text .fp-head { background: var(--panel); }
+.vd-text .fp-head h1 { flex: none; }
+.vd-text .fp-kind { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-problems { margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); }
 
 /* La palette : les variables du VI principal, puis ce qu'on peut poser. */
 .vd-side { overflow: auto; padding-bottom: 10px; border-right: 1px solid var(--line); background: var(--panel); }
@@ -82,9 +94,15 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-html::before { content: '</>'; position: static; font: 700 9px var(--mono); }
 
 /* Le canevas : la fenêtre du programme, à sa taille, sur un fond qui n'en est pas. */
-.vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); }
+.vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); contain: paint; }   /* rien du canevas n'en sort, même « fixe » */
 .vd-stage { position: relative; flex: none; }
 .vd-window { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(var(--shade), 0.18); }
+/* L'hôte de l'arbre où la fenêtre est dessinée (designer.js) : rien de l'éditeur n'y descend — ni police, ni couleur ; il
+   prend toute la fenêtre, et ce qui s'y veut « fixe » l'est par rapport à elle. */
+.vd-page { all: initial; display: block; position: absolute; inset: 0; contain: layout; }
+/* Dans cet arbre, fait comme la page du programme : ce qui dépasse de la fenêtre reste visible, pour qu'on le reprenne. */
+body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visible; }
+#filaire-zone:has(.vd-sheet) { width: 100%; height: 100%; }
 .vd-sheet { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 .vd-tag { position: absolute; top: 100%; left: 0; margin-top: 8px; color: var(--slate); font-size: 11.5px; white-space: nowrap; }
 .vd-grip.se { right: -6px; bottom: -6px; z-index: 3; }
@@ -97,5 +115,5 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-sheet .vue-item.unfit { outline: 1px dashed var(--warn); outline-offset: 4px; }
 .vd-sheet .vue-item.selected { outline: 2px solid var(--hi); outline-offset: 4px; }
 .vd-sheet .vue-item > .fd-image, .vd-sheet .vue-item > .fd-html { pointer-events: none; }
-.vd-html { display: block; width: 100%; height: 100%; min-height: 20px; border: 0; pointer-events: none; }
+.vd-sheet .vue-item > .fd-html { min-height: 20px; overflow: hidden; }
 .vd-sheet .decor-html { outline: 1px dotted var(--line); outline-offset: 0; }

@@ -175,10 +175,18 @@ relue. L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite. »
    `perso.css` et `perso.js`, rangés dans son dossier, sont chargés par le programme une fois la vue dessinée.
    Accordé dans la nuit du 26 au 27 décembre à la nouvelle interface de l'éditeur, entrée dans `main` entre-temps : l'onglet
    prend les deux palettes, et le menu « Édition » agit sur ses éléments et range les commandes de sa barre.
-3. Ce que l'on ajoute à la main à une vue dessinée, dans Filaire : sa feuille de style et son script (`perso.css`,
-   `perso.js`) édités dans l'éditeur de code et appliqués au canevas ; « Reprendre la page à la main », qui écrit le HTML de
-   la vue une fois pour toutes ; les thèmes. Et ce que l'éditeur visuel n'a pas encore : « Aperçu », la vue jouée sans
-   compiler ; « Créer une variable » depuis la palette ; la répartition des éléments ; l'ordre de tabulation.
+3. Ce que l'on ajoute à la main à une vue dessinée, dans Filaire, en deux parties.
+   **Première partie faite le 27 décembre, sur une branche, sans numéro de version encore** (`web/js/weblang.js`,
+   `web/js/designer.js`, `src/view.cpp`) : la feuille de style et le script de la vue (`perso.css`, `perso.js`) écrits dans
+   les sous-onglets « Style » et « Script » de l'onglet « Vue web », dans l'éditeur de code, qui colore le CSS, le
+   JavaScript et le HTML et propose ce que la vue a ; la page et les fichiers d'une vue écrite à la main, dans les leurs ; le
+   canevas, qui applique la feuille de style sans rien charger d'ailleurs que du dossier de la vue ; et le thème de la
+   fenêtre du programme — clair, sombre, ou comme le système —, que la feuille de style ajuste par des variables.
+   **Les thèmes attendent sa réponse** à la carte du 27 décembre (`docs/face-avant.md`) : le premier de ses quatre choix
+   est construit.
+   **Seconde partie, à faire** : « Aperçu », la vue jouée sans compiler, avec son script ; « Reprendre la page à la
+   main », qui écrit le HTML de la vue une fois pour toutes ; « Créer une variable » depuis la palette ; la répartition
+   des éléments ; l'ordre de tabulation.
    L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
 
 **Le lot à part des variables globales : fait le 27 décembre, sur une branche, sans numéro de version encore**

@@ -118,6 +118,31 @@ face-avant propose de poser une globale, en commande ou en indicateur ; dans le 
 s'écrit sous son verrou dans tous les VI ; les règles de l'étude pour commencer (décisions 39 à 44 ci-dessous) ; rien sur
 plusieurs vues ni sur SDL.
 
+**27 décembre, 10 h 02 (temps universel)** — il fusionne le lot des variables globales, sans rien écrire. La troisième étape
+de la vue web commence alors : sa carte du même jour disait « L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient
+ensuite », et il lui avait été répondu, dans le fil du projet, que l'étape suivante viendrait après cette fusion.
+
+Ce qui lui a été annoncé avant de commencer, et qu'il n'a pas commenté :
+
+> La pull request 8 est fusionnée : les globales sur une IHM sont dans `main`.
+> Je commence l'étape 3 de la vue web, en deux pull requests.
+> - **La première** : `perso.css` et `perso.js` s'écrivent dans Filaire, dans deux sous-onglets colorés, « Style » et
+>   « Script ». Le canevas applique la feuille de style. Les thèmes suivent votre réponse à la carte.
+> - **La seconde** : « Aperçu » sans compiler, « Reprendre la page à la main », créer une variable depuis la palette,
+>   répartir les éléments, l'ordre de tabulation.
+
+La carte posée avec cette annonce, **sans réponse quand la première partie a été livrée**. La question : « Choisir ce que
+sont les thèmes d'une vue web ». Ses quatre choix :
+- « Clair, sombre ou comme le système » (conseillé) : « La fiche de la vue choisit l'aspect de la fenêtre du programme. Vous
+  ajustez ensuite les couleurs dans perso.css, par quelques variables. »
+- « Plusieurs jeux de couleurs » ;
+- « Un éditeur de thème » ;
+- « Pas de thème pour l'instant » : « La fenêtre du programme reste claire. L'étape 3 se limite au CSS et au JS édités
+  dans Filaire, et le reste suit. »
+
+En attendant sa réponse, c'est le premier choix qui est construit (décisions 53 à 55) : les deux suivants se bâtiraient
+dessus, et le dernier se fait en retirant le réglage « Thème » de la fiche.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -134,11 +159,16 @@ plusieurs vues ni sur SDL.
   palette, un canevas, des propriétés —, chaque élément lié à une variable du VI principal (deuxième étape du lot 6).
 - Les variables globales du projet sur une IHM, la face-avant d'un VI comme la vue web (27 décembre, après son étude) :
   la fenêtre les règle et les montre, tous les VI du projet les lisent et les écrivent.
+- Ce que l'on ajoute à la main à une vue, édité dans Filaire (lot 6, étape 3, première partie, 27 décembre) : sa feuille de
+  style et son script, dans les sous-onglets « Style » et « Script » de l'onglet « Vue web », que le canevas applique ; la
+  page et les fichiers d'une vue écrite à la main, dans les leurs. Et un thème pour la fenêtre d'une vue — clair, sombre,
+  comme le système —, sous réserve de sa réponse à la carte.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
-- Ce que l'on ajoute à la main à une vue dessinée, édité dans Filaire : sa feuille de style et son script, « Reprendre la
-  page à la main », les thèmes (lot 6, étape 3). Le programme charge déjà `perso.css` et `perso.js`, écrits hors de Filaire.
+- La fin de l'étape 3 du lot 6 : « Reprendre la page à la main », « Aperçu » (la vue jouée sans compiler), créer une
+  variable depuis la palette, répartir les éléments, l'ordre de tabulation. Et, selon sa réponse à la carte des thèmes,
+  plusieurs jeux de couleurs ou un éditeur de thème.
 - Plusieurs vues dans un programme : il a demandé de l'étudier (26 décembre, 17 h 44). L'étude est faite ; la décision
   lui revient.
 - Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
@@ -245,6 +275,7 @@ Tranché en faisant la deuxième étape de la vue web, et dit à la livraison :
     plus. Changer la variable d'un élément se fait dans sa fiche.
 32. **Le canevas montre la vue telle que le programme la dessinera, aux valeurs près** — mais sans `perso.css` ni `perso.js`,
     et un bloc de HTML y est inerte (ni script, ni fichier chargé) : le canevas est une page de l'éditeur.
+    *Changé le 27 décembre : le canevas applique `perso.css` (décisions 50 et 51).*
 33. **Un cadre reste derrière** les éléments qu'il entoure, où qu'il soit dans la liste.
 34. **Une vue à l'échelle ne défile jamais** : elle tient dans sa fenêtre, quelle qu'en soit la forme.
 35. **À la fin du diagramme, la vue le dit** (« Programme terminé ») et ses commandes ne répondent plus, comme sur une
@@ -256,6 +287,8 @@ dans la nuit du 26 au 27 décembre, et dit à la livraison :
 36. **Dans l'éditeur, l'onglet « Vue web » suit le thème**, comme la face-avant ; la fenêtre du programme reste claire,
     c'est la règle de l'interface. En thème sombre, le canevas montre donc les éléments à leur place et à leur taille,
     mais pas dans les couleurs que la fenêtre aura.
+    *Changé le 27 décembre : l'onglet suit toujours le thème de l'éditeur, mais le canevas montre celui de la vue
+    (décision 52).*
 37. **Le menu « Édition » agit sur ce que l'onglet montre.** Sur la vue, il coupe, copie, colle, duplique, choisit tout et
     supprime ses éléments, et il range les commandes de la barre de l'onglet — « Mettre devant », « Mettre derrière »,
     « Aligner », « Poser les entrées et les sorties » —, qui ne sont au menu que là.
@@ -293,6 +326,34 @@ Tranché en faisant ce lot, d'après l'étude qu'il avait lue, et dit à la livr
 48. **Le format des VI passe à 45** pour ceux dont la face-avant montre une globale, et pour eux seuls ; le modèle d'une vue
     reste au format 2.
 
+Tranché en faisant la première partie de l'étape 3, le 27 décembre, et dit à la livraison :
+
+49. **La feuille de style et le script d'une vue s'écrivent dans son onglet**, dans deux sous-onglets, « Style »
+    (`perso.css`) et « Script » (`perso.js`), à côté de « Dessin » ; une vue écrite à la main y a « Page » et les autres
+    textes de son dossier. Ils sont enregistrés avec la vue, d'un seul Ctrl+S, et avant chaque compilation.
+50. **Le canevas applique la feuille de style de la vue**, à mesure qu'on l'écrit, dans un arbre à part de la page de
+    l'éditeur : elle habille la vue comme dans le programme, et aucune de ses règles n'atteint l'éditeur. Il ne joue pas la
+    vue : aucun script n'y tourne — c'est l'affaire d'« Aperçu », dans la seconde partie. Trois approximations, dites dans
+    l'aide : `vw`, `vh` et `@media` y mesurent la fenêtre de l'éditeur ; `rem`, sa police ; une police déclarée par
+    `@font-face` n'y est pas chargée.
+51. **Le canevas ne charge rien d'ailleurs que du dossier de la vue, et un bloc de HTML y reste inerte.** Un projet se
+    reçoit d'un autre : ouvrir sa vue ne doit rien pouvoir faire de l'éditeur. Une déclaration qui nomme une adresse
+    d'ailleurs — une image sur le réseau — n'est pas appliquée sur le canevas ; la fenêtre du programme, elle, la montre.
+    Choisi sans lui.
+52. **Le canevas montre le thème de la vue**, non celui de l'éditeur : une vue sombre se dessine sombre dans un éditeur
+    clair, et l'inverse. Le reste de l'onglet — la palette, la barre, la fiche — suit l'éditeur.
+53. **Le thème d'une vue : clair, sombre, ou comme le système** de la machine où le programme tourne — le premier choix de
+    la carte, construit en attendant sa réponse. Il se règle dans la fiche de la vue (`window.theme` : rien, `dark`,
+    `system`). Une vue claire ne change en rien : son programme sert la même page qu'avant, à l'octet près.
+54. **Les couleurs d'un thème s'ajustent dans la feuille de style de la vue, par des variables** — sous `:root` celles du
+    thème clair, sous `:root[data-theme="dark"]` celles du sombre. Ce sont les variables de l'éditeur, dont la vue prend
+    les deux palettes ; « Style » en propose quinze, avec ce que chacune colore.
+55. **Une page écrite à la main reste telle qu'elle est écrite** : c'est `filaire.js` qui lui donne le thème, en posant
+    `data-theme="dark"` sur sa balise `<html>` et en l'en prévenant (`filaire-theme`) ; les boîtes de dialogue du
+    programme suivent. Sa feuille de style en fait ce qu'elle veut.
+56. **L'éditeur de code d'un texte de vue connaît la vue** : il propose ses éléments, ses variables, les fonctions de
+    `filaire`, et signale une variable que la vue ne lie pas. Ajouté sans qu'il le demande.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -316,9 +377,12 @@ Tranché en faisant ce lot, d'après l'étude qu'il avait lue, et dit à la livr
   son type ne se compilent plus : `flg::x.get()` en rend une copie.
 - Le premier essai, sous son Windows et dans Edge, de `DemoVueWeb`, de `DemoVueDessinee`, de `DemoGlobalesIHM` et de
   l'onglet « Vue web ».
-- Le canevas de la vue en thème sombre (décision 36) : il suit le thème de l'éditeur, la fenêtre du programme reste
-  claire. À lui montrer ; s'il préfère un canevas toujours clair, les graphes devront lire leurs couleurs là où ils sont
-  dessinés, et non plus dans le thème de la page (`web/js/graph.js`).
+- Les thèmes d'une vue web : la carte du 27 décembre attend sa réponse (plus haut). « Clair, sombre ou comme le système »
+  est construit ; s'il choisit « Pas de thème pour l'instant », le réglage « Thème » se retire de la fiche ; s'il veut
+  plusieurs jeux de couleurs ou un éditeur de thème, ils se bâtissent sur ce qui est là.
+- Le canevas de la vue (décisions 50 à 52), à lui montrer dans Edge : il est dans un arbre à part de la page de l'éditeur,
+  ce qui n'a été vu que dans Chromium. Et la règle « rien ne se charge d'ailleurs » (décision 51), qu'il peut vouloir
+  moins stricte pour ses propres projets.
 - Le premier essai, sous son Windows, du mode labo depuis la 0.60.1, et de la 0.62 (fenêtre agrandie, plein écran).
 - Le défaut des fils de MinGW-w64 que la 0.62 contourne (`docs/architecture.md` § 8, « Un fil par requête »), vu sous
   Wine seulement : savoir si une fenêtre d'IHM, ou l'éditeur, s'est déjà figé chez lui, et quel MinGW il a (`g++ -v`).

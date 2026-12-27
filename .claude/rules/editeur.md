@@ -27,14 +27,25 @@ paths:
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :
   jamais d'armement sur une globale, que plusieurs VI lisent. Une constante est toujours un indicateur.
   Les essais : `tests/test_ui_globales_ihm.py`.
+- **Les textes d'une vue web et son canevas** (troisième étape) : `weblang.js` découpe et colore le CSS, le JavaScript et
+  le HTML pour l'éditeur de code (`editor.js`, `opts.language`), dit ce qui cloche et ce que la liste propose ; il
+  n'importe rien, et `tests/editeur.test.mjs` l'essaie sous Node. Le canevas de l'onglet « Vue web » est un arbre à part
+  (shadow DOM, hôte `.vd-page`) qui reprend la page du programme : la feuille de style de la vue s'y applique sans toucher
+  à l'éditeur. Tout ce qui y entre de l'utilisateur passe par `tamed`, `loadsElsewhere` et `blockHtml` (`designer.js`) :
+  rien ne s'y charge d'ailleurs que du dossier de la vue, rien ne s'y exécute, rien n'atteint l'hôte de l'arbre. Le thème
+  d'une vue (`window.theme`) est celui de la fenêtre du programme et du canevas, pas celui de l'éditeur. Un sous-onglet
+  nouveau entre au menu « Affichage » par `designerPanes`. Les essais : `tests/test_ui_vue_style.py` ; un essai lit le
+  canevas par `ARBRE` (`tests/test_ui_vue_dessinee.py`), et écrit `page.locator(":root")` — `"html"` et `"body"` trouvent
+  aussi ceux de l'arbre.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.
 - **Deux thèmes** (`theme.js`, `docs/architecture.md` § 9, « Thème, barres et paramètres ») : `style.css` a deux palettes,
   `:root` et `:root[data-theme="dark"]`. Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa
   valeur dans les deux. Jamais de `@media (prefers-color-scheme)` : `ihm.html` charge la même feuille, et la fenêtre d'un
-  programme reste claire. Ce qui se dessine sur un canevas lit ses couleurs dans les variables et écoute `filaire-theme`
-  (`graph.js`). Tout écran nouveau se regarde dans les deux thèmes.
+  programme reste claire — sauf celle d'une vue web qui demande un thème (`vue.html`, `filaire.js`). Ce qui se dessine
+  sur un canevas lit ses couleurs dans les variables, là où il est dessiné, et écoute `filaire-theme` (`graph.js`). Tout
+  écran nouveau se regarde dans les deux thèmes.
 - Une commande nouvelle a son entrée dans la barre de menus (`menubar.js`), avec son raccourci ; un bouton qui n'a qu'un
   pictogramme (`icons.js`) porte son nom en `aria-label` et en `title`.
 - `replaceChildren(a, cond ? b : null)` écrit « null » dans la page : `h()` ignore un enfant nul, pas `replaceChildren`.

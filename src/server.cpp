@@ -1298,6 +1298,21 @@ private:
             bool created = false;
             if (!ws_.viewPage(body["project"].asString(), created, err)) fail(400, err);
             out.set("created", created);
+        } else if (get && path == "/api/view/text") {
+            // Un texte du dossier de la vue (sa feuille de style, son script, sa page) : son texte, vide s'il n'est pas encore
+            // écrit, et l'empreinte à rendre pour l'enregistrer.
+            std::string text, digest;
+            bool present = false;
+            if (!ws_.readViewText(req.param("project"), req.param("name"), text, digest, present, err)) fail(400, err);
+            out.set("text", text);
+            out.set("digest", digest);
+            out.set("present", present);
+        } else if (post && path == "/api/view/text") {
+            std::string digest = body["digest"].asString();
+            bool conflict = false;
+            if (!ws_.saveViewText(body["project"].asString(), body["name"].asString(), body["text"].asString(), digest, body["force"].asBool(), conflict, err))
+                fail(conflict ? 409 : 400, err);
+            out.set("digest", digest);
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());

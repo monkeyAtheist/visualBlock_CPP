@@ -18,7 +18,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et `web/js/filaire.js`, le script que les programmes à vue web servent à leur page |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
 | `examples/` | 44 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 179 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tests/` | 180 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
@@ -91,7 +91,8 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
   (`docs/architecture.md` § 8, « Un fil par requête »). `tests/test_fenetre.py` le refuse.
 - **Les couleurs de l'éditeur** : `web/style.css` a deux palettes, `:root` (clair) et `:root[data-theme="dark"]` (sombre).
   Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa valeur dans les deux. Pas de
-  `@media (prefers-color-scheme)` : la fenêtre d'un programme charge la même feuille et reste claire.
+  `@media (prefers-color-scheme)` : la fenêtre d'un programme charge la même feuille et reste claire, sauf celle d'une
+  vue web qui demande un thème.
   `tests/test_ui_interface.py` le refuse (`tests/test_vue_dessinee.py` pour `web/vue.css`) ; un écran nouveau se regarde
   dans les deux thèmes.
 - **Les essais de l'éditeur** (Playwright) : attendre ce qu'on lit (`expect(...)`), et lire en une fois ce qui va

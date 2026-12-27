@@ -21,7 +21,7 @@ import { showMenu } from './dialogs.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
 import { initFace, runFace, faceKey } from './face.js';
-import { initDesigner, designerKey } from './designer.js';
+import { initDesigner, designerKey, designerPage } from './designer.js';
 import { icon } from './icons.js';
 import { initTheme } from './theme.js';
 import { initPanels } from './panels.js';
@@ -150,7 +150,7 @@ function updateToolbar() {
   const doc = activeDoc();
   const running = S.job.running;
   $('btn-save').disabled = !(doc || editedFile() || editedView())?.dirty;
-  const undoable = doc || editedView();   // un VI, ou la vue web dans son éditeur
+  const undoable = doc || designerPage();   // un VI, ou le dessin de la vue web dans son éditeur
   $('btn-undo').disabled = !undoable || !undoable.undoStack.length;
   $('btn-redo').disabled = !undoable || !undoable.redoStack.length;
   const project = activeProject();
@@ -244,8 +244,8 @@ $('btn-help').addEventListener('click', () => showHelp());
 $('btn-settings').addEventListener('click', () => showSettings());
 $('btn-instruments').addEventListener('click', () => openInstruments(view));
 $('btn-save').addEventListener('click', save);
-$('btn-undo').addEventListener('click', () => (editedView() ? undoView(editedView()) : activeDoc()?.undo()));
-$('btn-redo').addEventListener('click', () => (editedView() ? undoView(editedView(), true) : activeDoc()?.redo()));
+$('btn-undo').addEventListener('click', () => (designerPage() ? undoView(designerPage()) : activeDoc()?.undo()));
+$('btn-redo').addEventListener('click', () => (designerPage() ? undoView(designerPage(), true) : activeDoc()?.redo()));
 $('btn-run').addEventListener('click', () => build(true));
 $('btn-build').addEventListener('click', (e) => build(false, e.shiftKey));   // Maj : recompiler quand même (0.34.1)
 $('btn-stop').addEventListener('click', () => stopJob());

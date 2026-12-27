@@ -1,10 +1,12 @@
 // L'éditeur de code de la 0.31, ses parties sans DOM, sous Node : le découpage du C++ (web/js/cpp.js),
 // l'expansion des macros (web/js/preproc.js), comparée à celle de g++ -E quand il est là, et les contrôles
-// des macros et du code (web/js/macrocheck.js).
+// des macros et du code (web/js/macrocheck.js) ; et les langages d'une vue web — sa feuille de style, son script, sa
+// page — (web/js/weblang.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const { tokenize, significant, classify, coloredLines, bracketPairs } = await import('../web/js/cpp.js');
 const { compileDefs, expand, ppTokens, stringify } = await import('../web/js/preproc.js');
@@ -218,4 +220,171 @@ assert.deepEqual(check('y = CARRE(x) + std::sqrt(x); // ok', { mode: 'code' }), 
 assert.equal(closest('NB_VOIE', ['NB_VOIES', 'AUTRE']), 'NB_VOIES');
 assert.equal(closest('TOUT', ['NB_VOIES']), '');
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, contrôles`);
+// --- Les langages d'une vue web ------------------------------------------------------------------------
+
+// La feuille de style, le script et la page d'une vue, dans le même éditeur : leur découpage couvre tout le texte, quoi
+// qu'on y écrive ; chaque morceau a sa couleur ; ce qui manque se dit ; la liste propose ce que la vue a.
+const { webLanguage, cssRehomed, cssLoads, FILAIRE } = await import('../web/js/weblang.js');
+const css = webLanguage('perso.css');
+const js = webLanguage('perso.js');
+const html = webLanguage('index.html');
+assert.deepEqual([css.name, js.name, html.name, webLanguage('css').name, webLanguage('a.mjs').name, webLanguage('x.json').name, webLanguage('a.HTM').name, webLanguage('logo.svg').name],
+  ['css', 'js', 'html', 'css', 'js', 'js', 'html', 'html']);
+assert.equal(webLanguage('main.cpp'), null);
+assert.equal(webLanguage('notes.txt'), null);
+
+const lu = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
+const pages = {
+  css: [lu('examples/DemoVueDessinee/ihm/principale/perso.css'), lu('examples/DemoVueWeb/ihm/principale/banc.css'), lu('web/vue.css'),
+    '/* x */ a:hover > b::before, input[type="text"] { color: #c00 !important; margin: -4px auto 0 .5em; background: url(img/a.png) no-repeat, var(--paper); width: calc(100% - 2 * var(--pas, 8px)); }',
+    '@media (max-width: 600px) and (prefers-reduced-motion) { .a { --pas: 4px; & .b { top: 0 } } }\n@import url("x.css") screen;\n@keyframes k { from { opacity: 0 } 50% { opacity: .5 } to { opacity: 1 } }',
+    'a { color: red', '#tension.hors', 'a { content: "ouvert\n}', '/* jamais fermé', 'a { b: c; } }', ':root { --accent: #1b52a8; }\n.x:nth-child(2n+1) { transform: translate(-50%, +3px) rotate(1.5e2deg); }', '', '\\', 'a{b:url(', '@', '#', 'é { ü: "ñ" }'],
+  js: [lu('examples/DemoVueDessinee/ihm/principale/perso.js'), lu('examples/DemoVueWeb/ihm/principale/banc.js'), lu('web/js/filaire.js'), lu('web/js/weblang.js'),
+    'const a = `x ${ b ? `y${c}` : {d: 1}.d } z`; let r = /[/\\]]+/gi.test(s) ? a / 2 / 3 : 0x1F + 1_000n + .5e-3;', 'if (x) { y(); ',
+    's = \'ouvert\nt = `ouvert', 'class A extends B { static #p = 1; get x() { return this.#p ?? null; } }\nfor (const k of o) { delete o[k]; } // fin',
+    'x = { default: 1, class: 2 }; y.default; a++ / 2; return /re/;', '', '/', '`${', '/* ouvert', '"\\', 'a = b /', '#!/usr/bin/env node\nx'],
+  html: [lu('resources/vue/index.html'), lu('examples/DemoVueWeb/ihm/principale/index.html'), lu('web/vue.html'), lu('web/index.html'),
+    '<!DOCTYPE html><p class=a id="b" hidden>Un &amp; deux &#233; <br/> <a href=\'x\'>y</a></p><!-- c --><script type="application/json">{"a": 1}</script><style>p { color: red; }</style><script>let x = `</p>`; if (a < b) { }</script>',
+    '<div class="a', '<p <b>x</b> <!-- ouvert', '<script>function f() {</script><style>a { color: red;</style>', '', '<', '</', '<a b=', '<script>', '<style>a{', 'a < b & c', '<svg viewBox="0 0 1 1"><path d="M0 0"/></svg>'],
+};
+let decoupes = 0;
+for (const [nom, textes] of Object.entries(pages)) {
+  for (const text of textes) {
+    const toks = webLanguage(nom).tokens(text);
+    assert.equal(toks.map((t) => t.text).join(''), text, `${nom} : le découpage couvre tout le texte`);
+    toks.forEach((t, k) => assert.deepEqual([t.start, t.end], [k ? toks[k - 1].end : 0, (k ? toks[k - 1].end : 0) + t.text.length]));
+    assert.ok(toks.every((t) => t.text.length > 0), `${nom} : aucun morceau vide`);
+    webLanguage(nom).problems(text, {});   // quoi qu'on écrive, le contrôle rend sa liste
+    decoupes++;
+  }
+}
+// Les fichiers de l'outil et des exemples sont sans reproche.
+for (const [nom, combien] of [['css', 3], ['js', 4], ['html', 4]]) {
+  for (const text of pages[nom].slice(0, combien)) assert.deepEqual(webLanguage(nom).problems(text, {}), [], nom);
+}
+
+// Les couleurs : celles de l'éditeur de code (les mêmes classes), et pour une feuille de style le rôle de chaque morceau.
+const peint = (lang, text) => lang.tokens(text).filter((t) => t.type !== 'space').map((t) => `${t.text.trim()}${t.cls ? '→' + t.cls.slice(3) : ''}`).join(' ');
+assert.equal(peint(css, '#titre .fd-text { padding-bottom: 2px; color: var(--err) !important; }'),
+  '#titre→macro .fd-text→type { padding-bottom→type : 2px→number ; color→type : var→pre ( --err→param ) !→pp important→pp ; }');
+assert.equal(peint(css, '/* x */ a:hover, input[type="text"] { background: url(img/a.png) #c00; }'),
+  '/* x */→comment a→keyword : hover→param , input→keyword [ type = "text"→string ] { background→type : url→pre ( img/a.png→string ) #c00→number ; }');
+assert.equal(peint(css, '@media (max-width: 600px) { .a { --pas: 4px; } }'), '@media→keyword ( max-width→type : 600px→number ) { .a→type { --pas→param : 4px→number ; } }');
+assert.deepEqual(css.tokens('a { b: c }').filter((t) => t.type !== 'space').map((t) => t.role), ['selector', 'selector', 'property', 'value', 'value', 'value']);
+assert.equal(peint(js, 'const a = `x ${ b } z`; let r = /[/\\]]+/gi.test(s) ? a / 2 : 0x1F + 1_000n; // fin'),
+  'const→keyword a = `x $→string { b } z`→string ; let→keyword r = /[/\\]]+/gi→pre . test ( s ) ? a / 2→number : 0x1F→number + 1_000n→number ; // fin→comment');
+assert.equal(peint(js, 'x = { default: 1 }; y.class; return /re/;'), 'x = { default : 1→number } ; y . class ; return→keyword /re/→pre ;');
+assert.equal(peint(html, '<p class=a id="b" hidden>Un &amp; deux<br/></p><!-- c -->'),
+  '<→ns p→keyword class→type = a→string id→type = "b"→string hidden→type >→ns Un &amp;→number deux <→ns br→keyword />→ns </→ns p→keyword >→ns <!-- c -->→comment');
+// Dans une page, une feuille de style et un script sont lus dans leur langage.
+assert.equal(peint(html, '<style>p { color: red; }</style><script>let x = `</p>`;</script>'),
+  '<→ns style→keyword >→ns p→keyword { color→type : red ; } </→ns style→keyword >→ns <→ns script→keyword >→ns let→keyword x = `</p>`→string ; </→ns script→keyword >→ns');
+
+// Ce qui manque. Une feuille de style ou une page fautive s'affiche quand même : un avertissement ; un script fautif ne
+// tourne pas : une faute.
+const dit = (lang, text, ctx = {}) => lang.problems(text, ctx).map((x) => `${x.severity} ${x.from}-${x.to} ${x.message}`);
+assert.deepEqual(dit(css, 'a { color: red'), ['warning 2-3 « { » sans sa « } »']);
+assert.deepEqual(dit(css, 'a { b: c; } }'), ['warning 12-13 « } » sans sa « { » qui l\'ouvre']);
+assert.deepEqual(dit(css, 'a { content: "ouvert\n}'), ['warning 13-20 chaîne sans son guillemet fermant']);
+assert.deepEqual(dit(css, '/* jamais fermé'), ['warning 0-2 commentaire /* sans sa fin */ : la suite de la feuille n\'est pas lue']);
+assert.deepEqual(dit(js, 'if (x) { y(); '), ['error 7-8 « { » sans sa « } »']);
+assert.deepEqual(dit(js, 's = \'ouvert\nt = `ouvert'), ['error 4-11 chaîne sans son guillemet fermant', 'error 16-23 gabarit sans son accent grave fermant']);
+assert.deepEqual(dit(html, '<div class="a'), ['warning 0-4 balise « <div » sans son « > »', 'warning 11-12 valeur sans son guillemet fermant']);
+assert.deepEqual(dit(html, '<p <b>x</b> <!-- ouvert'), ['warning 0-2 balise « <p » sans son « > »', 'warning 12-16 commentaire <!-- sans sa fin -->']);
+assert.deepEqual(dit(html, '<script>function f() {</script><style>a { color: red;</style>'), ['error 21-22 « { » sans sa « } »', 'warning 40-41 « { » sans sa « } »']);
+// « filaire » : une fonction qu'il n'a pas, une variable que la vue ne lie pas — par son nom ou son identifiant. Ce qui
+// n'est pas un texte écrit là (une variable, un gabarit) n'est pas jugé ; sans la liste des variables, rien ne l'est.
+const vue = { variables: [{ name: 'dans la tolérance', id: 'v6' }, { name: 'tension', id: 'v5' }] };
+assert.deepEqual(dit(js, 'filaire.lir("tension"); filaire.ecrire(\'Inconnue\', 1); filaire.lire(`g`); x.filaire.zzz; filaire.pret.then(() => filaire.lire(nom)); filaire.ecouter("v6", f);', vue), [
+  'warning 8-11 filaire.lir n\'existe pas : vouliez-vous dire filaire.lire ?', 'warning 39-49 la vue ne lie pas de variable « Inconnue »']);
+assert.deepEqual(dit(js, 'filaire.ecrire(\'Inconnue\', 1); filaire.zzz();'), ['warning 39-42 filaire.zzz n\'existe pas']);
+assert.deepEqual(dit(html, '<script>filaire.lire("x")</script>', vue), ['warning 21-24 la vue ne lie pas de variable « x »']);
+
+// Ce que la liste propose, selon l'endroit : [le mot sous le curseur, ce qu'il est, les premières propositions].
+const ici = { elements: [{ id: 'titre', what: 'texte' }, { id: 'tension', what: 'champ' }], variables: [{ name: 'dans la tolérance', id: 'v6', what: 'indicateur' }],
+  properties: ['color', 'column-gap', 'top'], theme: [{ name: '--paper', what: 'le fond' }] };
+const propose = (lang, texte) => {
+  const k = texte.indexOf('|');
+  const t = texte.replace('|', '');
+  const w = lang.word(t, k);
+  return [t.slice(w.from, w.to), w.what, lang.candidates(ici, w, t).slice(0, 3).map((x) => `${x.label} → ${x.insert}`)];
+};
+assert.deepEqual(propose(css, '#ti| { }'), ['#ti', 'element', ['#titre → #titre', '#tension → #tension']]);
+assert.deepEqual(propose(css, 'a { co| }'), ['co', 'property', ['color → color: ', 'column-gap → column-gap: ', 'top → top: ']]);
+assert.deepEqual(propose(css, 'a { co|: red }')[2].slice(0, 1), ['color → color']);                  // les deux-points sont déjà là
+assert.deepEqual(propose(css, 'a { color: var(--p|) }'), ['--p', 'variable', ['--paper → --paper']]);
+assert.deepEqual(propose(css, 'a { --moi: 1; b: var(--|) }'), ['--', 'variable', ['--paper → --paper', '--moi → --moi']]);   // et celles que la feuille déclare
+assert.deepEqual(propose(css, 'a { color: #f|ff }'), ['#fff', '', []]);                              // une couleur n'est pas un élément
+assert.deepEqual(propose(css, '/* #ti| */'), ['#ti', '', []]);                                       // rien dans un commentaire
+assert.deepEqual(propose(js, 'filaire.ec|'), ['ec', 'filaire', ['filaire.pret → pret', 'filaire.fini → fini', 'filaire.variables → variables']]);
+assert.deepEqual(propose(js, 'filaire.lire(\'da|\')'), ['da', 'variable', ['dans la tolérance → dans la tolérance']]);
+// Une chaîne pas encore fermée : ce qu'on choisit remplace ce qui précède le curseur, pas la suite de la ligne, et la ferme.
+assert.deepEqual(propose(js, 'filaire.ecouter(\'|'), ['', 'variable', ['dans la tolérance → dans la tolérance\'']]);
+assert.deepEqual(propose(js, 'filaire.ecouter("da|)'), ['da', 'variable', ['dans la tolérance → dans la tolérance"']]);
+assert.deepEqual(propose(js, 'document.getElementById(\'ti|).hidden = true;'), ['ti', 'id', ['titre → titre\'', 'tension → tension\'']]);
+assert.deepEqual(propose(js, 'document.getElementById(\'|\')'), ['', 'id', ['titre → titre', 'tension → tension']]);
+assert.deepEqual(propose(js, 'fil|'), ['fil', 'word', ['filaire → filaire', 'async → async', 'await → await']]);
+assert.deepEqual(propose(js, 'x.fil|'), ['fil', '', []]);                                            // le membre d'un autre objet
+assert.deepEqual(propose(js, '// fil|'), ['', '', []]);
+assert.deepEqual([css.opens('#'), css.opens('-'), css.opens('a'), js.opens('.'), js.opens('\''), js.opens('a')].map(Boolean), [true, true, false, true, true, false]);
+// L'aide de signature : la fonction de « filaire » dont on écrit les arguments, et lequel.
+assert.deepEqual(js.call('filaire.ecrire(\'a\', ', 20), { name: 'filaire.ecrire', params: ['nom', 'valeur'], what: 'Règle une commande ; une promesse, rompue si le programme refuse la valeur.', arg: 1 });
+assert.equal(js.call('filaire.ecouter(\'a\', (v) => { f(v, ', 31), null);                            // dans l'appel d'une autre fonction
+assert.equal(js.call('f(', 2), null);
+assert.equal(css.call('a { b: var(', 11), null);
+
+// Ce que la liste dit de « filaire » est ce que filaire.js donne à la page : les mêmes noms, dans le même ordre.
+const source = lu('web/js/filaire.js');
+const donne = [...source.slice(source.indexOf('  const api = {'), source.indexOf('  Object.defineProperty(api,')).matchAll(/^ {4}(?:get )?([a-z]+)[,(:]/gm)].map((m) => m[1]);
+assert.deepEqual(FILAIRE.map(([nom]) => nom), donne);
+assert.equal(donne.length, 12);
+for (const [nom, params] of FILAIRE) {
+  if (params) assert.ok(new RegExp(`^ {4}${nom}[(:]`, 'm').test(source), `${nom} est une fonction de filaire.js`);
+  else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(|${nom},)`, 'm').test(source), `${nom} est une valeur de filaire.js`);
+}
+
+// Une feuille de style, pour un autre lieu que sa page (le canevas de l'onglet « Vue web ») : ses adresses y deviennent ce
+// qu'on en dit — rien : elles ne mènent nulle part —, et elle n'importe plus rien.
+const vues = [];
+const ailleurs = cssRehomed('@import "a.css";\n@import url(b.css) screen;\n#a { background: url( img/a.png ) no-repeat, url("b \\"c\\".png"), url(\'data:image/png;base64,AA==\'), url(#g); }\n'
+  + '@font-face { src: url(f.woff2) format("woff2"); }\na { color: red } @import', (adresse) => {
+  vues.push(adresse);
+  return adresse.startsWith('data:') || adresse.startsWith('#') ? adresse : adresse.includes('a.png') ? 'blob:x/1' : '';
+});
+assert.deepEqual(vues, ['img/a.png', 'b "c".png', 'data:image/png;base64,AA==', '#g', 'f.woff2']);
+assert.equal(ailleurs, '\n\n#a { background: url("blob:x/1") no-repeat, url("about:invalid"), url("data:image/png;base64,AA=="), url("#g"); }\n'
+  + '@font-face { src: url("about:invalid") format("woff2"); }\na { color: red } ');
+assert.equal(cssRehomed('a { b: url(x) }', () => 'c"d\\e\nf'), 'a { b: url("c\\"d\\\\e\\a f") }');   // ce qu'on en dit ne sort pas de ses guillemets
+assert.equal(cssRehomed('a { b: u\\72l(x.png) u\\52L( "y.png" ) }', (adresse) => 'blob:' + adresse), 'a { b: u\\72l("blob:x.png") u\\52L( "blob:y.png" ) }');   // « u\72l » est « url »
+
+// Ce qu'une valeur, ou une règle, chargerait d'ailleurs : le canevas le retire (designer.js). Une adresse est ce qu'entoure
+// « url( » ou « src( », et une chaîne dans une fonction d'image ; elle se lit ses échappements défaits, quelle que soit
+// la façon dont elle est écrite, et ce qui ne se lit pas — une variable à la place d'une adresse — compte pour elle.
+const sienne = (adresse) => /^(?:blob:|data:image\/|#)/i.test(adresse);
+const charge = (texte) => cssLoads(texte, sienne);
+for (const texte of [
+  'url(http://ailleurs.example/a.png)', 'url( "http://ailleurs.example/a.png" )', 'URL(\'//ailleurs.example/a.png\')', 'url(a.png)', 'url(/a.png)', 'url("")', 'url(about:invalid)',
+  'u\\72l(http://ailleurs.example/a.png)', 'u\\000072 l(a.png)', '\\55RL("a.png")', 'url(blo\\62 x:1) url(a\\)b)',          // des échappements
+  'url("blob:x/1"), url(a.png)', 'linear-gradient(red, blue), url(a.png)', 'url(data:text/html,x)', 'url(javascript:void 0)',
+  'src("a.png")', 'src(var(--a))', 'url(var(--a))',
+  'image-set("a.png" 1x)', 'image-set(url("blob:x/1") 1x, "a.png" 2x)', '-webkit-image-set("a.png" 1x)', 'image("a.png")', 'cross-fade("a.png", red)',
+  'image-set(url("data:image/png;base64,AA==") 1x, "a.png" 2x)',                                       // le « ; » d'une image écrite dans le texte
+  'image-set(var(--a) 1x)', 'image-set(env(a) 1x)', 'image-set(attr(data-a) 1x)', 'image-set(calc(1 * var(--a)) 1x)',
+  'image-set(type("image/png") "a.png")', 'image-set("#type(" 1x, ")a.png" 2x)', 'image-set(type(g("a.png")) 1x)',   // seul le type annoncé n'est pas une adresse
+  'image-set(/* " */ "a.png" 2x /* " */)', 'image-set("\\"" 1x, "a.png" 2x)', 'image-set(\'a.png\' 1x)',
+  '@property --p { syntax: "<image>"; inherits: false; initial-value: url("http://ailleurs.example/a.png"); }',
+  '@counter-style c { system: cyclic; symbols: url("a.png"); }',
+]) assert.equal(charge(texte), true, texte);
+for (const texte of [
+  '', 'red', '1px solid #06c', 'url("blob:http://127.0.0.1:1/x")', 'url(blob:x/1) no-repeat, url( #g )', 'URL("data:image/png;base64,AA==")', 'url()',
+  'linear-gradient(to right, red 10%, blue)', 'var(--a)', 'calc(1px + var(--a))', 'translate(1px, 2px)', '"a.png"', '"url(a.png)"', '\'image-set("a.png")\'',
+  '/* url(a.png) */ red', 'image-set(url("blob:x/1") 1x, url(data:image/png;base64,AA==) 2x)', 'image-set(url("blob:x/1") type("image/png") 1x)',
+  'image-set(linear-gradient(red, blue) 1x)', 'image-set("#a" 1x, "blob:x/2" 2x)', 'counter(a) "a.png"', 'ur\\6c\\28 a.png)', 'url\\(a.png\\)', 'url (a.png)',
+  '@property --p { syntax: "<color>"; inherits: false; initial-value: red; }', '@counter-style c { system: cyclic; symbols: "a" "b"; }',
+]) assert.equal(charge(texte), false, texte);
+// L'adresse est donnée telle qu'elle se lit : ses échappements défaits, sans ses guillemets.
+const lues = [];
+cssLoads('url( a\\ b.png ) url("c\\"d") src(\'e\\\n f\') image-set("g" 1x, type("h") url(i\\29 ) 2x)', (adresse) => lues.push(adresse));
+assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, contrôles`);

@@ -11,27 +11,33 @@
 import { h } from './util.js';
 import { colorOf, MARKS, extent, niceRange, ticksOf, tickText, readText, thin, span, xAt, nearestIndex, nearestPoint, tableText } from './plot.js';
 
-// Les couleurs du dessin. Un canevas ne suit pas la feuille de style : elles y sont lues (ses variables changent avec le
-// thème de l'éditeur), une fois par thème. CLAIR est ce qu'elles valent dans le thème clair : c'est aussi ce que prend
-// l'image qu'on exporte, faite pour un document, et ce qui vaut sans page (les essais sous node).
+// Les couleurs du dessin. Un canevas ne suit pas la feuille de style : elles y sont lues, une fois par thème, sur le
+// graphe lui-même — il tient ses variables de la page où il est : celle de l'éditeur, celle d'un programme, ou le
+// canevas de l'onglet « Vue web », qui a le thème de sa vue et non celui de l'éditeur. « dark » dit que ce lieu est sombre
+// (color-scheme, que pose le thème sombre) : les courbes y prennent leurs couleurs claires. CLAIR est ce qu'elles valent
+// dans le thème clair : c'est aussi ce que prend l'image qu'on exporte, faite pour un document, et ce qui vaut sans page
+// (les essais sous node).
 const CLAIR = { ink: '#18222e', ink2: '#33404f', slate: '#566373', grid: '#e6eaee', frame: '#c6cdd6', zero: '#aab3bd', paper: '#ffffff', dark: false };
 const VARIABLES = { ink: '--ink', ink2: '--ink-2', slate: '--slate', grid: '--plot-grid', frame: '--line', zero: '--plot-zero', paper: '--plot-bg' };
-let palette = null;
+let palettes = new WeakMap();
 
-function colors() {
+function colors(el) {
+  if (typeof document === 'undefined' || !el?.isConnected) return CLAIR;   // pas encore dans une page : rien n'est gardé
+  let palette = palettes.get(el);
   if (palette) return palette;
   palette = { ...CLAIR };
-  if (typeof document === 'undefined') return palette;
-  const style = getComputedStyle(document.documentElement);
+  const style = getComputedStyle(el);
   for (const [key, name] of Object.entries(VARIABLES)) palette[key] = style.getPropertyValue(name).trim() || CLAIR[key];
-  palette.dark = document.documentElement.dataset.theme === 'dark';
+  palette.dark = style.colorScheme.trim() === 'dark';
+  palettes.set(el, palette);
   return palette;
 }
 
-// Le thème de l'éditeur vient de changer (theme.js) : les graphes à l'écran se redessinent avec ses couleurs.
+// Le thème vient de changer (theme.js dans l'éditeur ; la page d'une vue, quand le système passe au sombre ou que sa
+// feuille de style est chargée) : les graphes à l'écran se redessinent avec ses couleurs.
 if (typeof document !== 'undefined') {
   document.addEventListener('filaire-theme', () => {
-    palette = null;
+    palettes = new WeakMap();
     for (const el of document.querySelectorAll('.fg')) el.dispatchEvent(new Event('fl-theme'));
   });
 }
@@ -149,7 +155,7 @@ function layout(ctx, W, H, data, hidden, zoom) {
 // Le dessin
 // ------------------------------------------------------------------------------------------------------------------
 
-function paint(ctx, g, data, hidden, c = colors()) {
+function paint(ctx, g, data, hidden, c = CLAIR) {
   const { kind, props } = data;
   const { left, top, plotW, plotH, xa, xb, ya, yb, xTicks, yTicks, W, H } = g;
   const px = (x) => left + ((x - xa) / (xb - xa)) * plotW;
@@ -372,8 +378,9 @@ export function createGraph(state = {}) {
     const { W, H } = size();
     if (W < 30 || H < 30) return;
     const ctx = fit(base, W, H);
+    drawLegend();   // ses couleurs, lues une fois le graphe dans sa page
     geom = layout(ctx, W, H, data, hidden, zoom);
-    scale = paint(ctx, geom, data, hidden);
+    scale = paint(ctx, geom, data, hidden, colors(root));
     const shown = data.series.filter((s, k) => !hidden.has(k));
     const points = shown.reduce((sum, s) => sum + s.y.length, 0);
     none.hidden = points > 0;
@@ -395,7 +402,7 @@ export function createGraph(state = {}) {
   // --- La légende : dès deux courbes. Un clic cache ou remontre la sienne. --------------------------------------------
   function drawLegend() {
     const names = data.series.map((s, k) => s.name || `courbe ${k + 1}`);
-    const dark = colors().dark;
+    const dark = colors(root).dark;
     const key = JSON.stringify([names, [...hidden], data.props.plot, dark]);
     if (key === legendKey) return;
     legendKey = key;
@@ -431,7 +438,7 @@ export function createGraph(state = {}) {
     ctx.clearRect(0, 0, W, H);
     tip.hidden = true;
     const { left, top, plotW, plotH, xa, xb } = geom;
-    const c = colors();
+    const c = colors(root);
     const tint = (k) => colorOf(k, c.dark);
     if (drag) {
       const x = Math.min(drag.x0, drag.x1);
@@ -581,7 +588,8 @@ export function createGraph(state = {}) {
   auto.addEventListener('click', reset);
   if (typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(plot);
   root.addEventListener('fl-redraw', schedule);   // la page a changé d'échelle : le canevas reprend ses pixels
-  root.addEventListener('fl-theme', () => {       // l'éditeur a changé de thème : le tracé et la légende reprennent ses couleurs
+  root.addEventListener('fl-theme', () => {       // le thème a changé : le tracé et la légende reprennent ses couleurs
+    palettes.delete(root);
     drawLegend();
     schedule();
   });

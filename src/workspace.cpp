@@ -900,6 +900,90 @@ bool Workspace::addViewFile(const std::string& project, std::string& name, const
     return false;
 }
 
+bool Workspace::readViewText(const std::string& project, const std::string& name, std::string& text, std::string& digest, bool& present, std::string& err) const
+{
+    text.clear();
+    digest.clear();
+    present = false;
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    if (!isViewTextPath(name)) {
+        err = "« " + name + " » n'est pas un texte de la vue que l'éditeur ouvre : une feuille de style, un script, une page, au nom fait de lettres sans accent, de chiffres, "
+              "de « - », « _ » et « . ».";
+        return false;
+    }
+    const fs::path path = p.view.dir / toPath(name);
+    std::error_code ec;
+    if (!fs::exists(path, ec)) return true;   // pas encore écrit : il se lit vide
+    std::string raw;
+    if (!fs::is_regular_file(path, ec) || !readFile(path, raw)) {
+        err = "Lecture impossible : " + nativePath(path);
+        return false;
+    }
+    if (raw.size() > kMaxCodeFile) {
+        err = "« " + name + " » dépasse 2 Mo : l'éditeur ne l'ouvre pas. Le programme l'emporte comme les autres fichiers de la vue.";
+        return false;
+    }
+    digest = contentDigest(raw);
+    if (startsWith(raw, "\xEF\xBB\xBF")) raw.erase(0, 3);
+    if (!isUtf8Text(raw)) {
+        err = "« " + name + " » n'est pas un texte en UTF-8 : l'éditeur abîmerait ses accents. Convertissez-le d'abord (dans VS Code : « Save with Encoding », UTF-8).";
+        return false;
+    }
+    for (std::size_t i = 0; i < raw.size(); ++i)
+        if (raw[i] != '\r' || i + 1 >= raw.size() || raw[i + 1] != '\n') text += raw[i];
+    present = true;
+    return true;
+}
+
+bool Workspace::saveViewText(const std::string& project, const std::string& name, const std::string& text, std::string& digest, bool force, bool& conflict,
+                             std::string& err)
+{
+    conflict = false;
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    if (!isViewTextPath(name)) {
+        err = "« " + name + " » n'est pas un texte de la vue que l'éditeur enregistre : une feuille de style, un script, une page.";
+        return false;
+    }
+    if (text.size() > kMaxCodeFile || !isUtf8Text(text)) {
+        err = text.size() > kMaxCodeFile ? "Ce texte dépasse 2 Mo." : "Ce texte n'est pas en UTF-8.";
+        return false;
+    }
+    const fs::path path = p.view.dir / toPath(name);
+    const std::string shown = std::string(kIhmDir) + "/" + p.ihmView + "/" + name;
+    std::string raw;
+    std::error_code ec;
+    const bool present = fs::is_regular_file(path, ec);
+    if (present && !readFile(path, raw)) {
+        err = "Lecture impossible : " + nativePath(path);
+        return false;
+    }
+    if (!present && fs::exists(path, ec)) {
+        err = shown + " n'est pas un fichier.";
+        return false;
+    }
+    // L'empreinte d'un fichier qui n'existait pas à la lecture est vide : un fichier apparu depuis est un conflit aussi.
+    if (!force && (present ? contentDigest(raw) != digest : !digest.empty())) {
+        conflict = true;
+        err = present ? (digest.empty() ? shown + " a été créé sur le disque depuis son ouverture : un autre programme l'a écrit."
+                                        : shown + " a changé sur le disque depuis son ouverture : un autre programme l'a modifié.")
+                      : shown + " n'est plus sur le disque : un autre programme l'a supprimé ou renommé.";
+        return false;
+    }
+    // Il garde ses fins de ligne et sa marque d'ordre : seul ce qui a été tapé change.
+    const bool crlf = raw.find("\r\n") != std::string::npos;
+    std::string out = startsWith(raw, "\xEF\xBB\xBF") ? "\xEF\xBB\xBF" : "";
+    for (const char c : text) {
+        if (c == '\n' && crlf) out += '\r';
+        out += c;
+    }
+    fs::create_directories(path.parent_path(), ec);
+    if (!writeFile(path, out, &err)) return false;
+    digest = contentDigest(out);
+    return true;
+}
+
 namespace {
 
 // La liste « exports » de project.json, où « from » devient « to » (vide : il en sort). Rend vrai si elle a changé.

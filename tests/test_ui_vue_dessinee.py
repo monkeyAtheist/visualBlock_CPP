@@ -515,15 +515,20 @@ def sur_le_disque(d):
         return json.load(f)
 
 
+# Le canevas est un arbre à part de la page de l'éditeur (celui de « .vd-page ») : la feuille de style de la vue s'y applique,
+# et à lui seul. Un localisateur de Playwright y entre de lui-même ; ce qui se lit dans la page (page.evaluate) passe par ARBRE.
+ARBRE = "document.querySelector('.vd-page').shadowRoot"
+
+
 def canevas(page):
     """Ce que l'onglet montre, lu en une fois : la place et la taille de chaque élément du canevas, dans l'ordre où ils sont
     dessinés ({nom: [gauche, haut, largeur, hauteur]}), ceux qui sont choisis, le titre et la sorte de la fiche, et si
     l'onglet est modifié."""
-    return page.evaluate("""() => ({
-        places: Object.fromEntries([...document.querySelectorAll('.vd-sheet .vue-item')].map((b) => [b.dataset.key, [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight]])),
-        choisis: [...document.querySelectorAll('.vd-sheet .vue-item.selected')].map((b) => b.dataset.key),
+    return page.evaluate("""() => { const arbre = %s; return {
+        places: Object.fromEntries([...arbre.querySelectorAll('.vd-sheet .vue-item')].map((b) => [b.dataset.key, [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight]])),
+        choisis: [...arbre.querySelectorAll('.vd-sheet .vue-item.selected')].map((b) => b.dataset.key),
         titre: document.querySelector('#inspector .insp-title')?.textContent ?? '', sorte: document.querySelector('#inspector .insp-kind')?.textContent ?? '',
-        modifie: !!document.querySelector('.tab.active .dot-dirty') })""")
+        modifie: !!document.querySelector('.tab.active .dot-dirty') }; }""" % ARBRE)
 
 
 def pose(page, nom):
@@ -1123,13 +1128,14 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
     assert [ligne for ligne in page.locator(".vd-hand").inner_text().split("\n") if ligne] == [
         "La page de cette vue est écrite à la main.",
         "Le programme ouvre ihm/principale/index.html dans sa fenêtre ; elle lit et règle les variables par filaire.js. Les réglages de la fenêtre sont dans la fiche, à droite.",
+        "Elle s'écrit ici, dans le sous-onglet « Page » ; ses feuilles de style et ses scripts ont le leur.",
         "Pour dessiner la vue ici, à la place de cette page, choisissez « Dessinée ici » dans la fiche. Le fichier de la page reste dans son dossier.",
-        "Ouvrir le dossier de la vue"]
+        "Écrire la page", "Ouvrir le dossier de la vue"]
     assert page.locator(".vd-stage").is_hidden() and "off" in page.locator(".vd-side").get_attribute("class").split()
     assert barre_inactive(page) == ["vd-all", "vd-front", "vd-back", "vd-align"] and canevas(page)["modifie"]
     expect(fiche(page, "vw-fit")).to_have_count(0)                                          # la fiche suit : une page écrite à la main n'a pas d'échelle
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
-        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-end", "vw-stop", "vw-files", "vw-folder"]
+        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-theme", "vw-end", "vw-stop", "vw-files", "vw-folder"]
     assert fiche_lue(page, "vw-mode", "vw-files") == ["hand", "ihm/principale : vue.ihm.json, index.html."]
     assert sorted(os.listdir(dossier)) == ["index.html", "vue.ihm.json"]
     with open(os.path.join(dossier, "index.html"), encoding="utf-8") as f:
@@ -1156,8 +1162,8 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
 def test_le_decor_de_la_vue(atelier, tmp_path):
     """Le décor ne montre aucune variable : un texte — sa taille, sa graisse, son alignement, sa couleur —, un cadre et son
     titre, une image importée dans le dossier de la vue sous un nom sans espace ni accent, un bloc de HTML. Sur le canevas,
-    le bloc est dans un cadre où rien ne s'exécute et d'où rien ne sort : ni son script ni ses gestionnaires ne touchent
-    l'éditeur, et la console n'en dit rien."""
+    le bloc se voit, mais rien ne s'y exécute : ni son script ni ses gestionnaires n'y entrent, il est inerte, et la console
+    n'en dit rien (ce qu'il ne peut ni charger ni atteindre : tests/test_ui_vue_style.py)."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, QUATRE)
     dossier = os.path.join(d, "ihm", "principale")
@@ -1220,10 +1226,12 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
     assert canevas(page)["places"]["bloc1"][2:] == [240, 120] and fiche_lue(page, "vi-html") == ["<p>Bloc de <b>HTML</b></p>"]
     html = '<p style="color:#06c">Bonjour <b>vous</b></p><script>parent.document.title = "pris"</script><img src="x" alt="ici" onerror="parent.document.title = \'pris\'">'
     regle(page, "vi-html", html)
-    cadre = pose(page, "bloc1").locator("iframe")
-    expect(pose(page, "bloc1").frame_locator("iframe").locator("b")).to_have_text("vous")
-    expect(pose(page, "bloc1").frame_locator("iframe").locator("img")).to_have_attribute("alt", "ici")
-    assert cadre.evaluate("(f) => [f.getAttribute('sandbox'), /<script|onerror| src=/.test(f.srcdoc), f.srcdoc.includes('Content-Security-Policy')]") == ["", False, True]
+    bloc = pose(page, "bloc1").locator(".fd-html")
+    expect(bloc.locator("b")).to_have_text("vous")
+    expect(bloc.locator("p")).to_have_css("color", "rgb(0, 102, 204)")
+    expect(bloc.locator("img")).to_have_attribute("alt", "ici")
+    assert bloc.evaluate("(b) => [b.inert, b.querySelectorAll('script').length, [...b.querySelectorAll('*')].flatMap((e) => e.getAttributeNames()).sort().join()]") == [
+        True, 0, "alt,data-file,style"]
     assert page.title() == "Vue web — Compteur — Filaire"
     enregistre(page)
     nouveaux = sur_le_disque(d)["items"][4:]
@@ -1435,9 +1443,10 @@ def test_l_exemple_dans_l_editeur(atelier):
 
 
 def test_l_aide_dit_comment_dessiner_la_vue(atelier):
-    """Le sujet « Vue web » de l'aide dit comment dessiner la vue : l'onglet, la palette et la fiche, le décor, l'onglet
-    « Erreurs », la feuille de style et le script de l'utilisateur, la page écrite à la main, le modèle, l'exemple. La
-    fiche d'un élément y mène."""
+    """Le sujet « Vue web » de l'aide dit comment dessiner la vue : l'onglet et ses sous-onglets, la palette et la fiche, le
+    décor, l'onglet « Erreurs », la feuille de style et le script de l'utilisateur — où ils s'écrivent, ce que la liste y
+    propose, ce que le canevas en montre et ce qu'il ne fait pas —, le thème de la fenêtre, la page écrite à la main, le
+    modèle, l'exemple. La fiche d'un élément y mène."""
     srv, page, _ = atelier
     dessine_dans(srv, page, QUATRE)
     choisit(page, "gain")
@@ -1449,7 +1458,9 @@ def test_l_aide_dit_comment_dessiner_la_vue(atelier):
     expect(aide.locator(".help-title")).to_have_text("Vue web")
     for texte in ("L'onglet « Vue web »", "Poser une variable", "« Poser les entrées et les sorties »", "Poser une forme", "Le décor", "un bloc de HTML", "au pas de la grille",
                   "La fiche d'un élément", "La fiche de la vue", "« À l'échelle de la fenêtre »", "Ctrl+Z, Ctrl+Y, Ctrl+S", "avant même qu'elle soit enregistrée", "perso.css", "perso.js",
-                  "#bouton1", "Une page écrite à la main", "« items »", "DemoVueDessinee"):
+                  "#bouton1", "Une page écrite à la main", "« items »", "DemoVueDessinee", "« Dessin », « Style », « Script »", "Ctrl+Espace propose ce que la vue a",
+                  "aucun script n'y tourne", "rien ne s'y charge d'ailleurs que de ce dossier", "« Thème », dans la fiche de la vue", "« Comme le système »",
+                  ':root[data-theme="dark"] { --paper: #101820; }', "le sous-onglet « Page »", "filaire-theme", "« theme »"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)

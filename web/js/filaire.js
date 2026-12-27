@@ -318,6 +318,14 @@
       '#filaire-etat { all: revert; box-sizing: border-box; position: fixed; right: 8px; bottom: 8px; z-index: 2147483647; max-width: calc(100vw - 16px); padding: 3px 10px; border: 0;',
       '  border-radius: 3px; background: #18222e; color: #fff; font: 12px/1.45 system-ui, "Segoe UI", sans-serif; text-align: left; white-space: pre-wrap; cursor: pointer; }',
       '#filaire-etat.erreur { background: #b3261e; }',
+      // Dans une fenêtre sombre (data-theme="dark" sur <html> : le thème que la vue lui donne).
+      ':root[data-theme="dark"] dialog.filaire-boite { border-color: #6b7681; background: #1f262d; color: #e6eaef; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }',
+      ':root[data-theme="dark"] dialog.filaire-boite::backdrop { background: rgba(0, 0, 0, 0.55); }',
+      ':root[data-theme="dark"] dialog.filaire-boite input, :root[data-theme="dark"] dialog.filaire-boite button { border-color: #6b7681; background: #2c343d; }',
+      ':root[data-theme="dark"] dialog.filaire-boite .filaire-refus { color: #fe6b68; }',
+      ':root[data-theme="dark"] dialog.filaire-boite button[type=submit] { border-color: #e6eaef; background: #e6eaef; color: #101419; }',
+      ':root[data-theme="dark"] #filaire-etat { background: #e6eaef; color: #101419; }',
+      ':root[data-theme="dark"] #filaire-etat.erreur { background: #b3261e; color: #fff; }',
     ].join('\n');
     document.head.prepend(style);
   }
@@ -479,10 +487,31 @@
     } catch { /* la fenêtre garde sa taille */ }
   }
 
+  // Le thème que la vue donne à sa fenêtre (vue.json) : « dark », ou « system », celui de la machine où le programme
+  // tourne. Il est dit à la page sur sa balise <html> (data-theme="dark"), que ses feuilles de style lisent : une vue
+  // dessinée y prend sa palette sombre, une page écrite à la main en fait ce qu'elle veut, et les boîtes de dialogue de
+  // ce fichier le suivent. Quand il change, « filaire-theme » le dit sur le document : ce qui garde des couleurs (un
+  // graphe dessiné sur un canevas) les relit. Une vue claire — toutes, sans rien dire — ne touche pas à la balise.
+  function vetir() {
+    if (vue.theme !== 'dark' && vue.theme !== 'system') return;
+    const racine = document.documentElement;
+    const systeme = window.matchMedia('(prefers-color-scheme: dark)');
+    const poser = () => {
+      const sombre = vue.theme === 'dark' || systeme.matches;
+      if (sombre === (racine.getAttribute('data-theme') === 'dark')) return;
+      if (sombre) racine.setAttribute('data-theme', 'dark');
+      else racine.removeAttribute('data-theme');
+      document.dispatchEvent(new Event('filaire-theme'));
+    };
+    poser();
+    if (vue.theme === 'system') systeme.addEventListener('change', poser);
+  }
+
   async function vivre() {
     const reponse = await fetch('/vue.json', { cache: 'no-store' });
     if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
     vue = await reponse.json();
+    vetir();
     for (const x of Array.isArray(vue.variables) ? vue.variables : []) {
       variables.push({
         id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, globale: x.scope === 'global',

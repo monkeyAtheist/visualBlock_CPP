@@ -23,8 +23,8 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 35 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 59 fichiers, 32 000 lignes (`web/js/` : 58 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
-| Essais | 179 suites pytest, un peu plus de 2 000 essais, 92 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 60 fichiers, 34 000 lignes (`web/js/` : 59 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
+| Essais | 180 suites pytest, un peu plus de 2 000 essais, 93 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -55,8 +55,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **La vue web** (après la 0.62.0, pas encore dans une version livrée) : l'IHM du programme se choisit par projet — aucune,
   la face-avant du VI principal, ou une vue web, rangée dans `ihm/`, que le programme sert à sa fenêtre et qui lit et règle
   ses variables. Elle se dessine dans l'éditeur (l'onglet « Vue web » : palette, canevas, propriétés ; `DemoVueDessinee`),
-  ou s'écrit à la main, en HTML, CSS et JavaScript, avec `filaire.js` (`DemoVueWeb`). Essayée sous Linux dans Chromium, et
-  sous Wine pour l'outil et le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+  ou s'écrit à la main, en HTML, CSS et JavaScript, avec `filaire.js` (`DemoVueWeb`). Sa feuille de style, son script et
+  sa page s'écrivent dans l'onglet, le canevas applique la feuille de style, et sa fenêtre a un thème — clair, sombre,
+  comme le système (troisième étape, première partie). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le
+  programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -237,6 +239,64 @@ le diagramme qui écrit une globale que la fenêtre règle est averti, non refus
 lit et s'écrit sous le verrou de l'IHM, sans celui que les tâches se partagent — c'était déjà le cas avant ce lot, qui ne
 l'a corrigé que pour les globales.
 
+## Après la 0.62, pas encore dans une version : la vue web, troisième étape (première partie)
+
+La carte du 27 décembre à 1 h 17 disait : « L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite ». L'utilisateur
+a fusionné les variables globales le même jour à 10 h 02 (temps universel), sans rien écrire : l'étape est partie de là,
+annoncée en deux parties (`docs/face-avant.md` garde l'annonce). Sur les thèmes, une carte lui a été posée — « Choisir ce
+que sont les thèmes d'une vue web » — et n'avait pas de réponse à la livraison de cette première partie : son premier
+choix, celui qui était conseillé, est construit. Fait sur une branche à part, sans changer le numéro de version :
+- dans l'onglet « Vue web », trois sous-onglets pour une vue dessinée — « Dessin », « Style » (`perso.css`), « Script »
+  (`perso.js`) —, aussi au menu « Affichage » ; pour une vue écrite à la main, « Vue », « Page » et les autres textes de son
+  dossier. Un texte s'écrit dans l'éditeur de code, qui colore le CSS, le JavaScript et le HTML, dit ce qui cloche et
+  propose ce que la vue a : ses éléments, ses variables, les fonctions de `filaire`, les couleurs du thème. Les textes sont
+  enregistrés avec la vue (Ctrl+S, et avant chaque compilation) ; un fichier changé ailleurs est relu, ou n'est pas écrasé
+  sans qu'on le demande ;
+- le canevas applique la feuille de style de la vue à mesure qu'on l'écrit, dans un arbre à part de la page de l'éditeur :
+  aucune de ses règles n'atteint l'éditeur. Il ne charge rien d'ailleurs que du dossier de la vue et n'exécute rien : un
+  bloc de HTML y est refait inerte, une déclaration qui nomme une adresse d'ailleurs n'y est pas appliquée ;
+- le thème de la fenêtre du programme, dans la fiche de la vue : clair, sombre, ou comme le système (`window.theme`). Le
+  canevas le montre, quel que soit le thème de l'éditeur ; la fenêtre est sombre dès son premier dessin, et suit la
+  machine ; la feuille de style de la vue ajuste les couleurs de chaque thème par des variables ; une page écrite à la
+  main le reçoit de `filaire.js` (`data-theme`, `filaire-theme`). Une vue claire ne change pas : son programme sert la même
+  page qu'avant, à l'octet près ;
+- dans le cœur : `/api/view/text`, qui lit et écrit un texte du dossier de la vue ; `theme` dans le modèle, sur la première
+  balise de la page et dans `vue.json` ;
+- l'aide (« Vue web ») ; le format des VI et celui de la vue n'ont pas bougé.
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le cœur — `/api/view/text`, le thème dans le modèle, dans la page et dans
+`vue.json` (`tests/test_vue_dessinee.py`, 28 essais) ; sous Node, les langages d'une vue (`tests/editeur.test.mjs`, par
+`tests/test_editeur.py`) ; dans Chromium, l'onglet et la fenêtre de trois programmes compilés
+(`tests/test_ui_vue_style.py`, 9 essais, rejoués trois fois de suite sans échec ; `tests/test_ui_vue_dessinee.py`, 20 essais) ;
+`tools/controles.sh`, sans remarque. Rejouées avec cela, 93 suites : les 75 de l'éditeur, puisque le canevas de l'onglet,
+la barre de menus et l'éditeur de code changent sous elles, et 18 du cœur et du runtime — la vue (ses étapes), les
+globales sur une IHM, l'IHM et la face-avant avec leurs serveurs, les graphes, le serveur web, l'application, l'API, le
+cœur, la fenêtre, les trois essais node de l'éditeur, l'embarquement, et Windows sous Wine avec MinGW-w64 croisé
+(`tests/test_windows.py`, 16 essais). 822 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun
+n'échoue.
+L'essai « rien ne se charge d'ailleurs » a été éprouvé à l'envers : la même feuille hostile, donnée au canevas sans son
+filtre, fait partir huit demandes ; avec lui, aucune. Il a aussi montré un défaut, corrigé : une adresse remplacée par
+`about:invalid` faisait écrire deux erreurs dans la console du navigateur ; la déclaration est maintenant retirée.
+Deux essais anciens ont été retouchés : `test_ui_vue_dessinee.py::test_le_decor_de_la_vue`, qui attendait le bloc de HTML
+dans un cadre (`iframe`) — il est refait inerte dans le canevas —, et `::test_la_vue_dessinee_ou_ecrite_a_la_main`, pour le
+réglage « Thème » et le bouton « Écrire la page ».
+Les écrans nouveaux ont été regardés dans les deux thèmes de l'éditeur, croisés avec les deux thèmes de la vue. Deux
+captures ont été refaites, l'onglet ayant maintenant ses sous-onglets (`docs/vue-dessinee.png`, `docs/globales-ihm.png`),
+et deux s'y ajoutent, `docs/vue-style.png` et `docs/vue-theme.png` : chacune vient de son bloc de `tests/apercu.py`,
+joué seul.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. Le canevas dans son arbre à part, les feuilles qu'il adopte et
+la relecture de la feuille de l'utilisateur n'ont été vus que dans Chromium ; « Comme le système », seulement par le
+réglage simulé de Chromium, pas par celui de Windows. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites de cette première partie.** Le canevas ne joue pas la vue : `perso.js` n'y tourne pas, et ce que la feuille de
+style va chercher hors du dossier de la vue — une image ou une police du réseau — ne s'y voit pas ; `vw`, `vh`, `@media`
+et `rem` y mesurent l'éditeur. Pas d'« Aperçu » encore. Le thème est un mot — clair, sombre, système — : pas d'autre jeu
+de couleurs que les deux palettes de l'outil, ajustées par la feuille de style.
+**Choisi sans lui, et modifiable** : les thèmes, construits sur le premier choix d'une carte restée sans réponse ; des
+sous-onglets plutôt que des onglets de fichiers ; la règle « rien ne se charge d'ailleurs » sur le canevas, pour qu'un
+projet reçu d'un autre s'ouvre sans risque ; la complétion et les remarques de l'éditeur de code, qu'il n'avait pas
+demandées.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -354,7 +414,7 @@ donne sous un vrai Windows.
 - Pour une vue web, c'est le modèle du designer qui fait foi, non le HTML sur le disque (26 décembre, par carte).
 - Une seule vue web par programme pour commencer ; des positions en pixels, mises à l'échelle de la fenêtre (26 décembre, 17 h 44).
 - Les variables globales du projet se lient aux IHM, la face-avant comme la vue web, dans un lot à part fait avant l'étape 3
-  de la vue web (27 décembre, par carte).
+  de la vue web (27 décembre, par carte) ; l'étape 3 — « CSS et JS édités dans Filaire, thèmes » — « vient ensuite ».
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
@@ -371,9 +431,13 @@ donne sous un vrai Windows.
   globales liées à une IHM ; les deux études lui ont été remises dans le document de conception. Il a tranché pour les
   globales le 27 décembre ; pour plusieurs vues, la décision lui revient. Deux questions restent sans réponse : ce qu'il attend de SDL ; s'il admet une bibliothèque tierce dans les
   programmes SDL. Et une règle changée en faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
-  et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. Et une question née
-  de la rencontre avec le thème sombre : dans l'éditeur en sombre, le canevas de la vue suit le thème, alors que la fenêtre
-  du programme reste claire — à lui montrer, et savoir s'il préfère un canevas toujours clair.
+  et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. La question née de la
+  rencontre avec le thème sombre — un canevas qui suivait le thème de l'éditeur — est réglée par la troisième étape : il
+  montre le thème de la vue.
+- **Les thèmes d'une vue web** (27 décembre) : la carte « Choisir ce que sont les thèmes d'une vue web » attend sa
+  réponse ; « Clair, sombre ou comme le système », son premier choix, est construit en attendant. À constater chez lui, dans
+  Edge : le canevas habillé par `perso.css`, et « Comme le système » sous Windows. Une règle prise sans lui, à lui dire :
+  le canevas ne charge rien d'ailleurs que du dossier de la vue.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans

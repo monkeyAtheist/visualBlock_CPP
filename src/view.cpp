@@ -59,6 +59,8 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
+// La première balise de cette page (web/vue.html) : le thème de la vue s'y écrit (data-theme-pref), quand il n'est pas clair.
+const char* const kPageRoot = "<html lang=\"fr\" translate=\"no\">";
 // La feuille de style et le script que l'utilisateur ajoute à une vue dessinée, s'ils sont dans son dossier.
 const char* const kOwnStyle = "perso.css";
 const char* const kOwnScript = "perso.js";
@@ -168,6 +170,9 @@ Json readWindow(const Json& wj)
     if (wj["fit"].asString() == "scale") window.set("fit", Json("scale"));
     if (wj["end"].asString() == "close") window.set("end", Json("close"));
     if (!wj["stop"].asString().empty()) window.set("stop", Json(wj["stop"].asString()));
+    // L'aspect de la fenêtre : claire sans rien dire, sombre, ou comme le système de la machine où le programme tourne.
+    const std::string theme = wj["theme"].asString();
+    if (theme == "dark" || theme == "system") window.set("theme", Json(theme));
     return window;
 }
 
@@ -361,6 +366,15 @@ bool isViewFilePath(const std::string& path)
 std::string viewFileType(const std::string& path)
 {
     return mimeOf(path);
+}
+
+bool isViewTextPath(const std::string& path)
+{
+    if (!isViewFilePath(path)) return false;
+    const std::string lower = toLowerAscii(path);
+    for (const char* ext : {".css", ".js", ".mjs", ".html", ".htm", ".json", ".txt", ".svg", ".csv", ".xml", ".md"})
+        if (endsWith(lower, ext) && lower.size() > std::string(ext).size()) return true;
+    return false;
 }
 
 namespace {
@@ -923,6 +937,17 @@ bool viewNames(const Project& project, const Variable& global)
     return false;
 }
 
+namespace {
+
+// Le thème que la vue donne à la fenêtre du programme : « light », « dark », ou « system ».
+std::string viewTheme(const View& view)
+{
+    const std::string theme = view.window["theme"].asString();
+    return theme == "dark" || theme == "system" ? theme : "light";
+}
+
+}  // namespace
+
 std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links)
 {
     const View& view = project.view;
@@ -939,6 +964,8 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
     j.set("start", Json(start == "maximized" || start == "fullscreen" ? start : "sized"));
     j.set("fit", Json(view.window["fit"].asString() == "scale" ? "scale" : "fixed"));
     j.set("end", Json(view.window["end"].asString() == "close" ? "close" : "stay"));
+    // Le thème de la fenêtre, quand la vue en demande un : une vue claire ne dit rien, et sa page reste celle d'avant.
+    if (viewTheme(view) != "light") j.set("theme", Json(viewTheme(view)));
     if (!links.stop.empty()) j.set("stop", Json(links.stop));
     // L'icône de la fenêtre, quand la vue en a une sans que sa page la nomme (filaire.js).
     for (const ViewFile& f : view.files)
@@ -1039,6 +1066,16 @@ bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, c
             if (!loadResource(file[1], data)) {
                 err = std::string("ressource interne manquante : ") + file[1];
                 return false;
+            }
+            // La page dit son thème sur sa première balise : il est là avant que rien ne soit dessiné. Une vue claire
+            // garde la page de l'outil, à l'octet près.
+            if (std::string(file[0]) == "index.html" && viewTheme(view) != "light") {
+                const std::size_t at = data.find(kPageRoot);
+                if (at == std::string::npos || data.find(kPageRoot, at + 1) != std::string::npos) {
+                    err = std::string("ressource interne inattendue : ") + file[1] + " n'a pas sa balise <html> telle que le thème de la vue l'attend";
+                    return false;
+                }
+                data.insert(at + std::string(kPageRoot).size() - 1, " data-theme-pref=\"" + viewTheme(view) + "\"");
             }
             add(file[0], file[2], data);
         }
