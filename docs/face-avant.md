@@ -2,7 +2,7 @@
 
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
-dans `main`) et de la troisième étape de la vue web, en deux parties (27 décembre, sur une branche).
+dans `main`) et de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -18,8 +18,8 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, dans `main` vers 17 h 17 (temps universel) |
 | La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre ; accordée à la nouvelle interface de l'éditeur dans la nuit du 26 au 27 ; dans `main` le 27 décembre vers 0 h 53 (temps universel) |
 | Les variables globales du projet sur une IHM : la face-avant et la vue web | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 10 h 02 (temps universel) |
-| La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre, sur une branche |
-| La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, sur une branche, à la suite de la première |
+| La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 18 h 03 (temps universel) |
+| La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
 
 ## Ce qu'il a écrit
 
@@ -133,7 +133,8 @@ Ce qui lui a été annoncé avant de commencer, et qu'il n'a pas commenté :
 > - **La seconde** : « Aperçu » sans compiler, « Reprendre la page à la main », créer une variable depuis la palette,
 >   répartir les éléments, l'ordre de tabulation.
 
-La carte posée avec cette annonce, **sans réponse quand la première partie a été livrée**. La question : « Choisir ce que
+La carte posée avec cette annonce, sans réponse quand la première partie a été livrée, **et à laquelle il a répondu le
+soir même, à 18 h 03** (plus bas). La question : « Choisir ce que
 sont les thèmes d'une vue web ». Ses quatre choix :
 - « Clair, sombre ou comme le système » (conseillé) : « La fiche de la vue choisit l'aspect de la fenêtre du programme. Vous
   ajustez ensuite les couleurs dans perso.css, par quelques variables. »
@@ -149,6 +150,20 @@ dessus, et le dernier se fait en retirant le réglage « Thème » de la fiche.
 annoncé, sans autre message de lui : ni la première partie ni la carte des thèmes n'avaient de réponse. Ce qui lui a été
 dit en livrant la première : « Je commence la seconde partie, qui s'ouvrira une fois celle-ci fusionnée. » Tout ce que
 la seconde partie a tranché l'a donc été sans lui (décisions 57 à 70), et lui est dit à la livraison.
+
+**27 décembre, 18 h 03 (temps universel)** — les thèmes d'une vue web, par carte, peu après la livraison de la seconde
+partie. La question : « Choisir ce que sont les thèmes d'une vue web ». Son choix : « Clair, sombre ou comme le système »,
+que la carte décrivait ainsi : « La fiche de la vue choisit l'aspect de la fenêtre du programme. Vous ajustez ensuite les
+couleurs dans perso.css, par quelques variables. » Les trois autres choix étaient « Plusieurs jeux de couleurs » (« En plus
+du clair et du sombre, la fiche propose quelques palettes toutes faites, par exemple ardoise ou contraste élevé. »), « Un
+éditeur de thème » (« Vous réglez vous-même le fond, le texte et la couleur d'accent dans la fiche, et le thème se reprend
+d'un projet à l'autre. C'est le plus long à faire. ») et « Pas de thème pour l'instant ».
+C'est ce qui était construit (décisions 53 à 55) : rien ne change dans le code. Plusieurs jeux de couleurs et un éditeur de
+thème ne sont donc pas demandés ; ils se bâtiraient sur ce qui est là.
+
+Dans la même minute, il fusionne la troisième étape — ses deux parties, réunies dans une seule pull request —, sans rien
+écrire. Ce qui lui avait été demandé en la livrant, et qui attend son essai : dans Edge, écrire `while (true) {}` à la
+première ligne de « Script », ouvrir « Aperçu », et voir si l'éditeur continue de répondre.
 
 ## Ses idées et la feuille de route
 
@@ -169,14 +184,13 @@ la seconde partie a tranché l'a donc été sans lui (décisions 57 à 70), et l
 - Ce que l'on ajoute à la main à une vue, édité dans Filaire (lot 6, étape 3, première partie, 27 décembre) : sa feuille de
   style et son script, dans les sous-onglets « Style » et « Script » de l'onglet « Vue web », que le canevas applique ; la
   page et les fichiers d'une vue écrite à la main, dans les leurs. Et un thème pour la fenêtre d'une vue — clair, sombre,
-  comme le système —, sous réserve de sa réponse à la carte.
+  comme le système —, qu'il a choisi par carte le même jour, à 18 h 03.
 - La fin de l'étape 3 du lot 6 (seconde partie, 27 décembre) : « Aperçu », la vue jouée sans compiler, avec son script,
   devant un programme simulé ; « Reprendre la page à la main », qui écrit le HTML de la vue une fois pour toutes ; créer
   une variable depuis la palette ; répartir les éléments ; l'ordre de tabulation.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
-- Selon sa réponse à la carte des thèmes : plusieurs jeux de couleurs pour une vue, ou un éditeur de thème.
 - Plusieurs vues dans un programme : il a demandé de l'étudier (26 décembre, 17 h 44). L'étude est faite ; la décision
   lui revient.
 - Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
@@ -351,8 +365,9 @@ Tranché en faisant la première partie de l'étape 3, le 27 décembre, et dit �
 52. **Le canevas montre le thème de la vue**, non celui de l'éditeur : une vue sombre se dessine sombre dans un éditeur
     clair, et l'inverse. Le reste de l'onglet — la palette, la barre, la fiche — suit l'éditeur.
 53. **Le thème d'une vue : clair, sombre, ou comme le système** de la machine où le programme tourne — le premier choix de
-    la carte, construit en attendant sa réponse. Il se règle dans la fiche de la vue (`window.theme` : rien, `dark`,
-    `system`). Une vue claire ne change en rien : son programme sert la même page qu'avant, à l'octet près.
+    la carte, construit en attendant sa réponse, et qu'il a pris le 27 décembre à 18 h 03. Il se règle dans la fiche de la
+    vue (`window.theme` : rien, `dark`, `system`). Une vue claire ne change en rien : son programme sert la même page
+    qu'avant, à l'octet près.
 54. **Les couleurs d'un thème s'ajustent dans la feuille de style de la vue, par des variables** — sous `:root` celles du
     thème clair, sous `:root[data-theme="dark"]` celles du sombre. Ce sont les variables de l'éditeur, dont la vue prend
     les deux palettes ; « Style » en propose quinze, avec ce que chacune colore.
@@ -426,9 +441,8 @@ Tranché en faisant la seconde partie de l'étape 3, le 27 décembre, sans lui, 
   son type ne se compilent plus : `flg::x.get()` en rend une copie.
 - Le premier essai, sous son Windows et dans Edge, de `DemoVueWeb`, de `DemoVueDessinee`, de `DemoGlobalesIHM` et de
   l'onglet « Vue web ».
-- Les thèmes d'une vue web : la carte du 27 décembre attend sa réponse (plus haut). « Clair, sombre ou comme le système »
-  est construit ; s'il choisit « Pas de thème pour l'instant », le réglage « Thème » se retire de la fiche ; s'il veut
-  plusieurs jeux de couleurs ou un éditeur de thème, ils se bâtissent sur ce qui est là.
+- Le thème d'une vue web, qu'il a choisi le 27 décembre à 18 h 03 (« Clair, sombre ou comme le système ») : à constater
+  chez lui, « Comme le système » sous Windows, qui n'a suivi ici qu'un réglage simulé.
 - Le canevas de la vue (décisions 50 à 52), à lui montrer dans Edge : il est dans un arbre à part de la page de l'éditeur,
   ce qui n'a été vu que dans Chromium. Et la règle « rien ne se charge d'ailleurs » (décision 51), qu'il peut vouloir
   moins stricte pour ses propres projets.

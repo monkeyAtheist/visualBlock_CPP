@@ -119,7 +119,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
 - **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
 - **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut. Fait pour une vue web le 27 décembre,
-  sous réserve de sa réponse à la carte des thèmes ; pas pour la face-avant du VI principal.
+  et choisi par lui le même jour (carte, 18 h 03 : « Clair, sombre ou comme le système ») ; pas pour la face-avant du VI
+  principal.
 - **La rencontre avec l'éditeur visuel de la vue web** (la PR 6, ouverte le même soir sur les mêmes fichiers ; celle des deux
   qui serait fusionnée en second reprenait `main`). Les deux branches avaient été réunies à part le 26 décembre (celle-ci et
   `fc561be`), compilées et jouées : six conflits où les deux côtés se gardent (`web/js/main.js`, `tests/apercu.py`,

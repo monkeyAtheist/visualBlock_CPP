@@ -248,7 +248,8 @@ La carte du 27 décembre à 1 h 17 disait : « L'étape 3 (CSS et JS édités da
 a fusionné les variables globales le même jour à 10 h 02 (temps universel), sans rien écrire : l'étape est partie de là,
 annoncée en deux parties (`docs/face-avant.md` garde l'annonce). Sur les thèmes, une carte lui a été posée — « Choisir ce
 que sont les thèmes d'une vue web » — et n'avait pas de réponse à la livraison de cette première partie : son premier
-choix, celui qui était conseillé, est construit. Fait sur une branche à part, sans changer le numéro de version :
+choix, celui qui était conseillé, est construit — et c'est celui qu'il a pris le soir même, à 18 h 03. Fait sur une
+branche à part, sans changer le numéro de version, et dans `main` depuis le 27 décembre vers 18 h 03 (temps universel) :
 - dans l'onglet « Vue web », trois sous-onglets pour une vue dessinée — « Dessin », « Style » (`perso.css`), « Script »
   (`perso.js`) —, aussi au menu « Affichage » ; pour une vue écrite à la main, « Vue », « Page » et les autres textes de son
   dossier. Un texte s'écrit dans l'éditeur de code, qui colore le CSS, le JavaScript et le HTML, dit ce qui cloche et
@@ -295,17 +296,18 @@ réglage simulé de Chromium, pas par celui de Windows. La chaîne complète (`t
 style va chercher hors du dossier de la vue — une image ou une police du réseau — ne s'y voit pas ; `vw`, `vh`, `@media`
 et `rem` y mesurent l'éditeur. Pas d'« Aperçu » encore. Le thème est un mot — clair, sombre, système — : pas d'autre jeu
 de couleurs que les deux palettes de l'outil, ajustées par la feuille de style.
-**Choisi sans lui, et modifiable** : les thèmes, construits sur le premier choix d'une carte restée sans réponse ; des
-sous-onglets plutôt que des onglets de fichiers ; la règle « rien ne se charge d'ailleurs » sur le canevas, pour qu'un
-projet reçu d'un autre s'ouvre sans risque ; la complétion et les remarques de l'éditeur de code, qu'il n'avait pas
-demandées.
+**Choisi sans lui, et modifiable** : des sous-onglets plutôt que des onglets de fichiers ; la règle « rien ne se charge
+d'ailleurs » sur le canevas, pour qu'un projet reçu d'un autre s'ouvre sans risque ; la complétion et les remarques de
+l'éditeur de code, qu'il n'avait pas demandées. Les thèmes ne sont plus de cette liste : construits sur le premier choix
+d'une carte alors sans réponse, il les a choisis tels quels le 27 décembre à 18 h 03.
 
 ## Après la 0.62, pas encore dans une version : la vue web, troisième étape (seconde partie)
 
 La première partie livrée, la seconde a été faite à sa suite, comme annoncé — « Aperçu » sans compiler, « Reprendre la
 page à la main », créer une variable depuis la palette, répartir les éléments, l'ordre de tabulation —, sans autre message
 de l'utilisateur : ni la première partie ni la carte des thèmes n'avaient de réponse. Tout ce qu'elle a tranché l'a donc
-été sans lui (`docs/face-avant.md`, décisions 57 à 70). Faite sur la même branche, sans changer le numéro de version :
+été sans lui (`docs/face-avant.md`, décisions 57 à 70). Faite sur la même branche, sans changer le numéro de version, et
+dans `main` avec la première depuis le 27 décembre vers 18 h 03 (temps universel) :
 - **« Aperçu »**, un sous-onglet de plus, aussi aux menus « Affichage » et « Exécution » : la page que le programme
   servirait — ses éléments, sa feuille de style, son script —, telle qu'elle est dans l'éditeur, enregistrée ou non, jouée
   dans un cadre sans rien compiler ; pour une vue dessinée comme pour une vue écrite à la main. En face d'elle, un
@@ -497,6 +499,8 @@ donne sous un vrai Windows.
 - Une seule vue web par programme pour commencer ; des positions en pixels, mises à l'échelle de la fenêtre (26 décembre, 17 h 44).
 - Les variables globales du projet se lient aux IHM, la face-avant comme la vue web, dans un lot à part fait avant l'étape 3
   de la vue web (27 décembre, par carte) ; l'étape 3 — « CSS et JS édités dans Filaire, thèmes » — « vient ensuite ».
+- Le thème d'une vue web : clair, sombre, ou comme le système, réglé dans la fiche de la vue, ses couleurs ajustées dans
+  `perso.css` par quelques variables (27 décembre, 18 h 03, par carte). Ni autres jeux de couleurs, ni éditeur de thème.
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
@@ -516,10 +520,10 @@ donne sous un vrai Windows.
   et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. La question née de la
   rencontre avec le thème sombre — un canevas qui suivait le thème de l'éditeur — est réglée par la troisième étape : il
   montre le thème de la vue.
-- **Les thèmes d'une vue web** (27 décembre) : la carte « Choisir ce que sont les thèmes d'une vue web » attend sa
-  réponse ; « Clair, sombre ou comme le système », son premier choix, est construit en attendant. À constater chez lui, dans
-  Edge : le canevas habillé par `perso.css`, et « Comme le système » sous Windows. Une règle prise sans lui, à lui dire :
-  le canevas ne charge rien d'ailleurs que du dossier de la vue.
+- **La première partie de la troisième étape de la vue web** (27 décembre). Les thèmes sont réglés : il a choisi par
+  carte, à 18 h 03, « Clair, sombre ou comme le système », qui était construit. À constater chez lui, dans Edge : le
+  canevas habillé par `perso.css`, et « Comme le système » sous Windows. Une règle prise sans lui, à lui dire : le canevas
+  ne charge rien d'ailleurs que du dossier de la vue.
 - **La fin de la troisième étape de la vue web** (27 décembre), faite sans autre message de lui : à constater chez lui,
   dans Edge, l'aperçu — un cadre dans la page de l'éditeur, servi à une autre adresse de la machine (127.0.0.2 et les
   suivantes) —, et qu'une boucle sans fin écrite dans « Script » n'y fige que la page, pas l'éditeur. Trois règles prises
