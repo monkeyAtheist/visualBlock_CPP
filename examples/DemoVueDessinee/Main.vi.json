@@ -1,0 +1,133 @@
+{
+  "format": 42,
+  "description": "Un banc de mesure dont l'IHM est une vue web dessinée dans l'éditeur : la ligne « Vue web », sous le projet, ouvre son onglet — une palette, la fenêtre du programme, la fiche de l'élément choisi. Ses éléments règlent et lisent les variables de ce VI. « Exécuter » (F5) lance le programme dans sa fenêtre ; la face-avant (Ctrl+E) reste là pour le labo.",
+  "variables": [
+    {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
+    {"id": "v2", "name": "tolérance", "type": "f64", "scope": "in", "default": 0.1},
+    {"id": "v3", "name": "relever", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "tension", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v6", "name": "dans la tolérance", "type": "bool", "scope": "out", "default": false},
+    {"id": "v7", "name": "relevés", "type": "f64[]", "scope": "out", "default": []},
+    {"id": "v8", "name": "opérateur", "type": "string", "scope": "out", "default": ""},
+    {"id": "v9", "name": "évolution", "type": "f64", "scope": "local", "default": 0},
+    {"id": "v10", "name": "écart", "type": "f64", "scope": "local", "default": 0},
+    {"id": "v11", "name": "tours", "type": "i32", "scope": "local", "default": 0}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 400, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 500, "h": 400, "text": "Mesures"},
+    {"var": "v8", "x": 40, "y": 50, "w": 210},
+    {"var": "v1", "x": 40, "y": 120, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"var": "v2", "x": 40, "y": 190, "min": 0, "max": 1, "unit": "V", "digits": 2},
+    {"var": "v3", "x": 40, "y": 280, "style": "button", "action": "latch-release", "text": "Relever"},
+    {"var": "v4", "x": 40, "y": 350, "style": "button", "action": "latch-release", "text": "Arrêter"},
+    {"var": "v5", "x": 310, "y": 50, "digits": 3, "unit": "V"},
+    {"var": "v6", "x": 480, "y": 50, "color": "green", "onText": "oui", "offText": "non"},
+    {"var": "v9", "x": 310, "y": 130, "w": 310, "h": 270, "style": "chart", "label": "tension au fil des mesures", "yLabel": "tension (V)", "history": 300},
+    {"var": "v7", "x": 640, "y": 50, "w": 130, "h": 350, "style": "list", "digits": 3},
+    {"var": "v10", "x": 40, "y": 510, "digits": 3, "unit": "V"},
+    {"var": "v11", "x": 220, "y": 510}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet). Ses éléments règlent les entrées de ce VI et lisent ses sorties ; le graphe et les deux afficheurs du bas montrent des variables locales. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n1", "type": "const.string", "x": 40, "y": 80, "props": {"value": "Nom de l'opérateur"}},
+      {"id": "n2", "type": "const.string", "x": 40, "y": 130, "props": {"value": "Banc de mesure"}},
+      {"id": "n3", "type": "const.string", "x": 40, "y": 180, "props": {"value": "anonyme"}},
+      {"id": "n4", "type": "dialog.input", "x": 230, "y": 90},
+      {"id": "n5", "type": "var", "x": 420, "y": 70, "props": {"var": "v8", "access": "write"}},
+      {"id": "n6", "type": "bool.not", "x": 420, "y": 150},
+      {"id": "n7", "type": "comment", "x": 40, "y": 250, "props": {"text": "« Annuler » à la saisie du nom : la boucle ne fait qu'un tour."}},
+      {"id": "n8", "type": "while", "x": 540, "y": 60, "w": 1040, "h": 560, "tunnels": [{"id": "t1", "kind": "in", "y": 536}, {"id": "t2", "kind": "out", "y": 410}], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "À chaque tour : une tension simulée autour de la consigne ; le voyant dit si elle tient dans la tolérance."}},
+            {"id": "b1", "type": "num.random", "x": 40, "y": 70},
+            {"id": "b2", "type": "const.f64", "x": 40, "y": 130, "props": {"value": 0.5}},
+            {"id": "b3", "type": "num.sub", "x": 170, "y": 80},
+            {"id": "b4", "type": "const.f64", "x": 170, "y": 150, "props": {"value": 0.3}},
+            {"id": "b5", "type": "num.mul", "x": 280, "y": 90},
+            {"id": "b6", "type": "var", "x": 170, "y": 210, "props": {"var": "v1", "access": "read"}},
+            {"id": "b7", "type": "num.add", "x": 400, "y": 110},
+            {"id": "b8", "type": "var", "x": 560, "y": 60, "props": {"var": "v5", "access": "write"}},
+            {"id": "b9", "type": "var", "x": 560, "y": 110, "props": {"var": "v9", "access": "write"}},
+            {"id": "b10", "type": "var", "x": 560, "y": 160, "props": {"var": "v10", "access": "write"}},
+            {"id": "b11", "type": "num.abs", "x": 560, "y": 220},
+            {"id": "b12", "type": "var", "x": 560, "y": 280, "props": {"var": "v2", "access": "read"}},
+            {"id": "b13", "type": "cmp.le", "x": 700, "y": 230},
+            {"id": "b14", "type": "var", "x": 820, "y": 234, "props": {"var": "v6", "access": "write"}},
+            {"id": "b21", "type": "var", "x": 110, "y": 400, "props": {"var": "v3", "access": "read"}},
+            {"id": "b22", "type": "case", "x": 250, "y": 330, "w": 470, "h": 150, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 100}], "frames": [
+              {
+                "nodes": [
+                  {"id": "r1", "type": "var", "x": 40, "y": 40, "props": {"var": "v7", "access": "read"}},
+                  {"id": "r2", "type": "arr.append", "x": 180, "y": 40},
+                  {"id": "r3", "type": "var", "x": 340, "y": 54, "props": {"var": "v7", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["r1", "out"], "to": ["r2", "a"]},
+                  {"id": "w2", "from": ["b22", "t1"], "to": ["r2", "x"]},
+                  {"id": "w3", "from": ["r2", "out"], "to": ["r3", "in"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b23", "type": "var", "x": 760, "y": 400, "props": {"var": "v7", "access": "read"}},
+            {"id": "b24", "type": "arr.size", "x": 880, "y": 396},
+            {"id": "b15", "type": "num.inc", "x": 60, "y": 496},
+            {"id": "b16", "type": "var", "x": 150, "y": 500, "props": {"var": "v11", "access": "write"}},
+            {"id": "b17", "type": "const.i32", "x": 760, "y": 80, "props": {"value": 100}},
+            {"id": "b18", "type": "time.wait", "x": 880, "y": 70},
+            {"id": "b19", "type": "var", "x": 760, "y": 500, "props": {"var": "v4", "access": "read"}},
+            {"id": "b20", "type": "bool.or", "x": 900, "y": 490}
+          ],
+          "wires": [
+            {"id": "w4", "from": ["b1", "out"], "to": ["b3", "x"]},
+            {"id": "w5", "from": ["b2", "out"], "to": ["b3", "y"]},
+            {"id": "w6", "from": ["b3", "out"], "to": ["b5", "x"]},
+            {"id": "w7", "from": ["b4", "out"], "to": ["b5", "y"]},
+            {"id": "w8", "from": ["b5", "out"], "to": ["b7", "x"]},
+            {"id": "w9", "from": ["b6", "out"], "to": ["b7", "y"]},
+            {"id": "w10", "from": ["b7", "out"], "to": ["b8", "in"]},
+            {"id": "w11", "from": ["b7", "out"], "to": ["b9", "in"]},
+            {"id": "w12", "from": ["b5", "out"], "to": ["b10", "in"]},
+            {"id": "w13", "from": ["b5", "out"], "to": ["b11", "x"]},
+            {"id": "w14", "from": ["b11", "out"], "to": ["b13", "x"]},
+            {"id": "w15", "from": ["b12", "out"], "to": ["b13", "y"]},
+            {"id": "w16", "from": ["b13", "out"], "to": ["b14", "in"]},
+            {"id": "w17", "from": ["b21", "out"], "to": ["b22", "sel"]},
+            {"id": "w18", "from": ["b7", "out"], "to": ["b22", "t1"]},
+            {"id": "w19", "from": ["b23", "out"], "to": ["b24", "a"]},
+            {"id": "w20", "from": ["b24", "out"], "to": ["n8", "t2"]},
+            {"id": "w21", "from": ["n8", "i"], "to": ["b15", "x"]},
+            {"id": "w22", "from": ["b15", "out"], "to": ["b16", "in"]},
+            {"id": "w23", "from": ["b17", "out"], "to": ["b18", "ms"]},
+            {"id": "w24", "from": ["b19", "out"], "to": ["b20", "x"]},
+            {"id": "w25", "from": ["n8", "t1"], "to": ["b20", "y"]},
+            {"id": "w26", "from": ["b20", "out"], "to": ["n8", "stop"]}
+          ]
+        }
+      ]},
+      {"id": "n9", "type": "format", "x": 1640, "y": 380, "props": {"format": "Essai terminé : %d relevé(s), opérateur « %s »."}},
+      {"id": "n10", "type": "dialog.message", "x": 2060, "y": 380},
+      {"id": "n11", "type": "const.string", "x": 1860, "y": 470, "props": {"value": "Banc de mesure"}},
+      {"id": "n12", "type": "comment", "x": 1640, "y": 330, "props": {"text": "La boucle a fini (« Arrêter », ou la fenêtre fermée) : un dernier message, puis la fenêtre se ferme."}}
+    ],
+    "wires": [
+      {"id": "w27", "from": ["n1", "out"], "to": ["n4", "text"]},
+      {"id": "w28", "from": ["n2", "out"], "to": ["n4", "title"]},
+      {"id": "w29", "from": ["n3", "out"], "to": ["n4", "value"]},
+      {"id": "w30", "from": ["n4", "out"], "to": ["n5", "in"]},
+      {"id": "w31", "from": ["n4", "ok"], "to": ["n6", "x"]},
+      {"id": "w32", "from": ["n6", "out"], "to": ["n8", "t1"]},
+      {"id": "w33", "from": ["n8", "t2"], "to": ["n9", "v1"]},
+      {"id": "w34", "from": ["n4", "out"], "to": ["n9", "v2"]},
+      {"id": "w35", "from": ["n9", "out"], "to": ["n10", "text"]},
+      {"id": "w36", "from": ["n11", "out"], "to": ["n10", "title"]}
+    ]
+  }
+}

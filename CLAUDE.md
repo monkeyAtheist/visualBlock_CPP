@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et `web/js/filaire.js`, le script que les programmes à vue web servent à leur page |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
-| `examples/` | 42 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 175 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 43 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 177 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
@@ -92,7 +92,8 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - **Les couleurs de l'éditeur** : `web/style.css` a deux palettes, `:root` (clair) et `:root[data-theme="dark"]` (sombre).
   Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa valeur dans les deux. Pas de
   `@media (prefers-color-scheme)` : la fenêtre d'un programme charge la même feuille et reste claire.
-  `tests/test_ui_interface.py` le refuse ; un écran nouveau se regarde dans les deux thèmes.
+  `tests/test_ui_interface.py` le refuse (`tests/test_vue_dessinee.py` pour `web/vue.css`) ; un écran nouveau se regarde
+  dans les deux thèmes.
 - **Les essais de l'éditeur** (Playwright) : attendre ce qu'on lit (`expect(...)`), et lire en une fois ce qui va
   ensemble (`page.evaluate`) — la fiche est redessinée de façon différée, un graphe se dessine à l'image suivante.
 - **Les essais de fautes** (`FAUTES`, dans `tests/test_*_transport.py`) changent un texte de la source et attendent

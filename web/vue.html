@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="fr" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<!-- La page d'un programme dont la vue web est dessinée dans l'éditeur. Le programme la sert lui-même, avec filaire.js,
+     la feuille de style de l'éditeur et les modules qui dessinent les éléments d'une face-avant ; filaire/js/vue.js lit
+     le modèle de la vue (vue.json), le dessine et le fait vivre. Tout ce qui est sous « filaire/ » vient de l'outil ;
+     perso.css et perso.js, s'ils sont dans le dossier de la vue, sont chargés une fois la vue dessinée. -->
+<link rel="stylesheet" href="filaire/style.css">
+<link rel="stylesheet" href="filaire/vue.css">
+</head>
+<body class="filaire-vue">
+<div id="filaire-zone"><div class="face-sheet" id="filaire-feuille"></div></div>
+<script src="filaire.js" data-dessin></script>
+<script type="module" src="filaire/js/vue.js"></script>
+</body>
+</html>

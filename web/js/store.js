@@ -110,6 +110,32 @@ export class MacrosPage {
   }
 }
 
+// La vue web d'un projet, dans son éditeur (designer.js) : le modèle de la vue (ihm/<vue>/vue.ihm.json), qui se modifie,
+// s'annule et s'enregistre comme un VI. model est ce qu'on voit, saved ce que contient le fichier (en JSON), digest son
+// empreinte sur le disque ; dir et files, le dossier de la vue et ses fichiers ; declared, les variables du VI principal
+// telles que son fichier les déclare ; sel, les éléments choisis.
+export class ViewPage {
+  constructor(project) {
+    this.kind = 'view';
+    this.project = project;
+    this.name = 'Vue web';
+    this.dirty = false;
+    this.loaded = false;
+    this.error = '';
+    this.model = null;
+    this.saved = '';
+    this.digest = '';
+    this.dir = '';
+    this.files = [];
+    this.declared = [];
+    this.sel = new Set();
+    this.undoStack = [];
+    this.redoStack = [];
+    this.version = 0;
+    this.goto = null;
+  }
+}
+
 // Le document du VI dont une page montre les macros (0.28) ; null pour la page du projet, ou si le VI
 // n'est plus ouvert.
 export const pageDoc = (page) => (page?.vi ? S.tabs.find((d) => isDoc(d) && d.project === page.project && d.name === page.vi) || null : null);
@@ -211,6 +237,8 @@ export async function restoreSession() {
       if (projectLibraries(project).some((l) => l.name === vi)) openLibrary(project, vi, false);
     } else if (kind === 'file') {
       if (projectFiles(project).some((f) => f.name === vi)) openFile(project, vi, 0, false);
+    } else if (kind === 'view') {
+      if (projectInfo(project)?.ihm === 'web') openView(project, false);
     } else if (kind === 'macros' && vi) {
       // Les macros d'un VI (0.28) : son document s'ouvre avec elles.
       if (projectInfo(project)?.vis.includes(vi)) {
@@ -390,6 +418,128 @@ async function filesChanged(project, blocks) {
   await loadState();
   scheduleCheck(project, 0);
 }
+
+// --- La vue web d'un projet, dans son éditeur ---
+
+// Ouvre l'onglet de la vue. select : l'élément à y choisir (celui que nomme une erreur). Un onglet déjà ouvert relit
+// d'abord ce que le disque a de neuf, si rien n'y est modifié : l'erreur parle peut-être d'un modèle changé ailleurs.
+export function openView(project, activate = true, select = null) {
+  let page = S.tabs.find((t) => t.kind === 'view' && t.project === project);
+  const fresh = page?.loaded ? reloadView(page, true) : null;
+  if (!page) {
+    page = new ViewPage(project);
+    S.tabs.push(page);
+  }
+  if (select) {
+    Promise.resolve(fresh).then(() => {
+      page.goto = select;
+      if (page.loaded) emit('view', page);
+    });
+  }
+  if (activate) showTab(S.tabs.indexOf(page));
+}
+
+// Lit la vue d'un onglet, ou la relit : son modèle, les fichiers de son dossier, et les variables que le fichier du VI
+// principal déclare. quiet : au retour dans la fenêtre, sans rien dire si elle ne se lit plus ; un modèle modifié ici
+// n'est pas relu.
+export async function reloadView(page, quiet = false) {
+  try {
+    const main = projectInfo(page.project)?.main;
+    const [res, vi] = await Promise.all([api.view(page.project), main ? api.vi(page.project, main).catch(() => null) : null]);
+    page.declared = Array.isArray(vi?.variables) ? vi.variables : [];
+    page.files = res.files || [];
+    page.dir = res.dir || '';
+    if (!(quiet && (page.dirty || res.digest === page.digest))) {
+      const text = JSON.stringify(res.model);
+      if (page.loaded && text !== JSON.stringify(page.model)) {
+        page.undoStack.length = 0;
+        page.redoStack.length = 0;
+      }
+      Object.assign(page, { model: res.model, saved: text, digest: res.digest, dirty: false, loaded: true, error: '' });
+      page.version++;
+    }
+    emit('view', page);
+    emit('tabs');
+  } catch (err) {
+    if (quiet) return;
+    if (page.loaded) {
+      reportError(err);
+      return;
+    }
+    page.error = err.message;
+    emit('view', page);
+  }
+}
+
+export const viewLoaded = (page) => {
+  page.reading ||= reloadView(page).finally(() => {
+    page.reading = null;
+  });
+  return page.reading;
+};
+
+// Le modèle a changé : l'onglet le dit, la fiche et le canevas se redessinent, le projet est vérifié avec lui.
+function viewTouched(page) {
+  page.version++;
+  page.dirty = JSON.stringify(page.model) !== page.saved;
+  emit('view', page);
+  emit('tabs');
+  scheduleCheck(page.project);
+}
+
+// Modifie le modèle de la vue : fn le change en place. Le geste s'annule (Ctrl+Z). Rend vrai s'il a changé quelque chose.
+export function changeView(page, fn) {
+  if (!page?.loaded) return false;
+  const before = JSON.stringify(page.model);
+  fn(page.model);
+  if (JSON.stringify(page.model) === before) return false;
+  page.undoStack.push(before);
+  if (page.undoStack.length > 200) page.undoStack.shift();
+  page.redoStack.length = 0;
+  viewTouched(page);
+  return true;
+}
+
+export function undoView(page, redo = false) {
+  const from = redo ? page.redoStack : page.undoStack;
+  if (!page?.loaded || !from.length) return;
+  (redo ? page.undoStack : page.redoStack).push(JSON.stringify(page.model));
+  page.model = JSON.parse(from.pop());
+  const ids = new Set((page.model.items || []).map((it) => it.id));
+  page.sel = new Set([...page.sel].filter((id) => ids.has(id)));
+  viewTouched(page);
+}
+
+// Enregistre le modèle de la vue. S'il a changé sur le disque depuis, il demande avant de l'écraser. Rend vrai s'il est
+// enregistré.
+export async function saveView(page) {
+  if (!page?.loaded || !page.dirty) return true;
+  const text = JSON.stringify(page.model);
+  let res;
+  try {
+    res = await api.saveView(page.project, page.model, page.digest);
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    const yes = await askConfirm({
+      title: 'Écraser le modèle de la vue ?',
+      message: `${err.message} L'enregistrer d'ici remplacerait cette autre version. Pour la garder, annulez, fermez l'onglet sans enregistrer et rouvrez-le.`,
+      okLabel: 'Écraser',
+      danger: true,
+    });
+    if (!yes) return false;
+    res = await api.saveView(page.project, page.model, '');
+  }
+  page.saved = text;
+  page.digest = res.digest;
+  page.dirty = JSON.stringify(page.model) !== text;
+  emit('view', page);
+  emit('tabs');
+  scheduleCheck(page.project, 0);
+  return true;
+}
+
+// La vue du projet, ouverte et modifiée sans être enregistrée : la vérification se fait avec elle.
+const viewOverride = (project) => S.tabs.find((t) => t.kind === 'view' && t.project === project && t.loaded && t.dirty)?.model;
 
 export async function createFile(project, name, text = undefined, open = true) {
   await api.createCode(project, name, text);
@@ -577,6 +727,9 @@ export async function saveProject(project) {
   for (const t of S.tabs.filter((x) => x.kind === 'file' && x.project === project)) {
     if (!(await saveFile(t))) throw new Refusal(`« ${t.file} » n'est pas enregistré : rien n'a été lancé.`);
   }
+  for (const t of S.tabs.filter((x) => x.kind === 'view' && x.project === project)) {
+    if (!(await saveView(t))) throw new Refusal('La vue web n\'est pas enregistrée : rien n\'a été lancé.');
+  }
 }
 
 // La vérification (types, erreurs, interfaces) est faite par le cœur C++ : l'éditeur lui envoie
@@ -602,7 +755,7 @@ export async function runCheck(project) {
   const p = proj(project);
   const seq = ++p.seq;
   try {
-    const result = await api.check(project, overridesFor(project));
+    const result = await api.check(project, overridesFor(project), viewOverride(project));
     if (seq !== p.seq) return result;   // une vérification plus récente est déjà partie
     // Un diagnostic sur le texte d'un nœud de code dit sa ligne.
     p.checked = (result.diagnostics || []).map((d) => (d.line > 0 ? { ...d, message: `Ligne ${d.line} : ${d.message}` } : d));

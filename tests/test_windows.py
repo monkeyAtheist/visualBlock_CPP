@@ -2,7 +2,7 @@
 (x86_64-w64-mingw32-g++) et exécutés par Wine. Les branches Windows du runtime s'exécutent enfin : les arguments relus par
 GetCommandLineW, Winsock, le serveur de la face-avant, la fenêtre d'un programme à IHM lancée par CreateProcessW, le
 profil du navigateur sous %LOCALAPPDATA%, un programme sans console (-mwindows) ; un programme dont l'IHM est une vue web,
-dont l'outil de Windows lit le dossier.
+écrite à la main ou dessinée, dont l'outil de Windows lit le dossier et enregistre le modèle.
 
 Ce que ces essais auraient vu : la 0.59 et la 0.60 refusaient « --filaire-face » sous Windows (« argument inconnu »,
 corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne le montrait.
@@ -46,6 +46,9 @@ from test_core import cli, make_project, node, wire
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_variables import const, show
+from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
+from test_vue_dessinee import MODELE as MODELE_DESSINE
+from test_vue_dessinee import PAGE_DESSINEE, brut
 from test_vue_web import MODELE as MODELE_VUE
 from test_vue_web import PAGE as PAGE_VUE
 from test_vue_web import POINT_PNG, vue
@@ -368,7 +371,7 @@ def test_une_vue_web(tmp_path, outil, lance):
     dans un sous-dossier, dont les fins de ligne restent celles du disque, une image — et génère les fichiers de celui de
     Linux, à l'octet près : les chemins de la vue y sont écrits avec « / ». Le programme qu'il compile, sans console, sert
     sa vue, filaire.js et vue.json ; il vit et finit comme un programme dont la face-avant est l'IHM. Par l'éditeur que
-    sert l'outil de Windows, un projet reçoit sa vue de départ : les fichiers de l'outil, tels quels."""
+    sert l'outil de Windows, un projet reçoit sa vue de départ, dessinée et encore vide : le modèle de l'outil, tel quel."""
     fichiers = {"index.html": PAGE_VUE, "css/style.css": "p { color: #18222e; }\r\n", "images/point.png": POINT_PNG}
     for cote in ("w", "l"):
         vue(projet(tmp_path / cote, {"Main": boucle()}, nom="Compteur"), MODELE_VUE, fichiers)
@@ -409,9 +412,9 @@ def test_une_vue_web(tmp_path, outil, lance):
     neuf = projet(tmp_path / "w", {"Main": boucle()}, nom="Neuf")
     with ServeurWindows(outil, str(tmp_path / "w")) as srv:
         assert srv.post("/api/project/ihm", {"project": "Neuf", "kind": "web"}) == (200, {"ok": True, "rewritten": False, "created": "ihm/principale"})
-        for f in ("index.html", "vue.ihm.json"):
-            with open(os.path.join(ROOT, "resources", "vue", f), "rb") as attendu, open(os.path.join(neuf, "ihm", "principale", f), "rb") as ecrit:
-                assert ecrit.read() == attendu.read(), f
+        with open(os.path.join(ROOT, "resources", "vue", "vue.ihm.json"), "rb") as attendu, open(os.path.join(neuf, "ihm", "principale", "vue.ihm.json"), "rb") as ecrit:
+            assert ecrit.read() == attendu.read()
+        assert os.listdir(os.path.join(neuf, "ihm", "principale")) == ["vue.ihm.json"]
         with open(os.path.join(neuf, "project.json"), "rb") as f:
             manifeste = f.read()
         assert b"\r" not in manifeste and json.loads(manifeste)["ihm"] == {"kind": "web", "view": "principale"}
@@ -420,9 +423,83 @@ def test_une_vue_web(tmp_path, outil, lance):
         assert srv.post("/api/project/ihm", {"project": "Neuf", "kind": "panel"}) == (200, {"ok": True, "rewritten": True})
         with open(os.path.join(neuf, "Main.vi.json"), "rb") as f:
             vi = f.read()
-        assert b"\r" not in vi and json.loads(vi)["panel"]["ihm"]["on"] is True and os.path.exists(os.path.join(neuf, "ihm", "principale", "index.html"))
+        assert b"\r" not in vi and json.loads(vi)["panel"]["ihm"]["on"] is True and os.path.exists(os.path.join(neuf, "ihm", "principale", "vue.ihm.json"))
     code, out = filaire(outil, "check", "Neuf", cwd=tmp_path / "w")
     assert code == 0 and "aucune erreur" in out, out
+
+
+def test_une_vue_dessinee(tmp_path, outil, lance):
+    """Une vue dessinée, sous Windows. L'outil de Windows lit le modèle de la vue et les fichiers de son dossier, et génère
+    les fichiers de celui de Linux, à l'octet près. Le programme qu'il compile sert la page qui dessine la vue et ses
+    modules, sous « filaire/ » — une barre oblique inverse n'y mène pas —, la feuille de style et le script de
+    l'utilisateur, l'image, et vue.json avec ses éléments ; il vit et finit comme tout programme à IHM. Par l'éditeur que
+    sert l'outil de Windows : le modèle s'enregistre comme sous Linux, à l'octet près, sans retour chariot ; la page de
+    départ d'une vue écrite à la main est celle de l'outil, telle quelle ; une image arrive dans le dossier avec ses
+    octets, et en revient."""
+    for cote in ("w", "l"):
+        vue(projet(tmp_path / cote, {"Main": boucle()}, nom="Compteur"), MODELE_DESSINE, FICHIERS_DESSINES)
+    code, out = filaire(outil, "check", "Compteur", cwd=tmp_path / "w")
+    assert code == 0 and "aucune erreur" in out, out
+    code, out = filaire(outil, "gen", "Compteur", cwd=tmp_path / "w")
+    assert code == 0, out
+    assert cli("gen", str(tmp_path / "l" / "Compteur"))[0] == 0
+    w, l = tmp_path / "w" / "Compteur" / "build" / "gen", tmp_path / "l" / "Compteur" / "build" / "gen"
+    assert sorted(os.listdir(w)) == sorted(os.listdir(l)) and "fl_ihm_page.cpp" in os.listdir(l)
+    for f in os.listdir(l):
+        assert (w / f).read_bytes() == (l / f).read_bytes(), f
+    assert '{"filaire/js/vue.js", "text/javascript; charset=utf-8", ' in (w / "fl_ihm_page.cpp").read_text(encoding="utf-8")
+    code, out = filaire(outil, "build", "Compteur", cwd=tmp_path / "w")
+    assert code == 0 and " -mwindows" in out and "-o bin/Compteur.exe" in out, out[-1500:]
+    exe = str(tmp_path / "w" / "Compteur" / "build" / "bin" / "Compteur.exe")
+    p = lance(exe, "--gain=3", cwd=tmp_path / "w" / "Compteur", FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    for adresse, source, _ in PAGE_DESSINEE:
+        with open(os.path.join(ROOT, source), "rb") as f:
+            assert p.brut("GET", "/" if adresse == "index.html" else "/" + adresse) == (200, f.read()), adresse
+    assert p.brut("GET", "/perso.css") == (200, FICHIERS_DESSINES["perso.css"].encode("utf-8")) and p.brut("GET", "/logo.png") == (200, POINT_PNG)
+    modele = json.loads(p.brut("GET", "/vue.json")[1].decode("utf-8"))
+    assert (modele["title"], modele["drawn"], modele["fit"], [e["id"] for e in modele["items"]]) == ("Compteur dessiné", True, "scale", [e["id"] for e in MODELE_DESSINE["items"]])
+    assert p.brut("GET", "/filaire\\js\\vue.js")[0] == 404 and p.brut("GET", "/vue.ihm.json")[0] == 404 and p.brut("GET", "/filaire/js/designer.js")[0] == 404
+    assert p.demande("POST", "/hello", {"page": "p1", "traced": {"memo": 8}, "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("tours", 0) >= 3 and "seuil" in q.valeurs)
+    assert p.demande("POST", "/set", {"id": "gain", "value": 10})[1]["ok"] is True
+    assert p.demande("POST", "/set", {"id": "seuil", "value": 2000000})[1]["ok"] is True               # la variable locale qu'un élément règle
+    p.attend(lambda q: q.valeurs.get("gain") == 10 and q.valeurs.get("seuil") == 2000000)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    # L'éditeur : le modèle enregistré, la page de départ, une image.
+    dossier = {cote: os.path.join(str(tmp_path / cote), "Compteur", "ihm", "principale") for cote in ("w", "l")}
+    nouveau = {"window": {"title": "Banc d'été", "w": 500, "h": 300, "fit": "scale"},
+               "items": MODELE_DESSINE["items"] + [{"id": "note", "kind": "html", "x": 10, "y": 10, "html": "<p>Écrit\nsur deux lignes</p>"}]}
+    with ServeurWindows(outil, str(tmp_path / "w")) as srv, Server(workspace=str(tmp_path / "l")) as linux:
+        lus = {}
+        for cote, serveur in (("w", srv), ("l", linux)):
+            code, lue = serveur.get("/api/view?project=Compteur")
+            assert code == 200 and [f["path"] for f in lue["files"]] == ["logo.png", "perso.css", "perso.js"], lue
+            code, res = serveur.post("/api/view/save", {"project": "Compteur", "model": nouveau, "digest": lue["digest"]})
+            assert code == 200 and res["ok"] is True, res
+            lus[cote] = (lue["model"], lue["digest"], res["digest"])
+        assert lus["w"] == lus["l"]
+        with open(os.path.join(dossier["w"], "vue.ihm.json"), "rb") as f, open(os.path.join(dossier["l"], "vue.ihm.json"), "rb") as g:
+            ecrit = f.read()
+            assert ecrit == g.read() and b"\r" not in ecrit and "Banc d'été".encode("utf-8") in ecrit
+        code, refus = srv.post("/api/view/save", {"project": "Compteur", "model": nouveau, "digest": lus["w"][1]})
+        assert code == 409 and "a changé sur le disque" in refus["error"], refus
+        assert srv.post("/api/view/page", {"project": "Compteur"}) == (200, {"ok": True, "created": True})
+        with open(os.path.join(ROOT, "resources", "vue", "index.html"), "rb") as attendu, open(os.path.join(dossier["w"], "index.html"), "rb") as f:
+            assert f.read() == attendu.read()
+        image = POINT_PNG + b"\r\n\x1a\n"                                                             # ce qu'une écriture en mode texte abîmerait
+        code, _, corps = brut(srv, "POST", "/api/view/file?project=Compteur&name=images/point.png", image)
+        assert code == 200 and json.loads(corps) == {"ok": True, "name": "images/point.png"}, corps
+        with open(os.path.join(dossier["w"], "images", "point.png"), "rb") as f:
+            assert f.read() == image
+        assert brut(srv, "GET", "/api/view/file?project=Compteur&name=images/point.png") == (200, "image/png", image)
+        assert [f["path"] for f in srv.get("/api/view?project=Compteur")[1]["files"]] == ["images/point.png", "index.html", "logo.png", "perso.css", "perso.js"]
+        for nom in ("..%5Cx.png", "images%5Cautre.png", "images%5C..%5C..%5Cx.png", "C:%5Cx.png"):       # une barre oblique inverse n'est pas un chemin de la vue
+            assert brut(srv, "POST", "/api/view/file?project=Compteur&name=" + nom, image)[0] == 400, nom
+            assert brut(srv, "GET", "/api/view/file?project=Compteur&name=" + nom)[0] == 404, nom
+        assert not os.path.exists(os.path.join(str(tmp_path / "w"), "Compteur", "x.png")) and os.listdir(os.path.join(dossier["w"], "images")) == ["point.png"]
+    code, out = filaire(outil, "check", "Compteur", cwd=tmp_path / "w")
+    assert code == 0, out
 
 
 def test_bibliotheque_windows(tmp_path, outil):

@@ -697,7 +697,8 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
             }
             view = found.size() == 1 ? found.front() : std::string(kViewName);
         }
-        // Une vue sans modèle : la page de départ, sans toucher à ce qui s'y trouve déjà.
+        // Une vue sans modèle : celui d'une vue dessinée encore vide, sans toucher à ce qui s'y trouve déjà. Un dossier où
+        // l'on a déjà écrit une page (index.html) garde sa page : son modèle la nomme, et la vue reste écrite à la main.
         const fs::path dir = projectDir(project) / kIhmDir / toPath(view);
         if (!fs::is_regular_file(dir / kViewFile, ec)) {
             std::vector<std::pair<std::string, std::string>> files;
@@ -706,6 +707,11 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
             if (ec) {
                 err = "Impossible de créer le dossier de la vue web, " + std::string(kIhmDir) + "/" + view + ".";
                 return false;
+            }
+            if (fs::is_regular_file(dir / "index.html", ec)) {
+                Json model = Json::object();
+                model.set("page", "index.html");
+                files = {{kViewFile, viewText(loadView(projectDir(project), view, &model))}};
             }
             for (const auto& file : files) {
                 const fs::path target = dir / toPath(file.first);
@@ -756,6 +762,142 @@ bool Workspace::setIhm(const std::string& project, const std::string& kind, std:
         return writeManifest(project, manifest, err);
     }
     return true;
+}
+
+// --- La vue web, pour l'éditeur visuel ------------------------------------------------------------------------------
+
+namespace {
+
+// Le dossier de la vue web que le projet a choisie ; faux, et pourquoi, s'il n'en a pas.
+bool viewOf(const Workspace& ws, const std::string& project, Project& p, std::string& err)
+{
+    if (!ws.load(project, p, err)) return false;
+    std::error_code ec;
+    if (!p.hasView() || !isViewName(p.ihmView) || !fs::is_directory(p.view.dir, ec)) {
+        err = "Le projet « " + project + " » n'a pas de vue web : choisissez « Vue web » dans « IHM du programme », au menu du projet.";
+        return false;
+    }
+    return true;
+}
+
+// Les images qu'une vue montre : ce que l'éditeur accepte d'y ajouter.
+bool isImageName(const std::string& name)
+{
+    const std::string lower = toLowerAscii(name);
+    for (const char* ext : {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico"})
+        if (endsWith(lower, ext) && lower.size() > std::string(ext).size()) return true;
+    return false;
+}
+
+}  // namespace
+
+bool Workspace::readView(const std::string& project, Json& out, std::string& err) const
+{
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    const View& view = p.view;
+    out = Json::object();
+    out.set("name", Json(view.name));
+    out.set("dir", Json(std::string(kIhmDir) + "/" + view.name));
+    out.set("model", viewModel(view));
+    Json files = Json::array();
+    for (const ViewFile& f : view.files) {
+        Json fj = Json::object();
+        fj.set("path", Json(f.path));
+        fj.set("size", Json(static_cast<double>(f.size)));
+        files.push(fj);
+    }
+    out.set("files", files);
+    std::string raw;
+    out.set("digest", Json(readFile(view.dir / kViewFile, raw) ? contentDigest(raw) : std::string()));
+    return true;
+}
+
+bool Workspace::saveView(const std::string& project, const Json& model, std::string& digest, bool& conflict, std::string& err)
+{
+    conflict = false;
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    if (!model.isObject() || model["format"].asInt(1) > kViewFormat) {
+        err = "Le modèle de la vue ne se lit pas.";
+        return false;
+    }
+    const fs::path path = p.view.dir / kViewFile;
+    std::string raw;
+    std::error_code ec;
+    const bool present = fs::is_regular_file(path, ec) && readFile(path, raw);
+    if (!digest.empty() && (!present || contentDigest(raw) != digest)) {
+        conflict = true;
+        err = std::string(present ? "Le modèle de la vue, " : "Le modèle de la vue n'est plus sur le disque : ") + kIhmDir + "/" + p.ihmView + "/" + kViewFile +
+              (present ? ", a changé sur le disque depuis son ouverture : un autre programme l'a modifié." : ".");
+        return false;
+    }
+    const std::string text = viewText(loadView(projectDir(project), p.ihmView, &model));
+    if (!writeFile(path, text, &err)) return false;
+    digest = contentDigest(text);
+    return true;
+}
+
+bool Workspace::viewPage(const std::string& project, bool& created, std::string& err)
+{
+    created = false;
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    const fs::path page = p.view.dir / "index.html";
+    std::error_code ec;
+    if (fs::exists(page, ec)) return true;
+    std::string html;
+    if (!starterPage(html, err) || !writeFile(page, html, &err)) return false;
+    created = true;
+    return true;
+}
+
+bool Workspace::readViewFile(const std::string& project, const std::string& name, std::string& data, std::string& err) const
+{
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    std::error_code ec;
+    // Les images seulement : c'est ce que l'éditeur montre d'un dossier dont il ne connaît pas le contenu.
+    if (!isViewFilePath(name) || !isImageName(name) || !fs::is_regular_file(p.view.dir / toPath(name), ec) || !readFile(p.view.dir / toPath(name), data)) {
+        err = "La vue n'a pas d'image « " + name + " ».";
+        return false;
+    }
+    return true;
+}
+
+bool Workspace::addViewFile(const std::string& project, std::string& name, const std::string& data, std::string& err)
+{
+    Project p;
+    if (!viewOf(*this, project, p, err)) return false;
+    if (!isViewFilePath(name) || !isImageName(name)) {
+        err = "« " + name + " » ne convient pas : une image (png, jpg, gif, svg, webp, bmp, ico), au nom fait de lettres sans accent, de chiffres, de « - », « _ » et « . ».";
+        return false;
+    }
+    if (data.empty() || data.size() > kViewBytes) {
+        err = data.empty() ? "« " + name + " » est vide." : "« " + name + " » est trop lourd pour une vue, que le programme emporte.";
+        return false;
+    }
+    // Le même fichier, déjà là : rien à faire. Un autre sous ce nom : celui-ci en prend un libre.
+    const std::size_t dot = name.rfind('.');
+    const std::string stem = name.substr(0, dot);
+    const std::string ext = name.substr(dot);
+    std::error_code ec;
+    for (int k = 1; k < 1000; ++k) {
+        const std::string candidate = k == 1 ? name : stem + "-" + std::to_string(k) + ext;
+        const fs::path target = p.view.dir / toPath(candidate);
+        std::string present;
+        if (fs::exists(target, ec)) {
+            if (!readFile(target, present) || present != data) continue;
+            name = candidate;
+            return true;
+        }
+        fs::create_directories(target.parent_path(), ec);
+        if (!writeFile(target, data, &err)) return false;
+        name = candidate;
+        return true;
+    }
+    err = "Trop de fichiers portent déjà ce nom dans le dossier de la vue.";
+    return false;
 }
 
 namespace {

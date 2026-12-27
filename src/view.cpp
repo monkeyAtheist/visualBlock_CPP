@@ -18,7 +18,7 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-const int kViewFormat = 1;
+const int kViewFormat = 2;   // 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
 // 2026), et le programme les garde en mémoire.
 const std::uintmax_t kViewBytes = 8u * 1024u * 1024u;
@@ -32,10 +32,56 @@ const int kMaxViewSide = 10000;
 const int kViewWidth = 640;               // la fenêtre d'une vue qui n'en dit rien
 const int kViewHeight = 480;
 const std::size_t kMaxViewVars = 500;
+const std::size_t kMaxViewItems = 2000;   // les éléments d'une vue dessinée
+const std::size_t kMaxViewHtml = 65536;   // les octets d'un bloc de HTML
+const int kMaxViewPlace = 100000;         // la place d'un élément, en pixels
+const int kMinItemSide = 10;              // ses côtés, quand il les dit
+const int kMaxItemSide = 10000;
 
 // Les fichiers que le programme sert lui-même sous ces noms, et les adresses de son serveur (panel_transport.h) : un
 // fichier du dossier ne peut pas les porter.
 const char* const kReserved[] = {"filaire.js", "vue.json", "state", "set", "hello", "bye", "answer"};
+// Le dossier où le programme sert la page qui dessine une vue, sa feuille de style et ses modules.
+const char* const kDrawnDir = "filaire/";
+
+// La page d'une vue dessinée : ce que le programme sert, la ressource de l'outil, son type. Ce sont les fichiers de
+// l'éditeur qui dessinent une vue et ses éléments ; js/vue.js les fait vivre, par filaire.js.
+const char* const kDrawnPage[][3] = {
+    {"index.html", "web/vue.html", "text/html; charset=utf-8"},
+    {"filaire/style.css", "web/style.css", "text/css; charset=utf-8"},
+    {"filaire/vue.css", "web/vue.css", "text/css; charset=utf-8"},
+    {"filaire/js/vue.js", "web/js/vue.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/viewsheet.js", "web/js/viewsheet.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/graph.js", "web/js/graph.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/plot.js", "web/js/plot.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
+};
+// La feuille de style et le script que l'utilisateur ajoute à une vue dessinée, s'ils sont dans son dossier.
+const char* const kOwnStyle = "perso.css";
+const char* const kOwnScript = "perso.js";
+
+// Les formes d'un élément lié — celles des éléments d'une face-avant (web/js/elements.js) — et les décors, avec leur nom.
+const std::pair<const char*, const char*> kForms[] = {
+    {"button", "un bouton"},      {"switch", "un interrupteur"},  {"check", "une case à cocher"}, {"led", "un voyant"},
+    {"field", "un champ"},        {"slider", "une glissière"},    {"bar", "une barre"},           {"select", "une liste déroulante"},
+    {"text", "un texte"},         {"list", "une liste"},          {"group", "un groupe"},         {"chart", "un graphe déroulant"},
+    {"graph", "un graphe"},       {"xy", "un graphe XY"},
+};
+const std::pair<const char*, const char*> kDecors[] = {
+    {"label", "un texte"}, {"frame", "un cadre"}, {"image", "une image"}, {"html", "un bloc de HTML"},
+};
+
+// La forme sous laquelle un élément lié est dessiné, nommée comme dans la palette de l'éditeur : un champ qu'on ne règle
+// pas est un afficheur, un texte se saisit ou s'affiche.
+std::string drawnKindName(const std::string& kind, bool control)
+{
+    if (kind == "field" && !control) return "un afficheur";
+    if (kind == "text") return control ? "un champ de texte" : "un afficheur de texte";
+    return viewKindName(kind);
+}
 
 std::string where(const View& view)
 {
@@ -154,7 +200,7 @@ void listFiles(View& view)
             odd.push_back(rel);
             continue;
         }
-        bool reserved = false;
+        bool reserved = startsWith(rel, kDrawnDir);
         for (const char* taken : kReserved) reserved = reserved || rel == taken;
         if (reserved) {
             view.remarks.push_back(where(view) + "/" + rel + " : ce nom est celui d'un fichier ou d'une adresse que le programme sert lui-même. Le fichier du dossier est ignoré.");
@@ -283,46 +329,129 @@ bool isViewName(const std::string& name)
     return true;
 }
 
-View loadView(const fs::path& projectDir, const std::string& name)
+bool isViewForm(const std::string& kind)
 {
-    View view;
-    view.name = name;
-    view.window = readWindow(Json());
-    if (!isViewName(name)) {
-        view.problems.push_back("project.json : « " + name + " » ne convient pas au nom d'une vue (des lettres sans accent, des chiffres, « - » et « _ », quarante au plus).");
-        return view;
+    return std::any_of(std::begin(kForms), std::end(kForms), [&](const auto& f) { return kind == f.first; });
+}
+
+bool isViewDecor(const std::string& kind)
+{
+    return std::any_of(std::begin(kDecors), std::end(kDecors), [&](const auto& d) { return kind == d.first; });
+}
+
+std::string viewKindName(const std::string& kind)
+{
+    for (const auto& f : kForms)
+        if (kind == f.first) return f.second;
+    for (const auto& d : kDecors)
+        if (kind == d.first) return d.second;
+    return "un élément";
+}
+
+bool isViewFilePath(const std::string& path)
+{
+    if (path.empty() || path.size() > 200 || startsWith(path, kDrawnDir)) return false;
+    for (const std::string& segment : split(path, '/'))
+        if (!plainSegment(segment) || litter(segment)) return false;
+    for (const char* taken : kReserved)
+        if (path == taken) return false;
+    return path != kViewFile;
+}
+
+std::string viewFileType(const std::string& path)
+{
+    return mimeOf(path);
+}
+
+namespace {
+
+// Le nom d'un élément : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ » ; quarante au plus. C'est
+// aussi son identifiant dans la page (« #e3 »), que la feuille de style et le script de l'utilisateur nomment : il ne
+// commence pas par « filaire », le nom de ce que la page du programme pose elle-même.
+bool isItemName(const std::string& id)
+{
+    const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
+    if (id.empty() || id.size() > 40 || !letter(id[0]) || startsWith(toLowerAscii(id), "filaire")) return false;
+    return std::all_of(id.begin(), id.end(), [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
+}
+
+// Les éléments du modèle : ce qu'on y comprend, chacun sous un nom à lui. Ses clés connues d'abord, dans leur ordre ; ses
+// réglages ensuite, tels qu'ils sont écrits.
+void readItems(View& view, const Json& list, const std::string& model)
+{
+    static const char* const kHead[] = {"id", "kind", "var", "role", "x", "y", "w", "h"};
+    std::set<std::string> names;
+    for (const Json& ij : list.items()) {
+        const std::string kind = ij["kind"].asString();
+        if (!ij.isObject() || kind.empty()) {
+            view.remarks.push_back(model + " : une ligne de « items » ne dit pas ce qu'elle est (« kind »). Elle est ignorée.");
+            continue;
+        }
+        const bool decor = isViewDecor(kind);
+        if (!decor && !isViewForm(kind)) {
+            view.remarks.push_back(model + " : « " + kind + " » n'est pas une sorte d'élément que cette version de l'outil connaît. L'élément est ignoré.");
+            continue;
+        }
+        ViewItem item;
+        item.kind = kind;
+        item.id = ij["id"].asString();
+        if (!item.id.empty() && !isItemName(item.id)) {
+            view.remarks.push_back(model + " : « " + item.id + " » ne convient pas au nom d'un élément (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                   "quarante au plus, sans commencer par « filaire »). L'élément est ignoré.");
+            continue;
+        }
+        if (!item.id.empty() && !names.insert(item.id).second) {
+            view.remarks.push_back(model + " : deux éléments portent le nom « " + item.id + " ». Le second est ignoré.");
+            continue;
+        }
+        const std::string role = decor ? std::string() : ij["role"].asString();
+        if (!role.empty() && role != "control" && role != "indicator") {
+            view.problems.push_back(model + " : le rôle « " + role + " » de l'élément « " + item.id + " » n'est pas connu (« control », une commande, ou « indicator », un indicateur).");
+            continue;
+        }
+        if (kind == "html" && ij["html"].asString().size() > kMaxViewHtml) {
+            view.problems.push_back(model + " : le bloc de HTML « " + item.id + " » dépasse " + std::to_string(kMaxViewHtml / 1024) + " Ko. Mettez son contenu dans un fichier de la vue.");
+            continue;
+        }
+        if (view.items.size() >= kMaxViewItems) {
+            view.problems.push_back(label(view) + " a plus de " + std::to_string(kMaxViewItems) + " éléments.");
+            break;
+        }
+        item.var = decor ? std::string() : ij["var"].asString();
+        Json data = Json::object();
+        data.set("id", Json(item.id));
+        data.set("kind", Json(kind));
+        if (!item.var.empty()) data.set("var", Json(item.var));
+        if (!role.empty()) data.set("role", Json(role));
+        data.set("x", Json(whole(ij["x"], 0, kMaxViewPlace, 0)));
+        data.set("y", Json(whole(ij["y"], 0, kMaxViewPlace, 0)));
+        for (const char* side : {"w", "h"})
+            if (ij[side].isNumber() && ij[side].asNumber() > 0) data.set(side, Json(whole(ij[side], kMinItemSide, kMaxItemSide, kMinItemSide)));
+        for (const Json::Member& m : ij.members()) {
+            const bool head = std::any_of(std::begin(kHead), std::end(kHead), [&](const char* k) { return m.first == k; });
+            if (!head && !m.second.isNull()) data.set(m.first, m.second);
+        }
+        item.data = std::move(data);
+        view.items.push_back(std::move(item));
     }
-    view.dir = projectDir / kIhmDir / toPath(name);
-    std::error_code ec;
-    if (!fs::is_directory(view.dir, ec)) {
-        view.problems.push_back(label(view) + " : son dossier, " + where(view) + ", n'existe pas dans le projet.");
-        return view;
+    // Un élément qui ne dit pas son nom en reçoit un, libre : « e1 », « e2 »…
+    int next = 1;
+    for (ViewItem& item : view.items) {
+        if (!item.id.empty()) continue;
+        while (names.count("e" + std::to_string(next))) ++next;
+        item.id = "e" + std::to_string(next);
+        names.insert(item.id);
+        item.data.set("id", Json(item.id));
     }
-    const std::string model = where(view) + "/" + kViewFile;
-    std::string text;
-    if (!readFile(view.dir / kViewFile, text)) {
-        view.problems.push_back(label(view) + " : son modèle, " + model + ", n'existe pas ou ne se lit pas.");
-        return view;
-    }
-    Json j;
-    try {
-        j = Json::parse(text);
-    } catch (const JsonError& e) {
-        view.problems.push_back(model + " : " + e.what());
-        return view;
-    }
-    if (!j.isObject()) {
-        view.problems.push_back(model + " : un objet JSON est attendu.");
-        return view;
-    }
-    view.format = j["format"].asInt(1);
-    if (view.format > kViewFormat) {
-        view.problems.push_back(model + " : format plus récent que cette version de l'outil.");
-        return view;
-    }
+}
+
+// Le modèle, lu dans la vue : la fenêtre, la page, les éléments, les variables locales liées.
+void readModel(View& view, const Json& j, const std::string& model)
+{
     view.window = readWindow(j["window"]);
     view.hasItems = j["items"].isArray();
     view.page = j["page"].asString();
+    readItems(view, j["items"], model);
     // « vars » : ce qu'on y comprend, une fois chacune.
     std::set<std::string> named;
     for (const Json& vj : j["vars"].items()) {
@@ -343,12 +472,15 @@ View loadView(const fs::path& projectDir, const std::string& name)
         if (view.vars.size() >= kMaxViewVars) continue;
         view.vars.push_back({var, role});
     }
-    listFiles(view);
-    // La page : un fichier du dossier, à sa racine — c'est à « / » que le programme la sert, et ses liens partent de là.
+}
+
+// La page écrite à la main : un fichier du dossier, à sa racine — c'est à « / » que le programme la sert, et ses liens
+// partent de là.
+void checkPage(View& view, const std::string& model)
+{
     if (view.page.empty()) {
-        view.problems.push_back(view.hasItems ? label(view) + " décrit des éléments (« items »), que seul l'éditeur visuel saura dessiner : cette version de l'outil ne sert "
-                                                                "qu'une page écrite à la main (« page »)."
-                                              : label(view) + " ne nomme pas sa page : ajoutez « \"page\": \"index.html\" » à " + model + ".");
+        view.problems.push_back(label(view) + " n'a ni éléments ni page : ouvrez-la dans l'éditeur (« Vue web », sous le projet) pour la dessiner, ou ajoutez « \"page\": "
+                                              "\"index.html\" » à " + model + " pour l'écrire à la main.");
     } else if (view.page.find('/') != std::string::npos || view.page.find('\\') != std::string::npos) {
         view.problems.push_back(label(view) + " : sa page, « " + view.page + " », doit être à la racine de son dossier, " + where(view) +
                                 " — le programme la sert à « / », et ses liens partent de là.");
@@ -373,7 +505,189 @@ View loadView(const fs::path& projectDir, const std::string& name)
             view.remarks.push_back(where(view) + "/" + view.page + " ne charge pas filaire.js (<script src=\"filaire.js\"></script>) : le programme attendrait en vain que sa page "
                                    "se présente, et s'arrêterait au bout d'une minute.");
     }
+}
+
+// Une vue dessinée : ce que ses décors nomment se trouve dans son dossier.
+void checkDrawn(View& view)
+{
+    const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
+    // La page est celle que le programme dessine : un index.html resté dans le dossier n'est pas servi.
+    if (has("index.html"))
+        view.remarks.push_back(where(view) + "/index.html : la vue est dessinée, et le programme sert à cette adresse la page qui la dessine. Ce fichier-ci n'est pas servi.");
+    for (const ViewItem& item : view.items) {
+        if (item.kind != "image") continue;
+        const std::string src = item.data["src"].asString();
+        if (src.empty()) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » ne nomme pas son fichier (« src »).");
+        else if (!has(src)) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » nomme « " + src + " », qui n'est pas dans le dossier de la vue, " + where(view) + ".");
+    }
+}
+
+}  // namespace
+
+View loadView(const fs::path& projectDir, const std::string& name, const Json* given)
+{
+    View view;
+    view.name = name;
+    view.window = readWindow(Json());
+    if (!isViewName(name)) {
+        view.problems.push_back("project.json : « " + name + " » ne convient pas au nom d'une vue (des lettres sans accent, des chiffres, « - » et « _ », quarante au plus).");
+        return view;
+    }
+    view.dir = projectDir / kIhmDir / toPath(name);
+    std::error_code ec;
+    if (!fs::is_directory(view.dir, ec)) {
+        view.problems.push_back(label(view) + " : son dossier, " + where(view) + ", n'existe pas dans le projet.");
+        return view;
+    }
+    const std::string model = where(view) + "/" + kViewFile;
+    Json j;
+    if (given) {
+        j = *given;
+    } else {
+        std::string text;
+        if (!readFile(view.dir / kViewFile, text)) {
+            view.problems.push_back(label(view) + " : son modèle, " + model + ", n'existe pas ou ne se lit pas.");
+            return view;
+        }
+        try {
+            j = Json::parse(text);
+        } catch (const JsonError& e) {
+            view.problems.push_back(model + " : " + e.what());
+            return view;
+        }
+    }
+    if (!j.isObject()) {
+        view.problems.push_back(model + " : un objet JSON est attendu.");
+        return view;
+    }
+    view.format = j["format"].asInt(1);
+    if (view.format > kViewFormat) {
+        view.problems.push_back(model + " : format plus récent que cette version de l'outil.");
+        return view;
+    }
+    readModel(view, j, model);
+    listFiles(view);
+    if (view.drawn()) checkDrawn(view);
+    else checkPage(view, model);
     return view;
+}
+
+Json viewModel(const View& view)
+{
+    Json j = Json::object();
+    j.set("format", Json(view.hasItems ? 2 : 1));
+    j.set("window", view.window);
+    if (!view.page.empty()) j.set("page", Json(view.page));
+    if (view.hasItems) {
+        Json items = Json::array();
+        for (const ViewItem& item : view.items) items.push(item.data);
+        j.set("items", items);
+    }
+    if (!view.vars.empty()) {
+        Json vars = Json::array();
+        for (const ViewVar& vv : view.vars) {
+            Json vj = Json::object();
+            vj.set("var", Json(vv.var));
+            if (!vv.role.empty()) vj.set("role", Json(vv.role));
+            vars.push(vj);
+        }
+        j.set("vars", vars);
+    }
+    return j;
+}
+
+std::string viewText(const View& view)
+{
+    const Json j = viewModel(view);
+    std::string s = "{\n  \"format\": " + std::to_string(j["format"].asInt(1)) + ",\n  \"window\": " + j["window"].dumpInline();
+    if (j.has("page")) s += ",\n  \"page\": " + Json::quote(view.page);
+    for (const char* key : {"items", "vars"}) {
+        if (!j.has(key)) continue;
+        s += std::string(",\n  \"") + key + "\": [";
+        const std::vector<Json>& list = j[key].items();
+        for (std::size_t k = 0; k < list.size(); ++k) s += (k ? ",\n    " : "\n    ") + list[k].dumpInline();
+        s += list.empty() ? "]" : "\n  ]";
+    }
+    return s + "\n}\n";
+}
+
+namespace {
+
+// Les graphes qui conviennent à un type, celui d'office en premier (plotStyles et shapeOf, web/js/plot.js). Un cluster se
+// trace d'après ses champs : un signal (un seul tableau de nombres, et un pas nommé « dt », « dx » ou « pas »), des
+// abscisses et des ordonnées (deux tableaux de nombres), un point (deux nombres).
+std::vector<std::string> plotForms(Type t, const ProjectAnalysis& analysis)
+{
+    if (isDict(t)) return {};
+    if (isRealBase(t.base)) {
+        if (t.rank == 0) return {"chart"};
+        if (t.rank == 1) return {"graph"};
+        if (t.rank == 2) return {"graph", "xy"};
+        return {};
+    }
+    if (t.base == Base::Matrix) {
+        if (t.rank == 0) return {"graph", "xy"};
+        return {};
+    }
+    if (t.base == Base::Complex) {
+        if (t.rank == 1) return {"xy", "graph"};
+        if (t.rank == 2) return {"xy"};
+        return {};
+    }
+    const TypeInfo* info = t.base == Base::Cluster ? analysis.findType(t) : nullptr;
+    if (!info) return {};
+    std::size_t arrays = 0;
+    std::size_t numbers = 0;
+    bool step = false;
+    for (const FieldInfo& f : info->fields) {
+        if (!isRealBase(f.type.base) || isDict(f.type)) continue;
+        if (f.type.rank == 1) ++arrays;
+        if (f.type.rank != 0) continue;
+        ++numbers;
+        const std::string name = toLowerAscii(trim(f.name));
+        step = step || name == "dt" || name == "dx" || name == "pas";
+    }
+    if (arrays == 1 && step) {
+        if (t.rank <= 1) return {"graph"};   // un signal
+        return {};
+    }
+    if (info->fields.size() == 2 && arrays == 2) {
+        if (t.rank <= 1) return {"xy"};      // des abscisses et des ordonnées
+        return {};
+    }
+    if (info->fields.size() == 2 && numbers == 2 && t.rank == 1) return {"xy"};   // des points
+    return {};
+}
+
+}  // namespace
+
+std::vector<std::string> viewForms(Type t, bool control, const ProjectAnalysis& analysis)
+{
+    std::vector<std::string> forms;
+    bool plots = !control;
+    if (t == Type::Bool) {
+        if (control) forms = {"button", "switch", "check"};
+        else forms = {"led", "check"};
+        plots = false;
+    } else if (isNumeric(t)) {
+        if (control) forms = {"field", "slider"};
+        else forms = {"field", "bar"};
+    } else if (t.base == Base::Enum && t.rank == 0) {
+        forms = {control ? "select" : "field"};
+        plots = false;
+    } else if (t.base == Base::Cluster && t.rank == 0) {
+        forms = {"group"};
+    } else if (t.base == Base::String && t.rank == 0) {
+        forms = {"text"};
+        plots = false;
+    } else if (t.rank == 1 && !control) {
+        forms = {"list", "text"};
+    } else {
+        forms = {"text"};
+    }
+    if (plots)
+        for (const std::string& plot : plotForms(t, analysis)) forms.push_back(plot);
+    return forms;
 }
 
 ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
@@ -435,6 +749,80 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
         }
         roles[v->id] = role;
         links.bound[v->id] = control;
+    }
+    // Les éléments d'une vue dessinée : chacun montre une variable, sous une forme qui convient à son type et à son rôle.
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            if (isViewDecor(item.kind)) continue;
+            const std::string said = label(view) + " : l'élément « " + item.id + " » (" + viewKindName(item.kind) + ")";
+            if (item.var.empty()) {
+                links.warnings.push_back(said + " n'est lié à aucune variable : il est dessiné, et ne fait rien.");
+                continue;
+            }
+            std::string why;
+            const VarInfo* v = find(item.var, why);
+            if (!v) {
+                links.errors.push_back(said + " montre « " + item.var + " » : " + why);
+                continue;
+            }
+            if (!onPanel(v->type)) {
+                links.errors.push_back(said + " montre « " + v->name + " » (" + typeLabel(v->type) + ") : ce type ne se montre pas sur une IHM.");
+                continue;
+            }
+            const std::string wanted = item.data["role"].asString();
+            const bool local = v->scope == "local";
+            const bool control = local ? wanted == "control" : v->scope != "out";
+            if (!local && !wanted.empty() && (wanted == "control") != control) {
+                links.errors.push_back(said + " donne à « " + v->name + " » le rôle " + (wanted == "control" ? "d'une commande (« control »)" : "d'un indicateur (« indicator »)") +
+                                       ", mais c'est " + scopeWord(v->scope) + " " + ofMain + " : " +
+                                       (control ? "la page la règle, c'est une commande." : "le diagramme l'écrit, c'est un indicateur."));
+                continue;
+            }
+            const std::string role = control ? "control" : "indicator";
+            if (const auto known = roles.find(v->id); known != roles.end() && known->second != role) {
+                links.errors.push_back(label(view) + " montre « " + v->name + " » une fois en commande et une fois en indicateur (l'élément « " + item.id +
+                                       " ») : une variable locale n'a qu'un rôle.");
+                continue;
+            }
+            if (local) roles[v->id] = role;
+            links.bound[v->id] = control;
+            links.shown[item.id] = v->id;
+            // Sa forme ne convient plus à la variable (son type a changé, ou son rôle) : la page le dessine sous la forme
+            // d'office, comme une face-avant, et on le dit.
+            const std::vector<std::string> forms = viewForms(v->type, control, analysis);
+            if (std::find(forms.begin(), forms.end(), item.kind) == forms.end())
+                links.warnings.push_back(said + " ne convient pas à « " + v->name + " » (" + typeLabel(v->type) + (control ? ", une commande" : ", un indicateur") +
+                                         ") : il est dessiné comme " + drawnKindName(forms.front(), control) + ". Choisissez sa forme dans l'éditeur de la vue.");
+        }
+    }
+    // Ce qu'un graphe trace en plus de sa variable (« more ») : d'autres indicateurs du VI principal, liés eux aussi. Les
+    // rôles sont connus : tous les éléments sont passés.
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            const auto shown = links.shown.find(item.id);
+            if (shown == links.shown.end() || !item.data["more"].isArray()) continue;
+            const std::string said = label(view) + " : l'élément « " + item.id + " » (" + viewKindName(item.kind) + ")";
+            std::vector<std::string>& more = links.more[item.id];
+            for (const Json& mj : item.data["more"].items()) {
+                const std::string name = mj.asString();
+                std::string why;
+                const VarInfo* v = name.empty() ? nullptr : find(name, why);
+                if (!v) {
+                    if (!name.empty()) links.errors.push_back(said + " trace aussi « " + name + " » : " + why);
+                    continue;
+                }
+                const auto role = roles.find(v->id);
+                const bool control = v->scope == "local" ? (role != roles.end() && role->second == "control") : v->scope != "out";
+                if (control || !onPanel(v->type) || v->id == shown->second) {
+                    if (v->id != shown->second)
+                        links.warnings.push_back(said + " trace aussi « " + v->name + " », qui n'est pas un indicateur : un graphe trace ce que le diagramme écrit. Cette courbe est ignorée.");
+                    continue;
+                }
+                if (v->scope == "local") roles[v->id] = "indicator";
+                links.bound[v->id] = false;
+                if (std::find(more.begin(), more.end(), v->id) == more.end()) more.push_back(v->id);
+            }
+        }
     }
     // La commande d'arrêt : une commande booléenne parmi les variables liées.
     const std::string stop = view.window["stop"].asString();
@@ -508,18 +896,51 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
             vj.set("role", Json(bound->second ? "control" : "indicator"));
             vj.set("type", Json(typeId(info->second.type)));
             vj.set("shape", shapeOf(info->second.type, analysis));
+            // Une vue dessinée montre chaque variable avant que le programme ait rien dit : sa valeur initiale, et la base
+            // dans laquelle un entier s'écrit.
+            if (view.drawn()) {
+                if (!v.def.isNull()) vj.set("default", v.def);
+                if (!v.base.empty()) vj.set("base", Json(v.base));
+            }
             variables.push(vj);
         }
     }
     j.set("variables", variables);
+    if (view.drawn()) {
+        // Ses éléments, chacun avec l'identifiant de la variable qu'il montre ; les types du projet, dont ils dessinent les
+        // clusters et les énumérations ; la feuille de style et le script de l'utilisateur, s'ils sont dans le dossier.
+        j.set("drawn", Json(true));
+        Json items = Json::array();
+        for (const ViewItem& item : view.items) {
+            Json ij = item.data;
+            const auto shown = links.shown.find(item.id);
+            if (shown != links.shown.end()) ij.set("var", Json(shown->second));
+            else ij.remove("var");
+            ij.remove("more");
+            if (const auto more = links.more.find(item.id); more != links.more.end() && !more->second.empty()) {
+                Json list = Json::array();
+                for (const std::string& id : more->second) list.push(Json(id));
+                ij.set("more", list);
+            }
+            items.push(ij);
+        }
+        j.set("items", items);
+        Json types = Json::array();
+        for (const TypeDef& t : project.types) types.push(t.toJson());
+        j.set("types", types);
+        Json own = Json::array();
+        for (const char* file : {kOwnStyle, kOwnScript})
+            if (std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == file; })) own.push(Json(file));
+        j.set("own", own);
+    }
     return j.dump();
 }
 
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err)
 {
     const View& view = project.view;
-    std::string s = banner("la page de l'IHM : les fichiers de la vue web « " + view.name + " » (" + where(view) +
-                           "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
+    std::string s = banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
+                           where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
     s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
     std::string table;
     std::size_t k = 0;
@@ -529,6 +950,17 @@ bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, c
         table += "    {" + cppStringLiteral(name) + ", " + cppStringLiteral(type) + ", kData" + std::to_string(k) + ", " + std::to_string(data.size()) + "},\n";
         ++k;
     };
+    // Une vue dessinée : la page qui la dessine, sa feuille de style et ses modules, pris dans l'outil.
+    if (view.drawn()) {
+        for (const auto& file : kDrawnPage) {
+            std::string data;
+            if (!loadResource(file[1], data)) {
+                err = std::string("ressource interne manquante : ") + file[1];
+                return false;
+            }
+            add(file[0], file[2], data);
+        }
+    }
     for (const ViewFile& file : view.files) {
         std::string data;
         if (!readFile(view.dir / toPath(file.path), data)) {
@@ -558,20 +990,20 @@ bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, c
 bool starterView(std::vector<std::pair<std::string, std::string>>& files, std::string& err)
 {
     files.clear();
-    const std::string prefix = "resources/vue/";
-    for (const std::string& res : listResources(prefix)) {
-        std::string data;
-        if (!loadResource(res, data)) {
-            err = "ressource interne manquante : " + res;
-            return false;
-        }
-        files.push_back({res.substr(prefix.size()), data});
-    }
-    if (files.empty()) {
-        err = "ressource interne manquante : resources/vue";
+    std::string data;
+    if (!loadResource(std::string("resources/vue/") + kViewFile, data)) {
+        err = std::string("ressource interne manquante : resources/vue/") + kViewFile;
         return false;
     }
+    files.push_back({kViewFile, data});
     return true;
+}
+
+bool starterPage(std::string& html, std::string& err)
+{
+    if (loadResource("resources/vue/index.html", html)) return true;
+    err = "ressource interne manquante : resources/vue/index.html";
+    return false;
 }
 
 }  // namespace fl

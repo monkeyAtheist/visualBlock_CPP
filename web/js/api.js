@@ -35,6 +35,25 @@ async function request(method, path, body) {
 
 const q = (params) => new URLSearchParams(params).toString();
 
+// Une requête dont le corps, ou la réponse, n'est pas du JSON : des octets (un fichier de la vue web).
+async function raw(method, path, bytes) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: bytes === undefined ? { 'X-Filaire-Token': token } : { 'X-Filaire-Token': token, 'Content-Type': 'application/octet-stream' },
+      body: bytes,
+    });
+  } catch {
+    throw new ApiError('Connexion à Filaire perdue. Relancez le programme filaire, puis rechargez cette page.', 0);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(data?.error || `Erreur ${res.status}`, res.status);
+  }
+  return res;
+}
+
 export const api = {
   state: () => request('GET', '/api/state'),
   blocks: (project) => request('GET', '/api/blocks?' + q({ project })),
@@ -91,7 +110,15 @@ export const api = {
   createCode: (project, name, text) => request('POST', '/api/code/create', { project, name, text }),   // text absent : un modèle
   renameCode: (project, name, newName) => request('POST', '/api/code/rename', { project, name, newName }),
   deleteCode: (project, name) => request('POST', '/api/code/delete', { project, name }),
-  check: (project, overrides) => request('POST', '/api/check', { project, overrides }),
+  // view : le modèle de la vue web, ouvert et pas encore enregistré.
+  check: (project, overrides, view) => request('POST', '/api/check', view ? { project, overrides, view } : { project, overrides }),
+  // La vue web d'un projet, pour son éditeur : son modèle et l'empreinte de son fichier, à rendre pour l'enregistrer ; la
+  // page écrite à la main, créée si elle manque ; une image ajoutée à son dossier (ses octets, tels quels).
+  view: (project) => request('GET', '/api/view?' + q({ project })),
+  saveView: (project, model, digest) => request('POST', '/api/view/save', { project, model, digest }),
+  viewPage: (project) => request('POST', '/api/view/page', { project }),
+  viewFile: (project, name) => raw('GET', '/api/view/file?' + q({ project, name })).then((res) => res.blob()),
+  addViewFile: (project, name, bytes) => raw('POST', '/api/view/file?' + q({ project, name }), bytes).then((res) => res.json()),
   // values (0.20) : l'expression C++ de chaque valeur du VI, pour la fiche d'un fil.
   codegen: (project, vi, overrides, values = false) => request('POST', '/api/codegen', { project, vi, overrides, values }),
   codegenGlobals: (project, overrides) => request('POST', '/api/codegen', { project, globals: true, overrides }),

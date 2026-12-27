@@ -15,6 +15,13 @@ paths:
 - `filaire.js` n'est pas un module de l'éditeur : c'est le script que le programme d'un projet à vue web sert à sa page
   (un script ordinaire, sans `import` ni `export`). Ses fonctions (`lire`, `ecouter`, `ecrire`, `appuyer`, `suivre`…) sont
   ce qu'appellent les pages des utilisateurs : on en ajoute, on n'en renomme pas. Ses essais : `tests/test_ui_vue_web.py`.
+- `viewsheet.js` et `vue.js` sont **la page d'un programme à vue web dessinée** (`vue.html`, `vue.css`), avec les modules
+  d'une face-avant cités plus haut : même règle, rien du reste de l'éditeur. `viewsheet.js` dessine aussi le canevas de
+  l'onglet « Vue web » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
+  conviennent à une variable se disent deux fois — `stylesFor` (`elements.js`) et `viewForms` (`src/view.cpp`) — et
+  `tests/test_vue_dessinee.py` les tient d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
+  `vue.css` suit la règle des deux thèmes (aucune couleur écrite : `tests/test_vue_dessinee.py` le refuse). Une commande de
+  l'onglet a son entrée au menu « Édition » par `designerEdit` (`designer.js`), que `menubar.js` appelle.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.

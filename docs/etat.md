@@ -19,12 +19,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 42 (`examples/`) |
+| Exemples | 43 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
-| Cœur C++ | 49 fichiers, 34 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Cœur C++ | 49 fichiers, 35 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 56 fichiers, 30 000 lignes (`web/js/` : 55 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
-| Essais | 175 suites pytest, un peu plus de 2 000 essais, 88 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 59 fichiers, 32 000 lignes (`web/js/` : 58 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
+| Essais | 177 suites pytest, un peu plus de 2 000 essais, 90 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -52,10 +52,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **La face-avant** (0.59 à 0.62) : une par VI, ses commandes et ses indicateurs ; le mode labo (un VI exécuté seul
   depuis sa face-avant) ; les graphes (déroulant, tableau, XY, signal) ; l'IHM du programme (la face-avant du VI
   principal dans la fenêtre du programme compilé) ; les boîtes de dialogue ; les réglages de la fenêtre.
-- **La vue web, première étape** (après la 0.62.0, pas encore dans une version livrée) : l'IHM du programme se choisit par
-  projet — aucune, la face-avant du VI principal, ou une page web écrite à la main, rangée dans `ihm/`, que le programme sert
-  à sa fenêtre et qui lit et règle ses variables par `filaire.js` (`DemoVueWeb`). L'éditeur visuel de la vue n'existe pas
-  encore. Essayée sous Linux dans Chromium, et sous Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **La vue web** (après la 0.62.0, pas encore dans une version livrée) : l'IHM du programme se choisit par projet — aucune,
+  la face-avant du VI principal, ou une vue web, rangée dans `ihm/`, que le programme sert à sa fenêtre et qui lit et règle
+  ses variables. Elle se dessine dans l'éditeur (l'onglet « Vue web » : palette, canevas, propriétés ; `DemoVueDessinee`),
+  ou s'écrit à la main, en HTML, CSS et JavaScript, avec `filaire.js` (`DemoVueWeb`). Essayée sous Linux dans Chromium, et
+  sous Wine pour l'outil et le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -84,7 +85,8 @@ Ce qui reste du lot 7 : `docs/feuille-de-route.md`.
 Le lot 6 de la feuille de route, ouvert le 26 décembre 2026. Ce jour-là l'utilisateur a choisi, par carte, ce qui fait foi
 pour une vue web — « Le modèle du designer », contre « Le HTML sur le disque » — puis, à la question « Voulez-vous que je
 lance son développement ? » (celui de la première étape, « une page web liée aux variables du programme »), il a répondu :
-« Oui tu peux commencer ». `docs/face-avant.md` garde les deux. Fait sur une branche à part, sans changer le numéro de version :
+« Oui tu peux commencer ». `docs/face-avant.md` garde les deux. Fait sans changer le numéro de version, et dans `main`
+depuis le 26 décembre :
 - `project.json` dit l'IHM du programme (`"ihm": {"kind": "web", "view": "principale"}`) ; sans la clé, rien ne change ;
 - la vue est un dossier du projet, `ihm/principale` : son modèle (`vue.ihm.json` : la fenêtre, la page, les variables locales
   liées), sa page et ses fichiers, écrits à la main ; le programme les emporte et les sert à sa fenêtre, en un seul exe ;
@@ -98,7 +100,76 @@ Vérifié : sous Linux (g++ 13, clang++ 18), la page jouée par Chromium, et un 
 vue et le programme qui la sert (`tests/test_windows.py`).
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC ; la fenêtre d'une vue sur un écran (agrandie, en plein écran : ce sont les
 réglages de la 0.62, que la vue reprend sans que l'essai à l'écran ait été refait pour elle).
-Ce qui reste du lot 6, à commencer par l'éditeur visuel : `docs/feuille-de-route.md`.
+L'éditeur visuel : la section suivante.
+
+## Après la 0.62, pas encore dans une version : la vue web, deuxième étape (l'éditeur visuel)
+
+Le 26 décembre à 17 h 44 (temps universel), l'utilisateur a répondu aux trois questions qui pesaient sur l'éditeur visuel :
+une seule vue par programme « pour commencer », plusieurs étant « à étudier » ; des positions en pixels mises à l'échelle
+de la fenêtre, « Oui cela me convient » ; les variables globales liées, intéressantes, après une étude.
+`docs/face-avant.md` garde son message. Fait sur une branche à part, sans changer le numéro de version :
+- l'onglet « Vue web » de l'éditeur, qu'ouvre une ligne sous le projet : la palette (les variables du VI principal, les
+  formes, le décor), le canevas, qui est la fenêtre du programme à sa taille, et la fiche de la fenêtre ou de l'élément
+  choisi ; poser, lier, déplacer, redimensionner, aligner, copier ; annuler, enregistrer (Ctrl+S, et avant chaque
+  compilation) ; les erreurs de la vue dans l'onglet « Erreurs », avant même qu'elle soit enregistrée ; les mêmes gestes
+  par le menu « Édition » de la barre de menus, qui range aussi les commandes de la barre de l'onglet ;
+- le modèle (`vue.ihm.json`, format 2) : ses éléments (`items`), chacun une forme de la face-avant liée à une variable, ou
+  un décor — un texte, un cadre, une image, un bloc de HTML ; le cœur le lit, le vérifie et le remet en forme (`src/view.cpp`) ;
+- le programme dessine le modèle lui-même (`web/vue.html`, `web/js/vue.js`, `web/js/viewsheet.js`), avec le code qui
+  dessine une face-avant : aucun HTML n'est écrit ; `perso.css` et `perso.js`, rangés dans le dossier de la vue, sont
+  chargés ensuite ;
+- une vue neuve est dessinée ; une vue écrite à la main reste ce qu'elle était, et l'une ou l'autre se choisit dans la
+  fiche de la vue ;
+- l'exemple `DemoVueDessinee`, le banc de mesure de `DemoVueWeb` dessiné dans l'éditeur ; le sujet d'aide.
+
+Vérifié : sous Linux (g++ 13.3), le cœur — le modèle lu, vérifié, généré, le programme qui sert la page de l'outil, l'API
+de l'éditeur (`tests/test_vue_dessinee.py`, 25 essais) ; dans Chromium, la page du programme et l'onglet « Vue web »
+(`tests/test_ui_vue_dessinee.py`, 19 essais) ; sous Wine avec MinGW-w64 croisé, l'outil de Windows et le programme d'une
+vue dessinée (`tests/test_windows.py`) ; `tools/controles.sh`, sans remarque. Le travail a été reposé sur le `main` qui
+venait de recevoir le navigateur de fichiers, et dix-sept suites y ont été rejouées — la vue, l'API, les projets, le
+navigateur, les chemins, la mise en page, la face-avant, les onglets, l'IHM, Windows : 256 essais passent, un est sauté
+(il lui faut un écran et `openbox`), aucun n'échoue.
+Avant cela, vingt-huit suites voisines sur l'arbre d'avant : 424 essais sur 427, un sauté, deux échecs que ce travail ne
+cause pas, et qui restent à traiter :
+- `test_ui_dll.py::test_creer_une_bibliotheque_et_l_appeler` : la fonction glissée de l'arbre n'arrive pas sur le diagramme.
+  Rejoué seul ce jour-là, il échoue sept fois sur neuf, et six fois sur dix avec l'éditeur du `main` d'avant ce travail
+  (`7724619`). Le journal des événements de la page montre, dans les passes qui échouent, un `dragstart` sans `mousedown`
+  ni `drop`, après trois redessins de l'arbre en 130 ms. Pas compris, pas corrigé ;
+- `test_windows.py::test_un_fil_detache_tourne_toujours` : un programme sur cent a fini sur le code 1 sans rien écrire,
+  dans deux passes de l'essai sur cinq. Revu deux fois sur 2 100 lancements, machine chargée, la sortie d'erreur gardée :
+  « wine client error:0: recvmsg: Connection reset by peer ». Le programme a perdu le serveur de Wine avant d'écrire
+  quoi que ce soit ; ce n'est pas un fil perdu (le banc écrirait « 200 199 » et rendrait 3). Les sources de ce banc ne
+  sont pas touchées par ce travail. Pas corrigé : l'essai échoue alors à tort — deux passes sur cinq ici.
+
+**Repris sur la nouvelle interface, dans la nuit du 26 au 27 décembre.** La barre de menus, la barre d'état et le thème
+sombre sont entrés dans `main` le 26 décembre à 23 h 40 (temps universel), pendant que cette branche attendait sa
+relecture ; elle a repris `main` : six conflits, où les deux côtés se gardent, et les ressources ré-embarquées. Ce qui a
+été accordé à cette interface :
+- `web/vue.css` ne prend plus ses couleurs que dans les deux palettes de `web/style.css` (sept règles en écrivaient une) :
+  l'onglet suit le thème de l'éditeur, comme la face-avant, et la fenêtre du programme reste claire. L'onglet a été regardé
+  en clair et en sombre, son menu déroulé ; un essai tient la feuille à cette règle ;
+- le menu « Édition » agit sur les éléments de la vue — couper, copier, coller, dupliquer, tout sélectionner, supprimer —,
+  grisé quand rien n'est choisi ou qu'il n'y a rien à coller, et les commandes de la barre de l'onglet y ont leur entrée,
+  sur cet onglet seulement : « Mettre devant », « Mettre derrière », « Aligner », « Poser les entrées et les sorties » ;
+- les pages des essais de la vue prennent `FENETRE` (`tests/test_ui.py`) ; la capture `docs/vue-dessinee.png` est refaite
+  dans la fenêtre que donne `taille` (`tests/apercu.py`), jouée seule.
+Deux essais de plus : `tests/test_vue_dessinee.py` en a 26, `tests/test_ui_vue_dessinee.py` 20.
+Rejoué alors, sous Linux et sous Wine : dix-huit suites — la vue (le cœur et l'écran, les deux étapes), l'interface
+(`tests/test_ui_interface.py`), l'API, les projets, le navigateur de fichiers, les chemins, la mise en page, la face-avant,
+les onglets, l'éditeur, l'IHM, l'embarquement, Windows —, soit 281 essais : 279 passent, un est sauté (il lui faut un écran
+et `openbox`), un échoue, `test_ui_vue_dessinee.py::test_deplacer_redimensionner_choisir`. Cet essai lisait la fiche
+aussitôt après le canevas, alors qu'elle le suit de 15 à 20 ms — mesuré, et autant avec l'éditeur d'avant la fusion : la
+faute est de l'essai, et date de cette branche. Rejoué seul, il échouait dix fois sur seize. Il attend maintenant ce qu'il
+lit, comme les lectures de la fiche faites à l'ouverture de l'onglet et au passage d'une vue dessinée à une page écrite à
+la main : douze passes sur douze, puis sa suite entière quatre fois de suite. `tools/controles.sh`, sans remarque.
+Laissé ainsi, et à lui montrer : en thème sombre, le canevas montre la fenêtre aux couleurs de l'éditeur, non à celles
+que le programme aura (`docs/face-avant.md`, décision 36 et « Ouvert »).
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; l'onglet « Vue web » dans la fenêtre d'Edge ou de Chrome de son PC ; la
+fenêtre d'une vue sur un écran (agrandie, en plein écran). La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+Les deux études qu'il a demandées — plusieurs vues, les variables globales sur une IHM — sont dans le document de
+conception de l'UI designer, hors du dépôt ; `docs/face-avant.md` (« Ouvert ») dit ce qu'il lui reste à trancher.
+Ce qui reste du lot 6 : `docs/feuille-de-route.md`.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -215,6 +286,7 @@ donne sous un vrai Windows.
   elle sert d'abord de labo (23 décembre, 23 h 04).
 - L'IHM d'un programme : aucune, la face-avant de son VI principal, ou une vue web — l'une ou l'autre (23 h 24).
 - Pour une vue web, c'est le modèle du designer qui fait foi, non le HTML sur le disque (26 décembre, par carte).
+- Une seule vue web par programme pour commencer ; des positions en pixels, mises à l'échelle de la fenêtre (26 décembre, 17 h 44).
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
@@ -227,11 +299,15 @@ donne sous un vrai Windows.
 - **L'ordre des lots à venir** (`docs/feuille-de-route.md`), proposé le 25 décembre vers 18 h 10 : pas de réponse à ce jour.
 - **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme
   un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
-- **La vue web** (26 décembre) : cinq questions du document de conception attendent sa réponse — ce qu'il attend de SDL ;
-  s'il admet une bibliothèque tierce dans les programmes SDL ; si une seule vue par programme suffit ; si des positions en
-  pixels, mises à l'échelle de la fenêtre, suffisent ; si les variables globales doivent se lier dès la première version.
-  Les trois dernières pèsent sur l'éditeur visuel, l'étape suivante. Et une règle changée en faisant la première étape, à lui
-  dire : les entrées et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle.
+- **La vue web** (26 décembre) : il a demandé d'étudier, avant de décider, plusieurs vues dans un programme et les variables
+  globales liées à une IHM ; les deux études lui ont été remises dans le document de conception, et les deux décisions lui
+  reviennent. Deux questions restent sans réponse : ce qu'il attend de SDL ; s'il admet une bibliothèque tierce dans les
+  programmes SDL. Et une règle changée en faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
+  et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. Et une question née
+  de la rencontre avec le thème sombre : dans l'éditeur en sombre, le canevas de la vue suit le thème, alors que la fenêtre
+  du programme reste claire — à lui montrer, et savoir s'il préfère un canevas toujours clair.
+- **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
+  dans Edge.
 - **Le navigateur de fichiers** (26 décembre) : deux questions attendent sa réponse — si « un vrai file browser pour les
   projets » voulait dire ces boîtes (importer, ouvrir, créer), comme on l'a lu, ou un panneau des fichiers du projet dans
   l'éditeur ; et s'il veut la boîte de Windows, à la place de celle de Filaire ou à côté. À constater chez lui : ses

@@ -73,7 +73,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
 - **La barre de menus** : Fichier, Édition, Affichage, Projet, Exécution, Outils, Aide. Elle n'invente aucune commande :
   ce sont celles de la barre d'outils, des menus de l'arborescence et du clavier, rangées, chacune avec son raccourci.
   « Enregistrer », « Annuler » et « Rétablir » y suivent leur bouton de la barre d'outils : ce que la barre sait faire dans
-  un onglet, le menu le fait aussi (c'est ce qui le branchera, sans retouche, sur l'onglet de la vue dessinée).
+  un onglet, le menu le fait aussi (c'est ce qui l'a branché, sans retouche, sur l'onglet de la vue dessinée ; « Édition »
+  y agit depuis sur les éléments de la vue, et y range les commandes de la barre de l'onglet : plus bas, « Ouvert »).
 - **La barre d'outils** : les commandes de tous les instants, en pictogrammes dessinés pour Filaire ; leur nom se lit
   au survol. La flèche « Exécuter » garde son nom, la liste des projets et celle des compilateurs aussi.
 - **La barre d'état**, en bas : le workspace, le projet actif et ce que l'analyse en dit (« exécutable », « 2 erreurs »),
@@ -118,13 +119,19 @@ et la barre de menus comme la barre d'état sont des modules à part.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
 - **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut.
 - **La rencontre avec l'éditeur visuel de la vue web** (la PR 6, ouverte le même soir sur les mêmes fichiers ; celle des deux
-  qui sera fusionnée en second reprend `main`). Les deux branches ont été réunies à part le 26 décembre (celle-ci et
+  qui serait fusionnée en second reprenait `main`). Les deux branches avaient été réunies à part le 26 décembre (celle-ci et
   `fc561be`), compilées et jouées : six conflits où les deux côtés se gardent (`web/js/main.js`, `tests/apercu.py`,
-  `CLAUDE.md`, `docs/architecture.md`, `docs/etat.md`), `src/embedded_assets.cpp` à régénérer ; ESLint sans remarque ;
-  `test_ui_vue_dessinee.py` (19 essais), `test_ui_vue_web.py` (19) et `test_ui_interface.py` (22) passent ; le menu
-  enregistre, annule et rétablit dans l'onglet « Vue web » sans retouche, puisqu'il suit la barre d'outils. À faire à la
-  fusion : dans `web/vue.css`, trois `background: #fff` (`.vd-var`, `.vd-sym`, `.vd-hand`) à lire dans la palette
-  (`var(--surface)`, blanc en clair) — en sombre, les symboles de sa palette ne se lisent pas sans cela (essayé : le clair
-  ne bouge pas d'un point) ; sa capture `docs/vue-dessinee.png` à rejouer avec `taille` ; la suite complète de l'éditeur.
-  L'onglet « Vue web » suit le thème de l'éditeur, comme la face-avant, et la fenêtre du programme reste claire. Ses
-  commandes (« Poser les entrées et les sorties », « Devant », « Derrière », « Aligner ») n'ont pas d'entrée de menu.
+  `CLAUDE.md`, `docs/architecture.md`, `docs/etat.md`), `src/embedded_assets.cpp` à régénérer ; le menu enregistre, annule
+  et rétablit dans l'onglet « Vue web » sans retouche, puisqu'il suit la barre d'outils.
+  **Faite dans la nuit du 26 au 27 décembre** : cette branche-ci est entrée dans `main` la première (23 h 40, temps
+  universel), et la PR 6 a repris `main`. Dans `web/vue.css`, sept règles écrivaient une couleur — dont les trois fonds
+  blancs de `.vd-var`, `.vd-sym` et `.vd-hand`, sans lesquels les symboles de sa palette ne se lisent pas en sombre : toutes
+  prennent une variable, et `tests/test_vue_dessinee.py` y tient la feuille, que `test_ui_interface.py` ne lit pas. Le menu
+  « Édition » agit sur les éléments de la vue par les gestes de son clavier (`designerEdit`, `designer.js`), et les
+  commandes de la barre de l'onglet — « Mettre devant », « Mettre derrière », « Aligner », « Poser les entrées et les
+  sorties » — y ont leur entrée, sur cet onglet seulement. Les pages des essais de la vue prennent `FENETRE`, et sa capture
+  est refaite avec `taille`. Ce qui a été rejoué : `docs/etat.md`.
+- **Le canevas de la vue web en thème sombre.** L'onglet « Vue web » suit le thème de l'éditeur, comme la face-avant, et
+  la fenêtre du programme reste claire : en sombre, le canevas montre les éléments à leur place et à leur taille, pas dans
+  les couleurs que la fenêtre aura. Un canevas toujours clair demanderait aux graphes de lire leurs couleurs là où ils
+  sont dessinés, et non dans le thème de la page (`graph.js`). À lui montrer (`docs/face-avant.md`, « Ouvert »).

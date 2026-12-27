@@ -2,7 +2,7 @@
 
 import { h, clamp, debounce, wheelSideways } from './util.js';
 import {
-  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, overridesFor,
+  S, on, proj, activeDoc, activePage, activeProject, shownProject, runArgs, setRunArgs, openVi, openGlobals, openMacros, openTypes, openFile, openView, overridesFor,
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
@@ -328,11 +328,12 @@ function renderProjectErrors(root, project, titled) {
     // Celle d'un type (0.38), à la page des types : les messages du cœur y parlent du type ou de son champ.
     const page = row >= 0 ? 'macros' : d.vi || d.file ? null
       : /^(Le|Les|Un|Deux) (types?|champs?) |^La valeur initiale du champ |^types\.json/.test(d.message) ? 'types'
-        : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
+        : /^La vue web |^La commande d'arrêt de la vue web |^ihm\/[^ ]+\/vue\.ihm\.json/.test(d.message) ? 'view'   // celle de la vue web, à son éditeur
+          : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
     root.append(h('button', {
       class: 'diag ' + d.severity,
       title: d.file ? `Ouvrir code/${d.file} à la ligne ${d.line}` : row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.vi ? 'Afficher le bloc concerné'
-        : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types'
+        : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types' : page === 'view' ? 'Ouvrir la vue web, sur l\'élément concerné'
           : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
       onclick: async () => {
         if (d.file) {
@@ -351,6 +352,7 @@ function renderProjectErrors(root, project, titled) {
         }
         if (page === 'macros') openMacros(project);
         else if (page === 'types') openTypes(project);
+        else if (page === 'view') openView(project, true, /(?:l'élément|l'image|le bloc de HTML) « ([^ »]+) »/.exec(d.message)?.[1] || null);
         else if (page) openGlobals(project);
         if (!d.vi) return;
         try {

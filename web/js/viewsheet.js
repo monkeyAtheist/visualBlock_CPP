@@ -1,0 +1,197 @@
+// viewsheet.js — la feuille d'une vue web dessinée : ses éléments, chacun à sa place.
+//
+// Ce module est ce que l'éditeur de la vue (designer.js) et la page d'un programme dont la vue est dessinée (vue.js) ont
+// en commun : le même modèle (vue.ihm.json, ses « items »), dessiné par le même code. Comme sheet.js pour une face-avant,
+// il ne connaît ni l'éditeur ni le programme : ce qu'il lui faut du VI principal lui est donné (les variables que la vue
+// peut montrer, les types du projet), et ce qui change de l'un à l'autre aussi (d'où vient une image, comment se pose un
+// bloc de HTML, où va un réglage).
+//
+// Un élément du modèle : { id, kind, var, role, x, y, w, h, …ses réglages }. « kind » est la forme d'un élément lié — celles
+// des éléments d'une face-avant (elements.js) — ou la sorte d'un décor ; « var », la variable qu'il montre, par son
+// identifiant ou par son nom ; ses réglages, ceux d'un élément de face-avant (libellé, unité, bornes, action d'un
+// bouton, tracé d'un graphe…).
+
+import { h } from './util.js';
+import { createElement, onPanel, stylesFor, styleOf, defaultSize } from './elements.js';
+import { plotStyles, trailSeries } from './plot.js';
+import { historyOf } from './sheet.js';
+
+// Les formes d'un élément lié, et leur nom.
+export const FORMS = {
+  button: 'Bouton', switch: 'Interrupteur', check: 'Case à cocher', led: 'Voyant', field: 'Champ', slider: 'Glissière', bar: 'Barre',
+  select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
+};
+// Les décors : ce qui ne montre aucune variable.
+export const DECORS = { label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML' };
+export const isDecor = (kind) => kind in DECORS;
+
+// Ce qu'un élément montre tant qu'il n'est lié à aucune variable : [type, commande ?]. Une liste déroulante et un groupe
+// n'existent que par leur variable — une énumération, un cluster.
+const SAMPLES = {
+  button: ['bool', true], switch: ['bool', true], check: ['bool', true], led: ['bool', false],
+  field: ['f64', true], slider: ['f64', true], bar: ['f64', false],
+  text: ['string', false], list: ['f64[]', false],
+  chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
+};
+
+// La variable qu'un élément nomme : par son identifiant, sinon par son nom (comme le cœur, src/view.cpp).
+export const variableOf = (variables, said) => (said ? variables.find((v) => v.id === said) || variables.find((v) => v.name === said) || null : null);
+
+// Le rôle d'une variable dans une vue : une entrée est une commande, une sortie un indicateur ; une variable locale a
+// celui que la vue lui donne — par « vars », sinon par le premier élément qui la montre —, un indicateur d'office.
+export function roleIn(model, v) {
+  if (v.scope !== 'local') return v.scope === 'out' ? 'indicator' : 'control';
+  const named = (said) => said === v.id || said === v.name;
+  const line = (Array.isArray(model.vars) ? model.vars : []).find((x) => named(x.var));
+  if (line) return line.role === 'control' ? 'control' : 'indicator';
+  const item = (Array.isArray(model.items) ? model.items : []).find((x) => !isDecor(x.kind) && named(x.var));
+  return item?.role === 'control' ? 'control' : 'indicator';
+}
+
+// Les formes qui conviennent à une variable, celle d'office en premier : [identifiant, nom].
+export const formsFor = (type, control, fields) => stylesFor(type, control, fields);
+
+// Les éléments d'une vue, prêts à dessiner. items : ceux du modèle ; variables : celles que la vue peut montrer, chacune
+// { id, name, scope, type, role ('control' ou 'indicator'), default, base } ; fields(nom) : les champs d'un cluster du projet.
+// Un décor : { key, item, props, decor }. Un élément : { key, item, props, v, type, control, style } — et, s'il n'est lié
+// à rien, « loose » : v n'est alors que de quoi le dessiner ; « missing » dit qu'il nomme une variable qu'on n'a pas, ou
+// qui ne se montre pas ; « unfit », que sa forme ne convient pas à sa variable : il prend la forme d'office.
+export function viewItems(items, variables, fields) {
+  const list = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    if (isDecor(item.kind)) {
+      list.push({ key: item.id, item, props: item, decor: item.kind });
+      continue;
+    }
+    if (!(item.kind in FORMS)) continue;
+    const v = variableOf(variables, item.var);
+    if (v && onPanel(v.type)) {
+      const control = v.role === 'control';
+      const style = styleOf(v.type, control, item.kind, fields);
+      list.push({ key: item.id, item, props: item, v, type: v.type, control, style, unfit: style !== item.kind });
+      continue;
+    }
+    const sample = SAMPLES[item.kind];
+    const control = item.role ? item.role === 'control' : !!sample?.[1];
+    list.push({
+      key: item.id, item, props: item, loose: true, missing: !!item.var, control,
+      v: { id: '', name: item.label || nameOf(item.kind, control), scope: 'local' },
+      type: sample ? sample[0] : null, style: item.kind,
+    });
+  }
+  return list;
+}
+
+// Le nom d'une forme, selon son rôle : un champ est un afficheur quand le diagramme l'écrit.
+export function nameOf(kind, control) {
+  if (kind === 'field') return control ? 'Champ' : 'Afficheur';
+  if (kind === 'text') return control ? 'Champ de texte' : 'Afficheur de texte';
+  if (kind === 'check' && !control) return 'Case';
+  return FORMS[kind] || DECORS[kind] || kind;
+}
+
+// Les indicateurs qu'un graphe peut tracer avec le sien : ceux que la vue peut montrer, et qui se tracent de la même façon.
+export const moreChoices = (it, variables, fields) => (it.decor || it.loose ? []
+  : variables.filter((v) => v.role !== 'control' && v.id !== it.v.id && onPanel(v.type) && plotStyles(v.type, fields).includes(it.style)));
+
+// Ceux qu'il trace (« more », dans cet ordre).
+export function moreOf(it, variables, fields) {
+  const choices = moreChoices(it, variables, fields);
+  const picked = (Array.isArray(it.props.more) ? it.props.more : []).map((said) => choices.find((v) => v.id === said) || choices.find((v) => v.name === said));
+  return picked.filter((v, k) => v && picked.indexOf(v) === k);
+}
+
+// Les courbes d'un graphe déroulant, d'après les traces de ses variables (trailOf(identifiant) : sa trace, ou rien).
+export function trailsOf(it, variables, fields, trailOf) {
+  const mode = it.props.xMode === 'time' ? 'time' : 'index';
+  return [it.v, ...moreOf(it, variables, fields)].map((v, k) => trailSeries(trailOf(v.id) || null, k === 0 ? it.props.label || v.name : v.name, mode, historyOf(it)));
+}
+
+// La taille d'office d'un élément, en pixels : sa largeur, et sa hauteur quand elle se règle (0 : celle de son contenu).
+export function sizeOf(it) {
+  if (it.decor === 'frame') return { w: 240, h: 160 };
+  if (it.decor === 'html') return { w: 240, h: 120 };
+  if (it.decor || !it.type) return { w: it.decor ? 0 : 170, h: 0 };
+  return defaultSize(it.type, it.control, it.style, it.props);
+}
+
+const COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+// Le corps d'un décor.
+function decorNode(it, o) {
+  const item = it.item;
+  if (it.decor === 'frame') return h('div', { class: 'fd fd-frame' }, item.text ? h('span', { class: 'fd-title' }, item.text) : null);
+  if (it.decor === 'image') {
+    if (!item.src) return h('div', { class: 'fd fd-image fd-empty' }, 'Image');
+    // image(src) : l'adresse de ce fichier du dossier de la vue ; rien : qui dessine la donnera à l'image (data-file).
+    const src = o.image ? o.image(String(item.src)) : String(item.src);
+    return h('img', { class: 'fd fd-image', src: src || null, alt: item.alt || '', draggable: 'false', dataset: { file: String(item.src) } });
+  }
+  if (it.decor === 'html') {
+    const node = h('div', { class: 'fd fd-html' });
+    if (o.html) o.html(node, typeof item.html === 'string' ? item.html : '');
+    return node;
+  }
+  const node = h('div', { class: 'fd fd-text' }, item.text || 'Texte');
+  const size = Math.round(Number(item.size));
+  if (size >= 6 && size <= 400) node.style.fontSize = size + 'px';
+  if (item.bold === false) node.style.fontWeight = '400';
+  if (['left', 'center', 'right'].includes(item.align)) node.style.textAlign = item.align;
+  if (typeof item.color === 'string' && COLOR.test(item.color)) node.style.color = item.color;
+  return node;
+}
+
+// Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre du modèle : le dernier est dessus — sauf un cadre,
+// qui reste derrière ce qu'il entoure.
+// o : { fields, variables, editing (leurs poignées ; rien ne s'y règle), ids (chaque boîte porte le nom de son élément,
+// « #e3 », que la feuille de style et le script de l'utilisateur nomment), image(src) (l'adresse d'une image du dossier
+// de la vue), html(boîte, texte) (pose un bloc de HTML), value(it) (ce que l'élément montre à présent), onInput(it,
+// message) (une commande vient d'être réglée), trailOf(identifiant) (la trace d'une variable), viewOf(clé) (ce que le
+// graphe d'un élément garde d'un dessin au suivant) }.
+// Rend la table des éléments dessinés : nom -> { it, box, handle, sources }.
+export function drawView(sheet, list, o) {
+  const els = new Map();
+  sheet.replaceChildren();
+  for (const it of list) {
+    let node;
+    let handle = null;
+    if (it.decor) {
+      node = decorNode(it, o);
+    } else if (!it.type) {
+      // Une liste déroulante, un groupe, sans leur variable : il n'y a rien à dessiner que leur place.
+      node = h('div', { class: 'fe fe-loose' }, h('div', { class: 'fe-label' }, it.v.name), h('div', { class: 'fe-note' }, 'À lier à une variable'));
+    } else {
+      const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
+      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name }, {
+        fields: o.fields,
+        onInput: (message) => o.onInput?.(it, message),
+        more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: false }) })),
+        trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
+        view: o.viewOf ? o.viewOf(it.key) : {},
+      });
+      node = handle.root;
+      handle.set(o.value(it), false);
+    }
+    const size = sizeOf(it);
+    const w = it.item.w > 0 ? it.item.w : size.w;
+    const tall = it.item.h > 0 ? it.item.h : size.h;
+    const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose ? ' loose' : ''), dataset: { key: it.key } }, node);
+    if (o.ids) box.id = it.key;
+    if (w) box.style.width = w + 'px';
+    if (tall) {
+      box.style.height = tall + 'px';
+      box.classList.add('sized');
+    }
+    box.style.left = (Number(it.item.x) || 0) + 'px';
+    box.style.top = (Number(it.item.y) || 0) + 'px';
+    if (o.editing) {
+      box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
+      if (size.h || it.decor) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
+    }
+    sheet.append(box);
+    // Un graphe suit sa variable et celles qu'il trace avec elle.
+    els.set(it.key, { it, box, handle, sources: handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null });
+  }
+  return els;
+}

@@ -18,6 +18,7 @@ import { runFace } from './face.js';
 import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
+import { designerEdit } from './designer.js';
 
 let view = null;      // la vue du diagramme
 let actions = null;   // { save, saveAll } : ce que main.js sait faire d'un onglet
@@ -53,17 +54,31 @@ function fileMenu() {
 function editMenu() {
   const undoable = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros
   const on = diagramShown();
+  // La vue web d'un projet, dans son éditeur : les mêmes entrées, sur ses éléments, par les gestes de son clavier. Une
+  // entrée y est grisée quand le geste n'aurait rien à faire — rien de choisi, rien à coller.
+  const drawn = designerEdit();
+  const off = (can) => (drawn ? !can : !on);
+  // Et les commandes de la barre de l'onglet « Vue web », qui n'ont de sens que sur lui : elles ne sont au menu que là.
+  const arrange = !drawn ? [] : [
+    '-',
+    { key: 'm-view-front', label: 'Mettre devant', disabled: !drawn.some, action: () => drawn.front() },
+    { key: 'm-view-back', label: 'Mettre derrière', disabled: !drawn.some, action: () => drawn.back() },
+    { key: 'm-view-align', label: 'Aligner', disabled: !drawn.several, items: drawn.sides.map(([side, label]) => ({ key: 'm-view-align-' + side, label, action: () => drawn.align(side) })) },
+    '-',
+    { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
+  ];
   return [
     { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !live('btn-undo') && !undoable?.undoStack.length, action: () => press('btn-undo', () => undoable.undo()) },
     { key: 'm-redo', label: 'Rétablir', hint: 'Ctrl+Y', disabled: !live('btn-redo') && !undoable?.redoStack.length, action: () => press('btn-redo', () => undoable.redo()) },
     '-',
-    { key: 'm-cut', label: 'Couper', hint: 'Ctrl+X', disabled: !on, action: () => view.cut() },
-    { key: 'm-copy', label: 'Copier', hint: 'Ctrl+C', disabled: !on, action: () => view.copy() },
-    { key: 'm-paste', label: 'Coller', hint: 'Ctrl+V', disabled: !on, action: () => view.paste(false) },
-    { key: 'm-duplicate', label: 'Dupliquer', hint: 'Ctrl+D', disabled: !on, action: () => view.duplicate() },
+    { key: 'm-cut', label: 'Couper', hint: 'Ctrl+X', disabled: off(drawn?.some), action: () => (drawn ? drawn.cut() : view.cut()) },
+    { key: 'm-copy', label: 'Copier', hint: 'Ctrl+C', disabled: off(drawn?.some), action: () => (drawn ? drawn.copy() : view.copy()) },
+    { key: 'm-paste', label: 'Coller', hint: 'Ctrl+V', disabled: off(drawn?.full), action: () => (drawn ? drawn.paste() : view.paste(false)) },
+    { key: 'm-duplicate', label: 'Dupliquer', hint: 'Ctrl+D', disabled: off(drawn?.some), action: () => (drawn ? drawn.duplicate() : view.duplicate()) },
     '-',
-    { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: !on, action: () => view.selectAll() },
-    { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: !on, action: () => view.deleteSelection() },
+    { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: off(drawn?.any), action: () => (drawn ? drawn.selectAll() : view.selectAll()) },
+    { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: off(drawn?.some), action: () => (drawn ? drawn.remove() : view.deleteSelection()) },
+    ...arrange,
   ];
 }
 

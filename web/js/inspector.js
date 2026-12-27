@@ -32,6 +32,7 @@ import { ARG_NODES, CALL_NODES } from './geometry.js';
 import { FORMAT_NODES, formatDef } from './formats.js';
 import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
 import { renderFaceInspector } from './face.js';
+import { renderViewInspector } from './designer.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
 
@@ -149,6 +150,7 @@ function render(root) {
     if (activePage()?.kind === 'globals') renderGlobalsPage(root, activePage().project);
     else if (activePage()?.kind === 'macros') renderMacrosPage(root, activePage());
     else if (activePage()?.kind === 'types') renderTypesPage(root, activePage().project);
+    else if (activePage()?.kind === 'view') renderViewInspector(root, activePage(), titleLine);
     else put(root, h('div', { class: 'insp-empty' }, 'Les propriétés du bloc sélectionné s\'affichent ici.'));
     return;
   }

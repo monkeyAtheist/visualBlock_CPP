@@ -69,6 +69,8 @@ docs/ihm-fenetre.png : la même fenêtre pendant que le programme tourne : la te
 docs/ihm-echelle.png : la même encore, agrandie à 1264 × 672 : sa zone, réglée « à l'échelle de la fenêtre », grandit avec elle (0.62).
 docs/vue-web.png : la fenêtre du programme DemoVueWeb pendant qu'il tourne : sa page écrite à la main, la consigne montée d'une
 marche que la courbe suit, trois relevés (la vue web, après la 0.62).
+docs/vue-dessinee.png : l'onglet « Vue web » de DemoVueDessinee : la palette, la fenêtre du programme sur le canevas, la glissière
+de la consigne choisie, et sa fiche (la vue dessinée, après la 0.62).
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
@@ -1019,6 +1021,21 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # La vue dessinée (deuxième étape de la vue web, après la 0.62) : l'onglet « Vue web » de DemoVueDessinee — la palette, la
+    # fenêtre du programme sur le canevas, et la fiche de la glissière « consigne », choisie. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueDessinee")
+    editeur.locator('.tree-row.view[data-project="DemoVueDessinee"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="tours"]').wait_for()
+    editeur.locator('.vd-sheet .vue-item[data-key="consigne"]').click(position={"x": 4, "y": 4})
+    editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'consigne'")
+    editeur.mouse.move(1650, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-dessinee.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
     # L'interface de l'éditeur (après la 0.62). En sombre : DemoSequence exécuté, le menu « Affichage » déroulé, son sous-menu
     # « Thème » ouvert. Puis, en clair : la fenêtre « Paramètres », sur sa rubrique « Apparence ». Le thème est une préférence
     # de la personne — le serveur des captures a son propre fichier de réglages : elle revient au clair avant de finir.

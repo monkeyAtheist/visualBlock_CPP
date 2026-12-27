@@ -1,7 +1,7 @@
 # Filaire — la face-avant : ce qui a été demandé, ce qui est décidé, le découpage
 
-Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre) et de la première
-étape de la vue web, faite le même jour sur une branche.
+Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre) et des deux premières
+étapes de la vue web, faites le même jour : la première est dans `main`, la seconde sur une branche.
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -14,7 +14,8 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | Correctif : un VI s'exécute de nouveau depuis sa face-avant sous Windows | 0.60.1 | 25 décembre, vers 2 h 33 |
 | L'IHM du programme construit, les boîtes de dialogue | 0.61.0 | 25 décembre, vers 17 h 15 |
 | Les réglages de la fenêtre de l'IHM | 0.62.0 | 26 décembre, dans la matinée |
-| La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche |
+| La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, dans `main` vers 17 h 17 (temps universel) |
+| La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche ; accordée à la nouvelle interface de l'éditeur dans la nuit du 26 au 27 |
 
 ## Ce qu'il a écrit
 
@@ -65,7 +66,7 @@ se redimensionne), non des défauts constatés. La 0.62 fait ce que la fenêtre 
 la fenêtre verrouillée de taille ordinaire est le lot 2 de la feuille de route.
 
 **26 décembre** — la vue web et son éditeur visuel. Un document de conception de l'« UI designer » lui a été remis ce
-jour-là (« Filaire : conception de l'UI designer », un document de son projet Claude, hors du dépôt). Il y a répondu deux
+jour-là (« Filaire : conception de l'UI designer », un document de son projet Claude, hors du dépôt). Il y a répondu trois
 fois ; les heures sont en temps universel.
 
 À 13 h 05, par carte. La question : « Choisir ce qui fait foi pour une vue web : le modèle ou le HTML ? ». Son choix :
@@ -76,6 +77,26 @@ du JS et des blocs HTML. SDL reste possible. » L'autre choix était « Le HTML 
 bloquent pas la première étape, une page web liée aux variables du programme. Voulez-vous que je lance son développement ? » :
 
 > Oui tu peux commencer
+
+À 17 h 44, la première étape faite, à trois questions posées avec son annonce — « 1. Une seule vue par programme suffit-elle
+pour commencer ? 2. Des positions en pixels, mises à l'échelle avec la fenêtre, vous conviennent-elles ? 3. Faut-il pouvoir
+lier aussi les variables globales, en plus de celles du VI principal ? » :
+
+> Parfait ça marche. 1) pour commencer c'est suffisent mais il pourrais être intéressant d'en avoir plusieurs ( à étudier).
+> 2) Oui cela me convient. 3) Je penses que ça pourrait être interessant de pouvoir lié des variables globales (il faudrait
+> étudier les conséquences, avantages, incovénients / risque, plus value etc...). il serait bien également d'améliorer
+> l'interface de l'application (prévoir un dark mode, un menu de paramètres, une interface plus érgonomique, plus proche
+> d'un vrai programme professionnel, il faudrait rajouter un vrai file browser pour les projets (importer, créer etc...)
+> car actuellement le système me semble un peu archaique. Il faudrait également que lorsque l'on place un bloc comme lire
+> un fichier texte et que l'on place une variable il faudrait un petit logo sur le coté droit pour pouvoir ouvrir un file
+> browser pour sélectionner un fichier et il faudrait faire ça pour tous les blocs qui serait concerner par ce genre
+> d'amélioration.
+
+Lu ainsi. Ses trois réponses lancent l'éditeur visuel : une seule vue, des positions en pixels à l'échelle de la fenêtre.
+Plusieurs vues et les variables globales sont à étudier avant qu'il décide : les deux études sont dans le document de
+conception (« Deux études demandées le 26 décembre »), et rien n'en est développé. La suite du message — l'interface de
+l'application (thème sombre, paramètres, ergonomie), un explorateur de fichiers pour les projets, un bouton de choix de
+fichier sur les blocs — est une autre demande, menée à part : elle ne touche pas à l'IHM des programmes.
 
 Le but de son projet, tel que la mémoire du projet le résume ce jour-là (ce ne sont pas ses mots) : une IHM facultative, au
 choix — la face-avant façon LabVIEW, une IHM web en application de bureau avec son UI designer, ou une IHM SDL avec son UI
@@ -93,10 +114,15 @@ designer, celle-ci à l'étude.
 - Le mode de la fenêtre : agrandie, plein écran ; le contenu qui se redimensionne (0.62).
 - Le choix de l'IHM d'un programme — aucune, la face-avant, une vue web — et une vue web écrite à la main, en HTML, CSS et
   JavaScript, liée aux variables (première étape du lot 6, après la 0.62).
+- L'éditeur visuel de la vue web (« UI designer ») : un onglet « Vue web » où la fenêtre du programme se dessine — une
+  palette, un canevas, des propriétés —, chaque élément lié à une variable du VI principal (deuxième étape du lot 6).
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
-- L'éditeur visuel de la vue web (« UI designer »), et ce que l'on ajoute à la main à une vue dessinée (lot 6, étapes 2 et 3).
+- Ce que l'on ajoute à la main à une vue dessinée, édité dans Filaire : sa feuille de style et son script, « Reprendre la
+  page à la main », les thèmes (lot 6, étape 3). Le programme charge déjà `perso.css` et `perso.js`, écrits hors de Filaire.
+- Plusieurs vues dans un programme, et les variables globales du projet sur une IHM : il a demandé de les étudier
+  (26 décembre, 17 h 44). Les études sont faites ; les deux décisions lui reviennent.
 - Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
   et de la juger sur un essai court. Rien n'en est écrit.
 
@@ -175,6 +201,46 @@ Tranché en faisant la première étape de la vue web, et dit à la livraison :
     la console, l'erreur que rien n'attrape — par `filaire.js`, avec un habillage que la feuille de style de la page ne
     déforme pas.
 
+Par sa réponse du 26 décembre, 17 h 44 :
+
+23. **Une seule vue par programme, pour commencer.** Plusieurs : « à étudier ».
+24. **Des positions en pixels, mises à l'échelle de la fenêtre** : « Oui cela me convient ». C'est le réglage « À l'échelle de
+    la fenêtre » de la 0.62 (décision 15), que la vue dessinée reprend ; une vue neuve le porte d'office.
+
+Tranché en faisant la deuxième étape de la vue web, et dit à la livraison :
+
+25. **Une vue neuve est dessinée.** « Vue web » crée un modèle vide, que l'onglet « Vue web » remplit ; il n'y a plus de page
+    de départ à écrire. Une vue qui a déjà sa page écrite à la main la garde : rien n'est converti.
+26. **Dessinée ou écrite à la main, c'est le modèle qui le dit** : sans `page`, le programme dessine ses éléments ; avec
+    `page`, il sert cette page, et les éléments restent dans le modèle, pour y revenir. Le choix est dans la fiche de la vue.
+27. **Le programme dessine le modèle lui-même**, avec le code qui dessine une face-avant : aucun HTML n'est écrit dans le
+    dossier de la vue. Ce que l'outil ajoute pour cela est servi sous `filaire/`, un nom réservé.
+28. **Ce que l'on ajoute à la main s'accroche aux noms des éléments** : chacun porte le sien (`#consigne`), et `perso.css`
+    puis `perso.js`, rangés dans le dossier de la vue, sont chargés une fois la vue dessinée.
+29. **Ce qui ne va pas, et à quel point.** Une variable que le VI principal n'a plus : une erreur, le programme ne se
+    construit pas. Un élément lié à rien : un avertissement, il est dessiné et ne fait rien. Une forme qui ne convient pas au
+    type de sa variable : un avertissement, l'élément prend la forme d'office, que sa fiche propose de garder.
+30. **Plusieurs éléments peuvent montrer la même variable** — une glissière et un champ pour la même consigne —, tous dans
+    le même rôle.
+31. **Une variable glissée sur un élément ne le lie que s'il n'a pas encore la sienne** ; ailleurs, elle pose un élément de
+    plus. Changer la variable d'un élément se fait dans sa fiche.
+32. **Le canevas montre la vue telle que le programme la dessinera, aux valeurs près** — mais sans `perso.css` ni `perso.js`,
+    et un bloc de HTML y est inerte (ni script, ni fichier chargé) : le canevas est une page de l'éditeur.
+33. **Un cadre reste derrière** les éléments qu'il entoure, où qu'il soit dans la liste.
+34. **Une vue à l'échelle ne défile jamais** : elle tient dans sa fenêtre, quelle qu'en soit la forme.
+35. **À la fin du diagramme, la vue le dit** (« Programme terminé ») et ses commandes ne répondent plus, comme sur une
+    face-avant ; sauf si la fenêtre se ferme, ou si elle montre l'erreur du programme.
+
+Tranché en reprenant la nouvelle interface de l'éditeur — la barre de menus, le thème sombre (`docs/interface.md`) —,
+dans la nuit du 26 au 27 décembre, et dit à la livraison :
+
+36. **Dans l'éditeur, l'onglet « Vue web » suit le thème**, comme la face-avant ; la fenêtre du programme reste claire,
+    c'est la règle de l'interface. En thème sombre, le canevas montre donc les éléments à leur place et à leur taille,
+    mais pas dans les couleurs que la fenêtre aura.
+37. **Le menu « Édition » agit sur ce que l'onglet montre.** Sur la vue, il coupe, copie, colle, duplique, choisit tout et
+    supprime ses éléments, et il range les commandes de la barre de l'onglet — « Mettre devant », « Mettre derrière »,
+    « Aligner », « Poser les entrées et les sorties » —, qui ne sont au menu que là.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -187,9 +253,15 @@ Tranché en faisant la première étape de la vue web, et dit à la livraison :
 
 ## Ouvert
 
-- La vue web : les cinq questions du 26 décembre (une seule vue par programme ; des positions en pixels mises à l'échelle ;
-  les variables globales liées ; ce qu'il attend de SDL ; une bibliothèque tierce dans les programmes SDL). Le premier essai,
-  sous son Windows et dans Edge, de `DemoVueWeb`.
+- La vue web, après les deux études qu'il a demandées le 26 décembre : lier ou non les variables globales à une IHM
+  (conseillé : oui, dans un lot à part, pour la face-avant comme pour la vue web, avec des règles strictes pour commencer) ;
+  ce qu'il entend par « plusieurs » vues — des écrans dans une même fenêtre (conseillé d'abord), plusieurs fenêtres à la
+  fois, ou des vues au choix. Deux questions sur SDL, sans réponse : ce qu'il en attend ; s'il admet une bibliothèque tierce
+  dans ces programmes-là.
+- Le premier essai, sous son Windows et dans Edge, de `DemoVueWeb`, de `DemoVueDessinee` et de l'onglet « Vue web ».
+- Le canevas de la vue en thème sombre (décision 36) : il suit le thème de l'éditeur, la fenêtre du programme reste
+  claire. À lui montrer ; s'il préfère un canevas toujours clair, les graphes devront lire leurs couleurs là où ils sont
+  dessinés, et non plus dans le thème de la page (`web/js/graph.js`).
 - Le premier essai, sous son Windows, du mode labo depuis la 0.60.1, et de la 0.62 (fenêtre agrandie, plein écran).
 - Le défaut des fils de MinGW-w64 que la 0.62 contourne (`docs/architecture.md` § 8, « Un fil par requête »), vu sous
   Wine seulement : savoir si une fenêtre d'IHM, ou l'éditeur, s'est déjà figé chez lui, et quel MinGW il a (`g++ -v`).

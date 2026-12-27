@@ -44,6 +44,10 @@
 (() => {
   'use strict';
 
+  // La page qui dessine une vue (vue.html, js/vue.js) le dit sur la balise qui charge ce fichier (« data-dessin ») : il
+  // attend alors, pour se présenter au programme, qu'elle ait posé ses éléments et dit ce qu'elle trace.
+  const dessin = !!document.currentScript && document.currentScript.hasAttribute('data-dessin');
+
   // ----------------------------------------------------------------------------------------------------------------
   // Parler au programme
   // ----------------------------------------------------------------------------------------------------------------
@@ -177,11 +181,14 @@
   // ----------------------------------------------------------------------------------------------------------------
 
   let vue = null;                  // vue.json
-  // { id, nom, role, type, forme, valeur, connue } ; fil : ce que vaut « valeur » telle qu'elle voyage, en JSON ; recu : ce
-  // que le programme en a dit en dernier, de même.
+  // { id, nom, role, type, forme, valeur, connue } ; fil : ce que vaut « valeur » telle qu'elle voyage, en JSON, et brut,
+  // la même sans l'écrire ; recu : ce que le programme en a dit en dernier, en JSON.
   const variables = [];
   const ecoutes = new Map();       // nom donné par la page -> les fonctions qui écoutent
   const suivis = new Map();        // nom donné par la page -> { points, fonctions }
+  // Pour la page qui dessine une vue : qui écoute une variable telle qu'elle voyage, qui reçoit ses écritures par lots.
+  const fils = new Map();          // identifiant -> les fonctions qui écoutent
+  const lots = new Map();          // identifiant -> { points, fonctions }
   const vus = new Map();           // identifiant -> le nombre d'écritures tracées déjà rendues
   // Ce que la page a réglé : tant que le programme n'a pas dit avoir pris un réglage, ce qu'il rend de cette commande est
   // plus ancien que lui, et la page garde le sien.
@@ -206,6 +213,13 @@
   }
 
   function prevenir(v) {
+    for (const f of [...(fils.get(v.id) || [])]) {
+      try {
+        f(v.brut);
+      } catch (err) {
+        console.error(err);
+      }
+    }
     for (const [cle, fonctions] of ecoutes) {
       if (trouver(cle) !== v) continue;
       for (const f of [...fonctions]) {
@@ -224,6 +238,7 @@
     v.recu = texte;
     if (texte === v.fil && v.connue) return;   // la même valeur : rien n'a changé pour qui écoute
     v.fil = texte;
+    v.brut = fil;
     v.connue = true;
     v.valeur = versPage(v.forme, fil);
     prevenir(v);
@@ -245,6 +260,13 @@
       if (!v || !part || !Array.isArray(part.p)) continue;
       const paires = Math.floor(part.p.length / 2);
       const debut = Number(part.at) || 0;
+      for (const f of [...(lots.get(id)?.fonctions || [])]) {
+        try {
+          f(debut, part.p);
+        } catch (err) {
+          console.error(err);
+        }
+      }
       const deja = vus.get(id) || 0;
       for (let k = Math.max(0, deja - debut); k < paires; k++) {
         const valeur = part.p[2 * k + 1] === null ? NaN : Number(part.p[2 * k + 1]);
@@ -405,6 +427,14 @@
   let tenirPret = null;
   let romprePret = null;
   let tenirFini = null;
+  let tenirLue = null;
+  let tenirDessin = null;
+  const lue = new Promise((tenir) => {      // vue.json est lu
+    tenirLue = tenir;
+  });
+  const dessinee = new Promise((tenir) => {   // la page qui dessine la vue a posé ses éléments
+    tenirDessin = tenir;
+  });
   let enLigne = false;    // le programme a donné ses premières valeurs
   let salue = false;      // la page s'est présentée
   let termine = false;    // le diagramme a fini
@@ -423,6 +453,9 @@
     for (const [cle, suivi] of suivis) {
       const v = trouver(cle);
       if (v && suivi.fonctions.size) t[v.id] = Math.max(t[v.id] || 0, suivi.points);
+    }
+    for (const [id, lot] of lots) {
+      if (lot.fonctions.size && variables.some((v) => v.id === id)) t[id] = Math.max(t[id] || 0, lot.points);
     }
     return t;
   }
@@ -446,8 +479,11 @@
     if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
     vue = await reponse.json();
     for (const x of Array.isArray(vue.variables) ? vue.variables : []) {
-      variables.push({ id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, valeur: undefined, connue: false, fil: '', recu: '' });
+      variables.push({ id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, valeur: undefined, connue: false, fil: '', brut: undefined, recu: '' });
     }
+    // La page qui dessine la vue : elle reçoit vue.json, pose ses éléments, et dit quand c'est fait.
+    tenirLue(vue);
+    if (dessin) await dessinee;
     for (const cle of new Set([...ecoutes.keys(), ...suivis.keys()])) {
       if (!trouver(cle)) console.warn(`filaire : la vue ne lie pas de variable « ${cle} »`);
     }
@@ -531,13 +567,15 @@
     tours.set(id, tour);
     let message = { id, release: true };
     if (!action.release) {
-      const fil = versProgramme(v.forme, valeur, `filaire : « ${v.nom} »`);
+      // brut : la valeur est déjà telle qu'elle voyage (la page qui dessine une vue).
+      const fil = action.brut ? valeur : versProgramme(v.forme, valeur, `filaire : « ${v.nom} »`);
       message = { id, value: fil, latch: !!action.latch, held: !!action.held };
       // La page voit son réglage aussitôt ; ce que le programme en dit ne vaut qu'à partir du moment où il l'a pris.
       miens.set(id, Infinity);
       v.valeur = versPage(v.forme, fil);
       v.connue = true;
       v.fil = JSON.stringify(fil);
+      v.brut = fil;
       prevenir(v);
     }
     const dernier = () => tours.get(id) === tour;   // seule la réponse au dernier réglage compte : un plus ancien est déjà recouvert
@@ -617,6 +655,39 @@
       return () => suivi.fonctions.delete(f);
     },
   };
+  // Pour la page qui dessine une vue (js/vue.js), et pour elle seule : les valeurs telles qu'elles voyagent, sans les
+  // convertir, et les écritures tracées par lots. Rien de ceci n'est fait pour les pages des utilisateurs, ni promis d'une
+  // version à l'autre ; c'est pourquoi la clé n'est pas un nom.
+  Object.defineProperty(api, Symbol.for('filaire.dessin'), {
+    value: {
+      vue: lue,                 // une promesse : vue.json, dès qu'il est lu
+      dessinee: () => tenirDessin(),
+      dire,
+      // f(valeur telle qu'elle voyage) à chaque changement, et d'abord avec la valeur connue.
+      ecouter(id, f) {
+        if (!fils.has(id)) fils.set(id, new Set());
+        fils.get(id).add(f);
+        const v = variables.find((x) => x.id === id);
+        if (v && v.connue) {
+          queueMicrotask(() => {
+            if (fils.get(id).has(f)) f(v.brut);
+          });
+        }
+        return () => fils.get(id).delete(f);
+      },
+      // Règle une commande d'une valeur déjà telle qu'elle voyage ; action : { latch, held }, ou { release }.
+      regler: (id, fil, action = {}) => regler(id, fil, { ...action, brut: true }),
+      // f(rang, [instant, valeur, instant, valeur…]) pour chaque lot d'écritures que le programme a gardées.
+      tracer(id, points, f) {
+        if (!lots.has(id)) lots.set(id, { points: 1, fonctions: new Set() });
+        const lot = lots.get(id);
+        lot.points = Math.max(lot.points, Math.max(1, Math.min(65536, Math.round(Number(points) || 1024))));
+        lot.fonctions.add(f);
+        if (salue && !partie) saluer().catch(() => { /* le programme n'est plus là */ });
+        return () => lot.fonctions.delete(f);
+      },
+    },
+  });
   window.filaire = api;
 
   vivre().catch((err) => {

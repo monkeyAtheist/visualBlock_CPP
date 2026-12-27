@@ -27,6 +27,7 @@
 #include "process.h"
 #include "resources.h"
 #include "toolchain.h"
+#include "view.h"
 #include "workspace.h"
 
 #if FL_WINDOWS
@@ -605,7 +606,8 @@ private:
     }
 
     // Charge un projet et remplace certains VI par leur version en cours d'édition (non enregistrée).
-    void loadWithOverrides(const std::string& name, const Json& overrides, Project& project)
+    // view : le modèle de la vue web que l'éditeur visuel n'a pas encore enregistré, s'il y en a un.
+    void loadWithOverrides(const std::string& name, const Json& overrides, Project& project, const Json& view = Json())
     {
         std::string err;
         if (!ws_.load(name, project, err)) fail(404, err);
@@ -616,6 +618,7 @@ private:
             vi.setKey(m.first);   // un membre de classe (0.41) : sa classe, son nom de membre
             project.vis[m.first] = vi;
         }
+        if (view.isObject() && project.hasView()) project.view = loadView(ws_.projectDir(name), project.ihmView, &view);
     }
 
     // Chemin saisi ou choisi par l'utilisateur : absolu, sans guillemets autour ni séparateur final.
@@ -1005,6 +1008,25 @@ private:
             return;
         }
 
+        // Une image du dossier de la vue web, pour l'éditeur visuel : il la montre (GET), ou l'ajoute (POST, les octets du
+        // fichier tels quels).
+        if (path == "/api/view/file") {
+            std::lock_guard<std::mutex> lock(mu_);
+            std::string err;
+            std::string name = req.param("name");
+            if (get) {
+                if (!ws_.readViewFile(req.param("project"), name, res.body, err)) fail(404, err);
+                res.contentType = viewFileType(name);
+                return;
+            }
+            if (!ws_.addViewFile(req.param("project"), name, req.body, err)) fail(400, err);
+            Json out = Json::object();
+            out.set("ok", true);
+            out.set("name", name);
+            res.body = out.dump();
+            return;
+        }
+
         // Le navigateur de fichiers : un disque peut être lent (un lecteur réseau qui dort, un dossier de dix mille
         // fichiers), et l'éditeur doit rester servi pendant ce temps. Du workspace, seul le dossier compte : il est pris
         // sous le verrou, le disque est lu sans lui.
@@ -1263,6 +1285,19 @@ private:
             if (!ws_.setIhm(body["project"].asString(), body["kind"].asString(), err, &rewritten, &created)) fail(400, err);
             out.set("rewritten", rewritten);
             if (!created.empty()) out.set("created", created);
+        } else if (get && path == "/api/view") {
+            // La vue web du projet, pour l'éditeur visuel : son modèle, ses fichiers, l'empreinte à rendre pour l'enregistrer.
+            if (!ws_.readView(req.param("project"), out, err)) fail(404, err);
+        } else if (post && path == "/api/view/save") {
+            std::string digest = body["digest"].asString();
+            bool conflict = false;
+            if (!ws_.saveView(body["project"].asString(), body["model"], digest, conflict, err)) fail(conflict ? 409 : 400, err);
+            out.set("digest", digest);
+        } else if (post && path == "/api/view/page") {
+            // La page de départ d'une vue qu'on choisit d'écrire à la main : index.html, s'il n'y est pas déjà.
+            bool created = false;
+            if (!ws_.viewPage(body["project"].asString(), created, err)) fail(400, err);
+            out.set("created", created);
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());
@@ -1281,7 +1316,7 @@ private:
             out.set("toolchains", tcs);
         } else if (post && path == "/api/check") {
             Project p;
-            loadWithOverrides(body["project"].asString(), body["overrides"], p);
+            loadWithOverrides(body["project"].asString(), body["overrides"], p, body["view"]);
             out = analyzeProject(p).toJson();
         } else if (post && path == "/api/codegen") {
             // Aperçu du code d'un VI, sans rien écrire sur disque.
