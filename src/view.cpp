@@ -710,16 +710,38 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
         if (v.scope == "in" || v.scope == kScopeInOut) links.bound[v.id] = true;
         else if (v.scope == "out") links.bound[v.id] = false;
     }
-    // Une variable que la vue nomme : par son identifiant, sinon par son nom. (Dans un VI, deux variables ne portent pas le
-    // même nom, et aucune celui d'une globale du projet : l'analyse le refuse.)
+    // Une variable que la vue nomme : par son identifiant, sinon par son nom ; une variable du VI principal d'abord, sinon
+    // une variable globale du projet. (Dans un VI, deux variables ne portent pas le même nom, et aucune celui d'une globale
+    // du projet : l'analyse le refuse.)
     const auto find = [&](const std::string& said, std::string& why) -> const VarInfo* {
         if (const auto it = va.vars.find(said); it != va.vars.end() && it->second.scope != "global") return &it->second;
         for (const auto& kv : va.vars)
             if (kv.second.name == said && kv.second.scope != "global") return &kv.second;
-        const bool global = std::any_of(project.globals.begin(), project.globals.end(), [&](const Variable& g) { return g.id == said || g.name == said; });
-        why = global ? "c'est une variable globale du projet, et seules les variables " + ofMain + " se lient à une vue."
-                     : main + " n'a pas de variable « " + said + " » (ni de ce nom, ni de cet identifiant).";
-        return nullptr;
+        const VarInfo* global = nullptr;
+        if (const auto it = analysis.globals.find(said); it != analysis.globals.end()) global = &it->second;
+        for (const auto& kv : analysis.globals)
+            if (!global && kv.second.name == said) global = &kv.second;
+        if (!global) {
+            // Un projet sans variable globale : le message est celui d'avant qu'une vue puisse en lier.
+            why = main + " n'a pas de variable « " + said + " »" +
+                  (analysis.globals.empty() ? " (ni de ce nom, ni de cet identifiant)." : ", et le projet n'a pas de variable globale de ce nom (ni de cet identifiant).");
+            return nullptr;
+        }
+        // Son identifiant est aussi celui d'une variable du VI principal (des fichiers écrits à la main) : la fenêtre ne les
+        // distinguerait pas.
+        if (project.vis.at(project.mainVi).findVariable(global->id)) {
+            why = "l'identifiant de cette variable globale (« " + global->id + " ») est aussi celui d'une variable " + ofMain + " : la fenêtre ne les distinguerait pas.";
+            return nullptr;
+        }
+        return global;
+    };
+    // Une variable locale, une variable globale : son rôle est celui que la vue lui donne. Une constante ne se règle pas.
+    const auto chosen = [](const VarInfo& v) { return v.scope == "local" || v.scope == "global"; };
+    const auto bind = [&](const VarInfo& v, bool control) { (v.scope == "global" ? links.globals : links.bound)[v.id] = control; };
+    const auto controlOf = [&](const VarInfo& v) {
+        const std::map<std::string, bool>& where = v.scope == "global" ? links.globals : links.bound;
+        const auto it = where.find(v.id);
+        return it != where.end() && it->second;
     };
     std::map<std::string, std::string> roles;   // le rôle que la vue a déjà donné à une variable, par identifiant
     for (const ViewVar& vv : view.vars) {
@@ -733,9 +755,9 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             links.errors.push_back(label(view) + " lie « " + v->name + " » (" + typeLabel(v->type) + ") : ce type ne se montre pas sur une IHM.");
             continue;
         }
-        const bool local = v->scope == "local";
-        const bool control = local ? vv.role == "control" : v->scope != "out";
-        if (!local && !vv.role.empty() && (vv.role == "control") != control) {
+        const bool free = chosen(*v);
+        const bool control = free ? vv.role == "control" && !v->constant : v->scope != "out";
+        if (!free && !vv.role.empty() && (vv.role == "control") != control) {
             links.errors.push_back(label(view) + " donne à « " + v->name + " » le rôle " + (vv.role == "control" ? "d'une commande (« control »)" : "d'un indicateur (« indicator »)") +
                                    ", mais c'est " + scopeWord(v->scope) + " " + ofMain + " : " +
                                    (control ? "la page la règle, c'est une commande." : "le diagramme l'écrit, c'est un indicateur."));
@@ -748,7 +770,7 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             continue;
         }
         roles[v->id] = role;
-        links.bound[v->id] = control;
+        bind(*v, control);
     }
     // Les éléments d'une vue dessinée : chacun montre une variable, sous une forme qui convient à son type et à son rôle.
     if (view.drawn()) {
@@ -770,9 +792,9 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
                 continue;
             }
             const std::string wanted = item.data["role"].asString();
-            const bool local = v->scope == "local";
-            const bool control = local ? wanted == "control" : v->scope != "out";
-            if (!local && !wanted.empty() && (wanted == "control") != control) {
+            const bool free = chosen(*v);
+            const bool control = free ? wanted == "control" && !v->constant : v->scope != "out";
+            if (!free && !wanted.empty() && (wanted == "control") != control) {
                 links.errors.push_back(said + " donne à « " + v->name + " » le rôle " + (wanted == "control" ? "d'une commande (« control »)" : "d'un indicateur (« indicator »)") +
                                        ", mais c'est " + scopeWord(v->scope) + " " + ofMain + " : " +
                                        (control ? "la page la règle, c'est une commande." : "le diagramme l'écrit, c'est un indicateur."));
@@ -781,12 +803,17 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             const std::string role = control ? "control" : "indicator";
             if (const auto known = roles.find(v->id); known != roles.end() && known->second != role) {
                 links.errors.push_back(label(view) + " montre « " + v->name + " » une fois en commande et une fois en indicateur (l'élément « " + item.id +
-                                       " ») : une variable locale n'a qu'un rôle.");
+                                       " ») : une variable " + (v->scope == "global" ? "globale" : "locale") + " n'a qu'un rôle.");
                 continue;
             }
-            if (local) roles[v->id] = role;
-            links.bound[v->id] = control;
+            if (free) roles[v->id] = role;
+            bind(*v, control);
             links.shown[item.id] = v->id;
+            // Un bouton armé revient à faux à la première lecture : sur une globale, que plusieurs VI lisent, il commute.
+            if (const std::string action = item.data["action"].asString(); v->scope == "global" && control && v->type == Type::Bool && startsWith(action, "latch"))
+                links.warnings.push_back(said + " arme un bouton (« " + action + " ») sur la variable globale « " + v->name +
+                                         " » : sur une globale, un bouton commute — plusieurs VI la lisent, et le premier désarmerait le bouton pour les autres. "
+                                         "Choisissez une action de commutation.");
             // Sa forme ne convient plus à la variable (son type a changé, ou son rôle) : la page le dessine sous la forme
             // d'office, comme une face-avant, et on le dit.
             const std::vector<std::string> forms = viewForms(v->type, control, analysis);
@@ -795,8 +822,8 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
                                          ") : il est dessiné comme " + drawnKindName(forms.front(), control) + ". Choisissez sa forme dans l'éditeur de la vue.");
         }
     }
-    // Ce qu'un graphe trace en plus de sa variable (« more ») : d'autres indicateurs du VI principal, liés eux aussi. Les
-    // rôles sont connus : tous les éléments sont passés.
+    // Ce qu'un graphe trace en plus de sa variable (« more ») : d'autres indicateurs, du VI principal ou parmi les globales,
+    // liés eux aussi. Les rôles sont connus : tous les éléments sont passés.
     if (view.drawn()) {
         for (const ViewItem& item : view.items) {
             const auto shown = links.shown.find(item.id);
@@ -812,14 +839,14 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
                     continue;
                 }
                 const auto role = roles.find(v->id);
-                const bool control = v->scope == "local" ? (role != roles.end() && role->second == "control") : v->scope != "out";
+                const bool control = chosen(*v) ? (role != roles.end() && role->second == "control") : v->scope != "out";
                 if (control || !onPanel(v->type) || v->id == shown->second) {
                     if (v->id != shown->second)
                         links.warnings.push_back(said + " trace aussi « " + v->name + " », qui n'est pas un indicateur : un graphe trace ce que le diagramme écrit. Cette courbe est ignorée.");
                     continue;
                 }
-                if (v->scope == "local") roles[v->id] = "indicator";
-                links.bound[v->id] = false;
+                if (chosen(*v)) roles[v->id] = "indicator";
+                bind(*v, false);
                 if (std::find(more.begin(), more.end(), v->id) == more.end()) more.push_back(v->id);
             }
         }
@@ -829,11 +856,20 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
     if (!stop.empty()) {
         std::string why;
         const VarInfo* v = find(stop, why);
-        const auto bound = v ? links.bound.find(v->id) : links.bound.end();
         const std::string said = "La commande d'arrêt de la vue web « " + view.name + " » (« stop » : « " + stop + " »)";
-        if (v && bound != links.bound.end() && bound->second && v->type == Type::Bool) links.stop = v->id;
+        if (v && controlOf(*v) && v->type == Type::Bool) links.stop = v->id;
+        else if (v && v->scope == "global") links.errors.push_back(said + " n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un élément, ou par « vars ».");
         else if (v) links.errors.push_back(said + " n'est pas une commande booléenne " + ofMain + ".");
         else links.errors.push_back(said + " : " + why);
+    }
+    // Une variable globale que la fenêtre règle, et que le diagramme écrit aussi : l'un défait ce que l'autre vient de faire.
+    for (const auto& kv : links.globals) {
+        if (!kv.second) continue;
+        const std::string writer = globalWriter(analysis, project.mainVi, kv.first);
+        if (!writer.empty())
+            links.warnings.push_back(label(view) + " règle la variable globale « " + analysis.globals.at(kv.first).name + " », une commande, et le diagramme l'écrit (VI « " +
+                                     writer + " ») : une écriture du diagramme remplace ce qu'on vient de régler dans la fenêtre, et un réglage fait entre une "
+                                     "lecture et l'écriture qui la suit se perd. Liez-la en indicateur si seul le diagramme doit l'écrire.");
     }
     return links;
 }
@@ -858,6 +894,33 @@ void checkView(const Project& project, ProjectAnalysis& result)
     const ViewLinks links = viewLinks(project, result);
     for (const std::string& e : links.errors) report("error", e);
     for (const std::string& w : links.warnings) report("warning", w);
+    for (const auto& kv : links.globals) result.viewed.insert(kv.first);
+}
+
+bool viewNames(const Project& project, const Variable& global)
+{
+    if (!project.hasView()) return false;
+    const auto main = project.vis.find(project.mainVi);
+    const auto names = [&](const std::string& said) {
+        if (said.empty() || (said != global.id && said != global.name)) return false;
+        // Une variable du VI principal l'emporte : c'est elle que la vue nomme alors.
+        if (main != project.vis.end())
+            for (const Variable& v : main->second.variables)
+                if (v.id == said || v.name == said) return false;
+        return true;
+    };
+    const View& view = project.view;
+    if (names(view.window["stop"].asString())) return true;
+    for (const ViewVar& vv : view.vars)
+        if (names(vv.var)) return true;
+    for (const ViewItem& item : view.items) {
+        if (isViewDecor(item.kind)) continue;
+        if (names(item.var)) return true;
+        if (item.data["more"].isArray())
+            for (const Json& mj : item.data["more"].items())
+                if (names(mj.asString())) return true;
+    }
+    return false;
 }
 
 std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links)
@@ -904,6 +967,25 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
             }
             variables.push(vj);
         }
+    }
+    // Les variables globales liées, dans l'ordre où le projet les déclare.
+    for (const Variable& g : project.globals) {
+        const auto bound = links.globals.find(g.id);
+        const auto info = analysis.globals.find(g.id);
+        if (bound == links.globals.end() || info == analysis.globals.end()) continue;
+        Json vj = Json::object();
+        vj.set("id", Json(g.id));
+        vj.set("name", Json(g.name));
+        vj.set("scope", Json("global"));
+        if (g.constant) vj.set("const", Json(true));
+        vj.set("role", Json(bound->second ? "control" : "indicator"));
+        vj.set("type", Json(typeId(info->second.type)));
+        vj.set("shape", shapeOf(info->second.type, analysis));
+        if (view.drawn()) {
+            if (!g.def.isNull()) vj.set("default", g.def);
+            if (!g.base.empty()) vj.set("base", Json(g.base));
+        }
+        variables.push(vj);
     }
     j.set("variables", variables);
     if (view.drawn()) {

@@ -891,11 +891,23 @@ std::string faceFile(const ViInterface& iface)
     return "face_" + (startsWith(iface.funcName, "vi_") ? iface.funcName.substr(3) : iface.funcName);
 }
 
+// Les variables globales que l'IHM du programme montre (LiveGlobals, codegen.h), et ce que fl_panel.h demande à qui s'en
+// sert : dans le programme construit, chacune est une flrt::Control<T> ou une flrt::Indicator<T> de l'espace flg, à la place
+// d'une variable ordinaire. Elle a son verrou, que prennent les lectures et les écritures de tous les VI comme celles de la
+// fenêtre, et chacune de ses écritures est dite à la page. Sans IHM, rien de cela : le code est celui d'avant.
+struct GlobalsPanel {
+    LiveGlobals bound;      // par identifiant ; vrai : une commande
+    bool live = false;      // l'une d'elles n'est pas une constante : fl_globals.h la déclare avec fl_panel.h, qu'il inclut
+    std::string defines;    // FLRT_PANEL_MATRIX… : les mêmes dans tous les fichiers qui incluent fl_panel.h
+    bool types = false;     // le projet a des types : fl_panel_types.h
+};
+
 class ViGenerator {
 public:
-    // instance (0.55) : l'analyse d'une instance d'un VI générique, à la place de celle du VI.
-    ViGenerator(const Project& project, const ProjectAnalysis& analysis, const Vi& vi, const ViAnalysis* instance = nullptr)
-        : project_(project), analysis_(analysis), vi_(vi), va_(instance ? *instance : analysis.vis.at(vi.name)), complex_(usesComplex(analysis)),
+    // instance (0.55) : l'analyse d'une instance d'un VI générique, à la place de celle du VI. panel : les variables
+    // globales que l'IHM du programme montre, s'il en a une.
+    ViGenerator(const Project& project, const ProjectAnalysis& analysis, const Vi& vi, const ViAnalysis* instance = nullptr, const GlobalsPanel* panel = nullptr)
+        : project_(project), analysis_(analysis), vi_(vi), va_(instance ? *instance : analysis.vis.at(vi.name)), panel_(panel), complex_(usesComplex(analysis)),
           dicts_(usesDicts(analysis)), tasks_(usesTasks(project)), stops_(usesStopTokens(analysis))
     {
         for (const auto& kv : va_.vars)
@@ -947,7 +959,7 @@ public:
             if (fresh_) line("// Variables locales");
             if (live(v)) {
                 // Posée sur la face-avant (0.59) : une commande ou un indicateur, qui s'y inscrit le temps de la fonction.
-                line(std::string("flrt::") + (face_.at(v.id) ? "Control<" : "Indicator<") + cppType(v.type) + "> " + v.ident + "(" + cppStringLiteral(v.id) + ", " +
+                line(std::string("flrt::") + (controlOf(v) ? "Control<" : "Indicator<") + cppType(v.type) + "> " + v.ident + "(" + cppStringLiteral(v.id) + ", " +
                      cppStringLiteral(v.name) + ", " + unparenthesized(literal(v.def, v.type, v.base)) + ");");
                 continue;
             }
@@ -1002,10 +1014,14 @@ public:
         if (tasks_) includes += kTasksDefine;
         includes += defines;
         includes += "#include \"fl_runtime.h\"\n";
+        // Des variables globales que l'IHM montre : fl_globals.h les déclare avec fl_panel.h, qui passe ici avec le reste de
+        // la bibliothèque d'exécution, avant les macros du projet.
+        if (panelGlobals()) includes += "#include \"fl_panel.h\"\n";
         for (const std::string& inc : local) includes += "#include " + inc + "\n";
         // Les types du projet (0.38), avant ses macros : leurs structs ne les voient pas. Un membre de classe (0.41) y
         // trouve la déclaration de sa classe.
-        if (usesNamed(va_) || member) includes += "#include \"fl_types.h\"\n";
+        if (usesNamed(va_) || member || (panelGlobals() && panel_->types)) includes += "#include \"fl_types.h\"\n";
+        if (panelGlobals() && panel_->types) includes += "#include \"fl_panel_types.h\"\n";
         // Les macros du projet (0.25), après la bibliothèque d'exécution et les en-têtes des blocs, qui ne
         // les voient pas ; avant les globales et les VI appelés, dont l'analyse a vérifié les noms.
         if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
@@ -1155,7 +1171,7 @@ public:
         // Les inclusions du code, et les fonctions des nœuds de code, propres à ce fichier. Sous le modèle
         // variadique (0.22), la définition vit dans l'en-tête, que chaque appelant inclut : ses fonctions de
         // nœuds de code y sont « inline », dans un espace de noms à elle.
-        const std::string includes = sourceIncludes(member, std::string());
+        const std::string includes = sourceIncludes(member, panelGlobals() ? panel_->defines : std::string());
         // Le constructeur d'une classe dérivée (0.44) que le diagramme n'appelle pas par « Méthode parente » : celui de la
         // classe de base s'exécute d'abord, de lui-même, comme en C++.
         if (!va_.baseConstructor.empty()) {
@@ -1331,9 +1347,12 @@ public:
         if (complex_) includes += kComplexDefine;
         if (dicts_) includes += kDictDefine;
         if (tasks_) includes += kTasksDefine;
+        if (panelGlobals()) includes += panel_->defines;   // des variables globales que l'IHM montre : comme sourceIncludes
         includes += "#include \"fl_runtime.h\"\n";
+        if (panelGlobals()) includes += "#include \"fl_panel.h\"\n";
         for (const std::string& inc : local) includes += "#include " + inc + "\n";
-        if (named) includes += "#include \"fl_types.h\"\n";
+        if (named || (panelGlobals() && panel_->types)) includes += "#include \"fl_types.h\"\n";
+        if (panelGlobals() && panel_->types) includes += "#include \"fl_panel_types.h\"\n";
         if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
         if (usesGlobals_) includes += "#include \"fl_globals.h\"\n";
         for (const std::string& callee : calleeHeaders_) includes += "#include \"" + callee + "\"\n";
@@ -2006,8 +2025,10 @@ private:
                 const std::string var = newVar(localName(v) + "_" + n.id);
                 if (live(v)) {
                     // Sur la face-avant (0.59) : sa valeur de cet instant, que la page a pu régler ; la variable a son verrou.
-                    heading(std::string("Lecture de ") + (face_.at(v.id) ? "la commande" : "l'indicateur") + " « " + v.name + " »", n);
-                    line("const " + cppType(v.type) + " " + var + " = " + v.ident + ";");
+                    // Une globale que l'IHM montre, de même ; partagée entre des tâches, elle garde en plus le verrou commun,
+                    // celui qu'une section exclusive tient.
+                    heading(std::string("Lecture de ") + (controlOf(v) ? "la commande" : "l'indicateur") + " « " + v.name + " »" + liveNote(v), n);
+                    line("const " + cppType(v.type) + " " + var + " = " + (liveShared(v) ? "flrt::shared_get(" + v.ident + ")" : v.ident) + ";");
                     vars_[n.id + ".out"] = var;
                     return;
                 }
@@ -2029,8 +2050,9 @@ private:
                 if (v.scope == "global") usesGlobals_ = true;
                 if (live(v)) {
                     // Sur la face-avant (0.59) : la page la montre ; la variable a son verrou.
-                    heading(std::string("Écriture de ") + (face_.at(v.id) ? "la commande" : "l'indicateur") + " « " + v.name + " »", n);
-                    line(v.ident + " = " + value + ";");
+                    heading(std::string("Écriture de ") + (controlOf(v) ? "la commande" : "l'indicateur") + " « " + v.name + " »" + liveNote(v), n);
+                    if (liveShared(v)) line("flrt::shared_set(" + v.ident + ", " + value + ");");
+                    else line(v.ident + " = " + value + ";");
                     return;
                 }
                 heading("Écriture de « " + v.name + " »" + (v.shared ? ", partagée entre des tâches" : ""), n);
@@ -4014,7 +4036,24 @@ private:
     bool usesGlobals_ = false;                  // le VI lit ou écrit une variable globale
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
     std::map<std::string, bool> face_;          // exécuté depuis sa face-avant (0.59) : ses variables posées ; vrai : une commande
-    bool live(const VarInfo& v) const { return face_.count(v.id) > 0; }
+    const GlobalsPanel* panel_ = nullptr;       // les variables globales que l'IHM du programme montre ; nul : aucune
+    // Ce VI se sert des globales, et fl_globals.h inclut fl_panel.h : son source prend les définitions de la face-avant.
+    bool panelGlobals() const { return usesGlobals_ && panel_ && panel_->live; }
+    // Une variable que la fenêtre lit ou règle pendant que le diagramme tourne : posée sur la face-avant, ou une globale
+    // que l'IHM montre. Une constante n'en est pas : rien ne l'écrit, elle reste ce qu'elle est.
+    bool live(const VarInfo& v) const
+    {
+        if (v.scope != "global") return face_.count(v.id) > 0;
+        return panel_ && !v.constant && panel_->bound.count(v.id) > 0;
+    }
+    bool controlOf(const VarInfo& v) const { return v.scope == "global" ? panel_->bound.at(v.id) : face_.at(v.id); }
+    // Une globale que l'IHM montre et que des tâches se partagent : ses accès prennent aussi le verrou commun.
+    bool liveShared(const VarInfo& v) const { return v.scope == "global" && v.shared; }
+    std::string liveNote(const VarInfo& v) const
+    {
+        if (v.scope != "global") return std::string();
+        return v.shared ? ", une variable globale que l'IHM montre, partagée entre des tâches" : ", une variable globale que l'IHM montre";
+    }
     std::map<std::string, Effects> effects_;           // par nœud : ce que son exécution peut changer
     std::map<std::string, const Diagram*> frameOf_;   // diagramme qui contient chaque nœud
     std::map<std::string, std::pair<int, int>> codeTexts_;   // par nœud de code : lignes de son texte, espaces ajoutées devant
@@ -4203,7 +4242,11 @@ GeneratedFile generateMacros(const Project& project)
 // Variables globales du projet : déclarées dans fl_globals.h, définies une fois dans fl_globals.cpp.
 // Une constante tient tout entière dans l'en-tête (« inline constexpr », ou « inline const » pour une
 // chaîne ou un tableau) : le compilateur la voit partout, et rien ne peut l'affecter.
-std::vector<GeneratedFile> generateGlobals(const Project& project, const ProjectAnalysis& analysis)
+//
+// panel : les variables globales que l'IHM du programme montre, s'il en a une. Chacune est alors une flrt::Control<T> ou
+// une flrt::Indicator<T> (fl_panel.h), inscrite sous son identifiant dès avant main ; fl_globals.h apporte avec lui ce
+// que fl_panel.h demande, pour qui l'inclurait le premier (un fichier libre du dossier code/).
+static std::vector<GeneratedFile> generateGlobalsWith(const Project& project, const ProjectAnalysis& analysis, const GlobalsPanel* panel)
 {
     bool arrays = false, complexes = false, matrices = false;
     bool sessions = false;     // une variable globale de type session d'instrument (0.30)
@@ -4238,15 +4281,27 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     }
 
     std::string constants, declared, defined;
+    std::string shown, shownDefined;   // celles que l'IHM montre
+    std::string kept;                  // les constantes qu'elle montre : un indicateur chacune
+    int keptCount = 0;
     for (const Variable& g : project.globals) {
         const VarInfo& v = analysis.globals.at(g.id);
         const std::string name = v.ident.substr(v.ident.rfind(':') + 1);
         std::string note = "   // « " + commentText(v.name) + " »";
         if (!trim(g.description).empty()) note += " : " + commentText(g.description);
+        const auto live = panel ? panel->bound.find(g.id) : LiveGlobals::const_iterator();
         if (v.constant) {
             const bool scalar = !v.type.isArray() && !(v.type == Type::String) && !(v.type == Type::Matrix) && !(v.type == Type::Instrument) &&
                                 !isReference(v.type) && v.type.base != Base::Cluster && !isDict(v.type);
             constants += std::string("inline ") + (scalar ? "constexpr " : "const ") + declaration(name, v.def, v.type, v.base) + note + "\n";
+            if (panel && live != panel->bound.end())
+                kept += "flrt::Indicator<" + std::string(cppType(v.type)) + "> montre_" + std::to_string(++keptCount) + "(" + cppStringLiteral(v.id) + ", " +
+                        cppStringLiteral(v.name) + ", flg::" + name + ", flrt::PanelScope::Project);\n";
+        } else if (panel && live != panel->bound.end()) {
+            const std::string type = std::string("flrt::") + (live->second ? "Control<" : "Indicator<") + cppType(v.type) + ">";
+            shown += "extern " + type + " " + name + ";" + note + "\n";
+            shownDefined += type + " " + name + "(" + cppStringLiteral(v.id) + ", " + cppStringLiteral(v.name) + ", " + literal(v.def, v.type, v.base) +
+                            ", flrt::PanelScope::Project);\n";
         } else {
             declared += "extern " + cppType(v.type) + " " + name + ";" + note + "\n";
             defined += declaration(name, v.def, v.type, v.base) + "\n";
@@ -4263,6 +4318,17 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     if (matrices) h += "\n#include \"fl_algebra.h\"\n";
     if (sessions) h += "\n#include \"fl_instrument_session.h\"\n";
     if (named) h += "\n#include \"fl_types.h\"\n";
+    if (!shown.empty()) {
+        // fl_panel.h, qui inclut fl_runtime.h : sous les réglages des fichiers des VI, que cet en-tête peut précéder.
+        h += "\n";
+        if (usesComplex(analysis)) h += std::string("#ifndef FLRT_COMPLEX\n") + kComplexDefine + "#endif\n";
+        if (usesDicts(analysis)) h += std::string("#ifndef FLRT_DICT\n") + kDictDefine + "#endif\n";
+        if (usesTasks(project)) h += std::string("#ifndef FLRT_TASKS\n") + kTasksDefine + "#endif\n";
+        for (const std::string& line : split(panel->defines, '\n'))
+            if (startsWith(line, "#define ")) h += "#ifndef " + line.substr(8, line.find(' ', 8) - 8) + "\n" + line + "\n#endif\n";
+        h += "#include \"fl_panel.h\"\n";
+        if (panel->types) h += "#include \"fl_panel_types.h\"\n";
+    }
     if (complexes) h += kComplexAlias;
     if (references) h += kReferenceDecl;
     if (links) h += kLinkDecl;
@@ -4276,12 +4342,18 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     if (!constants.empty()) h += "\n// Constantes du projet.\n" + constants;
     if (!declared.empty())
         h += "\n// Communes à tous les VI du projet ; chacune part de sa valeur initiale au lancement du programme.\n" + declared;
+    if (!shown.empty())
+        h += "\n// Sur l'IHM du programme : une commande, que la fenêtre règle, ou un indicateur, qu'elle montre. Chacune a son verrou :\n"
+             "// une lecture en prend la valeur du moment, une écriture la remplace et la fenêtre la voit.\n" + shown;
     h += "\n}  // namespace flg\n";
 
     std::string c = banner("valeur initiale des variables globales du projet « " + project.name + " »");
-    if ((matrices || references || links || !webs.empty() || images || sounds) && usesComplex(analysis)) c += kComplexDefine;
-    if ((matrices || references || links || !webs.empty() || images || sounds) && usesDicts(analysis)) c += kDictDefine;
-    if ((matrices || references || links || !webs.empty() || images || sounds) && usesTasks(project)) c += kTasksDefine;   // fl_algebra.h, fl_sync.h, fl_link.h… incluent fl_runtime.h
+    const bool panelHere = !shown.empty() || !kept.empty();   // ce fichier inclut fl_panel.h
+    const bool runtime = matrices || references || links || !webs.empty() || images || sounds || panelHere;
+    if (runtime && usesComplex(analysis)) c += kComplexDefine;
+    if (runtime && usesDicts(analysis)) c += kDictDefine;
+    if (runtime && usesTasks(project)) c += kTasksDefine;   // fl_algebra.h, fl_sync.h, fl_link.h, fl_panel.h… incluent fl_runtime.h
+    if (panelHere) c += panel->defines;
     // Une référence (0.33) se définit avec son type complet : fl_sync.h, qui inclut fl_runtime.h (jeton d'arrêt) ;
     // fl_link.h pour une liaison, une écoute, un socket UDP (0.35).
     if (references) c += "#include \"fl_sync.h\"\n";
@@ -4289,10 +4361,24 @@ std::vector<GeneratedFile> generateGlobals(const Project& project, const Project
     for (const std::string& header : webs) c += "#include \"" + header + "\"\n";   // fl_serve.h, fl_web.h (0.36), fl_system.h (0.48), fl_video.h (0.51)
     if (images) c += "#include \"fl_image.h\"\n";   // une image (0.50) se définit avec son type complet
     if (sounds) c += "#include \"fl_sound.h\"\n";   // un son (0.52) de même
+    if (!kept.empty() && shown.empty()) {
+        // Seules des constantes sont montrées : fl_globals.h n'a pas changé, et n'inclut pas fl_panel.h.
+        c += "#include \"fl_panel.h\"\n";
+        if (panel->types) c += "#include \"fl_panel_types.h\"\n";
+    }
     c += "#include \"fl_globals.h\"\n\nnamespace flg {\n\n";
-    c += defined.empty() ? std::string("// Ce projet n'a que des constantes : elles sont tout entières dans fl_globals.h.\n") : defined;
+    c += defined.empty() && shownDefined.empty() ? std::string("// Ce projet n'a que des constantes : elles sont tout entières dans fl_globals.h.\n") : defined;
+    if (!shownDefined.empty())
+        c += std::string(defined.empty() ? "" : "\n") + "// Sur l'IHM du programme : chacune s'y inscrit sous son identifiant, avant que main commence.\n" + shownDefined;
     c += "\n}  // namespace flg\n";
+    if (!kept.empty())
+        c += "\nnamespace {\n\n// Les constantes que l'IHM montre : un indicateur chacune, qui garde sa valeur.\n" + kept + "\n}  // namespace\n";
     return {{"fl_globals.h", h}, {"fl_globals.cpp", c}};
+}
+
+std::vector<GeneratedFile> generateGlobals(const Project& project, const ProjectAnalysis& analysis)
+{
+    return generateGlobalsWith(project, analysis, nullptr);
 }
 
 // Les types nommés du projet (0.38) : fl_types.h, une struct par cluster dans l'espace flt, un type après ceux
@@ -4587,7 +4673,7 @@ std::string executableName(const Project& project)
 // Un VI générique (0.55) : le corps de chaque instance que le programme exécute, T écrit « T » là où l'instance a son type.
 // Le même texte pour toutes : un seul modèle ; sinon, une spécialisation par type, chaque corps écrit avec ses types.
 static std::vector<GeneratedFile> generateGeneric(const Project& project, const ProjectAnalysis& analysis, const Vi& vi,
-                                                  std::map<std::string, std::string>* values)
+                                                  std::map<std::string, std::string>* values, const GlobalsPanel* panel)
 {
     std::vector<const ViInstance*> live;
     if (const auto it = analysis.instances.find(vi.name); it != analysis.instances.end())
@@ -4595,7 +4681,7 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
             if (inst.live) live.push_back(&inst);
     std::vector<std::unique_ptr<ViGenerator>> parts;
     for (const ViInstance* inst : live) {
-        parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis));
+        parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel));
         const TypeParamScope param(inst->param);
         parts.back()->writeBody();
     }
@@ -4604,26 +4690,33 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
     if (!single) {
         parts.clear();
         for (const ViInstance* inst : live) {
-            parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis));
+            parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel));
             parts.back()->writeBody();
         }
     }
     std::vector<ViGenerator*> bodies;
     for (const auto& p : parts) bodies.push_back(p.get());
-    ViGenerator own(project, analysis, vi);
+    ViGenerator own(project, analysis, vi, nullptr, panel);
     std::vector<GeneratedFile> files = own.assembleGeneric(bodies, live, single);
     if (values && !parts.empty()) *values = parts[0]->values();
+    return files;
+}
+
+// panel : les variables globales que l'IHM du programme montre, s'il en a une (generateProject).
+static std::vector<GeneratedFile> generateViWith(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
+                                                 std::map<std::string, std::string>* values, const GlobalsPanel* panel)
+{
+    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values, panel);
+    ViGenerator gen(project, analysis, project.vis.at(viName), nullptr, panel);
+    std::vector<GeneratedFile> files = gen.run();
+    if (values) *values = gen.values();
     return files;
 }
 
 std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
                                       std::map<std::string, std::string>* values)
 {
-    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values);
-    ViGenerator gen(project, analysis, project.vis.at(viName));
-    std::vector<GeneratedFile> files = gen.run();
-    if (values) *values = gen.values();
-    return files;
+    return generateViWith(project, analysis, viName, values, nullptr);
 }
 
 // Vrai si le programme lit lui-même ses arguments : un VI qu'il exécute contient le bloc « Arguments
@@ -4964,7 +5057,10 @@ static bool generateIhmPage(GeneratedFile& out, std::string& err)
 // panel.json (0.61) : la face-avant du VI principal telle que la page de l'IHM la lit — ce que l'éditeur sait de ce VI
 // quand il dessine sa face-avant : ses variables, leur type tel que l'analyse l'a résolu (une sortie « auto » y a le
 // sien), les éléments posés ou réglés, les types du projet ; et la fenêtre : son titre, sa zone, ce qu'elle fait à la fin.
-static std::string ihmPanel(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+//
+// globals : les variables globales du projet posées sur cette face-avant (faceGlobals), chacune avec son type résolu ;
+// l'élément d'une globale que la face-avant ne peut pas montrer n'y est pas.
+static std::string ihmPanel(const Project& project, const ProjectAnalysis& analysis, const std::string& viName, const LiveGlobals& globals)
 {
     const Vi& vi = project.vis.at(viName);
     const ViAnalysis& va = analysis.vis.at(viName);
@@ -4988,8 +5084,18 @@ static std::string ihmPanel(const Project& project, const ProjectAnalysis& analy
         variables.push(vj);
     }
     j.set("variables", variables);
+    Json shown = Json::array();
+    for (const Variable& g : project.globals) {
+        const auto info = analysis.globals.find(g.id);
+        if (!globals.count(g.id) || info == analysis.globals.end()) continue;
+        Json gj = g.toJson();
+        gj.set("type", Json(typeId(info->second.type)));
+        shown.push(gj);
+    }
+    if (shown.size() > 0) j.set("globals", shown);
     Json items = Json::array();
-    for (const PanelItem& item : vi.panel) items.push(item.data);
+    for (const PanelItem& item : vi.panel)
+        if (item.global.empty() || globals.count(item.global)) items.push(item.data);
     j.set("items", items);
     Json types = Json::array();
     for (const TypeDef& t : project.types) types.push(t.toJson());
@@ -5016,6 +5122,61 @@ std::map<std::string, bool> faceBindings(const Vi& vi, const ViAnalysis& va)
     return bound;
 }
 
+std::string globalWriter(const ProjectAnalysis& analysis, const std::string& root, const std::string& globalId)
+{
+    for (const std::string& name : analysis.closure(root)) {
+        const auto va = analysis.vis.find(name);
+        if (va == analysis.vis.end()) continue;
+        const auto v = va->second.vars.find(globalId);
+        if (v != va->second.vars.end() && v->second.scope == "global" && v->second.liveWrites > 0) return name;
+    }
+    return std::string();
+}
+
+FaceGlobals faceGlobals(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+{
+    FaceGlobals out;
+    const auto found = project.vis.find(viName);
+    if (found == project.vis.end()) return out;
+    const Vi& vi = found->second;
+    const std::string face = "La face-avant montre ";
+    for (const PanelItem& item : vi.panel) {
+        if (item.global.empty()) continue;
+        const auto g = analysis.globals.find(item.global);
+        if (g == analysis.globals.end()) {
+            out.warnings.push_back(face + "une variable globale qui n'existe plus (« " + item.global +
+                                   " ») : son élément est ignoré. Ouvrez le VI dans l'éditeur et enregistrez-le : l'élément en est retiré.");
+            continue;
+        }
+        const VarInfo& v = g->second;
+        if (!onPanel(v.type)) {
+            out.warnings.push_back(face + "la variable globale « " + v.name + " » (" + typeLabel(v.type) + ") : ce type ne se montre pas sur une IHM. Son élément est ignoré.");
+            continue;
+        }
+        if (vi.findVariable(v.id)) {
+            out.warnings.push_back(face + "la variable globale « " + v.name + " », dont l'identifiant (« " + v.id +
+                                   " ») est aussi celui d'une variable du VI : la fenêtre ne les distinguerait pas. Son élément est ignoré.");
+            continue;
+        }
+        // Une constante ne se règle pas : toujours un indicateur.
+        const bool control = item.isControl() && !v.constant;
+        out.bound[v.id] = control;
+        if (!control) continue;
+        // Un bouton armé revient à faux à la première lecture : sur une globale, que plusieurs VI lisent, il commute.
+        if (const std::string action = item.data["action"].asString(); v.type == Type::Bool && startsWith(action, "latch"))
+            out.warnings.push_back(face + "la variable globale « " + v.name + " » sous un bouton armé (« " + action +
+                                   " ») : sur une globale, un bouton commute — plusieurs VI la lisent, et le premier désarmerait le bouton pour les autres. "
+                                   "Choisissez une action de commutation.");
+        const std::string writer = globalWriter(analysis, viName, v.id);
+        if (!writer.empty())
+            out.warnings.push_back(face + "la variable globale « " + v.name + " » en commande, et le diagramme l'écrit" +
+                                   (writer == viName ? std::string() : " (VI « " + writer + " »)") +
+                                   " : une écriture du diagramme remplace ce qu'on vient de régler dans la fenêtre, et un réglage fait entre une lecture et "
+                                   "l'écriture qui la suit se perd. Posez-la en indicateur si seul le diagramme doit l'écrire.");
+    }
+    return out;
+}
+
 std::string faceName(const ProjectAnalysis& analysis, const std::string& viName)
 {
     const auto it = analysis.vis.find(viName);
@@ -5038,7 +5199,8 @@ std::string faceRefusal(const Project& project, const ProjectAnalysis& analysis,
 
 // Les définitions que la face-avant demande à fl_panel.h : les valeurs qui ont leur en-tête (une matrice, une image, un
 // son), parmi les variables posées et les champs des clusters du projet.
-static std::string panelDefines(const ProjectAnalysis& analysis, const std::map<std::string, bool>& bound, const ViAnalysis& va)
+// globals : les variables globales que l'IHM montre.
+static std::string panelDefines(const ProjectAnalysis& analysis, const std::map<std::string, bool>& bound, const ViAnalysis& va, const LiveGlobals& globals)
 {
     bool matrices = false, images = false, sounds = false;
     const auto see = [&](Type t) {
@@ -5048,6 +5210,7 @@ static std::string panelDefines(const ProjectAnalysis& analysis, const std::map<
         sounds = sounds || b == Base::Sound;
     };
     for (const auto& kv : bound) see(va.vars.at(kv.first).type);
+    for (const auto& kv : globals) see(analysis.globals.at(kv.first).type);
     for (const TypeInfo& t : analysis.types)
         if (!t.isClass && !t.isEnum)
             for (const FieldInfo& fi : t.fields)
@@ -5206,24 +5369,35 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     }
     const bool faced = !face.empty() || window;
     out.exeName = face.empty() ? executableName(project) : faceFile(analysis.vis.at(root).iface);
+    // Ce que l'IHM lie : les variables du VI d'où part le programme, et les variables globales du projet qu'elle montre —
+    // celles que la vue web nomme, ou celles posées sur la face-avant de ce VI. Tous les VI du programme lisent et écrivent
+    // alors ces globales à travers elle (GlobalsPanel). Sans IHM, aucune : le code est celui d'un programme console.
+    FaceMain faceMain;
+    GlobalsPanel shown;
+    if (faced) {
+        const ViAnalysis& va = analysis.vis.at(root);
+        faceMain.bound = view ? links.bound : faceBindings(project.vis.at(root), va);
+        shown.bound = view ? links.globals : faceGlobals(project, analysis, root).bound;
+        for (const auto& kv : shown.bound) shown.live = shown.live || !analysis.globals.at(kv.first).constant;
+        faceMain.defines = panelDefines(analysis, faceMain.bound, va, shown.bound);
+        faceMain.types = hasPanelTypes(analysis);
+        shown.defines = faceMain.defines;
+        shown.types = faceMain.types;
+    }
+    const GlobalsPanel* globalsPanel = shown.bound.empty() ? nullptr : &shown;
     // Les VI d'abord : le point d'entrée dépend de ce qu'ils emploient (SSH, 0.37). Il reste le premier fichier.
     std::vector<GeneratedFile> viFiles;
     for (const std::string& vi : needed) {
         // Exécuté seul, le VI n'est appelé par personne (un appel en rond est refusé) : sa fonction ordinaire ne sert pas.
         // Sauf pour un fichier libre qui inclut son en-tête.
         if (faced && vi == root && !fromCode.count(vi)) continue;
-        for (GeneratedFile& f : generateVi(project, analysis, vi)) viFiles.push_back(std::move(f));
+        for (GeneratedFile& f : generateViWith(project, analysis, vi, nullptr, globalsPanel)) viFiles.push_back(std::move(f));
     }
     // La variante du VI exécuté depuis sa face-avant (0.59), à la place de sa fonction ordinaire.
-    FaceMain faceMain;
     if (faced) {
-        const ViAnalysis& va = analysis.vis.at(root);
-        faceMain.bound = view ? links.bound : faceBindings(project.vis.at(root), va);
         for (const PanelItem& item : project.vis.at(root).panel)
             if (!view && !item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
-        faceMain.defines = panelDefines(analysis, faceMain.bound, va);
-        faceMain.types = hasPanelTypes(analysis);
-        ViGenerator gen(project, analysis, project.vis.at(root));
+        ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel);
         gen.setFace(faceMain.bound);
         gen.writeBody();
         for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
@@ -5247,12 +5421,15 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         faceMain.height = main.ihm["zone"]["h"].asInt(0);
         faceMain.closeAtEnd = main.ihm["end"].asString() == "close";
         faceMain.start = main.ihm["start"].asString() == "fullscreen" ? 2 : main.ihm["start"].asString() == "maximized" ? 1 : 0;
-        // La commande d'arrêt : une commande booléenne de cette face-avant, sinon rien.
+        // La commande d'arrêt : une commande booléenne de cette face-avant — une variable du VI, ou une variable globale
+        // qui y est posée —, sinon rien.
         const std::string stop = main.ihm["stop"].asString();
         const auto found = faceMain.bound.find(stop);
         const auto info = analysis.vis.at(root).vars.find(stop);
+        const auto global = shown.bound.find(stop);
         if (found != faceMain.bound.end() && found->second && info != analysis.vis.at(root).vars.end() && info->second.type == Type::Bool) faceMain.stop = stop;
-        faceMain.panelJson = ihmPanel(project, analysis, root);
+        else if (found == faceMain.bound.end() && global != shown.bound.end() && global->second && analysis.globals.at(stop).type == Type::Bool) faceMain.stop = stop;
+        faceMain.panelJson = ihmPanel(project, analysis, root, shown.bound);
     }
     for (const GeneratedFile& f : viFiles) out.ssh = out.ssh || usesSsh(f);
     if (library && out.ssh) {
@@ -5284,7 +5461,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         }
     }
     if (!project.globals.empty()) {
-        for (GeneratedFile& f : generateGlobals(project, analysis)) {
+        for (GeneratedFile& f : generateGlobalsWith(project, analysis, globalsPanel)) {
             if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
             out.files.push_back(std::move(f));
         }

@@ -1,0 +1,40 @@
+{
+  "format": 45,
+  "description": "Fait une mesure : une tension simulée autour de la consigne.\nIl n'a ni entrée ni sortie. La consigne est une variable globale du projet, que la fenêtre du programme règle ; la tension et le compte des mesures en sont deux autres, qu'elle montre.",
+  "panel": {"items": [
+    {"global": "g1", "role": "control", "x": 40, "y": 40, "w": 220, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"global": "g3", "x": 300, "y": 40, "unit": "V", "digits": 3},
+    {"global": "g4", "x": 300, "y": 110, "color": "green", "onText": "oui", "offText": "non"},
+    {"global": "g5", "x": 300, "y": 180}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Une tension simulée : la consigne, à ± 0,3 V près. Elle part dans la globale « tension », et le sous-VI Juger dit si elle tient dans la tolérance."}},
+      {"id": "n1", "type": "num.random", "x": 40, "y": 80},
+      {"id": "n2", "type": "const.f64", "x": 40, "y": 140, "props": {"value": 0.5}},
+      {"id": "n3", "type": "num.sub", "x": 170, "y": 90},
+      {"id": "n4", "type": "const.f64", "x": 170, "y": 160, "props": {"value": 0.6}},
+      {"id": "n5", "type": "num.mul", "x": 280, "y": 100},
+      {"id": "n6", "type": "var", "x": 170, "y": 220, "props": {"var": "g1", "access": "read"}},
+      {"id": "n7", "type": "num.add", "x": 400, "y": 120},
+      {"id": "n8", "type": "var", "x": 540, "y": 94, "props": {"var": "g3", "access": "write"}},
+      {"id": "n9", "type": "subvi", "x": 540, "y": 160, "props": {"vi": "Juger"}},
+      {"id": "n13", "type": "comment", "x": 40, "y": 300, "props": {"text": "Une mesure de plus."}},
+      {"id": "n10", "type": "var", "x": 40, "y": 340, "props": {"var": "g5", "access": "read"}},
+      {"id": "n11", "type": "num.inc", "x": 250, "y": 336},
+      {"id": "n12", "type": "var", "x": 340, "y": 340, "props": {"var": "g5", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "x"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n3", "y"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n5", "x"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "y"]},
+      {"id": "w5", "from": ["n5", "out"], "to": ["n7", "x"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n7", "y"]},
+      {"id": "w7", "from": ["n7", "out"], "to": ["n8", "in"]},
+      {"id": "w8", "from": ["n7", "out"], "to": ["n9", "v1"]},
+      {"id": "w9", "from": ["n10", "out"], "to": ["n11", "x"]},
+      {"id": "w10", "from": ["n11", "out"], "to": ["n12", "in"]}
+    ]
+  }
+}

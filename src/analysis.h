@@ -360,6 +360,10 @@ struct ProjectAnalysis {
     // Un projet qui produit une bibliothèque : par VI (hors membres de classe), sa fonction C, et pourquoi il ne s'exporte pas
     // (vide s'il le peut). Vide pour un programme.
     std::map<std::string, std::pair<std::string, std::string>> exportable;
+    // Les variables globales qu'une IHM montre : par identifiant, les VI dont la face-avant en a un élément (« global »,
+    // format 45), et celles que la vue web du projet lie. L'éditeur le dit dans la page « Variables globales ».
+    std::map<std::string, std::vector<std::string>> faces;
+    std::set<std::string> viewed;
     const ViInstance* instance(const std::string& vi, const std::string& key) const;
 
     bool hasErrors(const std::string& vi) const;

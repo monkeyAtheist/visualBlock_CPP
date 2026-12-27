@@ -67,9 +67,12 @@ public:
     // combien lui ont échappé. Faux s'il n'y en a pas.
     virtual bool trail(std::uint64_t since, std::uint64_t upto, std::vector<Sample>& out, std::uint64_t& before) const = 0;
 
-    std::string id;         // l'identifiant de sa variable dans le VI : « v1 »
+    std::string id;         // l'identifiant de sa variable dans le VI : « v1 » ; celui d'une variable globale : « g1 »
     std::string name;       // son nom, pour les messages
     bool control = false;   // une commande : la page peut la régler
+    // Une variable globale du projet : tous les VI la lisent. Un bouton ne s'y arme pas — la première lecture le
+    // désarmerait pour les autres : il commute.
+    bool everyone = false;
 };
 
 // La version suivante : chaque changement d'un emplacement en prend une, sous le verrou de l'emplacement.

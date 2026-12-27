@@ -326,9 +326,11 @@ def test_le_code_genere_est_sans_remarque(tmp_path):
 
 
 def test_ce_qui_ne_se_lie_pas(tmp_path):
-    """Une variable globale du projet ne se lie pas à une vue — que le VI principal s'en serve ou non, qu'on la nomme par son
-    nom ou par son identifiant —, pas plus qu'une variable dont le type n'a pas d'élément sur une IHM (une file d'attente).
-    Une entrée d'un tel type reste hors de la vue, sans un mot : le diagramme s'en sert comme avant."""
+    """Une variable dont le type n'a pas d'élément sur une IHM (une file d'attente) ne se lie pas à une vue. Une variable
+    globale du projet, elle, s'y lie depuis que les globales vont sur une IHM (tests/test_globales_ihm.py) — que le VI
+    principal s'en serve ou non, qu'on la nomme par son nom ou par son identifiant —, mais sous un seul rôle ; et elle
+    n'est la commande d'arrêt que liée en commande. Une entrée d'un type sans élément reste hors de la vue, sans un mot :
+    le diagramme s'en sert comme avant."""
     noeuds, fils, variables, _ = boucle()
     noeuds += [rd("rg", "g1", 640, 40), wr("wg", "m1", 800, 40), rd("rq", "ref", 640, 120)]
     fils += [wire(90, ("rg", "out"), ("wg", "in"))]
@@ -338,18 +340,17 @@ def test_ce_qui_ne_se_lie_pas(tmp_path):
         json.dump({"format": 1, "variables": [{"id": "g1", "name": "limite", "type": "f64", "default": 1}, {"id": "g2", "name": "ailleurs", "type": "i32"}]}, f)
     vue(d, {"page": "index.html", "window": {"stop": "limite"}, "vars": [{"var": "copie"}, {"var": "file"}, {"var": "limite"}, {"var": "g1", "role": "control"}, {"var": "ailleurs"}]})
     code, erreurs, _ = verifie(d)
-    globale = " : c'est une variable globale du projet, et seules les variables du VI principal « Main » se lient à une vue."
     assert code == 1 and erreurs == [
         "La vue web « principale » lie « file » (file d'attente de flottants (DBL)) : ce type ne se montre pas sur une IHM.",
-        "La vue web « principale » lie « limite »" + globale,
-        "La vue web « principale » lie « g1 »" + globale,
-        "La vue web « principale » lie « ailleurs »" + globale,
-        "La commande d'arrêt de la vue web « principale » (« stop » : « limite »)" + globale,
+        "La vue web « principale » nomme deux fois « limite », une fois en commande et une fois en indicateur.",
+        "La commande d'arrêt de la vue web « principale » (« stop » : « limite ») n'est pas une commande booléenne de la vue : une variable globale se lie en commande par un élément, "
+        "ou par « vars ».",
     ], erreurs
-    vue(d, {"page": "index.html", "vars": [{"var": "copie"}, {"var": "m1"}]})
+    vue(d, {"page": "index.html", "vars": [{"var": "copie"}, {"var": "m1"}, {"var": "limite"}, {"var": "g1"}, {"var": "g2", "role": "control"}]})
     assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0                # la même variable, par son nom et par son identifiant
-    liees = [(x["id"], x["role"]) for x in vue_json(d)["variables"]]
-    assert liees[-1] == ("m1", "indicator") and "ref" not in dict(liees) and "file" not in dict(liees)
+    liees = [(x["id"], x["scope"], x["role"]) for x in vue_json(d)["variables"]]
+    assert liees[-3:] == [("m1", "local", "indicator"), ("g1", "global", "indicator"), ("g2", "global", "control")], liees
+    assert "ref" not in [x[0] for x in liees] and "file" not in [x[0] for x in liees]
 
 
 # --- le programme -----------------------------------------------------------------------------------------------------------

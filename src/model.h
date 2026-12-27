@@ -355,10 +355,15 @@ bool isViKey(const std::string& key, std::string* why = nullptr);
 // un décor (« id », « kind » : un texte, un cadre). Sa place, sa taille, son style et ses réglages sont ceux que l'éditeur
 // écrit : le cœur les garde tels quels. D'une variable locale, il lit seulement le rôle (« role » : « control », une
 // commande ; sinon un indicateur).
+//
+// Une variable globale du projet s'y pose aussi (« global », son identifiant, format 45) : son rôle se lit de même, et
+// tous les VI du programme la lisent et l'écrivent alors à travers la face-avant (faceGlobals, codegen.h). Le VI ne sait
+// pas si elle existe encore : c'est l'analyse qui le dit.
 struct PanelItem {
-    std::string var;   // l'identifiant de la variable ; vide pour un décor
-    std::string id;    // l'identifiant du décor ; vide pour une variable
-    Json data;         // l'élément entier, tel qu'il s'écrit
+    std::string var;      // l'identifiant de la variable ; vide pour une globale, pour un décor
+    std::string global;   // l'identifiant de la variable globale ; vide sinon
+    std::string id;       // l'identifiant du décor ; vide pour une variable
+    Json data;            // l'élément entier, tel qu'il s'écrit
 
     bool isControl() const { return data["role"].asString() == "control"; }
     // Un graphe (0.60) : graphe déroulant, graphe, graphe XY. C'est l'éditeur qui le dessine ; le cœur n'en retient que
@@ -411,6 +416,7 @@ struct Vi {
     // même sa commande, son indicateur, que l'éditeur place d'office.
     std::vector<PanelItem> panel;
     const PanelItem* panelItem(const std::string& varId) const;
+    const PanelItem* globalItem(const std::string& globalId) const;   // l'élément d'une variable globale posée sur la face-avant
     // L'IHM du programme (0.61, « ihm » de sa face-avant) : quand ce VI est le VI principal du projet, sa face-avant est
     // l'IHM du programme construit, montrée dans une fenêtre à lui. « on » : en service ; « title » : le titre de la
     // fenêtre (vide : le nom du projet) ; « zone » : la partie de la face-avant qu'elle montre (x, y, w, h, en pixels de la
@@ -471,6 +477,7 @@ struct Vi {
     bool hasBle() const;          // variable, ou broche d'un nœud de code, qui est un appareil BLE (0.58)
     bool hasPanel() const { return !panel.empty(); }   // face-avant où un élément est posé ou réglé (0.59)
     // hasIhm(), plus haut : réglages de l'IHM du programme (0.61)
+    bool hasPanelGlobals() const;   // variable globale du projet posée sur la face-avant
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

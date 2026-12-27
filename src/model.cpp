@@ -117,7 +117,7 @@ const char* const kPinRethrow = "rethrow";
 const char* const kPinToken = "token";
 const char* const kPinLock = "lock";
 
-const int kViFormat = 44;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 45;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -169,7 +169,9 @@ namespace {
 //   42 : face-avant où un élément est posé ou réglé (« panel », ses « items », 0.59) ;
 //   43 : réglages de l'IHM du programme (« ihm » de « panel », 0.61) ;
 //   44 : la fenêtre de l'IHM au démarrage, agrandie ou en plein écran, et son contenu mis à l'échelle (« start », « fit »
-//        de « ihm », 0.62).
+//        de « ihm », 0.62) ;
+//   45 : variable globale du projet posée sur la face-avant (« global » d'un élément de « panel »), en commande ou en
+//        indicateur ; elle peut être la commande d'arrêt de l'IHM (« stop » de « ihm »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // L'IHM du programme (0.61) : les bornes de ce qu'un VI en enregistre.
@@ -613,21 +615,26 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
     }
     std::vector<std::string> ignored;   // une macro mal formée : écartée, l'analyse dit ce qui manque
     out.macros = readMacros(j["macros"], "macros", ignored);
-    // Sa face-avant (0.59). Un élément dont la variable n'existe plus, ou donné deux fois, est écarté.
+    // Sa face-avant (0.59). Un élément dont la variable n'existe plus, ou donné deux fois, est écarté. Celui d'une variable
+    // globale du projet (format 45) est gardé : le VI ne la connaît pas, l'analyse dira si elle existe encore.
     out.panel.clear();
-    std::set<std::string> placed;
+    std::set<std::string> placed, placedGlobals;
     for (const Json& pj : j["panel"]["items"].items()) {
         if (!pj.isObject()) continue;
         PanelItem item;
         item.var = pj["var"].asString();
-        item.id = item.var.empty() ? pj["id"].asString() : std::string();
-        if (item.var.empty() ? item.id.empty() : !varIds.count(item.var)) continue;
-        if (!placed.insert((item.var.empty() ? "d\n" : "v\n") + (item.var.empty() ? item.id : item.var)).second) continue;
+        item.global = item.var.empty() && pj["global"].isString() ? pj["global"].asString() : std::string();
+        item.id = item.var.empty() && item.global.empty() ? pj["id"].asString() : std::string();
+        if (!item.var.empty() ? !varIds.count(item.var) : item.global.empty() && item.id.empty()) continue;
+        const std::string key = !item.var.empty() ? "v\n" + item.var : !item.global.empty() ? "g\n" + item.global : "d\n" + item.id;
+        if (!placed.insert(key).second) continue;
         item.data = pj;
+        if (!item.var.empty()) item.data.remove("global");   // l'un ou l'autre : la variable du VI passe avant
+        if (!item.global.empty()) placedGlobals.insert(item.global);
         out.panel.push_back(std::move(item));
     }
     // L'IHM du programme (0.61) : ce qu'on en connaît, et rien d'autre. Une zone se mesure en pixels entiers ; la commande
-    // d'arrêt doit être une variable du VI.
+    // d'arrêt doit être une variable du VI, ou une variable globale posée sur sa face-avant (format 45).
     out.ihm = Json();
     if (const Json& ij = j["panel"]["ihm"]; ij.isObject()) {
         const auto whole = [](const Json& v, int low, int high, int def) {
@@ -653,7 +660,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         ihm.set("zone", zone);
         if (ij["end"].asString() == "close") ihm.set("end", Json("close"));
         const std::string stop = ij["stop"].asString();
-        if (!stop.empty() && varIds.count(stop)) ihm.set("stop", Json(stop));
+        if (!stop.empty() && (varIds.count(stop) || placedGlobals.count(stop))) ihm.set("stop", Json(stop));
         // La fenêtre au démarrage (0.62) : à la taille de la zone (rien d'écrit), agrandie, ou en plein écran ; son contenu :
         // à sa taille (rien d'écrit), ou mis à l'échelle de la fenêtre.
         const std::string start = ij["start"].asString();
@@ -698,6 +705,13 @@ const PanelItem* Vi::panelItem(const std::string& varId) const
 {
     for (const PanelItem& item : panel)
         if (!item.var.empty() && item.var == varId) return &item;
+    return nullptr;
+}
+
+const PanelItem* Vi::globalItem(const std::string& globalId) const
+{
+    for (const PanelItem& item : panel)
+        if (!item.global.empty() && item.global == globalId) return &item;
     return nullptr;
 }
 
@@ -1146,8 +1160,18 @@ bool Vi::hasBle() const
     return found;
 }
 
+// Ce que le format 45 apporte aux VI : une variable globale du projet posée sur la face-avant. Une version antérieure
+// écarterait son élément en lisant le VI.
+bool Vi::hasPanelGlobals() const
+{
+    for (const PanelItem& item : panel)
+        if (!item.global.empty()) return true;
+    return false;
+}
+
 int Vi::format() const
 {
+    if (hasPanelGlobals()) return 45;
     if (hasIhm() && (ihm["start"].isString() || ihm["fit"].isString())) return 44;
     if (hasIhm()) return 43;
     if (hasPanel()) return 42;

@@ -1,0 +1,33 @@
+{
+  "format": 45,
+  "description": "Un banc de mesure qui vit par les variables globales du projet.\nLa fenêtre du programme, une vue web dessinée (la ligne « Vue web », sous le projet), règle la consigne et montre la tension, le voyant et le compte des mesures : ce sont des variables globales, que les sous-VI Mesurer et Juger lisent et écrivent. Ce VI n'a ni entrée ni sortie, et rien ne passe par lui.\n« Exécuter » (F5) lance le programme dans sa fenêtre. La face-avant (Ctrl+E) montre les mêmes globales, pour le labo : un clic droit sur sa feuille en pose une autre.",
+  "panel": {"items": [
+    {"global": "g1", "role": "control", "x": 40, "y": 40, "w": 220, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"global": "g2", "x": 40, "y": 110, "unit": "V", "digits": 2},
+    {"global": "g6", "role": "control", "x": 40, "y": 190, "style": "button", "text": "Arrêter"},
+    {"global": "g3", "x": 300, "y": 40, "w": 400, "h": 240, "style": "chart", "label": "tension au fil des mesures", "yLabel": "tension (V)", "history": 300},
+    {"global": "g4", "x": 300, "y": 300, "color": "green", "onText": "oui", "offText": "non"},
+    {"global": "g5", "x": 480, "y": 300}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Exemple : des variables globales sur une IHM. Ce diagramme n'a pas une variable à lui : la fenêtre règle et lit les globales du projet (page « Variables globales »)."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 80, "w": 560, "h": 230, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "Dix mesures par seconde. « arrêter » : le bouton de la fenêtre, ou sa fermeture."}},
+            {"id": "b1", "type": "subvi", "x": 60, "y": 80, "props": {"vi": "Mesurer"}},
+            {"id": "b2", "type": "const.i32", "x": 60, "y": 160, "props": {"value": 100}},
+            {"id": "b3", "type": "time.wait", "x": 190, "y": 150},
+            {"id": "b4", "type": "var", "x": 320, "y": 160, "props": {"var": "g6", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["b2", "out"], "to": ["b3", "ms"]},
+            {"id": "w2", "from": ["b4", "out"], "to": ["n1", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

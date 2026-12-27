@@ -22,6 +22,11 @@ paths:
   `tests/test_vue_dessinee.py` les tient d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
   `vue.css` suit la règle des deux thèmes (aucune couleur écrite : `tests/test_vue_dessinee.py` le refuse). Une commande de
   l'onglet a son entrée au menu « Édition » par `designerEdit` (`designer.js`), que `menubar.js` appelle.
+- **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
+  `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
+  (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :
+  jamais d'armement sur une globale, que plusieurs VI lisent. Une constante est toujours un indicateur.
+  Les essais : `tests/test_ui_globales_ihm.py`.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.

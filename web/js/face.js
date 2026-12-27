@@ -3,7 +3,8 @@
 //
 // Chaque entrée du VI y a sa commande, chaque sortie son indicateur, placés d'office : les commandes à gauche, les
 // indicateurs à droite. Un élément que l'on déplace, redimensionne ou règle s'enregistre dans le VI (« panel ») ; une
-// variable locale n'y vient que si on l'y pose.
+// variable locale n'y vient que si on l'y pose. Une variable globale du projet s'y pose de même, en commande ou en
+// indicateur (le clic droit sur la feuille) : tous les VI du projet la lisent et l'écrivent alors à travers la fenêtre.
 //
 // Deux modes. « Utiliser » : les commandes se règlent, « Exécuter ce VI » le compile et le lance seul, avec leurs
 // valeurs ; pendant qu'il tourne, chaque lecture d'une commande prend sa valeur du moment, et les indicateurs suivent
@@ -17,12 +18,14 @@
 // de sa variable : le programme les garde toutes (« traced »), et les rend avec son état (« trails »).
 
 import { h, put, snap, clamp } from './util.js';
-import { S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm } from './store.js';
+import {
+  S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm, openGlobals,
+} from './store.js';
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
 import { field, textInput, select } from './fields.js';
-import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, defaultPlot } from './elements.js';
+import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, defaultPlot, actionOf, actionsFor } from './elements.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
@@ -63,10 +66,29 @@ const currentOf = (doc, it) => sheetCurrent(doc, it, fieldsOf(doc));
 // Les éléments d'une face-avant
 // ------------------------------------------------------------------------------------------------------------------
 
-// Les éléments du VI : ceux de ses entrées et de ses sorties, ceux des variables locales qu'on y a posées, et ses décors.
+// Les éléments du VI : ceux de ses entrées et de ses sorties, ceux des variables locales et des variables globales du
+// projet qu'on y a posées, et ses décors.
 // Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }.
 export function faceItems(doc) {
-  return sheetItems(doc.variables, doc.panel, (v) => typeOf(doc, v), fieldsOf(doc));
+  return sheetItems(doc.variables, doc.panel, (v) => (v.scope === 'global' ? v.type : typeOf(doc, v)), fieldsOf(doc), doc.globals());
+}
+
+// Les variables globales du projet qui peuvent encore se poser sur cette face-avant : celles dont le type s'y montre, qui
+// n'y sont pas déjà, et dont l'identifiant n'est pas celui d'une variable du VI (la fenêtre ne les distinguerait pas).
+export function faceGlobals(doc) {
+  return doc.globals().filter((g) => !doc.variable(g.id) && !doc.panelItem('g:' + g.id) && onPanel(g.type));
+}
+
+// Pose une globale sur la face-avant : en commande (la fenêtre la règle) ou en indicateur (elle la montre).
+export function placeGlobal(doc, id, control, place = {}) {
+  const g = doc.globals().find((x) => x.id === id);
+  if (!g || doc.variable(id) || doc.panelItem('g:' + id) || !onPanel(g.type)) return;
+  doc.faceMode = 'edit';
+  doc.change(() => {
+    doc.setPanelItem('g:' + id, { ...place, role: control && !g.const ? 'control' : null });
+    doc.faceSel = new Set(['g:' + id]);
+  });
+  emit('selection');
 }
 
 // La commande d'une chaîne que lisent, sur le diagramme, des entrées qui attendent un chemin du disque (paths.js) : ce
@@ -162,7 +184,8 @@ function build(items) {
   if (!els.size) {
     sheet.append(h('div', { class: 'face-empty' },
       h('p', {}, 'Ce VI n\'a ni entrée ni sortie à montrer.'),
-      h('p', {}, 'Donnez-lui une entrée ou une sortie sur son diagramme (une variable « Entrée du VI », « Sortie du VI ») : elle aura ici sa commande, son indicateur.')));
+      h('p', {}, 'Donnez-lui une entrée ou une sortie sur son diagramme (une variable « Entrée du VI », « Sortie du VI ») : elle aura ici sa commande, son indicateur.'),
+      faceGlobals(doc).length ? h('p', { dataset: { key: 'face-globals' } }, 'Ou posez ici une variable globale du projet, en commande ou en indicateur : un clic droit sur la feuille.') : null));
   }
   // L'IHM du programme (0.61) : la zone de la face-avant que sa fenêtre montre.
   if (ihmOn(doc)) {
@@ -694,7 +717,8 @@ function onContext(e) {
       label: name, checked: it.style === id, action: () => doc.change(() => doc.setPanelItem(key, { style: id, w: null, h: null })),
     }))] : []),
     '-',
-    it.decor ? null : { label: 'Montrer sur le diagramme', action: () => showOnDiagram(doc, it.v.id) },
+    it.decor || !shownOnDiagram(doc, it) ? null : { label: 'Montrer sur le diagramme', action: () => showOnDiagram(doc, it.v.id) },
+    it.decor || it.v.scope !== 'global' ? null : { label: 'Ouvrir les variables globales', action: () => openGlobals(doc.project) },
     it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => doc.change(() => doc.setPanelItem(key, { x: null, y: null, w: null, h: null })) } : null,
     { label: it.decor ? 'Supprimer' : 'Retirer de la face-avant', danger: true, action: () => removeItems(doc, [key]) },
   ]);
@@ -743,6 +767,10 @@ function sheetMenu(doc, x, y) {
   const place = { x: snap(Math.max(0, x - at.left), GRID), y: snap(Math.max(0, y - at.top), GRID) };
   const hidden = faceItems(doc).filter((it) => it.hidden);
   const locals = doc.variables.filter((v) => v.scope === 'local' && !doc.panelItem('v:' + v.id) && onPanel(typeOf(doc, v)));
+  // Les globales du projet : deux sous-menus, l'un par rôle. Une constante ne se règle pas : elle n'est qu'un indicateur.
+  const globals = faceGlobals(doc);
+  const settable = globals.filter((g) => !g.const);
+  const pose = (list, control) => list.map((g) => ({ label: g.name, hint: g.const ? 'constante' : typeLabel(g.type), action: () => placeGlobal(doc, g.id, control, place) }));
   const add = (make) => {
     doc.faceMode = 'edit';
     doc.change(make);
@@ -760,12 +788,15 @@ function sheetMenu(doc, x, y) {
       { label: `Poser « ${v.name} » en indicateur`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place })) },
       { label: `Poser « ${v.name} » en commande`, action: () => add(() => doc.setPanelItem('v:' + v.id, { ...place, role: 'control' })) },
     ]),
+    globals.length ? '-' : null,
+    globals.length ? { label: 'Poser une variable globale en indicateur', items: pose(globals, false) } : null,
+    settable.length ? { label: 'Poser une variable globale en commande', items: pose(settable, true) } : null,
     hidden.length ? '-' : null,
     ...hidden.map((it) => ({ label: `Remettre « ${it.v.name} »`, action: () => doc.change(() => doc.setPanelItem(it.key, { hidden: null })) })),
     '-',
-    { label: 'Tout remettre en place', disabled: !doc.panel.some((it) => it.var && Number.isFinite(it.x)), action: () => doc.change(() => {
+    { label: 'Tout remettre en place', disabled: !doc.panel.some((it) => (it.var || it.global) && Number.isFinite(it.x)), action: () => doc.change(() => {
       for (const it of doc.panel) {
-        if (!it.var) continue;
+        if (!it.var && !it.global) continue;
         for (const k of ['x', 'y', 'w', 'h']) delete it[k];
       }
       doc.panel = doc.panel.filter((it) => !it.var || Object.keys(it).length > 1);
@@ -774,19 +805,22 @@ function sheetMenu(doc, x, y) {
 }
 
 // Retire des éléments : une entrée, une sortie n'est plus montrée (elle se remet par le menu de la feuille) ; une variable
-// locale et un décor quittent la face-avant.
+// locale, une variable globale et un décor quittent la face-avant.
 function removeItems(doc, keys) {
   doc.change(() => {
     for (const key of keys) {
       const it = faceItems(doc).find((x) => x.key === key);
       if (!it) continue;
-      if (it.decor || it.v.scope === 'local') doc.dropPanelItem(key);
+      if (it.decor || it.v.scope === 'local' || it.v.scope === 'global') doc.dropPanelItem(key);
       else doc.setPanelItem(key, { hidden: true });
     }
   });
   doc.faceSel.clear();
   emit('selection');
 }
+
+// Ce VI accède-t-il à la variable de l'élément ? Une globale posée ici peut n'être lue et écrite que par d'autres VI.
+const shownOnDiagram = (doc, it) => it.v.scope !== 'global' || doc.accesses(it.v.id).length > 0;
 
 function showOnDiagram(doc, varId) {
   const access = doc.accesses(varId)[0];
@@ -927,16 +961,22 @@ function elementSheet(rootEl, doc, it, titleLine) {
   const plot = isPlot(it.style);
   const number0 = rank === 0 && (isIntBase(base) || isFloatBase(base)) && !plot;
   const styles = stylesFor(it.type, it.control, fieldsOf(doc));
+  const global = it.v.scope === 'global';
   put(rootEl,
     titleLine(it.v.name, 'faceavant', 'la face-avant'),
     h('p', { class: 'insp-kind' }, `${it.control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
+    global ? h('p', { class: 'insp-hint', 'data-key': 'fa-global' }, it.v.const
+      ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
+      : it.control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
+        : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
     styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null })), 'Ce que l\'élément est sur la face-avant.') : null,
     text('label', 'Libellé', 'Le nom montré sur la face-avant ; vide : celui de la variable.'));
   if (it.type === 'bool' && it.control) {
-    const action = ACTIONS.some(([id]) => id === it.props.action) ? it.props.action : it.style === 'button' ? 'latch-release' : 'switch-press';
+    const action = actionOf(it.props, it.style, global);
     put(rootEl,
-      field('Action mécanique', select('fa-action', action, ACTIONS.map(([id, name]) => [id, name]), (v) => set({ action: v })),
-        'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
+      field('Action mécanique', select('fa-action', action, actionsFor(global).map(([id, name]) => [id, name]), (v) => set({ action: v })),
+        global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
+          : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
       h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2] + (isLatch(action) ? ' À lire dans une boucle.' : '')));
     if (it.style === 'button') put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
@@ -963,12 +1003,16 @@ function elementSheet(rootEl, doc, it, titleLine) {
     put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
-  if (it.v.scope === 'local') {
+  // Le rôle se choisit pour une variable locale et pour une globale ; une constante du projet n'est qu'un indicateur.
+  if (it.v.scope === 'local' || (global && !it.v.const)) {
     put(rootEl, field('Rôle', select('fa-role', it.control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']],
-      (v) => set({ role: v === 'control' ? 'control' : null, style: null })), 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
+      (v) => set({ role: v === 'control' ? 'control' : null, style: null })),
+    global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent.'
+      : 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
   }
   put(rootEl, h('div', { class: 'insp-actions' },
-    h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme'),
+    shownOnDiagram(doc, it) ? h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme') : null,
+    global ? h('button', { type: 'button', 'data-key': 'fa-globals', onclick: () => openGlobals(doc.project) }, 'Variables globales') : null,
     it.item && Number.isFinite(it.item.x) ? h('button', { type: 'button', onclick: () => set({ x: null, y: null, w: null, h: null }) }, 'Remettre à sa place') : null,
     h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Retirer de la face-avant')));
 }

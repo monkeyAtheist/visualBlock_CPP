@@ -1,7 +1,8 @@
 # Filaire — la face-avant : ce qui a été demandé, ce qui est décidé, le découpage
 
-Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre) et des deux premières
-étapes de la vue web, faites le même jour : la première est dans `main`, la seconde sur une branche.
+Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
+étapes de la vue web, faites le même jour et toutes deux dans `main`, et des variables globales sur une IHM (27 décembre,
+sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -15,7 +16,8 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | L'IHM du programme construit, les boîtes de dialogue | 0.61.0 | 25 décembre, vers 17 h 15 |
 | Les réglages de la fenêtre de l'IHM | 0.62.0 | 26 décembre, dans la matinée |
 | La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, dans `main` vers 17 h 17 (temps universel) |
-| La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche ; accordée à la nouvelle interface de l'éditeur dans la nuit du 26 au 27 |
+| La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre ; accordée à la nouvelle interface de l'éditeur dans la nuit du 26 au 27 ; dans `main` le 27 décembre vers 0 h 53 (temps universel) |
+| Les variables globales du projet sur une IHM : la face-avant et la vue web | après la 0.62.0, sans numéro encore | 27 décembre, sur une branche |
 
 ## Ce qu'il a écrit
 
@@ -102,6 +104,20 @@ Le but de son projet, tel que la mémoire du projet le résume ce jour-là (ce n
 choix — la face-avant façon LabVIEW, une IHM web en application de bureau avec son UI designer, ou une IHM SDL avec son UI
 designer, celle-ci à l'étude.
 
+**27 décembre, 1 h 17 (temps universel)** — les variables globales sur une IHM, par carte. L'étude qu'il avait demandée le
+26 décembre lui avait été remise dans le document de conception, et il venait de fusionner la deuxième étape de la vue web.
+La question : « Lier les variables globales aux IHM : le faire, et à quel moment ? ». Son choix : « Oui, avant l'étape 3 »,
+que la carte décrivait ainsi : « Un lot à part, pour la face-avant et la vue web, dès que l'étape 2 est relue. L'étape 3
+(CSS et JS édités dans Filaire, thèmes) vient ensuite. » Les deux autres choix étaient « Oui, après l'étape 3 » et « Non,
+pas pour l'instant ».
+
+Ce qui lui a été annoncé avant de commencer, comme avant chaque lot, et qu'il n'a pas commenté : une variable globale se
+pose sur une IHM, la face-avant comme la vue web, pour qu'un sous-VI montre une valeur ou lise un réglage sans passer par
+le VI principal ; la palette de l'onglet « Vue web » gagne une section « Variables globales » ; le clic droit de la
+face-avant propose de poser une globale, en commande ou en indicateur ; dans le programme, la globale liée se lit et
+s'écrit sous son verrou dans tous les VI ; les règles de l'étude pour commencer (décisions 39 à 44 ci-dessous) ; rien sur
+plusieurs vues ni sur SDL.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -116,20 +132,23 @@ designer, celle-ci à l'étude.
   JavaScript, liée aux variables (première étape du lot 6, après la 0.62).
 - L'éditeur visuel de la vue web (« UI designer ») : un onglet « Vue web » où la fenêtre du programme se dessine — une
   palette, un canevas, des propriétés —, chaque élément lié à une variable du VI principal (deuxième étape du lot 6).
+- Les variables globales du projet sur une IHM, la face-avant d'un VI comme la vue web (27 décembre, après son étude) :
+  la fenêtre les règle et les montre, tous les VI du projet les lisent et les écrivent.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
 - Ce que l'on ajoute à la main à une vue dessinée, édité dans Filaire : sa feuille de style et son script, « Reprendre la
   page à la main », les thèmes (lot 6, étape 3). Le programme charge déjà `perso.css` et `perso.js`, écrits hors de Filaire.
-- Plusieurs vues dans un programme, et les variables globales du projet sur une IHM : il a demandé de les étudier
-  (26 décembre, 17 h 44). Les études sont faites ; les deux décisions lui reviennent.
+- Plusieurs vues dans un programme : il a demandé de l'étudier (26 décembre, 17 h 44). L'étude est faite ; la décision
+  lui revient.
 - Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
   et de la juger sur un essai court. Rien n'en est écrit.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
   d'événements (lot 4).
-- Les variables globales du projet sur une face-avant ; les sondes sur les fils ; l'apparence des blocs VI.
+- Les variables globales du projet sur une face-avant (faites le 27 décembre, avec celles de la vue web) ; les sondes sur
+  les fils ; l'apparence des blocs VI.
 
 **Ce qui n'était dans aucun des deux, et s'est imposé en faisant**
 - Les valeurs par défaut, les bornes de saisie, le format et l'unité d'un nombre (0.59).
@@ -241,6 +260,39 @@ dans la nuit du 26 au 27 décembre, et dit à la livraison :
     supprime ses éléments, et il range les commandes de la barre de l'onglet — « Mettre devant », « Mettre derrière »,
     « Aligner », « Poser les entrées et les sorties » —, qui ne sont au menu que là.
 
+Par carte, le 27 décembre à 1 h 17 (temps universel) :
+
+38. **Les variables globales du projet se lient aux IHM, avant l'étape 3 de la vue web** : « Un lot à part, pour la
+    face-avant et la vue web ».
+
+Tranché en faisant ce lot, d'après l'étude qu'il avait lue, et dit à la livraison :
+
+39. **Sur une IHM, une globale est une commande ou un indicateur pour tout le projet.** En commande, la fenêtre la règle et
+    tous les VI lisent ce réglage ; en indicateur, elle montre ce que les VI y écrivent. Chaque lecture et chaque écriture
+    passe sous le verrou de l'IHM, dans le VI principal comme dans un sous-VI ou une tâche ; un graphe déroulant reçoit
+    chacune de ses écritures.
+40. **Son rôle se choisit là où on la pose**, comme celui d'une variable locale : par le clic droit de la face-avant, puis
+    dans la fiche de l'élément ; dans la fiche de l'élément d'une vue. Une face-avant a un élément par globale ; une vue
+    peut en avoir plusieurs, tous dans le même rôle. **Une constante est toujours un indicateur.**
+41. **Pas de bouton armé sur une globale : il commute.** Un bouton armé revient à faux dès que le diagramme l'a lu, et
+    plusieurs VI lisent une globale : le premier désarmerait le bouton pour les autres. La fiche ne propose que les
+    commutations ; un élément réglé pour s'armer commute, et l'analyse le signale ; le programme refuse l'armement.
+42. **Une globale que la fenêtre règle et que le diagramme écrit est signalée**, par un avertissement : l'écriture du
+    diagramme remplace le réglage. Rien n'est refusé : un diagramme peut remettre une commande à zéro.
+43. **Les types sont ceux qui vont déjà sur une IHM.** Une file d'attente, une référence ne s'y posent pas.
+44. **Sans IHM, rien ne change** : un programme console, une DLL, une bibliothèque statique, `--sans-ihm` gardent des
+    globales ordinaires, et leur code généré est le même à l'octet près.
+45. **Sur une face-avant, ce qui ne va pas est un avertissement du VI**, et l'élément est ignoré : une globale que le projet
+    n'a plus, un type qui ne se montre pas. Le VI reste exécutable. **Dans une vue, c'est une erreur**, comme pour une
+    variable du VI principal : la vue est le programme lui-même.
+46. **Une globale montrée ne se supprime pas** : la page « Variables globales » le refuse tant qu'une face-avant ou la vue
+    web la montre, et dit où. Un VI venu d'ailleurs, qui montre une globale que le projet n'a pas, est corrigé à
+    l'ouverture, et reste à enregistrer. Choisi sans lui : l'autre voie était de retirer l'élément en silence.
+47. **Une vue nomme une globale comme une variable du VI principal** — par un élément, par ce qu'un graphe trace en plus,
+    par « vars », par sa commande d'arrêt. À nom égal, la variable du VI principal l'emporte.
+48. **Le format des VI passe à 45** pour ceux dont la face-avant montre une globale, et pour eux seuls ; le modèle d'une vue
+    reste au format 2.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -253,12 +305,17 @@ dans la nuit du 26 au 27 décembre, et dit à la livraison :
 
 ## Ouvert
 
-- La vue web, après les deux études qu'il a demandées le 26 décembre : lier ou non les variables globales à une IHM
-  (conseillé : oui, dans un lot à part, pour la face-avant comme pour la vue web, avec des règles strictes pour commencer) ;
-  ce qu'il entend par « plusieurs » vues — des écrans dans une même fenêtre (conseillé d'abord), plusieurs fenêtres à la
-  fois, ou des vues au choix. Deux questions sur SDL, sans réponse : ce qu'il en attend ; s'il admet une bibliothèque tierce
-  dans ces programmes-là.
-- Le premier essai, sous son Windows et dans Edge, de `DemoVueWeb`, de `DemoVueDessinee` et de l'onglet « Vue web ».
+- La vue web, après l'étude qu'il a demandée le 26 décembre : ce qu'il entend par « plusieurs » vues — des écrans dans une
+  même fenêtre (conseillé d'abord), plusieurs fenêtres à la fois, ou des vues au choix. Deux questions sur SDL, sans
+  réponse : ce qu'il en attend ; s'il admet une bibliothèque tierce dans ces programmes-là.
+- Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
+  montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
+  (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,
+  quand la globale est liée à l'IHM, une commande ou un indicateur du runtime (`flrt::Control<T>`, `flrt::Indicator<T>`),
+  et non plus la variable nue. Il la lit et lui affecte une valeur comme avant ; `+=`, `++`, son adresse ou une méthode de
+  son type ne se compilent plus : `flg::x.get()` en rend une copie.
+- Le premier essai, sous son Windows et dans Edge, de `DemoVueWeb`, de `DemoVueDessinee`, de `DemoGlobalesIHM` et de
+  l'onglet « Vue web ».
 - Le canevas de la vue en thème sombre (décision 36) : il suit le thème de l'éditeur, la fenêtre du programme reste
   claire. À lui montrer ; s'il préfère un canevas toujours clair, les graphes devront lire leurs couleurs là où ils sont
   dessinés, et non plus dans le thème de la page (`web/js/graph.js`).

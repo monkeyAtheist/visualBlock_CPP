@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62, vue web écrite à la main puis dessinée) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62, vue web écrite à la main puis dessinée, variables globales sur une IHM) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -133,8 +133,8 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
   image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
-- Les variables globales du projet sur une face-avant : étudiées le 26 décembre avec celles de la vue web (lot 6,
-  « À lui demander ») ; la décision lui revient.
+- Les variables globales du projet sur une face-avant : **fait le 27 décembre, sur une branche, sans numéro de version
+  encore**, avec celles de la vue web (lot 6, « Le lot à part des variables globales »).
 
 **Où.** `web/js/elements.js`, `sheet.js`, `graph.js`, `plot.js` (partagés entre l'éditeur et la page du programme) ;
 `resources/fl_panel.h` pour ce qui passe de nouveau entre programme et page.
@@ -156,12 +156,16 @@ la fenêtre : « Oui cela me convient ». Les variables globales liées à une v
 conséquences, des avantages, des inconvénients, des risques et de la plus-value. Les deux études sont dans le document de
 conception de l'UI designer (« Deux études demandées le 26 décembre »), hors du dépôt.
 
+**Décidé le 27 décembre à 1 h 17 (temps universel), par carte.** À « Lier les variables globales aux IHM : le faire, et à
+quel moment ? » : « Oui, avant l'étape 3 » — « Un lot à part, pour la face-avant et la vue web, dès que l'étape 2 est
+relue. L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite. »
+
 **Contenu, en deux ou trois versions.**
 1. **Fait le 26 décembre, dans `main`, sans numéro de version encore** (`src/view.cpp`, `web/js/filaire.js`, l'exemple
    `DemoVueWeb`). Le projet choisit son IHM (`"ihm"` dans `project.json` ; le menu du projet, la boîte « Nouveau projet ») ;
    le programme sert une page écrite à la main, rangée dans `ihm/<vue>/`, à la place de la face-avant ; `filaire.js` lit,
    règle et écoute les variables du VI principal ; les erreurs de la vue sont dans l'onglet « Erreurs ».
-2. **Fait le 26 décembre, sur une branche, sans numéro de version encore** (`web/js/designer.js`, `web/js/viewsheet.js`,
+2. **Fait le 26 décembre, dans `main` depuis le 27, sans numéro de version encore** (`web/js/designer.js`, `web/js/viewsheet.js`,
    `web/js/vue.js`, `src/view.cpp`, l'exemple `DemoVueDessinee`). L'éditeur visuel (« UI designer ») : l'onglet « Vue web »,
    à trois volets — la palette (les variables du VI principal, les formes, le décor), le canevas (la fenêtre du programme,
    où l'on pose, déplace, redimensionne et aligne) et la fiche de la fenêtre ou de l'élément choisi. Il pose des éléments
@@ -177,9 +181,20 @@ conception de l'UI designer (« Deux études demandées le 26 décembre »), hor
    compiler ; « Créer une variable » depuis la palette ; la répartition des éléments ; l'ordre de tabulation.
    L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
 
+**Le lot à part des variables globales : fait le 27 décembre, sur une branche, sans numéro de version encore**
+(`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
+l'exemple `DemoGlobalesIHM`). Une variable globale du projet se pose sur la face-avant d'un VI (le clic droit sur la
+feuille ; format 45 des VI) ou se lie à la vue web (la section « Variables globales » de la palette), en commande ou en
+indicateur ; dans le programme, tous les VI la lisent et l'écrivent sous le verrou de l'IHM. Les règles de cette première
+version sont celles de l'étude : les types qui vont déjà sur une IHM ; une constante est toujours un indicateur ; un bouton
+commute, il ne s'arme pas ; un avertissement quand le diagramme écrit une globale que la fenêtre règle ; sans IHM, le code
+généré ne change pas. `docs/face-avant.md`, décisions 38 à 48.
+Ce que ce lot laisse, s'il le demande : un bouton armé sur une globale (il faudrait dire quel VI le désarme) ; une globale
+d'un type qui ne se montre pas encore ; dans le code écrit à la main, `+=`, `++` et les méthodes d'une globale liée, qui
+demandent aujourd'hui une copie (`flg::x.get()`) ; plusieurs éléments pour une même globale sur une face-avant.
+
 **Ce que les deux premières étapes laissent.** Une vue que l'on verrait changer sans recompiler le programme (elle est
-compilée dedans) ; plusieurs vues dans un projet et les variables globales du projet sur une vue, étudiées le 26 décembre
-et à décider ; une vue pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux
+compilée dedans) ; plusieurs vues dans un projet, étudiées le 26 décembre et à décider ; une vue pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux
 de `code/` ; « Importer une image… », qui passe par la boîte du navigateur web et non par le navigateur de fichiers de
 Filaire, arrivé dans `main` pendant la deuxième étape (`browse`, `web/js/workspace.js`) ; en thème sombre, un canevas aux
 couleurs de l'éditeur, quand la fenêtre du programme reste claire (`docs/face-avant.md`, « Ouvert »).
@@ -190,10 +205,10 @@ des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et �
 (`web/js/designer.js`) comme pour le programme (`web/vue.html`, `web/js/vue.js`). L'éditeur de code de la 0.31
 (`web/js/editor.js`) servira pour le CSS et le JavaScript, dont la coloration est à ajouter.
 
-**À lui demander.** Après les deux études : s'il veut lier les variables globales à une IHM — conseillé : oui, dans un lot
-à part, qui vaut pour la face-avant (c'est une ligne du lot 5) comme pour la vue web, avec des règles strictes pour
-commencer ; il peut se faire avant l'étape 3. Ce qu'il entend par « plusieurs » vues : des écrans dans une même fenêtre
-(conseillé d'abord, c'est aussi les « onglets » du lot 5), plusieurs fenêtres à la fois, ou des vues au choix. Et, pour
+**À lui demander.** Ce qu'il entend par « plusieurs » vues : des écrans dans une même fenêtre (conseillé d'abord, c'est
+aussi les « onglets » du lot 5), plusieurs fenêtres à la fois, ou des vues au choix. Pour les variables globales, faites
+le 27 décembre : si les deux règles prises sans lui lui conviennent — une globale montrée ne se supprime pas, le diagramme
+qui écrit une globale que la fenêtre règle est averti et non refusé. Et, pour
 SDL, qu'il a mis à l'étude : ce qu'il en attend (un programme sans navigateur, une vraie fenêtre, la vitesse, du dessin
 libre), et s'il admet une bibliothèque tierce dans ces programmes-là.
 

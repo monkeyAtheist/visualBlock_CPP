@@ -456,14 +456,19 @@ inline const JsonValue* panel_member(const JsonValue& j, const char* name)
 // Une variable de la face-avant
 // ----------------------------------------------------------------------------------------
 
+// Où vit une variable de la face-avant : dans le VI d'où part le programme, ou dans le projet — une variable globale, que
+// tous les VI lisent et écrivent (fl_globals.h), et où un bouton ne s'arme pas.
+enum class PanelScope { Vi, Project };
+
 template <typename T>
 class PanelValue : public fl::panel::Slot {
 public:
-    PanelValue(const char* id_, const char* name_, bool control_, T initial) : value_(std::move(initial))
+    PanelValue(const char* id_, const char* name_, bool control_, T initial, PanelScope scope = PanelScope::Vi) : value_(std::move(initial))
     {
         id = id_;
         name = name_;
         control = control_;
+        everyone = scope == PanelScope::Project;
         changed_ = fl::panel::nextVersion();
         fl::panel::add(*this);   // la valeur de départ que donne l'exécution, s'il y en a une, la remplace
     }
@@ -654,7 +659,7 @@ private:
 template <typename T>
 class Control : public PanelValue<T> {
 public:
-    Control(const char* id_, const char* name_, T initial = T{}) : PanelValue<T>(id_, name_, true, std::move(initial)) {}
+    Control(const char* id_, const char* name_, T initial = T{}, PanelScope scope = PanelScope::Vi) : PanelValue<T>(id_, name_, true, std::move(initial), scope) {}
     using PanelValue<T>::operator=;
 };
 
@@ -662,9 +667,37 @@ public:
 template <typename T>
 class Indicator : public PanelValue<T> {
 public:
-    Indicator(const char* id_, const char* name_, T initial = T{}) : PanelValue<T>(id_, name_, false, std::move(initial)) {}
+    Indicator(const char* id_, const char* name_, T initial = T{}, PanelScope scope = PanelScope::Vi) : PanelValue<T>(id_, name_, false, std::move(initial), scope) {}
     using PanelValue<T>::operator=;
 };
+
+// Une variable globale que l'IHM montre, et que des tâches se partagent : sous le verrou des variables partagées, comme
+// toute variable partagée — une section exclusive, qui le tient, la protège de même —, puis sous le sien, que la fenêtre
+// prend aussi. La valeur écrite est calculée avant, hors des deux.
+template <typename T>
+inline T shared_get(const Control<T>& x)
+{
+    const Guard guard(Lock::Shared);
+    return x;
+}
+template <typename T>
+inline T shared_get(const Indicator<T>& x)
+{
+    const Guard guard(Lock::Shared);
+    return x;
+}
+template <typename T>
+inline void shared_set(Control<T>& x, const typename same<T>::type& value)
+{
+    const Guard guard(Lock::Shared);
+    x = value;
+}
+template <typename T>
+inline void shared_set(Indicator<T>& x, const typename same<T>::type& value)
+{
+    const Guard guard(Lock::Shared);
+    x = value;
+}
 
 // Le point d'entrée d'un VI exécuté depuis sa face-avant : avant de créer ses commandes ; avant de l'appeler ; après lui.
 inline bool panel_open(int& argc, char** argv)

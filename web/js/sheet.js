@@ -110,14 +110,16 @@ export function currentOf(live, it, fields) {
 // Les éléments d'une face-avant
 // ------------------------------------------------------------------------------------------------------------------
 
-// La clé d'un élément posé : « v:<variable> », « d:<décor> » (comme panelKey, dans doc.js).
-export const itemKey = (item) => (item.var ? 'v:' + item.var : 'd:' + item.id);
+// La clé d'un élément posé : « v:<variable> », « g:<variable globale> », « d:<décor> » (comme panelKey, dans doc.js).
+export const itemKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g:' + item.global : 'd:' + item.id);
 
-// Les éléments d'un VI : ceux de ses entrées et de ses sorties, ceux des variables locales qu'on y a posées, et ses décors.
+// Les éléments d'un VI : ceux de ses entrées et de ses sorties, ceux des variables locales et des variables globales du
+// projet qu'on y a posées, et ses décors.
 // variables : celles du VI ; panel : ses éléments posés ou réglés ; typeOf(v) : le type d'une variable, tel que l'analyse
-// l'a résolu ; fields(nom) : les champs d'un cluster du projet.
-// Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }.
-export function sheetItems(variables, panel, typeOf, fields) {
+// l'a résolu ; fields(nom) : les champs d'un cluster du projet ; globals : les variables globales du projet.
+// Chacun : { key, v, type, control, item (ce qui en est enregistré, ou null), style, props, hidden }. Celui d'une globale
+// porte la globale dans « v », avec « scope: 'global' ».
+export function sheetItems(variables, panel, typeOf, fields, globals = []) {
   const list = [];
   for (const v of variables) {
     const type = typeOf(v);
@@ -127,8 +129,20 @@ export function sheetItems(variables, panel, typeOf, fields) {
     const control = v.scope === 'local' ? item.role === 'control' : v.scope !== 'out';
     list.push({ key: 'v:' + v.id, v, type, control, item, style: styleOf(type, control, item?.style, fields), props: item || {}, hidden: !!item?.hidden });
   }
+  // Une globale n'y vient que si on l'y pose : en commande ou en indicateur, une constante toujours en indicateur. Comme le
+  // cœur, la feuille ignore celle qui n'existe plus, et celle dont l'identifiant est aussi celui d'une variable du VI.
   for (const item of panel) {
-    if (!item.var) list.push({ key: itemKey(item), decor: item.kind, item, props: item });
+    if (item.var || !item.global) continue;
+    const g = globals.find((x) => x.id === item.global);
+    if (!g || variables.some((v) => v.id === g.id)) continue;
+    const v = { ...g, scope: 'global' };
+    const type = typeOf(v);
+    if (!onPanel(type)) continue;
+    const control = item.role === 'control' && !g.const;
+    list.push({ key: 'g:' + g.id, v, type, control, item, style: styleOf(type, control, item.style, fields), props: item, hidden: !!item.hidden });
+  }
+  for (const item of panel) {
+    if (!item.var && !item.global) list.push({ key: itemKey(item), decor: item.kind, item, props: item });
   }
   return list;
 }
@@ -191,7 +205,7 @@ export function fillSheet(sheet, items, o) {
       node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, it.item.text || '') : (it.item.text || 'Texte'));
     } else {
       const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null }, {
+      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null, global: it.v.scope === 'global' }, {
         fields: o.fields,
         onInput: (message) => o.onInput(it, message),
         browse: o.browse ? (value) => o.browse(it, value) : null,

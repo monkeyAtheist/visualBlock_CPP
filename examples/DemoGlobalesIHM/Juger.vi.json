@@ -1,0 +1,33 @@
+{
+  "format": 45,
+  "description": "Dit si une valeur tient dans la tolérance autour de la consigne.\nLa consigne, la tolérance et le voyant sont des variables globales du projet : ce VI, appelé par Mesurer, allume le voyant de la fenêtre du programme sans que rien passe par le VI principal.\nSa face-avant (Ctrl+E) montre les trois : « Exécuter ce VI » l'essaie seul.",
+  "variables": [
+    {"id": "v1", "name": "valeur", "type": "f64", "scope": "in", "default": 5}
+  ],
+  "panel": {"items": [
+    {"var": "v1", "x": 40, "y": 40, "unit": "V", "digits": 3},
+    {"global": "g1", "role": "control", "x": 40, "y": 110, "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"global": "g2", "x": 40, "y": 180, "unit": "V", "digits": 2},
+    {"global": "g4", "x": 300, "y": 40, "color": "green", "onText": "oui", "offText": "non"}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "|valeur − consigne| ≤ tolérance ? La consigne et la tolérance se lisent dans les globales du projet ; le voyant en est une autre."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 80, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 140, "props": {"var": "g1", "access": "read"}},
+      {"id": "n3", "type": "num.sub", "x": 250, "y": 90},
+      {"id": "n4", "type": "num.abs", "x": 350, "y": 96},
+      {"id": "n5", "type": "var", "x": 350, "y": 170, "props": {"var": "g2", "access": "read"}},
+      {"id": "n6", "type": "cmp.le", "x": 480, "y": 110},
+      {"id": "n7", "type": "var", "x": 600, "y": 114, "props": {"var": "g4", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "x"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n3", "y"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n4", "x"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n6", "x"]},
+      {"id": "w5", "from": ["n5", "out"], "to": ["n6", "y"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n7", "in"]}
+    ]
+  }
+}

@@ -83,7 +83,7 @@ struct GeneratedProject {
 std::vector<GeneratedFile> generateVi(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
                                       std::map<std::string, std::string>* values = nullptr);
 
-// fl_globals.h et fl_globals.cpp : les variables globales et les constantes du projet.
+// fl_globals.h et fl_globals.cpp : les variables globales et les constantes du projet, telles qu'un programme sans IHM les a.
 std::vector<GeneratedFile> generateGlobals(const Project& project, const ProjectAnalysis& analysis);
 // fl_types.h et fl_types.cpp : les types nommés du projet (0.38), une struct par cluster.
 std::vector<GeneratedFile> generateTypes(const Project& project, const ProjectAnalysis& analysis);
@@ -120,6 +120,27 @@ std::string faceRefusal(const Project& project, const ProjectAnalysis& analysis,
 // sortie, une variable locale posée en commande), faux pour un indicateur (une sortie, une variable locale posée). Une
 // référence, un objet, une session n'y vont pas.
 std::map<std::string, bool> faceBindings(const Vi& vi, const ViAnalysis& va);
+
+// Les variables globales du projet qu'une IHM montre, par leur identifiant : vrai pour une commande, que la fenêtre
+// règle ; faux pour un indicateur. Dans le programme construit avec cette IHM, chacune est une flrt::Control<T> ou une
+// flrt::Indicator<T> de l'espace flg (fl_panel.h), à la place d'une variable ordinaire : elle a son verrou, que prend
+// chaque lecture et chaque écriture de chaque VI comme celles de la fenêtre, et la page voit chacune de ses écritures. Une
+// constante reste ce qu'elle est (« inline constexpr ») : un indicateur la montre. Sans IHM — un programme console
+// (--sans-ihm), une DLL, une bibliothèque —, rien ne change : les globales sont des variables ordinaires.
+using LiveGlobals = std::map<std::string, bool>;
+
+// Les variables globales posées sur la face-avant d'un VI (« global » d'un élément, PanelItem) : celles que le programme
+// montre quand il part de ce VI — exécuté seul, ou VI principal dont la face-avant est l'IHM. Une constante est toujours
+// un indicateur. Un élément dont la globale n'existe plus, ne se montre pas sur une IHM (une référence, un objet) ou porte
+// l'identifiant d'une variable du VI est ignoré, et « warnings » le dit ; il dit aussi qu'une commande est écrite par le
+// diagramme.
+struct FaceGlobals {
+    LiveGlobals bound;
+    std::vector<std::string> warnings;
+};
+FaceGlobals faceGlobals(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
+// Le premier VI, parmi « root » et ceux qu'il appelle, dont le diagramme écrit cette variable globale ; vide : aucun.
+std::string globalWriter(const ProjectAnalysis& analysis, const std::string& root, const std::string& globalId);
 // Le nom du programme d'un VI exécuté seul, et le début du nom de ses fichiers : face_<VI>.
 std::string faceName(const ProjectAnalysis& analysis, const std::string& viName);
 

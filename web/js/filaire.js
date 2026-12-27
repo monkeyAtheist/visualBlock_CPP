@@ -13,16 +13,21 @@
 //
 // Les variables sont celles que la vue lie (vue.json, écrit à la compilation) : les entrées du VI principal sont des
 // commandes, que la page règle ; ses sorties, des indicateurs, qu'elle lit ; une variable locale a le rôle que le modèle
-// de la vue lui donne. On les nomme par leur nom, tel qu'il est écrit dans l'éditeur, ou par leur identifiant.
+// de la vue lui donne, et une variable globale du projet de même — tous les VI du projet la lisent et l'écrivent, et une
+// constante du projet n'est qu'un indicateur. On les nomme par leur nom, tel qu'il est écrit dans l'éditeur, ou par leur
+// identifiant.
 //
 //   filaire.pret                     une promesse, tenue quand le programme a donné ses premières valeurs
-//   filaire.variables                les variables liées : [{ nom, id, role ('commande' ou 'indicateur'), type }]
+//   filaire.variables                les variables liées : [{ nom, id, role ('commande' ou 'indicateur'), type }], et
+//                                    « globale: true » pour une variable globale du projet
 //   filaire.lire(nom)                la dernière valeur connue ; undefined avant « pret »
 //   filaire.ecouter(nom, f)          appelle f(valeur, nom) à chaque changement, et d'abord avec la valeur connue ;
 //                                    rend une fonction qui arrête l'écoute
 //   filaire.ecrire(nom, valeur)      règle une commande ; une promesse, rompue si le programme refuse la valeur
 //   filaire.appuyer(nom)             un bouton armé : vrai, puis faux dès que le diagramme l'a lu
 //   filaire.tenir(nom), relacher(nom)   un bouton tenu : vrai tant qu'on le tient, faux une fois lu et relâché
+//                                    (ni l'un ni l'autre sur une variable globale, que plusieurs VI lisent : le premier
+//                                    désarmerait le bouton pour les autres ; « ecrire » la règle à vrai, puis à faux)
 //   filaire.suivre(nom, f, { points })  appelle f(valeur, instant, rang) pour chaque écriture d'un nombre, sans en
 //                                    perdre : le programme garde les « points » dernières (1 024 d'office), de quoi
 //                                    tracer une courbe. instant : les secondes écoulées depuis le départ du diagramme ;
@@ -479,7 +484,10 @@
     if (!reponse.ok) throw new Error('vue.json ne se lit pas : cette page n\'est pas servie par un programme à vue web');
     vue = await reponse.json();
     for (const x of Array.isArray(vue.variables) ? vue.variables : []) {
-      variables.push({ id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, valeur: undefined, connue: false, fil: '', brut: undefined, recu: '' });
+      variables.push({
+        id: x.id, nom: x.name, role: x.role === 'control' ? 'commande' : 'indicateur', type: x.type, forme: x.shape, globale: x.scope === 'global',
+        valeur: undefined, connue: false, fil: '', brut: undefined, recu: '',
+      });
     }
     // La page qui dessine la vue : elle reçoit vue.json, pose ses éléments, et dit quand c'est fait.
     tenirLue(vue);
@@ -555,6 +563,10 @@
     await pret;
     const v = exiger(cle);
     if (v.role !== 'commande') throw new Error(`filaire : « ${v.nom} » est un indicateur : le programme l'écrit, la page ne le règle pas`);
+    // Un bouton armé revient à faux à la première lecture : une variable globale, plusieurs VI la lisent.
+    if (v.globale && action.latch) {
+      throw new Error(`filaire : « ${v.nom} » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Réglez-la par filaire.ecrire, à vrai puis à faux`);
+    }
     // Une variable locale n'existe dans le programme qu'une fois le diagramme parti, et il a pu donner ses premières valeurs
     // juste avant : il refuserait de régler une commande qu'il n'a pas encore. Le réglage attend qu'il en ait dit la valeur.
     while (!v.recu && !termine && !absent && !partie) {
@@ -618,7 +630,7 @@
     pret,
     fini,
     get variables() {
-      return variables.map((v) => ({ nom: v.nom, id: v.id, role: v.role, type: v.type }));
+      return variables.map((v) => ({ nom: v.nom, id: v.id, role: v.role, type: v.type, ...(v.globale ? { globale: true } : {}) }));
     },
     get projet() {
       return vue ? vue.project : '';
