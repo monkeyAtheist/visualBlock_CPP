@@ -1,4 +1,4 @@
-// vue.js — la page d'un programme dont la vue web est dessinée.
+// vue.js — la page d'un programme dont la vue web est dessinée, ou garde les éléments de l'outil.
 //
 // Le programme sert cette page lui-même (vue.html), avec filaire.js et les modules qui dessinent les éléments d'une
 // face-avant. Elle lit le modèle de la vue dans vue.json — ses éléments, les variables liées, les types du projet —, le
@@ -7,13 +7,21 @@
 // pour une page écrite à la main : se présenter au programme, lui dire qu'on s'en va, montrer ses boîtes de dialogue,
 // son erreur, sa fin.
 //
+// Une page écrite à la main peut charger ce module elle aussi (« Reprendre la page à la main » l'écrit ainsi) : la vue
+// n'est alors pas dessinée d'après son modèle, c'est la page qui dit où est chaque élément. Une boîte qui porte
+// data-filaire — ce que dit un élément du modèle : sa forme, sa variable, ses réglages — reçoit le corps de son
+// élément, et vit comme dans une vue dessinée :
+//
+//     <div id="consigne" data-filaire='{"kind":"slider","var":"consigne","min":0,"max":10}'></div>
+//
 // La feuille de style et le script de l'utilisateur (perso.css, perso.js), s'ils sont dans le dossier de la vue, sont
-// chargés une fois la vue dessinée : chaque élément porte alors son nom (« #e3 »), et « filaire » est là.
+// chargés une fois la vue dessinée : chaque élément porte alors son nom (« #e3 »), et « filaire » est là. Une page qui
+// les charge elle-même les garde pour elle : ils ne sont pas chargés deux fois.
 
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
 import { toWire, fromWire, initialOf, historyOf, rectOf } from './sheet.js';
-import { viewItems, drawView, moreOf } from './viewsheet.js';
+import { viewItems, drawView, dressView, moreOf } from './viewsheet.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -40,7 +48,8 @@ function placeZone() {
   for (const g of zone.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
 }
 
-function showZone(vue, els) {
+// cull : ce qui est tout entier hors de la zone est retiré (une vue dessinée ; une page écrite à la main garde ses boîtes).
+function showZone(vue, els, cull) {
   size = { w: vue.w > 0 ? vue.w : window.innerWidth, h: vue.h > 0 ? vue.h : window.innerHeight };
   scaled = vue.fit === 'scale';
   document.body.classList.toggle('fit', scaled);
@@ -48,7 +57,7 @@ function showZone(vue, els) {
   zone.style.width = size.w + 'px';
   zone.style.height = size.h + 'px';
   // Ce qui est tout entier hors de la zone n'est pas montré : la touche Tab n'y va pas non plus.
-  for (const [key, e] of [...els]) {
+  for (const [key, e] of cull ? [...els] : []) {
     const r = rectOf(e.box);
     if (r.x < size.w && r.y < size.h && r.x + r.w > 0 && r.y + r.h > 0) continue;
     e.box.remove();
@@ -74,9 +83,23 @@ function load(node, parent, name) {
   });
 }
 
+// La page charge-t-elle déjà ce fichier de son dossier, par une balise à elle ?
+const linked = (name) => [...document.querySelectorAll('link[rel~="stylesheet"][href], script[src]')].some((node) => {
+  try {
+    const url = new URL(node.getAttribute(node.localName === 'link' ? 'href' : 'src'), document.baseURI);
+    return url.origin === location.origin && url.pathname === new URL(name, document.baseURI).pathname;
+  } catch {
+    return false;
+  }
+});
+
 async function loadOwn(own) {
-  const files = Array.isArray(own) ? own : [];
-  if (files.includes('perso.css')) await load(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'perso.css' }), document.head, 'perso.css');
+  const files = (Array.isArray(own) ? own : []).filter((name) => !linked(name));
+  if (files.includes('perso.css')) {
+    await load(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'perso.css' }), document.head, 'perso.css');
+    // Elle a pu changer les couleurs de la vue (ses variables « --… ») : ce qui les a lues une fois, un graphe, les relit.
+    document.dispatchEvent(new Event('filaire-theme'));
+  }
   if (files.includes('perso.js')) await load(Object.assign(document.createElement('script'), { src: 'perso.js' }), document.body, 'perso.js');
 }
 
@@ -84,13 +107,49 @@ async function loadOwn(own) {
 // La vie de la page
 // ------------------------------------------------------------------------------------------------------------------
 
+// Les boîtes d'une page écrite à la main qui montrent un élément de l'outil : [boîte, ce qu'elle dit], dans l'ordre de la
+// page. Ce qu'elle dit est un élément du modèle sans sa place : { kind, var, …ses réglages } ; son nom est celui de la
+// boîte (id), s'il est à elle seule.
+function placeholders() {
+  const pairs = [];
+  const taken = new Set();
+  let k = 0;
+  for (const box of document.querySelectorAll('[data-filaire]')) {
+    k++;
+    let said = null;
+    try {
+      said = JSON.parse(box.dataset.filaire);
+    } catch { /* dit ci-dessous */ }
+    if (!said || typeof said !== 'object' || Array.isArray(said)) {
+      console.warn(`filaire : ${box.id ? `« #${box.id} »` : `l'élément n° ${k} de la page`} : son attribut data-filaire ne se lit pas — un objet JSON est attendu, comme {"kind":"field","var":"tension"}`);
+      continue;
+    }
+    const id = box.id && !taken.has(box.id) ? box.id : `filaire-${k}`;
+    taken.add(id);
+    pairs.push([box, { ...said, id }]);
+  }
+  return pairs;
+}
+
 async function start() {
   const vue = await gate.vue;
   const types = Array.isArray(vue.types) ? vue.types : [];
   setNamedTypes(() => types);
   const fields = (name) => types.find((t) => t.name === name)?.fields || [];
   const variables = Array.isArray(vue.variables) ? vue.variables : [];
-  const list = viewItems(vue.items, variables, fields);
+  // La vue est dessinée d'après son modèle ; sinon, c'est la page qui dit ses éléments.
+  const drawn = vue.drawn === true;
+  if (drawn && !(zone && sheet)) throw new Error('la page du programme n\'a plus sa feuille (#filaire-zone, #filaire-feuille)');
+  const boxes = drawn ? [] : placeholders();
+  const list = viewItems(drawn ? vue.items : boxes.map(([, said]) => said), variables, fields);
+  if (!drawn) {
+    for (const [box, said] of boxes) {
+      const it = list.find((x) => x.key === said.id);
+      const where = box.id ? `« #${box.id} »` : `un élément de la page (${said.kind})`;
+      if (!it) console.warn(`filaire : ${where} : « ${said.kind} » n'est pas une forme d'élément (data-filaire, « kind »)`);
+      else if (it.missing) console.warn(`filaire : ${where} nomme « ${said.var} », que la vue ne lie pas : il est dessiné, et ne fait rien`);
+    }
+  }
 
   const values = new Map();   // variable -> ce qu'elle vaut, telle que la feuille la garde
   const trails = new Map();   // variable -> la trace de ses écritures, pour les graphes déroulants
@@ -117,7 +176,7 @@ async function start() {
     }
   };
 
-  els = drawView(sheet, list, {
+  const draw = {
     fields, variables, editing: false, ids: true,
     value: valueOf,
     trailOf: (id) => trails.get(id),
@@ -146,8 +205,13 @@ async function start() {
         e.box.title = refusal;
       });
     },
-  });
-  showZone(vue, els);
+  };
+  els = drawn ? drawView(sheet, list, draw) : dressView(boxes.flatMap(([box, said]) => {
+    const it = list.find((x) => x.key === said.id);
+    return it ? [[box, it]] : [];
+  }), draw);
+  // La zone : celle de la page du programme ; une page écrite à la main peut l'avoir gardée, ou s'en passer.
+  if (zone) showZone(vue, els, drawn);
 
   // Chaque variable montrée : ce que le programme en dit met à jour les éléments qui la montrent.
   const byId = new Map(variables.map((v) => [v.id, v]));
@@ -194,8 +258,8 @@ async function start() {
   await loadOwn(vue.own);
 }
 
-if (!gate || !zone || !sheet) {
-  console.error('filaire : cette page dessine une vue, et se charge par la page que le programme sert (index.html), après filaire.js');
+if (!gate) {
+  console.error('filaire : ce module dessine les éléments d\'une vue, et se charge par la page que le programme sert, après filaire.js (<script src="filaire.js" data-dessin></script>)');
 } else {
   // La page se présente au programme une fois dessinée — ou sans l'être, si le dessin échoue : il ne l'attend pas en vain.
   start().catch((err) => {

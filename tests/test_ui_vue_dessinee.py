@@ -515,15 +515,20 @@ def sur_le_disque(d):
         return json.load(f)
 
 
+# Le canevas est un arbre à part de la page de l'éditeur (celui de « .vd-page ») : la feuille de style de la vue s'y applique,
+# et à lui seul. Un localisateur de Playwright y entre de lui-même ; ce qui se lit dans la page (page.evaluate) passe par ARBRE.
+ARBRE = "document.querySelector('.vd-page').shadowRoot"
+
+
 def canevas(page):
     """Ce que l'onglet montre, lu en une fois : la place et la taille de chaque élément du canevas, dans l'ordre où ils sont
     dessinés ({nom: [gauche, haut, largeur, hauteur]}), ceux qui sont choisis, le titre et la sorte de la fiche, et si
     l'onglet est modifié."""
-    return page.evaluate("""() => ({
-        places: Object.fromEntries([...document.querySelectorAll('.vd-sheet .vue-item')].map((b) => [b.dataset.key, [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight]])),
-        choisis: [...document.querySelectorAll('.vd-sheet .vue-item.selected')].map((b) => b.dataset.key),
+    return page.evaluate("""() => { const arbre = %s; return {
+        places: Object.fromEntries([...arbre.querySelectorAll('.vd-sheet .vue-item')].map((b) => [b.dataset.key, [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight]])),
+        choisis: [...arbre.querySelectorAll('.vd-sheet .vue-item.selected')].map((b) => b.dataset.key),
         titre: document.querySelector('#inspector .insp-title')?.textContent ?? '', sorte: document.querySelector('#inspector .insp-kind')?.textContent ?? '',
-        modifie: !!document.querySelector('.tab.active .dot-dirty') })""")
+        modifie: !!document.querySelector('.tab.active .dot-dirty') }; }""" % ARBRE)
 
 
 def pose(page, nom):
@@ -776,7 +781,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     # Aligner.
     page.keyboard.press("Control+a")
     page.locator('.vd-bar [data-key="vd-align"]').click()
-    assert page.locator(".menu .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas"]
+    assert page.locator(".menu .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas", "Répartir en largeur", "Répartir en hauteur"]
     page.locator(".menu .menu-item", has_text="À gauche").click()
     assert {place[0] for place in canevas(page)["places"].values()} == {40}
     page.keyboard.press("Control+z")
@@ -796,7 +801,8 @@ def test_deplacer_redimensionner_choisir(atelier):
     expect(fiche(page, "vi-kind")).to_have_value("bar")
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
-        "Ajouter un texte", "Ajouter un cadre", "Ajouter une image…", "Ajouter un bloc de HTML", "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal"]
+        "Ajouter un texte", "Ajouter un cadre", "Ajouter une image…", "Ajouter un bloc de HTML", "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal",
+        "Créer une variable…", "Ordre de tabulation"]
     page.locator(".menu > .menu-item", has_text="Ajouter un cadre").click()
     expect(fiche(page, "vi-id")).to_have_value("cadre1")
     assert canevas(page)["places"]["cadre1"] == [380, 400, 240, 160]                        # sous le pointeur, au milieu de sa largeur
@@ -1123,13 +1129,14 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
     assert [ligne for ligne in page.locator(".vd-hand").inner_text().split("\n") if ligne] == [
         "La page de cette vue est écrite à la main.",
         "Le programme ouvre ihm/principale/index.html dans sa fenêtre ; elle lit et règle les variables par filaire.js. Les réglages de la fenêtre sont dans la fiche, à droite.",
+        "Elle s'écrit ici, dans le sous-onglet « Page » ; ses feuilles de style et ses scripts ont le leur.",
         "Pour dessiner la vue ici, à la place de cette page, choisissez « Dessinée ici » dans la fiche. Le fichier de la page reste dans son dossier.",
-        "Ouvrir le dossier de la vue"]
+        "Écrire la page", "Ouvrir le dossier de la vue"]
     assert page.locator(".vd-stage").is_hidden() and "off" in page.locator(".vd-side").get_attribute("class").split()
-    assert barre_inactive(page) == ["vd-all", "vd-front", "vd-back", "vd-align"] and canevas(page)["modifie"]
+    assert barre_inactive(page) == ["vd-all", "vd-front", "vd-back", "vd-align", "vd-tab-order"] and canevas(page)["modifie"]
     expect(fiche(page, "vw-fit")).to_have_count(0)                                          # la fiche suit : une page écrite à la main n'a pas d'échelle
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
-        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-end", "vw-stop", "vw-files", "vw-folder"]
+        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-theme", "vw-end", "vw-stop", "vw-files", "vw-folder"]
     assert fiche_lue(page, "vw-mode", "vw-files") == ["hand", "ihm/principale : vue.ihm.json, index.html."]
     assert sorted(os.listdir(dossier)) == ["index.html", "vue.ihm.json"]
     with open(os.path.join(dossier, "index.html"), encoding="utf-8") as f:
@@ -1156,8 +1163,8 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
 def test_le_decor_de_la_vue(atelier, tmp_path):
     """Le décor ne montre aucune variable : un texte — sa taille, sa graisse, son alignement, sa couleur —, un cadre et son
     titre, une image importée dans le dossier de la vue sous un nom sans espace ni accent, un bloc de HTML. Sur le canevas,
-    le bloc est dans un cadre où rien ne s'exécute et d'où rien ne sort : ni son script ni ses gestionnaires ne touchent
-    l'éditeur, et la console n'en dit rien."""
+    le bloc se voit, mais rien ne s'y exécute : ni son script ni ses gestionnaires n'y entrent, il est inerte, et la console
+    n'en dit rien (ce qu'il ne peut ni charger ni atteindre : tests/test_ui_vue_style.py)."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, QUATRE)
     dossier = os.path.join(d, "ihm", "principale")
@@ -1220,10 +1227,12 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
     assert canevas(page)["places"]["bloc1"][2:] == [240, 120] and fiche_lue(page, "vi-html") == ["<p>Bloc de <b>HTML</b></p>"]
     html = '<p style="color:#06c">Bonjour <b>vous</b></p><script>parent.document.title = "pris"</script><img src="x" alt="ici" onerror="parent.document.title = \'pris\'">'
     regle(page, "vi-html", html)
-    cadre = pose(page, "bloc1").locator("iframe")
-    expect(pose(page, "bloc1").frame_locator("iframe").locator("b")).to_have_text("vous")
-    expect(pose(page, "bloc1").frame_locator("iframe").locator("img")).to_have_attribute("alt", "ici")
-    assert cadre.evaluate("(f) => [f.getAttribute('sandbox'), /<script|onerror| src=/.test(f.srcdoc), f.srcdoc.includes('Content-Security-Policy')]") == ["", False, True]
+    bloc = pose(page, "bloc1").locator(".fd-html")
+    expect(bloc.locator("b")).to_have_text("vous")
+    expect(bloc.locator("p")).to_have_css("color", "rgb(0, 102, 204)")
+    expect(bloc.locator("img")).to_have_attribute("alt", "ici")
+    assert bloc.evaluate("(b) => [b.inert, b.querySelectorAll('script').length, [...b.querySelectorAll('*')].flatMap((e) => e.getAttributeNames()).sort().join()]") == [
+        True, 0, "alt,data-file,style"]
     assert page.title() == "Vue web — Compteur — Filaire"
     enregistre(page)
     nouveaux = sur_le_disque(d)["items"][4:]
@@ -1238,6 +1247,315 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
 
 # Une vue où rien ne va : un élément dont la variable n'existe pas, une glissière sur une sortie, un voyant lié à rien. Seul
 # le dernier est en ordre.
+# Des commandes en deux colonnes, chacune dans son cadre, un indicateur, un bloc de HTML, et trois petits cadres en ligne :
+# de quoi répartir des éléments, et numéroter ce qui prend le clavier.
+COMMANDES = {"format": 2, "window": {"w": 640, "h": 480, "stop": "arrêter"}, "items": [
+    {"id": "gauche", "kind": "frame", "x": 20, "y": 20, "w": 280, "h": 300, "text": "Réglages"},
+    {"id": "droite", "kind": "frame", "x": 320, "y": 20, "w": 280, "h": 300, "text": "Marche"},
+    {"id": "gain", "kind": "field", "var": "gain", "x": 40, "y": 50},
+    {"id": "pas", "kind": "slider", "var": "pas", "x": 40, "y": 110},
+    {"id": "seuil", "kind": "field", "var": "seuil", "role": "control", "x": 40, "y": 240},
+    {"id": "total", "kind": "field", "var": "total", "x": 340, "y": 50},
+    {"id": "tours", "kind": "field", "var": "tours", "x": 340, "y": 130},
+    {"id": "arret", "kind": "button", "var": "arrêter", "x": 340, "y": 240, "text": "Arrêter"},
+    {"id": "bloc", "kind": "html", "x": 40, "y": 340, "w": 200, "h": 40, "html": '<a id="lien" href="#">un lien</a>'},
+    {"id": "c1", "kind": "frame", "x": 40, "y": 420, "w": 60, "h": 40},
+    {"id": "c2", "kind": "frame", "x": 110, "y": 420, "w": 60, "h": 40},
+    {"id": "c3", "kind": "frame", "x": 500, "y": 420, "w": 60, "h": 40},
+]}
+
+
+def choisit_aussi(page, *noms):
+    """Ajoute des éléments à ceux qui sont choisis, d'un clic avec Maj dans leur coin, et attend que la fiche les compte."""
+    for nom in noms:
+        pose(page, nom).click(position={"x": 4, "y": 4}, modifiers=["Shift"])
+    expect(fiche(page, "vw-count")).to_have_text(re.compile(rf"^{len(choisis(page))} éléments choisis"))
+
+
+def vides(page, axe, *noms):
+    """Le vide entre chaque élément et le suivant, le long d'un axe (0 : en largeur ; 1 : en hauteur)."""
+    lues = canevas(page)["places"]
+    return [lues[b][axe] - (lues[a][axe] + lues[a][axe + 2]) for a, b in zip(noms, noms[1:])]
+
+
+def test_repartir_les_elements(atelier):
+    """« Répartir en hauteur », « Répartir en largeur » : il faut trois éléments choisis ; les deux du bout restent où ils
+    sont, les autres se rangent entre eux, le même vide entre deux voisins. La commande est dans la fiche de plusieurs
+    éléments choisis, dans le menu « Aligner… » de la barre, au menu « Édition » et dans le menu d'un élément ; à moins
+    de trois, elle ne sert pas. Elle s'annule d'un coup, et ne change rien à ce qui est déjà réparti."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page, COMMANDES)
+    assert vides(page, 1, "gain", "pas", "seuil")[0] < 20 < vides(page, 1, "gain", "pas", "seuil")[1]       # « pas » est collé à « gain »
+    # Deux éléments : rien à répartir.
+    choisit(page, "gain")
+    choisit_aussi(page, "pas")
+    assert fiche(page, "vw-spread-v").count() == 0
+    page.locator('.vd-bar [data-key="vd-align"]').click()
+    assert page.locator(".menu .menu-item").evaluate_all("(l) => l.filter((e) => e.disabled).map((e) => e.textContent.trim())") == ["Répartir en largeur", "Répartir en hauteur"]
+    page.keyboard.press("Escape")
+    page.locator('.menu-top[data-menu="edition"]').click()
+    assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.map((e) => [e.dataset.key, e.disabled])") == [
+        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-tab", False], ["m-view-all", False], ["m-view-new-var", False],
+        ["m-view-take", False]]
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    # Trois : la fiche offre les deux sens.
+    choisit_aussi(page, "seuil")
+    assert [fiche(page, cle).inner_text() for cle in ("vw-spread-h", "vw-spread-v")] == ["Répartir en largeur", "Répartir en hauteur"]
+    avant = canevas(page)["places"]
+    fiche(page, "vw-spread-v").click()
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    apres = canevas(page)["places"]
+    ecarts = vides(page, 1, "gain", "pas", "seuil")
+    assert abs(ecarts[0] - ecarts[1]) <= 1 and ecarts[0] > 20, ecarts
+    assert apres["gain"] == avant["gain"] and apres["seuil"] == avant["seuil"] and apres["pas"][0] == avant["pas"][0] and apres["pas"][1] > avant["pas"][1]
+    reparti = apres["pas"][1]
+    assert choisis(page) == ["gain", "pas", "seuil"]
+    page.keyboard.press("Control+z")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    assert canevas(page)["places"] == avant
+    # Par le menu « Aligner… » de la barre.
+    page.locator('.vd-bar [data-key="vd-align"]').click()
+    page.locator(".menu .menu-item", has_text="Répartir en hauteur").click()
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert canevas(page)["places"]["pas"][1] == reparti
+    page.keyboard.press("Control+z")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    # Par le menu « Édition ».
+    page.locator('.menu-top[data-menu="edition"]').click()
+    page.locator('.menu.bar [data-key="m-view-spread"]').focus()
+    page.keyboard.press("ArrowRight")
+    assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == ["Répartir en largeur", "Répartir en hauteur"]
+    page.locator('.menu.bar .menu.sub [data-key="m-view-spread-v"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert canevas(page)["places"]["pas"][1] == reparti
+    page.keyboard.press("Control+z")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    # Par le menu d'un des éléments choisis.
+    pose(page, "pas").click(button="right", position={"x": 4, "y": 4})
+    page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
+    assert page.locator(".menu.sub .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas", "Répartir en largeur", "Répartir en hauteur"]
+    page.locator(".menu.sub .menu-item", has_text="Répartir en hauteur").click()
+    expect(page.locator(".menu")).to_have_count(0)
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert canevas(page)["places"]["pas"][1] == reparti and choisis(page) == ["gain", "pas", "seuil"]
+    enregistre(page)
+    assert {e["id"]: e["y"] for e in sur_le_disque(d)["items"] if e["id"] in ("gain", "pas", "seuil")} == {"gain": 50, "pas": reparti, "seuil": 240}
+    # Déjà répartis : rien ne change.
+    fiche(page, "vw-spread-v").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    assert not canevas(page)["modifie"] and canevas(page)["places"]["pas"][1] == reparti
+    # En largeur : trois cadres, celui du milieu se range à égale distance des deux autres.
+    choisit(page, "c1")
+    choisit_aussi(page, "c3", "c2")
+    fiche(page, "vw-spread-h").click()
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert {nom: canevas(page)["places"][nom][:2] for nom in ("c1", "c2", "c3")} == {"c1": [40, 420], "c2": [270, 420], "c3": [500, 420]}
+    assert vides(page, 0, "c1", "c2", "c3") == [170, 170]
+
+
+def rangs(page):
+    """Les pastilles de l'ordre de tabulation, sur le canevas : {nom: rang, ou « · » pour un élément qui n'en a pas}."""
+    return page.evaluate("""() => Object.fromEntries([...%s.querySelectorAll('.vd-sheet .vue-item')].filter((b) => b.querySelector('.vd-rank'))
+        .map((b) => [b.dataset.key, b.querySelector('.vd-rank').textContent]))""" % ARBRE)
+
+
+def rangs_du_modele(d):
+    return {e["id"]: e["tab"] for e in sur_le_disque(d)["items"] if "tab" in e}
+
+
+def ordre_de_tab(srv, page):
+    """L'ordre où la touche Tab parcourt la page de la vue, jouée par l'aperçu : le nom de l'élément qui a le clavier à chaque
+    appui, jusqu'à ce qu'il en sorte."""
+    page.locator(".vd-tabs .tb", has_text=re.compile("^Aperçu$")).click()
+    expect(page.locator(".vp-log li", has_text="La page s'est présentée au programme.")).to_have_count(1)
+    vue = page.locator('[data-key="vp-frame"]').element_handle().content_frame()
+    # Le clavier entre dans la page sans qu'on y ait cliqué : la touche Tab part alors du début, comme dans une fenêtre
+    # qui vient de s'ouvrir. Après un clic, le navigateur repartirait de l'endroit cliqué.
+    page.locator('[data-key="vp-frame"]').focus()
+    parcours = []
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        nom = vue.evaluate("() => { const e = document.activeElement; return e && e.closest('.vue-item') ? e.closest('.vue-item').id : ''; }")
+        if not nom:
+            break
+        if not parcours or parcours[-1] != nom:
+            parcours.append(nom)
+    page.locator(".vd-tabs .tb", has_text=re.compile("^Dessin$")).click()
+    expect(page.locator(".vd-stage")).to_be_visible()
+    return parcours
+
+
+def test_l_ordre_de_tabulation(atelier):
+    """Dans la fenêtre du programme, la touche Tab parcourt ce qui prend le clavier — les commandes, un bloc de HTML — dans
+    l'ordre du dessin, sauf si des rangs disent autrement : ceux qui en ont d'abord, du plus petit au plus grand, puis
+    les autres. « Tabulation », dans la barre, les donne au clic : chaque élément montre sa pastille, le premier clic
+    repart de un, recliquer un élément numéroté repart de lui, Échap ou un clic sur le fond finit. Le menu « Édition »
+    numérote aussi d'après la position — de haut en bas, de gauche à droite, un cadre après l'autre —, ou retire tous les
+    rangs. Le rang d'un élément est dans sa fiche ; un indicateur n'en a pas."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page, COMMANDES)
+    assert ordre_de_tab(srv, page) == ["gain", "pas", "seuil", "total", "arret", "bloc"]                # sans rang : l'ordre du dessin
+    # « Tabulation » : les pastilles, et un clic par élément.
+    bouton = page.locator('.vd-bar [data-key="vd-tab-order"]')
+    assert (bouton.inner_text(), bouton.get_attribute("aria-pressed")) == ("Tabulation", "false") and rangs(page) == {}
+    bouton.click()
+    expect(bouton).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".toast")).to_have_text(
+        "Ordre de tabulation : cliquez les commandes dans l'ordre où la touche Tab doit les parcourir dans la fenêtre. Échap, ou un clic sur le fond, pour finir.")
+    assert rangs(page) == {"gain": "·", "pas": "·", "seuil": "·", "total": "·", "arret": "·", "bloc": "·"}
+    assert page.evaluate("%s.querySelector('.vd-sheet').classList.contains('tabbing')" % ARBRE) and "Ordre de tabulation" in page.locator(".vd-tag").inner_text()
+    for nom in ("arret", "total", "seuil"):
+        pose(page, nom).click(position={"x": 4, "y": 4})
+    assert rangs(page) == {"gain": "·", "pas": "·", "seuil": "3", "total": "2", "arret": "1", "bloc": "·"} and choisis(page) == []
+    pose(page, "tours").click(position={"x": 4, "y": 4})                                               # un indicateur ne prend pas le clavier
+    assert rangs(page)["seuil"] == "3" and "tours" not in rangs(page)
+    # Recliquer « total » : la suite repart de lui.
+    pose(page, "total").click(position={"x": 4, "y": 4})
+    assert rangs(page) == {"gain": "·", "pas": "·", "seuil": "·", "total": "2", "arret": "1", "bloc": "·"}
+    pose(page, "bloc").click(position={"x": 4, "y": 4})
+    assert rangs(page)["bloc"] == "3"
+    page.keyboard.press("Escape")
+    expect(bouton).to_have_attribute("aria-pressed", "false")
+    assert rangs(page) == {} and canevas(page)["modifie"]
+    enregistre(page)
+    assert rangs_du_modele(d) == {"arret": 1, "total": 2, "bloc": 3}
+    assert ordre_de_tab(srv, page) == ["arret", "total", "bloc", "gain", "pas", "seuil"]
+    # Le rang dans la fiche : on le lit, on le change, on le retire.
+    choisit(page, "total")
+    assert fiche_lue(page, "vi-tab") == ["2"]
+    fiche_refaite(page, lambda: regle(page, "vi-tab", 9))
+    assert fiche_lue(page, "vi-tab") == ["9"]
+    fiche_refaite(page, lambda: regle(page, "vi-tab", ""))
+    assert fiche_lue(page, "vi-tab") == [""]
+    choisit(page, "tours")
+    assert fiche(page, "vi-tab").count() == 0
+    choisit(page, "bloc")
+    assert fiche_lue(page, "vi-tab") == ["3"]
+    page.keyboard.press("Escape")
+    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    # Le mode se quitte aussi d'un clic sur le fond ; reprendre repart de un, et efface les rangs d'avant.
+    bouton.click()
+    expect(bouton).to_have_attribute("aria-pressed", "true")
+    assert rangs(page) == {"gain": "·", "pas": "·", "seuil": "·", "total": "·", "arret": "1", "bloc": "3"}
+    pose(page, "pas").click(position={"x": 4, "y": 4})
+    assert rangs(page) == {"gain": "·", "pas": "1", "seuil": "·", "total": "·", "arret": "·", "bloc": "·"}
+    fond = box_of(page.locator(".vd-window"))
+    page.mouse.click(fond["x"] + 620, fond["y"] + 10)
+    expect(bouton).to_have_attribute("aria-pressed", "false")
+    # « D'après la position », au menu « Édition » : un cadre après l'autre.
+    page.locator('.menu-top[data-menu="edition"]').click()
+    page.locator('.menu.bar [data-key="m-view-tab"]').focus()
+    page.keyboard.press("ArrowRight")
+    assert page.locator(".menu.bar .menu.sub .menu-item").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.textContent.trim()])") == [
+        ["m-view-tab-click", "Numéroter au clic"], ["m-view-tab-place", "D'après la position des commandes"], ["m-view-tab-none", "Comme le dessin (aucun rang)"]]
+    page.locator('.menu.bar .menu.sub [data-key="m-view-tab-place"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    enregistre(page)
+    assert rangs_du_modele(d) == {"gain": 1, "pas": 2, "seuil": 3, "total": 4, "arret": 5}
+    assert ordre_de_tab(srv, page) == ["gain", "pas", "seuil", "total", "arret", "bloc"]
+    # Sans les cadres, c'est ligne par ligne.
+    choisit(page, "gauche")
+    choisit_aussi(page, "droite")
+    page.keyboard.press("Delete")
+    expect(pose(page, "gauche")).to_have_count(0)
+    par_le_menu_de(page, "m-view-tab", "m-view-tab-place")
+    enregistre(page)
+    assert rangs_du_modele(d) == {"gain": 1, "total": 2, "pas": 3, "seuil": 4, "arret": 5}
+    # « Comme le dessin » : plus aucun rang.
+    par_le_menu_de(page, "m-view-tab", "m-view-tab-none")
+    enregistre(page)
+    assert rangs_du_modele(d) == {} and verifie_le_projet(srv) == []
+
+
+def par_le_menu_de(page, sous_menu, cle):
+    """Choisit une entrée d'un sous-menu du menu « Édition »."""
+    page.locator('.menu-top[data-menu="edition"]').click()
+    page.locator(f'.menu.bar [data-key="{sous_menu}"]').focus()
+    page.keyboard.press("ArrowRight")
+    page.locator(f'.menu.bar .menu.sub [data-key="{cle}"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+
+
+def test_creer_une_variable_depuis_la_palette(atelier):
+    """« + Créer une variable… », sous les variables de la palette : un nom, un type, un rôle. La variable est créée dans le
+    VI principal — une variable locale, avec son accès sur le diagramme : une écriture pour un indicateur, une lecture
+    pour une commande —, et son élément est posé sur la vue, choisi. Le VI est ouvert sans qu'on quitte la vue, et reste
+    à enregistrer ; l'onglet « Erreurs » dit que rien n'est encore câblé sur l'écriture. Un nom vide, ou déjà pris, est
+    refusé sur place. Le menu « Édition » et le menu du fond du canevas ont la même commande."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page, QUATRE)
+    bouton = page.locator('.vd-side [data-key="vd-new-var"]')
+    assert bouton.inner_text() == "+ Créer une variable…"
+    bouton.click()
+    boite = page.locator(".dialog")
+    expect(boite).to_be_visible()
+    assert boite.locator("h3").inner_text() == "Créer une variable"
+    assert boite.locator(".dialog-text").inner_text() == (
+        "Une variable locale du VI principal, « Main », montrée par un élément de la vue. Son accès est posé sur le diagramme du VI, sous le reste : une écriture pour un indicateur, "
+        "une lecture pour une commande.")
+    nom, role = boite.locator('[data-key="nv-name"]'), boite.locator('[data-key="nv-role"]')
+    assert (nom.input_value(), role.input_value(), role.locator("option").all_inner_texts()) == ("variable", "indicator", ["Indicateur", "Commande"])
+    # Un nom vide, un nom déjà pris : refusés sur place.
+    creer = boite.locator(".btn.primary")
+    assert creer.inner_text() == "Créer et poser"
+    nom.fill("")
+    creer.click()
+    expect(boite.locator(".field-error")).to_have_text("Saisissez un nom.")
+    nom.fill("gain")
+    creer.click()
+    expect(boite.locator(".field-error")).to_have_text("« gain » est déjà une variable du VI principal : elle est dans la palette.")
+    # Un indicateur.
+    nom.fill("niveau")
+    creer.click()
+    expect(boite).to_have_count(0)
+    expect(page.locator(".toast")).to_have_text(
+        "« niveau » est créée dans le VI principal, « Main », qui reste à enregistrer. Son écriture est posée sur son diagramme, sous le reste : reliez-y ce qu'elle doit montrer.")
+    expect(page.locator(".vd-pal[data-var] .pal-name", has_text="niveau")).to_have_count(1)
+    expect(fiche(page, "vi-id")).to_have_value("afficheur1")
+    vu = canevas(page)
+    assert (vu["choisis"], vu["titre"], vu["sorte"], vu["modifie"]) == (["afficheur1"], "niveau", "Indicateur — flottant (DBL)", True)
+    assert page.locator(".tab.active").get_attribute("title") == "Compteur / Vue web"
+    onglet = page.locator('.tab[title="Compteur / Main"]')
+    assert onglet.count() == 1 and onglet.locator(".dot-dirty").count() == 1                         # le VI est ouvert, et reste à enregistrer
+    page.locator(".dock-tabs button", has_text="Erreurs").click()
+    expect(page.locator(".diag.warning .diag-msg")).to_have_text("Rien n'est câblé sur cette écriture de « niveau » : elle ne change pas la variable.")
+    # Une commande booléenne, par le menu « Édition ».
+    par_le_menu(page, "m-view-new-var")
+    expect(boite).to_be_visible()
+    boite.locator('[data-key="nv-name"]').fill("marche")
+    boite.locator('[data-key="dataType"]').select_option("bool")
+    expect(boite.locator('[data-key="nv-name"]')).to_have_value("marche")                            # le type choisi, la boîte refaite garde le nom
+    boite.locator('[data-key="nv-role"]').select_option("control")
+    boite.locator(".btn.primary").click()
+    expect(boite).to_have_count(0)
+    expect(page.locator(".toast", has_text="« marche » est créée")).to_have_text(
+        "« marche » est créée dans le VI principal, « Main », qui reste à enregistrer. Sa lecture est posée sur son diagramme, sous le reste : reliez-la à ce qui s'en sert.")
+    expect(fiche(page, "vi-var")).not_to_have_value("")
+    vu = canevas(page)
+    assert vu["titre"] == "marche" and vu["sorte"] == "Commande — booléen" and len(vu["choisis"]) == 1
+    # Enregistrer la vue et le VI : le projet est vérifié, à l'avertissement près de l'écriture à câbler.
+    enregistre(page)
+    par_le_menu(page, "m-save-all", "fichier")
+    expect(page.locator(".tab .dot-dirty")).to_have_count(0)
+    with open(os.path.join(d, "Main.vi.json"), encoding="utf-8") as f:
+        vi = json.load(f)
+    nouvelles = {v["name"]: v for v in vi["variables"] if v["name"] in ("niveau", "marche")}
+    assert {n: (v["type"], v["scope"]) for n, v in nouvelles.items()} == {"niveau": ("f64", "local"), "marche": ("bool", "local")}
+    acces = {n["props"]["var"]: n["props"]["access"] for n in vi["diagram"]["nodes"] if n["type"] == "var" and n["props"]["var"] in (nouvelles["niveau"]["id"], nouvelles["marche"]["id"])}
+    assert acces == {nouvelles["niveau"]["id"]: "write", nouvelles["marche"]["id"]: "read"}
+    modele = sur_le_disque(d)
+    assert [(e["kind"], e["var"], e.get("role")) for e in modele["items"][4:]] == [("field", nouvelles["niveau"]["id"], None), (modele["items"][5]["kind"], nouvelles["marche"]["id"], "control")]
+    assert verifie_le_projet(srv) == [["warning", "Rien n'est câblé sur cette écriture de « niveau » : elle ne change pas la variable."]]
+    # Le menu du fond du canevas a la commande, lui aussi.
+    fond = box_of(page.locator(".vd-window"))
+    page.mouse.click(fond["x"] + 620, fond["y"] + 460, button="right")
+    assert "Créer une variable…" in page.locator(".menu .menu-item").all_inner_texts()
+    page.keyboard.press("Escape")
+
+
 BANCALE = {"format": 2, "window": {"w": 640, "h": 480}, "items": [
     {"id": "v", "kind": "field", "var": "vitesse", "x": 20, "y": 20},
     {"id": "t", "kind": "slider", "var": "tours", "x": 20, "y": 100},
@@ -1435,9 +1753,10 @@ def test_l_exemple_dans_l_editeur(atelier):
 
 
 def test_l_aide_dit_comment_dessiner_la_vue(atelier):
-    """Le sujet « Vue web » de l'aide dit comment dessiner la vue : l'onglet, la palette et la fiche, le décor, l'onglet
-    « Erreurs », la feuille de style et le script de l'utilisateur, la page écrite à la main, le modèle, l'exemple. La
-    fiche d'un élément y mène."""
+    """Le sujet « Vue web » de l'aide dit comment dessiner la vue : l'onglet et ses sous-onglets, la palette et la fiche, le
+    décor, l'onglet « Erreurs », la feuille de style et le script de l'utilisateur — où ils s'écrivent, ce que la liste y
+    propose, ce que le canevas en montre et ce qu'il ne fait pas —, le thème de la fenêtre, la page écrite à la main, le
+    modèle, l'exemple ; créer une variable, répartir des éléments, l'ordre de tabulation. La fiche d'un élément y mène."""
     srv, page, _ = atelier
     dessine_dans(srv, page, QUATRE)
     choisit(page, "gain")
@@ -1449,7 +1768,16 @@ def test_l_aide_dit_comment_dessiner_la_vue(atelier):
     expect(aide.locator(".help-title")).to_have_text("Vue web")
     for texte in ("L'onglet « Vue web »", "Poser une variable", "« Poser les entrées et les sorties »", "Poser une forme", "Le décor", "un bloc de HTML", "au pas de la grille",
                   "La fiche d'un élément", "La fiche de la vue", "« À l'échelle de la fenêtre »", "Ctrl+Z, Ctrl+Y, Ctrl+S", "avant même qu'elle soit enregistrée", "perso.css", "perso.js",
-                  "#bouton1", "Une page écrite à la main", "« items »", "DemoVueDessinee"):
+                  "#bouton1", "Une page écrite à la main", "« items »", "DemoVueDessinee", "« Dessin », « Style », « Script »", "Ctrl+Espace propose ce que la vue a",
+                  "aucun script n'y tourne", "rien ne s'y charge d'ailleurs que de ce dossier", "« Thème », dans la fiche de la vue", "« Comme le système »",
+                  ':root[data-theme="dark"] { --paper: #101820; }', "le sous-onglet « Page »", "filaire-theme", "« theme »",
+                  "« + Créer une variable… »", "une écriture pour un indicateur, une lecture pour une commande", "« Répartir en largeur », « Répartir en hauteur »",
+                  "le même vide entre deux voisins", "L'ordre de tabulation", "« Tabulation », dans la barre, les donne au clic", "un cadre après l'autre",
+                  "son rang de tabulation", "« tab »"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
+    # Ce qui s'écrit tel quel — un nom de fichier, une ligne de code — est en chasse fixe, dans une ligne comme dans un paragraphe.
+    assert "`" not in aide.locator(".help-body").inner_text()
+    assert aide.locator(".help-list dt code", has_text="perso.css").count() == 1 and aide.locator(".help-list dd code", has_text="#bouton1").count() == 1
+    assert aide.locator(".help-text code", has_text="vue.ihm.json").count() == 1
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)

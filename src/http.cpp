@@ -203,33 +203,43 @@ HttpServer::HttpServer()
 
 HttpServer::~HttpServer()
 {
-    if (socket_ >= 0) closeSocket(static_cast<NativeSocket>(socket_));
+    for (const long long s : sockets_) closeSocket(static_cast<NativeSocket>(s));
 }
 
-bool HttpServer::listen(int port, std::string& err)
+bool HttpServer::listen(int port, std::string& err, int first, int count)
 {
     for (int p = port; p <= port + 20 && p < 65536; ++p) {
-        const NativeSocket s = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (s == kInvalidSocket) {
-            err = "création du socket impossible";
-            return false;
-        }
-        makePrivate(s);
+        // Toutes les adresses au même port, ou aucune : la première qui manque fait passer au port suivant.
+        std::vector<long long> opened;
+        for (int k = 0; k < count; ++k) {
+            const NativeSocket s = ::socket(AF_INET, SOCK_STREAM, 0);
+            if (s == kInvalidSocket) {
+                for (const long long o : opened) closeSocket(static_cast<NativeSocket>(o));
+                err = "création du socket impossible";
+                return false;
+            }
+            makePrivate(s);
 #if !FL_WINDOWS
-        const int yes = 1;
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+            const int yes = 1;
+            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
 #endif
-        struct sockaddr_in addr;
-        std::memset(&addr, 0, sizeof(addr));
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(static_cast<unsigned short>(p));
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // boucle locale uniquement
-        if (::bind(s, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0 && ::listen(s, 64) == 0) {
-            socket_ = static_cast<long long>(s);
+            struct sockaddr_in addr;
+            std::memset(&addr, 0, sizeof(addr));
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(static_cast<unsigned short>(p));
+            addr.sin_addr.s_addr = htonl(0x7F000000u | (static_cast<unsigned>(first + k) & 255u));   // boucle locale uniquement
+            if (::bind(s, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) != 0 || ::listen(s, 64) != 0) {
+                closeSocket(s);
+                break;
+            }
+            opened.push_back(static_cast<long long>(s));
+        }
+        if (static_cast<int>(opened.size()) == count) {
+            sockets_ = opened;
             port_ = p;
             return true;
         }
-        closeSocket(s);
+        for (const long long o : opened) closeSocket(static_cast<NativeSocket>(o));
     }
     err = "aucun port libre entre " + std::to_string(port) + " et " + std::to_string(port + 20);
     return false;
@@ -261,26 +271,34 @@ void HttpServer::serve(const HttpHandler& handler)
         // L'attente d'une connexion est découpée en quarts de seconde : stop() est vue aussitôt.
         fd_set ready;
         FD_ZERO(&ready);
-        FD_SET(static_cast<NativeSocket>(socket_), &ready);
+        long long highest = 0;
+        for (const long long s : sockets_) {
+            FD_SET(static_cast<NativeSocket>(s), &ready);
+            if (s > highest) highest = s;
+        }
         struct timeval tick;
         tick.tv_sec = 0;
         tick.tv_usec = 250000;
-        const int n = ::select(static_cast<int>(socket_) + 1, &ready, nullptr, nullptr, &tick);
+        const int n = ::select(static_cast<int>(highest) + 1, &ready, nullptr, nullptr, &tick);
         if (n == 0) continue;
         if (n < 0) {
             ++failures;
             continue;
         }
-        const NativeSocket client = ::accept(static_cast<NativeSocket>(socket_), nullptr, nullptr);
-        if (client == kInvalidSocket) {
-            ++failures;
-            continue;
+        // Chaque adresse où quelqu'un attend.
+        for (const long long s : sockets_) {
+            if (!FD_ISSET(static_cast<NativeSocket>(s), &ready)) continue;
+            const NativeSocket client = ::accept(static_cast<NativeSocket>(s), nullptr, nullptr);
+            if (client == kInvalidSocket) {
+                ++failures;
+                continue;
+            }
+            failures = 0;
+            makePrivate(client);
+            setReceiveTimeout(client, 15);
+            // Un fil par connexion, qui ne commence qu'une fois détaché (launchDetached, http.h).
+            launchDetached([this, client] { handleConnection(static_cast<long long>(client)); });
         }
-        failures = 0;
-        makePrivate(client);
-        setReceiveTimeout(client, 15);
-        // Un fil par connexion, qui ne commence qu'une fois détaché (launchDetached, http.h).
-        launchDetached([this, client] { handleConnection(static_cast<long long>(client)); });
     }
 }
 

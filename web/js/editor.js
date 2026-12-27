@@ -13,15 +13,20 @@
 // écrit en gras. Entrée garde le retrait de la ligne (un cran de plus après « { ») ; Ctrl+] et Ctrl+[
 // décalent les lignes choisies, et Tab aussi quand le champ le veut (le nœud de code : la page des
 // macros garde Tab pour passer d'un champ à l'autre).
+//
+// La feuille de style, le script et la page d'une vue web s'y écrivent aussi (« language », weblang.js) : mêmes couleurs,
+// même clavier ; la liste propose alors les éléments de la vue, ses variables, ce que « filaire » offre, et l'aide de
+// signature est celle de ses fonctions.
 
 import { h } from './util.js';
 import { tokenize, classify, significant, bracketPairs, PREDEFINED } from './cpp.js';
 import { problems } from './macrocheck.js';
 import { STD, WORDS, stdFunction } from './cppnames.js';
+import { webLanguage } from './weblang.js';
 
 const TAB = '    ';
 const RANK = { error: 3, warning: 2, info: 1 };
-const KIND_ORDER = { param: 0, pin: 1, macro: 2, fn: 2, pre: 3, word: 4, std: 5 };
+const KIND_ORDER = { param: 0, pin: 1, macro: 2, fn: 2, pre: 3, word: 4, std: 5, el: 0, var: 0, theme: 1, api: 1, prop: 2, kw: 4 };
 
 // Une seule liste et une seule aide ouvertes à la fois, dans toute la page.
 let shown = null;   // { owner, close }
@@ -32,6 +37,8 @@ export function closeEditorPopups() {
 
 // Branche l'éditeur sur une zone de texte et son calque. opts :
 //   mode        'value', 'body', 'condition', 'name' ou 'code' (voir macrocheck.js)
+//   language    rien : du C++ ; 'css', 'js', 'html', ou le nom d'un fichier qui en est (weblang.js). « mode » ne compte
+//               alors pas, et context() rend ce que ce texte-là peut nommer : { elements, variables, properties, theme }
 //   context()   ce que le texte peut nommer : { params, statement, standard, name, macros (Map nom →
 //               { params, variadic, statement, value, description, of }), pins ([{ name, type }]) }
 //   multiline   Entrée va à la ligne (sinon elle valide, par la perte du focus)
@@ -39,9 +46,10 @@ export function closeEditorPopups() {
 //   onProblems(list)   les fautes du texte, à chaque changement
 //   onInput()          après chaque frappe, le calque redessiné
 //   onKeyDown(e)       appelé d'abord pour les touches que la liste ne prend pas ; vrai : traitée
-// Rend { paint, close, destroy, problems }.
+// Rend { paint, recheck, close, destroy, problems }.
 export function attachEditor(input, pre, opts = {}) {
   const mode = opts.mode || 'code';
+  const lang = opts.language ? webLanguage(opts.language) : null;
   let found = [];
   let foundFor = null;
   let complete = null;   // { box, items, k, from, to }
@@ -61,8 +69,8 @@ export function attachEditor(input, pre, opts = {}) {
     const text = input.value;
     const c = ctx();
     const params = c.params || [];
-    const tokens = tokenize(text, { directives: mode === 'code' });
-    const classes = classify(tokens, {
+    const tokens = lang ? lang.tokens(text) : tokenize(text, { directives: mode === 'code' });
+    const classes = lang ? tokens.map((t) => t.cls) : classify(tokens, {
       params: new Set(params.filter((p) => p !== '...')),
       variadic: params[params.length - 1] === '...',
       pins: new Set((c.pins || []).map((p) => p.name)),
@@ -70,7 +78,7 @@ export function attachEditor(input, pre, opts = {}) {
     });
     if (text !== foundFor) {
       foundFor = text;
-      found = problems(text, { mode, ...c, macros: macroDefs(macrosOf(c)) });
+      found = lang ? lang.problems(text, c) : problems(text, { mode, ...c, macros: macroDefs(macrosOf(c)) });
       opts.onProblems?.(found);
     }
     const focused = document.activeElement === input;
@@ -158,6 +166,7 @@ export function attachEditor(input, pre, opts = {}) {
 
   // Le nom en cours d'écriture : { word, from, scoped (après « std:: ») }.
   function wordAt() {
+    if (lang) return lang.word(input.value, input.selectionStart);
     const at = input.selectionStart;
     const before = input.value.slice(0, at);
     const scoped = /\bstd::([A-Za-z_]\w*)?$/.exec(before);
@@ -170,6 +179,7 @@ export function attachEditor(input, pre, opts = {}) {
   }
 
   function candidates(c, w) {
+    if (lang) return lang.candidates(c, w, input.value);
     const out = [];
     const params = c.params || [];
     const macros = macrosOf(c);
@@ -336,9 +346,11 @@ export function attachEditor(input, pre, opts = {}) {
   }
 
   function updateSignature() {
-    const call = document.activeElement === input ? callAt() : null;
+    const call = document.activeElement !== input ? null : lang ? lang.call(input.value, input.selectionStart) : callAt();
     let sig = null;
-    if (call) {
+    if (call && lang) {
+      sig = { name: call.name, params: call.params, what: call.what };
+    } else if (call) {
       const m = !call.scoped ? macrosOf(ctx()).get(call.name) : null;
       const f = call.std ? stdFunction(call.name) : null;
       const vi = !call.scoped && ctx().vis instanceof Map ? ctx().vis.get(call.name) : null;   // un VI du projet (0.55)
@@ -412,7 +424,8 @@ export function attachEditor(input, pre, opts = {}) {
       const w = wordAt();
       if (w.word || w.scoped) showComplete(true);
       else closeComplete();
-    } else if (/^[A-Za-z0-9_]$/.test(typed.slice(-1)) || (typed === ':' && /\bstd::$/.test(input.value.slice(0, input.selectionStart)))) showComplete(false);
+    } else if (lang ? /^[A-Za-z0-9_]$/.test(typed.slice(-1)) || lang.opens(typed.slice(-1))
+      : /^[A-Za-z0-9_]$/.test(typed.slice(-1)) || (typed === ':' && /\bstd::$/.test(input.value.slice(0, input.selectionStart)))) showComplete(false);
     updateSignature();
     opts.onInput?.();
   };
@@ -455,7 +468,7 @@ export function attachEditor(input, pre, opts = {}) {
     if (opts.onKeyDown?.(e)) return;
     // Une parenthèse fermante devant celle que la complétion a posée : on passe dessus, sans la doubler.
     if (!mod && (e.key === ')' || e.key === ']') && input.selectionStart === input.selectionEnd
-        && input.value[input.selectionStart] === e.key && balanced(input.value, e.key)) {
+        && input.value[input.selectionStart] === e.key && balanced(lang ? lang.tokens(input.value) : tokenize(input.value), e.key)) {
       e.preventDefault();
       input.setSelectionRange(input.selectionStart + 1, input.selectionStart + 1);
       onMove();
@@ -521,7 +534,10 @@ export function attachEditor(input, pre, opts = {}) {
   };
 }
 
-const KIND_LABEL = { param: 'paramètre', pin: 'broche', macro: 'macro', fn: 'macro-fonction', pre: 'prédéfinie', word: 'C++', std: 'std' };
+const KIND_LABEL = {
+  param: 'paramètre', pin: 'broche', macro: 'macro', fn: 'macro-fonction', pre: 'prédéfinie', word: 'C++', std: 'std',
+  el: 'élément', var: 'variable', theme: 'thème', api: 'filaire', prop: 'propriété', kw: '',
+};
 const SEVERITY_WORD = { error: 'Faute', warning: 'Attention', info: 'Remarque' };
 
 // Un texte C++ coloré, en lecture seule : l'expansion d'un essai, le code généré du panneau du bas.
@@ -544,11 +560,11 @@ function describe(m) {
   return bits.join(' — ');
 }
 
-// Vrai si les parenthèses (ou les crochets) du texte se ferment toutes : une fermante de plus serait de trop.
-function balanced(text, closer) {
+// Vrai si les parenthèses (ou les crochets) du texte, déjà découpé, se ferment toutes : une fermante de plus serait de trop.
+function balanced(tokens, closer) {
   const opener = closer === ')' ? '(' : '[';
   let depth = 0;
-  for (const t of significant(tokenize(text))) {
+  for (const t of significant(tokens)) {
     if (t.text === opener) depth++;
     else if (t.text === closer) depth--;
   }

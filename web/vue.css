@@ -32,7 +32,9 @@ body.filaire-vue { display: flex; overflow: auto; background: var(--paper); }
 html.filaire-fit { overflow: hidden; }
 body.filaire-vue.fit { display: block; position: fixed; inset: 0; overflow: clip; }
 body.filaire-vue.fit #filaire-zone { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; }
-#filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; background-image: none; }
+#filaire-feuille { position: absolute; inset: 0; min-width: 0; min-height: 0; }
+/* Sans la grille de l'éditeur, que seul son canevas montre (la même feuille, « editing »). */
+#filaire-feuille:not(.editing) { background-image: none; }
 /* Le diagramme a fini : ses commandes ne sont plus lues. */
 body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 
@@ -43,10 +45,51 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 #page.view { padding: 0; overflow: hidden; }
 .vd { display: grid; grid-template: auto minmax(0, 1fr) / 208px minmax(0, 1fr); height: 100%; }
 .vd-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.vd-title { margin-right: 2px; font-size: 13px; }
 .vd-sep { width: 1px; height: 18px; background: var(--line); }
 .vd-grow { flex: 1 1 auto; }
 .vd-bar .tb-field select { height: 24px; }
+/* Un mode de la barre qui dure (« Tabulation ») : son bouton reste enfoncé. */
+.vd-bar > .tb.on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 600; }
+/* Les sous-onglets : le dessin, puis les textes de la vue ; un point dit ce qui n'est pas enregistré. */
+.vd-tabs .dot-dirty { display: inline-block; margin-left: 6px; vertical-align: 1px; }
+.vd-tabs .tb.on .dot-dirty { background: var(--on-ink); }
+
+/* Un texte de la vue — sa feuille de style, son script, sa page — dans l'éditeur de code, sur toute la place. */
+.vd-code { grid-column: 1 / -1; min-height: 0; overflow: hidden; background: var(--sheet); }
+.vd-text { grid-template-columns: minmax(0, 1fr); }   /* rien de ce qu'il contient ne l'élargit : une ligne trop longue se coupe */
+.vd-text .fp-head { background: var(--panel); }
+.vd-text .fp-head h1 { flex: none; }
+.vd-text .fp-kind { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-problems { margin: 0; padding: 5px 14px; max-height: 130px; overflow: auto; border-top: 1px solid var(--line); }
+
+/* L'aperçu (preview.js) : à gauche le programme simulé, à droite la page de la vue, dans un cadre à la taille de sa fenêtre. */
+.vd-preview { grid-column: 1 / -1; display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
+.vd-preview[hidden] { display: none; }
+.vp-side { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--line); background: var(--panel); }
+/* Les variables défilent ; le journal garde le bas du volet, un quart de sa hauteur. */
+.vp-top { flex: 3 1 0; min-height: 0; overflow: auto; }
+.vp-journal { flex: 1 1 0; display: flex; flex-direction: column; min-height: 96px; border-top: 1px solid var(--line); }
+.vp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px 4px; }
+.vp-head h2 { flex: 1 1 100%; margin: 0; font-size: 13px; font-weight: 600; }
+.vp-hint { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
+.vp-rows { display: flex; flex-direction: column; gap: 8px; padding: 2px 12px 8px; }
+.vp-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vp-row > .fe { flex: 1 1 0; min-width: 0; }
+.vp-vary { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--slate); font-size: 11.5px; white-space: nowrap; }
+.vp-log { flex: 1 1 0; min-height: 0; overflow: auto; margin: 0; padding: 4px 12px 8px; list-style: none; font: 11.5px/1.45 var(--mono); }
+.vp-log li { padding: 1px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.vp-log li.warn { color: var(--warn); }
+.vp-log li.error { color: var(--err); }
+.vp-stage { position: relative; min-width: 0; min-height: 0; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); }
+.vp-note.error { color: var(--err); }
+.vp-errors { max-width: 90ch; margin: 0 0 14px; padding: 6px 10px; border: 1px solid var(--err); background: var(--surface); color: var(--ink); font-size: 12.5px; }
+.vp-window { position: relative; flex: none; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(var(--shade), 0.18); }
+.vp-window[hidden], .vp-tag[hidden], .vp-errors[hidden], .vp-note[hidden] { display: none; }
+.vp-frame { display: block; width: 100%; height: 100%; border: 0; }
+/* Pendant qu'on tire le coin, la page ne reçoit pas le pointeur : c'est l'éditeur qui le suit. */
+.vp-window.sizing .vp-frame { pointer-events: none; }
+.vp-grip.se { right: -6px; bottom: -6px; z-index: 3; }
+.vp-tag { margin-top: 10px; color: var(--slate); font-size: 11.5px; }
 
 /* La palette : les variables du VI principal, puis ce qu'on peut poser. */
 .vd-side { overflow: auto; padding-bottom: 10px; border-right: 1px solid var(--line); background: var(--panel); }
@@ -55,6 +98,7 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vd-pal:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .vd-pal.vd-used .pal-name { color: var(--slate); }
 .vd-note { margin: 2px 12px 6px; color: var(--slate); font-size: 12px; }
+.vd-new { margin: 4px 12px 6px; }
 .vd-var { color: var(--tc, var(--ink)); border-color: var(--tc, var(--ink)); background: var(--surface); }
 .vd-var .glyph { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .view-icon .glyph { fill: none; stroke: currentColor; stroke-width: 1.3; }
@@ -82,9 +126,15 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-html::before { content: '</>'; position: static; font: 700 9px var(--mono); }
 
 /* Le canevas : la fenêtre du programme, à sa taille, sur un fond qui n'en est pas. */
-.vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); }
+.vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); contain: paint; }   /* rien du canevas n'en sort, même « fixe » */
 .vd-stage { position: relative; flex: none; }
 .vd-window { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-2), 0 6px 22px rgba(var(--shade), 0.18); }
+/* L'hôte de l'arbre où la fenêtre est dessinée (designer.js) : rien de l'éditeur n'y descend — ni police, ni couleur ; il
+   prend toute la fenêtre, et ce qui s'y veut « fixe » l'est par rapport à elle. */
+.vd-page { all: initial; display: block; position: absolute; inset: 0; contain: layout; }
+/* Dans cet arbre, fait comme la page du programme : ce qui dépasse de la fenêtre reste visible, pour qu'on le reprenne. */
+body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visible; }
+#filaire-zone:has(.vd-sheet) { width: 100%; height: 100%; }
 .vd-sheet { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 .vd-tag { position: absolute; top: 100%; left: 0; margin-top: 8px; color: var(--slate); font-size: 11.5px; white-space: nowrap; }
 .vd-grip.se { right: -6px; bottom: -6px; z-index: 3; }
@@ -94,8 +144,15 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 /* Un élément que rien ne lie, ou qui nomme une variable que le VI principal n'a pas. */
 .vd-sheet .vue-item.loose { outline: 1px dashed var(--slate-2); outline-offset: 4px; }
 .vd-sheet .vue-item.missing { outline: 1px dashed var(--err); outline-offset: 4px; }
+/* L'ordre de tabulation, tant qu'on le règle (« Tabulation ») : le rang de chaque commande sur son coin, un point pour
+   celles qui n'en ont pas ; un clic donne le rang suivant, rien ne se déplace. */
+.vd-sheet.tabbing .face-item { cursor: pointer; }
+.vd-sheet.tabbing .face-grip { display: none; }
+.vd-rank { position: absolute; left: -12px; top: -11px; z-index: 5; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--paper); border-radius: 10px;
+  background: var(--ink); color: var(--on-ink); font: 700 11.5px/18px var(--font); text-align: center; pointer-events: none; }
+.vd-rank.none { background: var(--slate-2); }
 .vd-sheet .vue-item.unfit { outline: 1px dashed var(--warn); outline-offset: 4px; }
 .vd-sheet .vue-item.selected { outline: 2px solid var(--hi); outline-offset: 4px; }
 .vd-sheet .vue-item > .fd-image, .vd-sheet .vue-item > .fd-html { pointer-events: none; }
-.vd-html { display: block; width: 100%; height: 100%; min-height: 20px; border: 0; pointer-events: none; }
+.vd-sheet .vue-item > .fd-html { min-height: 20px; overflow: hidden; }
 .vd-sheet .decor-html { outline: 1px dotted var(--line); outline-offset: 0; }

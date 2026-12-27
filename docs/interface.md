@@ -104,7 +104,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
 - **La fenêtre d'un programme à IHM reste claire.** Le thème est celui de l'éditeur, pas celui des programmes qu'il
   compile : un programme livré à quelqu'un d'autre ne doit pas changer d'allure selon le réglage de son auteur. Dans
   l'éditeur, la face-avant suit le thème de l'éditeur. Un thème pour la fenêtre du programme serait un réglage de son
-  IHM, à lui demander.
+  IHM, à lui demander. *Depuis le 27 décembre, une vue web a ce réglage (« Thème », dans sa fiche : `docs/face-avant.md`,
+  décisions 52 à 55) ; la fenêtre d'une face-avant reste claire.*
 - **L'image exportée d'un graphe reste sur fond blanc**, quel que soit le thème : elle part dans un rapport.
 - **Les préférences sont par personne, les réglages de compilation par workspace** (le compilateur, le débogage, le
   dessin des blocs booléens n'ont pas bougé de place).
@@ -117,7 +118,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
 
 - **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
   À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
-- **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut.
+- **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut. Fait pour une vue web le 27 décembre,
+  sous réserve de sa réponse à la carte des thèmes ; pas pour la face-avant du VI principal.
 - **La rencontre avec l'éditeur visuel de la vue web** (la PR 6, ouverte le même soir sur les mêmes fichiers ; celle des deux
   qui serait fusionnée en second reprenait `main`). Les deux branches avaient été réunies à part le 26 décembre (celle-ci et
   `fc561be`), compilées et jouées : six conflits où les deux côtés se gardent (`web/js/main.js`, `tests/apercu.py`,
@@ -135,3 +137,10 @@ et la barre de menus comme la barre d'état sont des modules à part.
   la fenêtre du programme reste claire : en sombre, le canevas montre les éléments à leur place et à leur taille, pas dans
   les couleurs que la fenêtre aura. Un canevas toujours clair demanderait aux graphes de lire leurs couleurs là où ils
   sont dessinés, et non dans le thème de la page (`graph.js`). À lui montrer (`docs/face-avant.md`, « Ouvert »).
+  **Réglé le 27 décembre, avec la troisième étape de la vue web** : le canevas montre le thème de la vue, clair ou
+  sombre, quel que soit celui de l'éditeur, et les graphes lisent leurs couleurs là où ils sont dessinés.
+- **Ce que la fin de la troisième étape de la vue web met aux menus** (27 décembre), toujours sur son onglet seulement :
+  à « Édition », « Répartir », « Ordre de tabulation », « Créer une variable… » et « Reprendre la page à la main… » ; à
+  « Affichage », le sous-onglet « Aperçu » avec les autres ; à « Exécution », « Aperçu de la vue web, sans compiler ».
+  Dans la fenêtre d'aide, une ligne met en chasse fixe ce qui est entre accents graves, comme le faisait déjà un
+  paragraphe : vingt-huit lignes, dans quatre sujets, montraient l'accent lui-même.

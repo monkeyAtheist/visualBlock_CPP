@@ -103,6 +103,13 @@ public:
     bool viewPage(const std::string& project, bool& created, std::string& err);
     bool addViewFile(const std::string& project, std::string& name, const std::string& data, std::string& err);
     bool readViewFile(const std::string& project, const std::string& name, std::string& data, std::string& err) const;
+    // Un texte du dossier de la vue, pour l'éditeur : sa feuille de style et son script (perso.css, perso.js), la page
+    // écrite à la main (isViewTextPath, view.h). readViewText rend son texte et son empreinte ; un fichier qui n'existe pas
+    // encore se lit vide (present : faux, une empreinte vide). saveViewText l'écrit, et le crée s'il manque ; il refuse
+    // (conflict) si le fichier n'a plus l'empreinte reçue à la lecture — changé, supprimé, ou apparu depuis —, sauf
+    // « force », et rend la nouvelle.
+    bool readViewText(const std::string& project, const std::string& name, std::string& text, std::string& digest, bool& present, std::string& err) const;
+    bool saveViewText(const std::string& project, const std::string& name, const std::string& text, std::string& digest, bool force, bool& conflict, std::string& err);
 
     // Les bibliothèques (0.49), dans dll/ : une définition, <nom>.json, et son en-tête, <nom>.h. Une nouvelle commence
     // sans fonction, avec le fichier de sa DLL sous Windows (« ftd2xx.dll ») et un en-tête qui dit quoi y mettre.

@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -432,9 +433,11 @@ def test_le_programme_sert_la_page_qui_dessine(tmp_path, lance):
 
 def test_la_feuille_de_la_vue_suit_les_deux_themes():
     """La feuille de la vue (web/vue.css) habille l'onglet de l'éditeur, qui suit son thème, et la fenêtre du programme, qui
-    reste claire : elle n'écrit aucune couleur et ne regarde pas le réglage du système ; chaque variable qu'elle prend a sa
-    valeur dans les deux palettes de web/style.css. La page du programme ne pose pas de thème, et ses modules n'importent
-    que des modules que le programme sert : aucun ne tire avec lui le thème de l'éditeur."""
+    a celui de sa vue : elle n'écrit aucune couleur et ne regarde pas le réglage du système ; chaque variable qu'elle prend
+    a sa valeur dans les deux palettes de web/style.css, et celles que l'éditeur propose d'ajuster aussi. La page du
+    programme ne pose d'elle-même aucun thème — sa balise n'en porte pas, et son script d'en-tête ne lit que celui que la
+    vue demande (test_le_theme_de_la_fenetre) —, et ses modules n'importent que des modules que le programme sert : aucun
+    ne tire avec lui le thème de l'éditeur."""
     def lue(nom):
         with open(os.path.join(ROOT, "web", nom), encoding="utf-8") as f:
             return re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
@@ -451,13 +454,72 @@ def test_la_feuille_de_la_vue_suit_les_deux_themes():
     clair, sombre = palette(editeur, ":root"), palette(editeur, ':root[data-theme="dark"]')
     prises = set(re.findall(r"var\((--[\w-]+)", css))
     assert len(prises) > 10 and prises - clair == {"--tc"}      # la couleur d'un type : c'est sa classe (.t-…) qui la pose
-    assert prises - sombre == {"--tc", "--mono"}                # une police n'a pas de thème
+    assert prises - sombre == {"--tc", "--mono", "--font"}      # une police n'a pas de thème
     page = lue("vue.html")
-    assert "filaire/style.css" in page and "filaire/vue.css" in page and "data-theme" not in page and "theme.js" not in page
+    assert "filaire/style.css" in page and "filaire/vue.css" in page and "theme.js" not in page and "localStorage" not in page
+    assert re.findall(r"<html[^>]*>", page) == ['<html lang="fr" translate="no">'] and "getAttribute('data-theme-pref')" in page
     modules = {os.path.basename(source) for _, source, _ in PAGE_DESSINEE if source.endswith(".js")}
     for module in sorted(modules):
         importes = set(re.findall(r"from '\./([\w-]+\.js)'", lue("js/" + module)))
         assert importes <= modules, f"{module} importe {sorted(importes - modules)}, que le programme ne sert pas"
+    # Les variables que le sous-onglet « Style » propose pour ajuster un thème (THEME, designer.js) existent : chacune a sa
+    # valeur dans la palette claire, et, si c'est une couleur, dans la sombre.
+    with open(os.path.join(ROOT, "web", "js", "designer.js"), encoding="utf-8") as f:
+        source = f.read()
+    liste = source[source.index("const THEME = ["):source.index("].map(([name, what])")]
+    proposees = re.findall(r"\['(--[\w-]+)', '", liste)
+    assert len(proposees) == 15 and len(set(proposees)) == 15 and set(proposees) <= clair
+    assert set(proposees) - sombre == {"--font", "--mono"}
+
+
+def test_le_theme_de_la_fenetre(tmp_path):
+    """« theme », dans la fenêtre du modèle : « dark », la fenêtre du programme est sombre ; « system », elle suit le
+    réglage de la machine où il tourne ; rien, ou autre chose, elle est claire — et rien de ce que le programme sert ne
+    change alors d'un octet. Le thème est dit à la page deux fois : sur sa première balise (data-theme-pref), que son
+    script d'en-tête lit avant le premier dessin, et dans vue.json, que filaire.js suit ensuite. Une page écrite à la main
+    reste telle qu'elle est écrite : seul vue.json le lui dit. L'outil garde le thème du modèle qu'il lit et qu'il
+    enregistre, et rien d'autre que ces deux mots."""
+    balise = b'<html lang="fr" translate="no">'
+    page = ressource("web/vue.html")
+    assert page.count(balise) == 1 and page.count(b"<html") == 1
+    elements = [{"id": "gain", "kind": "field", "var": "gain", "x": 20, "y": 20}]
+    page_de = lambda d: fichiers_de(genere(d, "fl_ihm_page.cpp"))["index.html"][1]  # noqa: E731
+    # Claire : rien n'est dit, et la page est celle de l'outil.
+    for k, theme in enumerate((None, "light", "", "bleu", 3)):
+        fenetre = {"w": 400, "h": 300, **({} if theme is None else {"theme": theme})}
+        d = dessine(tmp_path / f"clair{k}", elements, window=fenetre)
+        assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
+        assert page_de(d) == page and "theme" not in vue_json(d), theme
+    # Sombre, ou comme le système : la balise le dit, et vue.json.
+    for theme in ("dark", "system"):
+        d = dessine(tmp_path / theme, elements, window={"w": 400, "h": 300, "theme": theme})
+        assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
+        assert page_de(d) == page.replace(balise, balise[:-1] + f' data-theme-pref="{theme}">'.encode()) != page
+        assert vue_json(d)["theme"] == theme
+        # Le reste de ce que le programme sert est ce que l'outil a : la feuille de style, les modules, filaire.js.
+        servis = fichiers_de(genere(d, "fl_ihm_page.cpp"))
+        for adresse, source, mime in PAGE_DESSINEE[1:]:
+            assert servis[adresse] == (mime, ressource(source)), adresse
+        assert servis["filaire.js"][1] == ressource("web/js/filaire.js")
+    # Une page écrite à la main : elle est servie telle quelle, et vue.json lui dit le thème.
+    d = compteur(tmp_path / "main", {"format": 1, "page": "index.html", "window": {"w": 400, "h": 300, "theme": "dark"}}, {"index.html": PAGE})
+    assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
+    assert fichiers_de(genere(d, "fl_ihm_page.cpp"))["index.html"][1] == PAGE.encode() and vue_json(d)["theme"] == "dark"
+    # L'outil, pour l'éditeur : le thème du modèle lu, celui du modèle enregistré.
+    ws = tmp_path / "ws"
+    d = dessine(ws, elements, window={"w": 400, "h": 300, "theme": "system"})
+    with Server(workspace=str(ws)) as srv:
+        lue = srv.get("/api/view?project=Compteur")[1]
+        assert lue["model"]["window"] == {"w": 400, "h": 300, "theme": "system"}
+        empreinte = lue["digest"]
+        for theme, garde in (("dark", "dark"), ("bleu", None), ("light", None), ("system", "system")):
+            modele = {**lue["model"], "window": {"w": 400, "h": 300, "theme": theme}}
+            code, res = srv.post("/api/view/save", {"project": "Compteur", "model": modele, "digest": empreinte})
+            assert code == 200, res
+            empreinte = res["digest"]
+            ecrit = json.loads(lit(d, "ihm", "principale", "vue.ihm.json"))["window"]
+            assert ecrit == {"w": 400, "h": 300, **({"theme": garde} if garde else {})}, theme
+            assert srv.get("/api/view?project=Compteur")[1]["model"]["window"] == ecrit
 
 
 def test_le_code_genere_est_sans_remarque(tmp_path):
@@ -486,7 +548,7 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
     chemin = os.path.join(d, "ihm", "principale", "vue.ihm.json")
     with Server(workspace=str(ws)) as srv:
         code, lue = srv.get("/api/view?project=Compteur")
-        assert code == 200 and sorted(lue) == ["digest", "dir", "files", "model", "name"]
+        assert code == 200 and sorted(lue) == ["digest", "dir", "files", "kit", "model", "name"] and lue["kit"] is False
         assert lue["files"] == [{"path": f, "size": len(FICHIERS[f])} for f in ("logo.png", "perso.css", "perso.js")]
         assert lue["model"]["window"] == MODELE["window"] and [x["id"] for x in lue["model"]["items"]] == [x["id"] for x in MODELE["items"]]
         assert lue["model"]["items"][6]["var"] == "mémo"                           # tel qu'il est écrit : l'outil ne remplace pas un nom par un identifiant
@@ -582,6 +644,82 @@ def test_les_images_de_la_vue(tmp_path):
         assert not os.path.exists(os.path.join(d, "x.png")) and not os.path.exists(os.path.join(dossier, "filaire"))
         assert envoie("sans.png", POINT_PNG, jeton=False)[0] == 403 and recoit("logo.png", jeton=False)[0] == 403 and not os.path.exists(os.path.join(dossier, "sans.png"))
         assert brut(srv, "POST", "/api/view/file?project=Absent&name=logo.png", POINT_PNG)[0] == 400
+
+
+def test_les_textes_de_la_vue(tmp_path):
+    """/api/view/text rend à l'éditeur un texte du dossier de la vue — sa feuille de style, son script, sa page — avec son
+    empreinte, et l'enregistre. Un fichier qui n'existe pas encore se lit vide, et l'enregistrer le crée. Comme un fichier
+    de code, il garde ses fins de ligne et sa marque d'ordre ; un fichier changé, supprimé ou apparu sur le disque depuis
+    sa lecture n'est pas écrasé, sauf à le demander (« force »). Ce n'est le chemin que d'un texte de la vue : pas une
+    image, pas le modèle, rien hors du dossier ni sous « filaire/ ». Sans le jeton de l'éditeur, rien ne se lit ni ne
+    s'écrit."""
+    d = dessine(tmp_path, [], fichiers={"logo.png": POINT_PNG})
+    projet(tmp_path, {"Main": boucle()}, nom="Sans")
+    dossier = os.path.join(d, "ihm", "principale")
+    chemin = lambda nom: os.path.join(dossier, *nom.split("/"))  # noqa: E731
+
+    def octets(nom):
+        with open(chemin(nom), "rb") as f:
+            return f.read()
+
+    with Server(workspace=str(tmp_path)) as srv:
+        lit_ = lambda nom, **k: srv.request("GET", "/api/view/text?project=Compteur&name=" + nom, **k)  # noqa: E731
+        ecrit = lambda nom, texte, empreinte, **k: srv.post("/api/view/text", {"project": "Compteur", "name": nom, "text": texte, "digest": empreinte, **k})  # noqa: E731
+        # Pas encore écrit : vide, sans empreinte ; rien n'est créé en le lisant.
+        assert lit_("perso.css") == (200, {"ok": True, "text": "", "digest": "", "present": False}) and not os.path.exists(chemin("perso.css"))
+        code, res = ecrit("perso.css", "#titre { color: #c00000; }\n", "")
+        assert code == 200 and octets("perso.css") == b"#titre { color: #c00000; }\n"
+        code, lu = lit_("perso.css")
+        assert (code, lu) == (200, {"ok": True, "text": "#titre { color: #c00000; }\n", "digest": res["digest"], "present": True})
+        assert [f["path"] for f in srv.get("/api/view?project=Compteur")[1]["files"]] == ["logo.png", "perso.css"]
+        # Enregistré à nouveau, avec l'empreinte reçue : la suivante.
+        code, suite = ecrit("perso.css", "#titre { color: #0000c0; }\n", res["digest"])
+        assert code == 200 and suite["digest"] != res["digest"] and octets("perso.css") == b"#titre { color: #0000c0; }\n"
+        # Changé sur le disque depuis : refusé, puis écrasé à la demande.
+        code, refus = ecrit("perso.css", "a {}\n", res["digest"])
+        assert (code, refus["error"]) == (409, "ihm/principale/perso.css a changé sur le disque depuis son ouverture : un autre programme l'a modifié.")
+        assert octets("perso.css") == b"#titre { color: #0000c0; }\n"
+        assert ecrit("perso.css", "a {}\n", res["digest"], force=True)[0] == 200 and octets("perso.css") == b"a {}\n"
+        # Supprimé depuis ; apparu depuis.
+        os.remove(chemin("perso.css"))
+        code, refus = ecrit("perso.css", "b {}\n", suite["digest"])
+        assert (code, refus["error"]) == (409, "ihm/principale/perso.css n'est plus sur le disque : un autre programme l'a supprimé ou renommé.") and not os.path.exists(chemin("perso.css"))
+        with open(chemin("perso.js"), "w", encoding="utf-8") as f:
+            f.write("// écrit ailleurs\n")
+        code, refus = ecrit("perso.js", "window.perso = 1;\n", "")
+        assert (code, refus["error"]) == (409, "ihm/principale/perso.js a été créé sur le disque depuis son ouverture : un autre programme l'a écrit.")
+        assert octets("perso.js") == "// écrit ailleurs\n".encode()
+        # Ses fins de ligne et sa marque d'ordre sont gardées ; l'éditeur ne voit que des « \n ».
+        with open(chemin("index.html"), "wb") as f:
+            f.write(b"\xef\xbb\xbf<p>\r\n\xc3\xa9t\xc3\xa9\r\n</p>\r\n")
+        code, page = lit_("index.html")
+        assert code == 200 and page["text"] == "<p>\nété\n</p>\n"
+        assert ecrit("index.html", "<p>\nhiver\n</p>\n", page["digest"])[0] == 200 and octets("index.html") == b"\xef\xbb\xbf<p>\r\nhiver\r\n</p>\r\n"
+        # Dans un sous-dossier, créé au besoin.
+        assert ecrit("donnees/table.json", "[1, 2]\n", "")[0] == 200 and octets("donnees/table.json") == b"[1, 2]\n"
+        # Ce qui ne se lit ni ne s'écrit : pas un texte de la vue.
+        for nom in ("logo.png", "vue.ihm.json", "..%2Fx.css", "donnees%2F..%2F..%2Fx.js", "filaire%2Fstyle.css", "filaire.js", "vue.json", "%C3%A9t%C3%A9.css", "mon%20style.css", ".css", "",
+                    ".cache%2Fx.css", "C:%5Cx.css", "%2Ftmp%2Fx.css", "perso.exe", "perso"):
+            code, refus = lit_(nom)
+            assert code == 400 and "n'est pas un texte de la vue que l'éditeur ouvre" in refus["error"], nom
+            code, refus = ecrit(urllib.parse.unquote(nom), "x", "", force=True)
+            assert code == 400 and refus["error"].endswith("n'est pas un texte de la vue que l'éditeur enregistre : une feuille de style, un script, une page."), nom
+        assert not os.path.exists(os.path.join(d, "x.css")) and not os.path.exists(os.path.join(dossier, "filaire")) and octets("logo.png") == POINT_PNG
+        # Un fichier qui n'est pas un texte en UTF-8 ne s'ouvre pas : l'éditeur abîmerait ses accents.
+        with open(chemin("latin.css"), "wb") as f:
+            f.write(b"/* \xe9t\xe9 */\n")
+        code, refus = lit_("latin.css")
+        assert code == 400 and refus["error"].startswith("« latin.css » n'est pas un texte en UTF-8")
+        os.remove(chemin("latin.css"))
+        # Un projet sans vue web, un projet absent, pas de jeton.
+        sans = "Le projet « Sans » n'a pas de vue web : choisissez « Vue web » dans « IHM du programme », au menu du projet."
+        assert srv.get("/api/view/text?project=Sans&name=perso.css") == (400, {"error": sans})
+        assert srv.post("/api/view/text", {"project": "Sans", "name": "perso.css", "text": "a", "digest": ""}) == (400, {"error": sans})
+        assert not os.path.exists(os.path.join(str(tmp_path), "Sans", "ihm"))
+        assert srv.get("/api/view/text?project=Absent&name=perso.css")[0] == 400
+        assert lit_("perso.js", token=False)[0] == 403
+        assert srv.request("POST", "/api/view/text", {"project": "Compteur", "name": "perso.js", "text": "x", "digest": "", "force": True}, token=False)[0] == 403
+        assert octets("perso.js") == "// écrit ailleurs\n".encode()
 
 
 def test_la_verification_d_une_vue_non_enregistree(tmp_path):

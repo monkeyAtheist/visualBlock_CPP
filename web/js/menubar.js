@@ -18,7 +18,7 @@ import { runFace } from './face.js';
 import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
-import { designerEdit } from './designer.js';
+import { designerEdit, designerPanes, designerPreview } from './designer.js';
 
 let view = null;      // la vue du diagramme
 let actions = null;   // { save, saveAll } : ce que main.js sait faire d'un onglet
@@ -64,8 +64,13 @@ function editMenu() {
     { key: 'm-view-front', label: 'Mettre devant', disabled: !drawn.some, action: () => drawn.front() },
     { key: 'm-view-back', label: 'Mettre derrière', disabled: !drawn.some, action: () => drawn.back() },
     { key: 'm-view-align', label: 'Aligner', disabled: !drawn.several, items: drawn.sides.map(([side, label]) => ({ key: 'm-view-align-' + side, label, action: () => drawn.align(side) })) },
+    { key: 'm-view-spread', label: 'Répartir', disabled: !drawn.many, items: drawn.spreads.map(([way, label]) => ({ key: 'm-view-spread-' + way, label, action: () => drawn.spread(way) })) },
+    { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
     '-',
     { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
+    { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
+    '-',
+    { key: 'm-view-take', label: 'Reprendre la page à la main…', action: () => drawn.takeOver() },
   ];
   return [
     { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !live('btn-undo') && !undoable?.undoStack.length, action: () => press('btn-undo', () => undoable.undo()) },
@@ -86,9 +91,12 @@ function viewMenu() {
   const doc = activeDoc();
   const on = diagramShown();
   const theme = prefs().theme;
+  // Les sous-onglets de la vue web, quand c'est elle que l'onglet montre : le dessin, la feuille de style, le script.
+  const panes = designerPanes();
   return [
     { key: 'm-diagram', label: 'Diagramme', hint: 'Ctrl+E', checked: !!doc && !doc.face, disabled: !doc, action: () => showFace(doc, false) },
     { key: 'm-face', label: 'Face-avant', hint: 'Ctrl+E', checked: !!doc?.face, disabled: !doc, action: () => showFace(doc, true) },
+    ...(panes.length ? ['-', { head: 'Vue web' }, ...panes.map((p, k) => ({ key: 'm-view-pane-' + k, label: p.label, checked: p.checked, action: p.show }))] : []),
     '-',
     { key: 'm-fit', label: 'Afficher tout le diagramme', hint: 'F', disabled: !on, action: () => view.fit() },
     { key: 'm-zoom-100', label: 'Taille réelle (100 %)', disabled: !on, action: () => view.zoomStep(0) },
@@ -133,6 +141,7 @@ function runMenu() {
   const chains = S.info?.toolchains || [];
   const wanted = S.info?.settings?.toolchain;
   const current = chains.some((t) => t.id === wanted) ? wanted : chains[0]?.id;
+  const preview = designerPreview();
   return [
     { key: 'm-run', label: library ? 'Compiler la bibliothèque' : 'Exécuter', hint: 'F5', disabled: !project || running, action: () => build(true) },
     { key: 'm-build', label: 'Compiler sans exécuter', hint: 'Ctrl+B', disabled: !project || running, action: () => build(false) },
@@ -140,6 +149,8 @@ function runMenu() {
     { key: 'm-stop', label: 'Arrêter', disabled: !running, action: () => stopJob() },
     '-',
     { key: 'm-run-vi', label: 'Exécuter ce VI seul', hint: 'Ctrl+R', disabled: !doc, action: () => runFace(doc) },
+    // La vue web montrée, jouée sans compiler : son sous-onglet « Aperçu », qui repart si on y est déjà.
+    { key: 'm-preview', label: 'Aperçu de la vue web, sans compiler', disabled: !preview, action: () => preview() },
     '-',
     {
       key: 'm-toolchain',

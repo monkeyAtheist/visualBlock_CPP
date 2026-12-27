@@ -570,7 +570,7 @@ def test_l_exemple_dans_l_editeur(atelier):
     vu = canevas(page)
     assert {nom: place[:2] for nom, place in vu["places"].items()} == {e["id"]: [e["x"], e["y"]] for e in modele["items"]} and not vu["modifie"]
     assert page.locator(".vd-sheet .vue-item.loose, .vd-sheet .vue-item.missing, .vd-sheet .vue-item.unfit").count() == 0
-    assert page.locator(".vd-side .vd-note").all_inner_texts() == ["Le VI principal n'a ni entrée, ni sortie, ni variable locale à montrer : donnez-lui des variables sur son diagramme."]
+    assert page.locator(".vd-side .vd-note").all_inner_texts() == ["Le VI principal n'a ni entrée, ni sortie, ni variable locale à montrer : créez-en une ici, ou donnez-lui des variables sur son diagramme."]
     palette = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert palette == [["g1", "consigne", "2"], ["g2", "tolérance", "1"], ["g3", "tension", "2"], ["g4", "dans la tolérance", "1"], ["g5", "mesures", "1"], ["g6", "arrêter", "1"]]
     assert fiche_lue(page, "vw-title", "vw-stop") == ["Banc de mesure", "g6"]

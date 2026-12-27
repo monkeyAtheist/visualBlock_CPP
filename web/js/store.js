@@ -114,7 +114,9 @@ export class MacrosPage {
 // La vue web d'un projet, dans son éditeur (designer.js) : le modèle de la vue (ihm/<vue>/vue.ihm.json), qui se modifie,
 // s'annule et s'enregistre comme un VI. model est ce qu'on voit, saved ce que contient le fichier (en JSON), digest son
 // empreinte sur le disque ; dir et files, le dossier de la vue et ses fichiers ; declared, les variables du VI principal
-// telles que son fichier les déclare ; sel, les éléments choisis.
+// telles que son fichier les déclare ; sel, les éléments choisis. pane est ce que l'onglet montre : le dessin (« draw »),
+// ou un texte du dossier, par son nom (perso.css, perso.js, la page écrite à la main) ; texts garde ces textes une fois
+// lus : nom -> { name, text, saved, digest, present, loaded, error }. dirty vaut pour le tout ; unsaved, pour le modèle.
 export class ViewPage {
   constructor(project) {
     this.kind = 'view';
@@ -134,6 +136,9 @@ export class ViewPage {
     this.redoStack = [];
     this.version = 0;
     this.goto = null;
+    this.unsaved = false;
+    this.pane = 'draw';
+    this.texts = new Map();
   }
 }
 
@@ -450,17 +455,21 @@ export async function reloadView(page, quiet = false) {
     page.declared = Array.isArray(vi?.variables) ? vi.variables : [];
     page.files = res.files || [];
     page.dir = res.dir || '';
-    if (!(quiet && (page.dirty || res.digest === page.digest))) {
+    page.kit = !!res.kit;   // sa page écrite à la main garde les éléments de l'outil
+    if (!(quiet && (page.unsaved || res.digest === page.digest))) {
       const text = JSON.stringify(res.model);
       if (page.loaded && text !== JSON.stringify(page.model)) {
         page.undoStack.length = 0;
         page.redoStack.length = 0;
       }
-      Object.assign(page, { model: res.model, saved: text, digest: res.digest, dirty: false, loaded: true, error: '' });
+      Object.assign(page, { model: res.model, saved: text, digest: res.digest, unsaved: false, loaded: true, error: '' });
       page.version++;
     }
+    viewDirty(page);
     emit('view', page);
     emit('tabs');
+    // Ses textes déjà lus, s'ils ont changé sur le disque et pas ici.
+    for (const entry of page.texts.values()) if (entry.loaded && entry.text === entry.saved) reloadViewText(page, entry.name, true);
   } catch (err) {
     if (quiet) return;
     if (page.loaded) {
@@ -479,10 +488,16 @@ export const viewLoaded = (page) => {
   return page.reading;
 };
 
+// L'onglet a-t-il de quoi enregistrer : son modèle, ou l'un de ses textes ?
+function viewDirty(page) {
+  page.dirty = page.unsaved || [...page.texts.values()].some((entry) => entry.loaded && entry.text !== entry.saved);
+}
+
 // Le modèle a changé : l'onglet le dit, la fiche et le canevas se redessinent, le projet est vérifié avec lui.
 function viewTouched(page) {
   page.version++;
-  page.dirty = JSON.stringify(page.model) !== page.saved;
+  page.unsaved = JSON.stringify(page.model) !== page.saved;
+  viewDirty(page);
   emit('view', page);
   emit('tabs');
   scheduleCheck(page.project);
@@ -511,36 +526,134 @@ export function undoView(page, redo = false) {
   viewTouched(page);
 }
 
-// Enregistre le modèle de la vue. S'il a changé sur le disque depuis, il demande avant de l'écraser. Rend vrai s'il est
-// enregistré.
+// Enregistre la vue : son modèle, puis ceux de ses textes qui ont changé. Ce qui a changé sur le disque depuis n'est
+// écrasé qu'après l'avoir demandé ; un refus arrête là. Rend vrai si tout est enregistré.
 export async function saveView(page) {
   if (!page?.loaded || !page.dirty) return true;
-  const text = JSON.stringify(page.model);
-  let res;
-  try {
-    res = await api.saveView(page.project, page.model, page.digest);
-  } catch (err) {
-    if (err.status !== 409) throw err;
-    const yes = await askConfirm({
-      title: 'Écraser le modèle de la vue ?',
-      message: `${err.message} L'enregistrer d'ici remplacerait cette autre version. Pour la garder, annulez, fermez l'onglet sans enregistrer et rouvrez-le.`,
-      okLabel: 'Écraser',
-      danger: true,
-    });
-    if (!yes) return false;
-    res = await api.saveView(page.project, page.model, '');
+  if (page.unsaved) {
+    const text = JSON.stringify(page.model);
+    let res;
+    try {
+      res = await api.saveView(page.project, page.model, page.digest);
+    } catch (err) {
+      if (err.status !== 409) throw err;
+      const yes = await askConfirm({
+        title: 'Écraser le modèle de la vue ?',
+        message: `${err.message} L'enregistrer d'ici remplacerait cette autre version. Pour la garder, annulez, fermez l'onglet sans enregistrer et rouvrez-le.`,
+        okLabel: 'Écraser',
+        danger: true,
+      });
+      if (!yes) return false;
+      res = await api.saveView(page.project, page.model, '');
+    }
+    page.saved = text;
+    page.digest = res.digest;
+    page.unsaved = JSON.stringify(page.model) !== text;
   }
-  page.saved = text;
-  page.digest = res.digest;
-  page.dirty = JSON.stringify(page.model) !== text;
-  emit('view', page);
-  emit('tabs');
-  scheduleCheck(page.project, 0);
+  let wrote = false;
+  try {
+    for (const entry of page.texts.values()) {
+      if (!entry.loaded || entry.text === entry.saved) continue;
+      if (!(await saveViewText(page, entry))) return false;
+      wrote = true;
+    }
+  } finally {
+    viewDirty(page);
+    emit('view', page);
+    emit('tabs');
+    scheduleCheck(page.project, 0);
+    // Un fichier de plus dans le dossier de la vue (perso.css, écrit pour la première fois) : sa liste.
+    if (wrote) reloadView(page, true);
+  }
   return true;
 }
 
 // La vue du projet, ouverte et modifiée sans être enregistrée : la vérification se fait avec elle.
-const viewOverride = (project) => S.tabs.find((t) => t.kind === 'view' && t.project === project && t.loaded && t.dirty)?.model;
+const viewOverride = (project) => S.tabs.find((t) => t.kind === 'view' && t.project === project && t.loaded && t.unsaved)?.model;
+
+// --- Les textes d'une vue : sa feuille de style et son script (perso.css, perso.js), sa page écrite à la main ---
+
+// Le texte d'un fichier du dossier de la vue, dans son onglet : lu à la première demande, puis gardé avec ce qu'on y
+// change. Un fichier qui n'existe pas encore se lit vide (present : faux) ; l'enregistrer le crée.
+export function viewText(page, name) {
+  let entry = page.texts.get(name);
+  if (!entry) {
+    entry = { name, text: '', saved: '', digest: '', present: false, loaded: false, error: '', reading: null };
+    page.texts.set(name, entry);
+  }
+  if (!entry.loaded && !entry.error && !entry.reading) reloadViewText(page, name);
+  return entry;
+}
+
+// Le lit, ou le relit. quiet : au retour dans la fenêtre, sans rien dire s'il ne se lit plus, et sans toucher à un texte
+// modifié ici.
+export function reloadViewText(page, name, quiet = false) {
+  const entry = page.texts.get(name);
+  if (!entry) return null;
+  entry.reading ||= (async () => {
+    try {
+      const before = entry.text;
+      const res = await api.viewText(page.project, name);
+      if (quiet && (entry.text !== entry.saved || (res.digest === entry.digest && res.present === entry.present))) return;
+      // Ce qu'on a écrit pendant la lecture reste : seul ce qu'on sait du disque est mis à jour.
+      const text = entry.loaded && entry.text !== before ? entry.text : res.text;
+      Object.assign(entry, { text, saved: res.text, digest: res.digest, present: !!res.present, loaded: true, error: '' });
+      viewDirty(page);
+      emit('view-text', { page, entry });
+      emit('tabs');
+    } catch (err) {
+      if (quiet) return;
+      if (entry.loaded) {
+        reportError(err);
+        return;
+      }
+      entry.error = err.message;
+      emit('view-text', { page, entry });
+    }
+  })().finally(() => {
+    entry.reading = null;
+  });
+  return entry.reading;
+}
+
+// Ce qu'on vient d'y écrire.
+export function viewTextEdited(page, entry, text) {
+  const was = page.dirty;
+  entry.text = text;
+  viewDirty(page);
+  if (was !== page.dirty) emit('tabs');
+  emit('view-text-edited', { page, entry });
+}
+
+// Une commande de l'onglet vient d'écrire ce texte dans le dossier de la vue (la page reprise à la main) : l'onglet le
+// tient pour lu, et enregistré.
+export function viewTextWritten(page, name, text, digest) {
+  const entry = viewText(page, name);
+  Object.assign(entry, { text, saved: text, digest, present: true, loaded: true, error: '' });
+  viewDirty(page);
+  emit('view-text', { page, entry });
+  emit('tabs');
+}
+
+async function saveViewText(page, entry) {
+  const { text } = entry;
+  let res;
+  try {
+    res = await api.saveViewText(page.project, entry.name, text, entry.digest);
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    const yes = await askConfirm({
+      title: 'Écraser le fichier ?',
+      message: `${err.message} L'enregistrer d'ici remplacerait cette autre version. Pour la garder, annulez, puis « Relire ».`,
+      okLabel: 'Écraser',
+      danger: true,
+    });
+    if (!yes) return false;
+    res = await api.saveViewText(page.project, entry.name, text, entry.digest, true);
+  }
+  Object.assign(entry, { saved: text, digest: res.digest, present: true });
+  return true;
+}
 
 export async function createFile(project, name, text = undefined, open = true) {
   await api.createCode(project, name, text);

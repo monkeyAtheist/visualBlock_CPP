@@ -46,6 +46,7 @@ from test_core import cli, make_project, node, wire
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_variables import const, show
+from test_vue_apercu import a_l_adresse
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
 from test_vue_dessinee import PAGE_DESSINEE, brut
@@ -433,9 +434,10 @@ def test_une_vue_dessinee(tmp_path, outil, lance):
     les fichiers de celui de Linux, à l'octet près. Le programme qu'il compile sert la page qui dessine la vue et ses
     modules, sous « filaire/ » — une barre oblique inverse n'y mène pas —, la feuille de style et le script de
     l'utilisateur, l'image, et vue.json avec ses éléments ; il vit et finit comme tout programme à IHM. Par l'éditeur que
-    sert l'outil de Windows : le modèle s'enregistre comme sous Linux, à l'octet près, sans retour chariot ; la page de
-    départ d'une vue écrite à la main est celle de l'outil, telle quelle ; une image arrive dans le dossier avec ses
-    octets, et en revient."""
+    sert l'outil de Windows : le modèle s'enregistre comme sous Linux, à l'octet près, sans retour chariot ; l'aperçu de la
+    vue ouvre ses adresses — 127.0.0.2 d'abord, 127.0.0.3 pour le suivant — et y sert ce que sert l'outil de Linux ; la
+    page de départ d'une vue écrite à la main est celle de l'outil, telle quelle ; une image arrive dans le dossier avec
+    ses octets, et en revient."""
     for cote in ("w", "l"):
         vue(projet(tmp_path / cote, {"Main": boucle()}, nom="Compteur"), MODELE_DESSINE, FICHIERS_DESSINES)
     code, out = filaire(outil, "check", "Compteur", cwd=tmp_path / "w")
@@ -484,6 +486,22 @@ def test_une_vue_dessinee(tmp_path, outil, lance):
             assert ecrit == g.read() and b"\r" not in ecrit and "Banc d'été".encode("utf-8") in ecrit
         code, refus = srv.post("/api/view/save", {"project": "Compteur", "model": nouveau, "digest": lus["w"][1]})
         assert code == 409 and "a changé sur le disque" in refus["error"], refus
+        # L'aperçu : d'autres adresses de la boucle locale, ouvertes par l'outil de Windows ; ses fichiers sont ceux de
+        # l'outil de Linux. Le suivant est à l'adresse d'après, et la première ne sert plus rien.
+        vus = {}
+        for cote, serveur in (("w", srv), ("l", linux)):
+            code, avant = serveur.post("/api/view/preview", {"project": "Compteur", "overrides": {}})
+            assert code == 200 and avant["ok"] is True and a_l_adresse(avant["origin"] + "/vue.json")[0] == 200, avant
+            port = int(avant["origin"].rsplit(":", 1)[1])
+            code, res = serveur.post("/api/view/preview", {"project": "Compteur", "overrides": {}})
+            assert code == 200 and res["ok"] is True and res["errors"] == [], res
+            assert serveur.port < port <= serveur.port + 21 and (avant["origin"], res["origin"]) == (f"http://127.0.0.2:{port}", f"http://127.0.0.3:{port}")
+            assert a_l_adresse(res["url"])[0] == 200 and a_l_adresse(avant["origin"] + "/vue.json")[0] == 404
+            pont = a_l_adresse(res["origin"] + "/filaire.js")[2].decode("utf-8")
+            assert f"'{res['key']}'" in pont and f"'{serveur.url}'" in pont and "__APERCU" not in pont
+            vus[cote] = (res["vue"], [a_l_adresse(f"{res['origin']}/{a}") for a in ("", "vue.json", "perso.css", "logo.png", "filaire/js/vue.js", "filaire/vue.css")])
+            assert a_l_adresse(res["origin"] + "/vue.ihm.json")[0] == 404 and a_l_adresse(res["origin"] + "/filaire\\js\\vue.js")[0] == 404
+        assert vus["w"] == vus["l"] and vus["w"][0]["title"] == "Banc d'été" and [v[0] for v in vus["w"][1]] == [200] * 6
         assert srv.post("/api/view/page", {"project": "Compteur"}) == (200, {"ok": True, "created": True})
         with open(os.path.join(ROOT, "resources", "vue", "index.html"), "rb") as attendu, open(os.path.join(dossier["w"], "index.html"), "rb") as f:
             assert f.read() == attendu.read()

@@ -8,22 +8,33 @@
 // près. Comme un VI, le modèle se modifie, s'annule (Ctrl+Z) et s'enregistre (Ctrl+S, et avant chaque compilation) ;
 // l'onglet « Erreurs » en parle avant même qu'il soit enregistré.
 //
+// Sous sa barre, l'onglet a des sous-onglets : « Dessin », le canevas ; « Style » et « Script », la feuille de style et le
+// script que la page charge une fois la vue dessinée (perso.css, perso.js), écrits dans l'éditeur de code (editor.js,
+// weblang.js). Le canevas applique la feuille de style telle qu'elle est écrite, enregistrée ou non. Une vue dont la page
+// est écrite à la main a les siens : sa page, et les autres textes de son dossier. Ils s'enregistrent avec le modèle.
+//
 // Ce que la page garde d'un onglet à l'autre est dans son objet (store.js, ViewPage) : son modèle, ses éléments choisis,
-// son zoom.
+// son zoom, le sous-onglet montré, ses textes.
 
 import { h, s, put, snap, clamp, clone, scopeGlyph } from './util.js';
 import {
   S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView, undoView, saveView, closeTabs,
+  viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi, typeNatures,
 } from './store.js';
 import { api } from './api.js';
-import { field, textInput, select } from './fields.js';
-import { showMenu, toast } from './dialogs.js';
+import { field, textInput, select, typeFields } from './fields.js';
+import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
+import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
+import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { isSignal } from './plot.js';
-import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, typeLabel, typeAbbr, typeClass } from './types.js';
-import { FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf } from './viewsheet.js';
+import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
+import { FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank } from './viewsheet.js';
+import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
+import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
+import { spread, readingOrder } from './viewgeom.js';
 
 let root = null;        // #page
 let ui = null;          // ce qui est construit une fois : la barre, la palette, le canevas
@@ -32,7 +43,10 @@ let els = new Map();    // nom de l'élément -> { it, box, handle }
 let drawn = '';         // ce qui était dessiné : rien n'est refait si rien n'a changé
 let listed = '';        // de même pour la palette
 let clip = [];          // ce que Ctrl+C a copié
-const images = new Map();   // « projet, fichier, taille » -> l'adresse de l'image, lue par l'API
+let barred = '';        // ce que la barre montrait
+let styled = '';        // ce que la feuille de style du canevas contenait
+const images = new Map();   // « projet, fichier, taille » -> la promesse de l'adresse de l'image, lue par l'API
+const urls = new Map();     // … -> cette adresse, une fois l'image lue
 
 const DRAG = 'application/x-filaire-vue';
 const ZOOMS = [['0.5', '50 %'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %'], ['2', '200 %']];
@@ -46,6 +60,15 @@ const NAMES = {
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
+// La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
+const OWN_STYLE = 'perso.css';
+const OWN_SCRIPT = 'perso.js';
+// Les textes du dossier d'une vue écrite à la main que l'onglet ouvre.
+const TEXTS = /\.(css|js|mjs|html?|json)$/i;
+// Au-delà, un texte n'est plus recoloré à chaque frappe : il s'édite tel quel.
+const COLOR_MAX = 200000;
+// Le sous-onglet qui joue la page de la vue sans compiler (preview.js) : sa clé n'est le nom d'aucun fichier.
+const PREVIEW = 'preview';
 
 const mine = () => (activePage()?.kind === 'view' && activePage().loaded ? activePage() : null);
 const fieldsOf = (page) => (name) => projectType(page.project, name)?.fields || [];
@@ -53,6 +76,12 @@ const zoomOf = (page) => (ZOOMS.some(([z]) => Number(z) === page.zoom) ? page.zo
 const itemsOf = (page) => (Array.isArray(page.model.items) ? page.model.items : []);
 // La page de la vue est écrite à la main : le modèle la nomme, et le canevas n'a rien à dessiner.
 const handWritten = (page) => !!page.model.page;
+// Cette page garde-t-elle les éléments de l'outil — elle charge le module qui les dessine ? D'après son texte, s'il est lu
+// ici ; sinon d'après ce que le serveur en a dit en lisant la vue.
+const keepsElements = (page) => {
+  const entry = page.texts.get(String(page.model.page));
+  return entry?.loaded ? entry.text.includes(KIT_MODULE) : !!page.kit;
+};
 const windowOf = (page) => {
   const w = page.model.window || {};
   return { ...w, w: w.w > 0 ? w.w : 640, h: w.h > 0 ? w.h : 480 };
@@ -160,7 +189,9 @@ function addItem(page, spec, at = null) {
     if (spec.var) {
       const v = variablesOf(page).find((x) => x.id === spec.var);
       if (!v) return;
-      const control = v.role === 'control';
+      // Une variable locale ou globale que rien ne montre encore prend le rôle demandé (une variable qu'on vient de créer).
+      const fresh = roleChosen(v) && !m.items.some((x) => !isDecor(x.kind) && variableOf([v], x.var)) && !(m.vars || []).some((x) => variableOf([v], x.var));
+      const control = fresh && spec.role ? spec.role === 'control' : v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
       item = { id: freeName(m, kind, control), kind, var: v.id };
       if (roleChosen(v) && control) item.role = 'control';
@@ -283,6 +314,156 @@ function align(page, side) {
       else item.y = Math.max(0, bottom - r.h);
     }
   });
+}
+
+// Les deux sens où des éléments se répartissent, dans l'ordre des menus.
+const SPREADS = [['h', 'Répartir en largeur'], ['v', 'Répartir en hauteur']];
+
+// Répartit les éléments choisis, trois au moins : les deux du bout restent où ils sont, les autres se rangent entre eux,
+// le même vide entre deux voisins (viewgeom.js).
+function distribute(page, way) {
+  const rects = [...page.sel].map((k) => els.get(k)).filter(Boolean).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+  const moved = spread(rects, way);
+  if (!moved.length) return;
+  changeView(page, (m) => {
+    for (const [key, place] of moved) {
+      const item = m.items.find((x) => x.id === key);
+      if (item) item[way === 'v' ? 'y' : 'x'] = Math.max(0, place);
+    }
+  });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// L'ordre de tabulation
+// ------------------------------------------------------------------------------------------------------------------
+
+// Ce qui prend le clavier dans la fenêtre : une commande, ou un bloc de HTML (ses liens, ses champs). C'est à eux qu'un
+// rang se donne (« tab ») ; la touche Tab passe par les rangs, du plus petit au plus grand, puis par le reste, dans
+// l'ordre du dessin (viewsheet.js, rankBox).
+const takesKeyboard = (it) => (it.decor ? it.decor === 'html' : !!it.control);
+const ranked = (page) => itemsOf(page).some((item) => tabRank(item));
+
+// Donne leurs rangs à des éléments : ranks, nom -> rang (0 : plus de rang). others : ce que deviennent les autres —
+// 'keep', ils gardent le leur ; 'clear', ils le perdent.
+function setRanks(page, ranks, others = 'keep') {
+  return changeView(page, (m) => {
+    for (const item of m.items || []) {
+      if (ranks.has(item.id)) {
+        if (ranks.get(item.id)) item.tab = ranks.get(item.id);
+        else delete item.tab;
+      } else if (others === 'clear') {
+        delete item.tab;
+      }
+    }
+  });
+}
+
+// Numérote les commandes d'après leur place : de haut en bas, de gauche à droite, un cadre après l'autre (viewgeom.js).
+function rankByPlace(page) {
+  const drawnEls = [...els.values()];
+  const controls = drawnEls.filter((e) => !e.it.decor && e.it.control).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+  const frames = drawnEls.filter((e) => e.it.decor === 'frame').map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+  if (!controls.length) {
+    toast('La vue n\'a pas de commande à numéroter : la touche Tab ne s\'arrête que sur ce qui se règle.', 'info');
+    return;
+  }
+  setRanks(page, new Map(readingOrder(controls, frames).map((key, k) => [key, k + 1])), 'clear');
+}
+
+// Numéroter au clic : tant que ce mode dure, un clic sur une commande lui donne le rang suivant. Le premier clic repart
+// de 1 et efface les rangs d'avant ; recliquer une commande déjà numérotée repart d'elle.
+function toggleTabbing(page, on = !page.tabbing) {
+  if (!!page.tabbing === on) return;
+  page.tabbing = on ? { next: 1 } : null;
+  if (on) {
+    choose(page, []);
+    toast('Ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir dans la fenêtre. Échap, ou un clic sur le fond, pour finir.', 'info', 7000);
+  }
+  render(true);
+}
+
+function tabClick(page, it) {
+  if (!takesKeyboard(it)) return;
+  const session = page.tabbing;
+  const had = tabRank(it.item);
+  if (session.next === 1) {
+    setRanks(page, new Map([[it.key, 1]]), 'clear');
+    session.next = 2;
+  } else if (had && had < session.next) {
+    // Déjà numérotée : la suite repart d'elle, et ce qui venait après perd son rang.
+    setRanks(page, new Map(itemsOf(page).filter((item) => tabRank(item) > had).map((item) => [item.id, 0])));
+    session.next = had + 1;
+  } else {
+    setRanks(page, new Map([[it.key, session.next]]));
+    session.next++;
+  }
+  render(true);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Créer une variable
+// ------------------------------------------------------------------------------------------------------------------
+
+// Une variable locale de plus dans le VI principal, créée d'ici et posée sur la vue : on dessine une fenêtre sans
+// retourner au diagramme pour chaque valeur qu'elle doit montrer. Une variable n'existe dans un VI que par ses accès
+// (doc.js, pruneVariables) : le sien est posé sur le diagramme, sous ce qui s'y trouve — une écriture pour un indicateur,
+// une lecture pour une commande —, comme le fait la face-avant pour un graphe. Le VI, ouvert s'il ne l'était pas, reste
+// à enregistrer.
+async function newVariable(page) {
+  if (handWritten(page)) return;
+  try {
+    const main = projectInfo(page.project)?.main;
+    if (!main) throw new Error('Le projet n\'a pas de VI principal où créer une variable.');
+    await openVi(page.project, main, false);
+    const doc = docs().find((x) => x.project === page.project && !x.cls && x.name === main);
+    if (!doc) return;
+    const state = { name: doc.uniqueVariableName('variable'), type: 'f64', role: 'indicator' };
+    const message = h('div', { class: 'field-error', role: 'alert' });
+    const made = await askForm({
+      title: 'Créer une variable',
+      okLabel: 'Créer et poser',
+      build: (refresh) => [
+        h('p', { class: 'dialog-text' }, `Une variable locale du VI principal, « ${main} », montrée par un élément de la vue. Son accès est posé sur le diagramme du VI, sous le reste : `
+          + 'une écriture pour un indicateur, une lecture pour une commande.'),
+        field('Nom', textInput('nv-name', state.name, (value) => {
+          state.name = value.trim();
+        })),
+        typeFields(state.type, typeNatures(page.project, state.type).natures, (type) => {
+          state.type = type;
+          refresh();
+        }, typeNatures(page.project, state.type).items),
+        field('Rôle dans la vue', select('nv-role', state.role, [['indicator', 'Indicateur'], ['control', 'Commande']], (value) => {
+          state.role = value;
+        }), 'Un indicateur : le diagramme l\'écrit, la fenêtre la montre. Une commande : la fenêtre la règle, le diagramme la lit.'),
+        message,
+      ],
+      submit: () => {
+        const name = (document.querySelector('.dialog [data-key="nv-name"]')?.value ?? state.name).trim();
+        const problem = !name ? 'Saisissez un nom.'
+          : doc.findVariable(name) ? `« ${name} » est déjà une variable du VI principal${doc.findVariable(name).scope === 'global' ? ', ou du projet' : ''} : elle est dans la palette.`
+            : !isConcrete(state.type) || !onPanel(state.type) ? `Ce type (${typeLabel(state.type)}) ne se montre pas sur une IHM.` : '';
+        if (problem) {
+          message.textContent = problem;
+          return undefined;
+        }
+        return { ...state, name };
+      },
+    });
+    if (!made || !S.tabs.includes(doc) || !S.tabs.includes(page) || handWritten(page)) return;
+    const control = made.role === 'control';
+    let created = null;
+    doc.change(() => {
+      created = doc.addVariable({ name: made.name, type: made.type, scope: 'local', default: defaultValue(made.type) });
+      const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
+      const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
+      doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: created.id, access: control ? 'read' : 'write' });
+    });
+    addItem(page, { var: created.id, role: made.role });
+    toast(`« ${made.name} » est créée dans le VI principal, « ${main} », qui reste à enregistrer. ${control ? 'Sa lecture' : 'Son écriture'} est posée sur son diagramme, sous le reste : `
+      + (control ? 'reliez-la à ce qui s\'en sert.' : 'reliez-y ce qu\'elle doit montrer.'), 'info', 9000);
+  } catch (err) {
+    reportError(err);
+  }
 }
 
 // Un élément pour chaque entrée et chaque sortie du VI principal que rien ne montre encore : les commandes à gauche, les
@@ -408,43 +589,242 @@ async function importImage(page, key = null, at = null) {
   });
 }
 
-// Les images du canevas : l'API ne se lit qu'avec le jeton de la page, qu'une balise <img> ne sait pas donner. Chacune
-// est lue une fois, et gardée tant que son fichier ne change pas de taille.
+// ------------------------------------------------------------------------------------------------------------------
+// Le canevas : un arbre à part, fait comme la page du programme
+// ------------------------------------------------------------------------------------------------------------------
+
+// La fenêtre du programme est dessinée dans un arbre à part (shadow DOM), fait comme la page que le programme sert
+// (vue.html) : <html>, <body class="filaire-vue">, #filaire-zone, #filaire-feuille. Il a les feuilles de style de cette
+// page — style.css et vue.css, recopiées de celles que l'éditeur a chargées —, puis celle de l'utilisateur, perso.css,
+// telle qu'elle est écrite dans l'onglet, enregistrée ou non : elle s'applique au canevas comme elle s'appliquera à la
+// fenêtre, et à rien d'autre de l'éditeur. L'arbre a son thème, celui de la vue, quel que soit celui de l'éditeur.
+//
+// Ce que le canevas ne rend pas comme la fenêtre : « vw », « vh » et les règles @media y mesurent la fenêtre de l'éditeur,
+// « rem » la taille de sa police ; une police déclarée par @font-face n'y est pas chargée ; rien ne s'y charge d'ailleurs
+// que du dossier de la vue ; aucun script n'y tourne. « Exécuter » (F5) montre la vue telle qu'elle est.
+
+const TREE_ROOT = '.filaire-racine';   // la racine de l'arbre : ce que « :root » désigne dans la page du programme
+let pageSheets = null;                 // style.css et vue.css, pour l'arbre
+
+// « :root » ne désigne que la racine du document : dans une feuille de l'arbre, c'est la sienne.
+function rerooted(sheet) {
+  const walk = (rules) => {
+    for (const rule of rules) {
+      if (typeof rule.selectorText === 'string' && rule.selectorText.includes(':root')) rule.selectorText = rule.selectorText.replaceAll(':root', TREE_ROOT);
+      if (rule.cssRules?.length) walk(rule.cssRules);
+    }
+  };
+  walk(sheet.cssRules);
+  return sheet;
+}
+
+// Vrai si ce texte de CSS — la valeur d'une déclaration, une règle — chargerait quelque chose d'ailleurs que du dossier
+// de la vue : une adresse (cssLoads, weblang.js, dit ce qui en est une) qui n'est ni un fichier de la vue déjà lu
+// (blob:), ni une image écrite dans le texte (data:image/), ni un renvoi dans la page (#…). L'adresse est jugée comme le
+// navigateur la lira : sans les blancs qui l'entourent, sans tabulation ni fin de ligne. « about:invalid », que
+// cssRehomed écrit à la place d'une adresse qui ne mène nulle part, n'en est pas : le navigateur tente de la lire, et
+// s'en plaint dans sa console.
+const LOCAL_ADDRESS = /^(?:blob:|data:image\/|#)/i;
+const loadsElsewhere = (text) => cssLoads(text, (address) => LOCAL_ADDRESS.test(address.replace(/^[\0- ]+|[\0- ]+$/g, '').replace(/[\t\n\r]/g, '')));
+
+// Une feuille que l'utilisateur écrit, pour l'arbre du canevas : « :root » y désigne sa racine ; elle n'atteint pas
+// l'hôte de l'arbre, qui est à l'éditeur (une règle « :host » en est retirée, et un « @scope » qui partirait de lui) ;
+// elle ne garde que les sortes de règles connues pour ne rien charger (ni « @font-face » ni « @import », qui ne valent
+// d'ailleurs pas dans un arbre à part, ni une règle que cette liste ne connaît pas encore) ; et aucune de ses
+// déclarations ne charge quoi que ce soit d'ailleurs que du dossier de la vue. cssRehomed (weblang.js) a déjà mené ses
+// adresses aux fichiers de la vue : ici, c'est la feuille telle que le navigateur l'a comprise qui est relue, quelle que
+// soit la façon dont elle est écrite.
+const RULES_KEPT = new Set(['CSSStyleRule', 'CSSMediaRule', 'CSSSupportsRule', 'CSSKeyframesRule', 'CSSKeyframeRule', 'CSSLayerBlockRule', 'CSSLayerStatementRule',
+  'CSSContainerRule', 'CSSScopeRule', 'CSSStartingStyleRule', 'CSSNestedDeclarations', 'CSSPropertyRule', 'CSSCounterStyleRule', 'CSSNamespaceRule']);
+
+function tamed(sheet) {
+  const walk = (rules, owner) => {
+    for (let k = rules.length - 1; k >= 0; k--) {
+      const rule = rules[k];
+      const sort = rule.constructor?.name || '';
+      const selector = typeof rule.selectorText === 'string' ? rule.selectorText : '';
+      // Un « @scope » sans départ part de l'hôte de l'arbre, et « :scope » le désigne alors.
+      const reach = sort === 'CSSScopeRule' ? (rule.start ? `${rule.start} ${rule.end || ''}` : ':host') : selector;
+      // Une règle sans déclarations ni règles à elle (« @property », « @counter-style ») se juge sur son texte ; un
+      // « @namespace » ne nomme qu'un vocabulaire, et ne se retire pas d'une feuille qui a des règles.
+      const bare = !rule.style && !rule.cssRules && sort !== 'CSSNamespaceRule';
+      if (!RULES_KEPT.has(sort) || /:host\b/i.test(reach) || (bare && loadsElsewhere(rule.cssText))) {
+        owner.deleteRule(k);
+        continue;
+      }
+      if (selector.includes(':root')) rule.selectorText = selector.replaceAll(':root', TREE_ROOT);
+      if (rule.style) {
+        for (const p of [...rule.style]) {
+          if (loadsElsewhere(rule.style.getPropertyValue(p))) rule.style.removeProperty(p);
+        }
+      }
+      if (rule.cssRules?.length) walk(rule.cssRules, rule);
+    }
+  };
+  walk(sheet.cssRules, sheet);
+  return sheet;
+}
+
+// Les feuilles de la page du programme, d'après celles de l'éditeur : ce sont les mêmes fichiers.
+function sheetsOfPage() {
+  pageSheets ||= ['style.css', 'vue.css'].map((name) => {
+    const from = [...document.styleSheets].find((x) => x.href && new URL(x.href).pathname.endsWith('/' + name));
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(from ? [...from.cssRules].map((rule) => rule.cssText).join('\n') : '');
+    return rerooted(sheet);
+  });
+  return pageSheets;
+}
+
+// Le thème que la vue donne à la fenêtre du programme, tel qu'il se verrait sur cette machine.
+const themeOf = (page) => {
+  const said = page.model.window?.theme;
+  return said === 'dark' || (said === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+};
+
+// Un fichier du dossier de la vue, pour le canevas : l'API ne se lit qu'avec le jeton de la page, qu'une balise <img> ou
+// une feuille de style ne savent pas donner. Chacun est lu une fois, et gardé tant qu'il ne change pas de taille.
+// Rend { key, ready (la promesse de son adresse) } ; rien si le dossier ne l'a pas.
+function fileOf(page, name) {
+  const size = page.files.find((f) => f.path === name)?.size;
+  if (size === undefined) return null;
+  const key = JSON.stringify([page.project, name, size]);
+  if (!images.has(key)) {
+    images.set(key, api.viewFile(page.project, name).then((blob) => {
+      const url = URL.createObjectURL(blob);
+      urls.set(key, url);
+      return url;
+    }).catch(() => ''));
+  }
+  return { key, ready: images.get(key) };
+}
+
+// Les images du canevas : celles de ses éléments, et celles de ses blocs de HTML.
 function loadImages(page) {
-  for (const img of ui.sheet.querySelectorAll('img.fd-image[data-file]')) {
+  for (const img of ui.sheet.querySelectorAll('img[data-file]')) {
     const name = img.dataset.file;
-    const size = page.files.find((f) => f.path === name)?.size;
-    if (size === undefined) {
-      img.alt = `${name} : absent du dossier de la vue`;
+    const file = fileOf(page, name);
+    if (!file) {
+      if (img.classList.contains('fd-image')) img.alt = `${name} : absent du dossier de la vue`;
       continue;
     }
-    const key = JSON.stringify([page.project, name, size]);
-    if (!images.has(key)) images.set(key, api.viewFile(page.project, name).then((blob) => URL.createObjectURL(blob)).catch(() => ''));
-    images.get(key).then((url) => {
+    file.ready.then((url) => {
       if (url && img.isConnected) img.src = url;
     });
   }
 }
 
-// Un bloc de HTML, sur le canevas : dans un cadre à part, où rien ne s'exécute et d'où rien ne sort. Dans le programme,
-// c'est la page elle-même qui le porte. Ses scripts ne tournent ni là-bas (un HTML posé par innerHTML ne les lance pas) ni
-// ici (le cadre les interdit), et rien ne s'y charge d'ailleurs — ni image du dossier de la vue, ni feuille de style : le
-// cadre le refuserait. Ce qu'il refuserait en est retiré d'abord, pour que le navigateur ne s'en plaigne pas à la console :
-// les scripts et les gestionnaires « on… », ce qui charge un autre document, l'adresse d'une image (sa place reste, avec
-// son texte de remplacement).
-function frameHtml(node, text) {
-  const inert = document.createElement('template');
-  inert.innerHTML = text;
-  for (const gone of inert.content.querySelectorAll('script, link, meta, base, iframe, frame, object, embed')) gone.remove();
-  for (const el of inert.content.querySelectorAll('*')) {
-    for (const a of [...el.attributes]) {
-      if (/^on/i.test(a.name) || (['src', 'srcset', 'poster'].includes(a.name.toLowerCase()) && !/^data:/i.test(a.value.trim()))) el.removeAttribute(a.name);
+// Une feuille de style, pour le canevas : ses adresses mènent aux fichiers du dossier de la vue, que l'API donne ; les
+// autres ne mènent nulle part — le canevas ne charge rien d'ailleurs, et la déclaration qui en nomme une est retirée
+// ensuite (tamed, loadsElsewhere) —, et ses « @import » sont retirés. Une image pas encore lue arrive ensuite : la
+// feuille est alors refaite.
+function homed(page, text) {
+  return cssRehomed(text, (address) => {
+    const said = address.trim();
+    if (/^data:image\//i.test(said) || said.startsWith('#')) return said;
+    const file = fileOf(page, said.replace(/^\.\//, '').split(/[?#]/)[0]);
+    if (!file) return '';
+    if (!urls.has(file.key)) {
+      file.ready.then((url) => {
+        if (!url || shown !== page) return;
+        styled = '';
+        drawn = '';
+        render();
+      });
     }
+    return urls.get(file.key) || '';
+  });
+}
+
+// L'arbre prend le thème de la vue et sa feuille de style ; il suit la grille de l'éditeur, qui n'est qu'à lui. Rend vrai
+// si la feuille a changé : ce qui lit ses couleurs une fois (un graphe) est alors à redessiner.
+function styleCanvas(page) {
+  if (themeOf(page) === 'dark') ui.top.dataset.theme = 'dark';
+  else delete ui.top.dataset.theme;
+  if (document.documentElement.dataset.grid === 'off') ui.top.dataset.grid = 'off';
+  else delete ui.top.dataset.grid;
+  const own = handWritten(page) ? null : page.texts.get(OWN_STYLE);
+  const text = own?.loaded ? own.text : '';
+  const signature = JSON.stringify([page.project, text, page.files]);
+  if (signature === styled) return false;
+  styled = signature;
+  try {
+    ui.own.replaceSync(homed(page, text));
+    tamed(ui.own);
+  } catch {
+    ui.own.replaceSync('');   // une feuille que le navigateur ne laisse pas relire : le canevas s'en passe
   }
-  const frame = h('iframe', { class: 'vd-html', sandbox: '', tabindex: '-1', title: 'Bloc de HTML' });
-  frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'
-    + '<style>html,body{margin:0;overflow:hidden;font:13px/1.4 Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;color:#18222e}</style>' + inert.innerHTML;
-  node.append(frame);
+  return true;
+}
+
+// Un bloc de HTML, sur le canevas : recopié élément par élément, sans rien de ce qui s'exécute ou se charge. Dans le
+// programme, c'est la page qui le porte (innerHTML) : la feuille de style de la vue l'atteint là-bas, et donc ici. Ici,
+// il ne doit rien pouvoir faire de l'éditeur : il est lu dans un document à part, où rien ne tourne, puis refait par le
+// DOM — jamais réécrit en texte. N'y entrent ni script ni cadre ni ce qui charge un autre document, ni gestionnaire
+// « on… », ni adresse (un lien garde son aspect, pas sa cible ; une image, seulement si elle est du dossier de la vue ou
+// écrite dans le texte) ; et le bloc entier est inerte : rien ne s'y clique, rien n'y prend le clavier.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const BLOCK_DROPPED = new Set(['script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'link', 'meta', 'base', 'audio', 'video', 'source', 'track',
+  'template', 'noscript', 'slot', 'portal', 'fencedframe', 'bgsound', 'title', 'head', 'html', 'body']);
+const BLOCK_SVG = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'radialgradient',
+  'stop', 'title', 'desc', 'clippath', 'mask', 'pattern', 'marker', 'symbol', 'use']);
+const BLOCK_ADDRESSES = new Set(['href', 'xlink:href', 'src', 'srcset', 'action', 'formaction', 'poster', 'background', 'ping', 'data', 'srcdoc', 'manifest', 'codebase',
+  'archive', 'classid', 'usemap', 'longdesc', 'lowsrc', 'dynsrc', 'imagesrcset', 'imagesizes', 'attributionsrc', 'cite', 'profile', 'icon', 'from', 'to', 'values',
+  'target', 'formtarget', 'download']);
+
+function blockHtml(page, node, text) {
+  const copy = (from, into) => {
+    for (const child of from.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        into.append(child.data);
+        continue;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const name = child.localName;
+      const svg = child.namespaceURI === SVG_NS;
+      if (!svg && child.namespaceURI !== HTML_NS) continue;
+      if (svg ? !BLOCK_SVG.has(name.toLowerCase()) : BLOCK_DROPPED.has(name) || !/^[a-z][a-z0-9]*$/.test(name)) continue;
+      if (!svg && name === 'style') {
+        try {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(homed(page, child.textContent));
+          into.append(h('style', {}, [...tamed(sheet).cssRules].map((rule) => rule.cssText).join('\n')));
+        } catch { /* une feuille que le navigateur ne laisse pas relire : le bloc s'en passe */ }
+        continue;
+      }
+      const el = svg ? document.createElementNS(SVG_NS, name) : document.createElement(name);
+      for (const a of child.attributes) {
+        const an = a.name.toLowerCase();
+        const value = a.value.trim();
+        if (an.startsWith('on') || an === 'autofocus' || an === 'is' || an === 'contenteditable' || an === 'style') continue;
+        if (svg && loadsElsewhere(value)) continue;   // un remplissage, un filtre, un masque pris dans un autre document
+        if (!svg && name === 'img' && an === 'src') {
+          if (/^data:image\//i.test(value)) el.setAttribute('src', value);
+          else el.dataset.file = value.replace(/^\.\//, '').split(/[?#]/)[0];
+          continue;
+        }
+        if (BLOCK_ADDRESSES.has(an)) {
+          if (an === 'href' && (name === 'a' || name === 'area' || value.startsWith('#'))) el.setAttribute('href', value.startsWith('#') && svg ? value : '#');
+          continue;
+        }
+        try {
+          el.setAttribute(a.name, a.value);
+        } catch { /* un nom que le DOM refuse */ }
+      }
+      // Son style, sans ce qui chargerait quelque chose d'ailleurs.
+      if (child.hasAttribute('style')) {
+        el.style.cssText = homed(page, child.getAttribute('style'));
+        for (const p of [...el.style]) {
+          if (loadsElsewhere(el.style.getPropertyValue(p))) el.style.removeProperty(p);
+        }
+      }
+      copy(child, el);
+      into.append(el);
+    }
+  };
+  copy(new DOMParser().parseFromString(String(text), 'text/html').body, node);
+  node.inert = true;
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -470,22 +850,251 @@ export function initDesigner() {
     const gone = S.tabs.filter((t) => t.kind === 'view' && projectInfo(t.project) && projectInfo(t.project).ihm !== 'web');
     if (gone.length) closeTabs(gone);
   });
-  // Un fichier ajouté au dossier de la vue, un modèle changé par un autre programme : relus au retour dans la fenêtre.
+  // Un fichier ajouté au dossier de la vue, un modèle ou un texte changé par un autre programme : relus au retour dans la
+  // fenêtre (reloadView relit aussi les textes que l'onglet a ouverts, s'ils n'y sont pas modifiés).
   window.addEventListener('focus', () => {
     for (const page of S.tabs) if (page.kind === 'view' && page.loaded) reloadView(page, true);
   });
+  // Un texte de la vue vient d'être lu, ou relu : sa zone le montre, et le canevas reprend la feuille de style.
+  on('view-text', ({ page, entry }) => {
+    if (entry.view && entry.view.input.value !== entry.text) {
+      entry.view.input.value = entry.text;
+      entry.view.refresh();
+    }
+    if (page === activePage()) render();
+  });
+  // La grille de l'éditeur vient d'être montrée ou cachée : le canevas la suit.
+  on('prefs', () => shown && ui && styleCanvas(shown));
+  // Une frappe dans un texte : la barre dit ce qui reste à enregistrer.
+  on('view-text-edited', ({ page }) => page === shown && ui && renderBar());
+  // Le système passe au sombre, ou en revient : une vue qui le suit change d'aspect.
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    drawn = '';
+    render();
+  });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les sous-onglets
+// ------------------------------------------------------------------------------------------------------------------
+
+// Ce que l'onglet peut montrer : [clé, nom, infobulle]. « draw » est le canevas ; la clé d'un texte est son nom dans le
+// dossier de la vue. Une vue dessinée a sa feuille de style et son script, que la page charge après l'avoir dessinée ;
+// une vue écrite à la main, sa page et ce que son dossier a d'autres textes de page.
+function panesOf(page) {
+  if (!handWritten(page)) {
+    return [
+      ['draw', 'Dessin', 'La fenêtre du programme : ses éléments, posés et réglés à la souris'],
+      [OWN_STYLE, 'Style', `${OWN_STYLE} : la feuille de style de la vue, que la page charge une fois ses éléments dessinés`],
+      [OWN_SCRIPT, 'Script', `${OWN_SCRIPT} : le script de la vue, que la page charge après sa feuille de style`],
+      [PREVIEW, 'Aperçu', 'La page de la vue, jouée ici sans compiler : un programme simulé lui répond'],
+    ];
+  }
+  const main = String(page.model.page);
+  const others = page.files.map((x) => x.path).filter((p) => TEXTS.test(p) && p !== main).slice(0, 8);
+  return [
+    ['draw', 'Vue', 'Ce qu\'est cette vue ; les réglages de sa fenêtre sont dans la fiche'],
+    [main, 'Page', `${main} : la page que le programme ouvre dans sa fenêtre`],
+    ...others.map((p) => [p, p, `${p}, dans le dossier de la vue`]),
+    [PREVIEW, 'Aperçu', 'La page de la vue, jouée ici sans compiler : un programme simulé lui répond'],
+  ];
+}
+
+// Celui qui est montré : un texte que la vue n'a plus (elle est passée du dessin à la main, un fichier a disparu) rend
+// la place au premier.
+const paneOf = (page) => (panesOf(page).some(([key]) => key === page.pane) ? page.pane : 'draw');
+// La vue dont on regarde le dessin : c'est sur lui qu'agissent le menu « Édition » et les raccourcis de l'onglet.
+const drawing = () => (mine() && paneOf(mine()) === 'draw' ? mine() : null);
+// Pour la barre d'outils (main.js) : « Annuler » et « Rétablir » défont ce dessin ; un texte a l'annulation de sa zone.
+export const designerPage = drawing;
+
+// Pour le menu « Affichage » (menubar.js) : les sous-onglets de la vue montrée, celui qui l'est, et de quoi y passer.
+export function designerPanes() {
+  const page = mine();
+  if (!page) return [];
+  const on = paneOf(page);
+  return panesOf(page).map(([key, label]) => ({ label, checked: key === on, show: () => showPane(page, key) }));
+}
+
+// Pour le menu « Exécution » (menubar.js) : l'aperçu de la vue montrée — on y passe, ou il repart si on y est déjà.
+// Rien, si l'onglet montré n'est pas celui d'une vue.
+export function designerPreview() {
+  const page = mine();
+  if (!page) return null;
+  return () => {
+    if (paneOf(page) === PREVIEW) restartPreview();
+    else showPane(page, PREVIEW);
+  };
+}
+
+function showPane(page, key) {
+  if (paneOf(page) === key) return;
+  closeEditorPopups();
+  page.tabbing = null;
+  page.pane = key;
+  page.awaited = key === 'draw' || key === PREVIEW ? null : key;   // le texte qu'on vient d'appeler prend le clavier, dès qu'il est lu
+  render();
+  emit('tabs');        // « Annuler » et « Rétablir », dans la barre d'outils, ne valent que pour le dessin
+  emit('selection');
+}
+
+// Ce qu'un texte de la vue peut nommer, pour la complétion et les avertissements de son éditeur : les éléments de la
+// vue, les variables qu'elle lie — les entrées et les sorties du VI principal, d'office ; une variable locale ou globale,
+// si la vue la nomme (comme le cœur : viewNames, src/view.cpp) —, les propriétés que le navigateur connaît, les
+// couleurs du thème.
+function textContext(page) {
+  const vars = variablesOf(page);
+  const own = vars.filter((v) => !isGlobal(v));
+  const fields = fieldsOf(page);
+  const bound = vars.filter((v) => (v.scope !== 'local' && !isGlobal(v)) || namesGlobal(page.model, v, isGlobal(v) ? own : []));
+  return {
+    elements: handWritten(page) ? [] : viewItems(itemsOf(page), vars, fields).map((it) => ({
+      id: it.key,
+      what: it.decor ? DECORS[it.decor] : it.loose ? 'élément sans variable' : `${nameOf(it.style, it.control)} de « ${it.v.name} »`,
+    })),
+    variables: bound.map((v) => ({ name: v.name, id: v.id, role: v.role, what: `${v.role === 'control' ? 'commande' : 'indicateur'}, ${typeLabel(v.type)}` })),
+    properties: cssProperties(),
+    theme: THEME,
+  };
+}
+
+// Les couleurs et les polices du thème, que la feuille de style de la vue peut changer d'un mot (« :root { --paper: … } »).
+const THEME = [
+  ['--paper', 'le fond de la fenêtre'], ['--ink', 'le texte et les traits forts'], ['--ink-2', 'le texte en second plan'], ['--slate', 'les légendes, les unités'],
+  ['--surface', 'le fond d\'un bouton, d\'un champ'], ['--panel', 'le fond d\'une liste, d\'un en-tête'], ['--line', 'les bordures, les traits fins'],
+  ['--hi', 'ce qui est mis en avant'], ['--ok', 'le vert d\'un état'], ['--warn', 'l\'orange d\'un état'], ['--err', 'le rouge d\'une erreur'],
+  ['--plot-bg', 'le fond d\'un graphe'], ['--plot-grid', 'la grille d\'un graphe'], ['--font', 'la police des textes'], ['--mono', 'la police des nombres alignés'],
+].map(([name, what]) => ({ name, what }));
+
+// Les propriétés que ce navigateur connaît, une fois pour toutes : « background-color », « -webkit-… ».
+let properties = null;
+function cssProperties() {
+  if (properties) return properties;
+  const seen = new Set();
+  for (const key in document.documentElement.style) {
+    const name = key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()).replace(/^webkit-/, '-webkit-');
+    if (/^-?[a-z][a-z-]*$/.test(name) && CSS.supports(name, 'initial')) seen.add(name);
+  }
+  properties = [...seen].sort();
+  return properties;
+}
+
+// La zone d'un texte de la vue : l'éditeur de code sur toute la place, le numéro des lignes, ce qu'il y a vu. Elle vit
+// aussi longtemps que l'onglet : passer d'un sous-onglet à l'autre garde son curseur, son défilement et ce que Ctrl+Z
+// sait défaire.
+function buildText(page, entry) {
+  const language = webLanguage(entry.name);
+  const hint = entry.name === OWN_STYLE ? '/* La feuille de style de la vue. Chaque élément y porte son nom :\n   #titre { color: var(--err); }                       Ctrl+Espace les propose */'
+    : entry.name === OWN_SCRIPT ? '// Le script de la vue. « filaire » y lit, règle et écoute les variables :\n// filaire.ecouter(\'nom\', (valeur) => { … });          Ctrl+Espace les propose' : '';
+  const input = h('textarea', { class: 'field mono', dataset: { key: 'vd-text' }, wrap: 'off', 'aria-label': `Texte de ${entry.name}`, placeholder: hint || null });
+  input.value = entry.text;
+  const pre = h('pre', { class: 'field mono cf-hl', 'aria-hidden': 'true' });
+  const gutter = h('pre', { class: 'fp-gutter mono', 'aria-hidden': 'true' });
+  const notes = h('ul', { class: 'cf-problems vd-problems', hidden: true });
+  const head = h('div', { class: 'fp-head' });
+  const view = { root: h('div', { class: 'fp vd-text' }, head, h('div', { class: 'cf multi fp-edit' }, gutter, h('div', { class: 'cf-box' }, pre, input)), notes),
+    input, head, lines: 0, top: 0, left: 0, editor: null };
+  const number = () => {
+    const n = input.value.split('\n').length;
+    if (n === view.lines) return;
+    view.lines = n;
+    gutter.textContent = Array.from({ length: n }, (_, k) => k + 1).join('\n') + '\n';
+  };
+  const changed = () => {
+    number();
+    viewTextEdited(page, entry, input.value);
+  };
+  if (language && input.value.length <= COLOR_MAX) {
+    view.editor = attachEditor(input, pre, {
+      language: language.name, multiline: true, tabIndents: true, context: () => textContext(page), onInput: changed,
+      onProblems: (found) => renderProblems(notes, found, input, 6),
+    });
+  } else {
+    view.root.classList.add('plain');
+    input.setAttribute('spellcheck', 'false');
+    input.addEventListener('input', changed);
+  }
+  input.addEventListener('scroll', () => {
+    if (!input.isConnected) return;
+    view.top = input.scrollTop;
+    view.left = input.scrollLeft;
+    gutter.scrollTop = input.scrollTop;
+  });
+  // Le texte a été relu du disque : ses lignes, ses couleurs.
+  view.refresh = () => {
+    number();
+    view.editor?.recheck();
+  };
+  number();
+  return view;
+}
+
+// Ce qu'est le texte montré, au-dessus de lui.
+function textHead(page, entry) {
+  const what = entry.name === OWN_STYLE ? 'La page charge cette feuille une fois ses éléments dessinés. Le canevas l\'applique dès qu\'elle est écrite.'
+    : entry.name === OWN_SCRIPT ? 'La page charge ce script après sa feuille de style. Il ne tourne pas dans l\'éditeur : « Exécuter » (F5) le montre à l\'œuvre.'
+      : entry.name === page.model.page ? 'La page que le programme ouvre dans sa fenêtre.' : 'Un fichier du dossier de la vue, que le programme sert à sa page.';
+  return [
+    h('h1', {}, `${page.dir}/${entry.name}`),
+    h('span', { class: 'fp-kind', dataset: { key: 'vd-text-kind' } }, (entry.present ? '' : 'Pas encore dans le dossier : l\'enregistrer le crée. ') + what),
+    h('button', {
+      type: 'button', class: 'btn', dataset: { key: 'vd-reload' }, title: 'Reprendre le texte du fichier sur le disque',
+      onclick: async () => {
+        if (entry.text !== entry.saved && !(await askConfirm({
+          title: 'Relire le fichier ?', message: `Vos modifications non enregistrées de « ${entry.name} » seront perdues.`, okLabel: 'Relire', danger: true,
+        }))) return;
+        reloadViewText(page, entry.name);
+      },
+    }, 'Relire'),
+  ];
+}
+
+function renderText(page, key) {
+  const entry = viewText(page, key);
+  if (!entry.loaded) {
+    ui.code.replaceChildren(h('p', { class: 'page-empty' }, entry.error || 'Lecture du fichier…'));
+    return;
+  }
+  entry.view ||= buildText(page, entry);
+  const view = entry.view;
+  view.head.replaceChildren(...textHead(page, entry));
+  if (ui.code.firstChild !== view.root || ui.code.childNodes.length !== 1) {
+    ui.code.replaceChildren(view.root);
+    view.input.scrollTop = view.top;    // le navigateur l'oublie quand la zone quitte la page
+    view.input.scrollLeft = view.left;
+  }
+  if (page.awaited === key) {
+    page.awaited = null;
+    view.input.focus({ preventScroll: true });
+  }
+  // Les éléments et les variables ont pu changer depuis : ce que le texte en dit est revu.
+  const known = JSON.stringify([itemsOf(page).map((it) => it.id), variablesOf(page).map((v) => [v.id, v.name, v.role])]);
+  if (view.known !== known) {
+    view.known = known;
+    view.editor?.recheck();
+  }
 }
 
 function build() {
   const bar = h('div', { class: 'vd-bar' });
   const side = h('div', { class: 'vd-side scroll' });
-  const sheet = h('div', { class: 'face-sheet editing vd-sheet', tabindex: '0' });
+  // La fenêtre du programme, dans son arbre à part : la page de vue.html, et sa feuille, où les éléments se posent.
+  const sheet = h('div', { class: 'face-sheet editing vd-sheet', id: 'filaire-feuille', tabindex: '0' });
+  const top = h('html', { class: TREE_ROOT.slice(1), lang: 'fr', translate: 'no' }, h('body', { class: 'filaire-vue' }, h('div', { id: 'filaire-zone' }, sheet)));
+  const host = h('div', { class: 'vd-page' });
+  const tree = host.attachShadow({ mode: 'open' });
+  const own = new CSSStyleSheet();
+  tree.adoptedStyleSheets = [...sheetsOfPage(), own];
+  tree.append(top);
   const grip = h('span', { class: 'face-zone-grip se vd-grip', title: 'Faire glisser pour changer la taille de la fenêtre' });
   const tag = h('div', { class: 'vd-tag' });
-  const win = h('div', { class: 'vd-window' }, sheet, grip);
+  const win = h('div', { class: 'vd-window' }, host, grip);
   const note = h('div', { class: 'vd-hand' });
   const stage = h('div', { class: 'vd-stage' }, win, tag);
   const scroll = h('div', { class: 'vd-scroll' }, stage, note);
+  const code = h('div', { class: 'vd-code', hidden: true });
+  // L'aperçu : ce qu'il lui faut savoir d'une vue lui est donné d'ici.
+  const preview = buildPreview({ variables: variablesOf, fields: fieldsOf, ranges: rangesOf });
   scroll.addEventListener('pointerdown', onDown);
   scroll.addEventListener('contextmenu', onContext);
   scroll.addEventListener('dragover', (e) => {
@@ -496,8 +1105,30 @@ function build() {
   });
   scroll.addEventListener('drop', onDrop);
   grip.addEventListener('pointerdown', dragWindow);
-  return { root: h('div', { class: 'vd' }, bar, side, scroll), bar, side, scroll, stage, win, sheet, tag, note };
+  return { root: h('div', { class: 'vd' }, bar, side, scroll, code, preview), bar, side, scroll, stage, win, sheet, tag, note, code, preview, top, own };
 }
+
+// Entre quoi varie un nombre que la vue montre, pour l'aperçu : les bornes du premier élément qui le montre et qui en a
+// (une glissière, une barre ; l'axe d'un graphe). identifiant de la variable -> [bas, haut].
+function rangesOf(page) {
+  const ranges = new Map();
+  if (handWritten(page)) return ranges;
+  for (const it of viewItems(itemsOf(page), variablesOf(page), fieldsOf(page))) {
+    if (it.decor || it.loose || ranges.has(it.v.id)) continue;
+    const bounds = isPlot(it.style) ? [it.props.yMin, it.props.yMax] : [it.props.min, it.props.max];
+    if (bounds.some((x) => x === undefined || x === null || x === '')) continue;
+    const [lo, hi] = bounds.map(Number);
+    if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) ranges.set(it.v.id, [lo, hi]);
+  }
+  return ranges;
+}
+
+// Ce que vise un geste. Dans l'arbre du canevas, l'événement arrive à l'éditeur au nom de son hôte : sa vraie cible est
+// la première de son chemin.
+const aimed = (e) => {
+  const first = e.composedPath?.()[0];
+  return first instanceof Element ? first : e.target;
+};
 
 function render(force = false) {
   const page = activePage();
@@ -507,10 +1138,13 @@ function render(force = false) {
     shown = null;
     drawn = '';
     listed = '';
+    barred = '';
+    if (ui) hidePreview();
     return;
   }
   if (!page.loaded) {
     shown = null;
+    if (ui) hidePreview();
     root.replaceChildren(h('p', { class: 'page-empty' }, page.error || 'Lecture de la vue…'));
     if (!page.error) viewLoaded(page);
     return;
@@ -520,12 +1154,36 @@ function render(force = false) {
     root.replaceChildren(ui.root);
     drawn = '';
     listed = '';
+    barred = '';
   }
   if (shown !== page) {
     drawn = '';
     listed = '';
+    barred = '';
   }
   shown = page;
+  // La feuille de style d'une vue dessinée : lue avec elle, pour que le canevas l'applique.
+  if (!handWritten(page)) viewText(page, OWN_STYLE);
+  const pane = paneOf(page);
+  ui.root.classList.toggle('texted', pane !== 'draw');
+  ui.side.hidden = pane !== 'draw';
+  ui.scroll.hidden = pane !== 'draw';
+  ui.code.hidden = pane === 'draw' || pane === PREVIEW;
+  ui.preview.hidden = pane !== PREVIEW;
+  if (pane === PREVIEW) {
+    // La page de la vue, jouée : elle repart chaque fois qu'on y revient.
+    ui.code.replaceChildren();
+    renderBar();
+    showPreview(page);
+    return;
+  }
+  hidePreview();
+  if (pane !== 'draw') {
+    renderBar();
+    renderText(page, pane);
+    return;
+  }
+  ui.code.replaceChildren();
   // L'élément que nomme une erreur : il est choisi, et montré.
   let target = null;
   if (page.goto) {
@@ -548,31 +1206,66 @@ function renderBar() {
   const page = shown;
   const hand = handWritten(page);
   const count = page.sel.size;
+  const pane = paneOf(page);
+  const panes = panesOf(page);
+  const unsaved = (key) => {
+    const entry = page.texts.get(key);
+    return key === 'draw' ? page.unsaved : !!entry?.loaded && entry.text !== entry.saved;
+  };
+  // Elle n'est refaite que si ce qu'elle montre a changé : une frappe dans un texte ne la touche pas.
+  const signature = JSON.stringify([page.project, hand, pane, panes, panes.map(([key]) => unsaved(key)), page.dirty, count, zoomOf(page), page.dir, !!page.tabbing]);
+  if (signature === barred) return;
+  barred = signature;
   const button = (key, label, title, action, off = false) => h('button', { type: 'button', class: 'tb', dataset: { key }, title, disabled: off ? true : null, onclick: action }, label);
+  const tabs = h('div', { class: 'seg vd-tabs', role: 'tablist', 'aria-label': 'Ce que l\'onglet montre de la vue' }, panes.map(([key, label, title]) => h('button', {
+    type: 'button', class: 'tb' + (key === pane ? ' on' : ''), role: 'tab', 'aria-selected': key === pane ? 'true' : 'false', title, dataset: { key: 'vd-tab', pane: key },
+    onclick: () => showPane(page, key),
+  }, label, unsaved(key) ? h('span', { class: 'dot-dirty', title: 'Modifications non enregistrées' }) : null)));
+  // Les sous-onglets d'abord : ils disent ce que tout le reste de l'onglet montre.
   ui.bar.replaceChildren(
-    h('strong', { class: 'vd-title' }, 'Vue web'),
-    helpButton('vueweb', 'la vue web et son éditeur'),
-    button('vd-save', 'Enregistrer', 'Enregistrer le modèle de la vue (Ctrl+S) ; il l\'est aussi avant chaque compilation', () => saveView(page).catch(reportError), !page.dirty),
-    h('span', { class: 'vd-sep' }),
-    button('vd-all', 'Poser les entrées et les sorties', 'Un élément pour chaque entrée et chaque sortie du VI principal que la vue ne montre pas encore', () => addAll(page), hand),
-    button('vd-front', 'Devant', 'Mettre les éléments choisis devant les autres', () => reorder(page, [...page.sel], true), hand || !count),
-    button('vd-back', 'Derrière', 'Mettre les éléments choisis derrière les autres', () => reorder(page, [...page.sel], false), hand || !count),
-    button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins)', (e) => alignMenu(page, e.currentTarget), hand || count < 2),
-    h('span', { class: 'vd-grow' }),
-    h('label', { class: 'tb-field', title: 'L\'échelle du canevas ; celle de la fenêtre du programme n\'en dépend pas' },
-      h('span', {}, 'Zoom'),
-      select('vd-zoom', String(zoomOf(page)), ZOOMS, (v) => {
-        page.zoom = Number(v);
-        render(true);
-      })),
+    tabs,
+    button('vd-save', 'Enregistrer', 'Enregistrer la vue (Ctrl+S) : son modèle, sa feuille de style, son script ; elle l\'est aussi avant chaque compilation',
+      () => saveView(page).catch(reportError), !page.dirty),
+    ...(pane !== 'draw' ? [h('span', { class: 'vd-grow' })] : [
+      h('span', { class: 'vd-sep' }),
+      button('vd-all', 'Poser les E/S', 'Poser les entrées et les sorties : un élément pour chaque entrée et chaque sortie du VI principal que la vue ne montre pas encore',
+        () => addAll(page), hand),
+      button('vd-front', 'Devant', 'Mettre les éléments choisis devant les autres', () => reorder(page, [...page.sel], true), hand || !count),
+      button('vd-back', 'Derrière', 'Mettre les éléments choisis derrière les autres', () => reorder(page, [...page.sel], false), hand || !count),
+      button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins), ou les répartir (trois au moins)', (e) => alignMenu(page, e.currentTarget), hand || count < 2),
+      h('button', {
+        type: 'button', class: 'tb' + (page.tabbing ? ' on' : ''), dataset: { key: 'vd-tab-order' }, 'aria-pressed': page.tabbing ? 'true' : 'false', disabled: hand ? true : null,
+        title: 'L\'ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir dans la fenêtre ; Échap, ou ce bouton, pour finir',
+        onclick: () => toggleTabbing(page),
+      }, 'Tabulation'),
+      h('span', { class: 'vd-grow' }),
+      h('label', { class: 'tb-field', title: 'L\'échelle du canevas ; celle de la fenêtre du programme n\'en dépend pas' },
+        h('span', {}, 'Zoom'),
+        select('vd-zoom', String(zoomOf(page)), ZOOMS, (v) => {
+          page.zoom = Number(v);
+          render(true);
+        })),
+    ]),
     button('vd-folder', 'Dossier', `Ouvrir le dossier de la vue, ${page.dir} : ses images, sa feuille de style (perso.css), son script (perso.js)`,
-      () => reveal('view', page.project).catch(reportError)));
+      () => reveal('view', page.project).catch(reportError)),
+    helpButton('vueweb', 'la vue web et son éditeur'));
 }
 
 function alignMenu(page, anchor) {
   const r = anchor.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 2, SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })));
+  showMenu(r.left, r.bottom + 2, [
+    ...SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })),
+    '-',
+    ...SPREADS.map(([way, label]) => ({ label, disabled: page.sel.size < 3, action: () => distribute(page, way) })),
+  ]);
 }
+
+// Ce que les menus proposent pour l'ordre de tabulation.
+const tabMenu = (page) => [
+  { key: 'm-view-tab-click', label: 'Numéroter au clic', checked: !!page.tabbing, action: () => toggleTabbing(page) },
+  { key: 'm-view-tab-place', label: 'D\'après la position des commandes', action: () => rankByPlace(page) },
+  { key: 'm-view-tab-none', label: 'Comme le dessin (aucun rang)', disabled: !ranked(page), action: () => setRanks(page, new Map(), 'clear') },
+];
 
 // Une ligne de la palette : un clic pose l'élément à une place libre, le glisser le pose où on le lâche.
 function palRow(spec, sym, name, title, cls = '', badge = null) {
@@ -624,7 +1317,11 @@ function renderPalette() {
   put(ui.side,
     h('div', { class: 'pal-sub' }, 'Variables du VI principal'),
     own.length ? own.map(varRow)
-      : h('p', { class: 'vd-note' }, 'Le VI principal n\'a ni entrée, ni sortie, ni variable locale à montrer : donnez-lui des variables sur son diagramme.'),
+      : h('p', { class: 'vd-note' }, 'Le VI principal n\'a ni entrée, ni sortie, ni variable locale à montrer : créez-en une ici, ou donnez-lui des variables sur son diagramme.'),
+    h('button', {
+      type: 'button', class: 'mini vd-new', dataset: { key: 'vd-new-var' }, onclick: () => shown && newVariable(shown),
+      title: 'Créer une variable locale dans le VI principal, et la poser sur la vue : son nom, son type, son rôle',
+    }, '+ Créer une variable…'),
     // Les globales du projet : un sous-VI montre une valeur, ou lit un réglage, sans passer par le VI principal.
     h('div', { class: 'pal-sub', dataset: { key: 'vd-globals' } }, 'Variables globales'),
     globals.length ? globals.map(varRow)
@@ -642,8 +1339,10 @@ function renderCanvas(force) {
   const vars = variablesOf(page);
   const fields = fieldsOf(page);
   // Ce dont dépend le dessin : les éléments, les variables et leurs types, la fenêtre, les types du projet, les fichiers.
-  const signature = JSON.stringify([page.project, hand ? page.model.page : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types, page.files]);
-  if (!force && signature === drawn) {
+  const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types,
+    page.files, themeOf(page), !!page.tabbing]);
+  const restyled = styleCanvas(page);
+  if (!force && !restyled && signature === drawn) {
     paintSelection();
     return;
   }
@@ -657,20 +1356,27 @@ function renderCanvas(force) {
     ui.note.replaceChildren(
       h('p', {}, h('strong', {}, 'La page de cette vue est écrite à la main.')),
       h('p', {}, `Le programme ouvre ${page.dir}/${page.model.page} dans sa fenêtre ; elle lit et règle les variables par filaire.js. Les réglages de la fenêtre sont dans la fiche, à droite.`),
+      h('p', {}, 'Elle s\'écrit ici, dans le sous-onglet « Page » ; ses feuilles de style et ses scripts ont le leur.'),
+      ...(keepsElements(page) ? [h('p', { dataset: { key: 'vd-kit' } },
+        `Elle garde les éléments de Filaire : chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par ${KIT_MODULE}, que le programme fournit, et vit comme dans une vue dessinée.`)] : []),
       h('p', {}, 'Pour dessiner la vue ici, à la place de cette page, choisissez « Dessinée ici » dans la fiche. Le fichier de la page reste dans son dossier.'),
       h('div', { class: 'insp-actions' },
+        h('button', { type: 'button', dataset: { key: 'vd-write-page' }, onclick: () => showPane(page, String(page.model.page)) }, 'Écrire la page'),
         h('button', { type: 'button', dataset: { key: 'vd-open-folder' }, onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier de la vue')));
     return;
   }
   Object.assign(ui.stage.style, { width: win.w * zoom + 'px', height: win.h * zoom + 'px' });
   Object.assign(ui.win.style, { width: win.w + 'px', height: win.h + 'px', transform: zoom === 1 ? '' : `scale(${zoom})` });
-  ui.tag.textContent = `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '');
+  ui.tag.textContent = page.tabbing ? 'Ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir. Échap pour finir.'
+    : `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '');
+  ui.sheet.classList.toggle('tabbing', !!page.tabbing);
   const list = viewItems(itemsOf(page), vars, fields);
+  // Chaque boîte porte le nom de son élément, comme dans la page du programme : la feuille de style de la vue le nomme.
   els = drawView(ui.sheet, list, {
-    fields, variables: vars, editing: true, ids: false,
+    fields, variables: vars, editing: true, ids: true,
     value: (it) => initialOf(it.v, it.type, fields),
     image: () => '',
-    html: frameHtml,
+    html: (node, text) => blockHtml(page, node, text),
   });
   for (const e of els.values()) {
     const it = e.it;
@@ -680,6 +1386,11 @@ function renderCanvas(force) {
     e.box.title = it.decor ? '' : it.missing ? `« ${it.item.var} » : ${hasGlobals(page) ? 'ni le VI principal ni les variables globales du projet n\'ont' : 'le VI principal n\'a pas'} cette variable, ou son type ne se montre pas.`
       : it.loose ? 'Cet élément n\'est lié à aucune variable : glissez-en une dessus, ou choisissez-la dans sa fiche.'
         : it.unfit ? `La forme « ${FORMS[it.item.kind]} » ne convient pas à « ${it.v.name} » : l'élément prend la forme « ${nameOf(it.style, it.control)} ».` : '';
+    // L'ordre de tabulation, tant qu'on le règle : le rang de ce qui prend le clavier, ou un point s'il n'en a pas.
+    if (page.tabbing && takesKeyboard(it)) {
+      const rank = tabRank(it.item);
+      e.box.append(h('span', { class: 'vd-rank' + (rank ? '' : ' none'), dataset: { rank: String(rank) }, title: rank ? `Rang de tabulation : ${rank}` : 'Sans rang : après ceux qui en ont un' }, rank ? String(rank) : '·'));
+    }
   }
   if (!list.length) {
     const some = vars.some((v) => v.scope !== 'local');
@@ -725,10 +1436,19 @@ function sheetPoint(e) {
 
 function onDown(e) {
   const page = shown;
-  if (!page || handWritten(page) || e.button !== 0 || e.target.closest('.vd-grip, .vd-empty')) return;
+  const target = aimed(e);
+  if (!page || handWritten(page) || e.button !== 0 || target.closest('.vd-grip, .vd-empty')) return;
   const zoom = zoomOf(page);
-  const box = e.target.closest('.face-item');
+  const box = target.closest('.face-item');
   ui.sheet.focus({ preventScroll: true });
+  if (page.tabbing) {
+    // On règle l'ordre de tabulation : un clic sur une commande lui donne son rang ; un clic sur le fond finit.
+    e.preventDefault();
+    const el = box ? els.get(box.dataset.key) : null;
+    if (el) tabClick(page, el.it);
+    else toggleTabbing(page, false);
+    return;
+  }
   if (!box) {
     // Le fond : un cadre de sélection, qui prend ce qu'il touche ; un simple clic ne choisit plus rien.
     const from = sheetPoint(e);
@@ -775,7 +1495,7 @@ function onDown(e) {
   } else if (!page.sel.has(key)) {
     choose(page, [key]);
   }
-  const grip = e.target.closest('.face-grip')?.dataset.grip;
+  const grip = target.closest('.face-grip')?.dataset.grip;
   const moved = [...page.sel].map((k) => els.get(k)).filter(Boolean).map((el) => ({ el, ...rectOf(el.box) }));
   const start = { x: e.clientX, y: e.clientY };
   const own = { ...rectOf(box) };
@@ -862,7 +1582,7 @@ function onDrop(e) {
   if (!spec) return;
   // Une variable lâchée sur un élément qui n'en a pas s'y lie ; ailleurs, elle arrive avec le sien — un élément déjà
   // lié ne change pas de variable sur un geste qui a pu le viser sans le vouloir : sa fiche le fait.
-  const box = e.target.closest?.('.face-item');
+  const box = aimed(e).closest?.('.face-item');
   const over = box ? els.get(box.dataset.key) : null;
   if (spec.var && over && !over.it.decor && over.it.loose) {
     bindItem(page, over.it.key, spec.var);
@@ -877,7 +1597,7 @@ function onContext(e) {
   if (!page || handWritten(page)) return;
   e.preventDefault();
   const at = sheetPoint(e);
-  const box = e.target.closest('.face-item');
+  const box = aimed(e).closest('.face-item');
   if (!box) {
     showMenu(e.clientX, e.clientY, [
       { label: 'Ajouter un texte', action: () => addItem(page, { kind: 'label' }, at) },
@@ -888,6 +1608,9 @@ function onContext(e) {
       { label: 'Coller', hint: 'Ctrl+V', disabled: !clip.length, action: () => pasteItems(page, clip) },
       { label: 'Tout choisir', hint: 'Ctrl+A', disabled: !els.size, action: () => choose(page, [...els.keys()]) },
       { label: 'Poser les entrées et les sorties du VI principal', action: () => addAll(page) },
+      { label: 'Créer une variable…', action: () => newVariable(page) },
+      '-',
+      { label: 'Ordre de tabulation', items: tabMenu(page) },
     ]);
     return;
   }
@@ -907,7 +1630,8 @@ function onContext(e) {
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
     keys.length > 1 ? {
       label: 'Aligner',
-      items: SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })),
+      items: [...SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })), '-',
+        ...SPREADS.map(([way, label]) => ({ label, disabled: keys.length < 3, action: () => distribute(page, way) }))],
     } : null,
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     '-',
@@ -919,18 +1643,24 @@ function onContext(e) {
 // barre de l'onglet : rien si l'onglet affiché n'est pas le sien, ou si sa page est écrite à la main. « some » : des éléments
 // sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments.
 export function designerEdit() {
-  const page = mine();
+  const page = drawing();
   if (!page || handWritten(page)) return null;
   return {
     some: page.sel.size > 0,
     several: page.sel.size > 1,
+    many: page.sel.size > 2,
     full: clip.length > 0,
     any: els.size > 0,
     sides: SIDES,
+    spreads: SPREADS,
     front: () => reorder(page, [...page.sel], true),
     back: () => reorder(page, [...page.sel], false),
     align: (side) => align(page, side),
+    spread: (way) => distribute(page, way),
+    tabOrder: tabMenu(page),
     addAll: () => addAll(page),
+    newVariable: () => newVariable(page),
+    takeOver: () => takeOver(page),
     copy: () => {
       clip = clone(chosenItems(page));
     },
@@ -949,7 +1679,7 @@ export function designerEdit() {
 
 // Les raccourcis de l'onglet : annuler et rétablir partout ; le reste, quand le clavier n'est pas dans un panneau.
 export function designerKey(e) {
-  const page = mine();
+  const page = drawing();   // un texte de la vue a le clavier de sa zone de saisie, et son annulation
   if (!page) return false;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
@@ -968,7 +1698,8 @@ export function designerKey(e) {
     return true;
   }
   if (e.key === 'Escape') {
-    choose(page, []);
+    if (page.tabbing) toggleTabbing(page, false);
+    else choose(page, []);
     return true;
   }
   if (mod && key === 'a') {
@@ -1033,10 +1764,12 @@ export function renderViewInspector(rootEl, page, titleLine) {
       h('p', { class: 'insp-hint', 'data-key': 'vw-count' }, `${chosen.length} éléments choisis : les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire.`),
       h('div', { class: 'insp-actions' },
         [['left', 'Aligner à gauche'], ['right', 'À droite'], ['top', 'En haut'], ['bottom', 'En bas']].map(([side, label]) => h('button', { type: 'button', onclick: () => align(page, side) }, label)),
+        chosen.length > 2 ? SPREADS.map(([way, label]) => h('button', { type: 'button', 'data-key': 'vw-spread-' + way, onclick: () => distribute(page, way) }, label)) : null,
         h('button', { type: 'button', class: 'danger', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')));
     return;
   }
   const hand = handWritten(page);
+  const kit = hand && keepsElements(page);
   const win = windowOf(page);
   const side = (k, label, hint) => field(label, textInput('vw-' + k, String(win[k]), (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -1060,8 +1793,14 @@ export function renderViewInspector(rootEl, page, titleLine) {
     h('div', { class: 'insp-sides' }, side('w', 'Largeur', 'La largeur de la fenêtre, en pixels : celle du canevas.'), side('h', 'Hauteur', 'Sa hauteur.')),
     field('Au démarrage', select('vw-start', win.start ?? '', [['', 'Fenêtre à cette taille'], ['maximized', 'Fenêtre agrandie'], ['fullscreen', 'Plein écran']],
       (v) => setWindow(page, { start: v })), 'En plein écran, la fenêtre n\'a ni barre de titre ni croix : Alt+F4 la ferme ; prévoyez un bouton « Arrêter ».'),
-    hand ? null : field('Contenu de la fenêtre', select('vw-fit', win.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle de la fenêtre']],
-      (v) => setWindow(page, { fit: v })), 'À sa taille : les éléments gardent leurs pixels, centrés dans une fenêtre plus grande. À l\'échelle : ils grandissent et rétrécissent avec elle, leurs proportions gardées.'),
+    hand && !kit ? null : field('Contenu de la fenêtre', select('vw-fit', win.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle de la fenêtre']],
+      (v) => setWindow(page, { fit: v })), (kit ? 'Pour la zone que la page a gardée (#filaire-zone). ' : '')
+      + 'À sa taille : les éléments gardent leurs pixels, centrés dans une fenêtre plus grande. À l\'échelle : ils grandissent et rétrécissent avec elle, leurs proportions gardées.'),
+    field('Thème', select('vw-theme', win.theme === 'dark' || win.theme === 'system' ? win.theme : '', [['', 'Clair'], ['dark', 'Sombre'], ['system', 'Comme le système']],
+      (v) => setWindow(page, { theme: v })), hand
+      ? 'Sombre : la balise <html> de la page porte data-theme="dark", que sa feuille de style lit, et les boîtes de dialogue du programme sont sombres. Comme le système : quand la machine où il tourne l\'est.'
+      : 'L\'aspect de la fenêtre du programme, que le canevas montre. Comme le système : sombre quand la machine où il tourne l\'est. '
+        + 'Ses couleurs s\'ajustent dans « Style », par les variables « --… » : sous « :root » pour le thème clair, sous « :root[data-theme="dark"] » pour le sombre.'),
     field('À la fin du diagramme', select('vw-end', win.end === 'close' ? 'close' : '', [['', 'La fenêtre reste'], ['close', 'La fenêtre se ferme']],
       (v) => setWindow(page, { end: v })), 'La fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
     field('À la fermeture de la fenêtre', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
@@ -1069,10 +1808,17 @@ export function renderViewInspector(rootEl, page, titleLine) {
     h('div', { class: 'insp-sub' }, 'Dossier de la vue'),
     h('p', { class: 'insp-hint', 'data-key': 'vw-files' }, filesText(page)),
     hand ? null : h('p', { class: 'insp-hint' },
-      'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle les variables.'),
+      'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle les variables. '
+      + 'Ils s\'écrivent ici, dans les sous-onglets « Style » et « Script ».'),
+    kit ? h('p', { class: 'insp-hint', 'data-key': 'vw-kit' },
+      `La page garde les éléments de Filaire : elle charge ${KIT_MODULE}, qui dessine chaque boîte portant data-filaire. perso.css et perso.js, rangés dans ce dossier, sont chargés une fois ces éléments dessinés.`) : null,
     h('div', { class: 'insp-actions' },
       h('button', { type: 'button', 'data-key': 'vw-folder', onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier'),
-      hand ? null : h('button', { type: 'button', 'data-key': 'vw-image', onclick: () => importImage(page) }, 'Importer une image…')));
+      hand ? null : h('button', { type: 'button', 'data-key': 'vw-image', onclick: () => importImage(page) }, 'Importer une image…'),
+      hand ? null : h('button', {
+        type: 'button', 'data-key': 'vw-take', onclick: () => takeOver(page),
+        title: `Écrit ${TAKEN_PAGE} d'après ce dessin, une fois pour toutes : la page est ensuite à vous, à écrire dans le sous-onglet « Page ». Le dessin est gardé.`,
+      }, 'Reprendre la page à la main…')));
 }
 
 function filesText(page) {
@@ -1098,6 +1844,104 @@ async function setMode(page, hand) {
         if (!Array.isArray(m.items)) m.items = [];
       });
     }
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Reprendre la page à la main
+// ------------------------------------------------------------------------------------------------------------------
+
+// La page que « Reprendre la page à la main » écrit : le programme la sert à « / ».
+const TAKEN_PAGE = 'index.html';
+
+// Le HTML d'un bloc, tel que la page l'écrira : ce que le navigateur en comprend — la page du programme le posait
+// d'un coup dans sa boîte, balises refermées —, sans ses scripts : posés ainsi ils ne s'exécutaient pas, écrits dans la
+// page ils le feraient. Lu dans un document à part : rien ne s'y charge, rien ne s'y exécute.
+function blockText(text) {
+  const box = document.implementation.createHTMLDocument('').createElement('div');
+  box.innerHTML = text;
+  const scripts = box.querySelectorAll('script');
+  for (const node of scripts) node.remove();
+  return { html: box.innerHTML, scripts: scripts.length };
+}
+
+// Ce que la page reprise montre : les éléments du dessin, chacun à sa place et à sa taille, dans l'ordre du modèle ;
+// et les variables locales et globales qu'ils montrent, avec leur rôle — une page écrite à la main ne lie celles-là que
+// si la vue les nomme (« vars »).
+function takenOver(page) {
+  const vars = variablesOf(page);
+  const fields = fieldsOf(page);
+  const win = windowOf(page);
+  // Une variable se nomme par son nom, plus lisible que son identifiant, tant que ce nom ne désigne qu'elle.
+  const said = (v) => (variableOf(vars, v.name) === v ? v.name : v.id);
+  const entries = [];
+  const linked = [];
+  let scripts = 0;
+  for (const it of viewItems(itemsOf(page), vars, fields)) {
+    const size = sizeOf(it);
+    const e = { id: it.key, item: it.item, x: Number(it.item.x) || 0, y: Number(it.item.y) || 0, w: it.item.w > 0 ? it.item.w : size.w, h: it.item.h > 0 ? it.item.h : size.h };
+    // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas.
+    e.outside = e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0);
+    if (it.decor) {
+      e.decor = it.decor;
+      if (it.decor === 'html') {
+        const block = blockText(typeof it.item.html === 'string' ? it.item.html : '');
+        e.html = block.html;
+        scripts += block.scripts;
+      }
+    } else if (it.loose) {
+      e.loose = true;
+      e.said = saidOf(it.item, { role: it.control ? 'control' : 'indicator' });
+    } else {
+      const more = moreOf(it, vars, fields);
+      e.said = saidOf(it.item, { variable: said(it.v), more: more.map(said) });
+      for (const v of [it.v, ...more]) if (!linked.includes(v)) linked.push(v);
+    }
+    entries.push(e);
+  }
+  return { html: pageOf(entries), entries, scripts, linked: linked.filter((v) => v.scope === 'local' || isGlobal(v)) };
+}
+
+// Écrit la page de la vue d'après son dessin, une fois pour toutes, et la rend à l'utilisateur : la vue devient une vue
+// écrite à la main, dont la page garde les éléments de l'outil. Le dessin reste dans le modèle ; « Dessinée ici » y revient.
+async function takeOver(page) {
+  if (handWritten(page)) return;
+  try {
+    const disk = await api.viewText(page.project, TAKEN_PAGE);
+    const taken = takenOver(page);
+    const hidden = taken.entries.filter((e) => e.outside).length;
+    const edited = page.texts.get(TAKEN_PAGE);
+    const notes = [
+      `Filaire écrit ${page.dir}/${TAKEN_PAGE} d'après ce dessin : ${taken.entries.length} élément${taken.entries.length > 1 ? 's' : ''}, chacun à sa place. `
+        + 'La page est ensuite à vous, dans le sous-onglet « Page » : Filaire ne la récrit plus, et ce que vous changerez au dessin ne s\'y verra pas.',
+      'Le dessin est gardé : « Dessinée ici », dans la fiche de la vue, y revient.',
+    ];
+    if (disk.present) notes.push(`${TAKEN_PAGE} existe déjà dans le dossier de la vue : il est remplacé` + (edited?.loaded && edited.text !== edited.saved ? ', avec ce que vous y avez écrit sans l\'enregistrer.' : '.'));
+    if (taken.scripts) notes.push(`${taken.scripts > 1 ? 'Les scripts des blocs de HTML ne sont pas repris : ils' : 'Le script d\'un bloc de HTML n\'est pas repris : il'} ne s'exécutai${taken.scripts > 1 ? 'en' : ''}t pas dans la fenêtre.`);
+    if (hidden) notes.push(`${hidden} élément${hidden > 1 ? 's sont' : ' est'} hors de la fenêtre : ${hidden > 1 ? 'ils restent' : 'il reste'} dans la page, caché${hidden > 1 ? 's' : ''} (« hidden »).`);
+    const yes = await askConfirm({
+      title: 'Reprendre la page à la main ?',
+      message: notes.flatMap((text, k) => (k ? [h('br'), h('br'), text] : [text])),
+      okLabel: disk.present ? 'Remplacer la page' : 'Écrire la page',
+      danger: !!disk.present,
+    });
+    if (!yes || handWritten(page)) return;
+    const res = await api.saveViewText(page.project, TAKEN_PAGE, taken.html, disk.digest);
+    viewTextWritten(page, TAKEN_PAGE, taken.html, res.digest);
+    await reloadView(page, true);   // le dossier de la vue a un fichier de plus
+    changeView(page, (m) => {
+      m.page = TAKEN_PAGE;
+      const lines = Array.isArray(m.vars) ? m.vars : [];
+      for (const v of taken.linked) {
+        if (lines.some((x) => x && (x.var === v.id || x.var === v.name))) continue;
+        lines.push(v.role === 'control' ? { var: v.id, role: 'control' } : { var: v.id });
+      }
+      if (lines.length) m.vars = lines;
+    });
+    showPane(page, TAKEN_PAGE);
+    toast(`La page est écrite : ${page.dir}/${TAKEN_PAGE}. Elle est à vous ; « Aperçu » la joue sans compiler.`, 'info', 8000);
   } catch (err) {
     reportError(err);
   }
@@ -1158,6 +2002,9 @@ function placeFields(page, it, set) {
     h('div', { class: 'insp-sides' },
       whole('w', 'Largeur', `Vide : sa largeur d'office (${r.w} à présent).`, 10, it.item.w > 0 ? String(it.item.w) : '', true),
       whole('h', 'Hauteur', `Vide : celle de son contenu (${r.h} à présent).`, 10, it.item.h > 0 ? String(it.item.h) : '', true)),
+    takesKeyboard(it) ? whole('tab', 'Rang de tabulation',
+      'La touche Tab passe d\'abord par les éléments qui ont un rang, du plus petit au plus grand, puis par les autres, dans l\'ordre du dessin. Vide : sans rang. '
+      + '« Tabulation », dans la barre, les donne au clic.', 1, tabRank(it.item) ? String(tabRank(it.item)) : '', true) : null,
   ];
 }
 
@@ -1214,7 +2061,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       put(rootEl,
         field('HTML', textInput('vi-html', it.props.html ?? '', (v) => set({ html: v.replace(/\s+$/, '') }), true),
           `Posé tel quel dans la page, dans une boîte nommée « #${key} ». Un script ne s'y exécute pas : écrivez-le dans perso.js, où « filaire » lit et règle les variables.`),
-        h('p', { class: 'insp-hint' }, 'Le canevas le montre sans ses images ni la feuille de style de la vue ; la fenêtre du programme le montre entier.'));
+        h('p', { class: 'insp-hint' }, 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais inerte : sans script, sans lien, sans rien charger d\'ailleurs. '
+          + 'La fenêtre du programme le montre entier.'));
     }
     put(rootEl, placeFields(page, it, set), actions);
     return;

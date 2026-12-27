@@ -27,14 +27,43 @@ paths:
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :
   jamais d'armement sur une globale, que plusieurs VI lisent. Une constante est toujours un indicateur.
   Les essais : `tests/test_ui_globales_ihm.py`.
+- **Les textes d'une vue web et son canevas** (troisième étape) : `weblang.js` découpe et colore le CSS, le JavaScript et
+  le HTML pour l'éditeur de code (`editor.js`, `opts.language`), dit ce qui cloche et ce que la liste propose ; il
+  n'importe rien, et `tests/editeur.test.mjs` l'essaie sous Node. Le canevas de l'onglet « Vue web » est un arbre à part
+  (shadow DOM, hôte `.vd-page`) qui reprend la page du programme : la feuille de style de la vue s'y applique sans toucher
+  à l'éditeur. Tout ce qui y entre de l'utilisateur passe par `tamed`, `loadsElsewhere` et `blockHtml` (`designer.js`) :
+  rien ne s'y charge d'ailleurs que du dossier de la vue, rien ne s'y exécute, rien n'atteint l'hôte de l'arbre. Le thème
+  d'une vue (`window.theme`) est celui de la fenêtre du programme et du canevas, pas celui de l'éditeur. Un sous-onglet
+  nouveau entre au menu « Affichage » par `designerPanes`. Les essais : `tests/test_ui_vue_style.py` ; un essai lit le
+  canevas par `ARBRE` (`tests/test_ui_vue_dessinee.py`), et écrit `page.locator(":root")` — `"html"` et `"body"` trouvent
+  aussi ceux de l'arbre.
+- **L'aperçu d'une vue web** (`preview.js`) joue la vraie page — celle que le programme servirait, que l'outil sert à une
+  autre adresse de la boucle locale (`POST /api/view/preview` ; 127.0.0.2 et les suivantes, une par aperçu) — dans un
+  cadre fermé, devant un programme simulé (`simulation.js`). Cette adresse est un autre *site* que l'éditeur, donc un
+  autre processus du navigateur : un script de vue qui tourne sans fin ne fige que sa page. Ne jamais la ramener à un
+  autre port de 127.0.0.1 ; `tests/test_ui_vue_apercu.py` joue la boucle sans fin. `previewbridge.js` est un script
+  ordinaire, comme `filaire.js`, que l'outil met devant lui dans la page de l'aperçu : il porte à l'éditeur ce que la
+  page demande au programme, ses erreurs, un signe de vie chaque seconde, et rien d'autre. **La page de l'aperçu ne
+  commande rien à l'éditeur** — ni enregistrer, ni exécuter, ni ouvrir : elle peut venir du projet d'un autre. Un message
+  qu'elle envoie se vérifie — sa source, son adresse, sa clé — avant d'être lu. Ce qui lui est refusé se dit dans le
+  journal du volet, pas dans une boîte. Les essais : `tests/test_ui_vue_apercu.py`, `tests/test_vue_apercu.py`.
+- **Une page reprise à la main** (`viewpage.js`) garde les éléments de l'outil : une boîte par élément, que `vue.js`
+  habille (`data-filaire`). Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des
+  deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
+  `tests/test_ui_vue_reprise.py`, `tests/test_vue_reprise.py`.
+- `simulation.js`, `viewpage.js` et `viewgeom.js` (répartir, l'ordre de lecture) n'importent rien et ne touchent pas à
+  la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
+- Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
+  fichier, une clé, une ligne de code — se met entre accents graves.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.
 - **Deux thèmes** (`theme.js`, `docs/architecture.md` § 9, « Thème, barres et paramètres ») : `style.css` a deux palettes,
   `:root` et `:root[data-theme="dark"]`. Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa
   valeur dans les deux. Jamais de `@media (prefers-color-scheme)` : `ihm.html` charge la même feuille, et la fenêtre d'un
-  programme reste claire. Ce qui se dessine sur un canevas lit ses couleurs dans les variables et écoute `filaire-theme`
-  (`graph.js`). Tout écran nouveau se regarde dans les deux thèmes.
+  programme reste claire — sauf celle d'une vue web qui demande un thème (`vue.html`, `filaire.js`). Ce qui se dessine
+  sur un canevas lit ses couleurs dans les variables, là où il est dessiné, et écoute `filaire-theme` (`graph.js`). Tout
+  écran nouveau se regarde dans les deux thèmes.
 - Une commande nouvelle a son entrée dans la barre de menus (`menubar.js`), avec son raccourci ; un bouton qui n'a qu'un
   pictogramme (`icons.js`) porte son nom en `aria-label` et en `title`.
 - `replaceChildren(a, cond ? b : null)` écrit « null » dans la page : `h()` ignore un enfant nul, pas `replaceChildren`.

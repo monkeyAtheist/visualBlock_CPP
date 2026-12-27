@@ -21,10 +21,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
 | Exemples | 44 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
-| Cœur C++ | 49 fichiers, 35 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Cœur C++ | 49 fichiers, 36 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 59 fichiers, 32 000 lignes (`web/js/` : 58 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
-| Essais | 179 suites pytest, un peu plus de 2 000 essais, 92 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 65 fichiers, 35 000 lignes (`web/js/` : 63 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 184 suites pytest, un peu plus de 2 000 essais, 98 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -55,8 +55,13 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 - **La vue web** (après la 0.62.0, pas encore dans une version livrée) : l'IHM du programme se choisit par projet — aucune,
   la face-avant du VI principal, ou une vue web, rangée dans `ihm/`, que le programme sert à sa fenêtre et qui lit et règle
   ses variables. Elle se dessine dans l'éditeur (l'onglet « Vue web » : palette, canevas, propriétés ; `DemoVueDessinee`),
-  ou s'écrit à la main, en HTML, CSS et JavaScript, avec `filaire.js` (`DemoVueWeb`). Essayée sous Linux dans Chromium, et
-  sous Wine pour l'outil et le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+  ou s'écrit à la main, en HTML, CSS et JavaScript, avec `filaire.js` (`DemoVueWeb`). Sa feuille de style, son script et
+  sa page s'écrivent dans l'onglet, le canevas applique la feuille de style, et sa fenêtre a un thème — clair, sombre,
+  comme le système (troisième étape, première partie). « Aperçu » la joue sans compiler, avec son script, devant un
+  programme simulé ; une vue dessinée se reprend à la main, en une page qui garde ses éléments ; une variable se crée
+  depuis la palette, les éléments se répartissent, les commandes ont un ordre de tabulation (troisième étape, seconde
+  partie). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le programme ; ni dans Edge, ni sous un vrai
+  Windows, ni avec MSVC.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -237,6 +242,143 @@ le diagramme qui écrit une globale que la fenêtre règle est averti, non refus
 lit et s'écrit sous le verrou de l'IHM, sans celui que les tâches se partagent — c'était déjà le cas avant ce lot, qui ne
 l'a corrigé que pour les globales.
 
+## Après la 0.62, pas encore dans une version : la vue web, troisième étape (première partie)
+
+La carte du 27 décembre à 1 h 17 disait : « L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite ». L'utilisateur
+a fusionné les variables globales le même jour à 10 h 02 (temps universel), sans rien écrire : l'étape est partie de là,
+annoncée en deux parties (`docs/face-avant.md` garde l'annonce). Sur les thèmes, une carte lui a été posée — « Choisir ce
+que sont les thèmes d'une vue web » — et n'avait pas de réponse à la livraison de cette première partie : son premier
+choix, celui qui était conseillé, est construit. Fait sur une branche à part, sans changer le numéro de version :
+- dans l'onglet « Vue web », trois sous-onglets pour une vue dessinée — « Dessin », « Style » (`perso.css`), « Script »
+  (`perso.js`) —, aussi au menu « Affichage » ; pour une vue écrite à la main, « Vue », « Page » et les autres textes de son
+  dossier. Un texte s'écrit dans l'éditeur de code, qui colore le CSS, le JavaScript et le HTML, dit ce qui cloche et
+  propose ce que la vue a : ses éléments, ses variables, les fonctions de `filaire`, les couleurs du thème. Les textes sont
+  enregistrés avec la vue (Ctrl+S, et avant chaque compilation) ; un fichier changé ailleurs est relu, ou n'est pas écrasé
+  sans qu'on le demande ;
+- le canevas applique la feuille de style de la vue à mesure qu'on l'écrit, dans un arbre à part de la page de l'éditeur :
+  aucune de ses règles n'atteint l'éditeur. Il ne charge rien d'ailleurs que du dossier de la vue et n'exécute rien : un
+  bloc de HTML y est refait inerte, une déclaration qui nomme une adresse d'ailleurs n'y est pas appliquée ;
+- le thème de la fenêtre du programme, dans la fiche de la vue : clair, sombre, ou comme le système (`window.theme`). Le
+  canevas le montre, quel que soit le thème de l'éditeur ; la fenêtre est sombre dès son premier dessin, et suit la
+  machine ; la feuille de style de la vue ajuste les couleurs de chaque thème par des variables ; une page écrite à la
+  main le reçoit de `filaire.js` (`data-theme`, `filaire-theme`). Une vue claire ne change pas : son programme sert la même
+  page qu'avant, à l'octet près ;
+- dans le cœur : `/api/view/text`, qui lit et écrit un texte du dossier de la vue ; `theme` dans le modèle, sur la première
+  balise de la page et dans `vue.json` ;
+- l'aide (« Vue web ») ; le format des VI et celui de la vue n'ont pas bougé.
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le cœur — `/api/view/text`, le thème dans le modèle, dans la page et dans
+`vue.json` (`tests/test_vue_dessinee.py`, 28 essais) ; sous Node, les langages d'une vue (`tests/editeur.test.mjs`, par
+`tests/test_editeur.py`) ; dans Chromium, l'onglet et la fenêtre de trois programmes compilés
+(`tests/test_ui_vue_style.py`, 9 essais, rejoués trois fois de suite sans échec ; `tests/test_ui_vue_dessinee.py`, 20 essais) ;
+`tools/controles.sh`, sans remarque. Rejouées avec cela, 93 suites : les 75 de l'éditeur, puisque le canevas de l'onglet,
+la barre de menus et l'éditeur de code changent sous elles, et 18 du cœur et du runtime — la vue (ses étapes), les
+globales sur une IHM, l'IHM et la face-avant avec leurs serveurs, les graphes, le serveur web, l'application, l'API, le
+cœur, la fenêtre, les trois essais node de l'éditeur, l'embarquement, et Windows sous Wine avec MinGW-w64 croisé
+(`tests/test_windows.py`, 16 essais). 822 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun
+n'échoue.
+L'essai « rien ne se charge d'ailleurs » a été éprouvé à l'envers : la même feuille hostile, donnée au canevas sans son
+filtre, fait partir huit demandes ; avec lui, aucune. Il a aussi montré un défaut, corrigé : une adresse remplacée par
+`about:invalid` faisait écrire deux erreurs dans la console du navigateur ; la déclaration est maintenant retirée.
+Deux essais anciens ont été retouchés : `test_ui_vue_dessinee.py::test_le_decor_de_la_vue`, qui attendait le bloc de HTML
+dans un cadre (`iframe`) — il est refait inerte dans le canevas —, et `::test_la_vue_dessinee_ou_ecrite_a_la_main`, pour le
+réglage « Thème » et le bouton « Écrire la page ».
+Les écrans nouveaux ont été regardés dans les deux thèmes de l'éditeur, croisés avec les deux thèmes de la vue. Deux
+captures ont été refaites, l'onglet ayant maintenant ses sous-onglets (`docs/vue-dessinee.png`, `docs/globales-ihm.png`),
+et deux s'y ajoutent, `docs/vue-style.png` et `docs/vue-theme.png` : chacune vient de son bloc de `tests/apercu.py`,
+joué seul.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. Le canevas dans son arbre à part, les feuilles qu'il adopte et
+la relecture de la feuille de l'utilisateur n'ont été vus que dans Chromium ; « Comme le système », seulement par le
+réglage simulé de Chromium, pas par celui de Windows. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites de cette première partie.** Le canevas ne joue pas la vue : `perso.js` n'y tourne pas, et ce que la feuille de
+style va chercher hors du dossier de la vue — une image ou une police du réseau — ne s'y voit pas ; `vw`, `vh`, `@media`
+et `rem` y mesurent l'éditeur. Pas d'« Aperçu » encore. Le thème est un mot — clair, sombre, système — : pas d'autre jeu
+de couleurs que les deux palettes de l'outil, ajustées par la feuille de style.
+**Choisi sans lui, et modifiable** : les thèmes, construits sur le premier choix d'une carte restée sans réponse ; des
+sous-onglets plutôt que des onglets de fichiers ; la règle « rien ne se charge d'ailleurs » sur le canevas, pour qu'un
+projet reçu d'un autre s'ouvre sans risque ; la complétion et les remarques de l'éditeur de code, qu'il n'avait pas
+demandées.
+
+## Après la 0.62, pas encore dans une version : la vue web, troisième étape (seconde partie)
+
+La première partie livrée, la seconde a été faite à sa suite, comme annoncé — « Aperçu » sans compiler, « Reprendre la
+page à la main », créer une variable depuis la palette, répartir les éléments, l'ordre de tabulation —, sans autre message
+de l'utilisateur : ni la première partie ni la carte des thèmes n'avaient de réponse. Tout ce qu'elle a tranché l'a donc
+été sans lui (`docs/face-avant.md`, décisions 57 à 70). Faite sur la même branche, sans changer le numéro de version :
+- **« Aperçu »**, un sous-onglet de plus, aussi aux menus « Affichage » et « Exécution » : la page que le programme
+  servirait — ses éléments, sa feuille de style, son script —, telle qu'elle est dans l'éditeur, enregistrée ou non, jouée
+  dans un cadre sans rien compiler ; pour une vue dessinée comme pour une vue écrite à la main. En face d'elle, un
+  programme simulé : ses indicateurs se règlent à la main ou varient tout seuls, ses commandes montrent ce que la page a
+  réglé, un journal dit ce qu'elle a demandé, ce qui lui a été refusé et ses erreurs de script ; « Finir le diagramme » et
+  la commande d'arrêt de la vue montrent ce qu'elle fait à la fin. Le cadre a la taille de la fenêtre du programme ; tirer
+  son coin en essaie une autre, sans changer la vue. La page a son processus à elle : un script qui y tourne sans fin ne
+  fige qu'elle, le journal dit qu'elle ne répond plus, et l'éditeur n'y perd rien ;
+- **« Reprendre la page à la main »**, dans la fiche de la vue et au menu « Édition » : `index.html` est écrit dans le
+  dossier de la vue, une fois pour toutes, et la vue devient une vue écrite à la main. Le décor y est en HTML ordinaire ;
+  chaque élément lié à une variable y est une boîte d'une ligne, à sa place (`data-filaire`), que le programme habille
+  comme il dessinait la vue. Le dessin est gardé, et « Dessinée ici » y revient ;
+- **« Créer une variable »**, dans la palette, au menu « Édition » et au clic droit sur le fond : une variable locale du VI
+  principal, son accès posé sur le diagramme, son élément posé sur la vue ; le VI s'ouvre, modifié, sans être enregistré ;
+- **« Répartir en largeur », « Répartir en hauteur »**, pour trois éléments choisis au moins ; **l'ordre de tabulation**,
+  un rang par commande (`tab`), donné au clic, d'après la position, ou dans la fiche ;
+- dans le cœur : `POST /api/view/preview`, qui prépare ce que le programme servirait et le sert à une autre adresse de
+  la boucle locale — seize, de 127.0.0.2 à 127.0.0.17, ouvertes à la première demande, une par aperçu à tour de rôle :
+  un autre site que l'éditeur pour le navigateur, donc un autre processus ; une page écrite à la main qui charge
+  `filaire/js/vue.js` garde les éléments du modèle et emporte les modules de l'outil (`kit`, dans `/api/view`) ;
+- l'aide (« Vue web ») ; et un défaut ancien de sa fenêtre, corrigé : les lignes d'un sujet montraient les accents graves
+  au lieu de mettre le code en chasse fixe — vingt-huit lignes, dans quatre sujets. Le format des VI et celui de la vue
+  n'ont pas bougé : `tab` est un réglage d'élément de plus, que le cœur laisse passer.
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le cœur — ce que l'aperçu sert, ce qu'il prend de non enregistré, la page
+écrite à la main, l'aperçu qui remplace le précédent, ses adresses et ce qu'elles refusent (`tests/test_vue_apercu.py`,
+5 essais) ; la page à éléments, et le programme compilé qui la sert (`tests/test_vue_reprise.py`, 3 essais) ; l'outil
+fermé par sa fenêtre après un aperçu (`tests/test_app.py`, 10 essais) ; sous Node, le programme simulé, la page reprise
+et la géométrie d'un dessin (`tests/editeur.test.mjs`, par `tests/test_editeur.py`) ; dans Chromium, l'onglet
+(`tests/test_ui_vue_apercu.py`, 10 essais ; `tests/test_ui_vue_reprise.py`, 5 essais, dont la fenêtre d'un programme
+compilé qui sert la page reprise ; `tests/test_ui_vue_dessinee.py`, 23 essais) ; sous Wine avec MinGW-w64 croisé,
+l'outil de Windows, qui ouvre les adresses de l'aperçu et y sert ce que sert celui de Linux (`tests/test_windows.py`,
+16 essais) ; `tools/controles.sh`, sans remarque. En tout, 94 suites ont été jouées : les 77 de l'éditeur, puisque
+l'onglet, la barre de menus, la fenêtre d'aide et le serveur de l'outil changent sous elles, et 17 du cœur et du
+runtime — la vue (ses étapes), les globales sur une IHM, l'IHM et la face-avant avec leurs serveurs, les graphes,
+l'application, l'API, le cœur, la fenêtre, les trois essais node de l'éditeur, l'embarquement, et Windows sous Wine.
+699 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun n'échoue.
+La passe a d'abord compté cinq échecs, compris un à un avant d'être corrigés. Quatre venaient d'essais qui attendaient
+l'état d'avant, et ont été retouchés : `test_ui_vue_style.py` (deux essais : la barre de l'onglet a un sous-onglet de
+plus), `test_ui_vue_dessinee.py::test_deplacer_redimensionner_choisir` (le menu du fond a deux lignes de plus),
+`test_vue_dessinee.py::test_la_feuille_de_la_vue_suit_les_deux_themes` (la pastille d'un rang de tabulation prend la
+police de l'éditeur, `--font`, qui n'a pas de thème). Le cinquième a montré un défaut de l'éditeur, corrigé : le journal
+de l'aperçu précédent restait à l'écran jusqu'à ce que le suivant soit prêt, et l'on y lisait « La page s'est présentée
+au programme. » d'une page qui n'était plus là — `test_l_ordre_de_tabulation` s'y fiait, et envoyait la touche Tab à une
+page pas encore chargée. Le journal part maintenant avec sa page ; le scénario, rejoué soixante fois ensuite, n'a plus
+manqué. Les suites que ces corrections touchent ont été rejouées, avec l'embarquement et les contrôles ; les autres ont
+tourné sur un arbre qui ne diffère de celui qui est livré que par ce journal (`web/js/preview.js`), des essais et la
+documentation. Deux autres essais anciens avaient été retouchés en écrivant le lot : `test_ui_globales_ihm.py` (la note
+de la palette, qui propose maintenant de créer une variable) et `test_vue_dessinee.py` (`kit`, dans `/api/view`).
+Deux essais ont été éprouvés à l'envers. Sans l'attente du fil de l'aperçu à l'arrêt (`~App`), `tests/test_app.py` voit
+l'outil avorter. Servi à un autre port de 127.0.0.1, l'aperçu d'une boucle sans fin fige l'éditeur — six secondes sans
+réponse — ; servi à 127.0.0.2, l'éditeur répond en un dixième de seconde. Un essai s'y est ajouté à la relecture : une
+boucle dès la première ligne du script, qui fige la page avant qu'elle se soit présentée.
+L'aperçu et les rangs de tabulation ont été regardés dans les deux thèmes de l'éditeur, les rangs sur une vue claire et
+sur une vue sombre. Une capture s'ajoute, `docs/vue-apercu.png`, refaite sur le code livré ; quatre ont été refaites,
+l'onglet ayant un sous-onglet de plus (`docs/vue-dessinee.png`, `docs/vue-style.png`, `docs/vue-theme.png`,
+`docs/globales-ihm.png`) : chacune vient de son bloc de `tests/apercu.py`, joué seul.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. L'aperçu — un cadre dans la page de l'éditeur, servi à une
+autre adresse — n'a été vu que dans Chromium, sous Linux : le processus à part de la page, et l'éditeur qui survit à une
+boucle sans fin, n'ont été vus que là ; sous Windows, les seize adresses de la boucle locale ne sont ouvertes que par
+Wine. Que F5, dans une vraie fenêtre, ne recharge que la page de l'aperçu n'a pas été observé : l'essai envoie la touche
+à la page, pas au navigateur. L'arrêt de l'outil de Windows par sa fenêtre, après un aperçu, n'est pas essayé sous Wine,
+où son éditeur n'ouvre pas de fenêtre. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites de cette seconde partie.** L'aperçu ne joue pas le diagramme : rien n'y calcule, ses boîtes de dialogue ne s'y
+ouvrent pas, et un indicateur y montre ce qu'on lui donne, ou une variation de démonstration. Un seul aperçu à la fois.
+Une page reprise n'est plus récrite par Filaire et ne revient pas dans le dessin ; elle tient aux modules que le programme
+emporte. « Créer une variable » ne crée ni entrée, ni sortie, ni globale. L'ordre de tabulation ne vaut que pour les
+commandes et les blocs de HTML.
+**Choisi sans lui, et modifiable** : tout ce que cette partie a tranché. Ce qui pèse le plus : la page de l'aperçu ne
+commande rien à l'éditeur — Ctrl+S, quand elle a le clavier, n'enregistre pas la vue, et le journal le dit — ; la page
+reprise garde les éléments de Filaire au lieu d'être écrite tout en HTML ; la variable créée est une locale, à câbler.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -354,7 +496,7 @@ donne sous un vrai Windows.
 - Pour une vue web, c'est le modèle du designer qui fait foi, non le HTML sur le disque (26 décembre, par carte).
 - Une seule vue web par programme pour commencer ; des positions en pixels, mises à l'échelle de la fenêtre (26 décembre, 17 h 44).
 - Les variables globales du projet se lient aux IHM, la face-avant comme la vue web, dans un lot à part fait avant l'étape 3
-  de la vue web (27 décembre, par carte).
+  de la vue web (27 décembre, par carte) ; l'étape 3 — « CSS et JS édités dans Filaire, thèmes » — « vient ensuite ».
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
@@ -371,9 +513,19 @@ donne sous un vrai Windows.
   globales liées à une IHM ; les deux études lui ont été remises dans le document de conception. Il a tranché pour les
   globales le 27 décembre ; pour plusieurs vues, la décision lui revient. Deux questions restent sans réponse : ce qu'il attend de SDL ; s'il admet une bibliothèque tierce dans les
   programmes SDL. Et une règle changée en faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
-  et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. Et une question née
-  de la rencontre avec le thème sombre : dans l'éditeur en sombre, le canevas de la vue suit le thème, alors que la fenêtre
-  du programme reste claire — à lui montrer, et savoir s'il préfère un canevas toujours clair.
+  et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. La question née de la
+  rencontre avec le thème sombre — un canevas qui suivait le thème de l'éditeur — est réglée par la troisième étape : il
+  montre le thème de la vue.
+- **Les thèmes d'une vue web** (27 décembre) : la carte « Choisir ce que sont les thèmes d'une vue web » attend sa
+  réponse ; « Clair, sombre ou comme le système », son premier choix, est construit en attendant. À constater chez lui, dans
+  Edge : le canevas habillé par `perso.css`, et « Comme le système » sous Windows. Une règle prise sans lui, à lui dire :
+  le canevas ne charge rien d'ailleurs que du dossier de la vue.
+- **La fin de la troisième étape de la vue web** (27 décembre), faite sans autre message de lui : à constater chez lui,
+  dans Edge, l'aperçu — un cadre dans la page de l'éditeur, servi à une autre adresse de la machine (127.0.0.2 et les
+  suivantes) —, et qu'une boucle sans fin écrite dans « Script » n'y fige que la page, pas l'éditeur. Trois règles prises
+  sans lui, à lui dire : la page de l'aperçu ne commande rien à l'éditeur (Ctrl+S n'enregistre pas quand elle a le
+  clavier) ; la page reprise à la main garde les éléments de Filaire, au lieu d'être tout en HTML ; « Créer une variable »
+  crée une locale. Et une question : s'il veut que l'aperçu joue aussi le diagramme, ce qui est un autre travail.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -419,10 +571,36 @@ donne sous un vrai Windows.
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait échouer
   deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la hauteur de
-  l'arborescence. Après avoir ajouté un exemple, jouer les 74 suites `test_ui_*` : 34 minutes ici, l'une après l'autre.
+  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 77 aujourd'hui) :
+  47 minutes ici, l'une après l'autre.
 - **Une règle qui change laisse des essais qui la tenaient.** Deux essais attendaient encore qu'une vue web refuse une
   variable globale, hors des suites du lot : avant de dire qu'une règle a changé, chercher son ancien message dans
   `tests/` (`grep`).
+- **Un essai qui cherche un morceau de texte ne voit pas ce qui l'entoure.** L'aide montrait des accents graves dans
+  vingt-huit lignes de quatre sujets, depuis qu'elles existaient : chaque essai y trouvait sa phrase. C'est en regardant
+  la fenêtre qu'on l'a vu. Un écran nouveau se regarde, en plus de s'essayer ; et l'essai de l'aide de la vue web refuse
+  maintenant un accent grave resté à l'écran.
+- **Un cadre servi à un autre port de la même machine tourne sur le fil de la page qui le tient.** Une autre origine
+  n'est pas un autre processus : c'est le site — le nom de la machine — qui en décide. L'aperçu, d'abord servi à un autre
+  port de 127.0.0.1, laissait une boucle sans fin d'un script de vue figer l'éditeur entier ; aucun essai ne le montrait,
+  puisque aucun n'écrivait de script fautif. Avant de livrer ce qui exécute le code de l'utilisateur, lui donner le pire :
+  une boucle qui ne finit pas. Et une page neuve du même site est remise dans le processus de l'ancienne, même figé :
+  d'où une adresse par aperçu.
+- **Un fil que l'outil garde s'attend à la fin, et un essai le tient.** L'adresse de l'aperçu est écoutée par un fil de
+  l'outil : sans son attente dans `~App`, l'outil avorte à la fermeture de sa fenêtre au lieu de finir. Les suites
+  arrêtent presque toutes l'outil d'un signal, ce qui ne passe pas par là : `tests/test_app.py` ferme la fenêtre après un
+  aperçu, et l'essai a été éprouvé à l'envers — l'attente retirée, il échoue.
+- **Un essai qui attend une ligne déjà à l'écran n'attend rien.** L'essai de l'ordre de tabulation relançait l'aperçu,
+  attendait « La page s'est présentée au programme. » au journal, puis envoyait la touche Tab à la page. La ligne de
+  l'aperçu précédent y était encore : de temps en temps, selon la charge de la machine, la touche partait vers une page
+  pas encore chargée. Rejoué en boucle avec les événements de la page, l'essai a montré un défaut de l'éditeur plutôt
+  qu'une attente à ajouter — un journal qui survivait à sa page. Ce qu'un essai attend doit être dit par ce qu'il vient
+  de provoquer, et par rien d'autre.
+- **L'échelle simulée d'un contexte de Playwright n'atteint pas une page d'un autre processus.** À
+  `device_scale_factor=2`, la page de l'aperçu, isolée, se dessine à mi-taille dans son cadre, et un clic à ses
+  coordonnées la manque : c'est l'émulation, pas l'éditeur — un navigateur lancé pour de bon à l'échelle deux
+  (`--force-device-scale-factor=2`) la montre à sa taille. Le bloc de la capture de l'aperçu, dans `tests/apercu.py`,
+  lance le sien ainsi ; les essais, à l'échelle un, n'en souffrent pas.
 
 ## Les documents
 
