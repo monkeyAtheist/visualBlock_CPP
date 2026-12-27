@@ -177,15 +177,15 @@ relue. L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite. »
    Accordé dans la nuit du 26 au 27 décembre à la nouvelle interface de l'éditeur, entrée dans `main` entre-temps : l'onglet
    prend les deux palettes, et le menu « Édition » agit sur ses éléments et range les commandes de sa barre.
 3. Ce que l'on ajoute à la main à une vue dessinée, dans Filaire, en deux parties.
-   **Première partie faite le 27 décembre, sur une branche, sans numéro de version encore** (`web/js/weblang.js`,
+   **Première partie faite le 27 décembre, dans `main` le soir même, sans numéro de version encore** (`web/js/weblang.js`,
    `web/js/designer.js`, `src/view.cpp`) : la feuille de style et le script de la vue (`perso.css`, `perso.js`) écrits dans
    les sous-onglets « Style » et « Script » de l'onglet « Vue web », dans l'éditeur de code, qui colore le CSS, le
    JavaScript et le HTML et propose ce que la vue a ; la page et les fichiers d'une vue écrite à la main, dans les leurs ; le
    canevas, qui applique la feuille de style sans rien charger d'ailleurs que du dossier de la vue ; et le thème de la
    fenêtre du programme — clair, sombre, ou comme le système —, que la feuille de style ajuste par des variables.
-   **Les thèmes attendent sa réponse** à la carte du 27 décembre (`docs/face-avant.md`) : le premier de ses quatre choix
-   est construit.
-   **Seconde partie faite le 27 décembre, sur une branche, sans numéro de version encore** (`web/js/preview.js`,
+   **Les thèmes sont ceux qu'il a choisis** par carte le 27 décembre à 18 h 03 (`docs/face-avant.md`) : « Clair, sombre ou
+   comme le système », le premier des quatre choix, qui était construit.
+   **Seconde partie faite le 27 décembre, dans `main` le soir même, sans numéro de version encore** (`web/js/preview.js`,
    `web/js/simulation.js`, `web/js/previewbridge.js`, `web/js/viewpage.js`, `web/js/viewgeom.js`, `web/js/designer.js`,
    `src/view.cpp`, `src/server.cpp`) : « Aperçu », un sous-onglet qui joue la vraie page de la vue sans compiler, avec sa
    feuille de style et son script, devant un programme simulé dont on règle les indicateurs et dont on lit les commandes ;
@@ -211,7 +211,8 @@ demandent aujourd'hui une copie (`flg::x.get()`) ; plusieurs éléments pour une
 **Ce que les trois étapes laissent.** Un programme lancé que l'on verrait changer sans le recompiler (la vue est compilée
 dedans ; « Aperçu » la joue sans compiler, mais devant un programme simulé) ; un aperçu qui jouerait aussi le diagramme et
 ses boîtes de dialogue ; plusieurs vues dans un projet, étudiées le 26 décembre et à décider ; une vue pour un VI exécuté
-seul ; selon sa réponse à la carte des thèmes, d'autres jeux de couleurs ou un éditeur de thème ; « Créer une variable »
+seul ; d'autres jeux de couleurs ou un éditeur de thème, qu'il n'a pas retenus sur sa carte du 27 décembre ; « Créer une
+variable »
 pour une entrée, une sortie ou une variable globale (elle crée une variable locale) ; « Importer une image… », qui passe
 par la boîte du navigateur web et non par le navigateur de fichiers de Filaire, arrivé dans `main` pendant la deuxième
 étape (`browse`, `web/js/workspace.js`). Réglés par la troisième étape : les fichiers de la vue écrits dans l'éditeur (des
