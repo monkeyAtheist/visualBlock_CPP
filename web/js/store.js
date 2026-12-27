@@ -455,6 +455,7 @@ export async function reloadView(page, quiet = false) {
     page.declared = Array.isArray(vi?.variables) ? vi.variables : [];
     page.files = res.files || [];
     page.dir = res.dir || '';
+    page.kit = !!res.kit;   // sa page écrite à la main garde les éléments de l'outil
     if (!(quiet && (page.unsaved || res.digest === page.digest))) {
       const text = JSON.stringify(res.model);
       if (page.loaded && text !== JSON.stringify(page.model)) {
@@ -622,6 +623,16 @@ export function viewTextEdited(page, entry, text) {
   viewDirty(page);
   if (was !== page.dirty) emit('tabs');
   emit('view-text-edited', { page, entry });
+}
+
+// Une commande de l'onglet vient d'écrire ce texte dans le dossier de la vue (la page reprise à la main) : l'onglet le
+// tient pour lu, et enregistré.
+export function viewTextWritten(page, name, text, digest) {
+  const entry = viewText(page, name);
+  Object.assign(entry, { text, saved: text, digest, present: true, loaded: true, error: '' });
+  viewDirty(page);
+  emit('view-text', { page, entry });
+  emit('tabs');
 }
 
 async function saveViewText(page, entry) {

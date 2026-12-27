@@ -454,7 +454,7 @@ def test_la_feuille_de_la_vue_suit_les_deux_themes():
     clair, sombre = palette(editeur, ":root"), palette(editeur, ':root[data-theme="dark"]')
     prises = set(re.findall(r"var\((--[\w-]+)", css))
     assert len(prises) > 10 and prises - clair == {"--tc"}      # la couleur d'un type : c'est sa classe (.t-…) qui la pose
-    assert prises - sombre == {"--tc", "--mono"}                # une police n'a pas de thème
+    assert prises - sombre == {"--tc", "--mono", "--font"}      # une police n'a pas de thème
     page = lue("vue.html")
     assert "filaire/style.css" in page and "filaire/vue.css" in page and "theme.js" not in page and "localStorage" not in page
     assert re.findall(r"<html[^>]*>", page) == ['<html lang="fr" translate="no">'] and "getAttribute('data-theme-pref')" in page
@@ -548,7 +548,7 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
     chemin = os.path.join(d, "ihm", "principale", "vue.ihm.json")
     with Server(workspace=str(ws)) as srv:
         code, lue = srv.get("/api/view?project=Compteur")
-        assert code == 200 and sorted(lue) == ["digest", "dir", "files", "model", "name"]
+        assert code == 200 and sorted(lue) == ["digest", "dir", "files", "kit", "model", "name"] and lue["kit"] is False
         assert lue["files"] == [{"path": f, "size": len(FICHIERS[f])} for f in ("logo.png", "perso.css", "perso.js")]
         assert lue["model"]["window"] == MODELE["window"] and [x["id"] for x in lue["model"]["items"]] == [x["id"] for x in MODELE["items"]]
         assert lue["model"]["items"][6]["var"] == "mémo"                           # tel qu'il est écrit : l'outil ne remplace pas un nom par un identifiant

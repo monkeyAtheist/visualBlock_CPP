@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62, vue web écrite à la main puis dessinée, variables globales sur une IHM) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -130,7 +130,8 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
 
 **Contenu.**
 - Éléments : jauge (cadran), réservoir ou thermomètre, onglets, table (un tableau de clusters réglé case par case),
-  image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation.
+  image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation (la vue web
+  les a depuis le 27 décembre : lot 6, étape 3 ; restent ceux de la face-avant).
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, sur une branche, sans numéro de version
@@ -184,9 +185,15 @@ relue. L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite. »
    fenêtre du programme — clair, sombre, ou comme le système —, que la feuille de style ajuste par des variables.
    **Les thèmes attendent sa réponse** à la carte du 27 décembre (`docs/face-avant.md`) : le premier de ses quatre choix
    est construit.
-   **Seconde partie, à faire** : « Aperçu », la vue jouée sans compiler, avec son script ; « Reprendre la page à la
-   main », qui écrit le HTML de la vue une fois pour toutes ; « Créer une variable » depuis la palette ; la répartition
-   des éléments ; l'ordre de tabulation.
+   **Seconde partie faite le 27 décembre, sur une branche, sans numéro de version encore** (`web/js/preview.js`,
+   `web/js/simulation.js`, `web/js/previewbridge.js`, `web/js/viewpage.js`, `web/js/viewgeom.js`, `web/js/designer.js`,
+   `src/view.cpp`, `src/server.cpp`) : « Aperçu », un sous-onglet qui joue la vraie page de la vue sans compiler, avec sa
+   feuille de style et son script, devant un programme simulé dont on règle les indicateurs et dont on lit les commandes ;
+   « Reprendre la page à la main », qui écrit `index.html` d'après le dessin une fois pour toutes — le décor en HTML,
+   chaque élément lié dans une boîte que `filaire/js/vue.js` habille ; « Créer une variable » depuis la palette (une
+   variable locale du VI principal, avec son accès sur le diagramme) ; « Répartir en largeur » et « en hauteur » ; l'ordre
+   de tabulation des commandes (un rang par élément, donné au clic ou d'après la position).
+   L'aperçu ne joue ni le diagramme ni ses boîtes de dialogue : ce serait un autre travail, à lui proposer s'il le veut.
    L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
 
 **Le lot à part des variables globales : fait le 27 décembre, sur une branche, sans numéro de version encore**
@@ -201,17 +208,22 @@ Ce que ce lot laisse, s'il le demande : un bouton armé sur une globale (il faud
 d'un type qui ne se montre pas encore ; dans le code écrit à la main, `+=`, `++` et les méthodes d'une globale liée, qui
 demandent aujourd'hui une copie (`flg::x.get()`) ; plusieurs éléments pour une même globale sur une face-avant.
 
-**Ce que les deux premières étapes laissent.** Une vue que l'on verrait changer sans recompiler le programme (elle est
-compilée dedans) ; plusieurs vues dans un projet, étudiées le 26 décembre et à décider ; une vue pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux
-de `code/` ; « Importer une image… », qui passe par la boîte du navigateur web et non par le navigateur de fichiers de
-Filaire, arrivé dans `main` pendant la deuxième étape (`browse`, `web/js/workspace.js`) ; en thème sombre, un canevas aux
-couleurs de l'éditeur, quand la fenêtre du programme reste claire (`docs/face-avant.md`, « Ouvert »).
+**Ce que les trois étapes laissent.** Un programme lancé que l'on verrait changer sans le recompiler (la vue est compilée
+dedans ; « Aperçu » la joue sans compiler, mais devant un programme simulé) ; un aperçu qui jouerait aussi le diagramme et
+ses boîtes de dialogue ; plusieurs vues dans un projet, étudiées le 26 décembre et à décider ; une vue pour un VI exécuté
+seul ; selon sa réponse à la carte des thèmes, d'autres jeux de couleurs ou un éditeur de thème ; « Créer une variable »
+pour une entrée, une sortie ou une variable globale (elle crée une variable locale) ; « Importer une image… », qui passe
+par la boîte du navigateur web et non par le navigateur de fichiers de Filaire, arrivé dans `main` pendant la deuxième
+étape (`browse`, `web/js/workspace.js`). Réglés par la troisième étape : les fichiers de la vue écrits dans l'éditeur (des
+sous-onglets de l'onglet « Vue web ») ; le canevas, qui montre le thème de la vue et non celui de l'éditeur.
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
 `web/js/filaire.js` est ce que la page appelle ; `web/js/viewsheet.js` dessine les éléments d'une vue, pour l'éditeur
 (`web/js/designer.js`) comme pour le programme (`web/vue.html`, `web/js/vue.js`). L'éditeur de code de la 0.31
-(`web/js/editor.js`) servira pour le CSS et le JavaScript, dont la coloration est à ajouter.
+(`web/js/editor.js`) écrit le CSS, le JavaScript et le HTML d'une vue (`web/js/weblang.js`). Pour l'aperçu, `src/server.cpp`
+sert à une autre adresse de la boucle locale ce que le programme servirait (`viewAssets`, `src/view.cpp`), et `web/js/preview.js` et
+`web/js/simulation.js` tiennent la place du programme.
 
 **À lui demander.** Ce qu'il entend par « plusieurs » vues : des écrans dans une même fenêtre (conseillé d'abord, c'est
 aussi les « onglets » du lot 5), plusieurs fenêtres à la fois, ou des vues au choix. Pour les variables globales, faites

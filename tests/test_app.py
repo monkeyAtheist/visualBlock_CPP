@@ -209,6 +209,23 @@ def test_aucune_page(app_run):
     assert run.wait_exit(8) == 0
 
 
+def test_la_fenetre_fermee_apres_un_apercu(app_run):
+    """L'aperçu d'une vue web fait ouvrir à l'outil d'autres adresses de la boucle locale, qu'un fil à lui écoute. La
+    fenêtre de l'éditeur fermée, l'outil s'arrête comme avant, sans faute et sans traîner : ce fil a fini, et l'adresse
+    de l'aperçu ne répond plus."""
+    run = app_run()
+    run.page("hello", "a")
+    res = run.call("POST", "/api/view/preview", {"project": "DemoVueDessinee", "overrides": {}})
+    assert res["ok"] is True and res["origin"] != f"http://127.0.0.1:{run.port}"
+    with urllib.request.urlopen(res["url"], timeout=5) as r:
+        assert r.status == 200 and b"filaire.js" in r.read()
+    run.page("bye", "a")
+    assert run.wait_exit(5) == 0                                       # un fil laissé là aurait fait avorter l'outil
+    assert "Fenêtre de l'éditeur fermée" in run.output()
+    with pytest.raises(OSError):
+        urllib.request.urlopen(res["url"], timeout=2)
+
+
 def test_une_seule_instance_par_workspace(app_run, tmp_path):
     """Un second lancement sur le même workspace ouvre une fenêtre de plus sur le premier, et s'arrête ;
     le profil n'est plus neuf, la fenêtre garde sa taille. Un autre workspace a son propre serveur."""

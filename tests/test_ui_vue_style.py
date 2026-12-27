@@ -89,16 +89,17 @@ def volet(page):
 # --- dans l'éditeur : la feuille de style et le script d'une vue dessinée ---------------------------------------------------
 
 def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # noqa: F811
-    """Une vue dessinée a trois sous-onglets : « Dessin », « Style » (perso.css) et « Script » (perso.js). Le canevas
-    applique la feuille de style du dossier — et elle seule y entre : une règle écrite pour « body » ou pour « button » ne
-    touche pas l'éditeur. Un texte s'écrit dans l'éditeur de code, coloré, ses lignes numérotées ; la palette, le canevas
-    et les commandes du dessin lui laissent la place, et « Annuler », dans la barre d'outils, ne vaut que pour le dessin.
+    """Une vue dessinée a ses sous-onglets : « Dessin », « Style » (perso.css), « Script » (perso.js), et « Aperçu », qui la
+    joue (tests/test_ui_vue_apercu.py). Le canevas applique la feuille de style du dossier — et elle seule y entre : une
+    règle écrite pour « body » ou pour « button » ne touche pas l'éditeur. Un texte s'écrit dans l'éditeur de code,
+    coloré, ses lignes numérotées ; la palette, le canevas et les commandes du dessin lui laissent la place, et
+    « Annuler », dans la barre d'outils, ne vaut que pour le dessin.
     Ce qu'on écrit marque son sous-onglet et l'onglet, et le canevas l'applique avant qu'il soit enregistré. Ctrl+S, ou
     « Enregistrer », écrit d'un coup le modèle et les textes modifiés, et rien d'autre. Le menu « Affichage » mène aussi
     aux sous-onglets."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, VUE, {"perso.css": STYLE, "perso.js": SCRIPT})
-    assert sous_onglets(page) == {"noms": ["Dessin", "Style", "Script"], "montre": "Dessin", "modifies": []}
+    assert sous_onglets(page) == {"noms": ["Dessin", "Style", "Script", "Aperçu"], "montre": "Dessin", "modifies": []}
     # Le canevas a la feuille de style du dossier ; l'éditeur, non.
     expect(pose(page, "titre").locator(".fd-text")).to_have_css("color", "rgb(0, 0, 255)")
     lu = page.evaluate("""() => { const arbre = %s; const c = (e, p) => getComputedStyle(e)[p]; return {
@@ -112,7 +113,7 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
                            "note": "La page charge cette feuille une fois ses éléments dessinés. Le canevas l'applique dès qu'elle est écrite."}
     expect(page.locator(".vd-code .cf-hl .tk-macro").first).to_have_text("#titre")
     assert page.locator(".vd-side").is_hidden() and page.locator(".vd-scroll").is_hidden()
-    assert page.locator(".vd-bar [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == ["vd-tab", "vd-tab", "vd-tab", "vd-save", "vd-folder"]
+    assert page.locator(".vd-bar [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == ["vd-tab", "vd-tab", "vd-tab", "vd-tab", "vd-save", "vd-folder"]
     # Écrire : le sous-onglet et l'onglet le disent ; rien n'est encore sur le disque.
     plus = STYLE + "#gain { outline: 3px solid rgb(255, 0, 0); }\n"
     ecrit(page, plus)
@@ -132,7 +133,7 @@ def test_la_feuille_de_style_et_le_script_s_ecrivent_dans_l_onglet(atelier):  # 
     page.locator('.menu-top[data-menu="affichage"]').click()
     expect(page.locator(".menu.bar")).to_be_visible()
     assert page.locator('.menu.bar [data-key^="m-view-pane-"]').evaluate_all("(l) => l.map((e) => [e.textContent.trim(), e.getAttribute('aria-checked')])") == [
-        ["Dessin", "true"], ["Style", "false"], ["Script", "false"]]
+        ["Dessin", "true"], ["Style", "false"], ["Script", "false"], ["Aperçu", "false"]]
     page.locator('.menu.bar [data-key="m-view-pane-2"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     expect(page.locator(".vd-tabs .tb.on")).to_have_text("Script")
@@ -179,7 +180,7 @@ def test_une_feuille_de_style_qui_n_existe_pas_encore(atelier):  # noqa: F811
     srv, page, _ = atelier
     d = dessine_dans(srv, page, VUE)
     dossier = os.path.join(d, "ihm", "principale")
-    assert sous_onglets(page)["noms"] == ["Dessin", "Style", "Script"]
+    assert sous_onglets(page)["noms"] == ["Dessin", "Style", "Script", "Aperçu"]
     assert fiche_lue(page, "vw-files") == ["ihm/principale ne contient que le modèle de la vue, vue.ihm.json."]
     montre(page, "Style")
     expect(zone(page)).to_have_value("")
@@ -413,14 +414,14 @@ A_LA_MAIN = {"format": 1, "page": "index.html", "window": {"w": 640, "h": 480}}
 
 def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F811
     """Une vue écrite à la main a ses sous-onglets : « Vue », la note qui dit ce qu'elle est ; « Page », le fichier que le
-    programme ouvre ; puis les autres textes de son dossier — feuilles de style, scripts, données —, pas ses images. Chacun
-    s'écrit dans l'éditeur de code, dans son langage : une page fautive le dit, un script qui nomme une variable que la
-    vue ne lie pas aussi. Enregistrer écrit les fichiers modifiés. Un fichier ajouté au dossier a son sous-onglet au retour
-    dans la fenêtre ; passer au dessin donne ceux d'une vue dessinée."""
+    programme ouvre ; puis les autres textes de son dossier — feuilles de style, scripts, données —, pas ses images ; et
+    « Aperçu », au bout. Chacun s'écrit dans l'éditeur de code, dans son langage : une page fautive le dit, un script qui
+    nomme une variable que la vue ne lie pas aussi. Enregistrer écrit les fichiers modifiés. Un fichier ajouté au dossier
+    a son sous-onglet au retour dans la fenêtre ; passer au dessin donne ceux d'une vue dessinée."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, A_LA_MAIN, {"index.html": PAGE, "banc.css": BANC_CSS, "banc.js": BANC_JS, "donnees.json": '{"pas": 5}\n', "logo.png": POINT_PNG,
                                             "notes.txt": "à faire\n"})
-    assert sous_onglets(page) == {"noms": ["Vue", "Page", "banc.css", "banc.js", "donnees.json"], "montre": "Vue", "modifies": []}
+    assert sous_onglets(page) == {"noms": ["Vue", "Page", "banc.css", "banc.js", "donnees.json", "Aperçu"], "montre": "Vue", "modifies": []}
     expect(page.locator(".vd-hand")).to_be_visible()
     # La page, colorée comme une page : ses balises, ses attributs. La note de la vue y mène.
     page.locator('.vd-hand [data-key="vd-write-page"]').click()
@@ -460,13 +461,13 @@ def test_la_page_et_les_fichiers_d_une_vue_ecrite_a_la_main(atelier):  # noqa: F
     with open(os.path.join(d, "ihm", "principale", "autre.css"), "w", encoding="utf-8") as f:
         f.write("p { margin: 0; }\n")
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
-    expect(page.locator(".vd-tabs .tb")).to_have_count(6)
-    assert sous_onglets(page)["noms"] == ["Vue", "Page", "autre.css", "banc.css", "banc.js", "donnees.json"] and sous_onglets(page)["montre"] == "donnees.json"
+    expect(page.locator(".vd-tabs .tb")).to_have_count(7)
+    assert sous_onglets(page)["noms"] == ["Vue", "Page", "autre.css", "banc.css", "banc.js", "donnees.json", "Aperçu"] and sous_onglets(page)["montre"] == "donnees.json"
     # Passer au dessin : les sous-onglets d'une vue dessinée, et le dessin devant.
     montre(page, "Vue")
     regle(page, "vw-mode", "")
     expect(page.locator(".vd-tabs .tb.on")).to_have_text("Dessin")
-    assert sous_onglets(page)["noms"] == ["Dessin", "Style", "Script"] and page.locator(".vd-stage").is_visible()
+    assert sous_onglets(page)["noms"] == ["Dessin", "Style", "Script", "Aperçu"] and page.locator(".vd-stage").is_visible()
 
 
 # --- dans l'éditeur : le thème de la vue -------------------------------------------------------------------------------------

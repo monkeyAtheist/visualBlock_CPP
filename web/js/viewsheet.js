@@ -164,6 +164,49 @@ function decorNode(it, o) {
   return node;
 }
 
+// Le rang de tabulation d'un élément (« tab », un entier à partir de 1), ou 0 : il n'en a pas. La touche Tab passe d'abord
+// par les éléments qui ont un rang, du plus petit au plus grand, puis par les autres, dans l'ordre du dessin.
+export function tabRank(item) {
+  const rank = Math.round(Number(item?.tab));
+  return rank >= 1 && rank <= 32767 ? rank : 0;
+}
+
+// Donne son rang à tout ce qui prend le clavier dans la boîte d'un élément — ses champs, ses boutons, ses listes ; ce
+// que l'élément redessine ensuite (les champs d'un groupe, les lignes d'un tableau) le reprend. Ce qui refuse le clavier
+// (tabindex="-1") le refuse toujours.
+function rankBox(box, item) {
+  const rank = tabRank(item);
+  if (!rank) return;
+  const apply = () => {
+    for (const node of box.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')) {
+      if (node.tabIndex >= 0 && node.tabIndex !== rank) node.tabIndex = rank;
+    }
+  };
+  apply();
+  new MutationObserver(apply).observe(box, { childList: true, subtree: true });
+}
+
+// Le corps d'un élément — celui d'un décor, ce qui tient la place d'une liste déroulante ou d'un groupe sans leur variable,
+// ou un élément de face-avant — et de quoi le régler (handle ; rien pour les deux premiers).
+function bodyOf(it, o) {
+  if (it.decor) return { node: decorNode(it, o), handle: null };
+  // Une liste déroulante, un groupe, sans leur variable : il n'y a rien à dessiner que leur place.
+  if (!it.type) return { node: h('div', { class: 'fe fe-loose' }, h('div', { class: 'fe-label' }, it.v.name), h('div', { class: 'fe-note' }, 'À lier à une variable')), handle: null };
+  const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
+  const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global' }, {
+    fields: o.fields,
+    onInput: (message) => o.onInput?.(it, message),
+    more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: false }) })),
+    trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
+    view: o.viewOf ? o.viewOf(it.key) : {},
+  });
+  handle.set(o.value(it), false);
+  return { node: handle.root, handle };
+}
+
+// Ce qu'un élément dessiné suit : un graphe, sa variable et celles qu'il trace avec elle.
+const sourcesOf = (it, handle, o) => (handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
+
 // Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre du modèle : le dernier est dessus — sauf un cadre,
 // qui reste derrière ce qu'il entoure.
 // o : { fields, variables, editing (leurs poignées ; rien ne s'y règle), ids (chaque boîte porte le nom de son élément,
@@ -176,25 +219,7 @@ export function drawView(sheet, list, o) {
   const els = new Map();
   sheet.replaceChildren();
   for (const it of list) {
-    let node;
-    let handle = null;
-    if (it.decor) {
-      node = decorNode(it, o);
-    } else if (!it.type) {
-      // Une liste déroulante, un groupe, sans leur variable : il n'y a rien à dessiner que leur place.
-      node = h('div', { class: 'fe fe-loose' }, h('div', { class: 'fe-label' }, it.v.name), h('div', { class: 'fe-note' }, 'À lier à une variable'));
-    } else {
-      const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global' }, {
-        fields: o.fields,
-        onInput: (message) => o.onInput?.(it, message),
-        more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: false }) })),
-        trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
-        view: o.viewOf ? o.viewOf(it.key) : {},
-      });
-      node = handle.root;
-      handle.set(o.value(it), false);
-    }
+    const { node, handle } = bodyOf(it, o);
     const size = sizeOf(it);
     const w = it.item.w > 0 ? it.item.w : size.w;
     const tall = it.item.h > 0 ? it.item.h : size.h;
@@ -212,8 +237,23 @@ export function drawView(sheet, list, o) {
       if (size.h || it.decor) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
     }
     sheet.append(box);
-    // Un graphe suit sa variable et celles qu'il trace avec elle.
-    els.set(it.key, { it, box, handle, sources: handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null });
+    if (!o.editing) rankBox(box, it.item);
+    els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });
+  }
+  return els;
+}
+
+// Habille des boîtes qui sont déjà dans la page : celles d'une page écrite à la main qui garde les éléments de l'outil
+// (« Reprendre la page à la main », ou une page qu'on écrit ainsi). La page les place et les dimensionne elle-même ;
+// chacune reçoit le corps de son élément, à la place de ce qu'elle contenait.
+// pairs : [boîte, élément prêt à dessiner (viewItems)] ; o : comme pour drawView. Rend la même table.
+export function dressView(pairs, o) {
+  const els = new Map();
+  for (const [box, it] of pairs) {
+    const { node, handle } = bodyOf(it, o);
+    box.replaceChildren(node);
+    rankBox(box, it.item);
+    els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });
   }
   return els;
 }

@@ -1,7 +1,9 @@
 // L'éditeur de code de la 0.31, ses parties sans DOM, sous Node : le découpage du C++ (web/js/cpp.js),
 // l'expansion des macros (web/js/preproc.js), comparée à celle de g++ -E quand il est là, et les contrôles
-// des macros et du code (web/js/macrocheck.js) ; et les langages d'une vue web — sa feuille de style, son script, sa
-// page — (web/js/weblang.js).
+// des macros et du code (web/js/macrocheck.js) ; les langages d'une vue web — sa feuille de style, son script, sa
+// page — (web/js/weblang.js) ; et ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
+// (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
+// répartir, l'ordre de lecture — (web/js/viewgeom.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -387,4 +389,195 @@ const lues = [];
 cssLoads('url( a\\ b.png ) url("c\\"d") src(\'e\\\n f\') image-set("g" 1x, type("h") url(i\\29 ) 2x)', (adresse) => lues.push(adresse));
 assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, contrôles`);
+// --- L'aperçu d'une vue web : le programme simulé ------------------------------------------------------
+// simulation.js répond à la page comme le programme (resources/panel_transport.cpp) : mêmes demandes, mêmes refus.
+{
+  const { newProgram, answer, refusal, zeroOf, wave, varies } = await import('../web/js/simulation.js');
+  let t = 1000;
+  const vue = { end: 'close', variables: [
+    { id: 'v1', name: 'consigne', role: 'control', type: 'f64', shape: 'n' },
+    { id: 'v2', name: 'relever', role: 'control', type: 'bool', shape: 'b' },
+    { id: 'v3', name: 'tension', role: 'indicator', type: 'f64', shape: 'n' },
+    { id: 'v4', name: 'tours', role: 'indicator', type: 'i32', shape: 'n' },
+    { id: 'g1', name: 'mode', role: 'control', type: 'bool', shape: 'b', scope: 'global' },
+    { id: 'v5', name: 'état', role: 'indicator', type: 'Etat', shape: { e: [['arrêt', 0], ['marche', 1]] } },
+  ] };
+  const p = newProgram(vue, { now: () => t, initial: (v) => (v.id === 'v1' ? 5 : undefined) });
+  const events = [];
+  p.listen((e) => events.push(e));
+  // La page se présente, puis demande l'état : toutes les variables, à leur valeur de départ.
+  assert.deepEqual(p.hello('{"page":"a","n":0,"traced":{"v3":300},"dialogs":true}'), { ok: true });
+  let s = await p.state(0);
+  assert.equal(s.version, 6);
+  assert.deepEqual(s.values, { v1: 5, v2: false, v3: 0, v4: 0, g1: false, v5: 0 });
+  assert.equal(s.done, false);
+  // Rien n'a changé : l'état attend.
+  let got = null;
+  p.state(s.version).then((x) => {
+    got = x;
+  });
+  await null;
+  assert.equal(got, null);
+  t += 50;
+  p.tick();
+  await null;
+  assert.equal(got, null);
+  // Un réglage : la page reçoit la version où il est pris, et l'état qui attendait le donne.
+  assert.deepEqual(p.set('{"id":"v1","value":7.5,"latch":false,"held":false}'), { ok: true, version: 7 });
+  t += 50;
+  p.tick();
+  await null;
+  await null;
+  assert.deepEqual(got.values, { v1: 7.5 });
+  assert.equal(got.version, 7);
+  // Les refus du programme, mot pour mot.
+  assert.equal(p.set('{"id":"v3","value":1}').error, '« tension » est un indicateur : il ne se règle pas');
+  assert.equal(p.set('{"id":"v1","value":"abc"}').error, 'un nombre est attendu');
+  assert.equal(p.set('{"id":"zz","value":1}').error, 'cette commande n\'existe pas, ou n\'existe plus');
+  assert.match(p.set('{"id":"g1","value":true,"latch":true}').error, /variable globale/);
+  assert.equal(p.set('[1]').error, 'la demande n\'est pas un objet JSON');
+  assert.equal(p.set('{"value":1}').error, 'la demande ne dit pas quelle commande régler');
+  assert.equal(p.set('{"id":"v1"}').error, 'la demande ne donne pas de valeur');
+  // Un bouton armé : vrai, puis faux une fois lu par le diagramme ; tenu, il reste vrai jusqu'à ce qu'on le relâche.
+  assert.equal(p.set('{"id":"v2","value":true,"latch":true,"held":false}').ok, true);
+  assert.equal(p.read('v2'), true);
+  t += 120;
+  p.tick();
+  assert.equal(p.read('v2'), false);
+  p.set('{"id":"v2","value":true,"latch":true,"held":true}');
+  t += 120;
+  p.tick();
+  assert.equal(p.read('v2'), true);
+  p.set('{"id":"v2","release":true}');
+  assert.equal(p.read('v2'), false);
+  // Un indicateur tracé : chaque écriture est gardée, même sans changement ; ce qui n'est pas un nombre fini voyage nul.
+  const before = p.version;
+  p.write('v3', 1.5);
+  p.write('v3', 1.5);
+  p.write('v3', 'NaN');
+  t += 40;
+  s = await p.state(before);
+  assert.equal(s.trails.v3.at, 0);
+  assert.equal(s.trails.v3.p.length, 6);
+  assert.deepEqual([s.trails.v3.p[1], s.trails.v3.p[3], s.trails.v3.p[5]], [1.5, 1.5, null]);
+  assert.equal(s.values.v3, 'NaN');
+  // Une écriture qui ne change rien d'un indicateur que rien ne trace ne fait pas avancer la version.
+  const v = p.version;
+  p.write('v4', 0);
+  assert.equal(p.version, v);
+  p.write('v4', 3);
+  assert.equal(p.version, v + 1);
+  // Ce qui varie de soi-même : un nombre, un entier, une énumération.
+  assert.deepEqual([p.animate('v3', true), p.animate('v4', true), p.animate('v5', true)], [true, true, true]);
+  t += 1000;
+  p.tick();
+  assert.equal(typeof p.read('v3'), 'number');
+  assert.equal(Number.isInteger(p.read('v4')), true);
+  assert.ok([0, 1].includes(p.read('v5')));
+  // La fin du diagramme : la page l'apprend, et que la fenêtre se fermerait.
+  p.finish(0);
+  t += 40;
+  s = await p.state(p.version - 1);
+  assert.deepEqual([s.done, s.code, s.closing], [true, 0, true]);
+  assert.equal(p.set('{"id":"v1","value":1}').ok, true);   // le programme répond encore ; la page, elle, ne règle plus rien
+  // answer : ce que le pont rend à la page pour chaque demande — et rien d'autre que les siennes.
+  assert.equal(JSON.parse((await answer(p, 'set', '?t=', '{"id":"v1","value":1}')).text).ok, true);
+  assert.equal((await answer(p, 'hello', '', '{}')).status, 200);
+  assert.equal((await answer(p, 'rien', '', '')).status, 404);
+  assert.ok(events.some((e) => e.cause === 'page' && e.id === 'v1') && events.some((e) => e.cause === 'refused') && events.some((e) => e.cause === 'done'));
+  // Une fois l'aperçu arrêté, plus rien n'est rendu.
+  p.dispose();
+  assert.equal(await p.state(0), null);
+  // Les valeurs telles qu'elles voyagent : ce qui convient à une forme, sa valeur nulle, ce qui varie.
+  assert.equal(refusal('b', 1), 'un booléen est attendu');
+  assert.equal(refusal('g', 1.5), 'un entier est attendu');
+  assert.equal(refusal('n', 1.5, 'i32'), 'un entier est attendu');
+  assert.equal(refusal('i', 1), 'une image ne se règle pas depuis une page');
+  assert.equal(refusal('s', 1), 'un texte est attendu');
+  assert.equal(refusal({ t: 'n' }, [1, 'x']), 'un nombre est attendu');
+  assert.equal(refusal({ t: 'n' }, 3), 'un tableau est attendu');
+  assert.equal(refusal({ o: [['a', 'x', 'b']] }, { a: 1 }), 'un booléen est attendu');
+  assert.equal(refusal('n', 2.5), '');
+  assert.deepEqual(zeroOf({ o: [['a', 'x', 'b'], ['c', 'y', { t: 'n' }]] }), { a: false, c: [] });
+  assert.deepEqual([varies('s'), varies('n'), varies('b'), varies({ t: 'n' })], [false, true, true, true]);
+  assert.equal(wave({ t: 'c' }, '', 1).length, 64);
+  const lo = wave('n', 'f64', 0, 0, [2, 4]);
+  assert.ok(lo >= 2 && lo <= 4);
+}
+
+// --- La page d'une vue reprise à la main ----------------------------------------------------------------
+// viewpage.js écrit la page d'après le dessin : les décors tels que la page du programme les dessinait, une boîte par
+// élément lié, qui dit ce qu'elle montre.
+{
+  const { KIT_MODULE, saidOf, pageOf } = await import('../web/js/viewpage.js');
+  assert.equal(KIT_MODULE, 'filaire/js/vue.js');
+  // Ce que dit une boîte : l'élément du modèle sans sa place ; sa variable par le nom donné ; le rôle, pour un élément sans variable.
+  const curseur = { id: 'consigne', kind: 'slider', var: 'v1', role: 'control', x: 40, y: 160, w: 210, min: 0, max: 10, unit: 'V', tab: 2 };
+  assert.deepEqual(saidOf(curseur, { variable: 'consigne' }), { kind: 'slider', var: 'consigne', min: 0, max: 10, unit: 'V', tab: 2 });
+  assert.deepEqual(saidOf({ id: 'c', kind: 'chart', var: 'v9', more: ['v5'], x: 0, y: 0, history: 300 }, { variable: 'évolution', more: ['tension'] }),
+    { kind: 'chart', var: 'évolution', history: 300, more: ['tension'] });
+  assert.deepEqual(saidOf({ id: 'b', kind: 'button', role: 'control', x: 0, y: 0, text: 'Go' }, { role: 'control' }), { kind: 'button', role: 'control', text: 'Go' });
+  const html = pageOf([
+    { id: 'titre', decor: 'label', item: { text: 'A < B & "C"', size: 20, bold: false, align: 'center', color: '#c00' }, x: 20, y: 14, w: 0, h: 0 },
+    { id: 'cadre', decor: 'frame', item: { text: 'Mesures' }, x: 10, y: 40, w: 250, h: 360 },
+    { id: 'nu', decor: 'frame', item: {}, x: 0, y: 0, w: 240, h: 160 },
+    { id: 'logo', decor: 'image', item: { src: 'un "logo".png', alt: 'L\'atelier' }, x: 440, y: 5, w: 0, h: 0 },
+    { id: 'vide', decor: 'image', item: {}, x: 0, y: 0, w: 0, h: 0 },
+    { id: 'bloc', decor: 'html', item: {}, html: '<p id="mot">Bonjour <b>vous</b></p>', x: 260, y: 250, w: 220, h: 60 },
+    { id: 'consigne', item: curseur, x: 40, y: 160, w: 210, h: 0, said: saidOf(curseur, { variable: 'l\'été <1>' }) },
+    { id: 'loin', item: {}, x: 900, y: 900, w: 150, h: 0, outside: true, said: { kind: 'field', var: 'total' } },
+    { id: 'seul', item: {}, x: 0, y: 0, w: 170, h: 40, loose: true, said: { kind: 'bar', role: 'indicator' } },
+  ]);
+  const ligne = (id) => html.split('\n').find((l) => l.includes(`<div id="${id}"`));
+  assert.equal(ligne('titre'), '  <div id="titre" class="face-item vue-item decor decor-label" style="left: 20px; top: 14px">'
+    + '<div class="fd fd-text" style="font-size: 20px; font-weight: 400; text-align: center; color: #c00">A &lt; B &amp; "C"</div></div>');
+  assert.equal(ligne('cadre'), '  <div id="cadre" class="face-item vue-item decor decor-frame sized" style="left: 10px; top: 40px; width: 250px; height: 360px">'
+    + '<div class="fd fd-frame"><span class="fd-title">Mesures</span></div></div>');
+  assert.ok(ligne('nu').endsWith('<div class="fd fd-frame"></div></div>'));
+  assert.ok(ligne('logo').endsWith('<img class="fd fd-image" src="un &quot;logo&quot;.png" alt="L\'atelier" draggable="false"></div>'));
+  assert.ok(ligne('vide').endsWith('<div class="fd fd-image fd-empty">Image</div></div>'));
+  assert.ok(ligne('bloc').endsWith('style="left: 260px; top: 250px; width: 220px; height: 60px"><div class="fd fd-html"><p id="mot">Bonjour <b>vous</b></p></div></div>'));
+  // Ce que dit un élément est du JSON entre apostrophes : celles du texte, « & » et « < » y sont écrits autrement.
+  assert.equal(ligne('consigne'), '  <div id="consigne" class="face-item vue-item" style="left: 40px; top: 160px; width: 210px" '
+    + 'data-filaire=\'{"kind":"slider","var":"l&#39;été &lt;1&gt;","min":0,"max":10,"unit":"V","tab":2}\'></div>');
+  assert.ok(ligne('loin').includes('style="left: 900px; top: 900px; width: 150px" hidden data-filaire='));
+  assert.ok(ligne('seul').includes('class="face-item vue-item loose sized"') && ligne('seul').includes('{"kind":"bar","role":"indicator"}'));
+  // La page : celle du programme — sa zone, sa feuille —, le module des éléments chargé une fois, après filaire.js, qui l'attend.
+  assert.ok(html.startsWith('<!DOCTYPE html>\n<html lang="fr" translate="no">\n') && html.endsWith('</body>\n</html>\n'));
+  for (const texte of ['<title></title>', '<link rel="stylesheet" href="filaire/style.css">\n<link rel="stylesheet" href="filaire/vue.css">', '<body class="filaire-vue">',
+    '<div id="filaire-zone">\n<div class="face-sheet" id="filaire-feuille">', '<script src="filaire.js" data-dessin></script>\n<script type="module" src="filaire/js/vue.js"></script>']) {
+    assert.equal(html.split(texte).length, 2, texte);
+  }
+  assert.equal(html.includes('--') && /<!--(?:(?!-->)[\s\S])*--(?!>)/.test(html), false, 'un commentaire ne contient pas « -- »');
+  assert.equal(pageOf([]).includes('id="filaire-feuille">\n\n</div>'), true);
+}
+
+// --- La géométrie d'un dessin de vue --------------------------------------------------------------------
+{
+  const { spread, readingOrder } = await import('../web/js/viewgeom.js');
+  const r = (key, x, y, w, h) => ({ key, x, y, w, h });
+  // Répartir : les deux du bout restent, les autres se rangent entre eux, le même vide entre voisins.
+  assert.deepEqual(spread([r('a', 0, 0, 10, 10), r('b', 12, 0, 10, 10), r('c', 90, 0, 10, 10)], 'h'), [['b', 45]]);
+  assert.deepEqual(spread([r('c', 0, 200, 10, 20), r('a', 0, 0, 10, 40), r('b', 0, 50, 10, 20), r('d', 0, 60, 10, 20)], 'v'), [['b', 80], ['d', 140]]);
+  assert.deepEqual(spread([r('a', 0, 0, 10, 10), r('b', 45, 0, 10, 10), r('c', 90, 0, 10, 10)], 'h'), []);                 // déjà répartis
+  assert.deepEqual(spread([r('a', 0, 0, 10, 10), r('b', 45, 0, 10, 10)], 'h'), []);                                         // il en faut trois
+  assert.deepEqual(spread([r('a', 0, 0, 40, 10), r('b', 5, 0, 40, 10), r('c', 60, 0, 40, 10)], 'h'), [['b', 30]]);          // ils ne tiennent pas : même recouvrement
+  // L'ordre de lecture : de haut en bas, de gauche à droite sur une ligne ; un cadre et les siens se suivent.
+  const libres = [r('d', 200, 105, 80, 30), r('a', 10, 10, 80, 30), r('c', 10, 100, 80, 30), r('b', 200, 14, 80, 20)];
+  assert.deepEqual(readingOrder(libres), ['a', 'b', 'c', 'd']);
+  const gauche = r('G', 0, 0, 150, 300);
+  const droite = r('D', 160, 0, 150, 300);
+  const colonnes = [r('g2', 10, 100, 100, 30), r('d1', 170, 10, 100, 30), r('g1', 10, 10, 100, 30), r('d2', 170, 100, 100, 30), r('bas', 10, 320, 100, 30)];
+  assert.deepEqual(readingOrder(colonnes), ['g1', 'd1', 'g2', 'd2', 'bas']);                         // sans cadre : ligne par ligne
+  assert.deepEqual(readingOrder(colonnes, [droite, gauche]), ['g1', 'g2', 'd1', 'd2', 'bas']);       // avec : un cadre après l'autre
+  const dedans = r('P', 5, 90, 140, 100);                                                             // un cadre dans un cadre tient sa place dans le grand
+  assert.deepEqual(readingOrder([r('x', 10, 250, 50, 20), r('y', 10, 100, 50, 20), r('z', 10, 10, 50, 20)], [gauche, dedans]), ['z', 'y', 'x']);
+  // À côté d'un cadre, des éléments libres se lisent de haut en bas, même en retrait ; un cadre vide ne compte pas.
+  const cote = [r('g1', 10, 10, 100, 30), r('g2', 10, 100, 100, 30), r('haut', 240, 10, 60, 30), r('bas', 170, 100, 60, 30)];
+  assert.deepEqual(readingOrder(cote, [gauche]), ['g1', 'g2', 'haut', 'bas']);
+  assert.deepEqual(readingOrder(cote, [gauche, r('V', 165, 0, 20, 300)]), ['g1', 'g2', 'haut', 'bas']);
+  assert.deepEqual(readingOrder([r('a', 0, 0, 40, 48), r('b', 100, 20, 40, 30), r('c', 200, 4, 40, 48)]), ['a', 'b', 'c']);   // une ligne, malgré ses écarts
+  assert.deepEqual(readingOrder([]), []);
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, contrôles`);

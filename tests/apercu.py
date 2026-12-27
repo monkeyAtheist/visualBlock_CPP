@@ -78,6 +78,9 @@ docs/vue-style.png : le même onglet de DemoVueDessinee, sur son sous-onglet « 
 plus en cours d'écriture, et la liste ouverte sur les couleurs du thème (la vue web, troisième étape, après la 0.62).
 docs/vue-theme.png : le même encore, la vue réglée sur le thème « Sombre » dans sa fiche : le canevas la montre sombre, dans
 l'éditeur resté clair (la vue web, troisième étape, après la 0.62).
+docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
+à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
+de la page (la vue web, troisième étape, après la 0.62).
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
@@ -1095,6 +1098,35 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-theme.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
+    # L'aperçu d'une vue : le sous-onglet « Aperçu » de DemoVueDessinee. À droite, la page de la vue, jouée sans compiler ; à
+    # gauche, le programme simulé — ses indicateurs, qui varient tout seuls, ses commandes, et le journal de la page. La
+    # consigne est réglée à la glissière de la page et « Relever » cliqué : les commandes et le journal le montrent. Les
+    # indicateurs varient avec l'heure : d'une capture à l'autre, leurs valeurs et la courbe ne sont pas les mêmes. La fenêtre
+    # de la capture est plus large de cent pixels que les autres : celle de la vue, 820 × 500, y tient à côté des deux volets.
+    # La page de l'aperçu est servie à une autre adresse que l'éditeur, et le navigateur lui donne un processus à elle :
+    # l'échelle qu'un contexte de Playwright simule ne l'atteint pas — la page s'y dessinerait à mi-taille dans son cadre, et
+    # un clic la manquerait. Cette capture prend donc un navigateur lancé pour de bon à l'échelle deux.
+    net = p.chromium.launch(executable_path=chromium_des_essais(), args=["--force-device-scale-factor=2"])
+    editeur = net.new_context(viewport=taille(1760, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueDessinee")
+    editeur.locator('.tree-row.view[data-project="DemoVueDessinee"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="tours"]').wait_for()
+    editeur.locator('.vd-tabs .tb[data-pane="preview"]').click()
+    editeur.locator(".vp-log li", has_text="La page s'est présentée au programme.").wait_for()
+    vue = editeur.locator('[data-key="vp-frame"]').element_handle().content_frame()
+    course = vue.locator("#consigne input.fe-range").bounding_box()
+    editeur.mouse.click(course["x"] + course["width"] * 0.65, course["y"] + course["height"] / 2)
+    editeur.locator(".vp-log li", has_text="« consigne »").wait_for()
+    vue.locator("#relever button").click()
+    editeur.locator(".vp-log li", has_text="« relever »").wait_for()
+    editeur.mouse.move(1750, 950)
+    editeur.wait_for_timeout(3000)                   # le graphe déroulant a de quoi tracer
+    out = os.path.join(ROOT, "docs", "vue-apercu.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    net.close()
     # L'interface de l'éditeur (après la 0.62). En sombre : DemoSequence exécuté, le menu « Affichage » déroulé, son sous-menu
     # « Thème » ouvert. Puis, en clair : la fenêtre « Paramètres », sur sa rubrique « Apparence ». Le thème est une préférence
     # de la personne — le serveur des captures a son propre fichier de réglages : elle revient au clair avant de finir.

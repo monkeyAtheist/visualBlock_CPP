@@ -37,6 +37,24 @@ paths:
   nouveau entre au menu « Affichage » par `designerPanes`. Les essais : `tests/test_ui_vue_style.py` ; un essai lit le
   canevas par `ARBRE` (`tests/test_ui_vue_dessinee.py`), et écrit `page.locator(":root")` — `"html"` et `"body"` trouvent
   aussi ceux de l'arbre.
+- **L'aperçu d'une vue web** (`preview.js`) joue la vraie page — celle que le programme servirait, que l'outil sert à une
+  autre adresse de la boucle locale (`POST /api/view/preview` ; 127.0.0.2 et les suivantes, une par aperçu) — dans un
+  cadre fermé, devant un programme simulé (`simulation.js`). Cette adresse est un autre *site* que l'éditeur, donc un
+  autre processus du navigateur : un script de vue qui tourne sans fin ne fige que sa page. Ne jamais la ramener à un
+  autre port de 127.0.0.1 ; `tests/test_ui_vue_apercu.py` joue la boucle sans fin. `previewbridge.js` est un script
+  ordinaire, comme `filaire.js`, que l'outil met devant lui dans la page de l'aperçu : il porte à l'éditeur ce que la
+  page demande au programme, ses erreurs, un signe de vie chaque seconde, et rien d'autre. **La page de l'aperçu ne
+  commande rien à l'éditeur** — ni enregistrer, ni exécuter, ni ouvrir : elle peut venir du projet d'un autre. Un message
+  qu'elle envoie se vérifie — sa source, son adresse, sa clé — avant d'être lu. Ce qui lui est refusé se dit dans le
+  journal du volet, pas dans une boîte. Les essais : `tests/test_ui_vue_apercu.py`, `tests/test_vue_apercu.py`.
+- **Une page reprise à la main** (`viewpage.js`) garde les éléments de l'outil : une boîte par élément, que `vue.js`
+  habille (`data-filaire`). Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des
+  deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
+  `tests/test_ui_vue_reprise.py`, `tests/test_vue_reprise.py`.
+- `simulation.js`, `viewpage.js` et `viewgeom.js` (répartir, l'ordre de lecture) n'importent rien et ne touchent pas à
+  la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
+- Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
+  fichier, une clé, une ligne de code — se met entre accents graves.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.

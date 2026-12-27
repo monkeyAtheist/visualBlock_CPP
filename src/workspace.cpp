@@ -808,6 +808,8 @@ bool Workspace::readView(const std::string& project, Json& out, std::string& err
         files.push(fj);
     }
     out.set("files", files);
+    // Sa page écrite à la main garde les éléments de l'outil : l'éditeur montre alors les réglages qui valent pour eux.
+    out.set("kit", Json(viewKeepsElements(view)));
     std::string raw;
     out.set("digest", Json(readFile(view.dir / kViewFile, raw) ? contentDigest(raw) : std::string()));
     return true;

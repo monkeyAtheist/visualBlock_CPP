@@ -1,8 +1,8 @@
 # Filaire — la face-avant : ce qui a été demandé, ce qui est décidé, le découpage
 
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
-étapes de la vue web, faites le même jour et toutes deux dans `main`, et des variables globales sur une IHM (27 décembre,
-sur une branche).
+étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
+dans `main`) et de la troisième étape de la vue web, en deux parties (27 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -17,7 +17,9 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | Les réglages de la fenêtre de l'IHM | 0.62.0 | 26 décembre, dans la matinée |
 | La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, dans `main` vers 17 h 17 (temps universel) |
 | La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre ; accordée à la nouvelle interface de l'éditeur dans la nuit du 26 au 27 ; dans `main` le 27 décembre vers 0 h 53 (temps universel) |
-| Les variables globales du projet sur une IHM : la face-avant et la vue web | après la 0.62.0, sans numéro encore | 27 décembre, sur une branche |
+| Les variables globales du projet sur une IHM : la face-avant et la vue web | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 10 h 02 (temps universel) |
+| La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre, sur une branche |
+| La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, sur une branche, à la suite de la première |
 
 ## Ce qu'il a écrit
 
@@ -143,6 +145,11 @@ sont les thèmes d'une vue web ». Ses quatre choix :
 En attendant sa réponse, c'est le premier choix qui est construit (décisions 53 à 55) : les deux suivants se bâtiraient
 dessus, et le dernier se fait en retirant le réglage « Thème » de la fiche.
 
+**27 décembre, dans l'après-midi (temps universel)** — la première partie livrée, la seconde est faite à sa suite, comme
+annoncé, sans autre message de lui : ni la première partie ni la carte des thèmes n'avaient de réponse. Ce qui lui a été
+dit en livrant la première : « Je commence la seconde partie, qui s'ouvrira une fois celle-ci fusionnée. » Tout ce que
+la seconde partie a tranché l'a donc été sans lui (décisions 57 à 70), et lui est dit à la livraison.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -163,12 +170,13 @@ dessus, et le dernier se fait en retirant le réglage « Thème » de la fiche.
   style et son script, dans les sous-onglets « Style » et « Script » de l'onglet « Vue web », que le canevas applique ; la
   page et les fichiers d'une vue écrite à la main, dans les leurs. Et un thème pour la fenêtre d'une vue — clair, sombre,
   comme le système —, sous réserve de sa réponse à la carte.
+- La fin de l'étape 3 du lot 6 (seconde partie, 27 décembre) : « Aperçu », la vue jouée sans compiler, avec son script,
+  devant un programme simulé ; « Reprendre la page à la main », qui écrit le HTML de la vue une fois pour toutes ; créer
+  une variable depuis la palette ; répartir les éléments ; l'ordre de tabulation.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
-- La fin de l'étape 3 du lot 6 : « Reprendre la page à la main », « Aperçu » (la vue jouée sans compiler), créer une
-  variable depuis la palette, répartir les éléments, l'ordre de tabulation. Et, selon sa réponse à la carte des thèmes,
-  plusieurs jeux de couleurs ou un éditeur de thème.
+- Selon sa réponse à la carte des thèmes : plusieurs jeux de couleurs pour une vue, ou un éditeur de thème.
 - Plusieurs vues dans un programme : il a demandé de l'étudier (26 décembre, 17 h 44). L'étude est faite ; la décision
   lui revient.
 - Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
@@ -354,6 +362,47 @@ Tranché en faisant la première partie de l'étape 3, le 27 décembre, et dit �
 56. **L'éditeur de code d'un texte de vue connaît la vue** : il propose ses éléments, ses variables, les fonctions de
     `filaire`, et signale une variable que la vue ne lie pas. Ajouté sans qu'il le demande.
 
+Tranché en faisant la seconde partie de l'étape 3, le 27 décembre, sans lui, et dit à la livraison :
+
+57. **« Aperçu » joue la vraie page de la vue, devant un programme simulé.** Un sous-onglet de plus, à côté de « Dessin »,
+    « Style » et « Script » : la page que le programme servirait — ses éléments, sa feuille de style, son script —, telle
+    qu'elle est dans l'éditeur, enregistrée ou non, sans rien compiler. Une vue écrite à la main a le même aperçu.
+58. **Le programme simulé se règle à la main, ou varie tout seul.** À gauche de la page : les indicateurs, qu'on règle
+    comme sur une face-avant ou qu'on laisse varier pour voir la page vivre ; les commandes, où se lit ce que la page a
+    réglé ; un journal de ce que la page a demandé, de ce qui lui a été refusé et de ses erreurs de script. « Finir le
+    diagramme », et la commande d'arrêt de la vue, montrent ce que la page fait à la fin.
+59. **L'aperçu ne joue pas le diagramme**, ni ses boîtes de dialogue : rien n'y calcule. C'est la page qu'on essaie, pas
+    le programme ; « Exécuter » reste là pour le tout.
+60. **La page de l'aperçu ne peut rien de l'éditeur.** Elle est servie à une autre adresse de la machine, dans un cadre
+    qui ne lui laisse ouvrir ni fenêtre ni boîte du navigateur, et elle ne commande rien à l'éditeur : quand elle a le
+    clavier, Ctrl+S n'enregistre pas la vue — le journal le dit — et F5 ne recharge qu'elle. Un projet se reçoit d'un autre.
+    Elle ne peut pas non plus le figer : le navigateur lui donne un processus à elle, et un script qui y tourne sans fin
+    ne fige qu'elle. Le journal dit alors qu'elle ne répond plus ; l'éditeur, lui, répond, et rien n'y est perdu.
+61. **Changer la vue relance l'aperçu, l'enregistrer ne le relance pas.**
+62. **« Reprendre la page à la main » écrit une page qui garde les éléments de Filaire.** Le décor — textes, cadres,
+    images, blocs de HTML — y est en HTML ordinaire ; chaque élément lié à une variable y est une boîte d'une ligne, à sa
+    place, qui dit ce qu'elle montre (`data-filaire`), et que le programme habille comme il dessinait la vue. La page
+    tient sur un écran, et se retouche : une boîte se déplace, se copie, se retire, se remplace par son propre HTML. Tout
+    écrire en HTML et en JavaScript — chaque champ, chaque graphe — aurait donné une page que personne ne retouche.
+63. **La page est écrite une fois pour toutes, et aussitôt** : une boîte dit d'abord ce qui va l'être, puis `index.html`
+    est dans le dossier de la vue. Filaire ne la récrit plus. Le dessin est gardé, « Dessinée ici » y revient sans rien
+    reprendre de la page — une page reprise ne revient pas dans le designer (décision 17) —, et reprendre la page une
+    seconde fois remplace le fichier, après l'avoir dit.
+64. **Ce que la reprise laisse de côté, et le dit** : le script d'un bloc de HTML, qui ne s'exécutait pas dans la
+    fenêtre ; un élément posé hors de la fenêtre reste dans la page, caché.
+65. **Une page écrite à la main, de bout en bout, peut poser des éléments de Filaire** de la même façon : il lui suffit de
+    charger `filaire/js/vue.js`. Ce qu'une boîte dit de travers se lit dans la console, et dans le journal de l'aperçu.
+66. **« Créer une variable », dans la palette, crée une variable locale du VI principal**, avec son accès posé sur le
+    diagramme — une écriture pour un indicateur, une lecture pour une commande —, et pose son élément. Ni une entrée ni
+    une sortie, qui changeraient ce que le VI attend de ses appelants ; ni une globale, qui se déclare dans sa page.
+67. **Le VI principal n'est pas enregistré par cette commande** : il s'ouvre, modifié, et l'accès reste à câbler.
+68. **« Répartir en largeur », « Répartir en hauteur »** : trois éléments choisis au moins ; les deux du bout restent, les
+    autres se rangent entre eux, le même vide entre deux voisins.
+69. **L'ordre de tabulation est un rang par commande**, donné au clic (« Tabulation », dans la barre : une pastille par
+    commande), d'après la position, ou dans la fiche. Sans rang, la touche Tab suit l'ordre du dessin, comme avant ; les
+    commandes qui ont un rang passent d'abord. Seuls une commande et un bloc de HTML en ont un.
+70. **« D'après la position » lit comme on lit** : par rangées, de gauche à droite, un cadre après l'autre.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -383,6 +432,14 @@ Tranché en faisant la première partie de l'étape 3, le 27 décembre, et dit �
 - Le canevas de la vue (décisions 50 à 52), à lui montrer dans Edge : il est dans un arbre à part de la page de l'éditeur,
   ce qui n'a été vu que dans Chromium. Et la règle « rien ne se charge d'ailleurs » (décision 51), qu'il peut vouloir
   moins stricte pour ses propres projets.
+- L'aperçu (décisions 57 à 61), à lui montrer dans Edge : un cadre dans la page de l'éditeur, servi à une autre adresse
+  de la machine (127.0.0.2 et les suivantes), ce qui n'a été vu que dans Chromium — F5 dans la page de l'aperçu compris,
+  et l'éditeur qui survit à un script sans fin : à essayer chez lui, avec une boucle dans « Script ». S'il veut que l'aperçu joue
+  aussi le diagramme, ou ses boîtes de dialogue, c'est un autre travail, à lui chiffrer. S'il préfère que Ctrl+S
+  enregistre la vue même quand la page de l'aperçu a le clavier, c'est un choix à refaire avec lui (décision 60).
+- La page reprise à la main (décisions 62 à 65) : elle garde les éléments de Filaire, et dépend donc des modules que le
+  programme emporte. S'il attendait une page sans rien de l'outil, tout en HTML, c'est à lui de le dire.
+- « Créer une variable » (décisions 66 et 67) : s'il veut y créer aussi une entrée, une sortie ou une globale.
 - Le premier essai, sous son Windows, du mode labo depuis la 0.60.1, et de la 0.62 (fenêtre agrandie, plein écran).
 - Le défaut des fils de MinGW-w64 que la 0.62 contourne (`docs/architecture.md` § 8, « Un fil par requête »), vu sous
   Wine seulement : savoir si une fenêtre d'IHM, ou l'éditeur, s'est déjà figé chez lui, et quel MinGW il a (`g++ -v`).

@@ -122,6 +122,9 @@ export const api = {
   addViewFile: (project, name, bytes) => raw('POST', '/api/view/file?' + q({ project, name }), bytes).then((res) => res.json()),
   viewText: (project, name) => request('GET', '/api/view/text?' + q({ project, name })),
   saveViewText: (project, name, text, digest, force = false) => request('POST', '/api/view/text', { project, name, text, digest, force }),
+  // L'aperçu de la vue : ce que le programme servirait, avec ce qui n'est pas enregistré — les VI (overrides), le modèle
+  // (view), les textes de la vue (texts : nom -> texte). Rend l'adresse où l'outil le sert, et ce que la page saura de la vue.
+  viewPreview: (project, overrides, view, texts) => request('POST', '/api/view/preview', { project, overrides, view, texts }),
   // values (0.20) : l'expression C++ de chaque valeur du VI, pour la fiche d'un fil.
   codegen: (project, vi, overrides, values = false) => request('POST', '/api/codegen', { project, vi, overrides, values }),
   codegenGlobals: (project, overrides) => request('POST', '/api/codegen', { project, globals: true, overrides }),

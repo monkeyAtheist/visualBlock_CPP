@@ -6,6 +6,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace fl {
 
@@ -35,8 +36,10 @@ public:
     HttpServer(const HttpServer&) = delete;
     HttpServer& operator=(const HttpServer&) = delete;
 
-    // Écoute sur 127.0.0.1. Si le port est pris, essaie les suivants (jusqu'à port + 20).
-    bool listen(int port, std::string& err);
+    // Écoute sur la boucle locale : 127.0.0.1. Avec first et count : sur count adresses à la suite, de 127.0.0.<first> à
+    // 127.0.0.<first + count - 1>, toutes au même port — toute l'étendue 127.0.0.0/8 est la boucle locale sous Windows
+    // et sous Linux. Si le port est pris, sur l'une d'elles, essaie les suivants (jusqu'à port + 20).
+    bool listen(int port, std::string& err, int first = 1, int count = 1);
     int port() const { return port_; }
     // Boucle d'acceptation ; rend la main quand stop() a été appelée, ou si l'écoute échoue.
     void serve(const HttpHandler& handler);
@@ -46,7 +49,7 @@ public:
 private:
     void handleConnection(long long client);
 
-    long long socket_ = -1;
+    std::vector<long long> sockets_;   // une écoute par adresse
     int port_ = 0;
     std::atomic<bool> stopping_{false};
     HttpHandler handler_;

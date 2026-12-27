@@ -59,6 +59,9 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
+// Le module qui dessine une vue, tel qu'une page le nomme : une page écrite à la main qui le charge garde les éléments de
+// l'outil, et le programme emporte pour elle ce qui les dessine (tout kDrawnPage, sauf la page).
+const char* const kKitModule = "filaire/js/vue.js";
 // La première balise de cette page (web/vue.html) : le thème de la vue s'y écrit (data-theme-pref), quand il n'est pas clair.
 const char* const kPageRoot = "<html lang=\"fr\" translate=\"no\">";
 // La feuille de style et le script que l'utilisateur ajoute à une vue dessinée, s'ils sont dans son dossier.
@@ -948,9 +951,11 @@ std::string viewTheme(const View& view)
 
 }  // namespace
 
-std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links)
+std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, bool elements)
 {
     const View& view = project.view;
+    // La page dessine des éléments de l'outil : ceux du modèle, ou ceux que nomme une page écrite à la main.
+    const bool kit = view.drawn() || elements;
     Json j = Json::object();
     j.set("format", Json(1));
     j.set("project", Json(project.name));
@@ -988,7 +993,7 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
             vj.set("shape", shapeOf(info->second.type, analysis));
             // Une vue dessinée montre chaque variable avant que le programme ait rien dit : sa valeur initiale, et la base
             // dans laquelle un entier s'écrit.
-            if (view.drawn()) {
+            if (kit) {
                 if (!v.def.isNull()) vj.set("default", v.def);
                 if (!v.base.empty()) vj.set("base", Json(v.base));
             }
@@ -1008,7 +1013,7 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         vj.set("role", Json(bound->second ? "control" : "indicator"));
         vj.set("type", Json(typeId(info->second.type)));
         vj.set("shape", shapeOf(info->second.type, analysis));
-        if (view.drawn()) {
+        if (kit) {
             if (!g.def.isNull()) vj.set("default", g.def);
             if (!g.base.empty()) vj.set("base", Json(g.base));
         }
@@ -1034,6 +1039,8 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
             items.push(ij);
         }
         j.set("items", items);
+    }
+    if (kit) {
         Json types = Json::array();
         for (const TypeDef& t : project.types) types.push(t.toJson());
         j.set("types", types);
@@ -1045,61 +1052,114 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
     return j.dump();
 }
 
-bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err)
+namespace {
+
+// Ce fichier du dossier d'une vue est-il une page — et charge-t-elle le module des éléments de l'outil ?
+bool isPageName(const std::string& path)
+{
+    const std::string lower = toLowerAscii(path);
+    return endsWith(lower, ".html") || endsWith(lower, ".htm");
+}
+bool namesKit(const std::string& path, const std::string& data) { return isPageName(path) && data.find(kKitModule) != std::string::npos; }
+
+}  // namespace
+
+bool viewKeepsElements(const View& view)
+{
+    if (view.drawn()) return false;
+    for (const ViewFile& file : view.files) {
+        std::string data;
+        if (isPageName(file.path) && readFile(view.dir / toPath(file.path), data) && namesKit(file.path, data)) return true;
+    }
+    return false;
+}
+
+bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err, const ViewTexts* texts)
 {
     const View& view = project.view;
-    std::string s = banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
-                           where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
-    s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
-    std::string table;
-    std::size_t k = 0;
-    const auto add = [&](const std::string& name, const std::string& type, const std::string& data) {
-        // Un zéro de plus à la fin : jamais de tableau vide.
-        s += "\n// " + name + "\nconst unsigned char kData" + std::to_string(k) + "[] = {" + byteList(data) + "\n0};\n";
-        table += "    {" + cppStringLiteral(name) + ", " + cppStringLiteral(type) + ", kData" + std::to_string(k) + ", " + std::to_string(data.size()) + "},\n";
-        ++k;
-    };
-    // Une vue dessinée : la page qui la dessine, sa feuille de style et ses modules, pris dans l'outil.
-    if (view.drawn()) {
+    out.clear();
+    // Les fichiers du dossier d'abord : c'est eux qui disent si une page écrite à la main garde les éléments de l'outil.
+    std::vector<ViewAsset> files;
+    bool elements = false;
+    for (const ViewFile& file : view.files) {
+        ViewAsset asset;
+        const auto given = texts ? texts->find(file.path) : ViewTexts::const_iterator();
+        if (texts && given != texts->end()) {
+            asset.data = given->second;
+        } else if (!readFile(view.dir / toPath(file.path), asset.data)) {
+            err = "Le fichier " + where(view) + "/" + file.path + " de la vue ne se lit plus.";
+            return false;
+        }
+        if (!view.drawn() && namesKit(file.path, asset.data)) elements = true;
+        // La page : c'est « / », que le serveur du programme rend sous le nom index.html. Un index.html qui n'est pas la page
+        // n'est pas servi.
+        if (file.path == "index.html" && view.page != "index.html") continue;
+        asset.name = file.path == view.page ? "index.html" : file.path;
+        asset.type = mimeOf(file.path);
+        if (file.path == view.page && view.page != "index.html") asset.alias = file.path;
+        files.push_back(std::move(asset));
+    }
+    // Une vue dessinée : la page qui la dessine, sa feuille de style et ses modules, pris dans l'outil. Une page écrite à
+    // la main qui garde les éléments de l'outil : les mêmes, sans la page.
+    if (view.drawn() || elements) {
         for (const auto& file : kDrawnPage) {
-            std::string data;
-            if (!loadResource(file[1], data)) {
+            const bool page = std::string(file[0]) == "index.html";
+            if (page && !view.drawn()) continue;
+            ViewAsset asset;
+            asset.name = file[0];
+            asset.type = file[2];
+            if (!loadResource(file[1], asset.data)) {
                 err = std::string("ressource interne manquante : ") + file[1];
                 return false;
             }
             // La page dit son thème sur sa première balise : il est là avant que rien ne soit dessiné. Une vue claire
             // garde la page de l'outil, à l'octet près.
-            if (std::string(file[0]) == "index.html" && viewTheme(view) != "light") {
-                const std::size_t at = data.find(kPageRoot);
-                if (at == std::string::npos || data.find(kPageRoot, at + 1) != std::string::npos) {
+            if (page && viewTheme(view) != "light") {
+                const std::size_t at = asset.data.find(kPageRoot);
+                if (at == std::string::npos || asset.data.find(kPageRoot, at + 1) != std::string::npos) {
                     err = std::string("ressource interne inattendue : ") + file[1] + " n'a pas sa balise <html> telle que le thème de la vue l'attend";
                     return false;
                 }
-                data.insert(at + std::string(kPageRoot).size() - 1, " data-theme-pref=\"" + viewTheme(view) + "\"");
+                asset.data.insert(at + std::string(kPageRoot).size() - 1, " data-theme-pref=\"" + viewTheme(view) + "\"");
             }
-            add(file[0], file[2], data);
+            out.push_back(std::move(asset));
         }
     }
-    for (const ViewFile& file : view.files) {
-        std::string data;
-        if (!readFile(view.dir / toPath(file.path), data)) {
-            err = "Le fichier " + where(view) + "/" + file.path + " de la vue ne se lit plus.";
-            return false;
-        }
-        // La page : c'est « / », que le serveur du programme rend sous le nom index.html. Un index.html qui n'est pas la page
-        // n'est pas servi.
-        if (file.path == "index.html" && view.page != "index.html") continue;
-        add(file.path == view.page ? "index.html" : file.path, mimeOf(file.path), data);
-        if (file.path == view.page && view.page != "index.html")
-            table += "    {" + cppStringLiteral(file.path) + ", " + cppStringLiteral(mimeOf(file.path)) + ", kData" + std::to_string(k - 1) + ", " + std::to_string(data.size()) + "},\n";
-    }
-    std::string library;
-    if (!loadResource("web/js/filaire.js", library)) {
+    for (ViewAsset& asset : files) out.push_back(std::move(asset));
+    ViewAsset library;
+    library.name = "filaire.js";
+    library.type = "text/javascript; charset=utf-8";
+    if (!loadResource("web/js/filaire.js", library.data)) {
         err = "ressource interne manquante : web/js/filaire.js";
         return false;
     }
-    add("filaire.js", "text/javascript; charset=utf-8", library);
-    add("vue.json", "application/json; charset=utf-8", viewJson(project, analysis, links));
+    out.push_back(std::move(library));
+    ViewAsset known;
+    known.name = "vue.json";
+    known.type = "application/json; charset=utf-8";
+    known.data = viewJson(project, analysis, links, elements);
+    out.push_back(std::move(known));
+    return true;
+}
+
+bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err)
+{
+    const View& view = project.view;
+    std::vector<ViewAsset> assets;
+    if (!viewAssets(project, analysis, links, assets, err)) return false;
+    std::string s = banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
+                           where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
+    s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
+    std::string table;
+    std::size_t k = 0;
+    for (const ViewAsset& asset : assets) {
+        // Un zéro de plus à la fin : jamais de tableau vide.
+        s += "\n// " + asset.name + "\nconst unsigned char kData" + std::to_string(k) + "[] = {" + byteList(asset.data) + "\n0};\n";
+        for (const std::string& name : {asset.name, asset.alias})
+            if (!name.empty())
+                table += "    {" + cppStringLiteral(name) + ", " + cppStringLiteral(asset.type) + ", kData" + std::to_string(k) + ", " + std::to_string(asset.data.size()) + "},\n";
+        ++k;
+    }
     s += "\nconst fl::panel::Asset kPage[] = {\n" + table + "};\n\n}  // namespace\n\nnamespace flrt {\n\n";
     s += "const fl::panel::Asset* ihm_page(std::size_t& count)\n{\n    count = sizeof kPage / sizeof kPage[0];\n    return kPage;\n}\n\n}  // namespace flrt\n";
     out = {"fl_ihm_page.cpp", s};

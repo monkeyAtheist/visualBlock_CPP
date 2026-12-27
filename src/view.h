@@ -50,6 +50,11 @@
 // compilation — la fenêtre, chaque variable liée avec son rôle, son type et la forme de ses valeurs, et pour une vue
 // dessinée ses éléments et les types du projet ; et, pour une vue dessinée, la page qui la dessine et ses modules, sous
 // « filaire/ ».
+//
+// Une page écrite à la main peut garder les éléments de l'outil — c'est ce qu'écrit « Reprendre la page à la main », dans
+// l'éditeur : chaque élément y est une balise à sa place, qui porte ses réglages (« data-filaire », ceux du modèle), et
+// filaire/js/vue.js l'habille comme il dessine une vue. Le programme emporte alors aussi ces modules : il suffit qu'une
+// page du dossier (un fichier .html ou .htm) nomme « filaire/js/vue.js ».
 #pragma once
 
 #include <map>
@@ -114,14 +119,39 @@ void checkView(const Project& project, ProjectAnalysis& result);
 // Une globale que la vue nomme ne se retire pas du projet (Workspace::setGlobals).
 bool viewNames(const Project& project, const Variable& global);
 
-// fl_ihm_page.cpp pour un programme à vue web : les fichiers de la vue, filaire.js et vue.json — et, pour une vue
-// dessinée, la page qui la dessine et ses modules —, compilés dans le programme, qui les sert lui-même à sa fenêtre.
-// Faux, et pourquoi, si une ressource de l'outil manque ou si un fichier de la vue ne se lit plus.
+// Un fichier que le programme sert à sa fenêtre : le nom sous lequel la page le demande, son type, son contenu. alias :
+// un second nom sous lequel il est servi tel quel — la page d'une vue écrite à la main qui ne s'appelle pas index.html
+// est servie sous « index.html », et sous son propre nom.
+struct ViewAsset {
+    std::string name;
+    std::string type;
+    std::string data;
+    std::string alias;
+};
+// Les textes du dossier d'une vue que l'éditeur n'a pas encore enregistrés : leur chemin dans le dossier, leur contenu.
+using ViewTexts = std::map<std::string, std::string>;
+
+// La page écrite à la main de cette vue garde-t-elle les éléments de l'outil ? Elle charge alors le module qui les
+// dessine (« filaire/js/vue.js ») : c'est à ce nom, dans un fichier HTML de son dossier, qu'on la reconnaît. Le programme
+// lui sert ce module et ce qu'il lui faut, et vue.json lui donne les types du projet ; une vue dessinée ne dit rien ici.
+bool viewKeepsElements(const View& view);
+
+// Ce que le programme sert à sa fenêtre, dans l'ordre : pour une vue dessinée, la page qui la dessine et ses modules ; les
+// fichiers du dossier de la vue ; filaire.js ; vue.json. Une page écrite à la main qui nomme « filaire/js/vue.js » reçoit
+// aussi ces modules. texts : des textes à servir à la place de ceux du disque (l'aperçu de l'éditeur) — chacun doit être
+// dans View::files. Faux, et pourquoi, si une ressource de l'outil manque ou si un fichier de la vue ne se lit plus.
+bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err,
+                const ViewTexts* texts = nullptr);
+
+// fl_ihm_page.cpp pour un programme à vue web : ce que rend viewAssets, compilé dans le programme, qui le sert lui-même à
+// sa fenêtre. Faux, et pourquoi, de même.
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err);
 
 // vue.json : ce que la page sait de la vue — la fenêtre, et chaque variable liée (identifiant, nom, rôle, type, forme) ;
-// pour une vue dessinée, ses éléments, la valeur initiale de ses variables et les types du projet.
-std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
+// pour une vue dessinée, ses éléments, la valeur initiale de ses variables et les types du projet. elements : la page est
+// écrite à la main et garde les éléments de l'outil ; vue.json lui dit alors aussi la valeur initiale des variables, les
+// types du projet, et lesquels de perso.css et perso.js sont dans le dossier.
+std::string viewJson(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, bool elements = false);
 
 // Les fichiers d'une vue neuve, pris dans les ressources de l'outil (resources/vue) : leur chemin dans le dossier de la
 // vue, et leur contenu — son modèle, celui d'une vue dessinée encore vide. Faux si une ressource manque.

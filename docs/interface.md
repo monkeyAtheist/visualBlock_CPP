@@ -139,3 +139,8 @@ et la barre de menus comme la barre d'état sont des modules à part.
   sont dessinés, et non dans le thème de la page (`graph.js`). À lui montrer (`docs/face-avant.md`, « Ouvert »).
   **Réglé le 27 décembre, avec la troisième étape de la vue web** : le canevas montre le thème de la vue, clair ou
   sombre, quel que soit celui de l'éditeur, et les graphes lisent leurs couleurs là où ils sont dessinés.
+- **Ce que la fin de la troisième étape de la vue web met aux menus** (27 décembre), toujours sur son onglet seulement :
+  à « Édition », « Répartir », « Ordre de tabulation », « Créer une variable… » et « Reprendre la page à la main… » ; à
+  « Affichage », le sous-onglet « Aperçu » avec les autres ; à « Exécution », « Aperçu de la vue web, sans compiler ».
+  Dans la fenêtre d'aide, une ligne met en chasse fixe ce qui est entre accents graves, comme le faisait déjà un
+  paragraphe : vingt-huit lignes, dans quatre sujets, montraient l'accent lui-même.

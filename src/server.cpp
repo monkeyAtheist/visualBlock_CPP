@@ -536,6 +536,15 @@ public:
 
     explicit App(fs::path root) : ws_(std::move(root)) {}
 
+    ~App()
+    {
+        // L'adresse de l'aperçu, si elle a été ouverte : sa boucle rend la main, et son fil finit.
+        if (previewServer_) previewServer_->stop();
+        if (previewThread_.joinable()) previewThread_.join();
+    }
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
+
     bool init(std::string& err)
     {
         if (!ws_.ensureExists(err)) return false;
@@ -586,6 +595,172 @@ private:
         Json j = Json::object();
         j.set("error", message);
         res.body = j.dump();
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // L'aperçu d'une vue web (0.62, troisième étape)
+    // ----------------------------------------------------------------------------------------------------------
+    //
+    // L'onglet « Vue web » montre la page de la vue telle que le programme la servirait, sans rien compiler : ce que
+    // rend viewAssets — avec le modèle et les textes que l'éditeur n'a pas encore enregistrés — est gardé ici, et servi
+    // à la racine d'une autre adresse de la boucle locale, au port qui suit celui de l'éditeur. À la racine, parce que
+    // la page demande « /vue.json », et les siennes ce qu'elles veulent ; à une autre adresse, parce que c'est ce qui
+    // la sépare de l'éditeur : le navigateur ne lui laisse lire ni sa page, ni son jeton, et l'API le refuse.
+    //
+    // Cette adresse n'est pas 127.0.0.1 à un autre port, mais une autre machine pour le navigateur : 127.0.0.2,
+    // 127.0.0.3… C'est un autre site que l'éditeur, à qui il donne un processus à lui. Un script de la vue qui tourne
+    // sans fin n'y fige que la page de l'aperçu ; au même nom de machine, il figeait l'éditeur avec elle, et ce qu'on
+    // n'y avait pas enregistré était perdu. Chaque aperçu prend l'adresse suivante, parmi seize : la page qu'il
+    // remplace ne répondait peut-être plus, et le navigateur remettrait la nouvelle dans le même processus, figé lui
+    // aussi, si elle venait du même site. Là où ces adresses ne s'ouvrent pas (macOS ne donne que 127.0.0.1 à sa
+    // boucle locale), l'aperçu se sert à 127.0.0.1 : il marche, sans cette protection.
+    // Le programme, lui, est simulé dans l'éditeur (web/js/simulation.js) : filaire.js est servi précédé d'un pont
+    // (web/js/previewbridge.js) qui lui passe ce que la page demande au programme.
+
+    struct Preview {
+        std::string key;                                                    // ce qui le nomme, dans l'adresse de sa page
+        std::string host;                                                   // son adresse : « 127.0.0.5:<port> »
+        std::map<std::string, std::pair<std::string, std::string>> files;   // nom -> son type, son contenu
+    };
+
+    // Les adresses de l'aperçu : 127.0.0.2 à 127.0.0.17, au même port.
+    static constexpr int kPreviewFirst = 2;
+    static constexpr int kPreviewSites = 16;
+
+    // Ouvre les adresses de l'aperçu, à la première demande, et rend celle du prochain : « 127.0.0.5:<port> ».
+    std::string nextPreviewHost()
+    {
+        const std::lock_guard<std::mutex> lock(previewMu_);
+        if (!previewServer_) {
+            auto server = std::make_unique<HttpServer>();
+            std::string err;
+            previewSites_ = kPreviewSites;
+            if (!server->listen(port_ + 1, err, kPreviewFirst, kPreviewSites)) {
+                previewSites_ = 0;   // 127.0.0.1 seulement
+                if (!server->listen(port_ + 1, err)) fail(500, "L'aperçu n'a pas pu ouvrir son adresse : " + err);
+            }
+            previewPort_ = server->port();
+            previewServer_ = std::move(server);
+            HttpServer* opened = previewServer_.get();
+            previewThread_ = std::thread([this, opened] { opened->serve([this](const HttpRequest& req, HttpResponse& res) { handlePreview(req, res); }); });
+        }
+        const int last = previewSites_ > 0 ? kPreviewFirst + static_cast<int>(previewRank_++ % static_cast<unsigned>(previewSites_)) : 1;
+        return "127.0.0." + std::to_string(last) + ":" + std::to_string(previewPort_);
+    }
+
+    // Vrai si cette adresse est l'une de celles de l'aperçu. previewPort_ et previewSites_ sont écrits avant que le fil
+    // qui sert ces adresses existe, et ne changent plus.
+    bool isPreviewHost(const std::string& host) const
+    {
+        const std::string suffix = ":" + std::to_string(previewPort_);
+        if (previewSites_ == 0) return host == "127.0.0.1" + suffix;
+        for (int k = 0; k < previewSites_; ++k) {
+            if (host == "127.0.0." + std::to_string(kPreviewFirst + k) + suffix) return true;
+        }
+        return false;
+    }
+
+    // Une requête à l'une des adresses de l'aperçu : un fichier de ce que le programme servirait, et rien d'autre.
+    void handlePreview(const HttpRequest& req, HttpResponse& res)
+    {
+        const std::string host = req.header("host");
+        if (!isPreviewHost(host)) {
+            error(res, 403, "hôte refusé");
+            return;
+        }
+        if (req.method != "GET") {
+            error(res, 405, "L'aperçu d'une vue ne sert que ses fichiers : sa page parle à un programme simulé, par filaire.js.");
+            return;
+        }
+        std::shared_ptr<const Preview> shown;
+        {
+            const std::lock_guard<std::mutex> lock(previewMu_);
+            shown = preview_;
+        }
+        // Chaque aperçu a son adresse et sa clé. Une page d'avant — l'adresse d'un aperçu remplacé depuis, par une autre
+        // vue ou une seconde fenêtre de l'éditeur, ou cette adresse sous une autre clé — le dit, plutôt que de montrer
+        // l'autre ; et rien de l'aperçu en cours n'est servi à l'adresse d'un autre.
+        const bool current = shown && host == shown->host;
+        if (shown && req.path == "/" && (!current || req.param("apercu") != shown->key)) {
+            res.contentType = "text/html; charset=utf-8";
+            res.body = "<!DOCTYPE html><html lang=\"fr\"><meta charset=\"utf-8\"><title>Aperçu</title>"
+                       "<body style=\"font: 14px system-ui, sans-serif; padding: 24px\">Cet aperçu a été remplacé par un autre : relancez-le depuis l'éditeur.</body></html>";
+            return;
+        }
+        const std::string name = req.path == "/" ? "index.html" : req.path.substr(1);
+        const auto file = current ? shown->files.find(name) : std::map<std::string, std::pair<std::string, std::string>>::const_iterator();
+        if (!current || file == shown->files.end()) {
+            error(res, 404, "introuvable : " + req.path);
+            return;
+        }
+        res.contentType = file->second.first;
+        res.body = file->second.second;
+    }
+
+    // Prépare l'aperçu de la vue d'un projet : body = { project, overrides, view, texts }. Rend son adresse, et ce que la
+    // page saura de la vue (vue.json), dont l'éditeur simule le programme.
+    Json startPreview(const Json& body, const std::string& editor)
+    {
+        Project p;
+        loadWithOverrides(body["project"].asString(), body["overrides"], p, body["view"]);
+        if (!p.hasView()) fail(400, "Ce projet n'a pas de vue web.");
+        // Les textes que l'éditeur n'a pas enregistrés : à la place de ceux du disque, ou en plus d'eux.
+        ViewTexts texts;
+        for (const Json::Member& m : body["texts"].members()) {
+            if (!isViewTextPath(m.first) || !m.second.isString()) fail(400, "L'aperçu ne prend pas ce texte de la vue : « " + m.first + " ».");
+            if (m.second.asString().size() > 2u * 1024u * 1024u) fail(400, "« " + m.first + " » dépasse deux mégaoctets.");
+            texts[m.first] = m.second.asString();
+            const auto known = std::find_if(p.view.files.begin(), p.view.files.end(), [&](const ViewFile& f) { return f.path == m.first; });
+            if (known == p.view.files.end()) {
+                ViewFile file;
+                file.path = m.first;
+                file.size = texts[m.first].size();
+                p.view.files.push_back(file);
+            }
+        }
+        std::sort(p.view.files.begin(), p.view.files.end(), [](const ViewFile& a, const ViewFile& b) { return a.path < b.path; });
+        const ProjectAnalysis analysis = analyzeProject(p);
+        const ViewLinks links = viewLinks(p, analysis);
+        std::vector<ViewAsset> assets;
+        std::string err;
+        if (!viewAssets(p, analysis, links, assets, err, &texts)) fail(400, err);
+        std::string bridge;
+        if (!loadResource("web/js/previewbridge.js", bridge)) fail(500, "ressource interne manquante : web/js/previewbridge.js");
+
+        auto made = std::make_shared<Preview>();
+        std::random_device rd;
+        std::mt19937_64 gen(static_cast<unsigned long long>(rd()) ^ static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count()));
+        static const char hex[] = "0123456789abcdef";
+        for (int i = 0; i < 16; ++i) made->key.push_back(hex[gen() & 15]);
+        bridge = replaceAll(bridge, "__APERCU_CLE__", made->key);
+        bridge = replaceAll(bridge, "__APERCU_EDITEUR__", editor);
+        std::string known;
+        for (ViewAsset& asset : assets) {
+            if (asset.name == "vue.json") known = asset.data;
+            // filaire.js, précédé du pont : ce que la page demande au programme va à l'éditeur, qui le simule.
+            if (asset.name == "filaire.js") asset.data = bridge + "\n" + asset.data;
+            if (!asset.alias.empty()) made->files[asset.alias] = {asset.type, asset.data};
+            made->files[asset.name] = {asset.type, std::move(asset.data)};
+        }
+        made->host = nextPreviewHost();
+        const std::string origin = "http://" + made->host;
+        {
+            const std::lock_guard<std::mutex> lock(previewMu_);
+            preview_ = made;
+        }
+        Json out = Json::object();
+        out.set("ok", true);
+        out.set("key", made->key);
+        out.set("origin", origin);
+        out.set("url", origin + "/?apercu=" + made->key);
+        out.set("vue", Json::parse(known));
+        Json errors = Json::array();
+        for (const std::string& e : links.errors) errors.push(Json(e));
+        out.set("errors", errors);
+        Json warnings = Json::array();
+        for (const std::string& w : links.warnings) warnings.push(Json(w));
+        out.set("warnings", warnings);
+        return out;
     }
 
     void serveStatic(const HttpRequest& req, HttpResponse& res)
@@ -1313,6 +1488,9 @@ private:
             if (!ws_.saveViewText(body["project"].asString(), body["name"].asString(), body["text"].asString(), digest, body["force"].asBool(), conflict, err))
                 fail(conflict ? 409 : 400, err);
             out.set("digest", digest);
+        } else if (post && path == "/api/view/preview") {
+            // L'aperçu de la vue : ce que le programme servirait, à l'adresse rendue. L'éditeur est celui qui le demande.
+            out = startPreview(body, "http://" + req.header("host"));
         } else if (post && path == "/api/settings") {
             Json s = ws_.settings();
             if (body.has("toolchain")) s.set("toolchain", body["toolchain"].asString());
@@ -1614,6 +1792,13 @@ private:
     FaceRun face_;
     std::mutex consoleMu_;           // la console des instruments (0.30) : une opération à la fois
     InstrumentConsole console_;
+    std::mutex previewMu_;                       // l'aperçu d'une vue web : ce qui est servi, et son adresse
+    std::shared_ptr<const Preview> preview_;     // l'aperçu en cours ; le dernier demandé remplace le précédent
+    std::unique_ptr<HttpServer> previewServer_;  // son adresse, ouverte à la première demande
+    std::thread previewThread_;                  // la boucle qui l'écoute
+    int previewPort_ = 0;                        // son port, et le nombre de ses adresses (0 : 127.0.0.1 seulement) :
+    int previewSites_ = 0;                       //   écrits une fois, avant que la boucle parte
+    unsigned previewRank_ = 0;                   // le rang du prochain aperçu, qui lui donne son adresse (sous previewMu_)
 };
 
 void openInBrowser(const std::string& url)

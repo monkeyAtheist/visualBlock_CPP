@@ -1924,6 +1924,9 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .help-list { display: grid; grid-template-columns: minmax(180px, 42%) 1fr; gap: 3px 14px; margin: 0; }
 .help-list dt { font-weight: 600; }
 .help-list dd { margin: 0; color: var(--ink-2); }
+/* Ce qui s'écrit tel quel — un nom de fichier, une ligne de code — est en chasse fixe, et se coupe où il faut. */
+.help-body code { color: var(--ink); font: 12px var(--mono); overflow-wrap: anywhere; }
+.help-list dt code { font-weight: 600; }
 .dialog-label { display: block; }
 .dialog-label span { display: block; margin-bottom: 5px; color: var(--ink-2); }
 .dialog-text { margin: 0; color: var(--ink-2); }
