@@ -17,6 +17,21 @@
 .vue-item .fd-html { width: 100%; height: 100%; }
 /* Un élément que rien ne lie encore. */
 .fe-loose > .fe-note { padding: 5px 7px; border: 1px dashed var(--slate-2); }
+/* Les écrans : ce qui n'est pas sur l'écran montré est caché (filaire/js/vue.js), quoi que la feuille de style de la vue
+   dise de sa boîte. */
+[data-ecran][hidden] { display: none !important; }
+/* Ce qui mène d'un écran à l'autre : la barre d'écrans — un onglet par écran, celui qu'on voit marqué — et le bouton
+   d'écran. Ce qui ne mène nulle part, ou que le diagramme tient, est éteint. */
+.vue-item .fd-nav { display: flex; gap: 4px; box-sizing: border-box; width: 100%; height: 100%; }
+.vue-item .fd-nav.vertical { flex-direction: column; }
+.fd-nav-tab, .fd-goto { box-sizing: border-box; min-width: 0; min-height: 30px; padding: 0 14px; overflow: hidden; border: 1px solid var(--ink); border-radius: 0;
+  background: var(--surface); color: var(--ink); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.fd-nav-tab { flex: 1 1 auto; }
+.fd-goto { width: 100%; height: 100%; }
+.fd-nav-tab:disabled, .fd-goto:disabled { border-color: var(--slate-2); color: var(--slate-2); }
+.fd-nav-tab.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.fd-nav-tab:focus-visible, .fd-goto:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+.fd-nav-none { padding: 5px 7px; border: 1px dashed var(--slate-2); color: var(--slate); font-size: 12px; white-space: nowrap; }
 
 /* ------------------------------------------------------------------------------------------------------------------
    La page du programme (vue.html)
@@ -124,6 +139,10 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-frame::before { inset: 3px; border: 1px solid var(--ink); }
 .vs-image::before { inset: 3px; border: 1px solid var(--slate); background: linear-gradient(to top right, var(--line) 49%, transparent 51%); }
 .vs-html::before { content: '</>'; position: static; font: 700 9px var(--mono); }
+/* Ce qui mène d'un écran à l'autre : trois onglets, le premier plein ; un bouton et sa flèche. */
+.vs-nav::before { left: 3px; top: 5px; width: 4px; height: 6px; background: var(--ink); box-shadow: 5px 0 0 var(--slate-2), 10px 0 0 var(--slate-2); }
+.vs-goto { box-shadow: 0 2px 0 var(--ink); }
+.vs-goto::before { left: 6px; top: 4px; width: 6px; height: 6px; border: solid var(--ink); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 
 /* Le canevas : la fenêtre du programme, à sa taille, sur un fond qui n'en est pas. */
 .vd-scroll { position: relative; overflow: auto; padding: 26px 30px 46px; background: var(--panel-2); contain: paint; }   /* rien du canevas n'en sort, même « fixe » */
@@ -137,6 +156,14 @@ body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visibl
 #filaire-zone:has(.vd-sheet) { width: 100%; height: 100%; }
 .vd-sheet { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 .vd-tag { position: absolute; top: 100%; left: 0; margin-top: 8px; color: var(--slate); font-size: 11.5px; white-space: nowrap; }
+/* Les écrans de la vue : leurs onglets, au-dessus de la fenêtre, dans la marge du canevas — rien ne s'en déplace. */
+.vd-screens { position: absolute; left: 0; bottom: 100%; display: flex; gap: 2px; margin-bottom: 3px; white-space: nowrap; }
+.vd-screen { box-sizing: border-box; height: 20px; padding: 0 9px; border: 1px solid var(--line); border-radius: 3px 3px 0 0; background: var(--surface); color: var(--slate);
+  font: inherit; font-size: 11.5px; line-height: 18px; cursor: pointer; }
+.vd-screen:hover { border-color: var(--slate); color: var(--ink); }
+.vd-screen.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); font-weight: 600; }
+.vd-screen:focus-visible { outline: 2px solid var(--hi); outline-offset: 1px; }
+.vd-screen-add { border-style: dashed; border-radius: 3px; }
 .vd-grip.se { right: -6px; bottom: -6px; z-index: 3; }
 .vd-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(var(--veil), 0.06); pointer-events: none; }
 .vd-empty { left: 30px; top: 30px; right: 30px; max-width: 60ch; }

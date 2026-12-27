@@ -6,10 +6,16 @@
 // peut montrer, les types du projet), et ce qui change de l'un à l'autre aussi (d'où vient une image, comment se pose un
 // bloc de HTML, où va un réglage).
 //
-// Un élément du modèle : { id, kind, var, role, x, y, w, h, …ses réglages }. « kind » est la forme d'un élément lié — celles
-// des éléments d'une face-avant (elements.js) — ou la sorte d'un décor ; « var », la variable qu'il montre, par son
-// identifiant ou par son nom ; ses réglages, ceux d'un élément de face-avant (libellé, unité, bornes, action d'un
+// Un élément du modèle : { id, kind, screen, var, role, x, y, w, h, …ses réglages }. « kind » est la forme d'un élément lié
+// — celles des éléments d'une face-avant (elements.js) — ou la sorte d'un décor ; « var », la variable qu'il montre, par
+// son identifiant ou par son nom ; ses réglages, ceux d'un élément de face-avant (libellé, unité, bornes, action d'un
 // bouton, tracé d'un graphe…).
+//
+// Une vue peut avoir plusieurs écrans (« screens » : [{ id, title }]) : la fenêtre en montre un à la fois. Un élément dit
+// l'écran où il est (« screen ») ; sans rien dire, il est sur tous. Deux décors mènent d'un écran à l'autre : la barre
+// d'écrans (« nav »), un onglet par écran, et le bouton d'écran (« goto », « to »). Ce module les dessine ; c'est la page
+// qui change d'écran (vue.js), d'après ce que chacun dit sur sa balise : data-ecran, l'écran d'une boîte ; data-vers, où
+// mène un onglet ou un bouton.
 
 import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize } from './elements.js';
@@ -21,9 +27,29 @@ export const FORMS = {
   button: 'Bouton', switch: 'Interrupteur', check: 'Case à cocher', led: 'Voyant', field: 'Champ', slider: 'Glissière', bar: 'Barre',
   select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
 };
-// Les décors : ce qui ne montre aucune variable.
-export const DECORS = { label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML' };
+// Les décors : ce qui ne montre aucune variable. Les deux derniers mènent d'un écran à l'autre.
+export const DECORS = { label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML', nav: 'Barre d\'écrans', goto: 'Bouton d\'écran' };
 export const isDecor = (kind) => kind in DECORS;
+export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
+
+// Les écrans d'un modèle : ceux qui ont un nom, dans l'ordre. Aucun : la vue n'a qu'un écran, qui ne se nomme pas.
+export const screensOf = (model) => (Array.isArray(model?.screens) ? model.screens.filter((x) => x && typeof x.id === 'string' && x.id) : []);
+// Un élément se voit-il sur cet écran ? Celui qui ne dit pas son écran se voit sur tous ; sans écran donné, tout se voit.
+export const onScreen = (item, screen) => !screen || !item.screen || item.screen === screen;
+// Où mène un bouton d'écran (« to ») : le nom d'un écran, « +1 » le suivant, « -1 » le précédent, à partir de celui
+// qu'on voit. Rend le nom de l'écran, ou rien s'il n'y en a pas.
+export function screenTo(screens, current, to) {
+  if (to === '+1' || to === '-1') return screens[screens.findIndex((x) => x.id === current) + Number(to)]?.id || '';
+  return screens.find((x) => x.id === to)?.id || '';
+}
+// Ce qu'un bouton d'écran porte, quand il ne le dit pas : le titre de l'écran où il mène.
+export function gotoText(item, screens) {
+  if (item.text) return String(item.text);
+  if (item.to === '+1') return 'Suivant';
+  if (item.to === '-1') return 'Précédent';
+  const target = screens.find((x) => x.id === item.to);
+  return target ? target.title || target.id : 'Écran';
+}
 
 // Ce qu'un élément montre tant qu'il n'est lié à aucune variable : [type, commande ?]. Une liste déroulante et un groupe
 // n'existent que par leur variable — une énumération, un cluster.
@@ -64,7 +90,7 @@ export function roleIn(model, v) {
 // nom (comme le cœur : viewNames, src/view.cpp).
 export function namesGlobal(model, g, own = []) {
   const names = (said) => typeof said === 'string' && (said === g.id || said === g.name) && !own.some((v) => v.id === said || v.name === said);
-  if (names(model?.window?.stop)) return true;
+  if (names(model?.window?.stop) || (screensOf(model).length && names(model?.window?.screen))) return true;
   if ((Array.isArray(model?.vars) ? model.vars : []).some((x) => names(x?.var))) return true;
   return (Array.isArray(model?.items) ? model.items : []).some((it) => it && !isDecor(it.kind) && (names(it.var) || (Array.isArray(it.more) && it.more.some(names))));
 }
@@ -144,6 +170,15 @@ const COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 function decorNode(it, o) {
   const item = it.item;
   if (it.decor === 'frame') return h('div', { class: 'fd fd-frame' }, item.text ? h('span', { class: 'fd-title' }, item.text) : null);
+  if (movesScreen(it.decor)) {
+    // screens : les écrans de la vue ; screen : celui qu'on voit. Chaque onglet, chaque bouton dit où il mène (data-vers).
+    const screens = Array.isArray(o.screens) ? o.screens : [];
+    if (it.decor === 'goto') return h('button', { type: 'button', class: 'fd fd-goto', dataset: { vers: typeof item.to === 'string' ? item.to : '' } }, gotoText(item, screens));
+    return h('div', { class: 'fd fd-nav' + (item.dir === 'v' ? ' vertical' : ''), role: 'navigation', 'aria-label': 'Écrans' },
+      screens.length ? screens.map((x) => h('button', {
+        type: 'button', class: 'fd-nav-tab' + (x.id === o.screen ? ' on' : ''), dataset: { vers: x.id }, 'aria-current': x.id === o.screen ? 'page' : null,
+      }, x.title || x.id)) : h('span', { class: 'fd-nav-none' }, 'Barre d\'écrans'));
+  }
   if (it.decor === 'image') {
     if (!item.src) return h('div', { class: 'fd fd-image fd-empty' }, 'Image');
     // image(src) : l'adresse de ce fichier du dossier de la vue ; rien : qui dessine la donnera à l'image (data-file).
@@ -213,7 +248,8 @@ const sourcesOf = (it, handle, o) => (handle?.graph && !it.loose ? [it.v.id, ...
 // « #e3 », que la feuille de style et le script de l'utilisateur nomment), image(src) (l'adresse d'une image du dossier
 // de la vue), html(boîte, texte) (pose un bloc de HTML), value(it) (ce que l'élément montre à présent), onInput(it,
 // message) (une commande vient d'être réglée), trailOf(identifiant) (la trace d'une variable), viewOf(clé) (ce que le
-// graphe d'un élément garde d'un dessin au suivant) }.
+// graphe d'un élément garde d'un dessin au suivant), screens et screen (les écrans de la vue, et celui qu'on voit) }.
+// Une boîte dit l'écran de son élément (data-ecran) : qui la dessine décide de ce qui se voit.
 // Rend la table des éléments dessinés : nom -> { it, box, handle, sources }.
 export function drawView(sheet, list, o) {
   const els = new Map();
@@ -225,6 +261,7 @@ export function drawView(sheet, list, o) {
     const tall = it.item.h > 0 ? it.item.h : size.h;
     const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose ? ' loose' : ''), dataset: { key: it.key } }, node);
     if (o.ids) box.id = it.key;
+    if (it.item.screen) box.dataset.ecran = String(it.item.screen);
     if (w) box.style.width = w + 'px';
     if (tall) {
       box.style.height = tall + 'px';

@@ -35,6 +35,11 @@
 //                                    première, pour qui suit dès le chargement de la page) ; un saut dit que le
 //                                    diagramme a écrit plus vite que la page ne lit
 //   filaire.fini                     une promesse, tenue quand le diagramme a fini : { code, erreur }
+//   filaire.ecrans                   les écrans d'une vue dessinée qui en a plusieurs : [{ nom, titre }], dans l'ordre ;
+//                                    vide pour une autre vue
+//   filaire.ecran                    le nom de l'écran que la fenêtre montre ; '' s'il n'y a pas d'écrans
+//   filaire.afficher(nom)            montre cet écran, comme un clic sur son onglet ; « filaire-ecran », sur le document,
+//                                    dit chaque changement (event.detail.ecran)
 //
 // Les valeurs sont celles de JavaScript : un nombre (NaN et les infinis compris), un booléen, un texte, un tableau ; une
 // énumération par le nom de sa valeur ; un cluster en objet, un champ par nom ; un complexe en { re, im } ; un entier de 64
@@ -203,6 +208,11 @@
   // Les réglages qui attendent que le programme ait déclaré leur commande : repris à chaque état, et quand il n'est plus là.
   const attentes = [];
   let absent = false;              // le programme ne répond plus
+  // Les écrans de la vue, que la page qui la dessine montre un à la fois (js/vue.js) : leur liste, le nom de celui qui est
+  // montré, et sa fonction qui en change. Une page qui ne dessine pas la vue n'en a pas.
+  let ecrans = [];
+  let ecran = '';
+  let montrer = null;
 
   function reprendre() {
     for (const suite of attentes.splice(0)) suite();
@@ -667,6 +677,16 @@
     get fenetre() {
       return vue ? { titre: vue.title, largeur: vue.w, hauteur: vue.h } : null;
     },
+    get ecrans() {
+      return ecrans.map((e) => ({ nom: e.nom, titre: e.titre }));
+    },
+    get ecran() {
+      return ecran;
+    },
+    afficher(nom) {
+      if (!montrer) throw new Error('filaire : cette vue n\'a pas d\'écrans');
+      montrer(String(nom));
+    },
     lire(cle) {
       return trouver(cle)?.valeur;
     },
@@ -704,6 +724,15 @@
       vue: lue,                 // une promesse : vue.json, dès qu'il est lu
       dessinee: () => tenirDessin(),
       dire,
+      // Les écrans de la vue — [{ nom, titre }] — et la fonction qui en change ; puis, à chaque changement, le nom de celui
+      // qui est montré.
+      ecrans(liste, f) {
+        ecrans = liste;
+        montrer = f;
+      },
+      ecranMontre(nom) {
+        ecran = nom;
+      },
       // f(valeur telle qu'elle voyage) à chaque changement, et d'abord avec la valeur connue.
       ecouter(id, f) {
         if (!fils.has(id)) fils.set(id, new Set());

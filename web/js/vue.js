@@ -17,11 +17,13 @@
 // La feuille de style et le script de l'utilisateur (perso.css, perso.js), s'ils sont dans le dossier de la vue, sont
 // chargés une fois la vue dessinée : chaque élément porte alors son nom (« #e3 »), et « filaire » est là. Une page qui
 // les charge elle-même les garde pour elle : ils ne sont pas chargés deux fois.
+//
+// Une vue peut avoir plusieurs écrans : la fenêtre en montre un à la fois (« Les écrans », plus bas).
 
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
 import { toWire, fromWire, initialOf, historyOf, rectOf } from './sheet.js';
-import { viewItems, drawView, dressView, moreOf } from './viewsheet.js';
+import { viewItems, drawView, dressView, moreOf, screenTo } from './viewsheet.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -104,6 +106,151 @@ async function loadOwn(own) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Les écrans
+// ------------------------------------------------------------------------------------------------------------------
+
+// Une vue peut avoir plusieurs écrans (vue.json, « screens ») : la fenêtre en montre un à la fois, le premier au départ.
+// Ce qui dit son écran (data-ecran : la boîte d'un élément ; dans une page écrite à la main, n'importe quelle balise)
+// n'est montré que sur lui ; le reste se voit sur tous. Rien n'est retiré de la page : un élément caché garde sa valeur
+// et continue de la recevoir — un graphe déroulant garde ses points —, et se retrouve tel quel quand son écran revient.
+// Ce que la page cache d'elle-même en arrivant (l'attribut hidden, sur une balise qui dit son écran) reste caché.
+//
+// On change d'écran par ce qui dit où il mène (data-vers : un onglet d'une barre d'écrans, un bouton d'écran, ou une
+// balise d'un bloc de HTML) — le nom d'un écran, « +1 » le suivant, « -1 » le précédent —, par filaire.afficher(nom), ou
+// par la variable que la vue lie à l'écran montré (vue.json, « screen ») : un nombre, le rang de l'écran à partir de 0,
+// ou un texte, son nom. Une commande : la fenêtre la règle à chaque changement, et suit ce que le diagramme y écrit. Un
+// indicateur : seul le diagramme change l'écran, et ce qui y mène ne se clique pas tant qu'il tourne. Une valeur qui ne
+// désigne aucun écran — un rang hors de la liste, un nom inconnu — laisse la fenêtre sur l'écran qu'elle montre.
+//
+// Un écran qui s'en va : un bouton qu'on y tenait est relâché, et ce qui y avait le clavier le perd — une saisie en cours
+// est validée, comme chaque fois qu'un champ perd le clavier. Le clavier n'est alors donné à rien : la touche Tab qui
+// suit prend le premier élément de l'écran montré dans l'ordre de tabulation (Maj+Tab, le dernier).
+//
+// ended() : le diagramme a-t-il fini ? Rend de quoi le dire aux écrans (release), ou rien si la vue n'en a pas.
+function startScreens(vue, variables, ended) {
+  const screens = (Array.isArray(vue.screens) ? vue.screens : []).filter((x) => x && typeof x.id === 'string' && x.id);
+  if (!screens.length) return null;
+  const bound = variables.find((v) => v.id === vue.screen) || null;
+  const textual = bound?.type === 'string';
+  const control = bound?.role === 'control';
+  const names = screens.map((x) => x.id).join(', ');
+  let current = screens[0].id;
+  let free = !bound || control;   // la fenêtre change d'écran d'elle-même ; faux : seul le diagramme le fait
+  let told = false;               // la variable a dit une première fois ce qu'elle vaut
+
+  const rankOf = (id) => screens.findIndex((x) => x.id === id);
+  // Ce que la variable vaut pour cet écran, telle qu'elle voyage ; et l'écran que désigne ce qu'elle vaut, ou rien.
+  const wireOf = (id) => (textual ? id : rankOf(id));
+  const idOf = (wire) => {
+    if (textual) return typeof wire === 'string' && rankOf(wire) >= 0 ? wire : '';
+    const n = typeof wire === 'string' && wire.trim() !== '' ? Number(wire) : wire;
+    return typeof n === 'number' && Number.isInteger(n) ? screens[n]?.id || '' : '';
+  };
+
+  let lost = false;               // un écran est parti avec le clavier, et rien ne l'a repris depuis
+  const leave = (node) => {
+    for (const button of node.querySelectorAll('button')) button.dispatchEvent(new Event('pointercancel'));
+    if (node.contains(document.activeElement)) {
+      document.activeElement.blur();
+      lost = true;
+    }
+  };
+  // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au
+  // plus grand, puis le reste dans l'ordre de la page.
+  const tabStops = () => {
+    const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
+      .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
+    return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
+  };
+  // Sans cela, chaque navigateur repartirait d'où il l'entend — de la place, dans la page, de ce qui vient d'être caché.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !lost || e.ctrlKey || e.altKey || e.metaKey) return;
+    lost = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const stops = tabStops();
+    const node = e.shiftKey ? stops[stops.length - 1] : stops[0];
+    if (!node) return;
+    e.preventDefault();
+    node.focus();
+  });
+  document.addEventListener('focusin', () => { lost = false; });
+  document.addEventListener('pointerdown', () => { lost = false; }, true);
+  // Ce que la page cache d'elle-même, telle qu'elle est écrite (une boîte posée hors de la fenêtre, dans une page reprise
+  // à la main), le reste sur tous les écrans.
+  const kept = new WeakSet(document.querySelectorAll('[data-ecran][hidden]'));
+  // Montre ce qui est sur l'écran courant, cache le reste, et marque ce qui y mène.
+  const paint = () => {
+    for (const node of document.querySelectorAll('[data-ecran]')) {
+      if (kept.has(node)) continue;
+      const on = node.dataset.ecran === current;
+      if (node.hidden !== on) continue;   // déjà comme il faut
+      if (!on) leave(node);
+      node.hidden = !on;
+      // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
+      if (on) for (const g of node.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
+    }
+    document.documentElement.dataset.ecranMontre = current;
+    for (const node of document.querySelectorAll('[data-vers]')) {
+      const to = node.dataset.vers;
+      const target = screenTo(screens, current, to);
+      const here = target === current;
+      node.classList.toggle('on', here);
+      if (here) node.setAttribute('aria-current', 'page');
+      else node.removeAttribute('aria-current');
+      if ('disabled' in node) node.disabled = !target || (!free && !here);
+    }
+  };
+  // tell : la fenêtre le dit au diagramme, par la commande que la vue lie à l'écran montré.
+  const show = (id, tell) => {
+    if (rankOf(id) < 0) return;
+    if (id !== current) {
+      current = id;
+      paint();
+      gate.ecranMontre(id);
+      document.dispatchEvent(new CustomEvent('filaire-ecran', { detail: { ecran: id } }));
+    }
+    if (tell && control && !ended()) gate.regler(bound.id, wireOf(id)).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
+  };
+
+  document.addEventListener('click', (e) => {
+    const node = e.target instanceof Element ? e.target.closest('[data-vers]') : null;
+    if (!node || node.disabled) return;
+    e.preventDefault();
+    const target = screenTo(screens, current, node.dataset.vers);
+    if (target && free) show(target, true);
+  });
+  if (bound) {
+    gate.ecouter(bound.id, (wire) => {
+      const id = idOf(wire);
+      const first = !told;
+      told = true;
+      if (id) {
+        show(id, false);
+      } else if (first && control) {
+        // Au départ, la commande ne désigne aucun écran (un texte vide) : la fenêtre lui dit celui qu'elle montre.
+        show(current, true);
+      } else if (!(first && (wire === '' || wire === null || wire === undefined))) {
+        console.warn(`filaire : « ${bound.name} » vaut ${JSON.stringify(wire)}, qui ne désigne aucun écran de la vue (${textual ? names : `un rang de 0 à ${screens.length - 1}`}) : la fenêtre reste sur « ${current} »`);
+      }
+    });
+  }
+  paint();
+  gate.ecrans(screens.map((x) => ({ nom: x.id, titre: x.title || x.id })), (name) => {
+    if (rankOf(name) < 0) throw new Error(`filaire : la vue n'a pas d'écran « ${name} » (${names})`);
+    if (!free) throw new Error(`filaire : c'est le diagramme qui choisit l'écran, par « ${bound.name} », un indicateur : la page n'en change pas tant qu'il tourne`);
+    show(name, true);
+  });
+  gate.ecranMontre(current);
+  return {
+    // Le diagramme a fini : il ne choisit plus l'écran, et la fenêtre en change librement.
+    release() {
+      free = true;
+      paint();
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // La vie de la page
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -178,6 +325,7 @@ async function start() {
 
   const draw = {
     fields, variables, editing: false, ids: true,
+    screens: Array.isArray(vue.screens) ? vue.screens : [],
     value: valueOf,
     trailOf: (id) => trails.get(id),
     viewOf: (key) => {
@@ -212,6 +360,8 @@ async function start() {
   }), draw);
   // La zone : celle de la page du programme ; une page écrite à la main peut l'avoir gardée, ou s'en passer.
   if (zone) showZone(vue, els, drawn);
+  // Les écrans, une fois la zone mesurée : ce qui n'est pas sur le premier est caché.
+  const screens = startScreens(vue, variables, () => ended);
 
   // Chaque variable montrée : ce que le programme en dit met à jour les éléments qui la montrent.
   const byId = new Map(variables.map((v) => [v.id, v]));
@@ -252,6 +402,7 @@ async function start() {
     for (const e of els.values()) {
       if (!e.it.decor && e.it.control) e.box.inert = true;
     }
+    screens?.release();
     if (!erreur && vue.end !== 'close') gate.dire(code === 0 ? 'Programme terminé' : `Programme terminé (code ${code})`, code !== 0);
   });
 

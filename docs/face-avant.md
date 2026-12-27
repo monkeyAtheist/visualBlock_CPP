@@ -2,7 +2,8 @@
 
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
-dans `main`) et de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même).
+dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), et des écrans
+d'une vue web (27 décembre au soir, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -20,6 +21,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | Les variables globales du projet sur une IHM : la face-avant et la vue web | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 10 h 02 (temps universel) |
 | La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 18 h 03 (temps universel) |
 | La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
+| La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir, sur une branche |
 
 ## Ce qu'il a écrit
 
@@ -165,6 +167,32 @@ Dans la même minute, il fusionne la troisième étape — ses deux parties, ré
 écrire. Ce qui lui avait été demandé en la livrant, et qui attend son essai : dans Edge, écrire `while (true) {}` à la
 première ligne de « Script », ouvrir « Aperçu », et voir si l'éditeur continue de répondre.
 
+**27 décembre, 18 h 18 (temps universel)** — plusieurs vues, et SDL : sa réponse aux questions que l'étude du 26 décembre
+laissait ouvertes, et que ce document rangeait sous « Ouvert » — ce qu'il entend par « plusieurs » vues ; ce qu'il
+attend de SDL ; s'il admet une bibliothèque tierce dans ces programmes-là.
+
+> Pour la question plusieurs vues, on peut commencer par plusieurs ecrans dans une même fenetre et je verrais ensujite à
+> l'usage. Pour la partie SDL, pour la partie SDL, mes attentes sont de pouvoir faire une IHM aussi simplement et
+> efficacement que l'IHM web mais sans dépendre d'un webviewer et avoir une vraie application de bureau et oui j'accepte
+> les bibliothéques tierce
+
+Lu ainsi. Plusieurs vues : des écrans dans une même fenêtre, d'abord — le premier des trois sens que l'étude proposait.
+Plusieurs fenêtres à la fois, des vues au choix : il verra « à l'usage », et rien n'en est fait. SDL : une IHM de bureau
+aussi simple à faire que la vue web, sans navigateur ni « webviewer », et une bibliothèque tierce y est admise. C'est un
+autre travail, mené à part de celui-ci ; il lit le même modèle de vue (`vue.ihm.json`), et ce document n'en dit pas plus.
+
+**27 décembre, 18 h 36 (temps universel)** — comment on passe d'un écran à l'autre, par carte. Avant de commencer, il lui
+a été dit ce qui allait être construit — des écrans nommés dans le modèle de la vue, chaque élément sur un écran ou sur
+tous, la fenêtre du programme qui en montre un à la fois — et une seule question lui a été posée, celle qui changeait
+le résultat : « Choisir comment on passe d'un écran à l'autre dans la fenêtre du programme ». Son choix : « Barre et
+boutons que vous posez », que la carte décrivait ainsi : « Vous posez où vous voulez une barre d'onglets et des boutons
+« aller à tel écran » ; une variable du diagramme peut aussi dire l'écran montré. » Les deux autres choix étaient « Barre
+d'onglets automatique » (« La fenêtre montre d'office une barre d'onglets en haut, sans rien poser ; elle prend de la
+place et se règle moins. ») et « Le diagramme seulement » (« Aucun élément de navigation : une variable du diagramme dit
+quel écran la fenêtre montre, comme pour un assistant en plusieurs étapes. »).
+C'est ce qui est construit (décisions 71 à 83). Le troisième choix n'est pas perdu pour autant : une vue sans barre ni
+bouton, dont la variable de l'écran est un indicateur, est cet assistant (décision 76).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -188,13 +216,17 @@ première ligne de « Script », ouvrir « Aperçu », et voir si l'éditeur con
 - La fin de l'étape 3 du lot 6 (seconde partie, 27 décembre) : « Aperçu », la vue jouée sans compiler, avec son script,
   devant un programme simulé ; « Reprendre la page à la main », qui écrit le HTML de la vue une fois pour toutes ; créer
   une variable depuis la palette ; répartir les éléments ; l'ordre de tabulation.
+- Plusieurs écrans dans une même fenêtre (27 décembre, sa réponse sur « plusieurs vues », à 18 h 18) : une vue a des
+  écrans, la fenêtre du programme en montre un à la fois ; on en change par une barre d'écrans et des boutons d'écran que
+  l'on pose où l'on veut, ou par une variable du diagramme — son choix par carte, à 18 h 36.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
-- Plusieurs vues dans un programme : il a demandé de l'étudier (26 décembre, 17 h 44). L'étude est faite ; la décision
-  lui revient.
-- Une IHM SDL et son UI designer : à l'étude ; le document de conception conseille de la laisser hors de la première version,
-  et de la juger sur un essai court. Rien n'en est écrit.
+- Plusieurs vues dans un programme, au-delà des écrans d'une même fenêtre — plusieurs fenêtres à la fois, des vues au
+  choix : il verra « à l'usage » (27 décembre, 18 h 18). Rien n'en est écrit.
+- Une IHM SDL et son UI designer. Ses attentes sont dites (27 décembre, 18 h 18) : une IHM aussi simple et efficace à faire
+  que la vue web, sans dépendre d'un « webviewer », une vraie application de bureau ; et il accepte les bibliothèques
+  tierces dans ces programmes-là. Le travail est mené à part de ce document, sur le même modèle de vue.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
@@ -418,6 +450,57 @@ Tranché en faisant la seconde partie de l'étape 3, le 27 décembre, sans lui, 
     commandes qui ont un rang passent d'abord. Seuls une commande et un bloc de HTML en ont un.
 70. **« D'après la position » lit comme on lit** : par rangées, de gauche à droite, un cadre après l'autre.
 
+Les écrans d'une vue web, le 27 décembre. Tranché avec lui :
+
+71. **Plusieurs vues : d'abord plusieurs écrans dans une même fenêtre** (son message de 18 h 18). Une vue a des écrans ;
+    la fenêtre du programme en montre un à la fois, le premier au départ. Plusieurs fenêtres à la fois et des vues au
+    choix ne sont pas faites : il verra « à l'usage ».
+72. **On passe d'un écran à l'autre par ce que l'on pose** (sa carte de 18 h 36) : une barre d'écrans — un onglet par
+    écran, en ligne ou en colonne — et des boutons d'écran — vers un écran nommé, vers le suivant, vers le précédent — ;
+    et une variable du diagramme peut dire l'écran montré. Rien n'est posé d'office : une vue à écrans sans barre ni
+    bouton ne change d'écran que par sa variable, ou par son script.
+
+Tranché en les faisant, sans lui, et dit à la livraison :
+
+73. **Un élément est sur un écran, ou sur tous.** « Tous les écrans » est ce qu'il faut à un titre, à une barre d'écrans,
+    à un bouton d'arrêt. Il n'y a pas d'élément sur deux écrans parmi trois : il se copie.
+74. **Un écran a un nom et un titre.** Le nom est celui que le modèle, la feuille de style et le script emploient
+    (`reglages`), sous la règle des noms d'éléments ; le titre est ce qu'une barre d'écrans en écrit (« Réglages »), et
+    le nom à défaut. L'ordre de la liste est celui des onglets ; le premier écran est celui du départ. Cent écrans au plus.
+75. **Ce qui est caché vit encore.** Un élément d'un écran qu'on ne voit pas garde sa valeur et continue de la recevoir ;
+    un graphe déroulant garde ses points, et les dessine tous quand son écran revient. Changer d'écran ne remet rien à
+    zéro, et ne coûte rien au programme : il ne sait pas ce qui se voit, sauf par la variable de l'écran.
+76. **La variable de l'écran montré : un nombre ou un texte, une commande ou un indicateur.** Un nombre est le rang de
+    l'écran à partir de 0 ; un texte, son nom. En commande, la fenêtre la règle à chaque changement d'écran et suit ce
+    que le diagramme y écrit : le diagramme sait toujours ce qui se voit, et peut en changer. En indicateur, seul le
+    diagramme change l'écran : la barre et les boutons ne se cliquent pas tant qu'il tourne, et se libèrent à sa fin —
+    c'est l'assistant en étapes du troisième choix de la carte, sans en faire un mode à part.
+77. **Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est** — un rang hors de la liste, un nom inconnu —,
+    et la console de la page le dit. Au départ, une commande qui désigne un écran ouvre la fenêtre sur lui
+    (`--ecran=mesures`) ; une commande qui n'en désigne aucun reçoit l'écran que la fenêtre montre.
+78. **Un écran qui s'en va** : un bouton qu'on y tenait est relâché ; ce qui y avait le clavier le perd, sa saisie en
+    cours validée ; le clavier n'est alors donné à rien, et la touche Tab qui suit prend le premier élément de l'écran
+    montré dans l'ordre de tabulation.
+79. **Dans l'éditeur, les onglets des écrans sont au-dessus du canevas**, qui montre un écran à la fois, avec ce qui est
+    sur tous. Le premier « + Écran » fait de ce qui est dessiné l'« Écran 1 » — sauf une barre d'écrans, qui reste sur
+    tous — et ouvre le second. Renommer, dupliquer, avancer ou reculer d'un rang dans la liste, retirer : au clic
+    droit d'un onglet, dans la fiche de la vue, au menu « Édition ». Retirer un écran retire ses éléments, et Ctrl+Z
+    les rend ; quand il n'en reste qu'un, la vue redevient une vue à un écran. Le canevas éteint ce que la fenêtre
+    éteindra : « Précédent » sur le premier écran, « Suivant » sur le dernier, et, quand seul le diagramme choisit
+    l'écran, tout ce qui mène à un autre.
+80. **Le format 3 de `vue.ihm.json`**, pour une vue qui a des écrans ou de quoi en changer, et pour elle seule : une vue
+    à un écran reste au format 2, que l'outil d'avant lit. Devant une vue à écrans, l'outil d'avant refuse en disant
+    pourquoi, plutôt que d'en superposer tous les éléments dans une seule fenêtre.
+81. **Une page écrite à la main nomme ses écrans elle-même** : `data-ecran` sur une balise la range sur un écran,
+    `data-vers` sur une autre y mène, `filaire.afficher(nom)` en change par script, `filaire-ecran` le lui dit. « Reprendre
+    la page à la main » écrit la page ainsi. La fiche de la vue garde la liste des écrans — leurs noms, leurs titres,
+    leur ordre — et dit que c'est la page qui les nomme : renommer un écran dans la fiche ne récrit pas la page.
+82. **L'aperçu joue les écrans** : la page y change d'écran comme dans le programme. Une variable de l'écran qui est un
+    indicateur n'y varie pas d'office — la fenêtre changerait d'écran sans cesse — ; elle s'y règle à la main, et sa
+    case « varie » fait défiler les écrans.
+83. **Un exemple, `DemoVueEcrans`** : le banc de mesure sur trois écrans — « Réglages », « Mesures », « Relevés » —,
+    avec sa barre d'écrans, ses boutons « Précédent » et « Suivant », et un diagramme qui ne mesure que sur « Mesures ».
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -430,9 +513,14 @@ Tranché en faisant la seconde partie de l'étape 3, le 27 décembre, sans lui, 
 
 ## Ouvert
 
-- La vue web, après l'étude qu'il a demandée le 26 décembre : ce qu'il entend par « plusieurs » vues — des écrans dans une
-  même fenêtre (conseillé d'abord), plusieurs fenêtres à la fois, ou des vues au choix. Deux questions sur SDL, sans
-  réponse : ce qu'il en attend ; s'il admet une bibliothèque tierce dans ces programmes-là.
+- Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
+  les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
+  plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un
+  élément sur un écran ou sur tous, jamais sur deux parmi trois (décision 73) ; la barre et les boutons qui ne se
+  cliquent pas quand la variable de l'écran est un indicateur (décision 76) ; une valeur sans écran qui ne fait rien,
+  plutôt qu'un retour au premier (décision 77) ; l'écran retiré avec ses éléments (décision 79).
+- SDL : ses attentes et son accord pour une bibliothèque tierce sont notés (27 décembre, 18 h 18) ; le travail est mené
+  à part.
 - Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
   montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
   (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,

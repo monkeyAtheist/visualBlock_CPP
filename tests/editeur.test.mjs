@@ -339,7 +339,7 @@ assert.equal(css.call('a { b: var(', 11), null);
 const source = lu('web/js/filaire.js');
 const donne = [...source.slice(source.indexOf('  const api = {'), source.indexOf('  Object.defineProperty(api,')).matchAll(/^ {4}(?:get )?([a-z]+)[,(:]/gm)].map((m) => m[1]);
 assert.deepEqual(FILAIRE.map(([nom]) => nom), donne);
-assert.equal(donne.length, 12);
+assert.equal(donne.length, 15);
 for (const [nom, params] of FILAIRE) {
   if (params) assert.ok(new RegExp(`^ {4}${nom}[(:]`, 'm').test(source), `${nom} est une fonction de filaire.js`);
   else assert.ok(new RegExp(`^ {4}(?:get ${nom}\\(|${nom},)`, 'm').test(source), `${nom} est une valeur de filaire.js`);
@@ -507,7 +507,7 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
 
 // --- La page d'une vue reprise à la main ----------------------------------------------------------------
 // viewpage.js écrit la page d'après le dessin : les décors tels que la page du programme les dessinait, une boîte par
-// élément lié, qui dit ce qu'elle montre.
+// élément lié, qui dit ce qu'elle montre ; et, pour une vue à plusieurs écrans, l'écran de chaque boîte.
 {
   const { KIT_MODULE, saidOf, pageOf } = await import('../web/js/viewpage.js');
   assert.equal(KIT_MODULE, 'filaire/js/vue.js');
@@ -550,6 +550,45 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   }
   assert.equal(html.includes('--') && /<!--(?:(?!-->)[\s\S])*--(?!>)/.test(html), false, 'un commentaire ne contient pas « -- »');
   assert.equal(pageOf([]).includes('id="filaire-feuille">\n\n</div>'), true);
+  // Une vue à plusieurs écrans : chaque boîte dit le sien (data-ecran), la barre d'écrans a un onglet par écran, chaque
+  // onglet et chaque bouton d'écran dit où il mène (data-vers), et l'en-tête de la page l'explique.
+  const ecrans = [{ id: 'accueil', title: 'Accueil <1>' }, { id: 'mesures' }];
+  const pose = (id, decor, item, plus = {}) => ({ id, decor, item, x: 10, y: 20, w: 0, h: 0, ...plus });
+  const aEcrans = pageOf([
+    pose('barre', 'nav', {}, { w: 480, h: 32 }),
+    pose('colonne', 'nav', { dir: 'v' }),
+    pose('suite', 'goto', { to: '+1' }),
+    pose('retour', 'goto', { to: '-1' }),
+    pose('voir', 'goto', { to: 'mesures' }, { screen: 'accueil' }),
+    pose('depart', 'goto', { to: 'accueil' }, { screen: 'mesures' }),
+    pose('dit', 'goto', { to: 'mesures', text: 'Aux <mesures>' }),
+    pose('perdu', 'goto', { to: 'nulle' }),
+    pose('muet', 'goto', {}),
+    { id: 'champ', item: {}, screen: 'mesures', x: 20, y: 60, w: 120, h: 0, said: saidOf({ id: 'champ', kind: 'field', var: 'v3', screen: 'mesures', x: 20, y: 60 }, { variable: 'saisie' }) },
+    { id: 'cache', item: {}, screen: 'mesures', x: 900, y: 60, w: 150, h: 0, outside: true, said: { kind: 'field', var: 'total' } },
+  ], ecrans);
+  const ligneDe = (id) => aEcrans.split('\n').find((l) => l.includes(`<div id="${id}"`));
+  const onglets = '<button type="button" class="fd-nav-tab" data-vers="accueil">Accueil &lt;1&gt;</button><button type="button" class="fd-nav-tab" data-vers="mesures">mesures</button>';
+  assert.equal(ligneDe('barre'), '  <div id="barre" class="face-item vue-item decor decor-nav sized" style="left: 10px; top: 20px; width: 480px; height: 32px">'
+    + `<div class="fd fd-nav" role="navigation" aria-label="Écrans">${onglets}</div></div>`);
+  assert.ok(ligneDe('colonne').endsWith(`<div class="fd fd-nav vertical" role="navigation" aria-label="Écrans">${onglets}</div></div>`));
+  assert.equal(ligneDe('suite'), '  <div id="suite" class="face-item vue-item decor decor-goto" style="left: 10px; top: 20px"><button type="button" class="fd fd-goto" data-vers="+1">Suivant</button></div>');
+  assert.ok(ligneDe('retour').endsWith('<button type="button" class="fd fd-goto" data-vers="-1">Précédent</button></div>'));
+  // Sans texte à lui, un bouton porte le titre de l'écran où il mène — à défaut, son nom ; « Écran » s'il ne mène nulle part.
+  assert.ok(ligneDe('voir').endsWith('style="left: 10px; top: 20px" data-ecran="accueil"><button type="button" class="fd fd-goto" data-vers="mesures">mesures</button></div>'));
+  assert.ok(ligneDe('depart').endsWith('data-ecran="mesures"><button type="button" class="fd fd-goto" data-vers="accueil">Accueil &lt;1&gt;</button></div>'));
+  assert.ok(ligneDe('dit').endsWith('<button type="button" class="fd fd-goto" data-vers="mesures">Aux &lt;mesures&gt;</button></div>'));
+  assert.ok(ligneDe('perdu').endsWith('data-vers="nulle">Écran</button></div>') && ligneDe('muet').endsWith('data-vers="">Écran</button></div>'));
+  // L'écran d'une boîte est écrit sur elle, et n'est pas redit dans ce qu'elle montre ; hors de la fenêtre, elle est cachée.
+  assert.equal(ligneDe('champ'), '  <div id="champ" class="face-item vue-item" style="left: 20px; top: 60px; width: 120px" data-ecran="mesures" data-filaire=\'{"kind":"field","var":"saisie"}\'></div>');
+  assert.ok(ligneDe('cache').includes('style="left: 900px; top: 60px; width: 150px" data-ecran="mesures" hidden data-filaire='));
+  for (const texte of ['Cette vue a plusieurs écrans (« screens », dans vue.ihm.json)', 'data-ecran', 'filaire.afficher(nom)', '« filaire-ecran »']) assert.ok(aEcrans.includes(texte), texte);
+  assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aEcrans), false, 'un commentaire ne contient pas « -- »');
+  // Sans écrans : l'en-tête n'en dit rien, et une barre d'écrans n'a rien à montrer.
+  const sansEcrans = pageOf([pose('barre', 'nav', {}), pose('suite', 'goto', { to: 'mesures' })]);
+  assert.equal(sansEcrans.includes('plusieurs écrans'), false);
+  assert.ok(sansEcrans.includes('<div class="fd fd-nav" role="navigation" aria-label="Écrans"><span class="fd-nav-none">Barre d\'écrans</span></div>'));
+  assert.ok(sansEcrans.includes('<button type="button" class="fd fd-goto" data-vers="mesures">Écran</button>'));
 }
 
 // --- La géométrie d'un dessin de vue --------------------------------------------------------------------

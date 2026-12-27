@@ -208,6 +208,7 @@ async function start(page) {
   const fields = ctx.fields(page);
   const known = new Map(ctx.variables(page).map((v) => [v.id, v]));
   const ranges = ctx.ranges(page);
+  const screens = Array.isArray(res.vue.screens) ? res.vue.screens.length : 0;
   const program = newProgram(res.vue, {
     initial: (v) => {
       const type = known.get(v.id)?.type || v.type;
@@ -217,7 +218,8 @@ async function start(page) {
         return undefined;
       }
     },
-    range: (v) => ranges.get(v.id),
+    // La variable qui dit l'écran montré, si elle varie, parcourt les écrans : un rang, de 0 au dernier.
+    range: (v) => (v.id === res.vue.screen && screens > 0 ? [0, screens - 1] : ranges.get(v.id)),
   });
   const frame = h('iframe', { class: 'vp-frame', title: 'Aperçu de la vue', dataset: { key: 'vp-frame' } });
   frame.setAttribute('sandbox', SANDBOX);
@@ -230,7 +232,10 @@ async function start(page) {
   };
   live = now;
   for (const v of program.variables()) now.rows.set(v.id, rowOf(now, v, known.get(v.id), fields));
-  for (const v of program.variables()) if (!v.control && animating) vary(now, v.id, true);
+  // Ce qui varie tout seul, d'office : les indicateurs, sauf celui qui dit l'écran montré — la fenêtre en changerait sans
+  // cesse ; sa case « varie » reste là pour le voir faire.
+  now.steady = typeof res.vue.screen === 'string' ? res.vue.screen : '';
+  for (const v of program.variables()) if (!v.control && animating && v.id !== now.steady) vary(now, v.id, true);
   program.listen((e) => {
     const row = e.id ? now.rows.get(e.id) : null;
     if (row?.handle) row.handle.set(fromWire(row.type, program.read(e.id), fields), false);
@@ -345,7 +350,7 @@ export function buildPreview(context) {
     onchange: (e) => {
       animating = e.target.checked;
       if (!live) return;
-      for (const v of live.program.variables()) if (!v.control) vary(live, v.id, animating);
+      for (const v of live.program.variables()) if (!v.control && v.id !== live.steady) vary(live, v.id, animating);
     },
   });
   const rows = h('div', {});

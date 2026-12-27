@@ -93,9 +93,9 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
     dessin, un décor tel quel, un élément lié en boîte qui dit sa forme, sa variable par son nom et ses réglages — et
     montre le sous-onglet « Page » ; le modèle nomme la page et lie les variables locales du dessin, et attend d'être
     enregistré. La vue est alors écrite à la main, et l'onglet dit qu'elle garde les éléments de Filaire : la note du
-    canevas, la fiche, qui garde « Contenu de la fenêtre ». L'aperçu joue la page reprise : les mêmes boîtes, aux mêmes
-    places et aux mêmes tailles que la page dessinée, le titre de la fenêtre, la feuille de style et le script de
-    l'utilisateur, et les commandes vivent. Une fois enregistré, le projet est vérifié sans reproche."""
+    canevas, la fiche, qui garde « Contenu de la fenêtre » et « Écrans ». L'aperçu joue la page reprise : les mêmes
+    boîtes, aux mêmes places et aux mêmes tailles que la page dessinée, le titre de la fenêtre, la feuille de style et
+    le script de l'utilisateur, et les commandes vivent. Une fois enregistré, le projet est vérifié sans reproche."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, PUPITRE, FICHIERS)
     # La page dessinée, dans l'aperçu : ce à quoi la page reprise doit ressembler.
@@ -140,7 +140,9 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
         "Elle garde les éléments de Filaire : chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par filaire/js/vue.js, que le programme fournit, "
         "et vit comme dans une vue dessinée.")
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
-        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-files", "vw-kit", "vw-folder"]
+        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-screens", "vw-one-screen", "vw-screen-add", "vw-files", "vw-kit", "vw-folder"]
+    assert fiche_lue(page, "vw-one-screen") == ["La fenêtre n'a qu'un écran. Avec plusieurs, elle en montre un à la fois : dans la page, une balise dit son écran (data-ecran) et ce qui "
+                                                "y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l'écran montré."]
     assert fiche_lue(page, "vw-mode", "vw-fit", "vw-files", "vw-kit") == [
         "hand", "", "ihm/principale : vue.ihm.json, index.html, perso.css, perso.js, point.png.",
         "La page garde les éléments de Filaire : elle charge filaire/js/vue.js, qui dessine chaque boîte portant data-filaire. perso.css et perso.js, rangés dans ce dossier, "

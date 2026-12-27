@@ -287,7 +287,7 @@ def test_la_vue_web_lie_des_globales(atelier):
     globale. Le modèle enregistré nomme chaque globale par son identifiant."""
     srv, page, _ = atelier
     d = dessine_le_banc(srv, page)
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor"]
+    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Écrans"]
     lignes = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.title.split(' : ')[0]])")
     assert lignes == [["g1", "consigne", "« consigne », variable globale du projet (flottant (DBL))"], ["g2", "mesure", "« mesure », variable globale du projet (flottant (DBL))"],
                       ["g3", "arrêt", "« arrêt », variable globale du projet (booléen)"], ["g4", "limite", "« limite », constante du projet (flottant (DBL))"],

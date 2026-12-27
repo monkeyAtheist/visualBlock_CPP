@@ -19,12 +19,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 45 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 44 (`examples/`) |
+| Exemples | 45 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 36 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 65 fichiers, 35 000 lignes (`web/js/` : 63 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 184 suites pytest, un peu plus de 2 000 essais, 98 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 65 fichiers, 36 000 lignes (`web/js/` : 63 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 186 suites pytest, un peu plus de 2 000 essais, 99 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -60,8 +60,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   comme le système (troisième étape, première partie). « Aperçu » la joue sans compiler, avec son script, devant un
   programme simulé ; une vue dessinée se reprend à la main, en une page qui garde ses éléments ; une variable se crée
   depuis la palette, les éléments se répartissent, les commandes ont un ordre de tabulation (troisième étape, seconde
-  partie). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le programme ; ni dans Edge, ni sous un vrai
-  Windows, ni avec MSVC.
+  partie). Une vue peut avoir plusieurs écrans dans la même fenêtre, qui en montre un à la fois : on y pose une barre
+  d'écrans et des boutons d'écran, et une variable dit au diagramme l'écran montré, ou le laisse le choisir
+  (`DemoVueEcrans` ; sur une branche). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le programme — les
+  écrans dans Chromium seulement ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -178,8 +180,9 @@ que le programme aura (`docs/face-avant.md`, décision 36 et « Ouvert »).
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC ; l'onglet « Vue web » dans la fenêtre d'Edge ou de Chrome de son PC ; la
 fenêtre d'une vue sur un écran (agrandie, en plein écran). La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
 Les deux études qu'il a demandées — plusieurs vues, les variables globales sur une IHM — sont dans le document de
-conception de l'UI designer, hors du dépôt. Il a tranché la seconde le 27 décembre : c'est la section suivante ;
-`docs/face-avant.md` (« Ouvert ») dit ce qu'il lui reste à trancher de la première.
+conception de l'UI designer, hors du dépôt. Il a tranché la seconde le 27 décembre : c'est la section suivante. Et la
+première le soir même — plusieurs écrans dans une même fenêtre, pour commencer : c'est la section « la vue web, plusieurs
+écrans » ; `docs/face-avant.md` (« Ouvert ») dit ce qu'il en reste.
 Ce qui reste du lot 6 : `docs/feuille-de-route.md`.
 
 ## Après la 0.62, pas encore dans une version : les variables globales sur une IHM
@@ -381,6 +384,98 @@ commandes et les blocs de HTML.
 commande rien à l'éditeur — Ctrl+S, quand elle a le clavier, n'enregistre pas la vue, et le journal le dit — ; la page
 reprise garde les éléments de Filaire au lieu d'être écrite tout en HTML ; la variable créée est une locale, à câbler.
 
+## Après la 0.62, pas encore dans une version : la vue web, plusieurs écrans
+
+Demandé le 27 décembre à 18 h 18 (temps universel) — « on peut commencer par plusieurs ecrans dans une même fenetre et je
+verrais ensujite à l'usage » —, et précisé par sa carte de 18 h 36 : « Barre et boutons que vous posez ». Ses mots et la
+carte sont dans `docs/face-avant.md`, avec ce qui a été tranché sans lui (décisions 73 à 83). Fait sur une branche, sans
+changer le numéro de version ; pas encore dans `main` :
+- **des écrans dans une vue** : la fenêtre du programme en montre un à la fois, le premier au départ. Un élément est sur
+  un écran, ou sur tous — un titre, une barre d'écrans, un bouton « Arrêter ». Ce qui est caché vit encore : un indicateur
+  garde la valeur du moment, une commande son réglage, un graphe déroulant ses points. Un écran qui s'en va relâche le
+  bouton qu'on y tenait, valide la saisie en cours et rend le clavier ;
+- **une barre d'écrans et un bouton d'écran**, deux éléments de plus, sous « Écrans » dans la palette : la barre a un
+  onglet par écran, en ligne ou en colonne ; le bouton mène à un écran nommé, au suivant ou au précédent. Rien n'est posé
+  d'office : c'est son choix ;
+- **la variable de l'écran montré** (`window.screen`) : un nombre — le rang de l'écran, à partir de 0 — ou un texte — son
+  nom. En commande, la fenêtre la règle à chaque changement et suit ce que le diagramme y écrit ; en indicateur, seul le
+  diagramme choisit l'écran, et la barre et les boutons ne se cliquent pas tant qu'il tourne. Une valeur qui ne désigne
+  aucun écran laisse la fenêtre où elle est. Une entrée qui dit l'écran se règle à la ligne de commande
+  (`--ecran=mesures`) ;
+- **dans l'onglet « Vue web »** : les onglets des écrans au-dessus de la fenêtre du canevas, qui dessine un écran à la
+  fois avec ce qui est sur tous ; « + Écran » ; renommer, dupliquer, déplacer, supprimer un écran au clic droit de son
+  onglet, dans la fiche de la vue et au menu « Édition » ; « Écran », dans la fiche d'un élément, et « Mettre sur
+  l'écran », au clic droit ; l'ordre de tabulation, écran par écran. Le canevas éteint ce que la fenêtre éteindra —
+  « Précédent » sur le premier écran, « Suivant » sur le dernier. « Aperçu » joue les écrans ; « Reprendre la page à la
+  main » les écrit dans la page (`data-ecran`, `data-vers`) ;
+- **dans la feuille de style et le script de la vue** : `:root[data-ecran-montre="mesures"]`, `filaire.afficher(nom)`,
+  `filaire.ecran`, `filaire.ecrans`, l'événement `filaire-ecran`, et `data-vers` sur une balise d'un bloc de HTML ;
+- **dans le cœur** : le format 3 de `vue.ihm.json` (`screens`, `screen` sur un élément, `window.screen`, les éléments
+  `nav` et `goto`), pour une vue qui a des écrans ou de quoi en changer, et pour elle seule — une vue à un écran reste
+  au format 2, une vue écrite à la main sans écrans au format 1, et aucune vue existante n'est récrite ; `vue.json` dit
+  les écrans à la page ; l'onglet « Erreurs » dit ce qui ne va pas — une variable de l'écran absente ou qui n'est ni un
+  nombre ni un texte, un bouton qui mène à un écran que la vue n'a pas, un élément rangé sur un écran inconnu. Le format
+  des VI n'a pas bougé (45), et le runtime ne change pas d'une ligne pour les écrans : c'est la page qui montre et cache ;
+- **un exemple**, `DemoVueEcrans` — le banc de mesure sur trois écrans, « Réglages », « Mesures », « Relevés », dont le
+  diagramme ne mesure que sur « Mesures » —, et l'aide (« Vue web »).
+
+**Un défaut du runtime, plus ancien que ce lot, trouvé par ses essais et corrigé.** Une variable montrée par une IHM
+(`PanelValue`, `resources/fl_panel.h`) prenait son numéro de version avant de s'inscrire auprès du serveur du programme.
+Quand elle naissait pendant que la page lisait l'état — une variable locale réglable, créée par le diagramme une fois la
+fenêtre ouverte —, la page pouvait avoir déjà dépassé ce numéro : la variable ne lui arrivait alors jamais, et sa
+commande restait vide dans la fenêtre. Le défaut est dans la 0.62.0 telle qu'elle a été importée. Vu une fois dans
+`tests/test_vue_web.py`, puis mesuré : sur 2 500 lancements du programme de l'essai, 9 fois avant la correction, aucune
+après. La variable s'inscrit maintenant d'abord, et prend sa version ensuite — deux lignes échangées. Un essai provoque
+le cas (`tests/banc_ihm.cpp`, `--naissances`) : l'ancien ordre y perd 71 naissances sur 72, le nouveau aucune ; et une
+faute posée dans la source, qui remet l'ancien ordre, est vue par les essais.
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le cœur — le modèle lu, vérifié, récrit, ce que `vue.json` en dit, les
+erreurs et les avertissements, l'exemple compilé et son programme (`tests/test_vue_ecrans.py`, 24 essais) ; le runtime
+(`tests/test_ihm_transport.py`, 106 essais : 46, puis 25 d'entre eux repris sous ASan et UBSan, et 35 fautes posées dans
+la source, toutes vues) ; sous Node, la page reprise d'une vue à écrans (`tests/editeur.test.mjs`) ; dans Chromium
+(`tests/test_ui_vue_ecrans.py`, 17 essais) : la fenêtre de programmes compilés — un écran à la fois, ce qui est caché vit
+encore, un écran qui s'en va, la variable de l'écran en commande de texte, en commande numérique et en indicateur,
+l'exemple — et l'onglet — les onglets d'écrans, ajouter, renommer, dupliquer, déplacer, supprimer, l'écran d'un élément,
+la variable de l'écran, le menu « Édition », l'aide, la reprise à la main, l'aperçu, l'exemple ; sous Wine avec MinGW-w64
+croisé, l'outil et le runtime de Windows, correction comprise (`tests/test_windows.py`, 16 essais).
+Deux passes ont tourné sur une copie figée de l'arbre. Vingt suites du cœur et du runtime — la vue (ses étapes et ses
+écrans), les globales sur une IHM, l'IHM et la face-avant avec leurs serveurs, les graphes, l'application, l'API, le
+cœur, la fenêtre, les trois essais node de l'éditeur, l'embarquement, et Windows sous Wine : 404 essais passent, aucun
+n'échoue. Puis les 78 suites de l'éditeur, puisque l'onglet, sa palette, sa fiche, les menus, l'aide et la liste des
+exemples changent sous elles : 477 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun n'échoue. En
+tout, 98 suites : 881 essais passent, un est sauté, aucun n'échoue. `tools/controles.sh`, sur l'arbre livré : sans
+remarque — zéro avertissement avec g++ et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint,
+les essais sous Node, MinGW.
+Avant ces passes, les douze suites que le lot touche avaient été jouées sur l'arbre de travail : onze sans échec, et un
+essai de `tests/test_vue_web.py` en échec une fois sur une passe — le défaut du runtime dit plus haut, compris avant
+d'être corrigé. Écrire les essais de l'onglet a montré quatre défauts du lot, corrigés : l'accord d'un compte dans la
+fiche, la touche Entrée dans le dialogue « Renommer l'écran », la fiche des écrans d'une vue écrite à la main, et la
+liste de l'éditeur de script, qui ne proposait ni `filaire.afficher` ni `filaire.ecran`.
+Les écrans ont été regardés dans les deux thèmes : l'onglet dans l'éditeur clair et dans l'éditeur sombre, une vue
+claire et une vue sombre sur le canevas, la fenêtre du programme de l'exemple claire et sombre. Cela a montré un écart,
+corrigé : le canevas dessinait « Précédent » allumé sur le premier écran, quand la fenêtre l'éteint. Les vingt suites du
+cœur ont tourné avant cette correction : l'arbre livré n'en diffère que par `web/js/designer.js` et `web/js/help.js`,
+l'embarquement qui les suit, deux suites de l'éditeur (`tests/test_ui_vue_ecrans.py`, et un commentaire de
+`tests/test_ui_projets.py`), le script des captures, les captures et la documentation ; l'embarquement et les essais
+sous Node ont été rejoués ensuite, et les suites de l'éditeur ont tourné après elle. Une capture s'ajoute, `docs/vue-ecrans.png` ; trois ont été refaites, l'onglet
+montrant « + Écran » au-dessus de sa fenêtre (`docs/vue-dessinee.png`, `docs/globales-ihm.png`, `docs/vue-theme.png`) :
+chacune vient de son bloc de `tests/apercu.py`, joué seul.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. Les écrans — la fenêtre du programme comme l'onglet — n'ont
+été vus que dans Chromium, sous Linux. Le programme de l'exemple n'a pas été exécuté sous Wine : ce que Wine a joué est
+`tests/test_windows.py`, dont les vues n'ont pas d'écrans. L'essai qui provoque le défaut du runtime s'appuie sur l'ordre
+dans lequel Linux passe un verrou d'un fil à l'autre, et ne se joue que là : sous Windows, la correction est compilée et
+tourne, mais le cas n'y est pas provoqué. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Une seule fenêtre, une seule vue : plusieurs fenêtres à la fois et des vues au choix ne sont pas faites.
+Un élément est sur un écran ou sur tous, jamais sur deux parmi trois : il se copie. Pas d'écran dans un écran, pas de
+transition. Une barre d'écrans montre tous les écrans, dans leur ordre. Cent écrans au plus. Une page écrite à la main
+nomme ses écrans elle-même : renommer un écran dans la fiche ne récrit pas la page. L'outil d'avant ce lot refuse une
+vue à écrans, en disant que son format est plus récent.
+**Choisi sans lui, et modifiable** : les décisions 73 à 83 de `docs/face-avant.md`. Ce qui pèse le plus : un élément sur
+un écran ou sur tous ; la barre et les boutons qui ne se cliquent pas tant que tourne un diagramme qui choisit seul
+l'écran ; une valeur sans écran qui laisse la fenêtre où elle est ; les onglets des écrans au-dessus du canevas plutôt
+que dans une liste à part.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -501,6 +596,12 @@ donne sous un vrai Windows.
   de la vue web (27 décembre, par carte) ; l'étape 3 — « CSS et JS édités dans Filaire, thèmes » — « vient ensuite ».
 - Le thème d'une vue web : clair, sombre, ou comme le système, réglé dans la fiche de la vue, ses couleurs ajustées dans
   `perso.css` par quelques variables (27 décembre, 18 h 03, par carte). Ni autres jeux de couleurs, ni éditeur de thème.
+- Plusieurs vues : « on peut commencer par plusieurs ecrans dans une même fenetre et je verrais ensujite à l'usage »
+  (27 décembre, 18 h 18). On passe d'un écran à l'autre par une barre d'écrans et des boutons d'écran que l'on pose, et
+  une variable du diagramme peut dire l'écran montré (18 h 36, par carte) ; pas de barre d'onglets mise d'office.
+- Une IHM de bureau SDL : il l'attend « aussi simplement et efficacement que l'IHM web mais sans dépendre d'un
+  webviewer », « une vraie application de bureau », et y accepte les bibliothèques tierces (27 décembre, 18 h 18). C'est
+  un autre travail, mené à part sur le même modèle de vue.
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
@@ -515,8 +616,10 @@ donne sous un vrai Windows.
   un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
 - **La vue web** (26 décembre) : il a demandé d'étudier, avant de décider, plusieurs vues dans un programme et les variables
   globales liées à une IHM ; les deux études lui ont été remises dans le document de conception. Il a tranché pour les
-  globales le 27 décembre ; pour plusieurs vues, la décision lui revient. Deux questions restent sans réponse : ce qu'il attend de SDL ; s'il admet une bibliothèque tierce dans les
-  programmes SDL. Et une règle changée en faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
+  globales le 27 décembre au matin, et pour plusieurs vues le soir : plusieurs écrans dans une même fenêtre pour commencer
+  — plusieurs fenêtres à la fois, des vues au choix attendent ce qu'il en dira « à l'usage ». Il a dit dans le même message
+  ce qu'il attend de SDL, et qu'il y accepte les bibliothèques tierces (`docs/face-avant.md`). Reste une règle changée en
+  faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
   et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. La question née de la
   rencontre avec le thème sombre — un canevas qui suivait le thème de l'éditeur — est réglée par la troisième étape : il
   montre le thème de la vue.
@@ -530,6 +633,12 @@ donne sous un vrai Windows.
   sans lui, à lui dire : la page de l'aperçu ne commande rien à l'éditeur (Ctrl+S n'enregistre pas quand elle a le
   clavier) ; la page reprise à la main garde les éléments de Filaire, au lieu d'être tout en HTML ; « Créer une variable »
   crée une locale. Et une question : s'il veut que l'aperçu joue aussi le diagramme, ce qui est un autre travail.
+- **Les écrans d'une vue web** (27 décembre), faits sur une branche : à essayer chez lui avec `DemoVueEcrans`, dans Edge —
+  la barre d'écrans, les boutons d'écran, la touche Tab après un changement d'écran, les onglets d'écrans au-dessus du
+  canevas. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 73 à 83) ; ce qui pèse le plus : un
+  élément est sur un écran ou sur tous ; retirer un écran retire ses éléments ; une valeur qui ne désigne aucun écran
+  laisse la fenêtre où elle est ; une variable locale qui dit l'écran est un indicateur tant que la vue ne lui donne pas
+  le rôle d'une commande.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -575,7 +684,7 @@ donne sous un vrai Windows.
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait échouer
   deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la hauteur de
-  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 77 aujourd'hui) :
+  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 78 aujourd'hui) :
   47 minutes ici, l'une après l'autre.
 - **Une règle qui change laisse des essais qui la tenaient.** Deux essais attendaient encore qu'une vue web refuse une
   variable globale, hors des suites du lot : avant de dire qu'une règle a changé, chercher son ancien message dans
@@ -605,6 +714,14 @@ donne sous un vrai Windows.
   coordonnées la manque : c'est l'émulation, pas l'éditeur — un navigateur lancé pour de bon à l'échelle deux
   (`--force-device-scale-factor=2`) la montre à sa taille. Le bloc de la capture de l'aperçu, dans `tests/apercu.py`,
   lance le sien ainsi ; les essais, à l'échelle un, n'en souffrent pas.
+- **Un essai du cœur qui échoue une fois se rejoue par centaines avant d'être classé.** `test_vue_web.py` a eu un échec,
+  une fois, dans une passe de douze suites ; rejoué seul, l'essai passait. Son programme, relancé 2 500 fois, a perdu
+  9 fois une commande locale : la fenêtre ne la recevait jamais. Une copie du runtime, instrumentée hors de l'arbre, a
+  montré l'ordre des faits — la version prise, un état rassemblé sans la variable, puis l'inscription —, et la correction
+  tient en deux lignes échangées (`fl_panel.h`). Le défaut était dans la 0.62.0 livrée, et aucun essai ne l'avait vu :
+  l'intervalle est étroit, et presque tous règlent ou écrivent la variable qu'ils attendent, ce qui la fait arriver. Le
+  mécanisme connu, un essai le provoque à coup sûr — un emplacement du banc tient le verrou pendant qu'une variable naît —
+  au lieu d'attendre la chance ; et une faute posée dans la source vérifie qu'il le voit.
 
 ## Les documents
 

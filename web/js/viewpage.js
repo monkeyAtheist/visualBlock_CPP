@@ -1,9 +1,11 @@
 // viewpage.js — la page d'une vue web, écrite d'après son dessin (« Reprendre la page à la main », designer.js).
 //
 // Le texte d'un fichier HTML qui montre ce que montrait la vue dessinée, à l'identique : ses décors — un texte, un cadre,
-// une image, un bloc de HTML — y sont écrits tels que la page du programme les dessinait (viewsheet.js, decorNode), et
-// chaque élément lié à une variable y est une boîte à sa place, qui dit ce qu'elle montre (data-filaire) et que
-// filaire/js/vue.js habille quand le programme sert la page. Une fois écrite, la page est à l'utilisateur.
+// une image, un bloc de HTML, une barre et un bouton d'écran — y sont écrits tels que la page du programme les dessinait
+// (viewsheet.js, decorNode), et chaque élément lié à une variable y est une boîte à sa place, qui dit ce qu'elle montre
+// (data-filaire) et que filaire/js/vue.js habille quand le programme sert la page. Dans une vue à plusieurs écrans,
+// chaque boîte dit le sien (data-ecran), et ce qui mène d'un écran à l'autre dit où (data-vers) : c'est encore
+// filaire/js/vue.js qui les montre, les cache et en change. Une fois écrite, la page est à l'utilisateur.
 //
 // Ce module n'écrit que du texte : il ne connaît ni la page ni l'éditeur, et s'essaie sous Node (tests/editeur.test.mjs).
 
@@ -18,9 +20,24 @@ const quoted = (text) => '\'' + esc(text).replace(/'/g, '&#39;') + '\'';
 
 const COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-// Le corps d'un décor, comme decorNode (viewsheet.js) le construit. html : celui d'un bloc de HTML, déjà prêt à écrire.
-function decorHtml(decor, item, html) {
+// Ce qu'un bouton d'écran porte quand il ne le dit pas, comme gotoText (viewsheet.js) : le titre de l'écran où il mène.
+function gotoText(item, screens) {
+  if (item.text) return String(item.text);
+  if (item.to === '+1') return 'Suivant';
+  if (item.to === '-1') return 'Précédent';
+  const target = screens.find((x) => x.id === item.to);
+  return target ? target.title || target.id : 'Écran';
+}
+
+// Le corps d'un décor, comme decorNode (viewsheet.js) le construit. html : celui d'un bloc de HTML, déjà prêt à écrire ;
+// screens : les écrans de la vue, [{ id, title }].
+function decorHtml(decor, item, html, screens) {
   if (decor === 'frame') return `<div class="fd fd-frame">${item.text ? `<span class="fd-title">${esc(item.text)}</span>` : ''}</div>`;
+  if (decor === 'goto') return `<button type="button" class="fd fd-goto" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}">${esc(gotoText(item, screens))}</button>`;
+  if (decor === 'nav') {
+    const tabs = screens.map((x) => `<button type="button" class="fd-nav-tab" data-vers="${attr(x.id)}">${esc(x.title || x.id)}</button>`).join('');
+    return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}" role="navigation" aria-label="Écrans">${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
+  }
   if (decor === 'image') {
     if (!item.src) return '<div class="fd fd-image fd-empty">Image</div>';
     return `<img class="fd fd-image" src="${attr(item.src)}" alt="${attr(item.alt || '')}" draggable="false">`;
@@ -35,8 +52,9 @@ function decorHtml(decor, item, html) {
   return `<div class="fd fd-text"${style.length ? ` style="${style.join('; ')}"` : ''}>${esc(item.text || 'Texte')}</div>`;
 }
 
-// Ce qu'un élément du modèle garde pour lui : sa place est écrite dans la page, sa variable et son rôle sont dits à part.
-const PLACE = new Set(['id', 'x', 'y', 'w', 'h', 'var', 'role', 'more']);
+// Ce qu'un élément du modèle garde pour lui : sa place et son écran sont écrits dans la page, sa variable et son rôle
+// sont dits à part.
+const PLACE = new Set(['id', 'screen', 'x', 'y', 'w', 'h', 'var', 'role', 'more']);
 
 // Ce que dit la boîte d'un élément : sa forme, sa variable, ses réglages — un élément du modèle sans sa place.
 // variable et more : ce par quoi la page nomme sa variable et celles qu'un graphe trace avec elle (leur nom, de
@@ -54,8 +72,9 @@ export function saidOf(item, { variable = '', more = [], role = '' } = {}) {
 
 // La boîte d'un élément, sur une ligne. e : { id, decor (la sorte d'un décor, sinon rien), item (l'élément du modèle),
 // x, y, w, h (en pixels ; w et h à 0 : ceux de son contenu), loose (rien ne le lie), outside (tout entier hors de la
-// fenêtre), said (ce que dit un élément lié), html (le HTML d'un bloc) }.
-function boxHtml(e) {
+// fenêtre), said (ce que dit un élément lié), html (le HTML d'un bloc), screen (son écran ; rien : il est sur tous) }.
+// screens : les écrans de la vue.
+function boxHtml(e, screens) {
   const classes = ['face-item', 'vue-item'];
   if (e.decor) classes.push('decor', 'decor-' + e.decor);
   if (e.loose) classes.push('loose');
@@ -64,13 +83,23 @@ function boxHtml(e) {
   if (e.w > 0) style.push(`width: ${e.w}px`);
   if (e.h > 0) style.push(`height: ${e.h}px`);
   // Hors de la fenêtre, un élément n'était ni montré ni atteint par la touche Tab : il reste dans la page, caché.
-  const open = `<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${style.join('; ')}"${e.outside ? ' hidden' : ''}`;
-  if (e.decor) return `${open}>${decorHtml(e.decor, e.item, e.html)}</div>`;
+  const open = `<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${style.join('; ')}"${e.screen ? ` data-ecran="${attr(e.screen)}"` : ''}${e.outside ? ' hidden' : ''}`;
+  if (e.decor) return `${open}>${decorHtml(e.decor, e.item, e.html, screens)}</div>`;
   return `${open} data-filaire=${quoted(JSON.stringify(e.said))}></div>`;
 }
 
-// La page. entries : ses éléments, dans l'ordre du dessin — le dernier est dessus.
-export function pageOf(entries) {
+// Ce que l'en-tête de la page dit des écrans, quand la vue en a.
+const SCREENS_NOTE = `
+     Cette vue a plusieurs écrans (« screens », dans vue.ihm.json) : la fenêtre en montre un à la fois, le premier au
+     départ. Une balise qui dit son écran (data-ecran) n'est montrée que sur lui ; les autres se voient sur tous. Ce qui
+     dit où il mène (data-vers : le nom d'un écran, « +1 » le suivant, « -1 » le précédent) y mène d'un clic. La balise
+     html dit l'écran montré (data-ecran-montre), pour la feuille de style ; filaire.afficher(nom) en change depuis un
+     script, et l'événement « filaire-ecran », sur le document, dit chaque changement.
+`;
+
+// La page. entries : ses éléments, dans l'ordre du dessin — le dernier est dessus ; screens : les écrans de la vue,
+// [{ id, title }], si elle en a plusieurs.
+export function pageOf(entries, screens = []) {
   return `<!DOCTYPE html>
 <html lang="fr" translate="no">
 <head>
@@ -91,7 +120,7 @@ export function pageOf(entries) {
      La zone (#filaire-zone) prend la taille que la fiche de la vue donne à la fenêtre, et suit son réglage « Contenu de
      la fenêtre ». perso.css et perso.js, s'ils sont dans ce dossier, sont chargés une fois les éléments dessinés, comme
      pour une vue dessinée ; si cette page les charge elle-même, ils ne le sont pas une seconde fois.
-
+${screens.length ? SCREENS_NOTE : ''}
      Le titre est vide : la fenêtre prend celui que donne la fiche de la vue, ou le nom du projet. -->
 <title></title>
 <!-- Ce qui est sous « filaire/ », et filaire.js, vient du programme, pas de ce dossier. -->
@@ -101,7 +130,7 @@ export function pageOf(entries) {
 <body class="filaire-vue">
 <div id="filaire-zone">
 <div class="face-sheet" id="filaire-feuille">
-${entries.map((e) => '  ' + boxHtml(e)).join('\n')}
+${entries.map((e) => '  ' + boxHtml(e, screens)).join('\n')}
 </div>
 </div>
 <!-- « data-dessin » : filaire.js attend, pour se présenter au programme, que ${KIT_MODULE} ait dessiné les éléments.

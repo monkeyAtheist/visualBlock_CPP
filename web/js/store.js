@@ -7,7 +7,7 @@ import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
 import { Doc, setGlobalsProvider } from './doc.js';
 import { shapeOf } from './plot.js';
-import { namesGlobal } from './viewsheet.js';
+import { namesGlobal, screensOf } from './viewsheet.js';
 import {
   defaultValue, BASE_TYPES, ITEM_TYPES, splitType, isTypeName, hasItem, setNamedTypes, typeAbbr, cppType, isCluster, isGenericType,
 } from './types.js';
@@ -136,6 +136,7 @@ export class ViewPage {
     this.redoStack = [];
     this.version = 0;
     this.goto = null;
+    this.screen = '';      // l'écran que le canevas montre, pour une vue qui en a plusieurs ; '' : le premier
     this.unsaved = false;
     this.pane = 'draw';
     this.texts = new Map();
@@ -519,11 +520,30 @@ export function changeView(page, fn) {
 export function undoView(page, redo = false) {
   const from = redo ? page.redoStack : page.undoStack;
   if (!page?.loaded || !from.length) return;
+  const before = page.model;
   (redo ? page.undoStack : page.redoStack).push(JSON.stringify(page.model));
   page.model = JSON.parse(from.pop());
   const ids = new Set((page.model.items || []).map((it) => it.id));
   page.sel = new Set([...page.sel].filter((id) => ids.has(id)));
+  // Ce que le geste défait se voit : le canevas passe à l'écran où c'est.
+  page.screen = screenTouched(before, page.model) || page.screen;
   viewTouched(page);
+}
+
+// L'écran où se voit ce qui sépare deux modèles d'une vue qui en a plusieurs : un écran que le premier n'avait pas ; à
+// défaut, celui du premier élément qui n'est plus le même, s'il n'est que sur un seul. Rien : cela se voit d'où l'on est.
+function screenTouched(before, after) {
+  const now = screensOf(after).map((x) => x.id);
+  if (!now.length) return '';
+  const had = new Set(screensOf(before).map((x) => x.id));
+  const fresh = now.find((id) => !had.has(id));
+  if (fresh) return fresh;
+  const items = (m) => new Map((Array.isArray(m?.items) ? m.items : []).filter((it) => it && typeof it.id === 'string').map((it) => [it.id, it]));
+  const [a, b] = [items(before), items(after)];
+  const where = (it) => (now.includes(it.screen) ? it.screen : '');
+  for (const [id, it] of b) if (JSON.stringify(a.get(id)) !== JSON.stringify(it)) return where(it);
+  for (const [id, it] of a) if (!b.has(id)) return where(it);
+  return '';
 }
 
 // Enregistre la vue : son modèle, puis ceux de ses textes qui ont changé. Ce qui a changé sur le disque depuis n'est
