@@ -134,5 +134,6 @@ export const api = {
   stopJob: () => request('POST', '/api/job/stop', {}),
   jobInput: (text, eof = false) => request('POST', '/api/job/input', { text, eof }),
   settings: (values) => request('POST', '/api/settings', values),
+  prefs: (values) => request('POST', '/api/prefs', values),
   refreshToolchains: () => request('POST', '/api/toolchains/refresh', {}),
 };

@@ -26,7 +26,7 @@ from harness import ROOT, Server
 from test_core import cli, node, wire
 from test_face_avant import TYPES, boucle, projet
 from test_ihm import erreur
-from test_ui import box_of, browser, unfold  # noqa: F401
+from test_ui import FENETRE, box_of, browser, unfold  # noqa: F401
 from test_ui_face_avant import formes
 from test_ui_graphes import rampes
 from test_ui_ihm import voit
@@ -488,13 +488,15 @@ PALETTE = [["button", "control", "Bouton"], ["switch", "control", "Interrupteur"
 
 
 def ouvre_la_vue(page, nom):
-    """Ouvre l'onglet « Vue web » d'un projet, par sa ligne dans l'arbre."""
+    """Ouvre l'onglet « Vue web » d'un projet, par sa ligne dans l'arbre, et attend sa barre puis sa fiche : la fiche est
+    reconstruite de façon différée, un instant après le canevas."""
     ligne = page.locator(f'.tree-row.view[data-project="{nom}"]')
     if ligne.count() == 0:
         unfold(page, nom)
     ligne.click()
     expect(page.locator(".tab.active")).to_have_attribute("title", f"{nom} / Vue web")
     expect(page.locator(".vd-bar")).to_be_visible()
+    expect(page.locator("#inspector .insp-kind")).to_have_text(f"Vue « principale » du projet « {nom} »")
 
 
 def dessine_dans(srv, page, modele=VIDE, fichiers=None, nom="Compteur", vis=None, types=None):
@@ -737,6 +739,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     g = box_of(pose(page, "courbe").locator('.face-grip[data-grip="se"]'))
     glisse(page, g["x"] + g["width"] / 2, g["y"] + g["height"] / 2, -40, -30)
     assert canevas(page)["places"]["courbe"] == [300, 120, 260, 170]
+    expect(fiche(page, "vi-w")).to_have_value("260")                                        # la fiche suit, un instant après le canevas
     assert fiche_lue(page, "vi-w", "vi-h") == ["260", "170"]
     # Un cadre tiré sur le fond ; Maj+clic.
     f = box_of(page.locator(".vd-sheet"))
@@ -800,6 +803,118 @@ def test_deplacer_redimensionner_choisir(atelier):
         {"id": "courbe", "kind": "chart", "var": "tours", "x": 300, "y": 120, "w": 260, "h": 170}, {"id": "pas", "kind": "slider", "var": "pas", "x": 40, "y": 120},
         {"id": "tours", "kind": "bar", "var": "tours", "x": 310, "y": 41}, {"id": "champ1", "kind": "field", "var": "gain", "x": 70, "y": 61, "w": 110},
         {"id": "gain", "kind": "field", "var": "gain", "x": 50, "y": 41, "w": 110}, {"id": "cadre1", "kind": "frame", "x": 380, "y": 400}]
+
+
+EDITION = ("m-undo", "m-redo", "m-cut", "m-copy", "m-paste", "m-duplicate", "m-select-all", "m-delete", "m-view-front", "m-view-back", "m-view-align", "m-view-all")
+
+
+def edition(page):
+    """Déroule le menu « Édition » de la barre de menus, lit en une fois ses entrées actives, et le referme."""
+    page.locator('.menu-top[data-menu="edition"]').click()
+    expect(page.locator(".menu.bar")).to_be_visible()
+    actives = page.locator(".menu.bar [data-key]").evaluate_all("(l) => l.filter((e) => !e.disabled).map((e) => e.dataset.key)")
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    return [cle for cle in EDITION if cle in actives]
+
+
+def par_le_menu(page, cle, titre="edition"):
+    """Choisit une entrée de la barre de menus, et attend que le menu se soit refermé."""
+    page.locator(f'.menu-top[data-menu="{titre}"]').click()
+    page.locator(f'.menu.bar [data-key="{cle}"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+
+
+def test_le_menu_edition_agit_sur_la_vue(atelier):
+    """Le menu « Édition » de la barre de menus fait sur les éléments de la vue ce que font les touches de l'onglet :
+    tout sélectionner, copier, coller, dupliquer, couper, supprimer, annuler et rétablir ; « Fichier › Enregistrer »
+    enregistre la vue. Sur cet onglet, il offre aussi les commandes de sa barre : mettre devant, derrière, aligner, poser
+    les entrées et les sorties. Une entrée est grisée quand elle n'aurait rien à faire : rien de choisi, rien à coller,
+    rien à annuler. Une page écrite à la main n'a rien à éditer. Sur un diagramme, le menu retrouve le diagramme, sans les
+    commandes de la vue, et la vue n'a pas bougé."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page, QUATRE)
+    assert edition(page) == ["m-select-all", "m-view-all"]
+    par_le_menu(page, "m-select-all")
+    assert choisis(page) == ["gain", "pas", "tours", "courbe"]
+    assert edition(page) == ["m-cut", "m-copy", "m-duplicate", "m-select-all", "m-delete", "m-view-front", "m-view-back", "m-view-align", "m-view-all"]
+    # Aligner : un sous-menu, comme celui de la barre.
+    page.locator('.menu-top[data-menu="edition"]').click()
+    page.locator('.menu.bar [data-key="m-view-align"]').focus()
+    page.keyboard.press("ArrowRight")
+    assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas"]
+    page.locator('.menu.bar .menu.sub [data-key="m-view-align-left"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    assert {place[0] for place in canevas(page)["places"].values()} == {40}
+    par_le_menu(page, "m-undo")
+    assert {place[0] for place in canevas(page)["places"].values()} == {40, 300} and not canevas(page)["modifie"]
+    page.keyboard.press("Escape")
+    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    # Devant, derrière : l'ordre du modèle, le dernier dessus.
+    choisit(page, "gain")
+    par_le_menu(page, "m-view-front")
+    assert list(canevas(page)["places"]) == ["pas", "tours", "courbe", "gain"]
+    par_le_menu(page, "m-view-back")
+    assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe"] and not canevas(page)["modifie"]
+    # Copier, coller, dupliquer : une copie décalée, sous un nom libre, et c'est elle qui est choisie.
+    par_le_menu(page, "m-copy")
+    assert edition(page) == ["m-undo", "m-cut", "m-copy", "m-paste", "m-duplicate", "m-select-all", "m-delete", "m-view-front", "m-view-back", "m-view-all"]
+    assert not canevas(page)["modifie"]
+    par_le_menu(page, "m-paste")
+    expect(fiche(page, "vi-id")).to_have_value("champ1")
+    assert canevas(page)["places"]["champ1"][:2] == [60, 60] and canevas(page)["modifie"]
+    par_le_menu(page, "m-duplicate")
+    expect(fiche(page, "vi-id")).to_have_value("champ2")
+    assert canevas(page)["places"]["champ2"][:2] == [80, 80]
+    # Couper : l'élément s'en va, et se colle ensuite.
+    par_le_menu(page, "m-cut")
+    expect(pose(page, "champ2")).to_have_count(0)
+    assert edition(page) == ["m-undo", "m-paste", "m-select-all", "m-view-all"]
+    par_le_menu(page, "m-paste")
+    expect(fiche(page, "vi-id")).to_have_value("champ2")
+    assert canevas(page)["places"]["champ2"][:2] == [100, 100]
+    par_le_menu(page, "m-delete")
+    expect(pose(page, "champ2")).to_have_count(0)
+    # Annuler, rétablir.
+    par_le_menu(page, "m-undo")
+    expect(pose(page, "champ2")).to_have_count(1)
+    assert edition(page) == ["m-undo", "m-redo", "m-paste", "m-select-all", "m-view-all"]
+    par_le_menu(page, "m-redo")
+    expect(pose(page, "champ2")).to_have_count(0)
+    assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe", "champ1"]
+    par_le_menu(page, "m-save", "fichier")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    assert [e["id"] for e in sur_le_disque(d)["items"]] == ["gain", "pas", "tours", "courbe", "champ1"]
+    # Une page écrite à la main : il n'y a plus d'élément à éditer.
+    regle(page, "vw-mode", "hand")
+    expect(page.locator(".vd-hand")).to_be_visible()
+    assert edition(page) == ["m-undo"]
+    par_le_menu(page, "m-undo")
+    expect(page.locator(".vd-stage")).to_be_visible()
+    assert edition(page) == ["m-undo", "m-redo", "m-paste", "m-select-all", "m-view-all"]
+    # « Poser les entrées et les sorties » : un élément pour chaque variable du VI principal que la vue ne montre pas.
+    avant = len(canevas(page)["places"])
+    par_le_menu(page, "m-view-all")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
+    assert len(canevas(page)["places"]) > avant
+    par_le_menu(page, "m-undo")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe", "champ1"]
+    # Sur un diagramme, le menu retrouve le diagramme ; de retour sur la vue, ce qui a été copié se colle encore.
+    page.locator(".tab", has_text="Main").first.click()
+    expect(page.locator(".node").first).to_be_visible()
+    blocs = page.locator(".node").count()
+    assert edition(page) == ["m-cut", "m-copy", "m-paste", "m-duplicate", "m-select-all", "m-delete"]
+    page.locator('.menu-top[data-menu="edition"]').click()
+    expect(page.locator('.menu.bar [data-key="m-select-all"]')).to_be_visible()
+    assert page.locator('.menu.bar [data-key^="m-view-"]').count() == 0
+    page.keyboard.press("Escape")
+    par_le_menu(page, "m-select-all")
+    expect(page.locator(".node.selected")).to_have_count(blocs)
+    page.locator(".tab", has_text="Vue web").click()
+    expect(page.locator(".vd-bar")).to_be_visible()
+    assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe", "champ1"] and choisis(page) == []
+    assert edition(page) == ["m-undo", "m-redo", "m-paste", "m-select-all", "m-view-all"]
 
 
 def fiche_refaite(page, geste):
@@ -1010,6 +1125,7 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
         "Ouvrir le dossier de la vue"]
     assert page.locator(".vd-stage").is_hidden() and "off" in page.locator(".vd-side").get_attribute("class").split()
     assert barre_inactive(page) == ["vd-all", "vd-front", "vd-back", "vd-align"] and canevas(page)["modifie"]
+    expect(fiche(page, "vw-fit")).to_have_count(0)                                          # la fiche suit : une page écrite à la main n'a pas d'échelle
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
         "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-end", "vw-stop", "vw-files", "vw-folder"]
     assert fiche_lue(page, "vw-mode", "vw-files") == ["hand", "ihm/principale : vue.ihm.json, index.html."]
@@ -1025,6 +1141,7 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
     regle(page, "vw-mode", "")
     expect(page.locator(".vd-stage")).to_be_visible()
     assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe"] and page.locator(".vd-hand").is_hidden()
+    expect(fiche(page, "vw-fit")).to_have_value("")                                         # la fiche suit : l'échelle est de retour
     assert "off" not in page.locator(".vd-side").get_attribute("class").split() and fiche_lue(page, "vw-mode", "vw-fit") == ["", ""]
     enregistre(page)
     assert sur_le_disque(d) == QUATRE and sorted(os.listdir(dossier)) == ["index.html", "vue.ihm.json"]
@@ -1230,7 +1347,7 @@ def atelier_qui_refuse(browser):  # noqa: F811
     """(serveur, page) : l'éditeur sur un workspace neuf, comme atelier, sans tenir pour une faute les erreurs de la console —
     le navigateur y inscrit le refus (409) qu'on provoque ici."""
     with Server() as srv:
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = browser.new_page(viewport=dict(FENETRE))
         page.goto(srv.url + "/")
         page.wait_for_selector(".node")
         yield srv, page

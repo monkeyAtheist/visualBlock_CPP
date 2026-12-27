@@ -246,6 +246,9 @@ function reorder(page, keys, front) {
   });
 }
 
+// Les quatre bords où des éléments s'alignent, dans l'ordre des menus.
+const SIDES = [['left', 'À gauche'], ['right', 'À droite'], ['top', 'En haut'], ['bottom', 'En bas']];
+
 function align(page, side) {
   const rects = [...page.sel].map((k) => els.get(k)).filter(Boolean).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
   if (rects.length < 2) return;
@@ -551,12 +554,7 @@ function renderBar() {
 
 function alignMenu(page, anchor) {
   const r = anchor.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 2, [
-    { label: 'À gauche', action: () => align(page, 'left') },
-    { label: 'À droite', action: () => align(page, 'right') },
-    { label: 'En haut', action: () => align(page, 'top') },
-    { label: 'En bas', action: () => align(page, 'bottom') },
-  ]);
+  showMenu(r.left, r.bottom + 2, SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })));
 }
 
 // Une ligne de la palette : un clic pose l'élément à une place libre, le glisser le pose où on le lâche.
@@ -883,12 +881,44 @@ function onContext(e) {
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
     keys.length > 1 ? {
       label: 'Aligner',
-      items: [['left', 'À gauche'], ['right', 'À droite'], ['top', 'En haut'], ['bottom', 'En bas']].map(([side, label]) => ({ label, action: () => align(page, side) })),
+      items: SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })),
     } : null,
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     '-',
     { label: keys.length > 1 ? `Supprimer ces ${keys.length} éléments` : 'Supprimer', hint: 'Suppr', danger: true, action: () => removeItems(page, keys) },
   ]);
+}
+
+// Ce que le menu « Édition » fait d'une vue dessinée, par les gestes du clavier (designerKey) et par les commandes de la
+// barre de l'onglet : rien si l'onglet affiché n'est pas le sien, ou si sa page est écrite à la main. « some » : des éléments
+// sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments.
+export function designerEdit() {
+  const page = mine();
+  if (!page || handWritten(page)) return null;
+  return {
+    some: page.sel.size > 0,
+    several: page.sel.size > 1,
+    full: clip.length > 0,
+    any: els.size > 0,
+    sides: SIDES,
+    front: () => reorder(page, [...page.sel], true),
+    back: () => reorder(page, [...page.sel], false),
+    align: (side) => align(page, side),
+    addAll: () => addAll(page),
+    copy: () => {
+      clip = clone(chosenItems(page));
+    },
+    cut: () => {
+      clip = clone(chosenItems(page));
+      if (page.sel.size) removeItems(page, [...page.sel]);
+    },
+    paste: () => pasteItems(page, clip),
+    duplicate: () => pasteItems(page, chosenItems(page)),
+    selectAll: () => choose(page, [...els.keys()]),
+    remove: () => {
+      if (page.sel.size) removeItems(page, [...page.sel]);
+    },
+  };
 }
 
 // Les raccourcis de l'onglet : annuler et rétablir partout ; le reste, quand le clavier n'est pas dans un panneau.
@@ -906,8 +936,9 @@ export function designerKey(e) {
     return true;
   }
   if (e.target.closest?.('#dock, #right, #left') || handWritten(page)) return false;
+  const edit = designerEdit();
   if (e.key === 'Delete' || e.key === 'Backspace') {
-    if (page.sel.size) removeItems(page, [...page.sel]);
+    edit.remove();
     return true;
   }
   if (e.key === 'Escape') {
@@ -915,21 +946,21 @@ export function designerKey(e) {
     return true;
   }
   if (mod && key === 'a') {
-    choose(page, [...els.keys()]);
+    edit.selectAll();
     return true;
   }
   if (mod && key === 'd') {
-    pasteItems(page, chosenItems(page));
+    edit.duplicate();
     return true;
   }
   if (mod && (key === 'c' || key === 'x')) {
     if (String(window.getSelection())) return false;   // un texte choisi dans la page se copie comme ailleurs
-    clip = clone(chosenItems(page));
-    if (key === 'x' && page.sel.size) removeItems(page, [...page.sel]);
+    if (key === 'x') edit.cut();
+    else edit.copy();
     return true;
   }
   if (mod && key === 'v') {
-    pasteItems(page, clip);
+    edit.paste();
     return true;
   }
   if (e.key.startsWith('Arrow') && page.sel.size) {

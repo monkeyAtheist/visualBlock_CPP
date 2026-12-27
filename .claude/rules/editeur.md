@@ -20,7 +20,17 @@ paths:
   l'onglet « Vue web » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
   conviennent à une variable se disent deux fois — `stylesFor` (`elements.js`) et `viewForms` (`src/view.cpp`) — et
   `tests/test_vue_dessinee.py` les tient d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
+  `vue.css` suit la règle des deux thèmes (aucune couleur écrite : `tests/test_vue_dessinee.py` le refuse). Une commande de
+  l'onglet a son entrée au menu « Édition » par `designerEdit` (`designer.js`), que `menubar.js` appelle.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
 - La fiche de droite (`inspector.js`) est reconstruite de façon différée à chaque changement : ne rien garder d'un
   élément de la fiche d'un tour à l'autre.
+- **Deux thèmes** (`theme.js`, `docs/architecture.md` § 9, « Thème, barres et paramètres ») : `style.css` a deux palettes,
+  `:root` et `:root[data-theme="dark"]`. Une règle prend une variable, jamais une couleur écrite ; une variable nouvelle a sa
+  valeur dans les deux. Jamais de `@media (prefers-color-scheme)` : `ihm.html` charge la même feuille, et la fenêtre d'un
+  programme reste claire. Ce qui se dessine sur un canevas lit ses couleurs dans les variables et écoute `filaire-theme`
+  (`graph.js`). Tout écran nouveau se regarde dans les deux thèmes.
+- Une commande nouvelle a son entrée dans la barre de menus (`menubar.js`), avec son raccourci ; un bouton qui n'a qu'un
+  pictogramme (`icons.js`) porte son nom en `aria-label` et en `title`.
+- `replaceChildren(a, cond ? b : null)` écrit « null » dans la page : `h()` ignore un enfant nul, pas `replaceChildren`.
 - Pendant le travail, l'outil lancé avec `--dev <racine>` sert ces fichiers depuis le disque : recharger la page suffit.

@@ -1,0 +1,137 @@
+# Filaire — l'interface de l'éditeur : ce qui a été demandé, ce qui est décidé, ce qui est fait
+
+Tenu depuis le 26 décembre 2026, quand l'utilisateur a demandé un thème sombre, un menu de paramètres et une interface
+« plus proche d'un vrai programme professionnel ».
+Ce document dit ce qu'il a demandé, avec ses mots, ce qui lui a été montré, ce qu'il a choisi, ce qui est fait et ce
+qui reste à voir avec lui. Comment c'est fait : `docs/architecture.md` § 9, « Thème, barres et paramètres ». La suite :
+`docs/feuille-de-route.md`, lot 9.
+
+## Où on en est
+
+| Lot | Version | Livré |
+| --- | --- | --- |
+| Thème sombre, barre de menus, barre d'outils à pictogrammes, barre d'état, panneaux repliables, fenêtre « Paramètres » | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche |
+
+## Ce qu'il a écrit
+
+**26 décembre, 17 h 44** (temps universel) — un message du chat de son projet Claude. Il répond d'abord aux trois
+questions de la vue web (`docs/face-avant.md`), puis demande autre chose. Le message entier :
+
+> Parfait ça marche. 1) pour commencer c'est suffisent mais il pourrais être intéressant d'en avoir plusieurs ( à étudier).
+> 2) Oui cela me convient. 3) Je penses que ça pourrait être interessant de pouvoir lié des variables globales (il faudrait
+> étudier les conséquences, avantages, incovénients / risque, plus value etc...). il serait bien également d'améliorer
+> l'interface de l'application (prévoir un dark mode, un menu de paramètres, une interface plus érgonomique, plus proche
+> d'un vrai programme professionnel, il faudrait rajouter un vrai file browser pour les projets (importer, créer etc...)
+> car actuellement le système me semble un peu archaique. Il faudrait également que lorsque l'on place un bloc comme lire
+> un fichier texte et que l'on place une variable il faudrait un petit logo sur le coté droit pour pouvoir ouvrir un file
+> browser pour sélectionner un fichier et il faudrait faire ça pour tous les blocs qui serait concerner par ce genre
+> d'amélioration.
+
+Trois chantiers en sortent, menés à part, chacun sur sa branche :
+
+- les points 1 à 3 : la vue web et son éditeur visuel (`docs/face-avant.md`) ;
+- « un vrai file browser pour les projets », et le « petit logo » qui ouvre un sélecteur de fichier à côté d'un bloc :
+  le navigateur de fichiers — **pas dans ce document** ;
+- « prévoir un dark mode, un menu de paramètres, une interface plus érgonomique, plus proche d'un vrai programme
+  professionnel » : ce document.
+
+Lu ainsi :
+
+| Ses mots | Ce qui est fait |
+| --- | --- |
+| « un dark mode » | un thème sombre, au choix : clair, sombre, ou comme le système |
+| « un menu de paramètres » | une fenêtre « Paramètres » (Ctrl+,) : apparence, éditeur, compilation, à propos |
+| « une interface plus érgonomique, plus proche d'un vrai programme professionnel » | une barre de menus, une barre d'outils à pictogrammes, une barre d'état, des panneaux qui se replient |
+
+La troisième ligne est une lecture, non une demande précise : « plus ergonomique » laisse de la place à son goût.
+C'est pourquoi la direction lui a été montrée avant d'être finie.
+
+## Ce qui lui a été montré, et ce qu'il a choisi
+
+Le 26 décembre à 18 h 16 (temps universel), cinq captures de l'éditeur qui tourne — celui d'aujourd'hui, la proposition
+en clair, en sombre, la fenêtre des paramètres, un menu déroulé — et une carte.
+
+La question : « Choisir la direction de la nouvelle interface, d'après les captures jointes ». Ses trois choix :
+
+- « Continuer ainsi » (recommandé) : « Je termine sur cette base : barre de menus, barre d'outils à pictogrammes, barre
+  d'état, thème sombre, fenêtre de paramètres. »
+- « Pictogrammes avec leur texte » : « Même disposition, mais chaque bouton de la barre d'outils garde son nom à côté du
+  pictogramme. »
+- « Garder la barre d'aujourd'hui » : « Seuls le thème sombre et la fenêtre de paramètres s'ajoutent ; la barre d'outils
+  reste comme aujourd'hui. »
+
+**À 18 h 59, il a choisi : « Continuer ainsi ».** C'est ce que fait la branche. Il a choisi sur des captures prises
+ici, sous Linux, dans Chromium : il n'avait pas l'éditeur sous les yeux, et pas sous son Windows. Les deux autres choix
+restent faisables sans rien défaire s'il change d'avis à l'usage : les noms des boutons sont dans la page (`aria-label`),
+et la barre de menus comme la barre d'état sont des modules à part.
+
+## Ce qui est fait
+
+- **Le thème** : clair, sombre, ou comme le système. Le thème clair garde ses couleurs d'avant, à la valeur près. Tout
+  suit en sombre : le diagramme et ses fils, la face-avant et ses graphes, les pages (types, variables globales, macros,
+  fichiers de code), l'aide, les instruments, les boîtes, le menu de pose.
+- **La barre de menus** : Fichier, Édition, Affichage, Projet, Exécution, Outils, Aide. Elle n'invente aucune commande :
+  ce sont celles de la barre d'outils, des menus de l'arborescence et du clavier, rangées, chacune avec son raccourci.
+  « Enregistrer », « Annuler » et « Rétablir » y suivent leur bouton de la barre d'outils : ce que la barre sait faire dans
+  un onglet, le menu le fait aussi (c'est ce qui l'a branché, sans retouche, sur l'onglet de la vue dessinée ; « Édition »
+  y agit depuis sur les éléments de la vue, et y range les commandes de la barre de l'onglet : plus bas, « Ouvert »).
+- **La barre d'outils** : les commandes de tous les instants, en pictogrammes dessinés pour Filaire ; leur nom se lit
+  au survol. La flèche « Exécuter » garde son nom, la liste des projets et celle des compilateurs aussi.
+- **La barre d'état**, en bas : le workspace, le projet actif et ce que l'analyse en dit (« exécutable », « 2 erreurs »),
+  le dernier message, le compilateur et son mode, les panneaux affichés, le thème, la version. Chaque élément se clique.
+- **Les panneaux** — projets et blocs, propriétés, console — se replient ; la feuille prend la place.
+- **La fenêtre « Paramètres »** réunit des réglages qui existent aussi là où l'on s'en sert. Un réglage s'applique dès
+  qu'on le change, et dit où il est retenu : « pour vous », « pour ce workspace », « sur ce poste ».
+- **Les préférences le suivent** d'un workspace à l'autre : le thème, la police de l'interface et la grille sont dans son
+  fichier de réglages (`%APPDATA%\Filaire\filaire.json`), à côté du dernier workspace ouvert.
+- Deux raccourcis : **Ctrl+,** pour les paramètres, **F1** pour l'aide. Un sujet d'aide : « Fenêtre, thème et paramètres ».
+- **Les captures du mode d'emploi** : les quarante de la 0.62 montraient la barre d'outils d'avant. Elles ont été refaites
+  le soir même, après son choix, dans une fenêtre plus haute de ce que prennent les deux barres : leurs cadrages sont
+  gardés (`tests/apercu.py`). Deux s'y ajoutent : `docs/interface.png`, l'éditeur en sombre et un menu déroulé, et
+  `docs/parametres.png`. Les trois du navigateur de fichiers, fusionné dans `main` le même soir et repris par la branche,
+  ont été refaites de même ; ses écrans, regardés en sombre, n'ont demandé aucune retouche.
+  Les quarante ont été comparées aux anciennes point par point, sous les nouvelles barres : vingt-cinq en diffèrent par moins
+  de 0,25 % de leurs points (une durée de compilation, une ligne de l'arbre des projets) ; les quinze autres ont été regardées
+  une à une, l'ancienne à côté (des mesures qui vivent, un exemple de plus dans l'arbre, une fiche qui a gagné une ligne).
+  Une était à refaire, `generique.png` : son cartouche était resté sur un coin du diagramme. Le script le cachait par son
+  attribut `hidden`, que le diagramme remet à chaque redessin ; il le retire depuis par une règle de style (`sans_cartouche`),
+  et ses huit captures sans cartouche ont été rejouées : six au point près, une à sa durée de compilation près, et celle-là.
+- **Ce que cela coûte** : la barre de menus et la barre d'état prennent 48 pixels de haut à la feuille — elle en avait 588
+  dans une fenêtre de 1440 × 900. « La feuille seule », au menu « Affichage », replie les trois panneaux d'un coup.
+
+## Ce qui a été choisi sans lui, et qu'il peut défaire
+
+- **La fenêtre d'un programme à IHM reste claire.** Le thème est celui de l'éditeur, pas celui des programmes qu'il
+  compile : un programme livré à quelqu'un d'autre ne doit pas changer d'allure selon le réglage de son auteur. Dans
+  l'éditeur, la face-avant suit le thème de l'éditeur. Un thème pour la fenêtre du programme serait un réglage de son
+  IHM, à lui demander.
+- **L'image exportée d'un graphe reste sur fond blanc**, quel que soit le thème : elle part dans un rapport.
+- **Les préférences sont par personne, les réglages de compilation par workspace** (le compilateur, le débogage, le
+  dessin des blocs booléens n'ont pas bougé de place).
+- **Pas de raccourcis nouveaux** au-delà de Ctrl+, et de F1 : ni Alt+lettre pour ouvrir un menu, ni raccourcis à
+  redéfinir. Pas de réglage de la taille de l'interface.
+- **Sous 780 pixels de large, le compilateur et la case « Débogage » quittent la barre d'outils** : ils restent dans le
+  menu « Exécution » et dans la barre d'état. La barre tient ainsi sur une ligne, et la feuille garde sa hauteur.
+
+## Ouvert
+
+- **Ce qu'il en voit sous Windows** : rien n'y a été essayé, ni dans la fenêtre d'Edge qui est celle de `filaire.exe`.
+  À regarder en premier : la police technique (Bahnschrift) sur fond sombre, et « Comme le système ».
+- **Un thème pour la fenêtre des programmes**, s'il le souhaite : voir plus haut.
+- **La rencontre avec l'éditeur visuel de la vue web** (la PR 6, ouverte le même soir sur les mêmes fichiers ; celle des deux
+  qui serait fusionnée en second reprenait `main`). Les deux branches avaient été réunies à part le 26 décembre (celle-ci et
+  `fc561be`), compilées et jouées : six conflits où les deux côtés se gardent (`web/js/main.js`, `tests/apercu.py`,
+  `CLAUDE.md`, `docs/architecture.md`, `docs/etat.md`), `src/embedded_assets.cpp` à régénérer ; le menu enregistre, annule
+  et rétablit dans l'onglet « Vue web » sans retouche, puisqu'il suit la barre d'outils.
+  **Faite dans la nuit du 26 au 27 décembre** : cette branche-ci est entrée dans `main` la première (23 h 40, temps
+  universel), et la PR 6 a repris `main`. Dans `web/vue.css`, sept règles écrivaient une couleur — dont les trois fonds
+  blancs de `.vd-var`, `.vd-sym` et `.vd-hand`, sans lesquels les symboles de sa palette ne se lisent pas en sombre : toutes
+  prennent une variable, et `tests/test_vue_dessinee.py` y tient la feuille, que `test_ui_interface.py` ne lit pas. Le menu
+  « Édition » agit sur les éléments de la vue par les gestes de son clavier (`designerEdit`, `designer.js`), et les
+  commandes de la barre de l'onglet — « Mettre devant », « Mettre derrière », « Aligner », « Poser les entrées et les
+  sorties » — y ont leur entrée, sur cet onglet seulement. Les pages des essais de la vue prennent `FENETRE`, et sa capture
+  est refaite avec `taille`. Ce qui a été rejoué : `docs/etat.md`.
+- **Le canevas de la vue web en thème sombre.** L'onglet « Vue web » suit le thème de l'éditeur, comme la face-avant, et
+  la fenêtre du programme reste claire : en sombre, le canevas montre les éléments à leur place et à leur taille, pas dans
+  les couleurs que la fenêtre aura. Un canevas toujours clair demanderait aux graphes de lire leurs couleurs là où ils
+  sont dessinés, et non dans le thème de la page (`graph.js`). À lui montrer (`docs/face-avant.md`, « Ouvert »).

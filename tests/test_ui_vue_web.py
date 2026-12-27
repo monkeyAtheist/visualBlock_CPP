@@ -25,7 +25,7 @@ from test_core import cli, node, wire
 from test_face_avant import TYPES, boucle, echo, projet
 from test_ihm import demandes, dialogues, erreur
 from test_ihm_transport import Ihm
-from test_ui import browser, open_vi  # noqa: F401
+from test_ui import FENETRE, browser, open_vi  # noqa: F401
 from test_ui_face_avant import face
 from test_ui_ihm import port_libre
 from test_variables import rd, var, wr
@@ -896,7 +896,7 @@ def atelier(browser, tmp_path):  # noqa: F811
     ouvreur.write_text(f'#!/bin/sh\nprintf "%s\\n" "$1" >> "{note}"\n')
     ouvreur.chmod(0o755)
     with Server(opener=str(ouvreur)) as srv:
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = browser.new_page(viewport=dict(FENETRE))
         problemes = []
         page.on("console", lambda m: problemes.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: problemes.append(str(e)))

@@ -18,6 +18,61 @@
   --warn: #b4690e;
   --ok: #1b7f38;
 
+  /* Ce qui change avec le thème, en plus des encres et des gris ci-dessus. Le thème clair garde ici, à la valeur près, les
+     couleurs que la feuille écrivait en dur jusqu'à la 0.62 ; le thème sombre les redonne toutes plus bas. */
+  --surface: #fff;                    /* ce qui est posé sur un panneau ou sur la feuille : boutons, champs, blocs, menus */
+  --sheet: #fff;                      /* les grandes zones de lecture : la console, le code d'un fichier */
+  --pop: #fff;                        /* les fenêtres : boîtes de dialogue, aide, instruments, paramètres */
+  --edge: var(--ink);                 /* le trait d'une fenêtre, d'un menu */
+  --hover: var(--panel-2);            /* une entrée survolée, sur une surface */
+  --on-ink: #fff;                     /* ce qui s'écrit sur un fond d'encre */
+  --on-ink-2: #c9d1da;                /* … en second plan */
+  --on-color: #fff;                   /* ce qui s'écrit sur la couleur d'un type, d'une erreur */
+  --block-head: var(--ink);           /* l'en-tête d'un sous-VI, et son titre */
+  --on-block-head: #fff;
+  --hi-bg: var(--hi);                 /* le surligneur en aplat, sous un texte */
+  --row-hover: #f4f6f8;               /* une ligne de tableau survolée */
+  --head: #f6f7f9;                    /* l'en-tête d'une carte de type */
+  --sym: #f6f8fa;                     /* le fond d'un symbole de la palette */
+  --op: #f5f7f9;                      /* le corps d'un opérateur, d'une porte logique */
+  --dot: #bcc5cf;                     /* les points de la grille */
+  --member: #fdfaea;                  /* un nœud de propriétés ou de méthode, et son en-tête */
+  --member-head: #efe3a8;
+  --strip: #fbf7ec;                   /* la bande du format, celle de la légende */
+  --strip-2: #f1f6f6;
+  --area: rgba(240, 242, 245, 0.82);          /* le fond d'une structure ; désactivée ; traversée par un fil qu'on tire */
+  --area-idle: rgba(226, 230, 235, 0.86);
+  --area-through: rgba(255, 235, 170, 0.86);
+  --flash: #fff6cc;                   /* une ligne que l'on vient de montrer */
+  --sig: #fffdf4;                     /* l'aide de signature de l'éditeur de code */
+  --warn-bg: #fdf6ea;
+  --err-bg: #fbeaea;
+  --invalid: #fff3f3;
+  --err-text: #9c1f1f;
+  --info: #2160c4;
+  --led-off: #e4e9ee;
+  --led-amber: #e0a010;
+  --match: rgba(255, 210, 63, .5);    /* la parenthèse associée, et son filet */
+  --match-line: #d9a400;
+  --selection: rgba(33, 96, 196, .24);
+  --shade: 24, 34, 46;                /* l'ombre portée : rgba(var(--shade), α) */
+  --veil: 24, 34, 46;                 /* un survol qui fonce (thème clair) ou éclaire (thème sombre) : rgba(var(--veil), α) */
+  --backdrop: rgba(24, 34, 46, 0.35); /* le voile derrière une fenêtre */
+  --outside: rgba(24, 34, 46, 0.05);  /* ce que la fenêtre d'une IHM ne montrera pas */
+  --plot-bg: #fff;                    /* le fond du tracé d'un graphe, sa grille, l'axe du zéro (graph.js les lit) */
+  --plot-grid: #e6eaee;
+  --plot-zero: #aab3bd;
+  /* La coloration du code. */
+  --tk-comment: #6b7785;
+  --tk-string: #a02f78;
+  --tk-pre: #7a5a12;
+  --tk-number: #b55f08;
+  --tk-keyword: #1b52a8;
+  --tk-type: #0f6e74;
+  --tk-param: #6a3cc0;
+  --tk-macro: #1f7a3a;
+  --tk-pp: #b8430b;
+
   --t-f64: #e07a10;
   --t-i32: #2160c4;
   --t-bool: #2b9a48;
@@ -69,6 +124,93 @@
   color-scheme: light;
 }
 
+/* ----------------------------------------------------------------------------------------------
+   Le thème sombre. Il ne s'applique que si la page le demande (data-theme="dark" sur <html>, que pose theme.js) : la
+   fenêtre d'un programme à IHM, qui charge cette même feuille, reste claire. Jamais de @media (prefers-color-scheme)
+   ici, pour la même raison : « comme le système » se décide en JavaScript.
+   Le même parti pris qu'en clair, retourné : la feuille est le fond le plus sombre, ce qui est posé dessus est plus
+   clair ; seuls les types sont en couleur, éclaircis pour se lire sur ce fond (au moins 4,5 de contraste sur une surface).
+   ---------------------------------------------------------------------------------------------- */
+:root[data-theme="dark"] {
+  --ink: #e6eaef;
+  --ink-2: #cbd2d9;
+  --slate: #a2acb7;
+  --slate-2: #77818d;
+  --paper: #151a20;
+  --panel: #1c2229;
+  --panel-2: #252c34;
+  --line: #424b56;
+  --line-2: #313941;
+  --hi: #ffd23f;
+  --err: #fe6b68;
+  --warn: #eea244;
+  --ok: #4fce74;
+
+  --surface: #2c343d;
+  --sheet: #11151b;
+  --pop: #1f262d;
+  --edge: #6b7681;
+  --hover: #38424d;
+  --on-ink: #101419;
+  --on-ink-2: #454e58;
+  --on-color: #101419;
+  --block-head: #576574;
+  --on-block-head: #fff;
+  --hi-bg: #675305;
+  --row-hover: #1b2128;
+  --head: #333b45;
+  --sym: #2c343d;
+  --op: #353e49;
+  --dot: #38414a;
+  --member: #3b3520;
+  --member-head: #645826;
+  --strip: #322e22;
+  --strip-2: #233131;
+  --area: rgba(33, 40, 48, 0.82);
+  --area-idle: rgba(44, 52, 61, 0.86);
+  --area-through: rgba(96, 78, 16, 0.86);
+  --flash: #5b4c0d;
+  --sig: #312e22;
+  --warn-bg: #3b2a17;
+  --err-bg: #472021;
+  --invalid: #472021;
+  --err-text: #fe6b68;
+  --info: #6ea5fd;
+  --led-off: #3b434d;
+  --led-amber: #f0b429;
+  --match: rgba(255, 210, 63, .32);
+  --match-line: #b8930f;
+  --selection: rgba(110, 165, 253, .34);
+  --shade: 0, 0, 0;
+  --veil: 230, 234, 239;
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --outside: rgba(0, 0, 0, 0.3);
+  --plot-bg: #11151b;
+  --plot-grid: #2b3138;
+  --plot-zero: #5b646f;
+  --tk-comment: #8d99a7;
+  --tk-string: #f784c8;
+  --tk-pre: #d2b46a;
+  --tk-number: #f2a359;
+  --tk-keyword: #7aaffe;
+  --tk-type: #5dcbd1;
+  --tk-param: #b89eff;
+  --tk-macro: #67d283;
+  --tk-pp: #fd8453;
+
+  /* Les types : la teinte de chacun, éclaircie. */
+  --t-f64: #fe912f; --t-i32: #6ea5fd; --t-bool: #41ca63; --t-string: #ff6dc7;
+  --t-c64: #a692ff; --t-mat: #f77f40; --t-instrument_session: #31bec4; --t-queue: #44bea1;
+  --t-notifier: #e0a018; --t-mutex: #c59378; --t-semaphore: #72acd7; --t-barrier: #b98ff1;
+  --t-stop_token: #fe7464; --t-rwlock: #a4b33c; --t-counter: #e86cd2; --t-link: #2eb8f5;
+  --t-listener: #809bff; --t-udp: #7ec143; --t-ssh: #859ebc; --t-web_session: #fe7296;
+  --t-web_server: #cd7bf1; --t-web_request: #ff8662; --t-window: #e26ffa; --t-image: #45b7df;
+  --t-camera: #fd804d; --t-video: #98b250; --t-sound: #fa7d7b; --t-ble: #58a9fe;
+  --t-dict: #d2986c; --t-cluster: #df85a4; --t-enum: #cca627; --t-object: #948af6;
+  --t-unknown: #a5b1c0;
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -78,7 +220,8 @@ body {
   margin: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);       /* rien de ce que contient la page ne l'élargit */
-  grid-template-rows: auto minmax(0, 1fr);     /* la barre d'outils passe sur deux lignes dans une fenêtre étroite */
+  /* La barre de menus, la barre d'outils, l'atelier, la barre d'état. */
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   font: 13px/1.4 var(--font);
   color: var(--ink);
   background: var(--panel);
@@ -137,9 +280,9 @@ button:disabled { cursor: default; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px 14px;
-  min-height: 42px;
-  padding: 5px 12px;
+  gap: 4px 12px;
+  min-height: 38px;
+  padding: 4px 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--line);
   min-width: 0;
@@ -147,23 +290,45 @@ button:disabled { cursor: default; }
 
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 7px;
-  font-size: 17px;
+  gap: 6px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  padding-right: 6px;
+  padding: 0 8px 0 2px;
 }
 
 .tb-group { display: flex; flex: none; align-items: center; gap: 4px; }
-.tb-group + .tb-group, .tb-main > .tb-group { padding-left: 14px; border-left: 1px solid var(--line); }
+.tb-group + .tb-group, .tb-main > .tb-group { padding-left: 12px; border-left: 1px solid var(--line); }
+.tb-fill { flex: 1 1 0; min-width: 0; }
+.tb-fill + .tb-group { padding-left: 0; border-left: 0; }
 .tb-main { display: contents; }      /* fenêtre large : ses deux groupes sont dans la barre comme les autres */
 #btn-help { flex: none; }
+/* Un bouton à pictogramme : carré, sans cadre tant qu'on ne le survole pas ; son nom est dans son infobulle. */
+.tb.ic {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+.tb.ic:hover:not(:disabled) { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.tb.ic:active:not(:disabled) { background: var(--panel); }
+.tb.ic:disabled { color: var(--slate-2); opacity: 0.55; }
+.tb.ic[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.ico { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ico .solid { fill: currentColor; stroke: none; }
+/* Compiler, arrêter : la couleur dit l'action dès qu'elle est possible. */
+#btn-stop:not(:disabled) { color: var(--err); }
 .when-narrow { display: none; }
 
 .tb, .btn, .mini {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   border-radius: 3px;
   padding: 4px 10px;
   line-height: 1.3;
@@ -179,22 +344,22 @@ button:disabled { cursor: default; }
   gap: 7px;
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-weight: 600;
 }
 .tb.primary:hover:not(:disabled), .btn.primary:hover:not(:disabled) { background: var(--ink-2); }
-.tb.primary:disabled, .btn.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: #fff; }
-.tb.primary svg { fill: #fff; }
+.tb.primary:disabled, .btn.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: var(--on-ink); }
+.tb.primary svg { fill: var(--on-ink); }
 .tb.primary.broken svg { fill: var(--hi); }
 .btn.danger { color: var(--err); }
-.btn.primary.danger { background: var(--err); border-color: var(--err); color: #fff; }
+.btn.primary.danger { background: var(--err); border-color: var(--err); color: var(--on-color); }
 
 .mini { padding: 2px 8px; font-size: 12px; }
 
 .tb-field { display: flex; align-items: center; gap: 6px; color: var(--slate); }
 .tb-field select {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   border-radius: 3px;
   padding: 3px 6px;
   color: var(--ink);
@@ -205,8 +370,8 @@ button:disabled { cursor: default; }
 #sel-project { max-width: 150px; font-weight: 600; }
 .tb-field + .tb { margin-left: 4px; }
 
-/* L'état occupe la place qui reste, à droite, contre le bouton d'aide ; trop long, il se coupe et se lit au survol. */
-#status { flex: 1 1 0; min-width: 0; text-align: right; font-size: 12.5px; color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* L'état occupe la place qui reste dans la barre d'état ; trop long, il se coupe et se lit au survol. */
+#status { flex: 1 1 0; min-width: 0; padding: 0 8px; text-align: right; font-size: 12px; color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #status.good { color: var(--ok); }
 #status.bad { color: var(--err); }
 #status.busy::before {
@@ -312,7 +477,7 @@ button:disabled { cursor: default; }
 .tree-row.project { color: var(--ink-2); }
 .tree-row.project.current { font-weight: 700; color: var(--ink); }
 .tree-row.vi { padding-left: 26px; }
-.tree-row.vi.active { background: #fff; box-shadow: inset 3px 0 0 var(--ink); }
+.tree-row.vi.active { background: var(--surface); box-shadow: inset 3px 0 0 var(--ink); }
 .tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Les entrées d'une surcharge (0.45), après le nom de sa fonction : « Mesure (brut, gain) ». */
 .tree-sig, .tab-sig, .member-sig { color: var(--slate); font-weight: normal; }
@@ -341,7 +506,7 @@ button:disabled { cursor: default; }
   font-weight: 400;
   color: var(--slate);
 }
-.tree-row:hover .row-action, .row-action:focus-visible { border-color: var(--line); background: #fff; color: var(--ink); }
+.tree-row:hover .row-action, .row-action:focus-visible { border-color: var(--line); background: var(--surface); color: var(--ink); }
 .row-action { flex: none; white-space: nowrap; }
 .row-action.more { padding: 0 5px; font-weight: 700; letter-spacing: 1px; }
 /* Sur un VI, le bouton du menu n'apparaît qu'au survol : la liste reste nette. */
@@ -360,7 +525,7 @@ button:disabled { cursor: default; }
 #palette-search, .picker-input, .field {
   width: 100%;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   border-radius: 3px;
   padding: 4px 7px;
 }
@@ -392,7 +557,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
   cursor: grab;
   user-select: none;
 }
-.pal-item:hover, .pal-item:focus-visible { background: #fff; }
+.pal-item:hover, .pal-item:focus-visible { background: var(--surface); }
 .pal-sym, .sym {
   flex: none;
   width: 30px;
@@ -402,7 +567,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
   justify-content: center;
   border: 1.3px solid var(--ink);
   border-radius: 2px;
-  background: #f6f8fa;
+  background: var(--sym);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
@@ -410,7 +575,7 @@ textarea.field { resize: vertical; min-height: 52px; line-height: 1.35; display:
   white-space: nowrap;
 }
 .pal-sym.long, .sym.long { font-size: 9px; letter-spacing: -0.3px; }
-.pal-sym[class*="t-"], .sym[class*="t-"] { border-color: var(--tc); color: var(--tc); background: #fff; }
+.pal-sym[class*="t-"], .sym[class*="t-"] { border-color: var(--tc); color: var(--tc); background: var(--surface); }
 .pal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-sub { padding: 6px 12px 1px; font-size: 11px; font-weight: 700; color: var(--slate); }
 
@@ -512,7 +677,7 @@ table.globals th {
 }
 table.globals td { padding: 7px 8px 2px; vertical-align: top; }
 table.globals tbody.g-var { border-bottom: 1px solid var(--line-2); }
-table.globals tbody.g-var:hover { background: #f4f6f8; }
+table.globals tbody.g-var:hover { background: var(--row-hover); }
 table.globals td.g-more { padding: 0 8px 7px; }
 .g-more-line { display: flex; align-items: baseline; gap: 14px; margin-left: 21px; }
 table.globals .field { width: 100%; min-width: 0; }
@@ -522,7 +687,7 @@ table.globals .field { width: 100%; min-width: 0; }
 .g-desc { flex: 1 1 auto; border-color: transparent; background: transparent; color: var(--ink-2); padding-left: 0; }
 .g-desc::placeholder { color: var(--slate-2); }
 .g-desc:hover { border-color: var(--line); }
-.g-desc:focus { border-color: var(--ink); background: #fff; padding-left: 6px; }
+.g-desc:focus { border-color: var(--ink); background: var(--surface); padding-left: 6px; }
 .g-ident { flex: none; color: var(--slate-2); }
 .g-base { flex: none; display: flex; align-items: baseline; gap: 6px; color: var(--slate-2); font-size: 12.5px; }
 table.globals .g-base .field { width: auto; padding-top: 2px; padding-bottom: 2px; }
@@ -555,7 +720,7 @@ table.macros .c-live { width: 96px; }
 table.macros .c-actions { width: 118px; }
 table.macros th:nth-child(1) { text-align: center; }
 table.macros tr.m-row { border-bottom: 1px solid var(--line-2); }
-table.macros tr.m-row:hover { background: #f4f6f8; }
+table.macros tr.m-row:hover { background: var(--row-hover); }
 table.macros td { padding: 6px 8px; vertical-align: middle; }
 table.macros tr.m-fn td { vertical-align: top; }
 table.macros td.m-active { text-align: center; }
@@ -569,7 +734,7 @@ table.macros td.m-what {
   background-position: 12px 0;
   background-repeat: no-repeat;
 }
-.m-directive { display: inline-block; padding: 1px 7px; border: 1px solid var(--ink-2); border-radius: 3px; background: #fff; font: 600 12.5px var(--mono); color: var(--ink); }
+.m-directive { display: inline-block; padding: 1px 7px; border: 1px solid var(--ink-2); border-radius: 3px; background: var(--surface); font: 600 12.5px var(--mono); color: var(--ink); }
 tr.m-dir .m-directive[title] { cursor: help; }
 .m-explain { color: var(--slate); font-style: italic; }
 .m-signature { display: grid; grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 2px; }
@@ -582,7 +747,7 @@ table.macros td.m-live { color: var(--slate); font-size: 12px; white-space: nowr
 table.macros tr.dead td { color: var(--slate-2); }
 table.macros tr.dead .field, table.macros tr.dead .m-directive { opacity: .6; }
 table.macros tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--err); }
-table.macros tr.flash { background: #fff6cc; transition: background .3s; }
+table.macros tr.flash { background: var(--flash); transition: background .3s; }
 table.macros td.m-actions { text-align: right; white-space: nowrap; }
 table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-right: 4px; }
 .page-faults { max-width: 78ch; margin: 14px 0 0; padding-left: 18px; color: var(--err); }
@@ -609,7 +774,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .fp-head { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--line); }
 .fp-head h1 { margin: 0; font: 700 13px var(--mono); }
 .fp-kind { margin-right: auto; color: var(--slate); font-size: 12px; }
-.fp-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; background: #fff; }
+.fp-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; background: var(--sheet); }
 .fp-gutter { margin: 0; padding: 5px 8px 5px 14px; overflow: hidden; font: 12.5px/1.45 var(--mono); text-align: right; color: var(--slate); background: var(--paper); border-right: 1px solid var(--line-2); user-select: none; }
 .fp .cf-box { min-height: 0; }
 .fp .cf-box .cf-hl { height: 100%; max-height: none; }
@@ -639,7 +804,7 @@ table.macros td.m-actions .mini { min-width: 23px; padding-left: 4px; padding-ri
 .lib-diags li.note { color: var(--slate); }
 .lib-line { font: 11px var(--mono); }
 .lib-fns { display: grid; gap: 6px; }
-.lib-fn { border: 1px solid var(--line-2); border-left: 3px solid var(--line); background: #fff; padding: 6px 10px; }
+.lib-fn { border: 1px solid var(--line-2); border-left: 3px solid var(--line); background: var(--surface); padding: 6px 10px; }
 .lib-fn.enabled { border-left-color: var(--ink-2); }
 .lib-fn.broken.enabled { border-left-color: var(--warn); }
 .lib-fn-head { display: flex; align-items: center; gap: 10px; min-height: 26px; }
@@ -669,7 +834,7 @@ table.lib-params tr.lib-result td { border-top: 1px solid var(--line); }
 
 /* Page des types du projet (0.38) : une carte par cluster, ses champs dans un tableau. */
 .type-cards { display: grid; gap: 20px; }
-.type-card { min-width: 860px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: #fff; }
+.type-card { min-width: 860px; border: 1px solid var(--line); border-left: 4px solid var(--t-cluster); background: var(--surface); }
 /* Une énumération (0.39) : sa couleur sur le filet, une ligne par valeur, l'entier dans une colonne étroite. */
 .type-card.enum-card { border-left-color: var(--t-enum); }
 /* Une classe (0.41) : ses attributs, avec une colonne « Public », puis ses membres. Ses largeurs passent devant
@@ -712,7 +877,7 @@ table.class-members tr.t-member { border-bottom: 1px solid var(--line-2); }
 .type-empty { margin: 0; padding: 8px 12px; color: var(--ink-2); font-size: 12.5px; }
 table.enum-values .c-number { width: 130px; }
 table.enum-values input.t-vnumber { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
-.type-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line-2); background: #f6f7f9; }
+.type-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line-2); background: var(--head); }
 .type-head > .field:first-of-type { flex: 0 0 240px; font-weight: 700; font-size: 14px; }
 .type-head .g-desc { flex: 1 1 auto; min-width: 120px; }
 .type-head .pin-chip, .t-fname .pin-chip { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--tc); }
@@ -726,7 +891,7 @@ table.type-fields td { padding: 5px 8px; vertical-align: middle; }
 /* La valeur d'un champ chaîne tient le plus souvent en une ligne : le champ de saisie en a la hauteur, et s'étire. */
 table.type-fields td.g-value textarea.field { min-height: 28px; height: 28px; }
 table.type-fields tr.t-field { border-bottom: 1px solid var(--line-2); }
-table.type-fields tr.t-field:hover { background: #f4f6f8; }
+table.type-fields tr.t-field:hover { background: var(--row-hover); }
 .t-fdesc-line { display: flex; align-items: baseline; gap: 10px; }
 .t-factions { text-align: right; white-space: nowrap; }
 .t-factions .mini { min-width: 24px; padding-left: 5px; padding-right: 5px; margin-left: 3px; }
@@ -741,7 +906,7 @@ table.type-fields tr.t-field:hover { background: #f4f6f8; }
 /* Finale, instance unique (0.47) : une case et son nom. */
 .inherit-flag { gap: 5px; cursor: pointer; }
 .inherit-flag input { margin: 0; }
-.iface-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 7px; border: 1px solid var(--line); border-radius: 2px; background: #f6f7f9; font-size: 12.5px; }
+.iface-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 7px; border: 1px solid var(--line); border-radius: 2px; background: var(--head); font-size: 12.5px; }
 .iface-chip .pin-chip { width: 8px; height: 8px; border-radius: 2px; background: var(--t-object); }
 .chip-x { padding: 0 5px; border: 0; background: none; color: var(--slate); font: inherit; cursor: pointer; }
 .chip-x:hover { color: var(--err); }
@@ -786,7 +951,7 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 
 .sheet { fill: url(#grid); }
 .no-doc .sheet { fill: none; }
-.grid-dot { fill: #bcc5cf; }
+.grid-dot { fill: var(--dot); }
 .far .grid-dot { display: none; }
 
 /* Textes des nœuds : les mêmes classes servent à mesurer les largeurs (voir util.js). */
@@ -806,13 +971,13 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .node { cursor: default; }
 .node > .halo { fill: var(--hi); opacity: 0; }
 .node.selected > .halo { opacity: 0.8; }
-.node > .body { fill: #fff; stroke: var(--ink); stroke-width: 1.3; }
+.node > .body { fill: var(--surface); stroke: var(--ink); stroke-width: 1.3; }
 .node > .head { fill: var(--panel-2); }
 
 /* Accès à une variable : son nom dans un cartouche à la couleur de son type. En lecture il donne sa
    valeur : trait épais, fond teinté. En écriture il en reçoit une : trait fin, fond blanc. */
 .k-var > .body { stroke: var(--tc); }
-.k-var.read > .body { fill: #fdf6ee; fill: color-mix(in srgb, var(--tc) 11%, #fff); stroke-width: 2.4; }
+.k-var.read > .body { fill: #fdf6ee; fill: color-mix(in srgb, var(--tc) 11%, var(--surface)); stroke-width: 2.4; }
 .k-var.write > .body { stroke-width: 1.4; }
 .k-var > .scope-glyph { fill: none; stroke: var(--ink-2); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .k-var > .brackets { fill: none; stroke: var(--tc); stroke-width: 1.4; }
@@ -820,7 +985,7 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .var-pick { cursor: pointer; }
 .var-pick .hit { fill: transparent; }
 .var-pick path { fill: var(--slate-2); }
-.var-pick:hover .hit { fill: rgba(24, 34, 46, 0.1); }
+.var-pick:hover .hit { fill: rgba(var(--veil), 0.1); }
 .var-pick:hover path { fill: var(--ink); }
 /* Le petit dossier d'une valeur qu'attend un chemin, à droite d'une constante ou d'une variable : il ouvre le
    navigateur de fichiers. Au trait, là où le chevron est plein. */
@@ -832,21 +997,21 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 
 /* Rang d'exécution d'un bloc dans son cadre : un repère à l'encre, pris dans le trait du haut. */
 .order rect { fill: var(--ink); }
-.order text { font: 700 9px var(--font); fill: #fff; text-anchor: middle; }
-.k-const > .body { fill: #fff; fill: color-mix(in srgb, var(--tc) 6%, #fff); stroke: var(--tc); stroke-width: 1.4; }
+.order text { font: 700 9px var(--font); fill: var(--on-ink); text-anchor: middle; }
+.k-const > .body { fill: var(--surface); fill: color-mix(in srgb, var(--tc) 6%, var(--surface)); stroke: var(--tc); stroke-width: 1.4; }
 /* Valeur d'une macro (0.25) : un cartouche de constante, le dièse devant le nom en chasse fixe. */
-.k-macro > .body { fill: #fff; fill: color-mix(in srgb, var(--tc) 6%, #fff); stroke: var(--tc); stroke-width: 1.4; stroke-dasharray: 4 2; }
+.k-macro > .body { fill: var(--surface); fill: color-mix(in srgb, var(--tc) 6%, var(--surface)); stroke: var(--tc); stroke-width: 1.4; stroke-dasharray: 4 2; }
 .nt-hash { font: 700 11px var(--mono); fill: var(--slate); }
 .nt-macro { font: 11.5px var(--mono); fill: var(--ink); }
 .k-macro.missing > .nt-macro { fill: var(--err); }
-.k-operator > .body { fill: #f5f7f9; }
+.k-operator > .body { fill: var(--op); }
 /* Porte logique (0.23) : le corps comme un opérateur ; les traits qui mènent les entrées au dos d'un
    « ou », et la seconde courbe d'un « ou exclusif ». */
-.k-gate > .body { fill: #f5f7f9; stroke-linejoin: round; }
+.k-gate > .body { fill: var(--op); stroke-linejoin: round; }
 /* Nœud de format (0.24) : la bande du format, sous le titre, en chasse fixe. */
-.k-format .format-strip .strip { fill: #fbf7ec; stroke: var(--line); stroke-width: 0.8; }
+.k-format .format-strip .strip { fill: var(--strip); stroke: var(--line); stroke-width: 0.8; }
 .k-format .format-strip:hover .strip { stroke: var(--ink); }
-.caption-strip .strip { fill: #f1f6f6; stroke: var(--line); stroke-width: 0.8; }
+.caption-strip .strip { fill: var(--strip-2); stroke: var(--line); stroke-width: 0.8; }
 .nt-format { font: 11.5px var(--mono); fill: var(--ink); }
 .nt-format.empty { fill: var(--slate-2); font-style: italic; }
 .inline-edit.format-edit { font-family: var(--mono); }
@@ -858,14 +1023,14 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .k-gate > .gate-stub, .k-gate > .gate-back { fill: none; stroke: var(--ink); stroke-width: 1.3; }
 .node.k-gate.error > .gate-stub, .node.k-gate.error > .gate-back { stroke: var(--err); }
 
-.k-subvi > .head { fill: var(--ink); }
+.k-subvi > .head { fill: var(--block-head); }
 /* Nœud de propriétés ou de méthode (0.19) : le jaune pâle des nœuds de propriétés de LabVIEW. */
-.k-member > .body { fill: #fdfaea; }
-.k-member > .head { fill: #efe3a8; }
+.k-member > .body { fill: var(--member); }
+.k-member > .head { fill: var(--member-head); }
 .member-glyph { font: 700 13px var(--font); fill: var(--ink-2); }
 .member-glyph.cluster-glyph { font: 700 11px var(--mono); fill: var(--t-cluster); }
 .member-glyph.object-glyph { fill: var(--t-object); }
-.k-subvi > .nt-title { fill: #fff; }
+.k-subvi > .nt-title { fill: var(--on-block-head); }
 .vi-glyph { fill: none; stroke: var(--hi); stroke-width: 1.3; }
 
 /* Nœud de code C++ : le texte au milieu, sur le blanc du papier ; dans les marges, le nom des broches,
@@ -879,8 +1044,8 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .nt-tag { font: 700 10px var(--mono); fill: var(--slate); text-anchor: end; letter-spacing: 0.04em; }
 .k-code > .gutter { fill: var(--panel); }
 .k-code > .code-text { cursor: text; }
-.code-fault.error { fill: rgba(207, 43, 43, 0.17); }
-.code-fault.warning { fill: rgba(180, 105, 14, 0.17); }
+.code-fault.error { fill: color-mix(in srgb, var(--err) 17%, transparent); }
+.code-fault.warning { fill: color-mix(in srgb, var(--warn) 17%, transparent); }
 textarea.inline-edit.cpp {
   border-width: 1.5px;
   border-color: var(--ink);
@@ -905,14 +1070,14 @@ textarea.inline-edit.cpp {
 .k-structure.selected > .halo { opacity: 0.85; }
 /* Le fond d'une structure est presque opaque : un fil de la feuille qui la croise sans y être câblé passe
    derrière elle, estompé. Celui qui la traverse y entre et en sort par des tunnels. */
-.k-structure > .area { fill: rgba(240, 242, 245, 0.82); pointer-events: none; }
+.k-structure > .area { fill: var(--area); pointer-events: none; }
 .k-structure > .frame { fill: none; stroke: var(--ink-2); stroke-width: 2.4; pointer-events: none; }
 .k-structure > .grab { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: move; }
 .k-structure.error > .frame { stroke: var(--err); }
 .k-structure.drop > .area { fill: rgba(255, 210, 63, 0.28); }
 .k-structure.drop > .frame { stroke: var(--ink); stroke-dasharray: 7 4; }
 /* Un fil est tiré à travers la structure : relâché, il y entrera et en sortira par deux tunnels. */
-.k-structure.through > .area { fill: rgba(255, 235, 170, 0.86); }
+.k-structure.through > .area { fill: var(--area-through); }
 .k-structure.through > .frame { stroke: var(--ink); stroke-dasharray: 7 4; }
 
 .legend { cursor: move; }
@@ -949,12 +1114,12 @@ textarea.inline-edit.cpp {
 .k-structure.s-disable > .frame { stroke-dasharray: 10 5; }
 .hatch-line { stroke: var(--slate); stroke-width: 1.1; opacity: 0.38; }
 .idle-veil { fill: url(#idle-hatch); pointer-events: none; }
-.k-structure.idle > .area { fill: rgba(226, 230, 235, 0.86); }
+.k-structure.idle > .area { fill: var(--area-idle); }
 .state-chip { cursor: pointer; }
 .chip-bg { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
 .state-chip:hover .chip-bg { fill: var(--hi); stroke: var(--ink); }
 .state-on > .legend .chip-bg { fill: var(--ink); stroke: var(--ink); }
-.state-on > .legend .state-chip text { fill: #fff; }
+.state-on > .legend .state-chip text { fill: var(--on-ink); }
 .state-on > .legend .state-chip:hover text { fill: var(--ink); }
 .switch-alert { fill: var(--err); stroke: var(--paper); stroke-width: 1; }
 /* Spécialisation (0.57) : un cadre en tirets et points, cousin de la désactivation, qui choisit aussi son cadre à la
@@ -964,7 +1129,7 @@ textarea.inline-edit.cpp {
 .state-chip.types:hover .chip-bg { fill: var(--panel); stroke: var(--line); }
 
 .term { pointer-events: none; }
-.term rect { fill: #fff; stroke: var(--tc); stroke-width: 1.6; }
+.term rect { fill: var(--surface); stroke: var(--tc); stroke-width: 1.6; }
 .term.tunnel rect { fill: var(--tc); }
 .term path { fill: var(--tc); }
 .term text { font: 700 11px var(--font); fill: var(--tc); text-anchor: middle; }
@@ -974,15 +1139,15 @@ textarea.inline-edit.cpp {
 .term .lock-body { fill: var(--tc); stroke: none; }
 .term .again-glyph { fill: none; stroke: var(--ok); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .term.bad rect { stroke: var(--err); stroke-width: 2.4; }
-.term.bad.tunnel rect { fill: #fff; }
+.term.bad.tunnel rect { fill: var(--surface); }
 /* Tunnel indexé : évidé, avec les crochets d'un tableau. */
-.term.tunnel.indexed rect { fill: #fff; }
+.term.tunnel.indexed rect { fill: var(--surface); }
 .term .brackets { fill: none; stroke: var(--tc); stroke-width: 1.3; }
 /* Passage d'une séquence : évidé, avec un chevron tourné vers les cadres suivants. */
 .term .pass-glyph { fill: none; stroke: var(--tc); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 /* Registre sur une variable (0.20) : plein, la flèche en réserve, et le nom de la variable devant lui. */
 .term.shift.bound rect { fill: var(--tc); }
-.term.shift.bound path { fill: #fff; }
+.term.shift.bound path { fill: var(--on-color); }
 .term text.shift-var { font: 600 11px var(--font); fill: var(--ink); text-anchor: end; }
 .term text.shift-var.missing { fill: var(--err); }
 .term.bad .pass-glyph { stroke: var(--err); }
@@ -1018,16 +1183,16 @@ textarea.inline-edit.cpp {
 .badge { pointer-events: none; }
 .badge circle { fill: var(--err); }
 .node.warning > .badge circle { fill: var(--warn); }
-.badge text { font: 700 10px var(--font); fill: #fff; text-anchor: middle; }
+.badge text { font: 700 10px var(--font); fill: var(--on-color); text-anchor: middle; }
 
 .pin { cursor: crosshair; }
 .pin .hit { fill: transparent; }
-.pin .dot { fill: #fff; stroke: var(--tc); stroke-width: 1.6; }
+.pin .dot { fill: var(--surface); stroke: var(--tc); stroke-width: 1.6; }
 .pin.out .dot { fill: var(--tc); }
 .pin:hover .dot { stroke: var(--ink); stroke-width: 2; }
 /* Broche nue : une moitié de borne posée sur le bord d'une structure. */
-.pin.bare:hover .hit { fill: rgba(24, 34, 46, 0.25); }
-.pin .coerce { fill: var(--err); stroke: #fff; stroke-width: 0.8; pointer-events: none; }
+.pin.bare:hover .hit { fill: rgba(var(--veil), 0.25); }
+.pin .coerce { fill: var(--err); stroke: var(--surface); stroke-width: 0.8; pointer-events: none; }
 
 .wire .line { fill: none; stroke: var(--tc); stroke-width: 2; stroke-linejoin: round; }
 .wire .hit { fill: none; stroke: transparent; stroke-width: 12; }
@@ -1082,8 +1247,8 @@ textarea.inline-edit.cpp {
 .snap-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .tunnel-ghost { fill: var(--tc); stroke: var(--ink); stroke-width: 1; opacity: 0.85; pointer-events: none; }
 /* Point d'ancrage d'un fil câblé au clic : le fil y passe, en tournant. */
-.anchor-mark { fill: #fff; stroke: var(--tc); stroke-width: 1.5; pointer-events: none; }
-.marquee { fill: rgba(24, 34, 46, 0.06); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.anchor-mark { fill: var(--surface); stroke: var(--tc); stroke-width: 1.5; pointer-events: none; }
+.marquee { fill: rgba(var(--veil), 0.06); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .ghost { fill: rgba(255, 210, 63, 0.35); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
 
 .inline-edit {
@@ -1091,7 +1256,7 @@ textarea.inline-edit.cpp {
   z-index: 5;
   border: 2px solid var(--tc, var(--ink));
   border-radius: 2px;
-  background: #fff;
+  background: var(--surface);
   padding: 0 6px;
   font-family: var(--font);
   outline: none;
@@ -1120,7 +1285,7 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   bottom: 12px;
   display: grid;
   grid-template-columns: auto auto auto;
-  background: #fff;
+  background: var(--surface);
   border: 1.3px solid var(--ink);
   font-size: 12px;
   max-width: calc(100% - 24px);
@@ -1160,7 +1325,7 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 .cart-cell.zoom .cart-key { margin-right: 4px; }
 .cart-btn {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   border-radius: 2px;
   min-width: 22px;
   height: 20px;
@@ -1188,7 +1353,7 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 #dock-resize { background: var(--line-2); cursor: ns-resize; border-top: 1px solid var(--line); touch-action: none; }
 #dock-resize:hover { background: var(--line); }
 
-#dock { display: flex; flex-direction: column; min-height: 0; background: #fff; }
+#dock { display: flex; flex-direction: column; min-height: 0; background: var(--sheet); }
 
 .dock-head {
   display: flex;
@@ -1216,7 +1381,7 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   padding: 0 4px;
   margin-left: 3px;
   background: var(--err);
-  color: #fff;
+  color: var(--on-color);
   font-size: 11px;
   font-weight: 700;
   text-align: center;
@@ -1245,7 +1410,7 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
   color: var(--slate);
 }
 .file-tab:hover { color: var(--ink); }
-.file-tab.active { border-color: var(--line); background: #fff; color: var(--ink); }
+.file-tab.active { border-color: var(--line); background: var(--surface); color: var(--ink); }
 
 .dock-body { flex: 1; min-height: 0; position: relative; }
 .pane { position: absolute; inset: 0; overflow: auto; }
@@ -1288,30 +1453,30 @@ textarea.inline-edit.values { font-style: normal; line-height: 1.35; }
 .c-err { color: var(--err); font-weight: 600; }
 .c-out { color: var(--ink); }
 
-.tk-comment { color: #6b7785; font-style: italic; }
-.tk-string { color: #a02f78; }
-.tk-pre { color: #7a5a12; }
-.tk-number { color: #b55f08; }
-.tk-keyword { color: #1b52a8; font-weight: 600; }
+.tk-comment { color: var(--tk-comment); font-style: italic; }
+.tk-string { color: var(--tk-string); }
+.tk-pre { color: var(--tk-pre); }
+.tk-number { color: var(--tk-number); }
+.tk-keyword { color: var(--tk-keyword); font-weight: 600; }
 .tk-vi { color: var(--ink); font-weight: 700; }
 /* 0.31 : ce que l'éditeur distingue en plus. Les paramètres d'une macro et les broches d'un nœud de code
    (ce qui entre) en violet penché ; les macros en vert ; # et ## en rouille ; std:: et flrt:: effacés. */
-.tk-type { color: #0f6e74; }
-.tk-param, .tk-pin { color: #6a3cc0; font-style: italic; }
-.tk-macro { color: #1f7a3a; font-weight: 600; }
-.tk-pp { color: #b8430b; font-weight: 700; }
+.tk-type { color: var(--tk-type); }
+.tk-param, .tk-pin { color: var(--tk-param); font-style: italic; }
+.tk-macro { color: var(--tk-macro); font-weight: 600; }
+.tk-pp { color: var(--tk-pp); font-weight: 700; }
 .tk-std { color: var(--ink-2); }
 .tk-ns { color: var(--slate-2); }
 .tk-bad { color: var(--err); }
-svg .tk-comment { fill: #6b7785; font-style: italic; }
-svg .tk-string { fill: #a02f78; }
-svg .tk-pre { fill: #7a5a12; }
-svg .tk-number { fill: #b55f08; }
-svg .tk-keyword { fill: #1b52a8; font-weight: 600; }
-svg .tk-type { fill: #0f6e74; }
-svg .tk-param, svg .tk-pin { fill: #6a3cc0; font-style: italic; }
-svg .tk-macro { fill: #1f7a3a; font-weight: 600; }
-svg .tk-pp { fill: #b8430b; font-weight: 700; }
+svg .tk-comment { fill: var(--tk-comment); font-style: italic; }
+svg .tk-string { fill: var(--tk-string); }
+svg .tk-pre { fill: var(--tk-pre); }
+svg .tk-number { fill: var(--tk-number); }
+svg .tk-keyword { fill: var(--tk-keyword); font-weight: 600; }
+svg .tk-type { fill: var(--tk-type); }
+svg .tk-param, svg .tk-pin { fill: var(--tk-param); font-style: italic; }
+svg .tk-macro { fill: var(--tk-macro); font-weight: 600; }
+svg .tk-pp { fill: var(--tk-pp); font-weight: 700; }
 svg .tk-ns { fill: var(--slate-2); }
 svg .tk-bad { fill: var(--err); }
 
@@ -1342,11 +1507,11 @@ svg .tk-bad { fill: var(--err); }
 .cf.multi textarea.cf-input { resize: vertical; }
 textarea.cf-input { background: transparent !important; color: transparent !important; caret-color: var(--ink); }
 textarea.cf-input::placeholder { color: var(--slate-2); }
-textarea.cf-input::selection { background: rgba(33, 96, 196, .24); color: transparent; }
+textarea.cf-input::selection { background: var(--selection); color: transparent; }
 .cf-hl .cf-error { text-decoration: underline wavy var(--err); text-decoration-skip-ink: none; text-underline-offset: 3px; }
 .cf-hl .cf-warning { text-decoration: underline wavy var(--warn); text-decoration-skip-ink: none; text-underline-offset: 3px; }
-.cf-hl .cf-info { text-decoration: underline dotted #2160c4; text-decoration-skip-ink: none; text-underline-offset: 3px; }
-.cf-hl .cf-match { background: rgba(255, 210, 63, .5); box-shadow: 0 0 0 1px #d9a400; border-radius: 1px; }
+.cf-hl .cf-info { text-decoration: underline dotted var(--info); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.cf-hl .cf-match { background: var(--match); box-shadow: 0 0 0 1px var(--match-line); border-radius: 1px; }
 .cf-caret { display: inline; }
 table.macros tr.off .cf-hl, table.macros tr.off .cf-hl span { color: var(--slate-2); text-decoration: line-through; }
 table.macros tr.dead .cf-hl { opacity: .6; }
@@ -1356,8 +1521,8 @@ table.macros tr.dead .cf-hl { opacity: .6; }
 .cf-problem::before { content: ''; position: absolute; left: 3px; top: 6px; width: 7px; height: 7px; border-radius: 50%; }
 .cf-problem.error::before { background: var(--err); }
 .cf-problem.warning::before { background: var(--warn); }
-.cf-problem.info::before { background: #2160c4; }
-.cf-problem.error { color: #9c1f1f; }
+.cf-problem.info::before { background: var(--info); }
+.cf-problem.error { color: var(--err-text); }
 .cf-problem[title^="Montrer"] { cursor: pointer; }
 .cf-problem[title^="Montrer"]:hover { text-decoration: underline; }
 .cf-problem.more { color: var(--slate); }
@@ -1368,20 +1533,20 @@ table.macros tr.dead .cf-hl { opacity: .6; }
   z-index: 2000;
   border: 1px solid var(--ink-2);
   border-radius: 3px;
-  background: #fff;
-  box-shadow: 0 6px 18px rgba(24, 34, 46, .18);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgba(var(--shade), .18);
 }
 .cf-complete { min-width: 250px; max-width: 470px; font: 12px var(--mono); }
 .cf-items { max-height: 224px; overflow: auto; padding: 3px 0; }
 .cf-item { display: flex; justify-content: space-between; gap: 18px; padding: 2px 9px; cursor: pointer; white-space: nowrap; }
-.cf-item.active { background: var(--ink); color: #fff; }
+.cf-item.active { background: var(--ink); color: var(--on-ink); }
 .cf-label { overflow: hidden; text-overflow: ellipsis; }
 .cf-kind { flex: none; color: var(--slate); font: 11px var(--font); }
-.cf-item.active .cf-kind { color: #c9d1da; }
+.cf-item.active .cf-kind { color: var(--on-ink-2); }
 .cf-detail { padding: 4px 9px 5px; border-top: 1px solid var(--line-2); color: var(--ink-2); font: 12px/1.35 var(--font); white-space: normal; }
-.cf-sig { max-width: 470px; padding: 4px 9px 5px; background: #fffdf4; }
+.cf-sig { max-width: 470px; padding: 4px 9px 5px; background: var(--sig); }
 .cf-sig-call { font: 12px var(--mono); white-space: nowrap; }
-.cf-sig-call b { color: #6a3cc0; text-decoration: underline; text-underline-offset: 2px; }
+.cf-sig-call b { color: var(--tk-param); text-decoration: underline; text-underline-offset: 2px; }
 .cf-sig-what { margin-top: 2px; color: var(--slate); font: 11.5px/1.35 var(--font); }
 .cf-sig-what.bad { color: var(--err); }
 
@@ -1395,8 +1560,8 @@ ul.cf-problems.cf-float {
   padding: 4px 8px 4px 4px;
   border: 1px solid var(--line);
   border-radius: 0 0 3px 3px;
-  background: #fff;
-  box-shadow: 0 4px 12px rgba(24, 34, 46, .12);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgba(var(--shade), .12);
 }
 
 /* L'essai d'une macro-fonction (0.31) : un appel, et ce qu'il devient. */
@@ -1484,36 +1649,36 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   padding: 3px 0;
   border: 1px solid var(--ink-2);
   border-radius: 3px;
-  background: #fff;
-  box-shadow: 0 6px 18px rgba(24, 34, 46, .18);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgba(var(--shade), .18);
   font: 12px var(--mono);
 }
 .cc-item { display: flex; justify-content: space-between; gap: 16px; padding: 3px 9px; cursor: pointer; white-space: nowrap; }
-.cc-item.active { background: var(--ink); color: #fff; }
+.cc-item.active { background: var(--ink); color: var(--on-ink); }
 .cc-hint { color: var(--slate); font: 11px var(--font); }
-.cc-item.active .cc-hint { color: #c9d1da; }
+.cc-item.active .cc-hint { color: var(--on-ink-2); }
 
 .insp-code {
   margin: 0;
   padding: 7px 8px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 2px;
   font: 11.5px/1.45 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.insp-diag { margin: 8px 0; padding: 6px 8px; border-left: 3px solid var(--err); background: #fff; font-size: 12.5px; }
+.insp-diag { margin: 8px 0; padding: 6px 8px; border-left: 3px solid var(--err); background: var(--surface); font-size: 12.5px; }
 .insp-diag.warning { border-left-color: var(--warn); }
 /* Une remarque sur ce que fait la variable, avec le geste qui y répond. */
-.insp-note { margin: 6px 0 10px; padding: 6px 8px; border-left: 3px solid var(--slate); background: #fff; font-size: 12px; color: var(--ink-2); }
+.insp-note { margin: 6px 0 10px; padding: 6px 8px; border-left: 3px solid var(--slate); background: var(--surface); font-size: 12px; color: var(--ink-2); }
 .insp-note p { margin: 0 0 6px; }
 .insp-ref { margin-top: 16px; color: var(--slate); font-size: 11.5px; }
 /* Fiche d'un fil (0.20) : ce qu'il porte, d'où il part, où il arrive, ce qu'il devient en C++. */
 .insp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 10px; margin: 4px 0 10px; font-size: 12.5px; }
 .insp-facts dt { color: var(--slate); font-size: 11.5px; padding-top: 1px; }
 .insp-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
-.insp-cpp { display: block; font: 12px var(--mono); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; overflow-wrap: anywhere; }
+.insp-cpp { display: block; font: 12px var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; overflow-wrap: anywhere; }
 
 /* ----------------------------------------------------------------------------------------------
    Menus, dialogues, messages
@@ -1524,10 +1689,10 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   z-index: 50;
   min-width: 190px;
   max-width: 320px;
-  background: #fff;
-  border: 1.3px solid var(--ink);
+  background: var(--surface);
+  border: 1.3px solid var(--edge);
   border-radius: 3px;
-  box-shadow: 3px 3px 0 rgba(24, 34, 46, 0.18);
+  box-shadow: 3px 3px 0 rgba(var(--shade), 0.18);
   padding: 4px;
 }
 .menu-item {
@@ -1556,6 +1721,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Sous-menu : accolé à son entrée, à droite, ou à gauche quand la place manque. */
 .menu.sub { position: absolute; left: calc(100% - 4px); z-index: 1; width: max-content; }
 .menu.sub.left { left: auto; right: calc(100% - 4px); }
+.menu.sub.leaf { max-height: calc(100vh - 16px); overflow-y: auto; }
 .menu-item.has-sub[aria-expanded="true"] { background: var(--panel-2); }
 
 /* ----------------------------------------------------------------------------------------------
@@ -1569,12 +1735,12 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .pose-bar { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px; }
 .pose-bar .picker-input { flex: 1; min-width: 0; }
 .pose-modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
-.pose-mode { display: grid; place-items: center; width: 26px; height: 24px; border: 0; background: #fff; padding: 0; }
+.pose-mode { display: grid; place-items: center; width: 26px; height: 24px; border: 0; background: var(--surface); padding: 0; }
 .pose-mode + .pose-mode { border-left: 1px solid var(--line); }
 .pose-mode svg { fill: none; stroke: var(--slate); stroke-width: 1.4; }
 .pose-mode:hover svg { stroke: var(--ink); }
 .pose-mode[aria-pressed="true"] { background: var(--ink); }
-.pose-mode[aria-pressed="true"] svg { stroke: #fff; }
+.pose-mode[aria-pressed="true"] svg { stroke: var(--on-ink); }
 
 .pose-body { position: relative; min-height: 0; overflow: auto; }
 /* En liste, la hauteur est fixe : déplier une section ne déplace pas le menu sous le pointeur. */
@@ -1611,7 +1777,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   border: 0;
   border-right: 1px solid var(--line-2);
   border-bottom: 1px solid var(--line-2);
-  background: #fff;
+  background: var(--surface);
   padding: 4px 2px;
 }
 .pose-tile:nth-child(4n) { border-right: 0; }
@@ -1655,10 +1821,10 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   display: flex;
   flex-direction: column;
   width: 236px;
-  background: #fff;
-  border: 1.3px solid var(--ink);
+  background: var(--surface);
+  border: 1.3px solid var(--edge);
   border-radius: 3px;
-  box-shadow: 3px 3px 0 rgba(24, 34, 46, 0.18);
+  box-shadow: 3px 3px 0 rgba(var(--shade), 0.18);
 }
 .pose-family.wide { width: 520px; }
 .pose-family.left { left: auto; right: 100%; }
@@ -1676,7 +1842,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 }
 .pose-fam-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pose-count { flex: none; margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--ink-2); }
-.pose-back { display: none; width: 22px; height: 22px; border: 1px solid var(--ink); border-radius: 2px; background: #fff; padding: 0; font-size: 15px; line-height: 1; }
+.pose-back { display: none; width: 22px; height: 22px; border: 1px solid var(--ink); border-radius: 2px; background: var(--surface); padding: 0; font-size: 15px; line-height: 1; }
 .pose-family.over .pose-back { display: inline-grid; place-items: center; }
 .pose-fam-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 0 4px; }
 
@@ -1688,7 +1854,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   width: 100%;
   border: 0;
   border-top: 1px solid var(--line-2);
-  background: #fff;
+  background: var(--surface);
   padding: 4px 10px 4px 8px;
   text-align: left;
   font-weight: 600;
@@ -1709,14 +1875,14 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   z-index: 60;
   display: grid;
   place-items: center;
-  background: rgba(24, 34, 46, 0.35);
+  background: var(--backdrop);
 }
 .dialog {
   width: min(430px, calc(100vw - 32px));
-  background: #fff;
-  border: 1.3px solid var(--ink);
+  background: var(--pop);
+  border: 1.3px solid var(--edge);
   border-radius: 3px;
-  box-shadow: 5px 5px 0 rgba(24, 34, 46, 0.22);
+  box-shadow: 5px 5px 0 rgba(var(--shade), 0.22);
   padding: 16px 18px 14px;
 }
 .dialog.wide { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
@@ -1727,10 +1893,10 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   height: min(780px, calc(100vh - 40px));
   display: grid;
   grid-template-rows: auto 1fr;
-  background: #fff;
-  border: 1.3px solid var(--ink);
+  background: var(--pop);
+  border: 1.3px solid var(--edge);
   border-radius: 3px;
-  box-shadow: 5px 5px 0 rgba(24, 34, 46, 0.22);
+  box-shadow: 5px 5px 0 rgba(var(--shade), 0.22);
 }
 .help-head { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 2px solid var(--ink); }
 .help-head h3 { margin: 0; font-size: 16px; }
@@ -1742,7 +1908,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .help-group-title { padding: 0 8px 4px; color: var(--slate); font-size: 11.5px; font-weight: 700; }
 .help-topic { display: block; width: 100%; padding: 4px 8px; border: 0; border-radius: 2px; background: none; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
 .help-topic:hover { background: var(--panel-2); }
-.help-topic.active { background: #fff; color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
+.help-topic.active { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
 .help-body { overflow: auto; padding: 16px 24px 24px; }
 .help-title { margin: 0 0 10px; font-size: 17px; }
 .help-text { max-width: 80ch; margin: 0 0 10px; color: var(--ink-2); line-height: 1.5; }
@@ -1752,7 +1918,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Le bouton « ? » d'une vue : il ouvre l'aide au bon sujet. */
 .help-q {
   flex: none; width: 18px; height: 18px; padding: 0; border: 1.3px solid var(--slate-2); border-radius: 50%;
-  background: #fff; color: var(--slate); font: 700 11px/1 var(--font); cursor: pointer;
+  background: var(--surface); color: var(--slate); font: 700 11px/1 var(--font); cursor: pointer;
 }
 .help-q:hover, .help-q:focus-visible { border-color: var(--ink); color: var(--ink); }
 .help-list { display: grid; grid-template-columns: minmax(180px, 42%) 1fr; gap: 3px 14px; margin: 0; }
@@ -1774,10 +1940,10 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   flex-direction: column;
   width: min(1120px, calc(100vw - 24px));
   height: min(780px, calc(100vh - 24px));
-  background: #fff;
-  border: 1.3px solid var(--ink);
+  background: var(--pop);
+  border: 1.3px solid var(--edge);
   border-radius: 3px;
-  box-shadow: 5px 5px 0 rgba(24, 34, 46, 0.22);
+  box-shadow: 5px 5px 0 rgba(var(--shade), 0.22);
   overflow: hidden;
 }
 .iw-head { display: flex; align-items: center; gap: 16px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -1792,7 +1958,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .iw-session.on::before { background: var(--t-instrument_session); }
 .iw-close { border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 4px 8px; color: var(--slate); }
 .iw-close:hover { color: var(--ink); }
-.iw-error:not(:empty) { margin: 0; padding: 6px 16px; background: #fbeaea; color: var(--err); border-bottom: 1px solid var(--line); }
+.iw-error:not(:empty) { margin: 0; padding: 6px 16px; background: var(--err-bg); color: var(--err); border-bottom: 1px solid var(--line); }
 .iw-error:empty { display: none; }
 .iw-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; overflow: auto; }
 .iw-wait, .iw-none { color: var(--slate); }
@@ -1805,7 +1971,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .iw-bar > .iw-field > span { font-weight: 400; color: var(--slate); }
 .iw-label { color: var(--slate); }
 .inst-window input:not([type="checkbox"]), .inst-window select, .inst-window textarea {
-  border: 1px solid var(--line); border-radius: 3px; background: #fff; padding: 4px 6px; font: inherit; min-width: 0;
+  border: 1px solid var(--line); border-radius: 3px; background: var(--surface); padding: 4px 6px; font: inherit; min-width: 0;
 }
 .inst-window input:focus, .inst-window select:focus, .inst-window textarea:focus { border-color: var(--ink); outline: none; }
 .inst-window .mono { font-family: var(--mono); font-size: 12.5px; }
@@ -1827,7 +1993,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .iw-badge { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 2px; font-size: 11.5px; font-weight: 600; }
 .iw-badge.documented, .iw-badge.tested { border-color: var(--ok); color: var(--ok); }
 .iw-badge.candidate { border-color: var(--warn); color: var(--warn); }
-.iw-warn { margin: 0; padding: 5px 8px; border-left: 3px solid var(--warn); background: #fdf6ea; color: var(--ink-2); font-size: 12.5px; }
+.iw-warn { margin: 0; padding: 5px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12.5px; }
 .iw-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }
 .iw-preview { display: flex; align-items: center; gap: 8px; }
 .iw-preview input { flex: 1; background: var(--paper) !important; }
@@ -1864,7 +2030,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .ic-command input.mono { flex: 1; min-width: 120px; }
 .ic-notice { margin: 0; color: var(--slate); font-size: 12.5px; }
 .ic-notice:empty { display: none; }
-.ic-notice.warn { padding: 4px 8px; border-left: 3px solid var(--warn); background: #fdf6ea; color: var(--ink-2); }
+.ic-notice.warn { padding: 4px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); }
 .ic-log-bar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
 .ic-spacer { flex: 1; }
 .ic-status { color: var(--slate); }
@@ -2037,7 +2203,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .toast {
   max-width: min(620px, calc(100vw - 40px));
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   border-radius: 3px;
   padding: 7px 14px;
 }
@@ -2058,23 +2224,22 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 @media (max-width: 600px) {
   #workarea { grid-template-columns: minmax(0, 1fr); }
   #left { display: none; }
-  .brand span, #status { display: none; }
+  .brand span, #status, #sb-version { display: none; }
 }
 
 /* Barre d'outils : à mesure que la fenêtre rétrécit, les libellés « Projet » et « Compilateur »
-   s'effacent (l'infobulle les dit toujours), puis les deux listes se resserrent. En deçà, la barre
-   passe sur deux lignes : rien n'est masqué. Seuils relevés en 0.30 pour le bouton « Instruments ». */
-@media (max-width: 1560px) {
+   s'effacent (l'infobulle les dit toujours), puis les deux listes se resserrent. En deçà, le compilateur et le
+   débogage quittent la barre, qui tient ainsi sur une ligne et laisse sa hauteur à la feuille : ils restent dans le
+   menu « Exécution » et dans la barre d'état. */
+@media (max-width: 1040px) {
   .tb-field span { display: none; }
 }
-@media (max-width: 1420px) {
+@media (max-width: 900px) {
   #sel-project { max-width: 120px; }
   #sel-toolchain { max-width: 130px; }
 }
-/* Deux lignes : en haut le nom, l'édition, l'état et l'aide ; dessous l'exécution et le compilateur. */
-@media (max-width: 1340px) {
-  .tb-main { display: flex; flex-wrap: wrap; flex: 1 1 100%; order: 3; align-items: center; gap: 5px 14px; }
-  .tb-main > .tb-group:first-child { padding-left: 0; border-left: 0; }
+@media (max-width: 780px) {
+  .tb-main > .tb-group + .tb-group { display: none; }
 }
 /* Colonne des projets étroite : le bouton de l'en-tête raccourcit son libellé, le titre reste lisible. */
 @media (max-width: 1100px) {
@@ -2096,7 +2261,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .seg .tb { margin-left: -1px; padding: 3px 10px; border-radius: 0; }
 .seg .tb:first-child { margin-left: 0; border-radius: 3px 0 0 3px; }
 .seg .tb:last-child { border-radius: 0 3px 3px 0; }
-.seg .tb.on { position: relative; background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.seg .tb.on { position: relative; background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 600; }
 .tab-face { flex: none; padding: 0 4px; border: 1px solid var(--line); border-radius: 2px; font-size: 10.5px; font-weight: 400; line-height: 14px; color: var(--slate); }
 
 #face { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
@@ -2110,7 +2275,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 /* Les boîtes de dialogue d'un programme (0.61) : un message, une question, une saisie (dialogbox.js). Dans la fenêtre d'un
    programme à IHM, la boîte couvre la fenêtre ; sur la face-avant de l'éditeur, la feuille seulement : la barre (« Arrêter »)
    et le reste de l'éditeur restent à portée. */
-.prog-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(24, 34, 46, 0.35); }
+.prog-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--backdrop); }
 #face > .prog-back { position: relative; inset: auto; z-index: 5; grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
 .prog-dialog { max-width: calc(100% - 24px); }
 .prog-dialog h3 { overflow-wrap: anywhere; }
@@ -2136,17 +2301,17 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-sheet.editing .face-item:hover { outline-color: var(--slate-2); }
 .face-sheet.editing .face-item.selected { outline: 2px solid var(--hi); }
 .face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }
-.face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: #fff; cursor: ew-resize; }
+.face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: var(--surface); cursor: ew-resize; }
 .face-grip.corner { top: auto; right: -9px; bottom: -9px; width: 9px; height: 9px; margin: 0; cursor: nwse-resize; }
 .face-item.selected .face-grip { display: block; }
 .face-item.refused .fe-box { border-color: var(--err); }
-.face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: #fff; color: var(--slate); }
+.face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
 /* L'IHM du programme (0.61) : la zone que montre sa fenêtre. Le cadre laisse passer la souris ; son étiquette et ses
    poignées la prennent. Ce qui est dehors est un peu voilé : c'est ce que la fenêtre ne montrera pas. */
-.face-zone { position: absolute; z-index: 0; box-sizing: border-box; border: 1.5px dashed var(--ink-2); box-shadow: 0 0 0 20000px rgba(24, 34, 46, 0.05); pointer-events: none; }
-.face-zone-tag { position: absolute; top: 100%; left: -1.5px; margin-top: 4px; padding: 1px 7px; background: var(--ink-2); color: #fff; font-size: 11.5px; white-space: nowrap; pointer-events: auto; }
+.face-zone { position: absolute; z-index: 0; box-sizing: border-box; border: 1.5px dashed var(--ink-2); box-shadow: 0 0 0 20000px var(--outside); pointer-events: none; }
+.face-zone-tag { position: absolute; top: 100%; left: -1.5px; margin-top: 4px; padding: 1px 7px; background: var(--ink-2); color: var(--on-ink); font-size: 11.5px; white-space: nowrap; pointer-events: auto; }
 .face-sheet.editing .face-zone-tag { cursor: move; }
-.face-zone-grip { position: absolute; width: 9px; height: 9px; border: 1px solid var(--ink); background: #fff; pointer-events: auto; }
+.face-zone-grip { position: absolute; width: 9px; height: 9px; border: 1px solid var(--ink); background: var(--surface); pointer-events: auto; }
 .face-zone-grip.e { top: 50%; right: -6px; height: 18px; margin-top: -9px; cursor: ew-resize; }
 .face-zone-grip.s { left: 50%; bottom: -6px; width: 18px; margin-left: -9px; cursor: ns-resize; }
 .face-zone-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
@@ -2167,13 +2332,13 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
   padding: 3px 7px;
   border: 1px solid var(--tc);
   border-radius: 0;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: 13px var(--mono);
 }
 output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
-.fe-control .fe-box { border-width: 2px; background: color-mix(in srgb, var(--tc) 9%, #fff); }
-.fe-control output.fe-box, .fe-control pre.fe-box { background: #fff; border-style: dashed; line-height: 18px; }
+.fe-control .fe-box { border-width: 2px; background: color-mix(in srgb, var(--tc) 9%, var(--surface)); }
+.fe-control output.fe-box, .fe-control pre.fe-box { background: var(--surface); border-style: dashed; line-height: 18px; }
 .fe-box:focus { outline: 2px solid var(--hi); outline-offset: 1px; }
 /* Le petit dossier d'une commande dont la valeur est un chemin, à droite de son champ : il ouvre le navigateur de
    fichiers. L'éditeur seul le pose. */
@@ -2184,20 +2349,20 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-browse svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 .fe-browse:hover { background: var(--panel-2); color: var(--ink); }
 .fe-browse:focus-visible { outline: 2px solid var(--hi); outline-offset: 1px; }
-.fe-box.invalid { border-color: var(--err); background: #fff3f3; }
+.fe-box.invalid { border-color: var(--err); background: var(--invalid); }
 .fe-area { height: 100%; min-height: 56px; overflow: auto; line-height: 1.35; white-space: pre; resize: none; }
 .fe.stale .fe-box, .fe.stale .fe-list, .fe.stale .fe-readout, .fe.stale .fe-state { color: var(--slate-2); }
 .fe.stale .fe-led, .fe.stale .fe-fill { opacity: 0.45; }
 
 /* Un nombre : son champ et ses pas ; une glissière ; une barre. */
 .fe-steps { display: flex; flex: none; flex-direction: column; margin-left: -6px; }
-.fe-step { width: 18px; height: 14px; padding: 0; border: 1px solid var(--tc); border-radius: 0; background: #fff; color: var(--ink); font-size: 7px; line-height: 12px; }
+.fe-step { width: 18px; height: 14px; padding: 0; border: 1px solid var(--tc); border-radius: 0; background: var(--surface); color: var(--ink); font-size: 7px; line-height: 12px; }
 .fe-step + .fe-step { margin-top: 0; border-top: 0; }
 .fe-step:hover { background: var(--panel-2); }
 .fe-suffix { flex: none; color: var(--slate); font-size: 12px; }
 .fe-range { flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; accent-color: var(--tc); }
 .fe-readout { flex: none; min-width: 6ch; font: 13px var(--mono); text-align: right; }
-.fe-bar { flex: 1 1 auto; box-sizing: border-box; height: 14px; border: 1px solid var(--tc); background: #fff; }
+.fe-bar { flex: 1 1 auto; box-sizing: border-box; height: 14px; border: 1px solid var(--tc); background: var(--surface); }
 .fe-fill { display: block; width: 0; height: 100%; background: var(--tc); }
 
 /* Un booléen : un bouton, un interrupteur, une case, un voyant. */
@@ -2210,36 +2375,36 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
   padding: 0 12px;
   border: 2px solid var(--tc);
   border-radius: 0;
-  background: color-mix(in srgb, var(--tc) 9%, #fff);
+  background: color-mix(in srgb, var(--tc) 9%, var(--surface));
   box-shadow: 0 3px 0 var(--tc);
   color: var(--ink);
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.fe.on .fe-key, .fe.down .fe-key { transform: translateY(3px); background: var(--tc); box-shadow: none; color: #fff; }
+.fe.on .fe-key, .fe.down .fe-key { transform: translateY(3px); background: var(--tc); box-shadow: none; color: var(--on-color); }
 .fs-button { padding-bottom: 3px; }
-.fe-switch { position: relative; flex: none; width: 46px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: #fff; }
+.fe-switch { position: relative; flex: none; width: 46px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); }
 .fe-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: var(--slate-2); }
-.fe.on .fe-switch { background: color-mix(in srgb, var(--tc) 22%, #fff); }
+.fe.on .fe-switch { background: color-mix(in srgb, var(--tc) 22%, var(--surface)); }
 .fe.on .fe-knob { left: 26px; background: var(--tc); }
-.fe-check { position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: #fff; }
+.fe-check { position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 2px solid var(--tc); border-radius: 0; background: var(--surface); }
 .fe-indicator .fe-check { border-width: 1px; }
 .fe.on .fe-check::after { content: ''; position: absolute; top: 0; left: 5px; width: 6px; height: 12px; border: solid var(--tc); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .fe-key:focus-visible, .fe-switch:focus-visible, .fe-check:focus-visible, .fe-range:focus-visible, .fe-list:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
-.fe-led { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 50%; background: #e4e9ee; box-shadow: inset 0 0 0 3px #fff; }
+.fe-led { flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 50%; background: var(--led-off); box-shadow: inset 0 0 0 3px var(--surface); }
 .fe.on .fe-led { background: var(--t-bool); }
 .fe.on .fe-led.led-red { background: var(--err); }
-.fe.on .fe-led.led-amber { background: #e0a010; }
+.fe.on .fe-led.led-amber { background: var(--led-amber); }
 .fe.on .fe-led.led-blue { background: var(--t-i32); }
 .fe-state { font-size: 12.5px; color: var(--ink-2); }
 
 /* Un tableau en liste ; un cluster en groupe, un champ par ligne. */
-.fe-list { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; border: 1px solid var(--tc); background: #fff; font: 12.5px var(--mono); }
+.fe-list { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; border: 1px solid var(--tc); background: var(--surface); font: 12.5px var(--mono); }
 .fe-row { display: flex; gap: 8px; padding: 1px 6px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 .fe-index { flex: none; min-width: 3ch; color: var(--slate); text-align: right; }
 .fe-note { padding: 2px 6px; color: var(--slate); font-size: 12px; }
-.fs-group > .fe-body { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 1px solid var(--tc); background: #fff; }
+.fs-group > .fe-body { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 1px solid var(--tc); background: var(--surface); }
 .fe-control.fs-group > .fe-body { border-width: 2px; }
 .fe-compact { flex-direction: row; align-items: center; gap: 8px; }
 .fe-compact > .fe-label { flex: 0 0 36%; }
@@ -2273,13 +2438,214 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fg-base, .fg-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .fg-over { pointer-events: none; }
 .fg-none { position: absolute; top: 40%; left: 0; width: 100%; color: var(--slate-2); font-size: 12px; text-align: center; pointer-events: none; }
-.fg-auto { position: absolute; top: 12px; right: 16px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 0; background: #fff; color: var(--ink-2); font: 11.5px var(--font); cursor: pointer; }
+.fg-auto { position: absolute; top: 12px; right: 16px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink-2); font: 11.5px var(--font); cursor: pointer; }
 .fg-auto:hover { background: var(--panel); }
-.fg-tip { position: absolute; z-index: 2; box-sizing: border-box; max-width: 220px; padding: 4px 7px; border: 1px solid var(--line); background: #fff; box-shadow: 0 2px 6px rgba(24, 34, 46, 0.16); color: var(--ink); font-size: 11.5px; line-height: 1.35; pointer-events: none; }
+.fg-tip { position: absolute; z-index: 2; box-sizing: border-box; max-width: 220px; padding: 4px 7px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 2px 6px rgba(var(--shade), 0.16); color: var(--ink); font-size: 11.5px; line-height: 1.35; pointer-events: none; }
 .fg-tip-head { color: var(--slate); white-space: nowrap; }
 .fg-tip-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .fg-tip-row i { flex: none; width: 10px; height: 2px; }
 .fg-tip-row b { font: 600 12px var(--mono); }
 .fg-tip-row span { overflow: hidden; color: var(--slate); text-overflow: ellipsis; }
-.fe.fs-chart > .fe-body, .fe.fs-graph > .fe-body, .fe.fs-xy > .fe-body { align-items: stretch; box-sizing: border-box; padding: 6px 6px 4px; border: 1px solid var(--tc); background: #fff; }
+.fe.fs-chart > .fe-body, .fe.fs-graph > .fe-body, .fe.fs-xy > .fe-body { align-items: stretch; box-sizing: border-box; padding: 6px 6px 4px; border: 1px solid var(--tc); background: var(--surface); }
 .fe.stale .fg-plot { opacity: 0.5; }
+
+/* ----------------------------------------------------------------------------------------------
+   La barre de menus et la barre d'état (après la 0.62). La première range toutes les commandes de l'éditeur, avec leur
+   raccourci ; la seconde dit où l'on est et ce qui vient de se passer. Entre elles, rien n'a changé de place.
+   ---------------------------------------------------------------------------------------------- */
+
+#menubar {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  user-select: none;
+}
+#menus { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: stretch; min-width: 0; }
+.menu-top {
+  border: 0;
+  border-radius: 3px;
+  margin: 3px 0;
+  padding: 0 9px;
+  background: transparent;
+  color: var(--ink-2);
+  line-height: 22px;
+  white-space: nowrap;
+}
+.menu-top:hover, .menu-top[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+.menu-top:focus-visible { outline-offset: -2px; }
+/* Le menu déroulé d'une barre : son raccourci à droite, sa coche à gauche. */
+.menu-item .menu-mark { flex: none; width: 14px; margin-left: -2px; text-align: center; color: var(--ink-2); }
+.menu-item .menu-mark.on::before { content: '✓'; }
+.menu.bar { min-width: 230px; max-width: 380px; }
+
+#statusbar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--slate);
+}
+.sb-item {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sb-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+button.sb-item:hover { background: var(--surface); color: var(--ink); }
+.sb-item.ic { flex: none; padding: 0 6px; }
+.sb-item:focus-visible { outline-offset: -2px; }
+#sb-workspace { flex: 0 2 auto; max-width: 30%; }
+#sb-project { color: var(--ink-2); }
+#sb-project b { font-weight: 600; }
+#sb-project.good .sb-state { color: var(--ok); }
+#sb-project.bad .sb-state { color: var(--err); }
+#sb-project.busy .sb-state { color: var(--slate); }
+#sb-version { flex: none; color: var(--slate); }
+.sb-group { display: flex; flex: none; align-items: stretch; }
+.sb-group .sb-item { padding: 0 4px; }
+.sb-group .sb-item[aria-pressed="false"] { color: var(--slate-2); }
+/* Dans la barre d'état, le message n'a plus à se pousser à droite d'un bouton : il se lit là où il est, aligné à droite. */
+#statusbar #status { align-self: center; }
+
+/* Les panneaux se replient (menu Affichage, boutons de la barre d'état) : la feuille prend la place. */
+body.no-left #workarea { grid-template-columns: minmax(0, 1fr) 270px; }
+body.no-right #workarea { grid-template-columns: 250px minmax(0, 1fr); }
+body.no-left.no-right #workarea { grid-template-columns: minmax(0, 1fr); }
+body.no-left #left, body.no-right #right { display: none; }
+body.no-dock #center { grid-template-rows: 31px minmax(0, 1fr); }
+body.no-dock #dock, body.no-dock #dock-resize { display: none; }
+@media (max-width: 1100px) {
+  body.no-left #workarea { grid-template-columns: minmax(0, 1fr) 230px; }
+  body.no-right #workarea { grid-template-columns: 210px minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  body.no-left #workarea { grid-template-columns: minmax(0, 1fr); }
+  body.no-right #workarea { grid-template-columns: 190px minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  body.no-right #workarea, body.no-left #workarea { grid-template-columns: minmax(0, 1fr); }
+}
+/* Une fenêtre trop étroite pour un panneau ne propose pas de le montrer (plus haut : « Fenêtres étroites »). */
+@media (max-width: 860px) { #sb-panels [data-panel="right"] { display: none; } }
+@media (max-width: 600px) { #sb-panels [data-panel="left"] { display: none; } }
+
+/* La grille de la feuille se masque (Paramètres, Apparence). */
+:root[data-grid="off"] .grid-dot { display: none; }
+:root[data-grid="off"] .face-sheet { background-image: none; }
+/* La police de l'interface : celle du plan (Bahnschrift), ou celle du système. */
+:root[data-font="systeme"] { --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+
+/* ----------------------------------------------------------------------------------------------
+   La fenêtre des paramètres (après la 0.62) : ses rubriques à gauche, leurs réglages à droite, comme l'aide. Un réglage
+   s'applique dès qu'on le change ; chacun dit où il est retenu (pour vous, ou pour ce workspace).
+   ---------------------------------------------------------------------------------------------- */
+
+.settings-window {
+  width: min(900px, calc(100vw - 32px));
+  height: min(680px, calc(100vh - 40px));
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--pop);
+  border: 1.3px solid var(--edge);
+  border-radius: 3px;
+  box-shadow: 5px 5px 0 rgba(var(--shade), 0.22);
+}
+.set-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 2px solid var(--edge); }
+.set-head h3 { margin: 0 auto 0 0; font-size: 16px; }
+.set-main { display: grid; grid-template-columns: 190px 1fr; min-height: 0; }
+.set-nav { overflow: auto; padding: 10px 8px; background: var(--panel); border-right: 1px solid var(--line); }
+.set-tab { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 2px; background: none; color: var(--ink-2); text-align: left; }
+.set-tab:hover { background: var(--panel-2); }
+.set-tab[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
+.set-body { overflow: auto; padding: 14px 22px 22px; }
+.set-title { margin: 0 0 4px; font-size: 16px; }
+.set-lead { max-width: 70ch; margin: 0 0 14px; color: var(--slate); font-size: 12.5px; }
+.set-row { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 4px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line-2); }
+/* Un réglage qui demande de la place (les aperçus des thèmes) : son nom au-dessus, de quoi le changer en dessous. */
+.set-row.wide { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.set-name { font-weight: 600; }
+.set-what { margin-top: 2px; color: var(--slate); font-size: 12px; line-height: 1.35; }
+.set-scope { display: inline-block; margin-top: 5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; color: var(--slate); font-size: 10.5px; line-height: 15px; white-space: nowrap; }
+.set-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.set-control select.field { width: auto; min-width: 200px; max-width: 100%; }
+.set-check { display: inline-flex; align-items: center; gap: 7px; }
+.set-note { flex-basis: 100%; margin: 0; color: var(--slate); font-size: 12px; overflow-wrap: anywhere; }
+.set-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.set-facts dt { color: var(--slate); }
+.set-facts dd { margin: 0; overflow-wrap: anywhere; }
+.set-facts code { font: 12px var(--mono); }
+/* Le thème se choisit sur son aperçu : une petite fenêtre, sa barre, sa feuille, un bloc et un fil. */
+.theme-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 168px)); gap: 12px; width: 100%; }
+.theme-card { display: grid; gap: 6px; min-width: 0; padding: 6px 6px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); text-align: left; }
+.theme-card:hover { border-color: var(--ink); }
+.theme-card[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--hi); }
+.theme-card .theme-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; white-space: nowrap; }
+.theme-thumb { display: block; width: 100%; height: auto; aspect-ratio: 12 / 7; border: 1px solid var(--line); border-radius: 2px; }
+
+@media (max-width: 640px) {
+  .set-main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .set-nav { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .set-tab { width: auto; }
+  .set-row { grid-template-columns: 1fr; }
+}
+
+/* ----------------------------------------------------------------------------------------------
+   Thème sombre : ce que les variables ne suffisent pas à retourner.
+   ---------------------------------------------------------------------------------------------- */
+
+/* Le surligneur en aplat porte un texte : il s'assombrit, et l'encre claire s'y lit. */
+:root[data-theme="dark"] .pose-tile.open,
+:root[data-theme="dark"] .pose-tile.open.active,
+:root[data-theme="dark"] .pose-tile.open:hover,
+:root[data-theme="dark"] .pose-fam-head { background: var(--hi-bg); }
+:root[data-theme="dark"] .frame-switch:hover .switch-bg,
+:root[data-theme="dark"] .state-chip:hover .chip-bg { fill: var(--hi-bg); }
+:root[data-theme="dark"] .state-chip.types:hover .chip-bg { fill: var(--panel); }
+:root[data-theme="dark"] .state-on > .legend .state-chip:hover text { fill: var(--ink); }
+@keyframes row-flash-dark { 0%, 55% { background: var(--hi-bg); } 100% { background: transparent; } }
+:root[data-theme="dark"] .tree-row.flash { animation-name: row-flash-dark; }
+/* Une entrée survolée sur une surface (un menu, une tuile) s'éclaire ; en clair elle se grise. */
+:root[data-theme="dark"] .menu-item:hover:not(:disabled),
+:root[data-theme="dark"] .menu-item:focus-visible,
+:root[data-theme="dark"] .menu-item.active,
+:root[data-theme="dark"] .menu-item.has-sub[aria-expanded="true"],
+:root[data-theme="dark"] .pose-item.active,
+:root[data-theme="dark"] .pose-section.active,
+:root[data-theme="dark"] .pose-tile.active,
+:root[data-theme="dark"] .pose-tile:hover,
+:root[data-theme="dark"] .fe-step:hover,
+:root[data-theme="dark"] .cart-btn:hover { background: var(--hover); }
+/* La flèche d'exécution brisée : le surligneur ne se lit pas sur un bouton clair. */
+:root[data-theme="dark"] .tb.primary.broken svg { fill: #8a5a00; }
+/* Le cadre d'une structure, à l'encre vive, pèserait trop sur une feuille sombre. */
+:root[data-theme="dark"] .k-structure > .frame { stroke: var(--slate); }
+:root[data-theme="dark"] .k-structure.error > .frame { stroke: var(--err); }
+:root[data-theme="dark"] .k-structure.drop > .frame,
+:root[data-theme="dark"] .k-structure.through > .frame { stroke: var(--ink); }
+:root[data-theme="dark"] .band-sep, :root[data-theme="dark"] .timed-rim, :root[data-theme="dark"] .try-rail,
+:root[data-theme="dark"] .task-rail, :root[data-theme="dark"] .parallel-stack, :root[data-theme="dark"] .exclusive-rim { stroke: var(--slate); }
+:root[data-theme="dark"] .k-structure.error > .timed-rim, :root[data-theme="dark"] .k-structure.error > .try-rail,
+:root[data-theme="dark"] .k-structure.error > .task-rail, :root[data-theme="dark"] .k-structure.error > .parallel-stack,
+:root[data-theme="dark"] .k-structure.error > .exclusive-rim { stroke: var(--err); }
+/* Les ombres portées, nettes en clair, se perdent sur un fond sombre : un halo les remplace. */
+:root[data-theme="dark"] .menu, :root[data-theme="dark"] .pose-family { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .dialog, :root[data-theme="dark"] .help-window, :root[data-theme="dark"] .inst-window,
+:root[data-theme="dark"] .settings-window { box-shadow: 0 14px 44px rgba(0, 0, 0, 0.6); }
+

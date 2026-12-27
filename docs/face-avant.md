@@ -15,7 +15,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | L'IHM du programme construit, les boîtes de dialogue | 0.61.0 | 25 décembre, vers 17 h 15 |
 | Les réglages de la fenêtre de l'IHM | 0.62.0 | 26 décembre, dans la matinée |
 | La vue web, première étape : une page écrite à la main, liée aux variables | après la 0.62.0, sans numéro encore | 26 décembre, dans `main` vers 17 h 17 (temps universel) |
-| La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche |
+| La vue web, deuxième étape : l'éditeur visuel (« UI designer ») et la vue dessinée | après la 0.62.0, sans numéro encore | 26 décembre, sur une branche ; accordée à la nouvelle interface de l'éditeur dans la nuit du 26 au 27 |
 
 ## Ce qu'il a écrit
 
@@ -231,6 +231,16 @@ Tranché en faisant la deuxième étape de la vue web, et dit à la livraison :
 35. **À la fin du diagramme, la vue le dit** (« Programme terminé ») et ses commandes ne répondent plus, comme sur une
     face-avant ; sauf si la fenêtre se ferme, ou si elle montre l'erreur du programme.
 
+Tranché en reprenant la nouvelle interface de l'éditeur — la barre de menus, le thème sombre (`docs/interface.md`) —,
+dans la nuit du 26 au 27 décembre, et dit à la livraison :
+
+36. **Dans l'éditeur, l'onglet « Vue web » suit le thème**, comme la face-avant ; la fenêtre du programme reste claire,
+    c'est la règle de l'interface. En thème sombre, le canevas montre donc les éléments à leur place et à leur taille,
+    mais pas dans les couleurs que la fenêtre aura.
+37. **Le menu « Édition » agit sur ce que l'onglet montre.** Sur la vue, il coupe, copie, colle, duplique, choisit tout et
+    supprime ses éléments, et il range les commandes de la barre de l'onglet — « Mettre devant », « Mettre derrière »,
+    « Aligner », « Poser les entrées et les sorties » —, qui ne sont au menu que là.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -249,6 +259,9 @@ Tranché en faisant la deuxième étape de la vue web, et dit à la livraison :
   fois, ou des vues au choix. Deux questions sur SDL, sans réponse : ce qu'il en attend ; s'il admet une bibliothèque tierce
   dans ces programmes-là.
 - Le premier essai, sous son Windows et dans Edge, de `DemoVueWeb`, de `DemoVueDessinee` et de l'onglet « Vue web ».
+- Le canevas de la vue en thème sombre (décision 36) : il suit le thème de l'éditeur, la fenêtre du programme reste
+  claire. À lui montrer ; s'il préfère un canevas toujours clair, les graphes devront lire leurs couleurs là où ils sont
+  dessinés, et non plus dans le thème de la page (`web/js/graph.js`).
 - Le premier essai, sous son Windows, du mode labo depuis la 0.60.1, et de la 0.62 (fenêtre agrandie, plein écran).
 - Le défaut des fils de MinGW-w64 que la 0.62 contourne (`docs/architecture.md` § 8, « Un fil par requête »), vu sous
   Wine seulement : savoir si une fenêtre d'IHM, ou l'éditeur, s'est déjà figé chez lui, et quel MinGW il a (`g++ -v`).

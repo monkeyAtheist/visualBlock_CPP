@@ -393,8 +393,22 @@ async function newWorkspaceDialog() {
 // ---------------------------------------------------------------------------------------------
 
 function workspaceMenu(x, y) {
+  showMenu(x, y, [...workspaceItems(), '-', ...displayItems()]);
+}
+
+// Les VI de l'arborescence en liste simple, ou rangés sous ceux qui les appellent : pour la barre de menus et les paramètres.
+export const treeFlat = () => flat;
+export function setTreeFlat(value) {
+  flat = !!value;
+  saveTree();
+  renderTree();
+}
+
+// Les entrées du menu du workspace (le bouton « ⋯ » du panneau, le menu « Fichier » de la barre de menus) : ses projets,
+// ses dossiers ; puis, à part, ce qui règle l'affichage.
+export function workspaceItems() {
   const recent = (S.info.recentWorkspaces || []).slice(0, 5);
-  showMenu(x, y, [
+  return [
     { label: 'Nouveau projet…', action: newProject },
     { label: 'Ajouter un exemple…', action: addExampleDialog },
     { label: 'Importer un projet…', action: importDialog },
@@ -406,21 +420,21 @@ function workspaceMenu(x, y) {
     '-',
     { label: 'Ouvrir le dossier du workspace', action: () => run(reveal('workspace')) },
     { label: 'Ouvrir la corbeille', action: () => run(reveal('trash')) },
-    '-',
+  ];
+}
+
+function displayItems() {
+  return [
     {
       label: flat ? 'Ranger les sous-VI sous les VI qui les appellent' : 'Afficher les VI en liste simple',
-      action: () => {
-        flat = !flat;
-        saveTree();
-        renderTree();
-      },
+      action: () => setTreeFlat(!flat),
     },
     {
       // Réglage du workspace (0.23) : Et, Ou, Non… dessinés en portes logiques, par défaut (0.28), ou avec leur symbole.
       label: gatesOn() ? 'Dessiner les blocs booléens avec leur symbole' : 'Dessiner les blocs booléens en portes logiques',
       action: () => saveSettings({ gates: !gatesOn() }).catch(reportError),
     },
-  ]);
+  ];
 }
 
 // Dossier qui contient un workspace, abrégé par la gauche : le menu reste étroit.
@@ -430,10 +444,16 @@ function shortPath(path) {
 }
 
 function projectMenu(p, x, y) {
+  showMenu(x, y, projectItems(p));
+}
+
+// Les entrées du menu d'un projet : celui de sa ligne dans l'arborescence, et le menu « Projet » de la barre de menus, qui
+// est celui du projet actif (own) et n'a donc pas à proposer de le rendre actif.
+export function projectItems(p, own = false) {
   const isActive = p.name === activeProject();
-  showMenu(x, y, [
-    { label: 'Définir comme projet actif', disabled: isActive, action: () => run(setActiveProject(p.name)) },
-    '-',
+  return [
+    own ? null : { label: 'Définir comme projet actif', disabled: isActive, action: () => run(setActiveProject(p.name)) },
+    own ? null : '-',
     { label: 'Nouveau VI…', action: () => newVi(p.name) },
     { label: 'Variables globales', action: () => openGlobals(p.name) },
     { label: 'Types', action: () => openTypes(p.name) },
@@ -471,7 +491,7 @@ function projectMenu(p, x, y) {
     { label: 'Ouvrir le dossier du projet', action: () => run(reveal('project', p.name)) },
     '-',
     { label: 'Supprimer…', danger: true, action: () => deleteProjectDialog(p.name) },
-  ]);
+  ];
 }
 
 function globalsMenu(p, x, y) {

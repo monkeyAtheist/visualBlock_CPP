@@ -36,9 +36,10 @@ export function placeOverlay(el, x, y) {
 
 // Le ferme au premier appui ailleurs, à Échap, ou quand la fenêtre perd la main.
 // opts.onEscape : appelé d'abord sur Échap ; s'il rend vrai, il a fait un pas en arrière et le menu reste.
+// opts.anchor : ce qui a ouvert le menu et sait le refermer (le titre d'une barre de menus) ; un appui dessus lui est laissé.
 export function installOverlay(el, opts = {}) {
   const onDown = (e) => {
-    if (!el.contains(e.target)) close();
+    if (!el.contains(e.target) && !opts.anchor?.contains(e.target)) close();
   };
   const onKey = (e) => {
     if (e.key === 'Escape') {
@@ -56,6 +57,7 @@ export function installOverlay(el, opts = {}) {
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('blur', close);
     if (closeCurrent === close) closeCurrent = null;
+    opts.onClose?.();
   };
   // Différé : l'événement qui ouvre le menu ne doit pas le refermer aussitôt.
   setTimeout(() => document.addEventListener('pointerdown', onDown, true), 0);
@@ -66,19 +68,31 @@ export function installOverlay(el, opts = {}) {
   closeCurrent = close;
 }
 
-// items : { label, action, disabled, danger, hint, key, title }, '-' pour un séparateur, { head } pour le titre
+// items : { label, action, disabled, danger, hint, key, title, checked }, '-' pour un séparateur, { head } pour le titre
 // d'un groupe d'entrées, ou { label, items } pour un sous-menu : il s'ouvre au survol, au clic ou par
-// la flèche droite, et se referme par la flèche gauche.
-export function showMenu(x, y, items) {
+// la flèche droite, et se referme par la flèche gauche. Dès qu'une entrée porte « checked » (vrai ou faux), toutes
+// celles de son menu réservent la place d'une coche, à gauche.
+// opts : { className } une classe de plus pour le menu ; { onClose } appelé quand il se ferme, quelle qu'en soit la
+// raison ; { onKey(e) } voit passer les touches que le menu ne prend pas (les flèches de côté d'une barre de menus) ;
+// { above } le menu se pose au-dessus du point demandé, et non dessous (celui d'un bouton de la barre d'état) ;
+// { anchor } ce qui l'a ouvert et sait le refermer : voir installOverlay.
+export function showMenu(x, y, items, opts = {}) {
   closeMenu();
   const menu = buildMenu(items, null);
+  if (opts.className) menu.classList.add(opts.className);
+  if (opts.onKey) menu.addEventListener('keydown', opts.onKey);
   placeOverlay(menu, x, y);
-  installOverlay(menu);
+  if (opts.above) menu.style.top = Math.max(4, y - menu.getBoundingClientRect().height) + 'px';
+  installOverlay(menu, { onClose: opts.onClose, anchor: opts.anchor });
   menu.querySelector(':scope > button:not([disabled])')?.focus();
+  return menu;
 }
 
 function buildMenu(items, parent) {
   const menu = h('div', { class: 'menu' + (parent ? ' sub' : ''), role: 'menu' });
+  const marks = items.some((it) => it && typeof it === 'object' && 'checked' in it);
+  // La coche est dessinée par la feuille de style : le texte d'une entrée reste son libellé, sans rien devant.
+  const mark = (it) => (marks ? h('span', { class: 'menu-mark' + (it.checked ? ' on' : ''), 'aria-hidden': 'true' }) : null);
   let sub = null;         // sous-menu ouvert : { button, el }
   let closing = 0;
   const closeSub = () => {
@@ -109,7 +123,8 @@ function buildMenu(items, parent) {
       const button = h('button', {
         class: 'menu-item has-sub', role: 'menuitem', 'aria-haspopup': 'true', 'aria-expanded': 'false',
         disabled: it.disabled ? true : null,
-      }, h('span', {}, it.label), h('span', { class: 'menu-hint' }, '▸'));
+        'data-key': it.key || null,
+      }, mark(it), h('span', {}, it.label), h('span', { class: 'menu-hint' }, '▸'));
       const open = (focus) => {
         clearTimeout(closing);
         if (sub?.button !== button) {
@@ -121,6 +136,9 @@ function buildMenu(items, parent) {
             },
           });
           el.addEventListener('pointerenter', () => clearTimeout(closing));
+          // Une longue liste (les projets d'un workspace) défile dans la hauteur de la fenêtre. Un sous-menu qui en ouvre
+          // d'autres ne le peut pas : ils seraient coupés à son bord.
+          if (!it.items.some((x) => x && x.items)) el.classList.add('leaf');
           menu.append(el);
           // À droite de son entrée ; à gauche si la place manque ; remonté s'il dépasserait le bas.
           el.style.top = (button.offsetTop - 5) + 'px';
@@ -146,7 +164,8 @@ function buildMenu(items, parent) {
     }
     menu.append(h('button', {
       class: 'menu-item' + (it.danger ? ' danger' : ''),
-      role: 'menuitem',
+      role: 'checked' in it ? 'menuitemcheckbox' : 'menuitem',
+      'aria-checked': 'checked' in it ? String(!!it.checked) : null,
       disabled: it.disabled ? true : null,
       'data-key': it.key || null,   // pour retrouver l'entrée (0.44)
       title: it.title || null,
@@ -155,7 +174,7 @@ function buildMenu(items, parent) {
         it.action();
       },
       onpointerenter: closeSoon,
-    }, h('span', {}, it.label), it.hint ? h('span', { class: 'menu-hint' }, it.hint) : null));
+    }, mark(it), h('span', {}, it.label), it.hint ? h('span', { class: 'menu-hint' }, it.hint) : null));
   }
 
   // Les flèches parcourent les entrées ; la flèche gauche referme un sous-menu.

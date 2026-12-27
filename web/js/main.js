@@ -22,6 +22,12 @@ import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
 import { initFace, runFace, faceKey } from './face.js';
 import { initDesigner, designerKey } from './designer.js';
+import { icon } from './icons.js';
+import { initTheme } from './theme.js';
+import { initPanels } from './panels.js';
+import { initMenubar } from './menubar.js';
+import { initStatusbar } from './statusbar.js';
+import { showSettings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,6 +42,9 @@ initLibraryPage();
 initFilePage();
 initDesigner();
 initFace();
+initTheme();
+initPanels();
+initStatusbar();
 
 // ---------------------------------------------------------------------------------------------
 // Onglets
@@ -170,6 +179,7 @@ const RUN_LABELS = ['Exécuter', 'Compilation…', 'Exécution…'];
 
 function settleRunLabel() {
   const label = $('run-label');
+  label.style.minWidth = '';   // une mesure d'avant (une autre police) ne doit pas fausser celle-ci
   let widest = 0;
   for (const text of RUN_LABELS) {
     label.textContent = text;
@@ -220,7 +230,18 @@ async function saveTab(tab) {
   }
 }
 
+// Les pictogrammes de la barre d'outils : le nom de chaque bouton est dans son infobulle et son aria-label.
+for (const [id, name] of [['btn-save', 'save'], ['btn-undo', 'undo'], ['btn-redo', 'redo'], ['btn-build', 'build'], ['btn-stop', 'stop'],
+  ['btn-instruments', 'instruments'], ['btn-settings', 'settings'], ['btn-help', 'help']]) $(id).replaceChildren(icon(name));
+
+async function saveAll() {
+  for (const tab of S.tabs.filter((d) => d.dirty)) await saveTab(tab);
+}
+
+initMenubar(view, { save, saveAll });
+
 $('btn-help').addEventListener('click', () => showHelp());
+$('btn-settings').addEventListener('click', () => showSettings());
 $('btn-instruments').addEventListener('click', () => openInstruments(view));
 $('btn-save').addEventListener('click', save);
 $('btn-undo').addEventListener('click', () => (editedView() ? undoView(editedView()) : activeDoc()?.undo()));
@@ -316,6 +337,12 @@ on('job', () => {
 
 on('build-refused', () => setStatus('Le projet contient des erreurs', 'bad'));
 
+// La police de l'interface a changé (Paramètres) : les blocs se mesurent à nouveau, la feuille se redessine.
+on('theme', () => {
+  settleRunLabel();
+  if (activeDoc()) view.render();
+});
+
 // ---------------------------------------------------------------------------------------------
 // Clavier
 // ---------------------------------------------------------------------------------------------
@@ -343,6 +370,18 @@ document.addEventListener('keydown', (e) => {
   if (mod && key === 'b') {
     e.preventDefault();
     build(false, e.shiftKey);   // Ctrl+Maj+B : recompiler même si rien n'a changé (0.34.1)
+    return;
+  }
+  // Les paramètres et l'aide, d'où que l'on soit, sauf sous une autre fenêtre.
+  if (mod && e.key === ',' && !document.querySelector('.backdrop')) {
+    e.preventDefault();
+    if (editing) t.blur();
+    showSettings();
+    return;
+  }
+  if (e.key === 'F1' && !document.querySelector('.backdrop')) {
+    e.preventDefault();
+    showHelp();
     return;
   }
   // La face-avant (0.59) : Ctrl+E passe du diagramme à elle, et retour ; Ctrl+R exécute ce VI seul, comme dans LabVIEW.

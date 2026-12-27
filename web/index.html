@@ -1,30 +1,49 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme-pref="__FILAIRE_THEME__" data-font="__FILAIRE_FONT__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="filaire-token" content="__FILAIRE_TOKEN__">
 <title>Filaire</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2318222E'/%3E%3Cpath d='M8 10h8v12h8' fill='none' stroke='%23E07A10' stroke-width='3'/%3E%3Crect x='4' y='7' width='6' height='6' fill='%23fff'/%3E%3Crect x='22' y='19' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<script>
+// Le thème, avant le premier dessin : celui que l'utilisateur a retenu (le serveur l'écrit sur <html>), « system » suivant
+// le réglage du système. À défaut (un outil plus ancien que cette page), ce que le navigateur en a gardé. js/theme.js fait
+// le reste : il suit les changements, et la fenêtre « Paramètres ».
+(function () {
+  var root = document.documentElement, pref = root.getAttribute('data-theme-pref');
+  if (pref !== 'light' && pref !== 'dark' && pref !== 'system') {
+    try { pref = localStorage.getItem('filaire.theme') || 'light'; } catch (e) { pref = 'light'; }
+    root.setAttribute('data-theme-pref', pref);
+  }
+  var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  root.setAttribute('data-theme', dark ? 'dark' : 'light');
+})();
+</script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/vue.css">
 </head>
 <body>
 
-<header id="toolbar">
+<!-- La barre de menus : toutes les commandes de l'éditeur, rangées, avec leur raccourci (js/menubar.js la remplit). -->
+<nav id="menubar" aria-label="Menus de l'éditeur">
   <div class="brand">
-    <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+    <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true">
       <path d="M8 10h8v12h8" fill="none" stroke="#E07A10" stroke-width="3"/>
       <rect x="4" y="7" width="6" height="6" fill="currentColor"/>
       <rect x="22" y="19" width="6" height="6" fill="currentColor"/>
     </svg>
     <span>Filaire</span>
   </div>
+  <div id="menus" role="menubar"></div>
+</nav>
 
+<!-- La barre d'outils : les commandes de tous les instants, en pictogrammes (js/icons.js) ; leur nom se lit au survol. -->
+<header id="toolbar">
   <div class="tb-group">
-    <button id="btn-save" class="tb" title="Enregistrer le VI (Ctrl+S)">Enregistrer</button>
-    <button id="btn-undo" class="tb" title="Annuler (Ctrl+Z)">Annuler</button>
-    <button id="btn-redo" class="tb" title="Rétablir (Ctrl+Y)">Rétablir</button>
+    <button id="btn-save" class="tb ic" title="Enregistrer le VI (Ctrl+S)" aria-label="Enregistrer"></button>
+    <button id="btn-undo" class="tb ic" title="Annuler (Ctrl+Z)" aria-label="Annuler"></button>
+    <button id="btn-redo" class="tb ic" title="Rétablir (Ctrl+Y)" aria-label="Rétablir"></button>
   </div>
 
   <!-- Exécution et compilateur : dans une fenêtre étroite, ces deux groupes passent sur une seconde ligne. -->
@@ -38,8 +57,8 @@
       <svg id="run-arrow" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true"></svg>
       <span id="run-label">Exécuter</span>
     </button>
-    <button id="btn-build" class="tb" title="Compiler sans exécuter (Ctrl+B)">Compiler</button>
-    <button id="btn-stop" class="tb" title="Arrêter la compilation ou le programme" disabled>Arrêter</button>
+    <button id="btn-build" class="tb ic" title="Compiler sans exécuter (Ctrl+B)" aria-label="Compiler"></button>
+    <button id="btn-stop" class="tb ic" title="Arrêter la compilation ou le programme" aria-label="Arrêter" disabled></button>
   </div>
 
   <div class="tb-group">
@@ -53,9 +72,12 @@
   </div>
   </div>
 
-  <div id="status" role="status" aria-live="polite"></div>
-  <button id="btn-instruments" class="tb" title="Bibliothèque des instruments, et console pour leur parler">Instruments</button>
-  <button id="btn-help" class="tb" title="Gestes et raccourcis clavier">Aide</button>
+  <div class="tb-fill"></div>
+  <div class="tb-group tb-end">
+    <button id="btn-instruments" class="tb ic" title="Instruments : la bibliothèque des instruments, et la console pour leur parler" aria-label="Instruments"></button>
+    <button id="btn-settings" class="tb ic" title="Paramètres : le thème, l'éditeur, la compilation (Ctrl+,)" aria-label="Paramètres"></button>
+    <button id="btn-help" class="tb ic" title="Aide : gestes et raccourcis clavier (F1)" aria-label="Aide"></button>
+  </div>
 </header>
 
 <div id="workarea">
@@ -122,6 +144,18 @@
     <div id="inspector"></div>
   </aside>
 </div>
+
+<!-- La barre d'état : où l'on est (workspace, projet actif et son état), ce qui vient de se passer, avec quoi l'on compile
+     (js/statusbar.js la tient à jour). -->
+<footer id="statusbar">
+  <button id="sb-workspace" class="sb-item" type="button"></button>
+  <button id="sb-project" class="sb-item" type="button"></button>
+  <div id="status" role="status" aria-live="polite"></div>
+  <button id="sb-toolchain" class="sb-item" type="button"></button>
+  <div id="sb-panels" class="sb-group" role="group" aria-label="Panneaux affichés"></div>
+  <button id="sb-theme" class="sb-item ic" type="button"></button>
+  <span id="sb-version" class="sb-item"></span>
+</footer>
 
 <div id="overlays"></div>
 <div id="toasts" aria-live="polite"></div>

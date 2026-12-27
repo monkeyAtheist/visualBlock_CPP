@@ -185,6 +185,7 @@ def test_l_ihm_dans_l_editeur(app):
     open_vi(page, "Autre", project="Compteur")
     face(page)
     expect(page.locator("#face-ihm")).to_have_count(0)
+    assert "null" not in page.locator(".face-bar").inner_text()            # rien à la place de la case (0.62 : « null »)
     expect(fiche(page, "on")).to_have_count(0)
     expect(page.locator("#face-zone")).to_have_count(0)
     # L'aide.

@@ -169,6 +169,8 @@ conception de l'UI designer (« Deux études demandées le 26 décembre »), hor
    lie aux variables ; la page du programme dessine le modèle, comme `ihm.js` dessine une face-avant. Il n'écrit pas de
    HTML : c'est la décision du 26 décembre. Une ligne « Vue web », sous le projet, l'ouvre. Une vue neuve est dessinée ;
    `perso.css` et `perso.js`, rangés dans son dossier, sont chargés par le programme une fois la vue dessinée.
+   Accordé dans la nuit du 26 au 27 décembre à la nouvelle interface de l'éditeur, entrée dans `main` entre-temps : l'onglet
+   prend les deux palettes, et le menu « Édition » agit sur ses éléments et range les commandes de sa barre.
 3. Ce que l'on ajoute à la main à une vue dessinée, dans Filaire : sa feuille de style et son script (`perso.css`,
    `perso.js`) édités dans l'éditeur de code et appliqués au canevas ; « Reprendre la page à la main », qui écrit le HTML de
    la vue une fois pour toutes ; les thèmes. Et ce que l'éditeur visuel n'a pas encore : « Aperçu », la vue jouée sans
@@ -179,7 +181,8 @@ conception de l'UI designer (« Deux études demandées le 26 décembre »), hor
 compilée dedans) ; plusieurs vues dans un projet et les variables globales du projet sur une vue, étudiées le 26 décembre
 et à décider ; une vue pour un VI exécuté seul ; les fichiers de la vue ouverts dans des onglets de l'éditeur, comme ceux
 de `code/` ; « Importer une image… », qui passe par la boîte du navigateur web et non par le navigateur de fichiers de
-Filaire, arrivé dans `main` pendant la deuxième étape (`browse`, `web/js/workspace.js`).
+Filaire, arrivé dans `main` pendant la deuxième étape (`browse`, `web/js/workspace.js`) ; en thème sombre, un canevas aux
+couleurs de l'éditeur, quand la fenêtre du programme reste claire (`docs/face-avant.md`, « Ouvert »).
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
@@ -231,6 +234,15 @@ pas sur une ligne plus longue que le champ). Fait après la 0.62, à sa demande 
 (importer un projet, ouvrir ou créer un workspace, choisir le chemin qu'attend l'entrée d'un bloc). Il en reste, s'il le
 demande : un panneau des fichiers du projet, le petit dossier d'une variable globale, la boîte de Windows. À regarder au passage : l'aide de signature, qui ne se replace pas
 quand le champ défile sans qu'on tape (`web/js/editor.js`, `onScroll`).
+
+**Fait le 26 décembre, sur une branche, sans numéro de version encore** — à sa demande du jour (`docs/interface.md`) : le
+thème sombre, la barre de menus, la barre d'outils à pictogrammes, la barre d'état, les panneaux qui se replient, la fenêtre
+« Paramètres ». **Décidé le 26 décembre, par carte** : cette direction, « Continuer ainsi », contre des pictogrammes avec
+leur nom ou la barre d'avant. Ce qui reste de ce côté : regarder le thème sombre sous son Windows, dans la fenêtre d'Edge.
+L'éditeur visuel de la vue web, mené sur une autre branche, a pris les deux palettes et sa place dans le menu « Édition »
+en reprenant `main`, dans la nuit du 26 au 27 décembre (le navigateur de fichiers, fusionné le même soir, les prenait
+déjà). À lui demander avant de l'entreprendre, car rien de cela n'est demandé : un thème pour la fenêtre des
+programmes à IHM, qui reste claire ; des raccourcis à redéfinir ; l'échelle de l'interface.
 
 ### Lot 10 — les restes
 

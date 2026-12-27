@@ -11,13 +11,31 @@
 import { h } from './util.js';
 import { colorOf, MARKS, extent, niceRange, ticksOf, tickText, readText, thin, span, xAt, nearestIndex, nearestPoint, tableText } from './plot.js';
 
-const INK = '#18222e';
-const INK2 = '#33404f';
-const SLATE = '#566373';
-const GRID = '#e6eaee';
-const FRAME = '#c6cdd6';
-const ZERO = '#aab3bd';
-const PAPER = '#ffffff';
+// Les couleurs du dessin. Un canevas ne suit pas la feuille de style : elles y sont lues (ses variables changent avec le
+// thème de l'éditeur), une fois par thème. CLAIR est ce qu'elles valent dans le thème clair : c'est aussi ce que prend
+// l'image qu'on exporte, faite pour un document, et ce qui vaut sans page (les essais sous node).
+const CLAIR = { ink: '#18222e', ink2: '#33404f', slate: '#566373', grid: '#e6eaee', frame: '#c6cdd6', zero: '#aab3bd', paper: '#ffffff', dark: false };
+const VARIABLES = { ink: '--ink', ink2: '--ink-2', slate: '--slate', grid: '--plot-grid', frame: '--line', zero: '--plot-zero', paper: '--plot-bg' };
+let palette = null;
+
+function colors() {
+  if (palette) return palette;
+  palette = { ...CLAIR };
+  if (typeof document === 'undefined') return palette;
+  const style = getComputedStyle(document.documentElement);
+  for (const [key, name] of Object.entries(VARIABLES)) palette[key] = style.getPropertyValue(name).trim() || CLAIR[key];
+  palette.dark = document.documentElement.dataset.theme === 'dark';
+  return palette;
+}
+
+// Le thème de l'éditeur vient de changer (theme.js) : les graphes à l'écran se redessinent avec ses couleurs.
+if (typeof document !== 'undefined') {
+  document.addEventListener('filaire-theme', () => {
+    palette = null;
+    for (const el of document.querySelectorAll('.fg')) el.dispatchEvent(new Event('fl-theme'));
+  });
+}
+
 const SCATTER_MAX = 20000;   // au-delà, un nuage de points n'est dessiné qu'en partie
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -131,18 +149,18 @@ function layout(ctx, W, H, data, hidden, zoom) {
 // Le dessin
 // ------------------------------------------------------------------------------------------------------------------
 
-function paint(ctx, g, data, hidden) {
+function paint(ctx, g, data, hidden, c = colors()) {
   const { kind, props } = data;
   const { left, top, plotW, plotH, xa, xb, ya, yb, xTicks, yTicks, W, H } = g;
   const px = (x) => left + ((x - xa) / (xb - xa)) * plotW;
   const py = (y) => top + plotH - ((y - ya) / (yb - ya)) * plotH;
   const crisp = (v) => Math.round(v) + 0.5;
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = c.paper;
   ctx.fillRect(left, top, plotW, plotH);
   // Le quadrillage, discret ; le zéro, un peu plus marqué.
   ctx.lineWidth = 1;
-  ctx.strokeStyle = GRID;
+  ctx.strokeStyle = c.grid;
   ctx.beginPath();
   for (const v of xTicks.ticks) {
     const x = crisp(px(v));
@@ -155,7 +173,7 @@ function paint(ctx, g, data, hidden) {
     ctx.lineTo(left + plotW, y);
   }
   ctx.stroke();
-  ctx.strokeStyle = ZERO;
+  ctx.strokeStyle = c.zero;
   ctx.beginPath();
   if (ya < 0 && yb > 0) {
     ctx.moveTo(left, crisp(py(0)));
@@ -166,11 +184,11 @@ function paint(ctx, g, data, hidden) {
     ctx.lineTo(crisp(px(0)), top + plotH);
   }
   ctx.stroke();
-  ctx.strokeStyle = FRAME;
+  ctx.strokeStyle = c.frame;
   ctx.strokeRect(Math.round(left) + 0.5, Math.round(top) + 0.5, Math.round(plotW) - 1, Math.round(plotH) - 1);
   // Les graduations et les noms des axes : de l'encre, jamais la couleur d'une courbe.
   ctx.font = font(11);
-  ctx.fillStyle = SLATE;
+  ctx.fillStyle = c.slate;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
   const yTop = Math.max(Math.abs(ya), Math.abs(yb));
@@ -187,7 +205,7 @@ function paint(ctx, g, data, hidden) {
     ctx.fillText(text, x, top + plotH + 5);
     lastEnd = x + w / 2;
   }
-  ctx.fillStyle = INK2;
+  ctx.fillStyle = c.ink2;
   if (props.xLabel) {
     ctx.textAlign = 'center';
     ctx.fillText(String(props.xLabel), left + plotW / 2, top + plotH + 20);
@@ -212,7 +230,7 @@ function paint(ctx, g, data, hidden) {
   let drawn = 0;
   data.series.forEach((s, k) => {
     if (hidden.has(k)) return;
-    const color = colorOf(k);
+    const color = colorOf(k, c.dark);
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineJoin = 'round';
@@ -377,7 +395,8 @@ export function createGraph(state = {}) {
   // --- La légende : dès deux courbes. Un clic cache ou remontre la sienne. --------------------------------------------
   function drawLegend() {
     const names = data.series.map((s, k) => s.name || `courbe ${k + 1}`);
-    const key = JSON.stringify([names, [...hidden], data.props.plot]);
+    const dark = colors().dark;
+    const key = JSON.stringify([names, [...hidden], data.props.plot, dark]);
     if (key === legendKey) return;
     legendKey = key;
     legend.replaceChildren();
@@ -386,7 +405,7 @@ export function createGraph(state = {}) {
     const pointsOnly = data.props.plot === 'points';
     names.slice(0, 8).forEach((name, k) => {
       const sample = h('i', { class: 'fg-swatch' + (pointsOnly ? ' dot' : '') });
-      sample.style.background = colorOf(k);
+      sample.style.background = colorOf(k, dark);
       const label = h('span', {});
       label.textContent = name;
       const button = h('button', {
@@ -412,6 +431,8 @@ export function createGraph(state = {}) {
     ctx.clearRect(0, 0, W, H);
     tip.hidden = true;
     const { left, top, plotW, plotH, xa, xb } = geom;
+    const c = colors();
+    const tint = (k) => colorOf(k, c.dark);
     if (drag) {
       const x = Math.min(drag.x0, drag.x1);
       const y = Math.min(drag.y0, drag.y1);
@@ -435,7 +456,7 @@ export function createGraph(state = {}) {
       ctx.fillStyle = color;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = PAPER;
+      ctx.strokeStyle = c.paper;
       ctx.stroke();
     };
     if (data.kind === 'xy') {
@@ -444,10 +465,10 @@ export function createGraph(state = {}) {
       const e = shown[best.series];
       const x = xAt(e.s, best.index);
       const y = e.s.y[best.index];
-      ring(scale.px(x), scale.py(y), colorOf(e.k));
+      ring(scale.px(x), scale.py(y), tint(e.k));
       anchor = scale.px(x);
       head = e.s.name || '';
-      rows.push({ color: colorOf(e.k), value: readText(x), name: data.props.xLabel || 'x' }, { color: colorOf(e.k), value: readText(y), name: data.props.yLabel || 'y' });
+      rows.push({ color: tint(e.k), value: readText(x), name: data.props.xLabel || 'x' }, { color: tint(e.k), value: readText(y), name: data.props.yLabel || 'y' });
     } else {
       // Le trait suit l'abscisse du point le plus proche de la première courbe ; chaque courbe donne sa valeur la plus proche.
       const x = xa + ((hover.x - left) / plotW) * (xb - xa);
@@ -456,7 +477,7 @@ export function createGraph(state = {}) {
       if (!Number.isFinite(at)) return;
       anchor = scale.px(at);
       if (anchor >= left - 1 && anchor <= left + plotW + 1) {
-        ctx.strokeStyle = SLATE;
+        ctx.strokeStyle = c.slate;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(Math.round(anchor) + 0.5, top);
@@ -467,8 +488,8 @@ export function createGraph(state = {}) {
       for (const e of shown) {
         const i = nearestIndex(e.s, at);
         const y = e.s.y[i];
-        if (Number.isFinite(y)) ring(scale.px(xAt(e.s, i)), scale.py(y), colorOf(e.k));
-        rows.push({ color: colorOf(e.k), value: readText(y), name: e.s.name || (shown.length > 1 ? `courbe ${e.k + 1}` : data.props.yLabel || '') });
+        if (Number.isFinite(y)) ring(scale.px(xAt(e.s, i)), scale.py(y), tint(e.k));
+        rows.push({ color: tint(e.k), value: readText(y), name: e.s.name || (shown.length > 1 ? `courbe ${e.k + 1}` : data.props.yLabel || '') });
       }
     }
     // L'étiquette : la valeur d'abord, le nom ensuite ; à droite du trait, à gauche s'il n'y a pas la place.
@@ -560,6 +581,10 @@ export function createGraph(state = {}) {
   auto.addEventListener('click', reset);
   if (typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(plot);
   root.addEventListener('fl-redraw', schedule);   // la page a changé d'échelle : le canevas reprend ses pixels
+  root.addEventListener('fl-theme', () => {       // l'éditeur a changé de thème : le tracé et la légende reprennent ses couleurs
+    drawLegend();
+    schedule();
+  });
 
   return {
     root,
@@ -580,7 +605,8 @@ export function createGraph(state = {}) {
     zoomed: () => !!zoom,
     // Les valeurs des courbes montrées, en colonnes.
     text: () => tableText(data.series.filter((s, k) => !hidden.has(k)), data.props.xLabel || (data.kind === 'chart' ? 'point' : 'x')),
-    // L'image du graphe (PNG), avec sa légende : une adresse « data: ».
+    // L'image du graphe (PNG), avec sa légende : une adresse « data: ». Toujours aux couleurs du thème clair, sur fond
+    // blanc : elle part dans un document.
     image(title = '') {
       const { W, H } = size();
       const names = data.series.map((s, k) => s.name || `courbe ${k + 1}`).filter((n, k) => !hidden.has(k));
@@ -592,12 +618,12 @@ export function createGraph(state = {}) {
       canvas.height = Math.round((H + headH) * ratio);
       const ctx = canvas.getContext('2d');
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.fillStyle = PAPER;
+      ctx.fillStyle = CLAIR.paper;
       ctx.fillRect(0, 0, W, H + headH);
       ctx.textBaseline = 'middle';
       if (title) {
         ctx.font = font(12, '600');
-        ctx.fillStyle = INK;
+        ctx.fillStyle = CLAIR.ink;
         ctx.fillText(title, 8, 11);
       }
       if (names.length > 1) {
@@ -607,14 +633,14 @@ export function createGraph(state = {}) {
         names.slice(0, 8).forEach((name, i) => {
           ctx.fillStyle = colorOf(keys[i]);
           ctx.fillRect(x, y - 1.5, 14, 3);
-          ctx.fillStyle = INK2;
+          ctx.fillStyle = CLAIR.ink2;
           ctx.fillText(name, x + 18, y);
           x += 18 + ctx.measureText(name).width + 14;
         });
       }
       ctx.translate(0, headH);
       const g = layout(ctx, W, H, data, hidden, zoom);
-      paint(ctx, g, data, hidden);
+      paint(ctx, g, data, hidden, CLAIR);
       return canvas.toDataURL('image/png');
     },
   };

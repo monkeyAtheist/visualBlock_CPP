@@ -8,6 +8,8 @@
 // analysis   : une vérification est revenue (argument : nom du projet)
 // job        : l'état de la compilation / exécution a changé
 // console    : nouvelle entrée de console { k, t } ; console-clear : effacement
+// prefs      : une préférence de l'utilisateur a changé (theme.js) ; theme : le thème ou la police affichés ont changé
+// panels     : un panneau a été replié ou déplié (panels.js)
 
 const handlers = {};
 

@@ -12,6 +12,7 @@ sont dans tests/test_ui_vue_dessinee.py ; la page écrite à la main, dans tests
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import urllib.error
@@ -420,6 +421,36 @@ def test_le_programme_sert_la_page_qui_dessine(tmp_path, lance):
     assert i.regle("memo", 1)[1]["ok"] is False and i.regle("produit", 1)[1]["ok"] is False
     assert i.au_revoir() == (200, OUI)
     assert i.sortie() == 0 and len(i.sorties) == 3 and i.sorties[1].startswith("tours = "), i.sorties
+
+
+def test_la_feuille_de_la_vue_suit_les_deux_themes():
+    """La feuille de la vue (web/vue.css) habille l'onglet de l'éditeur, qui suit son thème, et la fenêtre du programme, qui
+    reste claire : elle n'écrit aucune couleur et ne regarde pas le réglage du système ; chaque variable qu'elle prend a sa
+    valeur dans les deux palettes de web/style.css. La page du programme ne pose pas de thème, et ses modules n'importent
+    que des modules que le programme sert : aucun ne tire avec lui le thème de l'éditeur."""
+    def lue(nom):
+        with open(os.path.join(ROOT, "web", nom), encoding="utf-8") as f:
+            return re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
+
+    def palette(css, selecteur):
+        debut = css.index("\n" + selecteur + " {")
+        return set(re.findall(r"(--[\w-]+):", css[debut:css.index("\n}", debut)]))
+
+    css, editeur = lue("vue.css"), lue("style.css")
+    regles = re.findall(r"\{([^{}]*)\}", css)
+    assert len(regles) > 50
+    assert [m.group(0) for r in regles for m in re.finditer(r"#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?)\([^)]*\)", r) if "var(--" not in m.group(0)] == []
+    assert "prefers-color-scheme" not in css
+    clair, sombre = palette(editeur, ":root"), palette(editeur, ':root[data-theme="dark"]')
+    prises = set(re.findall(r"var\((--[\w-]+)", css))
+    assert len(prises) > 10 and prises - clair == {"--tc"}      # la couleur d'un type : c'est sa classe (.t-…) qui la pose
+    assert prises - sombre == {"--tc", "--mono"}                # une police n'a pas de thème
+    page = lue("vue.html")
+    assert "filaire/style.css" in page and "filaire/vue.css" in page and "data-theme" not in page and "theme.js" not in page
+    modules = {os.path.basename(source) for _, source, _ in PAGE_DESSINEE if source.endswith(".js")}
+    for module in sorted(modules):
+        importes = set(re.findall(r"from '\./([\w-]+\.js)'", lue("js/" + module)))
+        assert importes <= modules, f"{module} importe {sorted(importes - modules)}, que le programme ne sert pas"
 
 
 def test_le_code_genere_est_sans_remarque(tmp_path):

@@ -175,6 +175,13 @@ fs::path userConfigPath();
 std::vector<std::string> recentWorkspaces(const fs::path& current);
 // Note que l'éditeur vient de passer du workspace « previous » au workspace « current ».
 void rememberWorkspace(const fs::path& current, const fs::path& previous);
+// Les préférences de l'utilisateur pour l'éditeur (son thème, sa police, la grille), sous « prefs » dans ce même fichier :
+// elles le suivent d'un workspace à l'autre, quand les réglages d'un workspace (compilateur, débogage) restent avec lui.
+// Toujours les trois : ce qui n'est pas retenu, ou ne se lit pas, vaut sa valeur d'office (clair, technique, grille).
+Json userPrefs();
+// Change celles que « values » nomme, parmi celles que l'éditeur connaît (theme : light, dark ou system ; font : technique
+// ou systeme ; grid : un booléen), et enregistre le tout. Faux, et err : une valeur inconnue, ou le fichier ne s'écrit pas.
+bool saveUserPrefs(const Json& values, std::string& err);
 
 struct PreparedBuild {
     GeneratedProject generated;
