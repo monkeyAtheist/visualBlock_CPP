@@ -349,11 +349,12 @@ def test_la_liste_propose_ce_que_la_vue_a(atelier):  # noqa: F811
     assert propose(page)[0][0] == "filaire"
     page.keyboard.press("Enter")
     page.keyboard.type(".")
-    assert propose(page) == [["filaire.appuyer(nom)", "filaire.ecouter(nom, f)", "filaire.ecrire(nom, valeur)", "filaire.fenetre", "filaire.fini", "filaire.lire(nom)", "filaire.pret",
-                              "filaire.projet", "filaire.relacher(nom)", "filaire.suivre(nom, f, { points })", "filaire.tenir(nom)", "filaire.variables"], "filaire",
-                             "Un bouton armé : vrai, puis faux dès que le diagramme l'a lu."]
+    assert propose(page) == [["filaire.afficher(nom)", "filaire.appuyer(nom)", "filaire.ecouter(nom, f)", "filaire.ecran", "filaire.ecrans", "filaire.ecrire(nom, valeur)",
+                              "filaire.fenetre", "filaire.fini", "filaire.lire(nom)", "filaire.pret", "filaire.projet", "filaire.relacher(nom)", "filaire.suivre(nom, f, { points })",
+                              "filaire.tenir(nom)", "filaire.variables"], "filaire",
+                             "Montre un écran de la vue, comme un clic sur son onglet ; refuse un nom qu'elle n'a pas, ou quand c'est le diagramme qui choisit l'écran."]
     page.keyboard.type("ec")
-    assert propose(page)[0] == ["filaire.ecouter(nom, f)", "filaire.ecrire(nom, valeur)"]
+    assert propose(page)[0] == ["filaire.ecouter(nom, f)", "filaire.ecran", "filaire.ecrans", "filaire.ecrire(nom, valeur)"]
     page.keyboard.press("Enter")
     expect(zone(page)).to_have_value("filaire.ecouter()")
     expect(page.locator(".cf-sig .cf-sig-call")).to_have_text("filaire.ecouter(nom, f)")

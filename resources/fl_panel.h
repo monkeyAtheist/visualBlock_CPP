@@ -469,8 +469,13 @@ public:
         name = name_;
         control = control_;
         everyone = scope == PanelScope::Project;
-        changed_ = fl::panel::nextVersion();
+        // L'inscription d'abord, la version ensuite, jamais l'inverse. Prise d'abord, la version pouvait déjà être celle
+        // d'un état rassemblé sans cette variable, pas encore dans la liste : la page, qui ne redemande que ce qui a changé
+        // depuis l'état qu'elle tient, ne la recevait alors jamais — une commande locale née au départ du diagramme lui
+        // restait inconnue. Inscrite sans version, elle n'est dans aucun état ; puis elle est dans le suivant.
         fl::panel::add(*this);   // la valeur de départ que donne l'exécution, s'il y en a une, la remplace
+        const std::lock_guard<std::mutex> lock(mu_);
+        changed_ = fl::panel::nextVersion();
     }
     ~PanelValue() override { fl::panel::remove(*this); }
     PanelValue(const PanelValue&) = delete;

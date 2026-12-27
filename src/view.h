@@ -27,6 +27,29 @@
 // Le programme dessine ces éléments lui-même (web/vue.html, web/js/vue.js) : aucun HTML n'est écrit dans le dossier. S'ils
 // s'y trouvent, perso.css et perso.js sont chargés après le dessin : la feuille de style et le script de l'utilisateur.
 //
+// Une vue à plusieurs écrans — la fenêtre en montre un à la fois, le premier au départ. Le modèle les nomme (« screens »,
+// dans l'ordre), et passe au format 3 ; ses éléments restent dans une seule liste, et chacun dit son écran (« screen ») :
+//
+//   {
+//     "format": 3,
+//     "window": {"title": "Banc de mesure", "w": 800, "h": 480, "screen": "ecran"},
+//     "screens": [{"id": "accueil", "title": "Accueil"}, {"id": "mesures", "title": "Mesures"}],
+//     "items": [
+//       {"id": "barre", "kind": "nav", "x": 20, "y": 10},
+//       {"id": "vers", "kind": "goto", "screen": "accueil", "x": 40, "y": 80, "to": "mesures", "text": "Voir les mesures"},
+//       {"id": "courbe", "kind": "chart", "screen": "mesures", "var": "v2", "x": 40, "y": 60, "w": 420, "h": 260}
+//     ]
+//   }
+//
+// Un élément sans « screen » est sur tous les écrans : un titre, une barre d'écrans. Un élément caché garde sa valeur et
+// continue de la recevoir (un graphe déroulant garde ses points) : seul ce qu'on voit change. On passe d'un écran à
+// l'autre par une barre d'écrans (« nav » : un onglet par écran ; « dir » : « v », en colonne) ou par un bouton d'écran
+// (« goto » ; « to » : le nom d'un écran, « +1 » le suivant, « -1 » le précédent ; « text » : ce qu'il porte). Et une
+// variable peut dire l'écran montré (« window.screen », par son nom ou son identifiant) : un nombre, le rang de l'écran à
+// partir de 0, ou un texte, son nom. Une commande : la fenêtre la règle quand on y change d'écran, et le diagramme peut
+// l'écrire ; un indicateur : seul le diagramme change l'écran, et la barre ne se clique pas. Une valeur qui ne désigne
+// aucun écran — un rang hors de la liste, un nom inconnu — laisse la fenêtre sur l'écran qu'elle montre.
+//
 // Une vue écrite à la main — le modèle nomme sa page (« page ») ; ses éléments, s'il en a, ne sont pas dessinés :
 //
 //   {
@@ -70,7 +93,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 2 (une vue dessinée)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 3 (une vue à écrans)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -82,10 +105,10 @@ bool isViewName(const std::string& name);
 // du dossier — celui que l'éditeur visuel n'a pas encore enregistré.
 View loadView(const fs::path& projectDir, const std::string& name, const Json* model = nullptr);
 
-// Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, items, vars }.
+// Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (2 s'il a des éléments, 1 sinon).
+// décrit (3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -102,6 +125,7 @@ struct ViewLinks {
     std::map<std::string, bool> bound;   // les variables du VI principal liées, par identifiant ; vrai : une commande
     LiveGlobals globals;                 // les variables globales liées, de même
     std::string stop;                    // la commande booléenne que la fermeture de la fenêtre met à vrai ; vide : aucune
+    std::string screen;                  // la variable qui dit l'écran montré (un nombre, ou un texte) ; vide : aucune
     // Une vue dessinée : pour chaque élément lié (son identifiant), l'identifiant de la variable qu'il montre ; et, pour un
     // graphe, ceux des autres indicateurs qu'il trace avec elle (« more »).
     std::map<std::string, std::string> shown;

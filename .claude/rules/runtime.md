@@ -18,6 +18,11 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   le laisse commencer qu'une fois détaché ; jamais `std::thread(f).detach()` : avec les fils de MinGW-w64 d'avant
   octobre 2026, le fil créé ensuite peut ne jamais tourner (`docs/architecture.md` § 8, « Un fil par requête »).
   Un fil que l'on joint n'est pas concerné.
+- Une variable d'IHM qui naît (`PanelValue`, `fl_panel.h`) **s'inscrit d'abord et prend sa version ensuite**, jamais
+  l'inverse : une version prise avant l'inscription peut être celle d'un état déjà rassemblé sans elle, et la page, qui ne
+  redemande que ce qui a changé depuis l'état qu'elle tient, ne la reçoit plus (`docs/architecture.md` § 8 ;
+  `tests/test_ihm_transport.py`, par l'option `--naissances` de son banc). De même pour tout ce qui entrerait en route
+  dans la liste.
 - Un programme ne lève rien de lui-même hors des erreurs du diagramme (`flrt::Error`) ; une erreur que rien n'attrape
   finit le programme avec son code et son message.
 - `core.blocks.json` : un bloc par ligne ou presque, mis en page à la main. Y ajouter ou y changer un bloc par un

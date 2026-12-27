@@ -484,7 +484,8 @@ QUATRE = {"format": 2, "window": {"w": 640, "h": 480}, "items": [
 PALETTE = [["button", "control", "Bouton"], ["switch", "control", "Interrupteur"], ["check", "control", "Case à cocher"], ["field", "control", "Champ"], ["slider", "control", "Glissière"],
            ["text", "control", "Champ de texte"], ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["bar", "indicator", "Barre"],
            ["text", "indicator", "Afficheur de texte"], ["list", "indicator", "Liste"], ["chart", "indicator", "Graphe déroulant"], ["graph", "indicator", "Graphe"],
-           ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"]]
+           ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
+           ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
 
 
 def ouvre_la_vue(page, nom):
@@ -587,13 +588,13 @@ def enregistre(page):
 def test_l_onglet_de_la_vue_web(atelier):
     """La ligne « Vue web », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
     — leur portée, leur rôle, et combien d'éléments les montrent —, les variables globales du projet (ici, il n'en a pas :
-    la palette dit où elles se déclarent ; tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs et le décor
-    qu'on peut poser. Au milieu, la fenêtre du programme à sa taille, ses éléments à leur place. À droite, la fiche de la
+    la palette dit où elles se déclarent ; tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs, le décor et
+    de quoi changer d'écran (tests/test_ui_vue_ecrans.py). Au milieu, la fenêtre du programme à sa taille, ses éléments à leur place. À droite, la fiche de la
     vue et de sa fenêtre ; un élément choisi y montre la sienne, et la barre s'applique à lui. Rien n'est modifié tant
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor"]
+    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Écrans"]
     assert page.locator('.vd-side [data-key="vd-no-globals"]').inner_text() == "Le projet n'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales »."
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "1"], ["tours", "tours", "1"],
@@ -1295,7 +1296,7 @@ def test_repartir_les_elements(atelier):
     page.keyboard.press("Escape")
     page.locator('.menu-top[data-menu="edition"]').click()
     assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.map((e) => [e.dataset.key, e.disabled])") == [
-        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-tab", False], ["m-view-all", False], ["m-view-new-var", False],
+        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-tab", False], ["m-view-screens", False], ["m-view-all", False], ["m-view-new-var", False],
         ["m-view-take", False]]
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)

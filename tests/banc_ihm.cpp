@@ -14,6 +14,8 @@
 //   --erreur        il finit sur une erreur que rien n'attrape
 //   --dialogues     il commence par un message, une question et une saisie (fl_dialog.h)
 //   --console       il commence par les demandes de la console : un texte, un nombre, un entier, oui ou non, Entrée
+//   --naissances    il a une commande de plus, « verrou » ; chaque fois que la page la règle, une commande « ne<k> »
+//                   naît pendant qu'il tourne, au moment le plus mal choisi (voir Verrou)
 // Il écrit « banc : départ » quand son diagramme commence, « banc : fin » quand il a fini.
 #define FLRT_MAIN
 #define FLRT_TASKS
@@ -21,12 +23,17 @@
 #include "fl_panel.h"
 #include "fl_dialog.h"
 
+#include <atomic>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -50,6 +57,47 @@ void say(const char* line)
     std::fflush(stdout);
 }
 
+// Les naissances que la page a demandées : le banc en fait une par tour, tant qu'il en reste.
+std::atomic<int> wantedBirths{0};
+
+// La commande « verrou » de --naissances : un emplacement écrit à la main, que le serveur règle sous le verrou de ses
+// listes. Tant qu'elle le retient, rien ne s'inscrit et aucun état ne se rassemble. Elle attend d'abord que la demande
+// d'état de l'essai vienne s'y ranger, puis fait naître une commande, qui s'y range derrière. Le verrou rendu, la demande
+// passe la première, et rassemble son état alors que la commande n'est pas encore inscrite : c'est l'ordre où une
+// variable qui prenait sa version avant de s'inscrire n'était jamais dite à la page (fl_panel.h, PanelValue).
+struct Latch : fl::panel::Slot {
+    Latch()
+    {
+        id = "verrou";
+        name = "verrou";
+        control = true;
+        fl::panel::add(*this);
+    }
+    ~Latch() override { fl::panel::remove(*this); }
+    Latch(const Latch&) = delete;
+    Latch& operator=(const Latch&) = delete;
+
+    // Elle n'a pas de valeur à montrer : aucun état ne la porte.
+    bool snapshot(std::uint64_t, std::string&, std::uint64_t& changed) const override
+    {
+        changed = 0;
+        return false;
+    }
+    bool assign(const std::string&, bool, bool, std::string&) override
+    {
+        // 60 ms : le temps que la demande d'état, que l'essai envoie 20 ms après ce réglage, arrive au verrou.
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        ++wantedBirths;
+        // 40 ms : le temps que le banc, qui regarde à chaque tour (5 ms), commence sa commande et arrive au verrou à son tour.
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        return true;
+    }
+    void release() override {}
+    std::uint64_t changed() const override { return 0; }
+    void trace(std::size_t) override {}
+    bool trail(std::uint64_t, std::uint64_t, std::vector<fl::panel::Sample>&, std::uint64_t&) const override { return false; }
+};
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -58,7 +106,7 @@ int main(int argc, char** argv)
     int wanted = 0;
     int cleanup = 0;
     int start = 0;
-    bool closes = false, stops = false, fails = false, dialogs = false, console = false;
+    bool closes = false, stops = false, fails = false, dialogs = false, console = false, births = false;
     for (int k = 1; k < argc; ++k) {
         if (std::strncmp(argv[k], "--tours=", 8) == 0) turns = std::atoi(argv[k] + 8);
         if (std::strncmp(argv[k], "--code=", 7) == 0) wanted = std::atoi(argv[k] + 7);
@@ -70,6 +118,7 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[k], "--erreur") == 0) fails = true;
         if (std::strcmp(argv[k], "--dialogues") == 0) dialogs = true;
         if (std::strcmp(argv[k], "--console") == 0) console = true;
+        if (std::strcmp(argv[k], "--naissances") == 0) births = true;
     }
     flrt::init_console();
     flrt::Control<double> gain("gain", "gain", 1.0);
@@ -77,6 +126,11 @@ int main(int argc, char** argv)
     flrt::Indicator<int32_t> tours("tours", "tours", 0);
     flrt::Indicator<double> onde("onde", "onde", 0.0);
     flrt::Indicator<std::string> dit("dit", "dit", "");
+    std::unique_ptr<Latch> latch;
+    if (births) latch = std::make_unique<Latch>();
+    // Les commandes nées en route : elles vivent jusqu'à la fin, et le banc ne les écrit jamais — la page ne les connaît
+    // que par l'état qui suit leur naissance.
+    std::vector<std::unique_ptr<flrt::Control<int32_t>>> born;
 
     fl::panel::Ihm ihm;
     ihm.app = "Banc d'IHM";
@@ -116,6 +170,10 @@ int main(int argc, char** argv)
         for (int t = 1; (turns < 0 || t <= turns) && !stop; ++t) {
             tours = t;
             onde = gain * t;
+            if (wantedBirths.load() > static_cast<int>(born.size())) {
+                const std::string id = "ne" + std::to_string(born.size() + 1);
+                born.push_back(std::make_unique<flrt::Control<int32_t>>(id.c_str(), id.c_str(), 7));
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         if (stop) {

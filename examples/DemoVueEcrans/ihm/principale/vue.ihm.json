@@ -1,0 +1,30 @@
+{
+  "format": 3,
+  "window": {"title": "Banc de mesure", "w": 820, "h": 500, "fit": "scale", "end": "close", "stop": "v4", "screen": "v5"},
+  "screens": [
+    {"id": "reglages", "title": "Réglages"},
+    {"id": "mesures", "title": "Mesures"},
+    {"id": "releves", "title": "Relevés"}
+  ],
+  "items": [
+    {"id": "titre", "kind": "label", "x": 20, "y": 14, "text": "Banc de mesure", "size": 20},
+    {"id": "barre", "kind": "nav", "x": 20, "y": 56, "w": 780, "h": 34},
+    {"id": "cadre1", "kind": "frame", "screen": "reglages", "x": 20, "y": 110, "w": 780, "h": 310, "text": "Avant de mesurer"},
+    {"id": "consigne", "kind": "slider", "screen": "reglages", "var": "v1", "x": 40, "y": 150, "w": 300, "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"id": "tolerance", "kind": "field", "screen": "reglages", "var": "v2", "x": 40, "y": 230, "min": 0, "max": 1, "unit": "V", "digits": 2},
+    {"id": "note", "kind": "label", "screen": "reglages", "x": 400, "y": 150, "w": 380, "bold": false, "text": "Le banc ne mesure que sur l'écran « Mesures » : le diagramme lit, dans sa variable « écran », le nom de l'écran que la fenêtre montre."},
+    {"id": "commencer", "kind": "goto", "screen": "reglages", "x": 40, "y": 340, "w": 220, "to": "mesures", "text": "Commencer les mesures"},
+    {"id": "tension", "kind": "field", "screen": "mesures", "var": "v6", "x": 40, "y": 120, "unit": "V", "digits": 3},
+    {"id": "voyant", "kind": "led", "screen": "mesures", "var": "v7", "x": 230, "y": 120, "color": "green", "onText": "oui", "offText": "non"},
+    {"id": "relever", "kind": "button", "screen": "mesures", "var": "v3", "x": 590, "y": 130, "w": 190, "text": "Relever"},
+    {"id": "courbe", "kind": "chart", "screen": "mesures", "var": "v11", "x": 40, "y": 190, "w": 740, "h": 230, "label": "tension au fil des mesures", "yLabel": "tension (V)", "history": 300},
+    {"id": "releves", "kind": "list", "screen": "releves", "var": "v8", "x": 40, "y": 120, "w": 220, "h": 300, "digits": 3},
+    {"id": "nombre", "kind": "field", "screen": "releves", "var": "v10", "x": 300, "y": 120},
+    {"id": "reprendre", "kind": "goto", "screen": "releves", "x": 300, "y": 200, "w": 220, "to": "mesures", "text": "Reprendre les mesures"},
+    {"id": "avant", "kind": "goto", "x": 20, "y": 446, "w": 130, "to": "-1"},
+    {"id": "apres", "kind": "goto", "x": 160, "y": 446, "w": 130, "to": "+1"},
+    {"id": "encours", "kind": "led", "var": "v9", "x": 330, "y": 436, "color": "green", "onText": "oui", "offText": "non"},
+    {"id": "tours", "kind": "field", "var": "v12", "x": 500, "y": 436, "w": 110},
+    {"id": "arreter", "kind": "button", "var": "v4", "x": 650, "y": 446, "w": 150, "text": "Arrêter"}
+  ]
+}

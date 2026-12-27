@@ -129,7 +129,8 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
 ### Lot 5 — les éléments avancés et les graphes
 
 **Contenu.**
-- Éléments : jauge (cadran), réservoir ou thermomètre, onglets, table (un tableau de clusters réglé case par case),
+- Éléments : jauge (cadran), réservoir ou thermomètre, onglets (la vue web a ses écrans et sa barre d'écrans depuis le
+  27 décembre : lot 6 ; restent ceux de la face-avant), table (un tableau de clusters réglé case par case),
   image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation (la vue web
   les a depuis le 27 décembre : lot 6, étape 3 ; restent ceux de la face-avant).
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
@@ -160,6 +161,14 @@ conception de l'UI designer (« Deux études demandées le 26 décembre »), hor
 **Décidé le 27 décembre à 1 h 17 (temps universel), par carte.** À « Lier les variables globales aux IHM : le faire, et à
 quel moment ? » : « Oui, avant l'étape 3 » — « Un lot à part, pour la face-avant et la vue web, dès que l'étape 2 est
 relue. L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite. »
+
+**Décidé le 27 décembre à 18 h 18 et à 18 h 36 (temps universel).** Sur « plusieurs » vues, par message : « on peut
+commencer par plusieurs ecrans dans une même fenetre et je verrais ensujite à l'usage ». Puis par carte, à « Choisir
+comment on passe d'un écran à l'autre dans la fenêtre du programme » : « Barre et boutons que vous posez » — « Vous posez
+où vous voulez une barre d'onglets et des boutons « aller à tel écran » ; une variable du diagramme peut aussi dire
+l'écran montré. » `docs/face-avant.md` cite le message et la carte en entier. Dans le même message, SDL : une IHM « aussi
+simplement et efficacement que l'IHM web mais sans dépendre d'un webviewer », « une vraie application de bureau », et
+« oui j'accepte les bibliothéques tierce » ; ce travail-là est mené à part.
 
 **Contenu, en deux ou trois versions.**
 1. **Fait le 26 décembre, dans `main`, sans numéro de version encore** (`src/view.cpp`, `web/js/filaire.js`, l'exemple
@@ -195,6 +204,15 @@ relue. L'étape 3 (CSS et JS édités dans Filaire, thèmes) vient ensuite. »
    de tabulation des commandes (un rang par élément, donné au clic ou d'après la position).
    L'aperçu ne joue ni le diagramme ni ses boîtes de dialogue : ce serait un autre travail, à lui proposer s'il le veut.
    L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
+4. **Plusieurs écrans dans une même fenêtre : fait le 27 décembre, sur une branche, sans numéro de version encore**
+   (`src/view.cpp`, `web/js/vue.js`, `web/js/viewsheet.js`, `web/js/designer.js`, `web/js/viewpage.js`, l'exemple
+   `DemoVueEcrans`). Une vue a des écrans (`screens` ; le format 3 de `vue.ihm.json`) ; chaque élément est sur un écran,
+   ou sur tous ; la fenêtre du programme en montre un à la fois, sans rien détruire de ce qu'elle cache. On en change par
+   une barre d'écrans (`nav`) et des boutons d'écran (`goto`) que l'on pose, ou par la variable que la vue lie à l'écran
+   montré (`window.screen`) : une commande, que la fenêtre règle et que le diagramme peut écrire, ou un indicateur, par
+   lequel seul le diagramme change l'écran. Dans l'éditeur : les onglets des écrans au-dessus du canevas, « Écrans » dans
+   la fiche de la vue, dans la palette et au menu « Édition » ; la page reprise à la main et l'aperçu les connaissent.
+   `docs/face-avant.md`, décisions 71 à 83.
 
 **Le lot à part des variables globales : fait le 27 décembre, sur une branche, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
@@ -210,7 +228,9 @@ demandent aujourd'hui une copie (`flg::x.get()`) ; plusieurs éléments pour une
 
 **Ce que les trois étapes laissent.** Un programme lancé que l'on verrait changer sans le recompiler (la vue est compilée
 dedans ; « Aperçu » la joue sans compiler, mais devant un programme simulé) ; un aperçu qui jouerait aussi le diagramme et
-ses boîtes de dialogue ; plusieurs vues dans un projet, étudiées le 26 décembre et à décider ; une vue pour un VI exécuté
+ses boîtes de dialogue ; plusieurs fenêtres à la fois et des vues au choix — les deux autres sens de « plusieurs vues »,
+qu'il jugera « à l'usage », les écrans d'une même fenêtre étant faits — ; un élément sur quelques écrans d'une vue, et non
+sur un seul ou sur tous ; une vue pour un VI exécuté
 seul ; d'autres jeux de couleurs ou un éditeur de thème, qu'il n'a pas retenus sur sa carte du 27 décembre ; « Créer une
 variable »
 pour une entrée, une sortie ou une variable globale (elle crée une variable locale) ; « Importer une image… », qui passe
@@ -224,14 +244,15 @@ des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et �
 (`web/js/designer.js`) comme pour le programme (`web/vue.html`, `web/js/vue.js`). L'éditeur de code de la 0.31
 (`web/js/editor.js`) écrit le CSS, le JavaScript et le HTML d'une vue (`web/js/weblang.js`). Pour l'aperçu, `src/server.cpp`
 sert à une autre adresse de la boucle locale ce que le programme servirait (`viewAssets`, `src/view.cpp`), et `web/js/preview.js` et
-`web/js/simulation.js` tiennent la place du programme.
+`web/js/simulation.js` tiennent la place du programme. Les écrans ne changent rien au serveur du programme : c'est la
+page qui en montre un à la fois (`web/js/vue.js`), et la variable de l'écran montré est une variable liée comme une autre.
 
-**À lui demander.** Ce qu'il entend par « plusieurs » vues : des écrans dans une même fenêtre (conseillé d'abord, c'est
-aussi les « onglets » du lot 5), plusieurs fenêtres à la fois, ou des vues au choix. Pour les variables globales, faites
+**À lui demander.** Pour les écrans d'une vue, faits le 27 décembre : ce qu'il en dit « à l'usage », et s'il veut
+ensuite plusieurs fenêtres à la fois, ou des vues au choix ; si les règles prises sans lui lui conviennent
+(`docs/face-avant.md`, « Ouvert »). Pour les variables globales, faites
 le 27 décembre : si les deux règles prises sans lui lui conviennent — une globale montrée ne se supprime pas, le diagramme
-qui écrit une globale que la fenêtre règle est averti et non refusé. Et, pour
-SDL, qu'il a mis à l'étude : ce qu'il en attend (un programme sans navigateur, une vraie fenêtre, la vitesse, du dessin
-libre), et s'il admet une bibliothèque tierce dans ces programmes-là.
+qui écrit une globale que la fenêtre règle est averti et non refusé. SDL n'est plus une question : il a dit ce qu'il en
+attend et accepte une bibliothèque tierce (27 décembre, 18 h 18), et le travail est mené à part.
 
 ### Lot 7 — le build avancé
 

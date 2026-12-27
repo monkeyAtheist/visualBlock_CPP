@@ -554,7 +554,7 @@ struct DllLibrary;
 // Une vue web du projet (view.h) : le dossier ihm/<nom>, dont le modèle, vue.ihm.json, dit la fenêtre, puis soit les éléments
 // que l'éditeur visuel y a posés (« items ») et que le programme dessine, soit la page écrite à la main (« page ») ; et les
 // variables du VI principal que la vue lit et règle. Le programme sert la page et ses fichiers à sa fenêtre, à la place de la
-// face-avant du VI principal.
+// face-avant du VI principal. Une vue peut avoir plusieurs écrans (« screens ») : la fenêtre en montre un à la fois.
 struct ViewVar {
     std::string var;    // une variable du VI principal : son identifiant (« v3 »), ou son nom
     std::string role;   // pour une variable locale : « control » (la page la règle) ou « indicator » ; vide : un indicateur
@@ -570,7 +570,14 @@ struct ViewItem {
     std::string id;     // son nom dans la vue, unique : « e3 »
     std::string kind;   // sa forme, ou la sorte du décor
     std::string var;    // la variable du VI principal qu'il montre : son identifiant, ou son nom ; vide : un décor, ou pas encore lié
+    std::string screen; // l'écran où il est, par son nom ; vide : il est sur tous les écrans
     Json data;          // l'élément entier, tel qu'il s'écrit
+};
+// Un écran d'une vue : la fenêtre en montre un à la fois, le premier au départ. Les éléments restent dans une seule liste ;
+// chacun dit l'écran où il est (« screen »), ou n'en dit rien et se voit sur tous.
+struct ViewScreen {
+    std::string id;     // son nom dans la vue, unique parmi les écrans : « reglages » ; la règle des noms d'éléments
+    std::string title;  // ce qu'une barre d'écrans en écrit ; vide : son nom
 };
 struct View {
     std::string name;                    // le nom de la vue, celui de son dossier
@@ -579,10 +586,12 @@ struct View {
     std::string page;                    // la page écrite à la main : « index.html » ; vide : la vue est dessinée
     bool hasItems = false;               // le modèle a une liste d'éléments (« items »), même vide
     std::vector<ViewItem> items;         // ses éléments, dans l'ordre où ils se dessinent
+    std::vector<ViewScreen> screens;     // ses écrans, dans l'ordre ; aucun : la vue n'a qu'un écran, qui ne se nomme pas
     // La vue est dessinée par le programme, d'après ses éléments : elle n'a pas de page écrite à la main.
     bool drawn() const { return page.empty() && hasItems; }
     // La fenêtre, normalisée comme celle d'une face-avant (Vi::ihm) : « title », « w » et « h » en pixels, « start »
-    // (« maximized », « fullscreen »), « fit » (« scale »), « end » (« close »), « stop » (une commande booléenne).
+    // (« maximized », « fullscreen »), « fit » (« scale »), « end » (« close »), « stop » (une commande booléenne),
+    // « theme » (« dark », « system ») et, pour une vue qui a des écrans, « screen » (la variable qui dit l'écran montré).
     Json window;
     std::vector<ViewVar> vars;           // « vars » : les variables locales liées, et leur rôle
     std::vector<ViewFile> files;         // les fichiers que le programme servira, triés ; le modèle n'en est pas

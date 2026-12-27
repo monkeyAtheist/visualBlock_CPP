@@ -51,6 +51,15 @@ paths:
   habille (`data-filaire`). Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des
   deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
   `tests/test_ui_vue_reprise.py`, `tests/test_vue_reprise.py`.
+- **Les écrans d'une vue** (`screens`, `screen` ; `docs/architecture.md` § 4, « Vue à écrans », et § 6, « Les écrans d'une
+  vue ») : `viewsheet.js` dessine tout et ne cache rien — il écrit sur chaque boîte son écran (`data-ecran`) et, sur une
+  barre ou un bouton d'écran, où il mène (`data-vers`). C'est qui l'appelle qui montre et cache : `startScreens` (`vue.js`)
+  dans la page du programme, `shownItems` (`designer.js`) sur le canevas, qui ne dessine que l'écran courant et ce qui est
+  sur tous, et où `dimScreenLinks` éteint ce que la page éteindra. Un geste de l'onglet porte sur `shownItems`, jamais
+  sur tous les éléments du modèle. Les règles de la page — ce qui est caché vit encore, un écran qui s'en va, une valeur
+  qui ne désigne aucun écran — sont écrites au § 6 : un autre dessin de la même vue les suit, et on ne les change pas
+  sans le dire. Une clé d'écran de plus se dit dans le cœur (`src/view.cpp`), dans `viewsheet.js`, dans `viewpage.js` et
+  dans l'aide. Les essais : `tests/test_ui_vue_ecrans.py`, `tests/test_vue_ecrans.py`.
 - `simulation.js`, `viewpage.js` et `viewgeom.js` (répartir, l'ordre de lecture) n'importent rien et ne touchent pas à
   la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de

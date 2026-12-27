@@ -18,7 +18,9 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-const int kViewFormat = 2;   // 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main
+// 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue
+// dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
+const int kViewFormat = 3;
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
 // 2026), et le programme les garde en mémoire.
 const std::uintmax_t kViewBytes = 8u * 1024u * 1024u;
@@ -33,6 +35,7 @@ const int kViewWidth = 640;               // la fenêtre d'une vue qui n'en dit 
 const int kViewHeight = 480;
 const std::size_t kMaxViewVars = 500;
 const std::size_t kMaxViewItems = 2000;   // les éléments d'une vue dessinée
+const std::size_t kMaxViewScreens = 100;  // ses écrans
 const std::size_t kMaxViewHtml = 65536;   // les octets d'un bloc de HTML
 const int kMaxViewPlace = 100000;         // la place d'un élément, en pixels
 const int kMinItemSide = 10;              // ses côtés, quand il les dit
@@ -75,9 +78,14 @@ const std::pair<const char*, const char*> kForms[] = {
     {"text", "un texte"},         {"list", "une liste"},          {"group", "un groupe"},         {"chart", "un graphe déroulant"},
     {"graph", "un graphe"},       {"xy", "un graphe XY"},
 };
+// Les deux derniers mènent d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » :
+// le nom d'un écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 const std::pair<const char*, const char*> kDecors[] = {
     {"label", "un texte"}, {"frame", "un cadre"}, {"image", "une image"}, {"html", "un bloc de HTML"},
+    {"nav", "une barre d'écrans"}, {"goto", "un bouton d'écran"},
 };
+// Ce qui mène d'un écran à l'autre : une vue qui en a prend le format 3, même sans écran.
+bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
 
 // La forme sous laquelle un élément lié est dessiné, nommée comme dans la palette de l'éditeur : un champ qu'on ne règle
 // pas est un afficheur, un texte se saisit ou s'affiche.
@@ -154,18 +162,25 @@ int whole(const Json& v, int low, int high, int def)
     return n < low ? low : n > high ? high : static_cast<int>(n + 0.5);
 }
 
-// La fenêtre : ce qu'on en connaît, et rien d'autre — comme l'IHM d'une face-avant (Vi::fromJson).
-Json readWindow(const Json& wj)
+// Un titre — celui de la fenêtre, celui d'un écran : sans blancs autour, et coupé à sa longueur, entre deux caractères,
+// jamais au milieu de l'un d'eux.
+std::string titleOf(const Json& tj)
 {
-    Json window = Json::object();
-    std::string title = wj["title"].asString();
+    std::string title = tj.asString();
     if (title.size() > kMaxViewTitle) {
-        // Coupé entre deux caractères, jamais au milieu de l'un d'eux.
         std::size_t cut = kMaxViewTitle;
         while (cut > 0 && (static_cast<unsigned char>(title[cut]) & 0xC0) == 0x80) --cut;
         title.resize(cut);
     }
-    if (!trim(title).empty()) window.set("title", Json(trim(title)));
+    return trim(title);
+}
+
+// La fenêtre : ce qu'on en connaît, et rien d'autre — comme l'IHM d'une face-avant (Vi::fromJson).
+Json readWindow(const Json& wj)
+{
+    Json window = Json::object();
+    const std::string title = titleOf(wj["title"]);
+    if (!title.empty()) window.set("title", Json(title));
     window.set("w", Json(whole(wj["w"], kMinViewSide, kMaxViewSide, kViewWidth)));
     window.set("h", Json(whole(wj["h"], kMinViewSide, kMaxViewSide, kViewHeight)));
     const std::string start = wj["start"].asString();
@@ -176,6 +191,8 @@ Json readWindow(const Json& wj)
     // L'aspect de la fenêtre : claire sans rien dire, sombre, ou comme le système de la machine où le programme tourne.
     const std::string theme = wj["theme"].asString();
     if (theme == "dark" || theme == "system") window.set("theme", Json(theme));
+    // La variable qui dit l'écran montré : elle ne vaut que pour une vue qui a des écrans (readModel).
+    if (!wj["screen"].asString().empty()) window.set("screen", Json(wj["screen"].asString()));
     return window;
 }
 
@@ -392,11 +409,47 @@ bool isItemName(const std::string& id)
     return std::all_of(id.begin(), id.end(), [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
 }
 
+// Les écrans du modèle : ce qu'on y comprend, chacun sous un nom à lui, dans l'ordre où ils sont écrits — le premier est
+// celui que la fenêtre montre au départ.
+void readScreens(View& view, const Json& list, const std::string& model)
+{
+    std::set<std::string> names;
+    for (const Json& sj : list.items()) {
+        const std::string id = sj["id"].asString();
+        if (!sj.isObject() || id.empty()) {
+            view.remarks.push_back(model + " : une ligne de « screens » ne dit pas le nom de son écran (« id »). Elle est ignorée.");
+            continue;
+        }
+        if (!isItemName(id)) {
+            view.remarks.push_back(model + " : « " + id + " » ne convient pas au nom d'un écran (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                   "quarante au plus, sans commencer par « filaire »). L'écran est ignoré.");
+            continue;
+        }
+        if (!names.insert(id).second) {
+            view.remarks.push_back(model + " : deux écrans portent le nom « " + id + " ». Le second est ignoré.");
+            continue;
+        }
+        if (view.screens.size() >= kMaxViewScreens) {
+            view.problems.push_back(label(view) + " a plus de " + std::to_string(kMaxViewScreens) + " écrans.");
+            break;
+        }
+        ViewScreen screen;
+        screen.id = id;
+        screen.title = titleOf(sj["title"]);
+        view.screens.push_back(std::move(screen));
+    }
+}
+
+bool hasScreen(const View& view, const std::string& id)
+{
+    return std::any_of(view.screens.begin(), view.screens.end(), [&](const ViewScreen& s) { return s.id == id; });
+}
+
 // Les éléments du modèle : ce qu'on y comprend, chacun sous un nom à lui. Ses clés connues d'abord, dans leur ordre ; ses
 // réglages ensuite, tels qu'ils sont écrits.
 void readItems(View& view, const Json& list, const std::string& model)
 {
-    static const char* const kHead[] = {"id", "kind", "var", "role", "x", "y", "w", "h"};
+    static const char* const kHead[] = {"id", "kind", "screen", "var", "role", "x", "y", "w", "h"};
     std::set<std::string> names;
     for (const Json& ij : list.items()) {
         const std::string kind = ij["kind"].asString();
@@ -435,9 +488,18 @@ void readItems(View& view, const Json& list, const std::string& model)
             break;
         }
         item.var = decor ? std::string() : ij["var"].asString();
+        // L'écran où il est ; sans rien dire, il est sur tous. Un écran que la vue n'a pas : l'élément ne se verrait jamais,
+        // et ne se retrouverait pas dans l'éditeur — il est montré sur tous, et on le dit.
+        item.screen = ij["screen"].asString();
+        if (!item.screen.empty() && !hasScreen(view, item.screen)) {
+            view.remarks.push_back(model + " : l'élément " + (item.id.empty() ? "(" + viewKindName(kind) + ")" : "« " + item.id + " »") + " est sur l'écran « " + item.screen +
+                                   " », que la vue n'a pas. Il est montré sur tous les écrans.");
+            item.screen.clear();
+        }
         Json data = Json::object();
         data.set("id", Json(item.id));
         data.set("kind", Json(kind));
+        if (!item.screen.empty()) data.set("screen", Json(item.screen));
         if (!item.var.empty()) data.set("var", Json(item.var));
         if (!role.empty()) data.set("role", Json(role));
         data.set("x", Json(whole(ij["x"], 0, kMaxViewPlace, 0)));
@@ -462,10 +524,13 @@ void readItems(View& view, const Json& list, const std::string& model)
     }
 }
 
-// Le modèle, lu dans la vue : la fenêtre, la page, les éléments, les variables locales liées.
+// Le modèle, lu dans la vue : la fenêtre, la page, les écrans, les éléments, les variables locales liées.
 void readModel(View& view, const Json& j, const std::string& model)
 {
     view.window = readWindow(j["window"]);
+    readScreens(view, j["screens"], model);
+    // Sans écrans, aucune variable n'a d'écran à dire.
+    if (view.screens.empty()) view.window.remove("screen");
     view.hasItems = j["items"].isArray();
     view.page = j["page"].asString();
     readItems(view, j["items"], model);
@@ -537,6 +602,19 @@ void checkDrawn(View& view)
         if (src.empty()) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » ne nomme pas son fichier (« src »).");
         else if (!has(src)) view.remarks.push_back(label(view) + " : l'image « " + item.id + " » nomme « " + src + " », qui n'est pas dans le dossier de la vue, " + where(view) + ".");
     }
+    // Ce qui mène d'un écran à l'autre : il lui faut des écrans, et un bouton dit où il mène.
+    for (const ViewItem& item : view.items) {
+        if (!movesScreen(item.kind)) continue;
+        const std::string said = label(view) + (item.kind == "nav" ? " : la barre d'écrans « " : " : le bouton d'écran « ") + item.id + " »";
+        if (view.screens.empty()) {
+            view.remarks.push_back(said + (item.kind == "nav" ? " n'a rien à montrer" : " ne mène nulle part") + " : la vue n'a pas d'écrans. Ajoutez-en dans l'éditeur de la vue.");
+            continue;
+        }
+        if (item.kind != "goto") continue;
+        const std::string to = item.data["to"].asString();
+        if (to.empty()) view.remarks.push_back(said + " ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent.");
+        else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il ne fait rien.");
+    }
 }
 
 }  // namespace
@@ -592,9 +670,22 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
 Json viewModel(const View& view)
 {
     Json j = Json::object();
-    j.set("format", Json(view.hasItems ? 2 : 1));
+    // Le plus petit format qui le décrit : 3 pour ce qu'une version d'avant ne connaît pas — des écrans, ou de quoi passer
+    // de l'un à l'autre, qu'elle écarterait en lisant.
+    const bool screens = !view.screens.empty() || std::any_of(view.items.begin(), view.items.end(), [](const ViewItem& item) { return movesScreen(item.kind); });
+    j.set("format", Json(screens ? 3 : view.hasItems ? 2 : 1));
     j.set("window", view.window);
     if (!view.page.empty()) j.set("page", Json(view.page));
+    if (!view.screens.empty()) {
+        Json list = Json::array();
+        for (const ViewScreen& screen : view.screens) {
+            Json sj = Json::object();
+            sj.set("id", Json(screen.id));
+            if (!screen.title.empty()) sj.set("title", Json(screen.title));
+            list.push(sj);
+        }
+        j.set("screens", list);
+    }
     if (view.hasItems) {
         Json items = Json::array();
         for (const ViewItem& item : view.items) items.push(item.data);
@@ -618,7 +709,7 @@ std::string viewText(const View& view)
     const Json j = viewModel(view);
     std::string s = "{\n  \"format\": " + std::to_string(j["format"].asInt(1)) + ",\n  \"window\": " + j["window"].dumpInline();
     if (j.has("page")) s += ",\n  \"page\": " + Json::quote(view.page);
-    for (const char* key : {"items", "vars"}) {
+    for (const char* key : {"screens", "items", "vars"}) {
         if (!j.has(key)) continue;
         s += std::string(",\n  \"") + key + "\": [";
         const std::vector<Json>& list = j[key].items();
@@ -868,6 +959,26 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             }
         }
     }
+    // L'écran montré : une variable le dit, comme un élément montre la sienne — un nombre, le rang de l'écran à partir de
+    // 0, ou un texte, son nom. Une commande : la fenêtre la règle quand on y change d'écran, et le diagramme peut l'écrire ;
+    // un indicateur : seul le diagramme change l'écran. Une variable locale, une variable globale a le rôle que la vue lui
+    // donne déjà (un élément, « vars ») ; sinon c'est un indicateur.
+    const std::string screen = view.screens.empty() ? std::string() : view.window["screen"].asString();
+    if (!screen.empty()) {
+        std::string why;
+        const VarInfo* v = find(screen, why);
+        const std::string said = "L'écran montré par la vue web « " + view.name + " » (« screen » : « " + screen + " »)";
+        if (!v) {
+            links.errors.push_back(said + " : " + why);
+        } else if (!(isNumeric(v->type) || v->type == Type::String)) {
+            links.errors.push_back(said + " : « " + v->name + " » (" + typeLabel(v->type) + ") ne dit pas un écran. Il faut un nombre, le rang de l'écran à partir de 0, ou un texte, son nom.");
+        } else {
+            const auto role = roles.find(v->id);
+            const bool control = chosen(*v) ? (role != roles.end() && role->second == "control" && !v->constant) : v->scope != "out";
+            bind(*v, control);
+            links.screen = v->id;
+        }
+    }
     // La commande d'arrêt : une commande booléenne parmi les variables liées.
     const std::string stop = view.window["stop"].asString();
     if (!stop.empty()) {
@@ -927,7 +1038,7 @@ bool viewNames(const Project& project, const Variable& global)
         return true;
     };
     const View& view = project.view;
-    if (names(view.window["stop"].asString())) return true;
+    if (names(view.window["stop"].asString()) || names(view.window["screen"].asString())) return true;
     for (const ViewVar& vv : view.vars)
         if (names(vv.var)) return true;
     for (const ViewItem& item : view.items) {
@@ -972,6 +1083,8 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
     // Le thème de la fenêtre, quand la vue en demande un : une vue claire ne dit rien, et sa page reste celle d'avant.
     if (viewTheme(view) != "light") j.set("theme", Json(viewTheme(view)));
     if (!links.stop.empty()) j.set("stop", Json(links.stop));
+    // La variable qui dit l'écran montré, par son identifiant.
+    if (!links.screen.empty()) j.set("screen", Json(links.screen));
     // L'icône de la fenêtre, quand la vue en a une sans que sa page la nomme (filaire.js).
     for (const ViewFile& f : view.files)
         if (f.path == "favicon.ico") j.set("icon", Json(f.path));
@@ -1041,6 +1154,18 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         j.set("items", items);
     }
     if (kit) {
+        // Ses écrans, dans l'ordre, chacun avec son titre (à défaut, son nom) : le premier est montré au départ. Une page
+        // écrite à la main qui garde les éléments de l'outil les reçoit aussi : ses boîtes disent leur écran (data-ecran).
+        if (!view.screens.empty()) {
+            Json screens = Json::array();
+            for (const ViewScreen& screen : view.screens) {
+                Json sj = Json::object();
+                sj.set("id", Json(screen.id));
+                sj.set("title", Json(screen.title.empty() ? screen.id : screen.title));
+                screens.push(sj);
+            }
+            j.set("screens", screens);
+        }
         Json types = Json::array();
         for (const TypeDef& t : project.types) types.push(t.toJson());
         j.set("types", types);

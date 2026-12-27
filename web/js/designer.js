@@ -13,8 +13,11 @@
 // weblang.js). Le canevas applique la feuille de style telle qu'elle est écrite, enregistrée ou non. Une vue dont la page
 // est écrite à la main a les siens : sa page, et les autres textes de son dossier. Ils s'enregistrent avec le modèle.
 //
+// Une vue peut avoir plusieurs écrans : la fenêtre du programme en montre un à la fois. Le canevas en dessine un, avec
+// ce qui est sur tous ; leurs onglets sont au-dessus de la fenêtre, et « + » en ajoute un (« Les écrans », plus bas).
+//
 // Ce que la page garde d'un onglet à l'autre est dans son objet (store.js, ViewPage) : son modèle, ses éléments choisis,
-// son zoom, le sous-onglet montré, ses textes.
+// son zoom, le sous-onglet montré, l'écran dessiné, ses textes.
 
 import { h, s, put, snap, clamp, clone, scopeGlyph } from './util.js';
 import {
@@ -31,7 +34,10 @@ import { GRID, rectOf, initialOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
-import { FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank } from './viewsheet.js';
+import {
+  FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
+  screenTo,
+} from './viewsheet.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
 import { spread, readingOrder } from './viewgeom.js';
@@ -58,6 +64,7 @@ const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['bar', 'indic
 const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
+  nav: 'onglets', goto: 'aller',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -86,6 +93,20 @@ const windowOf = (page) => {
   const w = page.model.window || {};
   return { ...w, w: w.w > 0 ? w.w : 640, h: w.h > 0 ? w.h : 480 };
 };
+// L'écran que le canevas dessine, pour une vue qui en a plusieurs : le premier, tant qu'on n'en a pas choisi un autre.
+// Rien : la vue n'a pas d'écrans — sa fenêtre n'en a qu'un, qui ne se nomme pas.
+const screenOf = (page) => {
+  const screens = screensOf(page.model);
+  return screens.some((x) => x.id === page.screen) ? page.screen : screens[0]?.id || '';
+};
+// Ce que le canevas montre : les éléments de cet écran, et ceux qui sont sur tous — ceux qui ne disent pas le leur, ou
+// qui en nomment un que la vue n'a pas (le cœur les montre partout, et le dit).
+function shownItems(page) {
+  const screens = screensOf(page.model);
+  const screen = screenOf(page);
+  if (!screen) return itemsOf(page);
+  return itemsOf(page).filter((it) => !it.screen || it.screen === screen || !screens.some((x) => x.id === it.screen));
+}
 
 // ------------------------------------------------------------------------------------------------------------------
 // Les variables du VI principal, et les variables globales du projet
@@ -203,8 +224,16 @@ function addItem(page, spec, at = null) {
       if (!isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
       if (spec.kind === 'label') item.text = 'Texte';
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
+      if (spec.kind === 'goto') {
+        // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ».
+        const list = screensOf(m);
+        item.to = list.length > 1 && list[list.length - 1].id === screenOf(page) ? '-1' : '+1';
+      }
       probe = viewItems([{ ...item, x: 0, y: 0 }], [], fields)[0];
     }
+    // Sur l'écran qu'on dessine ; une barre d'écrans, elle, est d'office sur tous.
+    const screen = screenOf(page);
+    if (screen && item.kind !== 'nav') item.screen = screen;
     const size = probe ? sizeOf(probe) : { w: 150, h: 0 };
     const place = at ? { x: Math.max(0, snap(at.x - (size.w || 150) / 2, GRID)), y: Math.max(0, snap(at.y - 20, GRID)) } : freePlace(page, size);
     item.x = place.x;
@@ -261,15 +290,19 @@ function removeItems(page, keys) {
   });
 }
 
-// Recopie des éléments, décalés, sous des noms libres ; les copies sont choisies.
+// Recopie des éléments, décalés, sous des noms libres ; les copies sont choisies. Elles arrivent sur l'écran qu'on
+// dessine — sauf celle d'un élément qui est sur tous les écrans, qui le reste.
 function pasteItems(page, items, shift = 2 * GRID) {
   if (!items.length || handWritten(page)) return;
   const vars = variablesOf(page);
+  const screen = screenOf(page);
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const made = [];
     for (const src of items) {
       const item = clone(src);
+      if (!screen) delete item.screen;
+      else if (item.screen) item.screen = screen;
       // Son nom dit ce qu'il est : un champ qui se règle est un « champ », celui qui se lit un « afficheur ».
       const v = isDecor(item.kind) ? null : variableOf(vars, item.var);
       item.id = freeName(m, item.kind, v ? v.role === 'control' : item.role === 'control');
@@ -334,24 +367,284 @@ function distribute(page, way) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Les écrans
+// ------------------------------------------------------------------------------------------------------------------
+
+// Une vue a un écran, celui de sa fenêtre, tant qu'on n'en ajoute pas : son modèle ne dit alors rien d'eux. Avec
+// plusieurs (« screens », dans l'ordre : le premier est celui que la fenêtre montre au départ), chaque élément dit le
+// sien (« screen »), ou n'en dit aucun : il est sur tous. Un écran a un nom, comme un élément — c'est par lui qu'un
+// bouton d'écran y mène, que la feuille de style le nomme, qu'une variable de texte le dit au diagramme —, et un titre,
+// écrit sur son onglet dans une barre d'écrans.
+
+// Au plus, comme le cœur (kMaxViewScreens, src/view.cpp).
+const SCREENS_MAX = 100;
+
+// Le nom d'un écran neuf : « ecran3 » pour le troisième, ou le premier nom libre après lui.
+function freeScreen(model) {
+  const taken = new Set(screensOf(model).map((x) => x.id));
+  for (let k = taken.size + 1; ; k++) {
+    if (!taken.has('ecran' + k)) return 'ecran' + k;
+  }
+}
+
+// Une vue écrite à la main n'a d'écrans que si sa page garde les éléments de l'outil, qui les montrent et les cachent.
+const screensAllowed = (page) => !handWritten(page) || keepsElements(page);
+
+// Passe le canevas à cet écran ; ce qui était choisi et n'y est pas ne l'est plus (render).
+function showScreen(page, id) {
+  if (!screensOf(page.model).some((x) => x.id === id) || screenOf(page) === id) return;
+  page.screen = id;
+  page.tabbing = null;
+  render();
+  emit('selection');
+}
+
+// Ajoute un écran, après les autres, et y passe. Le premier ajouté fait de ce qui était dessiné le premier écran : la
+// vue en a alors deux. Une barre d'écrans, elle, reste sur tous.
+function addScreen(page) {
+  if (!screensAllowed(page)) return;
+  if (screensOf(page.model).length >= SCREENS_MAX) {
+    toast(`Une vue a ${SCREENS_MAX} écrans au plus.`, 'error');
+    return;
+  }
+  changeView(page, (m) => {
+    let list = screensOf(m);
+    if (!list.length) {
+      list = [{ id: 'ecran1', title: 'Écran 1' }];
+      for (const item of Array.isArray(m.items) ? m.items : []) {
+        if (item && typeof item === 'object' && item.kind !== 'nav') item.screen = 'ecran1';
+      }
+    }
+    m.screens = list;
+    const id = freeScreen(m);
+    list.push({ id, title: `Écran ${id.slice(5)}` });
+    page.screen = id;
+    page.sel = new Set();
+    page.tabbing = null;
+  });
+}
+
+// Ce qui ne va pas dans le nom qu'on veut donner à un écran ; rien s'il convient. Le cœur admet ceux d'un élément
+// (src/view.cpp, isItemName).
+function screenNameProblem(page, id, name) {
+  if (!NAME.test(name) || /^filaire/i.test(name)) return 'Un nom d\'écran : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».';
+  return name !== id && screensOf(page.model).some((x) => x.id === name) ? `Un autre écran porte déjà le nom « ${name} ».` : '';
+}
+
+// Change le nom d'un écran, son titre, ou les deux ({ id, title }) : ce qui le nommait le suit — ses éléments, les
+// boutons d'écran qui y mènent. Un nom qui ne convient pas est refusé, et dit pourquoi.
+function editScreen(page, id, patch) {
+  const name = 'id' in patch ? String(patch.id).trim() : id;
+  const problem = screenNameProblem(page, id, name);
+  if (problem) {
+    toast(problem, 'error');
+    emit('selection');   // le champ reprend le nom de l'écran
+    return;
+  }
+  const current = screenOf(page) === id;
+  changeView(page, (m) => {
+    const screen = screensOf(m).find((x) => x.id === id);
+    if (!screen) return;
+    if ('title' in patch) {
+      if (String(patch.title).trim()) screen.title = String(patch.title).trim();
+      else delete screen.title;
+    }
+    if (name === id) return;
+    screen.id = name;
+    for (const item of Array.isArray(m.items) ? m.items : []) {
+      if (!item || typeof item !== 'object') continue;
+      if (item.screen === id) item.screen = name;
+      if (item.kind === 'goto' && item.to === id) item.to = name;
+    }
+    if (current) page.screen = name;
+  });
+}
+
+// La boîte « Renommer l'écran » : son titre et son nom, changés d'un seul geste.
+async function askScreen(page, id) {
+  const screen = screensOf(page.model).find((x) => x.id === id);
+  if (!screen) return;
+  const state = { title: screen.title || '', id };
+  const message = h('div', { class: 'field-error', role: 'alert' });
+  const read = (key, held) => (document.querySelector(`.dialog [data-key="${key}"]`)?.value ?? held).trim();
+  // Entrée, dans un champ, renomme : un champ de fiche (textInput) ne ferait que rendre le clavier.
+  const entered = (el) => {
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') el.form?.requestSubmit();
+    });
+    return el;
+  };
+  const made = await askForm({
+    title: 'Renommer l\'écran',
+    okLabel: 'Renommer',
+    build: () => [
+      field('Titre', entered(textInput('sc-title', state.title, (value) => {
+        state.title = value.trim();
+      })), 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
+      field('Nom', entered(textInput('sc-id', state.id, (value) => {
+        state.id = value.trim();
+      })), 'Sans accent ni espace. Un bouton d\'écran y mène par ce nom, la feuille de style et le script de la vue le nomment, et une variable de texte le dit au diagramme.'),
+      message,
+    ],
+    submit: () => {
+      const name = read('sc-id', state.id);
+      const problem = screenNameProblem(page, id, name);
+      if (problem) {
+        message.textContent = problem;
+        return undefined;
+      }
+      return { id: name, title: read('sc-title', state.title) };
+    },
+  });
+  if (made && S.tabs.includes(page)) editScreen(page, id, made);
+}
+
+// Avance ou recule un écran dans la liste : le premier est celui que la fenêtre montre au départ, et le rang d'un écran
+// est ce qu'une variable numérique en dit.
+function moveScreen(page, id, by) {
+  changeView(page, (m) => {
+    const list = screensOf(m);
+    const k = list.findIndex((x) => x.id === id);
+    if (k < 0 || k + by < 0 || k + by >= list.length) return;
+    list.splice(k + by, 0, ...list.splice(k, 1));
+    m.screens = list;
+  });
+}
+
+// Recopie un écran, juste après lui, avec ses éléments sous des noms libres, et y passe. Ce qui est sur tous les écrans
+// y est déjà.
+function duplicateScreen(page, id) {
+  if (screensOf(page.model).length >= SCREENS_MAX) {
+    toast(`Une vue a ${SCREENS_MAX} écrans au plus.`, 'error');
+    return;
+  }
+  const vars = variablesOf(page);
+  changeView(page, (m) => {
+    const list = screensOf(m);
+    const k = list.findIndex((x) => x.id === id);
+    if (k < 0) return;
+    m.screens = list;
+    const copy = { id: freeScreen(m), title: `${list[k].title || list[k].id} (copie)` };
+    list.splice(k + 1, 0, copy);
+    if (!Array.isArray(m.items)) m.items = [];
+    for (const src of m.items.filter((it) => it && it.screen === id)) {
+      const item = clone(src);
+      const v = isDecor(item.kind) ? null : variableOf(vars, item.var);
+      item.id = freeName(m, item.kind, v ? v.role === 'control' : item.role === 'control');
+      item.screen = copy.id;
+      m.items.push(item);
+    }
+    page.screen = copy.id;
+    page.sel = new Set();
+    page.tabbing = null;
+  });
+}
+
+// Retire un écran, et ses éléments avec lui. S'il n'en reste qu'un, la vue n'a plus d'écrans : ce qui y était est
+// simplement dans la fenêtre, et plus rien ne dit au diagramme l'écran montré. Le dernier écran d'une vue se retire de
+// même, sans rien emporter. Le geste s'annule.
+function removeScreen(page, id) {
+  let gone = 0;
+  const done = changeView(page, (m) => {
+    const list = screensOf(m);
+    const k = list.findIndex((x) => x.id === id);
+    if (k < 0) return;
+    const rest = list.filter((x) => x.id !== id);
+    const items = Array.isArray(m.items) ? m.items : [];
+    if (rest.length) {
+      gone = items.filter((it) => it && it.screen === id).length;
+      m.items = items.filter((it) => !it || it.screen !== id);
+    }
+    if (rest.length <= 1) {
+      delete m.screens;
+      for (const item of m.items || []) if (item && typeof item === 'object') delete item.screen;
+      if (m.window) delete m.window.screen;
+      page.screen = '';
+    } else {
+      m.screens = rest;
+      page.screen = rest[Math.min(k, rest.length - 1)].id;
+    }
+    const left = new Set((m.items || []).map((it) => it?.id));
+    page.sel = new Set([...page.sel].filter((key) => left.has(key)));
+    page.tabbing = null;
+  });
+  if (done && gone) toast(`L'écran est retiré, avec ${gone > 1 ? `ses ${gone} éléments` : 'son élément'}. Ctrl+Z le rend.`, 'info', 6000);
+}
+
+// Met des éléments sur un écran, ou sur tous (screen vide).
+function moveToScreen(page, keys, screen) {
+  const moved = new Set(keys);
+  changeView(page, (m) => {
+    for (const item of m.items || []) {
+      if (!moved.has(item.id)) continue;
+      if (screen) item.screen = screen;
+      else delete item.screen;
+    }
+  });
+}
+
+// Ce que les menus proposent pour les écrans : ceux de la vue, pour y passer (list) ; de quoi en ajouter ; et de quoi
+// renommer, recopier, ranger ou retirer l'un d'eux — celui qu'on dessine, ou celui dont c'est l'onglet (id).
+function screenMenu(page, id = screenOf(page), list = true) {
+  const screens = screensOf(page.model);
+  const k = screens.findIndex((x) => x.id === id);
+  const none = k < 0;
+  return [
+    ...(list && screens.length ? [...screens.map((x) => ({ label: x.title || x.id, checked: x.id === screenOf(page), action: () => showScreen(page, x.id) })), '-'] : []),
+    { key: 'm-view-screen-add', label: 'Ajouter un écran', disabled: !screensAllowed(page), action: () => addScreen(page) },
+    { key: 'm-view-screen-rename', label: 'Renommer l\'écran…', disabled: none, action: () => askScreen(page, id) },
+    { key: 'm-view-screen-dup', label: 'Dupliquer l\'écran', disabled: none, action: () => duplicateScreen(page, id) },
+    { key: 'm-view-screen-first', label: 'Déplacer vers le début', disabled: none || k === 0, action: () => moveScreen(page, id, -1) },
+    { key: 'm-view-screen-last', label: 'Déplacer vers la fin', disabled: none || k === screens.length - 1, action: () => moveScreen(page, id, 1) },
+    '-',
+    { key: 'm-view-screen-del', label: 'Supprimer l\'écran', danger: true, disabled: none, action: () => removeScreen(page, id) },
+  ];
+}
+
+// Les variables qui peuvent dire l'écran montré : un nombre, son rang à partir de 0, ou un texte, son nom (comme le
+// cœur : viewLinks, src/view.cpp).
+function saysScreen(v) {
+  const { base, rank } = splitType(v.type);
+  return rank === 0 && (v.type === 'string' || isIntBase(base) || isFloatBase(base));
+}
+
+// Le rôle de la variable qui dit l'écran montré, quand la vue le choisit (une variable locale, une globale). Ce qui la
+// montre déjà le suit ; sinon c'est « vars » qui le dit — une commande s'y déclare, un indicateur n'a rien à déclarer.
+function setScreenRole(page, v, role) {
+  const named = (said) => said === v.id || said === v.name;
+  const told = itemsOf(page).some((it) => !isDecor(it.kind) && named(it.var)) || (Array.isArray(page.model.vars) ? page.model.vars : []).some((x) => x && named(x.var));
+  if (told) {
+    setRole(page, { v, type: v.type }, role);
+    return;
+  }
+  if (role !== 'control') return;
+  changeView(page, (m) => {
+    m.vars = [...(Array.isArray(m.vars) ? m.vars : []), { var: v.id, role: 'control' }];
+  });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // L'ordre de tabulation
 // ------------------------------------------------------------------------------------------------------------------
 
-// Ce qui prend le clavier dans la fenêtre : une commande, ou un bloc de HTML (ses liens, ses champs). C'est à eux qu'un
-// rang se donne (« tab ») ; la touche Tab passe par les rangs, du plus petit au plus grand, puis par le reste, dans
-// l'ordre du dessin (viewsheet.js, rankBox).
-const takesKeyboard = (it) => (it.decor ? it.decor === 'html' : !!it.control);
-const ranked = (page) => itemsOf(page).some((item) => tabRank(item));
+// Ce qui prend le clavier dans la fenêtre : une commande, un bloc de HTML (ses liens, ses champs), une barre ou un
+// bouton d'écran. C'est à eux qu'un rang se donne (« tab ») ; la touche Tab passe par les rangs, du plus petit au plus
+// grand, puis par le reste, dans l'ordre du dessin (viewsheet.js, rankBox).
+// Dans une vue à plusieurs écrans, l'ordre se règle écran par écran, sur ce que le canevas montre : la fenêtre ne
+// parcourt que ce qu'elle montre, et ce qui est sur tous les écrans a partout le même rang.
+const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) : !!it.control);
+const ranked = (page) => shownItems(page).some((item) => tabRank(item));
 
-// Donne leurs rangs à des éléments : ranks, nom -> rang (0 : plus de rang). others : ce que deviennent les autres —
-// 'keep', ils gardent le leur ; 'clear', ils le perdent.
+// Donne leurs rangs à des éléments : ranks, nom -> rang (0 : plus de rang). others : ce que deviennent les autres, parmi
+// ceux que le canevas montre — 'keep', ils gardent le leur ; 'clear', ils le perdent.
 function setRanks(page, ranks, others = 'keep') {
+  const seen = new Set(shownItems(page).map((item) => item.id));
   return changeView(page, (m) => {
     for (const item of m.items || []) {
       if (ranks.has(item.id)) {
         if (ranks.get(item.id)) item.tab = ranks.get(item.id);
         else delete item.tab;
-      } else if (others === 'clear') {
+      } else if (others === 'clear' && seen.has(item.id)) {
         delete item.tab;
       }
     }
@@ -359,9 +652,10 @@ function setRanks(page, ranks, others = 'keep') {
 }
 
 // Numérote les commandes d'après leur place : de haut en bas, de gauche à droite, un cadre après l'autre (viewgeom.js).
+// Une barre et un bouton d'écran y ont leur rang, comme une commande.
 function rankByPlace(page) {
   const drawnEls = [...els.values()];
-  const controls = drawnEls.filter((e) => !e.it.decor && e.it.control).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+  const controls = drawnEls.filter((e) => (e.it.decor ? movesScreen(e.it.decor) : e.it.control)).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
   const frames = drawnEls.filter((e) => e.it.decor === 'frame').map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
   if (!controls.length) {
     toast('La vue n\'a pas de commande à numéroter : la touche Tab ne s\'arrête que sur ce qui se règle.', 'info');
@@ -391,7 +685,7 @@ function tabClick(page, it) {
     session.next = 2;
   } else if (had && had < session.next) {
     // Déjà numérotée : la suite repart d'elle, et ce qui venait après perd son rang.
-    setRanks(page, new Map(itemsOf(page).filter((item) => tabRank(item) > had).map((item) => [item.id, 0])));
+    setRanks(page, new Map(shownItems(page).filter((item) => tabRank(item) > had).map((item) => [item.id, 0])));
     session.next = had + 1;
   } else {
     setRanks(page, new Map([[it.key, session.next]]));
@@ -466,13 +760,14 @@ async function newVariable(page) {
   }
 }
 
-// Un élément pour chaque entrée et chaque sortie du VI principal que rien ne montre encore : les commandes à gauche, les
-// indicateurs à droite, comme sur une face-avant.
+// Un élément pour chaque entrée et chaque sortie du VI principal que rien ne montre encore, sur aucun écran : les
+// commandes à gauche, les indicateurs à droite, comme sur une face-avant. Ils arrivent sur l'écran qu'on dessine.
 function addAll(page) {
   if (handWritten(page)) return;
   const fields = fieldsOf(page);
   const vars = variablesOf(page);
   const win = windowOf(page);
+  const screen = screenOf(page);
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const seen = new Set(m.items.filter((it) => !isDecor(it.kind)).map((it) => variableOf(vars, it.var)?.id).filter(Boolean));
@@ -484,6 +779,7 @@ function addAll(page) {
       const control = v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
       const item = { id: freeName(m, kind, control), kind, var: v.id };
+      if (screen) item.screen = screen;
       const size = sizeOf({ type: v.type, control, style: kind, props: item });
       item.x = control ? 40 : Math.max(40, snap(win.w / 2 + 20, GRID));
       item.y = next[String(control)];
@@ -1090,7 +1386,9 @@ function build() {
   const tag = h('div', { class: 'vd-tag' });
   const win = h('div', { class: 'vd-window' }, host, grip);
   const note = h('div', { class: 'vd-hand' });
-  const stage = h('div', { class: 'vd-stage' }, win, tag);
+  // Les écrans de la vue : leurs onglets, au-dessus de la fenêtre, dans la marge du canevas — rien ne s'en déplace.
+  const screens = h('div', { class: 'vd-screens', role: 'tablist', 'aria-label': 'Les écrans de la vue' });
+  const stage = h('div', { class: 'vd-stage' }, screens, win, tag);
   const scroll = h('div', { class: 'vd-scroll' }, stage, note);
   const code = h('div', { class: 'vd-code', hidden: true });
   // L'aperçu : ce qu'il lui faut savoir d'une vue lui est donné d'ici.
@@ -1105,7 +1403,7 @@ function build() {
   });
   scroll.addEventListener('drop', onDrop);
   grip.addEventListener('pointerdown', dragWindow);
-  return { root: h('div', { class: 'vd' }, bar, side, scroll, code, preview), bar, side, scroll, stage, win, sheet, tag, note, code, preview, top, own };
+  return { root: h('div', { class: 'vd' }, bar, side, scroll, code, preview), bar, side, scroll, stage, win, sheet, tag, note, code, preview, top, own, screens };
 }
 
 // Entre quoi varie un nombre que la vue montre, pour l'aperçu : les bornes du premier élément qui le montre et qui en a
@@ -1187,12 +1485,18 @@ function render(force = false) {
   // L'élément que nomme une erreur : il est choisi, et montré.
   let target = null;
   if (page.goto) {
-    if (itemsOf(page).some((it) => it.id === page.goto)) {
+    const aim = itemsOf(page).find((it) => it.id === page.goto);
+    if (aim) {
+      // Il est sur un autre écran que celui qu'on dessine : le canevas y passe.
+      if (aim.screen && aim.screen !== screenOf(page) && screensOf(page.model).some((x) => x.id === aim.screen)) page.screen = aim.screen;
       page.sel = new Set([page.goto]);
       target = page.goto;
     }
     page.goto = null;
   }
+  // Ce qui est choisi se voit : un élément resté sur un autre écran ne l'est plus.
+  const seen = new Set(shownItems(page).map((it) => it.id));
+  if ([...page.sel].some((key) => !seen.has(key))) page.sel = new Set([...page.sel].filter((key) => seen.has(key)));
   renderBar();
   renderPalette();
   renderCanvas(force);
@@ -1303,6 +1607,8 @@ function renderPalette() {
   const decorRow = (kind) => palRow({ kind }, h('span', { class: 'pal-sym vd-sym vs-' + kind }), DECORS[kind], {
     label: 'Un texte : un titre, une légende.', frame: 'Un cadre, qui réunit des éléments sous un titre.',
     image: 'Une image du dossier de la vue.', html: 'Un bloc de HTML, écrit à la main, à sa place dans la fenêtre.',
+    nav: 'Une barre d\'écrans : un onglet par écran de la vue, qui y mène d\'un clic. Elle est d\'office sur tous les écrans.',
+    goto: 'Un bouton d\'écran : il mène à un écran de la vue, au suivant ou au précédent.',
   }[kind]);
   ui.side.classList.toggle('off', hand);
   ui.side.replaceChildren();
@@ -1328,7 +1634,9 @@ function renderPalette() {
       : h('p', { class: 'vd-note', dataset: { key: 'vd-no-globals' } }, 'Le projet n\'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales ».'),
     h('div', { class: 'pal-sub' }, 'Commandes'), CONTROLS.map(kindRow),
     h('div', { class: 'pal-sub' }, 'Indicateurs'), INDICATORS.map(kindRow),
-    h('div', { class: 'pal-sub' }, 'Décor'), Object.keys(DECORS).map(decorRow));
+    h('div', { class: 'pal-sub' }, 'Décor'), Object.keys(DECORS).filter((kind) => !movesScreen(kind)).map(decorRow),
+    // Ce qui mène d'un écran à l'autre, dans la fenêtre du programme.
+    h('div', { class: 'pal-sub', dataset: { key: 'vd-pal-screens' } }, 'Écrans'), Object.keys(DECORS).filter(movesScreen).map(decorRow));
 }
 
 function renderCanvas(force) {
@@ -1339,8 +1647,10 @@ function renderCanvas(force) {
   const vars = variablesOf(page);
   const fields = fieldsOf(page);
   // Ce dont dépend le dessin : les éléments, les variables et leurs types, la fenêtre, les types du projet, les fichiers.
+  const screens = screensOf(page.model);
+  const screen = screenOf(page);
   const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types,
-    page.files, themeOf(page), !!page.tabbing]);
+    page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen]);
   const restyled = styleCanvas(page);
   if (!force && !restyled && signature === drawn) {
     paintSelection();
@@ -1370,10 +1680,14 @@ function renderCanvas(force) {
   ui.tag.textContent = page.tabbing ? 'Ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir. Échap pour finir.'
     : `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '');
   ui.sheet.classList.toggle('tabbing', !!page.tabbing);
-  const list = viewItems(itemsOf(page), vars, fields);
+  renderScreens(page);
+  // L'écran qu'on dessine, comme la page du programme le dit : la feuille de style de la vue peut le nommer.
+  if (screen) ui.top.dataset.ecranMontre = screen;
+  else delete ui.top.dataset.ecranMontre;
+  const list = viewItems(shownItems(page), vars, fields);
   // Chaque boîte porte le nom de son élément, comme dans la page du programme : la feuille de style de la vue le nomme.
   els = drawView(ui.sheet, list, {
-    fields, variables: vars, editing: true, ids: true,
+    fields, variables: vars, editing: true, ids: true, screens, screen,
     value: (it) => initialOf(it.v, it.type, fields),
     image: () => '',
     html: (node, text) => blockHtml(page, node, text),
@@ -1392,10 +1706,11 @@ function renderCanvas(force) {
       e.box.append(h('span', { class: 'vd-rank' + (rank ? '' : ' none'), dataset: { rank: String(rank) }, title: rank ? `Rang de tabulation : ${rank}` : 'Sans rang : après ceux qui en ont un' }, rank ? String(rank) : '·'));
     }
   }
+  dimScreenLinks(page, screens, screen, vars);
   if (!list.length) {
     const some = vars.some((v) => v.scope !== 'local');
     ui.sheet.append(h('div', { class: 'face-empty vd-empty' },
-      h('p', {}, 'La vue est vide.'),
+      h('p', {}, screen ? 'Cet écran est vide.' : 'La vue est vide.'),
       h('p', {}, 'Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici. Un élément se lie à une variable du VI principal : une entrée se règle, une sortie se lit.'
         + (hasGlobals(page) ? ' Ou à une variable globale du projet, que tous ses VI lisent et écrivent : son rôle se choisit dans sa fiche.' : '')),
       some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal'))
@@ -1403,6 +1718,42 @@ function renderCanvas(force) {
   }
   loadImages(page);
   paintSelection();
+}
+
+// Ce qui mène d'un écran à l'autre est éteint sur le canevas quand la fenêtre du programme l'éteindra (startScreens,
+// vue.js) : ce qui ne mène nulle part depuis l'écran dessiné — « Précédent » sur le premier écran, « Suivant » sur le
+// dernier, un écran que la vue n'a pas — ; et, quand la variable de l'écran montré est un indicateur, tout ce qui mène à
+// un autre écran, puisque seul le diagramme choisit. Une balise d'un bloc de HTML qui dit où elle mène (data-vers) suit
+// la même règle. Rien ne s'y clique de toute façon : c'est ce que la fenêtre montrera.
+function dimScreenLinks(page, screens, screen, vars) {
+  if (!screens.length) return;
+  const said = typeof page.model.window?.screen === 'string' ? page.model.window.screen : '';
+  const bound = said ? variableOf(vars.filter(saysScreen), said) : null;
+  const free = !bound || bound.role === 'control';
+  for (const node of ui.sheet.querySelectorAll('[data-vers]')) {
+    if (!('disabled' in node)) continue;
+    const target = screenTo(screens, screen, node.dataset.vers);
+    node.disabled = !target || (!free && target !== screen);
+  }
+}
+
+// Les écrans de la vue, au-dessus de la fenêtre : un onglet chacun, dans l'ordre — celui qu'on dessine est marqué —,
+// puis de quoi en ajouter un. Un clic y passe ; le clic droit le renomme, le recopie, le range, le retire.
+function renderScreens(page) {
+  const screens = screensOf(page.model);
+  const current = screenOf(page);
+  ui.screens.replaceChildren(
+    ...screens.map((x, k) => h('button', {
+      type: 'button', class: 'vd-screen' + (x.id === current ? ' on' : ''), role: 'tab', 'aria-selected': x.id === current ? 'true' : 'false',
+      dataset: { key: 'vd-screen', screen: x.id },
+      title: `L'écran « ${x.id} »${k ? '' : ', que la fenêtre montre au départ'} : un clic le dessine ; le clic droit le renomme, le recopie, le range, le retire`,
+      onclick: () => showScreen(page, x.id),
+    }, x.title || x.id)),
+    h('button', {
+      type: 'button', class: 'vd-screen vd-screen-add', dataset: { key: 'vd-screen-add' }, 'aria-label': 'Ajouter un écran',
+      title: screens.length ? 'Ajouter un écran' : 'Ajouter un écran : la fenêtre en montre alors un à la fois, et ce qui est dessiné ici devient le premier',
+      onclick: () => addScreen(page),
+    }, screens.length ? '+' : '+ Écran'));
 }
 
 function paintSelection() {
@@ -1437,7 +1788,7 @@ function sheetPoint(e) {
 function onDown(e) {
   const page = shown;
   const target = aimed(e);
-  if (!page || handWritten(page) || e.button !== 0 || target.closest('.vd-grip, .vd-empty')) return;
+  if (!page || handWritten(page) || e.button !== 0 || target.closest('.vd-grip, .vd-empty, .vd-screens')) return;
   const zoom = zoomOf(page);
   const box = target.closest('.face-item');
   ui.sheet.focus({ preventScroll: true });
@@ -1596,6 +1947,13 @@ function onContext(e) {
   const page = shown;
   if (!page || handWritten(page)) return;
   e.preventDefault();
+  // L'onglet d'un écran : ce qui se fait de lui.
+  const strip = aimed(e).closest('.vd-screens');
+  if (strip) {
+    const tab = aimed(e).closest('.vd-screen[data-screen]');
+    if (tab) showMenu(e.clientX, e.clientY, screenMenu(page, tab.dataset.screen, false));
+    return;
+  }
   const at = sheetPoint(e);
   const box = aimed(e).closest('.face-item');
   if (!box) {
@@ -1620,6 +1978,10 @@ function onContext(e) {
   if (!page.sel.has(it.key)) choose(page, [it.key]);
   const keys = [...page.sel];
   const forms = it.decor || it.loose ? [] : formsFor(it.type, it.control, fieldsOf(page));
+  // L'écran des éléments choisis, s'ils sont tous sur le même : '' pour « tous », rien s'ils diffèrent.
+  const screens = screensOf(page.model);
+  const places = new Set(chosenItems(page).map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
+  const on = places.size === 1 ? [...places][0] : null;
   showMenu(e.clientX, e.clientY, [
     ...(forms.length > 1 && keys.length === 1 ? [...forms.map(([id, name]) => ({
       label: name, checked: it.style === id, action: () => patchItem(page, it.key, { kind: id, w: null, h: null }),
@@ -1634,6 +1996,11 @@ function onContext(e) {
         ...SPREADS.map(([way, label]) => ({ label, disabled: keys.length < 3, action: () => distribute(page, way) }))],
     } : null,
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
+    screens.length ? {
+      label: 'Mettre sur l\'écran',
+      items: [{ label: 'Tous les écrans', checked: on === '', action: () => moveToScreen(page, keys, '') }, '-',
+        ...screens.map((x) => ({ label: x.title || x.id, checked: on === x.id, action: () => moveToScreen(page, keys, x.id) }))],
+    } : null,
     '-',
     { label: keys.length > 1 ? `Supprimer ces ${keys.length} éléments` : 'Supprimer', hint: 'Suppr', danger: true, action: () => removeItems(page, keys) },
   ]);
@@ -1658,6 +2025,7 @@ export function designerEdit() {
     align: (side) => align(page, side),
     spread: (way) => distribute(page, way),
     tabOrder: tabMenu(page),
+    screens: screenMenu(page),
     addAll: () => addAll(page),
     newVariable: () => newVariable(page),
     takeOver: () => takeOver(page),
@@ -1749,7 +2117,9 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const vars = variablesOf(page);
   const fields = fieldsOf(page);
   const list = handWritten(page) ? [] : viewItems(itemsOf(page), vars, fields);
-  const chosen = list.filter((it) => page.sel.has(it.key));
+  // Ce qui est choisi est sur le canevas : sur l'écran qu'on dessine, ou sur tous.
+  const seen = new Set(shownItems(page).map((it) => it.id));
+  const chosen = list.filter((it) => page.sel.has(it.key) && seen.has(it.key));
   if (chosen.length === 1) {
     itemSheet(rootEl, page, chosen[0], vars, titleLine);
     return;
@@ -1765,7 +2135,8 @@ export function renderViewInspector(rootEl, page, titleLine) {
       h('div', { class: 'insp-actions' },
         [['left', 'Aligner à gauche'], ['right', 'À droite'], ['top', 'En haut'], ['bottom', 'En bas']].map(([side, label]) => h('button', { type: 'button', onclick: () => align(page, side) }, label)),
         chosen.length > 2 ? SPREADS.map(([way, label]) => h('button', { type: 'button', 'data-key': 'vw-spread-' + way, onclick: () => distribute(page, way) }, label)) : null,
-        h('button', { type: 'button', class: 'danger', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')));
+        h('button', { type: 'button', class: 'danger', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')),
+      screenField(page, chosen.map((it) => it.item), 'vw-screen-of'));
     return;
   }
   const hand = handWritten(page);
@@ -1805,6 +2176,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
       (v) => setWindow(page, { end: v })), 'La fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
     field('À la fermeture de la fenêtre', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
       'Fermer la fenêtre arrête le programme sur-le-champ. Ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même (dix secondes au plus).'),
+    screenFields(page, vars),
     h('div', { class: 'insp-sub' }, 'Dossier de la vue'),
     h('p', { class: 'insp-hint', 'data-key': 'vw-files' }, filesText(page)),
     hand ? null : h('p', { class: 'insp-hint' },
@@ -1819,6 +2191,79 @@ export function renderViewInspector(rootEl, page, titleLine) {
         type: 'button', 'data-key': 'vw-take', onclick: () => takeOver(page),
         title: `Écrit ${TAKEN_PAGE} d'après ce dessin, une fois pour toutes : la page est ensuite à vous, à écrire dans le sous-onglet « Page ». Le dessin est gardé.`,
       }, 'Reprendre la page à la main…')));
+}
+
+// L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans.
+function screenField(page, items, key) {
+  const screens = screensOf(page.model);
+  if (!screens.length) return null;
+  const places = new Set(items.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
+  const mixed = places.size > 1;
+  return field('Écran', select(key, mixed ? '?' : [...places][0] ?? '', [...(mixed ? [['?', '(plusieurs)']] : []), ['', 'Tous les écrans'], ...screens.map((x) => [x.id, x.title || x.id])],
+    (v) => v !== '?' && moveToScreen(page, items.map((item) => item.id), v)),
+  'L\'écran où il se voit. Sur tous les écrans, il reste en place quand la fenêtre en change : un titre, une barre d\'écrans, un bouton « Arrêter ».');
+}
+
+// Les écrans, dans la fiche de la vue : celui qu'on dessine — son titre, son nom, sa place dans la liste —, de quoi en
+// ajouter et en retirer ; et la variable qui dit l'écran montré, par laquelle le diagramme le sait ou le choisit.
+function screenFields(page, vars) {
+  if (!screensAllowed(page)) return null;
+  const screens = screensOf(page.model);
+  // Une page écrite à la main nomme elle-même ses écrans : la vue n'en tient que la liste.
+  const hand = handWritten(page);
+  const head = h('div', { class: 'insp-sub', 'data-key': 'vw-screens' }, 'Écrans');
+  if (!screens.length) {
+    return [head,
+      h('p', { class: 'insp-hint', 'data-key': 'vw-one-screen' },
+        'La fenêtre n\'a qu\'un écran. Avec plusieurs, elle en montre un à la fois : '
+        + (hand ? 'dans la page, une balise dit son écran (data-ecran) et ce qui y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l\'écran montré.'
+          : 'on passe de l\'un à l\'autre par une barre d\'écrans ou des boutons posés sur la vue, ou par une variable du diagramme.')),
+      h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'vw-screen-add', onclick: () => addScreen(page) }, 'Ajouter un écran'))];
+  }
+  const current = screenOf(page);
+  const k = screens.findIndex((x) => x.id === current);
+  const own = itemsOf(page).filter((it) => it.screen === current).length;
+  const everywhere = itemsOf(page).filter((it) => !screens.some((x) => x.id === it.screen)).length;
+  // La variable qui dit l'écran montré : un nombre ou un texte, parmi celles que la vue peut lier.
+  const fit = vars.filter(saysScreen);
+  const said = typeof page.model.window?.screen === 'string' ? page.model.window.screen : '';
+  const bound = variableOf(fit, said);
+  const choices = [['', '(aucune)'], ...fit.map((v) => [v.id, `${v.name} — ${typeAbbr(v.type)}, ${scopeWord(v)}`])];
+  if (said && !bound) choices.push([said, `« ${said} » (${variableOf(vars, said) ? 'ni un nombre ni un texte' : 'absente du VI principal' + (hasGlobals(page) ? ' et des variables globales' : '')})`]);
+  const told = !bound ? 'Une variable du VI principal ou une variable globale : un nombre — le rang de l\'écran, à partir de 0 — ou un texte — son nom. '
+    + 'Une commande : la fenêtre la règle à chaque changement d\'écran, et le diagramme change d\'écran en l\'écrivant. Un indicateur : seul le diagramme choisit l\'écran.'
+    : (bound.type === 'string' ? `Elle vaut le nom de l'écran montré : « ${current} » pour celui-ci. ` : `Elle vaut le rang de l'écran montré, à partir de 0 : ${k} pour celui-ci. `)
+      + (bound.role === 'control' ? 'Une commande : la fenêtre la règle à chaque changement d\'écran, et le diagramme change d\'écran en l\'écrivant.'
+        : 'Un indicateur : seul le diagramme choisit l\'écran. Tant qu\'il tourne, la barre et les boutons d\'écran ne se cliquent pas.')
+      + ' Une valeur qui ne désigne aucun écran laisse la fenêtre où elle est.';
+  return [head,
+    h('p', { class: 'insp-hint', 'data-key': 'vw-screen-count' },
+      hand ? `${screens.length} écran${screens.length > 1 ? 's' : ''}, que la page nomme : une balise qui porte data-ecran n'est montrée que sur le sien, et ce qui porte data-vers y mène d'un clic. `
+        + 'Cette liste dit leurs noms, leurs titres et leur ordre ; la page, elle, ne change que dans le sous-onglet « Page ».'
+        : `${screens.length} écran${screens.length > 1 ? 's' : ''}. Celui-ci a ${own} élément${own > 1 ? 's' : ''} à lui` + (everywhere > 1 ? `, et les ${everywhere} éléments de tous les écrans` : everywhere ? ', et l\'élément de tous les écrans' : '') + '.'),
+    field(hand ? 'Écran' : 'Écran dessiné', select('vw-screen', current, screens.map((x, n) => [x.id, `${n + 1}. ${x.title || x.id}`]), (v) => showScreen(page, v)),
+      (hand ? 'Celui dont on règle ici le titre, le nom et la place dans la liste. ' : 'Celui que le canevas montre, comme ses onglets au-dessus de la fenêtre. ')
+      + 'Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
+    field('Titre de l\'écran', textInput('vw-screen-title', screens[k].title ?? '', (v) => editScreen(page, current, { title: v })),
+      hand ? 'Ce que « filaire.ecrans » en dit au script de la page ; vide : son nom. Les onglets écrits dans la page gardent leur texte.' : 'Écrit sur son onglet, dans une barre d\'écrans ; vide : son nom.'),
+    field('Nom de l\'écran', textInput('vw-screen-id', current, (v) => editScreen(page, current, { id: v })),
+      hand ? `La page le nomme : data-ecran="${current}" sur ses balises, data-vers="${current}" sur ce qui y mène. Le changer ici ne change pas la page : changez-le aussi dans le sous-onglet « Page ».`
+        : `Un bouton d'écran y mène par ce nom ; la feuille de style le nomme, « :root[data-ecran-montre="${current}"] », et le script aussi, « filaire.afficher('${current}') ».`),
+    h('div', { class: 'insp-actions' },
+      h('button', { type: 'button', 'data-key': 'vw-screen-add', onclick: () => addScreen(page) }, 'Ajouter'),
+      hand ? null : h('button', { type: 'button', 'data-key': 'vw-screen-dup', onclick: () => duplicateScreen(page, current) }, 'Dupliquer'),
+      h('button', { type: 'button', 'data-key': 'vw-screen-first', disabled: k === 0 ? true : null, title: 'Déplacer cet écran vers le début de la liste', onclick: () => moveScreen(page, current, -1) }, 'Vers le début'),
+      h('button', { type: 'button', 'data-key': 'vw-screen-last', disabled: k === screens.length - 1 ? true : null, title: 'Déplacer cet écran vers la fin de la liste', onclick: () => moveScreen(page, current, 1) }, 'Vers la fin'),
+      h('button', {
+        type: 'button', class: 'danger', 'data-key': 'vw-screen-del', onclick: () => removeScreen(page, current),
+        title: hand ? 'Retirer cet écran de la liste, et ses éléments du dessin gardé. Ce que la page range sur lui (data-ecran) ne serait plus montré : retirez-le aussi de la page.'
+          : 'Retirer cet écran, et ses éléments avec lui',
+      }, 'Supprimer')),
+    field('Variable de l\'écran montré', select('vw-screen-var', bound ? bound.id : said, choices, (v) => setWindow(page, { screen: v })), told),
+    bound && roleChosen(bound) ? field('Son rôle', select('vw-screen-role', bound.role === 'control' ? 'control' : 'indicator',
+      [['indicator', 'Indicateur : le diagramme choisit l\'écran'], ['control', 'Commande : la fenêtre la règle']], (v) => setScreenRole(page, bound, v)),
+    isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
+  ];
 }
 
 function filesText(page) {
@@ -1879,9 +2324,12 @@ function takenOver(page) {
   const entries = [];
   const linked = [];
   let scripts = 0;
+  const screens = screensOf(page.model);
   for (const it of viewItems(itemsOf(page), vars, fields)) {
     const size = sizeOf(it);
     const e = { id: it.key, item: it.item, x: Number(it.item.x) || 0, y: Number(it.item.y) || 0, w: it.item.w > 0 ? it.item.w : size.w, h: it.item.h > 0 ? it.item.h : size.h };
+    // Son écran, si la vue l'a : la page ne le montre que sur lui.
+    if (screens.some((x) => x.id === it.item.screen)) e.screen = it.item.screen;
     // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas.
     e.outside = e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0);
     if (it.decor) {
@@ -1901,7 +2349,7 @@ function takenOver(page) {
     }
     entries.push(e);
   }
-  return { html: pageOf(entries), entries, scripts, linked: linked.filter((v) => v.scope === 'local' || isGlobal(v)) };
+  return { html: pageOf(entries, screens), entries, scripts, linked: linked.filter((v) => v.scope === 'local' || isGlobal(v)) };
 }
 
 // Écrit la page de la vue d'après son dessin, une fois pour toutes, et la rend à l'utilisateur : la vue devient une vue
@@ -2026,11 +2474,13 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     h('button', { type: 'button', 'data-key': 'vi-front', onclick: () => reorder(page, [key], true) }, 'Devant'),
     h('button', { type: 'button', 'data-key': 'vi-back', onclick: () => reorder(page, [key], false) }, 'Derrière'),
     h('button', { type: 'button', class: 'danger', 'data-key': 'vi-del', onclick: () => removeItems(page, [key]) }, 'Supprimer'));
+  // Son écran, dans une vue qui en a plusieurs.
+  const where = screenField(page, [it.item], 'vi-screen');
   if (it.decor) {
     put(rootEl,
       titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
-      h('p', { class: 'insp-kind' }, 'Décor de la vue'),
-      name);
+      h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : 'Décor de la vue'),
+      name, where);
     if (it.decor === 'label') {
       put(rootEl,
         text('text', 'Texte', 'Ce qui est écrit dans la fenêtre.', true),
@@ -2057,6 +2507,25 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         field('Fichier', select('vi-src', now, choices, (v) => set({ src: v })), `Une image du dossier de la vue, ${page.dir} : elle entre dans le programme à la compilation.`),
         h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'vi-import', onclick: () => importImage(page, key) }, 'Importer une image…')),
         text('alt', 'Texte de remplacement', 'Ce que lit un lecteur d\'écran ; vide pour une image de décor.'));
+    } else if (movesScreen(it.decor)) {
+      const screens = screensOf(page.model);
+      if (!screens.length) {
+        put(rootEl, h('p', { class: 'insp-hint warn', 'data-key': 'vi-no-screens' },
+          `La vue n'a pas d'écrans : ${it.decor === 'nav' ? 'cette barre n\'a rien à montrer' : 'ce bouton ne mène nulle part'}. « + Écran », au-dessus de la fenêtre, en ajoute un.`));
+      }
+      if (it.decor === 'goto') {
+        const to = typeof it.props.to === 'string' ? it.props.to : '';
+        const choices = [['+1', 'L\'écran suivant'], ['-1', 'L\'écran précédent'], ...screens.map((x) => [x.id, `« ${x.title || x.id} »`])];
+        if (!choices.some(([id]) => id === to)) choices.unshift([to, to ? `« ${to} » (pas un écran de la vue)` : '(nulle part)']);
+        put(rootEl,
+          field('Mène à', select('vi-to', to, choices, (v) => set({ to: v })),
+            'Un écran de la vue, ou celui qui suit ou précède l\'écran montré : au premier, « précédent » ne se clique pas ; au dernier, « suivant » non plus.'),
+          text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le titre de l\'écran où il mène, « Suivant » ou « Précédent ».'));
+      } else {
+        put(rootEl,
+          field('Sens', select('vi-dir', it.props.dir === 'v' ? 'v' : '', [['', 'En ligne'], ['v', 'En colonne']], (v) => set({ dir: v })),
+            'Ses onglets côte à côte, ou l\'un sous l\'autre. Elle en a un par écran de la vue, dans leur ordre, qui porte son titre.'));
+      }
     } else {
       put(rootEl,
         field('HTML', textInput('vi-html', it.props.html ?? '', (v) => set({ html: v.replace(/\s+$/, '') }), true),
@@ -2084,7 +2553,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
       : control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
         : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
-    name,
+    name, where,
     field('Variable', select('vi-var', it.loose ? (it.missing ? it.item.var : '') : it.v.id, varChoices, (v) => bindItem(page, key, v)),
       'La variable qu\'il montre, du VI principal ou parmi les globales du projet : une entrée se règle, une sortie se lit ; une variable locale et une globale ont le rôle choisi plus bas.'));
   // Sa forme : celles qui conviennent à sa variable ; sans variable, celles de la palette.

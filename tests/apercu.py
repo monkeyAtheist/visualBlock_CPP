@@ -78,6 +78,10 @@ docs/vue-style.png : le même onglet de DemoVueDessinee, sur son sous-onglet « 
 plus en cours d'écriture, et la liste ouverte sur les couleurs du thème (la vue web, troisième étape, après la 0.62).
 docs/vue-theme.png : le même encore, la vue réglée sur le thème « Sombre » dans sa fiche : le canevas la montre sombre, dans
 l'éditeur resté clair (la vue web, troisième étape, après la 0.62).
+docs/vue-ecrans.png : l'onglet « Vue web » de DemoVueEcrans : les onglets de ses trois écrans au-dessus de la fenêtre du
+canevas, l'écran « Mesures » dessiné avec ce qui est sur tous — la barre d'écrans, « Précédent », « Suivant » —, la section
+« Écrans » de la palette, et, dans la fiche de la vue, ses écrans et la variable de l'écran montré (plusieurs écrans dans une
+même fenêtre, après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
 à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
 de la page (la vue web, troisième étape, après la 0.62).
@@ -1096,6 +1100,25 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(1650, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-theme.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Les écrans d'une vue (après la 0.62) : l'onglet « Vue web » de DemoVueEcrans — au-dessus de la fenêtre du canevas, les
+    # onglets de ses trois écrans ; l'écran « Mesures » dessiné, avec ce qui est sur tous : le titre, la barre d'écrans, les
+    # boutons « Précédent » et « Suivant », le bouton « Arrêter ». La palette est descendue à sa section « Écrans », et la
+    # fiche de la vue à ses écrans et à la variable de l'écran montré : chacune défile jusqu'au bout. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueEcrans")
+    editeur.locator('.tree-row.view[data-project="DemoVueEcrans"]').click()
+    editeur.locator('.vd-screen[data-screen="mesures"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="courbe"]').wait_for()
+    for dedans in ('.vd-side [data-key="vd-pal-screens"]', '#inspector [data-key="vw-screen-var"]'):
+        editeur.locator(dedans).evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+            if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) { s.scrollTop = s.scrollHeight; return; } } }""")
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-ecrans.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # L'aperçu d'une vue : le sous-onglet « Aperçu » de DemoVueDessinee. À droite, la page de la vue, jouée sans compiler ; à

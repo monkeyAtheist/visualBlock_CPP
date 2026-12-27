@@ -66,6 +66,7 @@ function editMenu() {
     { key: 'm-view-align', label: 'Aligner', disabled: !drawn.several, items: drawn.sides.map(([side, label]) => ({ key: 'm-view-align-' + side, label, action: () => drawn.align(side) })) },
     { key: 'm-view-spread', label: 'Répartir', disabled: !drawn.many, items: drawn.spreads.map(([way, label]) => ({ key: 'm-view-spread-' + way, label, action: () => drawn.spread(way) })) },
     { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
+    { key: 'm-view-screens', label: 'Écrans', items: drawn.screens },
     '-',
     { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
     { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
