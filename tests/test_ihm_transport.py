@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RESOURCES = os.path.join(ROOT, "resources")
 BANC = os.path.join(HERE, "banc_ihm.cpp")
 TRANSPORT = os.path.join(RESOURCES, "panel_transport.cpp")
+PANNEAU = os.path.join(RESOURCES, "fl_panel.h")
 LIAISON = os.path.join(RESOURCES, "link_transport.cpp")
 FENETRE = os.path.join(RESOURCES, "ihm_transport.cpp")
 WARNINGS = ["-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror"]
@@ -341,6 +342,39 @@ def verifie_trace(lance):
 
 def test_trace_demandee_par_la_page(lance):
     verifie_trace(lance)
+
+
+NAISSANCES = 6
+
+
+def verifie_naissances(lance):
+    i = lance("--naissances")
+    i.attend(lambda p: p.valeurs.get("tours", 0) >= 3)
+    for k in range(1, NAISSANCES + 1):
+        # 50 ms : plus que la cadence des états (un tous les 33 ms). La demande qui suit ne doit pas y être retenue : il
+        # faut qu'elle passe d'un trait du verrou à l'état qu'elle rassemble, devant la commande qui attend derrière elle.
+        time.sleep(0.05)
+        reglage = threading.Thread(target=i.regle, args=("verrou", k), daemon=True)
+        reglage.start()
+        # 20 ms : le réglage est arrivé au banc, qui retient son verrou 100 ms ; la demande d'état vient s'y ranger.
+        time.sleep(0.02)
+        i.etat()
+        reglage.join(15)
+        assert not reglage.is_alive(), k
+        # La commande née derrière cette demande : l'état suivant la porte, à sa valeur de départ.
+        i.attend(lambda p: p.valeurs.get(f"ne{k}") == 7, 3)
+    assert i.regle("ne1", 12)[1]["ok"] is True and i.etat(0)["values"]["ne1"] == 12
+    assert i.regle("stop", True)[1]["ok"] is True
+    i.attend(lambda p: p.fini)
+
+
+def test_une_commande_qui_nait_en_route_arrive_a_la_page(lance):
+    """Une commande qui naît pendant que le programme tourne — une variable locale, au départ du diagramme ou d'un sous-VI —
+    est dite à la page par l'état qui suit, même quand une demande d'état se rassemble à l'instant où elle s'inscrit : le
+    banc range chaque naissance derrière une demande qui attend le verrou des emplacements (tests/banc_ihm.cpp, Latch).
+    Une variable qui prenait sa version avant de s'inscrire (jusqu'à la 0.62) n'arrivait alors jamais : l'état rassemblé
+    sans elle portait déjà sa version, et la page ne redemande que ce qui a changé depuis."""
+    verifie_naissances(lance)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -1082,7 +1116,8 @@ def test_fenetre_fermee_a_la_fin_sans_au_revoir(lance, tmp_path):
 # Sous ASan et UBSan, puis des fautes posées dans la source
 # ----------------------------------------------------------------------------------------------------------------------
 
-VERIFICATIONS = [verifie_fichiers, verifie_jeton_et_hote, verifie_attend_la_page, verifie_pas_de_page, verifie_valeurs, verifie_trace, verifie_fermeture,
+VERIFICATIONS = [verifie_fichiers, verifie_jeton_et_hote, verifie_attend_la_page, verifie_pas_de_page, verifie_valeurs, verifie_trace, verifie_naissances,
+                 verifie_fermeture,
                  verifie_rechargement, verifie_page_qui_reparle, verifie_retardataire, verifie_au_revoir_retardataire, verifie_au_revoir_avant_bonjour,
                  verifie_deux_pages, verifie_arret_demande, verifie_arret_trop_long, verifie_fin,
                  verifie_ferme_a_la_fin, verifie_erreur, verifie_dialogues, verifie_saisie_annulee, verifie_console, verifie_dialogue_fenetre_fermee,
@@ -1186,3 +1221,22 @@ def test_les_essais_voient_les_fautes(tmp_path, lance, nom, ancre, remplace, ver
             verification(lanceur, tmp_path)
         else:
             verification(lanceur)
+
+
+def test_les_essais_voient_une_version_prise_avant_l_inscription(tmp_path, lance):
+    """La même preuve pour fl_panel.h : une variable y prend de nouveau sa version avant de s'inscrire, comme jusqu'à la
+    0.62, et l'essai des naissances le voit. La faute ne se montre que si la demande d'état repasse devant la commande
+    qui attend le verrou ; il suffit que cela arrive à l'une des six naissances."""
+    with open(PANNEAU, encoding="utf-8") as f:
+        source = f.read()
+    ancre = ("        fl::panel::add(*this);   // la valeur de départ que donne l'exécution, s'il y en a une, la remplace\n"
+             "        const std::lock_guard<std::mutex> lock(mu_);\n"
+             "        changed_ = fl::panel::nextVersion();\n")
+    assert source.count(ancre) == 1, source.count(ancre)
+    d = tmp_path / "src"
+    d.mkdir()
+    (d / "fl_panel.h").write_text(source.replace(ancre, "        changed_ = fl::panel::nextVersion();\n        fl::panel::add(*this);\n"), encoding="utf-8")
+    # Le dossier du mutant passe avant celui des ressources : c'est son fl_panel.h que le banc prend.
+    mutant = compile_(tmp_path, "mutant", "-O0", includes=(str(d), RESOURCES))
+    with pytest.raises(AssertionError):
+        verifie_naissances(lambda *args, **k: lance(*args, exe=mutant, **k))
