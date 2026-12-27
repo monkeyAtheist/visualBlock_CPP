@@ -581,13 +581,15 @@ def enregistre(page):
 
 def test_l_onglet_de_la_vue_web(atelier):
     """La ligne « Vue web », sous le projet, ouvre l'onglet de sa vue. À gauche, la palette : les variables du VI principal
-    — leur portée, leur rôle, et combien d'éléments les montrent —, puis les commandes, les indicateurs et le décor qu'on
-    peut poser. Au milieu, la fenêtre du programme à sa taille, ses éléments à leur place. À droite, la fiche de la vue et
-    de sa fenêtre ; un élément choisi y montre la sienne, et la barre s'applique à lui. Rien n'est modifié tant qu'on ne
-    change rien, et recharger la page retrouve l'onglet."""
+    — leur portée, leur rôle, et combien d'éléments les montrent —, les variables globales du projet (ici, il n'en a pas :
+    la palette dit où elles se déclarent ; tests/test_ui_globales_ihm.py), puis les commandes, les indicateurs et le décor
+    qu'on peut poser. Au milieu, la fenêtre du programme à sa taille, ses éléments à leur place. À droite, la fiche de la
+    vue et de sa fenêtre ; un élément choisi y montre la sienne, et la barre s'applique à lui. Rien n'est modifié tant
+    qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Commandes", "Indicateurs", "Décor"]
+    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor"]
+    assert page.locator('.vd-side [data-key="vd-no-globals"]').inner_text() == "Le projet n'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales »."
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "1"], ["tours", "tours", "1"],
                          ["seuil", "seuil", "1"], ["memo", "mémo", "1"]]

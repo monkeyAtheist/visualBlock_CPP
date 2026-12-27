@@ -178,7 +178,9 @@ async function start() {
   const types = Array.isArray(panel.types) ? panel.types : [];
   setNamedTypes(() => types);
   const fields = (name) => types.find((t) => t.name === name)?.fields || [];
-  const items = sheetItems(Array.isArray(panel.variables) ? panel.variables : [], Array.isArray(panel.items) ? panel.items : [], (v) => v.type, fields);
+  // « globals » : les variables globales du projet posées sur la face-avant, leur type résolu par le programme.
+  const items = sheetItems(Array.isArray(panel.variables) ? panel.variables : [], Array.isArray(panel.items) ? panel.items : [], (v) => v.type, fields,
+    Array.isArray(panel.globals) ? panel.globals : []);
   const live = newLive();
   const ctx = { fields, post: (wire) => request('/set', wire), els: () => els, items: () => items };
   let online = false;   // le programme a répondu : un réglage lui part aussitôt

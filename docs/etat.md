@@ -17,14 +17,14 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 44 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 45 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 43 (`examples/`) |
+| Exemples | 44 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 35 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
 | Éditeur | 59 fichiers, 32 000 lignes (`web/js/` : 58 modules, et `filaire.js`, que les programmes à vue web servent à leur page) |
-| Essais | 177 suites pytest, un peu plus de 2 000 essais, 90 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 179 suites pytest, un peu plus de 2 000 essais, 92 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -57,6 +57,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   ses variables. Elle se dessine dans l'éditeur (l'onglet « Vue web » : palette, canevas, propriétés ; `DemoVueDessinee`),
   ou s'écrit à la main, en HTML, CSS et JavaScript, avec `filaire.js` (`DemoVueWeb`). Essayée sous Linux dans Chromium, et
   sous Wine pour l'outil et le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
+  projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
+  montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
+  Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -107,7 +111,8 @@ L'éditeur visuel : la section suivante.
 Le 26 décembre à 17 h 44 (temps universel), l'utilisateur a répondu aux trois questions qui pesaient sur l'éditeur visuel :
 une seule vue par programme « pour commencer », plusieurs étant « à étudier » ; des positions en pixels mises à l'échelle
 de la fenêtre, « Oui cela me convient » ; les variables globales liées, intéressantes, après une étude.
-`docs/face-avant.md` garde son message. Fait sur une branche à part, sans changer le numéro de version :
+`docs/face-avant.md` garde son message. Fait sans changer le numéro de version, et dans `main` depuis le 27 décembre
+(0 h 53, temps universel) :
 - l'onglet « Vue web » de l'éditeur, qu'ouvre une ligne sous le projet : la palette (les variables du VI principal, les
   formes, le décor), le canevas, qui est la fenêtre du programme à sa taille, et la fiche de la fenêtre ou de l'élément
   choisi ; poser, lier, déplacer, redimensionner, aligner, copier ; annuler, enregistrer (Ctrl+S, et avant chaque
@@ -168,8 +173,69 @@ que le programme aura (`docs/face-avant.md`, décision 36 et « Ouvert »).
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC ; l'onglet « Vue web » dans la fenêtre d'Edge ou de Chrome de son PC ; la
 fenêtre d'une vue sur un écran (agrandie, en plein écran). La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
 Les deux études qu'il a demandées — plusieurs vues, les variables globales sur une IHM — sont dans le document de
-conception de l'UI designer, hors du dépôt ; `docs/face-avant.md` (« Ouvert ») dit ce qu'il lui reste à trancher.
+conception de l'UI designer, hors du dépôt. Il a tranché la seconde le 27 décembre : c'est la section suivante ;
+`docs/face-avant.md` (« Ouvert ») dit ce qu'il lui reste à trancher de la première.
 Ce qui reste du lot 6 : `docs/feuille-de-route.md`.
+
+## Après la 0.62, pas encore dans une version : les variables globales sur une IHM
+
+Le 27 décembre à 1 h 17 (temps universel), après avoir lu l'étude qu'il avait demandée la veille, l'utilisateur a répondu
+par carte à « Lier les variables globales aux IHM : le faire, et à quel moment ? » : « Oui, avant l'étape 3 » — « Un lot à
+part, pour la face-avant et la vue web, dès que l'étape 2 est relue. » `docs/face-avant.md` garde la carte, ce qui lui a été
+annoncé avant de commencer, et ce que le lot a tranché (décisions 38 à 48). Fait sur une branche à part, sans changer le
+numéro de version :
+- sur la face-avant d'un VI, celle du VI principal comme celle d'un VI exécuté seul : le clic droit sur la feuille pose une
+  globale du projet, en commande ou en indicateur ; sa fiche règle sa forme et son rôle ; le VI l'enregistre (`"global"`,
+  format 45, que seuls ces VI prennent) ; la commande d'arrêt de l'IHM peut être une globale ;
+- dans l'onglet « Vue web » : une section « Variables globales » dans la palette ; un élément se lie à une globale comme à
+  une variable du VI principal, et sa fiche lui donne son rôle ; « vars » et la commande d'arrêt d'une vue en nomment aussi ;
+- dans le programme : une globale liée est une commande ou un indicateur de l'espace `flg` (`fl_globals.h`), que tous les
+  VI — sous-VI, tâches, VI génériques — lisent et écrivent sous son verrou ; la fenêtre la règle et la montre ; un graphe
+  déroulant reçoit chacune de ses écritures ; `filaire.js` la donne à une page écrite à la main (`globale: true`) ;
+- les règles de cette première version : les types qui vont déjà sur une IHM ; une constante est toujours un indicateur ;
+  un bouton commute sur une globale, il ne s'y arme pas ; un avertissement quand le diagramme écrit une globale que la
+  fenêtre règle ; sans IHM (console, DLL, bibliothèque, `--sans-ihm`), le code généré est le même à l'octet près ;
+- la page « Variables globales » dit sur quelles faces-avant chaque globale est posée et si la vue web la lie, et refuse
+  de supprimer une globale tant qu'elle est montrée ; un VI dont le fichier montre une globale disparue est corrigé à
+  l'ouverture ;
+- l'exemple `DemoGlobalesIHM` : un banc de mesure dont le VI principal n'a pas une variable ; sa fenêtre règle la consigne
+  et montre ce que deux sous-VI mesurent et jugent ; l'aide (« Variables globales », « Face-avant », « IHM du programme »,
+  « Vue web »).
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le cœur — le modèle et le format 45, l'analyse, le code généré avec et sans
+IHM, le programme qui tourne (sous-VI, tâches, VI générique, code écrit à la main), les types, la vue web, le serveur de
+l'éditeur (`tests/test_globales_ihm.py`, 17 essais) ; dans Chromium, la face-avant, l'onglet « Vue web », la page
+« Variables globales », la fenêtre du programme, l'exemple, l'aide (`tests/test_ui_globales_ihm.py`, 9 essais) ; sous Wine
+avec MinGW-w64 croisé, le programme de `DemoGlobalesIHM` et l'un de ses sous-VI exécuté seul (`tests/test_windows.py`,
+16 essais) ; `tools/controles.sh`, sans remarque. Rejouées avec cela, 99 suites : les 74 de l'éditeur, puisque le nouvel
+exemple entre dans l'arborescence de chacune, et 25 du cœur et du runtime — la face-avant, l'IHM, la vue (ses deux
+étapes), les serveurs de la face-avant et de l'IHM, les variables, les tâches, l'API, le cœur, la fenêtre, les onze suites
+du format à venir, l'embarquement, Windows. 995 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun
+n'échoue.
+Quatre essais anciens ont été retouchés en chemin, et leurs suites rejouées :
+- `test_vue_web.py::test_ce_qui_ne_se_lie_pas` et `test_vue_dessinee.py::test_ce_qu_un_element_ne_montre_pas` attendaient
+  qu'une vue refuse une variable globale : c'était la règle d'avant. Ils disent maintenant ce qu'une vue refuse encore, et
+  ce qu'elle lie ;
+- `test_ui_variables.py::test_globales_dans_les_vi` cherchait son projet « Global » par un morceau de nom, que
+  `DemoGlobalesIHM` contient aussi : il le cherche par son nom exact ;
+- `test_ui_projets.py::test_clic_droit_dans_l_arborescence` comptait sur une arborescence qui tenait, à 3 pixels près,
+  avec 43 exemples : la limite avec la palette y descend de 100 pixels de plus.
+Les écrans nouveaux ont été regardés dans les deux thèmes ; la capture `docs/globales-ihm.png` vient de son bloc de
+`tests/apercu.py`, joué seul. La limite du code écrit à la main a été constatée en compilant : sur une globale liée, la
+lecture, l'affectation et `get()` passent ; `+=`, `++`, `auto`, l'adresse et une référence non constante sont refusés.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; l'exemple et les deux écrans dans la fenêtre d'Edge ou de Chrome de son
+PC. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites de cette première version.** Un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit, quand la globale
+est liée à l'IHM, une commande ou un indicateur du runtime (`flrt::Control<T>`, `flrt::Indicator<T>`) : il la lit et lui
+affecte une valeur comme avant, mais `+=`, `++`, son adresse ou une méthode de son type ne se compilent plus
+(`flg::x.get()` en rend une copie). Chaque IHM lie les siennes : une globale posée sur la face-avant d'un sous-VI n'est pas
+pour autant dans la fenêtre d'un programme dont l'IHM est celle du VI principal ou une vue web.
+**Choisi sans lui, et modifiable** : une globale montrée ne se supprime pas, plutôt que de perdre ses éléments en silence ;
+le diagramme qui écrit une globale que la fenêtre règle est averti, non refusé.
+**Laissé en l'état, et vu en passant** : une variable du VI principal à la fois sur l'IHM et partagée entre des tâches se
+lit et s'écrit sous le verrou de l'IHM, sans celui que les tâches se partagent — c'était déjà le cas avant ce lot, qui ne
+l'a corrigé que pour les globales.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -287,6 +353,8 @@ donne sous un vrai Windows.
 - L'IHM d'un programme : aucune, la face-avant de son VI principal, ou une vue web — l'une ou l'autre (23 h 24).
 - Pour une vue web, c'est le modèle du designer qui fait foi, non le HTML sur le disque (26 décembre, par carte).
 - Une seule vue web par programme pour commencer ; des positions en pixels, mises à l'échelle de la fenêtre (26 décembre, 17 h 44).
+- Les variables globales du projet se lient aux IHM, la face-avant comme la vue web, dans un lot à part fait avant l'étape 3
+  de la vue web (27 décembre, par carte).
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
@@ -300,14 +368,17 @@ donne sous un vrai Windows.
 - **« Pas possible de bouger la fenêtre »** (25 décembre, 17 h 46) : pris comme un réglage qu'il demande, non comme
   un défaut qu'il constate ; il lui a été dit de corriger si la fenêtre refuse réellement de bouger chez lui.
 - **La vue web** (26 décembre) : il a demandé d'étudier, avant de décider, plusieurs vues dans un programme et les variables
-  globales liées à une IHM ; les deux études lui ont été remises dans le document de conception, et les deux décisions lui
-  reviennent. Deux questions restent sans réponse : ce qu'il attend de SDL ; s'il admet une bibliothèque tierce dans les
+  globales liées à une IHM ; les deux études lui ont été remises dans le document de conception. Il a tranché pour les
+  globales le 27 décembre ; pour plusieurs vues, la décision lui revient. Deux questions restent sans réponse : ce qu'il attend de SDL ; s'il admet une bibliothèque tierce dans les
   programmes SDL. Et une règle changée en faisant la première étape, dite à sa livraison, restée sans réaction : les entrées
   et les sorties du VI principal se lient d'office, seules les locales se déclarent dans le modèle. Et une question née
   de la rencontre avec le thème sombre : dans l'éditeur en sombre, le canevas de la vue suit le thème, alors que la fenêtre
   du programme reste claire — à lui montrer, et savoir s'il préfère un canevas toujours clair.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
+- **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
+  lui, à lui dire : une globale posée sur une face-avant ou liée par la vue ne se supprime pas tant qu'on n'a pas retiré
+  son élément ; le diagramme qui écrit une globale que la fenêtre règle reçoit un avertissement, pas un refus.
 - **Le navigateur de fichiers** (26 décembre) : deux questions attendent sa réponse — si « un vrai file browser pour les
   projets » voulait dire ces boîtes (importer, ouvrir, créer), comme on l'a lu, ou un panneau des fichiers du projet dans
   l'éditeur ; et s'il veut la boîte de Windows, à la place de celle de Filaire ou à côté. À constater chez lui : ses
@@ -342,10 +413,16 @@ donne sous un vrai Windows.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Onze suites écrivent un VI « au format à venir » (45 aujourd'hui) :
+  pas reste lisible par la version d'avant. Onze suites écrivent un VI « au format à venir » (46 aujourd'hui) :
   elles sont à avancer avec `kViFormat`.
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
+- **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait échouer
+  deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la hauteur de
+  l'arborescence. Après avoir ajouté un exemple, jouer les 74 suites `test_ui_*` : 34 minutes ici, l'une après l'autre.
+- **Une règle qui change laisse des essais qui la tenaient.** Deux essais attendaient encore qu'une vue web refuse une
+  variable globale, hors des suites du lot : avant de dire qu'une règle a changé, chercher son ancien message dans
+  `tests/` (`grep`).
 
 ## Les documents
 

@@ -7,6 +7,7 @@ import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
 import { Doc, setGlobalsProvider } from './doc.js';
 import { shapeOf } from './plot.js';
+import { namesGlobal } from './viewsheet.js';
 import {
   defaultValue, BASE_TYPES, ITEM_TYPES, splitType, isTypeName, hasItem, setNamedTypes, typeAbbr, cppType, isCluster, isGenericType,
 } from './types.js';
@@ -177,7 +178,7 @@ export function setRunArgs(project, text) {
 }
 
 // Les documents tiennent d'ici les variables globales de leur projet.
-setGlobalsProvider((project) => projectInfo(project)?.globals || []);
+setGlobalsProvider((project) => projectInfo(project)?.globals ?? null);
 
 // Refus attendu d'une action (nom déjà pris, variable encore utilisée…) : il s'explique à
 // l'utilisateur, sans être une anomalie à consigner.
@@ -634,6 +635,9 @@ async function loadVi(project, name) {
   S.tabs.push(doc);
   if (doc.repaired) {
     toast(`« ${name} » : ${doc.repaired === 1 ? 'un fil invalide a été retiré' : doc.repaired + ' fils invalides ont été retirés'}. Enregistrez pour conserver la correction.`, 'error');
+  }
+  if (doc.strayGlobals) {
+    toast(`« ${name} » : sa face-avant montrait ${doc.strayGlobals === 1 ? 'une variable globale que le projet n\'a plus ; son élément a été retiré' : doc.strayGlobals + ' variables globales que le projet n\'a plus ; leurs éléments ont été retirés'}. Enregistrez pour conserver la correction.`, 'error');
   }
   return doc;
 }
@@ -1284,10 +1288,19 @@ export function updateGlobal(project, id, patch) {
 }
 
 export async function removeGlobal(project, id) {
-  // Le serveur refuse le retrait d'une globale qu'un VI enregistré utilise ; les VI ouverts et
-  // modifiés, eux, ne sont connus que d'ici.
+  // Le serveur refuse le retrait d'une globale qu'un VI enregistré utilise ou montre sur sa face-avant, ou que la vue web
+  // enregistrée lie ; les VI et la vue ouverts et modifiés, eux, ne sont connus que d'ici.
   const user = docs().find((d) => d.project === project && !d.variable(id) && d.usesOf(id));
   if (user) throw new Refusal(`Cette variable globale est encore utilisée par le VI « ${user.name} ».`);
+  const shower = docs().find((d) => d.project === project && !d.variable(id) && d.panelItem('g:' + id));
+  if (shower) throw new Refusal(`Cette variable globale est encore posée sur la face-avant du VI « ${shower.name} » : retirez-en d'abord son élément.`);
+  const page = S.tabs.find((t) => t.kind === 'view' && t.project === project && t.loaded && t.model);
+  const g = (projectInfo(project)?.globals || []).find((x) => x.id === id);
+  if (page && g) {
+    const main = projectInfo(project)?.main;
+    const doc = docs().find((d) => d.project === project && !d.cls && d.name === main);
+    if (namesGlobal(page.model, g, doc ? doc.variables : page.declared)) throw new Refusal('Cette variable globale est encore liée par la vue web : retirez-en d\'abord ses éléments.');
+  }
   await queueGlobals(project, (globals) => globals.filter((g) => g.id !== id));
 }
 

@@ -71,6 +71,9 @@ docs/vue-web.png : la fenêtre du programme DemoVueWeb pendant qu'il tourne : sa
 marche que la courbe suit, trois relevés (la vue web, après la 0.62).
 docs/vue-dessinee.png : l'onglet « Vue web » de DemoVueDessinee : la palette, la fenêtre du programme sur le canevas, la glissière
 de la consigne choisie, et sa fiche (la vue dessinée, après la 0.62).
+docs/globales-ihm.png : l'onglet « Vue web » de DemoGlobalesIHM, dont le VI principal n'a pas une variable : la section « Variables
+globales » de la palette, la fenêtre du programme, la glissière de la consigne choisie et sa fiche (les variables globales sur
+une IHM, après la 0.62).
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
@@ -1034,6 +1037,22 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(1650, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-dessinee.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Les variables globales sur une IHM (après la 0.62) : l'onglet « Vue web » de DemoGlobalesIHM, dont le VI principal n'a pas
+    # une variable — la section « Variables globales » de la palette, la fenêtre du programme sur le canevas, et la fiche de la
+    # glissière « consigne », liée à une globale et posée en commande. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoGlobalesIHM")
+    editeur.locator('.tree-row.view[data-project="DemoGlobalesIHM"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="courbe"]').wait_for()
+    editeur.locator('.vd-sheet .vue-item[data-key="consigne"]').click(position={"x": 4, "y": 4})
+    editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'consigne'")
+    editeur.mouse.move(1650, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "globales-ihm.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # L'interface de l'éditeur (après la 0.62). En sombre : DemoSequence exécuté, le menu « Affichage » déroulé, son sous-menu

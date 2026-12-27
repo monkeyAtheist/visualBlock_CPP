@@ -1,0 +1,17 @@
+{
+  "format": 2,
+  "window": {"title": "Banc de mesure", "w": 760, "h": 440, "fit": "scale", "end": "close", "stop": "g6"},
+  "items": [
+    {"id": "titre", "kind": "label", "x": 20, "y": 14, "text": "Banc de mesure", "size": 20},
+    {"id": "commandes", "kind": "frame", "x": 20, "y": 60, "w": 250, "h": 360, "text": "Commandes"},
+    {"id": "mesures", "kind": "frame", "x": 290, "y": 60, "w": 450, "h": 360, "text": "Mesures"},
+    {"id": "consigne", "kind": "slider", "var": "g1", "role": "control", "x": 40, "y": 90, "w": 210, "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"id": "saisie", "kind": "field", "var": "g1", "role": "control", "x": 40, "y": 160, "min": 0, "max": 10, "unit": "V", "digits": 2, "label": "consigne, au clavier"},
+    {"id": "tolerance", "kind": "field", "var": "g2", "x": 40, "y": 230, "unit": "V", "digits": 2},
+    {"id": "arreter", "kind": "button", "var": "g6", "role": "control", "x": 40, "y": 360, "w": 210, "text": "Arrêter"},
+    {"id": "tension", "kind": "field", "var": "g3", "x": 310, "y": 90, "unit": "V", "digits": 3},
+    {"id": "voyant", "kind": "led", "var": "g4", "x": 470, "y": 90, "color": "green", "onText": "oui", "offText": "non"},
+    {"id": "compte", "kind": "field", "var": "g5", "x": 600, "y": 90, "w": 120},
+    {"id": "courbe", "kind": "chart", "var": "g3", "x": 310, "y": 160, "w": 410, "h": 240, "label": "tension au fil des mesures", "yLabel": "tension (V)", "history": 300}
+  ]
+}

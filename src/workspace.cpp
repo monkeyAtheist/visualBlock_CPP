@@ -1044,6 +1044,16 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
                 err = "La variable globale « " + g.name + " » est encore utilisée par le VI « " + vi.name + " ».";
                 return false;
             }
+            // Posée sur une face-avant (format 45), elle y a son élément : on le retire d'abord, de là.
+            if (vi.globalItem(g.id) && !vi.findVariable(g.id)) {
+                err = "La variable globale « " + g.name + " » est encore posée sur la face-avant du VI « " + vi.name + " » : retirez-en d'abord son élément.";
+                return false;
+            }
+        }
+        // De même pour la vue web du projet, qui la lie.
+        if (viewNames(current, g)) {
+            err = "La variable globale « " + g.name + " » est encore liée par la vue web « " + current.view.name + " » : retirez-en d'abord ses éléments.";
+            return false;
         }
     }
 

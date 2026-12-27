@@ -41,6 +41,10 @@
 // élément la montre (son « role » : « control », sinon un indicateur) ou si « vars » la nomme, par son identifiant ou par
 // son nom, avec son rôle. Le diagramme les lit et les écrit comme toujours.
 //
+// Une variable globale du projet se lie comme une variable locale : un élément la montre, ou « vars » la nomme, avec son
+// rôle. Une constante est toujours un indicateur. Tous les VI du programme la lisent et l'écrivent alors à travers la
+// vue (LiveGlobals, codegen.h) : un sous-VI y montre une valeur, ou y lit un réglage, sans passer par le VI principal.
+//
 // Le programme emporte les fichiers du dossier (fl_ihm_page.cpp), avec ceux que l'outil y ajoute : filaire.js, par lequel
 // la page lit, règle et écoute les variables (web/js/filaire.js) ; vue.json, ce que l'outil sait de la vue à la
 // compilation — la fenêtre, chaque variable liée avec son rôle, son type et la forme de ses valeurs, et pour une vue
@@ -88,9 +92,10 @@ std::string viewKindName(const std::string& kind);
 // (stylesFor, web/js/elements.js ; plotStyles, web/js/plot.js), que tests/test_vue_dessinee.py compare à la sienne.
 std::vector<std::string> viewForms(Type type, bool control, const ProjectAnalysis& analysis);
 
-// Les liaisons de la vue du projet avec son VI principal.
+// Les liaisons de la vue du projet avec son VI principal, et avec les variables globales du projet.
 struct ViewLinks {
-    std::map<std::string, bool> bound;   // les variables liées, par identifiant ; vrai : une commande
+    std::map<std::string, bool> bound;   // les variables du VI principal liées, par identifiant ; vrai : une commande
+    LiveGlobals globals;                 // les variables globales liées, de même
     std::string stop;                    // la commande booléenne que la fermeture de la fenêtre met à vrai ; vide : aucune
     // Une vue dessinée : pour chaque élément lié (son identifiant), l'identifiant de la variable qu'il montre ; et, pour un
     // graphe, ceux des autres indicateurs qu'il trace avec elle (« more »).
@@ -103,6 +108,11 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis);
 
 // Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet.
 void checkView(const Project& project, ProjectAnalysis& result);
+
+// La vue web du projet nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par
+// « vars », par sa commande d'arrêt ? Par son identifiant ou par son nom, sans qu'une variable du VI principal les porte.
+// Une globale que la vue nomme ne se retire pas du projet (Workspace::setGlobals).
+bool viewNames(const Project& project, const Variable& global);
 
 // fl_ihm_page.cpp pour un programme à vue web : les fichiers de la vue, filaire.js et vue.json — et, pour une vue
 // dessinée, la page qui la dessine et ses modules —, compilés dans le programme, qui les sert lui-même à sa fenêtre.

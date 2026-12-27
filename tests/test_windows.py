@@ -841,6 +841,51 @@ def test_boites_de_dialogue(tmp_path, prefixe, lance):
     assert (code, out.splitlines(), err) == (0, ["Banc : Prêt ?", "Continuer ? (o/n) Votre nom [personne] oui = true", "nom = Léa", "validé = true"], ""), (code, out, err)
 
 
+def test_des_globales_sur_une_ihm(tmp_path, prefixe, lance):
+    """Des variables globales sur une IHM (après la 0.62) : le programme de DemoGlobalesIHM, compilé pour Windows. Ses
+    globales sont des commandes et des indicateurs qui s'inscrivent avant main, dans l'ordre que l'éditeur de liens leur
+    donne : la page les trouve toutes, règle la consigne qu'un sous-VI lit et lit la tension qu'il écrit ; un indicateur et
+    une constante ne se règlent pas, un bouton ne s'y arme pas ; la globale d'arrêt finit la boucle, et le programme. Un
+    sous-VI exécuté seul, comme l'éditeur le lance : la valeur de départ arrive à une globale qui existait déjà."""
+    d = str(tmp_path / "DemoGlobalesIHM")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoGlobalesIHM"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    liees = json.loads(p.brut("GET", "/vue.json")[1].decode("utf-8"))["variables"]
+    assert [(x["id"], x["scope"], x["role"]) for x in liees] == [("g1", "global", "control"), ("g2", "global", "indicator"), ("g3", "global", "indicator"),
+                                                                 ("g4", "global", "indicator"), ("g5", "global", "indicator"), ("g6", "global", "control")]
+    pres = lambda x, consigne: abs(x - consigne) <= 0.3001                    # noqa: E731 — la tension : la consigne, à 0,3 V près
+    assert p.demande("POST", "/hello", {"page": "p1", "traced": {"g3": 64}, "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("g5", 0) >= 3 and "g3" in q.valeurs)
+    assert p.valeurs["g1"] == 5 and p.valeurs["g2"] == 0.2 and pres(p.valeurs["g3"], 5) and p.valeurs["g6"] is False
+    assert p.demande("POST", "/set", {"id": "g1", "value": 8})[1]["ok"] is True
+    p.attend(lambda q: q.valeurs.get("g1") == 8 and pres(q.valeurs["g3"], 8))
+    assert p.demande("POST", "/set", {"id": "g3", "value": 1})[1]["ok"] is False and p.demande("POST", "/set", {"id": "g2", "value": 1})[1]["ok"] is False
+    arme = p.demande("POST", "/set", {"id": "g6", "value": True, "latch": True})[1]
+    assert arme["ok"] is False and "un bouton ne s'y arme pas" in arme["error"], arme
+    trace = p.etat(0)["trails"]["g3"]
+    assert len(trace["p"]) >= 6 and all(pres(y, 8) or pres(y, 5) for y in trace["p"][1::2]), trace
+    assert p.demande("POST", "/set", {"id": "g6", "value": True})[1]["ok"] is True
+    p.attend(lambda q: q.dernier["done"])
+    assert p.dernier["code"] == 0 and p.dernier["closing"] is True
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and p.sorties == []
+    # Un sous-VI exécuté seul : sa consigne, une globale posée en commande sur sa face-avant, reçoit sa valeur de départ.
+    genere(d, "--face", "Juger")
+    exe = croise(d)
+    dossier = os.path.join(d, "build", "face", "face_Juger")
+    os.makedirs(dossier)
+    with open(os.path.join(dossier, "init.json"), "w", encoding="utf-8") as f:
+        json.dump({"token": "abc", "values": {"v1": 7.1, "g1": 7.0}, "latched": [], "traced": {}}, f)
+    code, out, err = wine(prefixe, exe, "--filaire-face=build/face/face_Juger", cwd=d)
+    assert (code, out, err) == (0, "", ""), (code, out, err)
+    with open(os.path.join(dossier, "final.json"), encoding="utf-8") as f:
+        final = json.load(f)
+    assert final["done"] is True and final["code"] == 0 and final["values"] == {"v1": 7.1, "g1": 7.0, "g2": 0.2, "g4": True}, final
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")

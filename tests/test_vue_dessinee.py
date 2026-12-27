@@ -291,24 +291,31 @@ def test_une_vue_dessinee_qui_ne_va_pas(tmp_path, quoi, items, autre, erreur):
 
 
 def test_ce_qu_un_element_ne_montre_pas(tmp_path):
-    """Un élément ne montre ni une variable globale du projet ni une variable dont le type n'a pas d'élément sur une IHM (une
-    file d'attente) ; un graphe ne les trace pas non plus."""
+    """Un élément ne montre pas une variable dont le type n'a pas d'élément sur une IHM (une file d'attente), et un graphe ne
+    la trace pas. Une variable globale du projet, elle, se montre et se trace depuis que les globales vont sur une IHM
+    (tests/test_globales_ihm.py), nommée par son nom ou par son identifiant."""
     noeuds, fils, variables, _ = boucle()
     variables += [var("file", "file", "queue<f64>", "local")]
     d = projet(tmp_path, {"Main": (noeuds, fils, variables)}, nom="Liens")
     with open(os.path.join(d, "globals.json"), "w", encoding="utf-8") as f:
         json.dump({"format": 1, "variables": [{"id": "g1", "name": "limite", "type": "f64", "default": 1}]}, f)
-    vue(d, {"format": 2, "items": [{"id": "a", "kind": "field", "var": "limite"}, {"id": "b", "kind": "field", "var": "g1"}, {"id": "c", "kind": "field", "var": "file"},
-                                   {"id": "d", "kind": "chart", "var": "produit", "more": ["limite", "file"]}]}, {})
-    globale = " : c'est une variable globale du projet, et seules les variables du VI principal « Main » se lient à une vue."
+    elements = [{"id": "a", "kind": "field", "var": "limite"}, {"id": "b", "kind": "field", "var": "g1"}, {"id": "c", "kind": "field", "var": "file"},
+                {"id": "d", "kind": "chart", "var": "produit", "more": ["limite", "file"]}]
+    vue(d, {"format": 2, "items": elements}, {})
     code, erreurs, avis = verifie(d)
     assert code == 1 and erreurs == [
-        VUE + " : l'élément « a » (un champ) montre « limite »" + globale,
-        VUE + " : l'élément « b » (un champ) montre « g1 »" + globale,
         VUE + " : l'élément « c » (un champ) montre « file » (file d'attente de flottants (DBL)) : ce type ne se montre pas sur une IHM.",
-        VUE + " : l'élément « d » (un graphe déroulant) trace aussi « limite »" + globale,
     ], erreurs
     assert avis == [VUE + " : l'élément « d » (un graphe déroulant) trace aussi « file », qui n'est pas un indicateur : un graphe trace ce que le diagramme écrit. Cette courbe est ignorée."]
+    # Sans la file : la globale est liée, une fois, en indicateur ; le graphe la trace avec sa variable.
+    vue(d, {"format": 2, "items": [e for e in elements if e["id"] != "c"]}, {})
+    code, erreurs, avis = verifie(d)
+    assert (code, erreurs) == (0, []) and avis == [VUE + " : l'élément « d » (un graphe déroulant) trace aussi « file », qui n'est pas un indicateur : un graphe trace ce que le "
+                                                   "diagramme écrit. Cette courbe est ignorée."], (code, erreurs, avis)
+    assert cli("gen", d)[0] == 0
+    v = vue_json(d)
+    assert [(x["id"], x["scope"], x["role"]) for x in v["variables"] if x["scope"] == "global"] == [("g1", "global", "indicator")]
+    assert {e["id"]: (e.get("var"), e.get("more")) for e in v["items"]} == {"a": ("g1", None), "b": ("g1", None), "d": ("produit", ["g1"])}
 
 
 def test_renommer_une_variable_liee(tmp_path):

@@ -379,7 +379,17 @@ Json ProjectAnalysis::toJson() const
     }
 
     Json globalsJson = Json::object();
-    for (const auto& gk : globals) globalsJson.set(gk.first, variableJson(gk.second));
+    for (const auto& gk : globals) {
+        Json gj = variableJson(gk.second);
+        // Sur une IHM : les VI dont la face-avant la montre, et la vue web si elle la lie. Absents d'une globale qui n'y est pas.
+        if (const auto shown = faces.find(gk.first); shown != faces.end()) {
+            Json list = Json::array();
+            for (const std::string& vi : shown->second) list.push(vi);
+            gj.set("faces", list);
+        }
+        if (viewed.count(gk.first)) gj.set("view", true);
+        globalsJson.set(gk.first, gj);
+    }
 
     Json out = Json::object();
     out.set("diagnostics", diags);
@@ -6735,12 +6745,32 @@ static void checkExports(const Project& project, ProjectAnalysis& result)
     }
 }
 
+// Les variables globales posées sur une face-avant (faceGlobals, codegen.h) : ce que la face-avant en ignore, et la
+// commande que le diagramme écrit aussi. Des avertissements du VI : rien de cela n'empêche de construire.
+static void checkFaceGlobals(const Project& project, ProjectAnalysis& result)
+{
+    for (const auto& kv : project.vis) {
+        if (!kv.second.hasPanelGlobals()) continue;
+        // Chaque globale posée, montrée ou non : son élément est dans le VI, et c'est là qu'on le retire.
+        for (const PanelItem& item : kv.second.panel)
+            if (!item.global.empty() && result.globals.count(item.global) && !kv.second.findVariable(item.global)) result.faces[item.global].push_back(kv.first);
+        for (const std::string& message : faceGlobals(project, result, kv.first).warnings) {
+            Diagnostic d;
+            d.severity = "warning";
+            d.vi = kv.first;
+            d.message = message;
+            result.diagnostics.push_back(d);
+        }
+    }
+}
+
 ProjectAnalysis analyzeProject(const Project& project)
 {
     ProjectAnalysis result;
     Analyzer analyzer(project, result);
     analyzer.run();
     checkExports(project, result);
+    checkFaceGlobals(project, result);
     checkView(project, result);   // la vue web du projet, s'il en choisit une (view.h)
     return result;
 }

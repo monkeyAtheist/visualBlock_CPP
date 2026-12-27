@@ -645,6 +645,8 @@ std::string set(const std::string& body)
     }
     const std::string* value = memberOf(members, "value");
     if (!value) return failure("la demande ne donne pas de valeur");
+    if (slot->everyone && flag("latch"))
+        return failure("« " + slot->name + " » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Il commute : réglez-la à vrai, puis à faux");
     std::string error;
     if (!slot->assign(*value, flag("latch"), flag("held"), error)) return failure(error);
     return done();
@@ -1088,19 +1090,26 @@ double elapsed()
     return std::chrono::duration<double>(Clock::now() - registry().origin).count();
 }
 
+// Ce que l'exécution donne à un emplacement, sous le verrou des listes : sa trace s'il est tracé, et pour une commande sa
+// valeur de départ.
+static void applyInit(Registry& r, Slot& slot)
+{
+    if (const auto traced = r.traced.find(slot.id); traced != r.traced.end()) slot.trace(traced->second);
+    if (!slot.control) return;
+    const auto found = r.initial.find(slot.id);
+    if (found == r.initial.end()) return;
+    std::string error;
+    if (!slot.assign(found->second, !slot.everyone && r.latched.count(slot.id) > 0, false, error))
+        complain("la valeur donnée à « " + slot.name + " » ne convient pas (" + error + ") : elle garde sa valeur initiale.");
+}
+
 void add(Slot& slot)
 {
     Registry& r = registry();
     const std::lock_guard<std::mutex> lock(r.mu);
     r.slots.push_back(&slot);
     r.gone.erase(slot.id);
-    if (const auto traced = r.traced.find(slot.id); traced != r.traced.end()) slot.trace(traced->second);
-    if (!slot.control) return;
-    const auto found = r.initial.find(slot.id);
-    if (found == r.initial.end()) return;
-    std::string error;
-    if (!slot.assign(found->second, r.latched.count(slot.id) > 0, false, error))
-        complain("la valeur donnée à « " + slot.name + " » ne convient pas (" + error + ") : elle garde sa valeur initiale.");
+    applyInit(r, slot);
 }
 
 void remove(Slot& slot)
@@ -1168,6 +1177,9 @@ bool open(int& argc, char** argv)
     // Qui a lancé le VI sait montrer une boîte de dialogue (0.61) : l'éditeur, sur la face-avant.
     if (const std::string* shown = memberOf(members, "dialogs"); shown && *shown == "true") r.dialogs = true;
     r.origin = Clock::now();
+    // Les emplacements déjà inscrits : une variable globale que la face-avant montre existe avant main, donc avant que ce
+    // fichier soit lu. Elle reçoit ici ce que add() donne aux autres.
+    for (Slot* slot : r.slots) applyInit(r, *slot);
     return true;
 }
 

@@ -29,6 +29,17 @@ export const ACTIONS = [
   ['latch-hold', 'Armement jusqu\'au relâchement', 'Vraie dès qu\'on appuie ; revient à faux une fois lue et relâchée.'],
 ];
 export const isLatch = (action) => String(action).startsWith('latch');
+// Sur une variable globale du projet, un bouton commute et ne s'arme pas : armé, il reviendrait à faux à la première
+// lecture, et une globale est lue par plusieurs VI — le premier le désarmerait pour les autres. global : l'élément est
+// celui d'une globale. Les actions qu'on peut lui choisir :
+export const actionsFor = (global) => (global ? ACTIONS.filter(([id]) => !isLatch(id)) : ACTIONS);
+// L'action d'un bouton : celle qu'on lui a réglée, sinon celle de sa forme — un bouton s'arme au relâchement, les autres
+// commutent à l'appui. Sur une globale, un armement devient la commutation du même instant : à l'appui, au relâchement,
+// jusqu'au relâchement.
+export function actionOf(props, style, global = false) {
+  const action = ACTIONS.some(([id]) => id === props?.action) ? props.action : style === 'button' ? 'latch-release' : 'switch-press';
+  return global && isLatch(action) ? 'switch' + action.slice(5) : action;
+}
 
 // Quand une valeur saisie est prise : à chaque frappe, à chaque pas du glissement ; ou à la validation, au relâchement.
 export const WHENS = [['commit', 'À la validation'], ['input', 'Pendant la saisie']];
@@ -204,7 +215,7 @@ function graphElement(spec, env, body, root) {
 
 function boolElement(spec, env, body, root) {
   const { control, style, props } = spec;
-  const action = ACTIONS.some(([id]) => id === props.action) ? props.action : style === 'button' ? 'latch-release' : 'switch-press';
+  const action = actionOf(props, style, spec.global === true);
   let value = false;
   let down = false;      // le bouton est tenu
   let inside = false;    // et le pointeur est encore dessus

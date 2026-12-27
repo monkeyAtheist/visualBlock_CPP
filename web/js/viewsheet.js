@@ -34,13 +34,24 @@ const SAMPLES = {
   chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
 };
 
-// La variable qu'un élément nomme : par son identifiant, sinon par son nom (comme le cœur, src/view.cpp).
-export const variableOf = (variables, said) => (said ? variables.find((v) => v.id === said) || variables.find((v) => v.name === said) || null : null);
+// La variable qu'un élément nomme : par son identifiant, sinon par son nom ; une variable du VI principal d'abord, sinon
+// une variable globale du projet (« scope: 'global' ») — comme le cœur, src/view.cpp.
+export function variableOf(variables, said) {
+  if (!said) return null;
+  const own = variables.filter((v) => v.scope !== 'global');
+  const globals = variables.filter((v) => v.scope === 'global');
+  return own.find((v) => v.id === said) || own.find((v) => v.name === said) || globals.find((v) => v.id === said) || globals.find((v) => v.name === said) || null;
+}
 
-// Le rôle d'une variable dans une vue : une entrée est une commande, une sortie un indicateur ; une variable locale a
-// celui que la vue lui donne — par « vars », sinon par le premier élément qui la montre —, un indicateur d'office.
+// La vue choisit le rôle d'une variable locale et celui d'une variable globale ; une constante du projet ne se règle pas.
+export const roleChosen = (v) => v.scope === 'local' || (v.scope === 'global' && !v.const);
+
+// Le rôle d'une variable dans une vue : une entrée est une commande, une sortie un indicateur ; une variable locale et une
+// variable globale ont celui que la vue leur donne — par « vars », sinon par le premier élément qui la montre —, un
+// indicateur d'office ; une constante du projet est un indicateur.
 export function roleIn(model, v) {
-  if (v.scope !== 'local') return v.scope === 'out' ? 'indicator' : 'control';
+  if (v.scope === 'global' && v.const) return 'indicator';
+  if (!roleChosen(v)) return v.scope === 'out' ? 'indicator' : 'control';
   const named = (said) => said === v.id || said === v.name;
   const line = (Array.isArray(model.vars) ? model.vars : []).find((x) => named(x.var));
   if (line) return line.role === 'control' ? 'control' : 'indicator';
@@ -48,11 +59,22 @@ export function roleIn(model, v) {
   return item?.role === 'control' ? 'control' : 'indicator';
 }
 
+// La vue nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par « vars », par sa
+// commande d'arrêt ? own : les variables du VI principal, qui l'emportent sur une globale de même identifiant ou de même
+// nom (comme le cœur : viewNames, src/view.cpp).
+export function namesGlobal(model, g, own = []) {
+  const names = (said) => typeof said === 'string' && (said === g.id || said === g.name) && !own.some((v) => v.id === said || v.name === said);
+  if (names(model?.window?.stop)) return true;
+  if ((Array.isArray(model?.vars) ? model.vars : []).some((x) => names(x?.var))) return true;
+  return (Array.isArray(model?.items) ? model.items : []).some((it) => it && !isDecor(it.kind) && (names(it.var) || (Array.isArray(it.more) && it.more.some(names))));
+}
+
 // Les formes qui conviennent à une variable, celle d'office en premier : [identifiant, nom].
 export const formsFor = (type, control, fields) => stylesFor(type, control, fields);
 
 // Les éléments d'une vue, prêts à dessiner. items : ceux du modèle ; variables : celles que la vue peut montrer, chacune
-// { id, name, scope, type, role ('control' ou 'indicator'), default, base } ; fields(nom) : les champs d'un cluster du projet.
+// { id, name, scope, type, role ('control' ou 'indicator'), default, base }, et « const » pour une constante du projet ;
+// fields(nom) : les champs d'un cluster du projet.
 // Un décor : { key, item, props, decor }. Un élément : { key, item, props, v, type, control, style } — et, s'il n'est lié
 // à rien, « loose » : v n'est alors que de quoi le dessiner ; « missing » dit qu'il nomme une variable qu'on n'a pas, ou
 // qui ne se montre pas ; « unfit », que sa forme ne convient pas à sa variable : il prend la forme d'office.
@@ -163,7 +185,7 @@ export function drawView(sheet, list, o) {
       node = h('div', { class: 'fe fe-loose' }, h('div', { class: 'fe-label' }, it.v.name), h('div', { class: 'fe-note' }, 'À lier à une variable'));
     } else {
       const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name }, {
+      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global' }, {
         fields: o.fields,
         onInput: (message) => o.onInput?.(it, message),
         more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: false }) })),

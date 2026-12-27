@@ -4,7 +4,7 @@
 
 import { h, scopeGlyph } from './util.js';
 import {
-  on, proj, projectInfo, activePage, activeDoc, openVi, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError, typeNatures,
+  on, proj, projectInfo, activePage, activeDoc, openVi, openView, showFace, addGlobal, updateGlobal, removeGlobal, globalNameError, reportError, typeNatures,
 } from './store.js';
 import {
   INT_BASES, typeClass, splitType, makeType, convertValue, parseValue, defaultValue, valueHint, isIntegerType, isUnarrayable,
@@ -54,7 +54,19 @@ async function show(project, vi, id) {
   }
 }
 
-// Les VI qui lisent la variable, puis ceux qui y écrivent, d'après la dernière vérification du projet.
+// Ouvre un VI sur sa face-avant, où la globale a son élément.
+async function showOnFace(project, vi) {
+  try {
+    await openVi(project, vi);
+    const doc = activeDoc();
+    if (doc) showFace(doc, true);
+  } catch (err) {
+    reportError(err);
+  }
+}
+
+// Les VI qui lisent la variable, puis ceux qui y écrivent, d'après la dernière vérification du projet ; et les IHM qui la
+// montrent : les faces-avant où elle est posée, la vue web qui la lie.
 function usage(project, g, analysis) {
   if (!analysis) return h('span', { class: 'muted' }, 'vérification en cours');
   const readers = [];
@@ -65,7 +77,9 @@ function usage(project, g, analysis) {
     if (v.reads) readers.push(name);
     if (v.writes) writers.push(name);
   }
-  if (!readers.length && !writers.length) return h('span', { class: 'muted' }, 'pas encore utilisée');
+  const faces = analysis.globals?.[g.id]?.faces || [];
+  const viewed = analysis.globals?.[g.id]?.view === true;
+  if (!readers.length && !writers.length && !faces.length && !viewed) return h('span', { class: 'muted' }, 'pas encore utilisée');
   const links = (names) => names.map((name, i) => [
     i ? ', ' : '',
     h('button', { class: 'link', title: `Ouvrir « ${name} » sur son premier accès à cette variable`, onclick: () => show(project, name, g.id) }, name),
@@ -75,6 +89,12 @@ function usage(project, g, analysis) {
     writers.length
       ? h('div', { class: g.const ? 'bad' : null, title: g.const ? 'Une constante ne s\'écrit pas : ces VI sont en erreur.' : null }, 'écrite dans ', links(writers))
       : null,
+    faces.length ? h('div', { class: 'g-faces' }, 'sur la face-avant de ', faces.map((name, i) => [
+      i ? ', ' : '',
+      h('button', { class: 'link', title: `Ouvrir la face-avant de « ${name} », où cette variable a son élément`, onclick: () => showOnFace(project, name) }, name),
+    ])) : null,
+    viewed ? h('div', { class: 'g-view' }, 'dans ',
+      h('button', { class: 'link', title: 'Ouvrir la vue web du projet, qui lie cette variable', onclick: () => openView(project) }, 'la vue web')) : null,
   ];
 }
 

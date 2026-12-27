@@ -33,10 +33,15 @@ import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './cod
 import { DIRECTIVES } from './macrolist.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
-// (voir store.js), qui les tient du serveur.
-let globalsOf = () => [];
+// (voir store.js), qui les tient du serveur ; null tant que le projet n'est pas connu.
+let globalsOf = () => null;
 export function setGlobalsProvider(fn) {
   globalsOf = fn;
+}
+// Les mêmes, ou null si l'on ne sait pas ce que le projet déclare : rien ne se retire d'un VI sur cette ignorance.
+function knownGlobalsOf(project) {
+  const list = globalsOf(project);
+  return Array.isArray(list) ? list : null;
 }
 
 export const SCOPES = { local: 'locale', in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', global: 'globale' };
@@ -64,18 +69,22 @@ function normalizeVariable(v) {
 }
 
 // Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
-// Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), ou un décor (« id »,
-// « kind » : « text », « frame »). Sa place, sa taille et ses réglages s'écrivent tels quels ; ce qui n'est ni l'un ni
-// l'autre est écarté.
+// Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), celui d'une variable globale
+// du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame »). Sa place, sa taille et ses
+// réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le
+// cœur (model.cpp).
 function normalizePanel(panel) {
   const seen = new Set();
   const out = [];
   for (const it of Array.isArray(panel?.items) ? panel.items : []) {
     if (!it || typeof it !== 'object') continue;
-    const key = typeof it.var === 'string' && it.var ? 'v:' + it.var : typeof it.id === 'string' && it.id && (it.kind === 'text' || it.kind === 'frame') ? 'd:' + it.id : null;
+    const key = typeof it.var === 'string' && it.var ? 'v:' + it.var
+      : typeof it.global === 'string' && it.global ? 'g:' + it.global
+        : typeof it.id === 'string' && it.id && (it.kind === 'text' || it.kind === 'frame') ? 'd:' + it.id : null;
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const item = { ...it };
+    if (key.startsWith('v:')) delete item.global;
     for (const k of ['x', 'y', 'w', 'h']) {
       if (k in item) item[k] = Math.round(Number(item[k]) || 0);
     }
@@ -84,7 +93,7 @@ function normalizePanel(panel) {
   return out;
 }
 
-export const panelKey = (item) => (item.var ? 'v:' + item.var : 'd:' + item.id);
+export const panelKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g:' + item.global : 'd:' + item.id);
 
 // L'IHM du programme (0.61, « ihm » de la face-avant) : quand ce VI est le VI principal du projet, sa face-avant est l'IHM
 // du programme construit. « on » : en service ; « title » : le titre de la fenêtre (vide : le nom du projet) ; « zone » :
@@ -315,9 +324,16 @@ export class Doc {
     this.macros = (Array.isArray(data?.macros) ? data.macros : []).filter((m) => m && typeof m === 'object').map(normalizeMacro);
     // Sa face-avant (0.59) : les éléments posés ou réglés ; les autres entrées et sorties s'y placent d'office (face.js).
     this.panel = normalizePanel(data?.panel);
+    // L'élément d'une globale que le projet n'a plus (un VI venu d'un autre projet, un fichier retouché à la main) en est
+    // retiré : le VI est alors à enregistrer, comme après la réparation d'un fil.
+    const globals = knownGlobalsOf(project);
+    const placed = this.panel.length;
+    if (globals) this.panel = this.panel.filter((it) => !it.global || globals.some((g) => g.id === it.global));
+    this.strayGlobals = placed - this.panel.length;
     // L'IHM du programme (0.61) : ses réglages, s'il en a.
     this.ihm = normalizeIhm(data?.panel?.ihm);
-    if (this.ihm?.stop && !this.variables.some((v) => v.id === this.ihm.stop)) delete this.ihm.stop;
+    // Sa commande d'arrêt : une variable du VI, ou une globale posée sur la face-avant.
+    if (this.ihm?.stop && !this.variables.some((v) => v.id === this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
     // Ce que la vue en garde, et qui ne s'enregistre pas : la face montrée (le diagramme, ou la face-avant), le mode
     // (« use » : on s'en sert ; « edit » : on la dispose), les éléments choisis, les valeurs réglées et les valeurs lues.
     this.face = false;
@@ -342,7 +358,7 @@ export class Doc {
     this.faceAnswered = 0;       // la dernière à laquelle on a répondu
     this.converted = !!data?.converted;   // lu dans un format antérieur : voir DiagramView.settleConverted
     this.repaired = dropStrayWires(this, null);
-    this.dirty = this.repaired > 0;
+    this.dirty = this.repaired > 0 || this.strayGlobals > 0;
     this.version = 0;
     this.undoStack = [];
     this.redoStack = [];
@@ -976,17 +992,21 @@ export class Doc {
       }
     }
     this.variables = this.variables.filter((v) => used.has(v.id));
-    // Sur la face-avant (0.59), l'élément d'une variable part avec elle.
-    if (this.panel.length) this.panel = this.panel.filter((it) => !it.var || used.has(it.var));
+    // Sur la face-avant (0.59), l'élément d'une variable part avec elle. Celui d'une globale part avec la globale, quand
+    // le projet l'a retirée : il ne tient pas à un accès du diagramme. Tant que le projet n'est pas connu, il reste.
+    const globals = knownGlobalsOf(this.project);
+    const kept = (it) => (it.var ? used.has(it.var) : !it.global || !globals || globals.some((g) => g.id === it.global));
+    if (this.panel.length) this.panel = this.panel.filter(kept);
     // La commande d'arrêt de l'IHM (0.61) aussi.
-    if (this.ihm?.stop && !used.has(this.ihm.stop)) delete this.ihm.stop;
+    if (this.ihm?.stop && !used.has(this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
   }
 
   // ------------------------------------------------------------------------------------------
   // Face-avant (0.59)
   // ------------------------------------------------------------------------------------------
 
-  // L'élément posé ou réglé d'une variable, ou un décor, par sa clé (« v:<variable> », « d:<décor> ») ; null sinon.
+  // L'élément posé ou réglé d'une variable, celui d'une variable globale, ou un décor, par sa clé (« v:<variable> »,
+  // « g:<variable globale> », « d:<décor> ») ; null sinon.
   panelItem(key) {
     return this.panel.find((it) => panelKey(it) === key) || null;
   }
@@ -995,7 +1015,7 @@ export class Doc {
   setPanelItem(key, patch) {
     let item = this.panelItem(key);
     if (!item) {
-      item = key.startsWith('v:') ? { var: key.slice(2) } : { id: key.slice(2), kind: patch.kind || 'text' };
+      item = key.startsWith('v:') ? { var: key.slice(2) } : key.startsWith('g:') ? { global: key.slice(2) } : { id: key.slice(2), kind: patch.kind || 'text' };
       this.panel.push(item);
     }
     for (const [k, v] of Object.entries(patch)) {

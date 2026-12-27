@@ -1,8 +1,8 @@
 // designer.js — l'éditeur de la vue web d'un projet (« UI designer ») : sa palette, son canevas, et la fiche de ce qu'on y
 // choisit.
 //
-// L'onglet « Vue web » montre le modèle de la vue (ihm/<vue>/vue.ihm.json) : à gauche, les variables du VI principal
-// et les éléments qu'on peut poser ; au milieu, la fenêtre du programme, où ils se posent, se déplacent et se
+// L'onglet « Vue web » montre le modèle de la vue (ihm/<vue>/vue.ihm.json) : à gauche, les variables du VI principal,
+// les variables globales du projet et les éléments qu'on peut poser ; au milieu, la fenêtre du programme, où ils se posent, se déplacent et se
 // redimensionnent ; à droite (inspector.js), la fiche de la fenêtre ou de l'élément choisi. Le canevas est dessiné par le
 // code qui dessine la vue dans le programme (viewsheet.js) : ce qu'on voit ici est ce que la fenêtre montrera, aux valeurs
 // près. Comme un VI, le modèle se modifie, s'annule (Ctrl+Z) et s'enregistre (Ctrl+S, et avant chaque compilation) ;
@@ -20,10 +20,10 @@ import { field, textInput, select } from './fields.js';
 import { showMenu, toast } from './dialogs.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf } from './sheet.js';
-import { ACTIONS, WHENS, isLatch, isPlot, defaultPlot, onPanel } from './elements.js';
+import { ACTIONS, WHENS, isLatch, isPlot, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, typeLabel, typeAbbr, typeClass } from './types.js';
-import { FORMS, DECORS, isDecor, viewItems, drawView, roleIn, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf } from './viewsheet.js';
+import { FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf } from './viewsheet.js';
 
 let root = null;        // #page
 let ui = null;          // ce qui est construit une fois : la barre, la palette, le canevas
@@ -59,18 +59,21 @@ const windowOf = (page) => {
 };
 
 // ------------------------------------------------------------------------------------------------------------------
-// Les variables du VI principal
+// Les variables du VI principal, et les variables globales du projet
 // ------------------------------------------------------------------------------------------------------------------
 
-// Celles que la vue peut montrer, dans l'ordre où le VI les déclare : ses entrées, ses sorties, ses variables locales.
+// Celles que la vue peut montrer : les entrées, les sorties et les variables locales du VI principal, dans l'ordre où il
+// les déclare, puis les variables globales du projet (« scope: 'global' »), dans le leur.
 // Le document du VI fait foi s'il est ouvert, enregistré ou non ; sinon, son fichier. Leur type est celui que l'analyse
-// a résolu ; leur rôle, celui que la vue leur donne (roleIn).
+// a résolu ; leur rôle, celui que la vue leur donne (roleIn). Une globale dont l'identifiant est aussi celui d'une variable
+// du VI principal n'y est pas : la fenêtre ne les distinguerait pas, et le cœur refuse de la lier.
 function variablesOf(page) {
   const main = projectInfo(page.project)?.main;
   const doc = docs().find((d) => d.project === page.project && !d.cls && d.name === main);
   const analysed = proj(page.project).analysis?.vis?.[main]?.vars || {};
+  const declared = doc ? doc.variables : page.declared;
   const list = [];
-  for (const v of doc ? doc.variables : page.declared) {
+  for (const v of declared) {
     if (!['in', 'out', 'inout', 'local'].includes(v.scope)) continue;
     const type = analysed[v.id]?.type || v.type;
     if (!onPanel(type)) continue;
@@ -78,13 +81,27 @@ function variablesOf(page) {
     item.role = roleIn(page.model, item);
     list.push(item);
   }
+  for (const g of projectInfo(page.project)?.globals || []) {
+    if (!onPanel(g.type) || declared.some((v) => v.id === g.id)) continue;
+    const item = { id: g.id, name: g.name, scope: 'global', type: g.type, default: g.default, base: g.base };
+    if (g.const) item.const = true;
+    item.role = roleIn(page.model, item);
+    list.push(item);
+  }
   return list;
 }
 
-const SCOPES = { in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', local: 'variable locale' };
+const isGlobal = (v) => v.scope === 'global';
+// Le projet a des variables globales : ce que l'éditeur dit d'une variable introuvable parle alors d'elles aussi.
+const hasGlobals = (page) => (projectInfo(page.project)?.globals || []).length > 0;
+const SCOPES = { in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', local: 'variable locale', global: 'variable globale du projet' };
+// Ce qu'est une variable, en un mot, dans la liste d'une fiche.
+const scopeWord = (v) => (isGlobal(v) ? (v.const ? 'constante du projet' : 'globale') : v.scope === 'local' ? 'locale' : v.scope === 'out' ? 'sortie' : 'entrée');
 // Le signe de sa portée, comme dans l'arbre et sur le diagramme ; une variable locale, qui n'en a pas, a un point.
 const scopeSign = (scope) => (scope === 'local' ? s('svg', { class: 'glyph', viewBox: '-0.5 -0.5 12 12', width: 11, height: 11, 'aria-hidden': 'true' }, s('path', { d: 'M5.5 3a2.5 2.5 0 1 0 0.01 0z' }))
   : scopeGlyph(scope, 11));
+// Celui d'une variable : une constante du projet a le sien.
+const signOf = (v) => scopeSign(isGlobal(v) && v.const ? 'const' : v.scope);
 
 // ------------------------------------------------------------------------------------------------------------------
 // Modifier le modèle
@@ -146,7 +163,7 @@ function addItem(page, spec, at = null) {
       const control = v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
       item = { id: freeName(m, kind, control), kind, var: v.id };
-      if (v.scope === 'local' && control) item.role = 'control';
+      if (roleChosen(v) && control) item.role = 'control';
       probe = { type: v.type, control, style: kind, props: item };
     } else {
       if (!(spec.kind in FORMS) && !isDecor(spec.kind)) return;
@@ -178,12 +195,12 @@ function bindItem(page, key, varId) {
     }
     const v = variablesOf(page).find((x) => x.id === varId);
     if (!v) return;
-    // Une variable locale que rien ne montre encore prend le rôle de l'élément ; une autre garde le sien.
-    const fresh = v.scope === 'local' && !(m.items || []).some((x) => x !== item && !isDecor(x.kind) && variableOf([v], x.var))
+    // Une variable locale, une variable globale que rien ne montre encore prend le rôle de l'élément ; une autre garde le sien.
+    const fresh = roleChosen(v) && !(m.items || []).some((x) => x !== item && !isDecor(x.kind) && variableOf([v], x.var))
       && !(m.vars || []).some((x) => variableOf([v], x.var));
     const control = fresh ? item.role === 'control' : v.role === 'control';
     item.var = v.id;
-    if (v.scope === 'local') item.role = control ? 'control' : 'indicator';
+    if (roleChosen(v)) item.role = control ? 'control' : 'indicator';
     else delete item.role;
     const forms = formsFor(v.type, control, fields).map(([id]) => id);
     if (!forms.includes(item.kind)) {
@@ -282,7 +299,7 @@ function addAll(page) {
     const next = { true: snap(bottom(true) + 2 * GRID, GRID), false: snap(bottom(false) + 2 * GRID, GRID) };
     const made = [];
     for (const v of vars) {
-      if (v.scope === 'local' || seen.has(v.id)) continue;
+      if (v.scope === 'local' || isGlobal(v) || seen.has(v.id)) continue;
       const control = v.role === 'control';
       const kind = formsFor(v.type, control, fields)[0][0];
       const item = { id: freeName(m, kind, control), kind, var: v.id };
@@ -295,7 +312,7 @@ function addAll(page) {
     }
     if (made.length) page.sel = new Set(made);
     else {
-      toast(vars.some((v) => v.scope !== 'local') ? 'Chaque entrée et chaque sortie du VI principal a déjà son élément dans la vue.'
+      toast(vars.some((v) => v.scope !== 'local' && !isGlobal(v)) ? 'Chaque entrée et chaque sortie du VI principal a déjà son élément dans la vue.'
         : 'Le VI principal n\'a ni entrée ni sortie : donnez-lui des variables sur son diagramme, elles viendront dans la palette.', 'info', 6000);
     }
   });
@@ -596,14 +613,22 @@ function renderPalette() {
   }[kind]);
   ui.side.classList.toggle('off', hand);
   ui.side.replaceChildren();
+  const own = vars.filter((v) => !isGlobal(v));
+  const globals = vars.filter(isGlobal);
+  const varRow = (v) => palRow({ var: v.id },
+    h('span', { class: 'pal-sym vd-var ' + typeClass(v.type), title: typeLabel(v.type) }, signOf(v)),
+    v.name,
+    `« ${v.name} », ${v.const ? 'constante du projet' : SCOPES[v.scope]} (${typeLabel(v.type)}) : ${v.role === 'control' ? 'une commande' : 'un indicateur'}. Cliquez pour la montrer, ou glissez-la sur la fenêtre — sur un élément sans variable, elle s'y lie.`
+    + (isGlobal(v) && !v.const ? ' Tous les VI du projet la lisent et l\'écrivent : la fenêtre la règle ou la montre, selon le rôle choisi dans la fiche.' : ''),
+    uses.has(v.id) ? 'vd-used' : '', uses.has(v.id) ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui la montrent' }, String(uses.get(v.id))) : null);
   put(ui.side,
     h('div', { class: 'pal-sub' }, 'Variables du VI principal'),
-    vars.length ? vars.map((v) => palRow({ var: v.id },
-      h('span', { class: 'pal-sym vd-var ' + typeClass(v.type), title: typeLabel(v.type) }, scopeSign(v.scope)),
-      v.name,
-      `« ${v.name} », ${SCOPES[v.scope]} (${typeLabel(v.type)}) : ${v.role === 'control' ? 'une commande' : 'un indicateur'}. Cliquez pour la montrer, ou glissez-la sur la fenêtre — sur un élément sans variable, elle s'y lie.`,
-      uses.has(v.id) ? 'vd-used' : '', uses.has(v.id) ? h('span', { class: 'pal-count', title: 'Le nombre d\'éléments qui la montrent' }, String(uses.get(v.id))) : null))
+    own.length ? own.map(varRow)
       : h('p', { class: 'vd-note' }, 'Le VI principal n\'a ni entrée, ni sortie, ni variable locale à montrer : donnez-lui des variables sur son diagramme.'),
+    // Les globales du projet : un sous-VI montre une valeur, ou lit un réglage, sans passer par le VI principal.
+    h('div', { class: 'pal-sub', dataset: { key: 'vd-globals' } }, 'Variables globales'),
+    globals.length ? globals.map(varRow)
+      : h('p', { class: 'vd-note', dataset: { key: 'vd-no-globals' } }, 'Le projet n\'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales ».'),
     h('div', { class: 'pal-sub' }, 'Commandes'), CONTROLS.map(kindRow),
     h('div', { class: 'pal-sub' }, 'Indicateurs'), INDICATORS.map(kindRow),
     h('div', { class: 'pal-sub' }, 'Décor'), Object.keys(DECORS).map(decorRow));
@@ -652,7 +677,7 @@ function renderCanvas(force) {
     // Ce que l'onglet « Erreurs » dit de l'élément se voit aussi ici.
     e.box.classList.toggle('missing', !!it.missing);
     e.box.classList.toggle('unfit', !!it.unfit);
-    e.box.title = it.decor ? '' : it.missing ? `« ${it.item.var} » : le VI principal n'a pas cette variable, ou son type ne se montre pas.`
+    e.box.title = it.decor ? '' : it.missing ? `« ${it.item.var} » : ${hasGlobals(page) ? 'ni le VI principal ni les variables globales du projet n\'ont' : 'le VI principal n\'a pas'} cette variable, ou son type ne se montre pas.`
       : it.loose ? 'Cet élément n\'est lié à aucune variable : glissez-en une dessus, ou choisissez-la dans sa fiche.'
         : it.unfit ? `La forme « ${FORMS[it.item.kind]} » ne convient pas à « ${it.v.name} » : l'élément prend la forme « ${nameOf(it.style, it.control)} ».` : '';
   }
@@ -660,7 +685,8 @@ function renderCanvas(force) {
     const some = vars.some((v) => v.scope !== 'local');
     ui.sheet.append(h('div', { class: 'face-empty vd-empty' },
       h('p', {}, 'La vue est vide.'),
-      h('p', {}, 'Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici. Un élément se lie à une variable du VI principal : une entrée se règle, une sortie se lit.'),
+      h('p', {}, 'Cliquez une variable ou un élément de la palette, à gauche, ou glissez-le ici. Un élément se lie à une variable du VI principal : une entrée se règle, une sortie se lit.'
+        + (hasGlobals(page) ? ' Ou à une variable globale du projet, que tous ses VI lisent et écrivent : son rôle se choisit dans sa fiche.' : '')),
       some ? h('div', { class: 'insp-actions' }, h('button', { type: 'button', dataset: { key: 'vd-all-empty' }, onclick: () => addAll(page) }, 'Poser les entrées et les sorties du VI principal'))
         : h('p', {}, 'Le VI principal n\'a encore ni entrée ni sortie : donnez-lui des variables sur son diagramme.')));
   }
@@ -1019,7 +1045,7 @@ export function renderViewInspector(rootEl, page, titleLine) {
   }), hint);
   // La commande d'arrêt : une commande booléenne que la vue lie.
   const stops = vars.filter((v) => v.type === 'bool' && v.role === 'control'
-    && (v.scope !== 'local' || itemsOf(page).some((it) => !isDecor(it.kind) && variableOf([v], it.var)) || (page.model.vars || []).some((x) => variableOf([v], x.var))));
+    && (!roleChosen(v) || itemsOf(page).some((it) => !isDecor(it.kind) && variableOf([v], it.var)) || (page.model.vars || []).some((x) => variableOf([v], x.var))));
   const stop = variableOf(stops, page.model.window?.stop);
   const stopChoices = [['', 'Le programme s\'arrête'], ...stops.map((v) => [v.id, `« ${v.name} » passe à vrai`])];
   if (page.model.window?.stop && !stop) stopChoices.push([page.model.window.stop, `« ${page.model.window.stop} » (pas une commande booléenne de la vue)`]);
@@ -1195,16 +1221,24 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   }
   const control = it.control;
   const title = it.loose ? nameOf(it.item.kind, control) : it.v.name;
-  const varChoices = [['', '(aucune)'], ...vars.map((v) => [v.id, `${v.name} — ${typeAbbr(v.type)}, ${v.scope === 'local' ? 'locale' : v.scope === 'out' ? 'sortie' : 'entrée'}`])];
-  if (it.missing) varChoices.push([it.item.var, `${it.item.var} (absente du VI principal)`]);
+  const varChoices = [['', '(aucune)'], ...vars.map((v) => [v.id, `${v.name} — ${typeAbbr(v.type)}, ${scopeWord(v)}`])];
+  const withGlobals = hasGlobals(page);
+  if (it.missing) varChoices.push([it.item.var, `${it.item.var} (absente du VI principal${withGlobals ? ' et des variables globales' : ''})`]);
+  const global = !it.loose && isGlobal(it.v);
   put(rootEl,
     titleLine(title, 'vueweb', 'la vue web et son éditeur'),
     h('p', { class: 'insp-kind' }, it.loose ? `${control ? 'Commande' : 'Indicateur'} — sans variable` : `${control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
-    it.missing ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-missing' }, `Le VI principal n'a pas de variable « ${it.item.var} » à montrer : choisissez-en une autre, ou retirez l'élément.`)
-      : it.loose ? h('p', { class: 'insp-hint', 'data-key': 'vi-loose' }, 'Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.') : null,
+    it.missing ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-missing' },
+      `${withGlobals ? 'Ni le VI principal ni les variables globales du projet n\'ont' : 'Le VI principal n\'a pas'} de variable « ${it.item.var} » à montrer : choisissez-en une autre, ou retirez l'élément.`)
+      : it.loose ? h('p', { class: 'insp-hint', 'data-key': 'vi-loose' },
+        `Il est dessiné, et ne fait rien : liez-le à une variable du VI principal${withGlobals ? ', ou à une variable globale du projet' : ''}.`) : null,
+    global ? h('p', { class: 'insp-hint', 'data-key': 'vi-global' }, it.v.const
+      ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
+      : control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
+        : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
     name,
     field('Variable', select('vi-var', it.loose ? (it.missing ? it.item.var : '') : it.v.id, varChoices, (v) => bindItem(page, key, v)),
-      'La variable du VI principal qu\'il montre : une entrée se règle, une sortie se lit ; une variable locale a le rôle choisi plus bas.'));
+      'La variable qu\'il montre, du VI principal ou parmi les globales du projet : une entrée se règle, une sortie se lit ; une variable locale et une globale ont le rôle choisi plus bas.'));
   // Sa forme : celles qui conviennent à sa variable ; sans variable, celles de la palette.
   const forms = it.loose ? (control ? CONTROLS : INDICATORS).map(([kind]) => [kind, nameOf(kind, control)]) : formsFor(it.type, control, fields);
   const formNow = it.loose ? it.item.kind : it.style;
@@ -1222,9 +1256,10 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       h('div', { class: 'insp-actions' },
         h('button', { type: 'button', 'data-key': 'vi-keep', onclick: () => set({ kind: it.style }) }, `Garder la forme « ${nameOf(it.style, control)} »`)));
   }
-  if (it.loose ? ['field', 'text', 'check'].includes(it.item.kind) : it.v.scope === 'local') {
+  if (it.loose ? ['field', 'text', 'check'].includes(it.item.kind) : roleChosen(it.v)) {
     put(rootEl, field('Rôle', select('vi-role', control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']], (v) => setRole(page, it, v)),
-      'Un indicateur montre ce que le diagramme écrit ; une commande se règle, et le diagramme la lit. Une variable locale a le même rôle dans toute la vue.'));
+      global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent. Elle a le même rôle dans toute la vue.'
+        : 'Un indicateur montre ce que le diagramme écrit ; une commande se règle, et le diagramme la lit. Une variable locale a le même rôle dans toute la vue.'));
   }
   put(rootEl,
     text('label', 'Libellé', 'Le nom montré au-dessus de l\'élément ; vide : celui de la variable.'),
@@ -1235,10 +1270,11 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const plot = isPlot(it.style);
   const number0 = !!type && rank === 0 && (isIntBase(base) || isFloatBase(base)) && !plot;
   if (type === 'bool' && control) {
-    const action = ACTIONS.some(([id]) => id === it.props.action) ? it.props.action : it.style === 'button' ? 'latch-release' : 'switch-press';
+    const action = actionOf(it.props, it.style, global);
     put(rootEl,
-      field('Action mécanique', select('vi-action', action, ACTIONS.map(([id, label]) => [id, label]), (v) => set({ action: v })),
-        'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
+      field('Action mécanique', select('vi-action', action, actionsFor(global).map(([id, label]) => [id, label]), (v) => set({ action: v })),
+        global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
+          : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
       h('p', { class: 'insp-hint', 'data-key': 'vi-action-hint' }, ACTIONS.find(([id]) => id === action)[2] + (isLatch(action) ? ' À lire dans une boucle.' : '')));
     if (it.style === 'button') put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }

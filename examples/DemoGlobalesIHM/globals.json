@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "variables": [
+    {"id": "g1", "name": "consigne", "type": "f64", "default": 5, "description": "la tension demandée : la fenêtre la règle, le sous-VI Mesurer la lit"},
+    {"id": "g2", "name": "tolérance", "type": "f64", "default": 0.2, "const": true, "description": "l'écart admis autour de la consigne"},
+    {"id": "g3", "name": "tension", "type": "f64", "default": 0, "description": "la dernière mesure : le sous-VI Mesurer l'écrit, la fenêtre la montre"},
+    {"id": "g4", "name": "dans la tolérance", "type": "bool", "default": false, "description": "le sous-VI Juger l'écrit, deux niveaux sous le VI principal"},
+    {"id": "g5", "name": "mesures", "type": "i32", "default": 0, "description": "mesures faites depuis le lancement"},
+    {"id": "g6", "name": "arrêter", "type": "bool", "default": false, "description": "la fenêtre la règle, par son bouton ou à sa fermeture ; la boucle du VI principal la lit"}
+  ]
+}
