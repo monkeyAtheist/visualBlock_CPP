@@ -2,7 +2,9 @@
 (x86_64-w64-mingw32-g++) et exécutés par Wine. Les branches Windows du runtime s'exécutent enfin : les arguments relus par
 GetCommandLineW, Winsock, le serveur de la face-avant, la fenêtre d'un programme à IHM lancée par CreateProcessW, le
 profil du navigateur sous %LOCALAPPDATA%, un programme sans console (-mwindows) ; un programme dont l'IHM est une vue web,
-écrite à la main ou dessinée, dont l'outil de Windows lit le dossier et enregistre le modèle.
+écrite à la main ou dessinée, dont l'outil de Windows lit le dossier et enregistre le modèle ; et un programme dont la vue
+dessinée a sa fenêtre de bureau (SDL3 et Dear ImGui), ouverte sur un écran virtuel, avec les options que seul Windows
+connaît — tirée par sa barre de titre avec la vraie souris, dans un bureau virtuel de Wine.
 
 Ce que ces essais auraient vu : la 0.59 et la 0.60 refusaient « --filaire-face » sous Windows (« argument inconnu »,
 corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne le montrait.
@@ -25,6 +27,7 @@ Chrome ne sont là — la fenêtre est un faux navigateur, et celle de l'éditeu
 Il faut les deux outils ; sans eux, ces essais sont sautés :
 
     apt-get install g++-mingw-w64-x86-64-posix wine64
+    apt-get install xvfb openbox xdotool              # pour la fenêtre de bureau ; sans eux, son essai est sauté
     python3 -m pytest tests/test_windows.py
 """
 import http.client
@@ -47,12 +50,13 @@ from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
+from test_vue_bureau import OBJETS, bitmap_d_icone, bureau, ecran, fichier_ico, fichiers_generes, quartiers  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
 from test_vue_dessinee import PAGE_DESSINEE, brut
 from test_vue_web import MODELE as MODELE_VUE
 from test_vue_web import PAGE as PAGE_VUE
-from test_vue_web import POINT_PNG, vue
+from test_vue_web import POINT_PNG, vue, vue_json
 
 GXX = shutil.which("x86_64-w64-mingw32-g++")
 WINE = shutil.which("wine64") or ("/usr/lib/wine/wine64" if os.path.exists("/usr/lib/wine/wine64") else None)
@@ -518,6 +522,200 @@ def test_une_vue_dessinee(tmp_path, outil, lance):
         assert not os.path.exists(os.path.join(str(tmp_path / "w"), "Compteur", "x.png")) and os.listdir(os.path.join(dossier["w"], "images")) == ["point.png"]
     code, out = filaire(outil, "check", "Compteur", cwd=tmp_path / "w")
     assert code == 0, out
+
+
+a_l_ecran = pytest.mark.skipif(not all(shutil.which(x) for x in ("xvfb-run", "openbox", "xdotool")),
+                               reason="il faut xvfb-run, openbox et xdotool : la fenêtre du programme s'ouvre sur un écran virtuel")
+# Ce que Windows dit d'une fenêtre (winuser.h) : son cadre qu'on tire, sa case d'agrandissement ; toujours au premier plan.
+WS_THICKFRAME, WS_MAXIMIZEBOX, WS_CAPTION, WS_EX_TOPMOST = 0x00040000, 0x00010000, 0x00C00000, 0x00000008
+
+
+def releve(dossier, nom, programme=None, delai=40):
+    """Ce que le scénario d'une fenêtre de bureau a écrit par « etat:<nom>.json », dès qu'il l'a écrit."""
+    chemin, limite = os.path.join(str(dossier), nom + ".json"), time.time() + delai
+    while not os.path.exists(chemin):
+        assert time.time() < limite and (programme is None or programme.poll() is None), f"le scénario n'a pas écrit « {nom} »"
+        time.sleep(0.03)
+    time.sleep(0.05)   # le fichier est écrit d'un trait, puis fermé
+    with open(chemin, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@a_l_ecran
+def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
+    """Une vue dessinée dans une fenêtre de bureau (après la 0.62), sous Windows. L'outil de Windows génère les fichiers
+    de celui de Linux, à l'octet près ; MinGW relit le runtime de la fenêtre sans un avertissement. L'outil compile Dear
+    ImGui et ce runtime dans le cache du poste (%LOCALAPPDATA%\\Filaire\\Tiers, un dossier par compilateur), une fois —
+    un second projet ne les recompile pas —, lie la SDL3 que Filaire livre pour MinGW-w64 et pose la notice des licences
+    à côté de l'exécutable. Le programme n'a pas de console et ne demande que des DLL de Windows.
+
+    Lancé par Wine sur un écran virtuel : sa fenêtre s'ouvre à la taille de la vue, avec son icône ; un clic règle une
+    commande, la commande d'arrêt finit le diagramme, ses sorties sont écrites. Les options de la fenêtre, lues dans ce
+    que Windows en dit : la taille fixe (ni cadre à tirer, ni case d'agrandissement), le premier plan, la croix grisée
+    tant que le diagramme tourne puis rendue, « Déplacer » retiré du menu de la fenêtre.
+
+    Avec la vraie souris, dans un bureau virtuel de Wine — la barre de titre y est celle de Windows : tirer la barre de
+    titre déplace une fenêtre ordinaire, et sa croix ferme le programme ; une fenêtre qui ne se déplace pas (« movable » :
+    false) reste où elle est, et sa croix inactive (« closable » : false) ne ferme rien tant que le diagramme tourne."""
+    _, env = outil
+    icone = fichier_ico((16, 32, bitmap_d_icone(16, quartiers(16))), (32, 32, bitmap_d_icone(32, quartiers(32))))
+    for cote in ("w", "l"):
+        vue(projet(tmp_path / cote, {"Main": boucle()}, nom="Bureau"), bureau(MODELE_DESSINE), {**FICHIERS_DESSINES, "favicon.ico": icone})
+    vue(projet(tmp_path / "w", {"Main": boucle()}, nom="Second"), bureau(MODELE_DESSINE), FICHIERS_DESSINES)
+    code, out = filaire(outil, "gen", "Bureau", cwd=tmp_path / "w")
+    assert code == 0, out
+    assert cli("gen", str(tmp_path / "l" / "Bureau"))[0] == 0
+    w, l = tmp_path / "w" / "Bureau" / "build" / "gen", tmp_path / "l" / "Bureau" / "build" / "gen"
+    assert sorted(os.listdir(w)) == sorted(os.listdir(l)) == fichiers_generes(str(tmp_path / "l" / "Bureau")) and "desktop_transport.cpp" in os.listdir(l)
+    for f in os.listdir(l):
+        assert (w / f).read_bytes() == (l / f).read_bytes(), f
+    # La branche Windows du runtime de la fenêtre, relue par MinGW avec tous les avertissements : aucun.
+    tiers = [x for sous in (("imgui",), ("imgui", "backends"), ("sdl3", "include")) for x in ("-isystem", os.path.join(ROOT, "tiers", *sous))]
+    for source in ("desktop_transport.cpp", "main.cpp"):
+        r = subprocess.run([GXX, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Werror", "-I", str(l), *tiers, "-c", str(l / source), "-o", os.devnull],
+                           capture_output=True, text=True, timeout=600)
+        assert r.returncode == 0, (source, r.stderr[:3000])
+
+    # La compilation : le cache du poste, sous %LOCALAPPDATA% ; la SDL3 livrée ; pas de console.
+    code, out = filaire(outil, "build", "Bureau", cwd=tmp_path / "w", delai=1200)
+    assert code == 0, out[-3000:]
+    cache = [os.path.join(racine, "Filaire", "Tiers") for racine, _, _ in os.walk(os.path.join(env["WINEPREFIX"], "drive_c", "users")) if racine.endswith(os.path.join("AppData", "Local"))]
+    cache = [c for c in cache if os.path.isdir(c)]
+    assert len(cache) == 1 and len(os.listdir(cache[0])) == 1 and re.fullmatch(r"gcc-mingw-x86_64-[0-9a-f]{16}", os.listdir(cache[0])[0]), cache
+    objets = os.path.join(cache[0], os.listdir(cache[0])[0])
+    assert sorted(f for f in os.listdir(objets) if f.endswith(".o")) == OBJETS
+    lignes = out.splitlines()
+    assert sum("imgui.cpp -o C:/users/" in x and "/AppData/Local/Filaire/Tiers/gcc-mingw-x86_64-" in x for x in lignes) == 1, out[-3000:]
+    lien = [x for x in lignes if "-o bin/Bureau.exe" in x]
+    assert len(lien) == 1 and "/tiers/sdl3/mingw-x86_64/libSDL3.a -static -mwindows -lkernel32 -luser32 -lgdi32 " in lien[0] and "/desktop_transport.o " in lien[0], lien
+    dates = {f: os.stat(os.path.join(objets, f)).st_mtime_ns for f in os.listdir(objets)}
+    code, out = filaire(outil, "build", "Second", cwd=tmp_path / "w", delai=600)
+    assert code == 0 and "imgui" not in "".join(x for x in out.splitlines() if " -c " in x) and "desktop_transport.cpp" not in out, out[-3000:]
+    assert dates == {f: os.stat(os.path.join(objets, f)).st_mtime_ns for f in os.listdir(objets)}
+    bin_ = tmp_path / "w" / "Bureau" / "build" / "bin"
+    exe = str(bin_ / "Bureau.exe")
+    assert sorted(os.listdir(bin_)) == ["Bureau.exe", "Bureau.licences.txt"] and sous_systeme(exe) == 2
+    with open(os.path.join(ROOT, "tiers", "NOTICE.txt"), "rb") as f:
+        assert (bin_ / "Bureau.licences.txt").read_bytes() == f.read()
+    demandees = subprocess.run([GXX.replace("g++", "objdump"), "-p", exe], capture_output=True, text=True, check=True, timeout=120).stdout
+    dll = sorted({x.split(":", 1)[1].strip().lower() for x in demandees.splitlines() if "DLL Name:" in x})
+    assert dll and set(dll) <= {"advapi32.dll", "gdi32.dll", "imm32.dll", "kernel32.dll", "msvcrt.dll", "ole32.dll", "oleaut32.dll", "setupapi.dll", "shell32.dll", "user32.dll", "version.dll", "winmm.dll"}, dll
+
+    # Le programme, sur l'écran virtuel. Un scénario joue ses gestes (FILAIRE_BUREAU_SCRIPT, tests/test_vue_bureau.py).
+    decrite = vue_json(str(tmp_path / "l" / "Bureau"))
+
+    def joue(nom, scenario, **reglages):
+        dossier = tmp_path / nom
+        dossier.mkdir()
+        (dossier / "scenario.txt").write_text(scenario, encoding="utf-8")
+        plus = {**ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt", "FILAIRE_BUREAU_TRACE": "1"}
+        if reglages:
+            (dossier / "vue.json").write_text(json.dumps(dict(decrite, **reglages), ensure_ascii=False), encoding="utf-8")
+            plus["FILAIRE_BUREAU_VUE"] = "vue.json"
+        code, sortie, erreurs = wine(env, exe, "--gain=3", cwd=dossier, delai=120, **plus)
+        return code, sortie, [x.split(" s  ", 1)[1] for x in erreurs.splitlines() if x.startswith("IHM : ") and " s  " in x], erreurs, dossier
+
+    code, sortie, reglages, erreurs, dossier = joue("ordinaire", "voir:gain=3\nvoir:produit~6\nattendre:200\netat:a.json\nclic:arret\nvoir:#fin=1\nattendre:200\netat:fin.json\nfermer")
+    tours = int(re.search(r"^tours = (\d+)$", sortie, re.M).group(1))
+    assert code == 0 and reglages == ["arrêter = true (armé)"] and f"produit = {3 * (tours - 1)}\n" in sortie.replace("\r", "") and "scénario" not in erreurs, (sortie, erreurs)
+    a, fin = releve(dossier, "a"), releve(dossier, "fin")
+    assert (a["title"], a["ended"], a["scale"], a["window"]["w"], a["window"]["h"], a["window"]["icon"]) == ("Compteur dessiné", False, 1, 500, 380, [32, 32])
+    assert (fin["ended"], fin["status"], fin["said"]["tours"]) == (True, "Programme terminé", str(tours))
+    style, win32 = a["window"]["win32"]["style"], a["window"]["win32"]
+    assert style & WS_CAPTION == WS_CAPTION and style & WS_THICKFRAME and style & WS_MAXIMIZEBOX and not win32["exstyle"] & WS_EX_TOPMOST
+    assert (win32["closeGreyed"], win32["moveInMenu"], a["window"]["resizable"], a["window"]["top"]) == (False, True, True, False)
+
+    # Les options : taille fixe, premier plan, croix inactive, fenêtre qui ne se déplace pas. Les messages par lesquels
+    # Windows commence un déplacement (son menu, un appui sur sa barre de titre) n'arrivent pas : rien n'attend, rien ne bouge.
+    code, sortie, reglages, erreurs, dossier = joue("reglee", "voir:gain=3\nattendre:200\netat:a.json\nsysteme:deplacer\nsysteme:titre\nattendre:200\netat:b.json\nfermer\nattendre:300\n"
+                                                   "voir:#fin=0\nclic:arret\nvoir:#fin=1\nattendre:200\netat:fin.json\nfermer", resizable=False, top=True, closable=False, movable=False)
+    assert code == 0 and reglages == ["arrêter = true (armé)"] and re.search(r"^tours = \d+", sortie, re.M) and "scénario" not in erreurs, (sortie, erreurs)
+    a, b, fin = releve(dossier, "a"), releve(dossier, "b"), releve(dossier, "fin")
+    style, win32 = a["window"]["win32"]["style"], a["window"]["win32"]
+    assert style & WS_CAPTION == WS_CAPTION and not style & WS_THICKFRAME and not style & WS_MAXIMIZEBOX and win32["exstyle"] & WS_EX_TOPMOST
+    assert (win32["closeGreyed"], win32["moveInMenu"], a["window"]["resizable"], a["window"]["top"]) == (True, False, False, True)
+    assert (b["window"]["x"], b["window"]["y"], b["ended"]) == (a["window"]["x"], a["window"]["y"], False)
+    assert (fin["ended"], fin["window"]["win32"]["closeGreyed"], fin["window"]["win32"]["moveInMenu"]) == (True, False, False)
+
+    # La vraie souris, dans un bureau virtuel de Wine : le scénario ne fait qu'attendre et relever. Le programme y est
+    # lancé par explorer.exe, qui ne lui donne pas de sortie : on lit ses relevés.
+    def a_la_souris(nom, scenario, **reglages):
+        dossier = tmp_path / nom
+        dossier.mkdir()
+        (dossier / "scenario.txt").write_text(scenario, encoding="utf-8")
+        plus = {**ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt"}
+        if reglages:
+            (dossier / "vue.json").write_text(json.dumps(dict(decrite, **reglages), ensure_ascii=False), encoding="utf-8")
+            plus["FILAIRE_BUREAU_VUE"] = "vue.json"
+        p = subprocess.Popen([WINE, "explorer", "/desktop=essai,1000x700", windows(exe)], cwd=dossier, env={**env, **plus}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def x(*args):
+            r = subprocess.run(["xdotool", *args], env=dict(os.environ, **ecran), capture_output=True, text=True, timeout=30)
+            assert r.returncode == 0, (args, r.stderr)
+            return r.stdout.strip()
+
+        return p, dossier, x
+
+    def pointe(x, grand, depart, zone=None, ou=(0.5, 0.5)):
+        """Amène la souris dans le bureau virtuel : au milieu de la barre de titre de la fenêtre, sur sa croix, ou dans une zone de la vue."""
+        fx, fy, largeur = depart["window"]["x"], depart["window"]["y"], depart["window"]["w"]
+        if zone == "titre":
+            cible = (fx + largeur // 2, fy - 12)
+        elif zone == "croix":
+            cible = (fx + largeur - 10, fy - 12)
+        else:
+            x0, y0, x1, y1 = depart["zones"][zone]
+            cible = (fx + int(x0 + (x1 - x0) * ou[0]), fy + int(y0 + (y1 - y0) * ou[1]))
+        x("mousemove", "--window", grand, str(cible[0]), str(cible[1]))
+        time.sleep(0.15)
+        return cible
+
+    def tire(x, grand, depart):
+        cx, cy = pointe(x, grand, depart, "titre")
+        x("mousedown", "1")
+        for k in range(1, 7):
+            x("mousemove", "--window", grand, str(cx + 10 * k), str(cy + 7 * k))
+            time.sleep(0.05)
+        x("mouseup", "1")
+        time.sleep(0.2)
+
+    # Une fenêtre ordinaire : elle suit la souris (six pas de dix pixels à droite et de sept vers le bas) ; sa croix ferme
+    # le programme. Le scénario relève la fenêtre quatre secondes après son premier relevé : le temps de la tirer.
+    p, dossier, x = a_la_souris("libre", "voir:gain=2\nattendre:500\netat:a.json\nattendre:4000\netat:b.json\nattendre:60000")
+    try:
+        a = releve(dossier, "a", p)
+        grand = x("search", "--onlyvisible", "--name", "^essai").split()[-1]
+        tire(x, grand, a)
+        b = releve(dossier, "b", p)
+        assert (b["window"]["x"], b["window"]["y"]) == pytest.approx((a["window"]["x"] + 60, a["window"]["y"] + 42), abs=12) and b["ended"] is False, (a["window"], b["window"])
+        pointe(x, grand, b, "croix")
+        x("click", "1")
+        assert p.wait(30) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
+
+    # Une fenêtre qui ne se déplace pas, à la croix inactive : tirée, elle reste ; sa croix ne ferme rien.
+    p, dossier, x = a_la_souris("clouee", "voir:gain=2\nattendre:500\netat:a.json\nvoir:gain=10\nattendre:200\netat:b.json\nvoir:#fin=1\nattendre:200\netat:fin.json\nfermer", movable=False, closable=False)
+    try:
+        a = releve(dossier, "a", p)
+        grand = x("search", "--onlyvisible", "--name", "^essai").split()[-1]
+        tire(x, grand, a)
+        pointe(x, grand, a, "croix")
+        x("click", "1")
+        time.sleep(0.3)
+        pointe(x, grand, a, "gain", (0.99, 0.5))
+        x("click", "1")
+        b = releve(dossier, "b", p)
+        assert (b["window"]["x"], b["window"]["y"], b["ended"], b["said"]["gain"]) == (a["window"]["x"], a["window"]["y"], False, "10"), (a["window"], b["window"])
+        pointe(x, grand, a, "arret")
+        x("click", "1")
+        fin = releve(dossier, "fin", p)
+        assert fin["ended"] is True and (fin["window"]["x"], fin["window"]["y"]) == (a["window"]["x"], a["window"]["y"])
+        assert p.wait(30) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
 
 
 def test_bibliotheque_windows(tmp_path, outil):
