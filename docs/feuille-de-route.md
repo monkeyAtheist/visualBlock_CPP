@@ -135,8 +135,8 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
   les a depuis le 27 décembre : lot 6, étape 3 ; restent ceux de la face-avant).
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
-- Les variables globales du projet sur une face-avant : **fait le 27 décembre, sur une branche, sans numéro de version
-  encore**, avec celles de la vue web (lot 6, « Le lot à part des variables globales »).
+- Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
+  version encore**, avec celles de la vue web (lot 6, « Le lot à part des variables globales »).
 
 **Où.** `web/js/elements.js`, `sheet.js`, `graph.js`, `plot.js` (partagés entre l'éditeur et la page du programme) ;
 `resources/fl_panel.h` pour ce qui passe de nouveau entre programme et page.
@@ -204,7 +204,7 @@ simplement et efficacement que l'IHM web mais sans dépendre d'un webviewer », 
    de tabulation des commandes (un rang par élément, donné au clic ou d'après la position).
    L'aperçu ne joue ni le diagramme ni ses boîtes de dialogue : ce serait un autre travail, à lui proposer s'il le veut.
    L'aller-retour d'une page reprise à la main vers le designer n'est plus au programme.
-4. **Plusieurs écrans dans une même fenêtre : fait le 27 décembre, sur une branche, sans numéro de version encore**
+4. **Plusieurs écrans dans une même fenêtre : fait le 27 décembre, dans `main` le soir même, sans numéro de version encore**
    (`src/view.cpp`, `web/js/vue.js`, `web/js/viewsheet.js`, `web/js/designer.js`, `web/js/viewpage.js`, l'exemple
    `DemoVueEcrans`). Une vue a des écrans (`screens` ; le format 3 de `vue.ihm.json`) ; chaque élément est sur un écran,
    ou sur tous ; la fenêtre du programme en montre un à la fois, sans rien détruire de ce qu'elle cache. On en change par
@@ -214,7 +214,7 @@ simplement et efficacement que l'IHM web mais sans dépendre d'un webviewer », 
    la fiche de la vue, dans la palette et au menu « Édition » ; la page reprise à la main et l'aperçu les connaissent.
    `docs/face-avant.md`, décisions 71 à 83.
 
-**Le lot à part des variables globales : fait le 27 décembre, sur une branche, sans numéro de version encore**
+**Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
 l'exemple `DemoGlobalesIHM`). Une variable globale du projet se pose sur la face-avant d'un VI (le clic droit sur la
 feuille ; format 45 des VI) ou se lie à la vue web (la section « Variables globales » de la palette), en commande ou en

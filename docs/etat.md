@@ -62,7 +62,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   depuis la palette, les éléments se répartissent, les commandes ont un ordre de tabulation (troisième étape, seconde
   partie). Une vue peut avoir plusieurs écrans dans la même fenêtre, qui en montre un à la fois : on y pose une barre
   d'écrans et des boutons d'écran, et une variable dit au diagramme l'écran montré, ou le laisse le choisir
-  (`DemoVueEcrans` ; sur une branche). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le programme — les
+  (`DemoVueEcrans`). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le programme — les
   écrans dans Chromium seulement ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
@@ -191,7 +191,7 @@ Le 27 décembre à 1 h 17 (temps universel), après avoir lu l'étude qu'il avai
 par carte à « Lier les variables globales aux IHM : le faire, et à quel moment ? » : « Oui, avant l'étape 3 » — « Un lot à
 part, pour la face-avant et la vue web, dès que l'étape 2 est relue. » `docs/face-avant.md` garde la carte, ce qui lui a été
 annoncé avant de commencer, et ce que le lot a tranché (décisions 38 à 48). Fait sur une branche à part, sans changer le
-numéro de version :
+numéro de version, et dans `main` depuis le 27 décembre vers 10 h 02 (temps universel) :
 - sur la face-avant d'un VI, celle du VI principal comme celle d'un VI exécuté seul : le clic droit sur la feuille pose une
   globale du projet, en commande ou en indicateur ; sa fiche règle sa forme et son rôle ; le VI l'enregistre (`"global"`,
   format 45, que seuls ces VI prennent) ; la commande d'arrêt de l'IHM peut être une globale ;
@@ -389,7 +389,7 @@ reprise garde les éléments de Filaire au lieu d'être écrite tout en HTML ; l
 Demandé le 27 décembre à 18 h 18 (temps universel) — « on peut commencer par plusieurs ecrans dans une même fenetre et je
 verrais ensujite à l'usage » —, et précisé par sa carte de 18 h 36 : « Barre et boutons que vous posez ». Ses mots et la
 carte sont dans `docs/face-avant.md`, avec ce qui a été tranché sans lui (décisions 73 à 83). Fait sur une branche, sans
-changer le numéro de version ; pas encore dans `main` :
+changer le numéro de version, et dans `main` depuis le 27 décembre vers 22 h 05 (temps universel) :
 - **des écrans dans une vue** : la fenêtre du programme en montre un à la fois, le premier au départ. Un élément est sur
   un écran, ou sur tous — un titre, une barre d'écrans, un bouton « Arrêter ». Ce qui est caché vit encore : un indicateur
   garde la valeur du moment, une commande son réglage, un graphe déroulant ses points. Un écran qui s'en va relâche le
@@ -633,12 +633,12 @@ donne sous un vrai Windows.
   sans lui, à lui dire : la page de l'aperçu ne commande rien à l'éditeur (Ctrl+S n'enregistre pas quand elle a le
   clavier) ; la page reprise à la main garde les éléments de Filaire, au lieu d'être tout en HTML ; « Créer une variable »
   crée une locale. Et une question : s'il veut que l'aperçu joue aussi le diagramme, ce qui est un autre travail.
-- **Les écrans d'une vue web** (27 décembre), faits sur une branche : à essayer chez lui avec `DemoVueEcrans`, dans Edge —
-  la barre d'écrans, les boutons d'écran, la touche Tab après un changement d'écran, les onglets d'écrans au-dessus du
-  canevas. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 73 à 83) ; ce qui pèse le plus : un
-  élément est sur un écran ou sur tous ; retirer un écran retire ses éléments ; une valeur qui ne désigne aucun écran
-  laisse la fenêtre où elle est ; une variable locale qui dit l'écran est un indicateur tant que la vue ne lui donne pas
-  le rôle d'une commande.
+- **Les écrans d'une vue web** (27 décembre), qu'il a fusionnés le soir même, à 22 h 05 (temps universel), sans rien
+  écrire : à essayer chez lui avec `DemoVueEcrans`, dans Edge — la barre d'écrans, les boutons d'écran, la touche Tab
+  après un changement d'écran, les onglets d'écrans au-dessus du canevas. Ce qui a été choisi sans lui, à lui dire
+  (`docs/face-avant.md`, décisions 73 à 83) ; ce qui pèse le plus : un élément est sur un écran ou sur tous ; retirer un
+  écran retire ses éléments ; une valeur qui ne désigne aucun écran laisse la fenêtre où elle est ; une variable locale
+  qui dit l'écran est un indicateur tant que la vue ne lui donne pas le rôle d'une commande.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
