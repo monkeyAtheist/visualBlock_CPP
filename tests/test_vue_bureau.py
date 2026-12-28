@@ -181,7 +181,9 @@ def test_ce_que_l_outil_genere(tmp_path):
     servis = fichiers_de(page)
     assert list(servis) == ["vue.json", "logo.png"] and servis["logo.png"] == ("image/png", POINT_PNG)
     v = vue_json(d)
-    assert v == {**v_web, "project": "Compteur", "desktop": True, "closable": False, "resizable": False, "movable": False, "top": True}
+    # La même description que pour la fenêtre du navigateur, avec les réglages de la fenêtre de bureau ; sans la feuille de
+    # style ni le script de l'utilisateur (« own »), qu'elle ne lit pas.
+    assert v == {**v_web, "project": "Compteur", "desktop": True, "closable": False, "resizable": False, "movable": False, "top": True, "own": []} and v_web["own"] == ["perso.css", "perso.js"]
     cmake = genere(d, "CMakeLists.txt")
     assert "  desktop_transport.cpp\n  image_codecs.cpp\n)" in cmake and "panel_transport.cpp" not in cmake and "WIN32_EXECUTABLE ON" in cmake
     assert 'set(FILAIRE_TIERS "" CACHE PATH' in cmake and '"${FILAIRE_TIERS}/imgui/backends/imgui_impl_sdlrenderer3.cpp"' in cmake and "find_package(Threads REQUIRED)" in cmake
@@ -241,7 +243,8 @@ def test_ce_qui_ne_vit_que_dans_un_navigateur(tmp_path):
     """La feuille de style et le script de l'utilisateur, un bloc de HTML : la fenêtre de bureau n'a pas de navigateur, et
     l'onglet « Erreurs » le dit en avertissement — rien n'empêche de compiler. Une vue dont la page est écrite à la main ne
     peut pas avoir de fenêtre de bureau : c'est une erreur, qui dit quoi faire. Dans la fenêtre du navigateur, rien de tout
-    cela ne se dit."""
+    cela ne se dit. Ce que le programme sait de sa vue (vue.json) ne nomme la feuille et le script que pour la fenêtre du
+    navigateur : l'aperçu d'une vue à fenêtre de bureau, joué dans un navigateur, ne les charge donc pas."""
     d = compteur(tmp_path, bureau(MODELE), FICHIERS)
     code, erreurs, avertissements = verifie(d)
     assert code == 0 and erreurs == []
@@ -249,7 +252,10 @@ def test_ce_qui_ne_vit_que_dans_un_navigateur(tmp_path):
         "ihm/principale/perso.css : la fenêtre de bureau n'a pas de navigateur, cette feuille de style ne s'y applique pas.",
         "ihm/principale/perso.js : la fenêtre de bureau n'a pas de navigateur, ce script ne s'y exécute pas.",
         f"{VUE} : le bloc de HTML « bloc » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place."]
-    assert verifie(compteur(tmp_path, MODELE, FICHIERS, nom="Web")) == (0, [], [])
+    web = compteur(tmp_path, MODELE, FICHIERS, nom="Web")
+    assert verifie(web) == (0, [], [])
+    assert cli("gen", d)[0] == 0 and cli("gen", web)[0] == 0
+    assert (vue_json(d)["own"], vue_json(web)["own"]) == ([], ["perso.css", "perso.js"])
     # Une page écrite à la main.
     page = compteur(tmp_path, {"format": 1, "window": {"w": 500, "h": 380, "kind": "desktop"}, "page": "index.html", "vars": []}, None, nom="Page")
     code, erreurs, avertissements = verifie(page)

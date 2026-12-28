@@ -1252,9 +1252,11 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         Json types = Json::array();
         for (const TypeDef& t : project.types) types.push(t.toJson());
         j.set("types", types);
+        // La feuille de style et le script de l'utilisateur, que la page charge une fois la vue dessinée. Une fenêtre de
+        // bureau ne les lit pas : l'aperçu de sa vue, joué dans un navigateur, ne les charge pas non plus.
         Json own = Json::array();
         for (const char* file : {kOwnStyle, kOwnScript})
-            if (std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == file; })) own.push(Json(file));
+            if (!viewDesktop(view) && std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == file; })) own.push(Json(file));
         j.set("own", own);
     }
     return j.dump();
