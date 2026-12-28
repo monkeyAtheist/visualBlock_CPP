@@ -25,7 +25,8 @@ import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
 import { programBox } from './dialogbox.js';
 import { field, textInput, select } from './fields.js';
-import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, defaultPlot, actionOf, actionsFor } from './elements.js';
+import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
+import { extraFields, formHas } from './elementfields.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
@@ -978,29 +979,29 @@ function elementSheet(rootEl, doc, it, titleLine) {
         global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
           : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
       h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2] + (isLatch(action) ? ' À lire dans une boucle.' : '')));
-    if (it.style === 'button') put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
+    if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
-  if (it.type === 'bool' && it.style !== 'button') {
+  if (it.type === 'bool' && !isKey(it.style)) {
     put(rootEl, text('onText', 'Texte à vrai', 'Écrit à côté de l\'élément quand la valeur est vraie ; vide : « vrai ».'),
       text('offText', 'Texte à faux', 'Écrit quand elle est fausse ; vide : « faux ».'));
-    if (it.style === 'led') {
-      put(rootEl, field('Couleur', select('fa-color', it.props.color || '', [['', 'Vert'], ['red', 'Rouge'], ['amber', 'Orange'], ['blue', 'Bleu']],
-        (v) => set({ color: v })), 'La couleur du voyant allumé.'));
-    }
   }
   if (number0) {
+    // Les bornes d'une échelle (une barre, un cadran, un bouton rotatif…), ou celles de ce qu'un champ accepte.
+    const scaled = hasScale(it.style) || it.style === 'slider';
     put(rootEl,
-      number('min', 'Minimum', it.control ? 'La plus petite valeur que la commande accepte ; vide : celle du type.' : 'Le bas de la barre.'),
-      number('max', 'Maximum', it.control ? 'La plus grande valeur que la commande accepte ; vide : celle du type.' : 'Le haut de la barre.'),
-      it.control ? number('step', 'Pas', 'Ce qu\'ajoute ou retire une flèche ; vide : 1.') : null,
+      formHas(it.style, 'min') ? number('min', 'Minimum', scaled ? 'Le bas de l\'échelle ; vide : 0.' : 'La plus petite valeur que la commande accepte ; vide : celle du type.') : null,
+      formHas(it.style, 'max') ? number('max', 'Maximum', scaled ? 'Le haut de l\'échelle ; vide : 100.' : 'La plus grande valeur que la commande accepte ; vide : celle du type.') : null,
+      it.control ? number('step', 'Pas', it.style === 'knob' ? 'Ce qu\'ajoute ou retire un cran ; vide : 1, ou le deux-centième de l\'échelle pour un flottant.' : 'Ce qu\'ajoute ou retire une flèche ; vide : 1.') : null,
       text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.'),
       isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
+  // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère (elementfields.js).
+  if (!plot) put(rootEl, extraFields(it, { set, prefix: 'fa', again: () => emit('selection') }));
   if (plot) graphSheet(rootEl, doc, it, { set, text, number });
   if (it.type === 'string') put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
     (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
   if (it.control && it.type !== 'bool' && !(isEnum(it.type) && rank === 0) && !isScalarCluster(it.type)) {
-    put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
+    put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
   // Le rôle se choisit pour une variable locale et pour une globale ; une constante du projet n'est qu'un indicateur.

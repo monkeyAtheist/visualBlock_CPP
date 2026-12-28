@@ -2,8 +2,9 @@
 
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
-dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), et des écrans
-d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel).
+dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
+d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et du premier lot des éléments de plus pour
+une IHM — cadrans, barres, interrupteurs (28 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -22,6 +23,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 18 h 03 (temps universel) |
 | La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
 | La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
+| Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -201,6 +203,56 @@ d'écrans et le bouton « Suivant » de la fenêtre du programme, la courbe qui 
 montré liée à une entrée du VI principal. Ce que le lot a tranché sans lui (décisions 73 à 83) lui a été dit dans cette
 pull request, qu'il n'a pas commentée.
 
+**28 décembre, 20 h 26 (temps universel)** — enrichir les IHM. Son message, avec deux images. La première est un tableau
+de bord sombre, de trois cartes. « Régime moteur » : un cadran à aiguille — un arc épais, ouvert vers le bas, vert d'eau
+puis rouge sur sa fin, des graduations chiffrées (0 ; 13,8 ; 27,5 ; 41,3 ; 55) et quatre petits traits entre deux, la
+valeur en grands chiffres sous l'axe de l'aiguille, et son unité, « RPS ». « Vitesse » : un nombre en très grands
+chiffres, son unité à côté. « Température » : un autre, et sous lui une barre couchée de 0 à 120, chiffrée à ses deux
+bouts, un repère vers 95. La seconde est son éditeur : l'onglet « Vue web », ouvert sur `DemoVueEcrans`.
+
+> Je me disait qu'il serait bien également d'enrichir nos IHM avec des dials, des barre graphes, des tab ou l'on a des
+> onglets du contenus, un tableurs, des tree, differents types de switch etc... Il faudrait également pouvoir parametres
+> les différents controles (polices, style, bordures, couleurs, dimmed, invisible etc...)pour ce qui est des fenetres sur
+> une page on a un système qui est interessant pour faire plusieurs pages mais je me disait que l'on pourrait également
+> mettre plusieurs panels dans une vue aussi à la façon d'un labwindows/CVI et il faudrait également pouvoir mettre un
+> menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...). l'idéal serait que tous cela soit sur les
+> differents types d'IHM. Il serait bien également de pouvoir associer une fonction de callback (un VI) au déclenchement
+> d'un action sur le controle et / ou récupérer les events dans une boucle event à la façon d'un labview (à étudier). Il
+> faudrait également pouvoir Récupérer / mettre à jour les paramètres des différents elements de l'IHM avec l'équivalent
+> d'un noeud de propriétés / invoke nodes. Il faudrait également avoir différentes action pour ranger les items sur les
+> vues de l'IHM comme un aligner en X une selection d'item etc...
+
+Lu ainsi. Huit demandes, menées en trois travaux. Ce document suit le premier : **des contrôles de plus** — cadrans,
+barres, onglets à contenu, tableur, arbre, sortes d'interrupteurs — ; **leur apparence et leur état**, réglés un par un —
+police, style, bordure, couleurs, grisé, invisible — ; **plusieurs panneaux dans une vue**, à la façon de LabWindows/CVI ;
+**une barre de menus**, en haut ou sur un côté ; **des actions pour ranger** les éléments. Le deuxième travail a le VI de
+rappel au déclenchement d'une action, la boucle d'événements, et les nœuds de propriétés et de méthodes pour les éléments
+d'une IHM ; le troisième, la fenêtre de bureau (SDL), qu'il a décidée le même jour. « Sur les différents types d'IHM » :
+la face-avant d'un VI, la vue web et la fenêtre de bureau ont les mêmes éléments et les mêmes réglages — c'est ce que
+tient la table des éléments (décision 86).
+Sa première image est lue comme ce qu'il vise pour les cadrans et les barres : l'exemple du lot la refait (décision 98).
+La seconde montre l'éditeur en thème clair, avec une police que la machine des essais n'a pas : c'est très probablement
+son Windows, et ce serait alors la première fois que l'onglet « Vue web » et les écrans d'une vue y sont vus. Il ne l'a
+pas écrit : rien n'est tenu pour vérifié là-dessus.
+
+Ce qui lui a été annoncé, à 20 h 34 : six lots, dans cet ordre.
+1. Cadrans, barres, interrupteurs : « cadran à aiguille avec zones de couleur, bouton rotatif, barre horizontale ou
+   verticale avec repère, réservoir, thermomètre, grand afficheur, interrupteurs à bascule et à levier, bouton lumineux,
+   voyant carré ».
+2. Ranger : l'onglet « Vue web » aligne déjà sur les quatre bords et répartit ; s'y ajoutent centrer en X et en Y, même
+   largeur, même hauteur, et le tout sur la face-avant, qui n'en a rien.
+3. Apparence et état : police, couleurs, bordure, grisé, invisible, dans la fiche de chaque élément.
+4. Onglets à contenu et panneaux, à la façon de CVI.
+5. Barre de menus, en haut ou sur un côté.
+6. Tableur et arbre.
+
+Chacun pour la face-avant, la vue web et la fenêtre de bureau. Une carte lui demandait par quoi commencer — « Choisir par
+quoi commencer pour enrichir les IHM » : « Cadrans, barres, interrupteurs », conseillé (« C'est ce que montre votre image,
+et ces éléments servent aussitôt aux trois IHM sans changer la structure du modèle. ») ; « Apparence et état des
+contrôles » ; « Onglets à contenu et panneaux » ; « Tableur et arbre ». Elle a été retirée avant qu'il y réponde, pour ne
+pas l'attendre : l'ordre se change sans rien défaire, et le premier lot est parti sur le choix conseillé. **L'ordre n'est
+donc pas le sien** : s'il en demande un autre, on le suit.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -227,6 +279,10 @@ pull request, qu'il n'a pas commentée.
 - Plusieurs écrans dans une même fenêtre (27 décembre, sa réponse sur « plusieurs vues », à 18 h 18) : une vue a des
   écrans, la fenêtre du programme en montre un à la fois ; on en change par une barre d'écrans et des boutons d'écran que
   l'on pose où l'on veut, ou par une variable du diagramme — son choix par carte, à 18 h 36.
+- Des éléments de plus pour une IHM, premier lot (28 décembre, sa demande de 20 h 26) : un cadran à aiguille, un bouton
+  rotatif, une barre graduée, couchée ou debout, avec son repère et ses zones de couleur, un réservoir, un thermomètre, un
+  grand afficheur, des interrupteurs à bascule et à levier, un bouton lumineux, un voyant carré — sur la face-avant d'un
+  VI et dans une vue web. Sur une branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
@@ -235,6 +291,12 @@ pull request, qu'il n'a pas commentée.
 - Une IHM SDL et son UI designer. Ses attentes sont dites (27 décembre, 18 h 18) : une IHM aussi simple et efficace à faire
   que la vue web, sans dépendre d'un « webviewer », une vraie application de bureau ; et il accepte les bibliothèques
   tierces dans ces programmes-là. Le travail est mené à part de ce document, sur le même modèle de vue.
+- De sa demande du 28 décembre : ranger les éléments (centrer, même largeur, même hauteur, et tout le rangement sur la
+  face-avant) ; régler l'apparence et l'état de chaque élément (police, style, bordure, couleurs, grisé, invisible) ; des
+  onglets à contenu, et plusieurs panneaux dans une vue à la façon de LabWindows/CVI ; une barre de menus, en haut ou sur
+  un côté ; un tableur et un arbre. Ce sont les lots 2 à 6 annoncés ce jour-là, dans un ordre qui n'est pas le sien.
+  Et, menés à part de ce document : un VI de rappel au déclenchement d'une action, une boucle d'événements, des nœuds de
+  propriétés et de méthodes pour les éléments d'une IHM.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
@@ -509,6 +571,70 @@ Tranché en les faisant, sans lui, et dit à la livraison :
 83. **Un exemple, `DemoVueEcrans`** : le banc de mesure sur trois écrans — « Réglages », « Mesures », « Relevés » —,
     avec sa barre d'écrans, ses boutons « Précédent » et « Suivant », et un diagramme qui ne mesure que sur « Mesures ».
 
+Des éléments de plus pour une IHM, premier lot, le 28 décembre. Rien n'y est tranché avec lui : sa demande dit quoi
+faire, et la carte sur l'ordre a été retirée. Tranché en le faisant, sans lui, et dit à la livraison :
+
+84. **L'ordre des lots** : cadrans, barres et interrupteurs d'abord — ce que montre son image, et ce qui sert aussitôt
+    aux trois IHM sans changer la structure du modèle — ; puis ranger, l'apparence et l'état, les onglets à contenu et
+    les panneaux, la barre de menus, le tableur et l'arbre. Chaque lot est annoncé avant d'être écrit, avec ses
+    questions.
+85. **Huit formes de plus, et pas de sorte d'élément à part** : un cadran, un réservoir, un thermomètre et un grand
+    afficheur sont des formes de l'indicateur d'un nombre, comme l'afficheur et la barre ; un bouton rotatif, une forme
+    de sa commande, comme le champ et la glissière ; un interrupteur à bascule, un interrupteur à levier et un bouton
+    lumineux, des formes de la commande d'un booléen. Elles se choisissent là où les autres se choisissent — « Forme »,
+    dans la fiche ; le clic droit ; la palette d'une vue —, sur la face-avant d'un VI comme dans une vue web. Une barre
+    et une glissière se dressent (« Sens : debout ») ; un voyant est rond ou carré.
+86. **Une seule table dit les éléments** : `resources/ihm.elements.json` — chaque forme et chaque décor, son nom, les
+    réglages qu'il a, ce que chacun vaut d'office, les formes qui conviennent à chaque sorte de type. Le cœur la lit,
+    l'éditeur la reçoit de lui, et un essai la tient d'accord avec ce que l'éditeur dessine. C'est par elle que « les
+    différents types d'IHM » ont les mêmes éléments : la fenêtre de bureau et les nœuds de propriétés, faits à part, la
+    liront.
+87. **Une échelle se gradue seule** : ses deux bouts sont toujours écrits, et le nombre de divisions est le premier,
+    parmi cinq, quatre, six, trois et deux, qui donne des graduations rondes — de 0 à 100, cinq ; de 0 à 120, six ;
+    de -50 à 50, quatre —, quatre à défaut : de 0 à 55, on lit 0, 13.8, 27.5, 41.3 et 55, comme sur son image.
+    L'échelle d'un entier a des graduations entières tant qu'elle s'y prête : de 0 à 3, on lit 0, 1, 2 et 3, et non des
+    demis qu'un entier ne prend jamais ; de 0 à 255, de 51 en 51. Celle qui ne se partage pas — de 0 à 23 — garde ses
+    quatre divisions, et leurs décimales : « Divisions » y remédie.
+    « Divisions » en impose un autre, de 1 à 50. De petits traits partagent chaque division en cinq, en quatre ou en
+    deux ; entre des entiers, jamais moins d'une unité. De deux nombres qui se chevaucheraient le long d'une barre, le
+    second s'efface, sauf aux deux bouts.
+88. **Un nombre garde son point** : 13.8, et non 13,8 comme sur son image. Les éléments de Filaire écrivent tous leurs
+    nombres ainsi — un champ, un afficheur, les axes d'un graphe —, et un cadran qui ferait autrement serait seul à le
+    faire. La virgule, si elle vient, sera un réglage de tout l'affichage.
+89. **Une zone de couleur commence à une valeur** et va jusqu'à la suivante, la dernière jusqu'en haut de l'échelle ;
+    sous la première, l'élément garde sa couleur. Un cadran et un bouton rotatif en colorent leur arc. Une barre, un
+    réservoir et un thermomètre en colorent ce qu'ils remplissent, tout entier, de la couleur de la zone où est la
+    valeur : une barre qui passe son seuil devient rouge d'un coup, plutôt que de montrer des tranches.
+90. **Le repère** est un trait en travers de l'échelle, à une valeur : un seuil, une consigne. Il ne colore rien :
+    c'est une zone qui colore.
+91. **Une couleur est un nom ou un code** : vert, rouge, orange, bleu — ceux des voyants, que chaque thème teint à sa
+    façon — ou « #c00000 », qui reste la même dans les deux thèmes. « Couleur », dans la fiche, remplace la couleur du
+    type pour ce que l'élément dessine ; sans elle, rien ne change à ce qui existait. Un voyant prend maintenant
+    n'importe quelle couleur. Le reste de l'apparence — police, bordure, fond — est le lot 3.
+92. **Une barre reste ce qu'elle était** : couchée, sans graduations tant qu'on ne les demande pas, sa valeur à côté
+    d'elle. Les formes nouvelles sont graduées d'office. Aucune face-avant, aucune vue existante ne change d'aspect.
+93. **Un bouton rotatif se tourne** en le tirant autour de son centre, d'un clic sur son échelle, ou au clavier : les
+    flèches d'un pas, Page précédente et Page suivante de dix, Début et Fin aux bornes. Par l'ouverture du bas, on ne
+    saute pas d'un bout de l'échelle à l'autre. Sa valeur part à chaque pas, comme celle d'une glissière ; réglé « à la
+    validation », au relâchement.
+94. **Un cadran montre, un bouton rotatif règle** : pas de cadran dont on tirerait l'aiguille. Une aiguille par cadran ;
+    l'arc tourne de 240°, ouvert vers le bas, et ne se règle pas.
+95. **Le format 4 de `vue.ihm.json`**, pour une vue qui se sert d'une forme nouvelle, et pour elle seule : l'outil
+    d'avant la refuse en disant pourquoi, plutôt que d'en écarter les cadrans. Un réglage nouveau sur une forme
+    ancienne — une barre debout, un voyant carré — ne monte pas le format : l'outil d'avant garde le réglage, et
+    dessine la barre couchée.
+96. **Le format des VI ne bouge pas** (45) : la forme d'un élément de face-avant est un mot que le cœur garde sans le
+    lire. L'outil d'avant garde une forme nouvelle d'une face-avant telle qu'elle est écrite, et dessine à sa place la
+    forme d'office du type : un afficheur pour un cadran, un champ pour un bouton rotatif, un bouton pour un interrupteur
+    à bascule.
+97. **Chaque forme nouvelle dit par quoi la remplacer** (« fallback », dans la table) : un cadran par une barre, un
+    bouton rotatif par une glissière, une bascule par un interrupteur. C'est pour une IHM qui ne sait pas encore la
+    dessiner — la fenêtre de bureau, à ses débuts.
+98. **Un exemple, `DemoTableauDeBord`**, à l'image de la sienne : un moteur simulé, son régime sur un cadran dont la fin
+    de l'arc est rouge, sa vitesse et sa température en grands chiffres, une barre à seuil, un réservoir, un bouton
+    rotatif pour la consigne, un bouton lumineux, un interrupteur à bascule, un voyant carré ; sa fenêtre est sombre. La
+    face-avant de son VI montre les mêmes variables autrement : un thermomètre, un interrupteur à levier.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -521,6 +647,18 @@ Tranché en les faisant, sans lui, et dit à la livraison :
 
 ## Ouvert
 
+- Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
+  `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
+  face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut
+  vouloir autrement : l'ordre des lots (décision 84) ; le point des nombres, là où son image a une virgule
+  (décision 88) ; une barre qui change de couleur tout entière en entrant dans une zone, plutôt que par tranches
+  (décision 89) ; l'arc de 240°, qui ne se règle pas, et le cadran qu'on ne règle pas à la main (décision 94) ; les noms
+  des formes — « cadran », « bouton rotatif », « réservoir », « interrupteur à bascule », « interrupteur à levier ». Ce
+  que le lot ne fait pas, et qu'il peut demander : des formes pour une énumération (des boutons radio, un sélecteur à
+  crans) ; un interrupteur debout ; des graduations le long d'une glissière ; une échelle logarithmique ; deux aiguilles
+  sur un cadran.
+- La suite de sa demande du 28 décembre : les lots 2 à 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre,
+  lui demander d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un

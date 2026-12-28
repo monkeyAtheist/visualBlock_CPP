@@ -1,5 +1,8 @@
 // elements.js — les éléments d'une face-avant (0.59) : la commande ou l'indicateur d'une valeur, selon son type.
 // Depuis la 0.60, un indicateur peut être un graphe : graphe déroulant, graphe, graphe XY (plot.js, graph.js).
+// Un nombre peut aussi se lire sur un cadran, une barre, un réservoir, un thermomètre, un grand afficheur, et se régler
+// d'un bouton rotatif ; un booléen, d'un interrupteur à bascule, à levier, d'un bouton lumineux (scale.js en calcule les
+// échelles : graduations, zones de couleur, angle d'une aiguille).
 //
 // Un élément montre une valeur et, pour une commande, la laisse régler. Il ne connaît ni le VI ni le programme : on
 // lui donne une valeur (set), il dit celles qu'on lui règle (env.onInput). Les valeurs sont celles que l'éditeur garde
@@ -10,9 +13,10 @@
 // Une commande a un trait épais et un fond teinté, un indicateur un trait fin et un fond blanc : comme, sur le
 // diagramme, la lecture et l'écriture d'une variable. La couleur est celle du type.
 
-import { h, s } from './util.js';
+import { h, s, put } from './util.js';
 import { createGraph } from './graph.js';
 import { plotStyles, seriesOf } from './plot.js';
+import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, angleOf, pointAt, arcPath, partAt } from './scale.js';
 import {
   splitType, isIntBase, isFloatBase, isEnum, enumValues, isCluster, isDict, isImage, isSound, isEditable, isMultiline, valueText,
   parseValue, defaultValue, intText, typeClass, isObject, isReference, isSession, isGenericType, isConcrete, valueHint, makeType, complexText,
@@ -66,8 +70,14 @@ export const isPlot = (style) => style in PLOTS;
 // dit ce qu'un cluster donne à tracer : sans lui, un cluster n'a pas de graphe.
 export function stylesFor(type, control, fields) {
   const plots = control ? [] : plotStyles(type, fields).map((id) => [id, PLOTS[id]]);
-  if (isBool(type)) return control ? [['button', 'Bouton'], ['switch', 'Interrupteur'], ['check', 'Case à cocher']] : [['led', 'Voyant'], ['check', 'Case']];
-  if (isNumber(type)) return control ? [['field', 'Champ'], ['slider', 'Glissière']] : [['field', 'Afficheur'], ['bar', 'Barre'], ...plots];
+  if (isBool(type)) {
+    return control ? [['button', 'Bouton'], ['switch', 'Interrupteur'], ['check', 'Case à cocher'], ['rocker', 'Interrupteur à bascule'], ['toggle', 'Interrupteur à levier'], ['lit', 'Bouton lumineux']]
+      : [['led', 'Voyant'], ['check', 'Case']];
+  }
+  if (isNumber(type)) {
+    return control ? [['field', 'Champ'], ['slider', 'Glissière'], ['knob', 'Bouton rotatif']]
+      : [['field', 'Afficheur'], ['bar', 'Barre'], ['gauge', 'Cadran'], ['tank', 'Réservoir'], ['thermo', 'Thermomètre'], ['big', 'Grand afficheur'], ...plots];
+  }
   if (isScalarEnum(type)) return control ? [['select', 'Liste déroulante']] : [['field', 'Afficheur']];
   if (isScalarCluster(type)) return [['group', 'Groupe'], ...plots];
   if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte']];
@@ -80,12 +90,31 @@ export const styleOf = (type, control, wanted, fields) => {
   return styles.some(([id]) => id === wanted) ? wanted : styles[0][0];
 };
 
+// Un bouton porte son nom : il n'a pas de libellé au-dessus de lui.
+export const isKey = (style) => style === 'button' || style === 'lit';
+// Une barre, une glissière sont couchées, ou debout (« dir » : « v ») ; un réservoir, un thermomètre sont toujours debout.
+export const isUpright = (style, props) => style === 'tank' || style === 'thermo' || ((style === 'bar' || style === 'slider') && props?.dir === 'v');
+// Les formes qui ont une échelle : des bornes, et de quoi les graduer.
+export const hasScale = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob'].includes(style);
+// Leur échelle est graduée d'office (« scale »), sauf celle d'une barre, qui ne l'est que si on le demande.
+export const scaleShown = (style, props) => hasScale(style) && (typeof props?.scale === 'boolean' ? props.scale : style !== 'bar');
+// Les formes qui prennent la couleur qu'on leur règle (« color ») à la place de celle de leur type.
+export const isTinted = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob', 'big'].includes(style);
+
 // La taille d'office du corps d'un élément, en pixels : sa largeur, et sa hauteur quand elle se règle (sinon 0 : celle de
 // son contenu).
 export function defaultSize(type, control, style, props = {}) {
   if (isPlot(style)) return style === 'xy' ? { w: 300, h: 300 } : { w: 380, h: 230 };
   if (isBool(type)) return { w: style === 'button' ? 120 : 150, h: 0 };
-  if (isNumber(type)) return { w: style === 'slider' || style === 'bar' ? 200 : 150, h: 0 };
+  if (isNumber(type)) {
+    if (style === 'gauge') return { w: 200, h: 172 };
+    if (style === 'knob') return { w: 150, h: 150 };
+    if (style === 'tank') return { w: 110, h: 190 };
+    if (style === 'thermo') return { w: 90, h: 200 };
+    if (style === 'big') return { w: 180, h: 0 };
+    if (isUpright(style, props)) return { w: 80, h: 180 };
+    return { w: style === 'slider' || style === 'bar' ? 200 : 150, h: 0 };
+  }
   if (isScalarEnum(type)) return { w: 170, h: 0 };
   if (isScalarCluster(type)) return { w: 230, h: 0 };
   if (type === 'string') return props.lines > 1 ? { w: 240, h: 90 } : { w: 200, h: 0 };
@@ -151,6 +180,9 @@ export function createElement(spec, env) {
   const body = h('div', { class: 'fe-body' });
   if (!props.hideLabel) root.append(label);
   root.append(body);
+  if (isNumber(type) && isUpright(style, props)) root.classList.add('fe-upright', 'fe-tall');
+  // Sa couleur, quand on la lui règle : elle remplace celle de son type, pour tout ce qu'il dessine.
+  if (isNumber(type) && isTinted(style) && colorOf(props.color)) root.style.setProperty('--tc', colorOf(props.color));
   const make = isPlot(style) ? graphElement
     : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement : textElement;
   const made = make({ ...spec, style, props }, env, body, root);
@@ -219,14 +251,25 @@ function boolElement(spec, env, body, root) {
   let value = false;
   let down = false;      // le bouton est tenu
   let inside = false;    // et le pointeur est encore dessus
+  // Ce qui s'allume : un voyant, la lampe d'un bouton lumineux. Sa couleur est une de celles qui ont un nom, ou celle
+  // qu'on écrit (« #c00000 ») ; un voyant est rond, ou carré (« shape »).
+  const lamp = (cls) => {
+    const named = ['red', 'amber', 'blue'].includes(props.color);
+    const node = h('span', { class: cls + (named ? ' led-' + props.color : '') + (props.shape === 'square' ? ' led-square' : '') });
+    if (!named && colorOf(props.color)) node.style.setProperty('--led', colorOf(props.color));
+    return node;
+  };
   const face = style === 'button' ? h('button', { class: 'fe-key', type: 'button' }, props.text || spec.name)
-    : style === 'switch' ? h('button', { class: 'fe-switch', type: 'button', role: 'switch' }, h('span', { class: 'fe-knob' }))
-      : style === 'check' ? h('button', { class: 'fe-check', type: 'button', role: 'checkbox' })
-        : h('span', { class: 'fe-led ' + (props.color ? 'led-' + props.color : '') });
-  const state = style === 'button' || style === 'led' ? null : h('span', { class: 'fe-state' });
+    : style === 'lit' ? h('button', { class: 'fe-key fe-lit', type: 'button' }, lamp('fe-lamp'), h('span', { class: 'fe-key-text' }, props.text || spec.name))
+      : style === 'switch' ? h('button', { class: 'fe-switch', type: 'button', role: 'switch' }, h('span', { class: 'fe-knob' }))
+        : style === 'rocker' ? h('button', { class: 'fe-rocker', type: 'button', role: 'switch' }, h('span', { class: 'fe-rock fe-rock-off' }, 'O'), h('span', { class: 'fe-rock fe-rock-on' }, 'I'))
+          : style === 'toggle' ? h('button', { class: 'fe-toggle', type: 'button', role: 'switch' }, h('span', { class: 'fe-lever' }))
+            : style === 'check' ? h('button', { class: 'fe-check', type: 'button', role: 'checkbox' })
+              : lamp('fe-led');
+  const state = isKey(style) || style === 'led' ? null : h('span', { class: 'fe-state' });
   body.append(face);
   if (state) body.append(state);
-  if (style === 'button') root.querySelector('.fe-label')?.remove();   // le bouton porte son nom
+  if (isKey(style)) root.querySelector('.fe-label')?.remove();   // le bouton porte son nom
   if (style === 'led') body.append(h('span', { class: 'fe-state' }));
   const paint = () => {
     root.classList.toggle('on', value);
@@ -321,11 +364,15 @@ function boolElement(spec, env, body, root) {
 
 // --- Nombre ----------------------------------------------------------------------------------------------------------
 
-function numberElement(spec, env, body) {
+function numberElement(spec, env, body, root) {
   const { type, control, style, props } = spec;
   const { base } = splitType(type);
   const float = isFloatBase(base);
   let value = 0;
+  if (style === 'gauge') return gaugeElement(spec, body, root);
+  if (style === 'knob') return knobElement(spec, env, body, root);
+  if (style === 'big') return bigElement(spec, body);
+  if (style === 'bar' || style === 'tank' || style === 'thermo') return levelElement(spec, body);
   const lo = Number.isFinite(Number(props.min)) && props.min !== '' && props.min !== null && props.min !== undefined ? Number(props.min) : null;
   const hi = Number.isFinite(Number(props.max)) && props.max !== '' && props.max !== null && props.max !== undefined ? Number(props.max) : null;
   const step = Number(props.step) > 0 ? Number(props.step) : 1;
@@ -335,25 +382,15 @@ function numberElement(spec, env, body) {
     env.onInput?.({ value });
   };
 
-  if (style === 'slider' || style === 'bar') {
+  if (style === 'slider') {
     const from = lo ?? 0;
     const to = hi ?? (from < 100 ? 100 : from + 100);
     const readout = h('span', { class: 'fe-readout' });
-    if (style === 'bar') {
-      const fill = h('span', { class: 'fe-fill' });
-      body.append(h('div', { class: 'fe-bar' }, fill), readout);
-      return {
-        set(v) {
-          value = v;
-          const n = Number(v);
-          const part = Number.isFinite(n) && to > from ? Math.min(1, Math.max(0, (n - from) / (to - from))) : 0;
-          fill.style.width = (part * 100).toFixed(2) + '%';
-          readout.textContent = shownText(type, v, props) + unitSuffix(props);
-        },
-        get: () => value,
-      };
-    }
-    const range = h('input', { type: 'range', class: 'fe-range', min: String(from), max: String(to), step: String(float && !props.step ? (to - from) / 200 : step) });
+    // Debout (« dir » : « v »), la glissière monte : son bas est le minimum.
+    const range = h('input', {
+      type: 'range', class: 'fe-range', min: String(from), max: String(to), step: String(float && !props.step ? (to - from) / 200 : step),
+      orient: isUpright(style, props) ? 'vertical' : null,
+    });
     const read = () => (float ? Number(range.value) : Math.round(Number(range.value)));
     const show = (v) => {
       readout.textContent = shownText(type, v, props) + unitSuffix(props);
@@ -447,6 +484,292 @@ function numberElement(spec, env, body) {
         input.value = text(v);
         input.classList.remove('invalid');
       }
+    },
+    get: () => value,
+  };
+}
+
+// --- Une barre, un réservoir, un thermomètre : une valeur le long d'une échelle ----------------------------------------
+
+// Les graduations d'une barre, à côté d'elle : un trait par division, et sa valeur ; debout, de plus petits traits entre
+// deux. Tout se place en pourcentage de la barre : l'échelle suit la taille qu'on donne à l'élément.
+function levelScale(range, props, integer, upright) {
+  const ticks = ticksOf(range, Math.round(Number(props.ticks)) || 0, integer);
+  const texts = ticks.major.map((v) => tickText(v, ticks.step));
+  const scale = h('div', { class: 'fe-scale', 'aria-hidden': 'true' });
+  const place = (v) => {
+    const at = (partOf(range, v) * 100).toFixed(2) + '%';
+    return upright ? { bottom: at } : { left: at };
+  };
+  for (const v of upright ? ticks.minor : []) scale.append(h('span', { class: 'fe-tick minor', style: place(v) }));
+  ticks.major.forEach((v, k) => {
+    const end = k === 0 ? ' first' : k === ticks.major.length - 1 ? ' last' : '';
+    scale.append(h('span', { class: 'fe-tick', style: place(v) }), h('span', { class: 'fe-tick-text' + end, style: place(v) }, texts[k]));
+  });
+  // Debout, l'échelle a la largeur de sa plus longue graduation.
+  if (upright) scale.style.width = (Math.max(1, ...texts.map((t) => t.length)) + 1.5) + 'ch';
+  thinLabels(scale, upright);
+  return scale;
+}
+
+// De deux graduations écrites qui se chevaucheraient, la seconde s'efface — sauf la première et la dernière de l'échelle,
+// qui restent toujours. La place dépend de la taille qu'on donne à l'élément : on la mesure chaque fois qu'elle change.
+function thinLabels(scale, upright) {
+  const labels = [...scale.querySelectorAll('.fe-tick-text')];
+  if (labels.length < 3 || typeof ResizeObserver !== 'function') return;
+  const span = (node) => {
+    const r = node.getBoundingClientRect();
+    return upright ? [r.top, r.bottom] : [r.left, r.right];
+  };
+  const apart = (a, b) => a[1] + 3 <= b[0] || b[1] + 3 <= a[0];
+  new ResizeObserver(() => {
+    for (const node of labels) node.style.visibility = '';
+    const last = span(labels[labels.length - 1]);
+    let kept = span(labels[0]);
+    for (const node of labels.slice(1, -1)) {
+      const now = span(node);
+      if (apart(kept, now) && apart(now, last)) kept = now;
+      else node.style.visibility = 'hidden';
+    }
+  }).observe(scale);
+}
+
+function levelElement(spec, body) {
+  const { type, style, props } = spec;
+  const range = rangeOf(props);
+  const upright = isUpright(style, props);
+  const zones = zonesOf(props, range);
+  let value = 0;
+  const fill = h('span', { class: 'fe-fill' });
+  const bar = h('div', { class: 'fe-bar' }, fill);
+  // Le repère (« mark ») : un trait en travers de la barre, à une valeur de l'échelle — un seuil, une consigne.
+  const mark = numberOf(props.mark);
+  if (mark !== null && !range.flat && mark >= range.from && mark <= range.to) {
+    const at = (partOf(range, mark) * 100).toFixed(2) + '%';
+    bar.append(h('span', { class: 'fe-mark', style: upright ? { bottom: at } : { left: at }, title: 'Repère : ' + shownText(type, mark, props) + unitSuffix(props) }));
+  }
+  const bulb = style === 'thermo' ? h('span', { class: 'fe-bulb' }) : null;
+  const readout = props.readout === false ? null : h('span', { class: 'fe-readout' });
+  const scale = scaleShown(style, props) && !range.flat ? levelScale(range, props, !isFloatBase(splitType(type).base), upright) : null;
+  // Une barre couchée sans graduation reste ce qu'elle a toujours été : la barre, puis sa valeur. Sinon la barre et son
+  // échelle vont ensemble, dans une piste.
+  if (!upright && !scale) put(body, bar, readout);
+  else put(body, h('div', { class: 'fe-track' + (scale ? ' scaled' : '') }, upright ? [scale, h('div', { class: 'fe-column' }, bar, bulb)] : [bar, scale]), readout);
+  return {
+    set(v) {
+      value = v;
+      const part = (partOf(range, v) * 100).toFixed(2) + '%';
+      if (upright) fill.style.height = part;
+      else fill.style.width = part;
+      // Dans une zone de couleur, ce qui est rempli prend la sienne.
+      const tint = zoneAt(zones, v);
+      fill.style.background = tint;
+      if (bulb) bulb.style.background = tint;
+      if (readout) readout.textContent = shownText(type, v, props) + unitSuffix(props);
+    },
+    get: () => value,
+  };
+}
+
+// --- Un grand afficheur : la valeur en grands chiffres, son unité à côté ----------------------------------------------
+
+function bigElement(spec, body) {
+  const { type, props } = spec;
+  let value = 0;
+  const digits = h('span', { class: 'fe-big-value' });
+  const out = h('output', { class: 'fe-big' }, digits, props.unit ? h('span', { class: 'fe-big-unit' }, props.unit) : null);
+  const size = Math.round(Number(props.size));
+  if (size >= 6 && size <= 400) out.style.fontSize = size + 'px';
+  body.append(out);
+  return {
+    set(v) {
+      value = v;
+      digits.textContent = shownText(type, v, props);
+    },
+    get: () => value,
+  };
+}
+
+// --- Un cadran, un bouton rotatif : une valeur sur un arc --------------------------------------------------------------
+
+// Les mesures d'un cadran et d'un bouton rotatif dans leur dessin, un SVG qui prend la taille de l'élément : sa largeur
+// et sa hauteur, son centre, le rayon de son arc et l'épaisseur de son trait.
+const DIAL = { w: 200, h: 152, cx: 100, cy: 96, r: 86, band: 9 };
+const KNOB = { w: 150, h: 132, cx: 75, cy: 70, r: 46, band: 3.5 };
+
+// Un trait le long d'un rayon, d'une distance du centre à une autre, là où tombe cette part de l'échelle.
+function spoke(geo, part, r0, r1, cls) {
+  const [x1, y1] = pointAt(geo.cx, geo.cy, r0, angleOf(part));
+  const [x2, y2] = pointAt(geo.cx, geo.cy, r1, angleOf(part));
+  return s('line', { class: cls, x1: x1.toFixed(2), y1: y1.toFixed(2), x2: x2.toFixed(2), y2: y2.toFixed(2) });
+}
+
+// L'arc d'une échelle et ses zones de couleur : l'arc entier d'abord, puis chaque zone par-dessus. Une zone qui touche
+// un bout de l'arc lui donne sa couleur, arrondi compris.
+function bandOf(geo, range, zones) {
+  const nodes = [s('path', { class: 'fe-band', 'stroke-width': geo.band, d: arcPath(geo.cx, geo.cy, geo.r, angleOf(0), angleOf(1)) })];
+  for (const z of zones) {
+    const ends = [partOf(range, z.from), partOf(range, z.to)];
+    const zone = s('path', { class: 'fe-zone', 'stroke-width': geo.band, d: arcPath(geo.cx, geo.cy, geo.r, angleOf(ends[0]), angleOf(ends[1])) });
+    zone.style.stroke = z.color;
+    nodes.push(zone);
+    for (const end of ends.filter((p) => p <= 0 || p >= 1)) {
+      const [x, y] = pointAt(geo.cx, geo.cy, geo.r, angleOf(end));
+      const cap = s('circle', { class: 'fe-zone-cap', cx: x.toFixed(2), cy: y.toFixed(2), r: geo.band / 2 });
+      cap.style.fill = z.color;
+      nodes.push(cap);
+    }
+  }
+  return nodes;
+}
+
+// Les graduations d'un arc. o : { major: [de, à], minor: [de, à] ou rien, text, outside } — entre quelles distances du
+// centre vont les grands et les petits traits, à quelle distance s'écrivent les valeurs, et si c'est hors de l'arc.
+function dialTicks(geo, range, props, integer, o) {
+  const ticks = ticksOf(range, Math.round(Number(props.ticks)) || 0, integer);
+  const nodes = [];
+  for (const v of o.minor ? ticks.minor : []) nodes.push(spoke(geo, partOf(range, v), o.minor[0], o.minor[1], 'fe-dial-tick minor'));
+  for (const v of ticks.major) {
+    const deg = angleOf(partOf(range, v));
+    const [x, y] = pointAt(geo.cx, geo.cy, o.text, deg);
+    // Hors de l'arc, un nombre s'écarte de lui : il s'écrit vers la gauche à gauche, vers la droite à droite.
+    const lean = Math.sin(deg * Math.PI / 180);
+    const cls = !o.outside || Math.abs(lean) < 0.3 ? 'fe-dial-text' : lean < 0 ? 'fe-dial-text before' : 'fe-dial-text after';
+    nodes.push(spoke(geo, partOf(range, v), o.major[0], o.major[1], 'fe-dial-tick'), s('text', { class: cls, x: x.toFixed(2), y: y.toFixed(2) }, tickText(v, ticks.step)));
+  }
+  return nodes;
+}
+
+// Le repère d'une échelle (« mark ») sur un arc : un trait en travers.
+function dialMark(geo, range, props) {
+  const mark = numberOf(props.mark);
+  if (mark === null || range.flat || mark < range.from || mark > range.to) return null;
+  return spoke(geo, partOf(range, mark), geo.r - geo.band / 2 - 3, geo.r + geo.band / 2 + 3, 'fe-dial-mark');
+}
+
+const turned = (geo, part) => `translate(${geo.cx} ${geo.cy}) rotate(${angleOf(part).toFixed(2)})`;
+
+function gaugeElement(spec, body, root) {
+  const { type, props } = spec;
+  const geo = DIAL;
+  const range = rangeOf(props);
+  let value = 0;
+  root.classList.add('fe-tall');
+  const needle = s('g', { class: 'fe-needle' }, s('path', { d: `M-3.4 0L0 ${-(geo.r - 36)}L3.4 0Z` }));
+  const digits = props.readout === false ? null : s('text', { class: 'fe-dial-value', x: geo.cx, y: geo.cy + 36 });
+  const svg = s('svg', { class: 'fe-gauge', viewBox: `0 0 ${geo.w} ${geo.h}`, role: 'img' },
+    bandOf(geo, range, zonesOf(props, range)),
+    scaleShown('gauge', props) ? dialTicks(geo, range, props, !isFloatBase(splitType(type).base), { major: [geo.r - 9, geo.r - 18], minor: [geo.r - 9, geo.r - 13], text: geo.r - 30 }) : null,
+    dialMark(geo, range, props),
+    needle,
+    s('circle', { class: 'fe-hub', cx: geo.cx, cy: geo.cy, r: 6.5 }),
+    digits,
+    digits && props.unit ? s('text', { class: 'fe-dial-unit', x: geo.cx, y: geo.cy + 51 }, props.unit) : null);
+  body.append(svg);
+  return {
+    set(v) {
+      value = v;
+      needle.setAttribute('transform', turned(geo, partOf(range, v)));
+      const text = shownText(type, v, props);
+      if (digits) digits.textContent = text;
+      svg.setAttribute('aria-label', text + unitSuffix(props));
+    },
+    get: () => value,
+  };
+}
+
+// On le tourne en tirant autour de son centre, ou d'un clic sur son échelle ; au clavier, les flèches ajoutent ou retirent
+// un pas, Page précédente et Page suivante dix, Origine et Fin vont aux bornes.
+function knobElement(spec, env, body, root) {
+  const { type, props } = spec;
+  const geo = KNOB;
+  const float = isFloatBase(splitType(type).base);
+  const range = rangeOf(props);
+  const fine = Number(props.step) > 0 ? Number(props.step) : float ? (range.to - range.from) / 200 : 1;
+  let value = 0;
+  let held = false;    // on le tourne : c'est la main qui décide, pas le programme
+  let before = 0;      // sa valeur quand on l'a pris
+  root.classList.add('fe-tall');
+  const reach = s('path', { class: 'fe-reach', 'stroke-width': geo.band });
+  const pointer = s('g', { class: 'fe-pointer' }, s('line', { x1: 0, y1: -15, x2: 0, y2: -28 }));
+  const digits = props.readout === false ? null : s('text', { class: 'fe-dial-value', x: geo.cx, y: geo.cy + 51 });
+  const svg = s('svg', {
+    class: 'fe-rotary', viewBox: `0 0 ${geo.w} ${geo.h}`, role: 'slider', tabindex: '0',
+    'aria-label': props.label || spec.name, 'aria-valuemin': range.from, 'aria-valuemax': range.to,
+  },
+  bandOf(geo, range, zonesOf(props, range)),
+  reach,
+  scaleShown('knob', props) ? dialTicks(geo, range, props, !float, { major: [geo.r + 3, geo.r + 7], text: geo.r + 14, outside: true }) : null,
+  dialMark(geo, range, props),
+  s('circle', { class: 'fe-rotary-body', cx: geo.cx, cy: geo.cy, r: 35 }),
+  pointer,
+  digits);
+  body.append(svg);
+  const paint = () => {
+    const part = partOf(range, value);
+    pointer.setAttribute('transform', turned(geo, part));
+    if (part > 0) reach.setAttribute('d', arcPath(geo.cx, geo.cy, geo.r, angleOf(0), angleOf(part)));
+    else reach.removeAttribute('d');
+    const text = shownText(type, value, props) + unitSuffix(props);
+    if (digits) digits.textContent = text;
+    svg.setAttribute('aria-valuenow', String(Number(value) || 0));
+    svg.setAttribute('aria-valuetext', text);
+  };
+  const say = () => env.onInput?.({ value });
+  // Pendant qu'on tourne, la valeur se lit ; elle est prise à chaque pas, sauf si on ne la veut qu'au relâchement.
+  const turn = (wanted, typed = false) => {
+    const next = stepped(range, wanted, fine, !float);
+    if (next === value) return;
+    value = next;
+    paint();
+    if (typed || props.when !== 'commit') say();
+  };
+  const drop = () => {
+    if (!held) return;
+    held = false;
+    root.classList.remove('down');
+    if (props.when === 'commit' && value !== before) say();
+  };
+  // Où est le pointeur autour du centre du bouton, dans les mesures du dessin : la part de l'échelle qu'il désigne, sa
+  // distance au centre, et son angle (0 vers le haut).
+  const pointed = (e) => {
+    const r = svg.getBoundingClientRect();
+    const k = Math.min(r.width / geo.w, r.height / geo.h) || 1;
+    const x = r.left + r.width / 2 + (geo.cx - geo.w / 2) * k;
+    const y = r.top + r.height / 2 + (geo.cy - geo.h / 2) * k;
+    return { part: partAt(x, y, e.clientX, e.clientY), far: Math.hypot(e.clientX - x, e.clientY - y) / k, deg: Math.atan2(e.clientX - x, y - e.clientY) * 180 / Math.PI };
+  };
+  svg.addEventListener('pointerdown', (e) => {
+    const p = pointed(e);
+    // Trop près du centre, l'angle ne dit rien ; hors du cadran ou dans son ouverture, on ne le prend pas.
+    if (e.button !== 0 || p.far < 5 || p.far > geo.r + 24 || Math.abs(p.deg) > 140) return;
+    svg.setPointerCapture?.(e.pointerId);
+    held = true;
+    before = value;
+    root.classList.add('down');
+    turn(range.from + p.part * (range.to - range.from));
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!held) return;
+    const p = pointed(e);
+    // Par l'ouverture du bas, on ne saute pas d'un bout de l'échelle à l'autre.
+    if (p.far < 5 || Math.abs(p.part - partOf(range, value)) > 0.5) return;
+    turn(range.from + p.part * (range.to - range.from));
+  });
+  svg.addEventListener('pointerup', drop);
+  svg.addEventListener('pointercancel', drop);
+  svg.addEventListener('keydown', (e) => {
+    const steps = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (!steps && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    turn(e.key === 'Home' ? range.from : e.key === 'End' ? range.to : (Number(value) || 0) + steps * fine, true);
+  });
+  paint();
+  return {
+    set(v) {
+      if (held) return;
+      value = v;
+      paint();
     },
     get: () => value,
   };

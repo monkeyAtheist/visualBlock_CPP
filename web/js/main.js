@@ -22,6 +22,7 @@ import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
 import { initFace, runFace, faceKey } from './face.js';
 import { initDesigner, designerKey, designerPage } from './designer.js';
+import { loadElementTable } from './elementfields.js';
 import { icon } from './icons.js';
 import { initTheme } from './theme.js';
 import { initPanels } from './panels.js';
@@ -518,6 +519,7 @@ startPresence();
 (async () => {
   try {
     await loadState();
+    await loadElementTable();
     await restoreSession();
     if (!S.tabs.length) emit('active');
     for (const t of S.info.toolchains) {

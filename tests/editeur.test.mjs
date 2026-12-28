@@ -1,9 +1,10 @@
 // L'éditeur de code de la 0.31, ses parties sans DOM, sous Node : le découpage du C++ (web/js/cpp.js),
 // l'expansion des macros (web/js/preproc.js), comparée à celle de g++ -E quand il est là, et les contrôles
 // des macros et du code (web/js/macrocheck.js) ; les langages d'une vue web — sa feuille de style, son script, sa
-// page — (web/js/weblang.js) ; et ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
+// page — (web/js/weblang.js) ; ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
 // (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
-// répartir, l'ordre de lecture — (web/js/viewgeom.js).
+// répartir, l'ordre de lecture — (web/js/viewgeom.js) ; et l'échelle d'un élément gradué — ses bornes, ses graduations,
+// ses zones de couleur, l'arc d'un cadran — (web/js/scale.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -534,6 +535,11 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(ligne('cadre'), '  <div id="cadre" class="face-item vue-item decor decor-frame sized" style="left: 10px; top: 40px; width: 250px; height: 360px">'
     + '<div class="fd fd-frame"><span class="fd-title">Mesures</span></div></div>');
   assert.ok(ligne('nu').endsWith('<div class="fd fd-frame"></div></div>'));
+  // La couleur d'un texte : un nom, que le thème teint, ou un code ; rien d'autre n'entre dans la page.
+  const couleur = (color) => pageOf([{ id: 't', decor: 'label', item: { text: 'x', color }, x: 0, y: 0, w: 0, h: 0 }]).split('\n').find((l) => l.includes('<div id="t"'));
+  assert.ok(couleur('red').endsWith('<div class="fd fd-text" style="color: var(--err)">x</div></div>'));
+  assert.ok(couleur('#C00000').endsWith('<div class="fd fd-text" style="color: #C00000">x</div></div>'));
+  for (const refusee of ['rouge', 'red; background: url(x)', '#12', 12, null]) assert.ok(couleur(refusee).endsWith('<div class="fd fd-text">x</div></div>'), String(refusee));
   assert.ok(ligne('logo').endsWith('<img class="fd fd-image" src="un &quot;logo&quot;.png" alt="L\'atelier" draggable="false"></div>'));
   assert.ok(ligne('vide').endsWith('<div class="fd fd-image fd-empty">Image</div></div>'));
   assert.ok(ligne('bloc').endsWith('style="left: 260px; top: 250px; width: 220px; height: 60px"><div class="fd fd-html"><p id="mot">Bonjour <b>vous</b></p></div></div>'));
@@ -619,4 +625,76 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(readingOrder([]), []);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, contrôles`);
+// --- L'échelle d'un élément gradué ----------------------------------------------------------------------
+{
+  const { numberOf, rangeOf, partOf, stepped, divisionsOf, ticksOf, tickText, COLORS, colorOf, zonesOf, zoneAt, SWEEP, angleOf, pointAt, arcPath, partAt } = await import('../web/js/scale.js');
+  // Un nombre réglé, ou rien.
+  assert.deepEqual([3, '2.5', ' -4 ', '', '  ', 'abc', NaN, Infinity, null, undefined, true].map(numberOf), [3, 2.5, -4, null, null, null, null, null, null, null, null]);
+  // Les bornes : 0 et 100 d'office ; un bas au-dessus de 100 pousse le haut ; une échelle à l'envers ou sans étendue est plate.
+  const r = (from, to) => ({ from, to, flat: !(to > from) });
+  assert.deepEqual(rangeOf({}), r(0, 100));
+  assert.deepEqual(rangeOf(), r(0, 100));
+  assert.deepEqual(rangeOf({ min: 20 }), r(20, 100));
+  assert.deepEqual(rangeOf({ min: 250 }), r(250, 350));
+  assert.deepEqual(rangeOf({ min: '1', max: '4' }), r(1, 4));
+  assert.deepEqual([rangeOf({ min: 5, max: 5 }).flat, rangeOf({ max: -10 }).flat, rangeOf({ min: -10, max: -5 }).flat], [true, true, false]);
+  // La part de l'échelle : de 0 à 1, bornée ; rien ne se mesure sur une échelle plate.
+  assert.deepEqual([27.5, -3, 80, '11', NaN, 'x'].map((v) => partOf(r(0, 55), v)), [0.5, 0, 1, 0.2, 0, 0]);
+  assert.equal(partOf(r(5, 5), 5), 0);
+  // Une valeur réglée : dans les bornes, à un pas compté depuis le bas, entière pour un entier, sans queue de flottant.
+  assert.deepEqual([stepped(r(0, 10), 3.26, 0.5), stepped(r(0, 10), 99, 0.5), stepped(r(0, 10), -3, 1), stepped(r(0, 10), 3.6, 0, true)], [3.5, 10, 0, 4]);
+  assert.deepEqual([stepped(r(1, 10), 4, 2), stepped(r(1, 10), 10, 2), stepped(r(0, 1), 0.1 + 0.2, 0), stepped(r(0, 1), 'x', 0)], [5, 10, 0.3, 0]);
+  // Le nombre de divisions : un pas rond, des graduations qui en sont des multiples ; à défaut 4.
+  const divisions = [[0, 100, 5], [0, 10, 5], [0, 1, 5], [0, 120, 6], [0, 60, 6], [20, 80, 6], [-50, 50, 4], [10, 35, 5], [3, 13, 5], [0, 55, 4], [0, 255, 4]];
+  for (const [from, to, n] of divisions) assert.equal(divisionsOf(r(from, to)), n, `${from}..${to}`);
+  // Entre des entiers, un pas est entier tant que l'échelle s'y prête : une division par unité jusqu'à dix, sinon la
+  // première qui tombe sur des entiers ; une échelle qui ne se partage pas (23 est premier) garde ses quatre divisions.
+  const entieres = [[0, 1, 1], [0, 2, 2], [0, 3, 3], [0, 4, 4], [0, 5, 5], [0, 6, 6], [0, 7, 7], [0, 8, 4], [0, 9, 9], [0, 10, 5], [1, 12, 4], [0, 15, 3], [0, 20, 4], [0, 23, 4],
+    [0, 24, 4], [0, 55, 5], [0, 60, 6], [0, 100, 5], [0, 255, 5], [0, 1023, 3], [-50, 50, 4], [0, 0.5, 5], [0.5, 3.5, 6]];
+  for (const [from, to, n] of entieres) assert.equal(divisionsOf(r(from, to), true), n, `entiers, ${from}..${to}`);
+  // Les graduations : les deux bouts toujours, le haut à sa valeur exacte ; de petits traits entre les grands.
+  const dites = (range, count, integer) => { const t = ticksOf(range, count, integer); return t.major.map((v) => tickText(v, t.step)).join(' '); };
+  assert.equal(dites(r(0, 55)), '0 13.8 27.5 41.3 55');
+  assert.equal(dites(r(0, 100)), '0 20 40 60 80 100');
+  assert.equal(dites(r(0, 120)), '0 20 40 60 80 100 120');
+  assert.equal(dites(r(-50, 50)), '-50 -25 0 25 50');
+  assert.equal(dites(r(0, 1)), '0 0.2 0.4 0.6 0.8 1');
+  assert.equal(dites(r(0, 120), 1), '0 120');
+  assert.equal(dites(r(0, 120), 3), '0 40 80 120');
+  assert.equal(dites(r(0, 120), 51), dites(r(0, 120)));
+  assert.equal(dites(r(0, 120), 2.5), dites(r(0, 120)));
+  assert.deepEqual([dites(r(0, 3), 0, true), dites(r(0, 3)), dites(r(0, 7), 0, true), dites(r(0, 255), 0, true), dites(r(0, 255))],
+    ['0 1 2 3', '0 0.5 1 1.5 2 2.5 3', '0 1 2 3 4 5 6 7', '0 51 102 153 204 255', '0 63.8 127.5 191.3 255']);
+  assert.equal(ticksOf(r(0, 0.3), 3).major[3], 0.3);
+  assert.deepEqual(ticksOf(r(0, 55)).minor.length, 16);                                              // quatre petits traits entre deux grands
+  assert.deepEqual(ticksOf(r(0, 100)).minor.slice(0, 4), [5, 10, 15, 25]);
+  assert.deepEqual(ticksOf(r(0, 10), 0, true).minor, [1, 3, 5, 7, 9]);                               // entre des entiers : des entiers
+  assert.deepEqual(ticksOf(r(0, 5), 0, true), { major: [0, 1, 2, 3, 4, 5], minor: [], step: 1 });    // aucun entre deux entiers qui se suivent
+  assert.deepEqual(ticksOf(r(5, 5)), { major: [], minor: [], step: 0 });
+  // Une graduation écrite : trois chiffres significatifs du pas, sans zéro de trop.
+  assert.deepEqual([[13.75, 13.75], [41.25, 13.75], [20, 20], [0.2, 0.2], [1000, 250], [2.5, 2.5], [-0.0001, 1], [NaN, 1]].map(([v, step]) => tickText(v, step)),
+    ['13.8', '41.3', '20', '0.2', '1000', '2.5', '0', '']);
+  // Une couleur : un nom, « #rgb » ou « #rrggbb » ; rien d'autre.
+  assert.deepEqual(Object.keys(COLORS), ['green', 'red', 'amber', 'blue']);
+  assert.deepEqual(['green', 'red', '#c00', '#C00000', 'rouge', '#12', '#12345g', 'constructor', 12, null].map(colorOf), ['var(--t-bool)', 'var(--err)', '#c00', '#C00000', '', '', '', '', '', '']);
+  // Les zones : rangées, bornées à l'échelle ; chacune va jusqu'à la suivante, la dernière jusqu'en haut.
+  const rouge = COLORS.red;
+  const orange = COLORS.amber;
+  assert.deepEqual(zonesOf({ zones: [{ from: 45, color: 'red' }] }, r(0, 55)), [{ from: 45, to: 55, color: rouge }]);
+  assert.deepEqual(zonesOf({ zones: [{ from: 45, color: 'red' }, { from: '30', color: 'amber' }] }, r(0, 55)), [{ from: 30, to: 45, color: orange }, { from: 45, to: 55, color: rouge }]);
+  assert.deepEqual(zonesOf({ zones: [{ from: -10, color: '#123' }, { from: 60, color: 'red' }, { from: 20, color: 'rose' }, { from: 'x', color: 'red' }, null] }, r(0, 55)), [{ from: 0, to: 55, color: '#123' }]);
+  assert.deepEqual(zonesOf({ zones: [{ from: 10, color: 'red' }, { from: 10, color: 'blue' }] }, r(0, 55)), [{ from: 10, to: 55, color: COLORS.blue }]);   // la dernière écrite
+  assert.deepEqual([zonesOf({}, r(0, 55)), zonesOf({ zones: 'x' }, r(0, 55)), zonesOf({ zones: [{ from: 1, color: 'red' }] }, r(5, 5))], [[], [], []]);
+  const deux = zonesOf({ zones: [{ from: 30, color: 'amber' }, { from: 45, color: 'red' }] }, r(0, 55));
+  assert.deepEqual([10, 30, 44.9, 45, 99, NaN].map((v) => zoneAt(deux, v)), ['', orange, orange, rouge, rouge, '']);
+  // Un cadran : 240° autour du haut ; un point, un arc, et la part que désigne un point autour du centre.
+  assert.deepEqual([SWEEP, angleOf(0), angleOf(0.5), angleOf(1)], [240, -120, 0, 120]);
+  const rond = ([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
+  assert.deepEqual([rond(pointAt(100, 100, 50, 0)), rond(pointAt(100, 100, 50, 90)), rond(pointAt(100, 100, 50, -90)), rond(pointAt(100, 96, 86, -120))], [[100, 50], [150, 100], [50, 100], [25.52, 139]]);
+  assert.equal(arcPath(100, 96, 86, -120, 120), 'M25.52 139A86 86 0 1 1 174.48 139');
+  assert.equal(arcPath(100, 96, 86, -120, 0), 'M25.52 139A86 86 0 0 1 100 10');
+  assert.deepEqual([[100, 0], [0, 100], [200, 100], [99, 200], [101, 200]].map(([x, y]) => partAt(100, 100, x, y)), [0.5, 0.125, 0.875, 0, 1]);
+  assert.ok(Math.abs(partAt(100, 100, ...pointAt(100, 100, 40, angleOf(0.3))) - 0.3) < 1e-9);        // l'aller et le retour
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, contrôles`);

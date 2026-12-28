@@ -48,10 +48,13 @@ FICHIERS = {"logo.png": POINT_PNG, "perso.css": "#titre { color: #18222e; }\n", 
 # La page d'une vue dessinée : ce que le programme sert, et la ressource de l'outil dont c'est la copie.
 PAGE_DESSINEE = [("index.html", "web/vue.html", "text/html; charset=utf-8"), ("filaire/style.css", "web/style.css", "text/css; charset=utf-8"),
                  ("filaire/vue.css", "web/vue.css", "text/css; charset=utf-8")] + [
-    (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in ("vue", "viewsheet", "sheet", "elements", "graph", "plot", "types", "util")]
-FORMES = ["button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy"]
+    (f"filaire/js/{m}.js", f"web/js/{m}.js", "text/javascript; charset=utf-8") for m in ("vue", "viewsheet", "sheet", "elements", "graph", "plot", "scale", "types", "util")]
+FORMES = ["button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
+          "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"]
 NOMS = {"button": "un bouton", "switch": "un interrupteur", "check": "une case à cocher", "led": "un voyant", "field": "un champ", "slider": "une glissière", "bar": "une barre",
-        "select": "une liste déroulante", "text": "un texte", "list": "une liste", "group": "un groupe", "chart": "un graphe déroulant", "graph": "un graphe", "xy": "un graphe XY"}
+        "select": "une liste déroulante", "text": "un texte", "list": "une liste", "group": "un groupe", "chart": "un graphe déroulant", "graph": "un graphe", "xy": "un graphe XY",
+        "rocker": "un interrupteur à bascule", "toggle": "un interrupteur à levier", "lit": "un bouton lumineux", "knob": "un bouton rotatif",
+        "gauge": "un cadran", "tank": "un réservoir", "thermo": "un thermomètre", "big": "un grand afficheur"}
 VUE = "La vue web « principale »"
 
 
@@ -217,7 +220,7 @@ def test_ce_qu_une_vue_dessinee_ecarte(tmp_path):
     un index.html resté dans le dossier, qui n'est pas servi, et un dossier « filaire », dont le nom est pris."""
     nom = " ne convient pas au nom d'un élément (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire »). L'élément est ignoré."
     d = dessine(tmp_path, [
-        {"x": 1}, "texte", {"kind": "gauge", "var": "gain"}, {"id": "é1", "kind": "field", "var": "gain"}, {"id": "filaire-zone", "kind": "label"}, {"id": "Filaire2", "kind": "label"},
+        {"x": 1}, "texte", {"kind": "hologramme", "var": "gain"}, {"id": "é1", "kind": "field", "var": "gain"}, {"id": "filaire-zone", "kind": "label"}, {"id": "Filaire2", "kind": "label"},
         {"id": "a", "kind": "field", "var": "gain"}, {"id": "a", "kind": "field", "var": "pas"}, {"id": "9a", "kind": "label"}, {"id": "x" * 41, "kind": "label"},
         {"id": "libre", "kind": "switch"}, {"id": "forme", "kind": "slider", "var": "tours"}, {"id": "forme2", "kind": "led", "var": "gain"},
         {"id": "img", "kind": "image"}, {"id": "img2", "kind": "image", "src": "absent.png"},
@@ -229,7 +232,7 @@ def test_ce_qu_une_vue_dessinee_ecarte(tmp_path):
     assert avis == [
         JSON_DU_MODELE + " : une ligne de « items » ne dit pas ce qu'elle est (« kind »). Elle est ignorée.",
         JSON_DU_MODELE + " : une ligne de « items » ne dit pas ce qu'elle est (« kind »). Elle est ignorée.",
-        JSON_DU_MODELE + " : « gauge » n'est pas une sorte d'élément que cette version de l'outil connaît. L'élément est ignoré.",
+        JSON_DU_MODELE + " : « hologramme » n'est pas une sorte d'élément que cette version de l'outil connaît. L'élément est ignoré.",
         JSON_DU_MODELE + " : « é1 »" + nom,
         JSON_DU_MODELE + " : « filaire-zone »" + nom,
         JSON_DU_MODELE + " : « Filaire2 »" + nom,
@@ -376,7 +379,8 @@ def test_les_formes_qui_conviennent(tmp_path):
     if not shutil.which("node"):
         pytest.skip("node n'est pas installé")
     editeur = formes_de_l_editeur()
-    assert editeur["f64"] == {"control": ["field", "slider"], "indicator": ["field", "bar", "chart"]} and editeur["Signal"]["indicator"] == ["group", "graph"]
+    assert editeur["f64"] == {"control": ["field", "slider", "knob"], "indicator": ["field", "bar", "gauge", "tank", "thermo", "big", "chart"]}
+    assert editeur["bool"] == {"control": ["button", "switch", "check", "rocker", "toggle", "lit"], "indicator": ["led", "check"]} and editeur["Signal"]["indicator"] == ["group", "graph"]
     variables, items = [], []
     for k, typ in enumerate(A_FORMES):
         defaut = [] if typ == "mat" else None
@@ -573,7 +577,7 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
         assert srv.post("/api/view/save", {"project": "Compteur", "model": modele, "digest": ""})[0] == 200 and os.path.exists(chemin)
         # Ce qui ne s'écrit pas.
         ecrit = lit(d, "ihm", "principale", "vue.ihm.json")
-        for mauvais in ([1, 2], "texte", None, {"format": 4, "items": []}):
+        for mauvais in ([1, 2], "texte", None, {"format": 5, "items": []}):
             code, refus = srv.post("/api/view/save", {"project": "Compteur", "model": mauvais, "digest": ""})
             assert code == 400 and refus["error"] == "Le modèle de la vue ne se lit pas.", mauvais
         assert lit(d, "ihm", "principale", "vue.ihm.json") == ecrit
@@ -733,7 +737,7 @@ def test_la_verification_d_une_vue_non_enregistree(tmp_path):
         assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": modele})[1]) == [
             ("error", VUE + " : l'élément « v » (un champ) montre « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."),
             ("warning", VUE + " : l'élément « libre » (un interrupteur) n'est lié à aucune variable : il est dessiné, et ne fait rien.")]
-        assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": {"format": 4}})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
+        assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": {"format": 5}})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
         for rien in ([1], "texte", None):                                       # pas un modèle : c'est le fichier qui est vérifié
             assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": rien})[1]) == []
         assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}})[1]) == []          # le disque n'a pas changé

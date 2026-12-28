@@ -356,7 +356,7 @@ def test_modifier_la_face_avant(app):
     choisit(page, "gain")
     expect(page.locator("#inspector .insp-title")).to_have_text("gain")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Commande — flottant (DBL)")
-    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Champ", "Glissière"]
+    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Champ", "Glissière", "Bouton rotatif"]
     # Le déplacer : il suit le pointeur, sur la grille.
     b = box_of(item(page, "gain"))
     page.mouse.move(b["x"] + 20, b["y"] + 8)
@@ -379,7 +379,8 @@ def test_modifier_la_face_avant(app):
     # Un indicateur : la barre, et sa taille par la poignée.
     choisit(page, "tours")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — entier (I32)")
-    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Afficheur", "Barre", "Graphe déroulant"]      # le graphe : depuis la 0.60
+    # Le graphe : depuis la 0.60 ; le cadran, le réservoir, le thermomètre et le grand afficheur : après la 0.62.
+    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
     regle(page, "style", "bar")
     regle(page, "max", "500")
     avant = box_of(item(page, "tours"))
@@ -689,13 +690,14 @@ def test_chaque_sorte_d_element(app):
     # Le booléen : d'office un bouton pour une commande, un voyant pour un indicateur ; ici, une case à cocher.
     modifier(page)
     choisit(page, "eb")
-    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Bouton", "Interrupteur", "Case à cocher"]
+    assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Bouton", "Interrupteur", "Case à cocher", "Interrupteur à bascule", "Interrupteur à levier",
+                                                                                                "Bouton lumineux"]
     regle(page, "style", "check")
     assert page.locator('#inspector [data-key="fa-action"]').input_value() == "switch-press"
     regle(page, "onText", "oui")
     choisit(page, "sb")
     assert page.locator('#inspector [data-key="fa-style"] option').all_inner_texts() == ["Voyant", "Case"]
-    assert page.locator('#inspector [data-key="fa-color"] option').all_inner_texts() == ["Vert", "Rouge", "Orange", "Bleu"]
+    assert page.locator('#inspector [data-key="fa-color"] option').all_inner_texts() == ["Vert", "Rouge", "Orange", "Bleu", "Autre…"]
     regle(page, "color", "amber")
     expect(item(page, "sb").locator(".fe-led")).to_have_class(re.compile(r"\bled-amber\b"))
     choisit(page, "et")
