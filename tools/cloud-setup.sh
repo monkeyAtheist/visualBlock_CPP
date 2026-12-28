@@ -14,7 +14,7 @@
 #
 # N'a jamais été exécuté dans une session cloud à ce jour (25 décembre 2026) : écrit d'après la documentation.
 export DEBIAN_FRONTEND=noninteractive
-(apt-get update -q && apt-get install -y -q xvfb openbox xdotool ffmpeg dbus \
+(apt-get update -q && apt-get install -y -q xvfb openbox xdotool x11-utils ffmpeg dbus \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev) || true
 pip install -q playwright numpy scipy pillow opencv-python-headless \
   || pip install -q --break-system-packages playwright numpy scipy pillow opencv-python-headless \

@@ -19,9 +19,10 @@
 // Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
 // l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
 // FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images), FILAIRE_BUREAU_VUE (un fichier vue.json lu à la place
-// de celui du programme), FILAIRE_BUREAU_ECHELLE, FILAIRE_BUREAU_THEME, FILAIRE_BUREAU_POLICE,
-// FILAIRE_BUREAU_POLICE_GRAS et FILAIRE_BUREAU_POLICE_FIXE (un fichier de police), et FILAIRE_IHM_STOP_MS (ce qu'on
-// laisse au diagramme pour finir quand on ferme la fenêtre), comme la fenêtre web.
+// de celui du programme), FILAIRE_BUREAU_ICONE (un fichier d'icône lu à la place de celui de la vue),
+// FILAIRE_BUREAU_ECHELLE, FILAIRE_BUREAU_THEME, FILAIRE_BUREAU_POLICE, FILAIRE_BUREAU_POLICE_GRAS et
+// FILAIRE_BUREAU_POLICE_FIXE (un fichier de police), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour finir
+// quand on ferme la fenêtre), comme la fenêtre web.
 
 #include "desktop_transport.h"
 
@@ -2169,6 +2170,7 @@ struct State {
     // Le clavier.
     std::string focus;                      // l'arrêt qui l'a
     bool focusVisible = false;              // c'est le clavier qui l'y a mené : son cerne se dessine
+    bool reveal = false;                    // … à l'instant : une vue qui défile va le montrer
     std::string focusAsk;                   // le champ de saisie qui doit le prendre à sa prochaine image
     std::string focusAsked;                 // … à qui Dear ImGui le donne, une image ou deux plus tard
     int focusWait = 0;
@@ -2340,6 +2342,7 @@ void focusTo(State& st, const Stop& stop)
 {
     st.focus = stop.key;
     st.focusVisible = true;
+    st.reveal = true;
     st.focusAsked.clear();
     if (stop.text) {
         st.focusAsk = stop.key;   // Dear ImGui le lui donnera quand il se dessinera
@@ -5132,8 +5135,9 @@ void loadImages(const Desktop& desktop, SDL_Renderer* renderer, State& st)
     }
 }
 
-// Une image d'un fichier .ico qui n'est pas un PNG : un bitmap sans en-tête de fichier, de 32 ou de 24 bits, ses lignes de
-// bas en haut, suivi de son masque (un bit par pixel : 1, transparent).
+// Une image d'un fichier .ico qui n'est pas un PNG : un bitmap sans en-tête de fichier, ses lignes de bas en haut, suivi de
+// son masque (un bit par pixel : 1, transparent). De 32 ou de 24 bits par pixel ; ou de 8, 4 ou 1 bit, chaque pixel étant
+// alors le rang d'une couleur de la palette qui suit l'en-tête (bleu, vert, rouge, un octet libre).
 bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
 {
     const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(d[at]) | static_cast<std::uint32_t>(d[at + 1]) << 8; };
@@ -5143,20 +5147,30 @@ bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
     const std::size_t width = u32(4);
     const std::size_t height = u32(8) / 2;   // l'image, puis son masque
     const std::size_t bits = u16(14);
-    if (header < 40 || header > size || u32(16) != 0 || width == 0 || height == 0 || width > 1024 || height > 1024 || (bits != 32 && bits != 24)) return false;
-    const std::size_t stride = (width * bits / 8 + 3) & ~std::size_t{3};
+    const bool indexed = bits == 8 || bits == 4 || bits == 1;
+    if (header < 40 || header > size || u32(16) != 0 || width == 0 || height == 0 || width > 1024 || height > 1024 || (bits != 32 && bits != 24 && !indexed)) return false;
+    const std::size_t most = std::size_t{1} << (indexed ? bits : 0);
+    const std::size_t colors = !indexed ? 0 : u32(32) != 0 && u32(32) < most ? u32(32) : most;   // 0 : toutes celles que les bits permettent
+    const std::size_t pixels = header + colors * 4;
+    const std::size_t stride = ((width * bits + 31) / 32) * 4;
     const std::size_t maskStride = ((width + 31) / 32) * 4;
-    const std::size_t mask = header + stride * height;
-    if (mask > size) return false;
-    const bool masked = mask + maskStride * height <= size;
+    if (pixels > size || stride * height > size - pixels) return false;
+    const std::size_t mask = pixels + stride * height;
+    const bool masked = maskStride * height <= size - mask;
     out.width = static_cast<int>(width);
     out.height = static_cast<int>(height);
     out.rgba.assign(width * height * 4, 0);
     bool translucent = false;
     for (std::size_t y = 0; y < height; ++y) {
+        const unsigned char* row = d + pixels + stride * (height - 1 - y);
         for (std::size_t x = 0; x < width; ++x) {
-            const unsigned char* p = d + header + stride * (height - 1 - y) + x * (bits / 8);
             std::uint8_t* q = &out.rgba[(y * width + x) * 4];
+            const unsigned char* p = row + x * (bits / 8);
+            if (indexed) {
+                const std::size_t index = bits == 8 ? row[x] : bits == 4 ? (row[x / 2] >> (x % 2 ? 0 : 4)) & 15u : (row[x / 8] >> (7 - x % 8)) & 1u;
+                if (index >= colors) continue;   // une couleur que la palette n'a pas : le pixel reste noir
+                p = d + header + index * 4;
+            }
             q[0] = p[2];
             q[1] = p[1];
             q[2] = p[0];
@@ -5165,7 +5179,7 @@ bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
         }
     }
     if (translucent) return true;
-    // Sans canal alpha qui serve (24 bits, ou 32 bits tout à zéro) : le masque dit ce qui est transparent.
+    // Sans canal alpha qui serve (une palette, 24 bits, ou 32 bits tout à zéro) : le masque dit ce qui est transparent.
     for (std::size_t y = 0; y < height; ++y) {
         for (std::size_t x = 0; x < width; ++x) {
             const bool clear = masked && ((d[mask + maskStride * (height - 1 - y) + x / 8] >> (7 - x % 8)) & 1) != 0;
@@ -5179,9 +5193,21 @@ bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
 bool iconPicture(const Desktop& desktop, const std::string& name, Picture& out)
 {
     const Asset* asset = name.empty() ? nullptr : assetNamed(desktop, name);
-    if (!asset || asset->size < 6) return false;
-    const unsigned char* d = asset->data;
-    const std::size_t size = asset->size;
+    const unsigned char* d = asset ? asset->data : nullptr;
+    std::size_t size = asset ? asset->size : 0;
+    std::string other;
+    if (const char* file = std::getenv("FILAIRE_BUREAU_ICONE"); file && *file) {
+        // Pour les essais : un autre fichier d'icône que celui de la vue, sans recompiler.
+        if (std::FILE* f = std::fopen(file, "rb")) {
+            char buf[4096];
+            std::size_t n = 0;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) other.append(buf, n);
+            std::fclose(f);
+            d = reinterpret_cast<const unsigned char*>(other.data());
+            size = other.size();
+        }
+    }
+    if (!d || size < 6) return false;
     const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(d[at]) | static_cast<std::uint32_t>(d[at + 1]) << 8; };
     const auto u32 = [&](std::size_t at) { return u16(at) | u16(at + 2) << 16; };
     // Une image sous un nom d'icône : un navigateur la prend aussi.
@@ -5287,6 +5313,7 @@ void alert(const std::string& title, const std::string& message)
 //   attendre:<ms>            laisse passer ce temps — la fenêtre ne dessine alors que ce qui change
 //   voir:<quoi>=<texte>      attend que <quoi> soit ce texte (« ~ » au lieu de « = » : le contienne), dix secondes au plus
 //   clic:<cible>   double:<cible>   appuyer:<cible>   survol:<cible>   lacher
+//   molette:<crans>          la molette, là où est le pointeur ; un nombre positif mène vers le bas
 //   taper:<texte>            des caractères, comme le clavier les donne
 //   touche:<nom>             Entrée, Échap, Tab, Espace, Haut, Bas, Gauche, Droite, Début, Fin, PagePréc, PageSuiv, Suppr,
 //                            Retour, une lettre, un chiffre ; « Maj+ », « Ctrl+ », « Alt+ » devant
@@ -5598,6 +5625,12 @@ bool playScript(Script& s, State& st, SDL_Window* window)
     }
     if (verb == "lacher") {
         button(false);
+        next(80);
+        return true;
+    }
+    if (verb == "molette") {
+        s.drives = true;
+        io.AddMouseWheelEvent(0.0f, -static_cast<float>(std::atof(arg.c_str())));
         next(80);
         return true;
     }
@@ -5971,6 +6004,18 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         ImGui::PushClipRect(g.o, {g.o.x + zone.x, g.o.y + zone.y}, true);
         drawView(g, st);
         ImGui::PopClipRect();
+        // Le clavier vient de passer à un arrêt qu'une vue à sa taille, dans une fenêtre plus petite, ne montre pas : elle
+        // défile jusqu'à lui, comme une page.
+        if (st.reveal && !vue.scale) {
+            if (const auto found = st.zones.find(st.focus); found != st.zones.end()) {
+                const ImVec4& z = found->second;
+                const float around = 8 * g.k;
+                ImGui::ScrollToRect(ImGui::GetCurrentWindow(), ImRect({z.x - around, z.y - around}, {z.z + around, z.w + around}),
+                                    ImGuiScrollFlags_KeepVisibleEdgeX | ImGuiScrollFlags_KeepVisibleEdgeY);
+                st.frames = (std::max)(st.frames, 3);
+            }
+        }
+        st.reveal = false;
         ImGui::PopItemFlag();
         ImGui::End();
         ImGui::PopStyleVar(3);

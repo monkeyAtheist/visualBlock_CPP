@@ -16,7 +16,7 @@ Il faut SDL3 compilée pour ce poste, un écran virtuel et son gestionnaire de f
 ou lancent un programme sont sautés :
 
     bash tools/construire-sdl.sh                      # une fois par poste : deux minutes
-    apt-get install xvfb openbox xdotool
+    apt-get install xvfb openbox xdotool x11-utils
     python3 -m pytest tests/test_vue_bureau.py
 
 Sous Windows, par Wine : tests/test_windows.py (l'outil de Windows compile un programme à fenêtre de bureau, qui s'exécute).
@@ -33,6 +33,7 @@ import subprocess
 import textwrap
 import time
 import types
+import zlib
 
 import pytest
 
@@ -595,29 +596,70 @@ def scenario_de(dossier, scenario):
     return "@" + fichier
 
 
+class Lance:
+    """Un programme lancé sur l'écran, qui joue son scénario : on peut lui envoyer de vrais événements du système
+    (xdotool) pendant qu'il tourne, lire les relevés que son scénario écrit, puis attendre sa fin."""
+
+    def __init__(self, ecran, dossier, exe, scenario, *args, env=None, vue=None):
+        self.dossier, self.ecran = str(dossier), ecran
+        os.makedirs(self.dossier, exist_ok=True)
+        milieu = dict(os.environ, **ecran, FILAIRE_BUREAU_SCRIPT=scenario_de(self.dossier, scenario), FILAIRE_BUREAU_TRACE="1", **(env or {}))
+        if vue is not None:
+            milieu["FILAIRE_BUREAU_VUE"] = os.path.join(self.dossier, "vue.json")
+            with open(milieu["FILAIRE_BUREAU_VUE"], "w", encoding="utf-8") as f:
+                json.dump(vue, f, ensure_ascii=False)
+        self.debut = time.time()
+        self.p = subprocess.Popen([exe, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=milieu, cwd=self.dossier, start_new_session=True)
+
+    def etat(self, nom, delai=20):
+        """Le relevé « etat:nom » du scénario, dès qu'il est écrit."""
+        chemin, limite = os.path.join(self.dossier, nom + ".json"), time.time() + delai
+        while not os.path.exists(chemin):
+            if time.time() > limite or self.p.poll() is not None:
+                self.tue()
+                pytest.fail(f"le scénario n'a pas écrit « {nom} »")
+            time.sleep(0.03)
+        with open(chemin, encoding="utf-8") as f:
+            return json.load(f)
+
+    def x(self, *args):
+        """Une commande de xdotool sur l'écran des essais : ce qu'elle écrit."""
+        r = subprocess.run(["xdotool", *args], env=dict(os.environ, **self.ecran), capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, (args, r.stderr)
+        return r.stdout.strip()
+
+    def fenetre(self, titre):
+        """L'identifiant, pour le système, de la fenêtre qui porte ce titre."""
+        return self.x("search", "--onlyvisible", "--name", f"^{titre}$").split()[-1]
+
+    def clic(self, fenetre, etat, zone, fx=0.5, fy=0.5):
+        """Un vrai clic dans une zone de la fenêtre, là où le relevé la situe."""
+        x0, y0, x1, y1 = etat["zones"][zone]
+        self.x("mousemove", "--window", fenetre, str(int(x0 + (x1 - x0) * fx)), str(int(y0 + (y1 - y0) * fy)), "click", "1")
+
+    def tue(self):
+        if self.p.poll() is None:
+            os.killpg(self.p.pid, 9)
+
+    def finit(self, delai=60, manques=False):
+        """Attend la fin du programme : ce qu'il a fait. Un scénario dont une étape a manqué fait échouer l'essai, sauf
+        si l'essai dit qu'il s'y attend (manques)."""
+        try:
+            sortie, erreurs = self.p.communicate(timeout=delai)
+        except subprocess.TimeoutExpired:
+            self.tue()
+            sortie, erreurs = self.p.communicate()
+            pytest.fail(f"le programme n'a pas fini en {delai} s :\n{sortie}\n{erreurs}")
+        passe = Passe(self.p.returncode, sortie, erreurs, self.dossier, time.time() - self.debut)
+        if not manques:
+            assert passe.manques == [], erreurs
+        return passe
+
+
 def joue(ecran, dossier, exe, scenario, *args, env=None, delai=60, manques=False, vue=None):
     """Lance le programme sur l'écran, lui fait jouer le scénario et attend qu'il finisse. vue : une autre description de
-    la vue que celle du programme (FILAIRE_BUREAU_VUE) — d'autres réglages de la fenêtre, sans recompiler. Un scénario
-    dont une étape a manqué fait échouer l'essai, sauf si l'essai dit qu'il s'y attend (manques)."""
-    dossier = str(dossier)
-    os.makedirs(dossier, exist_ok=True)
-    milieu = dict(os.environ, **ecran, FILAIRE_BUREAU_SCRIPT=scenario_de(dossier, scenario), FILAIRE_BUREAU_TRACE="1", **(env or {}))
-    if vue is not None:
-        milieu["FILAIRE_BUREAU_VUE"] = os.path.join(dossier, "vue.json")
-        with open(milieu["FILAIRE_BUREAU_VUE"], "w", encoding="utf-8") as f:
-            json.dump(vue, f, ensure_ascii=False)
-    debut = time.time()
-    p = subprocess.Popen([exe, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=milieu, cwd=dossier, start_new_session=True)
-    try:
-        sortie, erreurs = p.communicate(timeout=delai)
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, 9)
-        sortie, erreurs = p.communicate()
-        pytest.fail(f"le programme n'a pas fini en {delai} s :\n{sortie}\n{erreurs}")
-    passe = Passe(p.returncode, sortie, erreurs, dossier, time.time() - debut)
-    if not manques:
-        assert passe.manques == [], erreurs
-    return passe
+    la vue que celle du programme (FILAIRE_BUREAU_VUE) — d'autres réglages de la fenêtre, sans recompiler."""
+    return Lance(ecran, dossier, exe, scenario, *args, env=env, vue=vue).finit(delai, manques)
 
 
 # Le projet « Tout » : chaque sorte d'élément du designer, chaque sorte de valeur, sur quatre écrans. Son diagramme recopie
@@ -1671,6 +1713,415 @@ def test_fermer_la_fenetre(tout, poste, ecran, tmp_path):
     sans_ecran = {cle: valeur for cle, valeur in os.environ.items() if cle not in ("DISPLAY", "WAYLAND_DISPLAY")}
     r = subprocess.run([tout.exe], capture_output=True, text=True, timeout=30, env=sans_ecran)
     assert r.returncode == 3 and r.stdout == "" and r.stderr.startswith("Tout : La fenêtre du programme ne s'ouvre pas : "), r.stderr
+
+
+# --- la fenêtre : sa taille, ses options, son thème, de vrais événements ---------------------------------------------------------
+
+@a_l_ecran
+def test_la_taille_de_la_fenetre(tout, ecran, tmp_path):
+    """« fit » : « scale » — la vue prend l'échelle de la fenêtre, ses proportions gardées, et s'y centre : ce qu'on y
+    clique se règle à la nouvelle échelle. « fixed » — elle garde sa taille : au centre d'une fenêtre plus grande ; une
+    fenêtre plus petite en montre une partie, et défile, à la molette ; ce qui est hors de la fenêtre ne se clique pas,
+    et la vue suit le clavier jusqu'à l'élément qu'il atteint."""
+    p = joue(ecran, tmp_path / "echelle", tout.exe, """
+        voir:v_entier=7
+        etat:depart
+        taille:1350x900
+        voir:#taille=1350x900
+        attendre:200
+        etat:grande
+        clic:marche
+        voir:v_marche=en marche
+        taille:600x600
+        voir:#taille=600x600
+        attendre:200
+        etat:carree
+        clic:entier/plus
+        voir:v_entier=12
+        fermer
+    """)
+    assert p.code == 0 and p.reglages == ["marche = true", "entier = 12", "arrêter = true"], p.erreurs
+    depart, grande, carree = p.etat("depart"), p.etat("grande"), p.etat("carree")
+    assert (depart["scale"], depart["origin"], depart["zones"]["arreter"]) == (1, [0, 0], [760, 556, 880, 591])
+    # À une fois et demie : le bouton « Arrêter » du modèle (760, 556, 120 × 35) est là où on le clique, au pixel près.
+    assert (grande["scale"], grande["origin"]) == (1.5, [0, 0]) and grande["zones"]["arreter"] == pytest.approx([1140, 834, 1320, 886.5], abs=1)
+    assert grande["items"]["arreter"]["rect"] == [760, 556, 120, 35]
+    # 600 × 600 pour une vue de 900 × 600 : aux deux tiers, cent pixels libres au-dessus et autant au-dessous.
+    assert (carree["scale"], carree["origin"]) == (0.67, [0, 100]) and carree["zones"]["arreter"] == pytest.approx([760 / 1.5, 100 + 556 / 1.5, 880 / 1.5, 100 + 591 / 1.5], abs=1)
+
+    p = joue(ecran, tmp_path / "taille", tout.exe, """
+        voir:v_entier=7
+        taille:1100x700
+        voir:#taille=1100x700
+        attendre:200
+        etat:grande
+        clic:marche
+        voir:v_marche=en marche
+        taille:500x400
+        voir:#taille=500x400
+        attendre:200
+        etat:petite
+        clic:arreter
+        attendre:300
+        voir:#fin=0
+        survol:#fenetre@0.5,0.5
+        molette:30
+        attendre:200
+        etat:descendue
+        touche:Maj+Tab
+        voir:#clavier=pct
+        attendre:200
+        etat:suivie
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        voir:#clavier=arreter
+        attendre:200
+        etat:atteint
+        touche:Espace
+        voir:#fin=1
+        fermer
+    """, vue=dict(tout.vue, fit="fixed"))
+    assert p.code == 0 and p.reglages == ["marche = true", "arrêter = true (armé)"], p.erreurs
+    grande, petite, descendue, suivie, atteint = (p.etat(nom) for nom in ("grande", "petite", "descendue", "suivie", "atteint"))
+    assert (grande["scale"], grande["origin"], grande["zones"]["arreter"]) == (1, [100, 50], [860, 606, 980, 641])
+    assert (petite["scale"], petite["origin"]) == (1, [0, 0]) and petite["zones"]["arreter"][0] > 500      # hors de la fenêtre : le clic n'y arrive pas
+    # La molette descend jusqu'au bas de la vue : 600 pixels dans une fenêtre de 400, moins sa barre de défilement.
+    assert descendue["origin"][0] == 0 and -215 < descendue["origin"][1] <= -200
+    # Maj+Tab mène au dernier arrêt, la glissière « taux », à droite : la vue défile jusqu'à elle ; puis jusqu'au bouton.
+    x0, y0, x1, y1 = suivie["zones"]["pct"]
+    assert suivie["origin"][0] < 0 and 0 <= x0 < x1 <= 500 and 0 <= y0 < y1 <= 400
+    x0, y0, x1, y1 = atteint["zones"]["arreter"]
+    assert 0 <= x0 < x1 <= 500 and 0 <= y0 < y1 <= 400
+
+
+@a_l_ecran
+def test_les_options_de_la_fenetre(tout, ecran, tmp_path):
+    """Ce que la vue demande à sa fenêtre, et que le système lui accorde : son titre ; une taille fixe (« resizable » :
+    false), que le gestionnaire de fenêtres refuse alors de changer ; le premier plan (« top ») ; le départ agrandie ou
+    en plein écran (« start »), où la vue prend l'échelle de l'écran — même à taille fixe. La croix inactive est essayée
+    avec la fermeture ; « movable » : false ne vaut que sous Windows (tests/test_windows.py)."""
+    court = "voir:v_entier=7\nattendre:300\netat:a\nfermer"
+
+    def fenetre(nom, **reglages):
+        etat = joue(ecran, tmp_path / nom, tout.exe, court, vue=dict(tout.vue, **reglages)).etat("a")
+        return etat["window"], etat
+
+    w, etat = fenetre("office")
+    assert (w["w"], w["h"], w["pixels"], w["resizable"], w["top"], w["fullscreen"], w["maximized"]) == (900, 600, [900, 600], True, False, False, False) and etat["title"] == "Tout"
+    w, _ = fenetre("fixe", resizable=False, top=True)
+    assert (w["w"], w["h"], w["resizable"], w["top"]) == (900, 600, False, True)
+    # Agrandie : toute la largeur de l'écran de 1280 × 800, sa hauteur moins la barre de titre ; la vue à l'échelle.
+    w, etat = fenetre("agrandie", start="maximized")
+    assert w["maximized"] is True and w["w"] == 1280 and 700 < w["h"] < 800 and etat["scale"] == round(w["h"] / 600, 2) and etat["origin"][0] == (1280 - round(900 * w["h"] / 600)) // 2
+    # Agrandie et de taille fixe : sous Windows, elle reste agrandie (tests/test_windows.py). Le gestionnaire de fenêtres
+    # de cet écran ne garde pas agrandie une fenêtre qui ne change pas de taille : il lui rend la sienne.
+    w, etat = fenetre("agrandie_fixe", start="maximized", resizable=False)
+    assert w["resizable"] is False and (w["maximized"] is True or (w["w"], w["h"]) == (900, 600)), w
+    w, etat = fenetre("plein", start="fullscreen")
+    assert (w["fullscreen"], w["w"], w["h"], etat["scale"], etat["origin"]) == (True, 1280, 800, 1.33, [40, 0])
+    w, etat = fenetre("plein_fixe", start="fullscreen", resizable=False, top=True)
+    assert (w["fullscreen"], w["w"], w["h"], w["resizable"], etat["scale"]) == (True, 1280, 800, False, 1.33)
+    # Un titre vide : le nom du programme.
+    assert joue(ecran, tmp_path / "titre", tout.exe, court, vue=dict(tout.vue, title="")).etat("a")["title"] == "Tout"
+
+
+avec_xdotool = pytest.mark.skipif(not SDL or not (shutil.which("xvfb-run") and shutil.which("openbox") and shutil.which("xdotool")),
+                                  reason="il faut SDL3 compilée pour ce poste (bash tools/construire-sdl.sh), xvfb-run, openbox et xdotool")
+
+
+@avec_xdotool
+def test_de_vrais_evenements(tout, ecran, tmp_path):
+    """Les autres essais jouent leurs gestes par l'entrée de Dear ImGui. Ici, la souris et le clavier sont ceux du
+    système (xdotool) : un clic, une frappe, Entrée, Tab arrivent à la fenêtre par SDL ; le gestionnaire de fenêtres
+    change sa taille, et la vue suit ; Alt+F4, qui demande de la fermer, met la commande d'arrêt à vrai. Une fenêtre de
+    taille fixe garde sa taille quoi qu'on lui demande."""
+    lance = Lance(ecran, tmp_path / "vrai", tout.exe, """
+        voir:v_entier=7
+        attendre:300
+        etat:pret
+        voir:v_marche=en marche
+        etat:clique
+        voir:v_octet=0b0010_1010
+        etat:tape
+        voir:#clavier=simple
+        etat:tab
+        voir:#taille=700x500
+        attendre:200
+        etat:taille
+        attendre:30000
+    """)
+    try:
+        pret = lance.etat("pret")
+        fenetre = lance.fenetre("Tout")
+        lance.clic(fenetre, pret, "marche")
+        lance.etat("clique")
+        lance.clic(fenetre, pret, "octet")
+        lance.x("type", "--delay", "30", "0x2A")
+        lance.x("key", "Return")
+        lance.etat("tape")
+        lance.x("key", "Tab")
+        lance.x("key", "Tab")
+        tab = lance.etat("tab")
+        lance.x("windowsize", fenetre, "700", "500")
+        taille = lance.etat("taille")
+        lance.x("key", "alt+F4")
+        p = lance.finit(30)
+    finally:
+        lance.tue()
+    assert p.code == 0 and p.reglages == ["marche = true", "octet = 42", "arrêter = true"] and "écho octet = 42\n" in p.sortie, p.erreurs
+    assert (tab["focus"], tab["focusVisible"]) == ("simple", True)
+    assert (taille["window"]["w"], taille["window"]["h"], taille["scale"], taille["origin"]) == (700, 500, 0.78, [0, 16])
+
+    lance = Lance(ecran, tmp_path / "fixe", tout.exe, "voir:v_entier=7\nattendre:300\netat:pret\nattendre:1500\netat:apres\nattendre:30000", vue=dict(tout.vue, resizable=False))
+    try:
+        lance.etat("pret")
+        fenetre = lance.fenetre("Tout")
+        lance.x("windowsize", fenetre, "700", "500")
+        apres = lance.etat("apres")
+        lance.x("windowactivate", fenetre)
+        lance.x("key", "alt+F4")
+        p = lance.finit(30)
+    finally:
+        lance.tue()
+    assert p.code == 0 and p.reglages == ["arrêter = true"] and (apres["window"]["w"], apres["window"]["h"]) == (900, 600), apres["window"]
+
+
+@a_l_ecran
+def test_le_theme_et_l_echelle_de_l_ecran(tout, ecran, tmp_path):
+    """Une vue claire d'office, sombre si elle le demande (« theme » : « dark »), ou comme le système (« system » : clair
+    ici, où il ne dit rien) : le fond et l'encre sont ceux de la palette de l'éditeur. Sur un écran à grande densité
+    (ici FILAIRE_BUREAU_ECHELLE), la fenêtre s'ouvre plus grande d'autant, dans ce que l'écran lui laisse, la vue à la
+    même échelle, et ce qu'on y clique se règle."""
+    clair, sombre = ({nom: couleur_css(valeur)[:3] for nom, valeur in palette.items() if re.fullmatch(r"#[0-9a-f]{3,6}", valeur.strip(), re.I)} for palette in palettes_de_l_editeur())
+    court = "voir:v_entier=7\nattendre:200\netat:a\ncapture:a\nfermer"
+
+    def image(nom, env=None, **reglages):
+        p = joue(ecran, tmp_path / nom, tout.exe, court, vue=dict(tout.vue, **reglages), env=env)
+        return p.image("a"), p.etat("a")
+
+    for nom, palette, env, reglages in (("clair", clair, None, {}), ("sombre", sombre, None, {"theme": "dark"}), ("systeme", clair, None, {"theme": "system"}),
+                                        ("dit_clair", clair, {"FILAIRE_BUREAU_THEME": "light"}, {"theme": "dark"}), ("dit_sombre", sombre, {"FILAIRE_BUREAU_THEME": "dark"}, {})):
+        vue_, etat = image(nom, env, **reglages)
+        assert vue_.pixel(4, 4) == palette["paper"], nom
+        # Le trait du cadre « Booléens », à l'encre du thème ; l'onglet de l'écran montré, plein de la même encre.
+        assert vue_.pixel(20, 300) == palette["ink"] and vue_.pixel(150, 52) == palette["ink"], nom
+        x, y, largeur, hauteur = (int(v) for v in etat["items"]["v_marche"]["rect"])
+        assert sum(vue_.pixel(i, j) == palette["led-off"] for j in range(y, y + hauteur) for i in range(x, x + largeur)) > 60, nom
+
+    p = joue(ecran, tmp_path / "dense", tout.exe, """
+        voir:v_entier=7
+        attendre:200
+        etat:a
+        capture:a
+        clic:marche
+        voir:v_marche=en marche
+        fermer
+    """, env={"FILAIRE_BUREAU_ECHELLE": "1.25"})
+    etat, vue_ = p.etat("a"), p.image("a")
+    assert p.code == 0 and p.reglages == ["marche = true", "arrêter = true"], p.erreurs
+    # À 1,25, la vue demanderait 1125 × 750 : l'écran de 800 pixels de haut en laisse 740 à la fenêtre (48 pixels de la
+    # vue pour sa barre de titre et la barre des tâches), qui garde ses proportions.
+    k = 740 / 600
+    assert (etat["window"]["w"], etat["window"]["h"], etat["scale"], etat["origin"]) == (1110, 740, 1.23, [0, 0]) and (vue_.l, vue_.h) == (1110, 740)
+    assert etat["items"]["arreter"]["rect"] == [760, 556, 120, 35] and etat["zones"]["arreter"] == pytest.approx([760 * k, 556 * k, 880 * k, 591 * k], abs=1)
+
+
+# --- l'icône de la fenêtre -------------------------------------------------------------------------------------------------
+
+def quartiers(cote):
+    """Une image carrée qu'on reconnaît dans tous les sens : rouge en haut à gauche, verte en haut à droite, bleue en bas à
+    gauche, transparente en bas à droite. (x, y) → (rouge, vert, bleu, alpha)."""
+    def pixel(x, y):
+        gauche, haut = x < cote // 2, y < cote // 2
+        return (255, 0, 0, 255) if gauche and haut else (0, 255, 0, 255) if haut else (0, 0, 255, 255) if gauche else (0, 0, 0, 0)
+    return pixel
+
+
+def bitmap_d_icone(cote, pixel, bits=32):
+    """Une image d'un fichier .ico, en bitmap : son en-tête de 40 octets (la hauteur y compte double), ses lignes de bas en
+    haut, puis son masque d'un bit par pixel (1 : transparent). À 32 bits, un pixel est bleu, vert, rouge, alpha ; à 24,
+    sans alpha ; à 8, 4 ou 1 bit, le rang de sa couleur dans la palette qui suit l'en-tête."""
+    palette = sorted({pixel(x, y)[:3] for y in range(cote) for x in range(cote)}) if bits <= 8 else []
+    assert len(palette) <= 2 ** bits
+
+    def ligne(y):
+        points = [pixel(x, y) for x in range(cote)]
+        if bits > 8:
+            return b"".join(bytes([bleu, vert, rouge, alpha][:bits // 8]) for rouge, vert, bleu, alpha in points)
+        rangs, par_octet = [palette.index(point[:3]) for point in points], 8 // bits
+        return bytes(sum(rang << (8 - bits * (i + 1)) for i, rang in enumerate(rangs[k:k + par_octet])) for k in range(0, cote, par_octet))
+
+    def cale(octets):
+        return octets + b"\0" * (-len(octets) % 4)
+
+    lignes = b"".join(cale(ligne(y)) for y in reversed(range(cote)))
+    masque = b"".join(cale(bytes(sum((pixel(x, y)[3] == 0) << (7 - x % 8) for x in range(k, min(k + 8, cote))) for k in range(0, cote, 8))) for y in reversed(range(cote)))
+    couleurs = b"".join(bytes([bleu, vert, rouge, 0]) for rouge, vert, bleu in palette)
+    return struct.pack("<IiiHHIIiiII", 40, cote, 2 * cote, 1, bits, 0, len(lignes) + len(masque), 0, 0, len(palette), 0) + couleurs + lignes + masque
+
+
+def png_de(cote, pixel):
+    """La même image en PNG (rouge, vert, bleu, alpha ; huit bits par composante)."""
+    def bloc(nom, corps):
+        return struct.pack(">I", len(corps)) + nom + corps + struct.pack(">I", zlib.crc32(nom + corps))
+    lignes = b"".join(b"\0" + b"".join(bytes(pixel(x, y)) for x in range(cote)) for y in range(cote))
+    return b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", cote, cote, 8, 6, 0, 0, 0)) + bloc(b"IDAT", zlib.compress(lignes)) + bloc(b"IEND", b"")
+
+
+def fichier_ico(*images):
+    """Un fichier .ico : son en-tête, une entrée de seize octets par image, puis les images. images : (côté, bits, octets)."""
+    place, table, corps = 6 + 16 * len(images), b"", b""
+    for cote, bits, octets in images:
+        table += struct.pack("<BBBBHHII", cote % 256, cote % 256, 0, 0, 1, bits, len(octets), place + len(corps))
+        corps += octets
+    return struct.pack("<HHH", 0, 1, len(images)) + table + corps
+
+
+def icone_recue(lance, fenetre):
+    """L'icône que le système a reçue de la fenêtre (sa propriété _NET_WM_ICON) : (largeur, hauteur, pixels), un pixel
+    étant (rouge, vert, bleu, alpha) ; None si la fenêtre n'en a pas donné."""
+    r = subprocess.run(["xprop", "-id", fenetre, "-notype", "-f", "_NET_WM_ICON", "32c", " $0+\\n", "_NET_WM_ICON"],
+                       env=dict(os.environ, **lance.ecran), capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    nombres = [int(n) for n in re.findall(r"-?\d+", r.stdout.split("_NET_WM_ICON", 1)[-1])]
+    if len(nombres) < 2:
+        return None
+    largeur, hauteur = nombres[:2]
+    return largeur, hauteur, [((n >> 16) & 255, (n >> 8) & 255, n & 255, (n >> 24) & 255) for n in nombres[2:2 + largeur * hauteur]]
+
+
+avec_xprop = pytest.mark.skipif(not SDL or not all(shutil.which(x) for x in ("xvfb-run", "openbox", "xdotool", "xprop")),
+                                reason="il faut SDL3 compilée pour ce poste (bash tools/construire-sdl.sh), xvfb-run, openbox, xdotool et xprop (x11-utils)")
+
+
+@avec_xprop
+def test_l_icone_de_la_fenetre(poste, ecran, tmp_path):
+    """L'icône de la vue (favicon.ico) est celle de la fenêtre : le système la reçoit telle qu'elle est dessinée — ses
+    lignes dans le bon sens, ses couleurs à leur place, sa transparence. D'un fichier à plusieurs images, la fenêtre prend
+    la plus grande qu'elle sait lire : un bitmap de 32 bits (son canal alpha), de 24 bits ou à palette (son masque), un
+    PNG. Un PNG nommé favicon.ico est pris aussi, comme le fait un navigateur. Un fichier qui ne se lit pas ne donne pas
+    d'icône, et n'empêche rien. Les autres fichiers sont essayés sans recompiler (FILAIRE_BUREAU_ICONE)."""
+    def attendue(cote, image=quartiers):
+        return cote, cote, [image(cote)(x, y) for y in range(cote) for x in range(cote)]
+
+    def moities(cote):
+        return lambda x, y: (255, 255, 255, 255) if y < cote // 2 else (0, 0, 0, 255) if x < cote // 2 else (0, 0, 0, 0)
+
+    def bitmap(cote, bits, image=quartiers):
+        return cote, bits, bitmap_d_icone(cote, image(cote), bits)
+
+    deux = fichier_ico(bitmap(16, 32), bitmap(32, 32))
+    _, exe = programme_de(poste, tmp_path, "Icone", boucle(), [{"id": "t", "kind": "label", "x": 20, "y": 20, "text": "Icône"}], {"favicon.ico": deux})
+
+    def fenetre_avec(nom, octets=None):
+        env = {}
+        if octets is not None:
+            env["FILAIRE_BUREAU_ICONE"] = str(tmp_path / (nom + ".ico"))
+            with open(env["FILAIRE_BUREAU_ICONE"], "wb") as f:
+                f.write(octets)
+        lance = Lance(ecran, tmp_path / nom, exe, "voir:t=Icône\nattendre:200\netat:a\nattendre:30000", env=env)
+        try:
+            etat = lance.etat("a")
+            fenetre = lance.fenetre("Icone")
+            recue = icone_recue(lance, fenetre)
+            lance.x("windowactivate", fenetre)
+            lance.x("key", "alt+F4")
+            assert lance.finit(30).code == 0
+        finally:
+            lance.tue()
+        return etat["window"]["icon"], recue
+
+    # Celle du programme : deux bitmaps de 32 bits, le plus grand est pris.
+    assert fenetre_avec("deux") == ([32, 32], attendue(32))
+    # 24 bits, puis une palette de 256, de 16, de 2 couleurs : le masque dit ce qui est transparent.
+    assert fenetre_avec("vingt_quatre", fichier_ico(bitmap(16, 24))) == ([16, 16], attendue(16))
+    assert fenetre_avec("palette_8", fichier_ico(bitmap(20, 8))) == ([20, 20], attendue(20))
+    assert fenetre_avec("palette_4", fichier_ico(bitmap(18, 4))) == ([18, 18], attendue(18))
+    assert fenetre_avec("palette_1", fichier_ico(bitmap(17, 1, moities))) == ([17, 17], attendue(17, moities))
+    # Un PNG dans le fichier .ico ; la plus grande image, compressée (BI_RLE8), ne se lit pas : la suivante est prise.
+    illisible = bytearray(bitmap_d_icone(64, quartiers(64), 8))
+    illisible[16:20] = struct.pack("<I", 1)
+    assert fenetre_avec("png_dedans", fichier_ico((64, 8, bytes(illisible)), (48, 32, png_de(48, quartiers(48))), bitmap(16, 32))) == ([48, 48], attendue(48))
+    # Un PNG sous le nom d'une icône.
+    assert fenetre_avec("png_nu", png_de(24, quartiers(24))) == ([24, 24], attendue(24))
+    # Rien qui se lise : la fenêtre s'ouvre, sans icône à elle (le gestionnaire de fenêtres lui prête alors la sienne).
+    for nom, octets in (("tronque", b"\0\0\1\0"), ("illisible", fichier_ico((64, 8, bytes(illisible))))):
+        dit, recue = fenetre_avec(nom, octets)
+        assert dit == [0, 0] and recue not in [attendue(cote) for cote in (16, 32, 48, 64)], nom
+
+
+# --- depuis l'éditeur ------------------------------------------------------------------------------------------------------
+
+@a_l_ecran
+def test_executer_depuis_l_editeur(poste, ecran, tmp_path, monkeypatch):
+    """« Exécuter », dans l'éditeur : l'outil compile le programme à fenêtre de bureau et le lance ; sa fenêtre s'ouvre à
+    l'écran, les options qu'on lui passe règlent ses entrées (--gain=3), ce qu'il écrit à sa fin arrive dans la console de
+    l'éditeur, avec son code. « Arrêter » tue le programme : sa fenêtre s'en va avec lui."""
+    espace = tmp_path / "espace"
+    d = compteur(str(espace), bureau(MODELE), FICHIERS, nom="Edite")
+    for cle, valeur in {**poste.env, **ecran, "FILAIRE_BUREAU_SCRIPT": "@" + str(tmp_path / "scenario.txt")}.items():
+        monkeypatch.setenv(cle, valeur)
+
+    def scenario(texte):
+        with open(tmp_path / "scenario.txt", "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(texte))
+
+    def releve(nom, delai=60):
+        chemin, limite = os.path.join(d, nom + ".json"), time.time() + delai
+        while not os.path.exists(chemin) and time.time() < limite:
+            time.sleep(0.05)
+        with open(chemin, encoding="utf-8") as f:
+            return json.load(f)
+
+    def fenetres():
+        """Les fenêtres du programme que l'écran montre (le titre est cherché sans son accent, que xdotool lit mal)."""
+        return subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Compteur dessin"], env=dict(os.environ), capture_output=True, text=True, timeout=30).stdout.split()
+
+    with Server(workspace=str(espace)) as srv:
+        scenario("""
+            voir:gain=3
+            voir:produit~6
+            etat:tourne.json
+            clic:arret
+            voir:#fin=1
+            fermer
+        """)
+        code, res = srv.post("/api/build", {"project": "Edite", "run": True, "args": ["--gain=3"]})
+        assert code == 200 and res["ok"], res
+        st, entrees = srv.wait_job(timeout=300)
+        sortie = "".join(e["t"] for e in entrees if e["k"] == "out")
+        assert st["ok"] and st["exitCode"] == 0 and st["phase"] == "done", entrees
+        tours = int(re.search(r"^tours = (\d+)$", sortie, re.M).group(1))
+        assert f"produit = {3 * (tours - 1)}\n" in sortie and f"total = {100 + tours}\n" in sortie, sortie
+        tourne = releve("tourne")
+        assert (tourne["title"], tourne["ended"], tourne["window"]["w"], tourne["window"]["h"]) == ("Compteur dessiné", False, 500, 380)
+
+        scenario("""
+            voir:gain=2
+            etat:ouvert.json
+            attendre:60000
+        """)
+        assert srv.post("/api/build", {"project": "Edite", "run": True})[1]["ok"]
+        releve("ouvert")
+        debut = time.time()
+        assert len(fenetres()) == 1 and srv.post("/api/job/stop", {})[0] == 200
+        st, entrees = srv.wait_job(timeout=10)
+        assert st["ok"] is False and time.time() - debut < 5
+        limite = time.time() + 5
+        while time.time() < limite and fenetres():
+            time.sleep(0.1)
+        assert fenetres() == [], "la fenêtre du programme arrêté est restée à l'écran"
 
 
 # --- ce que le designer apprendra ---------------------------------------------------------------------------------------------
