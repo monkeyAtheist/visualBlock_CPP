@@ -19,12 +19,13 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 45 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 45 (`examples/`) |
+| Exemples | 46 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
-| Cœur C++ | 49 fichiers, 36 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
+| Cœur C++ | 51 fichiers, 37 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Runtime des programmes | 59 fichiers, 46 000 lignes (`resources/`) |
+| Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 65 fichiers, 36 000 lignes (`web/js/` : 63 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 186 suites pytest, un peu plus de 2 000 essais, 99 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 188 suites pytest, un peu plus de 2 000 essais, 102 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -64,6 +65,13 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   d'écrans et des boutons d'écran, et une variable dit au diagramme l'écran montré, ou le laisse le choisir
   (`DemoVueEcrans`). Essayée sous Linux dans Chromium, et sous Wine pour l'outil et le programme — les
   écrans dans Chromium seulement ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **La fenêtre de bureau d'une vue dessinée** (après la 0.62.0, pas encore dans une version livrée) : la vue dessinée
+  s'ouvre, au choix, dans la fenêtre d'un navigateur ou dans une fenêtre de bureau, que le programme crée et dessine
+  lui-même avec SDL3 et Dear ImGui — ni navigateur, ni page, ni serveur local. Le même designer, le même modèle, les mêmes
+  variables ; quatre réglages de fenêtre de plus (croix inactive, taille fixe, fenêtre qui reste où elle s'ouvre, premier
+  plan) et l'icône de la fenêtre (`DemoVueBureau`). Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée
+  sous Linux, sur un écran virtuel, et sous Wine ; ni sous un vrai Windows, ni avec le MinGW de l'utilisateur ; MSVC est
+  refusé.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -476,6 +484,80 @@ un écran ou sur tous ; la barre et les boutons qui ne se cliquent pas tant que 
 l'écran ; une valeur sans écran qui laisse la fenêtre où elle est ; les onglets des écrans au-dessus du canevas plutôt
 que dans une liste à part.
 
+## Après la 0.62, pas encore dans une version : la fenêtre de bureau d'une vue dessinée
+
+Demandé le 27 décembre à 18 h 18 (temps universel) — « mes attentes sont de pouvoir faire une IHM aussi simplement et
+efficacement que l'IHM web mais sans dépendre d'un webviewer et avoir une vraie application de bureau et oui j'accepte les
+bibliothéques tierce » —, essayé le soir même hors du dépôt, et décidé par sa carte du 28 décembre à 17 h 59 : « Oui, faire
+le lot ». Ses mots, la carte, ce qui lui a été annoncé à 18 h 06 et ce qui a été tranché sans lui sont dans
+`docs/face-avant.md` (décisions 99 à 114). Fait sur une branche, sans changer le numéro de version, et livré dans une pull
+request :
+- **un réglage de la vue dessinée** : « Fenêtre : du navigateur, ou de bureau », dans la fiche de la vue (`window.kind`). En
+  « de bureau », le programme crée sa fenêtre et y dessine la vue lui-même, avec SDL3 et Dear ImGui : ni navigateur, ni
+  page, ni serveur local. Le designer, le modèle, les variables et le diagramme ne changent pas ; ni le format du modèle, ni
+  celui des VI (45) ne montent ;
+- **ce que le designer pose** : ses dix-neuf formes et décors — tous, sauf le bloc de HTML —, aux mesures et aux couleurs
+  de la page, dans les deux thèmes ; les écrans et la variable de l'écran montré ; l'ordre de tabulation et le clavier ; à sa taille ou à l'échelle de
+  la fenêtre ; agrandie, en plein écran ; les boîtes de dialogue du diagramme et les demandes de la console ; la fin du
+  diagramme et la fermeture de la fenêtre ; les variables globales ;
+- **les réglages de fenêtre demandés le 25 décembre** : la croix inactive tant que le diagramme tourne, la taille fixe, la
+  fenêtre qui reste où elle s'ouvre (sous Windows seulement), toujours au premier plan ; et l'icône de la fenêtre,
+  `favicon.ico` du dossier de la vue ;
+- **dans l'éditeur** : la fiche de la vue — le réglage, ses quatre options, une note qui nomme ce que cette vue y perd —,
+  l'étiquette du canevas, les avertissements de l'onglet « Erreurs » pour ce qui ne vit que dans un navigateur (`perso.css`,
+  `perso.js`, un bloc de HTML, une image d'un autre format) et l'erreur d'une page écrite à la main, « Style » et « Script »
+  qui disent leur texte sans effet, « Reprendre la page à la main » qui ne se propose pas, l'aide ;
+- **dans le cœur** : `src/view.cpp` lit et vérifie le réglage ; la génération écrit un `main.cpp` qui tient en un appel
+  (`flrt::panel_desktop`) et emporte `desktop_transport.cpp` à la place des trois transports de la fenêtre du navigateur ;
+  `src/tiers.cpp` trouve les bibliothèques, et le plan de compilation compile Dear ImGui et le runtime de la fenêtre une
+  fois par poste et par compilateur, dans un cache (`%LOCALAPPDATA%\Filaire\Tiers`) ; MSVC est refusé d'une phrase ; la
+  notice des deux licences est posée à côté de l'exécutable ;
+- **le runtime** (`resources/desktop_transport.cpp`, 6 200 lignes) : il redéfinit ce que `panel_transport.h` déclare —
+  `fl_panel.h` et le code des VI ne changent pas d'une ligne —, tient la fenêtre sur le premier fil et le diagramme dans le
+  sien, dessine la vue d'après `vue.json`, et porte le pilote des essais (`FILAIRE_BUREAU_SCRIPT`) ;
+- **les bibliothèques**, dans `tiers/`, à côté de l'outil et non embarquées : SDL 3.4.22, compilée pour MinGW-w64 sur x86-64
+  sans la bibliothèque C (4,2 Mo ; `tools/construire-sdl.sh --mingw` la refait à l'octet près), et Dear ImGui 1.93.1 en
+  sources (`tiers/LISEZ-MOI.md`, `tiers/NOTICE.txt`) ;
+- **un exemple**, `DemoVueBureau` — le banc de mesure de `DemoVueDessinee` dans une fenêtre de bureau, avec son icône —, et
+  l'aide (« Vue web »).
+
+**Un défaut plus ancien que ce lot, trouvé en l'écrivant, et pas corrigé.** Dans un programme à fenêtre de navigateur —
+l'IHM de la face-avant comme la vue web —, une entrée ou une sortie du VI principal nommée « page », « assets », « ihm » ou
+« pageCount » empêche `main.cpp` de se compiler (« conflicting declaration ») : le `main` généré déclare ces noms pour lui
+(`src/codegen.cpp`), et `filaire check` ne dit rien. Le `main` d'une fenêtre de bureau n'a aucune variable à lui, et un
+essai le tient (`test_des_variables_aux_noms_du_programme`) ; celui de la fenêtre du navigateur est resté tel quel, hors du
+lot : à corriger à part.
+
+Vérifié, sur l'arbre d'avant la reprise de `main` — ce que donne l'arbre livré s'écrit ici à la livraison : sous Linux (g++
+13.3, clang++ 18.1), `tests/test_vue_bureau.py` (35 essais) — le cœur : le réglage lu, vérifié, récrit, ce que l'outil
+génère et ce qu'il demande au compilateur, ce qui empêche de compiler, le cache du poste ; puis la fenêtre sur un écran
+virtuel (Xvfb, openbox), par son pilote et par de vrais événements (`xdotool`) : chaque élément, les écrans, le clavier, les
+boîtes de dialogue, la fin et la fermeture, les réglages de la fenêtre, le thème, l'échelle, l'icône, « Exécuter » depuis
+l'éditeur, l'exemple — ; dans Chromium, `tests/test_ui_vue_bureau.py` (7 essais) : la fiche de la vue, les avertissements,
+l'aide, l'exemple ; sous Wine avec MinGW-w64 croisé, `tests/test_windows.py` (`test_une_fenetre_de_bureau`) : l'outil de
+Windows compile le programme avec les bibliothèques de `tiers/`, sa fenêtre s'ouvre, la croix inactive et « Reste où elle
+s'ouvre » tiennent devant de vrais messages de Windows. `tools/controles.sh` : sans remarque. À la main : l'exemple joué sur
+l'écran virtuel, compilé pour Windows sans avertissement, et lancé sans écran — le message, et le code 3 — sous Linux comme
+sous Wine.
+
+**Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC, que
+l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu logiciel) ; un
+vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue qu'avec Inter et
+DejaVu ; un clavier à méthode de saisie ; Edge, pour le côté de l'éditeur. La chaîne complète (`tools/verifier.sh` : ASan,
+la passe « autonome ») n'a pas été lancée.
+**Limites.** MinGW-w64 sur x86-64 seulement. Le dossier `tiers/` doit rester à côté de l'outil. Sous Linux, SDL3 se
+construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et le
+script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Ni le menu d'un graphe, ni la
+sélection du texte d'un indicateur. Ce n'est pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne
+valent que sous Windows. L'icône n'est pas dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à
+l'écran, de tailles limites. L'aperçu d'une telle vue reste joué dans un navigateur. Le reste est au § 11 de
+`docs/architecture.md`.
+**Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
+annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
+seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
+l'outil ; une croix inactive seulement tant que le diagramme tourne ; l'icône hors du fichier de l'exécutable ; Dear ImGui
+compilé sur son poste à la première compilation.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -566,7 +648,8 @@ et un PC Intel) — ce qu'il a rapporté :
 - la 0.62.0 : rien encore.
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
-les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`).
+les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
+un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/`.
 Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64
 (un fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il
 donne sous un vrai Windows.
@@ -576,13 +659,15 @@ donne sous un vrai Windows.
 - Edge pour de bon ailleurs que chez l'utilisateur — et le plein écran de la 0.62 pas même là ;
 - un vrai matériel : instrument, port série, caméra, carte son, réseau Wi-Fi, appareil Bluetooth ou BLE,
   serveur SSH — tout est joué par des faux (`tests/faux_*.py`, `tests/banc_*.cpp`) ;
+- la fenêtre de bureau d'une vue sous un vrai Windows : ni Direct3D 11, ni ses polices, ni un écran à 125 ou 150 % ;
 - les suites pytest sous Windows natif.
 
 `docs/architecture.md`, à la fin du § 10 (« Reste à constater sous Windows »), tient la liste de ce qui attend son œil.
 
 ## Ce que l'utilisateur a décidé, et qui tient
 
-- Un cœur en C++ avec une interface web ; pas de dépendance ; des programmes natifs, rien d'interprété.
+- Un cœur en C++ avec une interface web ; pas de dépendance ; des programmes natifs, rien d'interprété. Une exception,
+  qu'il a admise le 27 décembre à 18 h 18 : des bibliothèques tierces pour l'IHM de bureau, et pour elle seule.
 - Tout est en français : l'interface, l'aide, les messages, la documentation.
 - Les classes se manipulent par référence (16 décembre) ; interfaces, getters et setters générés (17 décembre) ;
   héritage à plusieurs niveaux, portée protégée, objet dérivé accepté là où sa base est attendue (17 décembre).
@@ -600,11 +685,12 @@ donne sous un vrai Windows.
   (27 décembre, 18 h 18). On passe d'un écran à l'autre par une barre d'écrans et des boutons d'écran que l'on pose, et
   une variable du diagramme peut dire l'écran montré (18 h 36, par carte) ; pas de barre d'onglets mise d'office.
 - Une IHM de bureau SDL : il l'attend « aussi simplement et efficacement que l'IHM web mais sans dépendre d'un
-  webviewer », « une vraie application de bureau », et y accepte les bibliothèques tierces (27 décembre, 18 h 18). C'est
-  un autre travail, mené à part sur le même modèle de vue.
+  webviewer », « une vraie application de bureau », et y accepte les bibliothèques tierces (27 décembre, 18 h 18). Faite
+  avec Dear ImGui sur SDL3, sur le même modèle de vue : sa carte du 28 décembre à 17 h 59, « Oui, faire le lot ».
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
-- La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous est le lot suivant.
+- La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous : faite le 28 décembre pour une
+  vue dessinée — sa fenêtre de bureau ; pour la face-avant et une page écrite à la main, elle reste à faire.
 - Les graphes : des tableaux, plus un cluster « Signal » ; pas de type « graphe » à part (23 h 24).
 - La zone d'affichage de l'IHM : « la partie de la face avant qu'elle montre » (25 décembre, 1 h 23).
 - Les réglages de fenêtre faits avant le passage à Claude Code ; Claude Code sur son PC et sur le web (25 décembre, 17 h 52).
@@ -639,6 +725,13 @@ donne sous un vrai Windows.
   (`docs/face-avant.md`, décisions 73 à 83) ; ce qui pèse le plus : un élément est sur un écran ou sur tous ; retirer un
   écran retire ses éléments ; une valeur qui ne désigne aucun écran laisse la fenêtre où elle est ; une variable locale
   qui dit l'écran est un indicateur tant que la vue ne lui donne pas le rôle d'une commande.
+- **La fenêtre de bureau** (28 décembre) : à essayer chez lui avec `DemoVueBureau`, sur ses deux PC — la première
+  compilation avec son MinGW et le dossier `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un
+  écran à 125 ou 150 % ; la croix inactive, la taille fixe, « Reste où elle s'ouvre ». Quatre choix annoncés le 28 décembre
+  à 18 h 06, restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML propres
+  à la fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`,
+  décisions 105 à 114. Et le défaut trouvé dans le `main` d'un programme à fenêtre de navigateur (plus haut), à corriger
+  s'il le veut.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -722,6 +815,20 @@ donne sous un vrai Windows.
   l'intervalle est étroit, et presque tous règlent ou écrivent la variable qu'ils attendent, ce qui la fait arriver. Le
   mécanisme connu, un essai le provoque à coup sûr — un emplacement du banc tient le verrou pendant qu'une variable naît —
   au lieu d'attendre la chance ; et une faute posée dans la source vérifie qu'il le voit.
+- **Une fenêtre que le programme dessine lui-même ne se lit pas comme une page : son pilote est dans le runtime.**
+  Playwright n'y voit rien, et une image ne dit pas ce qu'un champ montre. Le runtime de la fenêtre de bureau joue donc
+  lui-même un scénario (`FILAIRE_BUREAU_SCRIPT`) — attendre un texte, cliquer un élément, taper, relever ce que chaque
+  élément dit et où il est — et les essais lisent ces relevés, plus quelques pixels sûrs. Ce que ce pilote contourne
+  s'essaie à part, avec de vrais événements du système (`xdotool` sur l'écran virtuel, la souris de Wine) : c'est ainsi
+  qu'on a vu que SDL, sous Xvfb, reçoit deux fois chaque clic tant que XInput 2 n'est pas coupé (`SDL_VIDEO_X11_XINPUT2=0`).
+- **Le `main` généré ne déclare rien qui puisse porter le nom d'une variable du VI.** Celui d'un programme à fenêtre de
+  navigateur déclare `page`, `assets`, `ihm` et `pageCount` : une entrée du VI principal nommée ainsi ne se compile pas, et
+  rien ne le dit avant le compilateur. Aucun essai ne le montrait : aucun ne nommait ses variables comme le code qui les
+  entoure. Celui de la fenêtre de bureau tient en un appel, et son essai nomme exprès ses variables ainsi.
+- **Une bibliothèque C livrée compilée se lie partout si elle ne demande pas la bibliothèque C.** La SDL3 de `tiers/` est
+  compilée avec `SDL_LIBC=OFF` : le même fichier se lie avec un MinGW-w64 qui emploie msvcrt, avec un autre qui emploie
+  UCRT, avec g++ comme avec clang++ — ce que l'essai du 27 décembre a vérifié avec trois compilateurs. Du C++ livré compilé
+  n'aurait valu que pour un compilateur : Dear ImGui est donc livrée en sources, et compilée sur le poste.
 
 ## Les documents
 
@@ -732,7 +839,8 @@ donne sous un vrai Windows.
 | `docs/architecture.md` | comment c'est fait, module par module ; les essais ; l'histoire et les raisons de chaque version (§ 12) |
 | `docs/verifications.md` | ce que chaque version a vérifié avant d'être livrée |
 | `docs/feuille-de-route.md` | les lots à venir et leur contenu |
-| `docs/face-avant.md` | la face-avant et la vue web : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
+| `docs/face-avant.md` | la face-avant, la vue web et sa fenêtre de bureau : ce que l'utilisateur a demandé, mot pour mot, ce qui est décidé, le découpage |
+| `tiers/LISEZ-MOI.md` | les bibliothèques tierces de la fenêtre de bureau : d'où elles viennent, leurs versions, comment les refaire |
 | `docs/claude-code.md` | ouvrir ce projet dans Claude Code, sur le PC et sur le web |
 | `tools/README.md` | vérifier et empaqueter une version |
 | `docs/instruments*.md`, `docs/macros-dessinees.md` | les instruments et leurs profils ; l'étude des macros dessinées |

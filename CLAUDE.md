@@ -18,13 +18,14 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`) et le catalogue des blocs |
 | `examples/` | 46 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 186 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tests/` | 188 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tiers/` | SDL3 (compilée pour MinGW-w64) et Dear ImGui (en sources) : la fenêtre de bureau d'une vue dessinée, et elle seule ; livré à côté de l'outil (`tiers/LISEZ-MOI.md`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
 | `out/` | l'outil compilé pour les essais (`out/filaire`) ; n'est pas versionné |
 
-`src/embedded_assets.cpp` est généré : il embarque `web/`, `resources/` et `examples/` dans l'outil.
+`src/embedded_assets.cpp` est généré : il embarque `web/`, `resources/` et `examples/` dans l'outil ; pas `tiers/`.
 
 ## Compiler, lancer
 
@@ -52,6 +53,9 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - Les essais prennent `out/filaire` (ou `FILAIRE=<exécutable>`) et le lancent avec `--dev` (`FILAIRE_DEV=0` : ressources
   embarquées). Sans Chromium de Playwright : `FILAIRE_CHROMIUM=<chrome>`.
 - Jouer les suites de ce qu'on touche, pas tout : une passe complète dure plus de deux heures.
+- La fenêtre de bureau d'une vue (`tests/test_vue_bureau.py`) : ce qui compile demande la SDL3 du poste
+  (`bash tools/construire-sdl.sh`, une fois, deux minutes) ; ce qui s'affiche, `Xvfb`, `openbox` et `xdotool`. Sans eux,
+  ces essais sont sautés, et le disent.
 - **Ne rien lancer d'autre pendant une passe, et ne pas modifier un arbre pendant qu'une suite y tourne** :
   bien des essais mesurent des délais. La chaîne travaille sur une copie figée pour cette raison.
 - `node --check` ne voit pas les fautes des modules de l'éditeur : c'est ESLint qui tranche
@@ -70,6 +74,8 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
   changent ce qu'on construit. Il répond vite, et corrige volontiers.
 - **Ses messages se citent mot pour mot**, avec leur date, dans `docs/` : c'est ainsi que se garde ce qu'il a demandé.
 - **Aucune dépendance** : ni bibliothèque C++ tierce, ni paquet npm dans l'éditeur. Le programme généré tient en un exe.
+  Une exception, que l'utilisateur a admise le 27 décembre : SDL3 et Dear ImGui (`tiers/`), pour la fenêtre de bureau d'une
+  vue dessinée et pour elle seule — ni l'outil, ni un autre programme généré n'en dépendent.
 - **C++17** partout ; g++, clang++ et MSVC doivent tous compiler le code généré. Zéro avertissement
   (`-Wall -Wextra -Wpedantic -Wshadow`).
 - **Chaque branche Windows a son essai**, contre un faux Windows (`tests/winstub`) à défaut d'un vrai.
@@ -95,6 +101,10 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
   vue web qui demande un thème.
   `tests/test_ui_interface.py` le refuse (`tests/test_vue_dessinee.py` pour `web/vue.css`) ; un écran nouveau se regarde
   dans les deux thèmes.
+- **La fenêtre de bureau d'une vue** (`resources/desktop_transport.cpp`) redessine ce que dessine la page d'une vue
+  (`web/js/viewsheet.js`, `web/vue.css`) : une forme, une clé ou une couleur de plus se dit des deux côtés, et dans
+  `kDesktopKinds` (`src/view.cpp`) quand la fenêtre la dessine ; `tests/test_vue_bureau.py` tient les listes et la palette
+  d'accord. La marche à suivre : `docs/architecture.md` § 8, « Apprendre une forme à la fenêtre de bureau ».
 - **Les essais de l'éditeur** (Playwright) : attendre ce qu'on lit (`expect(...)`), et lire en une fois ce qui va
   ensemble (`page.evaluate`) — la fiche est redessinée de façon différée, un graphe se dessine à l'image suivante.
 - **Les essais de fautes** (`FAUTES`, dans `tests/test_*_transport.py`) changent un texte de la source et attendent
@@ -115,7 +125,8 @@ les lignes des essais au § 10, « Ce que la version a tranché » au § 12) ; `
 | Que fait-on ensuite ? | `docs/feuille-de-route.md` |
 | Comment est fait tel module ? | `docs/architecture.md` (§ 3 le cœur, § 4 les formats, § 6 la génération, § 9 l'éditeur) |
 | Pourquoi tel choix ? | `docs/architecture.md` § 12, « Ce que la 0.xx a tranché » |
-| Qu'a demandé l'utilisateur pour la face-avant, pour la vue web ? | `docs/face-avant.md` |
+| Qu'a demandé l'utilisateur pour la face-avant, pour la vue web, pour la fenêtre de bureau ? | `docs/face-avant.md` |
+| Comment est faite la fenêtre de bureau d'une vue, d'où viennent ses bibliothèques ? | `docs/architecture.md` § 7 et § 8, « La fenêtre de bureau » ; `tiers/LISEZ-MOI.md` |
 | Qu'a-t-il demandé et choisi pour l'interface de l'éditeur (thème, menus, paramètres) ? | `docs/interface.md` |
 | Que voit l'utilisateur ? | `README.md`, le mode d'emploi |
 | Comment vérifier, empaqueter ? | `tools/README.md` |

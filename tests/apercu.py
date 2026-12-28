@@ -85,6 +85,9 @@ même fenêtre, après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
 à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
 de la page (la vue web, troisième étape, après la 0.62).
+docs/vue-bureau.png : la fenêtre de bureau du programme DemoVueBureau pendant qu'il tourne, telle qu'il la dessine lui-même, sans
+navigateur : l'opérateur saisi, la perturbation forte, que la courbe montre, trois relevés (la fenêtre de bureau d'une vue,
+après la 0.62). Sautée sans écran virtuel (xvfb, openbox) ou sans la SDL3 du poste (tools/construire-sdl.sh).
 docs/interface.png : l'éditeur en thème sombre, DemoSequence exécuté ; le menu « Affichage » déroulé, son sous-menu « Thème »
 ouvert ; la barre d'outils à pictogrammes, la barre d'état (l'interface de l'éditeur, après la 0.62).
 docs/parametres.png : la fenêtre « Paramètres », en thème clair, sur sa rubrique « Apparence » (après la 0.62).
@@ -101,8 +104,10 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
+import zlib
 
 from playwright.sync_api import sync_playwright
 
@@ -112,6 +117,7 @@ from test_ui import center, new_project, pin, place, unfold
 from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
 from test_variables import const, rd, var
+from test_vue_bureau import SDL, Image
 
 workspace = "/tmp/filaire/workspace"
 shutil.rmtree("/tmp/filaire", ignore_errors=True)
@@ -145,6 +151,24 @@ def sans_cartouche(page):
     `hidden` : le diagramme le remet à chaque fois qu'il se redessine (`updateChrome`), et un redessin venu entre le geste
     et la capture l'a fait reparaître une fois, sur celle du VI générique (après la 0.62)."""
     page.add_style_tag(content="#cartouche { display: none !important; }")
+
+
+def png_d_un_bmp(bmp, png):
+    """Recopie en PNG l'image qu'une fenêtre de bureau écrit d'elle-même : un BMP sans compression, que le PNG reprend ligne
+    par ligne — rouge, vert, bleu, huit bits chacun."""
+    image = Image(bmp)
+    lignes = bytearray()
+    for y in range(image.h):
+        debut = image.debut + (y if image.haut_en_bas else image.h - 1 - y) * image.pas
+        ligne, rvb = image.d[debut:debut + image.l * image.octets], bytearray(3 * image.l)
+        for i, rang in enumerate(image.rangs):
+            rvb[i::3] = ligne[rang::image.octets]
+        lignes += b"\0" + rvb
+
+    def bloc(nom, corps):
+        return struct.pack(">I", len(corps)) + nom + corps + struct.pack(">I", zlib.crc32(nom + corps))
+    with open(png, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", image.l, image.h, 8, 2, 0, 0, 0)) + bloc(b"IDAT", zlib.compress(bytes(lignes), 9)) + bloc(b"IEND", b""))
 
 
 with Server(workspace=workspace) as srv, sync_playwright() as p:
@@ -1035,6 +1059,33 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # La fenêtre de bureau d'une vue (après la 0.62) : celle du programme DemoVueBureau, que le programme dessine lui-même, sans
+    # navigateur — il n'y a donc pas de page à photographier. Le programme joue un scénario sur un écran qui n'existe pas (Xvfb,
+    # tenu par openbox) et écrit lui-même l'image de sa fenêtre (FILAIRE_BUREAU_SCRIPT, « capture: »), recopiée ici en PNG. Deux
+    # pixels par point (FILAIRE_BUREAU_ECHELLE), sur un écran assez grand pour une fenêtre de 1680 × 1100.
+    if not (shutil.which("xvfb-run") and shutil.which("openbox") and SDL):
+        print("capture sautée : docs/vue-bureau.png — il y faut xvfb, openbox et la SDL3 du poste (tools/construire-sdl.sh)")
+    else:
+        code, res = srv.post("/api/build", {"project": "DemoVueBureau", "run": False})
+        assert code == 200 and res.get("job"), res
+        job, _ = srv.wait_job(timeout=600)
+        assert job["ok"], job
+        dossier = "/tmp/filaire/bureau"
+        os.makedirs(dossier, exist_ok=True)
+        with open(os.path.join(dossier, "scenario.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join([
+                "voir:#boite~Nom de l'opérateur", "voir:#clavier=boite/saisie", "taper:Zoé", "touche:Entrée", "voir:operateur=Zoé",
+                "voir:tours~30", "clic:perturbation", "voir:perturbation=forte", "attendre:2500",          # la courbe s'élargit
+                "clic:relever", "voir:releves~.", "attendre:700", "clic:relever", "attendre:700", "clic:relever", "attendre:500",
+                "capture:" + os.path.join(dossier, "fenetre.bmp"),
+                "clic:arreter", "voir:#boite~Essai terminé", "clic:boite/0"]) + "\n")                      # le message de fin, puis la fenêtre se ferme
+        joue = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24", "bash", "-c", 'openbox >/dev/null 2>&1 & sleep 0.7; "$@"', "_",
+                               os.path.join(workspace, "DemoVueBureau", "build", "bin", "DemoVueBureau")], capture_output=True, text=True, timeout=180,
+                              env=dict(os.environ, FILAIRE_BUREAU_SCRIPT="@" + os.path.join(dossier, "scenario.txt"), FILAIRE_BUREAU_ECHELLE="2"))
+        assert joue.returncode == 0 and "scénario" not in joue.stderr, joue.stderr
+        out = os.path.join(ROOT, "docs", "vue-bureau.png")
+        png_d_un_bmp(os.path.join(dossier, "fenetre.bmp"), out)
+        print("capture écrite :", out)
     # La vue dessinée (deuxième étape de la vue web, après la 0.62) : l'onglet « Vue web » de DemoVueDessinee — la palette, la
     # fenêtre du programme sur le canevas, et la fiche de la glissière « consigne », choisie. Deux pixels par point.
     editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()

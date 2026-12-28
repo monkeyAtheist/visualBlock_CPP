@@ -2,8 +2,9 @@
 
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
-dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), et des écrans
-d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel).
+dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
+d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et de la fenêtre de bureau d'une vue
+dessinée (28 décembre, sur une branche, livrée dans une pull request).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -22,6 +23,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 18 h 03 (temps universel) |
 | La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
 | La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
+| La fenêtre de bureau d'une vue dessinée : le programme la dessine lui-même (Dear ImGui sur SDL3), sans navigateur ; ses options — croix inactive, taille fixe, non déplaçable, premier plan — et son icône | après la 0.62.0, sans numéro encore | 28 décembre ; dans une pull request, pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -201,6 +203,47 @@ d'écrans et le bouton « Suivant » de la fenêtre du programme, la courbe qui 
 montré liée à une entrée du VI principal. Ce que le lot a tranché sans lui (décisions 73 à 83) lui a été dit dans cette
 pull request, qu'il n'a pas commentée.
 
+**28 décembre, 17 h 59 (temps universel)** — la fenêtre de bureau, par carte. Sa réponse du 27 décembre à 18 h 18 disait
+ce qu'il attend de SDL. Un essai a suivi le soir même, hors du dépôt : la vue de `DemoVueDessinee` dans une fenêtre
+ouverte par SDL3 et dessinée avec Dear ImGui, sans navigateur ni serveur. La carte lui a été posée à 20 h 07, avec
+l'exécutable de l'essai à lancer sur ses PC et ces mots : « la vue de DemoVueDessinee tourne sans navigateur, dans une
+vraie fenêtre, avec le même modèle du designer ; seul ce qui s'écrit à la main (`perso.css`, `perso.js`) reste propre au
+web. Il n'a jamais tourné sur un vrai Windows ».
+La question : « Faire les IHM de bureau avec Dear ImGui sur SDL3, comme dans l'essai ? » Son choix, le lendemain : « Oui,
+faire le lot », que la carte décrivait ainsi : « Filaire propose une fenêtre de bureau pour une vue dessinée, avec le même
+designer et les mêmes variables ; je le livre dans une pull request. » Les trois autres choix étaient « J'essaie d'abord
+l'exe » (« Rien n'est commencé : vous lancez l'exe joint sur vos PC, et le lot se décide sur ce que vous y voyez. »),
+« Comparer une autre bibliothèque » (« Je refais l'essai avec une seconde bibliothèque, par exemple LVGL, avant de
+choisir ; le lot attend. ») et « Pas de SDL pour l'instant » (« L'essai reste rangé avec ses mesures dans les fichiers du
+projet, et la vue web reste la seule IHM dessinée. »). La carte recommandait le premier, pour cette raison : « L'essai
+tient vos trois attentes et un g++ 16.1 de Windows le compile ; ce que votre PC montrera se corrige dans le lot. »
+Il n'a pas dit s'il avait lancé l'exécutable de l'essai. Le lot que la carte nommait lui avait été décrit en cinq points,
+dans le document de conception de l'UI designer, hors du dépôt : un réglage — « la fenêtre d'une vue dessinée est « web »
+ou « bureau ». Le designer, le modèle et les variables ne changent pas. » — ; le runtime de l'essai, « complété pour tous
+les éléments du designer et pour plusieurs écrans » ; « SDL livrée avec Filaire, déjà compilée pour MinGW-w64 (4,2 Mo).
+Dear ImGui livrée en sources, compilée une fois sur votre poste, puis gardée. » ; « Les options de fenêtre du 25
+décembre. » ; et « Un avertissement de l'éditeur quand une vue « bureau » a du style, du script ou un bloc HTML, qui ne
+s'appliqueront pas. » C'est ce qui est construit (décisions 99 à 114).
+
+**28 décembre, 18 h 06 (temps universel)** — avant d'écrire, ce qui allait être construit lui a été dit : « Dans la fiche
+de la vue, un réglage « Fenêtre : du navigateur, ou de bureau ». En « bureau », le programme ouvre sa propre fenêtre (SDL3
+et Dear ImGui), sans Edge ni Chrome : tous les éléments du designer, les écrans, et vos options du 25 décembre (croix
+inactive, taille fixe, fenêtre non déplaçable, premier plan, icône). » Avec trois choix pris pour lui, « à corriger si vous
+voulez autre chose » : « la police est celle du système (Segoe UI sous Windows) » ; « MinGW seulement pour l'instant, pas
+MSVC » ; « `perso.css`, `perso.js` et les blocs HTML restent propres au web : l'éditeur le dira ». Et où vont les
+bibliothèques : « SDL et Dear ImGui iront dans un dossier `tiers/` du dépôt, à côté de `filaire.exe`. » Il n'a pas répondu ;
+le lot a été fait ainsi (décisions 101 à 104), et le reste de ce qui a été tranché sans lui (décisions 105 à 114) lui est dit
+à la livraison.
+
+**28 décembre, 20 h 26 (temps universel)** — pendant que le lot se faisait, il demande d'enrichir les IHM — d'autres
+contrôles, leur apparence et leur état, des panneaux, une barre de menus, de quoi ranger les éléments, des événements,
+des nœuds de propriétés — et ajoute : « l'idéal serait que tous cela soit sur les differents types d'IHM ». Deux autres
+lots, menés à part, portent ce message et le citent en entier : les contrôles, leur apparence, les panneaux et les menus
+pour l'un, les événements et les nœuds de propriétés pour l'autre. Ce lot-ci n'en fait rien. Pour la fenêtre de bureau,
+la phrase citée veut dire que ce que ces lots ajouteront au modèle de la vue devra s'y dessiner aussi : ce qui a été
+prévu pour cela est la décision 113, et `docs/architecture.md` § 8, « La fenêtre de bureau », dit comment lui apprendre
+une forme.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -227,14 +270,24 @@ pull request, qu'il n'a pas commentée.
 - Plusieurs écrans dans une même fenêtre (27 décembre, sa réponse sur « plusieurs vues », à 18 h 18) : une vue a des
   écrans, la fenêtre du programme en montre un à la fois ; on en change par une barre d'écrans et des boutons d'écran que
   l'on pose où l'on veut, ou par une variable du diagramme — son choix par carte, à 18 h 36.
+- Une IHM de bureau, sans navigateur (27 décembre, 18 h 18 ; sa carte du 28 décembre, à 17 h 59) : la fenêtre d'une vue
+  dessinée est celle du navigateur ou une fenêtre de bureau, que le programme ouvre et dessine lui-même, avec Dear ImGui
+  sur SDL3. Le designer, le modèle et les variables sont les mêmes ; on passe de l'une à l'autre par un réglage de la
+  fiche de la vue. Fait le 28 décembre, sur une branche, dans une pull request.
+- Pour cette fenêtre de bureau, ce que son message du 25 décembre demandait hors du plein écran : une fenêtre qu'on
+  n'agrandit pas, qu'on ne ferme pas par sa croix tant que le diagramme tourne, qu'on ne déplace pas (sous Windows), qui
+  reste au premier plan ; et son icône, dans la barre de titre et la barre des tâches.
 
 **Ce qu'il a demandé, et qui reste**
-- Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
+- Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
+  fait le 28 décembre pour la fenêtre de bureau d'une vue dessinée ; reste pour la fenêtre du navigateur — celle d'une
+  face-avant, d'une vue web —, qui ne le permet pas.
 - Plusieurs vues dans un programme, au-delà des écrans d'une même fenêtre — plusieurs fenêtres à la fois, des vues au
   choix : il verra « à l'usage » (27 décembre, 18 h 18). Rien n'en est écrit.
-- Une IHM SDL et son UI designer. Ses attentes sont dites (27 décembre, 18 h 18) : une IHM aussi simple et efficace à faire
-  que la vue web, sans dépendre d'un « webviewer », une vraie application de bureau ; et il accepte les bibliothèques
-  tierces dans ces programmes-là. Le travail est mené à part de ce document, sur le même modèle de vue.
+- De la fenêtre de bureau, ce que le lot du 28 décembre laisse : la compiler avec MSVC ; ce qui ne vit que dans un
+  navigateur (la feuille de style et le script de la vue, les blocs de HTML) ; l'icône dans le fichier de l'exécutable.
+  Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les contrôles, les
+  apparences, les panneaux et les menus que d'autres lots ajoutent au modèle, à dessiner dans la fenêtre de bureau aussi.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
@@ -509,6 +562,86 @@ Tranché en les faisant, sans lui, et dit à la livraison :
 83. **Un exemple, `DemoVueEcrans`** : le banc de mesure sur trois écrans — « Réglages », « Mesures », « Relevés » —,
     avec sa barre d'écrans, ses boutons « Précédent » et « Suivant », et un diagramme qui ne mesure que sur « Mesures ».
 
+La fenêtre de bureau d'une vue dessinée, le 28 décembre. Ses décisions partent de 99 : les numéros 84 à 98 sont ceux du lot
+« cadrans, barres, interrupteurs », écrit le même jour sur une autre branche, pour qu'aucun des deux n'ait à renuméroter
+l'autre. Tranché avec lui :
+
+99. **Une IHM de bureau, sans navigateur : Dear ImGui sur SDL3** (sa carte de 17 h 59). Le programme ouvre sa fenêtre et
+    y dessine la vue lui-même : ni Edge, ni Chrome, ni serveur local. Ce sont les deux seules bibliothèques tierces de
+    Filaire, qu'il a admises le 27 décembre à 18 h 18 pour ces programmes-là ; ni l'outil, ni un programme sans fenêtre de
+    bureau n'en dépendent, et rien d'elles n'entre dans leur code.
+100. **Le même designer, le même modèle, les mêmes variables** (sa carte). La fenêtre de bureau n'est pas une troisième
+    IHM à côté de la face-avant et de la vue web : c'est un réglage de la vue dessinée — « Fenêtre : du navigateur, de
+    bureau », dans la fiche de la vue (`window.kind`). On en change sans rien redessiner, et le format du modèle ne monte
+    pas : une vue d'avant s'ouvre telle quelle ; l'outil d'avant lit une vue de bureau comme une vue web, et oublie le
+    réglage s'il l'enregistre.
+
+Annoncé le 28 décembre à 18 h 06, avant d'écrire, et resté sans réponse :
+
+101. **La police est celle du système** : Segoe UI sous Windows, sa demi-grasse pour les libellés, Cascadia Mono ou
+    Consolas pour les nombres. Le programme n'emporte pas de police : il reste petit, et sa fenêtre ressemble aux autres
+    fenêtres du poste. Un caractère que la police du poste n'a pas ne s'y dessine pas.
+102. **MinGW-w64 seulement, pas MSVC** : la SDL3 que Filaire livre est compilée pour MinGW-w64 (x86-64), g++ comme
+    clang++. Devant MSVC, la compilation refuse d'une phrase qui dit quoi faire ; le code, lui, est généré.
+103. **Ce qui ne vit que dans un navigateur reste propre à la fenêtre du navigateur** : la feuille de style et le script
+    de la vue (`perso.css`, `perso.js`), un bloc de HTML, une image SVG, GIF ou WebP — la fenêtre de bureau lit le PNG,
+    le BMP et le JPEG. L'éditeur le dit là où on le lit : une note dans la fiche de la vue, qui nomme ce que cette vue
+    perd ; un avertissement dans l'onglet « Erreurs », qui n'empêche pas de compiler ; les sous-onglets « Style » et
+    « Script », qui disent leur texte sans effet. Un cadre vide tient la place d'un bloc ou d'une image. Une vue dont
+    la page est écrite à la main ne peut pas avoir de fenêtre de bureau : c'est une erreur, qui dit quoi choisir.
+104. **Les bibliothèques sont dans un dossier `tiers/` du dépôt, à côté de l'outil** : SDL3 déjà compilée (4,2 Mo), Dear
+    ImGui en sources. Elles ne sont pas embarquées dans `filaire.exe` comme ses autres ressources : le dossier doit le
+    suivre. Sans lui, un programme à fenêtre de bureau ne se compile pas, et la compilation dit pourquoi ; tout le reste
+    marche comme avant.
+
+Tranché en le faisant, sans lui, et dit à la livraison :
+
+105. **La fenêtre de bureau montre la vue comme la page la montre** : chaque élément à sa place et à sa taille, aux
+    couleurs de l'éditeur, dans le thème que la vue demande ; les mêmes gestes, à la souris et au clavier ; le même ordre
+    de tabulation ; les mêmes écrans (décisions 71 à 78) ; les mêmes boîtes de dialogue, dans la fenêtre ; la même fin
+    — « Programme terminé », l'erreur en rouge. Ce n'est pas la même image au pixel près : le texte est dessiné par
+    une autre bibliothèque, dans une autre police. Ce qu'elle ne fait pas, et que la page fait : le menu d'un graphe
+    (copier ses valeurs, exporter son image), sélectionner le texte d'un indicateur.
+106. **Quatre réglages de plus dans la fiche de la vue, pour une fenêtre de bureau** — sa demande du 25 décembre :
+    « Croix de la fenêtre » (inactive tant que le diagramme tourne), « Taille de la fenêtre » (fixe), « Déplacement »
+    (reste où elle s'ouvre), « Premier plan » (toujours devant les autres). Le modèle ne garde un réglage que s'il
+    s'écarte de l'ordinaire, et les garde tous quand on revient à la fenêtre du navigateur : on retrouve la fenêtre de
+    bureau sans les refaire. « Au démarrage » vaut toujours : une fenêtre de taille fixe peut s'ouvrir agrandie ou en
+    plein écran.
+107. **La croix inactive ne l'est que tant que le diagramme tourne** : une fois qu'il a fini, elle ferme la fenêtre, quoi
+    que la vue ait réglé — personne ne reste devant une fenêtre qui ne se ferme pas. Alt+F4 demande la même chose que la
+    croix, et suit la même règle. Ce que le système demande au programme lui-même, et non à sa fenêtre, l'arrête
+    toujours ; « Arrêter », dans l'éditeur, aussi.
+108. **« Reste où elle s'ouvre » ne vaut que sous Windows**, et la fiche le dit : la fenêtre s'ouvre au milieu de
+    l'écran, et sa barre de titre ne la tire plus. Ailleurs, c'est le gestionnaire de fenêtres qui déplace, sans rien
+    demander au programme.
+109. **L'icône de la fenêtre est `favicon.ico`, dans le dossier de la vue** — le fichier que la fenêtre du navigateur
+    prend déjà. Elle est dans la barre de titre et dans la barre des tâches ; pas dans le fichier de l'exécutable, que
+    l'explorateur de Windows montre donc sans elle : il y faudrait `windres`, que tout MinGW n'a pas.
+110. **Fermer la fenêtre fait ce que fait la fenêtre du navigateur** : la commande d'arrêt de la vue passe à vrai, le
+    diagramme a dix secondes pour finir et écrire ses sorties ; sans commande d'arrêt, ou passé ce délai, le programme
+    s'arrête là. Ici le programme sait aussitôt que sa fenêtre se ferme : il n'attend plus l'au revoir d'une page.
+111. **Une fenêtre qui ne peut pas s'ouvrir** — pas d'écran, pas de pilote — : le programme le dit, sur sa sortie d'erreur
+    ou dans une boîte du système, et rend 3. Il ne tourne pas sans sa fenêtre : `--sans-ihm` donne le programme de
+    console.
+112. **Dear ImGui et le runtime de la fenêtre sont compilés une fois par poste et par compilateur**, puis gardés hors des
+    projets (`%LOCALAPPDATA%\Filaire\Tiers`) : la première compilation d'un programme à fenêtre de bureau est plus
+    longue — une quinzaine de secondes de plus sur la machine des essais, sans doute davantage sur un PC qui émule son
+    compilateur —, les suivantes non. Le programme tient toujours en un exe, sans DLL à côté de lui ;
+    l'outil pose près de lui la notice des deux licences (`<programme>.licences.txt`), qu'elles demandent de joindre
+    quand on le donne à quelqu'un.
+113. **Une forme que la fenêtre de bureau ne connaît pas ne l'empêche pas de s'ouvrir** — convenu le 28 décembre avec le
+    lot qui ajoute des contrôles au designer, pour sa demande de 20 h 26. Liée à une variable, elle prend la forme que
+    l'élément nomme pour la remplacer (`fallback`) si elle convient à sa variable, sinon la forme d'office de son type ;
+    liée à rien, un cadre en tirets tient sa place. L'outil le dit en avertissement tant que le runtime ne la dessine
+    pas, et un essai tient d'accord ce que l'outil connaît, ce qu'il dit que la fenêtre dessine, et ce qu'elle dessine.
+114. **L'aperçu d'une vue à fenêtre de bureau reste joué dans un navigateur**, devant le programme simulé : il montre les
+    mêmes éléments aux mêmes mesures, sans la feuille de style ni le script de la vue, que la fenêtre de bureau n'aura
+    pas ; le canevas non plus ne les applique pas. « Exécuter » ouvre la vraie fenêtre. « Reprendre la page à la main »
+    ne se propose pas : une page écrite à la main n'a pas de fenêtre de bureau. Et **un exemple, `DemoVueBureau`** : le
+    banc de mesure de `DemoVueDessinee` dans une fenêtre de bureau, avec son icône, un interrupteur « Perturbation » et
+    une barre qui montre l'écart.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -518,6 +651,9 @@ Tranché en les faisant, sans lui, et dit à la livraison :
 - **Sans interface** : un programme construit sans IHM reste l'exécutable console.
 - Le poste qui exécute un programme à IHM doit avoir Edge ou Chrome. Les options de la ligne de commande d'Edge
   (dont `--app=` et `--kiosk`) ne sont pas un engagement de Microsoft ; Filaire se sert de `--app=` depuis la 0.13.
+- **Sauf un programme à fenêtre de bureau** (28 décembre) : il dessine sa vue lui-même, dans le même processus, sans
+  serveur ni navigateur, et ne demande au poste que Windows. Les commandes et les indicateurs y sont les mêmes
+  variables, lues et réglées sous le même verrou.
 
 ## Ouvert
 
@@ -527,8 +663,18 @@ Tranché en les faisant, sans lui, et dit à la livraison :
   élément sur un écran ou sur tous, jamais sur deux parmi trois (décision 73) ; la barre et les boutons qui ne se
   cliquent pas quand la variable de l'écran est un indicateur (décision 76) ; une valeur sans écran qui ne fait rien,
   plutôt qu'un retour au premier (décision 77) ; l'écran retiré avec ses éléments (décision 79).
-- SDL : ses attentes et son accord pour une bibliothèque tierce sont notés (27 décembre, 18 h 18) ; le travail est mené
-  à part.
+- La fenêtre de bureau (décisions 99 à 114), qui n'a jamais tourné sur un vrai Windows : à lui montrer sur ses deux PC
+  avec `DemoVueBureau` — la première compilation, avec son MinGW ; la fenêtre, son icône, sa police ; un écran à 125 ou
+  150 % ; les quatre réglages de la fiche, « Reste où elle s'ouvre » surtout, que seul Wine a joué. Ce qui lui a été
+  annoncé avant d'écrire et qu'il n'a pas commenté : la police du système, MinGW seulement, la feuille de style, le
+  script et les blocs de HTML propres au web, le dossier `tiers/` à côté de l'outil (décisions 101 à 104). Ce qui a été
+  choisi sans lui et qu'il peut vouloir autrement : la croix qui redevient active quand le diagramme a fini
+  (décision 107) ; l'icône qui n'est pas dans le fichier de l'exécutable (décision 109) ; l'aperçu, joué dans un
+  navigateur (décision 114). Et ce que le lot laisse : MSVC ; une fenêtre sans barre de titre, sa position à l'écran,
+  ses tailles minimale et maximale, que la feuille de route rangeait avec ces réglages et qu'il n'a pas demandées.
+- Sa demande du 28 décembre à 20 h 26, pour la fenêtre de bureau : les contrôles, l'apparence, les panneaux et la barre
+  de menus que d'autres lots ajoutent au modèle de la vue y seront à dessiner — elle montre d'ici là la forme d'office
+  de la variable, et l'outil le dit (décision 113) ; les événements et les nœuds de propriétés y seront à brancher.
 - Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
   montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
   (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,

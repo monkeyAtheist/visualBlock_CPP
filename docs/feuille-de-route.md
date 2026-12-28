@@ -20,11 +20,11 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
-| 10 | Application sans navigateur | faite pour l'éditeur (0.13) | la vue web du système : voir lot 2 |
+| 10 | Application sans navigateur | faite pour l'éditeur (0.13) ; pour un programme à vue dessinée, par sa fenêtre de bureau (28 décembre : lot 6) | la vue web du système, pour la face-avant et une page écrite à la main : voir lot 2 |
 | 11 | Image et son | faite (0.50 à 0.52) | — |
 | 12 | Confort de l'éditeur | au fil de l'eau | lot 9 |
 | 13 | Build incrémental | fait pour g++ et clang++ (0.34.1, 0.35) | MSVC |
@@ -43,6 +43,15 @@ La fenêtre à la taille de la zone, agrandie ou en plein écran ; son contenu �
 Voir `README.md`, « Ce que fait la version 0.62.0 ».
 
 ### Lot 2 — la fenêtre que le programme crée lui-même
+
+**Fait le 28 décembre pour une vue dessinée, par un autre chemin.** Sa carte du 28 décembre à 17 h 59 a retenu une fenêtre
+de bureau faite avec SDL3 et Dear ImGui (lot 6, point 5) : pour une vue dessinée, le programme crée sa fenêtre lui-même,
+et les réglages demandés le 25 décembre y sont — la croix inactive tant que le diagramme tourne, la taille fixe, la
+fenêtre qui reste où elle s'ouvre, toujours au premier plan, l'icône de la fenêtre —, avec une fermeture que le programme
+connaît aussitôt. Ce lot-ci reste entier pour ce qui passe par un navigateur : l'IHM de la face-avant et la page écrite à
+la main. De sa liste, la fenêtre de bureau ne fait pas encore : une fenêtre sans barre de titre, sa position à l'écran,
+ses tailles limites, l'icône dans le fichier de l'exécutable. À lui demander avant d'écrire ce qui suit : si la fenêtre de
+bureau lui suffit — le lot se réduit alors à ces restes —, ou s'il veut aussi ces réglages pour la face-avant.
 
 **Pourquoi.** L'utilisateur a demandé le 25 décembre une fenêtre qu'on ne peut ni déplacer, ni agrandir,
 ni fermer par sa croix. Une fenêtre d'Edge ou de Chrome ne le permet qu'en plein écran (lot 1).
@@ -168,7 +177,12 @@ comment on passe d'un écran à l'autre dans la fenêtre du programme » : « Ba
 où vous voulez une barre d'onglets et des boutons « aller à tel écran » ; une variable du diagramme peut aussi dire
 l'écran montré. » `docs/face-avant.md` cite le message et la carte en entier. Dans le même message, SDL : une IHM « aussi
 simplement et efficacement que l'IHM web mais sans dépendre d'un webviewer », « une vraie application de bureau », et
-« oui j'accepte les bibliothéques tierce » ; ce travail-là est mené à part.
+« oui j'accepte les bibliothéques tierce » ; ce travail-là, mené à part, est fait depuis le 28 décembre (point 5).
+
+**Décidé le 28 décembre à 17 h 59 (temps universel), par carte.** À « Faire les IHM de bureau avec Dear ImGui sur SDL3,
+comme dans l'essai ? » : « Oui, faire le lot » — « Filaire propose une fenêtre de bureau pour une vue dessinée, avec le
+même designer et les mêmes variables ; je le livre dans une pull request. » `docs/face-avant.md` cite la carte en entier,
+avec ce qui lui a été annoncé à 18 h 06.
 
 **Contenu, en deux ou trois versions.**
 1. **Fait le 26 décembre, dans `main`, sans numéro de version encore** (`src/view.cpp`, `web/js/filaire.js`, l'exemple
@@ -213,6 +227,15 @@ simplement et efficacement que l'IHM web mais sans dépendre d'un webviewer », 
    lequel seul le diagramme change l'écran. Dans l'éditeur : les onglets des écrans au-dessus du canevas, « Écrans » dans
    la fiche de la vue, dans la palette et au menu « Édition » ; la page reprise à la main et l'aperçu les connaissent.
    `docs/face-avant.md`, décisions 71 à 83.
+5. **La fenêtre de bureau d'une vue dessinée : faite le 28 décembre, sur une branche, livrée dans une pull request, sans
+   numéro de version encore** (`src/view.cpp`, `src/tiers.cpp`, `src/toolchain.cpp`, `src/codegen.cpp`,
+   `resources/desktop_transport.cpp`, `web/js/designer.js`, le dossier `tiers/`, l'exemple `DemoVueBureau`). « Fenêtre :
+   du navigateur, ou de bureau », dans la fiche de la vue (`window.kind`) : en « de bureau », le programme crée sa fenêtre
+   avec SDL3 et y dessine la vue avec Dear ImGui, sans navigateur ni serveur local — le même designer, le même modèle, les
+   mêmes variables, sans format nouveau. Tous les éléments du designer, les écrans, le clavier, les boîtes de dialogue ;
+   quatre réglages de fenêtre (`closable`, `resizable`, `movable`, `top`) et son icône (`favicon.ico`). Les deux
+   bibliothèques sont dans `tiers/`, à côté de l'outil ; Dear ImGui et le runtime de la fenêtre sont compilés une fois par
+   poste. MinGW-w64 seulement. `docs/face-avant.md`, décisions 99 à 114.
 
 **Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
@@ -238,6 +261,15 @@ par la boîte du navigateur web et non par le navigateur de fichiers de Filaire,
 étape (`browse`, `web/js/workspace.js`). Réglés par la troisième étape : les fichiers de la vue écrits dans l'éditeur (des
 sous-onglets de l'onglet « Vue web ») ; le canevas, qui montre le thème de la vue et non celui de l'éditeur.
 
+**Ce que la fenêtre de bureau laisse.** MSVC (une seconde SDL3 à livrer, et un plan de compilation pour `cl`) ; l'icône
+dans le fichier de l'exécutable (`windres`) ; une fenêtre sans barre de titre, sa position à l'écran, ses tailles
+limites ; le menu d'un graphe ; SDL3 livrée compilée pour Linux et pour un MinGW sur ARM64. Et ce qu'il a demandé le
+28 décembre à 20 h 26 pour toutes les IHM — « l'idéal serait que tous cela soit sur les differents types d'IHM » — : les contrôles de
+plus, l'apparence de chaque élément, les panneaux, la barre de menus, que d'autres lots ajoutent au modèle, restent à
+dessiner dans cette fenêtre, et les événements du diagramme à y brancher (`docs/architecture.md` § 8, « Apprendre une
+forme à la fenêtre de bureau »). En attendant, une forme qu'elle ne connaît pas prend la forme que l'élément nomme pour la
+remplacer, et l'outil le dit.
+
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
 `web/js/filaire.js` est ce que la page appelle ; `web/js/viewsheet.js` dessine les éléments d'une vue, pour l'éditeur
@@ -251,8 +283,10 @@ page qui en montre un à la fois (`web/js/vue.js`), et la variable de l'écran m
 ensuite plusieurs fenêtres à la fois, ou des vues au choix ; si les règles prises sans lui lui conviennent
 (`docs/face-avant.md`, « Ouvert »). Pour les variables globales, faites
 le 27 décembre : si les deux règles prises sans lui lui conviennent — une globale montrée ne se supprime pas, le diagramme
-qui écrit une globale que la fenêtre règle est averti et non refusé. SDL n'est plus une question : il a dit ce qu'il en
-attend et accepte une bibliothèque tierce (27 décembre, 18 h 18), et le travail est mené à part.
+qui écrit une globale que la fenêtre règle est averti et non refusé. Pour la fenêtre de bureau, faite le 28 décembre : ce
+qu'elle donne sur ses deux PC, avec son MinGW ; si les choix annoncés sans réponse lui conviennent — la police du poste,
+MinGW seulement, ce qui reste propre à la fenêtre du navigateur, le dossier `tiers/` — ; s'il veut MSVC, l'icône dans
+l'exécutable, une fenêtre sans barre de titre.
 
 ### Lot 7 — le build avancé
 
