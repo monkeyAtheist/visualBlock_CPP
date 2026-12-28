@@ -2795,6 +2795,12 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
             const double q = !whole && !hasNumber(props, "step") ? (to - from) / 200 : step;
             const auto snapped = [&](double n) {
                 n = from + std::round((n - from) / q) * q;
+                if (!whole && std::isfinite(n)) {
+                    // Le pas se compte en décimal, comme le fait un navigateur : 51 pas de 0,05 font 2,55, pas 2,5500000000000003.
+                    char buf[40];
+                    std::snprintf(buf, sizeof buf, "%.12g", n);
+                    n = std::strtod(buf, nullptr);
+                }
                 return (std::min)(to, (std::max)(from, whole ? std::round(n) : n));
             };
             if (t.held) {
@@ -4921,6 +4927,10 @@ void drawDialog(Ctx g, State& st)
     if (ImGui::BeginPopupModal("##boite", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);   // la touche Tab est tenue ici
         g.dl = ImGui::GetWindowDrawList();
+        // À sa première image, Dear ImGui mesure la boîte sans la montrer : rien ne s'y clique encore, et ses zones ne
+        // sont dites qu'à l'image suivante — un scénario n'y pointe pas avant qu'elle soit là.
+        const bool there = !ImGui::IsWindowAppearing();
+        if (!there) st.frames = (std::max)(st.frames, 2);
         const float line = 14 * 1.45f * k;
         const auto paragraph = [&](const Face& f, float css, const std::string& s, float below) {
             const float size = g.size(f, css);
@@ -4973,7 +4983,7 @@ void drawDialog(Ctx g, State& st)
                 st.dialogFocus = false;
                 st.dialogButton = -1;
             }
-            st.zones["boite/saisie"] = ImVec4(at.x, at.y, at.x + w, at.y + h);
+            if (there) st.zones["boite/saisie"] = ImVec4(at.x, at.y, at.x + w, at.y + h);
             ImGui::PopStyleColor(3);
             ImGui::PopStyleVar();
             ImGui::PopFont();
@@ -5016,7 +5026,7 @@ void drawDialog(Ctx g, State& st)
             ImGui::PopStyleColor(5);
             const ImVec2 a = ImGui::GetItemRectMin();
             const ImVec2 b = ImGui::GetItemRectMax();
-            st.zones["boite/" + std::to_string(n)] = ImVec4(a.x, a.y, b.x, b.y);
+            if (there) st.zones["boite/" + std::to_string(n)] = ImVec4(a.x, a.y, b.x, b.y);
             if (st.dialogKeys && st.dialogButton == n) g.dl->AddRect({a.x - 3 * k, a.y - 3 * k}, {b.x + 3 * k, b.y + 3 * k}, c.hi, 4 * k, 2 * k);
             if (n > 0) ImGui::SameLine();
         }
@@ -5286,8 +5296,9 @@ void alert(const std::string& title, const std::string& message)
 //   capture:<fichier.bmp>    l'image de la fenêtre
 //   etat:<fichier.json>      ce que la fenêtre montre : ses éléments, ses zones, le clavier, la boîte de dialogue
 //   fermer                   comme la croix de la fenêtre
-// <cible> : la clé d'une zone (« e3 », « e3/plus », « nav1/accueil », « boite/0 », « etat »), puis, si l'on veut, « @fx,fy » :
-// où y pointer, en parts de sa largeur et de sa hauteur (son milieu d'office).
+// <cible> : la clé d'une zone (« e3 », « e3/plus », « nav1/accueil », « boite/0 », « etat »), ou « #fenetre », toute la
+// fenêtre — pour pointer là où rien ne se règle —, puis, si l'on veut, « @fx,fy » : où y pointer, en parts de sa largeur
+// et de sa hauteur (son milieu d'office).
 // <quoi> : la clé de ce qu'un élément montre, ou « #fin » (0, 1), « #ecran », « #boite » (son texte), « #etat » (la ligne
 // d'état), « #clavier » (l'arrêt qui l'a), « #titre », « #taille » (« 820x500 »).
 // Les gestes passent par l'entrée de Dear ImGui : ils éprouvent la vue, non le clavier ni la souris du système. Dès le
@@ -5432,6 +5443,21 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
         out += (first ? "" : ",") + quoted(entry.first) + ":" + rect(entry.second);
         first = false;
     }
+    // Ce que la fenêtre marque en rouge : une saisie qui ne se lit pas (« invalid »), un réglage que le programme refuse.
+    out += "},\"invalid\":[";
+    first = true;
+    for (const auto& entry : st.parts) {
+        if (!entry.second.invalid) continue;
+        out += (first ? "" : ",") + quoted(entry.first);
+        first = false;
+    }
+    out += "],\"refused\":{";
+    first = true;
+    for (const auto& entry : st.parts) {
+        if (entry.second.refusal.empty()) continue;
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + quoted(entry.second.refusal);
+        first = false;
+    }
     out += "},\"stops\":[";
     for (std::size_t k = 0; k < st.order.size(); ++k) out += (k ? "," : "") + quoted(st.order[k].key);
     out += "],\"script\":[";
@@ -5460,9 +5486,12 @@ bool pointAt(const State& st, const std::string& target, ImVec2& out)
         fx = static_cast<float>(std::atof(where.c_str()));
         if (comma != std::string::npos) fy = static_cast<float>(std::atof(where.c_str() + comma + 1));
     }
-    const auto found = st.zones.find(key);
-    if (found == st.zones.end()) return false;
-    const ImVec4& z = found->second;
+    ImVec4 z(0, 0, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
+    if (key != "#fenetre") {
+        const auto found = st.zones.find(key);
+        if (found == st.zones.end()) return false;
+        z = found->second;
+    }
     out = {std::floor(z.x + (z.z - z.x) * fx), std::floor(z.y + (z.w - z.y) * fy)};
     return true;
 }
