@@ -20,12 +20,15 @@
 import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
+import { colorOf } from './scale.js';
 import { historyOf } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
   button: 'Bouton', switch: 'Interrupteur', check: 'Case à cocher', led: 'Voyant', field: 'Champ', slider: 'Glissière', bar: 'Barre',
   select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
+  rocker: 'Interrupteur à bascule', toggle: 'Interrupteur à levier', lit: 'Bouton lumineux', knob: 'Bouton rotatif',
+  gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur',
 };
 // Les décors : ce qui ne montre aucune variable. Les deux derniers mènent d'un écran à l'autre.
 export const DECORS = { label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML', nav: 'Barre d\'écrans', goto: 'Bouton d\'écran' };
@@ -58,6 +61,8 @@ const SAMPLES = {
   field: ['f64', true], slider: ['f64', true], bar: ['f64', false],
   text: ['string', false], list: ['f64[]', false],
   chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
+  rocker: ['bool', true], toggle: ['bool', true], lit: ['bool', true], knob: ['f64', true],
+  gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false],
 };
 
 // La variable qu'un élément nomme : par son identifiant, sinon par son nom ; une variable du VI principal d'abord, sinon
@@ -164,8 +169,6 @@ export function sizeOf(it) {
   return defaultSize(it.type, it.control, it.style, it.props);
 }
 
-const COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-
 // Le corps d'un décor.
 function decorNode(it, o) {
   const item = it.item;
@@ -195,7 +198,7 @@ function decorNode(it, o) {
   if (size >= 6 && size <= 400) node.style.fontSize = size + 'px';
   if (item.bold === false) node.style.fontWeight = '400';
   if (['left', 'center', 'right'].includes(item.align)) node.style.textAlign = item.align;
-  if (typeof item.color === 'string' && COLOR.test(item.color)) node.style.color = item.color;
+  if (colorOf(item.color)) node.style.color = colorOf(item.color);
   return node;
 }
 

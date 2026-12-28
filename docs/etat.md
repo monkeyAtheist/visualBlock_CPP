@@ -19,12 +19,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 45 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 45 (`examples/`) |
+| Exemples | 46 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 36 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 56 fichiers, 40 000 lignes (`resources/`) |
-| Éditeur | 65 fichiers, 36 000 lignes (`web/js/` : 63 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 186 suites pytest, un peu plus de 2 000 essais, 99 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 67 fichiers, 37 000 lignes (`web/js/` : 65 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 188 suites pytest, un peu plus de 2 000 essais, 100 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -68,6 +68,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
   Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Des éléments de plus pour une IHM** (après la 0.62.0, pas encore dans une version livrée) : un cadran à aiguille, un
+  bouton rotatif, un réservoir, un thermomètre, un grand afficheur, des interrupteurs à bascule et à levier, un bouton
+  lumineux ; une barre et une glissière debout, un voyant carré ; des graduations, des zones de couleur, un repère, une
+  couleur — sur la face-avant d'un VI comme dans une vue web (`DemoTableauDeBord`). C'est le premier lot d'une demande du
+  28 décembre, qui en compte six. Essayés sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -476,6 +481,117 @@ un écran ou sur tous ; la barre et les boutons qui ne se cliquent pas tant que 
 l'écran ; une valeur sans écran qui laisse la fenêtre où elle est ; les onglets des écrans au-dessus du canevas plutôt
 que dans une liste à part.
 
+## Après la 0.62, pas encore dans une version : des éléments de plus pour une IHM (cadrans, barres, interrupteurs)
+
+Demandé le 28 décembre à 20 h 26 (temps universel), avec deux images — « Je me disait qu'il serait bien également
+d'enrichir nos IHM avec des dials, des barre graphes, des tab ou l'on a des onglets du contenus, un tableurs, des tree,
+differents types de switch etc... ». Son message, bien plus large, est en entier dans `docs/face-avant.md`, avec les six
+lots qui lui ont été annoncés à 20 h 34 et ce qui a été tranché sans lui (décisions 84 à 98). Ceci est le premier de ces
+lots : ce que montre son image. Les cinq autres — ranger, l'apparence et l'état, les onglets à contenu et les panneaux,
+la barre de menus, le tableur et l'arbre — sont dans `docs/feuille-de-route.md` (lot 5). Fait sur une branche, sans
+changer le numéro de version :
+- **huit formes de plus**, pour la face-avant d'un VI comme pour une vue web. Pour l'indicateur d'un nombre : un
+  **cadran** à aiguille — un arc de 240°, ouvert vers le bas, sa valeur et son unité au centre —, un **réservoir**, un
+  **thermomètre**, un **grand afficheur** — la valeur en grands chiffres, son unité à côté. Pour sa commande : un
+  **bouton rotatif**, qui se tourne en le tirant autour de son centre, d'un clic sur son échelle, ou au clavier — les
+  flèches d'un pas, Page précédente et Page suivante de dix, Début et Fin aux bornes. Pour la commande d'un booléen : un
+  **interrupteur à bascule**, un **interrupteur à levier**, et un **bouton lumineux**, qui a les actions mécaniques d'un
+  bouton et un témoin allumé quand la valeur est vraie. Elles se choisissent où les autres se choisissent : « Forme »
+  dans la fiche, le clic droit, la palette d'une vue ;
+- **des réglages de plus pour ce qui existait** : une barre et une glissière se dressent (« Sens : debout ») ; une barre
+  se gradue, prend un repère et des zones de couleur ; un voyant est rond ou carré, et de la couleur qu'on veut ;
+- **l'échelle** d'un cadran, d'un bouton rotatif, d'une barre, d'un réservoir, d'un thermomètre : ses bornes (0 et 100
+  d'office), ses graduations — leur nombre choisi pour qu'elles tombent rond, et entières pour un entier tant que
+  l'échelle s'y prête, les deux bouts toujours écrits, de petits traits entre les grands ; « Divisions » en impose un
+  autre —, la valeur en chiffres, un **repère** — un trait en
+  travers de l'échelle, pour un seuil ou une consigne — et des **zones de couleur** : chacune commence à sa valeur et va
+  jusqu'à la suivante. Un cadran et un bouton rotatif en colorent leur arc ; une barre, un réservoir, un thermomètre
+  prennent la couleur de la zone où est la valeur ;
+- **la couleur** d'un élément (« Couleur », dans sa fiche) : verte, rouge, orange ou bleue — celles des voyants, que
+  chaque thème teint à sa façon — ou écrite, « #c00000 », la même dans les deux thèmes. Sans elle, rien ne change à ce
+  qui existait ;
+- **une table des éléments**, `resources/ihm.elements.json` : chaque forme et chaque décor, son nom, ses réglages, ce que
+  chacun vaut d'office, sa taille, les formes qui conviennent à chaque sorte de type, le format où elle est arrivée, et
+  la forme qui la remplace là où on ne sait pas encore la dessiner (« fallback »). Le cœur la lit — il n'a plus de liste
+  des formes écrite en C++ — et la sert à l'éditeur (`GET /api/elements`), dont les deux fiches y lisent les réglages
+  d'une forme. Ce que l'éditeur écrit encore à la main pour dessiner — la page d'un programme ne demande rien à l'outil —
+  est tenu d'accord avec elle par un essai. C'est par elle que les trois IHM auront les mêmes éléments : la fenêtre de
+  bureau et les nœuds de propriétés, faits à part, la liront ;
+- **dans le cœur** : le format 4 de `vue.ihm.json`, pour une vue qui se sert d'une forme nouvelle, et pour elle seule —
+  une barre debout, un voyant carré ne le montent pas, et aucune vue existante n'est récrite. Le format des VI n'a pas
+  bougé (45) : la forme d'un élément de face-avant est un mot que le cœur garde sans le lire. Le runtime ne change pas
+  d'une ligne : c'est la page qui dessine. Elle charge un module de plus, `scale.js`, que le programme emporte ;
+- **un exemple**, `DemoTableauDeBord`, à l'image de la sienne — un moteur simulé : son régime sur un cadran dont la fin
+  de l'arc est rouge, sa vitesse et sa température en grands chiffres, une barre à seuil, un réservoir, un bouton rotatif
+  pour la consigne, un bouton lumineux, un interrupteur à bascule, un voyant carré, dans une fenêtre sombre ; la
+  face-avant de son VI montre les mêmes variables autrement, avec un thermomètre et un interrupteur à levier —, et l'aide
+  (« Face-avant », « Vue web »).
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le cœur — la table lue et servie, ce qu'elle dit comparé à ce que
+l'éditeur dessine, le format 4 écrit pour une forme nouvelle et lui seul, une forme qui ne convient pas à sa variable,
+les formes nouvelles gardées sur une face-avant, l'exemple vérifié, compilé et exécuté (`tests/test_elements.py`,
+8 essais) ; sous Node, le calcul des échelles (`tests/editeur.test.mjs` : les bornes, les divisions de onze échelles
+et de vingt-trois échelles d'entiers,
+les graduations écrites, les zones, l'angle d'une aiguille, le point désigné autour d'un centre) ; dans Chromium
+(`tests/test_ui_elements.py`, 7 essais) : la fenêtre de programmes compilés — chaque forme à échelle à sa valeur, le
+bouton rotatif à la souris et au clavier, les interrupteurs et le bouton lumineux avec leurs actions mécaniques,
+l'exemple, de la consigne tournée à la surchauffe — et l'éditeur — la palette et la fiche d'un élément gradué dans
+l'onglet « Vue web », les formes nouvelles sur une face-avant, l'aide ; sous Wine avec MinGW-w64 croisé, l'outil de
+Windows, qui lit la table embarquée pour reconnaître les éléments d'une vue dessinée et génère les fichiers de celui de
+Linux à l'octet près (`tests/test_windows.py`, 16 essais ; aucune de ses vues n'a de forme nouvelle).
+Deux passes ont tourné sur une copie figée de l'arbre. Vingt suites du cœur — la table des éléments, la vue (dessinée,
+ses écrans, sa page écrite à la main, son aperçu, sa reprise), les globales sur une IHM, l'IHM et la face-avant avec
+leurs serveurs, les graphes, les trois essais node de l'éditeur, les sources, l'API, l'application, le cœur, la
+fenêtre, l'embarquement, et Windows sous Wine : 273 essais passent, aucun n'échoue. À leur premier passage, deux
+d'entre elles avaient échoué sur des listes que le lot devait avancer et qu'il avait oubliées — trois essais de
+`tests/test_api.py` écrivent la liste des exemples en entier, un de `tests/test_vue_apercu.py` celle des modules de la
+page — : les listes avancées, les deux suites ont été rejouées, 45 et 5 essais. Puis les 79 suites de l'éditeur,
+puisque la palette, les fiches, l'aide et la liste des exemples changent sous elles : 484 essais passent, un est sauté
+(il lui faut un écran et `openbox`), aucun n'échoue. En tout, 99 suites : 757 essais passent, un est sauté, aucun
+n'échoue.
+Pendant que ces passes tournaient, le code du lot a été relu contre sa documentation. Trois retouches en sont sorties,
+faites hors de la copie figée. Un texte dont la couleur est un nom — ce que la table permet, et que la fiche n'écrit pas
+encore : elle n'écrit qu'un code — gardait sa couleur sur le canevas et dans la fenêtre, et la perdait dans une page
+reprise à la main (`web/js/viewpage.js`). L'échelle d'un entier pouvait se graduer en demis — de 0 à 3 : 0, 0.5, 1… —
+(`web/js/scale.js`, `divisionsOf`). Et l'action mécanique d'office que dit la table n'était tenue par aucun essai
+(`tests/test_elements.py`). L'arbre livré ne diffère de la copie figée que par ces trois fichiers, les contrôles qui
+les accompagnent dans `tests/editeur.test.mjs`, un commentaire de `web/style.css`, l'embarquement qui les suit et la
+documentation. Sur lui ont été rejoués, après elles : les essais sous Node, ESLint, et dix suites — l'embarquement, la
+table, la page reprise (`tests/test_embedded.py`, `tests/test_elements.py`, `tests/test_vue_reprise.py`) et les sept
+de l'éditeur qui lisent les éléments, leurs échelles ou la page reprise (`test_ui_elements.py`, `test_ui_face_avant.py`,
+`test_ui_vue_dessinee.py`, `test_ui_vue_apercu.py`, `test_ui_vue_ecrans.py`, `test_ui_vue_reprise.py`,
+`test_ui_vue_style.py`) : 96 essais passent, aucun n'échoue. Des échelles d'entiers ont été regardées à l'écran. Les
+seize autres suites du cœur et les soixante-douze autres de l'éditeur n'ont pas été rejouées après ces retouches.
+`tools/controles.sh`, sur l'arbre livré : sans remarque — zéro avertissement avec g++ et clang++, les branches Windows
+contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+Les éléments ont été regardés dans les deux thèmes — chacun dans sa boîte, hors de l'éditeur, puis la palette, le canevas
+et les fiches dans l'éditeur clair et dans l'éditeur sombre, et la fenêtre de l'exemple, sombre. L'exemple a aussi été
+regardé dans « Aperçu », puis sa page reprise à la main (« Reprendre la page à la main ») : les mêmes éléments, aux
+mêmes places, et ils suivent leurs variables — à la main, aucune suite ne le rejoue pour une forme nouvelle. Deux
+captures s'ajoutent, `docs/tableau-de-bord.png` et `docs/elements.png` : chacune vient de son bloc de `tests/apercu.py`,
+joué seul.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. Les éléments nouveaux n'ont été vus que dans Chromium, sous
+Linux ; le programme de l'exemple n'a pas été exécuté sous Wine. Le bouton rotatif n'a été tourné qu'à la souris et au
+clavier : pas au doigt, sur un écran tactile. Les suites du runtime (`tests/test_ihm_transport.py`,
+`tests/test_panel_transport.py`) n'ont pas été rejouées : le runtime ne change pas. La chaîne complète
+(`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Un cadran a une aiguille, et son arc ne se règle pas : 240°, ouvert vers le bas. Un cadran montre, un
+bouton rotatif règle : on ne tire pas l'aiguille d'un cadran. Une échelle est linéaire. L'échelle d'un entier qui ne se
+partage pas en parts entières — de 0 à 23 — garde quatre divisions, et des graduations à décimales (5.75) : « Divisions »
+la règle. La fiche d'un texte n'écrit sa couleur qu'en code : un nom se lit, il ne s'y choisit pas. Une barre, un réservoir, un
+thermomètre prennent d'un coup la couleur de la zone où est la valeur : ils ne montrent pas de tranches. Un nombre
+s'écrit avec un point — 13.8, quand son image écrit 13,8. Un réservoir et un thermomètre sont toujours debout. Le reste
+de l'apparence — police, bordure, fond, grisé, invisible — est le lot 3 : ici, un élément n'a que sa couleur. La fenêtre
+de bureau, faite à part, ne dessine pas encore ces formes : elle montrera à leur place celle que nomme « fallback ».
+L'outil d'avant ce lot refuse une vue qui a un cadran, en disant que son format est plus récent ; sur une face-avant,
+il garde une forme nouvelle telle qu'elle est écrite, et dessine à sa place la forme d'office du type — un afficheur
+pour un cadran, un champ pour un bouton rotatif, un bouton pour un interrupteur à bascule.
+**Choisi sans lui, et modifiable** : tout le lot — il n'a répondu ni au découpage ni à la carte qui demandait par quoi
+commencer, retirée pour ne pas l'attendre. Les décisions 84 à 98 de `docs/face-avant.md` ; ce qui pèse le plus : l'ordre
+des lots ; les formes retenues et leur dessin, d'après son image ; le point des nombres ; une barre qui change de
+couleur d'un coup à son seuil ; une barre d'avant qui reste sans graduations tant qu'on ne les demande pas.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -563,7 +679,10 @@ et un PC Intel) — ce qu'il a rapporté :
   corrigé par la 0.60.1 ; il n'a pas dit depuis ce que donne le mode labo chez lui ;
 - la 0.61.0 : `DemoIHM` s'ouvre dans sa fenêtre Edge et tourne (ses captures du 25 décembre à 17 h 46) —
   le premier programme à IHM vu sous un vrai Windows ;
-- la 0.62.0 : rien encore.
+- la 0.62.0 : rien encore ;
+- après la 0.62 : sa capture du 28 décembre montre l'onglet « Vue web » de `DemoVueEcrans` dans un éditeur clair, avec une
+  police que la machine des essais n'a pas — très probablement son Windows, et ce serait alors la première fois que
+  l'onglet et les écrans d'une vue y sont vus. Il ne l'a pas écrit : rien n'est tenu pour constaté là-dessus.
 
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`).
@@ -639,6 +758,15 @@ donne sous un vrai Windows.
   (`docs/face-avant.md`, décisions 73 à 83) ; ce qui pèse le plus : un élément est sur un écran ou sur tous ; retirer un
   écran retire ses éléments ; une valeur qui ne désigne aucun écran laisse la fenêtre où elle est ; une variable locale
   qui dit l'écran est un indicateur tant que la vue ne lui donne pas le rôle d'une commande.
+- **Les éléments de plus pour une IHM** (28 décembre) : sa demande est découpée en six lots, annoncés le soir même ; la
+  carte qui lui demandait par quoi commencer a été retirée pour ne pas l'attendre, et le premier lot — cadrans, barres,
+  interrupteurs — est fait sans sa réponse. À lui demander : si l'ordre lui va (ranger, puis l'apparence et l'état, les
+  onglets à contenu et les panneaux, la barre de menus, le tableur et l'arbre). À essayer chez lui avec
+  `DemoTableauDeBord`, dans Edge : le cadran, le bouton rotatif à la souris, la fenêtre sombre. Ce qui a été choisi sans
+  lui, à lui dire (`docs/face-avant.md`, décisions 84 à 98) ; ce qui pèse le plus : un nombre garde son point, quand son
+  image écrit une virgule ; une barre prend d'un coup la couleur de la zone où est sa valeur ; un cadran ne se règle pas,
+  c'est le bouton rotatif qui règle. Et avant les lots suivants : ce qu'il attend d'un panneau « à la façon d'un
+  labwindows/CVI », ce que fait une entrée de la barre de menus, et quelles données montrent le tableur et l'arbre.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -684,8 +812,16 @@ donne sous un vrai Windows.
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait échouer
   deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la hauteur de
-  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 78 aujourd'hui) :
-  47 minutes ici, l'une après l'autre.
+  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 79 aujourd'hui) :
+  43 minutes ici, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait échouer aucune. Trois essais de
+  `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à avancer
+  avec elle.
+- **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le
+  programme emporte pour une face-avant (`kIhmPage`, `src/codegen.cpp`) et pour une vue dessinée (`kDrawnPage`,
+  `src/view.cpp`), et à quatre suites qui les énumèrent : `tests/test_ihm.py`, `tests/test_vue_dessinee.py`,
+  `tests/test_vue_apercu.py` et `tests/test_ui_interface.py`. Celle de l'aperçu n'est pas une suite du lot : c'est la
+  passe sur la copie figée qui l'a montrée. Chercher le nom d'un module voisin (`plot.js`) dans `src/` et dans `tests/`
+  les donne toutes.
 - **Une règle qui change laisse des essais qui la tenaient.** Deux essais attendaient encore qu'une vue web refuse une
   variable globale, hors des suites du lot : avant de dire qu'une règle a changé, chercher son ancien message dans
   `tests/` (`grep`).

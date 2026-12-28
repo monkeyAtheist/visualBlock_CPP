@@ -1,0 +1,23 @@
+{
+  "format": 4,
+  "window": {"title": "Tableau de bord", "w": 1000, "h": 520, "fit": "scale", "end": "close", "stop": "v5", "theme": "dark"},
+  "items": [
+    {"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Tableau de bord", "size": 22},
+    {"id": "carte1", "kind": "frame", "x": 20, "y": 50, "w": 280, "h": 280, "text": "Régime moteur"},
+    {"id": "regime", "kind": "gauge", "var": "v6", "x": 40, "y": 80, "w": 240, "h": 230, "hideLabel": true, "min": 0, "max": 55, "unit": "RPS", "digits": 1, "color": "green", "zones": [{"from": 45, "color": "red"}]},
+    {"id": "carte2", "kind": "frame", "x": 310, "y": 50, "w": 210, "h": 280, "text": "Vitesse"},
+    {"id": "vitesse", "kind": "big", "var": "v7", "x": 320, "y": 140, "w": 190, "hideLabel": true, "unit": "m/s", "digits": 1, "color": "blue", "size": 60},
+    {"id": "carte3", "kind": "frame", "x": 530, "y": 50, "w": 270, "h": 280, "text": "Température"},
+    {"id": "temperature", "kind": "big", "var": "v8", "x": 540, "y": 100, "w": 250, "hideLabel": true, "unit": "°C", "digits": 1, "color": "amber", "size": 56},
+    {"id": "seuil", "kind": "bar", "var": "v8", "x": 550, "y": 240, "w": 230, "hideLabel": true, "min": 0, "max": 120, "color": "amber", "readout": false, "scale": true, "ticks": 1, "mark": 95, "zones": [{"from": 95, "color": "red"}]},
+    {"id": "carte4", "kind": "frame", "x": 810, "y": 50, "w": 170, "h": 280, "text": "Réservoir"},
+    {"id": "niveau", "kind": "tank", "var": "v9", "x": 840, "y": 80, "w": 110, "h": 230, "hideLabel": true, "unit": "%", "digits": 0, "color": "blue", "zones": [{"from": 0, "color": "red"}, {"from": 20, "color": "blue"}]},
+    {"id": "carte5", "kind": "frame", "x": 20, "y": 340, "w": 960, "h": 160, "text": "Commandes"},
+    {"id": "consigne", "kind": "knob", "var": "v1", "x": 40, "y": 360, "w": 150, "h": 130, "hideLabel": true, "min": 0, "max": 55, "step": 0.5, "unit": "RPS", "digits": 1},
+    {"id": "marche", "kind": "lit", "var": "v2", "x": 220, "y": 376, "w": 170, "text": "Marche"},
+    {"id": "plein", "kind": "button", "var": "v4", "x": 220, "y": 436, "w": 170, "text": "Faire le plein"},
+    {"id": "ventilateur", "kind": "rocker", "var": "v3", "x": 440, "y": 372, "onText": "tourne", "offText": "à l'arrêt"},
+    {"id": "surchauffe", "kind": "led", "var": "v10", "x": 640, "y": 372, "color": "red", "shape": "square", "onText": "oui", "offText": "non"},
+    {"id": "arreter", "kind": "button", "var": "v5", "x": 820, "y": 436, "w": 140, "text": "Arrêter"}
+  ]
+}

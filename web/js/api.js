@@ -57,6 +57,7 @@ async function raw(method, path, bytes) {
 export const api = {
   state: () => request('GET', '/api/state'),
   blocks: (project) => request('GET', '/api/blocks?' + q({ project })),
+  elements: () => request('GET', '/api/elements'),   // la table des éléments d'une IHM (resources/ihm.elements.json)
   vi: (project, vi) => request('GET', '/api/vi?' + q({ project, vi })),
   saveVi: (project, vi, data) => request('POST', '/api/vi/save', { project, vi, data }),
   createVi: (project, vi, role = 'method') => request('POST', '/api/vi/create', { project, vi, role }),   // role : celui d'un membre de classe (0.41)

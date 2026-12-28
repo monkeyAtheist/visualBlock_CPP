@@ -8,6 +8,9 @@
 // filaire/js/vue.js qui les montre, les cache et en change. Une fois écrite, la page est à l'utilisateur.
 //
 // Ce module n'écrit que du texte : il ne connaît ni la page ni l'éditeur, et s'essaie sous Node (tests/editeur.test.mjs).
+// Il ne prend que la couleur d'un texte à scale.js, qui ne connaît rien non plus.
+
+import { colorOf } from './scale.js';
 
 // Le module que la page charge pour garder les éléments de l'outil : c'est à son nom que le cœur reconnaît une telle page
 // (kKitModule, src/view.cpp), et lui donne ce module, ses feuilles de style, et les types du projet dans vue.json.
@@ -17,8 +20,6 @@ const esc = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const attr = (text) => esc(text).replace(/"/g, '&quot;');
 // Ce que dit un élément est du JSON, plein de guillemets : son attribut s'écrit entre apostrophes.
 const quoted = (text) => '\'' + esc(text).replace(/'/g, '&#39;') + '\'';
-
-const COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 // Ce qu'un bouton d'écran porte quand il ne le dit pas, comme gotoText (viewsheet.js) : le titre de l'écran où il mène.
 function gotoText(item, screens) {
@@ -48,7 +49,8 @@ function decorHtml(decor, item, html, screens) {
   if (size >= 6 && size <= 400) style.push(`font-size: ${size}px`);
   if (item.bold === false) style.push('font-weight: 400');
   if (['left', 'center', 'right'].includes(item.align)) style.push(`text-align: ${item.align}`);
-  if (typeof item.color === 'string' && COLOR.test(item.color)) style.push(`color: ${item.color}`);
+  // Sa couleur : un des noms que chaque thème teint à sa façon, ou un code écrit — comme sur le canevas (decorNode).
+  if (colorOf(item.color)) style.push(`color: ${colorOf(item.color)}`);
   return `<div class="fd fd-text"${style.length ? ` style="${style.join('; ')}"` : ''}>${esc(item.text || 'Texte')}</div>`;
 }
 
