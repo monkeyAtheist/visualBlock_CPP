@@ -873,7 +873,7 @@ const TOPICS = [
       ['Changer la vue', 'elle entre dans le programme à la compilation : relancez-le (F5) pour voir le changement, ou regardez-le dans « Aperçu », sans compiler'],
       ['La case « IHM du programme » de la face-avant', 'cochée, le projet revient à la face-avant du VI principal ; la vue web reste dans son dossier'],
       ['`filaire build <projet> --sans-ihm`', 'compile le programme console, sans la vue'],
-      ['Exemples', '« DemoVueDessinee », un banc de mesure dessiné dans l\'éditeur : il règle une consigne, lit une tension, trace sa courbe et arrête le programme. « DemoVueWeb » : le même banc, sa page écrite à la main. « DemoGlobalesIHM » : une vue qui ne lie que des variables globales. « DemoVueEcrans » : le banc sur trois écrans — sa barre d\'écrans, ses boutons d\'écran, et la variable par laquelle le diagramme sait l\'écran montré : il ne mesure que sur « Mesures »'],
+      ['Exemples', '« DemoVueDessinee », un banc de mesure dessiné dans l\'éditeur : il règle une consigne, lit une tension, trace sa courbe et arrête le programme. « DemoVueWeb » : le même banc, sa page écrite à la main. « DemoGlobalesIHM » : une vue qui ne lie que des variables globales. « DemoVueEcrans » : le banc sur trois écrans — sa barre d\'écrans, ses boutons d\'écran, et la variable par laquelle le diagramme sait l\'écran montré : il ne mesure que sur « Mesures ». « DemoVueBureau » : le banc dans une fenêtre de bureau, avec son icône, un interrupteur et une barre'],
     ],
   },
   {

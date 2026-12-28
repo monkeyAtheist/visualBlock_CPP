@@ -10,7 +10,8 @@ dans son cache ; SDL3 liée ; la notice des licences à côté de l'exécutable)
 Puis le programme lui-même, sur un écran qui n'existe pas (Xvfb, tenu par openbox) : il est joué par un scénario que le
 runtime lit (FILAIRE_BUREAU_SCRIPT : un geste par ligne, des attentes, des relevés de l'état de la fenêtre en JSON) — chaque
 sorte d'élément et de valeur, les écrans, le clavier, les boîtes de dialogue, la fin du diagramme, la fermeture, les options
-de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas.
+de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas. Enfin
+l'exemple DemoVueBureau.
 
 Il faut SDL3 compilée pour ce poste, un écran virtuel et son gestionnaire de fenêtres ; sans eux, les essais qui compilent
 ou lancent un programme sont sautés :
@@ -22,6 +23,7 @@ ou lancent un programme sont sautés :
 Sous Windows, par Wine : tests/test_windows.py (l'outil de Windows compile un programme à fenêtre de bureau, qui s'exécute).
 Ce que ces essais ne voient pas : un vrai Windows, sa carte graphique (Direct3D 11), ses polices, un écran à haute densité.
 """
+import importlib.util
 import json
 import os
 import platform
@@ -2204,3 +2206,107 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     assert "molette/moins" in etat["zones"] and "molette/plus" in etat["zones"]
     hauteurs = {nom: etat["items"][nom]["rect"][3] for nom in ("molette", "cadran", "reservoir", "thermo", "levier", "pousse")}
     assert hauteurs == {"molette": 47.8, "cadran": 47.8, "reservoir": 35.8, "thermo": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
+
+
+# --- l'exemple --------------------------------------------------------------------------------------------------------------
+
+EXEMPLE = os.path.join(ROOT, "examples", "DemoVueBureau")
+
+
+def icone_de_l_exemple():
+    """L'icône que dessine tools/icone_exemple.py : les octets de son fichier."""
+    spec = importlib.util.spec_from_file_location("icone_exemple", os.path.join(ROOT, "tools", "icone_exemple.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.icone()
+
+
+def test_l_exemple_tel_que_l_outil_l_ecrit(tmp_path):
+    """DemoVueBureau est tel que l'éditeur l'enregistrerait : son VI et son modèle, relus puis enregistrés par l'outil, ne
+    changent pas d'un octet ; choisir à nouveau la vue web n'y touche pas. La fenêtre de bureau ne monte aucun format : le
+    modèle reste au format 2, le VI à celui de DemoVueDessinee. Le dossier de la vue n'a que le modèle et l'icône de la
+    fenêtre, qui est celle que dessine tools/icone_exemple.py, à l'octet près."""
+    ws = tmp_path / "ws"
+    d = str(ws / "DemoVueBureau")
+    shutil.copytree(EXEMPLE, d)
+    avant = {f: lit(d, *f.split("/")) for f in ("Main.vi.json", "project.json", "ihm/principale/vue.ihm.json")}
+    with Server(workspace=str(ws)) as srv:
+        code, res = srv.post("/api/vi/save", {"project": "DemoVueBureau", "vi": "Main", "data": json.loads(avant["Main.vi.json"])})
+        assert code == 200, res
+        code, lue = srv.get("/api/view?project=DemoVueBureau")
+        assert code == 200 and srv.post("/api/view/save", {"project": "DemoVueBureau", "model": lue["model"], "digest": lue["digest"]})[1]["digest"] == lue["digest"]
+        assert srv.post("/api/project/ihm", {"project": "DemoVueBureau", "kind": "web"}) == (200, {"ok": True, "rewritten": False})
+    assert {f: lit(d, *f.split("/")) for f in avant} == avant
+    assert json.loads(avant["project.json"]) == {"format": 2, "name": "DemoVueBureau", "type": "exe", "main": "Main", "ihm": {"kind": "web", "view": "principale"}}
+    modele, vi = json.loads(avant["ihm/principale/vue.ihm.json"]), json.loads(avant["Main.vi.json"])
+    assert modele["format"] == 2 and list(modele) == ["format", "window", "items"]
+    assert modele["window"] == {"title": "Banc de mesure", "w": 840, "h": 550, "fit": "scale", "end": "close", "stop": "v5", "kind": "desktop"}
+    assert vi["format"] == json.loads(lit(ROOT, "examples", "DemoVueDessinee", "Main.vi.json"))["format"] == 42
+    assert sorted(os.listdir(os.path.join(d, "ihm", "principale"))) == ["favicon.ico", "vue.ihm.json"]
+    with open(os.path.join(EXEMPLE, "ihm", "principale", "favicon.ico"), "rb") as f:
+        assert f.read() == icone_de_l_exemple()
+
+
+@a_l_ecran
+def test_l_exemple(poste, ecran, tmp_path):
+    """DemoVueBureau, le banc de mesure de DemoVueDessinee dans une fenêtre de bureau. Le projet se vérifie sans une
+    remarque et se compile ; sa fenêtre s'ouvre à la taille de la vue, avec son titre et son icône, sur la saisie du nom de
+    l'opérateur. Le banc tourne : la tension suit la consigne à 0,15 V près, la barre montre l'écart. « Perturbation » rend
+    le bruit cinq fois plus fort : le graphe s'élargit, le voyant s'éteint. « Relever » ajoute aux relevés ; « Arrêter »
+    finit la boucle, le dernier message s'affiche, et la fenêtre se ferme avec le programme, qui écrit ses sorties."""
+    d = str(tmp_path / "DemoVueBureau")
+    shutil.copytree(EXEMPLE, d)
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    v = vue_json(d)
+    assert (v["title"], v["w"], v["h"], v["fit"], v["end"], v["stop"], v["desktop"], v["icon"], v["drawn"], v["own"]) == (
+        "Banc de mesure", 840, 550, "scale", "close", "v5", True, "favicon.ico", True, [])
+    assert [(x["name"], x["role"]) for x in v["variables"]] == [
+        ("consigne", "control"), ("tolérance", "control"), ("perturbation", "control"), ("relever", "control"), ("arrêter", "control"), ("tension", "indicator"),
+        ("dans la tolérance", "indicator"), ("relevés", "indicator"), ("opérateur", "indicator"), ("évolution", "indicator"), ("écart", "indicator"),
+        ("écart absolu", "indicator"), ("tours", "indicator")]
+    assert [(x["id"], x["kind"], x.get("var")) for x in v["items"]] == [
+        ("titre", "label", None), ("commandes", "frame", None), ("mesures", "frame", None), ("operateur", "text", "v9"), ("consigne", "slider", "v1"),
+        ("tolerance", "field", "v2"), ("perturbation", "switch", "v3"), ("relever", "button", "v4"), ("arreter", "button", "v5"), ("tension", "field", "v6"),
+        ("voyant", "led", "v7"), ("courbe", "chart", "v10"), ("barre", "bar", "v12"), ("releves", "list", "v8"), ("ecart", "field", "v11"), ("tours", "field", "v13")]
+    p = joue(ecran, tmp_path / "joue", exe, """
+        voir:#boite~Nom de l'opérateur
+        voir:#clavier=boite/saisie
+        etat:saisie
+        taper:Ada
+        touche:Entrée
+        voir:operateur=Ada
+        voir:tours~2
+        etat:calme
+        clic:perturbation
+        voir:perturbation=forte
+        voir:voyant=non
+        attendre:1500
+        etat:fort
+        clic:relever
+        voir:releves~.
+        etat:releve
+        clic:arreter
+        voir:#boite~Essai terminé
+        etat:fini
+        clic:boite/0
+    """)
+    assert p.code == 0 and p.reglages == ["perturbation = true", "relever = true (armé)", "arrêter = true (armé)"], p.erreurs
+    saisie, calme, fort, releve, fini = (p.etat(nom) for nom in ("saisie", "calme", "fort", "releve", "fini"))
+    assert saisie["dialog"]["kind"] == "input" and (saisie["dialog"]["title"], saisie["dialog"]["text"], saisie["dialog"]["value"]) == ("Banc de mesure", "Nom de l'opérateur", "anonyme")
+    assert saisie["title"] == "Banc de mesure" and (saisie["window"]["w"], saisie["window"]["h"], saisie["window"]["icon"]) == (840, 550, [48, 48])
+    assert saisie["window"]["resizable"] is True and saisie["window"]["top"] is False and saisie["scale"] == 1
+    volts = lambda etat, nom: float(re.fullmatch(r"(-?[\d.]+) V", etat["said"][nom]).group(1))
+    vue_du_graphe = lambda etat: [float(x) for x in re.search(r"vue=([-\d.,]+)", etat["said"]["courbe"]).group(1).split(",")]
+    # Sans perturbation : la tension est la consigne à 0,15 V près, et le graphe tient dans cet écart.
+    assert calme["said"]["perturbation"] == "faible" and calme["said"]["consigne"] == "5.00 V" and calme["said"]["releves"] == "tableau vide"
+    assert abs(volts(calme, "tension") - 5) <= 0.1501 and abs(volts(calme, "ecart")) <= 0.1501 and 0 <= volts(calme, "barre") <= 0.16
+    assert 4.8 <= vue_du_graphe(calme)[2] and vue_du_graphe(calme)[3] <= 5.2
+    # Avec : quinze tours à 0,75 V près ; le graphe a dû s'élargir.
+    assert abs(volts(fort, "tension") - 5) <= 0.7501 and 0 <= volts(fort, "barre") <= 0.76
+    assert vue_du_graphe(fort)[2] < 4.84 or vue_du_graphe(fort)[3] > 5.16, fort["said"]["courbe"]
+    assert re.fullmatch(r"[45]\.\d{3}", releve["said"]["releves"]), releve["said"]["releves"]
+    assert fini["dialog"]["kind"] == "message" and (fini["dialog"]["title"], fini["dialog"]["text"]) == ("Banc de mesure", "Essai terminé : 1 relevé(s), opérateur « Ada ».")
+    sorties = p.sortie.splitlines()
+    assert sorties[0] == "opérateur = Ada" and re.fullmatch(r"tension = [45]\.\d+", sorties[1]) and sorties[2] in ("dans la tolérance = true", "dans la tolérance = false"), p.sortie
+    assert re.fullmatch(r"relevés = \[[45]\.\d+\]", sorties[3]) and len(sorties) == 4, p.sortie

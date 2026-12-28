@@ -21,7 +21,7 @@ from playwright.sync_api import expect
 
 from test_ui import browser  # noqa: F401
 from test_ui_vue_apercu import apercu, relance
-from test_ui_vue_dessinee import ARBRE, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, regle, sur_le_disque, verifie_le_projet
+from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, ouvre_la_vue, regle, sur_le_disque, verifie_le_projet
 from test_ui_vue_style import montre as sous_onglet
 from test_ui_vue_web import atelier  # noqa: F401
 from test_vue_bureau import a_l_ecran, ecran, poste  # noqa: F401 (ecran, poste : l'écran virtuel et le cache du poste, pris par leur nom)
@@ -239,8 +239,31 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
     for texte in ("Une vue dessinée peut aussi avoir une fenêtre de bureau", "« Fenêtre », dans la fiche de la vue", "une application de bureau, qui ne demande ni navigateur ni serveur local",
                   "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG", "Les réglages d'une fenêtre de bureau",
                   "« Croix de la fenêtre » : inactive tant que le diagramme tourne", "la fenêtre reste où elle s'ouvre (sous Windows)", "favicon.ico", "Compiler une fenêtre de bureau",
-                  "avec MinGW-w64 (g++ ou clang++) ; pas avec MSVC", "SDL3 et Dear ImGui", "<programme>.licences.txt", "« kind » : « desktop » pour une fenêtre de bureau"):
+                  "avec MinGW-w64 (g++ ou clang++) ; pas avec MSVC", "SDL3 et Dear ImGui", "<programme>.licences.txt", "« kind » : « desktop » pour une fenêtre de bureau",
+                  "« DemoVueBureau » : le banc dans une fenêtre de bureau, avec son icône, un interrupteur et une barre"):
         expect(aide.locator(".help-body")).to_contain_text(texte)
     assert "`" not in aide.locator(".help-body").inner_text()
     page.keyboard.press("Escape")
     expect(aide).to_have_count(0)
+
+
+def test_l_exemple_dans_l_editeur(atelier):  # noqa: F811
+    """L'exemple DemoVueBureau, tel qu'un workspace neuf le reçoit : sa ligne « Vue web » ouvre le canevas, dont l'étiquette
+    dit la fenêtre de bureau ; chaque élément y est à la place de son modèle. La fiche de la vue dit « De bureau », nomme
+    l'icône de la fenêtre, et n'a rien à signaler : la vue n'a ni feuille de style, ni script, ni bloc de HTML. Ses quatre
+    réglages sont ceux d'une fenêtre ordinaire. Rien n'y est à redire, et le parcourir ne modifie rien."""
+    srv, page, _ = atelier
+    ouvre_la_vue(page, "DemoVueBureau")
+    lu = sur_le_disque(os.path.join(srv.workspace, "DemoVueBureau"))
+    assert lu["format"] == 2 and lu["window"]["kind"] == "desktop" and sorted(os.listdir(os.path.join(srv.workspace, "DemoVueBureau", "ihm", "principale"))) == ["favicon.ico", "vue.ihm.json"]
+    vu = canevas(page)
+    assert {cle: place[:2] for cle, place in vu["places"].items()} == {e["id"]: [e["x"], e["y"]] for e in lu["items"]} and list(vu["places"]) == [e["id"] for e in lu["items"]]
+    assert not vu["modifie"] and page.locator(".vd-sheet .vue-item.loose, .vd-sheet .vue-item.missing, .vd-sheet .vue-item.unfit").count() == 0
+    assert page.evaluate("() => { const f = document.querySelector('.vd-window'); return [f.offsetWidth, f.offsetHeight, document.querySelector('.vd-tag').textContent]; }") == [
+        840, 550, "Fenêtre du programme, 840 × 550, à l'échelle, de bureau"]
+    assert fiche_lue(page, "vw-title", "vw-kind", "vw-count", *OPTIONS) == ["Banc de mesure", "desktop", "16 éléments, dont 13 liés à une variable.", "", "", "", ""]
+    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas.")
+    assert "warn" not in (fiche(page, "vw-desktop").get_attribute("class") or "")
+    expect(fiche(page, "vw-icon")).to_have_text("L'icône de la fenêtre est favicon.ico, dans ce dossier.")
+    assert verifie_le_projet(srv, "DemoVueBureau") == []
+    assert erreurs_dites(page) == []
