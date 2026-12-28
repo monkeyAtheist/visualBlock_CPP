@@ -129,8 +129,10 @@ public:
         return it->second.present ? &it->second.text : nullptr;
     }
 
-    // Ce source et ce qu'il inclut du projet, de proche en proche : lui d'abord, le reste dans l'ordre des noms.
-    std::vector<std::string> closure(const std::string& source)
+    // Ce source et ce qu'il inclut du projet, de proche en proche : lui d'abord, le reste dans l'ordre des noms. more : des
+    // dossiers d'en-têtes de plus, pour ce source-là — ceux d'une bibliothèque tierce, dont les fichiers comptent alors
+    // comme ceux du projet.
+    std::vector<std::string> closure(const std::string& source, const std::vector<std::string>& more = {})
     {
         std::set<std::string> seen;
         std::vector<std::string> todo{normalized(source)};
@@ -140,7 +142,7 @@ public:
             if (!seen.insert(file).second) continue;
             const std::string* text = content(file);
             if (!text) continue;
-            for (const std::string& name : includesOf(file, *text))
+            for (const std::string& name : includesOf(file, *text, more))
                 if (!seen.count(name)) todo.push_back(name);
         }
         std::vector<std::string> out{normalized(source)};
@@ -157,9 +159,11 @@ private:
 
     // Les fichiers du projet que ce texte inclut par #include "…" : cherchés à côté de lui, puis dans les
     // dossiers d'en-têtes de la compilation. Ce qui est sous #if compte aussi : au pire, on recompile.
-    const std::vector<std::string>& includesOf(const std::string& file, const std::string& text)
+    const std::vector<std::string>& includesOf(const std::string& file, const std::string& text, const std::vector<std::string>& more)
     {
-        const auto known = includes_.find(file);
+        // Les mêmes dossiers en plus, la même réponse : elle se garde par fichier et par jeu de dossiers.
+        const std::string key = more.empty() ? file : file + "\n" + join(more, "\n");
+        const auto known = includes_.find(key);
         if (known != includes_.end()) return known->second;
         std::vector<std::string> found;
         const std::size_t slash = file.rfind('/');
@@ -187,6 +191,7 @@ private:
                         std::vector<std::string> candidates;
                         if (!angle) candidates.push_back(normalized(here + name));
                         for (const std::string& dir : build_.request.includeDirs) candidates.push_back(normalized(dir + "/" + name));
+                        for (const std::string& dir : more) candidates.push_back(normalized(dir + "/" + name));
                         for (const std::string& c : candidates) {
                             if (!content(c)) continue;
                             found.push_back(c);
@@ -197,7 +202,7 @@ private:
             }
             at = end + 1;
         }
-        return includes_.emplace(file, std::move(found)).first->second;
+        return includes_.emplace(key, std::move(found)).first->second;
     }
 
     const PreparedBuild& build_;
@@ -214,7 +219,7 @@ std::string objectFingerprint(const Toolchain& toolchain, const CompileStep& ste
     d.field("filaire-objet-1");
     toolchainFields(d, toolchain);
     commandFields(d, step.command);
-    for (const std::string& file : inputs.closure(step.source)) {
+    for (const std::string& file : inputs.closure(step.source, step.includeDirs)) {
         const std::string* text = inputs.content(file);
         d.field(file);
         // Un fichier illisible compte pour ce qu'il est : son état change l'empreinte.
@@ -283,6 +288,26 @@ std::string buildFingerprint(const PreparedBuild& build, const Toolchain& toolch
     // Les lignes de commande : options, mode Débogage, norme, dossiers d'en-têtes, sources, bibliothèques.
     for (const CompileStep& step : plan.objects) commandFields(d, step.command);
     commandFields(d, plan.link);
+    // Ce qui l'empêche (la fenêtre de bureau sans sa bibliothèque) : aucune marque d'avant ne vaut alors.
+    d.field(plan.error);
+    // Ce qu'elle lit hors du projet, pour la fenêtre de bureau : les sources de Dear ImGui, ses en-têtes et ceux de SDL3
+    // (chacun une fois), et la bibliothèque SDL3 liée. Une autre version des bibliothèques tierces : tout est à refaire.
+    Inputs inputs(build);
+    std::set<std::string> outside;
+    for (const CompileStep& step : plan.objects) {
+        if (!step.shared && step.includeDirs.empty()) continue;
+        for (const std::string& file : inputs.closure(step.source, step.includeDirs))
+            if (!startsWith(file, "gen/")) outside.insert(file);
+    }
+    for (const std::string& file : outside) {
+        const std::string* text = inputs.content(file);
+        d.field(file);
+        d.field(text ? *text : std::string("\x01illisible"));
+    }
+    for (const std::string& library : plan.libraries) {
+        d.field(library);
+        d.field(fileDigest(toPath(library)));
+    }
     // Ce que le générateur vient de produire (build/gen) : le code des VI et le runtime qu'il copie.
     for (const GeneratedFile& f : build.generated.files) {
         d.field(f.name);
@@ -427,6 +452,13 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
     const auto say = [](const std::function<void(const std::string&)>& f, const std::string& text) {
         if (f && !text.empty()) f(text);
     };
+    // Rien ne peut être compilé (toolchain.h, CompilePlan::error) : c'est dit, et rien n'est lancé.
+    if (!plan.error.empty()) {
+        result.started = false;
+        result.error = plan.error;
+        result.code = -1;
+        return result;
+    }
 
     // Une seule commande fait tout (MSVC) : sa sortie est relayée à mesure.
     const auto linkOrAll = [&] {
@@ -459,20 +491,30 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
     std::vector<Slot> slots(count);
     Inputs inputs(build);
     std::set<fs::path> kept;
+    bool sharedPending = false;
     for (std::size_t i = 0; i < count; ++i) {
-        const fs::path object = build.request.buildDir / toPath(plan.objects[i].object);
-        slots[i].fingerprint = objectFingerprint(toolchain, plan.objects[i], inputs);
-        if (!force && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
+        const CompileStep& step = plan.objects[i];
+        const fs::path object = build.request.buildDir / toPath(step.object);
+        slots[i].fingerprint = objectFingerprint(toolchain, step, inputs);
+        // « Tout recompiler » refait ce qui est du projet. Un objet d'une bibliothèque tierce est le même pour tous les
+        // projets : il ne se refait que si son empreinte a changé.
+        if (!(force && !step.shared) && objectFresh(object, slots[i].fingerprint, slots[i].output)) slots[i].state = Slot::Reused;
         kept.insert(object.filename());
         kept.insert(markOf(object).filename());
         result.reused += slots[i].state == Slot::Reused ? 1 : 0;
+        sharedPending = sharedPending || (step.shared && slots[i].state != Slot::Reused);
     }
     const int pending = static_cast<int>(count) - result.reused;
 
     // 2. Le dossier des objets : créé, et débarrassé de ceux des sources qui n'existent plus.
+    // Le dossier des objets d'une bibliothèque tierce est créé, et rien n'en est retiré : il n'est pas à ce projet.
     std::error_code ec;
     std::set<fs::path> dirs;
-    for (const CompileStep& step : plan.objects) dirs.insert((build.request.buildDir / toPath(step.object)).parent_path());
+    for (const CompileStep& step : plan.objects) {
+        const fs::path dir = (build.request.buildDir / toPath(step.object)).parent_path();
+        if (step.shared) fs::create_directories(dir, ec);
+        else dirs.insert(dir);
+    }
     for (const fs::path& dir : dirs) {
         fs::create_directories(dir, ec);
         std::vector<fs::path> stale;
@@ -486,6 +528,8 @@ CompileResult Compilation::run(const Toolchain& toolchain, const PreparedBuild& 
                            (result.reused > 1 ? "les autres n'ont pas changé." : "l'autre n'a pas changé."));
     else if (result.reused > 0)
         say(sink.note, "Aucun fichier n'a changé : seule l'édition de liens est refaite.");
+    if (sharedPending)
+        say(sink.note, "La fenêtre de bureau : ce qu'elle a de commun à tous les projets (Dear ImGui, son runtime) est compilé pour ce poste, une fois, puis gardé.");
 
     // 3. Les compilations, plusieurs à la fois ; ce qu'elles disent est rendu dans l'ordre des sources.
     std::mutex mu;

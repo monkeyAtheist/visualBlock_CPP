@@ -27,6 +27,20 @@ struct Toolchain {
 // Cherche g++, clang++ et, sous Windows, MSVC. L'ordre du résultat est l'ordre de préférence.
 std::vector<Toolchain> detectToolchains();
 
+// Ce qu'il faut à la compilation d'un programme dont la vue demande une fenêtre de bureau : Dear ImGui, compilée avec lui,
+// et SDL3, liée — prises dans le dossier « tiers » de Filaire (tiers.h, qui remplit cette fiche).
+struct DesktopKit {
+    bool wanted = false;                     // le programme a une fenêtre de bureau
+    std::string error;                       // ce qui empêche de la compiler ici : le dossier « tiers » manque
+    std::string root;                        // le dossier « tiers », en entier ; comme les chemins qui suivent, avec des « / »
+    std::string cache;                       // où le poste garde les objets de Dear ImGui et du runtime de la fenêtre ; vide : avec ceux du projet
+    std::vector<std::string> sources;        // les sources de Dear ImGui
+    std::vector<std::string> includeDirs;    // ses dossiers d'en-têtes, et celui de SDL3
+    std::vector<std::string> defines;        // ce que le programme laisse de Dear ImGui : « IMGUI_DISABLE_DEMO_WINDOWS »…
+    std::vector<std::string> users;          // les sources du programme qui s'en servent : « gen/desktop_transport.cpp »
+    std::string sdl;                         // FILAIRE_SDL : la bibliothèque SDL3 à lier, à la place de celle de la cible
+};
+
 struct BuildRequest {
     fs::path buildDir;                      // <projet>/build : dossier de travail du compilateur
     std::vector<std::string> sources;       // relatifs à buildDir, ex. "gen/main.cpp"
@@ -46,6 +60,7 @@ struct BuildRequest {
     bool dll = false;                       // il appelle des bibliothèques (0.49) : -ldl hors de Windows
     bool gui = false;                       // un programme à IHM (0.61) : sans console sous Windows (-mwindows ; MSVC : son main.cpp)
     bool panel = false;                     // la face-avant et sa fenêtre (0.61) : user32, advapi32, shell32 sous Windows
+    DesktopKit desktop;                     // la fenêtre de bureau d'une vue : Dear ImGui et SDL3
 };
 
 // Une étape d'une compilation : un source vers son objet.
@@ -53,6 +68,12 @@ struct CompileStep {
     Command command;
     std::string source;   // relatif au dossier de build : « gen/vi_Main.cpp », « ../blocs/filtre.cpp »
     std::string object;   // de même : « obj/release/vi_Main.o »
+    // Un source d'une bibliothèque tierce (Dear ImGui), le même pour tous les projets : son objet est gardé dans le cache
+    // du poste, où « tout recompiler » ne le refait pas — il ne se refait que si ce que lit sa compilation a changé.
+    bool shared = false;
+    // Les dossiers d'en-têtes que cette étape ajoute à ceux de la compilation (ceux de Dear ImGui et de SDL3, en entier) :
+    // ce que le source y inclut compte dans son empreinte.
+    std::vector<std::string> includeDirs;
 };
 
 // Le plan d'une compilation (0.35). Avec g++ ou clang++ : un objet par source, que l'on peut compiler à
@@ -61,6 +82,12 @@ struct CompileStep {
 struct CompilePlan {
     std::vector<CompileStep> objects;
     Command link;
+    // Ce qui empêche de compiler, quand rien ne peut l'être : la fenêtre de bureau avec un compilateur qui n'a pas sa
+    // SDL3, ou sans le dossier « tiers ». La compilation le rend sans rien lancer (Compilation::run).
+    std::string error;
+    // Les fichiers que l'édition de liens lit hors du projet (la bibliothèque SDL3) : leur contenu compte dans l'empreinte
+    // de la compilation.
+    std::vector<std::string> libraries;
     bool whole() const { return objects.empty(); }
 };
 

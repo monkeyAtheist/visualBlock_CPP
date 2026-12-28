@@ -1,0 +1,6138 @@
+// desktop_transport.cpp — la fenêtre de bureau d'un programme (après la 0.62) : sa vue dessinée dans une fenêtre du
+// système, sans navigateur ni serveur. Voir desktop_transport.h.
+//
+// Trois parties :
+//   1. le registre des emplacements (ce que panel_transport.h déclare), sans serveur : la fenêtre lit et règle les
+//      valeurs dans le même processus, sous leur verrou ;
+//   2. la vue : le modèle vue.json, dessiné élément par élément comme le fait la page web (web/js/elements.js,
+//      viewsheet.js, graph.js, plot.js, vue.js), aux mêmes places, aux mêmes tailles et aux mêmes couleurs
+//      (web/style.css, web/vue.css) ;
+//   3. la fenêtre : SDL3 l'ouvre et donne les événements, Dear ImGui dessine et tient la saisie de texte.
+//
+// Ce que la fenêtre de bureau ne fait pas, et que la fenêtre du navigateur fait : la feuille de style et le script de
+// la vue (perso.css, perso.js), ses blocs de HTML, le menu d'un graphe (copier ses valeurs, exporter son image).
+//
+// Le clavier est tenu ici, et non par la navigation de Dear ImGui : la touche Tab suit l'ordre que la vue règle
+// (« tab »), les flèches règlent une glissière ou une liste déroulante au lieu de changer d'élément, et un écran qui
+// s'en va rend le clavier à personne — comme dans la page.
+//
+// Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
+// l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
+// FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images), FILAIRE_BUREAU_VUE (un fichier vue.json lu à la place
+// de celui du programme), FILAIRE_BUREAU_ECHELLE, FILAIRE_BUREAU_THEME, FILAIRE_BUREAU_POLICE,
+// FILAIRE_BUREAU_POLICE_GRAS et FILAIRE_BUREAU_POLICE_FIXE (un fichier de police), et FILAIRE_IHM_STOP_MS (ce qu'on
+// laisse au diagramme pour finir quand on ferme la fenêtre), comme la fenêtre web.
+
+#include "desktop_transport.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cfloat>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include <SDL3/SDL.h>
+#define SDL_MAIN_HANDLED   // main est celui du programme : SDL n'a pas à le remplacer
+#include <SDL3/SDL_main.h>
+
+#include "imgui.h"
+#include "imgui_internal.h"   // ClearActiveID : rendre le clavier à personne
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlrenderer3.h"
+
+#include "fl_json.h"
+#include "panel_transport.h"
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace fl::panel {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+using flrt::JsonKind;
+using flrt::JsonValue;
+
+// ----------------------------------------------------------------------------------------------------------------------
+// 1. Le registre
+// ----------------------------------------------------------------------------------------------------------------------
+
+struct Gone {
+    std::string json;
+    std::uint64_t changed = 0;
+    std::vector<Sample> trail;
+    std::uint64_t before = 0;
+};
+
+struct Registry {
+    std::mutex mu;                              // les listes ; pris avant le verrou d'un emplacement, jamais après
+    std::vector<Slot*> slots;
+    std::map<std::string, Gone> gone;           // la dernière valeur des emplacements détruits
+    std::map<std::string, std::size_t> traced;  // les variables des graphes déroulants, et la longueur de leur trace
+    Clock::time_point origin = Clock::now();
+    std::atomic<std::uint64_t> version{1};
+    std::atomic<bool> open{false};              // la fenêtre est ouverte
+    std::atomic<bool> windowGone{false};        // elle est fermée
+    std::atomic<bool> done{false};              // le diagramme a fini
+    std::atomic<int> code{0};
+    std::string error;                          // l'erreur qui l'a arrêté (sous mu)
+    // Le réveil de la fenêtre : elle attend un événement tant que rien ne change ; un changement lui en envoie un, et un
+    // seul tant qu'elle ne l'a pas lu.
+    std::atomic<bool> listening{false};
+    std::atomic<bool> woken{false};
+    std::atomic<std::uint32_t> wakeEvent{0};
+    // La boîte de dialogue en cours (sous mu) ; askMu : une à la fois, pris avant mu.
+    std::mutex askMu;
+    bool dialogOpen = false;
+    bool answered = false;
+    std::uint64_t dialogId = 0;
+    Dialog dialog;
+    Answer answer;
+};
+
+Registry& registry()
+{
+    static Registry* r = new Registry;   // jamais détruit : le fil du diagramme peut encore s'en servir quand main finit
+    return *r;
+}
+
+void wake(Registry& r)
+{
+    if (!r.listening.load() || r.woken.exchange(true)) return;
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = r.wakeEvent.load();
+    if (!SDL_PushEvent(&event)) r.woken = false;   // la file est pleine, ou fermée : le prochain changement réessaiera
+}
+
+std::uint64_t bump(Registry& r)
+{
+    const std::uint64_t version = ++r.version;
+    wake(r);
+    return version;
+}
+
+}  // namespace
+
+std::uint64_t nextVersion()
+{
+    return bump(registry());
+}
+
+double elapsed()
+{
+    return std::chrono::duration<double>(Clock::now() - registry().origin).count();
+}
+
+void add(Slot& slot)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    r.slots.push_back(&slot);
+    r.gone.erase(slot.id);
+    if (const auto traced = r.traced.find(slot.id); traced != r.traced.end()) slot.trace(traced->second);
+}
+
+void remove(Slot& slot)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    const auto at = std::find(r.slots.begin(), r.slots.end(), &slot);
+    if (at == r.slots.end()) return;
+    r.slots.erase(at);
+    if (!r.open) return;   // sans fenêtre, personne ne la lira
+    Gone last;
+    slot.trail(0, ~std::uint64_t{0}, last.trail, last.before);
+    if (slot.snapshot(0, last.json, last.changed)) {
+        last.changed = bump(r);   // la fenêtre la relit une dernière fois : elle ne changera plus
+        r.gone[slot.id] = std::move(last);
+    }
+}
+
+// Un programme à fenêtre de bureau n'a ni dossier d'exécution ni serveur : ces fonctions ne servent qu'à l'édition de
+// liens (fl_panel.h les nomme).
+bool open(int&, char**) { return false; }
+void start() {}
+void finish(int) {}
+int port() { return 0; }
+bool openIhm(const Ihm&) { return false; }
+int closeIhm(int code, const std::string&) { return code; }
+
+bool asks()
+{
+    Registry& r = registry();
+    return r.open && !r.windowGone;
+}
+
+bool ask(const Dialog& dialog, Answer& answer)
+{
+    Registry& r = registry();
+    if (!asks()) return false;
+    answer = Answer();
+    const std::lock_guard<std::mutex> one(r.askMu);
+    if (r.windowGone || r.done) return true;   // plus personne pour répondre
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        r.dialog = dialog;
+        ++r.dialogId;
+        r.dialogOpen = true;
+        r.answered = false;
+    }
+    bump(r);
+    for (;;) {
+        {
+            const std::lock_guard<std::mutex> lock(r.mu);
+            if (r.answered || r.windowGone) {
+                if (r.answered) answer = r.answer;
+                r.dialogOpen = false;
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    bump(r);
+    return true;
+}
+
+namespace {
+
+// ----------------------------------------------------------------------------------------------------------------------
+// 2. La vue : son modèle (vue.json, écrit par src/view.cpp)
+// ----------------------------------------------------------------------------------------------------------------------
+
+const JsonValue* member(const JsonValue& o, const char* name)
+{
+    const JsonValue* found = nullptr;
+    for (const flrt::JsonMember& m : o.members)
+        if (m.name == name) found = &m.value;
+    return found;
+}
+
+const JsonValue* member(const JsonValue& o, const std::string& name)
+{
+    return member(o, name.c_str());
+}
+
+bool hasNumber(const JsonValue& o, const char* name)
+{
+    const JsonValue* v = member(o, name);
+    return v && v->kind == JsonKind::Number && std::isfinite(v->number);
+}
+
+double numberOf(const JsonValue& o, const char* name, double fallback)
+{
+    const JsonValue* v = member(o, name);
+    return v && v->kind == JsonKind::Number && std::isfinite(v->number) ? v->number : fallback;
+}
+
+std::string textOf(const JsonValue& o, const char* name, const std::string& fallback = std::string())
+{
+    const JsonValue* v = member(o, name);
+    return v && v->kind == JsonKind::String ? v->text : fallback;
+}
+
+// Un réglage par oui ou par non ; ce qui n'en est pas un vaut « fallback ».
+bool flagOf(const JsonValue& o, const char* name, bool fallback)
+{
+    const JsonValue* v = member(o, name);
+    return v && v->kind == JsonKind::Bool ? v->boolean : fallback;
+}
+
+std::string orElse(const std::string& text, const std::string& fallback) { return text.empty() ? fallback : text; }
+
+bool endsWith(const std::string& s, const char* tail)
+{
+    const std::size_t n = std::strlen(tail);
+    return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+}
+
+// --- Les types du projet, et ce qu'un type est (web/js/types.js) -----------------------------------------------------
+
+struct TypeValue {
+    std::string id;
+    std::string name;
+    double value = 0;
+};
+
+struct TypeField {
+    std::string id;
+    std::string name;
+    std::string type;
+    JsonValue initial;                // sa valeur de départ, s'il en dit une
+    bool hasInitial = false;
+};
+
+struct TypeDef {
+    std::string name;
+    std::string kind;                 // « enum », « cluster », « class »
+    std::vector<TypeValue> values;    // une énumération
+    std::vector<TypeField> fields;    // un cluster
+};
+
+using Types = std::vector<TypeDef>;
+
+const TypeDef* typeNamed(const Types& types, const std::string& name)
+{
+    for (const TypeDef& t : types)
+        if (t.name == name) return &t;
+    return nullptr;
+}
+
+// « f64[][] » : la base f64, le rang 2 ; « dict<string,f64> » : la base dict, ses clés et ses valeurs.
+struct Split {
+    std::string base;
+    int rank = 0;
+    std::string key;
+    std::string item;
+};
+
+Split splitType(const std::string& type)
+{
+    Split s;
+    if (type.rfind("dict<", 0) == 0 && !type.empty() && type.back() == '>') {
+        const std::size_t comma = type.find(',');
+        if (comma != std::string::npos) {
+            s.base = "dict";
+            s.key = type.substr(5, comma - 5);
+            s.item = type.substr(comma + 1, type.size() - comma - 2);
+            return s;
+        }
+    }
+    s.base = type;
+    while (endsWith(s.base, "[]")) {
+        s.base.erase(s.base.size() - 2);
+        ++s.rank;
+    }
+    return s;
+}
+
+std::string makeType(const std::string& base, int rank)
+{
+    std::string out = base;
+    for (int k = 0; k < rank; ++k) out += "[]";
+    return out;
+}
+
+struct IntKind {
+    int bits = 32;
+    bool isSigned = true;
+};
+
+bool intKind(const std::string& base, IntKind& kind)
+{
+    static const struct {
+        const char* name;
+        int bits;
+        bool isSigned;
+    } kInts[] = {{"i8", 8, true}, {"u8", 8, false}, {"i16", 16, true}, {"u16", 16, false}, {"i32", 32, true}, {"u32", 32, false}, {"i64", 64, true}, {"u64", 64, false}};
+    for (const auto& entry : kInts) {
+        if (base != entry.name) continue;
+        kind.bits = entry.bits;
+        kind.isSigned = entry.isSigned;
+        return true;
+    }
+    return false;
+}
+
+bool isIntBase(const std::string& base)
+{
+    IntKind kind;
+    return intKind(base, kind);
+}
+
+bool isFloatBase(const std::string& base) { return base == "f64" || base == "f32"; }
+bool isRealBase(const std::string& base) { return isIntBase(base) || isFloatBase(base); }
+
+bool isEnumBase(const Types& types, const std::string& base)
+{
+    const TypeDef* t = typeNamed(types, base);
+    return t && t->kind == "enum";
+}
+
+bool isClusterBase(const Types& types, const std::string& base)
+{
+    const TypeDef* t = typeNamed(types, base);
+    return t && t->kind == "cluster";
+}
+
+bool isNumberType(const std::string& type)
+{
+    const Split s = splitType(type);
+    return s.rank == 0 && isRealBase(s.base);
+}
+
+bool isScalarEnum(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    return s.rank == 0 && isEnumBase(types, s.base);
+}
+
+bool isScalarCluster(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    return s.rank == 0 && isClusterBase(types, s.base);
+}
+
+// Un dictionnaire dont les entrées se saisissent : des clés chaînes ou entières, des valeurs nombres, booléens ou chaînes.
+bool isWritableDict(const std::string& type)
+{
+    const Split s = splitType(type);
+    if (s.base != "dict" || s.key == "key") return false;
+    const Split value = splitType(s.item);
+    return value.rank == 0 && (isRealBase(value.base) || value.base == "bool" || value.base == "string");
+}
+
+// Une valeur qui se saisit en texte (types.js, isEditable).
+bool isEditable(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    if (s.base == "mat") return s.rank == 0;
+    if (s.base == "dict") return isWritableDict(type);
+    if (s.base == "image" || s.base == "sound" || isClusterBase(types, s.base)) return false;
+    if (!(isRealBase(s.base) || s.base == "bool" || s.base == "string" || s.base == "c64" || isEnumBase(types, s.base))) return false;
+    return s.rank < 2 || (s.rank == 2 && s.base != "string");
+}
+
+// La saisie occupe-t-elle plusieurs lignes ? (une chaîne par ligne, une rangée par ligne)
+bool isMultiline(const std::string& type)
+{
+    const Split s = splitType(type);
+    return s.base == "string" || s.rank > 1 || s.base == "mat" || s.base == "dict";
+}
+
+// Ce qui se montre dans une fenêtre : une valeur d'un type connu (elements.js, onPanel). Une référence, un objet, une
+// session n'y ont pas d'élément.
+bool onPanel(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    if (s.base == "dict") return s.key != "key" && !s.item.empty();
+    if (const TypeDef* named = typeNamed(types, s.base)) return named->kind != "class";
+    return isRealBase(s.base) || s.base == "bool" || s.base == "string" || s.base == "c64" || s.base == "mat" || s.base == "image" || s.base == "sound";
+}
+
+// --- Ce qu'un type permet de tracer (web/js/plot.js) -----------------------------------------------------------------
+
+struct PlotShape {
+    int kind = 0;        // 0 : rien ; 1 : un signal ; 2 : des abscisses et des ordonnées ; 3 : un point
+    std::string a;       // le signal : ses valeurs ; sinon les abscisses
+    std::string b;       // le signal : son pas ; sinon les ordonnées
+    std::string c;       // le signal : son origine, s'il en a une
+};
+
+std::string lowered(std::string s)
+{
+    for (char& ch : s)
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    return s;
+}
+
+std::string trimmed(const std::string& s)
+{
+    std::size_t a = 0;
+    std::size_t b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\n' || s[a] == '\r')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\n' || s[b - 1] == '\r')) --b;
+    return s.substr(a, b - a);
+}
+
+// Ce qu'un cluster donne à tracer, d'après ses champs : un signal (un seul tableau de nombres, et un pas nommé « dt »,
+// « dx » ou « pas » ; son origine, « t0 », « x0 » ou « origine ») ; des abscisses et des ordonnées (deux tableaux de
+// nombres) ; un point (deux nombres).
+PlotShape plotShape(const Types& types, const std::string& base)
+{
+    PlotShape shape;
+    const TypeDef* t = typeNamed(types, base);
+    if (!t || t->kind != "cluster") return shape;
+    std::vector<const TypeField*> arrays;
+    std::vector<const TypeField*> numbers;
+    for (const TypeField& f : t->fields) {
+        const Split s = splitType(f.type);
+        if (!isRealBase(s.base)) continue;
+        if (s.rank == 1) arrays.push_back(&f);
+        else if (s.rank == 0) numbers.push_back(&f);
+    }
+    const auto named = [&](std::initializer_list<const char*> names) -> const TypeField* {
+        for (const TypeField* f : numbers) {
+            const std::string name = lowered(trimmed(f->name));
+            for (const char* wanted : names)
+                if (name == wanted) return f;
+        }
+        return nullptr;
+    };
+    const TypeField* step = named({"dt", "dx", "pas"});
+    if (arrays.size() == 1 && step) {
+        shape.kind = 1;
+        shape.a = arrays[0]->id;
+        shape.b = step->id;
+        if (const TypeField* origin = named({"t0", "x0", "origine"})) shape.c = origin->id;
+    } else if (t->fields.size() == 2 && arrays.size() == 2) {
+        shape.kind = 2;
+        shape.a = arrays[0]->id;
+        shape.b = arrays[1]->id;
+    } else if (t->fields.size() == 2 && numbers.size() == 2) {
+        shape.kind = 3;
+        shape.a = numbers[0]->id;
+        shape.b = numbers[1]->id;
+    }
+    return shape;
+}
+
+// Les graphes qui conviennent à un type, celui d'office en premier ; aucun s'il ne se trace pas.
+std::vector<std::string> plotStyles(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    if (type.empty() || s.base == "dict") return {};
+    if (isRealBase(s.base)) {
+        if (s.rank == 0) return {"chart"};
+        if (s.rank == 1) return {"graph"};
+        if (s.rank == 2) return {"graph", "xy"};
+        return {};
+    }
+    if (s.base == "mat") return s.rank == 0 ? std::vector<std::string>{"graph", "xy"} : std::vector<std::string>{};
+    if (s.base == "c64") {
+        if (s.rank == 1) return {"xy", "graph"};
+        if (s.rank == 2) return {"xy"};
+        return {};
+    }
+    const PlotShape shape = plotShape(types, s.base);
+    if (shape.kind == 1) return s.rank <= 1 ? std::vector<std::string>{"graph"} : std::vector<std::string>{};
+    if (shape.kind == 2) return s.rank <= 1 ? std::vector<std::string>{"xy"} : std::vector<std::string>{};
+    if (shape.kind == 3) return s.rank == 1 ? std::vector<std::string>{"xy"} : std::vector<std::string>{};
+    return {};
+}
+
+bool isPlot(const std::string& style) { return style == "chart" || style == "graph" || style == "xy"; }
+
+// Les formes qu'un élément peut prendre, la première d'office (web/js/elements.js, stylesFor).
+std::vector<std::string> stylesFor(const Types& types, const std::string& type, bool control)
+{
+    std::vector<std::string> out;
+    const std::vector<std::string> plots = control ? std::vector<std::string>() : plotStyles(types, type);
+    const Split s = splitType(type);
+    if (type == "bool") out = control ? std::vector<std::string>{"button", "switch", "check"} : std::vector<std::string>{"led", "check"};
+    else if (isNumberType(type)) {
+        out = control ? std::vector<std::string>{"field", "slider"} : std::vector<std::string>{"field", "bar"};
+        out.insert(out.end(), plots.begin(), plots.end());
+    } else if (isScalarEnum(types, type)) out = {control ? "select" : "field"};
+    else if (isScalarCluster(types, type)) {
+        out = {"group"};
+        out.insert(out.end(), plots.begin(), plots.end());
+    } else if (type == "string") out = {"text"};
+    else if (s.rank == 1 && s.base != "dict" && !control) {
+        out = {"list", "text"};
+        out.insert(out.end(), plots.begin(), plots.end());
+    } else {
+        out = {"text"};
+        out.insert(out.end(), plots.begin(), plots.end());
+    }
+    return out;
+}
+
+std::string styleOf(const Types& types, const std::string& type, bool control, const std::string& wanted)
+{
+    const std::vector<std::string> styles = stylesFor(types, type, control);
+    return std::find(styles.begin(), styles.end(), wanted) != styles.end() ? wanted : styles.front();
+}
+
+// --- La vue ----------------------------------------------------------------------------------------------------------
+
+struct Var {
+    std::string id;
+    std::string name;
+    std::string type;
+    std::string base;         // la base dans laquelle ses entiers s'écrivent : « hex », « bin », ou rien
+    bool control = false;
+    bool global = false;
+    JsonValue initial;        // sa valeur avant que le programme ait rien dit
+    bool hasInitial = false;
+};
+
+struct Screen {
+    std::string id;
+    std::string title;
+};
+
+struct Item {
+    std::string id;
+    std::string kind;         // la forme que le modèle demande
+    std::string style;        // celle qu'il prend : la sienne si elle convient à sa variable, sinon celle d'office
+    JsonValue props;          // l'élément du modèle, entier : ses réglages
+    const Var* v = nullptr;   // sa variable ; pour un élément lié à rien, « own »
+    Var own;
+    bool decor = false;
+    bool loose = false;       // lié à rien : il se dessine, et rien ne s'y règle
+    std::string screen;       // son écran ; vide : il est sur tous
+    int tab = 0;              // son rang de tabulation, ou 0
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float h = 0;              // 0 : la hauteur de son contenu
+};
+
+struct Vue {
+    std::string title;
+    float w = 820;
+    float h = 500;
+    bool scale = true;         // la zone suit la taille de la fenêtre ; faux : elle garde la sienne
+    bool closeAtEnd = false;
+    std::string stop;          // la commande que la fermeture de la fenêtre met à vrai
+    int start = 0;             // 0, à la taille de la vue ; 1, agrandie ; 2, en plein écran
+    std::string theme;
+    std::string screenVar;     // la variable qui dit l'écran montré
+    std::string icon;
+    bool closable = true;      // la croix ferme la fenêtre pendant que le diagramme tourne
+    bool resizable = true;
+    bool movable = true;
+    bool top = false;          // toujours au premier plan
+    std::vector<Var> vars;
+    std::vector<Item> items;
+    std::vector<Screen> screens;
+    Types types;
+};
+
+// La variable qu'un élément nomme : par son identifiant, sinon par son nom ; une variable du VI principal d'abord, sinon
+// une variable globale du projet (viewsheet.js, variableOf ; src/view.cpp).
+const Var* variableOf(const std::vector<Var>& vars, const std::string& said)
+{
+    if (said.empty()) return nullptr;
+    for (const bool global : {false, true}) {
+        for (const Var& v : vars)
+            if (v.global == global && v.id == said) return &v;
+        for (const Var& v : vars)
+            if (v.global == global && v.name == said) return &v;
+    }
+    return nullptr;
+}
+
+// Les décors et les formes que cette fenêtre dessine : ceux du designer (src/view.cpp, kDecors et kForms). Un élément
+// d'une autre sorte — le designer en a appris un que ce runtime ne connaît pas encore — n'empêche rien : lié à une
+// variable, il prend la forme d'office de son type (readVue, styleOf), comme dans la page une forme qui ne convient pas ;
+// lié à rien, il garde sa place, vide (drawDecor). L'outil l'a dit en avertissement (src/view.cpp, kDesktopKinds), et
+// tests/test_vue_bureau.py tient les trois listes d'accord.
+bool isDecorKind(const std::string& kind)
+{
+    return kind == "label" || kind == "frame" || kind == "image" || kind == "html" || kind == "nav" || kind == "goto";
+}
+
+bool isFormKind(const std::string& kind)
+{
+    static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy"};
+    for (const char* form : kForms)
+        if (kind == form) return true;
+    return false;
+}
+
+// Ce qu'un élément montre tant qu'il n'est lié à aucune variable : son type, et s'il se règle (viewsheet.js, SAMPLES). Une
+// liste déroulante et un groupe n'existent que par leur variable.
+bool sampleOf(const std::string& kind, std::string& type, bool& control)
+{
+    static const struct {
+        const char* kind;
+        const char* type;
+        bool control;
+    } kSamples[] = {{"button", "bool", true}, {"switch", "bool", true}, {"check", "bool", true}, {"led", "bool", false}, {"field", "f64", true}, {"slider", "f64", true},
+                    {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false}};
+    for (const auto& sample : kSamples) {
+        if (kind != sample.kind) continue;
+        type = sample.type;
+        control = sample.control;
+        return true;
+    }
+    return false;
+}
+
+// Le nom d'une forme, selon son rôle (viewsheet.js, nameOf).
+std::string formName(const std::string& kind, bool control)
+{
+    if (kind == "field") return control ? "Champ" : "Afficheur";
+    if (kind == "text") return control ? "Champ de texte" : "Afficheur de texte";
+    if (kind == "check" && !control) return "Case";
+    static const struct {
+        const char* kind;
+        const char* name;
+    } kNames[] = {{"button", "Bouton"}, {"switch", "Interrupteur"}, {"check", "Case à cocher"}, {"led", "Voyant"}, {"slider", "Glissière"}, {"bar", "Barre"}, {"select", "Liste déroulante"},
+                  {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"}};
+    for (const auto& entry : kNames)
+        if (kind == entry.kind) return entry.name;
+    return kind;
+}
+
+// Le rang de tabulation d'un élément (« tab », un entier à partir de 1), ou 0 : il n'en a pas.
+int tabRank(const JsonValue& item)
+{
+    const double rank = std::round(numberOf(item, "tab", 0));
+    return rank >= 1 && rank <= 32767 ? static_cast<int>(rank) : 0;
+}
+
+// La taille d'office d'un élément : sa largeur, et sa hauteur quand elle se règle (elements.js, defaultSize ;
+// viewsheet.js, sizeOf).
+void defaultSize(const Types& types, Item& it)
+{
+    float w = 0;
+    float h = 0;
+    if (it.kind == "frame") {
+        w = 240;
+        h = 160;
+    } else if (it.kind == "html") {
+        w = 240;
+        h = 120;
+    } else if (it.decor) {
+        w = 0;
+    } else if (it.v->type.empty()) {
+        w = 170;
+    } else if (isPlot(it.style)) {
+        w = it.style == "xy" ? 300.0f : 380.0f;
+        h = it.style == "xy" ? 300.0f : 230.0f;
+    } else {
+        const std::string& type = it.v->type;
+        if (type == "bool") w = it.style == "button" ? 120.0f : 150.0f;
+        else if (isNumberType(type)) w = it.style == "slider" || it.style == "bar" ? 200.0f : 150.0f;
+        else if (isScalarEnum(types, type)) w = 170;
+        else if (isScalarCluster(types, type)) w = 230;
+        else if (type == "string") {
+            const bool tall = numberOf(it.props, "lines", 1) > 1;
+            w = tall ? 240.0f : 200.0f;
+            h = tall ? 90.0f : 0.0f;
+        } else if (it.style == "list") {
+            w = 170;
+            h = 150;
+        } else if (isMultiline(type)) {
+            w = 240;
+            h = 100;
+        } else w = 220;
+    }
+    if (it.w <= 0) it.w = w;
+    if (it.h <= 0) it.h = h;
+}
+
+bool readVue(const std::string& json, Vue& vue, std::string& why)
+{
+    JsonValue doc;
+    try {
+        doc = flrt::JsonReader(json).document();
+    } catch (const flrt::JsonFault& fault) {
+        why = "sa description ne se lit pas (" + fault.what + ")";
+        return false;
+    }
+    if (doc.kind != JsonKind::Object) {
+        why = "sa description n'est pas un objet";
+        return false;
+    }
+    vue.title = textOf(doc, "title");
+    vue.w = static_cast<float>((std::max)(1.0, numberOf(doc, "w", 820)));
+    vue.h = static_cast<float>((std::max)(1.0, numberOf(doc, "h", 500)));
+    vue.scale = textOf(doc, "fit", "scale") != "fixed";
+    vue.closeAtEnd = textOf(doc, "end") == "close";
+    vue.stop = textOf(doc, "stop");
+    const std::string start = textOf(doc, "start");
+    vue.start = start == "maximized" ? 1 : start == "fullscreen" ? 2 : 0;
+    vue.theme = textOf(doc, "theme");
+    vue.screenVar = textOf(doc, "screen");
+    vue.icon = textOf(doc, "icon");
+    vue.closable = flagOf(doc, "closable", true);
+    vue.resizable = flagOf(doc, "resizable", true);
+    vue.movable = flagOf(doc, "movable", true);
+    vue.top = flagOf(doc, "top", false);
+
+    if (const JsonValue* types = member(doc, "types"); types && types->kind == JsonKind::Array) {
+        for (const JsonValue& tj : types->items) {
+            if (tj.kind != JsonKind::Object) continue;
+            TypeDef t;
+            t.name = textOf(tj, "name");
+            t.kind = textOf(tj, "kind");
+            if (const JsonValue* values = member(tj, "values"); values && values->kind == JsonKind::Array) {
+                for (const JsonValue& vj : values->items) {
+                    if (vj.kind != JsonKind::Object) continue;
+                    TypeValue value;
+                    value.id = textOf(vj, "id");
+                    value.name = textOf(vj, "name");
+                    value.value = numberOf(vj, "value", 0);
+                    t.values.push_back(value);
+                }
+            }
+            if (const JsonValue* fields = member(tj, "fields"); fields && fields->kind == JsonKind::Array) {
+                for (const JsonValue& fj : fields->items) {
+                    if (fj.kind != JsonKind::Object) continue;
+                    TypeField field;
+                    field.id = textOf(fj, "id");
+                    field.name = textOf(fj, "name");
+                    field.type = textOf(fj, "type");
+                    if (const JsonValue* initial = member(fj, "default"); initial && initial->kind != JsonKind::Null) {
+                        field.initial = *initial;
+                        field.hasInitial = true;
+                    }
+                    t.fields.push_back(field);
+                }
+            }
+            if (!t.name.empty()) vue.types.push_back(t);
+        }
+    }
+    if (const JsonValue* variables = member(doc, "variables"); variables && variables->kind == JsonKind::Array) {
+        for (const JsonValue& vj : variables->items) {
+            if (vj.kind != JsonKind::Object) continue;
+            Var v;
+            v.id = textOf(vj, "id");
+            v.name = textOf(vj, "name");
+            v.type = textOf(vj, "type");
+            v.base = textOf(vj, "base");
+            v.control = textOf(vj, "role") == "control";
+            v.global = textOf(vj, "scope") == "global";
+            if (const JsonValue* initial = member(vj, "default"); initial && initial->kind != JsonKind::Null) {
+                v.initial = *initial;
+                v.hasInitial = true;
+            }
+            if (!v.id.empty()) vue.vars.push_back(v);
+        }
+    }
+    if (const JsonValue* screens = member(doc, "screens"); screens && screens->kind == JsonKind::Array) {
+        for (const JsonValue& sj : screens->items) {
+            if (sj.kind != JsonKind::Object) continue;
+            Screen screen;
+            screen.id = textOf(sj, "id");
+            screen.title = textOf(sj, "title", screen.id);
+            if (!screen.id.empty()) vue.screens.push_back(screen);
+        }
+    }
+    const JsonValue* items = member(doc, "items");
+    if (!items || items->kind != JsonKind::Array) {
+        why = "la vue n'est pas dessinée";   // une page écrite à la main : l'outil la refuse avant (src/view.cpp)
+        return false;
+    }
+    vue.items.reserve(items->items.size());
+    for (const JsonValue& ij : items->items) {
+        if (ij.kind != JsonKind::Object) continue;
+        Item it;
+        it.id = textOf(ij, "id");
+        it.kind = textOf(ij, "kind");
+        if (it.id.empty()) continue;
+        // Sa variable ; une variable que la fenêtre ne sait pas montrer (une référence, un objet) le laisse lié à rien.
+        const Var* named = variableOf(vue.vars, textOf(ij, "var"));
+        if (named && !onPanel(vue.types, named->type)) named = nullptr;
+        // Un décor ; ou un élément d'une sorte que cette fenêtre ne connaît pas, lié à rien : sa place (drawDecor). Lié à
+        // une variable, il est une forme : celle d'office de son type (styleOf, plus bas).
+        it.decor = isDecorKind(it.kind) || (!isFormKind(it.kind) && !named);
+        it.props = ij;
+        it.x = static_cast<float>(numberOf(ij, "x", 0));
+        it.y = static_cast<float>(numberOf(ij, "y", 0));
+        it.w = static_cast<float>((std::max)(0.0, numberOf(ij, "w", 0)));
+        it.h = static_cast<float>((std::max)(0.0, numberOf(ij, "h", 0)));
+        it.screen = textOf(ij, "screen");
+        it.tab = tabRank(ij);
+        it.style = it.kind;
+        if (!it.decor) {
+            it.v = named;
+            if (it.v) {
+                // Sa forme, si elle convient à sa variable ; une forme que cette fenêtre ne connaît pas dit parfois laquelle
+                // la remplace le mieux (« fallback » : une bascule se rabat sur un interrupteur) ; sinon, celle d'office.
+                it.style = styleOf(vue.types, it.v->type, it.v->control, isFormKind(it.kind) ? it.kind : textOf(ij, "fallback"));
+            } else {
+                // Lié à rien : de quoi le dessiner, à la façon de sa forme.
+                it.loose = true;
+                bool control = false;
+                sampleOf(it.kind, it.own.type, control);
+                const std::string role = textOf(ij, "role");
+                it.own.control = role.empty() ? control : role == "control";
+                it.own.name = textOf(ij, "label", formName(it.kind, it.own.control));
+            }
+        }
+        vue.items.push_back(std::move(it));
+    }
+    // Un élément lié à rien se montre par sa propre variable : son adresse ne change plus, la liste est faite.
+    for (Item& it : vue.items) {
+        if (!it.decor && it.loose) it.v = &it.own;
+        defaultSize(vue.types, it);
+    }
+    return true;
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les couleurs : les deux palettes de web/style.css
+// ----------------------------------------------------------------------------------------------------------------------
+
+constexpr ImU32 rgb(unsigned hex, unsigned alpha = 255)
+{
+    return (static_cast<ImU32>(alpha) << 24) | ((hex & 0xFFu) << 16) | (hex & 0xFF00u) | ((hex >> 16) & 0xFFu);
+}
+
+struct Palette {
+    ImU32 ink, ink2, slate, slate2, paper, panel, panel2, line, line2, hi, err, surface, pop, onInk, onColor, ledOff, ledAmber, invalid, selection;
+    ImU32 plotBg, plotGrid, plotZero, backdrop, edge;
+    ImU32 tF64, tI32, tBool, tString, tC64, tMat, tImage, tSound, tDict, tCluster, tEnum, tOther;
+    ImU32 curves[8];   // les courbes d'un graphe, dans cet ordre, jamais recyclées (plot.js, COLORS)
+    bool dark;
+};
+
+const Palette kLight = {
+    rgb(0x18222e), rgb(0x33404f), rgb(0x566373), rgb(0x8a94a0), rgb(0xfcfdfe), rgb(0xeef1f4), rgb(0xe2e7ec), rgb(0xc6cdd6), rgb(0xdbe0e6), rgb(0xffd23f), rgb(0xcf2b2b),
+    rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xe4e9ee), rgb(0xe0a010), rgb(0xfff3f3), rgb(0x2160c4, 61),
+    rgb(0xffffff), rgb(0xe6eaee), rgb(0xaab3bd), rgb(0x18222e, 89), rgb(0x8a94a3),
+    rgb(0xe07a10), rgb(0x2160c4), rgb(0x2b9a48), rgb(0xc83a96), rgb(0x6a4cc2), rgb(0xa4470d), rgb(0x1f7f9e), rgb(0xb25050), rgb(0x8b5e3c), rgb(0x8f4a63), rgb(0x96780a), rgb(0x8a94a0),
+    {rgb(0x257de0), rgb(0xf47230), rgb(0x00b894), rgb(0xf2a600), rgb(0xee7fac), rgb(0x008a17), rgb(0x6a4ce2), rgb(0xec4647)},
+    false,
+};
+
+const Palette kDark = {
+    rgb(0xe6eaef), rgb(0xcbd2d9), rgb(0xa2acb7), rgb(0x77818d), rgb(0x151a20), rgb(0x1c2229), rgb(0x252c34), rgb(0x424b56), rgb(0x313941), rgb(0xffd23f), rgb(0xfe6b68),
+    rgb(0x2c343d), rgb(0x1f262d), rgb(0x101419), rgb(0x101419), rgb(0x3b434d), rgb(0xf0b429), rgb(0x472021), rgb(0x6ea5fd, 87),
+    rgb(0x11151b), rgb(0x2b3138), rgb(0x5b646f), rgb(0x000000, 140), rgb(0x6b7681),
+    rgb(0xfe912f), rgb(0x6ea5fd), rgb(0x41ca63), rgb(0xff6dc7), rgb(0xa692ff), rgb(0xf77f40), rgb(0x45b7df), rgb(0xfa7d7b), rgb(0xd2986c), rgb(0xdf85a4), rgb(0xcca627), rgb(0xa5b1c0),
+    {rgb(0x338ced), rgb(0xe76624), rgb(0x00a888), rgb(0xd28e05), rgb(0xe24d8b), rgb(0x0aac23), rgb(0x9887ef), rgb(0xeb6263)},
+    true,
+};
+
+// La couleur d'un type : celle de son fil sur le diagramme (types.js, typeClass).
+ImU32 typeColor(const Palette& c, const Types& types, const std::string& type)
+{
+    const std::string base = splitType(type).base;
+    if (base == "mat") return c.tMat;
+    if (base == "image") return c.tImage;
+    if (base == "sound") return c.tSound;
+    if (base == "dict") return c.tDict;
+    if (const TypeDef* named = typeNamed(types, base)) return named->kind == "enum" ? c.tEnum : c.tCluster;
+    if (isFloatBase(base)) return c.tF64;
+    if (isIntBase(base)) return c.tI32;
+    if (base == "bool") return c.tBool;
+    if (base == "string") return c.tString;
+    if (base == "c64") return c.tC64;
+    return c.tOther;
+}
+
+// La couleur de la k-ième courbe : grise au-delà de la huitième.
+ImU32 curveColor(const Palette& c, std::size_t k)
+{
+    return k < 8 ? c.curves[k] : rgb(0x8a94a0);
+}
+
+// color-mix(in srgb, a part%, b)
+ImU32 mix(ImU32 a, ImU32 b, float part)
+{
+    const auto channel = [&](int shift) {
+        const float x = static_cast<float>((a >> shift) & 0xFFu) * part + static_cast<float>((b >> shift) & 0xFFu) * (1.0f - part);
+        return static_cast<ImU32>(x + 0.5f) << shift;
+    };
+    return channel(0) | channel(8) | channel(16) | 0xFF000000u;
+}
+
+// « #rgb » ou « #rrggbb » : la couleur qu'un texte se donne ; faux sinon.
+bool cssColor(const std::string& text, ImU32& out)
+{
+    if (text.size() != 4 && text.size() != 7) return false;
+    if (text[0] != '#') return false;
+    unsigned value = 0;
+    for (std::size_t k = 1; k < text.size(); ++k) {
+        const char ch = text[k];
+        const int digit = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
+        if (digit < 0) return false;
+        value = value * 16 + static_cast<unsigned>(digit);
+        if (text.size() == 4) value = value * 16 + static_cast<unsigned>(digit);
+    }
+    out = rgb(value);
+    return true;
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les polices : celles du système, lues dans leurs fichiers
+// ----------------------------------------------------------------------------------------------------------------------
+
+struct Face {
+    ImFont* font = nullptr;
+    std::string path;     // son fichier ; aucun pour la police incluse d'ImGui
+    float ratio = 1.2f;   // la hauteur de ses lignes (ascendante − descendante) pour un corps de 1 : ImGui compte en hauteur, une page en corps
+    float rise = 0.8f;    // la part de l'ascendante dans cette hauteur : où tombe la ligne de base
+};
+
+// (ascendante − descendante) / unités du cadratin, et la part de l'ascendante, lus dans les tables « hhea » et « head » du
+// fichier.
+void fontMetrics(const std::string& path, Face& face)
+{
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return;
+    unsigned char head[12];
+    const auto u16 = [](const unsigned char* p) { return static_cast<unsigned>(p[0]) << 8 | p[1]; };
+    const auto u32 = [](const unsigned char* p) { return static_cast<unsigned long>(p[0]) << 24 | static_cast<unsigned long>(p[1]) << 16 | static_cast<unsigned long>(p[2]) << 8 | p[3]; };
+    if (std::fread(head, 1, 12, f) == 12) {
+        const unsigned tables = u16(head + 4);
+        long hhea = -1;
+        long headAt = -1;
+        for (unsigned k = 0; k < tables && k < 64; ++k) {
+            unsigned char rec[16];
+            if (std::fread(rec, 1, 16, f) != 16) break;
+            if (std::memcmp(rec, "hhea", 4) == 0) hhea = static_cast<long>(u32(rec + 8));
+            if (std::memcmp(rec, "head", 4) == 0) headAt = static_cast<long>(u32(rec + 8));
+        }
+        unsigned char a[8];
+        unsigned char b[20];
+        if (hhea >= 0 && headAt >= 0 && std::fseek(f, hhea, SEEK_SET) == 0 && std::fread(a, 1, 8, f) == 8 && std::fseek(f, headAt, SEEK_SET) == 0 &&
+            std::fread(b, 1, 20, f) == 20) {
+            const int ascent = static_cast<std::int16_t>(u16(a + 4));
+            const int descent = static_cast<std::int16_t>(u16(a + 6));
+            const unsigned em = u16(b + 18);
+            if (em > 0 && ascent > 0 && ascent - descent > 0) {
+                face.ratio = static_cast<float>(ascent - descent) / static_cast<float>(em);
+                face.rise = static_cast<float>(ascent) / static_cast<float>(ascent - descent);
+            }
+        }
+    }
+    std::fclose(f);
+}
+
+bool readable(const std::string& path)
+{
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (f) std::fclose(f);
+    return f != nullptr;
+}
+
+// La première police de la liste qui se trouve sur le poste ; la police d'ImGui (vectorielle, incluse) si aucune n'y est.
+// extras : des polices dont les caractères s'ajoutent aux siens (des symboles qu'elle n'a pas), si elles s'y trouvent.
+Face loadFace(const char* forced, const std::vector<std::string>& candidates, const std::vector<std::string>& extras)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    Face face;
+    std::vector<std::string> paths;
+    if (const char* wanted = std::getenv(forced); wanted && *wanted) paths.push_back(wanted);
+    paths.insert(paths.end(), candidates.begin(), candidates.end());
+    for (const std::string& path : paths) {
+        if (!readable(path)) continue;
+        if (ImFont* font = io.Fonts->AddFontFromFileTTF(path.c_str())) {
+            face.font = font;
+            face.path = path;
+            fontMetrics(path, face);
+            for (const std::string& extra : extras) {
+                if (!readable(extra)) continue;
+                ImFontConfig merged;
+                merged.MergeMode = true;   // dans la police qui vient d'être ajoutée
+                io.Fonts->AddFontFromFileTTF(extra.c_str(), 0.0f, &merged);
+            }
+            return face;
+        }
+    }
+    face.font = io.Fonts->AddFontDefaultVector();
+    return face;
+}
+
+// La même police dans des lignes plus hautes, celles d'un texte de plusieurs lignes dans une page (line-height). ImGui écrit
+// un tel texte à la hauteur de sa police, sans interligne à régler : cette police-ci a donc la hauteur de la ligne voulue
+// (line, pour un corps de 1), et ses caractères, réduits d'autant, sont remontés au milieu de la ligne.
+Face tallFace(const Face& of, float line)
+{
+    Face face = of;
+    if (of.path.empty() || of.ratio >= line) return face;
+    const float part = of.ratio / line;
+    ImFontConfig config;
+    config.ExtraSizeScale = part;
+    config.SizePixels = 100;   // la taille pour laquelle le décalage est dit ; il suit les autres
+    config.GlyphOffset.y = 100 * (1 - part) * (0.5f - of.rise) - 0.5f * 100 / (13 * line);
+    ImFont* font = ImGui::GetIO().Fonts->AddFontFromFileTTF(of.path.c_str(), 0.0f, &config);
+    if (!font) return face;
+    face.font = font;
+    face.ratio = line;
+    face.rise = 0.5f + (of.rise - 0.5f) * part;
+    return face;
+}
+
+std::vector<std::string> fontPaths(const std::vector<const char*>& windows, const std::vector<const char*>& other)
+{
+    std::vector<std::string> out;
+#if defined(_WIN32)
+    const char* root = std::getenv("WINDIR");
+    const std::string dir = std::string(root && *root ? root : "C:\\Windows") + "\\Fonts\\";
+    for (const char* name : windows) out.push_back(dir + name);
+    (void)other;
+#else
+    for (const char* path : other) out.emplace_back(path);
+    (void)windows;
+#endif
+    return out;
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Le dessin : des pixels du modèle aux pixels de la fenêtre
+// ----------------------------------------------------------------------------------------------------------------------
+
+struct Ctx {
+    ImDrawList* dl = nullptr;
+    float k = 1;            // pixels de la fenêtre par pixel du modèle
+    ImVec2 o{0, 0};         // le coin de la zone
+    const Palette* c = nullptr;
+    Face regular;
+    Face bold;
+    Face mono;
+    Face tall;              // la police à chasse fixe, dans les lignes d'un texte de plusieurs lignes
+    bool inert = false;     // le diagramme a fini : plus rien ne se règle
+    bool leaving = false;   // son écran s'en va : ce qui est tenu est relâché, ce qui est saisi est pris
+
+    float X(float x) const { return std::floor(o.x + x * k + 0.5f); }
+    float Y(float y) const { return std::floor(o.y + y * k + 0.5f); }
+    float T(float t) const { return (std::max)(1.0f, std::floor(t * k + 0.5f)); }   // l'épaisseur d'un trait : un pixel au moins
+    // La hauteur de police qu'ImGui attend pour un corps de « css » pixels du modèle : un nombre entier de pixels de la
+    // fenêtre, les seuls qu'il dessine nets. Le corps réel s'en écarte de 3 % au plus à l'échelle 1.
+    float size(const Face& f, float css) const { return (std::max)(1.0f, std::floor(css * f.ratio * k + 0.5f)); }
+};
+
+// Où poser un texte (le haut de sa police, pour ImGui) dans une ligne de hauteur « line », en pixels de la fenêtre, dont
+// le haut est à « top » : la police centrée dans la ligne, comme dans une page, la ligne de base sur un pixel entier.
+float textTop(const Face& f, float size, float top, float line)
+{
+    const float baseline = std::floor(top + (line - size) / 2) + std::floor(f.rise * size + 0.5f);
+    return baseline - f.font->GetFontBaked(size)->Ascent;
+}
+
+// La couleur, avec l'opacité du moment (un élément inerte est à 60 %).
+ImU32 col(ImU32 c) { return ImGui::GetColorU32(c); }
+
+// Un rectangle plein, et son trait à l'intérieur de ses bords, net au pixel.
+void box(const Ctx& g, float x, float y, float w, float h, ImU32 fill, ImU32 border, float bw)
+{
+    const float x0 = g.X(x);
+    const float y0 = g.Y(y);
+    const float x1 = g.X(x + w);
+    const float y1 = g.Y(y + h);
+    if (fill >> 24) g.dl->AddRectFilled({x0, y0}, {x1, y1}, col(fill));
+    if (!(border >> 24) || bw <= 0) return;
+    const float t = g.T(bw);
+    const ImU32 b = col(border);
+    g.dl->AddRectFilled({x0, y0}, {x1, y0 + t}, b);
+    g.dl->AddRectFilled({x0, y1 - t}, {x1, y1}, b);
+    g.dl->AddRectFilled({x0, y0 + t}, {x0 + t, y1 - t}, b);
+    g.dl->AddRectFilled({x1 - t, y0 + t}, {x1, y1 - t}, b);
+}
+
+// Un cadre en tirets d'un pixel : la place de ce qui ne se dessine pas.
+void dashedBox(const Ctx& g, float x, float y, float w, float h, ImU32 border)
+{
+    const float x0 = g.X(x);
+    const float y0 = g.Y(y);
+    const float x1 = g.X(x + w);
+    const float y1 = g.Y(y + h);
+    const float t = g.T(1);
+    const float dash = (std::max)(2.0f, std::floor(3 * g.k + 0.5f));
+    const ImU32 b = col(border);
+    for (float at = x0; at < x1; at += 2 * dash) {
+        const float end = (std::min)(x1, at + dash);
+        g.dl->AddRectFilled({at, y0}, {end, y0 + t}, b);
+        g.dl->AddRectFilled({at, y1 - t}, {end, y1}, b);
+    }
+    for (float at = y0; at < y1; at += 2 * dash) {
+        const float end = (std::min)(y1, at + dash);
+        g.dl->AddRectFilled({x0, at}, {x0 + t, end}, b);
+        g.dl->AddRectFilled({x1 - t, at}, {x1, end}, b);
+    }
+}
+
+// La largeur d'un texte, en pixels du modèle.
+float textWidth(const Ctx& g, const Face& f, float css, const std::string& s)
+{
+    return f.font->CalcTextSizeA(g.size(f, css), FLT_MAX, 0.0f, s.c_str(), s.c_str() + s.size()).x / g.k;
+}
+
+// Retire le dernier caractère d'un texte en UTF-8, entier.
+void dropLast(std::string& s)
+{
+    if (s.empty()) return;
+    s.pop_back();
+    while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0u) == 0x80u) s.pop_back();   // ses octets de suite
+    if (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0u) == 0xC0u) s.pop_back();      // son octet de tête
+}
+
+// Le nombre d'octets du caractère qui commence là.
+std::size_t charBytes(const std::string& s, std::size_t at)
+{
+    const unsigned char lead = static_cast<unsigned char>(s[at]);
+    std::size_t n = lead >= 0xF0u ? 4 : lead >= 0xE0u ? 3 : lead >= 0xC0u ? 2 : 1;
+    return (std::min)(n, s.size() - at);
+}
+
+// Le texte coupé à cette largeur, trois points à la fin (text-overflow: ellipsis).
+std::string fitted(const Ctx& g, const Face& f, float css, const std::string& s, float width)
+{
+    if (width <= 0 || textWidth(g, f, css, s) <= width) return s;
+    std::string cut = s;
+    while (!cut.empty()) {
+        dropLast(cut);
+        if (textWidth(g, f, css, cut + "…") <= width) break;
+    }
+    return cut + "…";
+}
+
+// Un texte d'une ligne, dans une boîte de ligne de hauteur « line » (0 : celle de la police) ; align : 0 à gauche, 1 au
+// centre, 2 à droite de la largeur w.
+void text(const Ctx& g, const Face& f, float css, float line, float x, float y, ImU32 color, const std::string& s, int align = 0, float w = 0)
+{
+    if (s.empty()) return;
+    const float size = g.size(f, css);
+    float px = g.o.x + x * g.k;
+    if (align != 0) {
+        const float tw = f.font->CalcTextSizeA(size, FLT_MAX, 0.0f, s.c_str(), s.c_str() + s.size()).x;
+        px += align == 1 ? (w * g.k - tw) / 2 : w * g.k - tw;
+    }
+    const float py = textTop(f, size, g.o.y + y * g.k, line > 0 ? line * g.k : size);
+    g.dl->AddText(f.font, size, {std::floor(px + 0.5f), py}, col(color), s.c_str(), s.c_str() + s.size());
+}
+
+// Un texte replié à une largeur (white-space: pre-wrap ; overflow-wrap: anywhere) : ses lignes. Une largeur nulle ne
+// replie rien : seules les fins de ligne du texte coupent.
+std::vector<std::string> wrapped(const Ctx& g, const Face& f, float css, const std::string& whole, float width)
+{
+    std::vector<std::string> lines;
+    std::size_t at = 0;
+    while (at <= whole.size()) {
+        const std::size_t end = (std::min)(whole.find('\n', at), whole.size());
+        std::string rest = whole.substr(at, end - at);
+        at = end + 1;
+        if (width <= 0 || textWidth(g, f, css, rest) <= width) {
+            lines.push_back(rest);
+            continue;
+        }
+        while (!rest.empty()) {
+            // Le plus de mots qui tiennent ; un mot plus long que la ligne se coupe où il faut.
+            std::size_t fit = 0;        // les octets qui tiennent
+            std::size_t space = 0;      // la dernière espace parmi eux
+            std::size_t k = 0;
+            while (k < rest.size()) {
+                const std::size_t n = charBytes(rest, k);
+                if (textWidth(g, f, css, rest.substr(0, k + n)) > width && k > 0) break;
+                k += n;
+                fit = k;
+                if (rest[k - 1] == ' ') space = k;
+            }
+            if (fit >= rest.size()) {
+                lines.push_back(rest);
+                break;
+            }
+            const std::size_t cut = space > 0 ? space : (std::max)(fit, charBytes(rest, 0));
+            lines.push_back(rest.substr(0, cut));
+            rest.erase(0, cut);
+        }
+    }
+    return lines;
+}
+
+// Le cerne de ce qui a le clavier (outline: 2px solid var(--hi)), à « offset » pixels de sa boîte.
+void focusRing(const Ctx& g, float x, float y, float w, float h, float offset = 1)
+{
+    const float t = g.T(2);
+    const float d = g.T(offset) + t;
+    const ImVec2 a{g.X(x) - d, g.Y(y) - d};
+    const ImVec2 b{g.X(x + w) + d, g.Y(y + h) + d};
+    const ImU32 c = col(g.c->hi);
+    g.dl->AddRectFilled(a, {b.x, a.y + t}, c);
+    g.dl->AddRectFilled({a.x, b.y - t}, b, c);
+    g.dl->AddRectFilled({a.x, a.y + t}, {a.x + t, b.y - t}, c);
+    g.dl->AddRectFilled({b.x - t, a.y + t}, {b.x, b.y - t}, c);
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les valeurs : du JSON des emplacements au texte montré, et retour (web/js/types.js, elements.js)
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// Une valeur voyage comme fl_panel.h l'écrit : un flottant en nombre (« NaN » et les infinis en texte), un entier en
+// nombre (un entier de 64 bits hors de ±2^53 en chiffres), un complexe en [réel, imaginaire], une matrice en lignes, une
+// énumération par son entier, un cluster en objet dont les clés sont les identifiants de ses champs, un dictionnaire en
+// objet.
+
+bool asNumber(const JsonValue& v, double& out)
+{
+    if (v.kind == JsonKind::Number) {
+        out = v.number;
+        return true;
+    }
+    if (v.kind != JsonKind::String) return false;
+    if (v.text == "NaN") out = std::nan("");
+    else if (v.text == "Infinity") out = HUGE_VAL;
+    else if (v.text == "-Infinity") out = -HUGE_VAL;
+    else {
+        char* end = nullptr;
+        out = std::strtod(v.text.c_str(), &end);   // un entier de 64 bits hors de ±2^53 voyage en chiffres
+        return end && *end == 0 && !v.text.empty();
+    }
+    return true;
+}
+
+// Number(v) d'une valeur qui devrait être un nombre : NaN pour ce qui n'en est pas un.
+double numberOr(const JsonValue* v, double fallback)
+{
+    double n = 0;
+    return v && asNumber(*v, n) ? n : fallback;
+}
+
+// Un nombre écrit comme JavaScript l'écrit (String(n)) : le moins de chiffres qui le relisent, sans exposant de 1e-6 à 1e21.
+std::string jsNumber(double n)
+{
+    if (std::isnan(n)) return "NaN";
+    if (std::isinf(n)) return n > 0 ? "Infinity" : "-Infinity";
+    if (n == 0) return "0";
+    char buf[48];
+    for (int digits = 0; digits <= 16; ++digits) {
+        std::snprintf(buf, sizeof buf, "%.*e", digits, n);
+        if (std::strtod(buf, nullptr) == n) break;
+    }
+    // « -d.ddddde±xx » : ses chiffres, et la place de la virgule.
+    std::string digits;
+    const char* p = buf;
+    const bool negative = *p == '-';
+    if (negative) ++p;
+    for (; *p && *p != 'e'; ++p)
+        if (*p != '.') digits += *p;
+    const int exponent = *p == 'e' ? std::atoi(p + 1) : 0;
+    while (digits.size() > 1 && digits.back() == '0') digits.pop_back();
+    const int count = static_cast<int>(digits.size());
+    const int point = exponent + 1;   // les chiffres avant la virgule
+    std::string out = negative ? "-" : "";
+    if (count <= point && point <= 21) {
+        out += digits + std::string(static_cast<std::size_t>(point - count), '0');
+    } else if (0 < point && point <= 21) {
+        out += digits.substr(0, static_cast<std::size_t>(point)) + "." + digits.substr(static_cast<std::size_t>(point));
+    } else if (-6 < point && point <= 0) {
+        out += "0." + std::string(static_cast<std::size_t>(-point), '0') + digits;
+    } else {
+        out += digits.substr(0, 1);
+        if (count > 1) out += "." + digits.substr(1);
+        out += std::string("e") + (point - 1 < 0 ? "-" : "+") + std::to_string(std::abs(point - 1));
+    }
+    return out;
+}
+
+std::string fixedText(double n, int digits)
+{
+    char buf[400];
+    std::snprintf(buf, sizeof buf, "%.*f", (std::max)(0, (std::min)(12, digits)), n);
+    return buf;
+}
+
+// Un flottant écrit pour être lu : ses décimales si l'élément les règle, sinon son écriture la plus courte.
+std::string floatShown(double n, const JsonValue* props)
+{
+    if (std::isnan(n)) return "NaN";
+    if (std::isinf(n)) return n > 0 ? "+∞" : "−∞";
+    if (props) {
+        const JsonValue* digits = member(*props, "digits");
+        if (digits && digits->kind == JsonKind::Number && digits->number == std::floor(digits->number)) return fixedText(n, static_cast<int>(digits->number));
+    }
+    return jsNumber(n);
+}
+
+// Un flottant tel que son emplacement le lit.
+std::string floatWire(double n)
+{
+    if (std::isnan(n)) return "\"NaN\"";
+    if (std::isinf(n)) return n > 0 ? "\"Infinity\"" : "\"-Infinity\"";
+    return flrt::shortest_text(n);
+}
+
+// --- Les entiers : exacts jusqu'à 64 bits, dans leur base ------------------------------------------------------------
+
+struct Whole {
+    bool negative = false;
+    std::uint64_t magnitude = 0;
+};
+
+constexpr double kExact = 9007199254740992.0;   // 2^53 : au-delà, un nombre ne porte plus tous les entiers
+
+// La valeur d'un entier lue de son emplacement : un nombre, ou une chaîne de chiffres ; 0 pour tout le reste.
+Whole wholeOf(const JsonValue* v)
+{
+    Whole out;
+    if (!v) return out;
+    if (v->kind == JsonKind::String) {
+        const std::string& s = v->text;
+        const bool negative = !s.empty() && s[0] == '-';
+        const std::size_t from = negative ? 1 : 0;
+        if (s.size() > from && s.size() <= 21 && s.find_first_not_of("0123456789", from) == std::string::npos) {
+            out.negative = negative;
+            out.magnitude = std::strtoull(s.c_str() + from, nullptr, 10);
+        }
+        return out;
+    }
+    if (v->kind != JsonKind::Number || !std::isfinite(v->number)) return out;
+    const double n = std::round(v->number);
+    out.negative = n < 0;
+    const double size = std::fabs(n);
+    out.magnitude = size >= 18446744073709551615.0 ? ~std::uint64_t{0} : static_cast<std::uint64_t>(size);
+    return out;
+}
+
+double wholeNumber(const Whole& w)
+{
+    const double size = static_cast<double>(w.magnitude);
+    return w.negative ? -size : size;
+}
+
+// L'entier tel que son emplacement le lit : un nombre, ou ses chiffres entre guillemets hors de ±2^53.
+std::string wholeWire(const Whole& w)
+{
+    const std::string digits = (w.negative && w.magnitude != 0 ? "-" : "") + std::to_string(w.magnitude);
+    return static_cast<double>(w.magnitude) <= kExact ? digits : "\"" + digits + "\"";
+}
+
+std::uint64_t maskOf(int bits)
+{
+    return bits >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << bits) - 1;
+}
+
+// Les bits de l'entier dans son type (un entier signé en complément à deux).
+std::uint64_t patternOf(const Whole& w, int bits)
+{
+    const std::uint64_t value = w.negative ? std::uint64_t{0} - w.magnitude : w.magnitude;
+    return value & maskOf(bits);
+}
+
+// L'entier que ces bits valent dans ce type.
+Whole fromPattern(std::uint64_t pattern, const IntKind& kind)
+{
+    Whole out;
+    pattern &= maskOf(kind.bits);
+    const bool top = kind.isSigned && ((pattern >> (kind.bits - 1)) & 1u) != 0;
+    out.negative = top;
+    out.magnitude = top ? (std::uint64_t{0} - pattern) & maskOf(kind.bits) : pattern;
+    return out;
+}
+
+// Un entier écrit dans sa base : « 42 », « 0x002A », « 0b0010_1010 » (types.js, intText).
+std::string wholeText(const Whole& value, const std::string& base, const IntKind& kind)
+{
+    const std::uint64_t pattern = patternOf(value, kind.bits);
+    if (base != "hex" && base != "bin") {
+        const Whole w = fromPattern(pattern, kind);
+        return (w.negative ? "-" : "") + std::to_string(w.magnitude);
+    }
+    std::string digits;
+    const unsigned radix = base == "hex" ? 16u : 2u;
+    std::uint64_t rest = pattern;
+    do {
+        digits.insert(digits.begin(), "0123456789ABCDEF"[rest % radix]);
+        rest /= radix;
+    } while (rest != 0);
+    const std::size_t step = base == "hex" ? 2 : 4;
+    while (digits.size() % step) digits.insert(digits.begin(), '0');
+    if (base == "hex") return "0x" + digits;
+    std::string grouped;
+    for (std::size_t k = 0; k < digits.size(); ++k) {
+        if (k > 0 && k % 4 == 0) grouped += '_';
+        grouped += digits[k];
+    }
+    return "0b" + grouped;
+}
+
+// Les bornes d'un type d'entier, en flottants.
+void wholeRange(const IntKind& kind, Whole& lo, Whole& hi)
+{
+    lo.negative = kind.isSigned;
+    lo.magnitude = kind.isSigned ? std::uint64_t{1} << (kind.bits - 1) : 0;
+    hi.negative = false;
+    hi.magnitude = kind.isSigned ? (std::uint64_t{1} << (kind.bits - 1)) - 1 : maskOf(kind.bits);
+}
+
+// Lit un entier comme le programme lit ses options (types.js, parseInteger) : espaces autour, signe facultatif, 0x pour
+// l'hexadécimal, 0b pour le binaire, « _ » entre deux chiffres. Hors du décimal, un nombre sans signe est un motif, des
+// bits du type : 0xFFFFFFFF vaut -1 pour i32.
+bool parseInteger(const std::string& text, const IntKind& kind, Whole& out)
+{
+    const std::string word = trimmed(text);
+    std::size_t at = 0;
+    char sign = 0;
+    if (at < word.size() && (word[at] == '+' || word[at] == '-')) sign = word[at++];
+    unsigned radix = 10;
+    if (at + 2 < word.size() && word[at] == '0' && (word[at + 1] == 'x' || word[at + 1] == 'X' || word[at + 1] == 'b' || word[at + 1] == 'B')) {
+        radix = word[at + 1] == 'x' || word[at + 1] == 'X' ? 16u : 2u;
+        at += 2;
+    }
+    const std::string body = word.substr(at);
+    if (body.empty() || body.front() == '_' || body.back() == '_' || body.find("__") != std::string::npos) return false;
+    std::uint64_t big = 0;
+    for (const char ch : body) {
+        if (ch == '_') continue;
+        const int digit = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : 99;
+        if (digit >= static_cast<int>(radix)) return false;
+        if (big > (~std::uint64_t{0} - static_cast<std::uint64_t>(digit)) / radix) return false;   // plus de 64 bits : hors de tout type
+        big = big * radix + static_cast<std::uint64_t>(digit);
+    }
+    Whole lo;
+    Whole hi;
+    wholeRange(kind, lo, hi);
+    if (sign == '-') {
+        if (big > lo.magnitude) return false;
+        out.negative = big != 0;
+        out.magnitude = big;
+        return true;
+    }
+    if (radix == 10 || sign == '+') {
+        if (big > hi.magnitude) return false;
+        out.negative = false;
+        out.magnitude = big;
+        return true;
+    }
+    if (big > maskOf(kind.bits)) return false;
+    out = fromPattern(big, kind);
+    return true;
+}
+
+// Un nombre quelconque ramené à un entier de ce type : arrondi, puis borné (types.js, clampInt).
+Whole clampWhole(const IntKind& kind, double n)
+{
+    Whole lo;
+    Whole hi;
+    wholeRange(kind, lo, hi);
+    if (std::isnan(n)) return Whole();
+    const double rounded = std::round(n);
+    if (rounded <= wholeNumber(lo)) return lo;
+    if (rounded >= wholeNumber(hi)) return hi;
+    Whole out;
+    out.negative = rounded < 0;
+    out.magnitude = static_cast<std::uint64_t>(std::fabs(rounded));
+    return out;
+}
+
+// --- Les nombres saisis ----------------------------------------------------------------------------------------------
+
+// Où finit le nombre qui commence en s[at] — des chiffres, une virgule ou un point, un exposant — ; « at » s'il n'y en a pas.
+std::size_t numberEnd(const std::string& s, std::size_t at)
+{
+    std::size_t k = at;
+    const auto digits = [&]() {
+        const std::size_t from = k;
+        while (k < s.size() && s[k] >= '0' && s[k] <= '9') ++k;
+        return k > from;
+    };
+    const bool whole = digits();
+    bool part = false;
+    if (k < s.size() && (s[k] == '.' || s[k] == ',')) {
+        ++k;
+        part = digits();
+        if (!whole && !part) return at;
+    } else if (!whole) return at;
+    if (k < s.size() && (s[k] == 'e' || s[k] == 'E')) {
+        const std::size_t mark = k;
+        ++k;
+        if (k < s.size() && (s[k] == '+' || s[k] == '-')) ++k;
+        if (!digits()) k = mark;
+    }
+    return k;
+}
+
+double decimalOf(std::string word)
+{
+    for (char& ch : word)
+        if (ch == ',') ch = '.';
+    return std::strtod(word.c_str(), nullptr);
+}
+
+// Un nombre saisi (Number(texte), la virgule décimale acceptée) : faux si ce n'en est pas un.
+bool parseFloat(const std::string& text, double& out)
+{
+    const std::string word = trimmed(text);
+    if (word.empty()) return false;
+    std::size_t at = 0;
+    if (word[at] == '+' || word[at] == '-') ++at;
+    if (word.compare(at, std::string::npos, "Infinity") == 0) {
+        out = word[0] == '-' ? -HUGE_VAL : HUGE_VAL;
+        return true;
+    }
+    const std::size_t end = numberEnd(word, at);
+    if (end == at || end != word.size()) return false;
+    out = decimalOf(word);
+    return true;
+}
+
+// --- Les complexes : [réel, imaginaire] ------------------------------------------------------------------------------
+
+void complexOf(const JsonValue* v, double& re, double& im)
+{
+    re = 0;
+    im = 0;
+    if (!v) return;
+    if (v->kind == JsonKind::Array) {
+        if (v->items.size() > 0) re = numberOr(&v->items[0], 0);
+        if (v->items.size() > 1) im = numberOr(&v->items[1], 0);
+        if (std::isnan(re)) re = 0;
+        if (std::isnan(im)) im = 0;
+        return;
+    }
+    const double n = numberOr(v, 0);
+    re = std::isfinite(n) ? n : 0;
+}
+
+// 1+2i, 0.5-3i, 3+0i : comme le programme les écrit.
+std::string complexText(const JsonValue* v)
+{
+    double re = 0;
+    double im = 0;
+    complexOf(v, re, im);
+    return jsNumber(re) + (std::signbit(im) ? "-" : "+") + jsNumber(std::fabs(im)) + "i";
+}
+
+// Lit un complexe : « 1+2i », « 3-0,5i », « 2i », « -i », « 4 » ; i ou j, les espaces ignorés.
+bool parseComplex(const std::string& text, double& re, double& im)
+{
+    std::string t;
+    for (const char ch : text)
+        if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') t += ch;
+    if (t.empty()) return false;
+    std::size_t at = 0;
+    const char first = t[0] == '+' || t[0] == '-' ? t[0] : 0;
+    if (first) at = 1;
+    const std::size_t one = numberEnd(t, at);
+    const auto unit = [&](std::size_t k) { return k + 1 == t.size() && (t[k] == 'i' || t[k] == 'j'); };
+    if (one > at && one == t.size()) {   // un réel
+        re = decimalOf(t);
+        im = 0;
+        return true;
+    }
+    if (one < t.size() && unit(one)) {   // un imaginaire seul : « 2i », « -i »
+        re = 0;
+        im = (first == '-' ? -1.0 : 1.0) * (one > at ? decimalOf(t.substr(at, one - at)) : 1.0);
+        return true;
+    }
+    if (one == at || one >= t.size() || (t[one] != '+' && t[one] != '-')) return false;
+    const char second = t[one];
+    const std::size_t two = numberEnd(t, one + 1);
+    if (two >= t.size() || !unit(two)) return false;
+    re = decimalOf(t.substr(0, one));
+    im = (second == '-' ? -1.0 : 1.0) * (two > one + 1 ? decimalOf(t.substr(one + 1, two - one - 1)) : 1.0);
+    return true;
+}
+
+// --- Écrire une valeur lue -------------------------------------------------------------------------------------------
+
+void dump(const JsonValue& v, std::string& out)
+{
+    switch (v.kind) {
+        case JsonKind::Null: out += "null"; break;
+        case JsonKind::Bool: out += v.boolean ? "true" : "false"; break;
+        case JsonKind::Number: out += flrt::shortest_text(v.number); break;
+        case JsonKind::String: out += flrt::json_quoted(v.text); break;
+        case JsonKind::Array:
+            out += '[';
+            for (std::size_t k = 0; k < v.items.size(); ++k) {
+                if (k) out += ',';
+                dump(v.items[k], out);
+            }
+            out += ']';
+            break;
+        case JsonKind::Object:
+            out += '{';
+            for (std::size_t k = 0; k < v.members.size(); ++k) {
+                if (k) out += ',';
+                out += flrt::json_quoted(v.members[k].name) + ":";
+                dump(v.members[k].value, out);
+            }
+            out += '}';
+            break;
+    }
+}
+
+std::string dumped(const JsonValue& v)
+{
+    std::string out;
+    dump(v, out);
+    return out;
+}
+
+bool truthy(const JsonValue* v)
+{
+    return v && ((v->kind == JsonKind::Bool && v->boolean) || (v->kind == JsonKind::Number && v->number != 0) || (v->kind == JsonKind::String && !v->text.empty()));
+}
+
+// Le nom de la valeur d'une énumération d'après son entier ; « unknown » pour celle qu'elle n'a pas.
+std::string enumName(const TypeDef* t, const JsonValue* v, bool mark)
+{
+    if (!t) return std::string();
+    if (!v || v->kind == JsonKind::Null) return t->values.empty() ? std::string() : t->values.front().name;
+    const double n = numberOr(v, std::nan(""));
+    for (const TypeValue& value : t->values)
+        if (value.value == n) return value.name;
+    return mark ? "? (" + (std::isnan(n) ? std::string("?") : jsNumber(n)) + ")" : std::string();
+}
+
+std::string replaced(std::string s, char from, const char* to)
+{
+    std::string out;
+    for (const char ch : s) {
+        if (ch == from) out += to;
+        else out += ch;
+    }
+    return out;
+}
+
+// Une chaîne à saisir entre guillemets : vide, des espaces au bord, un « = » (pour une clé), un guillemet au début, une fin
+// de ligne. Sinon, telle quelle.
+std::string quotedIf(const std::string& s, bool isKey)
+{
+    const bool needs = s.empty() || trimmed(s) != s || (isKey && s.find('=') != std::string::npos) || s[0] == '"' || s.find('\n') != std::string::npos ||
+                       s.find('\r') != std::string::npos;
+    return needs ? flrt::json_quoted(s) : s;
+}
+
+std::string valueText(const Types& types, const std::string& type, const JsonValue* value, const std::string& intBase);
+
+// Les entrées d'un dictionnaire dans l'ordre où le programme les range : des entiers croissants, des chaînes dans l'ordre
+// de leurs octets.
+std::vector<const flrt::JsonMember*> sortedEntries(const std::string& key, const JsonValue* value)
+{
+    std::vector<const flrt::JsonMember*> entries;
+    if (!value || value->kind != JsonKind::Object) return entries;
+    for (const flrt::JsonMember& m : value->members) entries.push_back(&m);
+    if (isIntBase(key)) {
+        const auto whole = [](const std::string& k, double& n) {
+            const std::size_t from = !k.empty() && k[0] == '-' ? 1 : 0;
+            if (k.size() <= from || k.find_first_not_of("0123456789", from) != std::string::npos) return false;
+            n = std::strtod(k.c_str(), nullptr);
+            return true;
+        };
+        std::stable_sort(entries.begin(), entries.end(), [&](const flrt::JsonMember* a, const flrt::JsonMember* b) {
+            double x = 0;
+            double y = 0;
+            const bool hasX = whole(a->name, x);
+            const bool hasY = whole(b->name, y);
+            if (!hasX || !hasY) return hasX && !hasY;
+            return x < y;
+        });
+    } else {
+        std::stable_sort(entries.begin(), entries.end(), [](const flrt::JsonMember* a, const flrt::JsonMember* b) { return a->name < b->name; });
+    }
+    return entries;
+}
+
+// Le texte de saisie d'une valeur, celui que parseValue relit : « 2.5 », « 1; 2.5; 4 », « 0x0FFF » (types.js, valueText).
+std::string valueText(const Types& types, const std::string& type, const JsonValue* value, const std::string& intBase)
+{
+    const Split s = splitType(type);
+    if (s.base == "mat") return valueText(types, "f64[][]", value, std::string());
+    if (s.base == "image" || s.base == "sound" || isClusterBase(types, s.base)) return std::string();
+    IntKind kind;
+    if (s.base == "dict") {
+        std::string out;
+        IntKind keyKind;
+        const bool intKey = intKind(s.key, keyKind);
+        const std::string itemBase = splitType(s.item).base;
+        for (const flrt::JsonMember* entry : sortedEntries(s.key, value)) {
+            if (!out.empty()) out += '\n';
+            if (intKey) {
+                JsonValue k;
+                k.kind = JsonKind::String;
+                k.text = entry->name;
+                out += wholeText(wholeOf(&k), intBase, keyKind);
+            } else out += quotedIf(entry->name, true);
+            out += " = ";
+            if (itemBase == "string") out += quotedIf(entry->value.kind == JsonKind::String ? entry->value.text : std::string(), false);
+            else out += valueText(types, s.item, &entry->value, std::string());
+        }
+        return out;
+    }
+    const TypeDef* named = typeNamed(types, s.base);
+    const auto scalar = [&](const JsonValue* v) -> std::string {
+        if (s.base == "string") return v && v->kind == JsonKind::String ? v->text : std::string();
+        if (s.base == "bool") return truthy(v) ? "vrai" : "faux";
+        if (intKind(s.base, kind)) return wholeText(wholeOf(v), intBase, kind);
+        if (s.base == "c64") return complexText(v);
+        if (named) return enumName(named, v, true);
+        const double n = numberOr(v, 0);
+        return jsNumber(std::isfinite(n) ? n : 0);
+    };
+    if (s.rank == 0) return scalar(value);
+    static const std::vector<JsonValue> kNone;
+    const std::vector<JsonValue>& items = value && value->kind == JsonKind::Array ? value->items : kNone;
+    std::string out;
+    if (s.rank > 1) {
+        const std::string row = makeType(s.base, s.rank - 1);
+        for (std::size_t k = 0; k < items.size(); ++k) {
+            if (k) out += '\n';
+            out += valueText(types, row, &items[k], intBase);
+        }
+        return out;
+    }
+    for (std::size_t k = 0; k < items.size(); ++k) {
+        const JsonValue* v = &items[k];
+        if (s.base == "string") {
+            if (k) out += '\n';
+            out += replaced(v->kind == JsonKind::String ? v->text : std::string(), '\n', " ");
+            continue;
+        }
+        if (k) out += "; ";
+        if (s.base == "bool") out += truthy(v) ? "V" : "F";
+        else out += scalar(v);
+    }
+    return out;
+}
+
+// Un nombre écrit à la française, deux décimales au plus : la durée d'un son.
+std::string frenchNumber(double n)
+{
+    std::string s = fixedText(n, 2);
+    while (!s.empty() && s.back() == '0') s.pop_back();
+    if (!s.empty() && s.back() == '.') s.pop_back();
+    return replaced(s, '.', ",");
+}
+
+// Une valeur écrite pour être lue : celle d'un indicateur, d'un champ au repos (elements.js, shownText). intBase : la
+// base dans laquelle ses entiers s'écrivent.
+std::string shownText(const Types& types, const std::string& type, const JsonValue* value, const JsonValue* props, const std::string& intBase)
+{
+    const Split s = splitType(type);
+    if (type == "image") {
+        const double w = value && value->kind == JsonKind::Object ? numberOf(*value, "w", 0) : 0;
+        const double h = value && value->kind == JsonKind::Object ? numberOf(*value, "h", 0) : 0;
+        return w > 0 ? "image " + jsNumber(w) + " × " + jsNumber(h) : std::string("image vide");
+    }
+    if (type == "sound") {
+        const double n = value && value->kind == JsonKind::Object ? numberOf(*value, "n", 0) : 0;
+        if (!(n > 0)) return "son vide";
+        const double fe = numberOf(*value, "fe", 0);
+        const double voices = numberOf(*value, "voies", 0);
+        return "son de " + frenchNumber(fe > 0 ? n / fe : 0) + " s, " + jsNumber(fe) + " Hz, " + (voices == 1 ? std::string("mono") : voices == 2 ? std::string("stéréo") : jsNumber(voices) + " voies");
+    }
+    if (s.rank == 0 && s.base == "string" && value && value->kind == JsonKind::Object) {
+        // Des octets qui ne sont pas du texte : en hexadécimal.
+        const std::string hex = textOf(*value, "hex");
+        std::string out = "octets : ";
+        for (std::size_t k = 0; k < hex.size(); ++k) {
+            if (k > 0 && k % 2 == 0) out += ' ';
+            out += hex[k] >= 'a' && hex[k] <= 'f' ? static_cast<char>(hex[k] - 'a' + 'A') : hex[k];
+        }
+        return out;
+    }
+    if (s.rank == 0 && isFloatBase(s.base)) return floatShown(numberOr(value, std::nan("")), props);
+    IntKind kind;
+    if (s.rank == 0 && intKind(s.base, kind)) return wholeText(wholeOf(value), intBase, kind);
+    if (isScalarCluster(types, type)) return std::string();
+    if (!isEditable(types, type)) {
+        if (s.rank == 0) return std::string();
+        const std::size_t count = value && value->kind == JsonKind::Array ? value->items.size() : 0;
+        return "tableau de " + std::to_string(count) + " éléments";
+    }
+    return valueText(types, type, value, intBase);
+}
+
+// Une valeur sur une ligne, pour la liste d'un tableau : un cluster par le nom de ses champs, une énumération par le nom
+// de sa valeur (elements.js, lineText).
+std::string lineText(const Types& types, const std::string& type, const JsonValue* x, const JsonValue* props, const std::string& intBase)
+{
+    const Split s = splitType(type);
+    if (s.base == "dict") return isEditable(types, type) ? replaced(valueText(types, type, x, std::string()), '\n', " ; ") : std::string("dictionnaire");
+    if (s.rank > 0) {
+        std::string out = "[";
+        if (x && x->kind == JsonKind::Array) {
+            for (std::size_t k = 0; k < x->items.size(); ++k) out += (k ? ", " : "") + lineText(types, makeType(s.base, s.rank - 1), &x->items[k], props, intBase);
+        }
+        return out + "]";
+    }
+    if (const TypeDef* named = typeNamed(types, s.base)) {
+        if (named->kind == "enum") return enumName(named, x, false);
+        std::string out = "{";
+        bool first = true;
+        for (const TypeField& f : named->fields) {
+            out += (first ? "" : ", ") + f.name + ": " + lineText(types, f.type, x && x->kind == JsonKind::Object ? member(*x, f.id) : nullptr, nullptr, std::string());
+            first = false;
+        }
+        return out + "}";
+    }
+    if (type == "bool") return truthy(x) ? "vrai" : "faux";
+    if (type == "c64") return complexText(x);
+    if (type == "string" && x && x->kind == JsonKind::String) return x->text;
+    return shownText(types, type, x, props, intBase);
+}
+
+// --- Lire une valeur saisie : le texte qu'un emplacement lit (types.js, parseValue) ----------------------------------
+
+bool parseScalar(const Types& types, const std::string& base, const std::string& text, std::string& wire)
+{
+    if (base == "string") {
+        wire = flrt::json_quoted(text);
+        return true;
+    }
+    if (base == "c64") {
+        double re = 0;
+        double im = 0;
+        if (!parseComplex(text, re, im)) return false;
+        wire = "[" + floatWire(re) + "," + floatWire(im) + "]";
+        return true;
+    }
+    const std::string word = trimmed(text);
+    if (base == "bool") {
+        const std::string k = lowered(word);
+        if (k == "v" || k == "vrai" || k == "true" || k == "t" || k == "oui" || k == "1") wire = "true";
+        else if (k == "f" || k == "faux" || k == "false" || k == "non" || k == "0") wire = "false";
+        else return false;
+        return true;
+    }
+    if (const TypeDef* named = typeNamed(types, base)) {
+        // Une énumération se saisit par le nom de l'une de ses valeurs.
+        if (named->kind != "enum") return false;
+        for (const TypeValue& value : named->values) {
+            if (value.name != word) continue;
+            wire = jsNumber(value.value);
+            return true;
+        }
+        return false;
+    }
+    IntKind kind;
+    const bool whole = intKind(base, kind);
+    if (whole) {
+        // 0x1F, 0b0101_1010, -0x10 : comme dans le programme. Un nombre à virgule s'arrondit, plus bas.
+        Whole value;
+        if (parseInteger(word, kind, value)) {
+            wire = wholeWire(value);
+            return true;
+        }
+        const std::size_t at = !word.empty() && (word[0] == '+' || word[0] == '-') ? 1 : 0;
+        if (word.size() > at + 1 && word[at] == '0' && (word[at + 1] == 'x' || word[at + 1] == 'X' || word[at + 1] == 'b' || word[at + 1] == 'B')) return false;
+    }
+    double n = 0;
+    if (!parseFloat(word, n)) return false;
+    wire = whole ? wholeWire(clampWhole(kind, n)) : floatWire(n);
+    return true;
+}
+
+// Où finit la chaîne entre guillemets qui commence la ligne : l'indice qui suit son guillemet fermant ; npos s'il n'y en a pas.
+std::size_t quotedEnd(const std::string& line)
+{
+    for (std::size_t k = 1; k < line.size(); ++k) {
+        if (line[k] == '\\') ++k;
+        else if (line[k] == '"') return k + 1;
+    }
+    return std::string::npos;
+}
+
+// Une chaîne JSON entre guillemets : sa valeur ; faux si ce n'en est pas une.
+bool unquoted(const std::string& text, std::string& out)
+{
+    try {
+        const JsonValue v = flrt::JsonReader(text).document();
+        if (v.kind != JsonKind::String) return false;
+        out = v.text;
+        return true;
+    } catch (const flrt::JsonFault&) {
+        return false;
+    }
+}
+
+// Les entrées saisies d'un dictionnaire : une par ligne, « clé = valeur » ; une ligne vide ne compte pas.
+bool parseDict(const Types& types, const std::string& type, const std::string& text, std::string& wire)
+{
+    const Split s = splitType(type);
+    const std::string valueBase = splitType(s.item).base;
+    IntKind keyKind;
+    const bool intKey = intKind(s.key, keyKind);
+    std::set<std::string> seen;
+    std::string out = "{";
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        const std::size_t end = (std::min)(text.find('\n', at), text.size());
+        const std::string line = trimmed(text.substr(at, end - at));
+        at = end + 1;
+        if (line.empty()) continue;
+        std::string k;
+        std::string rest;
+        if (line[0] == '"') {
+            const std::size_t close = quotedEnd(line);
+            if (close == std::string::npos || !unquoted(line.substr(0, close), k)) return false;
+            rest = line.substr(close);
+            std::size_t skip = 0;
+            while (skip < rest.size() && (rest[skip] == ' ' || rest[skip] == '\t')) ++skip;
+            if (skip >= rest.size() || rest[skip] != '=') return false;
+            rest.erase(0, skip + 1);
+        } else {
+            const std::size_t eq = line.find('=');
+            if (eq == std::string::npos) return false;
+            k = trimmed(line.substr(0, eq));
+            rest = line.substr(eq + 1);
+        }
+        if (intKey) {
+            Whole key;
+            if (!parseInteger(k, keyKind, key)) return false;
+            k = (key.negative && key.magnitude != 0 ? "-" : "") + std::to_string(key.magnitude);
+        }
+        if (!seen.insert(k).second) return false;
+        const std::string v = trimmed(rest);
+        std::string value;
+        if (valueBase == "string") {
+            std::string plain = v;
+            if (!v.empty() && v[0] == '"') unquoted(v, plain);
+            value = flrt::json_quoted(plain);
+        } else if (!parseScalar(types, valueBase, v, value)) return false;
+        if (out.size() > 1) out += ',';
+        out += flrt::json_quoted(k) + ":" + value;
+    }
+    wire = out + "}";
+    return true;
+}
+
+// Lit une valeur saisie : faux si le texte ne convient pas au type.
+bool parseValue(const Types& types, const std::string& type, const std::string& text, std::string& wire)
+{
+    const Split s = splitType(type);
+    if (s.base == "mat") {
+        // Une rangée par ligne, toutes de même longueur.
+        if (!parseValue(types, "f64[][]", text, wire)) return false;
+        const JsonValue rows = flrt::JsonReader(wire).document();
+        for (const JsonValue& row : rows.items)
+            if (row.items.size() != rows.items.front().items.size()) return false;
+        return true;
+    }
+    if (s.base == "dict") return isWritableDict(type) && parseDict(types, type, text, wire);
+    if (s.rank == 0) return parseScalar(types, s.base, text, wire);
+    if (!isEditable(types, type)) return false;
+    std::string source;
+    for (const char ch : text)
+        if (ch != '\r') source += ch;
+    const bool named = isEnumBase(types, s.base);   // les noms d'une énumération peuvent contenir des espaces : seul le point-virgule les sépare
+    const auto row = [&](const std::string& line, std::string& out) {
+        out = "[";
+        std::size_t k = 0;
+        while (k <= line.size()) {
+            std::size_t end = k;
+            while (end < line.size() && line[end] != ';' && (named || (line[end] != ' ' && line[end] != '\t' && line[end] != '\n'))) ++end;
+            const std::string word = trimmed(line.substr(k, end - k));
+            k = end + 1;
+            if (word.empty()) continue;
+            std::string item;
+            if (!parseScalar(types, s.base, word, item)) return false;
+            if (out.size() > 1) out += ',';
+            out += item;
+        }
+        out += "]";
+        return true;
+    };
+    if (s.rank > 1) {
+        std::string out = "[";
+        std::size_t at = 0;
+        while (at <= source.size()) {
+            const std::size_t end = (std::min)(source.find('\n', at), source.size());
+            const std::string line = source.substr(at, end - at);
+            at = end + 1;
+            if (trimmed(line).empty()) continue;
+            std::string items;
+            if (!row(line, items)) return false;
+            if (out.size() > 1) out += ',';
+            out += items;
+        }
+        wire = out + "]";
+        return true;
+    }
+    if (s.base == "string") {
+        std::string out = "[";
+        if (!source.empty()) {
+            std::size_t at = 0;
+            while (at <= source.size()) {
+                const std::size_t end = (std::min)(source.find('\n', at), source.size());
+                if (out.size() > 1) out += ',';
+                out += flrt::json_quoted(source.substr(at, end - at));
+                at = end + 1;
+            }
+        }
+        wire = out + "]";
+        return true;
+    }
+    return row(named ? replaced(source, '\n', ";") : source, wire);
+}
+
+// La valeur de départ d'un type, telle qu'elle voyage : 0, faux, un texte vide, un tableau vide ; la première valeur d'une
+// énumération ; pour un cluster, celles de ses champs.
+std::string defaultWire(const Types& types, const std::string& type, int depth = 0)
+{
+    const Split s = splitType(type);
+    if (s.base == "dict") return "{}";
+    if (s.rank > 0 || s.base == "mat") return "[]";
+    if (const TypeDef* named = typeNamed(types, s.base)) {
+        if (named->kind == "enum") return named->values.empty() ? std::string("0") : jsNumber(named->values.front().value);
+        std::string out = "{";
+        if (depth < 16) {
+            for (const TypeField& f : named->fields) {
+                if (!onPanel(types, f.type)) continue;
+                if (out.size() > 1) out += ',';
+                out += flrt::json_quoted(f.id) + ":" + (f.hasInitial && !isScalarCluster(types, f.type) ? dumped(f.initial) : defaultWire(types, f.type, depth + 1));
+            }
+        }
+        return out + "}";
+    }
+    if (s.base == "bool") return "false";
+    if (s.base == "string") return "\"\"";
+    if (s.base == "c64") return "[0,0]";
+    if (s.base == "image" || s.base == "sound") return "null";
+    return "0";
+}
+
+JsonValue jsonOf(const std::string& text)
+{
+    try {
+        return flrt::JsonReader(text).document();
+    } catch (const flrt::JsonFault&) {
+        return JsonValue();
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// L'état de la fenêtre
+// ----------------------------------------------------------------------------------------------------------------------
+
+// Ce que la fenêtre garde d'un indicateur tracé : ses écritures, une par point du graphe déroulant.
+struct Trail {
+    std::vector<double> n;      // le rang de l'écriture
+    std::vector<double> t;      // son instant, en secondes
+    std::vector<double> v;      // sa valeur
+    std::uint64_t count = 0;
+    std::uint64_t seen = 0;
+    std::size_t limit = kTrail;
+};
+
+struct Shown {
+    JsonValue value;            // la dernière valeur lue ; avant, sa valeur de départ
+    bool has = false;           // le programme l'a dite
+    Trail trail;
+};
+
+// Ce qu'une partie d'élément qui se règle garde d'une image à la suivante : un bouton, un champ, une glissière.
+struct Part {
+    std::string text;           // la saisie en cours
+    bool active = false;        // le champ a le clavier
+    bool invalid = false;       // ce qui y est écrit ne convient pas
+    bool down = false;          // un bouton tenu
+    bool byKey = false;         // … par le clavier
+    bool on = false;            // ce qu'un booléen montre
+    double number = 0;          // ce qu'une glissière montre pendant qu'on la tire
+    bool dragging = false;
+    bool open = false;          // une liste déroulante dépliée
+    int row = 0;                // … et la ligne que le clavier y désigne
+    float scroll = 0;           // ce qu'une liste doit défiler à sa prochaine image
+    std::string refusal;        // pourquoi le programme a refusé son dernier réglage
+};
+
+// Ce qu'un graphe garde : son zoom, ses courbes cachées, le rectangle qu'on y tire.
+struct PlotView {
+    std::set<std::size_t> hidden;
+    bool zoomed = false;
+    double xa = 0;
+    double xb = 1;
+    double ya = 0;
+    double yb = 1;
+    bool dragging = false;
+    float x0 = 0;
+    float y0 = 0;
+    float x1 = 0;
+    float y1 = 0;
+    std::string kind;
+};
+
+// Un arrêt de la touche Tab : ce qui prend le clavier dans la fenêtre.
+struct Stop {
+    std::string key;
+    int rank = 0;
+    bool text = false;          // un champ de saisie : c'est Dear ImGui qui lui donne le clavier
+};
+
+struct Texture {
+    SDL_Texture* texture = nullptr;
+    float w = 0;
+    float h = 0;
+};
+
+struct State {
+    Vue vue;
+    std::map<std::string, Shown> shown;     // la dernière valeur lue de chaque variable, par identifiant
+    std::uint64_t seen = 0;                 // la version du registre déjà lue
+    bool ended = false;                     // le diagramme a fini
+    int code = 0;                           // sur ce code
+    std::string error;                      // sur cette erreur
+    int frames = 3;                         // les images encore à dessiner avant d'attendre un événement
+    std::map<std::string, Part> parts;      // par clé : « consigne », « reglages/f2 »
+    std::map<std::string, PlotView> plots;
+    std::map<std::string, Texture> images;  // les images de la vue, par nom de fichier
+    std::map<std::string, JsonValue> defaults;   // la valeur de départ d'un type, lue une fois
+    std::map<std::string, std::string> said;   // ce que chaque élément montre, pour les essais
+    std::map<std::string, ImVec4> zones;    // où se trouve chaque partie qui se règle : là où les essais cliquent
+    std::map<std::string, ImVec4> rects;    // la boîte de chaque élément dessiné, en pixels du modèle : x, y, largeur, hauteur
+    float zoneK = 1;                        // l'échelle de la zone à la dernière image, et son coin
+    ImVec2 zoneOrigin{0, 0};
+    int iconW = 0;                          // l'icône donnée à la fenêtre
+    int iconH = 0;
+    long long drawn = 0;                    // les images dessinées
+    // Le clavier.
+    std::string focus;                      // l'arrêt qui l'a
+    bool focusVisible = false;              // c'est le clavier qui l'y a mené : son cerne se dessine
+    std::string focusAsk;                   // le champ de saisie qui doit le prendre à sa prochaine image
+    std::string focusAsked;                 // … à qui Dear ImGui le donne, une image ou deux plus tard
+    int focusWait = 0;
+    std::vector<Stop> stops;                // les arrêts de cette image, dans l'ordre du dessin
+    std::vector<Stop> order;                // ceux de l'image d'avant, dans l'ordre de la touche Tab
+    bool popup = false;                     // une liste déroulante était dépliée à l'image d'avant : le clavier est à elle
+    bool popupNow = false;                  // … et l'est à cette image
+    bool clickTaken = false;                // le clic de cette image est allé à un arrêt de la touche Tab
+    // Les écrans.
+    std::size_t screen = 0;                 // celui qu'on voit
+    std::size_t screenNext = 0;             // celui qu'on verra à l'image suivante
+    bool leaving = false;                   // … : cette image est la dernière de celui qu'on voit
+    const Var* screenVar = nullptr;         // la variable qui le dit
+    bool screenFree = true;                 // la fenêtre en change d'elle-même ; faux : seul le diagramme le fait
+    bool screenTold = false;                // la variable a dit une première fois ce qu'elle vaut
+    std::string screenValue;                // ce qu'elle valait à la dernière lecture
+    // La boîte de dialogue montrée.
+    std::uint64_t dialogId = 0;
+    bool dialogShown = false;
+    Dialog dialog;
+    std::string dialogText;
+    std::string dialogRefusal;
+    bool dialogFocus = false;
+    int dialogButton = 0;                   // le bouton que le clavier désigne ; -1 : la saisie
+    bool dialogKeys = false;                // … et il l'a désigné : son cerne se dessine
+    bool dialogTyping = false;              // sa saisie a le clavier : ce qu'on frappe y va
+    // La ligne d'état, en bas à droite.
+    std::string status;
+    bool statusError = false;
+    bool statusSaid = false;                // la fin du diagramme y a été dite
+};
+
+void feed(Trail& trail, std::uint64_t at, const std::vector<Sample>& samples)
+{
+    std::size_t skip = 0;
+    if (at < trail.seen) skip = static_cast<std::size_t>(trail.seen - at);
+    else if (at > trail.seen) {
+        trail.count += at - trail.seen;   // des écritures ont échappé : une coupure dans la courbe
+        if (!trail.v.empty()) {
+            trail.n.push_back(static_cast<double>(trail.count - 1));
+            trail.t.push_back(trail.t.back());
+            trail.v.push_back(std::nan(""));
+        }
+    }
+    for (std::size_t k = skip; k < samples.size(); ++k) {
+        trail.n.push_back(static_cast<double>(trail.count++));
+        trail.t.push_back(samples[k].t);
+        trail.v.push_back(samples[k].v);
+    }
+    trail.seen = (std::max)(trail.seen, at + samples.size());
+    const std::size_t limit = (std::max)(std::size_t{1}, trail.limit);
+    if (trail.v.size() > limit) {
+        const auto extra = static_cast<std::ptrdiff_t>(trail.v.size() - limit);
+        trail.n.erase(trail.n.begin(), trail.n.begin() + extra);
+        trail.t.erase(trail.t.begin(), trail.t.begin() + extra);
+        trail.v.erase(trail.v.begin(), trail.v.begin() + extra);
+    }
+}
+
+// Lit dans le registre ce qui a changé depuis la dernière image. Rend vrai s'il y avait quelque chose.
+bool pull(State& st)
+{
+    Registry& r = registry();
+    // La version d'abord, les valeurs ensuite : un changement qui arrive entre les deux sera lu deux fois, jamais perdu.
+    const std::uint64_t version = r.version.load();
+    if (version == st.seen) return false;
+    std::vector<std::pair<std::string, std::string>> changed;
+    bool done = false;
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        // La fin d'abord, son erreur ensuite : le diagramme écrit l'erreur avant de dire qu'il a fini, et une fin lue ici
+        // a donc toujours la sienne.
+        done = r.done.load();
+        std::string json;
+        std::vector<Sample> samples;
+        for (const Slot* slot : r.slots) {
+            samples.clear();
+            std::uint64_t before = 0;
+            if (slot->trail(st.seen, version, samples, before)) feed(st.shown[slot->id].trail, before, samples);
+            std::uint64_t at = 0;
+            json.clear();
+            if (slot->snapshot(st.seen, json, at)) changed.emplace_back(slot->id, json);
+        }
+        for (const auto& entry : r.gone) {
+            const std::vector<Sample>& kept = entry.second.trail;
+            std::size_t from = kept.size();
+            while (from > 0 && kept[from - 1].version > st.seen) --from;
+            std::size_t to = from;
+            while (to < kept.size() && kept[to].version <= version) ++to;
+            if (to > from) feed(st.shown[entry.first].trail, entry.second.before + from, std::vector<Sample>(kept.begin() + static_cast<std::ptrdiff_t>(from), kept.begin() + static_cast<std::ptrdiff_t>(to)));
+            if (entry.second.changed > st.seen) changed.emplace_back(entry.first, entry.second.json);
+        }
+        if (r.dialogOpen && !r.answered && r.dialogId != st.dialogId) {
+            st.dialogId = r.dialogId;
+            st.dialog = r.dialog;
+            st.dialogText = r.dialog.value;
+            st.dialogRefusal.clear();
+            st.dialogShown = true;
+            st.dialogFocus = true;
+            st.dialogButton = r.dialog.kind == "input" ? -1 : 0;   // Entrée vaut le premier bouton : lui a le clavier, ou la saisie
+            st.dialogKeys = false;
+            st.dialogTyping = false;
+            st.frames = 3;   // une boîte prend sa taille en deux images
+        }
+        if (!r.dialogOpen && st.dialogShown) {
+            st.dialogShown = false;
+            st.frames = 3;
+        }
+        st.error = r.error;
+    }
+    st.ended = done;
+    st.code = r.code.load();
+    for (const auto& entry : changed) {
+        try {
+            Shown& s = st.shown[entry.first];
+            s.value = flrt::JsonReader(entry.second).document();
+            s.has = true;
+        } catch (const flrt::JsonFault&) {
+            // une valeur qui ne se lit pas garde la précédente
+        }
+    }
+    st.seen = version;
+    return true;
+}
+
+// Règle une commande. Faux, et pourquoi, si le programme la refuse.
+bool assign(const std::string& id, const std::string& json, bool latch, bool held, std::string& refusal)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    for (Slot* slot : r.slots) {
+        if (slot->id != id || !slot->control) continue;
+        refusal.clear();
+        const bool ok = slot->assign(json, latch && !slot->everyone, held, refusal);
+        // Pour les essais : chaque réglage que la fenêtre fait, et l'instant.
+        static const bool traced = std::getenv("FILAIRE_BUREAU_TRACE") != nullptr;
+        if (traced) {
+            std::fprintf(stderr, "IHM : %8.3f s  %s = %s%s%s%s\n", elapsed(), slot->name.c_str(), json.c_str(), latch ? " (armé)" : "", held ? " (tenu)" : "", ok ? "" : " REFUSÉ");
+            std::fflush(stderr);
+        }
+        return ok;
+    }
+    refusal.clear();
+    return false;
+}
+
+void release(const std::string& id)
+{
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    for (Slot* slot : r.slots)
+        if (slot->id == id && slot->control) slot->release();
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Le clavier : qui l'a, et la touche Tab
+// ----------------------------------------------------------------------------------------------------------------------
+
+// Rend le clavier à personne.
+void blur(State& st)
+{
+    st.focus.clear();
+    st.focusAsk.clear();
+    st.focusAsked.clear();
+    ImGui::ClearActiveID();
+}
+
+void focusTo(State& st, const Stop& stop)
+{
+    st.focus = stop.key;
+    st.focusVisible = true;
+    st.focusAsked.clear();
+    if (stop.text) {
+        st.focusAsk = stop.key;   // Dear ImGui le lui donnera quand il se dessinera
+    } else {
+        st.focusAsk.clear();
+        ImGui::ClearActiveID();   // un champ qui l'avait le perd : sa saisie est prise
+    }
+    st.frames = 3;
+}
+
+// La touche Tab, avant de dessiner : ce qui a un rang d'abord, du plus petit au plus grand, puis le reste dans l'ordre
+// du dessin ; après le dernier, le premier. Sans rien qui ait le clavier, Tab prend le premier arrêt, Maj+Tab le dernier.
+void tabbing(State& st)
+{
+    // Les arrêts de l'image d'avant, dans l'ordre de la touche.
+    st.order.clear();
+    for (const Stop& stop : st.stops)
+        if (stop.rank > 0) st.order.push_back(stop);
+    std::stable_sort(st.order.begin(), st.order.end(), [](const Stop& a, const Stop& b) { return a.rank < b.rank; });
+    for (const Stop& stop : st.stops)
+        if (stop.rank <= 0) st.order.push_back(stop);
+    st.stops.clear();
+    const ImGuiIO& io = ImGui::GetIO();
+    if (st.dialogShown || st.order.empty()) return;   // une liste dépliée se replie sur Tab, et le clavier passe au suivant
+    if (!ImGui::IsKeyPressed(ImGuiKey_Tab, true) || io.KeyCtrl || io.KeyAlt || io.KeySuper) return;
+    std::ptrdiff_t at = -1;
+    for (std::size_t k = 0; k < st.order.size(); ++k)
+        if (st.order[k].key == st.focus) at = static_cast<std::ptrdiff_t>(k);
+    const auto count = static_cast<std::ptrdiff_t>(st.order.size());
+    const std::ptrdiff_t next = io.KeyShift ? (at <= 0 ? count - 1 : at - 1) : (at < 0 || at == count - 1 ? 0 : at + 1);
+    focusTo(st, st.order[static_cast<std::size_t>(next)]);
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Ce qui prend le pointeur et le clavier
+// ----------------------------------------------------------------------------------------------------------------------
+
+struct Touch {
+    bool pressed = false;    // appuyé à l'instant : le bouton de la souris, ou Espace, ou Entrée
+    bool released = false;   // relâché à l'instant
+    bool over = false;       // … le pointeur encore dessus (toujours vrai au clavier)
+    bool byKey = false;      // c'est le clavier
+    bool held = false;       // la souris le tient
+    bool hovered = false;
+    bool clicked = false;    // un clic entier : appuyé, puis relâché dessus
+    bool focus = false;      // il a le clavier
+    bool ring = false;       // … et le clavier l'y a mené : son cerne se dessine
+};
+
+// Une zone qui prend le pointeur, sans rien dessiner. tabStop : la touche Tab s'y arrête, Espace et Entrée l'actionnent.
+Touch hotZone(const Ctx& g, State& st, const std::string& key, float x, float y, float w, float h, int rank, bool tabStop = true, bool enabled = true)
+{
+    const ImVec2 a{g.X(x), g.Y(y)};
+    const ImVec2 b{g.X(x + w), g.Y(y + h)};
+    st.zones[key] = ImVec4(a.x, a.y, b.x, b.y);
+    Touch t;
+    const bool live = enabled && !g.inert && !g.leaving;
+    ImGui::SetCursorScreenPos(a);
+    ImGui::BeginDisabled(!live);
+    t.clicked = ImGui::InvisibleButton(key.c_str(), {(std::max)(1.0f, b.x - a.x), (std::max)(1.0f, b.y - a.y)});
+    ImGui::EndDisabled();
+    t.hovered = live && ImGui::IsItemHovered();
+    t.held = live && ImGui::IsItemActive();
+    if (live && ImGui::IsItemActivated()) {
+        t.pressed = true;
+        if (tabStop) {
+            // Comme un bouton d'une page : un clic lui donne le clavier, sans cerne.
+            st.clickTaken = true;
+            st.focus = key;
+            st.focusVisible = false;
+            st.focusAsk.clear();
+            st.focusAsked.clear();
+        }
+    }
+    if (live && ImGui::IsItemDeactivated()) {
+        t.released = true;
+        t.over = ImGui::IsItemHovered();
+    }
+    if (t.hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (tabStop && live) {
+        st.stops.push_back({key, rank, false});
+        if (st.focus == key) {
+            t.focus = true;
+            t.ring = st.focusVisible;
+            if (!st.dialogShown && !st.popup) {
+                if (ImGui::IsKeyPressed(ImGuiKey_Space, false) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+                    t.pressed = true;
+                    t.byKey = true;
+                }
+                if (ImGui::IsKeyReleased(ImGuiKey_Space) || ImGui::IsKeyReleased(ImGuiKey_Enter) || ImGui::IsKeyReleased(ImGuiKey_KeypadEnter)) {
+                    t.released = true;
+                    t.over = true;
+                    t.byKey = true;
+                }
+            }
+        }
+    } else if (st.focus == key) {
+        st.focus.clear();   // il ne se règle plus : le clavier n'est plus à lui
+    }
+    return t;
+}
+
+// --- La saisie de texte : celle de Dear ImGui, dans une boîte dessinée ici -------------------------------------------
+
+struct EditHooks {
+    std::string* text = nullptr;
+    // ↑ ou ↓ dans un champ de nombre : un pas de plus, de moins. Rend le texte à montrer ; faux : rien ne change.
+    std::function<bool(int direction, std::string& shown)> nudge;
+};
+
+int editCallback(ImGuiInputTextCallbackData* data)
+{
+    auto* hooks = static_cast<EditHooks*>(data->UserData);
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
+        hooks->text->resize(static_cast<std::size_t>(data->BufTextLen));
+        data->Buf = hooks->text->data();
+    } else if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory && hooks->nudge) {
+        // Le texte d'un champ qui a le clavier est à ImGui : il ne se remplace qu'ici.
+        std::string shown(data->Buf, static_cast<std::size_t>(data->BufTextLen));
+        if (hooks->nudge(data->EventKey == ImGuiKey_UpArrow ? 1 : -1, shown)) {
+            data->DeleteChars(0, data->BufTextLen);
+            data->InsertChars(0, shown.c_str(), shown.c_str() + shown.size());
+            data->SelectAll();
+        }
+    }
+    return 0;
+}
+
+struct Edit {
+    bool active = false;      // le champ a le clavier
+    bool entered = false;     // Entrée vient d'y être frappée (Ctrl+Entrée dans un champ de plusieurs lignes)
+    bool left = false;        // il vient d'être quitté après une modification
+    bool escaped = false;     // Échap vient d'y être frappée : la saisie est abandonnée
+};
+
+// Un champ de saisie dans la boîte [x, y, w, h] du modèle, dont le fond et le trait sont déjà dessinés. lines : faux, une
+// ligne ; vrai, plusieurs. readOnly : un texte qui se lit, se choisit et se copie, sans se modifier — la touche Tab ne s'y
+// arrête pas.
+Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x, float y, float w, float h, const Face& face, float css, float padX, float padY, std::string& buffer, ImU32 ink,
+             bool lines = false, bool readOnly = false, bool enabled = true, const std::function<bool(int, std::string&)>& nudge = nullptr)
+{
+    const float size = g.size(face, css);
+    const ImVec2 a{g.X(x), g.Y(y)};
+    const ImVec2 b{g.X(x + w), g.Y(y + h)};
+    const bool live = enabled && !g.inert;
+    if (!readOnly) st.zones[key] = ImVec4(a.x, a.y, b.x, b.y);
+    ImGui::PushFont(face.font, size);
+    const float padTop = lines ? std::floor(padY * g.k + 0.5f) : (std::max)(0.0f, textTop(face, size, a.y, b.y - a.y) - a.y);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::floor(padX * g.k + 0.5f), padTop));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, col(ink));
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, g.c->selection);
+    ImGui::PushStyleColor(ImGuiCol_InputTextCursor, col(ink));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, col(g.c->line2));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, col(g.c->slate2));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, col(g.c->slate));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, col(g.c->ink2));
+    ImGui::SetCursorScreenPos(a);
+    EditHooks hooks;
+    hooks.text = &buffer;
+    hooks.nudge = nudge;
+    ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue;
+    if (readOnly) flags |= ImGuiInputTextFlags_ReadOnly;
+    else flags |= ImGuiInputTextFlags_CallbackResize;
+    if (!lines && !readOnly) flags |= ImGuiInputTextFlags_AutoSelectAll;
+    if (nudge) flags |= ImGuiInputTextFlags_CallbackHistory;
+    Edit e;
+    const std::string id = "##" + key;
+    ImGui::BeginDisabled(!live && !readOnly);
+    if (!readOnly && live && st.focusAsk == key) {
+        ImGui::SetKeyboardFocusHere();
+        st.focusAsk.clear();
+        st.focusAsked = key;
+        st.focusWait = 4;
+    }
+    if (lines) {
+        e.entered = ImGui::InputTextMultiline(id.c_str(), buffer.data(), buffer.capacity() + 1, {b.x - a.x, b.y - a.y}, flags, readOnly ? nullptr : editCallback, &hooks);
+    } else {
+        ImGui::SetNextItemWidth(b.x - a.x);
+        e.entered = ImGui::InputText(id.c_str(), buffer.data(), buffer.capacity() + 1, flags, readOnly ? nullptr : editCallback, &hooks);
+    }
+    ImGui::EndDisabled();
+    e.entered = e.entered && live;
+    // Entrée laisse le clavier à un champ d'une ligne : ImGui le lui retire le temps de cette image et le lui rend à la
+    // suivante, tout son texte choisi. Il ne l'a donc pas quitté.
+    e.active = (ImGui::IsItemActive() || (e.entered && !lines)) && !readOnly;
+    // Échap rend au champ son texte d'avant la saisie et le quitte : rien n'est alors à prendre.
+    e.escaped = !readOnly && ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    e.left = !readOnly && live && ImGui::IsItemDeactivatedAfterEdit() && !e.entered && !e.escaped;
+    ImGui::PopStyleColor(8);
+    ImGui::PopStyleVar(5);
+    ImGui::PopFont();
+    if (readOnly) return e;
+    if (live) st.stops.push_back({key, rank, true});
+    if (e.active) {
+        st.clickTaken = true;
+        st.focus = key;
+        st.focusVisible = true;
+        st.focusAsked.clear();
+    } else if (st.focus == key) {
+        // Il vient de le recevoir de la touche Tab (ImGui le lui donne à l'image suivante), ou il l'a perdu.
+        if (st.focusAsk == key || (st.focusAsked == key && st.focusWait-- > 0)) st.frames = (std::max)(st.frames, 2);
+        else {
+            st.focus.clear();
+            st.focusAsked.clear();
+        }
+    }
+    return e;
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les éléments (web/js/elements.js) : même géométrie que la page — un libellé de 16,8 px, 3 px, puis le corps
+// ----------------------------------------------------------------------------------------------------------------------
+
+constexpr float kLabelLine = 16.8f;   // .fe-label : 12 px, interligne 1,4
+constexpr float kBodyTop = 19.8f;     // le libellé, puis 3 px
+constexpr float kBoxH = 28;           // .fe-box
+constexpr float kBarH = 16;           // une barre : la ligne de son nombre (13 px à chasse fixe), plus haute que ses 14 px
+constexpr float kAreaH = 63;          // un champ de plusieurs lignes sans hauteur réglée : trois lignes
+constexpr float kListH = 92;          // une liste sans hauteur réglée (dans un groupe) : cinq lignes
+
+// Où va ce qu'on règle : l'emplacement de la variable, ou le champ d'un cluster, qui repart alors tout entier.
+struct Sink {
+    std::function<bool(const std::string& wire, bool latch, bool held, std::string& refusal)> say;
+    std::function<void()> release;
+};
+
+// Un élément à dessiner : celui d'une variable, ou celui d'un champ dans un groupe.
+struct Spec {
+    std::string key;                  // sa clé : « consigne », « reglages/f2 »
+    std::string type;
+    std::string style;
+    std::string name;                 // le nom de sa variable : son libellé, s'il n'en dit pas d'autre
+    const JsonValue* props = nullptr; // ses réglages
+    std::string base;                 // la base dans laquelle ses entiers s'écrivent
+    bool control = false;
+    bool global = false;
+    bool compact = false;             // un champ d'un groupe : son nom à gauche de son corps
+    int tab = 0;
+    const Item* item = nullptr;       // l'élément de la vue, pour un graphe : ce qu'il trace avec sa variable
+};
+
+const JsonValue& noProps()
+{
+    static const JsonValue* empty = [] {
+        auto* v = new JsonValue;
+        v->kind = JsonKind::Object;
+        return v;
+    }();
+    return *empty;
+}
+
+JsonValue numberValue(double n)
+{
+    JsonValue v;
+    if (std::isfinite(n)) {
+        v.kind = JsonKind::Number;
+        v.number = n;
+    } else {
+        v.kind = JsonKind::String;
+        v.text = std::isnan(n) ? "NaN" : n > 0 ? "Infinity" : "-Infinity";
+    }
+    return v;
+}
+
+std::string unitSuffix(const JsonValue& props)
+{
+    const std::string unit = textOf(props, "unit");
+    return unit.empty() ? unit : " " + unit;
+}
+
+// Règle par le puits, et garde le refus du programme s'il y en a un.
+void sayTo(State& st, Part& p, const Sink& sink, const std::string& wire, bool latch = false, bool held = false)
+{
+    std::string why;
+    if (sink.say && !sink.say(wire, latch, held, why)) p.refusal = why.empty() ? std::string("refusé") : why;
+    else p.refusal.clear();
+    st.frames = 3;
+}
+
+// Un afficheur : la boîte d'un indicateur, son texte en chasse fixe. dashed : une commande qui ne se règle pas ici.
+void readout(const Ctx& g, State& st, const Spec& s, float x, float top, float w, ImU32 tc, const std::string& shown, bool dashed = false)
+{
+    if (dashed) {
+        box(g, x, top, w, kBoxH, g.c->surface, 0, 0);
+        dashedBox(g, x, top, w, kBoxH, tc);
+    } else box(g, x, top, w, kBoxH, g.c->surface, tc, 1);
+    std::string line = shown;
+    for (char& ch : line)
+        if (ch == '\n') ch = ' ';
+    text(g, g.mono, 13, 20, x + 8, top + 4, g.c->ink, fitted(g, g.mono, 13, line, w - 16));
+    st.said[s.key] = shown;
+}
+
+// --- Booléen : un bouton, un interrupteur, une case, un voyant --------------------------------------------------------
+
+// L'action mécanique d'un booléen : celle qu'on a réglée, sinon celle de sa forme — un bouton s'arme au relâchement, les
+// autres commutent à l'appui. Sur une variable globale, que plusieurs tâches lisent, armer devient commuter au même
+// instant (elements.js, actionOf).
+std::string boolAction(const JsonValue& props, const std::string& style, bool global)
+{
+    std::string action = textOf(props, "action");
+    static const char* const kActions[] = {"switch-press", "switch-release", "switch-hold", "latch-press", "latch-release", "latch-hold"};
+    if (std::find(std::begin(kActions), std::end(kActions), action) == std::end(kActions)) action = style == "button" ? "latch-release" : "switch-press";
+    if (global && action.rfind("latch", 0) == 0) action = "switch" + action.substr(5);
+    return action;
+}
+
+void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
+{
+    const ImU32 tc = typeColor(*g.c, st.vue.types, s.type);
+    Part& p = st.parts[s.key];
+    const bool now = value && value->kind == JsonKind::Bool && value->boolean;
+    const std::string action = boolAction(*s.props, s.style, s.global);
+    const bool holds = action == "switch-hold" || action == "latch-hold";
+    if (!(p.down && holds)) p.on = now;   // tenu : le doigt décide
+    const auto say = [&](bool b, bool latch = false, bool held = false) {
+        p.on = b;
+        sayTo(st, p, sink, b ? "true" : "false", latch, held);
+    };
+    const auto press = [&](bool byKey) {
+        p.down = true;
+        p.byKey = byKey;
+        if (action == "switch-press") say(!p.on);
+        else if (action == "switch-hold") say(true);
+        else if (action == "latch-press") say(true, true);
+        else if (action == "latch-hold") say(true, true, true);
+        st.frames = 3;
+    };
+    const auto let = [&](bool over) {
+        if (!p.down) return;
+        p.down = false;
+        if (action == "switch-release" && over) say(!p.on);
+        else if (action == "switch-hold") say(false);
+        else if (action == "latch-release" && over) say(true, true);
+        else if (action == "latch-hold" && sink.release) sink.release();
+        st.frames = 3;
+    };
+    const auto behave = [&](float bx, float by, float bw, float bh) {
+        if (!s.control) return Touch();
+        const Touch t = hotZone(g, st, s.key, bx, by, bw, bh, s.tab);
+        if (t.pressed && !p.down) press(t.byKey);
+        else if (t.released && p.down && p.byKey == t.byKey) let(t.over);
+        if (p.down && ((p.byKey && !t.focus) || g.inert || g.leaving)) let(false);   // le clavier est parti ailleurs, le diagramme a fini, ou son écran s'en va
+        return t;
+    };
+
+    if (s.style == "button") {
+        // Le bouton porte son nom ; enfoncé, il descend de ses 3 px d'ombre et prend la couleur de son type.
+        const float top = y + (std::max)(0.0f, (h - 35) / 2);
+        const Touch t = behave(x, top, w, 35);
+        const bool sunk = p.on || (p.down && (p.byKey || t.hovered));
+        const float dy = sunk ? 3.0f : 0.0f;
+        if (!sunk) box(g, x, top + 32, w, 3, tc, 0, 0);   // son ombre : les 3 px qui dépassent dessous
+        box(g, x, top + dy, w, 32, sunk ? tc : mix(tc, g.c->surface, 0.09f), tc, 2);
+        const std::string name = textOf(*s.props, "text", s.name);
+        text(g, g.bold, 13, 32, x + 12, top + dy, sunk ? g.c->onColor : g.c->ink, fitted(g, g.bold, 13, name, w - 24), 1, w - 24);
+        if (t.ring) focusRing(g, x, top + dy, w, 32, 2);
+        st.said[s.key] = name;
+        return;
+    }
+    const std::string state = p.on ? textOf(*s.props, "onText", "vrai") : textOf(*s.props, "offText", "faux");
+    float stateX = x;
+    if (s.style == "switch") {
+        const float top = y + (std::max)(0.0f, (h - 22) / 2);
+        const Touch t = behave(x, top, 46, 22);
+        box(g, x, top, 46, 22, p.on ? mix(tc, g.c->surface, 0.22f) : g.c->surface, tc, 2);
+        box(g, x + (p.on ? 28 : 4), top + 4, 14, 14, p.on ? tc : g.c->slate2, 0, 0);
+        if (t.ring) focusRing(g, x, top, 46, 22, 2);
+        stateX += 46 + 6;
+        text(g, g.regular, 12.5f, 22, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 52));
+    } else if (s.style == "check") {
+        const float top = y + (std::max)(0.0f, (h - 22) / 2);
+        const Touch t = behave(x, top, 22, 22);
+        box(g, x, top, 22, 22, g.c->surface, tc, s.control ? 2 : 1);
+        if (p.on) {
+            const ImVec2 points[3] = {{g.o.x + (x + 5) * g.k, g.o.y + (top + 11) * g.k}, {g.o.x + (x + 9.5f) * g.k, g.o.y + (top + 15.5f) * g.k}, {g.o.x + (x + 17) * g.k, g.o.y + (top + 5) * g.k}};
+            g.dl->AddPolyline(points, 3, col(tc), 3 * g.k);
+        }
+        if (t.ring) focusRing(g, x, top, 22, 22, 2);
+        stateX += 22 + 6;
+        text(g, g.regular, 12.5f, 22, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 28));
+    } else {
+        // Un voyant : un disque de 20 px, cerclé d'encre, puis d'un anneau de 3 px de la couleur du fond.
+        const float top = y + (std::max)(0.0f, (h - 20) / 2);
+        const std::string hue = textOf(*s.props, "color");
+        const ImU32 lit = hue == "red" ? g.c->err : hue == "amber" ? g.c->ledAmber : hue == "blue" ? g.c->tI32 : g.c->tBool;
+        const ImVec2 centre{g.o.x + (x + 10) * g.k, g.o.y + (top + 10) * g.k};
+        g.dl->AddCircleFilled(centre, 10 * g.k, col(g.c->ink), 40);
+        g.dl->AddCircleFilled(centre, 10 * g.k - g.T(1), col(g.c->surface), 40);
+        g.dl->AddCircleFilled(centre, 6 * g.k, col(p.on ? lit : g.c->ledOff), 32);
+        stateX += 20 + 6;
+        text(g, g.regular, 12.5f, 20, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 26));
+    }
+    st.said[s.key] = state;
+}
+
+// --- Nombre : un champ et ses deux pas, une glissière, une barre, un afficheur ---------------------------------------
+
+void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
+{
+    const Types& types = st.vue.types;
+    const JsonValue& props = *s.props;
+    const ImU32 tc = typeColor(*g.c, types, s.type);
+    Part& p = st.parts[s.key];
+    IntKind kind;
+    const bool whole = intKind(splitType(s.type).base, kind);
+    const bool hasLo = hasNumber(props, "min");
+    const bool hasHi = hasNumber(props, "max");
+    const double lo = numberOf(props, "min", 0);
+    const double hi = numberOf(props, "max", 0);
+    const double step = numberOf(props, "step", 0) > 0 ? numberOf(props, "step", 1) : 1;
+    const double now = numberOr(value, 0);
+    const float rowH = s.style == "bar" ? kBarH : kBoxH;
+    const float top = y + (std::max)(0.0f, (h - rowH) / 2);
+    const auto bound = [&](double n) {
+        if (hasHi) n = (std::min)(hi, n);
+        if (hasLo) n = (std::max)(lo, n);
+        return n;
+    };
+    const auto wireOf = [&](double n) { return whole ? wholeWire(clampWhole(kind, n)) : floatWire(n); };
+    const auto shownOf = [&](const JsonValue* v) { return shownText(types, s.type, v, &props, s.base) + unitSuffix(props); };
+
+    if (s.style == "slider" || s.style == "bar") {
+        const double from = hasLo ? lo : 0;
+        const double to = hasHi ? hi : (from < 100 ? 100 : from + 100);
+        if (!p.dragging) p.number = now;
+        const JsonValue moving = numberValue(whole ? std::round(p.number) : p.number);
+        const std::string shown = shownOf(p.dragging ? &moving : value);
+        const float readW = (std::max)(textWidth(g, g.mono, 13, "000000"), textWidth(g, g.mono, 13, shown));
+        const float trackW = (std::max)(20.0f, w - 6 - readW);
+        const double part = to > from && std::isfinite(p.number) ? (std::min)(1.0, (std::max)(0.0, (p.number - from) / (to - from))) : 0;
+        if (s.style == "slider") {
+            // La glissière d'un navigateur : une piste de 8 px, pleine jusqu'au bouton, un bouton rond de 16 px.
+            const float cy = top + kBoxH / 2;
+            const float x0 = x + 2;
+            const float x1 = x + trackW - 2;
+            const float knob = x + 8 + (trackW - 16) * static_cast<float>(part);
+            const bool pale = ((tc >> 8) & 0xFFu) > 0x70u;   // une couleur claire : le reste de la piste est sombre, comme dans Chromium
+            const ImU32 rest = pale ? rgb(0x3b3b3b) : rgb(0xefefef);
+            const float r = 4 * g.k;
+            g.dl->AddRectFilled({g.X(x0), g.Y(cy - 4)}, {g.X(x1), g.Y(cy + 4)}, col(rgb(0x858585)), r);
+            g.dl->AddRectFilled({g.X(x0) + g.T(1), g.Y(cy - 4) + g.T(1)}, {g.X(x1) - g.T(1), g.Y(cy + 4) - g.T(1)}, col(rest), r);
+            g.dl->AddRectFilled({g.X(x0) + g.T(1), g.Y(cy - 4) + g.T(1)}, {g.X(knob), g.Y(cy + 4) - g.T(1)}, col(tc), r);
+            g.dl->AddCircleFilled({g.o.x + knob * g.k, g.o.y + cy * g.k}, 8 * g.k, col(tc), 32);
+            const Touch t = hotZone(g, st, s.key, x, top, trackW, kBoxH, s.tab);
+            const bool commit = textOf(props, "when") == "commit";
+            // Le pas : celui de l'élément ; pour un flottant qui n'en dit rien, un deux-centième de l'étendue.
+            const double q = !whole && !hasNumber(props, "step") ? (to - from) / 200 : step;
+            const auto snapped = [&](double n) {
+                n = from + std::round((n - from) / q) * q;
+                return (std::min)(to, (std::max)(from, whole ? std::round(n) : n));
+            };
+            if (t.held) {
+                const double frac = (std::min)(1.0, (std::max)(0.0, static_cast<double>((ImGui::GetIO().MousePos.x - (g.o.x + (x + 8) * g.k)) / ((trackW - 16) * g.k))));
+                const double n = snapped(from + frac * (to - from));
+                p.dragging = true;
+                if (n != p.number) {
+                    p.number = n;
+                    if (!commit) sayTo(st, p, sink, wireOf(n));
+                    st.frames = 3;
+                }
+            } else if (p.dragging) {
+                p.dragging = false;
+                if (commit) sayTo(st, p, sink, wireOf(p.number));
+                st.frames = 3;
+            }
+            if (t.focus && !t.held && !st.dialogShown && !st.popup && !g.inert) {
+                // Au clavier : les flèches d'un pas, les pages de dix, Début et Fin aux bornes.
+                double moved = p.number;
+                const double big = (std::max)(q, (to - from) / 10);
+                if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow)) moved += q;
+                else if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow)) moved -= q;
+                else if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) moved += big;
+                else if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) moved -= big;
+                else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) moved = from;
+                else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) moved = to;
+                moved = snapped(std::isfinite(moved) ? moved : from);
+                if (moved != p.number) {
+                    p.number = moved;
+                    sayTo(st, p, sink, wireOf(moved));
+                }
+            }
+            if (t.ring) focusRing(g, x, top + 4, trackW, kBoxH - 8, 2);
+        } else {
+            const float cy = top + rowH / 2;
+            box(g, x, cy - 7, trackW, 14, g.c->surface, tc, 1);
+            g.dl->AddRectFilled({g.X(x) + g.T(1), g.Y(cy - 7) + g.T(1)}, {g.X(x + 1 + (trackW - 2) * static_cast<float>(part)), g.Y(cy + 7) - g.T(1)}, col(tc));
+        }
+        text(g, g.mono, 13, rowH, x + trackW + 6, top, g.c->ink, shown, 2, readW);
+        st.said[s.key] = shown;
+        return;
+    }
+
+    if (!s.control) {
+        readout(g, st, s, x, top, w, tc, shownOf(value));
+        return;
+    }
+
+    // Un champ : sa boîte, ses deux pas, son unité.
+    const std::string unit = textOf(props, "unit");
+    const float unitW = unit.empty() ? 0 : 6 + textWidth(g, g.regular, 12, unit);
+    const float inputW = (std::max)(20.0f, w - 18 - unitW);
+    const std::string cur = whole ? wholeWire(wholeOf(value)) : floatWire(now);
+    const auto written = [&](const JsonValue* v) { return whole ? wholeText(wholeOf(v), s.base, kind) : floatShown(numberOr(v, 0), nullptr); };
+    // Ce qui est écrit, lu comme le type le lit, puis ramené dans les bornes ; faux si ce n'est pas un nombre.
+    const auto read = [&](const std::string& typed, std::string& wire, double& n) {
+        if (!parseValue(types, s.type, typed, wire)) return false;
+        const JsonValue v = jsonOf(wire);
+        n = numberOr(&v, 0);
+        if (v.kind == JsonKind::Number || !whole) {   // un entier de 64 bits hors de ±2^53 voyage en chiffres : il n'est pas borné
+            const double inside = bound(n);
+            if (inside != n) {
+                n = inside;
+                wire = wireOf(n);
+            }
+        }
+        return true;
+    };
+    if (!p.active) {
+        p.text = written(value);
+        p.invalid = false;
+    }
+    const bool refused = !p.refusal.empty();
+    box(g, x, top, inputW, kBoxH, p.invalid ? g.c->invalid : mix(tc, g.c->surface, 0.09f), p.invalid || refused ? g.c->err : tc, 2);
+    // Un pas de plus ou de moins, à partir de ce qui est écrit si c'est un nombre, sinon de la valeur ; dans les bornes.
+    const auto nudged = [&](int direction, std::string& shown) {
+        std::string wire;
+        double typed = 0;
+        const double startAt = read(shown, wire, typed) ? typed : std::isfinite(now) ? now : 0;
+        double moved = startAt + direction * step;
+        if (!whole) {
+            char buf[40];
+            std::snprintf(buf, sizeof buf, "%.12g", moved);   // 0,1 + 0,2 s'écrit 0,3
+            moved = std::strtod(buf, nullptr);
+        } else moved = std::round(moved);
+        moved = bound(moved);
+        std::string got;
+        if (!parseValue(types, s.type, jsNumber(moved), got)) return false;
+        const JsonValue v = jsonOf(got);
+        shown = written(&v);
+        p.invalid = false;
+        if (got != cur) sayTo(st, p, sink, got);
+        st.frames = 3;
+        return true;
+    };
+    const Edit e = editBox(g, st, s.key, s.tab, x, top, inputW, kBoxH, g.mono, 13, 9, 0, p.text, g.c->ink, false, false, true, nudged);
+    std::string wire;
+    double typed = 0;
+    const bool ok = read(p.text, wire, typed);
+    if (e.active) p.invalid = !ok;
+    const bool live = textOf(props, "when") == "input";
+    if (ok && (e.entered || e.left || (live && e.active)) && wire != cur) sayTo(st, p, sink, wire);
+    if (e.left && ok) {
+        const JsonValue v = jsonOf(wire);
+        p.text = written(&v);
+    }
+    p.active = e.active;
+    if (e.active) focusRing(g, x, top, inputW, kBoxH);
+    // Les pas : un clic ajoute ou retire le pas, dans les bornes.
+    int nudge = 0;
+    const float sx = x + inputW;
+    for (int half = 0; half < 2; ++half) {
+        const float sy = top + 14 * static_cast<float>(half);
+        box(g, sx, sy - (half ? 1 : 0), 18, half ? 15 : 14, g.c->surface, tc, 1);
+        const Touch t = hotZone(g, st, s.key + (half ? "/moins" : "/plus"), sx, sy, 18, 14, 0, false);   // pas un arrêt de la touche Tab, comme dans la page
+        if (t.clicked) nudge = half ? -1 : 1;
+        if (t.hovered) g.dl->AddRectFilled({g.X(sx) + g.T(1), g.Y(sy) + g.T(1)}, {g.X(sx + 18) - g.T(1), g.Y(sy + 14) - g.T(1)}, col(g.c->panel2));
+        const float cx = g.o.x + (sx + 9) * g.k;
+        const float cy = g.o.y + (sy + 7) * g.k;
+        const float d = 3 * g.k;
+        if (half) g.dl->AddTriangleFilled({cx - d, cy - d * 0.7f}, {cx + d, cy - d * 0.7f}, {cx, cy + d * 0.8f}, col(g.c->ink));
+        else g.dl->AddTriangleFilled({cx - d, cy + d * 0.7f}, {cx + d, cy + d * 0.7f}, {cx, cy - d * 0.8f}, col(g.c->ink));
+    }
+    if (nudge != 0) nudged(nudge, p.text);   // le clic a pris le clavier au champ : son texte est de nouveau le nôtre
+    if (!unit.empty()) text(g, g.regular, 12, kBoxH, sx + 18 + 6, top, g.c->slate, unit);
+    st.said[s.key] = p.text + unitSuffix(props);
+}
+
+// --- Énumération : une liste déroulante, ou le nom de sa valeur ------------------------------------------------------
+
+void bodyEnum(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
+{
+    const Types& types = st.vue.types;
+    const ImU32 tc = typeColor(*g.c, types, s.type);
+    const TypeDef* named = typeNamed(types, splitType(s.type).base);
+    const float top = y + (std::max)(0.0f, (h - kBoxH) / 2);
+    const std::string name = enumName(named, value, false);
+    if (!s.control) {
+        readout(g, st, s, x, top, w, tc, name);
+        return;
+    }
+    Part& p = st.parts[s.key];
+    const std::vector<TypeValue> none;
+    const std::vector<TypeValue>& values = named ? named->values : none;
+    const double now = numberOr(value, std::nan(""));
+    int current = -1;
+    for (std::size_t k = 0; k < values.size(); ++k)
+        if (values[k].value == now) current = static_cast<int>(k);
+    const auto choose = [&](int k) {
+        if (k < 0 || k >= static_cast<int>(values.size()) || k == current) return;
+        sayTo(st, p, sink, jsNumber(values[static_cast<std::size_t>(k)].value));
+    };
+    const bool refused = !p.refusal.empty();
+    box(g, x, top, w, kBoxH, mix(tc, g.c->surface, 0.09f), refused ? g.c->err : tc, 2);
+    text(g, g.mono, 13, kBoxH, x + 9, top, g.c->ink, fitted(g, g.mono, 13, name, w - 9 - 22));
+    {
+        // Sa flèche, à droite.
+        const float cx = g.o.x + (x + w - 13) * g.k;
+        const float cy = g.o.y + (top + kBoxH / 2) * g.k;
+        const float d = 4 * g.k;
+        g.dl->AddTriangleFilled({cx - d, cy - d * 0.5f}, {cx + d, cy - d * 0.5f}, {cx, cy + d * 0.7f}, col(g.c->ink));
+    }
+    const Touch t = hotZone(g, st, s.key, x, top, w, kBoxH, s.tab);
+    const std::string popup = "##choix/" + s.key;
+    bool opening = t.clicked && !t.byKey;
+    if (t.focus && !st.dialogShown && !st.popup && !g.inert) {
+        // Au clavier, repliée : les flèches passent à la valeur d'avant, à la suivante ; Espace et Entrée la déplient.
+        if (t.pressed && t.byKey) opening = true;
+        else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) choose(current + 1);
+        else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) choose(current < 0 ? 0 : current - 1);
+        else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) choose(0);
+        else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) choose(static_cast<int>(values.size()) - 1);
+    }
+    if (opening && !values.empty()) {
+        ImGui::OpenPopup(popup.c_str());
+        p.row = (std::max)(0, current);
+        p.open = true;
+        st.frames = 3;
+    }
+    if (t.ring || p.open) focusRing(g, x, top, w, kBoxH);
+    if (p.open) {
+        // La liste dépliée : sous la boîte, ou au-dessus s'il n'y a pas la place.
+        const float row = std::floor(24 * g.k + 0.5f);
+        const float border = g.T(1);
+        const std::size_t shownRows = (std::min)(values.size(), std::size_t{10});
+        const float height = row * static_cast<float>(shownRows) + 2 * border;
+        const float width = g.X(x + w) - g.X(x);
+        float py = g.Y(top + kBoxH);
+        if (py + height > ImGui::GetIO().DisplaySize.y && g.Y(top) - height >= 0) py = g.Y(top) - height;
+        ImGui::SetNextWindowPos({g.X(x), py});
+        ImGui::SetNextWindowSize({width, height});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(border, border));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, border);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, g.c->pop);
+        ImGui::PushStyleColor(ImGuiCol_Border, g.c->ink);
+        if (ImGui::BeginPopup(popup.c_str(), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
+            st.popupNow = true;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float size = g.size(g.mono, 13);
+            int chosen = -1;
+            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) p.row = (std::min)(static_cast<int>(values.size()) - 1, p.row + 1);
+            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) p.row = (std::max)(0, p.row - 1);
+            if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false)) chosen = p.row;
+            for (std::size_t k = 0; k < values.size(); ++k) {
+                const ImVec2 a = ImGui::GetCursorScreenPos();
+                const float rowW = ImGui::GetContentRegionAvail().x;
+                ImGui::PushID(static_cast<int>(k));
+                if (ImGui::InvisibleButton("##ligne", {rowW, row})) chosen = static_cast<int>(k);
+                ImGui::PopID();
+                if (ImGui::IsItemHovered() && (ImGui::GetIO().MouseDelta.x != 0 || ImGui::GetIO().MouseDelta.y != 0)) p.row = static_cast<int>(k);
+                const bool marked = static_cast<int>(k) == p.row;
+                if (marked) dl->AddRectFilled(a, {a.x + rowW, a.y + row}, g.c->ink);
+                const std::string label = fitted(g, g.mono, 13, values[k].name, (rowW - 18 * g.k) / g.k);
+                dl->AddText(g.mono.font, size, {std::floor(a.x + 8 * g.k), textTop(g.mono, size, a.y, row)}, marked ? g.c->onInk : g.c->ink, label.c_str());
+                st.zones[s.key + "/" + std::to_string(k)] = ImVec4(a.x, a.y, a.x + rowW, a.y + row);
+            }
+            if (chosen >= 0) {
+                choose(chosen);
+                ImGui::CloseCurrentPopup();
+                p.open = false;
+            } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_Tab, false)) {
+                ImGui::CloseCurrentPopup();
+                p.open = false;
+            }
+            ImGui::EndPopup();
+        } else {
+            p.open = false;   // un clic ailleurs l'a repliée
+        }
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(7);
+        st.frames = (std::max)(st.frames, 1);
+    }
+    st.said[s.key] = name;
+}
+
+// --- Cluster : un groupe, un élément par champ -----------------------------------------------------------------------
+
+float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h, int depth = 0);
+
+// La valeur de départ d'un type, lue : gardée, car un groupe la demande à chaque image.
+const JsonValue* defaultOf(State& st, const std::string& type)
+{
+    auto found = st.defaults.find(type);
+    if (found == st.defaults.end()) found = st.defaults.emplace(type, jsonOf(defaultWire(st.vue.types, type))).first;
+    return &found->second;
+}
+
+// Ce que vaut un champ dans la valeur de son cluster ; sa valeur de départ s'il n'y est pas.
+const JsonValue* fieldValue(State& st, const TypeField& f, const JsonValue* cluster)
+{
+    if (cluster && cluster->kind == JsonKind::Object)
+        if (const JsonValue* v = member(*cluster, f.id)) return v;
+    if (f.hasInitial && !isScalarCluster(st.vue.types, f.type)) return &f.initial;
+    return defaultOf(st, f.type);
+}
+
+float compactHeight(const Types& types, const std::string& type, bool control, int depth);
+
+// La hauteur du corps d'un élément quand rien ne la règle.
+float bodyNatural(const Types& types, const std::string& type, const std::string& style, bool control, const JsonValue& props, int depth = 0)
+{
+    if (isPlot(style)) return 180;
+    if (type == "bool") return style == "button" ? 35.0f : style == "led" ? 20.0f : 22.0f;
+    if (isNumberType(type) || isScalarEnum(types, type)) return style == "bar" ? kBarH : kBoxH;
+    if (isScalarCluster(types, type)) {
+        const TypeDef* named = typeNamed(types, splitType(type).base);
+        float inside = 0;
+        int count = 0;
+        if (named && depth < 8) {
+            for (const TypeField& f : named->fields) {
+                if (!onPanel(types, f.type)) continue;
+                inside += (count++ ? 6.0f : 0.0f) + compactHeight(types, f.type, control, depth + 1);
+            }
+        }
+        if (!count) inside = 20.8f;   // « Ce cluster n'a pas de champ à montrer. »
+        return 2 * (control ? 2.0f : 1.0f) + 16 + inside;
+    }
+    if (style == "list") return kListH;
+    const bool tall = type == "string" ? numberOf(props, "lines", 1) > 1 : isMultiline(type);
+    return tall ? kAreaH : kBoxH;
+}
+
+// La hauteur d'un champ dans un groupe : son nom à gauche de son corps ; un groupe dans un groupe, son nom au-dessus.
+float compactHeight(const Types& types, const std::string& type, bool control, int depth)
+{
+    const std::string style = styleOf(types, type, control, std::string());
+    const float body = bodyNatural(types, type, style, control, noProps(), depth);
+    if (style == "group") return kBodyTop + body;
+    if (style == "button") return body;   // le bouton porte son nom
+    return (std::max)(kLabelLine, body);
+}
+
+void bodyCluster(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h, int depth)
+{
+    const Types& types = st.vue.types;
+    const ImU32 tc = typeColor(*g.c, types, s.type);
+    const TypeDef* named = typeNamed(types, splitType(s.type).base);
+    const float border = s.control ? 2.0f : 1.0f;
+    box(g, x, y, w, h, g.c->surface, tc, border);
+    const float fx = x + border + 8;
+    const float fw = (std::max)(10.0f, w - 2 * (border + 8));
+    float at = y + border + 8;
+    bool any = false;
+    if (named && depth < 8) {
+        for (const TypeField& f : named->fields) {
+            if (!onPanel(types, f.type)) continue;
+            any = true;
+            Spec part;
+            part.key = s.key + "/" + f.id;
+            part.type = f.type;
+            part.style = styleOf(types, f.type, s.control, std::string());
+            part.name = f.name;
+            part.props = &noProps();
+            part.control = s.control;
+            part.compact = true;
+            part.tab = s.tab;
+            // Un champ réglé : le groupe repart tout entier, ce champ changé. Un bouton d'un groupe n'arme rien.
+            Sink into;
+            into.say = [&st, &types, &sink, named, value, id = f.id](const std::string& wire, bool, bool, std::string& refusal) {
+                std::string whole = "{";
+                const auto put = [&whole](const std::string& name, const std::string& json) {
+                    if (whole.size() > 1) whole += ',';
+                    whole += flrt::json_quoted(name) + ":" + json;
+                };
+                for (const TypeField& other : named->fields) {
+                    if (!onPanel(types, other.type)) continue;
+                    put(other.id, other.id == id ? wire : dumped(*fieldValue(st, other, value)));
+                }
+                if (value && value->kind == JsonKind::Object) {
+                    for (const flrt::JsonMember& m : value->members) {
+                        bool known = false;
+                        for (const TypeField& other : named->fields) known = known || (other.id == m.name && onPanel(types, other.type));
+                        if (!known) put(m.name, dumped(m.value));
+                    }
+                }
+                whole += "}";
+                return sink.say ? sink.say(whole, false, false, refusal) : true;
+            };
+            at += element(g, st, part, fieldValue(st, f, value), into, fx, at, fw, 0, depth + 1) + 6;
+        }
+    }
+    if (!any) text(g, g.regular, 12, 16.8f, fx + 6, at + 2, g.c->slate, fitted(g, g.regular, 12, "Ce cluster n'a pas de champ à montrer.", fw - 12));
+}
+
+// --- Tout le reste : un texte, saisi comme dans les propriétés d'une variable ; une liste -----------------------------
+
+// Les couleurs et les mesures d'une barre de défilement, pour une liste et pour un texte de plusieurs lignes.
+void pushScrollStyle(const Ctx& g)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, col(g.c->line2));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, col(g.c->slate2));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, col(g.c->slate));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, col(g.c->ink2));
+}
+
+void popScrollStyle()
+{
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar(2);
+}
+
+// Une liste : un tableau à une dimension, un élément par ligne, son rang devant. Elle défile ; la touche Tab s'y arrête,
+// et les flèches la font défiler.
+void bodyList(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h)
+{
+    const Types& types = st.vue.types;
+    const ImU32 tc = typeColor(*g.c, types, s.type);
+    static const std::vector<JsonValue> kNone;
+    const std::vector<JsonValue>& items = value && value->kind == JsonKind::Array ? value->items : kNone;
+    const std::size_t shown = (std::min)(items.size(), std::size_t{500});
+    const std::string item = makeType(splitType(s.type).base, 0);
+    box(g, x, y, w, h, g.c->surface, tc, 1);
+    const float t = g.T(1);
+    const ImVec2 a{g.X(x) + t, g.Y(y) + t};
+    const ImVec2 b{g.X(x + w) - t, g.Y(y + h) - t};
+    if (b.x - a.x < 4 || b.y - a.y < 4) return;
+    st.zones[s.key] = ImVec4(a.x, a.y, b.x, b.y);
+    const float size = g.size(g.mono, 12.5f);
+    const float rowH = std::floor(size + 3 * g.k + 0.5f);   // sa ligne, 1 px au-dessus et au-dessous, son trait
+    const float noteSize = g.size(g.mono, 12);
+    const float noteH = std::floor(noteSize + 4 * g.k + 0.5f);
+    const float digit = g.mono.font->CalcTextSizeA(size, FLT_MAX, 0.0f, "0").x;
+    const float cellX = std::floor(6 * g.k + 3 * digit + 8 * g.k);
+    std::vector<std::string> lines(shown);
+    std::string said;
+    float widest = 0;
+    for (std::size_t k = 0; k < shown; ++k) {
+        lines[k] = replaced(lineText(types, item, &items[k], s.props, s.base), '\n', " ");
+        widest = (std::max)(widest, g.mono.font->CalcTextSizeA(size, FLT_MAX, 0.0f, lines[k].c_str(), lines[k].c_str() + lines[k].size()).x);
+        said += (k ? "\n" : "") + lines[k];
+    }
+    std::string note;
+    if (items.size() > shown) note = "… " + std::to_string(items.size() - shown) + " de plus";
+    else if (items.empty()) note = "tableau vide";
+    if (!note.empty()) said += (said.empty() ? "" : "\n") + note;
+    st.said[s.key] = said;
+    const float contentW = cellX + widest + 6 * g.k;
+    const float contentH = rowH * static_cast<float>(shown) + (note.empty() ? 0.0f : noteH);
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+    pushScrollStyle(g);
+    const std::string id = "##liste/" + s.key;
+    if (ImGui::BeginChild(id.c_str(), {b.x - a.x, b.y - a.y}, ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoSavedSettings | (g.inert ? ImGuiWindowFlags_NoInputs : 0))) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        const float top = ImGui::GetWindowPos().y;
+        const float bottom = top + ImGui::GetWindowSize().y;
+        const float fullW = (std::max)(contentW, ImGui::GetWindowSize().x);
+        for (std::size_t k = 0; k < shown; ++k) {
+            const float y0 = o.y + rowH * static_cast<float>(k);
+            if (y0 + rowH < top || y0 > bottom) continue;
+            const std::string rank = std::to_string(k);
+            const float rankW = g.mono.font->CalcTextSizeA(size, FLT_MAX, 0.0f, rank.c_str()).x;
+            const float ty = textTop(g.mono, size, y0 + g.k, size);
+            dl->AddText(g.mono.font, size, {std::floor(o.x + 6 * g.k + (std::max)(0.0f, 3 * digit - rankW)), ty}, col(g.c->slate), rank.c_str());
+            dl->AddText(g.mono.font, size, {o.x + cellX, ty}, col(g.c->ink), lines[k].c_str(), lines[k].c_str() + lines[k].size());
+            dl->AddRectFilled({o.x, y0 + rowH - t}, {o.x + fullW, y0 + rowH}, col(g.c->line2));
+        }
+        if (!note.empty()) {
+            const float y0 = o.y + rowH * static_cast<float>(shown);
+            dl->AddText(g.mono.font, noteSize, {std::floor(o.x + 6 * g.k), textTop(g.mono, noteSize, y0 + 2 * g.k, noteSize)}, col(g.c->slate), note.c_str());
+        }
+        ImGui::Dummy({contentW, contentH});
+        if (!g.inert) {
+            st.stops.push_back({s.key, s.tab, false});
+            if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) {
+                st.clickTaken = true;
+                st.focus = s.key;
+                st.focusVisible = false;
+                st.focusAsk.clear();
+                st.focusAsked.clear();
+            }
+            if (st.focus == s.key && !st.dialogShown && !st.popup) {
+                const float page = (std::max)(rowH, ImGui::GetWindowSize().y - rowH);
+                float to = ImGui::GetScrollY();
+                if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) to += rowH;
+                if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) to -= rowH;
+                if (ImGui::IsKeyPressed(ImGuiKey_PageDown) || ImGui::IsKeyPressed(ImGuiKey_Space)) to += page;
+                if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) to -= page;
+                if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) to = 0;
+                if (ImGui::IsKeyPressed(ImGuiKey_End, false)) to = ImGui::GetScrollMaxY();
+                to = (std::max)(0.0f, (std::min)(ImGui::GetScrollMaxY(), to));
+                if (to != ImGui::GetScrollY()) {
+                    ImGui::SetScrollY(to);
+                    st.frames = 3;
+                }
+            }
+        }
+    }
+    ImGui::EndChild();
+    popScrollStyle();
+    ImGui::PopStyleColor(1);
+    ImGui::PopStyleVar(2);
+    if (st.focus == s.key && st.focusVisible) focusRing(g, x, y, w, h, 2);
+}
+
+// Un texte coupé à 20 000 caractères, trois points à la fin : ce qu'un afficheur montre d'une valeur très longue.
+std::string capped(const std::string& s)
+{
+    std::size_t at = 0;
+    std::size_t count = 0;
+    while (at < s.size() && count < 20000) {
+        at += charBytes(s, at);
+        ++count;
+    }
+    return at < s.size() ? s.substr(0, at) + "…" : s;
+}
+
+void bodyText(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
+{
+    const Types& types = st.vue.types;
+    const JsonValue& props = *s.props;
+    const ImU32 tc = typeColor(*g.c, types, s.type);
+    const bool editable = s.control && isEditable(types, s.type);
+    const bool tall = s.type == "string" ? numberOf(props, "lines", 1) > 1 : isMultiline(s.type);
+    Part& p = st.parts[s.key];
+    const float top = y + (std::max)(0.0f, (h - kBoxH) / 2);
+
+    if (!editable) {
+        if (s.style == "list" && splitType(s.type).rank == 1) {
+            bodyList(g, st, s, value, x, y, w, h);
+            return;
+        }
+        const std::string shown = capped(s.type == "string" && value && value->kind == JsonKind::String ? value->text : shownText(types, s.type, value, &props, s.base));
+        if (!tall) {
+            readout(g, st, s, x, top, w, tc, shown, s.control);
+            return;
+        }
+        // Plusieurs lignes : un texte qui défile, se choisit et se copie.
+        box(g, x, y, w, h, g.c->surface, s.control ? 0 : tc, 1);
+        if (s.control) dashedBox(g, x, y, w, h, tc);
+        p.text = shown;
+        pushScrollStyle(g);
+        editBox(g, st, s.key, s.tab, x + 1, y + 1, w - 2, h - 2, g.tall, 13, 7, 3, p.text, g.c->ink, true, true);
+        popScrollStyle();
+        st.said[s.key] = shown;
+        return;
+    }
+
+    const std::string cur = value ? dumped(*value) : defaultWire(types, s.type);
+    const auto written = [&](const JsonValue* v) { return s.type == "string" ? (v && v->kind == JsonKind::String ? v->text : std::string()) : valueText(types, s.type, v, s.base); };
+    if (!p.active) {
+        p.text = written(value);
+        p.invalid = false;
+    }
+    const float by = tall ? y : top;
+    const float bh = tall ? h : kBoxH;
+    const bool refused = !p.refusal.empty();
+    box(g, x, by, w, bh, p.invalid ? g.c->invalid : mix(tc, g.c->surface, 0.09f), p.invalid || refused ? g.c->err : tc, 2);
+    if (tall) pushScrollStyle(g);
+    const Edit e = tall ? editBox(g, st, s.key, s.tab, x + 2, by + 2, w - 4, bh - 4, g.tall, 13, 7, 3, p.text, g.c->ink, true) : editBox(g, st, s.key, s.tab, x, by, w, bh, g.mono, 13, 9, 0, p.text, g.c->ink);
+    if (tall) popScrollStyle();
+    std::string wire;
+    const bool ok = parseValue(types, s.type, p.text, wire);
+    if (e.active) p.invalid = !ok;
+    const bool live = textOf(props, "when") == "input";
+    if (ok && (e.entered || e.left || (live && e.active)) && dumped(jsonOf(wire)) != cur) sayTo(st, p, sink, wire);
+    if (tall && e.entered) st.focusAsk = s.key;   // Ctrl+Entrée valide, et la saisie continue
+    p.active = e.active;
+    if (e.active) focusRing(g, x, by, w, bh);
+    st.said[s.key] = p.text;
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les graphes : ce qu'ils calculent (web/js/plot.js) et leur dessin (web/js/graph.js)
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// Trois graphes, comme dans la page : « chart », le graphe déroulant (un nombre, dont chaque écriture ajoute un point) ;
+// « graph », le graphe (un tableau, une courbe par ligne d'un tableau à deux dimensions ou d'une matrice, un signal, des
+// complexes par leurs deux parties) ; « xy », le graphe XY. Une valeur qui n'est pas finie coupe la courbe.
+
+struct Curve {
+    std::string name;
+    std::vector<double> x;    // ses abscisses ; aucune quand elles sont régulières : x0 + i·dx
+    std::vector<double> y;
+    bool regular = true;
+    double x0 = 0;
+    double dx = 1;
+    double at(std::size_t i) const { return regular ? x0 + static_cast<double>(i) * dx : x[i]; }
+};
+
+double finiteOr(const JsonValue* v, double fallback)
+{
+    const double n = numberOr(v, std::nan(""));
+    return std::isfinite(n) ? n : fallback;
+}
+
+double stepOr(const JsonValue* v)
+{
+    const double n = numberOr(v, std::nan(""));
+    return std::isfinite(n) && n != 0 ? n : 1;
+}
+
+std::vector<double> numbersOf(const JsonValue* a)
+{
+    std::vector<double> out;
+    if (!a || a->kind != JsonKind::Array) return out;
+    out.reserve(a->items.size());
+    for (const JsonValue& v : a->items) out.push_back(numberOr(&v, std::nan("")));
+    return out;
+}
+
+// Les courbes que la valeur d'un type donne à un graphe de ce style. name : celui de la variable ; x0 et dx : les
+// abscisses d'un tableau, 0 et 1 d'office.
+std::vector<Curve> seriesOf(const Types& types, const std::string& style, const std::string& type, const JsonValue* value, const std::string& name, const JsonValue* x0, const JsonValue* dx)
+{
+    const Split s = splitType(type);
+    const bool num = isRealBase(s.base);
+    const auto many = [&](const char* label, std::size_t k) { return (name.empty() ? std::string() : name + ", ") + label + " " + std::to_string(k); };
+    const auto regular = [&](std::vector<double> y, const std::string& label) {
+        Curve c;
+        c.name = label;
+        c.y = std::move(y);
+        c.x0 = finiteOr(x0, 0);
+        c.dx = stepOr(dx);
+        return c;
+    };
+    static const std::vector<JsonValue> kNone;
+    const std::vector<JsonValue>& rows = value && value->kind == JsonKind::Array ? value->items : kNone;
+    const auto part = [](const JsonValue& z, std::size_t k) { return z.kind == JsonKind::Array && k < z.items.size() ? numberOr(&z.items[k], std::nan("")) : std::nan(""); };
+    const auto field = [](const JsonValue* c, const std::string& id) -> const JsonValue* { return c && c->kind == JsonKind::Object ? member(*c, id) : nullptr; };
+    const auto pair = [](std::vector<double> xs, std::vector<double> ys, const std::string& label) {
+        const std::size_t n = (std::min)(xs.size(), ys.size());
+        xs.resize(n);
+        ys.resize(n);
+        Curve c;
+        c.name = label;
+        c.regular = false;
+        c.x = std::move(xs);
+        c.y = std::move(ys);
+        return c;
+    };
+    const auto parts = [&](const std::vector<JsonValue>& list, std::size_t k) {
+        std::vector<double> out;
+        out.reserve(list.size());
+        for (const JsonValue& z : list) out.push_back(part(z, k));
+        return out;
+    };
+    const PlotShape shape = s.base == "dict" ? PlotShape() : plotShape(types, s.base);
+    std::vector<Curve> out;
+    if (style == "graph") {
+        if (num && s.rank == 1) out.push_back(regular(numbersOf(value), name));
+        else if ((num && s.rank == 2) || (s.base == "mat" && s.rank == 0)) {
+            for (std::size_t k = 0; k < rows.size(); ++k) out.push_back(regular(numbersOf(&rows[k]), many("ligne", k)));
+        } else if (s.base == "c64" && s.rank == 1) {
+            out.push_back(regular(parts(rows, 0), name.empty() ? std::string("réel") : name + ", réel"));
+            out.push_back(regular(parts(rows, 1), name.empty() ? std::string("imaginaire") : name + ", imaginaire"));
+        } else if (shape.kind == 1) {
+            const auto one = [&](const JsonValue* signal, const std::string& label) {
+                Curve c;
+                c.name = label;
+                c.y = numbersOf(field(signal, shape.a));
+                c.x0 = shape.c.empty() ? 0 : finiteOr(field(signal, shape.c), 0);
+                c.dx = stepOr(field(signal, shape.b));
+                return c;
+            };
+            if (s.rank == 0) out.push_back(one(value, name));
+            else if (s.rank == 1)
+                for (std::size_t k = 0; k < rows.size(); ++k) out.push_back(one(&rows[k], many("signal", k)));
+        }
+        return out;
+    }
+    if (style != "xy") return out;
+    if (s.base == "c64" && s.rank == 1) out.push_back(pair(parts(rows, 0), parts(rows, 1), name));
+    else if (s.base == "c64" && s.rank == 2) {
+        for (std::size_t k = 0; k < rows.size(); ++k) {
+            const std::vector<JsonValue>& row = rows[k].kind == JsonKind::Array ? rows[k].items : kNone;
+            out.push_back(pair(parts(row, 0), parts(row, 1), many("ligne", k)));
+        }
+    } else if ((num && s.rank == 2) || (s.base == "mat" && s.rank == 0)) {
+        // La première ligne donne les abscisses de toutes les autres.
+        const std::vector<double> xs = rows.empty() ? std::vector<double>() : numbersOf(&rows[0]);
+        for (std::size_t k = 1; k < rows.size(); ++k) out.push_back(pair(xs, numbersOf(&rows[k]), many("ligne", k)));
+    } else if (shape.kind == 2) {
+        const auto one = [&](const JsonValue* c, const std::string& label) { return pair(numbersOf(field(c, shape.a)), numbersOf(field(c, shape.b)), label); };
+        if (s.rank == 0) out.push_back(one(value, name));
+        else if (s.rank == 1)
+            for (std::size_t k = 0; k < rows.size(); ++k) out.push_back(one(&rows[k], many("courbe", k)));
+    } else if (shape.kind == 3 && s.rank == 1) {
+        std::vector<double> xs;
+        std::vector<double> ys;
+        for (const JsonValue& p : rows) {
+            xs.push_back(numberOr(field(&p, shape.a), std::nan("")));
+            ys.push_back(numberOr(field(&p, shape.b), std::nan("")));
+        }
+        out.push_back(pair(std::move(xs), std::move(ys), name));
+    }
+    return out;
+}
+
+// La courbe d'une trace : ses « length » derniers points, en numéros ou en secondes.
+Curve trailCurve(const Trail* trail, const std::string& name, bool time, std::size_t length)
+{
+    Curve c;
+    c.name = name;
+    c.regular = false;
+    if (!trail) return c;
+    const std::size_t total = trail->v.size();
+    const std::size_t from = total - (std::min)(total, (std::max)(std::size_t{1}, length));
+    const std::vector<double>& xs = time ? trail->t : trail->n;
+    c.x.assign(xs.begin() + static_cast<std::ptrdiff_t>(from), xs.end());
+    c.y.assign(trail->v.begin() + static_cast<std::ptrdiff_t>(from), trail->v.end());
+    return c;
+}
+
+// --- Les échelles ----------------------------------------------------------------------------------------------------
+
+struct Extent {
+    bool any = false;
+    double xMin = HUGE_VAL;
+    double xMax = -HUGE_VAL;
+    double yMin = HUGE_VAL;
+    double yMax = -HUGE_VAL;
+};
+
+Extent extentOf(const std::vector<const Curve*>& shown)
+{
+    Extent e;
+    for (const Curve* s : shown) {
+        for (std::size_t i = 0; i < s->y.size(); ++i) {
+            const double y = s->y[i];
+            const double x = s->at(i);
+            if (!std::isfinite(y) || !std::isfinite(x)) continue;
+            e.xMin = (std::min)(e.xMin, x);
+            e.xMax = (std::max)(e.xMax, x);
+            e.yMin = (std::min)(e.yMin, y);
+            e.yMax = (std::max)(e.yMax, y);
+        }
+    }
+    e.any = e.xMin <= e.xMax;
+    return e;
+}
+
+// « 2e-4 » écrit en décimal, puis lu : le nombre le plus proche de 0,0002, et non un produit qui s'en écarte d'un cheveu.
+double decimal(int mantissa, int exponent)
+{
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%de%d", mantissa, exponent);
+    return std::strtod(buf, nullptr);
+}
+
+// Le pas « rond » (1, 2 ou 5 fois une puissance de dix) qui donne à peu près « count » graduations sur une étendue.
+double niceStep(double span, double count)
+{
+    if (!(span > 0) || !std::isfinite(span)) return 1;
+    const double raw = span / (std::max)(1.0, count);
+    const int e = static_cast<int>(std::floor(std::log10(raw)));
+    const double r = raw / decimal(1, e);
+    return r <= 1 ? decimal(1, e) : r <= 2 ? decimal(2, e) : r <= 5 ? decimal(5, e) : decimal(1, e + 1);
+}
+
+// Un multiple d'un pas rond, débarrassé de l'erreur d'arrondi du produit (0.6000000000000001).
+double tidy(double v)
+{
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%.12g", v);
+    return std::strtod(buf, nullptr);
+}
+
+struct Ticks {
+    double step = 1;
+    std::vector<double> ticks;
+};
+
+// Les graduations d'un axe de min à max. Le pas est rond, d'après le nombre de graduations voulu ; ou celui qu'on donne
+// (un repère orthonormé a le même sur ses deux axes).
+Ticks ticksOf(double min, double max, double count, double step = 0)
+{
+    Ticks out;
+    out.step = step > 0 ? step : niceStep(max - min, count);
+    const double first = std::ceil(min / out.step - 1e-9);
+    if (!std::isfinite(first)) return out;
+    for (double k = first; k * out.step <= max + out.step * 1e-9 && out.ticks.size() < 200; ++k) out.ticks.push_back(k == 0 ? 0 : tidy(k * out.step));
+    return out;
+}
+
+// Une étendue élargie à des bornes rondes, pour un axe automatique ; une étendue nulle s'ouvre autour de sa valeur.
+void niceRange(double min, double max, double count, double& a, double& b, int depth = 0)
+{
+    if (!(max > min)) {
+        const double pad = min == 0 || !std::isfinite(min) ? 1 : std::fabs(min) * 0.1;
+        const double mid = std::isfinite(min) ? min : 0;
+        a = mid - pad;
+        b = mid + pad;
+        if (depth == 0 && b > a) niceRange(mid - pad, mid + pad, count, a, b, 1);
+        return;
+    }
+    const double step = niceStep(max - min, count);
+    a = tidy(std::floor(min / step + 1e-9) * step);
+    b = tidy(std::ceil(max / step - 1e-9) * step);
+}
+
+// Le texte d'une graduation, d'après le pas de son axe et sa plus grande valeur : les mêmes décimales, le même exposant
+// pour toutes.
+std::string tickText(double v, double step, double top)
+{
+    if (!std::isfinite(v)) return std::string();
+    const double big = (std::max)(std::fabs(top), step);
+    if (big >= 1e6 || big < 1e-3) {
+        const int e = static_cast<int>(std::floor(std::log10(big) + 1e-9));
+        const double scale = decimal(1, e);
+        const int d = (std::max)(0, (std::min)(6, -static_cast<int>(std::floor(std::log10(step / scale) + 1e-9))));
+        return v == 0 ? std::string("0") : fixedText(v / scale, d) + "e" + std::to_string(e);
+    }
+    const int d = (std::max)(0, (std::min)(8, -static_cast<int>(std::floor(std::log10(step) + 1e-9))));
+    return fixedText(v, d);
+}
+
+// Une valeur lue sous le pointeur : six chiffres significatifs.
+std::string readText(double v)
+{
+    if (std::isnan(v)) return "NaN";
+    if (std::isinf(v)) return v > 0 ? "+∞" : "−∞";
+    if (v == 0) return "0";
+    const double a = std::fabs(v);
+    char buf[48];
+    if (a >= 1e6 || a < 1e-4) {
+        std::snprintf(buf, sizeof buf, "%.4e", v);   // « 1.2340e+06 » : sans ses zéros de fin, l'exposant sans les siens
+        const std::string s = buf;
+        const std::size_t e = s.find('e');
+        if (e == std::string::npos) return s;
+        std::string mantissa = s.substr(0, e);
+        if (mantissa.find('.') != std::string::npos) {
+            while (mantissa.back() == '0') mantissa.pop_back();
+            if (mantissa.back() == '.') mantissa.pop_back();
+        }
+        const int exponent = std::atoi(s.c_str() + e + 1);
+        return mantissa + "e" + (exponent < 0 ? "-" : "+") + std::to_string(std::abs(exponent));
+    }
+    std::snprintf(buf, sizeof buf, "%.6g", v);
+    return jsNumber(std::strtod(buf, nullptr));
+}
+
+// --- Alléger une longue courbe ---------------------------------------------------------------------------------------
+
+struct Column {
+    int col = 0;
+    double first = 0;
+    double lo = 0;
+    double hi = 0;
+    double last = 0;
+    bool gap = false;   // une valeur non finie, ou une colonne vide, la sépare de la précédente
+};
+
+// Les points d'indice from à to (exclu) d'une courbe aux abscisses croissantes, ramenés à « cols » colonnes entre les
+// abscisses xa et xb : pour chaque colonne qui a des points, son premier, son plus bas, son plus haut et son dernier.
+std::vector<Column> thin(const Curve& s, std::size_t from, std::size_t to, double xa, double xb, int cols)
+{
+    std::vector<Column> out;
+    const double scale = cols / (xb - xa);
+    bool broken = true;
+    for (std::size_t i = from; i < to; ++i) {
+        const double y = s.y[i];
+        const double x = s.at(i);
+        if (!std::isfinite(y) || !std::isfinite(x)) {
+            broken = true;
+            continue;
+        }
+        const int col = static_cast<int>((std::min)(static_cast<double>(cols - 1), (std::max)(0.0, std::floor((x - xa) * scale))));
+        if (!out.empty() && out.back().col == col && !broken) {
+            Column& cur = out.back();
+            cur.lo = (std::min)(cur.lo, y);
+            cur.hi = (std::max)(cur.hi, y);
+            cur.last = y;
+            continue;
+        }
+        Column cur;
+        cur.col = col;
+        cur.first = cur.lo = cur.hi = cur.last = y;
+        cur.gap = broken;
+        broken = false;
+        out.push_back(cur);
+    }
+    return out;
+}
+
+// Les indices [from, to[ des points d'une courbe aux abscisses croissantes qui tombent entre xa et xb, avec un voisin de
+// chaque côté pour que la courbe entre et sorte du cadre.
+void spanOf(const Curve& s, double xa, double xb, std::size_t& from, std::size_t& to)
+{
+    const std::size_t n = s.y.size();
+    from = to = 0;
+    if (!n) return;
+    const double count = static_cast<double>(n);
+    if (s.regular) {
+        const double a = std::floor(((std::min)(xa, xb) - s.x0) / s.dx);
+        const double b = std::ceil(((std::max)(xa, xb) - s.x0) / s.dx);
+        const double lo = (std::min)(a, b);
+        const double hi = (std::max)(a, b);
+        if (std::isnan(lo) || std::isnan(hi)) return;
+        from = static_cast<std::size_t>((std::min)(count, (std::max)(0.0, lo - 1)));
+        to = static_cast<std::size_t>((std::max)(0.0, (std::min)(count, hi + 2)));
+        return;
+    }
+    std::size_t lo = 0;
+    std::size_t hi = n;
+    while (lo < hi) {
+        const std::size_t mid = (lo + hi) / 2;
+        if (s.x[mid] < xa) lo = mid + 1;
+        else hi = mid;
+    }
+    from = lo > 0 ? lo - 1 : 0;
+    hi = n;
+    while (lo < hi) {
+        const std::size_t mid = (lo + hi) / 2;
+        if (s.x[mid] <= xb) lo = mid + 1;
+        else hi = mid;
+    }
+    to = (std::min)(n, lo + 1);
+}
+
+// L'indice du point d'une courbe aux abscisses croissantes le plus proche de l'abscisse x ; faux si elle est vide.
+bool nearestIndex(const Curve& s, double x, std::size_t& index)
+{
+    const std::size_t n = s.y.size();
+    if (!n) return false;
+    if (s.regular) {
+        const double k = std::round((x - s.x0) / s.dx);
+        index = std::isnan(k) ? 0 : static_cast<std::size_t>((std::min)(static_cast<double>(n - 1), (std::max)(0.0, k)));
+        return true;
+    }
+    std::size_t lo = 0;
+    std::size_t hi = n - 1;
+    while (lo < hi) {
+        const std::size_t mid = (lo + hi) / 2;
+        if (s.x[mid] < x) lo = mid + 1;
+        else hi = mid;
+    }
+    index = lo > 0 && std::fabs(s.x[lo - 1] - x) <= std::fabs(s.x[lo] - x) ? lo - 1 : lo;
+    return true;
+}
+
+// --- La géométrie : ce qu'on voit (les bornes des axes) et où (le cadre du tracé) ------------------------------------
+
+struct PlotProps {
+    std::string xLabel;
+    std::string yLabel;
+    std::string plot;       // « line », « points », « both »
+    bool square = false;
+    const JsonValue* item = nullptr;   // xMin, xMax, yMin, yMax : absents, ils sont automatiques
+};
+
+struct Geom {
+    float left = 0;
+    float top = 8;
+    float plotW = 20;
+    float plotH = 20;
+    double xa = 0;
+    double xb = 1;
+    double ya = 0;
+    double yb = 1;
+    Ticks xTicks;
+    Ticks yTicks;
+    float W = 0;
+    float H = 0;
+};
+
+Geom plotLayout(const Ctx& g, float W, float H, const std::string& kind, const PlotProps& props, const std::vector<const Curve*>& shown, const PlotView& view)
+{
+    Geom out;
+    out.W = W;
+    out.H = H;
+    const Extent ext = extentOf(shown);
+    const float right = 12;
+    const float bottom = 20 + (props.xLabel.empty() ? 0.0f : 15.0f);
+    out.plotH = (std::max)(20.0f, H - out.top - bottom);
+    const double yCount = (std::max)(2.0, std::floor(static_cast<double>(out.plotH) / 28));
+    // L'axe Y : ses bornes réglées, sinon une étendue ronde autour des courbes.
+    double ya = 0;
+    double yb = 1;
+    if (ext.any) niceRange(ext.yMin, ext.yMax, yCount, ya, yb);
+    if (hasNumber(*props.item, "yMin")) ya = numberOf(*props.item, "yMin", ya);
+    if (hasNumber(*props.item, "yMax")) yb = numberOf(*props.item, "yMax", yb);
+    if (!(yb > ya)) niceRange(ya, ya, yCount, ya, yb);
+    // L'axe X : celui des courbes, au plus juste ; rond pour un graphe XY.
+    double xa = ext.any ? ext.xMin : 0;
+    double xb = ext.any ? ext.xMax : 1;
+    if (kind == "xy" && ext.any) niceRange(ext.xMin, ext.xMax, 6, xa, xb);
+    if (hasNumber(*props.item, "xMin")) xa = numberOf(*props.item, "xMin", xa);
+    if (hasNumber(*props.item, "xMax")) xb = numberOf(*props.item, "xMax", xb);
+    if (!(xb > xa)) {
+        xa -= 0.5;
+        xb += 0.5;
+    }
+    if (view.zoomed) {
+        xa = view.xa;
+        xb = view.xb;
+        ya = view.ya;
+        yb = view.yb;
+    }
+    Ticks yTicks = ticksOf(ya, yb, yCount);
+    const auto widthOf = [&](const Ticks& ticks) {
+        float widest = 0;
+        for (const double v : ticks.ticks) widest = (std::max)(widest, textWidth(g, g.regular, 11, tickText(v, ticks.step, (std::max)(std::fabs(ya), std::fabs(yb)))));
+        return widest;
+    };
+    const float labelled = props.yLabel.empty() ? 0.0f : 15.0f;
+    out.left = std::ceil(widthOf(yTicks)) + 10 + labelled;
+    out.plotW = (std::max)(20.0f, W - out.left - right);
+    const bool square = kind == "xy" && props.square;
+    if (square) {
+        // Un repère orthonormé : la même longueur pour une unité sur les deux axes ; l'axe le plus serré s'élargit.
+        const double ux = (xb - xa) / static_cast<double>(out.plotW);
+        const double uy = (yb - ya) / static_cast<double>(out.plotH);
+        if (ux > uy) {
+            const double mid = (ya + yb) / 2;
+            ya = mid - (ux * static_cast<double>(out.plotH)) / 2;
+            yb = mid + (ux * static_cast<double>(out.plotH)) / 2;
+            yTicks = ticksOf(ya, yb, yCount);
+            out.left = std::ceil(widthOf(yTicks)) + 10 + labelled;
+            out.plotW = (std::max)(20.0f, W - out.left - right);
+        } else {
+            const double mid = (xa + xb) / 2;
+            xa = mid - (uy * static_cast<double>(out.plotW)) / 2;
+            xb = mid + (uy * static_cast<double>(out.plotW)) / 2;
+        }
+    }
+    // Un repère orthonormé a le même pas sur ses deux axes.
+    out.xTicks = square ? ticksOf(xa, xb, 0, yTicks.step) : ticksOf(xa, xb, (std::max)(2.0, std::floor(static_cast<double>(out.plotW) / 72)));
+    out.yTicks = yTicks;
+    out.xa = xa;
+    out.xb = xb;
+    out.ya = ya;
+    out.yb = yb;
+    return out;
+}
+
+// --- Le dessin -------------------------------------------------------------------------------------------------------
+
+// Un trait brisé, par morceaux : ImGui ne dessine pas d'un coup plus de 65 536 sommets.
+struct Stroke {
+    ImDrawList* dl = nullptr;
+    ImU32 color = 0;
+    float width = 1;
+    std::vector<ImVec2> points;
+    void to(const ImVec2& p)
+    {
+        points.push_back(p);
+        if (points.size() >= 2048) {
+            lift();
+            points.push_back(p);
+        }
+    }
+    void lift()
+    {
+        if (points.size() >= 2) dl->AddPolyline(points.data(), static_cast<int>(points.size()), color, width);
+        points.clear();
+    }
+};
+
+// Une marque de point, centrée, de rayon r (en pixels de la fenêtre).
+void plotMark(ImDrawList* dl, std::size_t shape, float x, float y, float r, ImU32 color)
+{
+    if (r < 1.6f) {
+        dl->AddRectFilled({x - r, y - r}, {x + r, y + r}, color);
+        return;
+    }
+    switch (shape % 8) {
+        case 1: dl->AddRectFilled({x - r * 0.85f, y - r * 0.85f}, {x + r * 0.85f, y + r * 0.85f}, color); break;
+        case 2: dl->AddTriangleFilled({x, y - r * 1.1f}, {x + r, y + r * 0.8f}, {x - r, y + r * 0.8f}, color); break;
+        case 3: dl->AddQuadFilled({x, y - r * 1.15f}, {x + r * 1.15f, y}, {x, y + r * 1.15f}, {x - r * 1.15f, y}, color); break;
+        case 4: dl->AddTriangleFilled({x, y + r * 1.1f}, {x - r, y - r * 0.8f}, {x + r, y - r * 0.8f}, color); break;
+        case 5:
+        case 6: {
+            const float d = shape % 8 == 5 ? r * 0.8f : 0.0f;
+            const float e = shape % 8 == 5 ? r * 0.8f : r;
+            const float width = (std::max)(1.2f, r * 0.55f);
+            dl->AddLine({x - e, y - d}, {x + e, y + d}, color, width);
+            dl->AddLine({x - d, y + e}, {x + d, y - e}, color, width);
+            break;
+        }
+        case 7: dl->AddRectFilled({x - r * 0.4f, y - r}, {x + r * 0.4f, y + r}, color); break;
+        default: dl->AddCircleFilled({x, y}, r, color, 16); break;
+    }
+}
+
+float markSize(double n) { return n <= 40 ? 3.5f : n <= 400 ? 2.6f : n <= 4000 ? 1.8f : 1.2f; }
+
+constexpr std::size_t kScatterMax = 20000;   // au-delà, un nuage de points n'est dessiné qu'en partie
+
+// Un texte tourné d'un quart de tour, qui se lit de bas en haut, centré sur un point du modèle : le nom de l'axe Y.
+void textTurned(const Ctx& g, const Face& f, float css, float cx, float cy, ImU32 color, const std::string& s)
+{
+    if (s.empty()) return;
+    const float size = g.size(f, css);
+    const ImVec2 dim = f.font->CalcTextSizeA(size, FLT_MAX, 0.0f, s.c_str(), s.c_str() + s.size());
+    // ImGui écarte les lettres qui sortent du cadre de découpe avant de les dessiner : le texte s'écrit donc d'abord à
+    // plat dans ce cadre, puis ses sommets sont portés à leur place.
+    const ImVec2 corner{std::floor(g.dl->GetClipRectMin().x) + 1, std::floor(g.dl->GetClipRectMin().y) + 1};
+    const ImVec2 middle{corner.x + std::floor(dim.x / 2), corner.y + std::floor(dim.y / 2)};
+    const ImVec2 centre{std::floor(g.o.x + cx * g.k + 0.5f), std::floor(g.o.y + cy * g.k + 0.5f)};
+    const int first = g.dl->VtxBuffer.Size;
+    g.dl->AddText(f.font, size, corner, col(color), s.c_str(), s.c_str() + s.size());
+    for (int k = first; k < g.dl->VtxBuffer.Size; ++k) {
+        ImVec2& p = g.dl->VtxBuffer[k].pos;
+        const float dx = p.x - middle.x;
+        const float dy = p.y - middle.y;
+        p = ImVec2(centre.x + dy, centre.y - dx);
+    }
+}
+
+struct PlotScale {
+    const Ctx* g = nullptr;
+    const Geom* geom = nullptr;
+    float ox = 0;   // le coin du tracé, en pixels du modèle
+    float oy = 0;
+    // La place d'une valeur dans le tracé, en pixels du modèle ; bornée : un point très loin du cadre ne fait pas déborder
+    // les calculs du dessin.
+    float px(double x) const
+    {
+        const double at = static_cast<double>(geom->left) + (x - geom->xa) / (geom->xb - geom->xa) * static_cast<double>(geom->plotW);
+        return static_cast<float>((std::max)(-30000.0, (std::min)(30000.0, at)));
+    }
+    float py(double y) const
+    {
+        const double at = static_cast<double>(geom->top) + static_cast<double>(geom->plotH) - (y - geom->ya) / (geom->yb - geom->ya) * static_cast<double>(geom->plotH);
+        return static_cast<float>((std::max)(-30000.0, (std::min)(30000.0, at)));
+    }
+    ImVec2 at(double x, double y) const { return ImVec2(g->o.x + (ox + px(x)) * g->k, g->o.y + (oy + py(y)) * g->k); }
+};
+
+void plotPaint(const Ctx& g, const PlotScale& sc, const std::string& kind, const PlotProps& props, const std::vector<Curve>& series, const std::set<std::size_t>& hidden)
+{
+    const Geom& G = *sc.geom;
+    const float ox = sc.ox;
+    const float oy = sc.oy;
+    const float t = g.T(1);
+    const float x0 = g.X(ox + G.left);
+    const float y0 = g.Y(oy + G.top);
+    const float x1 = g.X(ox + G.left + G.plotW);
+    const float y1 = g.Y(oy + G.top + G.plotH);
+    g.dl->AddRectFilled({x0, y0}, {x1, y1}, col(g.c->plotBg));
+    // Le quadrillage, discret ; le zéro, un peu plus marqué.
+    const auto vertical = [&](double v, ImU32 color) {
+        const float x = g.X(ox + sc.px(v));
+        if (x >= x0 && x < x1) g.dl->AddRectFilled({x, y0}, {x + t, y1}, col(color));
+    };
+    const auto horizontal = [&](double v, ImU32 color) {
+        const float y = g.Y(oy + sc.py(v));
+        if (y >= y0 && y < y1) g.dl->AddRectFilled({x0, y}, {x1, y + t}, col(color));
+    };
+    for (const double v : G.xTicks.ticks) vertical(v, g.c->plotGrid);
+    for (const double v : G.yTicks.ticks) horizontal(v, g.c->plotGrid);
+    if (G.ya < 0 && G.yb > 0) horizontal(0, g.c->plotZero);
+    if (kind == "xy" && G.xa < 0 && G.xb > 0) vertical(0, g.c->plotZero);
+    box(g, ox + G.left, oy + G.top, G.plotW, G.plotH, 0, g.c->line, 1);
+    // Les graduations et les noms des axes : de l'encre, jamais la couleur d'une courbe.
+    const double yTop = (std::max)(std::fabs(G.ya), std::fabs(G.yb));
+    for (const double v : G.yTicks.ticks) text(g, g.regular, 11, 14, ox, oy + sc.py(v) - 7, g.c->slate, tickText(v, G.yTicks.step, yTop), 2, G.left - 6);
+    const double xTop = (std::max)(std::fabs(G.xa), std::fabs(G.xb));
+    float lastEnd = -1e9f;
+    for (const double v : G.xTicks.ticks) {
+        const std::string label = tickText(v, G.xTicks.step, xTop);
+        const float w = textWidth(g, g.regular, 11, label);
+        const float x = (std::min)(G.W - w / 2 - 1, (std::max)(w / 2 + 1, sc.px(v)));
+        if (x - w / 2 < lastEnd + 6) continue;   // une graduation qui toucherait la précédente n'est pas écrite
+        text(g, g.regular, 11, 0, ox + x - w / 2, oy + G.top + G.plotH + 5, g.c->slate, label);
+        lastEnd = x + w / 2;
+    }
+    if (!props.xLabel.empty()) text(g, g.regular, 11, 0, ox + G.left, oy + G.top + G.plotH + 20, g.c->ink2, fitted(g, g.regular, 11, props.xLabel, G.plotW), 1, G.plotW);
+    if (!props.yLabel.empty()) textTurned(g, g.regular, 11, ox + 10, oy + G.top + G.plotH / 2, g.c->ink2, fitted(g, g.regular, 11, props.yLabel, G.plotH));
+    // Les courbes, dans le cadre.
+    g.dl->PushClipRect({x0, y0}, {x1, y1}, true);
+    const bool withLine = props.plot != "points";
+    const bool withMarks = props.plot == "points" || props.plot == "both";
+    for (std::size_t k = 0; k < series.size(); ++k) {
+        if (hidden.count(k)) continue;
+        const Curve& s = series[k];
+        const ImU32 color = col(curveColor(*g.c, k));
+        const std::size_t n = s.y.size();
+        Stroke stroke;
+        stroke.dl = g.dl;
+        stroke.color = color;
+        stroke.width = (std::max)(1.0f, 1.6f * g.k);
+        if (kind == "xy") {
+            const std::size_t stride = (std::max)(std::size_t{1}, (n + kScatterMax - 1) / kScatterMax);
+            if (withLine) {
+                for (std::size_t i = 0; i < n; i += stride) {
+                    const double x = s.at(i);
+                    const double y = s.y[i];
+                    if (!std::isfinite(x) || !std::isfinite(y)) stroke.lift();
+                    else stroke.to(sc.at(x, y));
+                }
+                stroke.lift();
+            }
+            if (withMarks) {
+                const float r = markSize(static_cast<double>(n) / static_cast<double>(stride)) * g.k;
+                for (std::size_t i = 0; i < n; i += stride) {
+                    const double x = s.at(i);
+                    const double y = s.y[i];
+                    if (!std::isfinite(x) || !std::isfinite(y)) continue;
+                    const ImVec2 p = sc.at(x, y);
+                    plotMark(g.dl, k, p.x, p.y, r, color);
+                }
+            }
+            continue;
+        }
+        // Des abscisses croissantes : seuls les points du cadre comptent, et une longue courbe est ramenée à une colonne
+        // par pixel (son plus bas et son plus haut y restent).
+        std::size_t from = 0;
+        std::size_t to = 0;
+        spanOf(s, G.xa, G.xb, from, to);
+        if (to < from) to = from;
+        if (withLine) {
+            if (static_cast<double>(to - from) > 3.0 * static_cast<double>(G.plotW)) {
+                const int cols = (std::max)(1, static_cast<int>(std::floor(G.plotW + 0.5f)));
+                for (const Column& c : thin(s, from, to, G.xa, G.xb, cols)) {
+                    const float x = g.o.x + (ox + G.left + (static_cast<float>(c.col) + 0.5f) * G.plotW / static_cast<float>(cols)) * g.k;
+                    const auto point = [&](double y) { return ImVec2(x, g.o.y + (oy + sc.py(y)) * g.k); };
+                    if (c.gap) stroke.lift();
+                    stroke.to(point(c.first));
+                    stroke.to(point(c.lo));
+                    stroke.to(point(c.hi));
+                    stroke.to(point(c.last));
+                }
+            } else {
+                for (std::size_t i = from; i < to; ++i) {
+                    const double y = s.y[i];
+                    const double x = s.at(i);
+                    if (!std::isfinite(y) || !std::isfinite(x)) stroke.lift();
+                    else stroke.to(sc.at(x, y));
+                }
+            }
+            stroke.lift();
+        }
+        if (withMarks || to - from == 1) {
+            const std::size_t count = to - from;
+            const std::size_t stride = (std::max)(std::size_t{1}, (count + kScatterMax - 1) / kScatterMax);
+            const float r = (withMarks ? markSize(static_cast<double>(count) / static_cast<double>(stride)) : 2.6f) * g.k;
+            for (std::size_t i = from; i < to; i += stride) {
+                const double y = s.y[i];
+                const double x = s.at(i);
+                if (!std::isfinite(y) || !std::isfinite(x)) continue;
+                const ImVec2 p = sc.at(x, y);
+                plotMark(g.dl, k, p.x, p.y, r, color);
+            }
+        }
+    }
+    g.dl->PopClipRect();
+}
+
+// --- Le graphe d'un élément ------------------------------------------------------------------------------------------
+
+// Ce qu'une variable vaut à présent : ce que le programme en a dit, sinon sa valeur de départ.
+const JsonValue* valueOfVar(State& st, const Var& v)
+{
+    const auto found = st.shown.find(v.id);
+    if (found != st.shown.end() && found->second.has) return &found->second.value;
+    if (v.hasInitial && !isScalarCluster(st.vue.types, v.type)) return &v.initial;
+    return defaultOf(st, v.type);
+}
+
+// Les indicateurs qu'un graphe trace avec le sien (« more », dans cet ordre) : ceux de la vue qui se tracent de la même
+// façon, nommés par leur identifiant, sinon par leur nom.
+std::vector<const Var*> moreOf(const Vue& vue, const Item& it)
+{
+    std::vector<const Var*> out;
+    if (it.decor || it.loose || !it.v) return out;
+    const JsonValue* more = member(it.props, "more");
+    if (!more || more->kind != JsonKind::Array) return out;
+    const auto fits = [&](const Var& v) {
+        if (v.control || v.id == it.v->id || !onPanel(vue.types, v.type)) return false;
+        const std::vector<std::string> styles = plotStyles(vue.types, v.type);
+        return std::find(styles.begin(), styles.end(), it.style) != styles.end();
+    };
+    for (const JsonValue& said : more->items) {
+        if (said.kind != JsonKind::String) continue;
+        const Var* found = nullptr;
+        for (const Var& v : vue.vars)
+            if (!found && v.id == said.text && fits(v)) found = &v;
+        for (const Var& v : vue.vars)
+            if (!found && v.name == said.text && fits(v)) found = &v;
+        if (found && std::find(out.begin(), out.end(), found) == out.end()) out.push_back(found);
+    }
+    return out;
+}
+
+// Le nombre d'écritures qu'un graphe déroulant garde.
+std::size_t historyOf(const Item& it)
+{
+    const double wanted = std::round(numberOf(it.props, "history", 0));
+    return static_cast<std::size_t>((std::min)(65536.0, (std::max)(16.0, wanted != 0 ? wanted : 1024.0)));
+}
+
+void bodyPlot(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h)
+{
+    const Types& types = st.vue.types;
+    const JsonValue& item = *s.props;
+    const ImU32 tc = typeColor(*g.c, types, s.type);
+    box(g, x, y, w, h, g.c->surface, tc, 1);
+    // Ses courbes.
+    const std::string label = orElse(textOf(item, "label"), s.name);
+    std::vector<Curve> series;
+    const std::vector<const Var*> more = s.item ? moreOf(st.vue, *s.item) : std::vector<const Var*>();
+    if (s.style == "chart") {
+        if (s.item && !s.item->loose) {
+            const bool time = textOf(item, "xMode") == "time";
+            const std::size_t length = historyOf(*s.item);
+            const auto trailOf = [&](const Var& v) -> const Trail* {
+                const auto found = st.shown.find(v.id);
+                return found == st.shown.end() ? nullptr : &found->second.trail;
+            };
+            series.push_back(trailCurve(trailOf(*s.item->v), label, time, length));
+            for (const Var* m : more) series.push_back(trailCurve(trailOf(*m), m->name, time, length));
+        }
+    } else {
+        const JsonValue* x0 = member(item, "x0");
+        const JsonValue* dx = member(item, "dx");
+        series = seriesOf(types, s.style, s.type, value, label, x0, dx);
+        for (const Var* m : more) {
+            std::vector<Curve> extra = seriesOf(types, s.style, m->type, valueOfVar(st, *m), m->name, x0, dx);
+            for (Curve& c : extra) series.push_back(std::move(c));
+        }
+    }
+    {
+        // Les noms que l'on a donnés aux courbes, un par ligne ; une ligne vide laisse le sien à la courbe.
+        const std::string names = textOf(item, "names");
+        std::size_t at = 0;
+        for (std::size_t k = 0; k < series.size() && at <= names.size(); ++k) {
+            const std::size_t end = (std::min)(names.find('\n', at), names.size());
+            const std::string name = trimmed(names.substr(at, end - at));
+            if (!name.empty()) series[k].name = name;
+            at = end + 1;
+        }
+    }
+    PlotProps props;
+    props.item = &item;
+    props.xLabel = orElse(textOf(item, "xLabel"), s.style == "chart" && textOf(item, "xMode") == "time" ? "temps (s)" : "");
+    props.yLabel = orElse(textOf(item, "yLabel"), textOf(item, "unit"));
+    props.plot = textOf(item, "plot");
+    if (props.plot != "points" && props.plot != "both" && props.plot != "line") props.plot = s.style == "xy" && splitType(s.type).base == "c64" && props.plot.empty() ? "points" : "line";
+    props.square = flagOf(item, "square", false);
+
+    PlotView& view = st.plots[s.key];
+    // Une courbe cachée qui n'existe plus n'est plus cachée : celle qui prendrait son rang se verrait.
+    for (auto k = view.hidden.begin(); k != view.hidden.end();) {
+        if (*k >= series.size() && !series.empty()) k = view.hidden.erase(k);
+        else ++k;
+    }
+    std::vector<const Curve*> shown;
+    std::size_t points = 0;
+    for (std::size_t k = 0; k < series.size(); ++k) {
+        if (view.hidden.count(k)) continue;
+        shown.push_back(&series[k]);
+        points += series[k].y.size();
+    }
+
+    // Dans sa boîte : 6 px de marge (4 en bas), la légende dès deux courbes, puis le tracé.
+    const float fx = x + 7;
+    float fy = y + 7;
+    const float fw = w - 14;
+    float fh = h - 12;
+    const auto nameOf = [&](std::size_t k) { return series[k].name.empty() ? "courbe " + std::to_string(k + 1) : series[k].name; };
+    if (series.size() >= 2 && fw > 30) {
+        // La légende : un clic sur une entrée cache ou remontre sa courbe.
+        const float keyH = std::floor(11.5f * g.regular.ratio + 0.5f);
+        const bool pointsOnly = props.plot == "points";
+        const float sample = pointsOnly ? 7.0f : 14.0f;
+        struct Key {
+            float x, y, w;
+            std::string name;
+            bool more;
+        };
+        std::vector<Key> keys;
+        float cx = 0;
+        float cy = 0;
+        const auto place = [&](float kw, const std::string& name, bool isMore) {
+            if (cx > 0 && cx + kw > fw) {
+                cx = 0;
+                cy += keyH + 2;
+            }
+            keys.push_back({cx, cy, kw, name, isMore});
+            cx += kw + 10;
+        };
+        for (std::size_t k = 0; k < series.size() && k < 8; ++k) {
+            const std::string name = fitted(g, g.regular, 11.5f, nameOf(k), fw - 4 - sample - 5);
+            place(4 + sample + 5 + textWidth(g, g.regular, 11.5f, name), name, false);
+        }
+        if (series.size() > 8) {
+            const std::string note = "+ " + std::to_string(series.size() - 8) + (series.size() > 9 ? " autres, en gris" : " autre, en gris");
+            place(textWidth(g, g.regular, 11.5f, note), note, true);
+        }
+        const float legendH = (std::max)(18.0f, cy + keyH);
+        const float shift = cy == 0 ? (18 - keyH) / 2 : 0.0f;   // une seule rangée : centrée dans ses 18 px
+        for (std::size_t k = 0; k < keys.size(); ++k) {
+            const Key& key = keys[k];
+            const float kx = fx + key.x;
+            const float ky = fy + key.y + shift;
+            if (key.more) {
+                text(g, g.regular, 11.5f, keyH, kx, ky, g.c->slate, key.name);
+                continue;
+            }
+            const bool off = view.hidden.count(k) > 0;
+            const Touch touch = hotZone(g, st, s.key + "/courbe/" + std::to_string(k), kx, ky, key.w, keyH, s.tab);
+            if (touch.clicked || (touch.pressed && touch.byKey)) {
+                if (off) view.hidden.erase(k);
+                else view.hidden.insert(k);
+                st.frames = 3;
+            }
+            if (touch.hovered) box(g, kx, ky, key.w, keyH, g.c->panel, 0, 0);
+            const ImU32 tint = curveColor(*g.c, k);
+            const ImU32 faded = (tint & 0x00FFFFFFu) | (static_cast<ImU32>(0.3f * 255) << 24);
+            if (pointsOnly) g.dl->AddCircleFilled({g.o.x + (kx + 2 + 3.5f) * g.k, g.o.y + (ky + keyH / 2) * g.k}, 3.5f * g.k, col(off ? faded : tint), 16);
+            else box(g, kx + 2, ky + keyH / 2 - 1.5f, 14, 3, off ? faded : tint, 0, 0);
+            const float tx = kx + 2 + sample + 5;
+            text(g, g.regular, 11.5f, keyH, tx, ky, off ? g.c->slate2 : g.c->ink2, key.name);
+            if (off) {
+                const float tw = textWidth(g, g.regular, 11.5f, key.name);
+                g.dl->AddRectFilled({g.X(tx), g.Y(ky + keyH / 2)}, {g.X(tx + tw), g.Y(ky + keyH / 2) + g.T(1)}, col(g.c->slate2));
+            }
+            if (touch.ring) focusRing(g, kx, ky, key.w, keyH, 1);
+        }
+        fy += legendH + 4;
+        fh -= legendH + 4;
+    }
+    std::string said = std::string(s.style == "chart" ? "Graphe déroulant" : s.style == "xy" ? "Graphe XY" : "Graphe") + " : " + std::to_string(shown.size()) + (shown.size() > 1 ? " courbes, " : " courbe, ") +
+                       std::to_string(points) + (points > 1 ? " points" : " point");
+    if (fw < 30 || fh < 30) {
+        st.said[s.key] = said;
+        return;
+    }
+    const Geom G = plotLayout(g, fw, fh, s.style, props, shown, view);
+    PlotScale sc;
+    sc.g = &g;
+    sc.geom = &G;
+    sc.ox = fx;
+    sc.oy = fy;
+    plotPaint(g, sc, s.style, props, series, view.hidden);
+    if (points == 0) text(g, g.regular, 12, 16.8f, fx, fy + fh * 0.4f, g.c->slate2, "aucun point", 1, fw);
+    {
+        // Pour les essais : ce que le graphe montre, ses bornes et son cadre.
+        char buf[200];
+        std::snprintf(buf, sizeof buf, " | vue=%.12g,%.12g,%.12g,%.12g | cadre=%d,%d,%d,%d | zoom=%d", G.xa, G.xb, G.ya, G.yb, static_cast<int>(std::floor(fx + G.left + 0.5f)), static_cast<int>(std::floor(fy + G.top + 0.5f)),
+                      static_cast<int>(std::floor(G.plotW + 0.5f)), static_cast<int>(std::floor(G.plotH + 0.5f)), view.zoomed ? 1 : 0);
+        said += buf;
+        said += " | noms=";
+        for (std::size_t k = 0; k < series.size(); ++k) said += (k ? ";" : "") + nameOf(k) + (view.hidden.count(k) ? " (cachée)" : "");
+        st.said[s.key] = said;
+    }
+
+    // Le pointeur : un rectangle tiré agrandit ce qu'il entoure, un double-clic revient à l'échelle automatique ; sans
+    // rien tirer, une étiquette donne les valeurs sous le pointeur.
+    ImGui::SetNextItemAllowOverlap();
+    const Touch touch = hotZone(g, st, s.key + "/tracé", fx, fy, fw, fh, 0, false);
+    if (touch.hovered || touch.held) ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const float mx = (mouse.x - g.o.x) / g.k - fx;   // le pointeur, dans le tracé, en pixels du modèle
+    const float my = (mouse.y - g.o.y) / g.k - fy;
+    const bool inPlot = mx >= G.left && mx <= G.left + G.plotW && my >= G.top && my <= G.top + G.plotH;
+    const auto reset = [&] {
+        if (!view.zoomed) return;
+        view.zoomed = false;
+        st.frames = 3;
+    };
+    if (touch.pressed && !touch.byKey && inPlot) {
+        view.dragging = true;
+        view.x0 = view.x1 = mx;
+        view.y0 = view.y1 = my;
+    }
+    if (view.dragging && touch.held) {
+        view.x1 = (std::min)(G.left + G.plotW, (std::max)(G.left, mx));
+        view.y1 = (std::min)(G.top + G.plotH, (std::max)(G.top, my));
+    }
+    if (view.dragging && !touch.held) {
+        view.dragging = false;
+        const float dw = std::fabs(view.x1 - view.x0);
+        const float dh = std::fabs(view.y1 - view.y0);
+        // Un rectangle agrandit ce qu'il entoure ; un trait presque horizontal, l'axe X seul ; presque vertical, l'axe Y seul.
+        if (touch.released && (dw >= 8 || dh >= 8)) {
+            const auto fxOf = [&](float px) { return G.xa + static_cast<double>((px - G.left) / G.plotW) * (G.xb - G.xa); };
+            const auto fyOf = [&](float py) { return G.ya + static_cast<double>((G.top + G.plotH - py) / G.plotH) * (G.yb - G.ya); };
+            double xa = G.xa;
+            double xb = G.xb;
+            double ya = G.ya;
+            double yb = G.yb;
+            if (dw >= 8) {
+                xa = fxOf((std::min)(view.x0, view.x1));
+                xb = fxOf((std::max)(view.x0, view.x1));
+            }
+            if (dh >= 8) {
+                ya = fyOf((std::max)(view.y0, view.y1));
+                yb = fyOf((std::min)(view.y0, view.y1));
+            }
+            if (xb > xa && yb > ya) {
+                view.zoomed = true;
+                view.xa = xa;
+                view.xb = xb;
+                view.ya = ya;
+                view.yb = yb;
+            }
+        }
+        st.frames = 3;
+    }
+    if (touch.hovered && ImGui::IsMouseDoubleClicked(0)) reset();
+    if (view.zoomed) {
+        // « Échelle auto », en haut à droite du tracé.
+        const std::string name = "Échelle auto";
+        const float bw = textWidth(g, g.regular, 11.5f, name) + 16;
+        const float bh = std::floor(11.5f * g.regular.ratio + 0.5f) + 4;
+        const float bx = fx + fw - 16 - bw;
+        const float by = fy + 12;
+        const Touch button = hotZone(g, st, s.key + "/auto", bx, by, bw, bh, s.tab);
+        box(g, bx, by, bw, bh, button.hovered ? g.c->panel : g.c->surface, g.c->line, 1);
+        text(g, g.regular, 11.5f, bh, bx, by, g.c->ink2, name, 1, bw);
+        if (button.ring) focusRing(g, bx, by, bw, bh, 1);
+        if (button.clicked || (button.pressed && button.byKey)) reset();
+    }
+    if (view.dragging) {
+        const float ax = (std::min)(view.x0, view.x1);
+        const float ay = (std::min)(view.y0, view.y1);
+        const float bx = (std::max)(view.x0, view.x1);
+        const float by = (std::max)(view.y0, view.y1);
+        const ImVec2 a{g.X(fx + ax), g.Y(fy + ay)};
+        const ImVec2 b{g.X(fx + bx), g.Y(fy + by)};
+        g.dl->AddRectFilled(a, b, IM_COL32(255, 210, 63, 56));
+        g.dl->AddRect(a, {b.x + 1, b.y + 1}, IM_COL32(0xb8, 0x93, 0x0f, 255), 0.0f, g.T(1));
+        st.frames = (std::max)(st.frames, 1);
+        return;
+    }
+    if (!touch.hovered || !inPlot || shown.empty()) return;
+
+    // Sous le pointeur.
+    struct Row {
+        ImU32 color;
+        std::string value;
+        std::string name;
+    };
+    std::vector<Row> rows;
+    std::string head;
+    float anchor = mx;
+    const auto ring = [&](double vx, double vy, ImU32 color) {
+        const float px = sc.px(vx);
+        const float py = sc.py(vy);
+        if (px < G.left - 1 || px > G.left + G.plotW + 1 || py < G.top - 1 || py > G.top + G.plotH + 1) return;
+        const ImVec2 p = sc.at(vx, vy);
+        g.dl->AddCircleFilled(p, 5 * g.k, col(g.c->plotBg), 20);
+        g.dl->AddCircleFilled(p, 3 * g.k, col(color), 20);
+    };
+    std::vector<std::size_t> ranks;   // le rang de chaque courbe montrée qui a des points
+    for (std::size_t k = 0; k < series.size(); ++k)
+        if (!view.hidden.count(k) && !series[k].y.empty()) ranks.push_back(k);
+    if (ranks.empty()) return;
+    if (s.style == "xy") {
+        // Le point le plus proche du pointeur, à 30 pixels au plus.
+        bool found = false;
+        std::size_t bestCurve = 0;
+        std::size_t bestIndex = 0;
+        float best = 0;
+        for (const std::size_t k : ranks) {
+            const Curve& c = series[k];
+            for (std::size_t i = 0; i < c.y.size(); ++i) {
+                const double vx = c.at(i);
+                const double vy = c.y[i];
+                if (!std::isfinite(vx) || !std::isfinite(vy)) continue;
+                const float dx = sc.px(vx) - mx;
+                const float dy = sc.py(vy) - my;
+                const float d2 = dx * dx + dy * dy;
+                if (!found || d2 < best) {
+                    found = true;
+                    best = d2;
+                    bestCurve = k;
+                    bestIndex = i;
+                }
+            }
+        }
+        if (!found || best > 30.0f * 30.0f) return;
+        const Curve& c = series[bestCurve];
+        const double vx = c.at(bestIndex);
+        const double vy = c.y[bestIndex];
+        const ImU32 tint = curveColor(*g.c, bestCurve);
+        ring(vx, vy, tint);
+        anchor = sc.px(vx);
+        head = c.name;
+        rows.push_back({tint, readText(vx), orElse(props.xLabel, "x")});
+        rows.push_back({tint, readText(vy), orElse(props.yLabel, "y")});
+    } else {
+        // Le trait suit l'abscisse du point le plus proche de la première courbe ; chaque courbe donne sa valeur la plus proche.
+        const double vx = G.xa + static_cast<double>((mx - G.left) / G.plotW) * (G.xb - G.xa);
+        const Curve& first = series[ranks.front()];
+        std::size_t index = 0;
+        if (!nearestIndex(first, vx, index)) return;
+        const double at = first.at(index);
+        if (!std::isfinite(at)) return;
+        anchor = sc.px(at);
+        if (anchor >= G.left - 1 && anchor <= G.left + G.plotW + 1) {
+            const float lx = g.X(fx + anchor);
+            g.dl->AddRectFilled({lx, g.Y(fy + G.top)}, {lx + g.T(1), g.Y(fy + G.top + G.plotH)}, col(g.c->slate));
+        }
+        head = orElse(props.xLabel, s.style == "chart" ? "point" : "x") + " = " + readText(at);
+        for (const std::size_t k : ranks) {
+            const Curve& c = series[k];
+            std::size_t i = 0;
+            if (!nearestIndex(c, at, i)) continue;
+            const double vy = c.y[i];
+            const ImU32 tint = curveColor(*g.c, k);
+            if (std::isfinite(vy)) ring(c.at(i), vy, tint);
+            rows.push_back({tint, readText(vy), !c.name.empty() ? c.name : ranks.size() > 1 ? "courbe " + std::to_string(k + 1) : props.yLabel});
+        }
+    }
+    // L'étiquette : la valeur d'abord, le nom ensuite ; à droite du trait, à gauche s'il n'y a pas la place.
+    const float lineH = 15.5f;
+    const std::size_t count = (std::min)(rows.size(), std::size_t{9});
+    const std::string rest = rows.size() > 9 ? "et " + std::to_string(rows.size() - 9) + " autres" : std::string();
+    float tw = head.empty() ? 0.0f : textWidth(g, g.regular, 11.5f, head);
+    for (std::size_t k = 0; k < count; ++k) tw = (std::max)(tw, 10 + 6 + textWidth(g, g.mono, 12, rows[k].value) + (rows[k].name.empty() ? 0.0f : 6 + textWidth(g, g.regular, 11.5f, rows[k].name)));
+    if (!rest.empty()) tw = (std::max)(tw, textWidth(g, g.regular, 11.5f, rest));
+    tw = (std::min)(220.0f, tw + 16);
+    const float th = 10 + lineH * static_cast<float>((head.empty() ? 0 : 1) + count + (rest.empty() ? 0 : 1));
+    float tx = anchor + 12 + tw > fw ? anchor - 12 - tw : anchor + 12;
+    tx = (std::max)(0.0f, tx);
+    const float ty = (std::max)(0.0f, (std::min)(fh - th, my - th / 2));
+    g.dl->PushClipRect({g.X(fx), g.Y(fy)}, {g.X(fx + fw), g.Y(fy + fh)}, true);
+    g.dl->AddRectFilled({g.X(fx + tx) + g.T(1), g.Y(fy + ty) + g.T(2)}, {g.X(fx + tx + tw) + g.T(2), g.Y(fy + ty + th) + g.T(3)}, IM_COL32(0, 0, 0, g.c->dark ? 90 : 30));
+    box(g, fx + tx, fy + ty, tw, th, g.c->surface, g.c->line, 1);
+    float row = fy + ty + 5;
+    if (!head.empty()) {
+        text(g, g.regular, 11.5f, lineH, fx + tx + 8, row, g.c->slate, fitted(g, g.regular, 11.5f, head, tw - 16));
+        row += lineH;
+    }
+    for (std::size_t k = 0; k < count; ++k) {
+        box(g, fx + tx + 8, row + lineH / 2 - 1, 10, 2, rows[k].color, 0, 0);
+        const float vw = textWidth(g, g.mono, 12, rows[k].value);
+        text(g, g.mono, 12, lineH, fx + tx + 8 + 16, row, g.c->ink, rows[k].value);
+        text(g, g.regular, 11.5f, lineH, fx + tx + 8 + 16 + vw + 6, row, g.c->slate, fitted(g, g.regular, 11.5f, rows[k].name, tw - 16 - 16 - vw - 6));
+        row += lineH;
+    }
+    if (!rest.empty()) text(g, g.regular, 11.5f, lineH, fx + tx + 8, row, g.c->slate, rest);
+    g.dl->PopClipRect();
+    st.said[s.key + "/lecture"] = head;
+}
+
+// --- L'élément : son libellé, son corps -------------------------------------------------------------------------------
+
+// Dessine un élément dans la boîte [x, y, w, h] du modèle ; h nul : il prend la hauteur de son contenu. Rend sa hauteur.
+float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h, int depth)
+{
+    const Types& types = st.vue.types;
+    const JsonValue& props = *s.props;
+    const bool button = s.style == "button";   // le bouton porte son nom
+    const bool labelled = !flagOf(props, "hideLabel", false) && !button;
+    const std::string name = orElse(textOf(props, "label"), s.name);
+    const float natural = bodyNatural(types, s.type, s.style, s.control, props, depth);
+    const auto body = [&](float bx, float by, float bw, float bh) {
+        if (isPlot(s.style)) bodyPlot(g, st, s, value, bx, by, bw, bh);
+        else if (s.type == "bool") bodyBool(g, st, s, value, sink, bx, by, bw, bh);
+        else if (isNumberType(s.type)) bodyNumber(g, st, s, value, sink, bx, by, bw, bh);
+        else if (isScalarEnum(types, s.type)) bodyEnum(g, st, s, value, sink, bx, by, bw, bh);
+        else if (isScalarCluster(types, s.type)) bodyCluster(g, st, s, value, sink, bx, by, bw, bh, depth);
+        else bodyText(g, st, s, value, sink, bx, by, bw, bh);
+    };
+    if (s.compact && s.style != "group") {
+        // Un champ d'un groupe : son nom à gauche, sur 36 % de la largeur, son corps à droite.
+        const float rowH = button ? natural : (std::max)(kLabelLine, natural);
+        float bx = x;
+        float bw = w;
+        if (labelled) {
+            const float lw = std::floor(w * 0.36f);
+            text(g, g.bold, 12, kLabelLine, x, y + (rowH - kLabelLine) / 2, g.c->ink2, fitted(g, g.bold, 12, name, lw));
+            bx = x + lw + 8;
+            bw = (std::max)(10.0f, w - lw - 8);
+        }
+        body(bx, y + (rowH - natural) / 2, bw, natural);
+        return rowH;
+    }
+    float top = y;
+    if (labelled) {
+        text(g, g.bold, 12, kLabelLine, x, y, g.c->ink2, fitted(g, g.bold, 12, name, w));
+        top = y + kBodyTop;
+    }
+    const float bh = h > 0 ? (std::max)(1.0f, y + h - top) : natural;
+    body(x, top, w, bh);
+    return top - y + bh;
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les écrans (web/js/vue.js, startScreens) : la fenêtre en montre un à la fois, le premier au départ
+// ----------------------------------------------------------------------------------------------------------------------
+
+std::string screenId(const State& st, std::size_t rank)
+{
+    return rank < st.vue.screens.size() ? st.vue.screens[rank].id : std::string();
+}
+
+std::ptrdiff_t screenRank(const Vue& vue, const std::string& id)
+{
+    for (std::size_t k = 0; k < vue.screens.size(); ++k)
+        if (vue.screens[k].id == id) return static_cast<std::ptrdiff_t>(k);
+    return -1;
+}
+
+// Où mène un bouton d'écran (« to ») : le nom d'un écran, « +1 » le suivant, « -1 » le précédent, à partir de celui qu'on
+// voit. Rend son rang, ou -1 s'il n'y en a pas.
+std::ptrdiff_t screenTo(const Vue& vue, std::size_t current, const std::string& to)
+{
+    if (to == "+1" || to == "-1") {
+        const std::ptrdiff_t at = static_cast<std::ptrdiff_t>(current) + (to == "+1" ? 1 : -1);
+        return at >= 0 && at < static_cast<std::ptrdiff_t>(vue.screens.size()) ? at : -1;
+    }
+    return screenRank(vue, to);
+}
+
+// Ce qu'un bouton d'écran porte, quand il ne le dit pas : le titre de l'écran où il mène.
+std::string gotoText(const Vue& vue, const JsonValue& item)
+{
+    const std::string said = textOf(item, "text");
+    if (!said.empty()) return said;
+    const std::string to = textOf(item, "to");
+    if (to == "+1") return "Suivant";
+    if (to == "-1") return "Précédent";
+    const std::ptrdiff_t target = screenRank(vue, to);
+    return target >= 0 ? orElse(vue.screens[static_cast<std::size_t>(target)].title, vue.screens[static_cast<std::size_t>(target)].id) : std::string("Écran");
+}
+
+// L'écran qu'on voit, celui qu'on verra à l'image suivante compris.
+std::size_t screenNow(const State& st) { return st.leaving ? st.screenNext : st.screen; }
+
+// Montre cet écran. tell : la fenêtre le dit au diagramme, par la commande que la vue lie à l'écran montré. L'écran change
+// à l'image suivante : celle-ci est la dernière de celui qui s'en va — ce qu'on y tient est relâché, ce qu'on y saisit
+// est pris, et le clavier n'est plus à rien.
+void showScreen(State& st, std::size_t to, bool tell)
+{
+    if (to >= st.vue.screens.size()) return;
+    if (to != screenNow(st)) {
+        st.screenNext = to;
+        st.leaving = to != st.screen;
+        st.frames = 3;
+    }
+    if (tell && st.screenVar && st.screenVar->control && !st.ended) {
+        const std::string wire = st.screenVar->type == "string" ? flrt::json_quoted(st.vue.screens[to].id) : std::to_string(to);
+        std::string refusal;
+        assign(st.screenVar->id, wire, false, false, refusal);
+        st.screenValue = wire;   // si le diagramme dit autre chose ensuite, c'est lui qu'on suit
+    }
+}
+
+void startScreens(State& st)
+{
+    if (st.vue.screens.empty()) return;
+    for (const Var& v : st.vue.vars)
+        if (!st.screenVar && v.id == st.vue.screenVar) st.screenVar = &v;
+    st.screenFree = !st.screenVar || st.screenVar->control;
+}
+
+// La variable de l'écran vient peut-être de changer : un nombre dit le rang de l'écran, un texte son nom.
+void followScreen(State& st)
+{
+    if (!st.screenVar || st.vue.screens.empty()) return;
+    const auto found = st.shown.find(st.screenVar->id);
+    if (found == st.shown.end() || !found->second.has) return;
+    const JsonValue& v = found->second.value;
+    const std::string wire = dumped(v);
+    if (st.screenTold && wire == st.screenValue) return;
+    const bool first = !st.screenTold;
+    st.screenTold = true;
+    st.screenValue = wire;
+    std::ptrdiff_t target = -1;
+    if (st.screenVar->type == "string") {
+        if (v.kind == JsonKind::String) target = screenRank(st.vue, v.text);
+    } else {
+        double n = std::nan("");
+        if (v.kind == JsonKind::Number) n = v.number;
+        else if (v.kind == JsonKind::String && !trimmed(v.text).empty()) asNumber(v, n);
+        if (std::isfinite(n) && n == std::floor(n) && n >= 0 && n < static_cast<double>(st.vue.screens.size())) target = static_cast<std::ptrdiff_t>(n);
+    }
+    if (target >= 0) {
+        showScreen(st, static_cast<std::size_t>(target), false);
+    } else if (first && st.screenVar->control) {
+        // Au départ, la commande ne désigne aucun écran (un texte vide) : la fenêtre lui dit celui qu'elle montre.
+        showScreen(st, screenNow(st), true);
+    } else if (!(first && (wire == "\"\"" || wire == "null"))) {
+        std::fprintf(stderr, "filaire : « %s » vaut %s, qui ne désigne aucun écran de la vue : la fenêtre reste sur « %s »\n", st.screenVar->name.c_str(), wire.c_str(),
+                     screenId(st, screenNow(st)).c_str());
+        std::fflush(stderr);
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les décors : un texte, un cadre, une image, la barre d'écrans, le bouton d'écran
+// ----------------------------------------------------------------------------------------------------------------------
+
+struct LabelLook {
+    std::string content;
+    float css = 14;
+    const Face* face = nullptr;
+    ImU32 color = 0;
+    int align = 0;
+    std::vector<std::string> lines;
+    float width = 0;
+    float lineH = 0;
+};
+
+LabelLook labelLook(const Ctx& g, const Item& it)
+{
+    LabelLook look;
+    look.content = orElse(textOf(it.props, "text"), "Texte");
+    const double size = std::round(numberOf(it.props, "size", 0));
+    if (size >= 6 && size <= 400) look.css = static_cast<float>(size);
+    look.face = flagOf(it.props, "bold", true) ? &g.bold : &g.regular;
+    look.color = g.c->ink;
+    cssColor(textOf(it.props, "color"), look.color);
+    const std::string align = textOf(it.props, "align");
+    look.align = align == "center" ? 1 : align == "right" ? 2 : 0;
+    look.lines = wrapped(g, *look.face, look.css, look.content, it.w);
+    look.width = it.w;
+    if (look.align != 0) {
+        // Les espaces de la fin d'une ligne repliée ne comptent pas pour la centrer.
+        for (std::string& line : look.lines)
+            while (!line.empty() && line.back() == ' ') line.pop_back();
+    }
+    if (look.width <= 0)
+        for (const std::string& line : look.lines) look.width = (std::max)(look.width, textWidth(g, *look.face, look.css, line));
+    look.lineH = look.css * 1.4f;
+    return look;
+}
+
+struct NavTab {
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float h = 0;
+    std::size_t screen = 0;
+};
+
+// Les onglets d'une barre d'écrans, dans sa boîte : ils se partagent sa largeur (sa hauteur, si elle est verticale).
+std::vector<NavTab> navTabs(const Ctx& g, const Vue& vue, const Item& it, float& W, float& H)
+{
+    std::vector<NavTab> tabs;
+    const std::size_t n = vue.screens.size();
+    const bool vertical = textOf(it.props, "dir") == "v";
+    std::vector<float> natural;
+    float sum = 0;
+    float widest = 0;
+    for (const Screen& screen : vue.screens) {
+        natural.push_back(textWidth(g, g.bold, 13, orElse(screen.title, screen.id)) + 30);
+        sum += natural.back();
+        widest = (std::max)(widest, natural.back());
+    }
+    const float gaps = 4 * static_cast<float>(n > 0 ? n - 1 : 0);
+    if (vertical) {
+        W = it.w > 0 ? it.w : widest;
+        const float each = it.h > 0 ? (std::max)(30.0f, (it.h - gaps) / static_cast<float>(n)) : 30.0f;
+        H = each * static_cast<float>(n) + gaps;
+        for (std::size_t k = 0; k < n; ++k) tabs.push_back({0, (each + 4) * static_cast<float>(k), W, each, k});
+        return tabs;
+    }
+    W = it.w > 0 ? it.w : sum + gaps;
+    H = it.h > 0 ? (std::max)(30.0f, it.h) : 30.0f;
+    const float spare = W - gaps - sum;
+    float at = 0;
+    for (std::size_t k = 0; k < n; ++k) {
+        // Ce qui reste se partage également ; ce qui manque se retire à chacun selon sa largeur.
+        const float w = spare >= 0 ? natural[k] + spare / static_cast<float>(n) : (std::max)(0.0f, natural[k] + spare * natural[k] / sum);
+        tabs.push_back({at, 0, w, H, k});
+        at += w + 4;
+    }
+    return tabs;
+}
+
+const Texture* imageOf(const State& st, const std::string& src)
+{
+    const auto found = st.images.find(src);
+    return found == st.images.end() || !found->second.texture ? nullptr : &found->second;
+}
+
+// La boîte d'un élément de la vue, en pixels du modèle : x, y, largeur, hauteur.
+ImVec4 itemRect(const Ctx& g, const State& st, const Item& it)
+{
+    float w = it.w;
+    float h = it.h;
+    if (!it.decor) {
+        if (it.v->type.empty()) h = kBodyTop + 28.8f;
+        else if (h <= 0) {
+            const bool labelled = !flagOf(it.props, "hideLabel", false) && it.style != "button";
+            h = (labelled ? kBodyTop : 0.0f) + bodyNatural(st.vue.types, it.v->type, it.style, it.v->control, it.props);
+        }
+    } else if (it.kind == "label") {
+        const LabelLook look = labelLook(g, it);
+        w = look.width;
+        if (h <= 0) h = look.lineH * static_cast<float>(look.lines.size());
+    } else if (it.kind == "image") {
+        const Texture* image = imageOf(st, textOf(it.props, "src"));
+        if (!image) {
+            w = (std::max)(120.0f, w);
+            h = (std::max)(80.0f, h);
+        } else if (it.w <= 0 && it.h <= 0) {
+            w = image->w;
+            h = image->h;
+        } else if (it.h <= 0) {
+            h = image->w > 0 ? it.w * image->h / image->w : 0.0f;
+        } else if (it.w <= 0) {
+            w = image->w;
+        }
+    } else if (it.kind == "nav") {
+        if (st.vue.screens.empty()) {
+            w = textWidth(g, g.regular, 12, "Barre d'écrans") + 16;
+            h = 28.8f;
+        } else {
+            navTabs(g, st.vue, it, w, h);
+        }
+    } else if (it.kind == "goto") {
+        if (w <= 0) w = textWidth(g, g.bold, 13, gotoText(st.vue, it.props)) + 30;
+        h = h > 0 ? (std::max)(30.0f, h) : 30.0f;
+    } else if (!isDecorKind(it.kind)) {
+        // Un élément que cette fenêtre ne connaît pas : de quoi voir sa place.
+        w = (std::max)(120.0f, w);
+        h = (std::max)(80.0f, h);
+    }
+    return ImVec4(it.x, it.y, w, h);
+}
+
+// Un bouton qui mène à un écran : un onglet de la barre, un bouton d'écran. Rend vrai s'il vient d'être actionné.
+bool screenButton(const Ctx& g, State& st, const std::string& key, int rank, float x, float y, float w, float h, const std::string& title, bool on, bool disabled)
+{
+    const Touch t = hotZone(g, st, key, x, y, w, h, rank, true, !disabled);
+    box(g, x, y, w, h, on ? g.c->ink : g.c->surface, on || !disabled ? g.c->ink : g.c->slate2, 1);
+    const float room = (std::max)(0.0f, w - 30);
+    text(g, g.bold, 13, h, x + 15, y, on ? g.c->onInk : disabled ? g.c->slate2 : g.c->ink, fitted(g, g.bold, 13, title, room), 1, room);
+    if (t.ring) focusRing(g, x, y, w, h, 2);
+    st.said[key] = title + (on ? " (montré)" : disabled ? " (éteint)" : "");
+    return t.clicked || (t.pressed && t.byKey);
+}
+
+void drawDecor(const Ctx& g, State& st, const Item& it, const ImVec4& r)
+{
+    const Vue& vue = st.vue;
+    const float x = r.x;
+    const float y = r.y;
+    const float w = r.z;
+    const float h = r.w;
+    if (it.kind == "frame") {
+        box(g, x, y, w, h, 0, g.c->ink, 1);
+        const std::string title = textOf(it.props, "text");
+        if (!title.empty()) {
+            // Son titre, à cheval sur le trait du haut.
+            const std::string shown = fitted(g, g.bold, 12, title, (std::max)(10.0f, w - 30));
+            const float tw = textWidth(g, g.bold, 12, shown);
+            box(g, x + 10, y - 9, tw + 10, 16.8f, g.c->paper, 0, 0);
+            text(g, g.bold, 12, 16.8f, x + 15, y - 9, g.c->ink, shown);
+        }
+        st.said[it.id] = title;
+    } else if (it.kind == "label") {
+        const LabelLook look = labelLook(g, it);
+        for (std::size_t k = 0; k < look.lines.size(); ++k) text(g, *look.face, look.css, look.lineH, x, y + look.lineH * static_cast<float>(k), look.color, look.lines[k], look.align, look.width);
+        st.said[it.id] = look.content;
+    } else if (it.kind == "image") {
+        const std::string src = textOf(it.props, "src");
+        const Texture* image = imageOf(st, src);
+        if (!image) {
+            // Sans fichier, ou d'un format que la fenêtre ne lit pas : sa place, et ce qu'elle devait montrer.
+            dashedBox(g, x, y, w, h, g.c->slate2);
+            const std::string note = src.empty() ? std::string("Image") : orElse(textOf(it.props, "alt"), src);
+            text(g, g.regular, 12, h, x, y, g.c->slate, fitted(g, g.regular, 12, note, w - 8), 1, w);
+            st.said[it.id] = src.empty() ? std::string() : "? " + src;
+            return;
+        }
+        // Dans une boîte dont la largeur et la hauteur sont réglées, l'image garde ses proportions, centrée.
+        float iw = w;
+        float ih = h;
+        if (image->w > 0 && image->h > 0) {
+            const float fit = (std::min)(w / image->w, h / image->h);
+            iw = image->w * fit;
+            ih = image->h * fit;
+        }
+        const float ix = x + (w - iw) / 2;
+        const float iy = y + (h - ih) / 2;
+        g.dl->AddImage(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(image->texture))), {g.X(ix), g.Y(iy)}, {g.X(ix + iw), g.Y(iy + ih)}, {0, 0}, {1, 1}, col(IM_COL32_WHITE));
+        st.said[it.id] = src;
+    } else if (it.kind == "html" || !isDecorKind(it.kind)) {
+        // Un bloc de HTML ne se dessine que dans la fenêtre d'un navigateur ; un élément que cette fenêtre ne connaît pas
+        // encore, pas davantage : sa place, et ce qu'il est.
+        const std::string note = it.kind == "html" ? std::string("Bloc HTML") : "? " + orElse(textOf(it.props, "label"), it.kind);
+        dashedBox(g, x, y, w, h, g.c->slate2);
+        text(g, g.regular, 12, h, x, y, g.c->slate, fitted(g, g.regular, 12, note, w - 8), 1, w);
+        st.said[it.id] = note;
+    } else if (it.kind == "nav") {
+        if (vue.screens.empty()) {
+            dashedBox(g, x, y, w, h, g.c->slate2);
+            text(g, g.regular, 12, h, x + 8, y, g.c->slate, "Barre d'écrans");
+            return;
+        }
+        float W = 0;
+        float H = 0;
+        const std::size_t current = screenNow(st);
+        for (const NavTab& tab : navTabs(g, vue, it, W, H)) {
+            const bool here = tab.screen == current;
+            const Screen& screen = vue.screens[tab.screen];
+            if (screenButton(g, st, it.id + "/" + screen.id, it.tab, x + tab.x, y + tab.y, tab.w, tab.h, orElse(screen.title, screen.id), here, !st.screenFree && !here) && st.screenFree) showScreen(st, tab.screen, true);
+        }
+    } else if (it.kind == "goto") {
+        const std::size_t current = screenNow(st);
+        const std::ptrdiff_t target = screenTo(vue, current, textOf(it.props, "to"));
+        const bool here = target == static_cast<std::ptrdiff_t>(current);
+        if (screenButton(g, st, it.id, it.tab, x, y, w, h, gotoText(vue, it.props), false, target < 0 || (!st.screenFree && !here)) && target >= 0 && st.screenFree) showScreen(st, static_cast<std::size_t>(target), true);
+    }
+}
+
+// Un élément qui montre une variable ; lié à rien, il se dessine à la façon de sa forme, et rien ne s'y règle.
+void drawForm(const Ctx& g0, State& st, const Item& it)
+{
+    Ctx g = g0;
+    if (it.v->type.empty()) {
+        // Une liste déroulante, un groupe, sans leur variable : il n'y a rien à dessiner que leur place.
+        text(g, g.bold, 12, kLabelLine, it.x, it.y, g.c->ink2, fitted(g, g.bold, 12, it.v->name, it.w));
+        dashedBox(g, it.x, it.y + kBodyTop, it.w, 28.8f, g.c->slate2);
+        text(g, g.regular, 12, 16.8f, it.x + 8, it.y + kBodyTop + 6, g.c->slate, fitted(g, g.regular, 12, "À lier à une variable", it.w - 16));
+        return;
+    }
+    // Le diagramme a fini : ses commandes ne sont plus lues, et s'estompent.
+    const bool faded = st.ended && it.v->control;
+    g.inert = faded || it.loose;
+    if (faded) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.6f);
+    Spec s;
+    s.key = it.id;
+    s.type = it.v->type;
+    s.style = it.style;
+    s.name = it.v->name;
+    s.props = &it.props;
+    s.base = orElse(textOf(it.props, "base"), it.v->base);
+    s.control = it.v->control;
+    s.global = it.v->global;
+    s.tab = it.tab;
+    s.item = &it;
+    Sink sink;
+    if (!it.loose) {
+        const std::string id = it.v->id;
+        sink.say = [id](const std::string& wire, bool latch, bool held, std::string& refusal) { return assign(id, wire, latch, held, refusal); };
+        sink.release = [id] { release(id); };
+    }
+    element(g, st, s, it.loose ? defaultOf(st, it.v->type) : valueOfVar(st, *it.v), sink, it.x, it.y, it.w, it.h);
+    if (faded) ImGui::PopStyleVar();
+}
+
+// Toute la vue : dans l'ordre du modèle, le dernier dessus ; un cadre reste derrière ce qu'il entoure. Ce qui n'est pas
+// sur l'écran montré n'est pas dessiné — sa variable est lue quand même, et il se retrouve tel quel quand son écran
+// revient ; ce qui est tout entier hors de la zone non plus, et la touche Tab n'y va pas.
+void drawView(const Ctx& g, State& st)
+{
+    const Vue& vue = st.vue;
+    const std::string current = screenId(st, st.screen);
+    const std::string next = screenId(st, screenNow(st));
+    if (st.leaving && !st.focus.empty()) {
+        // Le clavier est-il à un élément de l'écran qui s'en va ? Il n'est plus à rien, et sa saisie est prise.
+        const std::string owner = st.focus.substr(0, st.focus.find('/'));
+        for (const Item& it : vue.items)
+            if (it.id == owner && !it.screen.empty() && it.screen != next) blur(st);
+    }
+    st.rects.clear();
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const Item& it : vue.items) {
+            if ((it.kind == "frame") != (pass == 0)) continue;
+            if (!vue.screens.empty() && !it.screen.empty() && it.screen != current) continue;
+            const ImVec4 r = itemRect(g, st, it);
+            if (!(r.x < vue.w && r.y < vue.h && r.x + r.z > 0 && r.y + r.w > 0)) continue;
+            st.rects[it.id] = r;
+            Ctx own = g;
+            own.leaving = st.leaving && !it.screen.empty() && it.screen != next;
+            if (it.decor) drawDecor(own, st, it, r);
+            else drawForm(own, st, it);
+        }
+    }
+    if (st.leaving) {
+        st.screen = st.screenNext;
+        st.leaving = false;
+        st.frames = 3;
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les boîtes de dialogue (web/js/filaire.js, « dialog.filaire-boite ») et la ligne d'état
+// ----------------------------------------------------------------------------------------------------------------------
+
+void answerDialog(State& st, int button)
+{
+    Registry& r = registry();
+    {
+        const std::lock_guard<std::mutex> lock(r.mu);
+        if (r.dialogId != st.dialogId || !r.dialogOpen) return;
+        r.answer.button = button;
+        r.answer.text = st.dialogText;
+        r.answered = true;
+    }
+    st.dialogShown = false;
+    st.frames = 3;
+}
+
+// Ce qu'une saisie doit être quand le programme attend un nombre : « 12 », « 3,5 », « 1e-3 ».
+bool looksNumber(const std::string& s)
+{
+    std::size_t i = 0;
+    const std::size_t n = s.size();
+    const auto space = [&](std::size_t k) { return s[k] == ' ' || s[k] == '\t' || s[k] == '\n' || s[k] == '\r'; };
+    const auto digit = [&](std::size_t k) { return s[k] >= '0' && s[k] <= '9'; };
+    while (i < n && space(i)) ++i;
+    if (i < n && (s[i] == '+' || s[i] == '-')) ++i;
+    std::size_t whole = 0;
+    for (; i < n && digit(i); ++i) ++whole;
+    if (i < n && (s[i] == '.' || s[i] == ',')) {
+        ++i;
+        std::size_t part = 0;
+        for (; i < n && digit(i); ++i) ++part;
+        if (!whole && !part) return false;
+    } else if (!whole) {
+        return false;
+    }
+    if (i < n && (s[i] == 'e' || s[i] == 'E')) {
+        ++i;
+        if (i < n && (s[i] == '+' || s[i] == '-')) ++i;
+        std::size_t exponent = 0;
+        for (; i < n && digit(i); ++i) ++exponent;
+        if (!exponent) return false;
+    }
+    while (i < n && space(i)) ++i;
+    return i == n;
+}
+
+// … quand il attend un entier : « 12 », « -3 », « 0x1F », « 0b1010 », « 1_000 ».
+bool looksInteger(const std::string& text)
+{
+    const std::string s = trimmed(text);
+    std::size_t i = 0;
+    const std::size_t n = s.size();
+    if (i < n && (s[i] == '+' || s[i] == '-')) ++i;
+    if (i >= n) return false;
+    const auto all = [&](std::size_t from, const char* allowed) { return from < n && s.find_first_not_of(allowed, from) == std::string::npos; };
+    if (i + 1 < n && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X') && all(i + 2, "0123456789abcdefABCDEF_")) return true;
+    if (i + 1 < n && s[i] == '0' && (s[i + 1] == 'b' || s[i + 1] == 'B') && all(i + 2, "01_")) return true;
+    return s[i] >= '0' && s[i] <= '9' && s.find_first_not_of("0123456789_", i) == std::string::npos;
+}
+
+// g : à l'échelle de l'écran, non à celle de la zone — une boîte garde sa taille quand la fenêtre grandit.
+void drawDialog(Ctx g, State& st)
+{
+    const Palette& c = *g.c;
+    const float k = g.k;
+    const ImGuiIO& io = ImGui::GetIO();
+    const Dialog& d = st.dialog;
+    const std::vector<std::string> buttons = d.buttons.empty() ? std::vector<std::string>{"OK"} : d.buttons;
+    const int count = static_cast<int>(buttons.size());
+    const bool input = d.kind == "input";
+    ImGui::OpenPopup("##boite");
+    const float width = (std::min)(430 * k, io.DisplaySize.x - 32 * k);
+    ImGui::SetNextWindowPos({std::floor(io.DisplaySize.x / 2), std::floor(io.DisplaySize.y / 2)}, ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({width, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::floor(18 * k), std::floor(16 * k)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6 * k);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6 * k);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, (std::max)(1.0f, std::floor(k)));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, (std::max)(1.0f, std::floor(k)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(std::floor(8 * k), 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, c.pop);
+    ImGui::PushStyleColor(ImGuiCol_Border, c.edge);
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, c.backdrop);
+    ImGui::PushStyleColor(ImGuiCol_Text, c.ink);
+    if (ImGui::BeginPopupModal("##boite", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);   // la touche Tab est tenue ici
+        g.dl = ImGui::GetWindowDrawList();
+        const float line = 14 * 1.45f * k;
+        const auto paragraph = [&](const Face& f, float css, const std::string& s, float below) {
+            const float size = g.size(f, css);
+            ImGui::PushFont(f.font, size);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, std::floor((css * 1.45f * k - size))));
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(s.c_str(), s.c_str() + s.size());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleVar();
+            ImGui::PopFont();
+            ImGui::Dummy({1, std::floor(below * k)});
+        };
+        if (!d.title.empty()) paragraph(g.bold, 15, d.title, 8 - 3);
+        paragraph(g.regular, 14, d.text, 12 - 3);
+        int chosen = -2;
+        // Le clavier : Tab passe de la saisie aux boutons, de gauche à droite — le premier bouton, celui de la touche
+        // Entrée, est le dernier de la rangée —, puis revient ; Espace et Entrée actionnent le bouton qu'il désigne.
+        if (ImGui::IsKeyPressed(ImGuiKey_Tab, true) && !io.KeyCtrl && !io.KeyAlt) {
+            std::vector<int> order;
+            if (input) order.push_back(-1);
+            for (int n = count - 1; n >= 0; --n) order.push_back(n);
+            const auto at = std::find(order.begin(), order.end(), st.dialogButton);
+            const std::ptrdiff_t from = at == order.end() ? 0 : at - order.begin();
+            const auto size = static_cast<std::ptrdiff_t>(order.size());
+            st.dialogButton = order[static_cast<std::size_t>((from + (io.KeyShift ? size - 1 : 1)) % size)];
+            st.dialogKeys = true;
+            if (st.dialogButton < 0) st.dialogFocus = true;
+            else ImGui::ClearActiveID();
+        }
+        if (input) {
+            const float size = g.size(g.regular, 14);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            const float h = std::floor(line + 12 * k);
+            g.dl->AddRectFilled(at, {at.x + w, at.y + h}, c.dark ? c.surface : c.pop, 3 * k);
+            ImGui::PushFont(g.regular.font, size);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::floor(8 * k), std::floor((h - size) / 2)));
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, c.selection);
+            ImGui::PushStyleColor(ImGuiCol_InputTextCursor, c.ink);
+            ImGui::SetNextItemWidth(w);
+            if (st.dialogFocus) ImGui::SetKeyboardFocusHere();
+            EditHooks hooks;
+            hooks.text = &st.dialogText;
+            if (ImGui::InputText("##saisie", st.dialogText.data(), st.dialogText.capacity() + 1, ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll, editCallback, &hooks))
+                chosen = 0;
+            const bool active = ImGui::IsItemActive();
+            st.dialogTyping = active;
+            if (active) {
+                st.dialogFocus = false;
+                st.dialogButton = -1;
+            }
+            st.zones["boite/saisie"] = ImVec4(at.x, at.y, at.x + w, at.y + h);
+            ImGui::PopStyleColor(3);
+            ImGui::PopStyleVar();
+            ImGui::PopFont();
+            g.dl->AddRect(at, {at.x + w, at.y + h}, active ? c.ink : c.edge, 3 * k, active ? 2 * k : (std::max)(1.0f, std::floor(k)));
+            // La ligne du refus : ce qui est saisi n'est pas le nombre attendu.
+            ImGui::Dummy({1, std::floor(6 * k)});
+            const float refusal = g.size(g.regular, 12.5f);
+            ImGui::PushFont(g.regular.font, refusal);
+            ImGui::PushStyleColor(ImGuiCol_Text, c.err);
+            ImGui::TextUnformatted(st.dialogRefusal.empty() ? " " : st.dialogRefusal.c_str());
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+            ImGui::Dummy({1, std::floor(6 * k)});
+        }
+        // Les boutons, à droite ; le premier est le dernier de la rangée.
+        const float size = g.size(g.regular, 14);
+        ImGui::PushFont(g.regular.font, size);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::floor(12 * k), std::floor((line + 10 * k - size) / 2)));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3 * k);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, (std::max)(1.0f, std::floor(k)));
+        float total = 0;
+        std::vector<float> widths;
+        for (const std::string& name : buttons) {
+            widths.push_back((std::max)(76 * k, ImGui::CalcTextSize(name.c_str(), name.c_str() + name.size()).x + 24 * k + 2));
+            total += widths.back();
+        }
+        total += std::floor(8 * k) * static_cast<float>(count - 1);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (std::max)(0.0f, ImGui::GetContentRegionAvail().x - total));
+        for (int n = count; n-- > 0;) {
+            const bool main = n == 0;
+            ImGui::PushStyleColor(ImGuiCol_Button, main ? c.ink : (c.dark ? c.surface : c.pop));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, main ? c.ink2 : c.line2);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, main ? c.ink2 : c.line);
+            ImGui::PushStyleColor(ImGuiCol_Text, main ? c.onInk : c.ink);
+            ImGui::PushStyleColor(ImGuiCol_Border, main ? c.ink : c.edge);
+            ImGui::PushID(n);
+            const std::string label = buttons[static_cast<std::size_t>(n)] + "##bouton";
+            if (ImGui::Button(label.c_str(), {widths[static_cast<std::size_t>(n)], 0})) chosen = n;
+            ImGui::PopID();
+            ImGui::PopStyleColor(5);
+            const ImVec2 a = ImGui::GetItemRectMin();
+            const ImVec2 b = ImGui::GetItemRectMax();
+            st.zones["boite/" + std::to_string(n)] = ImVec4(a.x, a.y, b.x, b.y);
+            if (st.dialogKeys && st.dialogButton == n) g.dl->AddRect({a.x - 3 * k, a.y - 3 * k}, {b.x + 3 * k, b.y + 3 * k}, c.hi, 4 * k, 2 * k);
+            if (n > 0) ImGui::SameLine();
+        }
+        ImGui::PopStyleVar(3);
+        ImGui::PopFont();
+        const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+        if (chosen == -2 && st.dialogButton >= 0 && (enter || ImGui::IsKeyPressed(ImGuiKey_Space, false))) chosen = st.dialogButton;
+        if (chosen == -2 && d.cancel && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) chosen = -1;
+        if (chosen == 0 && input && !d.check.empty()) {
+            const bool whole = d.check == "i32";
+            if (d.check == "f64" || whole) {
+                if (!(whole ? looksInteger(st.dialogText) : looksNumber(st.dialogText))) {
+                    st.dialogRefusal = whole ? "Un nombre entier est attendu, par exemple 12, -3 ou 0x1F." : "Un nombre est attendu, par exemple 12 ou 3,5.";
+                    st.dialogFocus = true;
+                    st.dialogButton = -1;
+                    chosen = -2;
+                }
+            }
+        }
+        ImGui::PopItemFlag();
+        if (chosen != -2) {
+            answerDialog(st, chosen);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar(7);
+}
+
+// La ligne d'état, en bas à droite : la fin du diagramme, l'erreur qui l'a arrêté. Un clic l'efface.
+void drawStatus(const Ctx& g, State& st)
+{
+    if (st.status.empty()) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    const float k = g.k;
+    const float size = g.size(g.regular, 12);
+    const float wrap = (std::max)(60.0f, io.DisplaySize.x - 36 * k);
+    const ImVec2 dim = g.regular.font->CalcTextSizeA(size, FLT_MAX, wrap, st.status.c_str(), st.status.c_str() + st.status.size());
+    const ImVec2 b{io.DisplaySize.x - std::floor(8 * k), io.DisplaySize.y - std::floor(8 * k)};
+    const ImVec2 a{std::floor(b.x - dim.x - 20 * k), std::floor(b.y - dim.y - 8 * k)};
+    const ImU32 fill = st.statusError ? rgb(0xb3261e) : g.c->dark ? rgb(0xe6eaef) : rgb(0x18222e);
+    const ImU32 ink = st.statusError ? rgb(0xffffff) : g.c->dark ? rgb(0x101419) : rgb(0xffffff);
+    ImGui::SetNextWindowPos(a);
+    ImGui::SetNextWindowSize({b.x - a.x, b.y - a.y});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 3 * k);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, fill);
+    bool erase = false;
+    if (ImGui::Begin("##etat", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
+        ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
+        ImGui::SetCursorScreenPos(a);
+        erase = ImGui::InvisibleButton("##effacer", {b.x - a.x, b.y - a.y});
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        ImGui::PopItemFlag();
+        ImGui::GetWindowDrawList()->AddText(g.regular.font, size, {std::floor(a.x + 10 * k), std::floor(a.y + 4 * k)}, ink, st.status.c_str(), st.status.c_str() + st.status.size(), wrap);
+        st.zones["etat"] = ImVec4(a.x, a.y, b.x, b.y);
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(1);
+    ImGui::PopStyleVar(5);
+    if (erase) {
+        st.status.clear();
+        st.frames = 3;
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Les images de la vue, l'icône de la fenêtre
+// ----------------------------------------------------------------------------------------------------------------------
+
+const Asset* assetNamed(const Desktop& desktop, const std::string& path)
+{
+    for (std::size_t k = 0; k < desktop.assetCount; ++k)
+        if (path == desktop.assets[k].path) return &desktop.assets[k];
+    return nullptr;
+}
+
+// Les images que les éléments de la vue nomment : chacune est décodée une fois, et donnée à la carte graphique. Celle qui
+// ne se lit pas, ou que la carte refuse (trop grande), garde sa place : un cadre en tirets, et son nom.
+void loadImages(const Desktop& desktop, SDL_Renderer* renderer, State& st)
+{
+    for (const Item& it : st.vue.items) {
+        if (it.kind != "image") continue;
+        const std::string src = textOf(it.props, "src");
+        if (src.empty() || st.images.count(src)) continue;
+        Texture& slot = st.images[src];
+        const Asset* asset = assetNamed(desktop, src);
+        Picture picture;
+        if (!asset || !desktop.decode || !desktop.decode(asset->data, asset->size, picture) || picture.width <= 0 || picture.height <= 0) continue;
+        if (picture.rgba.size() < static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height) * 4) continue;
+        SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
+        if (!texture) continue;
+        SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+        slot.texture = texture;
+        slot.w = static_cast<float>(picture.width);
+        slot.h = static_cast<float>(picture.height);
+    }
+}
+
+// Une image d'un fichier .ico qui n'est pas un PNG : un bitmap sans en-tête de fichier, de 32 ou de 24 bits, ses lignes de
+// bas en haut, suivi de son masque (un bit par pixel : 1, transparent).
+bool iconBitmap(const unsigned char* d, std::size_t size, Picture& out)
+{
+    const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(d[at]) | static_cast<std::uint32_t>(d[at + 1]) << 8; };
+    const auto u32 = [&](std::size_t at) { return u16(at) | u16(at + 2) << 16; };
+    if (size < 40) return false;
+    const std::size_t header = u32(0);
+    const std::size_t width = u32(4);
+    const std::size_t height = u32(8) / 2;   // l'image, puis son masque
+    const std::size_t bits = u16(14);
+    if (header < 40 || header > size || u32(16) != 0 || width == 0 || height == 0 || width > 1024 || height > 1024 || (bits != 32 && bits != 24)) return false;
+    const std::size_t stride = (width * bits / 8 + 3) & ~std::size_t{3};
+    const std::size_t maskStride = ((width + 31) / 32) * 4;
+    const std::size_t mask = header + stride * height;
+    if (mask > size) return false;
+    const bool masked = mask + maskStride * height <= size;
+    out.width = static_cast<int>(width);
+    out.height = static_cast<int>(height);
+    out.rgba.assign(width * height * 4, 0);
+    bool translucent = false;
+    for (std::size_t y = 0; y < height; ++y) {
+        for (std::size_t x = 0; x < width; ++x) {
+            const unsigned char* p = d + header + stride * (height - 1 - y) + x * (bits / 8);
+            std::uint8_t* q = &out.rgba[(y * width + x) * 4];
+            q[0] = p[2];
+            q[1] = p[1];
+            q[2] = p[0];
+            q[3] = bits == 32 ? p[3] : std::uint8_t{255};
+            translucent = translucent || (bits == 32 && p[3] != 0);
+        }
+    }
+    if (translucent) return true;
+    // Sans canal alpha qui serve (24 bits, ou 32 bits tout à zéro) : le masque dit ce qui est transparent.
+    for (std::size_t y = 0; y < height; ++y) {
+        for (std::size_t x = 0; x < width; ++x) {
+            const bool clear = masked && ((d[mask + maskStride * (height - 1 - y) + x / 8] >> (7 - x % 8)) & 1) != 0;
+            out.rgba[(y * width + x) * 4 + 3] = clear ? std::uint8_t{0} : std::uint8_t{255};
+        }
+    }
+    return true;
+}
+
+// L'icône de la fenêtre : la plus grande image du fichier .ico de la vue, parmi celles qui se lisent.
+bool iconPicture(const Desktop& desktop, const std::string& name, Picture& out)
+{
+    const Asset* asset = name.empty() ? nullptr : assetNamed(desktop, name);
+    if (!asset || asset->size < 6) return false;
+    const unsigned char* d = asset->data;
+    const std::size_t size = asset->size;
+    const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(d[at]) | static_cast<std::uint32_t>(d[at + 1]) << 8; };
+    const auto u32 = [&](std::size_t at) { return u16(at) | u16(at + 2) << 16; };
+    // Une image sous un nom d'icône : un navigateur la prend aussi.
+    if (u16(0) != 0 || u16(2) != 1) return desktop.decode && desktop.decode(d, size, out) && out.width > 0 && out.height > 0;
+    struct Entry {
+        std::uint32_t side;
+        std::uint32_t bits;
+        std::uint32_t bytes;
+        std::uint32_t offset;
+    };
+    std::vector<Entry> entries;
+    const std::size_t count = u16(4);
+    for (std::size_t k = 0; k < count && 6 + (k + 1) * 16 <= size; ++k) {
+        const std::size_t e = 6 + k * 16;
+        const Entry entry{d[e] ? static_cast<std::uint32_t>(d[e]) : 256u, u16(e + 6), u32(e + 8), u32(e + 12)};
+        if (entry.offset < size && entry.bytes <= size - entry.offset && entry.bytes >= 8) entries.push_back(entry);
+    }
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.side != b.side ? a.side > b.side : a.bits > b.bits; });
+    static const unsigned char kPng[] = {0x89, 'P', 'N', 'G'};
+    for (const Entry& entry : entries) {
+        const unsigned char* image = d + entry.offset;
+        const bool read = std::memcmp(image, kPng, 4) == 0 ? desktop.decode && desktop.decode(image, entry.bytes, out) : iconBitmap(image, entry.bytes, out);
+        if (read && out.width > 0 && out.height > 0 && out.rgba.size() >= static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 4) return true;
+    }
+    return false;
+}
+
+void setIcon(SDL_Window* window, State& st, Picture& picture)
+{
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(picture.width, picture.height, SDL_PIXELFORMAT_RGBA32, picture.rgba.data(), picture.width * 4);
+    if (!surface) return;
+    if (SDL_SetWindowIcon(window, surface)) {
+        st.iconW = picture.width;
+        st.iconH = picture.height;
+    }
+    SDL_DestroySurface(surface);
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Ce que la vue règle de sa fenêtre et que SDL ne règle pas : sous Windows seulement
+// ----------------------------------------------------------------------------------------------------------------------
+
+#if defined(_WIN32)
+HWND nativeWindow(SDL_Window* window)
+{
+    return static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+}
+
+// SDL montre ici chaque message de la file avant de le traiter : ceux qui commencent un déplacement de la fenêtre — un
+// appui sur sa barre de titre, « Déplacer » dans son menu — n'en sortent pas.
+bool SDLCALL keepStill(void* userdata, MSG* message)
+{
+    if (message->hwnd != static_cast<HWND>(userdata)) return true;
+    if (message->message == WM_NCLBUTTONDOWN && message->wParam == HTCAPTION) return false;
+    if (message->message == WM_SYSCOMMAND && (message->wParam & 0xFFF0) == SC_MOVE) return false;
+    return true;
+}
+#endif
+
+// La croix de la fenêtre, grisée ou non. Ailleurs que sous Windows elle garde son aspect, et ne fait rien quand il le faut.
+void greyClose(SDL_Window* window, bool grey)
+{
+#if defined(_WIN32)
+    if (const HWND hwnd = nativeWindow(window)) EnableMenuItem(GetSystemMenu(hwnd, FALSE), SC_CLOSE, static_cast<UINT>(MF_BYCOMMAND | (grey ? MF_GRAYED : MF_ENABLED)));
+#else
+    (void)window;
+    (void)grey;
+#endif
+}
+
+// La fenêtre ne se déplace plus : ni par sa barre de titre, ni par son menu. Ailleurs que sous Windows, elle se déplace.
+void pinWindow(SDL_Window* window)
+{
+#if defined(_WIN32)
+    const HWND hwnd = nativeWindow(window);
+    if (!hwnd) return;
+    DeleteMenu(GetSystemMenu(hwnd, FALSE), SC_MOVE, MF_BYCOMMAND);
+    SDL_SetWindowsMessageHook(&keepStill, hwnd);
+#else
+    (void)window;
+#endif
+}
+
+// Ce qu'on ne sait dire à personne : sur la sortie d'erreur, et, pour un programme lancé d'un double-clic sous Windows —
+// il n'en a pas —, dans une boîte (comme fl::ihm::alert, ihm_transport.cpp).
+void alert(const std::string& title, const std::string& message)
+{
+    std::fflush(stdout);
+    std::fprintf(stderr, "%s : %s\n", title.c_str(), message.c_str());
+    std::fflush(stderr);
+#if defined(_WIN32)
+    const HANDLE errors = GetStdHandle(STD_ERROR_HANDLE);
+    if (GetConsoleWindow() == nullptr && (errors == nullptr || errors == INVALID_HANDLE_VALUE)) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), nullptr);
+#endif
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Le pilote des essais : FILAIRE_BUREAU_SCRIPT joue des gestes sans souris ni clavier, et écrit ce que la fenêtre montre
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// Une étape par ligne d'un fichier en UTF-8 (« @fichier » ; une ligne qui commence par « # » est un commentaire), ou des
+// étapes séparées par « ; » dans la variable :
+//   attendre:<ms>            laisse passer ce temps — la fenêtre ne dessine alors que ce qui change
+//   voir:<quoi>=<texte>      attend que <quoi> soit ce texte (« ~ » au lieu de « = » : le contienne), dix secondes au plus
+//   clic:<cible>   double:<cible>   appuyer:<cible>   survol:<cible>   lacher
+//   taper:<texte>            des caractères, comme le clavier les donne
+//   touche:<nom>             Entrée, Échap, Tab, Espace, Haut, Bas, Gauche, Droite, Début, Fin, PagePréc, PageSuiv, Suppr,
+//                            Retour, une lettre, un chiffre ; « Maj+ », « Ctrl+ », « Alt+ » devant
+//   taille:<l>x<h>           la fenêtre prend cette taille
+//   exposer                  le système demande de la redessiner, comme il le fait pendant qu'on tire son bord
+//   systeme:<geste>          sous Windows, un message du système : « deplacer » (son menu), « titre » (sa barre de titre)
+//   capture:<fichier.bmp>    l'image de la fenêtre
+//   etat:<fichier.json>      ce que la fenêtre montre : ses éléments, ses zones, le clavier, la boîte de dialogue
+//   fermer                   comme la croix de la fenêtre
+// <cible> : la clé d'une zone (« e3 », « e3/plus », « nav1/accueil », « boite/0 », « etat »), puis, si l'on veut, « @fx,fy » :
+// où y pointer, en parts de sa largeur et de sa hauteur (son milieu d'office).
+// <quoi> : la clé de ce qu'un élément montre, ou « #fin » (0, 1), « #ecran », « #boite » (son texte), « #etat » (la ligne
+// d'état), « #clavier » (l'arrêt qui l'a), « #titre », « #taille » (« 820x500 »).
+// Les gestes passent par l'entrée de Dear ImGui : ils éprouvent la vue, non le clavier ni la souris du système. Dès le
+// premier, ceux du poste ne sont plus écoutés : le pointeur est celui du scénario.
+
+struct Script {
+    std::vector<std::pair<std::string, std::string>> steps;
+    std::size_t at = 0;
+    Clock::time_point due = Clock::now();
+    Clock::time_point since = Clock::now();   // depuis quand l'étape attend ce qu'elle doit voir
+    bool waiting = false;
+    int phase = 0;
+    std::string capture;                      // l'image à prendre une fois celle-ci dessinée
+    bool close = false;
+    bool drives = false;                      // il a fait un geste : la souris et le clavier du poste ne sont plus écoutés
+    bool pointed = false;
+    ImVec2 pointer{0, 0};
+    std::vector<std::string> missed;          // les étapes qui n'ont pas trouvé ce qu'elles attendaient
+    std::function<void()> expose;
+    bool active() const { return at < steps.size(); }
+};
+
+Script readScript()
+{
+    Script s;
+    const char* text = std::getenv("FILAIRE_BUREAU_SCRIPT");
+    if (!text || !*text) return s;
+    std::string all = text;
+    char separator = ';';
+    if (all[0] == '@') {
+        // Un fichier en UTF-8. Sous Windows, une variable d'environnement arrive dans la page de codes du poste : les
+        // accents d'un scénario n'y survivent pas.
+        std::string read;
+        if (std::FILE* f = std::fopen(all.c_str() + 1, "rb")) {
+            char buf[4096];
+            std::size_t n = 0;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) read.append(buf, n);
+            std::fclose(f);
+        } else {
+            std::fprintf(stderr, "filaire : le scénario %s ne se lit pas\n", all.c_str() + 1);
+        }
+        all = read;
+        separator = '\n';
+    }
+    std::size_t at = 0;
+    while (at <= all.size()) {
+        const std::size_t end = (std::min)(all.find(separator, at), all.size());
+        std::string step = all.substr(at, end - at);
+        if (!step.empty() && step.back() == '\r') step.pop_back();
+        const std::size_t colon = step.find(':');
+        if (!step.empty() && step[0] != '#') s.steps.emplace_back(step.substr(0, colon), colon == std::string::npos ? std::string() : step.substr(colon + 1));
+        at = end + 1;
+    }
+    return s;
+}
+
+// Ce qu'une étape « voir » regarde.
+std::string seenOf(const State& st, SDL_Window* window, const std::string& what)
+{
+    if (what == "#fin") return st.ended ? "1" : "0";
+    if (what == "#ecran") return screenId(st, st.screen);
+    if (what == "#boite") return st.dialogShown ? st.dialog.text : std::string();
+    if (what == "#etat") return st.status;
+    if (what == "#clavier") {
+        // Dans une boîte de dialogue : sa saisie, quand elle a le clavier ; sinon le bouton que la touche Entrée actionne.
+        if (st.dialogShown) return st.dialogTyping ? "boite/saisie" : st.dialogButton >= 0 ? "boite/" + std::to_string(st.dialogButton) : "boite";
+        return st.focus;
+    }
+    if (what == "#titre") return SDL_GetWindowTitle(window);
+    if (what == "#taille") {
+        int w = 0;
+        int h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        return std::to_string(w) + "x" + std::to_string(h);
+    }
+    const auto found = st.said.find(what);
+    return found == st.said.end() ? std::string() : found->second;
+}
+
+void writeState(const State& st, SDL_Window* window, const Script& script, const std::string& path)
+{
+    const auto number = [](double v) { return flrt::shortest_text(std::round(v * 100) / 100); };
+    const auto rect = [&](const ImVec4& r) { return "[" + number(r.x) + "," + number(r.y) + "," + number(r.z) + "," + number(r.w) + "]"; };
+    const auto flag = [](bool b) { return std::string(b ? "true" : "false"); };
+    const auto quoted = [](const std::string& s) { return flrt::json_quoted(s); };
+    std::string out = "{\"ended\":" + flag(st.ended) + ",\"code\":" + std::to_string(st.code) + ",\"error\":" + quoted(st.error);
+    out += ",\"frames\":" + std::to_string(st.drawn);
+    out += ",\"title\":" + quoted(SDL_GetWindowTitle(window));
+    out += ",\"screen\":" + quoted(screenId(st, st.screen));
+    out += ",\"focus\":" + quoted(st.focus) + ",\"focusVisible\":" + flag(st.focusVisible && !st.focus.empty());
+    out += ",\"status\":" + quoted(st.status) + ",\"statusError\":" + flag(st.statusError && !st.status.empty());
+    out += ",\"dialog\":";
+    if (st.dialogShown) {
+        out += "{\"kind\":" + quoted(st.dialog.kind) + ",\"title\":" + quoted(st.dialog.title) + ",\"text\":" + quoted(st.dialog.text) + ",\"buttons\":[";
+        const std::vector<std::string> buttons = st.dialog.buttons.empty() ? std::vector<std::string>{"OK"} : st.dialog.buttons;
+        for (std::size_t k = 0; k < buttons.size(); ++k) out += (k ? "," : "") + quoted(buttons[k]);
+        out += "],\"value\":" + quoted(std::string(st.dialogText.c_str())) + ",\"refusal\":" + quoted(st.dialogRefusal) + ",\"button\":" + std::to_string(st.dialogButton) + ",\"typing\":" + flag(st.dialogTyping) + "}";
+    } else {
+        out += "null";
+    }
+    int w = 0;
+    int h = 0;
+    int x = 0;
+    int y = 0;
+    int pw = 0;
+    int ph = 0;
+    SDL_GetWindowSize(window, &w, &h);
+    SDL_GetWindowPosition(window, &x, &y);
+    SDL_GetWindowSizeInPixels(window, &pw, &ph);
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    out += ",\"window\":{\"w\":" + std::to_string(w) + ",\"h\":" + std::to_string(h) + ",\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) + ",\"pixels\":[" + std::to_string(pw) + "," +
+           std::to_string(ph) + "],\"resizable\":" + flag((flags & SDL_WINDOW_RESIZABLE) != 0) + ",\"top\":" + flag((flags & SDL_WINDOW_ALWAYS_ON_TOP) != 0) +
+           ",\"fullscreen\":" + flag((flags & SDL_WINDOW_FULLSCREEN) != 0) + ",\"maximized\":" + flag((flags & SDL_WINDOW_MAXIMIZED) != 0) + ",\"icon\":[" + std::to_string(st.iconW) + "," +
+           std::to_string(st.iconH) + "]";
+#if defined(_WIN32)
+    if (const HWND hwnd = nativeWindow(window)) {
+        // Ce que Windows en sait : son style, son menu.
+        const HMENU menu = GetSystemMenu(hwnd, FALSE);
+        const UINT close = GetMenuState(menu, SC_CLOSE, MF_BYCOMMAND);
+        const UINT move = GetMenuState(menu, SC_MOVE, MF_BYCOMMAND);
+        out += ",\"win32\":{\"style\":" + std::to_string(static_cast<unsigned long>(GetWindowLongW(hwnd, GWL_STYLE))) + ",\"exstyle\":" +
+               std::to_string(static_cast<unsigned long>(GetWindowLongW(hwnd, GWL_EXSTYLE))) + ",\"closeGreyed\":" + flag(close != static_cast<UINT>(-1) && (close & MF_GRAYED) != 0) +
+               ",\"moveInMenu\":" + flag(move != static_cast<UINT>(-1)) + "}";
+    }
+#endif
+    out += "},\"scale\":" + number(st.zoneK) + ",\"origin\":[" + number(st.zoneOrigin.x) + "," + number(st.zoneOrigin.y) + "]";
+    out += ",\"items\":{";
+    bool first = true;
+    for (const auto& entry : st.rects) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":{\"rect\":" + rect(entry.second) + "}";
+        first = false;
+    }
+    out += "},\"said\":{";
+    first = true;
+    for (const auto& entry : st.said) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + quoted(entry.second);
+        first = false;
+    }
+    out += "},\"zones\":{";
+    first = true;
+    for (const auto& entry : st.zones) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + rect(entry.second);
+        first = false;
+    }
+    out += "},\"stops\":[";
+    for (std::size_t k = 0; k < st.order.size(); ++k) out += (k ? "," : "") + quoted(st.order[k].key);
+    out += "],\"script\":[";
+    for (std::size_t k = 0; k < script.missed.size(); ++k) out += (k ? "," : "") + quoted(script.missed[k]);
+    out += "]}\n";
+    // D'abord sous un autre nom : qui guette le fichier ne le lit jamais à moitié écrit.
+    const std::string partial = path + ".partiel";
+    if (std::FILE* f = std::fopen(partial.c_str(), "wb")) {
+        std::fwrite(out.data(), 1, out.size(), f);
+        std::fclose(f);
+        std::remove(path.c_str());
+        std::rename(partial.c_str(), path.c_str());
+    }
+}
+
+// Où pointer dans une zone : sa clé, puis « @fx,fy ». Faux tant qu'elle n'est pas dessinée.
+bool pointAt(const State& st, const std::string& target, ImVec2& out)
+{
+    std::string key = target;
+    float fx = 0.5f;
+    float fy = 0.5f;
+    if (const std::size_t at = target.rfind('@'); at != std::string::npos) {
+        key = target.substr(0, at);
+        const std::string where = target.substr(at + 1);
+        const std::size_t comma = where.find(',');
+        fx = static_cast<float>(std::atof(where.c_str()));
+        if (comma != std::string::npos) fy = static_cast<float>(std::atof(where.c_str() + comma + 1));
+    }
+    const auto found = st.zones.find(key);
+    if (found == st.zones.end()) return false;
+    const ImVec4& z = found->second;
+    out = {std::floor(z.x + (z.z - z.x) * fx), std::floor(z.y + (z.w - z.y) * fy)};
+    return true;
+}
+
+ImGuiKey keyNamed(const std::string& name)
+{
+    static const struct {
+        const char* name;
+        ImGuiKey key;
+    } kKeys[] = {{"Entrée", ImGuiKey_Enter},   {"Entree", ImGuiKey_Enter},     {"Échap", ImGuiKey_Escape},     {"Echap", ImGuiKey_Escape},      {"Tab", ImGuiKey_Tab},
+                 {"Espace", ImGuiKey_Space},             {"Haut", ImGuiKey_UpArrow},     {"Bas", ImGuiKey_DownArrow},              {"Gauche", ImGuiKey_LeftArrow},  {"Droite", ImGuiKey_RightArrow},
+                 {"Début", ImGuiKey_Home},     {"Debut", ImGuiKey_Home},       {"Fin", ImGuiKey_End},                    {"PagePréc", ImGuiKey_PageUp}, {"PagePrec", ImGuiKey_PageUp},
+                 {"PageSuiv", ImGuiKey_PageDown},        {"Suppr", ImGuiKey_Delete},     {"Retour", ImGuiKey_Backspace}};
+    for (const auto& entry : kKeys)
+        if (name == entry.name) return entry.key;
+    if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z') return static_cast<ImGuiKey>(ImGuiKey_A + (name[0] - 'A'));
+    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9') return static_cast<ImGuiKey>(ImGuiKey_0 + (name[0] - '0'));
+    return ImGuiKey_None;
+}
+
+// Joue ce qui est dû du scénario, avant l'image. Rend vrai s'il a fait un geste : il faut des images pour le montrer.
+bool playScript(Script& s, State& st, SDL_Window* window)
+{
+    if (!s.active()) return false;
+    ImGuiIO& io = ImGui::GetIO();
+    const Clock::time_point now = Clock::now();
+    if (now < s.due) return false;
+    const std::string verb = s.steps[s.at].first;
+    const std::string arg = s.steps[s.at].second;
+    const auto pause = [&](int ms) { s.due = Clock::now() + std::chrono::milliseconds(ms); };
+    const auto next = [&](int ms) {
+        ++s.at;
+        s.phase = 0;
+        s.waiting = false;
+        pause(ms);
+    };
+    // Ce qu'une étape attend n'arrive pas toujours : au bout de dix secondes elle est dite manquée, et la suivante est jouée.
+    const auto patient = [&]() {
+        if (!s.waiting) {
+            s.waiting = true;
+            s.since = now;
+        }
+        pause(20);
+        return now - s.since < std::chrono::seconds(10);
+    };
+    const auto missed = [&](const std::string& why) {
+        s.missed.push_back(verb + ":" + arg + " : " + why);
+        std::fprintf(stderr, "filaire : scénario, « %s:%s » : %s\n", verb.c_str(), arg.c_str(), why.c_str());
+        std::fflush(stderr);
+        next(0);
+    };
+    const auto button = [&](bool down) {
+        s.drives = true;
+        io.AddMouseButtonEvent(0, down);
+    };
+    if (verb == "attendre") {
+        next(std::atoi(arg.c_str()));
+        return false;
+    }
+    if (verb == "voir") {
+        const std::size_t sign = arg.find_first_of("=~");
+        const std::string wanted = sign == std::string::npos ? std::string() : arg.substr(sign + 1);
+        const std::string seen = seenOf(st, window, arg.substr(0, sign));
+        if (sign != std::string::npos && arg[sign] == '~' ? seen.find(wanted) != std::string::npos : seen == wanted) next(0);
+        else if (!patient()) missed("vu : " + seen);
+        return false;
+    }
+    if (verb == "clic" || verb == "double" || verb == "appuyer" || verb == "survol") {
+        if (s.phase == 0) {
+            ImVec2 p;
+            if (!pointAt(st, arg, p)) {
+                if (!patient()) missed("la zone n'est pas dessinée");
+                return false;
+            }
+            s.drives = true;
+            s.pointed = true;
+            s.pointer = p;
+            io.AddMousePosEvent(p.x, p.y);
+            if (verb == "survol") {
+                next(60);
+            } else {
+                s.phase = 1;
+                s.waiting = false;
+                pause(60);
+            }
+        } else if (s.phase == 1 || s.phase == 3) {
+            button(true);
+            if (verb == "appuyer") {
+                next(60);
+            } else {
+                ++s.phase;
+                pause(s.phase == 2 ? 80 : 60);
+            }
+        } else {
+            button(false);
+            if (verb == "double" && s.phase == 2) {
+                s.phase = 3;
+                pause(60);
+            } else {
+                next(80);
+            }
+        }
+        return true;
+    }
+    if (verb == "lacher") {
+        button(false);
+        next(80);
+        return true;
+    }
+    if (verb == "taper") {
+        s.drives = true;
+        io.AddInputCharactersUTF8(arg.c_str());
+        next(80);
+        return true;
+    }
+    if (verb == "touche") {
+        std::string name = arg;
+        bool shift = false;
+        bool ctrl = false;
+        bool alt = false;
+        for (;;) {
+            if (name.rfind("Maj+", 0) == 0) {
+                shift = true;
+                name.erase(0, 4);
+            } else if (name.rfind("Ctrl+", 0) == 0) {
+                ctrl = true;
+                name.erase(0, 5);
+            } else if (name.rfind("Alt+", 0) == 0) {
+                alt = true;
+                name.erase(0, 4);
+            } else {
+                break;
+            }
+        }
+        const ImGuiKey key = keyNamed(name);
+        if (key == ImGuiKey_None) {
+            missed("la touche n'a pas ce nom");
+            return false;
+        }
+        s.drives = true;
+        const bool down = s.phase == 0;
+        if (down) {
+            if (shift) io.AddKeyEvent(ImGuiMod_Shift, true);
+            if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+            if (alt) io.AddKeyEvent(ImGuiMod_Alt, true);
+            io.AddKeyEvent(key, true);
+            s.phase = 1;
+            pause(50);
+        } else {
+            io.AddKeyEvent(key, false);
+            if (shift) io.AddKeyEvent(ImGuiMod_Shift, false);
+            if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+            if (alt) io.AddKeyEvent(ImGuiMod_Alt, false);
+            next(80);
+        }
+        return true;
+    }
+    if (verb == "taille") {
+        int w = 0;
+        int h = 0;
+        if (std::sscanf(arg.c_str(), "%dx%d", &w, &h) != 2 || w <= 0 || h <= 0) {
+            missed("une taille s'écrit 640x480");
+            return false;
+        }
+        SDL_SetWindowSize(window, w, h);
+        next(120);
+        return true;
+    }
+    if (verb == "exposer") {
+        if (s.expose) s.expose();
+        next(60);
+        return true;
+    }
+    if (verb == "systeme") {
+#if defined(_WIN32)
+        if (const HWND hwnd = nativeWindow(window)) {
+            if (arg == "deplacer") PostMessageW(hwnd, WM_SYSCOMMAND, SC_MOVE, 0);
+            if (arg == "titre") PostMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+        }
+#endif
+        next(150);
+        return true;
+    }
+    if (verb == "capture") {
+        s.capture = arg;
+        next(30);
+        return true;
+    }
+    if (verb == "etat") {
+        writeState(st, window, s, arg);
+        next(0);
+        return false;
+    }
+    if (verb == "fermer") {
+        s.close = true;
+        next(0);
+        return false;
+    }
+    missed("ce geste n'existe pas");
+    return false;
+}
+
+void saveCapture(SDL_Renderer* renderer, const std::string& path)
+{
+    if (SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr)) {
+        SDL_SaveBMP(shot, path.c_str());
+        SDL_DestroySurface(shot);
+    }
+}
+
+// Pendant qu'on tire le bord de la fenêtre ou qu'on la déplace, Windows garde la main : la boucle de la fenêtre ne tourne
+// plus. SDL demande alors de la redessiner d'ici, par un événement dont data1 vaut 1 ; un autre fil qui poste un
+// événement passe ici aussi, et n'y fait rien.
+struct Live {
+    std::function<void()> redraw;
+};
+
+bool SDLCALL onExpose(void* userdata, SDL_Event* event)
+{
+    if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1) static_cast<Live*>(userdata)->redraw();
+    return true;
+}
+
+}  // namespace
+
+// ----------------------------------------------------------------------------------------------------------------------
+// 3. La fenêtre
+// ----------------------------------------------------------------------------------------------------------------------
+
+int runDesktop(const Desktop& desktop, const std::function<int(std::string& error)>& diagram)
+{
+    Registry& r = registry();
+    State st;
+    const std::string app = desktop.app.empty() ? std::string("Programme") : desktop.app;
+    const std::string refused = "La fenêtre du programme ne s'ouvre pas : ";
+    const Asset* described = assetNamed(desktop, "vue.json");
+    std::string json = described ? std::string(reinterpret_cast<const char*>(described->data), described->size) : std::string();
+    if (const char* other = std::getenv("FILAIRE_BUREAU_VUE"); other && *other) {
+        // Pour les essais : une autre description de la vue, lue d'un fichier — d'autres réglages de la fenêtre sans
+        // recompiler, ou ce que l'outil écrirait d'un élément que ce runtime ne connaît pas encore.
+        if (std::FILE* f = std::fopen(other, "rb")) {
+            json.clear();
+            char buf[4096];
+            std::size_t n = 0;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) json.append(buf, n);
+            std::fclose(f);
+        }
+    }
+    std::string why = "sa vue n'est pas dans le programme";
+    if (json.empty() || !readVue(json, st.vue, why)) {
+        alert(app, refused + why + ".");
+        return 3;
+    }
+    const Vue& vue = st.vue;
+    const std::string title = vue.title.empty() ? app : vue.title;
+    {
+        // Les graphes déroulants : leurs variables gardent leurs écritures. Celles qui existent déjà (les entrées et les
+        // sorties du VI principal, les variables globales) le reçoivent ici ; les autres à leur création (add).
+        const std::lock_guard<std::mutex> lock(r.mu);
+        for (const Item& it : vue.items) {
+            if (it.decor || it.loose || it.style != "chart") continue;
+            std::vector<const Var*> traced = moreOf(vue, it);
+            traced.push_back(it.v);
+            for (const Var* v : traced) {
+                std::size_t& kept = r.traced[v->id];
+                kept = (std::max)(kept, historyOf(it));
+                st.shown[v->id].trail.limit = kept;
+            }
+        }
+        for (Slot* slot : r.slots)
+            if (const auto traced = r.traced.find(slot->id); traced != r.traced.end()) slot->trace(traced->second);
+    }
+    startScreens(st);
+
+    const Clock::time_point launched = Clock::now();
+    const bool timed = std::getenv("FILAIRE_BUREAU_CHRONO") != nullptr;
+    SDL_SetMainReady();
+    SDL_SetAppMetadata(app.c_str(), nullptr, nullptr);
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");   // la croix demande, sans plus : c'est la vue qui dit si elle ferme
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");     // une fenêtre ouverte n'empêche pas l'écran de se mettre en veille
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        alert(app, refused + SDL_GetError());
+        return 3;
+    }
+    // L'échelle de l'écran (125 %, 150 %…) : la fenêtre s'ouvre à la taille de la vue, dans cette échelle.
+    const SDL_DisplayID screen = SDL_GetPrimaryDisplay();
+    float display = SDL_GetDisplayContentScale(screen);
+    if (!(display > 0)) display = 1;
+    const char* scaleSaid = std::getenv("FILAIRE_BUREAU_ECHELLE");
+    const bool scaleForced = scaleSaid && std::atof(scaleSaid) > 0;
+    if (scaleForced) display = (std::max)(0.25f, static_cast<float>(std::atof(scaleSaid)));
+    float wantedW = vue.w * display;
+    float wantedH = vue.h * display;
+    SDL_Rect room;
+    if (vue.start == 0 && SDL_GetDisplayUsableBounds(screen, &room) && room.w > 0 && room.h > 0) {
+        // Une vue plus grande que l'écran : la fenêtre y tient, sa barre de titre comprise ; sa zone se met à l'échelle, ou
+        // défile.
+        const float maxW = (std::max)(160.0f, static_cast<float>(room.w) - 16 * display);
+        const float maxH = (std::max)(120.0f, static_cast<float>(room.h) - 48 * display);
+        if (vue.scale) {
+            const float fit = (std::min)(1.0f, (std::min)(maxW / wantedW, maxH / wantedH));
+            wantedW *= fit;
+            wantedH *= fit;
+        } else {
+            wantedW = (std::min)(wantedW, maxW);
+            wantedH = (std::min)(wantedH, maxH);
+        }
+    }
+    SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    // Une fenêtre de taille fixe qui s'ouvre agrandie : elle doit d'abord pouvoir l'être ; sa taille est figée ensuite.
+    if (vue.resizable || vue.start == 1) flags |= SDL_WINDOW_RESIZABLE;
+    if (vue.start == 1) flags |= SDL_WINDOW_MAXIMIZED;
+    if (vue.start == 2) flags |= SDL_WINDOW_FULLSCREEN;
+    if (vue.top) flags |= SDL_WINDOW_ALWAYS_ON_TOP;
+    SDL_Window* window = SDL_CreateWindow(title.c_str(), static_cast<int>(wantedW + 0.5f), static_cast<int>(wantedH + 0.5f), flags);
+    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
+    if (!renderer) {
+        const std::string reason = SDL_GetError();
+        if (window) SDL_DestroyWindow(window);
+        SDL_Quit();
+        alert(app, refused + reason);
+        return 3;
+    }
+    SDL_SetRenderVSync(renderer, 1);
+    if (vue.resizable) SDL_SetWindowMinimumSize(window, 160, 120);
+    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    if (Picture icon; iconPicture(desktop, vue.icon, icon)) setIcon(window, st, icon);
+    loadImages(desktop, renderer, st);
+    if (!vue.movable) pinWindow(window);
+    if (!vue.closable) greyClose(window, true);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;   // aucun fichier à côté du programme
+    io.LogFilename = nullptr;
+    io.ConfigInputTextEnterKeepActive = true;   // Entrée prend la saisie, et le champ garde le clavier
+    ImGui::StyleColorsLight();
+    ImGui::GetStyle().DisabledAlpha = 1.0f;                              // ce qui ne se règle plus est estompé ici, avec tout son dessin
+    ImGui::GetStyle().Colors[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);   // le cerne du clavier est dessiné ici, avec l'élément
+    ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
+    ImGui_ImplSDLRenderer3_Init(renderer);
+
+    Ctx g;
+    g.regular = loadFace("FILAIRE_BUREAU_POLICE",
+                         fontPaths({"segoeui.ttf", "tahoma.ttf", "arial.ttf"},
+                                   {"/usr/share/fonts/opentype/inter/Inter-Regular.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"}),
+                         fontPaths({"seguisym.ttf"}, {}));
+    g.bold = loadFace("FILAIRE_BUREAU_POLICE_GRAS",
+                      fontPaths({"seguisb.ttf", "segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
+                                {"/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
+                      fontPaths({"seguisym.ttf"}, {}));
+    g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE",
+                      fontPaths({"CascadiaMono.ttf", "consola.ttf", "cour.ttf"}, {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"}), {});
+    g.tall = tallFace(g.mono, 1.35f);   // .fe-area : line-height 1,35
+
+    const char* themeSaid = std::getenv("FILAIRE_BUREAU_THEME");
+    const std::string theme = themeSaid && *themeSaid ? themeSaid : vue.theme;
+    const auto palette = [&]() -> const Palette& {
+        const bool dark = theme == "dark" || (theme == "system" && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
+        return dark ? kDark : kLight;
+    };
+    // Les pixels de la fenêtre (ceux où l'on dessine) pour un pixel de la vue à l'échelle 1.
+    const auto unit = [&]() {
+        if (scaleForced) return display;
+        const float density = SDL_GetWindowPixelDensity(window);
+        const float scale = SDL_GetWindowDisplayScale(window);
+        return scale > 0 && density > 0 ? scale / density : 1.0f;
+    };
+
+    long long stopMs = 10000;
+    if (const char* ms = std::getenv("FILAIRE_IHM_STOP_MS"); ms && *ms) stopMs = (std::max)(0LL, std::atoll(ms));
+    Script script = readScript();
+    const std::uint32_t wakeType = SDL_RegisterEvents(1);
+    r.wakeEvent = wakeType;
+    r.listening = wakeType != 0;
+    r.open = true;
+    r.origin = Clock::now();   // l'instant zéro des traces : le départ du diagramme
+
+    // Le diagramme, dans un fil à lui : SDL veut la fenêtre sur le premier. Il est joint avant que la fonction rende la
+    // main, sauf si la fenêtre fermée l'a attendu en vain.
+    std::thread worker([&]() {
+        std::string error;
+        const int code = diagram(error);
+        {
+            const std::lock_guard<std::mutex> lock(r.mu);
+            r.error = error;
+        }
+        r.code = code;
+        r.done = true;
+        bump(r);
+    });
+
+    constexpr long long kFrameMs = 15;        // entre deux images, au moins : soixante par seconde au plus
+    const auto msSince = [](Clock::time_point t) { return static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count()); };
+    bool shown = false;
+    bool closing = false;                     // la fenêtre se ferme
+    bool closeAsked = false;                  // sa croix vient d'être cliquée
+    bool endSeen = false;                     // la fin du diagramme a été dite
+    bool busy = true;                         // une image se prépare ou se dessine : pas d'autre par-dessus
+    Clock::time_point deadline{};             // ce qu'on laisse au diagramme pour finir quand elle se ferme
+    Clock::time_point lastFrame = Clock::now() - std::chrono::seconds(1);
+    Clock::time_point active = Clock::now();  // la dernière image due à un geste ou à une valeur
+    int caret = 0;                            // les bascules du curseur de saisie montrées depuis
+    long long turns = 0;                      // pour les essais : les tours de la boucle
+
+    // Ce qui a changé depuis la dernière fois : les valeurs, l'écran que le diagramme demande, sa fin.
+    const auto update = [&]() {
+        r.woken = false;   // avant de lire : ce qui change ensuite réveillera de nouveau
+        if (pull(st)) st.frames = (std::max)(st.frames, 1);   // une valeur a changé : une image suffit à la montrer
+        followScreen(st);
+        if (!st.ended || endSeen) return;
+        // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme la
+        // fenêtre d'un navigateur, celle-ci le dit — sauf si elle se ferme, ou si elle montre l'erreur qui l'a arrêté.
+        endSeen = true;
+        blur(st);
+        st.screenFree = true;   // plus rien ne la retient sur un écran
+        SDL_SetWindowTitle(window, (title + " — terminé").c_str());
+        if (!st.error.empty()) {
+            st.status = "Le programme s'est arrêté sur une erreur.\n" + st.error;
+            st.statusError = true;
+        } else if (!vue.closeAtEnd) {
+            st.status = st.code == 0 ? std::string("Programme terminé") : "Programme terminé (code " + std::to_string(st.code) + ")";
+            st.statusError = st.code != 0;
+        }
+        greyClose(window, false);   // la croix la referme, quoi que la vue ait réglé pour la durée du diagramme
+        st.frames = 3;
+    };
+
+    const auto draw = [&]() {
+        lastFrame = Clock::now();
+        ++st.drawn;
+        ImGui_ImplSDLRenderer3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        // Le pointeur d'un scénario, redit après ce que SDL sait de celui du poste : c'est lui qui compte.
+        if (script.active() && script.drives && script.pointed) io.AddMousePosEvent(script.pointer.x, script.pointer.y);
+        ImGui::NewFrame();
+        st.popup = st.popupNow;
+        st.popupNow = false;
+        st.clickTaken = false;
+        st.said.clear();
+        st.zones.clear();
+        tabbing(st);
+        const Palette& c = palette();
+        g.c = &c;
+        // La zone : à l'échelle de la fenêtre, ses proportions gardées, et centrée ; ou à sa taille — au centre d'une
+        // fenêtre plus grande, et dans une fenêtre plus petite, qui défile alors.
+        const float one = unit();
+        g.k = vue.scale ? (std::max)(0.05f * one, (std::min)((std::min)(io.DisplaySize.x / vue.w, io.DisplaySize.y / vue.h), 40.0f * one)) : one;
+        g.inert = false;
+        g.leaving = false;
+        const ImVec2 zone{std::ceil(vue.w * g.k), std::ceil(vue.h * g.k)};
+        ImGuiWindowFlags frame = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                 ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
+        frame |= vue.scale ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_HorizontalScrollbar;
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::SetNextWindowContentSize(vue.scale ? io.DisplaySize : zone);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        pushScrollStyle(g);
+        ImGui::Begin("vue", nullptr, frame);
+        popScrollStyle();
+        ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);   // la touche Tab est tenue ici (tabbing)
+        g.dl = ImGui::GetWindowDrawList();
+        if (vue.scale) {
+            g.o = {std::floor((std::max)(0.0f, (io.DisplaySize.x - vue.w * g.k) / 2)), std::floor((std::max)(0.0f, (io.DisplaySize.y - vue.h * g.k) / 2))};
+        } else {
+            const ImVec2 inner = ImGui::GetCurrentWindow()->InnerRect.GetSize();
+            const ImVec2 start = ImGui::GetCursorScreenPos();   // suit le défilement
+            g.o = {start.x + std::floor((std::max)(0.0f, (inner.x - zone.x) / 2)), start.y + std::floor((std::max)(0.0f, (inner.y - zone.y) / 2))};
+        }
+        st.zoneK = g.k;
+        st.zoneOrigin = g.o;
+        // Ce qui dépasse de la zone ne se voit pas, et ne se clique pas.
+        ImGui::PushClipRect(g.o, {g.o.x + zone.x, g.o.y + zone.y}, true);
+        drawView(g, st);
+        ImGui::PopClipRect();
+        ImGui::PopItemFlag();
+        ImGui::End();
+        ImGui::PopStyleVar(3);
+        // Une boîte de dialogue et la ligne d'état gardent leur taille quand la zone change d'échelle.
+        Ctx flat = g;
+        flat.k = one;
+        flat.o = {0, 0};
+        if (st.dialogShown) drawDialog(flat, st);
+        drawStatus(flat, st);
+        // Un clic à côté de tout : le clavier n'est plus à rien.
+        if (ImGui::IsMouseClicked(0) && !st.clickTaken && !st.dialogShown && !st.popup && !st.popupNow) {
+            st.focus.clear();
+            st.focusAsk.clear();
+            st.focusAsked.clear();
+        }
+
+        ImGui::Render();
+        const ImVec4 paper = ImGui::ColorConvertU32ToFloat4(c.paper);
+        SDL_SetRenderDrawColorFloat(renderer, paper.x, paper.y, paper.z, 1.0f);
+        SDL_RenderClear(renderer);
+        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        if (!script.capture.empty()) {
+            saveCapture(renderer, script.capture);
+            script.capture.clear();
+        }
+        SDL_RenderPresent(renderer);
+        if (!shown) {
+            // La première image est prête : la fenêtre se montre avec elle.
+            shown = true;
+            SDL_ShowWindow(window);
+            if (vue.start == 1 && !vue.resizable) {
+                SDL_SyncWindow(window);
+                SDL_SetWindowResizable(window, false);
+            }
+            script.due = Clock::now();   // le scénario des essais part d'ici : ses attentes ne comptent pas le démarrage
+            if (timed) {
+                std::fprintf(stderr, "IHM : première image après %lld ms (rendu : %s)\n", msSince(launched), SDL_GetRendererName(renderer));
+                std::fflush(stderr);
+            }
+        }
+        if (st.frames > 0) --st.frames;
+    };
+
+    Live live;
+    live.redraw = [&]() {
+        if (busy || closing || !shown) return;
+        busy = true;
+        update();
+        draw();
+        busy = false;
+    };
+    SDL_AddEventWatch(&onExpose, &live);
+    script.expose = [&]() {
+        // Comme SDL le fait pendant qu'on tire le bord de la fenêtre : l'événement arrive hors de la boucle.
+        SDL_Event event;
+        SDL_zero(event);
+        event.type = SDL_EVENT_WINDOW_EXPOSED;
+        event.window.windowID = SDL_GetWindowID(window);
+        event.window.data1 = 1;
+        const bool was = busy;
+        busy = false;
+        SDL_PushEvent(&event);
+        busy = was;
+    };
+
+    const auto handle = [&](const SDL_Event& event) {
+        if (wakeType != 0 && event.type == wakeType) return;   // une valeur a changé : il suffisait de se réveiller
+        switch (event.type) {
+        case SDL_EVENT_MOUSE_MOTION:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_MOUSE_WHEEL:
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+        case SDL_EVENT_TEXT_INPUT:
+        case SDL_EVENT_TEXT_EDITING:
+        case SDL_EVENT_WINDOW_MOUSE_ENTER:
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (script.drives && script.active()) return;   // un scénario fait les gestes : ceux du poste ne s'en mêlent pas
+            break;
+        default:
+            break;
+        }
+        ImGui_ImplSDL3_ProcessEvent(&event);
+        if (event.type == SDL_EVENT_QUIT) closing = true;   // le système arrête le programme : la croix n'y est pour rien
+        if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) closeAsked = true;
+        st.frames = 3;
+    };
+
+    for (;;) {
+        ++turns;
+        // Attendre : un événement, une valeur du diagramme (son réveil), le tour de l'image suivante, la suite du scénario.
+        long long wait = r.listening ? 500 : kFrameMs;
+        if (closing) {
+            wait = 10;
+        } else if (st.frames > 0) {
+            wait = (std::max)(0LL, kFrameMs - msSince(lastFrame));   // le scénario, s'il est dû, se joue avec cette image
+        } else {
+            if (io.WantTextInput) wait = (std::min)(wait, 100LL);   // le curseur de saisie clignote
+            // … arrondi par excès : une attente de zéro avant l'heure ferait tourner la boucle à vide.
+            if (script.active())
+                wait = (std::min)(wait, (std::max)(0LL, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(script.due - Clock::now() + std::chrono::microseconds(999)).count())));
+        }
+        SDL_Event event;
+        busy = false;
+        bool got = wait > 0 ? SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait)) : SDL_PollEvent(&event);
+        while (got) {
+            handle(event);
+            got = SDL_PollEvent(&event);
+        }
+        busy = true;
+        if (script.close) {
+            script.close = false;
+            closeAsked = true;
+        }
+        if (closeAsked) {
+            // La croix : sans effet tant que le diagramme tourne, si la vue le veut ainsi.
+            closeAsked = false;
+            if (vue.closable || r.done) closing = true;
+        }
+        if (closing) {
+            if (r.done) break;
+            if (deadline == Clock::time_point{}) {
+                // La commande d'arrêt, s'il y en a une, passe à vrai : le diagramme a dix secondes pour finir de lui-même.
+                SDL_HideWindow(window);
+                r.windowGone = true;   // une boîte de dialogue en attente rend la main, sans réponse
+                bump(r);
+                std::string refusal;
+                const bool pressed = !vue.stop.empty() && assign(vue.stop, "true", false, false, refusal);
+                deadline = Clock::now() + std::chrono::milliseconds(pressed ? stopMs : 0);
+            }
+            if (Clock::now() >= deadline) {
+                std::fflush(stdout);
+                std::fflush(stderr);
+                std::_Exit(0);   // le diagramme ne s'arrête pas : le programme finit là, comme une fenêtre de navigateur fermée
+            }
+            continue;
+        }
+        // L'image déjà demandée attend son tour : ce qui change d'ici là se lira avec elle.
+        if (st.frames > 0 && msSince(lastFrame) < kFrameMs) continue;
+        update();
+        if (st.ended && vue.closeAtEnd && st.error.empty() && !script.active()) break;   // la fenêtre se ferme quand le diagramme a fini
+        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
+            // Réduite : rien à dessiner. Ses valeurs sont lues quand même, sans hâte.
+            st.frames = 0;
+            SDL_Delay(static_cast<Uint32>(kFrameMs));
+            continue;
+        }
+        if (shown && playScript(script, st, window)) st.frames = (std::max)(st.frames, 3);
+        if (msSince(lastFrame) < kFrameMs) continue;
+        // Rien à redessiner : on attend. Un champ qui a le clavier fait clignoter son curseur : une image à chaque bascule
+        // suffit. Le rythme est celui de Dear ImGui : après un geste, 0,3 s de sursis, puis 0,8 s montré et 0,4 s caché.
+        const auto caretStep = [&]() {
+            const double since = std::chrono::duration<double>(Clock::now() - active).count() - 0.33;
+            const double cycles = std::floor(since / 1.2);
+            return since < 0 ? 0 : static_cast<int>(cycles) * 2 + (since - cycles * 1.2 >= 0.8 ? 1 : 0);
+        };
+        if (st.frames > 0) {
+            active = Clock::now();
+            caret = 0;
+        } else if (io.WantTextInput && caretStep() != caret) {
+            caret = caretStep();
+        } else {
+            continue;
+        }
+        draw();
+    }
+
+    r.windowGone = true;
+    bump(r);
+    r.listening = false;
+    if (timed) {
+        std::fprintf(stderr, "IHM : %lld images et %lld tours de boucle en %.1f s\n", st.drawn, turns, std::chrono::duration<double>(Clock::now() - launched).count());
+        std::fflush(stderr);
+    }
+    if (worker.joinable()) worker.join();
+    SDL_RemoveEventWatch(&onExpose, &live);
+#if defined(_WIN32)
+    SDL_SetWindowsMessageHook(nullptr, nullptr);
+#endif
+    for (auto& image : st.images)
+        if (image.second.texture) SDL_DestroyTexture(image.second.texture);
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return r.code.load();
+}
+
+}  // namespace fl::panel

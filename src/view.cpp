@@ -70,6 +70,14 @@ const char* const kPageRoot = "<html lang=\"fr\" translate=\"no\">";
 // La feuille de style et le script que l'utilisateur ajoute à une vue dessinée, s'ils sont dans son dossier.
 const char* const kOwnStyle = "perso.css";
 const char* const kOwnScript = "perso.js";
+// L'icône de la fenêtre, si elle est dans le dossier de la vue : celle de la page d'un navigateur, celle d'une fenêtre de
+// bureau.
+const char* const kIcon = "favicon.ico";
+// Les réglages d'une fenêtre de bureau qui se disent par « false » : elle se ferme par sa croix, se redimensionne et se
+// déplace tant qu'on ne dit pas le contraire.
+const char* const kDesktopOffs[] = {"closable", "resizable", "movable"};
+// Les images qu'une fenêtre de bureau sait lire : celles que décode le runtime (image_codecs.cpp).
+const char* const kDesktopImages[] = {".png", ".bmp", ".jpg", ".jpeg"};
 
 // Les formes d'un élément lié — celles des éléments d'une face-avant (web/js/elements.js) — et les décors, avec leur nom.
 const std::pair<const char*, const char*> kForms[] = {
@@ -84,6 +92,12 @@ const std::pair<const char*, const char*> kDecors[] = {
     {"label", "un texte"}, {"frame", "un cadre"}, {"image", "une image"}, {"html", "un bloc de HTML"},
     {"nav", "une barre d'écrans"}, {"goto", "un bouton d'écran"},
 };
+// Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : tout, sauf le bloc de
+// HTML. Une forme que le designer apprend manque ici tant que ce runtime ne la dessine pas : la fenêtre de bureau montre
+// à sa place la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit (checkDesktop).
+// tests/test_vue_bureau.py tient ces listes d'accord.
+const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
+                                     "label", "frame", "image", "nav", "goto"};
 // Ce qui mène d'un écran à l'autre : une vue qui en a prend le format 3, même sans écran.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
 
@@ -193,6 +207,13 @@ Json readWindow(const Json& wj)
     if (theme == "dark" || theme == "system") window.set("theme", Json(theme));
     // La variable qui dit l'écran montré : elle ne vaut que pour une vue qui a des écrans (readModel).
     if (!wj["screen"].asString().empty()) window.set("screen", Json(wj["screen"].asString()));
+    // La fenêtre de bureau : le programme la crée et la dessine lui-même (SDL3, Dear ImGui), sans navigateur. Sans rien
+    // dire, c'est celle du navigateur. Ses réglages à elle — la croix qui ne ferme pas, la taille fixe, la fenêtre qu'on
+    // ne déplace pas, le premier plan — se gardent quelle que soit la fenêtre choisie : on y revient sans les refaire.
+    if (wj["kind"].asString() == "desktop") window.set("kind", Json("desktop"));
+    for (const char* off : kDesktopOffs)
+        if (wj[off].isBool() && !wj[off].asBool()) window.set(off, Json(false));
+    if (wj["top"].asBool()) window.set("top", Json(true));
     return window;
 }
 
@@ -593,9 +614,12 @@ void checkPage(View& view, const std::string& model)
 void checkDrawn(View& view)
 {
     const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
-    // La page est celle que le programme dessine : un index.html resté dans le dossier n'est pas servi.
+    // La page est celle que le programme dessine : un index.html resté dans le dossier n'est pas servi. Une fenêtre de
+    // bureau n'a pas de page du tout.
     if (has("index.html"))
-        view.remarks.push_back(where(view) + "/index.html : la vue est dessinée, et le programme sert à cette adresse la page qui la dessine. Ce fichier-ci n'est pas servi.");
+        view.remarks.push_back(where(view) + "/index.html : la vue est dessinée, et " +
+                               (viewDesktop(view) ? "sa fenêtre de bureau la dessine sans page. Ce fichier-ci ne sert pas."
+                                                  : "le programme sert à cette adresse la page qui la dessine. Ce fichier-ci n'est pas servi."));
     for (const ViewItem& item : view.items) {
         if (item.kind != "image") continue;
         const std::string src = item.data["src"].asString();
@@ -617,7 +641,58 @@ void checkDrawn(View& view)
     }
 }
 
+// Une image que la fenêtre de bureau sait lire, d'après son nom.
+bool desktopReads(const std::string& path)
+{
+    const std::string lower = toLowerAscii(path);
+    return std::any_of(std::begin(kDesktopImages), std::end(kDesktopImages), [&](const char* ext) { return endsWith(lower, ext); });
+}
+
+// Une fenêtre de bureau : le programme la dessine lui-même d'après les éléments de la vue. Ce qui ne vit que dans un
+// navigateur n'y est pas — une page écrite à la main, la feuille de style et le script de l'utilisateur, un bloc de HTML,
+// une image que le runtime ne décode pas.
+void checkDesktop(View& view)
+{
+    if (!view.drawn()) {
+        // Sans page ni éléments, checkPage l'a déjà dit.
+        if (!view.page.empty())
+            view.problems.push_back(label(view) + " demande une fenêtre de bureau, que le programme dessine lui-même d'après les éléments de la vue : sa page écrite à la main, « " +
+                                    view.page + " », ne s'y montre pas. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou dessinez la vue.");
+        return;
+    }
+    const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
+    if (has(kOwnStyle))
+        view.remarks.push_back(where(view) + "/" + kOwnStyle + " : la fenêtre de bureau n'a pas de navigateur, cette feuille de style ne s'y applique pas.");
+    if (has(kOwnScript))
+        view.remarks.push_back(where(view) + "/" + kOwnScript + " : la fenêtre de bureau n'a pas de navigateur, ce script ne s'y exécute pas.");
+    for (const ViewItem& item : view.items) {
+        if (item.kind == "html")
+            view.remarks.push_back(label(view) + " : le bloc de HTML « " + item.id + " » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place.");
+        else if (std::none_of(std::begin(kDesktopKinds), std::end(kDesktopKinds), [&](const char* kind) { return item.kind == kind; }))
+            view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa "
+                                   "place la forme d'office de sa variable ; sans variable, un cadre vide.");
+        const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string();
+        if (!src.empty() && has(src) && !desktopReads(src))
+            view.remarks.push_back(label(view) + " : l'image « " + item.id + " » (« " + src + " ») ne se dessine pas dans une fenêtre de bureau, qui lit les images PNG, BMP et JPEG. "
+                                   "Un cadre vide tient sa place.");
+    }
+}
+
 }  // namespace
+
+bool viewDesktop(const View& view)
+{
+    return view.window["kind"].asString() == "desktop";
+}
+
+bool viewDesktopImages(const View& view)
+{
+    const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
+    if (has(kIcon)) return true;
+    for (const ViewItem& item : view.items)
+        if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src) && has(src)) return true;
+    return false;
+}
 
 View loadView(const fs::path& projectDir, const std::string& name, const Json* given)
 {
@@ -664,6 +739,7 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
     listFiles(view);
     if (view.drawn()) checkDrawn(view);
     else checkPage(view, model);
+    if (viewDesktop(view)) checkDesktop(view);
     return view;
 }
 
@@ -1087,7 +1163,14 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
     if (!links.screen.empty()) j.set("screen", Json(links.screen));
     // L'icône de la fenêtre, quand la vue en a une sans que sa page la nomme (filaire.js).
     for (const ViewFile& f : view.files)
-        if (f.path == "favicon.ico") j.set("icon", Json(f.path));
+        if (f.path == kIcon) j.set("icon", Json(f.path));
+    // Une fenêtre de bureau, et ses réglages à elle : la page d'un navigateur n'en ferait rien, et ne les reçoit pas.
+    if (viewDesktop(view)) {
+        j.set("desktop", Json(true));
+        for (const char* off : kDesktopOffs)
+            if (view.window[off].isBool() && !view.window[off].asBool()) j.set(off, Json(false));
+        if (view.window["top"].asBool()) j.set("top", Json(true));
+    }
     Json variables = Json::array();
     const auto vi = project.vis.find(project.mainVi);
     const auto va = analysis.vis.find(project.mainVi);
@@ -1267,13 +1350,45 @@ bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const V
     return true;
 }
 
+bool viewDesktopAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err)
+{
+    const View& view = project.view;
+    out.clear();
+    ViewAsset known;
+    known.name = "vue.json";
+    known.type = "application/json; charset=utf-8";
+    known.data = viewJson(project, analysis, links);
+    out.push_back(std::move(known));
+    // Les images que ses éléments nomment, une fois chacune, et son icône : ce que la fenêtre sait lire, et rien d'autre du
+    // dossier — ni page, ni feuille de style, ni script.
+    std::set<std::string> wanted;
+    for (const ViewItem& item : view.items)
+        if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src)) wanted.insert(src);
+    wanted.insert(kIcon);
+    for (const ViewFile& file : view.files) {
+        if (!wanted.count(file.path)) continue;
+        ViewAsset asset;
+        if (!readFile(view.dir / toPath(file.path), asset.data)) {
+            err = "Le fichier " + where(view) + "/" + file.path + " de la vue ne se lit plus.";
+            return false;
+        }
+        asset.name = file.path;
+        asset.type = mimeOf(file.path);
+        out.push_back(std::move(asset));
+    }
+    return true;
+}
+
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err)
 {
     const View& view = project.view;
+    const bool desktop = viewDesktop(view);
     std::vector<ViewAsset> assets;
-    if (!viewAssets(project, analysis, links, assets, err)) return false;
-    std::string s = banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
-                           where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
+    if (!(desktop ? viewDesktopAssets(project, analysis, links, assets, err) : viewAssets(project, analysis, links, assets, err))) return false;
+    std::string s = desktop ? banner("la vue de l'IHM : vue.json, ce que l'outil sait de la vue web « " + view.name + " » (" + where(view) +
+                                     "), et les images qu'elle nomme. Le programme les lit lui-même pour dessiner sa fenêtre de bureau.")
+                            : banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
+                                     where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
     s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
     std::string table;
     std::size_t k = 0;

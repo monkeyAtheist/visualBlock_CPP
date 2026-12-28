@@ -28,6 +28,11 @@ void setResourceDevRoot(const fs::path& root)
     g_hasDevRoot = true;
 }
 
+fs::path resourceDevRoot()
+{
+    return g_hasDevRoot ? g_devRoot : fs::path();
+}
+
 bool loadResource(const std::string& path, std::string& out)
 {
     if (path.find("..") != std::string::npos) return false;
