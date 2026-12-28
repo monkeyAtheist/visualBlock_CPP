@@ -2208,6 +2208,56 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     assert hauteurs == {"molette": 47.8, "cadran": 47.8, "reservoir": 35.8, "thermo": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
 
 
+@avec_sdl
+def test_des_variables_aux_noms_du_programme(poste, tmp_path):
+    """La fonction principale d'un programme à fenêtre de bureau ne déclare rien d'autre que les variables du VI : elles
+    peuvent porter les noms dont le runtime se sert — « page », « assets », « ihm », « desktop », « app »… Le programme se
+    compile, et s'exécute sans sa fenêtre (--sans-ihm) : il écrit ses sorties."""
+    noms = ("page", "assets", "ihm", "pageCount", "desktop", "app", "diagram", "decode", "error", "window")
+    variables = [var(f"e{k}", nom, "f64", "in", k + 1) for k, nom in enumerate(noms)] + [var("s", "somme", "f64", "out", 0)]
+    noeuds = [rd(f"r{k}", f"e{k}", 40, 40 + 60 * k) for k in range(len(noms))] + [node("plus", "num.add", 300, 40, repeat=len(noms) - 1), wr("ws", "s", 520, 44)]
+    fils = [wire(k + 1, (f"r{k}", "out"), ("plus", "x" if k == 0 else "y" if k == 1 else f"y{k}")) for k in range(len(noms))] + [wire(99, ("plus", "out"), ("ws", "in"))]
+    modele = {"format": 2, "window": {"w": 300, "h": 200, "kind": "desktop"}, "items": [{"id": f"c{k}", "kind": "field", "var": f"e{k}", "x": 20, "y": 20 + 50 * k} for k in range(3)]}
+    d = vue(projet(str(tmp_path), {"Main": (noeuds, fils, variables)}, nom="Noms"), modele, {})
+    assert verifie(d) == (0, [], [])
+    construit(poste, d)
+    principal = genere(d, "main.cpp")
+    for nom in noms:
+        assert re.search(r"flrt::Control<double> %s\b" % nom, principal), nom
+    code, out = outil("run", d, "--sans-ihm", env=poste.env)
+    assert code == 0 and out.splitlines()[-1] == "somme = 55", out
+
+
+@a_l_ecran
+def test_les_variables_globales(poste, ecran, tmp_path):
+    """Une vue qui ne lie que des variables globales du projet (l'exemple DemoGlobalesIHM), dans une fenêtre de bureau : la
+    glissière et le champ qui règlent la même globale se suivent ; le sous-VI lit ce que la fenêtre règle, et la fenêtre
+    montre ce que les sous-VI écrivent ; une constante du projet s'y lit. Le bouton « Arrêter », une globale lui aussi,
+    commute — une globale ne s'arme pas — et finit la boucle : le programme se termine avec sa fenêtre."""
+    d = str(tmp_path / "DemoGlobalesIHM")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoGlobalesIHM"), d)
+    fenetre_de(d, kind="desktop")
+    assert verifie(d) == (0, [], [])
+    p = joue(ecran, tmp_path / "joue", construit(poste, d), """
+        voir:compte~3
+        etat:depart
+        clic:consigne@0.9,0.5
+        voir:saisie=9.4 V
+        voir:tension~9.
+        etat:regle
+        clic:saisie/plus
+        voir:consigne=10.00 V
+        clic:arreter
+    """)
+    assert p.code == 0 and p.reglages == ["consigne = 9.4", "consigne = 10", "arrêter = true"], p.erreurs
+    depart, regle = p.etat("depart"), p.etat("regle")
+    assert (depart["said"]["consigne"], depart["said"]["saisie"], depart["said"]["tolerance"]) == ("5.00 V", "5 V", "0.20 V")
+    assert abs(float(depart["said"]["tension"][:-2]) - 5) <= 0.3001 and abs(float(regle["said"]["tension"][:-2]) - 9.4) <= 0.3001
+    assert int(regle["said"]["compte"]) > int(depart["said"]["compte"]) >= 3 and depart["invalid"] == [] and depart["refused"] == {}
+    # La constante du projet n'est pas une commande : rien ne la règle.
+    assert "tolerance" not in depart["zones"] and {"consigne", "saisie", "saisie/plus", "saisie/moins", "arreter"} <= set(depart["zones"])
+
+
 # --- l'exemple --------------------------------------------------------------------------------------------------------------
 
 EXEMPLE = os.path.join(ROOT, "examples", "DemoVueBureau")
