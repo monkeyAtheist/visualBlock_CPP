@@ -3,7 +3,7 @@
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
 dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), et des écrans
-d'une vue web (27 décembre au soir, sur une branche).
+d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -21,7 +21,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | Les variables globales du projet sur une IHM : la face-avant et la vue web | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 10 h 02 (temps universel) |
 | La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 18 h 03 (temps universel) |
 | La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
-| La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir, sur une branche |
+| La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
 
 ## Ce qu'il a écrit
 
@@ -192,6 +192,14 @@ place et se règle moins. ») et « Le diagramme seulement » (« Aucun élémen
 quel écran la fenêtre montre, comme pour un assistant en plusieurs étapes. »).
 C'est ce qui est construit (décisions 71 à 83). Le troisième choix n'est pas perdu pour autant : une vue sans barre ni
 bouton, dont la variable de l'écran est un indicateur, est cet assistant (décision 76).
+
+**27 décembre, 22 h 05 (temps universel)** — il fusionne les écrans d'une vue web, moins de trois minutes après
+l'ouverture de leur pull request, sans rien écrire. Ce qui lui était demandé en les livrant, et qui attend son essai :
+dans Edge et sous son Windows, l'exemple `DemoVueEcrans` — les onglets des écrans au-dessus du canevas, la barre
+d'écrans et le bouton « Suivant » de la fenêtre du programme, la courbe qui garde ses points quand on revient à son
+écran — ; puis, dans une vue à lui, « + Écran », une barre d'écrans posée depuis la palette, et la variable de l'écran
+montré liée à une entrée du VI principal. Ce que le lot a tranché sans lui (décisions 73 à 83) lui a été dit dans cette
+pull request, qu'il n'a pas commentée.
 
 ## Ses idées et la feuille de route
 
