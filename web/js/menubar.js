@@ -71,7 +71,7 @@ function editMenu() {
     { key: 'm-view-all', label: 'Poser les entrées et les sorties', action: () => drawn.addAll() },
     { key: 'm-view-new-var', label: 'Créer une variable…', action: () => drawn.newVariable() },
     '-',
-    { key: 'm-view-take', label: 'Reprendre la page à la main…', action: () => drawn.takeOver() },
+    { key: 'm-view-take', label: 'Reprendre la page à la main…', disabled: drawn.desktop, action: () => drawn.takeOver() },
   ];
   return [
     { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !live('btn-undo') && !undoable?.undoStack.length, action: () => press('btn-undo', () => undoable.undo()) },

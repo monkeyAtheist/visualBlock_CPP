@@ -2021,7 +2021,8 @@ function onContext(e) {
 
 // Ce que le menu « Édition » fait d'une vue dessinée, par les gestes du clavier (designerKey) et par les commandes de la
 // barre de l'onglet : rien si l'onglet affiché n'est pas le sien, ou si sa page est écrite à la main. « some » : des éléments
-// sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments.
+// sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments ;
+// « desktop » : sa fenêtre est une fenêtre de bureau, qui n'a pas de page à reprendre à la main.
 export function designerEdit() {
   const page = drawing();
   if (!page || handWritten(page)) return null;
@@ -2031,6 +2032,7 @@ export function designerEdit() {
     many: page.sel.size > 2,
     full: clip.length > 0,
     any: els.size > 0,
+    desktop: desktop(page),
     sides: SIDES,
     spreads: SPREADS,
     front: () => reorder(page, [...page.sel], true),
@@ -2411,7 +2413,7 @@ function takenOver(page) {
 // Écrit la page de la vue d'après son dessin, une fois pour toutes, et la rend à l'utilisateur : la vue devient une vue
 // écrite à la main, dont la page garde les éléments de l'outil. Le dessin reste dans le modèle ; « Dessinée ici » y revient.
 async function takeOver(page) {
-  if (handWritten(page)) return;
+  if (handWritten(page) || desktop(page)) return;
   try {
     const disk = await api.viewText(page.project, TAKEN_PAGE);
     const taken = takenOver(page);

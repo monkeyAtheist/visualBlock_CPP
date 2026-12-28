@@ -54,15 +54,26 @@ def erreurs_dites(page):
     return page.locator(".diag").evaluate_all("(l) => l.map((e) => [e.classList.contains('error') ? 'erreur' : 'avertissement', e.querySelector('.diag-msg').textContent])")
 
 
+def reprise_au_menu(page):
+    """« Reprendre la page à la main… », au menu « Édition » : vrai si l'entrée est active. Le menu est refermé."""
+    page.locator('.menu-top[data-menu="edition"]').click()
+    expect(page.locator(".menu.bar")).to_be_visible()
+    active = page.locator('.menu.bar [data-key="m-view-take"]').evaluate("(e) => !e.disabled")
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    return active
+
+
 def test_la_fiche_de_la_vue_choisit_la_fenetre(atelier):  # noqa: F811
     """« Fenêtre », dans la fiche de la vue : « Du navigateur » d'office, ou « De bureau ». Une fenêtre de bureau a quatre
     réglages de plus, qui ne se voient qu'avec elle : la croix, la taille, le déplacement, le premier plan. L'étiquette du
-    canevas le dit. Le modèle ne garde que ce qui s'écarte de l'ordinaire ; revenir à la fenêtre du navigateur garde les
-    réglages de l'autre, qu'on retrouve en y revenant. Le projet se vérifie sans remarque."""
+    canevas le dit. Une fenêtre de bureau n'a pas de page : « Reprendre la page à la main » ne se propose plus, ni dans la
+    fiche ni au menu « Édition ». Le modèle ne garde que ce qui s'écarte de l'ordinaire ; revenir à la fenêtre du navigateur
+    garde les réglages de l'autre, qu'on retrouve en y revenant. Le projet se vérifie sans remarque."""
     srv, page, _ = atelier
     d = dessine_dans(srv, page, VUE)
     assert fiche_lue(page, "vw-kind") == [""] and choix_de(page, "vw-kind") == ["Du navigateur", "De bureau"]
-    assert [fiche(page, cle).count() for cle in OPTIONS + ("vw-desktop",)] == [0, 0, 0, 0, 0]
+    assert [fiche(page, cle).count() for cle in OPTIONS + ("vw-desktop",)] == [0, 0, 0, 0, 0] and reprise_au_menu(page)
     expect(page.locator(".vd-tag")).to_have_text("Fenêtre du programme, 640 × 480")
     regle(page, "vw-kind", "desktop")
     expect(page.locator(".vd-tag")).to_have_text("Fenêtre du programme, 640 × 480, de bureau")
@@ -74,6 +85,7 @@ def test_la_fiche_de_la_vue_choisit_la_fenetre(atelier):  # noqa: F811
     # Les réglages d'une fenêtre ordinaire restent là, et la reprise de la page à la main n'a plus lieu d'être.
     assert fiche_lue(page, "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop") == ["Banc", "640", "480", "", "", "", "", "arreter"]
     assert fiche(page, "vw-take").count() == 0 and fiche(page, "vw-icon").inner_text() == "L'icône de la fenêtre : rangez dans ce dossier un fichier nommé favicon.ico."
+    assert not reprise_au_menu(page)
     enregistre(page)
     assert sur_le_disque(d)["window"] == {"title": "Banc", "w": 640, "h": 480, "stop": "arrêter", "kind": "desktop"}
     for cle in OPTIONS:
@@ -89,7 +101,7 @@ def test_la_fiche_de_la_vue_choisit_la_fenetre(atelier):  # noqa: F811
     regle(page, "vw-kind", "")
     expect(fiche(page, "vw-desktop")).to_have_count(0)
     expect(page.locator(".vd-tag")).to_have_text("Fenêtre du programme, 640 × 480")
-    assert [fiche(page, cle).count() for cle in OPTIONS] == [0, 0, 0, 0] and fiche(page, "vw-take").count() == 1
+    assert [fiche(page, cle).count() for cle in OPTIONS] == [0, 0, 0, 0] and fiche(page, "vw-take").count() == 1 and reprise_au_menu(page)
     enregistre(page)
     assert sur_le_disque(d)["window"] == {"title": "Banc", "w": 640, "h": 480, "stop": "arrêter", "resizable": False, "movable": False, "top": True}
     regle(page, "vw-kind", "desktop")
@@ -237,6 +249,7 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
     aide = page.locator(".help-window")
     expect(aide.locator(".help-title")).to_have_text("Vue web")
     for texte in ("Une vue dessinée peut aussi avoir une fenêtre de bureau", "« Fenêtre », dans la fiche de la vue", "une application de bureau, qui ne demande ni navigateur ni serveur local",
+                  "« Reprendre la page à la main… » ne se propose pas tant que la fenêtre est de bureau",
                   "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG", "Les réglages d'une fenêtre de bureau",
                   "« Croix de la fenêtre » : inactive tant que le diagramme tourne", "la fenêtre reste où elle s'ouvre (sous Windows)", "favicon.ico", "Compiler une fenêtre de bureau",
                   "avec MinGW-w64 (g++ ou clang++) ; pas avec MSVC", "SDL3 et Dear ImGui", "<programme>.licences.txt", "« kind » : « desktop » pour une fenêtre de bureau",
