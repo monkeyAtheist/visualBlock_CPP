@@ -6,14 +6,16 @@
 #
 # La machine d'une session cloud a déjà GCC, Clang, cmake, Python avec pytest, Node avec ESLint, et Chrome.
 # Il manque : Playwright (le module Python qui pilote Chrome), et, pour les essais facultatifs, numpy, scipy, Pillow,
-# OpenCV, FFmpeg, D-Bus, un écran virtuel et son gestionnaire de fenêtres.
+# OpenCV, FFmpeg, D-Bus, un écran virtuel et son gestionnaire de fenêtres, et les en-têtes de X11 — avec eux,
+# « bash tools/construire-sdl.sh » construit dans la session la SDL3 que demandent les essais de la fenêtre de bureau.
 # Playwright n'y télécharge pas son propre Chromium : ajouter, dans « Environment variables » du même environnement,
 #     FILAIRE_CHROMIUM=/usr/bin/google-chrome
 # pour que les essais prennent le Chrome installé (tests/harness.py).
 #
 # N'a jamais été exécuté dans une session cloud à ce jour (25 décembre 2026) : écrit d'après la documentation.
 export DEBIAN_FRONTEND=noninteractive
-(apt-get update -q && apt-get install -y -q xvfb openbox xdotool ffmpeg dbus) || true
+(apt-get update -q && apt-get install -y -q xvfb openbox xdotool ffmpeg dbus \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev) || true
 pip install -q playwright numpy scipy pillow opencv-python-headless \
   || pip install -q --break-system-packages playwright numpy scipy pillow opencv-python-headless \
   || true
