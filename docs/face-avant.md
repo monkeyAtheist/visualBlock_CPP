@@ -48,7 +48,8 @@ le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitô
 | La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 |
 | Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 58 (temps universel) |
 | Des éléments de plus pour une IHM, cinquième lot, sur la face-avant d'un VI : la même barre de menus, ajoutée au clic droit sur la feuille ; collée au bord de la fenêtre du programme, d'un panneau ou d'onglets ; l'article choisi écrit son nom dans une commande de texte, que la feuille montre ou non. Le format 49 des VI | après la 0.62.0, sans numéro encore | 29 décembre |
-| Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre |
+| Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 19 h 08 (temps universel) |
+| La fenêtre de bureau : le même tableur et le même arbre, à la souris, au doigt et au clavier, comme dans la page ; copier et coller avec les autres programmes du poste ; les bulles d'aide | après la 0.62.0, sans numéro encore | 29 décembre |
 
 ## Ce qu'il a écrit
 
@@ -690,13 +691,12 @@ est choisi sans lui (décisions 360 à 384).
 - De la fenêtre de bureau, ce que le lot du 28 décembre laisse : la compiler avec MSVC ; ce qui ne vit que dans un
   navigateur (la feuille de style et le script de la vue, les blocs de HTML) ; l'icône dans le fichier de l'exécutable.
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
-  premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets et la barre de menus
-  (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
+  premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets, la barre de menus,
+  le tableur et l'arbre (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
 - De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
-  faits dans la vue web et, pour ce qui la concerne, sur la face-avant ; la fenêtre de bureau a encore à dessiner le
-  tableur et l'arbre. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
-  de menu qui agit comme un bouton, ne sont pas demandés : ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi
-  la zone fixe et le nom écrit dans une variable.
+  faits dans la vue web, dans la fenêtre de bureau et, pour ce qui la concerne, sur la face-avant. Le panneau que l'on
+  déplace ou que l'on détache pendant l'exécution, et l'article de menu qui agit comme un bouton, ne sont pas demandés :
+  ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi la zone fixe et le nom écrit dans une variable.
   Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
   qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; le nœud de méthodes
   (« invoke nodes ») pour les éléments d'une IHM — le nœud de propriétés est fait.
@@ -2077,14 +2077,44 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
 381. **Le nœud « Propriétés » lit et écrit leurs réglages simples** — les titres, le rang, les rayures, l'ajout de
      lignes, le suivi, les décimales, « Tout ouvert », le séparateur, l'apparence —, pas les colonnes ni les branches,
      qui sont des listes, comme les zones d'un cadran.
-382. **La fenêtre de bureau montre un champ de texte à leur place**, jusqu'à ce qu'elle les dessine ; la fiche de la vue,
-     celle de l'élément et l'onglet « Erreurs » le disent.
+382. **La fenêtre de bureau montre un champ de texte à leur place**, jusqu'à ce qu'elle les dessine — depuis le même
+     jour : décision 314 — ; la fiche de la vue, celle de l'élément et l'onglet « Erreurs » le disaient.
 383. **Un exemple, `DemoVueTableur`** : un devis. Un arbre range le catalogue, dont les branches sont les articles d'un
      tarif ; « Ajouter au devis » y met celui qu'on a choisi. Trois tableurs : les lignes du devis et le tarif, qui se
      règlent, et les montants, que le diagramme calcule ; un grand afficheur donne le total.
 384. **Ce que le lot ne fait pas** : ni formule, ni tri, ni filtre ; pas d'annulation dans la fenêtre du programme — une
      ligne retirée l'est — ; pas de variable qui reçoive la ligne ou la case choisie ; pas de couleur par case ; pas
      d'image, ni de case à cocher, devant une branche.
+
+Le tableur et l'arbre dans la fenêtre de bureau, le 29 décembre — la même demande du 28 décembre à 20 h 26 : « un
+tableurs, des tree […] l'idéal serait que tous cela soit sur les differents types d'IHM ». Ce que le designer a appris à
+poser (décisions 360 à 384), la fenêtre de bureau le dessine. Annoncé le 29 décembre à 15 h 38 (temps universel) : « La
+suite dans ce fil : y dessiner le tableur et l'arbre, dès que le designer les aura apportés à la vue web. » Tranché en
+le faisant, sans lui, et dit à la livraison.
+
+314. **La fenêtre de bureau dessine le tableur et l'arbre**, avec le même designer, le même format et les mêmes
+     variables que la page, qui fait foi pour les mesures, les couleurs et les gestes (décision 306). Deux cent
+     cinquante gestes environ ont été joués dans Chromium et dans la fenêtre ; à chaque pas, ce qui est choisi, ce qui
+     est écrit, ce qui a le clavier et ce que la variable a reçu sont les mêmes. Elle dessine donc toutes les formes que
+     le designer sait poser, sauf le bloc de HTML.
+315. **Copier et coller passent par le presse-papiers du système**, comme dans la page, et les nombres y prennent la
+     virgule, ou le point, que Windows est réglé pour écrire — la page prend ceux de la langue du navigateur. Ce qu'on
+     colle dans un champ de saisie y garde ses tabulations, partout dans la fenêtre : elle les retirait, un défaut du
+     premier lot, trouvé en comparant et corrigé.
+316. **Une saisie commencée dans une case est prise dès qu'on passe à autre chose** : un clic ailleurs, un autre écran,
+     un autre onglet, une boîte de dialogue, le tableur que le diagramme grise ou cache. Ce que la case ne peut pas
+     prendre est alors abandonné, et la fin du diagramme abandonne la saisie : plus rien ne la lirait.
+317. **Le cerne du clavier se montre à la première touche**, pour tous les éléments, et suit l'arrondi réglé à
+     l'élément : un clic donne le clavier sans rien montrer, et la frappe qui suit dit où elle va. C'est la règle d'une
+     page ; la fenêtre ne le montrait jusque-là qu'à la touche Tab.
+318. **La fenêtre suit les réglages de l'ordinateur et la main qu'on y pose.** Un double clic a le temps que Windows est
+     réglé pour lui laisser. Du doigt, un appui choisit et un glissement fait défiler ; les croix des lignes, que la
+     souris montre au passage, se voient alors toutes. Joué par le pilote des essais, pas sur un écran tactile.
+319. **Des bulles d'aide**, une demi-seconde après que la souris s'est posée : le texte entier d'une case, d'un titre ou
+     d'une branche coupés, ce que retire une croix, pourquoi une saisie ne convient pas. **Ce qui s'écarte encore de la
+     page** : ses barres de défilement sont plus fines, de quatre pixels, et laissent d'autant plus de place aux
+     colonnes ; un texte coupé peut l'être une lettre plus tôt ou plus tard (décision 219) ; au dernier arrêt de la vue,
+     Tab revient au premier (décision 313).
 
 ## Le principe
 
@@ -2201,8 +2231,7 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
   viennent les branches d'un arbre. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un tableau de
   clusters qui commence vide (décision 370) ; le nom d'une branche plutôt que son titre (décision 373) ; les flèches
   qui choisissent aussitôt (décision 376). Ce que le lot ne fait pas, et qu'il peut demander : trier d'un clic sur un
-  titre, une variable qui reçoive la ligne choisie, annuler dans la fenêtre (décision 384) ; et la fenêtre de bureau,
-  qui a encore à les dessiner (décision 382).
+  titre, une variable qui reçoive la ligne choisie, annuler dans la fenêtre (décision 384).
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un
@@ -2232,11 +2261,16 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
   deux PC : `DemoVueOnglets` et `DemoVueMenus`, « Fenêtre » réglée sur « De bureau » ; un menu déroulé qu'on laisse pour
   une autre fenêtre ; une barre à gauche, à droite, en bas. S'il a un écran tactile, les menus au doigt. Ce qui a été
   choisi sans lui : la barre dessinée par la fenêtre et non par Windows (décision 310).
+- Le tableur et l'arbre dans la fenêtre de bureau (décisions 314 à 319), à lui montrer sur ses deux PC :
+  `DemoVueTableur`, « Fenêtre » réglée sur « De bureau » ; taper dans les cases, copier des cases vers son tableur du
+  bureau et en rapporter, avec la virgule de son Windows ; s'il a un écran tactile, faire défiler du doigt. Ses deux
+  réponses attendues sur le tableur et l'arbre d'une vue web valent pour cette fenêtre aussi. Ce qui a été choisi sans
+  lui : une saisie prise dès qu'on passe à autre chose, abandonnée à la fin du diagramme (décision 316).
 - Sa demande du 28 décembre à 20 h 26, pour la fenêtre de bureau : les contrôles, l'apparence, les panneaux et la barre
-  de menus que d'autres lots ajoutent au modèle de la vue y sont dessinés depuis le 29 décembre (décisions 200 à 219,
-  300, 301 et 305 à 313) ; les événements et le nœud « Propriétés » y sont branchés (décisions 302 à 304). Une forme ou
-  un réglage que le designer apprendrait avant elle est dit par l'outil (décisions 113 et 206). Viendront à mesure ce
-  que les lots suivants ajoutent : le tableur et l'arbre, les VI de rappel, les événements d'un élément.
+  de menus, le tableur et l'arbre que d'autres lots ajoutent au modèle de la vue y sont dessinés depuis le 29 décembre
+  (décisions 200 à 219, 300, 301 et 305 à 319) ; les événements et le nœud « Propriétés » y sont branchés (décisions 302
+  à 304). Une forme ou un réglage que le designer apprendrait avant elle est dit par l'outil (décisions 113 et 206).
+  Viendra à mesure ce que les lots suivants ajoutent : les VI de rappel, les événements d'un élément.
 - Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
   montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
   (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,

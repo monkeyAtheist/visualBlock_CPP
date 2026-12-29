@@ -18,7 +18,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
 | `examples/` | 52 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 208 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tests/` | 209 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tiers/` | SDL3 (compilée pour MinGW-w64) et Dear ImGui (en sources) : la fenêtre de bureau d'une vue dessinée, et elle seule ; livré à côté de l'outil (`tiers/LISEZ-MOI.md`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |

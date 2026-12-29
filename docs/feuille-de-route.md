@@ -207,7 +207,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, puis pour la face-avant d'un VI (format 49 des VI), sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour |
-| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, sans numéro de version encore**, sur le choix conseillé de deux cartes restées sans réponse ; une fenêtre de bureau montre encore un champ de texte à leur place |
+| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, sans numéro de version encore**, sur le choix conseillé de deux cartes restées sans réponse ; une fenêtre de bureau les dessine depuis le même jour |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
 une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Menés à
@@ -441,9 +441,9 @@ fenêtre, et sa fermeture, arrivent aux structures qui les attendent ; **et le r
 (lot 4.2) — un réglage que le diagramme écrit à un élément s'y voit. **Fait le même jour, à la suite des lots 5.3 à
 5.5 : l'état et l'apparence d'un élément** — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure,
 arrondi — (décisions 211 à 219, 300, 301 et 304), **puis les panneaux, les onglets et la barre de menus** (décisions 305
-à 313). Il y reste le tableur et l'arbre (lot 5.6), dont les mesures sont écrites (`docs/architecture.md` § 4, « Tableur
-et arbre »), les événements d'un élément et les VI de rappel (lot 4.3). D'ici là, la fenêtre montre une forme qu'elle ne
-connaît pas par celle que la table des éléments nomme pour la remplacer, et l'outil le dit.
+à 313), **puis le tableur et l'arbre** (lot 5.6 ; décisions 314 à 319). Il y reste les événements d'un élément et les VI
+de rappel (lot 4.3). Une forme que le designer apprendrait avant elle y est montrée par celle que la table des éléments
+nomme pour la remplacer, et l'outil le dit.
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
