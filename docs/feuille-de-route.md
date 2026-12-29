@@ -267,8 +267,11 @@ avec ce qui lui a été annoncé à 18 h 06.
    avec SDL3 et y dessine la vue avec Dear ImGui, sans navigateur ni serveur local — le même designer, le même modèle, les
    mêmes variables, sans format nouveau. Tous les éléments du designer, les écrans, le clavier, les boîtes de dialogue ;
    quatre réglages de fenêtre (`closable`, `resizable`, `movable`, `top`) et son icône (`favicon.ico`). Les deux
-   bibliothèques sont dans `tiers/`, à côté de l'outil ; Dear ImGui et le runtime de la fenêtre sont compilés une fois par
-   poste. MinGW-w64 seulement. `docs/face-avant.md`, décisions 99 à 114.
+   bibliothèques sont dans `tiers/`, à côté de l'outil ; Dear ImGui et le runtime de la fenêtre sont compilés une fois
+   par poste. MinGW-w64 seulement. `docs/face-avant.md`, décisions 99 à 114. Depuis le 29 décembre, dans la même pull
+   request : les cadrans, les barres et les interrupteurs du lot 5.1 y sont dessinés comme dans la page, et un défaut du
+   premier jet est corrigé — tirer la fenêtre pendant que le diagramme écrivait pouvait figer le programme (décisions
+   200 à 210).
 
 **Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
@@ -299,11 +302,14 @@ dans le fichier de l'exécutable (`windres`) ; une fenêtre sans barre de titre,
 limites ; le menu d'un graphe ; SDL3 livrée compilée pour Linux et pour un MinGW sur ARM64. Et ce qu'il a demandé le
 28 décembre à 20 h 26 pour toutes les IHM — « l'idéal serait que tous cela soit sur les differents types d'IHM » — : les
 contrôles de plus, l'apparence de chaque élément, les panneaux, la barre de menus, que d'autres lots ajoutent au modèle,
-restent à dessiner dans cette fenêtre, et les événements du diagramme à y brancher (`docs/architecture.md` § 8,
-« Apprendre une forme à la fenêtre de bureau »). **D'abord les huit formes déjà dans `main`** — cadran, réservoir,
-thermomètre, grand afficheur, bouton rotatif, interrupteurs à bascule et à levier, bouton lumineux — et les réglages
-d'une barre et d'une glissière (debout, couleur, graduations, repère, zones) : en attendant, la fenêtre montre pour chacune
-la forme que la table des éléments nomme pour la remplacer, et l'outil le dit.
+sont à dessiner dans cette fenêtre à mesure qu'ils arrivent, et les événements du diagramme à y brancher
+(`docs/architecture.md` § 8, « Apprendre une forme à la fenêtre de bureau »). **Fait le 29 décembre : les huit formes du
+lot 5.1** — cadran, réservoir, thermomètre, grand afficheur, bouton rotatif, interrupteurs à bascule et à levier, bouton
+lumineux — et les réglages d'une barre et d'une glissière (debout, couleur, graduations, repère, zones). **Ensuite, dans
+cet ordre** : l'apparence et l'état d'un élément (lot 5.3 : grisé, invisible, police, couleurs, bordure), dès que ce lot
+est dans `main` ; puis les onglets à contenu et les panneaux (lot 5.4), dont le format est convenu avec leur lot ; le
+raccord des événements du diagramme, par celui des deux lots qui arrive le second. D'ici là, la fenêtre montre une forme
+qu'elle ne connaît pas par celle que la table des éléments nomme pour la remplacer, et l'outil le dit.
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
@@ -318,10 +324,11 @@ page qui en montre un à la fois (`web/js/vue.js`), et la variable de l'écran m
 ensuite plusieurs fenêtres à la fois, ou des vues au choix ; si les règles prises sans lui lui conviennent
 (`docs/face-avant.md`, « Ouvert »). Pour les variables globales, faites
 le 27 décembre : si les deux règles prises sans lui lui conviennent — une globale montrée ne se supprime pas, le diagramme
-qui écrit une globale que la fenêtre règle est averti et non refusé. Pour la fenêtre de bureau, faite le 28 décembre : ce
-qu'elle donne sur ses deux PC, avec son MinGW ; si les choix annoncés sans réponse lui conviennent — la police du poste,
-MinGW seulement, ce qui reste propre à la fenêtre du navigateur, le dossier `tiers/` — ; s'il veut MSVC, l'icône dans
-l'exécutable, une fenêtre sans barre de titre.
+qui écrit une globale que la fenêtre règle est averti et non refusé. Pour la fenêtre de bureau, faite le 28 décembre :
+ce qu'elle donne sur ses deux PC, avec son MinGW — ses cadrans du 29 compris : le bouton rotatif à la souris, les grands
+nombres en gras, la fenêtre tirée pendant que le programme tourne — ; si les choix annoncés sans réponse lui
+conviennent — la police du poste, MinGW seulement, ce qui reste propre à la fenêtre du navigateur, le dossier
+`tiers/` — ; s'il veut MSVC, l'icône dans l'exécutable, une fenêtre sans barre de titre.
 
 ### Lot 7 — le build avancé
 

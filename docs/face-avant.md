@@ -26,6 +26,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
 | Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même jour vers 23 h 11 (temps universel) |
 | La fenêtre de bureau d'une vue dessinée : le programme la dessine lui-même (Dear ImGui sur SDL3), sans navigateur ; ses options — croix inactive, taille fixe, non déplaçable, premier plan — et son icône | après la 0.62.0, sans numéro encore | 28 décembre ; dans une pull request, pas encore dans `main` |
+| La fenêtre de bureau : les cadrans, les barres et les interrupteurs du 28 décembre, dessinés comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans la même pull request, pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -764,13 +765,74 @@ Tranché en le faisant, sans lui, et dit à la livraison :
     et la couleur d'un texte y sont dessinés. L'outil dit tout cela en avertissements, élément par élément, tant que le
     runtime ne dessine pas la forme ou le réglage ; le canevas et l'aperçu montrent la vue comme un navigateur. Un essai
     tient d'accord la table des éléments, ce que l'outil dit que la fenêtre dessine, et ce qu'elle dessine. **Dessiner
-    ces huit formes et ces réglages dans la fenêtre de bureau est la suite de ce lot**, pas ce lot.
+    ces huit formes et ces réglages dans la fenêtre de bureau est la suite de ce lot**, pas ce lot — faite le
+    29 décembre : décisions 200 à 210.
 114. **L'aperçu d'une vue à fenêtre de bureau reste joué dans un navigateur**, devant le programme simulé : il montre les
     mêmes éléments aux mêmes mesures, sans la feuille de style ni le script de la vue, que la fenêtre de bureau n'aura
     pas ; le canevas non plus ne les applique pas. « Exécuter » ouvre la vraie fenêtre. « Reprendre la page à la main »
     ne se propose pas : une page écrite à la main n'a pas de fenêtre de bureau. Et **un exemple, `DemoVueBureau`** : le
     banc de mesure de `DemoVueDessinee` dans une fenêtre de bureau, avec son icône, un interrupteur « Perturbation » et
     une barre qui montre l'écart.
+
+Les cadrans et les interrupteurs dans la fenêtre de bureau, le 29 décembre — la suite que la décision 113 annonçait, et
+sa demande du 28 décembre à 20 h 26 pour cette fenêtre : « l'idéal serait que tous cela soit sur les differents types
+d'IHM ». Tranché en le faisant, sans lui, et dit à la livraison. Les numéros 115 à 199 sont ceux d'autres lots, menés à
+part : personne ne renumérote.
+
+200. **La fenêtre de bureau dessine les huit formes du 28 décembre** — le cadran, le réservoir, le thermomètre, le grand
+    afficheur, le bouton rotatif, l'interrupteur à bascule, l'interrupteur à levier, le bouton lumineux — **et ce qu'une
+    barre et une glissière ont appris avec elles** : debout, une couleur, des graduations, un repère, des zones de
+    couleur, la valeur en chiffres qu'on retire. L'outil n'avertit plus pour elles, et n'écrit plus de remplaçante dans
+    `vue.json`.
+201. **La page fait foi, mesure pour mesure** : les tailles d'office, les mesures de chaque dessin — un cadran de
+    200 × 152, un bouton rotatif de 150 × 132, à la plus grande échelle qui tient dans l'élément —, les épaisseurs et
+    les couleurs sont celles de `web/js/elements.js` et de `web/style.css`, reprises dans le runtime. La fenêtre a été
+    comparée à la page côte à côte, dans les deux thèmes, sur `DemoTableauDeBord` et sur une vue d'essai qui a toutes
+    ces formes. Ce n'est toujours pas la même image au pixel près (décision 105) : les arcs, les traits obliques et le
+    texte y sont lissés par une autre bibliothèque.
+202. **Une échelle se calcule comme dans la page, au chiffre près** (décisions 87 à 90) : ses bornes, le nombre de ses
+    divisions, ses petits traits, ce que chaque graduation écrit, ses zones, son repère. Le runtime reprend
+    `web/js/scale.js` en C++, arrondis de JavaScript compris, et un essai compare les deux sur quarante-trois échelles :
+    la fenêtre dit ce qu'elle a calculé, Node ce que `scale.js` calcule. Qui change l'un change l'autre.
+203. **De deux graduations écrites qui se chevaucheraient, la seconde s'efface**, comme dans la page. Debout, une
+    graduation a la hauteur de ses chiffres, la même des deux côtés : les mêmes s'effacent. Couchée, la fenêtre mesure
+    ses nombres dans sa police : sur une échelle serrée, elle peut ne pas effacer exactement les mêmes.
+204. **Les mêmes gestes** : un bouton rotatif se tourne en le tirant autour de son centre, d'un clic sur son échelle, au
+    clavier (décision 93) ; une bascule, un levier et un bouton lumineux commutent d'un clic, d'Espace ou d'Entrée. Une
+    glissière debout se règle au clavier comme celle d'un navigateur — mesuré dans Chromium 159 — : les flèches vers le
+    haut et vers la droite l'augmentent d'un pas, celles vers le bas et vers la gauche la diminuent, Page préc. et Page
+    suiv. d'un dixième de son étendue, Début et Fin la mènent à ses bornes ; comme couchée.
+205. **Sans police du système, un texte coupé finit par trois points** : la police incluse de Dear ImGui, que la fenêtre
+    prend sur un poste qui n'a aucune de celles qu'elle cherche — Wine, ici —, n'a pas le caractère « … », qui s'y
+    dessinait « ? ». La fenêtre demande à sa police si elle l'a.
+206. **Le mécanisme de la remplaçante reste, sans rien à remplacer aujourd'hui** (décisions 97 et 113) : une forme que
+    le designer apprendra avant la fenêtre s'y montrera par celle que la table nomme, et l'outil le dira ; un essai le
+    joue avec une table des éléments modifiée. De même pour un réglage de plus sur une forme qu'elle dessine.
+207. **Pas d'exemple de plus** : `DemoTableauDeBord` reste une vue web, et s'ouvre dans une fenêtre de bureau en y
+    changeant ce seul réglage — un essai le joue ainsi, et une capture le montre à côté de celle de sa page
+    (`docs/tableau-de-bord-bureau.png`).
+208. **Les grands nombres sont en gras, comme dans la page** : le nombre d'un grand afficheur et celui d'un cadran y
+    sont en gras (`font-weight: 700`), les libellés et les boutons en demi-gras (600) — vu en comparant les deux images.
+    La fenêtre charge donc une quatrième police, la grasse du poste (Segoe UI Bold sous Windows) ; sans elle, la
+    demi-grasse en tient lieu. Ce que la page fait et pas elle : donner la même largeur à tous les chiffres
+    (`tabular-nums`) dans une police qui ne les a pas ainsi d'office. Segoe UI les a ; Inter, sous Linux, non : un grand
+    nombre y est un peu plus étroit que dans la page.
+209. **Sous un élément debout, un nombre plus large que lui passe à la ligne avant son unité**, comme dans la page, et
+    la piste lui laisse ses lignes — vu de même, avec un nombre à quinze décimales. Une ligne de ce nombre a 16 px dans
+    la fenêtre : ce que Cascadia Mono, la police à chasse fixe de Windows 11, lui donne dans une page d'après ses
+    mesures publiées — calculé, pas vu sous Windows. Sous Linux, avec DejaVu Sans Mono, Chromium lui en donne 15 : la
+    piste d'un élément debout y est plus longue d'un pixel par ligne que dans la fenêtre.
+210. **Tirer la fenêtre pendant que le diagramme écrit ne fige plus le programme** — un défaut du premier lot, trouvé en
+    vérifiant celui-ci. Sous Wine, l'essai qui tire la fenêtre par sa barre de titre, à la vraie souris, échouait une
+    fois sur dix : rejoué en boucle, puis arrêté sur l'échec pour lire les piles des deux fils. Tant qu'on tient une
+    fenêtre par sa barre de titre, Windows garde la main, et SDL la fait redessiner toutes les dix millisecondes, sous
+    son verrou — de même, d'après ses sources, quand on tire son bord ou que son menu est ouvert ; ce dessin lit chaque
+    valeur sous le verrou de la valeur. Le diagramme, lui, réveillait la fenêtre en tenant le verrou de la valeur qu'il
+    venait d'écrire, par un appel qui attendait celui de SDL : les deux fils s'attendaient, et le programme restait
+    figé, fenêtre comprise. Le réveil n'attend plus ce verrou. Un essai le provoque à coup sûr, sous Linux, avec un
+    diagramme qui écrit sans rien attendre : il échoue sur le runtime du premier lot, passe sur le corrigé. Sous Wine,
+    la fenêtre tirée deux secondes se figeait trois fois sur huit ; corrigée, vingt fois de suite sans se figer.
+    L'exécutable d'essai donné le 29 décembre à 2 h 06 (temps universel) avait le défaut : refait.
 
 ## Le principe
 
@@ -814,10 +876,16 @@ Tranché en le faisant, sans lui, et dit à la livraison :
   (décision 107) ; l'icône qui n'est pas dans le fichier de l'exécutable (décision 109) ; l'aperçu, joué dans un
   navigateur (décision 114). Et ce que le lot laisse : MSVC ; une fenêtre sans barre de titre, sa position à l'écran,
   ses tailles minimale et maximale, que la feuille de route rangeait avec ces réglages et qu'il n'a pas demandées.
+- Les cadrans et les interrupteurs dans la fenêtre de bureau (décisions 200 à 210), à lui montrer sur ses deux PC avec
+  `DemoTableauDeBord`, « Fenêtre » réglée « De bureau » : le bouton rotatif tourné à la souris, la police grasse des
+  grands nombres (Segoe UI Bold), la ligne du nombre sous un réservoir, que seul un calcul donne pour Windows (décision
+  209). Ce qui a été choisi sans lui : pas d'exemple de plus (décision 207).
 - Sa demande du 28 décembre à 20 h 26, pour la fenêtre de bureau : les contrôles, l'apparence, les panneaux et la barre
-  de menus que d'autres lots ajoutent au modèle de la vue y sont à dessiner, à commencer par les huit formes déjà dans
-  `main` — elle montre d'ici là la forme qui les remplace, et l'outil le dit (décision 113) ; les événements et les
-  nœuds de propriétés y seront à brancher.
+  de menus que d'autres lots ajoutent au modèle de la vue y sont à dessiner. Les huit premières formes le sont depuis le
+  29 décembre (décisions 200 à 210). Viennent ensuite, à mesure que ces lots arrivent dans `main` : l'apparence et
+  l'état d'un élément — grisé, invisible, police, couleurs, bordure —, puis les panneaux et les onglets à contenu, dont
+  le format est convenu avec leur lot ; une forme ou un réglage que la fenêtre ne dessine pas encore est dit par l'outil
+  (décisions 113 et 206). Les événements et les nœuds de propriétés y seront à brancher.
 - Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
   montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
   (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,

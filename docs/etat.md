@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 47 (`examples/`) |
 | Sujets de l'aide | 50 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 37 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 59 fichiers, 46 000 lignes (`resources/`) |
+| Runtime des programmes | 59 fichiers, 47 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 67 fichiers, 37 000 lignes (`web/js/` : 65 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 190 suites pytest, un peu plus de 2 000 essais, 104 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 190 suites pytest, un peu plus de 2 000 essais, 105 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -586,15 +586,15 @@ clavier : pas au doigt, sur un écran tactile. Les suites du runtime (`tests/tes
 (`tools/verifier.sh`) n'a pas été lancée.
 **Limites.** Un cadran a une aiguille, et son arc ne se règle pas : 240°, ouvert vers le bas. Un cadran montre, un
 bouton rotatif règle : on ne tire pas l'aiguille d'un cadran. Une échelle est linéaire. L'échelle d'un entier qui ne se
-partage pas en parts entières — de 0 à 23 — garde quatre divisions, et des graduations à décimales (5.75) : « Divisions »
-la règle. La fiche d'un texte n'écrit sa couleur qu'en code : un nom se lit, il ne s'y choisit pas. Une barre, un réservoir, un
-thermomètre prennent d'un coup la couleur de la zone où est la valeur : ils ne montrent pas de tranches. Un nombre
-s'écrit avec un point — 13.8, quand son image écrit 13,8. Un réservoir et un thermomètre sont toujours debout. Le reste
-de l'apparence — police, bordure, fond, grisé, invisible — est le lot 3 : ici, un élément n'a que sa couleur. La fenêtre
-de bureau, faite à part, ne dessine pas encore ces formes : elle montrera à leur place celle que nomme « fallback ».
-L'outil d'avant ce lot refuse une vue qui a un cadran, en disant que son format est plus récent ; sur une face-avant,
-il garde une forme nouvelle telle qu'elle est écrite, et dessine à sa place la forme d'office du type — un afficheur
-pour un cadran, un champ pour un bouton rotatif, un bouton pour un interrupteur à bascule.
+partage pas en parts entières — de 0 à 23 — garde quatre divisions, et des graduations à décimales (5.75) :
+« Divisions » la règle. La fiche d'un texte n'écrit sa couleur qu'en code : un nom se lit, il ne s'y choisit pas. Une
+barre, un réservoir, un thermomètre prennent d'un coup la couleur de la zone où est la valeur : ils ne montrent pas de
+tranches. Un nombre s'écrit avec un point — 13.8, quand son image écrit 13,8. Un réservoir et un thermomètre sont
+toujours debout. Le reste de l'apparence — police, bordure, fond, grisé, invisible — est le lot 3 : ici, un élément n'a
+que sa couleur. La fenêtre de bureau, faite à part, dessine ces formes depuis le 29 décembre (plus bas). L'outil d'avant
+ce lot refuse une vue qui a un cadran, en disant que son format est plus récent ; sur une face-avant, il garde une forme
+nouvelle telle qu'elle est écrite, et dessine à sa place la forme d'office du type — un afficheur pour un cadran, un
+champ pour un bouton rotatif, un bouton pour un interrupteur à bascule.
 **Choisi sans lui, et modifiable** : tout le lot — il n'a répondu ni au découpage ni à la carte qui demandait par quoi
 commencer, retirée pour ne pas l'attendre. Les décisions 84 à 98 de `docs/face-avant.md` ; ce qui pèse le plus : l'ordre
 des lots ; les formes retenues et leur dessin, d'après son image ; le point des nombres ; une barre qui change de
@@ -617,12 +617,10 @@ request :
   l'ordre de tabulation et le clavier ; à sa taille ou à l'échelle de la fenêtre ; agrandie, en plein écran ; les boîtes
   de dialogue du diagramme et les demandes de la console ; la fin du diagramme et la fermeture de la fenêtre ; les
   variables globales ;
-- **les huit formes arrivées dans `main` le même soir** (les cadrans et les interrupteurs, plus haut) : pas encore
-  dessinées. La fenêtre montre pour chacune la forme que la table des éléments nomme — une barre, un afficheur, une
-  glissière, un interrupteur, un bouton —, que l'outil écrit dans `vue.json` et qui se règle comme la forme remplacée ;
-  une barre et une glissière y restent couchées, une barre sans couleur à elle, graduations, repère ni zones.
-  L'outil le dit en avertissements, élément par élément. Un voyant carré, sa couleur écrite et la couleur d'un texte y
-  sont dessinés. **Les dessiner est la suite de ce lot** ;
+- **les huit formes arrivées dans `main` le même soir** (les cadrans et les interrupteurs, plus haut) : dessinées le
+  29 décembre, avec ce qu'une barre et une glissière avaient appris en même temps (« Le 29 décembre », plus bas). Le
+  premier jet montrait pour chacune la forme que la table des éléments nomme, écrite par l'outil dans `vue.json` et dite
+  en avertissement ; ce mécanisme reste, pour ce que le designer apprendra avant la fenêtre ;
 - **les réglages de fenêtre demandés le 25 décembre** : la croix inactive tant que le diagramme tourne, la taille fixe, la
   fenêtre qui reste où elle s'ouvre (sous Windows seulement), toujours au premier plan ; et l'icône de la fenêtre,
   `favicon.ico` du dossier de la vue ;
@@ -635,7 +633,7 @@ request :
   `src/tiers.cpp` trouve les bibliothèques, et le plan de compilation compile Dear ImGui et le runtime de la fenêtre une
   fois par poste et par compilateur, dans un cache (`%LOCALAPPDATA%\Filaire\Tiers`) ; MSVC est refusé d'une phrase ; la
   notice des deux licences est posée à côté de l'exécutable ;
-- **le runtime** (`resources/desktop_transport.cpp`, 6 200 lignes) : il redéfinit ce que `panel_transport.h` déclare —
+- **le runtime** (`resources/desktop_transport.cpp`, 7 200 lignes) : il redéfinit ce que `panel_transport.h` déclare —
   `fl_panel.h` et le code des VI ne changent pas d'une ligne —, tient la fenêtre sur le premier fil et le diagramme dans le
   sien, dessine la vue d'après `vue.json`, et porte le pilote des essais (`FILAIRE_BUREAU_SCRIPT`) ;
 - **les bibliothèques**, dans `tiers/`, à côté de l'outil et non embarquées : SDL 3.4.22, compilée pour MinGW-w64 sur x86-64
@@ -678,6 +676,47 @@ le dernier message, ses sorties, le code 0. Avant la reprise de `main`, à la ma
 message, et le code 3 — sous Linux comme sous Wine ; et une première passe, arrêtée à sa 45ᵉ suite sans un échec pour
 faire place à la fusion, qui ne compte pas pour l'arbre livré.
 
+**Le 29 décembre, dans la même pull request : les cadrans et les interrupteurs.** La fenêtre dessine les huit formes du
+28 décembre — le cadran, le réservoir, le thermomètre, le grand afficheur, le bouton rotatif, les interrupteurs à
+bascule et à levier, le bouton lumineux — et ce qu'une barre et une glissière avaient appris avec elles : debout, une
+couleur, des graduations, un repère, des zones, une valeur qu'on n'écrit pas. La page fait foi : les mesures et les
+couleurs sont recopiées de `web/js/elements.js` et de `web/style.css` ; l'échelle reprend `web/js/scale.js` en C++,
+fonction pour fonction, et un essai compare quarante-trois échelles à celles que Node calcule. La fenêtre a été comparée
+à la page côte à côte, dans les deux thèmes, sur `DemoTableauDeBord` et, en clair, sur une vue d'essai qui a toutes les
+formes : deux écarts en sont sortis, corrigés — les grands nombres, en gras dans la page (une quatrième police :
+Segoe UI Bold sous Windows) ; un nombre trop large sous un élément debout, que la page met sur deux lignes. Sans police
+du système, un texte coupé finit par trois points. `kDesktopKinds` nomme toutes les formes et tous les décors sauf le
+bloc de HTML, `desktopSkips` ne nomme plus rien ; la forme remplaçante reste, sans rien à remplacer. Pas d'exemple de
+plus : `DemoTableauDeBord` s'ouvre dans une fenêtre de bureau en changeant un réglage
+(`docs/tableau-de-bord-bureau.png`). `docs/face-avant.md`, décisions 200 à 210.
+
+**Un défaut du premier jet, trouvé par l'essai de Windows, et corrigé.** Sous Wine, `test_une_fenetre_de_bureau` a
+échoué deux fois en sept lancements : la fenêtre, tirée par sa barre de titre à la vraie souris, ne rendait plus la
+main. Rejoué seul et en boucle, le geste figeait le programme une fois sur douze, et trois fois sur huit en tirant deux
+secondes. Les piles des deux fils, lues par `winedbg` sur un programme figé, disent pourquoi : tant qu'on tient la
+fenêtre, SDL la fait redessiner depuis ceux qui regardent ses événements, sous son verrou, et ce dessin attendait le
+verrou d'une valeur ; le diagramme, qui venait d'écrire cette valeur, en tenait le verrou et attendait celui de SDL pour
+réveiller la fenêtre (`SDL_PushEvent`). Le réveil ajoute désormais son événement sans le pousser (`wake`,
+`SDL_PeepEvents`) : il n'attend plus ce verrou. Un essai le provoque à coup sûr sous Linux
+(`test_la_fenetre_redessinee_pendant_que_le_diagramme_ecrit` : un diagramme qui écrit sans attendre, la fenêtre
+redessinée quarante fois hors de sa boucle) : il échoue sur le runtime du premier jet, et passe sur le corrigé. Sous
+Wine, le programme corrigé, tiré deux secondes, vingt fois de suite : jamais figé. L'exécutable d'essai donné le
+29 décembre à 2 h 06 (temps universel) avait le défaut : refait. Sous un vrai Windows, rien n'a été vu, ni le défaut ni
+sa correction.
+
+Vérifié le 29 décembre, sur cet arbre : `tests/test_vue_bureau.py` en entier (48 essais passent) ;
+`tests/test_ui_vue_bureau.py` et `tests/test_fenetre.py` (16 essais passent) ; `tests/test_elements.py`,
+`tests/test_vue_dessinee.py` et `tests/test_embedded.py` (40 essais passent) ; `tools/controles.sh` : sans remarque ;
+`test_une_fenetre_de_bureau` sous Wine, avec MinGW-w64 croisé ; le runtime compilé seul par g++ 13.3 et clang++ 18.1
+avec `-Wconversion -Werror`. Par le g++ 16.1 natif de Windows, sous Wine : le runtime et les programmes de
+`DemoVueBureau` et de `DemoTableauDeBord` réglé « de bureau » compilés sans un avertissement, puis joués sous Wine — le
+tableau de bord jusqu'à la surchauffe, le ventilateur, le moteur coupé, le plein, l'arrêt, le code 0 ; Wine n'a aucune
+police de Windows, et le nombre d'un grand afficheur, trop large dans la police de Dear ImGui, y est coupé. Ce tableau
+de bord-là, tiré deux secondes par sa barre de titre à la vraie souris sous Wine, dix fois de suite : jamais figé. Ces
+deux exécutables sont ceux donnés à l'utilisateur pour essayer sans compiler. Les autres suites n'ont pas été rejouées :
+hors du runtime de la fenêtre et de ses essais, le lot ne change que deux listes de `src/view.cpp`, un sujet de l'aide
+et l'outil des captures (`tests/apercu.py`). La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+
 **Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
 que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
 logiciel) ; un vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue
@@ -687,13 +726,15 @@ qu'avec Inter et DejaVu, et sous Wine, qui n'a aucune des polices qu'elle cherch
 **Limites.** MinGW-w64 sur x86-64 seulement. Le dossier `tiers/` doit rester à côté de l'outil. Sous Linux, SDL3 se
 construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et
 le script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Les cadrans et les
-interrupteurs du 28 décembre y sont montrés par la forme qui les remplace, une barre et une glissière y restent
-couchées, une barre sans graduations, repère ni zones ; le canevas et l'aperçu ne le montrent pas, l'onglet « Erreurs »
-le dit. Ni le menu d'un graphe, ni la sélection du texte d'un indicateur. Sans aucune des polices qu'elle cherche, elle
-prend celle de Dear ImGui, qui n'a pas le caractère « … » : un texte coupé y finit par « ? » — vu sous Wine, à corriger
-avec la suite. Ce n'est pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne valent que sous
-Windows. L'icône n'est pas dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à l'écran, de
-tailles limites. L'aperçu d'une telle vue reste joué dans un navigateur. Le reste est au § 11 de `docs/architecture.md`.
+interrupteurs du 28 décembre y sont dessinés, pas au pixel de la page : leurs arcs sont lissés par Dear ImGui ; la ligne
+du nombre écrit sous un élément debout a 16 px, ce que Cascadia Mono lui donne dans une page d'après ses mesures
+publiées, et 15 dans Chromium sous Linux ; les chiffres d'un grand nombre n'ont la même largeur que si la police les a
+ainsi ; une échelle couchée très serrée peut ne pas effacer les mêmes graduations que la page. Ni le menu d'un graphe,
+ni la sélection du texte d'un indicateur. Sans aucune des polices qu'elle cherche, elle prend celle de Dear ImGui, qui
+n'a pas le caractère « … » : un texte coupé y finit par trois points, et un grand nombre y est vite trop large. Ce n'est
+pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne valent que sous Windows. L'icône n'est pas
+dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à l'écran, de tailles limites. L'aperçu
+d'une telle vue reste joué dans un navigateur. Le reste est au § 11 de `docs/architecture.md`.
 **Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
 annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
 seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
@@ -795,9 +836,11 @@ et un PC Intel) — ce qu'il a rapporté :
 **Sous Wine** (depuis la 0.61 : MinGW-w64 croisé, GCC 13, et Wine 9) : l'outil compilé comme par `build.bat`,
 les programmes générés, la face-avant d'un VI, un programme à IHM (`tests/test_windows.py`) ; et, depuis le 28 décembre,
 un programme à fenêtre de bureau, que l'outil y compile avec les bibliothèques de `tiers/`.
-Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64
-(un fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il
-donne sous un vrai Windows.
+Wine n'est pas Windows, et ni Edge ni Chrome n'y sont. C'est là que la 0.62 a trouvé le défaut des fils de MinGW-w64 (un
+fil détaché alors qu'il a déjà fini : `docs/architecture.md` § 8, « Un fil par requête ») ; rien ne dit ce qu'il donne
+sous un vrai Windows. C'est là aussi que le 29 décembre a trouvé celui de la fenêtre de bureau, qui figeait le programme
+quand on tirait sa fenêtre pendant que le diagramme écrivait (plus haut) : corrigé, rejoué sous Wine, et jamais vu sous
+un vrai Windows, ni avant ni après.
 
 **Jamais** :
 - MSVC, ni pour l'outil (`build_msvc.bat`) ni pour le C++ généré ;
@@ -879,13 +922,15 @@ donne sous un vrai Windows.
   image écrit une virgule ; une barre prend d'un coup la couleur de la zone où est sa valeur ; un cadran ne se règle pas,
   c'est le bouton rotatif qui règle. Et avant les lots suivants : ce qu'il attend d'un panneau « à la façon d'un
   labwindows/CVI », ce que fait une entrée de la barre de menus, et quelles données montrent le tableur et l'arbre.
-- **La fenêtre de bureau** (28 décembre) : à essayer chez lui avec `DemoVueBureau`, sur ses deux PC — la première
-  compilation avec son MinGW et le dossier `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un
-  écran à 125 ou 150 % ; la croix inactive, la taille fixe, « Reste où elle s'ouvre ». Quatre choix annoncés le 28 décembre
-  à 18 h 06, restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML propres
-  à la fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`,
-  décisions 105 à 114. Et le défaut trouvé dans le `main` d'un programme à fenêtre de navigateur (plus haut), à corriger
-  s'il le veut.
+- **La fenêtre de bureau** (28 et 29 décembre) : à essayer chez lui avec `DemoVueBureau`, et avec `DemoTableauDeBord` en
+  réglant « Fenêtre » sur « De bureau », sur ses deux PC — la première compilation avec son MinGW et le dossier
+  `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un écran à 125 ou 150 % ; la croix
+  inactive, la taille fixe, « Reste où elle s'ouvre » ; le bouton rotatif tourné à la souris, les grands nombres en
+  gras ; la fenêtre tirée et agrandie pendant que le programme tourne. Quatre choix annoncés le 28 décembre à 18 h 06,
+  restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML propres à la
+  fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`,
+  décisions 105 à 114, et 200 à 210 pour les cadrans. Et le défaut trouvé dans le `main` d'un programme à fenêtre de
+  navigateur (plus haut), à corriger s'il le veut.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -977,6 +1022,14 @@ donne sous un vrai Windows.
   l'intervalle est étroit, et presque tous règlent ou écrivent la variable qu'ils attendent, ce qui la fait arriver. Le
   mécanisme connu, un essai le provoque à coup sûr — un emplacement du banc tient le verrou pendant qu'une variable naît —
   au lieu d'attendre la chance ; et une faute posée dans la source vérifie qu'il le voit.
+- **Un essai qui échoue une fois sur dix dit peut-être vrai : on l'arrête sur l'échec, et on lit les piles.** L'essai de
+  Windows qui tire la fenêtre de bureau a échoué une fois sur trois lancements, puis passé. Rejoué en boucle sans rien y
+  changer, il a échoué de nouveau ; son geste seul, rejoué à part, figeait le programme une fois sur douze. Sur un
+  programme figé, `winedbg` (`attach`, `bt all`) a donné les piles de ses fils, et la table des symboles de l'exécutable
+  leurs noms : deux fils s'attendaient, chacun tenant le verrou que l'autre voulait. Une attente de plus dans l'essai
+  aurait caché un programme qui se fige chez l'utilisateur dès qu'il déplace sa fenêtre. Le mécanisme connu, un essai le
+  provoque à coup sûr, sous Linux, et la règle s'écrit : dans ce runtime, le fil du diagramme n'appelle rien qui prenne
+  le verrou de SDL (`.claude/rules/runtime.md`).
 - **Une fenêtre que le programme dessine lui-même ne se lit pas comme une page : son pilote est dans le runtime.**
   Playwright n'y voit rien, et une image ne dit pas ce qu'un champ montre. Le runtime de la fenêtre de bureau joue donc
   lui-même un scénario (`FILAIRE_BUREAU_SCRIPT`) — attendre un texte, cliquer un élément, taper, relever ce que chaque
