@@ -21,6 +21,7 @@ import pytest
 
 from harness import ROOT, Server
 from test_core import cli, node, program_output, wire
+from test_arrays import strict
 from test_face_avant import attend_etat, boucle, genere, projet
 from test_ihm_transport import VITE, Ihm
 from test_variables import const, rd, var, wr
@@ -275,6 +276,38 @@ def panel_de(principal):
     m = re.search(r"const unsigned char kPanel\[\] = \{([0-9,\n]*)\n0\};", principal)
     assert m
     return json.loads(bytes(int(x) for x in m.group(1).replace("\n", "").split(",") if x).decode("utf-8"))
+
+
+def test_des_variables_au_nom_de_celles_de_main(tmp_path, lance):
+    """Une entrée, une sortie du VI principal peut s'appeler « page », « ihm », « error »… : des noms que main() prend aussi
+    pour elle, et le programme ne se compilait pas (« page »), ou avec un avertissement (« error », « code »). La variable
+    garde son nom ; c'est celui de main() qui prend un numéro. Le code se compile sans avertissement, que le VI soit l'IHM
+    du programme, s'exécute seul depuis sa face-avant ou à la console, et les valeurs vont aux bonnes variables."""
+    entrees = [var("a", "page", "string", "in", "un"), var("b", "ihm", "i32", "in", 1), var("c", "assets", "bool", "in", False)]
+    sorties = [var("d", "page2", "string", "out", ""), var("e", "pageCount", "i32", "out", 0), var("f", "error", "bool", "out", False),
+               var("g", "code", "i32", "out", 0), var("h", "kPanel", "i32", "out", 0)]
+    noeuds = [rd("ra", "a", 40, 40), wr("wd", "d", 240, 40), rd("rb", "b", 40, 100), wr("we", "e", 240, 100), rd("rc", "c", 40, 160), wr("wf", "f", 240, 160),
+              wr("wg", "g", 240, 220), wr("wh", "h", 240, 280)]
+    fils = [wire(1, ("ra", "out"), ("wd", "in")), wire(2, ("rb", "out"), ("we", "in")), wire(3, ("rc", "out"), ("wf", "in")),
+            wire(4, ("rb", "out"), ("wg", "in")), wire(5, ("rb", "out"), ("wh", "in"))]
+    d = avec_ihm(projet(tmp_path, {"Main": (noeuds, fils, entrees + sorties)}, nom="Noms"), {"on": True, "zone": ZONE, "end": "close"})
+    construit(d)
+    principal = genere(d, "main.cpp")
+    for ligne in ("const unsigned char kPanel2[] = {\n", "    const fl::panel::Asset* page3 = flrt::ihm_page(pageCount2);\n",
+                  "    std::vector<fl::panel::Asset> assets2(page3, page3 + pageCount2);\n", '    ihm2.app = "Noms";\n',
+                  "        flp::vi_Main(page, ihm, assets, page2, pageCount, error, code, kPanel);\n", "        const std::string error2 = flrt::uncaught_text();\n"):
+        assert ligne in principal, (ligne, principal)
+    strict(d, only=("main.cpp", "face_Main.cpp"))
+    i = lance(programme(d), "--page=deux", "--ihm=7", env=VITE)
+    i.attend(lambda p: p.fini)
+    assert i.code == 0 and i.valeurs["d"] == "deux" and i.valeurs["e"] == 7 and i.valeurs["g"] == 7
+    assert i.au_revoir() == (200, OUI)
+    assert i.sortie() == 0 and i.sorties == ["page2 = deux", "pageCount = 7", "error = false", "code = 7", "kPanel = 7"], i.sorties
+    for options, fichier in ((("--face", "Main"), "face_Main_main.cpp"), (("--sans-ihm",), "main.cpp")):
+        code, out = cli("gen", d, *options)
+        assert code == 0, out
+        strict(d, only=(fichier,))
+        assert ("const int code2 = flrt::uncaught_error();" in genere(d, fichier)) is (fichier != "main.cpp")
 
 
 def test_panel_json(tmp_path):
