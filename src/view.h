@@ -139,8 +139,79 @@ struct ViewLinks {
 };
 ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis);
 
-// Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet.
+// Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet. Et ce qu'elle dit
+// des nœuds « Propriétés » du projet (checkIhmProps, plus bas), que le projet ait une vue ou non.
 void checkView(const Project& project, ProjectAnalysis& result);
+
+// --- Les propriétés des éléments de l'IHM (format 47 des VI) -----------------------------------------------------------
+//
+// Un nœud « Propriétés » (kNodeIhmProp, model.h) lit et écrit, pendant que le programme tourne, les réglages de la fiche
+// d'un élément. Ces réglages sont ceux de la table des éléments (resources/ihm.elements.json) : les réglages communs
+// (« common » : sa place, sa taille) et ceux de sa forme, ou de son décor (« keys »). Un réglage de plus dans la table est
+// une propriété de plus, sans rien écrire ici.
+
+// Un réglage de la table, tel qu'un diagramme le lit et l'écrit. Son type sur un fil : un entier (« int » : I32), un
+// nombre (« number » : F64), un booléen, ou un texte (« string », « text », « choice », « color »). Une liste (les zones
+// de couleur) et des variables (« Tracer aussi ») ne se lisent pas depuis un diagramme : ihmKey les refuse.
+//
+// Le réglage absent d'une fiche — « automatique », « celui d'office » — se lit et s'écrit lui aussi : −1 pour un entier,
+// « pas un nombre » pour un nombre, le texte vide. Ce qu'un diagramme écrit est ramené à ce que le réglage admet, et le
+// reste devient le réglage absent : un entier hors de ses bornes y est ramené, un nombre infini, un choix que la table
+// n'a pas, une couleur qui n'en est pas une sont absents. Ce que le diagramme relit est ainsi ce que la fenêtre montre.
+struct IhmKey {
+    std::string id;                 // « max »
+    std::string name;               // « Maximum »
+    Type type = Type::Unknown;
+    bool writable = true;           // faux (« live » : false) : fixé quand la fenêtre se dessine ; il se lit, sans s'écrire
+    bool bounded = false;           // un entier : ses bornes (« min », « max »), où une valeur écrite est ramenée
+    int low = 0;
+    int high = 0;
+    bool floored = false;           // un nombre qui doit dépasser un plancher (« above ») : sinon, c'est le réglage absent
+    double floor = 0;
+    bool choice = false;            // un choix : l'une de ses valeurs (« values »), sinon c'est le réglage absent
+    bool color = false;             // une couleur : l'un des noms de la table (« values »), ou « #c00 », « #c00000 »
+    std::vector<Json> values;       // un choix : ses valeurs ; une couleur : les noms de la table
+};
+// Le réglage « id » de la table ; faux s'il n'y est pas, ou ne se lit pas depuis un diagramme.
+bool ihmKey(const std::string& id, IhmKey& out);
+
+// Un élément d'une IHM, pour ce nœud : sa sorte dans la table — sa forme, ou son décor — et ses réglages tels qu'ils
+// sont écrits (l'élément d'une face-avant, PanelItem::data ; celui d'une vue, ViewItem::data). Le décor d'une face-avant,
+// un texte ou un cadre, n'a qu'un réglage, son texte : sa sorte est ici celle du cadre de la table (« frame »).
+struct IhmElement {
+    std::string kind;
+    Json data;
+};
+// Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
+std::vector<std::string> ihmKeys(const std::string& kind);
+// La sorte a-t-elle ce réglage ?
+bool ihmHas(const std::string& kind, const std::string& key);
+// La valeur d'un réglage tel que l'élément est dessiné : celle de sa fiche ; sinon celle d'office de sa forme
+// (« defaults »), puis celle du réglage (« default ») ; sinon rien (nul) : le réglage absent.
+Json ihmDesigned(const IhmElement& element, const IhmKey& key);
+
+// Ce qu'une IHM montre, pour ce nœud : les éléments qui montrent chaque variable — un seul sur une face-avant, autant
+// qu'on en a posé sur une vue dessinée —, et ceux qu'on désigne par leur nom.
+struct IhmShown {
+    std::map<std::string, std::vector<IhmElement>> vars;      // les variables du VI d'où part le programme, par identifiant
+    std::map<std::string, std::vector<IhmElement>> globals;   // les variables globales du projet, de même
+    std::map<std::string, IhmElement> elements;               // les éléments d'une vue dessinée, par leur nom
+    std::map<std::string, IhmElement> decors;                 // les décors d'une face-avant, par leur identifiant
+};
+// Le nom sous lequel on dit le décor « id » de la face-avant d'un VI — sur le nœud qui le vise, dans les messages, dans
+// le nom de ses propriétés : son texte, sinon son identifiant.
+std::string faceDecorSaid(const Vi& vi, const std::string& id);
+// Ce que montre la face-avant d'un VI : celle du VI principal quand elle est l'IHM du programme, celle d'un VI exécuté
+// seul. Un élément retiré de la face-avant (« hidden ») n'y est pas.
+IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
+// Ce que montre la vue web du projet, si elle est dessinée. links : ses liaisons (viewLinks).
+IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
+
+// Ce que l'analyse dit des nœuds « Propriétés » du projet, une fois les VI analysés : des avertissements — la cible
+// qu'aucune IHM ne montre, le réglage qu'aucun de ses éléments n'a —, et, pour l'éditeur, les sortes des éléments qui
+// montrent chaque cible possible (ViAnalysis::ihmVars…, ProjectAnalysis::ihmGlobals…). links : les liaisons de la vue du
+// projet, s'il en a une qui se lit.
+void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
 
 // La vue web du projet nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par
 // « vars », par sa commande d'arrêt ? Par son identifiant ou par son nom, sans qu'une variable du VI principal les porte.

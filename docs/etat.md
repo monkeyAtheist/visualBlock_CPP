@@ -17,14 +17,14 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 46 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 47 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 47 (`examples/`) |
-| Sujets de l'aide | 51 (`web/js/help.js`) |
+| Exemples | 48 (`examples/`) |
+| Sujets de l'aide | 52 (`web/js/help.js`) |
 | Cœur C++ | 49 fichiers, 37 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 58 fichiers, 41 000 lignes (`resources/`) |
-| Éditeur | 67 fichiers, 37 000 lignes (`web/js/` : 65 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 191 suites pytest, un peu plus de 2 000 essais, 102 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 68 fichiers, 38 000 lignes (`web/js/` : 66 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 194 suites pytest, un peu plus de 2 500 essais, 105 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -84,6 +84,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   pour la face-avant d'un VI exécuté seul, pour la fenêtre du programme et pour une vue web. C'est la première des deux
   façons de recevoir les événements de l'IHM qu'il a choisies le 28 décembre ; les VI de rappel suivent. Essayée sous
   Linux dans Chromium, et sous Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **Le nœud « Propriétés »** (après la 0.62.0, pas encore dans une version livrée) : le diagramme lit et écrit, pendant
+  que le programme tourne, les réglages de la fiche d'un élément de l'IHM — son libellé, sa couleur, ses bornes, sa
+  place… —, en visant une variable que l'IHM montre, un élément de la vue web ou un décor (`DemoProprietes`). Il vaut
+  pour la face-avant d'un VI exécuté seul, pour la fenêtre du programme et pour une vue web dessinée. C'est, de sa
+  demande du 28 décembre, « l'équivalent d'un noeud de propriétés ». Essayé sous Linux dans Chromium, et sous Wine pour
+  le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -706,7 +712,7 @@ récupérer les events dans une boucle event à la façon d'un labview (à étud
 avec une carte — « Choisir comment le diagramme reçoit les événements de l'IHM » — ; il y a choisi, à 20 h 45 : « Les
 deux, la structure d'abord ». `docs/face-avant.md` garde ses mots, la carte et ce qui a été tranché
 (décisions 115 à 136). Ceci est la structure : le lot 4.1 de `docs/feuille-de-route.md`. Fait sur une branche, sans
-changer le numéro de version :
+changer le numéro de version, et dans `main` depuis le 29 décembre à 11 h 24 (temps universel) :
 - **une structure de plus**, la structure d'événements : d'un à 64 cadres, chacun traitant un ou plusieurs événements.
   Elle attend, exécute le cadre de l'événement arrivé, une fois, et le diagramme continue ; dans une boucle While, un
   événement par tour, et le programme ne consomme rien en attendant ;
@@ -804,6 +810,128 @@ avant le nœud « Propriétés » ; trois événements pour commencer ; seuls le
 diagramme écrit ; la fermeture ne se refuse pas ; un bouton armé retombe à la fin de son cadre, et non dès son événement
 pris, comme le disait l'étude ; un tunnel de sortie prend la valeur d'office de son type dans un cadre qui ne le câble
 pas ; sans fenêtre, « fenêtre fermée » arrive une fois.
+
+## Après la 0.62, pas encore dans une version : le nœud « Propriétés »
+
+Demandé le 28 décembre à 20 h 26 (temps universel), dans le message qui demande d'enrichir les IHM — « Il faudrait
+également pouvoir Récupérer / mettre à jour les paramètres des différents elements de l'IHM avec l'équivalent d'un
+noeud de propriétés / invoke nodes. » Ceci est le nœud de propriétés : le lot 4.2 de `docs/feuille-de-route.md`. Il lui
+a été annoncé le 29 décembre à 1 h 24, avec une carte sur l'ordre de la suite — ce nœud d'abord, ou les VI de rappel —,
+retirée trente secondes plus tard pour ne pas l'attendre : il n'a répondu ni à l'une ni à l'autre. `docs/face-avant.md`
+garde l'annonce, la carte et ce qui a été tranché (décisions 170 à 189). Fait sur une branche, sans changer le numéro
+de version :
+- **un nœud de plus**, « Propriétés » : il vise un élément de l'IHM, et lit ou écrit, pendant que le programme tourne,
+  les réglages de sa fiche — une ligne par réglage, lue ou écrite, comme le nœud « Propriétés » d'un objet ;
+- **quatre cibles** : une variable du VI ou une variable globale du projet — le nœud règle alors tous les éléments qui
+  la montrent, sur la face-avant comme sur la vue web — ; un élément de la vue web dessinée, par son nom ; un décor de
+  la face-avant du VI ;
+- **les propriétés sont les réglages de la fiche**, tels que la table des éléments les dit
+  (`resources/ihm.elements.json`) : le libellé, le texte, la couleur, les bornes, le pas, l'unité, les décimales, les
+  échelles d'un graphe, le repère d'un cadran, la place et la taille… Un réglage que la fiche gagne devient une
+  propriété sans rien écrire de plus. Le rang de tabulation et l'historique d'un graphe déroulant se lisent sans
+  s'écrire ; les réglages qui sont des listes ne s'offrent pas ;
+- **dans le runtime** (`fl_panel.h`) : une propriété est un emplacement de plus parmi les valeurs que la fenêtre lit,
+  sous l'identifiant de sa cible et de son réglage (`v4.max`, `#titre.text`). Rien ne part tant que le diagramme n'a
+  rien écrit ; écrire deux fois la même valeur ne renvoie rien ; le réglage absent part `null`. Ni route ni protocole
+  de plus ;
+- **dans les pages** — la face-avant de l'éditeur, la fenêtre d'un programme à face-avant, celle d'une vue dessinée — :
+  l'élément visé, et lui seul, est refait par le chemin de sa naissance, sous les réglages de sa fiche et ceux que le
+  diagramme a écrits ; sa boîte reste. Ce qu'on y tenait est relâché, une saisie en cours validée, le clavier rendu ;
+  un élément que le diagramme déplace entre dans la zone que montre la fenêtre, ou en sort ;
+- **dans le cœur** : le nœud `ihmprop` ; le format 47 des VI, pour le VI qui a un tel nœud et pour lui seul ; ce que
+  l'analyse refuse — une cible que rien ne déclare, un réglage inconnu, l'écriture de ce qui ne s'écrit pas — et ce
+  qu'elle signale — une cible qu'aucune IHM ne montre, un réglage que ses éléments n'ont pas — ; le C++ généré : là où
+  l'IHM du programme montre la cible, une propriété du runtime, ce qu'on écrit étant ramené à ce que le réglage admet ;
+  ailleurs, un code qui ne fait rien voyager. Le code généré pour les programmes sans ce nœud n'a pas bougé d'un octet ;
+- **dans l'éditeur** : le nœud au menu de pose, sous une famille « IHM » ; « Viser », par son clic droit ou sa fiche ;
+  ses lignes, leur sens, leur poignée ; une constante câblée sur un choix ou une couleur en propose les valeurs ; une
+  variable visée comptée parmi ses accès ; une variable globale visée dite sur la page « Variables globales », d'où
+  elle ne se supprime pas ; le sujet « Propriétés d'un élément de l'IHM » de l'aide, le cinquante-deuxième ;
+- **un exemple**, `DemoProprietes` : un voltmètre à deux calibres — un interrupteur change la pleine échelle du cadran,
+  une glissière déplace son repère, le cadran rougit au-dessus du seuil, et un texte de la face-avant le dit.
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le runtime, par un banc fait comme le code généré d'un VI, les essais
+jouant la page (`tests/test_proprietes_transport.py`, 36 essais) — une propriété ne part qu'une fois écrite, et sa
+première écriture part toujours ; la même valeur récrite ne renvoie rien ; le réglage absent, de chaque type ; ce qu'on
+écrit ramené à ce que le réglage admet ; une page qui arrive tard ; la page, qui ne règle pas une propriété ; plusieurs
+fils d'exécution sur le même emplacement ; un programme sans fenêtre ; les réglages venus de la face-avant de
+l'éditeur ; vingt fautes posées dans la source, que ces essais voient toutes ; le tout sous ASan et UBSan — ; le cœur
+(`tests/test_proprietes.py`, 14 essais) — le modèle et le format 47, les broches et leur type, ce que l'analyse refuse
+et signale, ce qu'elle dit à l'éditeur, une variable globale visée que le serveur refuse de retirer, le code généré et
+les bornes de chaque sorte de réglage, puis des programmes compilés et exécutés : la face-avant d'un VI exécuté seul,
+la fenêtre du programme, une vue web, une variable globale réglée depuis un sous-VI, un VI générique, l'exemple — ;
+dans Chromium (`tests/test_ui_proprietes.py`, 24 essais), les pages — l'élément visé prend le réglage, lui seul est
+refait ; un réglage retiré ; un élément déplacé qui entre dans la fenêtre ou en sort ; ce qu'on tenait, la saisie, le
+clavier ; une page rechargée ; les écrans d'une vue ; un VI exécuté depuis sa face-avant, la feuille qu'on dispose — et
+le nœud dans l'éditeur — posé de la palette, et ce qu'il vise alors ; sa fiche, ses menus, sa poignée ; une vue web,
+une variable globale, ce qu'aucune IHM ne montre ; une cible qui n'existe plus ; un fichier écrit à la main ; une
+variable visée qui tient au VI, une variable globale visée qui tient au projet ; le copier-coller, le sous-VI refusé
+ou permis ; l'exemple ouvert, puis exécuté depuis sa face-avant — ; sous Wine avec MinGW-w64 croisé, le programme de
+l'exemple compilé pour Windows : la page change de calibre et de seuil et reçoit les réglages, et le même en programme
+de console (`tests/test_windows.py`, un essai de plus : 18).
+La passe complète a tourné sur une copie figée de l'arbre (`tools/figer.sh`, 764 fichiers, les ressources
+ré-embarquées), l'arbre de travail ne servant pendant ce temps qu'à lire et à rédiger : les 194 suites, en mode « dev »,
+l'une après l'autre, en trois parts enchaînées de 6 h 02 à 9 h 16 (temps universel) — 65, 65 et 64 suites. À leur
+premier passage, une suite de l'éditeur a échoué sur un ordre que le lot devait avancer et qu'il avait oublié :
+`tests/test_ui_famille_systeme.py` veut la tuile « Système » du menu de pose juste après « Console », et la famille
+« IHM » s'est glissée entre les deux (`tests/test_ui_pose.py`, qui écrit l'ordre des tuiles en entier, avait été
+avancé). Rien n'était cassé dans l'éditeur ; l'essai avancé, la suite a été rejouée sur la copie : 5 essais passent. Les
+194 suites, avec ce second passage : 2 525 essais passent, aucun n'est sauté, aucun n'échoue. Rien d'autre n'a été
+retouché après la passe : la documentation a été posée ensuite.
+`tools/controles.sh`, sur la même copie, avant la passe : sans remarque — zéro avertissement avec g++ et clang++, les
+branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+Des fautes ont été posées exprès, une à la fois, hors des suites, pour savoir ce que les essais tiennent : 107 dans le
+code du nœud de l'éditeur, 25 dans celui des pages, 4 dans le cœur. Neuf des 107 n'étaient d'abord vues par aucun
+essai. Trois tenaient à un code qui ne servait pas — l'éditeur relisait un nœud que le serveur rend déjà tel que le
+cœur l'a lu —, retiré ; les six autres ont reçu leur essai. Et un défaut est sorti de cette reprise : une variable
+globale qu'un nœud visait se laissait supprimer du projet. C'est refusé depuis, par le serveur comme par l'éditeur.
+Toutes sont vues à présent.
+Le code des autres programmes n'a pas bougé : pour les 47 exemples d'avant le lot (70aebd2 : `main`, 4354a02, et la
+structure d'événements), générés par l'outil d'avant et par celui du lot, tels que le projet les dit puis avec
+`--sans-ihm`, 1 778 fichiers comparés ; seuls diffèrent, dans les sept programmes à fenêtre, `fl_panel.h` et la page
+que le programme emporte (`fl_ihm_page.cpp`), que le lot a retouchés ; aucun fichier généré d'après un diagramme n'a
+changé d'un octet, et rien ne diffère sans IHM.
+Le nœud, sa fiche, ses menus, son sujet d'aide, le menu de pose et la page « Variables globales » ont été regardés dans
+les deux thèmes. Une capture s'ajoute, `docs/proprietes-ihm.png` : elle vient de son bloc de `tests/apercu.py`, joué
+seul (`docs/proprietes.png` est celle des classes, de la 0.42).
+Cette passe, ces contrôles et cette comparaison datent d'avant la réunion avec `main`. Le 29 décembre, une fois la
+structure d'événements fusionnée (8a9009e), le lot a été posé sur ce `main`, qui a gagné entre-temps « Ranger les
+éléments » (la pull request 14). Les deux lots se rencontraient dans `README.md` et `docs/face-avant.md`, réunis à la
+main en gardant les deux côtés, et dans le fichier embarqué, refait ; git a réuni seul `web/js/face.js`,
+`web/js/help.js`, `tests/test_ui_face_avant.py`, `.claude/rules/editeur.md` et les trois autres documents. Sur l'arbre
+réuni, l'outil recompilé et les ressources ré-embarquées : `tools/controles.sh`, sans remarque, et vingt-six suites,
+celles que cette réunion touche — l'embarquement, l'éditeur sous Node, l'API, la table des éléments, le nœud dans le
+cœur, et dans Chromium le nœud dans l'éditeur, la face-avant, l'IHM d'un programme, la vue web, la vue dessinée, ses
+écrans, ses styles et scripts, sa reprise à la main, son aperçu, les cadrans et les interrupteurs, les graphes, les
+globales sur une IHM, l'héritage, les structures, la structure d'événements, les projets, les chemins, la famille
+« Système », le menu de pose, l'interface et les essais généraux de l'éditeur : 321 essais passent, aucun n'est sauté,
+aucun n'échoue. Les 168 autres suites n'ont pas été rejouées après cette réunion : `main` n'y apporte rien au cœur ni au
+runtime.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. Le nœud, sa fiche et les fenêtres n'ont été vus que dans
+Chromium, sous Linux ; sous Wine, le programme de l'exemple a tourné sans navigateur, l'essai jouant sa page par ses
+requêtes. La fenêtre de bureau (SDL), faite à part, ne lit pas encore les propriétés : rien n'y a tourné. Sur les
+ressources embarquées — celles que l'outil livré emporte —, seules les suites du nœud ont tourné, après la passe et sur
+la même copie : `tests/test_embedded.py`, `tests/test_proprietes.py` et `tests/test_ui_proprietes.py`, 4, 14 et
+24 essais, qui passent. La passe entière sur ces ressources et la chaîne complète (`tools/verifier.sh`) n'ont pas été
+lancées.
+**Limites.** Les propriétés sont les réglages des fiches d'aujourd'hui : « grisé » et « invisible », que le diagramme
+voudra écrire les premiers, arrivent avec le lot d'apparence, mené à part. Les réglages qui sont des listes — les zones
+de couleur, « Tracer aussi » — ne se lisent ni ne s'écrivent. Une lecture rend ce que le programme sait — le réglage
+de la fiche, puis ce que le diagramme a écrit —, non ce que la fenêtre montre : la largeur d'un élément laissé à sa
+taille d'office se lit −1, pas ses pixels. Un réglage écrit ne s'enregistre nulle part : le programme repart de la
+fiche à chaque lancement, et « En continu » à chaque exécution. Une page web écrite à la main n'applique aucun
+réglage, et l'aperçu d'une vue sans compiler ne joue pas le diagramme. Un nœud qui vise une variable ou un décor d'un
+VI appelé comme un sous-VI ne règle rien dans le programme, où cette face-avant ne se voit pas : l'outil le signale à
+l'analyse, pas à l'exécution. Pas de réglage de la fenêtre elle-même — son titre, sa taille. Pas de nœud « Méthode »,
+ni de référence à un élément qu'on passerait d'un VI à l'autre. La fenêtre de bureau (SDL), faite à part, ne lit pas
+encore ces emplacements. L'outil d'avant ce lot dit trop récent un VI qui a un nœud « Propriétés », plutôt que de
+l'ouvrir sans lui.
+**Choisi sans lui, et modifiable** : tout, au-delà de sa phrase — les décisions 170 à 189 de `docs/face-avant.md`. Ce
+qui pèse le plus : ce nœud fait avant les VI de rappel ; les propriétés sont les réglages de la fiche, sans propriété
+« Valeur » ; le nœud nomme sa cible, sans référence de contrôle qu'on câblerait ; viser une variable règle tous les
+éléments qui la montrent ; un réglage absent se lit −1 ou « pas un nombre » ; une valeur hors bornes est ramenée sans
+erreur ; un réglage écrit ne revient pas dans la fiche ; un nœud dont rien ne montre la cible est signalé, pas refusé.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -991,12 +1119,19 @@ donne sous un vrai Windows.
   plusieurs éléments déplacés ensemble gardent leurs écarts, au lieu de revenir chacun à la grille.
 - **La structure d'événements** (28 décembre), faite sur son choix par carte, sans autre message de lui. À essayer chez
   lui avec `DemoEvenements`, dans Edge : « Ajouter » pressé vite plusieurs fois, la glissière, la fenêtre fermée par sa
-  croix ; et la structure dans l'éditeur. À lui demander : si l'ordre de la suite lui va — le nœud « Propriétés », puis
-  les VI de rappel —, et si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme. Ce qui a été choisi
-  sans lui, à lui dire (`docs/face-avant.md`, décisions 117 à 136) ; ce qui pèse le plus : seuls les gestes de
-  l'utilisateur font un événement, pas ce que le diagramme écrit ; un bouton armé retombe à la fin de son cadre ; la
-  valeur d'un événement ne se lit que dans un cadre dont les commandes ont toutes le même type ; une commande écoutée
-  que le programme ne montre sur aucune IHM ne fait pas d'événement, et rien ne le signale encore.
+  croix ; et la structure dans l'éditeur. À lui demander : si l'ordre de la suite lui va — le nœud « Propriétés », fait
+  depuis, puis les VI de rappel —, et si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme. Ce qui
+  a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 117 à 136) ; ce qui pèse le plus : seuls les
+  gestes de l'utilisateur font un événement, pas ce que le diagramme écrit ; un bouton armé retombe à la fin de son
+  cadre ; la valeur d'un événement ne se lit que dans un cadre dont les commandes ont toutes le même type ; une
+  commande écoutée que le programme ne montre sur aucune IHM ne fait pas d'événement, et rien ne le signale encore.
+- **Le nœud « Propriétés »** (29 décembre), annoncé et fait sans réponse de lui : ni la lecture faite de sa phrase ni
+  l'ordre — ce nœud avant les VI de rappel — ne sont confirmés. À essayer chez lui avec `DemoProprietes`, dans Edge :
+  l'interrupteur du calibre, la glissière du seuil tirée pendant que l'aiguille bouge ; et le nœud dans l'éditeur. Ce
+  qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 170 à 189) ; ce qui pèse le plus : les
+  propriétés sont les réglages de la fiche, sans « Valeur » ; pas de référence de contrôle ; un réglage absent se lit −1
+  ou « pas un nombre » ; un réglage écrit ne revient pas dans la fiche. Et ce qu'il peut demander en plus : les
+  réglages de la fenêtre elle-même, les zones de couleur, une page écrite à la main.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -1053,18 +1188,20 @@ donne sous un vrai Windows.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Treize suites écrivent un VI « au format à venir » (47 aujourd'hui) :
+  pas reste lisible par la version d'avant. Quatorze suites écrivent un VI « au format à venir » (48 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 80
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 81
   aujourd'hui) : 43 minutes ici, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait échouer aucune.
-  `DemoEvenements`, le 47e, non plus. Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent
-  la liste des exemples en entier : ils sont à avancer avec elle.
+  `DemoEvenements`, le 47e, non plus. `DemoProprietes`, le 48e, a fait échouer de nouveau celle qui compte sur la
+  hauteur de l'arborescence (`tests/test_ui_projets.py`, dont la limite est redescendue). Trois essais de
+  `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à avancer
+  avec elle.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (51
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (52
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le
@@ -1116,6 +1253,23 @@ donne sous un vrai Windows.
   renuméroter. Les listes — celle des exemples dans `tests/test_api.py` et `tests/test_ui_projets.py`, les comptes de
   `CLAUDE.md` et de ce document — sont refaites par celui qui fusionne après un autre : il reprend `main`, garde les
   deux côtés, et rejoue ce que la réunion touche.
+- **Des fautes posées exprès dans le code neuf disent ce que ses essais ne tiennent pas.** Le nœud « Propriétés »
+  avait ses essais, tous verts ; 101 fautes posées une à la fois dans son code de l'éditeur, neuf passaient sans
+  qu'aucun essai échoue. Trois étaient dans un code que rien n'exécutait utilement : l'éditeur relisait le nœud, alors
+  que le serveur rend le VI tel que le cœur l'a lu (`Workspace::readVi`) — du code en moins. Les six autres étaient des
+  règles sans essai. Et en écrivant ces essais, un vrai défaut : une variable globale visée se supprimait. Le faire
+  pour chaque lot, hors des suites, par un script jetable : un texte de la source, celui qui le remplace, l'essai qui
+  doit le voir.
+- **Un refus du serveur ne s'essaie pas dans une suite de l'éditeur.** Le navigateur écrit une erreur à sa console
+  pour une réponse 400, et l'éditeur des essais (`app`) fait échouer l'essai dont la console en a une. Le refus du
+  serveur s'essaie dans la suite du cœur ; celle de l'éditeur tient le refus que l'éditeur prononce lui-même.
+- **Le nom d'un fichier se cherche avant d'être pris.** `docs/proprietes.png` existait : c'est la capture des
+  « Propriétés » d'un objet, de la 0.42. Celle du nœud est `docs/proprietes-ihm.png`.
+- **Une famille de plus au menu de pose déplace ses voisines.** `tests/test_ui_pose.py` écrit l'ordre des tuiles en
+  entier, et l'essai de chaque famille dit qui la précède et qui la suit (`noms.index(`, dans `tests/test_ui_*.py`).
+  La famille « IHM », posée entre « Console » et « Système », a fait échouer `tests/test_ui_famille_systeme.py`, que
+  seule la passe complète a joué : les suites du lot et leurs voisines passaient. La phrase du README qui liste les
+  familles (« Sa famille ») avance avec elles ; six familles plus anciennes y manquaient.
 
 ## Les documents
 

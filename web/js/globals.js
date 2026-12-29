@@ -47,8 +47,9 @@ async function show(project, vi, id) {
   try {
     await openVi(project, vi);
     const doc = activeDoc();
-    // Ou la boucle d'un registre (0.20), ou la structure d'événements qui l'écoute (format 46).
-    const first = doc?.accesses(id)[0] || doc?.registersOn(id)[0]?.node || doc?.firstListener(id);
+    // Ou la boucle d'un registre (0.20), ou la structure d'événements qui l'écoute (format 46), ou le nœud « Propriétés »
+    // de l'IHM qui la vise (format 47).
+    const first = doc?.accesses(id)[0] || doc?.registersOn(id)[0]?.node || doc?.firstListener(id) || doc?.propsOn(id)[0];
     if (first) view.focusNode(first.id);
   } catch (err) {
     reportError(err);
@@ -66,8 +67,9 @@ async function showOnFace(project, vi) {
   }
 }
 
-// Les VI qui lisent la variable, puis ceux qui y écrivent, d'après la dernière vérification du projet ; et les IHM qui la
-// montrent : les faces-avant où elle est posée, la vue web qui la lie.
+// Les VI qui lisent la variable, puis ceux qui y écrivent, d'après la dernière vérification du projet ; les IHM qui la
+// montrent : les faces-avant où elle est posée, la vue web qui la lie ; et les VI dont un nœud « Propriétés » de l'IHM la
+// vise (format 47).
 function usage(project, g, analysis) {
   if (!analysis) return h('span', { class: 'muted' }, 'vérification en cours');
   const readers = [];
@@ -80,7 +82,9 @@ function usage(project, g, analysis) {
   }
   const faces = analysis.globals?.[g.id]?.faces || [];
   const viewed = analysis.globals?.[g.id]?.view === true;
-  if (!readers.length && !writers.length && !faces.length && !viewed) return h('span', { class: 'muted' }, 'pas encore utilisée');
+  // Les VI dont un nœud « Propriétés » de l'IHM la vise (format 47) : il règle les éléments qui la montrent.
+  const aimed = analysis.globals?.[g.id]?.aimed || [];
+  if (!readers.length && !writers.length && !faces.length && !viewed && !aimed.length) return h('span', { class: 'muted' }, 'pas encore utilisée');
   const links = (names) => names.map((name, i) => [
     i ? ', ' : '',
     h('button', { class: 'link', title: `Ouvrir « ${name} » sur son premier accès à cette variable`, onclick: () => show(project, name, g.id) }, name),
@@ -96,6 +100,11 @@ function usage(project, g, analysis) {
     ])) : null,
     viewed ? h('div', { class: 'g-view' }, 'dans ',
       h('button', { class: 'link', title: 'Ouvrir la vue web du projet, qui lie cette variable', onclick: () => openView(project) }, 'la vue web')) : null,
+    // Des espaces insécables dans les guillemets : la colonne est étroite, et la ligne se couperait après « « ».
+    aimed.length ? h('div', { class: 'g-aimed' }, 'visée par un nœud «\u00a0Propriétés\u00a0» dans ', aimed.map((name, i) => [
+      i ? ', ' : '',
+      h('button', { class: 'link', title: `Ouvrir « ${name} » sur le nœud « Propriétés » qui règle les éléments de cette variable`, onclick: () => show(project, name, g.id) }, name),
+    ])) : null,
   ];
 }
 

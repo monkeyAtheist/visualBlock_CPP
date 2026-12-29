@@ -1,6 +1,7 @@
 #include "view.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -1041,9 +1042,12 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
     return links;
 }
 
-void checkView(const Project& project, ProjectAnalysis& result)
+namespace {
+
+// Ce que l'analyse dit de la vue du projet. Vrai si la vue se lit : « links » a alors ses liaisons.
+bool checkViewLinks(const Project& project, ProjectAnalysis& result, ViewLinks& links)
 {
-    if (project.ihmKind.empty()) return;
+    if (project.ihmKind.empty()) return false;
     const auto report = [&](const char* severity, const std::string& message) {
         Diagnostic d;
         d.severity = severity;
@@ -1052,16 +1056,302 @@ void checkView(const Project& project, ProjectAnalysis& result)
     };
     if (!project.hasView()) {
         report("error", "project.json : l'IHM « " + project.ihmKind + " » n'est pas connue de cette version de l'outil (« web », une vue web).");
-        return;
+        return false;
     }
     if (project.isLibrary()) {
         report("warning", "Le projet produit une bibliothèque, qui n'a pas d'IHM : sa vue web « " + project.view.name + " » ne sert pas.");
-        return;
+        return false;
     }
-    const ViewLinks links = viewLinks(project, result);
+    links = viewLinks(project, result);
     for (const std::string& e : links.errors) report("error", e);
     for (const std::string& w : links.warnings) report("warning", w);
     for (const auto& kv : links.globals) result.viewed.insert(kv.first);
+    return true;
+}
+
+}  // namespace
+
+void checkView(const Project& project, ProjectAnalysis& result)
+{
+    ViewLinks links;
+    const bool read = checkViewLinks(project, result, links);
+    checkIhmProps(project, result, read ? &links : nullptr);
+}
+
+// --- Les propriétés des éléments de l'IHM (format 47 des VI) ---
+
+namespace {
+
+// La sorte du décor d'une face-avant dans la table : un texte comme un cadre n'ont qu'un réglage, leur texte.
+const char* const kFaceDecorKind = "frame";
+
+bool among(const std::vector<std::string>& list, const std::string& s)
+{
+    return std::find(list.begin(), list.end(), s) != list.end();
+}
+
+}  // namespace
+
+bool ihmKey(const std::string& id, IhmKey& out)
+{
+    const Json& table = elementTable().json;
+    const Json& line = table["keys"][id];
+    if (!line.isObject()) return false;
+    const std::string type = line["type"].asString();
+    IhmKey key;
+    key.id = id;
+    key.name = line["name"].asString(id);
+    if (type == "int") key.type = Type::I32;
+    else if (type == "number") key.type = Type::F64;
+    else if (type == "bool") key.type = Type::Bool;
+    else if (type == "string" || type == "text" || type == "choice" || type == "color") key.type = Type::String;
+    else return false;   // une liste, des variables : rien qu'un fil porte
+    key.writable = line["live"].asBool(true);
+    if (key.type == Type::I32 && line["min"].isNumber() && line["max"].isNumber()) {
+        key.bounded = true;
+        key.low = line["min"].asInt();
+        key.high = line["max"].asInt();
+    }
+    if (key.type == Type::F64 && line["above"].isNumber()) {
+        key.floored = true;
+        key.floor = line["above"].asNumber();
+    }
+    key.choice = type == "choice";
+    key.color = type == "color";
+    if (key.choice)
+        for (const Json& v : line["values"].items()) key.values.push_back(v.at(0));
+    if (key.color)
+        for (const Json& c : table["colors"].items()) key.values.push_back(c.at(0));
+    out = std::move(key);
+    return true;
+}
+
+std::vector<std::string> ihmKeys(const std::string& kind)
+{
+    std::vector<std::string> keys;
+    const Json& line = kindLine(kind);
+    if (!line.isObject()) return keys;
+    IhmKey read;
+    for (const Json* list : {&elementTable().json["common"], &line["keys"]})
+        for (const Json& k : list->items())
+            if (ihmKey(k.asString(), read) && !among(keys, read.id)) keys.push_back(read.id);
+    return keys;
+}
+
+bool ihmHas(const std::string& kind, const std::string& key)
+{
+    return among(ihmKeys(kind), key);
+}
+
+Json ihmDesigned(const IhmElement& element, const IhmKey& key)
+{
+    const auto fits = [&](const Json& v) {
+        if (key.type == Type::Bool) return v.isBool();
+        if (key.type == Type::String) return v.isString();
+        return v.isNumber() && std::isfinite(v.asNumber());
+    };
+    const Json& table = elementTable().json;
+    for (const Json* v : {&element.data[key.id], &kindLine(element.kind)["defaults"][key.id], &table["keys"][key.id]["default"]})
+        if (fits(*v)) return *v;
+    return Json();
+}
+
+std::string faceDecorSaid(const Vi& vi, const std::string& id)
+{
+    for (const PanelItem& item : vi.panel) {
+        if (!item.var.empty() || !item.global.empty() || item.id != id) continue;
+        const std::string text = trim(item.data["text"].asString());
+        return text.empty() ? id : text;
+    }
+    return id;
+}
+
+IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName)
+{
+    IhmShown out;
+    const auto found = project.vis.find(viName);
+    const auto analysed = analysis.vis.find(viName);
+    if (found == project.vis.end() || analysed == analysis.vis.end()) return out;
+    const Vi& vi = found->second;
+    const ViAnalysis& va = analysed->second;
+    // La forme d'un élément : celle qu'il demande (« style ») si elle convient à sa variable, sinon celle d'office — comme
+    // l'éditeur (styleOf, web/js/elements.js).
+    const auto element = [&](Type type, bool control, const PanelItem* item, IhmElement& e) {
+        const std::vector<std::string> forms = viewForms(type, control, analysis);
+        if (forms.empty()) return false;
+        const std::string wanted = item ? item->data["style"].asString() : std::string();
+        e.kind = among(forms, wanted) ? wanted : forms.front();
+        e.data = item ? item->data : Json::object();
+        return true;
+    };
+    const auto hidden = [](const PanelItem* item) { return item && item->data["hidden"].asBool(false); };
+    for (const auto& kv : faceBindings(vi, va)) {
+        const PanelItem* item = vi.panelItem(kv.first);
+        IhmElement e;
+        if (!hidden(item) && element(va.vars.at(kv.first).type, kv.second, item, e)) out.vars[kv.first].push_back(std::move(e));
+    }
+    const LiveGlobals globals = vi.hasPanelGlobals() ? faceGlobals(project, analysis, viName).bound : LiveGlobals();
+    for (const PanelItem& item : vi.panel) {
+        if (hidden(&item)) continue;
+        if (!item.global.empty()) {
+            const auto bound = globals.find(item.global);
+            IhmElement e;
+            if (bound != globals.end() && !out.globals.count(item.global) && element(analysis.globals.at(item.global).type, bound->second, &item, e))
+                out.globals[item.global].push_back(std::move(e));
+        } else if (item.var.empty() && !item.id.empty()) {
+            out.decors[item.id] = IhmElement{kFaceDecorKind, item.data};
+        }
+    }
+    return out;
+}
+
+IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links)
+{
+    IhmShown out;
+    if (!project.hasView() || !project.view.drawn()) return out;
+    const auto main = analysis.vis.find(project.mainVi);
+    for (const ViewItem& item : project.view.items) {
+        if (item.id.empty() || !kindLine(item.kind).isObject()) continue;
+        IhmElement e{item.kind, item.data};
+        const auto shown = links.shown.find(item.id);
+        if (shown == links.shown.end()) {
+            out.elements[item.id] = std::move(e);
+            continue;
+        }
+        // Un élément dont la forme ne convient plus à sa variable est dessiné sous la forme d'office (viewLinks le dit).
+        const bool local = links.bound.count(shown->second) > 0;
+        const auto role = local ? links.bound.find(shown->second) : links.globals.find(shown->second);
+        if (role == (local ? links.bound.end() : links.globals.end())) continue;
+        Type type = Type::Unknown;
+        if (local && main != analysis.vis.end()) {
+            if (const auto v = main->second.vars.find(shown->second); v != main->second.vars.end()) type = v->second.type;
+        } else if (const auto g = analysis.globals.find(shown->second); g != analysis.globals.end()) {
+            type = g->second.type;
+        }
+        const std::vector<std::string> forms = viewForms(type, role->second, analysis);
+        if (!forms.empty() && !among(forms, e.kind)) e.kind = forms.front();
+        out.elements[item.id] = e;
+        (local ? out.vars : out.globals)[shown->second].push_back(std::move(e));
+    }
+    return out;
+}
+
+void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLinks* links)
+{
+    // Ce que montrent les IHM : la face-avant de chaque VI, et la vue du projet si elle est dessinée.
+    const IhmShown view = links ? viewShown(project, result, *links) : IhmShown();
+    const auto kindsOf = [](const std::vector<IhmElement>& list, std::vector<std::string>& kinds) {
+        for (const IhmElement& e : list)
+            if (!among(kinds, e.kind)) kinds.push_back(e.kind);
+    };
+    std::map<std::string, IhmShown> faces;
+    for (const auto& kv : project.vis) {
+        const auto analysed = result.vis.find(kv.first);
+        if (analysed == result.vis.end()) continue;
+        ViAnalysis& va = analysed->second;
+        IhmShown& face = faces[kv.first];
+        face = faceShown(project, result, kv.first);
+        for (const auto& shown : face.vars) kindsOf(shown.second, va.ihmVars[shown.first]);
+        if (kv.first == project.mainVi)
+            for (const auto& shown : view.vars) kindsOf(shown.second, va.ihmVars[shown.first]);
+        for (const auto& decor : face.decors) va.ihmDecors[decor.first] = decor.second.kind;
+        for (const auto& shown : face.globals) kindsOf(shown.second, result.ihmGlobals[shown.first]);
+    }
+    for (const auto& shown : view.globals) kindsOf(shown.second, result.ihmGlobals[shown.first]);
+    if (links) {
+        for (const ViewItem& item : project.view.items) {
+            const auto e = view.elements.find(item.id);
+            if (e == view.elements.end()) continue;
+            const auto shown = links->shown.find(item.id);
+            result.ihmElements.push_back({item.id, e->second.kind, shown == links->shown.end() ? std::string() : shown->second});
+        }
+    }
+
+    // Les nœuds : ce qu'aucune IHM ne montre, le réglage qu'aucun des éléments visés n'a. Ce qui met un nœud en erreur
+    // — une cible qui n'existe plus, un réglage inconnu — est dit par l'analyse de son VI (describeIhmProp, analysis.cpp).
+    const std::string nothing = " Ce nœud ne change rien, et ses lectures rendent le réglage absent.";
+    for (const auto& kv : project.vis) {
+        const Vi& vi = kv.second;
+        if (!vi.hasIhmProperties() || !result.vis.count(kv.first)) continue;
+        const bool main = kv.first == project.mainVi;
+        const auto warn = [&](const Node& n, const std::string& message) {
+            Diagnostic d;
+            d.severity = "warning";
+            d.vi = kv.first;
+            d.node = n.id;
+            d.message = message;
+            result.diagnostics.push_back(d);
+        };
+        forEachNode(vi.diagram, [&](const Node& n) {
+            if (n.type != kNodeIhmProp) return;
+            std::vector<const IhmElement*> aimed;
+            std::string named;   // la cible, telle qu'on la dit
+            std::string of;      // et telle qu'on la dit après « un réglage »
+            const auto take = [&](const std::map<std::string, std::vector<IhmElement>>& where, const std::string& id) {
+                if (const auto it = where.find(id); it != where.end())
+                    for (const IhmElement& e : it->second) aimed.push_back(&e);
+            };
+            if (const std::string var = n.props[kIhmPropVar].asString(); !var.empty()) {
+                const Variable* v = vi.findVariable(var);
+                if (!v) return;
+                named = "« " + v->name + " »";
+                of = "de " + named;
+                take(faces[kv.first].vars, var);
+                if (main) take(view.vars, var);
+                if (aimed.empty())
+                    warn(n, (main && links && project.view.drawn() ? "Ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent "
+                                                                   : "La face-avant de ce VI ne montre pas ") +
+                                named + "." + nothing + " Posez la variable sur l'IHM, ou retirez ce nœud.");
+            } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
+                const auto g = result.globals.find(global);
+                if (g == result.globals.end()) return;
+                // Ce VI la vise : la page « Variables globales » le dit (une fois par VI, dans l'ordre des VI).
+                if (std::vector<std::string>& by = result.ihmAimed[global]; by.empty() || by.back() != kv.first) by.push_back(kv.first);
+                named = "la variable globale « " + g->second.name + " »";
+                of = "de " + named;
+                for (const auto& face : faces) take(face.second.globals, global);
+                take(view.globals, global);
+                if (aimed.empty())
+                    warn(n, "Aucune IHM ne montre " + named + " : ni une face-avant, ni la vue web du projet." + nothing +
+                                " Posez-la sur l'IHM, ou retirez ce nœud.");
+            } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
+                named = "l'élément « " + element + " »";
+                of = "de " + named;
+                if (const auto it = view.elements.find(element); it != view.elements.end()) aimed.push_back(&it->second);
+                // Une vue dessinée qui n'a pas cet élément : l'analyse du VI l'a refusé. Ici, le projet sans vue dessinée.
+                else if (!(links && project.view.drawn()))
+                    warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le "
+                            "réglage absent. Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
+            } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
+                // Un décor se dit par son texte, comme sur le nœud (describeIhmProp) ; sans texte, par son identifiant.
+                if (const auto it = faces[kv.first].decors.find(decor); it != faces[kv.first].decors.end()) {
+                    aimed.push_back(&it->second);
+                    const std::string text = trim(it->second.data["text"].asString());
+                    of = "du décor « " + (text.empty() ? decor : text) + " »";
+                }
+            }
+            if (aimed.empty()) return;
+            // Le réglage qu'aucun des éléments visés n'a : sa ligne ne fait rien.
+            std::vector<std::string> kinds;
+            for (const IhmElement* e : aimed)
+                if (!among(kinds, e->kind)) kinds.push_back(e->kind);
+            std::vector<std::string> said;
+            const bool decor = !n.props[kIhmPropDecor].asString().empty();
+            for (const std::string& kind : kinds) said.push_back(decor ? std::string("un décor de face-avant") : viewKindName(kind));
+            std::set<std::string> seen;
+            for (const Json& item : n.props["items"].items()) {
+                const std::string s = item.asString();
+                const std::string id = !s.empty() && s[0] == '=' ? s.substr(1) : s;
+                IhmKey key;
+                if (!ihmKey(id, key) || !seen.insert(id).second) continue;
+                bool held = false;
+                for (const std::string& kind : kinds) held = held || ihmHas(kind, id);
+                if (!held)
+                    warn(n, "« " + key.name + " » n'est pas un réglage " + of + " (" + join(said, ", ") + ") : cette ligne ne change rien, et sa lecture rend le "
+                            "réglage absent. Retirez-la, ou choisissez un autre réglage.");
+            }
+        });
+    }
 }
 
 bool viewNames(const Project& project, const Variable& global)

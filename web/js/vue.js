@@ -22,8 +22,8 @@
 
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
-import { toWire, fromWire, initialOf, historyOf, rectOf } from './sheet.js';
-import { viewItems, drawView, dressView, moreOf, screenTo } from './viewsheet.js';
+import { toWire, fromWire, initialOf, historyOf, rectOf, propName, propValue, withProps, settle } from './sheet.js';
+import { viewItems, drawView, dressView, redressView, moreOf, screenTo } from './viewsheet.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -50,23 +50,24 @@ function placeZone() {
   for (const g of zone.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
 }
 
-// cull : ce qui est tout entier hors de la zone est retiré (une vue dessinée ; une page écrite à la main garde ses boîtes).
-function showZone(vue, els, cull) {
+function showZone(vue) {
   size = { w: vue.w > 0 ? vue.w : window.innerWidth, h: vue.h > 0 ? vue.h : window.innerHeight };
   scaled = vue.fit === 'scale';
   document.body.classList.toggle('fit', scaled);
   document.documentElement.classList.toggle('filaire-fit', scaled);
   zone.style.width = size.w + 'px';
   zone.style.height = size.h + 'px';
-  // Ce qui est tout entier hors de la zone n'est pas montré : la touche Tab n'y va pas non plus.
-  for (const [key, e] of cull ? [...els] : []) {
-    const r = rectOf(e.box);
-    if (r.x < size.w && r.y < size.h && r.x + r.w > 0 && r.y + r.h > 0) continue;
-    e.box.remove();
-    els.delete(key);
-  }
   placeZone();
   window.addEventListener('resize', placeZone);
+}
+
+// Un élément est-il, au moins en partie, dans la zone ? Celui d'un écran qu'on ne voit pas se mesure comme s'il se voyait.
+function inZone(box) {
+  const veiled = box.hidden;
+  box.hidden = false;
+  const r = rectOf(box);
+  box.hidden = veiled;
+  return r.x < size.w && r.y < size.h && r.x + r.w > 0 && r.y + r.h > 0;
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -247,6 +248,8 @@ function startScreens(vue, variables, ended) {
       free = true;
       paint();
     },
+    // Un élément vient d'être refait, ou remis dans la page : ce qui dit son écran, ce qui mène à un écran s'y accordent.
+    paint,
   };
 }
 
@@ -303,7 +306,9 @@ async function start() {
   const views = new Map();    // élément -> ce que son graphe garde d'un dessin au suivant
   const valueOf = (it) => (values.has(it.v.id) ? values.get(it.v.id) : initialOf(it.v, it.type, fields));
   let ended = false;          // le diagramme a fini : ses commandes ne sont plus lues
-  let els = new Map();
+  let els = new Map();        // les éléments dessinés, que la fenêtre montre
+  let all = new Map();        // tous ceux de la vue, dans l'ordre du dessin : ceux-là, et ceux qui sont hors de sa zone
+  let screens = null;         // les écrans de la vue, si elle en a
 
   // Les éléments qui montrent une variable, ou la tracent : chacun la suit.
   const showing = (id) => [...els.values()].filter((e) => e.handle && !e.it.loose && (e.sources ? e.sources.includes(id) : e.it.v.id === id));
@@ -358,40 +363,107 @@ async function start() {
     const it = list.find((x) => x.key === said.id);
     return it ? [[box, it]] : [];
   }), draw);
+  all = new Map(els);
   // La zone : celle de la page du programme ; une page écrite à la main peut l'avoir gardée, ou s'en passer.
-  if (zone) showZone(vue, els, drawn);
-  // Les écrans, une fois la zone mesurée : ce qui n'est pas sur le premier est caché.
-  const screens = startScreens(vue, variables, () => ended);
+  if (zone) showZone(vue);
 
-  // Chaque variable montrée : ce que le programme en dit met à jour les éléments qui la montrent.
+  // Chaque variable montrée : ce que le programme en dit met à jour les éléments qui la montrent. Les graphes déroulants :
+  // le programme garde chaque écriture de leurs indicateurs, et la page le lui demande — en arrivant, pour ceux qu'elle
+  // montre alors.
   const byId = new Map(variables.map((v) => [v.id, v]));
-  const shown = new Set();
-  for (const e of els.values()) {
-    for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) shown.add(id);
-  }
-  for (const id of shown) {
-    const v = byId.get(id);
-    if (!v) continue;
-    gate.ecouter(id, (wire) => {
-      const value = fromWire(v.type, wire, fields);
-      values.set(id, value);
-      refresh(id);
-    });
-  }
-  // Les graphes déroulants : le programme garde chaque écriture de leurs indicateurs, et la page le lui demande en arrivant.
-  const traced = new Map();   // variable -> la longueur de sa trace
-  for (const e of els.values()) {
-    if (e.it.decor || e.it.loose || e.it.style !== 'chart') continue;
-    for (const v of [e.it.v, ...moreOf(e.it, variables, fields)]) traced.set(v.id, Math.max(traced.get(v.id) || 0, historyOf(e.it)));
-  }
-  for (const [id, length] of traced) {
-    const trail = newTrail();
-    startTrail(trail);
-    trails.set(id, trail);
-    gate.tracer(id, length, (at, points) => {
-      if (feedTrail(trail, at, points, length)) refresh(id);
-    });
-  }
+  const heard = new Set();    // les variables que la page écoute
+  const traced = new Map();   // variable -> sa trace : { trail, length (sa longueur), feed (ce qui la nourrit) }
+  const follow = (e) => {
+    for (const id of e.sources || (e.handle && !e.it.loose ? [e.it.v.id] : [])) {
+      const v = byId.get(id);
+      if (!v || heard.has(id)) continue;
+      heard.add(id);
+      gate.ecouter(id, (wire) => {
+        const value = fromWire(v.type, wire, fields);
+        values.set(id, value);
+        refresh(id);
+      });
+    }
+    if (e.it.decor || e.it.loose || e.it.style !== 'chart') return;
+    for (const v of [e.it.v, ...moreOf(e.it, variables, fields)]) {
+      const id = v.id;
+      if (!traced.has(id)) {
+        const t = { trail: newTrail(), length: 0, feed: null };
+        t.feed = (at, points) => {
+          if (feedTrail(t.trail, at, points, t.length)) refresh(id);
+        };
+        startTrail(t.trail);
+        trails.set(id, t.trail);
+        traced.set(id, t);
+      }
+      // La plus longue de celles que ses graphes demandent ; la même fonction, redite, n'est pas inscrite deux fois.
+      const t = traced.get(id);
+      if (historyOf(e.it) <= t.length) continue;
+      t.length = historyOf(e.it);
+      gate.tracer(id, t.length, t.feed);
+    }
+  };
+
+  // Ce qui est tout entier hors de la zone n'est pas montré, et la touche Tab n'y va pas (une vue dessinée ; une page
+  // écrite à la main garde ses boîtes). Un élément que le diagramme déplace ou retaille (le nœud « Propriétés ») peut y
+  // entrer, ou en sortir : il est alors remis dans la page, à son rang, ou retiré. keys : les éléments à revoir.
+  const cull = (keys) => {
+    if (!drawn || !zone || !size) return;
+    const order = [...all.keys()];
+    let moved = false;
+    for (const key of keys) {
+      const e = all.get(key);
+      if (!e) continue;
+      const was = e.box.isConnected;
+      if (!was) {
+        // Remis à son rang, le temps au moins de le mesurer : devant le premier de ceux qui le suivent et qu'on montre.
+        const next = order.slice(order.indexOf(key) + 1).map((k) => all.get(k)).find((x) => x.box.isConnected);
+        sheet.insertBefore(e.box, next ? next.box : null);
+      }
+      const inside = inZone(e.box);
+      if (inside && !was) {
+        follow(e);   // la page suit désormais ce qu'il montre
+      } else if (!inside) {
+        if (was) settle(e.box);
+        e.box.remove();
+      }
+      moved = moved || inside !== was;
+    }
+    if (moved) els = new Map([...all].filter(([, e]) => e.box.isConnected));
+  };
+  cull([...all.keys()]);
+  // Les écrans, une fois la zone mesurée : ce qui n'est pas sur le premier est caché.
+  screens = startScreens(vue, variables, () => ended);
+  for (const e of els.values()) follow(e);
+
+  // Les réglages que le diagramme écrit (le nœud « Propriétés », format 47 des VI) : « <variable>.<réglage> » pour tous
+  // les éléments qui montrent cette variable, « #<nom>.<réglage> » pour l'élément de ce nom ; la valeur du réglage, ou
+  // null quand le diagramme l'a retiré — l'élément reprend alors son réglage d'office. La page garde, par élément, ce
+  // que le diagramme a écrit, le pose par-dessus les réglages du modèle, et rhabille l'élément — hors de la zone aussi :
+  // c'est d'après sa place et sa taille qu'on voit s'il y entre.
+  const origin = new Map([...all].map(([key, e]) => [key, e.it]));   // élément -> tel que le modèle le dit
+  const written = new Map();                                         // élément -> { réglage : valeur, ou null }
+  gate.reglages((id, wire) => {
+    const name = propName(id);
+    if (!name || !drawn) return;
+    const value = propValue(wire);
+    const aimed = [];
+    for (const [key, it] of origin) {
+      if (name.element ? key !== name.element : it.decor || it.loose || it.v.id !== name.variable) continue;
+      if (!written.has(key)) written.set(key, {});
+      const mine = written.get(key);
+      if (name.key in mine && mine[name.key] === value) continue;
+      mine[name.key] = value;
+      const props = withProps(it.item, mine);
+      redressView(all.get(key), { ...it, item: props, props, written: mine }, draw);
+      aimed.push(key);
+    }
+    if (!aimed.length) return;
+    cull(aimed);
+    // Une barre d'écrans, un bouton d'écran refaits : ce qui mène à l'écran montré le dit. Un élément remis dans la page :
+    // il se voit, ou non, selon son écran.
+    screens?.paint();
+  });
 
   // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme une
   // face-avant, la fenêtre le dit — sauf si elle se ferme, ou si filaire.js vient d'y écrire l'erreur du programme.
@@ -399,7 +471,7 @@ async function start() {
     ended = true;
     document.body.classList.add('ended');
     document.title = `${document.title} — terminé`;
-    for (const e of els.values()) {
+    for (const e of all.values()) {
       if (!e.it.decor && e.it.control) e.box.inert = true;
     }
     screens?.release();

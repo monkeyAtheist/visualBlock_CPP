@@ -224,6 +224,13 @@ export function planExtraction(doc, ids, tools) {
   if (listensHere(nodes)) {
     return { error: 'La sélection contient une structure d\'événements qui écoute une variable de ce VI : dans un sous-VI, elle n\'entendrait plus cette commande. Une variable globale, elle, s\'écoute de partout.' };
   }
+  // Un nœud « Propriétés » de l'IHM (format 47) qui vise une variable ou un décor de ce VI : dans un sous-VI, il viserait
+  // les siens, qu'aucune fenêtre ne montre. Une variable globale, un élément de la vue web se visent de partout.
+  const aimsHere = (list) => list.some((n) => (n.type === 'ihmprop' && (!!doc.variable(n.props.var) || !!n.props.decor))
+    || (n.frames || []).some((f) => aimsHere(f.nodes || [])));
+  if (aimsHere(nodes)) {
+    return { error: 'La sélection contient un nœud « Propriétés » qui vise une variable ou un décor de ce VI : dans un sous-VI, il ne réglerait plus cet élément. Une variable globale, un élément de la vue web se visent de partout.' };
+  }
 
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const n of nodes) {

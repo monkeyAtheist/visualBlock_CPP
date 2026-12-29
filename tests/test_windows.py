@@ -952,6 +952,42 @@ def test_la_structure_d_evenements(tmp_path, prefixe, lance):
     assert (code, err) == (0, "") and sorties(out.splitlines()) == {"total": "0", "dernier geste": "", "instant du geste": "0", "pas d'avant": "0", "veille": "false"}, (code, out, err)
 
 
+def test_le_noeud_proprietes(tmp_path, prefixe, lance):
+    """Le nœud « Propriétés » (format 47 des VI, après la 0.62) : le programme de DemoProprietes, compilé pour Windows. Les
+    réglages que son diagramme écrit voyagent avec l'état que la page lit : le maximum du cadran suit le calibre, son repère
+    le seuil, sa couleur et le texte du décor le dépassement ; le maximum relu par un autre nœud est celui qui vient d'être
+    écrit. « Quitter » finit la boucle. En programme de console, sans IHM, rien ne voyage et le maximum relu est absent."""
+    d = str(tmp_path / "DemoProprietes")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoProprietes"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    sorties = lambda lignes: dict(ligne.split(" = ", 1) for ligne in lignes if " = " in ligne)             # noqa: E731
+    regle = lambda q, ident, valeur: q.demande("POST", "/set", {"id": ident, "value": valeur})[1]["ok"]    # noqa: E731
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("v4.max") == 10 and q.valeurs.get("v4.mark") == 7 and q.valeurs.get("v5") == 10)
+    assert regle(p, "v2", 0) is True
+    p.attend(lambda q: q.valeurs.get("v4.mark") == 0 and q.valeurs.get("v4.color") == "red" and q.valeurs.get("#d3.text") == "Au-dessus du seuil")
+    assert regle(p, "v2", 100) is True
+    p.attend(lambda q: q.valeurs.get("v4.mark") == 10 and q.valeurs.get("v4.color") == "green" and q.valeurs.get("#d3.text") == "Dans la plage")
+    assert regle(p, "v1", True) is True
+    p.attend(lambda q: q.valeurs.get("v4.max") == 100 and q.valeurs.get("v4.mark") == 100 and q.valeurs.get("v5") == 100)
+    assert p.dernier["done"] is False
+    assert p.demande("POST", "/set", {"id": "v3", "value": True, "latch": True})[1]["ok"] is True          # « Quitter », un bouton armé
+    p.attend(lambda q: q.dernier["done"])
+    assert p.dernier["code"] == 0
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    assert sorties(p.sorties)["pleine échelle lue"] == "100" and len(p.sorties) == 2, p.sorties
+    # Sans IHM : un programme de console, un tour de boucle. Rien ne voyage : le maximum relu est le réglage absent.
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, "--quitter=true", cwd=d)
+    assert (code, err) == (0, "") and sorties(out.splitlines()) == {"tension": "5", "pleine échelle lue": "nan"}, (code, out, err)
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")

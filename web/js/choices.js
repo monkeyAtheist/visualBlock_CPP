@@ -62,6 +62,9 @@ export function expectedAt(doc, ctx, nodeId, pin, depth = 0) {
     }
     return unique(found);
   }
+  // « Propriétés » d'un élément de l'IHM (format 47) : l'écriture d'un choix attend ses valeurs, celle d'une couleur
+  // les noms de la table.
+  if (node.type === 'ihmprop') return ctx.ihm?.(node)?.inputs.find((p) => p.id === pin)?.values || [];
   const def = ctx.blocks?.byId?.get(node.type);
   if (!def) return [];
   const values = blockInputs(def, node.props || {}).find((p) => p.id === pin)?.values;

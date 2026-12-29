@@ -558,8 +558,9 @@ export function enumDef(node, types) {
 }
 
 // Un nœud dont les broches sont des éléments choisis (props.items) : les propriétés d'une valeur (0.19),
-// les champs d'un cluster (0.38).
-export const hasItems = (node) => node?.type === 'prop' || isBundle(node) || node?.type === 'objprop';
+// les champs d'un cluster (0.38), les attributs d'un objet (0.42), les réglages d'un élément de l'IHM (format 47 : ce
+// qu'il offre se lit dans ihmprops.js, par le diagramme).
+export const hasItems = (node) => node?.type === 'prop' || isBundle(node) || node?.type === 'objprop' || node?.type === 'ihmprop';
 
 // Ce dont un tel nœud montre des éléments, sous la forme d'une classe : celle de son type de valeur, ou le
 // type du projet, ses champs à la place des propriétés : tous ses champs, à toute profondeur (0.40).

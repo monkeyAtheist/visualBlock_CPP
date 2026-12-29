@@ -26,7 +26,7 @@ Ces deux gros documents ont un paragraphe par ligne : les modifier par remplacem
 ## 2. Geler ce qui doit l'être
 
 - `tools/construire.sh --embarquer` ; `python3 -m pytest tests/test_embedded.py -q`.
-- Si le format des VI a monté : la procédure de `/format-vi` est faite, les treize suites du « format à venir » avancées.
+- Si le format des VI a monté : la procédure de `/format-vi` est faite, les quatorze suites du « format à venir » avancées.
 
 ## 3. Vérifier
 

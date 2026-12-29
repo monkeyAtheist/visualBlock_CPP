@@ -40,6 +40,14 @@ paths:
   `tests/editeur.test.mjs` l'essaie sous Node. La couleur d'un élément est un nom de `COLORS` (`scale.js`), que les
   variables de chaque thème teignent, ou un code écrit par l'utilisateur (`#c00000`), posé en style sur l'élément : la
   feuille, elle, n'écrit toujours aucune couleur. Les essais à l'écran : `tests/test_ui_elements.py`.
+- **Le nœud « Propriétés » d'un élément** (`ihmprops.js` ; format 47 des VI ; `docs/architecture.md` § 9) : ses lignes
+  sont les réglages de la table. Un réglage de plus y devient une propriété sans rien écrire : lui donner
+  `"live": false` s'il est fixé quand la fenêtre se dessine, et un type que `WIRE` (`ihmprops.js`) et `ihmKey`
+  (`src/view.cpp`) savent mettre sur un fil. L'éditeur offre, le cœur tranche. Une page applique un réglage écrit en
+  refaisant l'élément par le chemin de sa naissance, sa boîte gardée (`redress`, `sheet.js` ; `redressView`,
+  `viewsheet.js`) : ce qui habille un élément à sa naissance vaut ainsi après un réglage, sans second rendu à tenir.
+  Une variable visée par un nœud est un usage, pour le VI comme pour une globale du projet (`usesOf`, `doc.js`). Les
+  essais : `tests/test_ui_proprietes.py`.
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :

@@ -89,6 +89,9 @@ docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : 
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
+docs/proprietes-ihm.png : DemoProprietes, son premier nœud « Propriétés » choisi : ses trois écritures câblées, le nœud qui écrit
+le texte d'un décor, celui qui lit le maximum ; et sa fiche — ce qu'il vise, une rangée par ligne, lue ou écrite (le nœud
+« Propriétés » de l'IHM, après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
 à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
 de la page (la vue web, troisième étape, après la 0.62).
@@ -1198,6 +1201,24 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "evenements.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Le nœud « Propriétés » de l'IHM (format 47 des VI, après la 0.62) : DemoProprietes, son premier nœud choisi — il écrit
+    # « Maximum », « Repère » et « Couleur » du cadran « tension » —, celui qui écrit le texte d'un décor, celui qui lit le
+    # maximum ; et la fiche du nœud choisi : ce qu'il vise, une rangée par ligne, lue ou écrite, le nombre de réglages. Deux
+    # pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoProprietes")
+    show(editeur, "DemoProprietes")
+    editeur.locator(".tab.active", has_text="DemoProprietes").wait_for()
+    editeur.locator('.node[data-id="P1"] .nt-title').click()
+    editeur.locator('#inspector [data-key="ihmprop-target"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()   # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "proprietes-ihm.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # L'aperçu d'une vue : le sous-onglet « Aperçu » de DemoVueDessinee. À droite, la page de la vue, jouée sans compiler ; à
