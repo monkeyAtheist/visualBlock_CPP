@@ -1025,7 +1025,7 @@ def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
     """« ? », dans la fiche d'un tableur, mène au sujet « Vue web », qui dit la forme et renvoie à « Face-avant » : ce qu'il
     montre de chaque sorte de valeur, et qu'un tableau de clusters commence vide ; comment on règle une case ; ses lignes,
     ses clés, ses colonnes ; choisir, copier et coller ; ses colonnes, dans la fiche ; ses autres réglages. Le sujet « Vue
-    web » dit aussi l'exemple, et que la fenêtre de bureau n'en est pas encore là."""
+    web » dit aussi l'exemple, et que la fenêtre de bureau les dessine et les joue de même."""
     srv, page, _ = atelier
     ouvre_la_vue(srv, page, ELEMENTS)
     choisit(page, "voies")
@@ -1036,7 +1036,8 @@ def test_l_aide_dit_un_tableur(atelier):  # noqa: F811
     for texte in ("Un tableur, un arbre", "deux formes de la palette : l'une pour un tableau, une matrice, un dictionnaire, l'autre pour un texte", "sont dans « Face-avant »",
                   "un clic sur le titre d'une colonne, ou sur une branche, de l'élément choisi seul la désigne dans sa fiche", "Un script de la page lit et règle la valeur entière",
                   "« DemoVueTableur » : un devis — un arbre, le catalogue, et trois tableurs", "une clé de plus au tarif est une branche de plus",
-                  "Deux formes n'y sont pas encore, le tableur et l'arbre : elle montre à leur place un champ de texte", "il ne dit que le nombre de lignes, sans qu'on puisse les régler"):
+                  "Le tableur et l'arbre dans une fenêtre de bureau", "elle les dessine et les joue comme la page : on saisit dans une case", "échangent les mêmes cases avec un tableur du bureau",
+                  "Du doigt, un appui choisit et un glissement fait défiler"):
         expect(corps).to_contain_text(texte)
     assert corps.locator("dd code", has_text="filaire.lire('devis')").count() == 1 and "`" not in corps.inner_text()
     aide.locator(".help-nav [data-topic='faceavant']").click()

@@ -4,7 +4,8 @@ GetCommandLineW, Winsock, le serveur de la face-avant, la fenêtre d'un programm
 profil du navigateur sous %LOCALAPPDATA%, un programme sans console (-mwindows) ; un programme dont l'IHM est une vue web,
 écrite à la main ou dessinée, dont l'outil de Windows lit le dossier et enregistre le modèle ; et un programme dont la vue
 dessinée a sa fenêtre de bureau (SDL3 et Dear ImGui), ouverte sur un écran virtuel, avec les options que seul Windows
-connaît — tirée par sa barre de titre avec la vraie souris, dans un bureau virtuel de Wine.
+connaît — tirée par sa barre de titre avec la vraie souris, dans un bureau virtuel de Wine. Un tableur et un arbre y sont
+joués aussi : ils demandent à Windows sa virgule, le temps de son double clic, son presse-papiers.
 
 Ce que ces essais auraient vu : la 0.59 et la 0.60 refusaient « --filaire-face » sous Windows (« argument inconnu »,
 corrigé par la 0.60.1) — aucune face-avant ne s'y exécutait, et rien ici ne le montrait.
@@ -53,9 +54,11 @@ from test_variables import const, show
 from test_vue_apercu import a_l_adresse
 from test_vue_bureau import (OBJETS, REGULIERES, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
                              elements_des_gestes, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
+from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
 from test_vue_dessinee import PAGE_DESSINEE, brut
+from test_vue_tableur import ARBRE, TYPES
 from test_vue_web import MODELE as MODELE_VUE
 from test_vue_web import PAGE as PAGE_VUE
 from test_vue_web import POINT_PNG, vue, vue_json
@@ -787,6 +790,81 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     finally:
         if p.poll() is None:
             p.kill()
+
+
+@a_l_ecran
+def test_un_tableur_et_un_arbre_de_bureau(tmp_path, outil, ecran):
+    """Un tableur et un arbre dans une fenêtre de bureau, sous Windows : le programme et les gestes de
+    tests/test_vue_bureau_tableur.py, qui en joue le reste. On y règle une case, un choix dans sa liste ; on copie des cases
+    et on les colle ailleurs, par le presse-papiers de Windows ; on choisit une branche.
+
+    Deux réglages de Windows, lus dans son registre : la virgule décimale — les nombres copiés la prennent, et se
+    recollent — et le temps que laisse un double-clic. Deux clics à 0,7 s l'un de l'autre n'ouvrent pas de saisie quand
+    Windows laisse 0,5 s ; ils en ouvrent une quand l'utilisateur a réglé 1,2 s."""
+    _, env = outil
+    vue(projet(tmp_path, {"Main": diagramme()}, types=TYPES, nom="Tableurs"), {"format": 8, "window": {"title": "Relevé", "w": 760, "h": 520, "stop": "arrêter", "kind": "desktop"}, "items": TABLEURS + [FAIT] + AUTRES}, {})
+    code, out = filaire(outil, "build", "Tableurs", cwd=tmp_path, delai=1200)
+    assert code == 0, out[-3000:]
+    exe = str(tmp_path / "Tableurs" / "build" / "bin" / "Tableurs.exe")
+    texte_ = {"id": "texte", "kind": "text", "var": "texte", "x": 260, "y": 330, "w": 220, "h": 100, "lines": 3}
+    plan = {"id": "plan", "kind": "tree", "var": "choix", "x": 500, "y": 10, "w": 240, "h": 180, "nodes": ARBRE}
+    nom = {"id": "nom", "kind": "field", "var": "luchoix", "x": 260, "y": 460, "w": 200}
+    decrite = {**vue_json(str(tmp_path / "Tableurs")), "items": [*[e for e in TABLEURS if e["id"] in ("voies", "lues", "grille", "chemins")], texte_, plan, nom, FAIT]}
+    scenario = """
+        voir:fait=0
+        etat:depart.json
+        clic:voies/0/1
+        taper:72,5
+        touche:Entrée
+        double:voies/1/3
+        attendre:100
+        etat:liste.json
+        touche:Haut
+        touche:Entrée
+        clic:voies/0/0
+        clic:Maj+voies/1/1
+        touche:Ctrl+C
+        clic:grille/0/1
+        touche:Ctrl+V
+        etat:colle.json
+        clic:texte
+        touche:Ctrl+V
+        touche:Tab
+        etat:texte.json
+        clic:plan/3/repere
+        clic:plan/4
+        voir:nom=debit
+        etat:arbre.json
+        etat:ecrire1.json
+        voir:fait=1
+        etat:ecrit.json
+        clic:voies/0/0
+        attendre:480
+        clic:voies/0/0
+        attendre:100
+        etat:lent.json
+        fermer
+    """
+    registre = lambda cle, valeur, dite: wine(env, "reg", "add", "HKCU\\Control Panel\\" + cle, "/v", valeur, "/t", "REG_SZ", "/d", dite, "/f")  # noqa: E731
+    for virgule, delai in ((".", "500"), (",", "1200")):
+        assert registre("International", "sDecimal", virgule)[0] == 0 == registre("Mouse", "DoubleClickSpeed", delai)[0]
+        dossier = tmp_path / delai
+        dossier.mkdir()
+        for fichier, dit in (("scenario.txt", "\n".join(x.strip() for x in scenario.strip().splitlines())), ("vue.json", json.dumps(decrite, ensure_ascii=False)),
+                             ("valeurs.json", json.dumps({"0": {"voies": VOIES}, "1": {"chemins": ["un", "deux"]}}))):
+            (dossier / fichier).write_text(dit, encoding="utf-8")
+        code, sortie, erreurs = wine(env, exe, cwd=dossier, delai=120, **ecran, FILAIRE_BUREAU_SCRIPT="@scenario.txt", FILAIRE_BUREAU_VUE="vue.json", FILAIRE_BUREAU_TRACE="1")
+        assert code == 0 and "scénario" not in erreurs, (sortie, erreurs)
+        depart, liste, colle, texte_colle, arbre, ecrit, lent = (releve(dossier, n) for n in ("depart", "liste", "colle", "texte", "arbre", "ecrit", "lent"))
+        assert lignes(depart, "voies") == CASES and titres(depart, "voies") == ["nom", "valeur", "active", "mode", "rang", "origine"] and depart["zones"]["voies/0/0"] == [54, 56, 153, 79]
+        assert saisie(liste, "voies") == ["Manuel", "", "liste"] and lignes(colle, "voies")[:2] == [["Moteur", "72.5", *CASES[0][2:]], ["Pompe", "-3.25", "faux", "Arrêt", *CASES[1][4:]]]
+        # « Moteur » et « Pompe » ne sont pas des nombres : ces cases gardent les leurs ; 72.5 et -3.25 ont passé, avec l'une ou l'autre marque.
+        assert lignes(colle, "grille") == [["1", "2", "72.5"], ["4", "5.5", "-3.25"]] and choix(colle, "grille") == "0.1-1.2"
+        assert texte_colle["said"]["texte"] == "Moteur\t72.5\nPompe\t-3.25".replace(".", virgule)
+        assert branches(arbre, "plan") == ["▾ Moteur", "  · Vitesse", "  · Couple", "▾ Pompe", "  · Débit ● ◻", "  ▸ Pression", "· Journal"]
+        assert lignes(ecrit, "chemins") == [["un"], ["deux"]] and (saisie(lent, "voies") is not None) == (delai == "1200"), (delai, lent["tables"]["voies"])
+    for cle, valeur in (("International", "sDecimal"), ("Mouse", "DoubleClickSpeed")):
+        wine(env, "reg", "delete", "HKCU\\Control Panel\\" + cle, "/v", valeur, "/f")
 
 
 def test_bibliotheque_windows(tmp_path, outil):

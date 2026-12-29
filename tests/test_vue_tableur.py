@@ -274,14 +274,14 @@ def test_d_ou_viennent_les_branches(tmp_path):
 
 
 def test_dans_une_fenetre_de_bureau(tmp_path):
-    """La fenêtre de bureau ne dessine pas encore ces deux formes : l'outil le dit, élément par élément, le projet se
-    construit, et la fenêtre reçoit de quoi montrer un texte à la place."""
-    d = tableurs(tmp_path, window={"kind": "desktop"})
-    code, erreurs, dits = verifie(d)
-    assert (code, erreurs) == (0, [])
-    assert dits == [f"{LA_VUE} : « {e['id']} », {'un tableur' if e['kind'] == 'table' else 'un arbre'} : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa place un champ de texte."
-                    for e in ELEMENTS if e["kind"] != "button"]
-    assert cli("gen", d)[0] == 0 and {x.get("fallback") for x in vue_json(d)["items"] if x["kind"] != "button"} == {"text"}
+    """La fenêtre de bureau dessine ces deux formes comme la page : l'outil n'a rien à en dire, et lui donne les mêmes
+    réglages — les colonnes d'un tableur, les branches d'un arbre —, sans forme pour les remplacer. Ce qu'elle en fait :
+    tests/test_vue_bureau_tableur.py."""
+    elements = [{**e, "cols": [{"id": "val", "title": "Mesure", "w": 90}, {"id": "or", "hidden": True}], "stripes": True} if e["id"] == "voies" else e for e in ELEMENTS]
+    bureau, page = tableurs(tmp_path, elements, window={"kind": "desktop"}), tableurs(tmp_path / "page", elements)
+    for d in (bureau, page):
+        assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
+    assert vue_json(bureau)["items"] == vue_json(page)["items"] and not any("fallback" in x for x in vue_json(bureau)["items"])
 
 
 # --- le programme ----------------------------------------------------------------------------------------------------------

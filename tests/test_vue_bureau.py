@@ -26,6 +26,8 @@ Là où SDL ne trouve pas d'OpenGL, il dessine sans la carte graphique (« SDL_R
 l'essayer ailleurs) : un trait arrondi y tombe un demi-point plus tôt, une transparence s'y arrondit autrement. Un essai qui
 lit des points laisse donc un point de marge au bord d'un trait, et deux tons à une transparence.
 
+Le tableur et l'arbre ont leur suite, tests/test_vue_bureau_tableur.py, qui se sert de l'écran et du pilote d'ici.
+
 Sous Windows, par Wine : tests/test_windows.py (l'outil de Windows compile un programme à fenêtre de bureau, qui s'exécute).
 Ce que ces essais ne voient pas : un vrai Windows, sa carte graphique (Direct3D 11), ses polices, un écran à haute densité.
 """
@@ -1288,7 +1290,7 @@ def palettes_de_l_editeur():
 # Les couleurs du runtime, dans l'ordre de sa structure Palette, et la variable de web/style.css que chacune recopie.
 # « edge » est le bord des boîtes de dialogue de web/js/filaire.js ; les huit dernières, les courbes de web/js/plot.js.
 PALETTE = ["ink", "ink-2", "slate", "slate-2", "paper", "panel", "panel-2", "line", "line-2", "hi", "err", "surface", "pop", "on-ink", "on-color", "led-off", "led-amber",
-           "invalid", "selection", "plot-bg", "plot-grid", "plot-zero", "backdrop", None, "t-f64", "t-i32", "t-bool", "t-string", "t-c64", "t-mat", "t-image", "t-sound",
+           "invalid", "err-text", "selection", "plot-bg", "plot-grid", "plot-zero", "backdrop", None, "t-f64", "t-i32", "t-bool", "t-string", "t-c64", "t-mat", "t-image", "t-sound",
            "t-dict", "t-cluster", "t-enum", "t-unknown"]
 
 
@@ -1305,7 +1307,7 @@ def test_la_palette_est_celle_de_l_editeur():
         ecrites = [(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(a) if a else 255)
                    for h, a in re.findall(r"rgb\(0x([0-9a-f]{6})(?:, (\d+))?\)", re.search(r"const Palette " + nom + r" = \{(.*?)\n\};", runtime, re.S).group(1))]
         attendues = [couleur_css(bord if v is None else feuille[v]) for v in PALETTE] + [couleur_css(c) for c in traits]
-        assert len(ecrites) == len(attendues) == 44, (nom, len(ecrites))
+        assert len(ecrites) == len(attendues) == 45, (nom, len(ecrites))
         for k, (ecrite, attendue) in enumerate(zip(ecrites, attendues)):
             assert ecrite == attendue, f"{nom}, couleur n° {k + 1} ({(PALETTE + ['courbe'] * 8)[k] or 'bord des boîtes'}) : {ecrite} dans le runtime, {attendue} dans l'éditeur"
 
@@ -2655,7 +2657,7 @@ def formes_du_designer():
 def test_les_formes_que_la_fenetre_de_bureau_dessine():
     """Trois listes s'accordent : la table des éléments du designer, ce que l'outil dit que la fenêtre de bureau dessine, et
     ce que son runtime dessine en effet. Aujourd'hui la fenêtre dessine tout ce que le designer pose, sauf le bloc de HTML —
-    les huit formes du 28 décembre, les cadrans et les interrupteurs, y comprises. Une forme que le designer apprendra et
+    les huit formes du 28 décembre, le tableur et l'arbre du lendemain y compris. Une forme que le designer apprendra et
     que le runtime ne dessine pas encore n'est pas une faute : il suffit qu'elle manque à kDesktopKinds (src/view.cpp) et
     qu'elle nomme dans la table une forme que la fenêtre dessine (« fallback ») — la fenêtre la montre alors à sa place, et
     l'outil le dit (test_une_forme_que_le_designer_apprend_avant_la_fenetre). Pour apprendre une forme à la fenêtre de
@@ -2667,7 +2669,7 @@ def test_les_formes_que_la_fenetre_de_bureau_dessine():
     assert sorted(dites) == sorted(set(dessinees) - {"html"}), "kDesktopKinds (src/view.cpp) et isFormKind / isDecorKind (resources/desktop_transport.cpp) ne disent pas la même chose"
     assert set(dites) <= set(formes + decors), "kDesktopKinds nomme une forme que le designer n'a pas"
     assert set(decors) - set(dites) == {"html"}, "un décor que la fenêtre de bureau ne dessine pas n'a rien pour le remplacer"
-    assert {"rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"} <= set(dites)
+    assert {"rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree"} <= set(dites)
     # Chaque forme qui manque à la fenêtre de bureau en nomme une qu'elle dessine.
     for forme in sorted(set(formes) - set(dites)):
         assert table["forms"][forme].get("fallback") in dites, f"« {forme} » ne nomme pas une forme que la fenêtre de bureau dessine (« fallback », resources/ihm.elements.json)"
@@ -3632,7 +3634,7 @@ def test_les_reglages_d_apparence_que_la_fenetre_lit():
     dessinees = re.findall(r'"([\w-]+)"', re.search(r"kDesktopKinds\[\] = \{(.*?)\};", lit(ROOT, "src", "view.cpp"), re.S).group(1))
     dites = {nom: " ".join(k for k in forme["keys"] if k in APPARENCE) for sorte in ("forms", "decors") for nom, forme in table[sorte].items() if nom in dessinees}
     assert lues == {nom: cles for nom, cles in dites.items() if cles}, "kLookKeys (resources/desktop_transport.cpp) et « keys » (resources/ihm.elements.json) ne disent pas la même chose"
-    assert len(lues) == 30 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
+    assert len(lues) == 32 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
     # Les bornes des nombres.
     for cle in ("size", "borderWidth", "radius"):
         assert f'wholeSaid(props, "{cle}", {table["keys"][cle]["min"]}, {table["keys"][cle]["max"]}, ' in runtime, cle
