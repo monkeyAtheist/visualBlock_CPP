@@ -891,6 +891,89 @@ def test_les_booleens_et_les_nombres(tout, ecran, tmp_path):
 
 
 @a_l_ecran
+def test_un_nombre_a_mi_chemin_s_arrondit_comme_dans_la_page(tout, ecran, tmp_path):
+    """Un nombre montré avec ses décimales (« digits ») s'écrit comme la page l'écrit — toFixed, de JavaScript :
+    exactement à mi-chemin, il s'éloigne de zéro, là où printf prendrait le chiffre pair. 2,5 sans décimale se lit « 3 »,
+    -2,5 « -3 », 0,5 « 1 » ; 0,125 à deux décimales « 0.13 », 0,25 à une « 0.3 ». Ce qui n'est pas à mi-chemin ne
+    change pas : 0,15 et 1,005, qu'un flottant tient un peu en dessous, se lisent « 0.1 » et « 1.00 ». Les textes
+    attendus sont ceux que Node donne pour ces valeurs.
+
+    La vue est celle du programme « Tout », récrite sans le recompiler : la glissière de « réel » va de -5 à 5 par pas
+    d'un huitième, et trois afficheurs montrent son écho à zéro, une et deux décimales."""
+    modele = json.loads(json.dumps(tout.vue))
+    garde = {x["id"]: x for x in modele["items"]}
+    modele["items"] = [garde["barre"], garde["arreter"], dict(garde["reel"], min=-5, max=5, step=0.125, digits=3, unit="")] + [
+        {"id": "saisie", "kind": "field", "var": "a_reel", "screen": "bools", "x": 480, "y": 270},
+        {"id": "d0", "kind": "field", "var": "s_reel", "screen": "bools", "x": 700, "y": 130, "w": 160, "digits": 0},
+        {"id": "d1", "kind": "field", "var": "s_reel", "screen": "bools", "x": 700, "y": 200, "w": 160, "digits": 1},
+        {"id": "d2", "kind": "field", "var": "s_reel", "screen": "bools", "x": 700, "y": 270, "w": 160, "digits": 2},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:d0=3
+        voir:d1=2.5
+        voir:d2=2.50
+        clic:reel@0.5,0.5
+        touche:Début
+        voir:d1=-5.0
+        voir:d0=-5
+        touche:PagePréc
+        touche:PagePréc
+        voir:d1=-3.0
+        touche:Droite
+        touche:Droite
+        touche:Droite
+        touche:Droite
+        voir:d1=-2.5
+        voir:d0=-3
+        touche:Droite
+        voir:d2=-2.38
+        voir:d1=-2.4
+        voir:d0=-2
+        voir:reel=-2.375
+        touche:PagePréc
+        touche:PagePréc
+        voir:d2=-0.38
+        touche:Droite
+        voir:d2=-0.25
+        voir:d1=-0.3
+        touche:Droite
+        voir:d2=-0.13
+        touche:Droite
+        voir:d2=0.00
+        voir:d0=0
+        touche:Droite
+        voir:d2=0.13
+        voir:d1=0.1
+        voir:d0=0
+        touche:Droite
+        voir:d2=0.25
+        voir:d1=0.3
+        touche:Droite
+        touche:Droite
+        voir:d1=0.5
+        voir:d0=1
+        clic:saisie
+        taper:0.15
+        touche:Entrée
+        voir:d2=0.15
+        voir:d1=0.1
+        touche:Ctrl+A
+        taper:1.005
+        touche:Entrée
+        voir:d2=1.00
+        voir:d1=1.0
+        voir:d0=1
+        touche:Ctrl+A
+        taper:1.5
+        touche:Entrée
+        voir:d0=2
+        fermer
+    """, vue=modele)
+    assert p.code == 0, p.erreurs
+    assert p.reglages[-4:] == ["réel = 0.15", "réel = 1.005", "réel = 1.5", "arrêter = true"], p.reglages
+
+
+@a_l_ecran
 def test_les_textes_les_choix_et_les_groupes(tout, ecran, tmp_path):
     """Un texte d'une ligne : le premier clic y sélectionne tout, Entrée le valide, cliquer ailleurs aussi, Échap
     l'abandonne. Un texte de plusieurs lignes : Entrée y va à la ligne, Ctrl+Entrée le valide. Une liste de choix : elle

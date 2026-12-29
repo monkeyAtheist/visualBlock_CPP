@@ -1332,10 +1332,36 @@ std::string jsNumber(double n)
     return out;
 }
 
+// Un nombre à tant de décimales, comme JavaScript l'écrit (toFixed) : c'est ainsi que la page l'écrit. Exactement à
+// mi-chemin — 2,5 sans décimale, 0,125 avec deux —, JavaScript s'éloigne de zéro, là où printf prend le chiffre pair : on
+// arrondit alors ici. Un nombre est à mi-chemin quand n × 2^(d+1) est un entier impair ; il s'écrit dans ce cas exactement
+// avec d + 1 décimales, dont la dernière est un 5. Zéro négatif s'écrit sans son signe.
 std::string fixedText(double n, int digits)
 {
+    const int d = (std::max)(0, (std::min)(12, digits));
     char buf[400];
-    std::snprintf(buf, sizeof buf, "%.*f", (std::max)(0, (std::min)(12, digits)), n);
+    if (n == 0) n = 0;
+    const double doubled = std::ldexp(std::fabs(n), d + 1);   // exact : une puissance de deux
+    if (std::isfinite(doubled) && doubled < 9007199254740992.0 && doubled == std::floor(doubled) && std::fmod(doubled, 2.0) == 1.0) {
+        std::snprintf(buf, sizeof buf, "%.*f", d + 1, std::fabs(n));
+        std::string s = buf;
+        if (!s.empty() && s.back() == '5') {
+            s.pop_back();
+            if (d == 0) s.pop_back();   // la virgule
+            bool carry = true;          // une unité de plus au dernier chiffre gardé
+            for (std::size_t i = s.size(); carry && i-- > 0;) {
+                if (s[i] == '.') continue;
+                if (s[i] == '9') s[i] = '0';
+                else {
+                    s[i] = static_cast<char>(s[i] + 1);
+                    carry = false;
+                }
+            }
+            if (carry) s.insert(s.begin(), '1');
+            return (n < 0 ? "-" : "") + s;
+        }
+    }
+    std::snprintf(buf, sizeof buf, "%.*f", d, n);
     return buf;
 }
 
