@@ -2349,7 +2349,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: var(--surface); cursor: ew-resize; }
 .face-grip.corner { top: auto; right: -9px; bottom: -9px; width: 9px; height: 9px; margin: 0; cursor: nwse-resize; }
 .face-item.selected > .face-grip { display: block; }
-.face-item.refused .fe-box { border-color: var(--err); }
+.face-item.refused :is(.fe-box, .fe-table, .fe-tree) { border-color: var(--err); }
 .face-empty { position: absolute; top: 30px; left: 40px; max-width: 54ch; padding: 4px 16px; border: 1px dashed var(--line); background: var(--surface); color: var(--slate); }
 /* L'IHM du programme (0.61) : la zone que montre sa fenêtre. Le cadre laisse passer la souris ; son étiquette et ses
    poignées la prennent. Ce qui est dehors est un peu voilé : c'est ce que la fenêtre ne montrera pas. */
@@ -2375,6 +2375,7 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .fe-unit { font-weight: 400; color: var(--slate); }
 .fe-body { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; min-height: 0; }
 .fe-tall > .fe-body { align-items: stretch; }
+.fe-tall:where(.fs-list, .fs-table, .fs-tree) > .fe-label { flex: none; }   /* un long tableau dans une petite boîte ne prend pas la place de son libellé : il défile */
 .fe-box {
   box-sizing: border-box;
   width: 100%;
@@ -2404,6 +2405,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-box.invalid { border-color: var(--err); background: var(--invalid); }
 .fe-area { height: 100%; min-height: 56px; overflow: auto; line-height: 1.35; white-space: pre; resize: none; }
 .fe.stale .fe-box, .fe.stale .fe-list, .fe.stale .fe-readout, .fe.stale .fe-state { color: var(--slate-2); }
+.fe.stale .ft-check { opacity: 0.45; }
 .fe.stale .fe-led, .fe.stale .fe-fill { opacity: 0.45; }
 
 /* Un nombre : son champ et ses pas ; une glissière ; une barre. */
@@ -2546,12 +2548,76 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fe-row { display: flex; gap: 8px; padding: 1px 6px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 .fe-index { flex: none; min-width: 3ch; color: var(--slate); text-align: right; }
 .fe-note { padding: 2px 6px; color: var(--slate); font-size: 12px; }
+
+/* Un tableur (table.js) : une valeur par case. Ses lignes et ses cases se posent à une place calculée — il n'y a sur la
+   page que celles qu'on voit — ; son en-tête, le rang de ses lignes et la croix qui en retire une restent en vue quand il
+   défile. --ft-h : la hauteur d'une ligne ; --ft-w : la largeur de tout ; --ft-num : celle de la colonne des rangs. */
+.fe-table { --line-2: color-mix(in srgb, var(--ink) 14%, var(--surface)); position: relative; overscroll-behavior: contain; user-select: none; }   /* le trait des cases : celui du thème sombre se perdrait sur ce fond */
+.fe-control .fe-table { border-width: 2px; }
+.ft-head { position: sticky; top: 0; z-index: 3; display: flex; box-sizing: border-box; width: var(--ft-w); height: var(--ft-h); border-bottom: 1px solid var(--tc); background: color-mix(in srgb, var(--tc) 13%, var(--surface)); font-family: var(--font); font-weight: 600; }
+.ft-corner { position: sticky; left: 0; z-index: 2; box-sizing: border-box; flex: none; width: var(--ft-num); height: 100%; background: color-mix(in srgb, var(--tc) 13%, var(--surface)); }
+.ft-rows { position: relative; width: var(--ft-w); }
+.ft-row { position: absolute; left: 0; display: flex; box-sizing: border-box; width: 100%; height: var(--ft-h); border-bottom: 1px solid var(--line-2); }
+.ft-striped .ft-row.odd { background: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
+.ft-th, .ft-td { position: absolute; top: 0; box-sizing: border-box; height: 100%; padding: 0 6px; overflow: hidden; border-right: 1px solid var(--line-2); line-height: calc(var(--ft-h) - 1px); white-space: pre; text-overflow: ellipsis; }
+.ft-title { display: block; overflow: hidden; text-overflow: ellipsis; }
+.ft-right { text-align: right; }
+.ft-mid { text-align: center; }
+.ft-fixed { color: var(--slate); }                  /* une case qu'une commande montre sans pouvoir la régler */
+.ft-num { position: sticky; left: 0; z-index: 1; box-sizing: border-box; flex: none; width: var(--ft-num); padding: 0 6px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--slate); line-height: calc(var(--ft-h) - 1px); text-align: right; }
+.ft-td.sel, .ft-th.sel { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }
+.fe-table:focus-within .sel { background: var(--selection); }
+.ft-td.cur { box-shadow: inset 0 0 0 1px var(--slate-2); }
+.fe-table:focus-within .ft-td.cur { box-shadow: inset 0 0 0 2px var(--ink); }
+.ft-check { position: relative; display: inline-block; box-sizing: border-box; width: 14px; height: 14px; border: 1px solid var(--t-bool); background: var(--surface); vertical-align: middle; }
+.ft-check[hidden] { display: none; }
+.ft-check.on::after { content: ''; position: absolute; top: 0; left: 3px; width: 3px; height: 7px; border-style: solid; border-color: var(--t-bool); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ft-size { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; }
+/* Ce qui retire et ce qui ajoute : une croix par ligne, qu'on voit sur la ligne survolée et sur celle qu'on règle. */
+.ft-del, .ft-delcol, .ft-newcol, .ft-add { padding: 0; border: 0; border-radius: 0; background: none; color: var(--slate); font-family: var(--font); font-size: inherit; cursor: pointer; }
+.ft-del { position: sticky; right: 0; z-index: 1; flex: none; width: 24px; margin-left: auto; background: var(--surface); opacity: 0; }
+.ft-striped .ft-row.odd .ft-del { background: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
+.ft-row:hover .ft-del, .fe-table:focus-within .ft-row.current .ft-del { opacity: 1; }
+.ft-delcol { position: absolute; top: 0; right: 6px; width: 18px; height: 100%; background: color-mix(in srgb, var(--tc) 13%, var(--surface)); opacity: 0; }
+.ft-th.ft-right > .ft-delcol { right: auto; left: 4px; }
+.ft-th:hover .ft-delcol { opacity: 1; }
+.ft-newcol { position: sticky; right: 0; z-index: 2; width: 24px; margin-left: auto; background: color-mix(in srgb, var(--tc) 13%, var(--surface)); }
+.ft-foot { position: sticky; left: 0; width: fit-content; line-height: var(--ft-h); }
+.ft-add { height: var(--ft-h); padding: 0 8px; }
+.ft-foot > .fe-note { font-family: var(--font); }
+.ft-del:hover, .ft-delcol:hover { color: var(--err); }
+.ft-newcol:hover, .ft-add:hover { color: var(--ink); }
+@media (hover: none) { .ft-del, .ft-delcol { opacity: 1; } }
+/* La saisie d'une case : posée sur elle, de sa taille au moins, et grandissant avec ce qu'on y écrit. */
+.ft-edit { position: absolute; z-index: 2; box-sizing: border-box; width: var(--w); height: var(--h); margin: 0; padding: 0 6px; overflow: hidden; border: 0; border-radius: 0; outline: 2px solid var(--hi); outline-offset: -1px; background: var(--surface); box-shadow: 0 0 0 1px var(--ink), 0 3px 10px rgba(var(--shade), 0.25); color: var(--ink); font: inherit; line-height: calc(var(--h) - 1px); white-space: pre; resize: none; user-select: text; }
+.ft-edit.invalid { outline-color: var(--err); background: var(--invalid); color: var(--err-text); }
+@supports (field-sizing: content) {
+  .ft-edit { width: auto; min-width: var(--w); max-width: 420px; height: auto; min-height: var(--h); max-height: 170px; field-sizing: content; overflow: auto; scrollbar-width: none; }
+}
+.ft-said { position: sticky; bottom: 0; left: 0; z-index: 4; box-sizing: border-box; width: fit-content; max-width: 100%; padding: 3px 8px; background: var(--ink); color: var(--on-ink); font: 12px var(--font); }
+/* L'arbre (après la 0.62 ; tree.js) : une ligne par branche qu'on voit, chaque étage décalé de 16 px. Celle qui en contient
+   d'autres a un chevron, qui tourne quand on l'ouvre ; celle qui est choisie est teintée ; le repère du clavier est un
+   trait autour de sa ligne, tant que l'arbre a le clavier. */
+.fe-tree { position: relative; overscroll-behavior: contain; user-select: none; font-family: var(--font); font-size: 13px; }
+.fe-control .fe-tree { border-width: 2px; }
+.fn-lines { position: relative; }
+.fn-line { position: absolute; left: 0; display: flex; align-items: center; box-sizing: border-box; min-width: 100%; height: var(--fn-h); padding-right: 8px; white-space: pre; cursor: default; }
+.fe-control .fn-line:not(.fn-dimmed), .fn-branch > .fn-mark { cursor: pointer; }
+.fn-line:hover { background: color-mix(in srgb, var(--ink) 6%, var(--surface)); }
+.fn-line.on { background: color-mix(in srgb, var(--tc) 24%, var(--surface)); }
+.fe-tree:focus-visible .fn-line.cur { outline: 2px solid var(--ink); outline-offset: -2px; }
+.fn-mark { position: relative; flex: none; width: 16px; height: 16px; }
+.fn-branch > .fn-mark::before { content: ''; position: absolute; top: 4px; left: 3px; box-sizing: border-box; width: 7px; height: 7px; border-style: solid; border-color: var(--slate); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.fn-branch.open > .fn-mark::before { top: 2px; left: 4px; transform: rotate(45deg); }
+.fn-dimmed > .fn-title { color: var(--slate-2); }
 .fs-group > .fe-body { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 1px solid var(--tc); background: var(--surface); }
 .fe-control.fs-group > .fe-body { border-width: 2px; }
 .fe-compact { flex-direction: row; align-items: center; gap: 8px; }
 .fe-compact > .fe-label { flex: 0 0 36%; }
 .fe-compact > .fe-body { flex: 1 1 0; }
-.fe-compact.fs-group { flex-direction: column; align-items: stretch; }
+.fe-compact:is(.fs-group, .fs-table) { flex-direction: column; align-items: stretch; }
+.fe-compact.fs-table > .fe-label { flex: none; }
+.fe-compact.fs-table > .fe-body { flex: none; height: 124px; }
 
 /* Les décors : un texte, un cadre et son titre. */
 .fd-text { font-size: 14px; font-weight: 600; color: var(--ink); white-space: pre-wrap; }
@@ -2653,7 +2719,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    est cerné. */
 .face-sheet.editing .fd-menu-list { pointer-events: auto; cursor: default; }
 .face-sheet.editing .fd-menu-list > :disabled { pointer-events: none; }
-.face-sheet.editing .fd-menu .picked { outline: 2px solid var(--hi); outline-offset: -2px; }
+.face-sheet.editing :is(.fd-menu, .fe-tree, .fe-table) .picked { outline: 2px solid var(--hi); outline-offset: -2px; }
 .face-sheet.editing .fd-menu .fd-menu-sep.picked { outline-offset: 3px; }
 
 /* Dans l'arborescence : le pupitre d'un VI, qui ouvre sa face-avant. */

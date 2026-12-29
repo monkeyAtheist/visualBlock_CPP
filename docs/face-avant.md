@@ -8,8 +8,8 @@ plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` 
 éléments (nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05) ; leur apparence et leur état (29 décembre) — ; du
 quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre) ; du cinquième pour
 la vue web : une barre de menus (29 décembre) — ces trois derniers sont dans `main` depuis le 29 à 14 h 49 —, puis pour
-la face-avant d'un VI (29 décembre) ; et de la fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à
-12 h 33).
+la face-avant d'un VI (29 décembre, dans `main` à 17 h 35) ; du sixième : un tableur et un arbre (29 décembre, dans
+`main` à 19 h 08) ; et de la fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à 12 h 33).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
@@ -49,6 +49,7 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, sur un
 | La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 |
 | Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 58 (temps universel) |
 | Des éléments de plus pour une IHM, cinquième lot, sur la face-avant d'un VI : la même barre de menus, ajoutée au clic droit sur la feuille ; collée au bord de la fenêtre du programme, d'un panneau ou d'onglets ; l'article choisi écrit son nom dans une commande de texte, que la feuille montre ou non. Le format 49 des VI | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 17 h 35 (temps universel) |
+| Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 19 h 08 (temps universel) |
 | Les VI de rappel : une commande de l'IHM nomme un VI du projet, que le programme appelle à chaque geste — sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
@@ -582,6 +583,38 @@ rien écrire. Ses retours reprennent ce `main` de même.
 **29 décembre, 15 h 58 (temps universel)** — il fusionne ses retours sur le nœud « Propriétés » (la pull request 20),
 douze minutes après son ouverture, sans rien écrire. Les VI de rappel partent de ce `main`.
 
+**29 décembre, 14 h 59 (temps universel)** — le sixième lot, le dernier des six annoncés, commence comme les deux d'avant
+par ce qui change ce qu'on construit : d'où viennent les données d'un tableur, et celles d'un arbre. Deux cartes le lui
+demandent. « Choisir ce que montre et règle un tableur », avec trois réponses :
+
+- « Vos tableaux et clusters », conseillée : « Une ligne par élément, une colonne par champ d'un cluster ; aussi les
+  tableaux 2D et les dictionnaires. En commande, on y règle les cases et on y ajoute des lignes. »
+- « Un tableau 2D seulement » : « Comme la table de LabVIEW : des cases d'un même type, avec les titres écrits dans la
+  fiche. Plus tôt fait. »
+- « Un vrai tableur, avec des formules » : « Des cases libres et des formules, à la façon d'Excel : bien plus long, et
+  vos diagrammes n'en liraient que les résultats. »
+
+Le conseil était motivé ainsi : « Vos diagrammes produisent déjà ces données : il n'y a qu'à les poser sur la vue. »
+Puis « Choisir d'où viennent les branches d'un arbre » :
+
+- « De la fiche ou d'une variable », conseillée : « Vous dessinez les branches dans l'éditeur, ou un tableau de textes
+  les donne en marche (« Moteur/Vitesse »). »
+- « De la fiche seulement » : « Les branches sont fixes, dessinées dans l'éditeur, comme les articles d'une barre de
+  menus. »
+- « D'une variable seulement » : « Le diagramme donne toutes les branches pendant que le programme tourne ; rien à
+  dessiner. »
+
+Avec cette raison : « Un menu de réglages se dessine une fois ; une liste de fichiers ou d'appareils ne se connaît qu'en
+marche. » Et le lot lui est annoncé dans la même minute :
+
+> Le lot 6, tel que je le comprends : un **tableur**, dont on lit et règle les cases, et un **arbre**, dont on ouvre les
+> branches et choisit l'une, son nom arrivant au diagramme. Les deux sur une face-avant et dans une vue web ; la fenêtre
+> de bureau suivra. Les deux cartes ci-dessus décident de ce qu'ils montrent. Sans réponse, je pars sur les choix
+> conseillés.
+
+Il n'a répondu ni aux cartes ni à l'annonce avant que le lot soit fait : ce sont les réponses conseillées, et le reste
+est choisi sans lui (décisions 360 à 384).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -657,6 +690,10 @@ douze minutes après son ouverture, sans rien écrire. Les VI de rappel partent 
   de texte du diagramme qui reçoit le nom de l'article choisi (29 décembre).
 - La même barre de menus sur la face-avant d'un VI, collée au bord de la fenêtre du programme quand cette face-avant est
   son IHM, ou au bord d'un panneau, d'onglets (29 décembre).
+- Des éléments de plus pour une IHM, sixième lot (« un tableurs, des tree ») : un tableur pour les tableaux, les
+  matrices et les dictionnaires du diagramme, dont on règle les cases et les lignes ; un arbre pour choisir un nom parmi
+  des branches, dessinées dans l'éditeur ou données en marche. Dans une vue web et sur la face-avant d'un VI
+  (29 décembre).
 - Recevoir dans le diagramme ce que l'utilisateur fait dans une fenêtre, seconde des deux façons qu'il a choisies (28
   décembre, sa demande de 20 h 26 : « associer une fonction de callback (un VI) au déclenchement d'un action sur le
   controle ») : les VI de rappel, comme les fonctions de rappel de LabWindows/CVI, pour l'événement « la valeur a
@@ -674,8 +711,9 @@ douze minutes après son ouverture, sans rien écrire. Les VI de rappel partent 
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets et la barre de menus
   (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 28 décembre : un tableur et un arbre. C'est le lot 6 annoncé ce jour-là, dans un ordre qui n'est pas
-  le sien. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
+- De sa demande du 28 décembre, les six lots d'éléments annoncés ce jour-là, dans un ordre qui n'est pas le sien, sont
+  faits dans la vue web et, pour ce qui la concerne, sur la face-avant ; la fenêtre de bureau a encore à dessiner le
+  tableur et l'arbre. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
   de menu qui agit comme un bouton, ne sont pas demandés : ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi
   la zone fixe et le nom écrit dans une variable.
   Et, de la même demande : les événements propres à un élément — le clic, la touche, le focus —, pour la structure
@@ -2052,6 +2090,83 @@ faisant, sans lui, et dit à la livraison ; les trois premières lui ont été a
      l'outil le dit. Un VI par barre, pas un par article. Cette variable, la feuille n'a pas à la montrer, ni le
      diagramme à la lire : le VI de rappel suffit à la garder dans le VI.
 
+Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
+du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
+qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui est dit à la livraison.
+
+360. **Un tableur montre une variable du diagramme**, et non une feuille de calcul à lui. C'est une forme de plus
+     (`table`, « Tableur »), que l'on choisit dans la fiche comme un cadran ou une liste. Elle convient à un tableau de
+     clusters — une ligne par élément, une colonne par champ —, à un tableau de valeurs simples — une seule colonne,
+     « Valeur » —, à un tableau à deux dimensions et à une matrice — une case par valeur —, à un dictionnaire — ses
+     clés, puis leur valeur, ou les champs de leur cluster. Un tableau de trois dimensions et plus garde son texte.
+361. **Ses colonnes viennent du type** : leurs titres sont les noms des champs, et un champ ajouté au cluster s'y montre
+     de lui-même, après les autres. « Colonnes », dans la fiche, en règle une à la fois : son titre, sa largeur, ses
+     décimales, si on la voit, et sa place. Le modèle garde l'identifiant du champ : le renommer ne défait rien. Un
+     tableau à deux dimensions a autant de colonnes que sa plus longue rangée, numérotées à partir de 0 ; la fiche peut
+     en nommer davantage, qui se montrent même vides, et ne les déplace pas.
+362. **Une case se règle selon son type** : un nombre, un texte se tapent ; un booléen se coche d'un clic ; une
+     énumération se choisit dans sa liste. Un cluster dans une case se lit, sur une ligne, et ne s'y règle pas. Une
+     saisie qui ne convient pas reste ouverte, marquée, et dit ce que la case attend ; cliquer ailleurs l'abandonne.
+363. **Les touches sont celles d'un tableur du bureau.** Taper remplace ce que dit la case ; Entrée, F2 ou un
+     double-clic l'ouvrent ; Entrée valide et descend, Tab valide et va à droite, Échap rend ce qu'il y avait. Les
+     flèches, Page précédente et suivante, Début et Fin mènent d'une case à l'autre, Ctrl au bout, et Maj étend ce
+     qu'on choisit. Hors d'une saisie, Tab passe à l'élément suivant, comme partout dans la fenêtre.
+364. **Un geste, une valeur.** À chaque case validée, à chaque ligne ajoutée, le diagramme reçoit le tableau entier, une
+     fois ; il ne voit pas un geste à moitié fait. Ce que le programme écrit pendant une saisie se montre autour
+     d'elle ; validée, elle ne change que sa case, dans le tableau du moment, et si sa ligne n'est plus là, elle est
+     abandonnée.
+365. **Une commande ajoute, retire et déplace ses lignes** : « + Ligne », Inser, « × », Ctrl+Suppr, Alt et une flèche.
+     Un dictionnaire a « + Clé », dont on tape aussitôt le nom, et range ses clés lui-même ; un tableau à deux dimensions
+     a aussi des colonnes à ajouter et à retirer. « Ajouter des lignes », à « Non » : seules ses cases se règlent.
+366. **Copier et coller échangent du texte avec les tableurs du bureau** : une tabulation entre deux cases, une fin de
+     ligne entre deux rangées, les nombres avec toutes leurs décimales, à la virgule ou au point selon la langue du
+     navigateur. Coller ajoute les lignes qui manquent ; une case qui ne prend pas ce qu'on y colle garde sa valeur, et
+     le pied du tableur les compte, le temps qu'on le lise.
+367. **Seul ce qu'on voit est dessiné** : vingt mille lignes de douze colonnes défilent comme vingt. Une case réglée y
+     renvoie pourtant tout le tableau, et prend alors une seconde (mesuré ici, dans Chromium).
+368. **Une largeur tirée à la souris vaut jusqu'à la fermeture de la fenêtre**, comme le zoom d'un graphe : celle qui
+     dure est celle de la fiche. Un double-clic sur le bord du titre la rend à la colonne.
+369. **Le reste de la fiche d'un tableur** : la ligne des titres, qui reste en vue ; le rang des lignes, à partir de 0
+     comme sur le diagramme ; une ligne sur deux teintée ; pour un indicateur, « Suivre la fin », qui garde en vue la
+     dernière ligne que le diagramme ajoute, tant qu'on n'a pas remonté.
+370. **Un tableau de clusters commence vide** : un VI n'en garde pas de valeur initiale. Pour des lignes au départ, le
+     diagramme les écrit dans une variable locale que la vue montre en commande ; l'exemple le fait.
+371. **Un arbre choisit un nom parmi des branches rangées les unes dans les autres** : c'est une forme (`tree`,
+     « Arbre ») d'un texte. Un clic sur une branche, et la commande vaut son nom, que le diagramme lit et compare — comme
+     l'article d'une barre de menus (sa réponse du 29 décembre, 10 h 37).
+372. **Ses branches sont dessinées dans la fiche, ou données en marche** par un tableau de textes du diagramme, commande
+     ou indicateur : un chemin par texte, « Moteur/Vitesse ». Ce qui sépare deux branches se règle : « / » d'office,
+     « \ » pour des dossiers de Windows.
+373. **Le diagramme reçoit un nom, pas un titre.** Celui d'une branche dessinée suit la règle des autres noms — sans
+     accent ni espace, une fois dans l'arbre — ; celui d'une branche donnée est le texte du tableau, tel qu'il l'écrit.
+374. **Ouvrir n'est pas choisir** : le chevron, ou un double-clic, ouvre et referme. Une branche qui en contient d'autres
+     se choisit comme une autre. Le diagramme ne sait pas lesquelles sont ouvertes.
+375. **Un indicateur suit le diagramme** : la branche qu'il nomme est marquée, et l'arbre s'ouvre jusqu'à elle, une fois
+     par valeur — on peut la refermer ensuite. Un nom qu'aucune branche ne porte n'en marque aucune.
+376. **Au clavier, les flèches choisissent aussitôt**, comme dans une liste déroulante ; une branche grisée se traverse
+     sans se choisir. → ouvre, ← referme puis remonte, une lettre va au titre qui commence par elle.
+377. **Cinq cents branches dessinées au plus, sur huit étages.** Celles que donne un tableau ne se comptent pas, et
+     seules celles qu'on voit sont dessinées.
+378. **Les branches se règlent une à une dans la fiche**, comme les articles d'une barre de menus : un titre, un nom,
+     grisée, ouverte au départ ; des boutons pour en ajouter, les monter, les descendre, les ranger l'une dans l'autre.
+     L'arbre qu'on vient de poser en a deux, pour qu'on voie ce qu'il fait.
+379. **Un clic dans l'élément choisi désigne ce que sa fiche règle** : le titre d'une colonne, une branche. La feuille le
+     cerne.
+380. **Le format 8 de `vue.ihm.json`**, pour une vue qui a un tableur ou un arbre, et pour elle seule ; le 7 est celui
+     des VI de rappel. Le format des VI ne monte pas : comme pour un cadran (décision 96), la forme est un mot que le
+     cœur garde, et l'outil d'avant dessine à sa place la forme d'office du type.
+381. **Le nœud « Propriétés » lit et écrit leurs réglages simples** — les titres, le rang, les rayures, l'ajout de
+     lignes, le suivi, les décimales, « Tout ouvert », le séparateur, l'apparence —, pas les colonnes ni les branches,
+     qui sont des listes, comme les zones d'un cadran.
+382. **La fenêtre de bureau montre un champ de texte à leur place**, jusqu'à ce qu'elle les dessine ; la fiche de la vue,
+     celle de l'élément et l'onglet « Erreurs » le disent.
+383. **Un exemple, `DemoVueTableur`** : un devis. Un arbre range le catalogue, dont les branches sont les articles d'un
+     tarif ; « Ajouter au devis » y met celui qu'on a choisi. Trois tableurs : les lignes du devis et le tarif, qui se
+     règlent, et les montants, que le diagramme calcule ; un grand afficheur donne le total.
+384. **Ce que le lot ne fait pas** : ni formule, ni tri, ni filtre ; pas d'annulation dans la fenêtre du programme — une
+     ligne retirée l'est — ; pas de variable qui reçoive la ligne ou la case choisie ; pas de couleur par case ; pas
+     d'image, ni de case à cocher, devant une branche.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -2166,8 +2281,16 @@ faisant, sans lui, et dit à la livraison ; les trois premières lui ont été a
   été choisi sans lui : la commande qui n'a pas à se voir (décision 292) ; la barre sans bord où se coller sur la
   feuille d'un VI qui n'est pas l'IHM (décision 294) ; des onglets qui suivent l'article, à la place de « Mène à »
   (décision 296) ; pas d'exemple (décision 299).
-- La suite de sa demande du 28 décembre : le lot 6, annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander
-  d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
+- Le tableur et l'arbre (décisions 360 à 384), à lui montrer sous son Windows et dans Edge : la fenêtre de
+  `DemoVueTableur` — taper dans les cases, ajouter et retirer des lignes, coller des cases venues de son tableur du
+  bureau, qui n'a pas pu s'essayer ici —, la fiche des colonnes et celle des branches ; rien de cela n'a été vu ailleurs
+  que dans Chromium. Ses deux questions restent posées, et leurs réponses changeraient le lot : ce que montre un tableur
+  — ses tableaux et ses clusters, un tableau à deux dimensions seulement, un vrai tableur avec des formules —, et d'où
+  viennent les branches d'un arbre. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un tableau de
+  clusters qui commence vide (décision 370) ; le nom d'une branche plutôt que son titre (décision 373) ; les flèches
+  qui choisissent aussitôt (décision 376). Ce que le lot ne fait pas, et qu'il peut demander : trier d'un clic sur un
+  titre, une variable qui reçoive la ligne choisie, annuler dans la fenêtre (décision 384) ; et la fenêtre de bureau,
+  qui a encore à les dessiner (décision 382).
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un

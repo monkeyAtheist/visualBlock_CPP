@@ -5,7 +5,8 @@ ne se lit pas ; une vue qui se sert d'une forme arrivée au format 4 de vue.ihm.
 gardent le leur ; les réglages d'une échelle (bornes, graduations, zones de couleur, repère) vont tels quels jusqu'à la
 page du programme ; une face-avant garde ces formes sans que le format des VI monte ; l'état et l'apparence d'un
 élément — grisé, invisible, ses lettres, son fond, sa bordure — sont dans la table, l'éditeur pose ce qu'elle dit, et le
-cœur les garde sans qu'aucun format monte ; l'exemple DemoTableauDeBord.
+cœur les garde sans qu'aucun format monte ; les conteneurs, la barre de menus, le tableur et l'arbre, chacun au format où
+il arrive ; l'exemple DemoTableauDeBord.
 
 Ce que l'échelle et l'apparence calculent (web/js/scale.js) est essayé sous Node par tests/editeur.test.mjs ; les éléments
 à l'écran, dans la fenêtre d'un programme et dans l'éditeur, par tests/test_ui_elements.py et tests/test_ui_apparence.py.
@@ -31,14 +32,17 @@ from test_vue_web import lit, ressource, verifie, vue, vue_json
 
 TABLE = json.loads(ressource("resources/ihm.elements.json").decode("utf-8"))
 EXEMPLE = os.path.join(ROOT, "examples", "DemoTableauDeBord")
-# Les formes qui tracent : elles conviennent à ce qui se trace (« plots »), et non à une classe de types.
+# Les formes qui tracent : elles conviennent à ce qui se trace (« plots »), et non à une classe de types. De même le tableur :
+# à ce qui se range en lignes et en colonnes (« tables »).
 TRACES_FORMES = ["chart", "graph", "xy"]
+A_PART = [*TRACES_FORMES, "table"]
 # Les types de ces essais, et leur classe dans « fits » : celle d'une commande, celle d'un indicateur.
 CLASSES = {"bool": ("bool", "bool"), "u8": ("number", "number"), "i32": ("number", "number"), "i64": ("number", "number"), "f32": ("number", "number"),
            "f64": ("number", "number"), "Couleur": ("enum", "enum"), "Point": ("cluster", "cluster"), "Signal": ("cluster", "cluster"), "string": ("string", "string"),
            "f64[]": ("other", "list"), "string[]": ("other", "list"), "Point[]": ("other", "list"), "c64": ("other", "other"), "mat": ("other", "other"),
            "i32[][]": ("other", "other"), "dict<string,f64>": ("other", "other")}
 ROLES = ("control", "indicator")
+EN_LIGNES = ["f64[]", "string[]", "Point[]", "mat", "i32[][]", "dict<string,f64>"]          # ceux qu'un tableur montre
 
 
 def premiere_classe(forme):
@@ -56,11 +60,11 @@ def test_la_table_se_tient():
     """Chaque forme et chaque décor dit son nom, son nom avec l'article (celui des messages de l'outil), le format de
     vue.ihm.json où il arrive, et ses réglages ; chaque réglage nommé est décrit, et chaque réglage décrit sert. Un réglage
     dit son type ; un choix, ses valeurs ; une valeur d'office est une valeur qui convient ; celui qu'un diagramme lit sans
-    pouvoir l'écrire, parce qu'il est fixé quand la fenêtre se dessine, le dit (« live » : false). Une forme arrivée au format 4
-    nomme une forme plus ancienne qui convient aux mêmes variables (« fallback ») : c'est elle qu'une fenêtre qui ne sait
-    pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait l'utilisateur d'un
-    élément lié à une commande, d'une barre de menus ou d'onglets, et la clé qui nomme alors son VI de rappel ; ce n'est pas
-    un réglage, et elle ne porte le nom d'aucun."""
+    pouvoir l'écrire, parce qu'il est fixé quand la fenêtre se dessine, le dit (« live » : false). Une forme arrivée au format 4,
+    ou après lui, nomme une forme plus ancienne qui convient aux mêmes variables (« fallback ») : c'est elle qu'une fenêtre
+    qui ne sait pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait
+    l'utilisateur d'un élément lié à une commande, d'une barre de menus ou d'onglets, et la clé qui nomme alors son VI de
+    rappel ; ce n'est pas un réglage, et elle ne porte le nom d'aucun."""
     assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "forms", "decors", "fits"}
     assert TABLE["events"] == {"on": {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
                                                                        "pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel."}}
@@ -71,7 +75,7 @@ def test_la_table_se_tient():
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():
         assert set(ligne) <= {"name", "a", "since", "fallback", "size", "upright", "keys", "defaults"}, nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8), nom
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
         for taille in ("size", "upright"):
@@ -93,24 +97,25 @@ def test_la_table_se_tient():
     assert set(cles["menus"]["of"]) == {"id", "title", "dimmed", "to", "items"} and set(cles["menus"]["of"]["items"]["of"]) == {"id", "title", "dimmed", "to", "sep"}
     # Ce qui convient à quoi : des formes de la table, sans redite ; et chaque forme convient à quelque chose.
     assert list(TABLE["fits"]) == ["bool", "number", "enum", "cluster", "string", "list", "other"]
-    conviennent = set(TRACES_FORMES)
+    conviennent = set(A_PART)
     for classe, ligne in TABLE["fits"].items():
-        assert set(ligne) <= {"control", "indicator", "plots"} and isinstance(ligne["plots"], bool), classe
+        assert set(ligne) <= {"control", "indicator", "plots", "tables"} and isinstance(ligne["plots"], bool) and ligne.get("tables", True) is True, classe
         for role in ROLES:
             noms = [f for f, _ in ligne.get(role, [])]
-            assert len(noms) == len(set(noms)) and set(noms) <= set(formes) - set(TRACES_FORMES) and all(texte for _, texte in ligne.get(role, [])), (classe, role)
+            assert len(noms) == len(set(noms)) and set(noms) <= set(formes) - set(A_PART) and all(texte for _, texte in ligne.get(role, [])), (classe, role)
             conviennent |= set(noms)
     assert "control" not in TABLE["fits"]["list"]          # un tableau à une dimension qu'on règle est de la classe « other »
     assert conviennent == set(formes)
-    # La forme de repli : pour les formes du format 4, et elles seules ; plus ancienne, et bonne partout où la forme l'est.
+    # La forme de repli : pour les formes arrivées depuis le format 4, et elles seules ; plus ancienne, et bonne partout où la
+    # forme l'est.
     for nom, ligne in formes.items():
-        assert ("fallback" in ligne) == (ligne["since"] == 4), nom
+        assert ("fallback" in ligne) == (ligne["since"] >= 4), nom
         if "fallback" in ligne:
             repli = ligne["fallback"]
             assert formes[repli]["since"] < 4, nom
             for classe, fit in TABLE["fits"].items():
                 for role in ROLES:
-                    noms = [f for f, _ in fit.get(role, [])]
+                    noms = [f for f, _ in fit.get(role, [])] + (["table"] if fit.get("tables") and role in fit else [])
                     assert nom not in noms or repli in noms, (nom, repli, classe, role)
     # Les décors n'en ont pas : la fenêtre de bureau les dessine tous, sauf le bloc de HTML, que rien ne remplace.
     assert all("fallback" not in ligne for ligne in decors.values())
@@ -141,6 +146,7 @@ console.log(JSON.stringify(out));
     for forme in TABLE["forms"]:
         classe, role = premiere_classe(forme) or ("number", "indicator")
         taille[forme] = [exemple[classe], role == "control"]
+    taille["table"] = ["f64[]", True]
     r = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps({"types": TRACES, "list": list(CLASSES), "forms": list(TABLE["forms"]), "decors": list(TABLE["decors"]),
                                                                                   "sized": taille})], cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
@@ -150,10 +156,11 @@ console.log(JSON.stringify(out));
 def test_l_editeur_dessine_ce_que_dit_la_table():
     """Ce que l'éditeur écrit à la main dans son JavaScript — parce que la page d'un programme le dessine sans rien
     demander à personne — est ce que dit la table : pour chaque type et chaque rôle, les formes offertes, dans l'ordre et
-    sous leur nom, la forme d'office en premier ; ce qui se trace en plus, là où « plots » le permet ; le nom de chaque
-    forme et de chaque décor dans la palette ; la taille d'office, couchée et debout ; les formes à échelle, celles qui
-    sont graduées d'office, celles qui prennent une couleur, celles qui portent leur texte ; l'action mécanique d'office
-    d'un bouton, d'un interrupteur ; les couleurs qui ont un nom."""
+    sous leur nom, la forme d'office en premier ; puis le tableur, pour ce qui se range en lignes et en colonnes, là où
+    « tables » le permet ; ce qui se trace en plus, là où « plots » le permet ; le nom de chaque forme et de chaque décor
+    dans la palette ; la taille d'office, couchée et debout ; les formes à échelle, celles qui sont graduées d'office,
+    celles qui prennent une couleur, celles qui portent leur texte ; l'action mécanique d'office d'un bouton, d'un
+    interrupteur ; les couleurs qui ont un nom."""
     if not shutil.which("node"):
         pytest.skip("node n'est pas installé")
     editeur = de_l_editeur()
@@ -161,8 +168,10 @@ def test_l_editeur_dessine_ce_que_dit_la_table():
     for typ, classes in CLASSES.items():
         for role, classe in zip(ROLES, classes):
             offertes = editeur["fits"][typ][role]
-            assert [paire for paire in offertes if paire[0] not in TRACES_FORMES] == TABLE["fits"][classe][role], (typ, role)
+            tableur = [["table", "Tableur"]] if typ in EN_LIGNES else []
             en_plus = [f for f, _ in offertes if f in TRACES_FORMES]
+            assert offertes[:len(offertes) - len(en_plus)] == TABLE["fits"][classe][role] + tableur, (typ, role)
+            assert not tableur or TABLE["fits"][classe].get("tables"), (typ, role)
             assert not en_plus or (role == "indicator" and TABLE["fits"][classe]["plots"]), (typ, role, en_plus)
             tracent[classe] = tracent[classe] or bool(en_plus)
     assert tracent == {classe: ligne["plots"] for classe, ligne in TABLE["fits"].items()}
@@ -353,7 +362,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "knob": ["font", "bold", "italic", "ink", "labelInk", "fill", "border"], "gauge": ["font", "bold", "italic", "ink", "labelInk"],
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
-        "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord,
+        "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord, "table": lettres + bord, "tree": lettres + bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
 
@@ -363,10 +372,10 @@ def test_les_conteneurs_dans_la_table():
     élément peut dire ce qui le contient (« in ») et, dans des onglets, son onglet (« page ») : ce sont des clés communes.
     Des onglets disent leur liste (« pages » : un nom et un titre par onglet) et la place de leur barre (« side » : en
     haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre. L'un et l'autre prennent l'état et
-    l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée depuis."""
+    l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée avec eux."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 5} == {"panel": [5, [240, 160]], "tabs": [5, [320, 200]]}
-    assert all(ligne["since"] < 5 for ligne in TABLE["forms"].values())
+    assert all(ligne["since"] != 5 for ligne in TABLE["forms"].values())
     assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == decors["frame"]["keys"][1:]
     assert {c: cles[c]["type"] for c in ("in", "page", "pages", "side")} == {"in": "string", "page": "string", "pages": "list", "side": "choice"}
     assert [v for v, _ in cles["side"]["values"]] == ["top", "bottom", "left", "right", "none"] and cles["side"]["default"] == "top"
@@ -377,7 +386,7 @@ def test_la_barre_de_menus_dans_la_table():
     """Une barre de menus est un décor arrivé au format 6 de vue.ihm.json, avec sa taille d'office, couchée. Elle dit ses
     menus (« menus » : pour chacun son nom, son titre, s'il est grisé, l'écran où il mène, et ses articles — de même, ou
     un séparateur) et le bord où elle se colle (« dock » : en haut d'office, en bas, à gauche, à droite). Elle prend l'état
-    et l'apparence d'un cadre, sans lettres grasses d'office. Rien n'est arrivé après elle."""
+    et l'apparence d'un cadre, sans lettres grasses d'office. Aucune forme n'est arrivée avec elle."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 6} == {"menu": [6, [320, 30]]}
     assert decors["menu"]["keys"][:2] == ["menus", "dock"] and decors["menu"]["keys"][2:] == decors["frame"]["keys"][1:] and "defaults" not in decors["menu"]
@@ -386,7 +395,30 @@ def test_la_barre_de_menus_dans_la_table():
     assert {c: x["type"] for c, x in cles["menus"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "items": "list"}
     assert {c: x["type"] for c, x in cles["menus"]["of"]["items"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "sep": "bool"}
     assert {c for c in cles if c in decors["menu"]["keys"] and c not in decors["frame"]["keys"]} == {"menus", "dock"}
-    assert max(ligne["since"] for ligne in {**TABLE["forms"], **decors}.values()) == 6
+    assert all(ligne["since"] != 6 for ligne in TABLE["forms"].values())
+
+
+def test_le_tableur_et_l_arbre_dans_la_table():
+    """Un tableur et un arbre sont deux formes arrivées au format 8 de vue.ihm.json, avec leur taille d'office ; une fenêtre
+    qui ne les dessine pas montre un champ de texte. Le tableur va à ce qui se range en lignes et en colonnes — un tableau,
+    une grille, une matrice, un dictionnaire —, et dit ses colonnes (« cols » : un nom, un titre, une largeur, des décimales,
+    si on la voit), ses titres, le rang de ses lignes, une ligne sur deux rayée, si l'on y ajoute des lignes, s'il suit la
+    fin. L'arbre va à un texte, le nom de la branche choisie, et dit ses branches (« nodes » : un nom, un titre, si elle est
+    grisée, si elle est ouverte au départ, et les siennes), ou la variable qui les donne (« more ») et ce qui en sépare les
+    morceaux (« sep »). Rien n'est arrivé après eux."""
+    cles, formes, fits = TABLE["keys"], TABLE["forms"], TABLE["fits"]
+    assert {f: [ligne["since"], ligne["fallback"], ligne["size"]] for f, ligne in formes.items() if ligne["since"] == 8} == {"table": [8, "text", [320, 180]], "tree": [8, "text", [220, 200]]}
+    assert [classe for classe, ligne in fits.items() if ligne.get("tables")] == ["list", "other"]
+    assert [(classe, role) for classe, ligne in fits.items() for role in ROLES if "tree" in dict(ligne.get(role, []))] == [("string", "control"), ("string", "indicator")]
+    propres = {"table": ["cols", "head", "rowNums", "stripes", "addRows", "follow"], "tree": ["nodes", "sep", "unfolded"]}
+    for forme, attendues in propres.items():
+        assert [c for c in cles if c in formes[forme]["keys"] and not any(c in ligne["keys"] for autre, ligne in {**formes, **TABLE["decors"]}.items() if autre != forme)] == attendues, forme
+    assert "more" in formes["tree"]["keys"] and cles["more"]["type"] == "vars" and {"digits", "base"} <= set(formes["table"]["keys"])
+    assert {c: x["type"] for c, x in cles["cols"]["of"].items()} == {"id": "string", "title": "string", "w": "int", "digits": "int", "hidden": "bool"}
+    assert {c: x["type"] for c, x in cles["nodes"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "open": "bool", "items": "list"}
+    assert {c: cles[c]["default"] for c in ("head", "rowNums", "stripes", "addRows", "follow", "sep", "unfolded")} == {
+        "head": True, "rowNums": True, "stripes": False, "addRows": True, "follow": False, "sep": "/", "unfolded": False}
+    assert max(ligne["since"] for ligne in {**formes, **TABLE["decors"]}.values()) == 8
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

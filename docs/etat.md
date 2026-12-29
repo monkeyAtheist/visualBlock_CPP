@@ -19,13 +19,13 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
 | Format des VI | 50 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 529 (`resources/core.blocks.json`) |
-| Exemples | 52 (`examples/`) |
+| Exemples | 53 (`examples/`) |
 | Sujets de l'aide | 53 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 39 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 61 fichiers, 51 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 70 fichiers, 42 000 lignes (`web/js/` : 68 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 208 suites pytest, un peu moins de 2 900 essais, 125 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 73 fichiers, 44 000 lignes (`web/js/` : 71 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 211 suites pytest, un peu plus de 2 900 essais, 128 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -69,10 +69,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   s'ouvre, au choix, dans la fenêtre d'un navigateur ou dans une fenêtre de bureau, que le programme crée et dessine
   lui-même avec SDL3 et Dear ImGui — ni navigateur, ni page, ni serveur local. Le même designer, le même modèle, les mêmes
   variables ; quatre réglages de fenêtre de plus (croix inactive, taille fixe, fenêtre qui reste où elle s'ouvre, premier
-  plan) et l'icône de la fenêtre (`DemoVueBureau`). Elle dessine tous les éléments du designer, l'état et l'apparence
-  qu'on leur règle, les panneaux, les onglets et la barre de menus. Les deux bibliothèques sont dans `tiers/`, à côté de
-  l'outil. Essayée sous Linux, sur un écran virtuel, et sous Wine ; ni sous un vrai Windows, ni avec le MinGW de
-  l'utilisateur ; MSVC est refusé.
+  plan) et l'icône de la fenêtre (`DemoVueBureau`). Elle dessine tous les éléments du designer, sauf le tableur et
+  l'arbre, que remplace encore un champ de texte ; l'état et l'apparence qu'on leur règle, les panneaux, les onglets et la
+  barre de menus. Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée sous Linux, sur un écran virtuel,
+  et sous Wine ; ni sous un vrai Windows, ni avec le MinGW de l'utilisateur ; MSVC est refusé.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -106,6 +106,16 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   couleur de son libellé, son fond, sa bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web
   comme sur la face-avant d'un VI. C'est le troisième lot de la demande du 28 décembre. Essayé sous Linux dans
   Chromium ; ni dans Edge, ni sous un vrai Windows, où sont les polices qu'on y nommera.
+- **Un panneau, des onglets, une barre de menus** (après la 0.62.0, pas encore dans une version livrée) : deux éléments
+  qui en contiennent d'autres, et une barre qui se colle en haut, en bas ou sur un côté, dont l'article choisi écrit son
+  nom dans une variable — dans une vue web (`DemoVueOnglets`, `DemoVueMenus`) comme sur la face-avant d'un VI. Ce sont les
+  quatrième et cinquième lots de la demande du 28 décembre. Essayés sous Linux dans Chromium ; ni dans Edge, ni sous un
+  vrai Windows.
+- **Un tableur et un arbre** (après la 0.62.0, pas encore dans une version livrée) : un tableau de clusters, un tableau à
+  deux dimensions, une matrice, un dictionnaire montrés en lignes et en colonnes, et réglés case par case ; un texte
+  choisi parmi des branches rangées les unes dans les autres — dans une vue web (`DemoVueTableur`) comme sur la
+  face-avant d'un VI. C'est le sixième et dernier lot de la demande du 28 décembre. Essayés sous Linux dans Chromium ;
+  ni dans Edge, ni sous un vrai Windows, et la fenêtre de bureau ne les dessine pas encore.
 - **Les VI de rappel** (après la 0.62.0, pas encore dans une version livrée) : une commande de l'IHM, une barre de menus
   ou des onglets nomment un VI du projet, que le programme appelle à chaque geste de l'utilisateur ; trois blocs
   exécutent l'IHM, « Exécuter l'IHM », « Traiter les événements », « Quitter l'IHM » (`DemoRappels`). Ils valent pour la
@@ -1752,6 +1762,68 @@ l'outil d'avant.
 qui reçoit l'article n'a pas à se voir sur la feuille ; la barre ne se colle qu'à un bord de la fenêtre du programme ;
 des onglets qui suivent l'article, à la place de « Mène à ».
 
+## Après la 0.62, pas encore dans une version : un tableur et un arbre
+
+Trois mots de sa demande du 28 décembre à 20 h 26 (temps universel) — « un tableurs, des tree » —, et le sixième des
+six lots qui lui ont été annoncés. Annoncé le 29 décembre à 14 h 59, avec deux cartes : ce que montre et règle un
+tableur, d'où viennent les branches d'un arbre. Il n'avait répondu ni aux cartes ni à l'annonce quand le lot a été
+fait : il suit le choix conseillé de chacune, comme il le lui avait été dit (`docs/face-avant.md`, où les cartes sont en
+entier, et les décisions 360 à 384). Fait le 29 décembre, sans changer le numéro de version, dans une vue web et sur la
+face-avant d'un VI, et dans `main` depuis 19 h 08 (la pull request 22) :
+- **un tableur** montre une variable en lignes et en colonnes : un tableau de clusters — un élément par ligne, un champ
+  par colonne —, un tableau simple, un tableau à deux dimensions, une matrice, un dictionnaire. Une commande en règle
+  les cases, chacune selon son type, avec les touches d'un tableur du bureau ; elle ajoute, retire et déplace des
+  lignes ; elle copie et colle des cases en échangeant du texte avec les tableurs du bureau. Un indicateur les montre,
+  et l'on en choisit pour les copier ;
+- **un arbre** est une forme d'un texte : la variable vaut le nom de la branche choisie. Ses branches sont dessinées dans
+  la fiche, ou données en marche par un tableau de textes du diagramme, un chemin par branche. Un indicateur montre celle
+  que le diagramme nomme ;
+- **un geste, une valeur** : une case validée, une ligne ajoutée envoient le tableau entier, une fois, par le chemin de
+  tout réglage ; une structure d'événements l'entend de même. Ce que le programme écrit pendant une saisie ne la
+  dérange pas ;
+- **seul ce qu'on voit est dessiné** : vingt mille lignes, vingt mille branches défilent comme vingt. Une case réglée
+  renvoie pourtant toute la valeur : une seconde pour vingt mille lignes de douze colonnes, mesurée ici ;
+- **la fiche** règle une colonne à la fois — son titre, sa largeur, ses décimales, cachée, sa place —, une branche à la
+  fois ; un clic dans l'élément choisi, sur la feuille ou sur le canevas, désigne la colonne ou la branche, qu'elle
+  cerne ;
+- **l'aperçu et la page reprise à la main les connaissent** ; dans le programme simulé de l'aperçu, un tableau de
+  clusters, qui n'avait pas de saisie, se règle par un tableur ;
+- **le modèle** : le format 8 de `vue.ihm.json`, pour une vue qui a l'un ou l'autre et pour elle seule — le 7 est celui
+  des VI de rappel. Le format des VI ne monte pas. **Leurs mesures sont écrites** (`docs/architecture.md`, § 4,
+  « Tableur et arbre »), pour la fenêtre de bureau, qui les dessinera ; d'ici là elle montre un champ de texte à leur
+  place, et l'outil le dit, élément par élément ;
+- **trois modules de plus** : `web/js/table.js` et `web/js/tree.js`, que la page d'un programme emporte ;
+  `web/js/treeedit.js`, ce que les deux éditeurs font d'une branche. Le cœur (`src/view.cpp`) lit les branches, écarte en
+  le disant ce qui ne tient pas, et lie la variable qui les donne. Le C++ du runtime ne bouge pas ;
+- **un exemple de plus, `DemoVueTableur`** — un devis : un catalogue en arbre, trois tableurs — et trois suites de plus,
+  `tests/test_vue_tableur.py` (12 essais), `tests/test_ui_vue_tableur.py` (21) et
+  `tests/test_ui_vue_arbre.py` (14). L'aide (« Face-avant », « Vue web ») et le mode
+  d'emploi (`README.md`, « Un tableur, un arbre ») le disent, avec deux captures (`docs/tableur.png`,
+  `docs/vue-tableur.png`).
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium). 124 suites jouées sur une copie figée, les 89 de l'éditeur et 35 du
+cœur et du runtime : 1 172 essais passent ; un a échoué, qui lisait dans l'aide deux phrases corrigées entre-temps : il
+les suit, et passe. La fenêtre de bureau (`tests/test_vue_bureau.py`, 76 essais) avait été jouée juste avant, sur le
+même C++. `tools/controles.sh` : sans remarque. Les suites du lot et leurs voisines, rejouées sur les ressources
+embarquées : 15 suites, 187 essais. L'un d'eux y a lu une case avant que l'aperçu ne l'ait reçue — rejoué en boucle sous
+charge, 7 fois sur 60, et la valeur arrive toujours, en moins d'un dixième de seconde — : il l'attend. Le C++ généré des
+51 exemples d'avant, 1 007 fichiers, par l'outil de `main` et par celui-ci : le même, à la page embarquée près. La
+fenêtre de l'exemple, le canevas et la fiche regardés dans les deux thèmes.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile ; copier et coller avec un vrai
+tableur du bureau, dont le texte échangé suit la forme. Les 83 autres suites, celles du cœur et du runtime que le lot ne
+touche pas, n'ont pas été rejouées ; la chaîne complète, `tools/verifier.sh`, non plus.
+**Limites.** Un tableur montre une variable : ni formule, ni tri, ni filtre, ni couleur par case. Un tableau de clusters
+commence vide, un VI n'en gardant pas de valeur initiale : le diagramme écrit ses premières lignes. Un cluster dans une
+case s'y lit sans s'y régler ; un tableau de trois dimensions ou plus n'a pas de tableur. Rien ne s'annule dans la fenêtre
+du programme. Le diagramme ne sait ni la ligne ni la case choisies, ni quelles branches sont ouvertes. Un nœud
+« Propriétés » ne règle ni les colonnes ni les branches, qui sont des listes. Une vue qui a un tableur ou un arbre ne
+s'ouvre pas dans l'outil d'avant.
+**Choisi sans lui, et modifiable** : les décisions 360 à 384 de `docs/face-avant.md`, les deux cartes d'abord, qui
+attendent toujours sa réponse. Ce qui pèse le plus : un tableur montre les tableaux et les clusters du diagramme, plutôt
+qu'une feuille de calcul à lui ; les branches d'un arbre viennent de sa fiche ou d'une variable ; le diagramme reçoit le
+nom d'une branche, pas son titre ; les flèches choisissent aussitôt.
+
 ## Après la 0.62, pas encore dans une version : les VI de rappel
 
 Demandé le 28 décembre à 20 h 26 (temps universel), dans le message qui demande d'enrichir les IHM — « Il serait bien
@@ -1789,7 +1861,14 @@ essais complétés ; 26 autres se rejouent à chaque passe des essais du runtime
 est celui de `main`, à la copie de `fl_events.h` près, dans `DemoEvenements`. `DemoRappels`, compilé par MinGW-w64,
 s'exécute sous Wine. La fiche et l'exemple ont été regardés en clair et en sombre. `tools/controles.sh` ne signale rien.
 
-**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox ; une passe complète des 208 suites (`tools/verifier.sh`).
+**Réuni avec le tableur et l'arbre**, entrés dans `main` à 19 h 08 pendant que ce lot attendait : les deux ont leur VI
+de rappel comme toute commande, sans une ligne de code de plus. Pour un tableur, la valeur est le tableau entier, à
+chaque case validée ; pour un arbre, le nom de la branche. Trois essais le tiennent, dans le programme et dans les deux
+éditeurs. Les 57 suites que la réunion touche, 31 de l'éditeur et 26 du cœur et du runtime, jouées sur une copie figée :
+895 essais passent ; un a échoué, dans l'essai — il écrivait une vue « au format à venir » avec le format 8, celui du
+tableur à présent —, corrigé et rejoué. `tools/controles.sh` : sans remarque.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox ; une passe complète des 211 suites (`tools/verifier.sh`).
 **Limites.** Un seul événement, la valeur changée : ni le clic, ni la touche, ni le focus, ni la fermeture de la
 fenêtre, qui rend la main. Rien n'est appelé tant que le diagramme n'exécute pas l'IHM : c'est signalé. Les VI
 s'exécutent l'un après l'autre dans le fil qui l'exécute ; la file garde 4 096 gestes, et le plus ancien s'efface
@@ -1988,8 +2067,9 @@ un vrai Windows, ni avant ni après.
   `DemoTableauDeBord`, dans Edge : le cadran, le bouton rotatif à la souris, la fenêtre sombre. Ce qui a été choisi sans
   lui, à lui dire (`docs/face-avant.md`, décisions 84 à 98) ; ce qui pèse le plus : un nombre garde son point, quand son
   image écrit une virgule ; une barre prend d'un coup la couleur de la zone où est sa valeur ; un cadran ne se règle pas,
-  c'est le bouton rotatif qui règle. Et avant les lots suivants : ce qu'il attend d'un panneau « à la façon d'un
-  labwindows/CVI », ce que fait une entrée de la barre de menus, et quelles données montrent le tableur et l'arbre.
+  c'est le bouton rotatif qui règle. Des trois questions gardées pour les lots suivants, deux ont eu leur
+  réponse le 29 décembre — ce qu'est un panneau, ce que fait un article de menu — ; celles du tableur et de l'arbre
+  l'attendent encore (plus bas).
 - **Ranger les éléments** (nuit du 28 au 29 décembre), deuxième lot de la même demande, annoncé à 23 h 13 et fait sans
   sa réponse. À essayer chez lui, dans Edge : sur une face-avant en « Modifier », le cadre de sélection et « Aligner… » ;
   dans l'onglet « Vue web », « Centrer en X », « Même largeur », un élément seul centré dans la fenêtre. Ce qui a été
@@ -2064,6 +2144,15 @@ un vrai Windows, ni avant ni après.
   de menus », au clic droit sur la feuille en « Modifier », puis dans la fenêtre d'un programme dont cette face-avant est
   l'IHM. Ce qui y pèse le plus : la commande de texte qui reçoit l'article, et qui n'a pas à se voir ; une barre qui ne
   se colle qu'à un bord de la fenêtre du programme, d'un panneau ou d'onglets.
+- **Un tableur et un arbre** (29 décembre), sixième lot de la même demande, annoncé à 14 h 59 avec deux cartes et fait
+  sans sa réponse. **Les deux cartes l'attendent**, et changeraient le lot : ce que montre un tableur — ses tableaux et
+  ses clusters, ce qui est fait ; un tableau à deux dimensions seulement ; un vrai tableur, avec des formules —, et d'où
+  viennent les branches d'un arbre — de la fiche ou d'une variable, ce qui est fait ; de l'une des deux seulement. À
+  essayer chez lui avec `DemoVueTableur`, dans Edge : taper dans les cases, ajouter et retirer des lignes, coller des
+  cases copiées dans son tableur du bureau, choisir un article dans l'arbre, en ajouter un au tarif ; et dans l'onglet
+  « Vue web », la fiche des colonnes et celle des branches. Ce qui a été choisi sans lui, à lui dire
+  (`docs/face-avant.md`, décisions 360 à 384) ; ce qui pèse le plus : un tableau de clusters commence vide ; le
+  diagramme reçoit le nom d'une branche ; pas d'annulation dans la fenêtre du programme.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -2131,39 +2220,58 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Quatorze suites écrivent un VI « au format à venir » (51 aujourd'hui) :
+  pas reste lisible par la version d'avant. Quinze suites écrivent un VI « au format à venir » (51 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 88
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 90
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
-  échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`, la
-  même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
-  (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoRappels` de même (700 px). Trois essais de `tests/test_api.py` et
-  un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à avancer avec elle.
+  échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
+  la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
+  (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueTableur` et `DemoRappels` de même, chacun de son côté (700 px).
+  Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils
+  sont à avancer avec elle.
+- **Un bouton refait à chaque valeur reçue perd des clics.** Un programme écrit vingt fois par seconde, un clic dure
+  un dixième de seconde : si l'élément que tient la souris est remplacé entre l'appui et le relâchement, le navigateur
+  ne fait pas de clic. Le bouton « + Ligne » d'un tableur l'était ; trouvé en relisant, et tenu par un essai qui écrit
+  entre les deux (`test_le_programme_ecrit_pendant_un_clic`, `tests/test_ui_vue_tableur.py`).
 - **Git réunit sans un mot deux changements identiques.** Deux lots écrits à part font chacun passer un compte de 46 à
   47 : une fois réunis, il en faut 48, et git laisse 47 sans signaler de conflit. Au report des lots 3 à 5 sur `main`,
   des comptes d'exemples étaient faux ainsi dans deux essais et dans ce document. Après une réunion, chercher aussi les
   comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
-  quatorze essais qui écrivent le format à venir.
+  quinze essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
   `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (53
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
-- **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Quatre essais écrivent une vue « au
+- **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Cinq essais écrivent une vue « au
   format d'après » pour voir l'outil la refuser (`tests/test_vue_dessinee.py`, deux fois ; `tests/test_vue_ecrans.py` ;
-  `tests/test_vue_web.py`) : ils avancent avec `kViewFormat`. Un décor de plus entre aussi dans ce que d'autres suites
-  écrivent en entier : la palette et le menu du fond (`tests/test_ui_vue_dessinee.py`, `tests/test_ui_globales_ihm.py`),
-  et l'essai qui dessine chaque forme avec chaque réglage (`GARNI`, `tests/test_ui_apparence.py`). De même une ligne
-  de plus au menu de la feuille d'une face-avant : trois essais l'écrivent en entier (`tests/test_ui_face_avant.py`,
-  `tests/test_ui_globales_ihm.py`, `tests/test_ui_graphes.py`), et c'est la passe de l'éditeur qui les a montrés.
+  `tests/test_vue_web.py` ; `tests/test_rappels.py`) : ils avancent avec `kViewFormat`. Quand deux lots se réunissent,
+  le format à venir de l'un est celui de l'autre : le dernier de ces essais refusait une vue au format 8, qui se lit
+  depuis le tableur. Un décor de plus entre aussi dans ce que d'autres suites écrivent en entier : la palette et le menu
+  du fond (`tests/test_ui_vue_dessinee.py`, `tests/test_ui_globales_ihm.py`), et l'essai qui dessine chaque forme avec
+  chaque réglage (`GARNI`, `tests/test_ui_apparence.py`). De même une ligne de plus au menu de la feuille d'une
+  face-avant : trois essais l'écrivent en entier (`tests/test_ui_face_avant.py`, `tests/test_ui_globales_ihm.py`,
+  `tests/test_ui_graphes.py`), et c'est la passe de l'éditeur qui les a montrés.
 - **Dans un conteneur, une place a deux mesures.** Celle du modèle se compte du coin de l'intérieur du conteneur ; celle
   qu'on voit, du coin de la feuille. Deux fautes du lot en venaient, vues en écrivant ses essais : un conteneur qu'on
   tirait par un de ses éléments choisis, et des places attendues calculées à la main dans un essai. Sur le canevas, un
   geste lit la place vue (`placeOf`) et écrit la place du modèle (`originOf`) ; dans un essai, la place d'un élément
   caché — sur un onglet qu'on ne voit pas — est nulle : on montre son onglet avant de la lire.
+- **Un geste ne règle qu'une valeur, une fois.** Un tableur qui validait une case puis ajoutait une ligne réglait sa
+  variable deux fois dans le même instant. Les deux réglages reviennent du programme l'un après l'autre : le premier
+  écho, déjà périmé, remettait un instant le tableau d'avant, et la saisie ouverte sur la ligne neuve s'y perdait. Ce qui
+  suit un geste — la case d'après, la ligne de plus — se calcule sur la valeur neuve, et rien n'est réglé avant la fin
+  (`commit`, `web/js/table.js`).
+- **Ce qui se dessine à sa taille se dessine après elle.** Un tableur et un arbre ne dessinent que les lignes qu'on voit :
+  ils attendent de connaître leur hauteur, qu'un `ResizeObserver` leur dit à l'image suivante. Un essai qui les lit juste
+  après un redessin lit l'élément d'avant, ou rien : il attend ce qu'il lit, comme pour un graphe.
+- **Un essai de pixels qui échoue à chaque fois peut dire vrai.** `test_le_bouton_rotatif` a lu 43,5 V au lieu de 44 dès
+  qu'une règle de style de ce lot a déplacé le dessin d'un cinquième de pixel : une règle trop large, qui touchait les
+  autres formes. Elle ne vaut plus que pour celles qui défilent. L'essai, lui, visait entre deux crans : il vise
+  maintenant le milieu d'un cran. Mesurer le dessin avec et sans le lot, avant de toucher à l'un ou à l'autre.
 - **Une clé de fiche se cherche avant de se prendre.** Les champs des onglets s'appelaient d'abord `vi-tab-…`, quand
   `vi-tab` est déjà le rang de tabulation : les deux se confondaient. Ils s'appellent `vi-pages-…`.
 - **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le

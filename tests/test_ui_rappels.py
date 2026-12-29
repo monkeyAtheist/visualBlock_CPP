@@ -36,6 +36,7 @@ from test_ui_variables import count_requests, inspector
 from test_ui_vue_dessinee import choisit as choisit_dans_la_vue, choisit_aussi, enregistre, fiche, ouvre_la_vue, pose, sur_le_disque
 from test_ui_vue_web import fenetre, ferme  # noqa: F401
 from test_variables import const, rd, var, wr
+from test_vue_tableur import ARBRE as BRANCHES, TYPES
 from test_vue_web import vue
 
 
@@ -729,6 +730,63 @@ def test_une_barre_de_menus_et_des_onglets(app):  # noqa: F811
     pose(page, "menus").click(button="right", position={"x": 300, "y": 4})
     page.locator(".menu-item", has_text="Ouvrir son VI de rappel, « Noter »").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Noter")
+
+
+REGLEES = [var("lignes", "lignes", "Voie[]", "in"), var("branche", "branche", "string", "in", "")]
+
+
+def test_un_tableur_et_un_arbre(app):  # noqa: F811
+    """Un tableur et un arbre d'une vue ont le champ comme toute commande. « Nouveau VI de rappel… » crée le VI du type de
+    leur variable : pour un tableur, le tableau entier, ici de clusters. La vue garde leur VI au format 8, qui est le leur,
+    et l'outil n'y trouve rien à redire."""
+    srv, page = app
+    tableur = {"id": "voies", "kind": "table", "var": "lignes", "x": 140, "y": 20, "w": 400, "h": 150}
+    arbre_ = {"id": "plan", "kind": "tree", "var": "branche", "x": 140, "y": 190, "w": 200, "h": 120, "nodes": BRANCHES}
+    d = ouvre(srv, page, [], modele=dessin([tableur, arbre_, ARRET]), principal=lambda e: execute(e, REGLEES), types=TYPES)
+    ouvre_la_vue(page, "Banc")
+    libre = {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [NOUVEAU]}
+    choisit_dans_la_vue(page, "plan")
+    assert rappel(page, "vi") == libre
+    nomme(page, "Noter", "vi")
+    choisit_dans_la_vue(page, "voies")
+    assert rappel(page, "vi") == libre
+    boite = nouveau(page, "vi")
+    assert boite.locator("input").input_value() == "Au changement de lignes"
+    page.keyboard.press("Enter")
+    expect(page.locator(".tab.active .tab-name")).to_have_text("Au changement de lignes")
+    expect(page.locator(".node.k-var")).to_have_count(4)
+    assert [n[1] for n in lectures(page)] == ["string", "cluster", "cluster", "i32"]
+    save(page)
+    assert [v["type"] for v in saved_vi(srv, "Banc", "Au changement de lignes")["variables"]] == ["string", "Voie[]", "Voie[]", "i32"]
+    revient_a_la_vue(page)
+    expect(inspector(page, "vi-on")).to_have_value("Au changement de lignes")
+    enregistre(page)
+    assert sur_le_disque(d)["format"] == 8 and nommes(d) == {"voies": "Au changement de lignes", "plan": "Noter", "arret": "Quitter"}
+    code, dit = cli("check", d)
+    assert code == 0 and "avertissement" not in dit, dit
+
+
+def test_un_tableur_et_un_arbre_d_une_face_avant(app):  # noqa: F811
+    """Sur la face-avant d'un VI de même : la forme d'une commande se change en tableur, en arbre, et son VI de rappel la
+    suit. Le VI passe au format 50, qu'aucune des deux formes ne demande."""
+    srv, page = app
+    d = ouvre(srv, page, [{"var": "lignes", "x": 20, "y": 80, "on": "Noter"}, {"var": "branche", "x": 20, "y": 300, "on": "Quitter"}], principal=lambda e: execute(e, REGLEES), types=TYPES)
+    face(page)
+    modifier(page)
+    for cle, forme, vi in (("v:lignes", "table", "Noter"), ("v:branche", "tree", "Quitter")):
+        choisit(page, cle)
+        inspector(page, "fa-style").select_option(forme)
+        expect(element(page, cle).locator(".fe-table, .fe-tree")).to_have_count(1)
+        assert rappel(page) == {"vi": vi, "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [f"Ouvrir « {vi} »", NOUVEAU]}
+    nomme(page, "Noter")
+    save(page)
+    ecrit = saved_vi(srv, "Banc", "Main")
+    assert ecrit["format"] == 50 and enregistres(srv) == {"lignes": "Noter", "branche": "Noter"}
+    assert [(e.get("var"), e.get("style")) for e in ecrit["panel"]["items"]] == [("lignes", "table"), ("branche", "tree")]
+    code, dit = cli("check", d)
+    assert code == 0 and "avertissement" not in dit, dit
+    code, dit = cli("gen", d, "--face", "Main")
+    assert code == 0 and "fl_rappels.cpp" in dit, dit
 
 
 def test_un_message_mene_a_l_element_de_la_vue(app):  # noqa: F811

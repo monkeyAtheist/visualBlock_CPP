@@ -173,9 +173,10 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
   clé par événement à côté de `on` ; la structure d'événements les écoute aussi. Le nœud « Méthode » — donner le focus à
   un champ, effacer un graphe, fermer la fenêtre, la mettre au premier plan — demande un canal d'ordres vers la fenêtre,
   sur le modèle des boîtes de dialogue.
-- 4.4, la suite : à mesure que le lot 5 apporte des contrôles — tableur, arbre —, leurs propriétés et leurs événements
-  (cellule changée, ligne choisie). Les onglets, les panneaux et les menus ont déjà les leurs : leurs réglages par le
-  nœud « Propriétés » ; l'onglet changé et l'article choisi par leur variable, en « valeur changée ». La fenêtre de
+- 4.4, la suite : les propriétés et les événements des contrôles du lot 5. Les onglets, les panneaux, les menus, le
+  tableur et l'arbre ont déjà les leurs : leurs réglages par le nœud « Propriétés », sauf ceux qui sont des listes ;
+  l'onglet changé, l'article et la branche choisis, la valeur d'un tableur par leur variable, en « valeur changée ».
+  Restent ceux que rien ne dit : la case changée, la ligne choisie d'un tableur, la branche qu'on ouvre. La fenêtre de
   bureau à parité ; les références d'éléments, qui servent à écrire un sous-VI valable pour plusieurs éléments.
 
 **Où.** Fait pour 4.1 : le runtime (`resources/panel_events.h`, `fl_events.h` ; `panel_transport.cpp`, où `/set` passe
@@ -215,7 +216,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, puis pour la face-avant d'un VI (format 49 des VI), sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour |
-| 5.6 | Un tableur et un arbre | à faire |
+| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes restées sans réponse ; une fenêtre de bureau montre encore un champ de texte à leur place |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
 une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Menés à
@@ -224,8 +225,8 @@ bureau (SDL).
 
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
-  menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre). Restent la table (un tableau de
-  clusters réglé case par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de
+  menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre), et le tableur et l'arbre
+  (lot 5.6, le même jour). Restent l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de
   tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
   eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
   énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
@@ -247,7 +248,12 @@ bureau (SDL).
   clic droit sur un élément ; un article que le diagramme grise, cache ou renomme pendant l'exécution ; une barre de
   menus qui pousse les autres éléments au lieu de les couvrir, et qui suit la fenêtre du programme quand on l'agrandit ;
   une fonction de `filaire` qui choisit un article. Et, pour la face-avant : un exemple qui montre une face-avant à
-  barre de menus ; copier ou dupliquer une barre ; son rang dans l'ordre de tabulation.
+  barre de menus ; copier ou dupliquer une barre ; son rang dans l'ordre de tabulation. Et en faisant le lot 5.6 : des
+  formules, un vrai tableur — une des réponses de la carte du 29 décembre, 14 h 59, qui attend la sienne — ; trier d'un
+  clic sur un titre, filtrer ; une variable qui reçoive la ligne ou la case choisie, une autre les branches ouvertes ;
+  annuler dans la fenêtre du programme ; une couleur par case ou par ligne ; un cluster réglé dans sa case ; une valeur
+  initiale pour un tableau de clusters, que le VI garderait ; un tableau réglé sans renvoyer toute sa valeur ; une image,
+  une case à cocher devant une branche ; des branches qu'on déplace à la souris.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -290,11 +296,20 @@ La même barre sur la face-avant d'un VI : `web/js/sheet.js` (`wireBar`, `articl
 les deux éditeurs font d'une barre — la garder collée, ses menus, leur part de la fiche — est dans
 `web/js/menuedit.js`, à qui chacun dit ce qui lui est propre (`host`). Sa variable s'y appelle `menuVar`. Deux suites :
 `tests/test_face_menus.py`, `tests/test_ui_face_menus.py`.
+Un tableur, un arbre : deux formes de la table (`table`, `tree` ; `cols`, `head`, `rowNums`, `stripes`, `addRows`,
+`follow` ; `nodes`, `more`, `sep`, `unfolded`), qu'offre `"tables": true` aux tableaux, et qu'un texte a parmi les
+siennes. Chacune a son module, en deux moitiés — ce qui se calcule sans la page, que l'essai sous Node tient, puis le
+dessin — : `web/js/table.js`, `web/js/tree.js`. Leur fiche est dans `web/js/elementfields.js` (`columnFields`,
+`treeFields`) et `web/js/treeedit.js`. Le cœur lit les branches (`readTrees`, `src/view.cpp`) et lie la variable qui les
+donne (`viewLinks`). Trois suites : `tests/test_vue_tableur.py`, `tests/test_ui_vue_tableur.py`,
+`tests/test_ui_vue_arbre.py`.
 
-**À lui demander.** Pour le tableur et l'arbre : quelles données ils montrent — un tableau
-de clusters, un tableau à deux dimensions, un dictionnaire. Les deux cartes du 29 décembre ont leur réponse, donnée le
-même jour à 10 h 36 et 10 h 37 : un panneau est une zone fixe, un article de menu écrit son nom dans une variable de
-texte — ce qui était fait. Et ce que les lots 5.1 et 5.2 ont choisi
+**À lui demander.** Les deux cartes du 29 décembre à 14 h 59, qui attendent sa réponse : ce que montre et règle un
+tableur — ses tableaux et ses clusters, ce qui est fait ; un tableau à deux dimensions seulement ; un vrai tableur, avec
+des formules —, et d'où viennent les branches d'un arbre — de la fiche ou d'une variable, ce qui est fait ; de l'une des
+deux seulement. Et ce que le lot 5.6 a choisi sans lui (décisions 360 à 384). Les deux cartes du matin ont leur réponse,
+donnée le même jour à 10 h 36 et 10 h 37 : un panneau est une zone fixe, un article de menu écrit son nom dans une
+variable de texte — ce qui était fait. Et ce que les lots 5.1 et 5.2 ont choisi
 sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
 la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5.3 a choisi (décisions 147 à 166) : « style »
 lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce
@@ -435,9 +450,9 @@ fenêtre, et sa fermeture, arrivent aux structures qui les attendent ; **et le r
 (lot 4.2) — un réglage que le diagramme écrit à un élément s'y voit. **Fait le même jour, à la suite des lots 5.3 à
 5.5 : l'état et l'apparence d'un élément** — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure,
 arrondi — (décisions 211 à 219, 300, 301 et 304), **puis les panneaux, les onglets et la barre de menus** (décisions 305
-à 313). Il y reste ce que les lots suivants ajouteront au modèle : le tableur et l'arbre (lot 5.6), les événements d'un
-élément et les VI de rappel (lot 4.3). D'ici là, la fenêtre montre une forme qu'elle ne connaît pas par celle que la
-table des éléments nomme pour la remplacer, et l'outil le dit.
+à 313). Il y reste le tableur et l'arbre (lot 5.6), dont les mesures sont écrites (`docs/architecture.md` § 4, « Tableur
+et arbre »), les événements d'un élément et les VI de rappel (lot 4.3). D'ici là, la fenêtre montre une forme qu'elle ne
+connaît pas par celle que la table des éléments nomme pour la remplacer, et l'outil le dit.
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;

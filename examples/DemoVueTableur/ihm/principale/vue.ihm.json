@@ -1,0 +1,15 @@
+{
+  "format": 8,
+  "window": {"title": "Devis", "w": 960, "h": 540, "fit": "scale", "end": "close", "stop": "v8"},
+  "items": [
+    {"id": "titre", "kind": "label", "x": 20, "y": 12, "text": "Devis", "size": 20},
+    {"id": "note", "kind": "label", "x": 110, "y": 18, "w": 830, "bold": false, "text": "Choisissez un article, puis « Ajouter au devis ». Une clé de plus au tarif, « Famille/Article », est une branche de plus."},
+    {"id": "catalogue", "kind": "tree", "var": "v3", "x": 20, "y": 56, "w": 220, "h": 380, "label": "catalogue", "more": ["v2"], "unfolded": true},
+    {"id": "ajouter", "kind": "button", "var": "v4", "x": 20, "y": 460, "w": 220, "text": "Ajouter au devis"},
+    {"id": "devis", "kind": "table", "var": "v5", "role": "control", "x": 260, "y": 56, "w": 400, "h": 220, "label": "devis", "cols": [{"id": "f1", "title": "Article", "w": 170}, {"id": "f2", "title": "Quantité", "w": 80}, {"id": "f3", "title": "Prix (€)", "w": 80, "digits": 2}]},
+    {"id": "montants", "kind": "table", "var": "v6", "x": 260, "y": 296, "w": 400, "h": 200, "label": "montants", "stripes": true, "follow": true, "cols": [{"id": "f1", "title": "Article", "w": 170}, {"id": "f2", "title": "Montant (€)", "w": 160, "digits": 2}]},
+    {"id": "tarif", "kind": "table", "var": "v1", "x": 680, "y": 56, "w": 260, "h": 280, "label": "tarif", "cols": [{"id": "@", "title": "Article", "w": 150}, {"id": "0", "title": "Prix (€)", "w": 80, "digits": 2}]},
+    {"id": "total", "kind": "big", "var": "v7", "x": 680, "y": 356, "w": 260, "size": 40, "unit": "€", "digits": 2},
+    {"id": "arreter", "kind": "button", "var": "v8", "x": 780, "y": 460, "w": 160, "text": "Arrêter"}
+  ]
+}

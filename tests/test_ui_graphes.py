@@ -128,8 +128,9 @@ def rampes(elements=None):
 
 def test_formes_selon_le_type(app):
     """Un graphe est une forme d'indicateur : la fiche la propose quand le type se trace — un nombre sur un graphe
-    déroulant, un tableau sur un graphe, des complexes sur un graphe XY, un signal, des points. Une commande n'a pas de
-    graphe. La forme choisie s'enregistre avec l'élément, sans changer le format du VI ; on en revient de même."""
+    déroulant, un tableau sur un graphe, des complexes sur un graphe XY, un signal, des points —, après celles qui le
+    montrent tel quel, dont un tableur pour ce qui se range en lignes et en colonnes. Une commande n'a pas de graphe. La
+    forme choisie s'enregistre avec l'élément, sans changer le format du VI ; on en revient de même."""
     srv, page = app
     types = ["f64", "i32", "f64[]", "f64[][]", "mat", "c64[]", "Signal", "Signal[]", "Point[]", "string", "bool", "string[]"]
     ecrit(srv, page, "Formes", {"Main": echos(types)}, types=[SIGNAL, POINT])
@@ -138,14 +139,14 @@ def test_formes_selon_le_type(app):
     nombre = ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
     voulu = {
         "s0": nombre, "s1": nombre,
-        "s2": ["Liste", "Texte", "Graphe"], "s3": ["Texte", "Graphe", "Graphe XY"], "s4": ["Texte", "Graphe", "Graphe XY"],
-        "s5": ["Liste", "Texte", "Graphe XY", "Graphe"], "s6": ["Groupe", "Graphe"], "s7": ["Liste", "Texte", "Graphe"],
-        "s8": ["Liste", "Texte", "Graphe XY"], "s9": [], "s10": ["Voyant", "Case"], "s11": ["Liste", "Texte"],
+        "s2": ["Liste", "Texte", "Tableur", "Graphe"], "s3": ["Texte", "Tableur", "Graphe", "Graphe XY"], "s4": ["Texte", "Tableur", "Graphe", "Graphe XY"],
+        "s5": ["Liste", "Texte", "Tableur", "Graphe XY", "Graphe"], "s6": ["Groupe", "Graphe"], "s7": ["Liste", "Texte", "Tableur", "Graphe"],
+        "s8": ["Liste", "Texte", "Tableur", "Graphe XY"], "s9": ["Afficheur de texte", "Arbre"], "s10": ["Voyant", "Case"], "s11": ["Liste", "Texte", "Tableur"],
     }
     for vid, attendu in voulu.items():
         assert formes(page, vid) == attendu, (vid, formes(page, vid))
     # Une commande : pas de graphe, quel que soit son type.
-    assert formes(page, "e0") == ["Champ", "Glissière", "Bouton rotatif"] and formes(page, "e2") == [] and formes(page, "e6") == []
+    assert formes(page, "e0") == ["Champ", "Glissière", "Bouton rotatif"] and formes(page, "e2") == ["Saisie", "Tableur"] and formes(page, "e6") == []
     # Choisir « Graphe » : l'élément devient un tracé, à sa taille d'office.
     item(page, "s2").scroll_into_view_if_needed()
     choisit(page, "s2")
@@ -184,7 +185,7 @@ def test_formes_selon_le_type(app):
     b = box_of(item(page, "s2"))
     page.mouse.click(b["x"] + 6, b["y"] + 6, button="right")
     lignes = page.locator(".menu .menu-item").all_inner_texts()
-    assert lignes[:4] == ["Échelle automatique", "Copier les valeurs", "Enregistrer l'image…", "Régler cet élément…"] and lignes[4:7] == ["Liste", "Texte", "Graphe"], lignes
+    assert lignes[:4] == ["Échelle automatique", "Copier les valeurs", "Enregistrer l'image…", "Régler cet élément…"] and lignes[4:8] == ["Liste", "Texte", "Tableur", "Graphe"], lignes
     page.locator(".menu .menu-item", has_text="Liste").click()
     expect(graphe(page, "s2")).to_have_count(0)
     expect(item(page, "s2").locator(".fe")).to_have_class(re.compile(r"\bfs-list\b"))

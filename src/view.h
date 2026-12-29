@@ -79,8 +79,22 @@
 // « dock » dit le bord vers lequel la barre est tournée (« top » d'office, « bottom », « left », « right ») ; sa place est
 // écrite comme celle de tout élément : c'est l'éditeur qui la colle à ce bord.
 //
-// Les mesures de l'intérieur d'un conteneur et celles d'une barre de menus sont dans docs/architecture.md (§ 4). La page
-// d'un navigateur les suit ; une fenêtre de bureau ne dessine encore ni les uns ni les autres (checkDesktop, view.cpp).
+// Deux formes, le tableur (« table ») et l'arbre (« tree »), font passer le modèle au format 8 :
+//
+//   {"id": "voies", "kind": "table", "var": "mesures", "x": 20, "y": 60, "w": 420, "h": 220,
+//    "cols": [{"id": "f1", "title": "Voie", "w": 90}, {"id": "f3", "hidden": true}]},
+//   {"id": "plan", "kind": "tree", "var": "choix", "x": 460, "y": 60, "w": 220, "h": 220, "nodes": [
+//     {"id": "moteur", "title": "Moteur", "open": true, "items": [{"id": "vitesse", "title": "Vitesse"}]},
+//     {"id": "journal", "title": "Journal", "dimmed": true}]}
+//
+// Un tableur montre un tableau à une ou deux dimensions, une matrice ou un dictionnaire, une valeur par case ; « cols »
+// règle ses colonnes, dans l'ordre où il les montre (columnsOf, web/js/table.js). Un arbre montre un texte, le nom de la
+// branche choisie : ses branches sont dessinées (« nodes », chacune avec les siennes), ou données en marche par un tableau
+// de textes, un chemin par branche (« more » : ["branches"] ; « sep » : ce qui les sépare, « / » d'office).
+//
+// Les mesures de l'intérieur d'un conteneur, d'une barre de menus, d'un tableur et d'un arbre sont dans
+// docs/architecture.md (§ 4). La page d'un navigateur les suit ; une fenêtre de bureau aussi, sauf pour un tableur et un
+// arbre, qu'elle ne dessine pas encore (checkDesktop, view.cpp).
 //
 // La fenêtre d'une vue dessinée est celle d'un navigateur (Edge ou Chrome, sans barre d'adresse), ou une fenêtre de
 // bureau (« window.kind » : « desktop ») : le programme la crée et la dessine alors lui-même, avec SDL3 et Dear ImGui,
@@ -140,7 +154,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 7 (un VI de rappel)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 8 (un tableur, un arbre)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et

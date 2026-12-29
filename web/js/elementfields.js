@@ -1,6 +1,7 @@
 // elementfields.js — les réglages qu'une forme d'élément a en plus des autres : l'échelle d'un cadran, d'une barre, d'un
 // réservoir, d'un bouton rotatif — son sens, ses graduations, ses zones de couleur, son repère —, la couleur d'un élément,
-// le contour d'un voyant.
+// le contour d'un voyant ; les colonnes d'un tableur, et ce qu'on y fait des lignes ; les branches d'un arbre, ou la
+// variable qui les donne (treeedit.js).
 // Et ceux que tous les éléments ont : leur état (grisé, invisible) et leur apparence — la police, la taille, la graisse et
 // la couleur des lettres, le fond, la bordure —, pour un élément comme pour plusieurs éléments choisis (lookFields).
 //
@@ -14,6 +15,10 @@ import { field, select, textInput } from './fields.js';
 import { toast } from './dialogs.js';
 import { rangeOf, numberOf, colorOf, fontOf, FONTS, FAMILIES } from './scale.js';
 import { scaleShown } from './elements.js';
+import { tableKind, columnsOf, columnSettings, gridWidth } from './table.js';
+import { SEPARATOR } from './tree.js';
+import { branchFields } from './treeedit.js';
+import { splitType, isFloatBase } from './types.js';
 
 let table = null;
 
@@ -37,7 +42,8 @@ export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[st
 const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.keys[key]?.default;
 
 // Les réglages que ce module pose dans une fiche, dans l'ordre où elle les montre.
-const EXTRA = ['dir', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones'];
+const EXTRA = ['dir', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones', 'cols', 'head', 'rowNums', 'stripes', 'addRows', 'follow',
+  'nodes', 'unfolded'];
 
 // Ce que plusieurs éléments choisis n'ont pas en commun : la fiche le dit, et ne le change que si on choisit autre chose.
 const MIXED = '(différents)';
@@ -109,10 +115,125 @@ function zonesField(it, prefix, set, again) {
     h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': prefix + '-zone-add', onclick: add }, '+ Zone')));
 }
 
-// Les réglages de plus d'un élément, pour sa fiche. it : { style, props, control } ; set(retouche) le règle — une clé à
-// null retire le réglage ; prefix : le début du nom de chaque champ (« vi », « fa ») ; again() redessine la fiche, quand
-// une saisie est refusée.
-export function extraFields(it, { set, prefix, again }) {
+// Ce que la fiche règle d'un élément fait de morceaux — une colonne d'un tableur, une branche d'un arbre : le début du nom
+// des champs de l'éditeur et la clé de l'élément -> l'identifiant du morceau. Tant que l'élément est seul choisi, la
+// feuille de l'éditeur le cerne (markParts) ; un clic dessus le choisit (partAt, showPart).
+const parts = new Map();
+const partShown = (prefix, key) => parts.get(`${prefix} ${key}`) ?? '';
+export const showPart = (prefix, key, id) => { parts.set(`${prefix} ${key}`, id); };
+// L'élément a changé de nom : sa fiche règle toujours le même morceau.
+export const keepPart = (prefix, key, name) => showPart(prefix, name, partShown(prefix, key));
+
+// Le morceau d'un élément sous un point de la fenêtre du navigateur : l'identifiant d'une colonne, le nom d'une branche ;
+// rien : le point n'est sur aucun. Par les places : sur la feuille d'un éditeur, c'est la boîte qui reçoit la souris.
+export function partAt(box, x, y) {
+  const under = (node) => {
+    const r = node.getBoundingClientRect();
+    return r.width > 0 && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  };
+  const body = box.querySelector(':scope > :is(.fs-table, .fs-tree) .fe-list');
+  if (!body || !under(body)) return '';
+  const node = [...body.querySelectorAll('.ft-th, .fn-line')].find(under);
+  return node?.dataset.col ?? node?.dataset.branch ?? '';
+}
+
+// Cerne, sur la feuille d'un éditeur, le morceau que règle la fiche de l'élément seul choisi — alone, sa clé ; rien : aucun
+// ne l'est. els : les éléments dessinés, chacun par sa clé.
+export function markParts(prefix, els, alone) {
+  for (const [key, e] of els) e.handle?.mark?.(key === alone ? partShown(prefix, key) : null);
+}
+
+// Les colonnes d'un tableur : celle qu'on règle — son titre, sa largeur, ses décimales, si on la voit —, et sa place parmi
+// les autres. value : la valeur de départ de sa variable, qui dit combien une grille a de colonnes ; fields : les champs
+// d'un cluster, par le nom de son type.
+// « cols » n'est écrit que s'il dit quelque chose, et nomme alors toutes les colonnes dans l'ordre où on les voit : une
+// colonne qui arrive ensuite — un champ de plus au cluster — se met après elles. Celles d'une grille gardent leur rang : on
+// ne nomme que les premières, jusqu'à la dernière qu'on règle.
+function columnFields(it, { set, prefix, again, fields, value, sheet }) {
+  const props = it.props || {};
+  const grid = tableKind(it.type) === 'grid';
+  const all = columnsOf(it.type, value, fields, props);
+  const own = columnsOf(it.type, value, fields).map((c) => c.id);
+  const said = new Map(columnSettings(props).map((c) => [(all.find((x) => x.id === c.id) || all.find((x) => x.name === c.id))?.id, c]));
+  const now = all.find((c) => c.id === partShown(prefix, it.key)) || all[0] || null;
+  const k = now ? all.indexOf(now) : -1;
+  const named = grid ? gridWidth([], props) : 0;
+  const ranks = (n) => Array.from({ length: n }, (_, j) => String(j));
+  const write = (order, patch = {}) => {
+    const list = order.map((id) => {
+      const entry = { ...said.get(id), id, ...(id === now?.id ? patch : {}) };
+      for (const key of Object.keys(entry)) if (entry[key] === null || entry[key] === '' || entry[key] === false) delete entry[key];
+      return entry;
+    });
+    const plain = !grid && list.every((c) => Object.keys(c).length === 1) && order.join() === own.join();
+    set({ cols: list.length && !plain ? list : null });
+  };
+  const ids = all.map((c) => c.id);
+  const change = (patch) => write(grid ? ranks(Math.max(named, k + 1)) : ids, patch);
+  const move = (by) => {
+    const order = [...ids];
+    order.splice(k + by, 0, ...order.splice(k, 1));
+    write(order);
+  };
+  const show = (id) => {
+    showPart(prefix, it.key, id);
+    again();
+  };
+  const entry = (now && said.get(now.id)) || {};
+  const lines = (c, n) => `${n + 1}. ${c.title}${c.title === c.name ? '' : ` (${c.name})`}${c.hidden ? ' — cachée' : ''}`;
+  const floats = all.some((c) => splitType(c.type).rank === 0 && isFloatBase(splitType(c.type).base));
+  const isFloat = now && splitType(now.type).rank === 0 && isFloatBase(splitType(now.type).base);
+  const { of } = table.keys.cols;
+  return [
+    h('div', { class: 'insp-sub', 'data-key': `${prefix}-cols` }, table.keys.cols.name),
+    now && props.head !== false ? h('p', { class: 'insp-hint', 'data-key': `${prefix}-cols-hint` }, `${sheet} cerne le titre de celle qu'on règle ici ; un clic sur un autre, dans le tableur choisi, la règle.`) : null,
+    now ? field('Colonne', select(`${prefix}-col`, now.id, all.map((c, n) => [c.id, lines(c, n)]), show), 'La colonne que règlent les champs qui suivent.')
+      : h('p', { class: 'insp-hint', 'data-key': `${prefix}-col-none` }, grid ? 'Aucune colonne pour l\'instant : ses colonnes sont celles de la valeur, ou celles qu\'on nomme ici.' : 'Ce type n\'a rien à montrer en colonnes.'),
+    now ? field(of.title.name, textInput(`${prefix}-col-title`, typeof entry.title === 'string' ? entry.title : '', (v) => change({ title: v.trim() })), `Écrit en tête de la colonne ; vide : « ${now.name} ».`) : null,
+    now ? field(of.w.name, numberControl(`${prefix}-col-w`, entry.w, (n) => change({ w: n }), again, [of.w.min, of.w.max]),
+      'En pixels ; vide : selon son type et son titre. Les colonnes sans largeur se partagent ce qui reste.') : null,
+    isFloat ? field(of.digits.name, numberControl(`${prefix}-col-digits`, entry.digits, (n) => change({ digits: n }), again, [of.digits.min, of.digits.max]), 'Le nombre de chiffres après la virgule dans cette colonne ; vide : celui de tout le tableur.') : null,
+    now ? field(of.hidden.name, select(`${prefix}-col-hidden`, now.hidden ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => change({ hidden: v === '1' })), 'Une colonne cachée ne se voit pas ; sa valeur reste celle du programme.') : null,
+    h('div', { class: 'insp-actions' }, ...(grid ? [
+      h('button', { type: 'button', 'data-key': `${prefix}-col-add`, title: 'Nommer une colonne de plus : le tableur la montre même sans valeur', onclick: () => {
+        showPart(prefix, it.key, String(all.length));
+        write(ranks(all.length + 1));
+      } }, '+ Colonne'),
+      h('button', {
+        type: 'button', 'data-key': `${prefix}-col-del`, disabled: named ? null : true, title: 'Ne plus nommer la dernière colonne', onclick: () => write(ranks(named - 1)),
+      }, 'Retirer la dernière'),
+    ] : [
+      h('button', { type: 'button', 'data-key': `${prefix}-col-first`, disabled: k <= 0 ? true : null, title: 'Déplacer cette colonne vers la gauche', onclick: () => move(-1) }, 'Vers le début'),
+      h('button', { type: 'button', 'data-key': `${prefix}-col-last`, disabled: k < 0 || k === all.length - 1 ? true : null, title: 'Déplacer cette colonne vers la droite', onclick: () => move(1) }, 'Vers la fin'),
+    ])),
+    h('div', { class: 'insp-sub' }, 'Tableur'),
+    floats ? field(table.keys.digits.name, numberControl(`${prefix}-digits`, props.digits, (n) => set({ digits: n }), again, [table.keys.digits.min, table.keys.digits.max]),
+      'Le nombre de chiffres après la virgule des flottants ; vide : autant qu\'il en faut.') : null,
+  ];
+}
+
+// Les branches d'un arbre : dessinées dans sa fiche, ou données en marche par un tableau de textes (« more », le premier),
+// et alors ce qui sépare les morceaux d'un chemin. lists : les tableaux de textes que l'arbre peut prendre, [nom interne,
+// nom montré] chacun ; from : celui qu'il prend, ou rien.
+function treeFields(it, { set, prefix, again, lists, from, sheet }) {
+  const cut = typeof it.props?.sep === 'string' && it.props.sep ? it.props.sep : SEPARATOR;
+  return [
+    h('div', { class: 'insp-sub', 'data-key': `${prefix}-nodes` }, table.keys.nodes.name),
+    lists.length || from ? field('D\'où elles viennent', select(`${prefix}-nodes-from`, from, [['', 'Dessinées ici'], ...lists], (v) => set({ more: v ? [v] : null })),
+      'Dessinées dans cette fiche, ou données en marche par un tableau de textes du diagramme : un chemin par branche.') : null,
+    from ? field(table.keys.sep.name, textInput(`${prefix}-sep`, it.props?.sep ?? '', (v) => set({ sep: v.trim() && v.trim() !== SEPARATOR ? v.trim() : null })), table.keys.sep.hint) : null,
+    from ? h('p', { class: 'insp-hint', 'data-key': `${prefix}-nodes-hint` },
+      `Le texte « Moteur${cut}Vitesse » donne la branche « Vitesse » de la branche « Moteur ». ${it.control ? 'Le diagramme reçoit ce texte quand on la choisit.' : 'Le diagramme écrit ce texte pour la montrer.'}`) : null,
+    from ? null : branchFields(it, { set, prefix, again, sheet, shown: partShown(prefix, it.key), pick: (id) => showPart(prefix, it.key, id) }),
+    h('div', { class: 'insp-sub' }, 'Arbre'),
+  ];
+}
+
+// Les réglages de plus d'un élément, pour sa fiche. it : { style, props, control, type, key } ; set(retouche) le règle — une
+// clé à null retire le réglage ; prefix : le début du nom de chaque champ (« vi », « fa ») ; again() redessine la fiche,
+// quand une saisie est refusée ; fields et value : pour les colonnes d'un tableur (columnFields) ; lists et from : pour les
+// branches d'un arbre (treeFields).
+export function extraFields(it, { set, prefix, again, fields = () => [], value = null, lists = [], from = '', sheet = '' }) {
   if (!table?.forms?.[it.style]) return [];
   const keys = table.forms[it.style].keys || [];
   const props = it.props || {};
@@ -127,11 +248,20 @@ export function extraFields(it, { set, prefix, again }) {
     scale: () => yesNo('scale', scaleShown(it.style, props)),
     ticks: () => (scaleShown(it.style, props) ? numberControl(`${prefix}-ticks`, props.ticks, (n) => set({ ticks: n || null }), again, [table.keys.ticks.min, table.keys.ticks.max]) : null),
     mark: () => numberControl(`${prefix}-mark`, props.mark, (n) => set({ mark: n }), again),
+    head: () => yesNo('head', props.head !== false),
+    rowNums: () => (tableKind(it.type) === 'dict' ? null : yesNo('rowNums', props.rowNums !== false)),
+    stripes: () => yesNo('stripes', props.stripes === true),
+    addRows: () => (it.control ? yesNo('addRows', props.addRows !== false) : null),
+    follow: () => (it.control ? null : yesNo('follow', props.follow === true)),
+    unfolded: () => yesNo('unfolded', props.unfolded === true),
   };
-  return EXTRA.filter((k) => keys.includes(k)).map((k) => {
-    if (k === 'zones') return zonesField(it, prefix, set, again);
+  return EXTRA.filter((k) => keys.includes(k)).flatMap((k) => {
+    if (k === 'zones') return [zonesField(it, prefix, set, again)];
+    // Sans variable, un tableur n'a pas encore de colonnes à régler.
+    if (k === 'cols') return it.loose ? [h('div', { class: 'insp-sub' }, 'Tableur')] : columnFields(it, { set, prefix, again, fields, value, sheet });
+    if (k === 'nodes') return treeFields(it, { set, prefix, again, lists, from, sheet });
     const control = build[k]();
-    return control ? field(table.keys[k].name, control, table.keys[k].hint) : null;
+    return [control ? field(table.keys[k].name, control, table.keys[k].hint) : null];
   });
 }
 

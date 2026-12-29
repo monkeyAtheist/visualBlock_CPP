@@ -63,7 +63,7 @@
     "xMode":     { "name": "Axe X", "type": "choice", "default": "index", "values": [["index", "Numéro du point"], ["time", "Temps écoulé (s)"]], "hint": "Le rang de chaque écriture, ou l'instant où le diagramme l'a faite." },
     "square":    { "name": "Repère orthonormé", "type": "bool", "default": false, "hint": "Une unité a la même longueur sur les deux axes : un cercle reste un cercle." },
     "names":     { "name": "Noms des courbes", "type": "text", "hint": "Un par ligne, dans l'ordre des courbes ; une ligne vide garde le nom d'office." },
-    "more":      { "name": "Tracer aussi", "type": "vars", "hint": "Les autres indicateurs que ce graphe trace avec le sien." },
+    "more":      { "name": "Tracer aussi", "type": "vars", "hint": "Les autres indicateurs que ce graphe trace avec le sien ; d'un arbre, le tableau de textes qui donne ses branches, un chemin par branche : « Moteur/Vitesse »." },
 
     "src":       { "name": "Fichier", "type": "string", "hint": "Une image du dossier de la vue." },
     "alt":       { "name": "Texte de remplacement", "type": "string", "hint": "Ce que lit un lecteur d'écran ; vide pour une image de décor." },
@@ -80,7 +80,20 @@
     "menus":     { "name": "Menus", "type": "list", "hint": "Les menus de la barre, dans l'ordre, et leurs articles. Un menu sans article en est un lui-même : on le clique. Le nom d'un article est ce que reçoit la variable de la barre quand on le choisit.",
                    "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisé", "type": "bool" }, "to": { "name": "Mène à", "type": "string" },
                            "items": { "name": "Articles", "type": "list", "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisé", "type": "bool" },
-                                                                                  "to": { "name": "Mène à", "type": "string" }, "sep": { "name": "Séparateur", "type": "bool" } } } } }
+                                                                                  "to": { "name": "Mène à", "type": "string" }, "sep": { "name": "Séparateur", "type": "bool" } } } } },
+
+    "cols":      { "name": "Colonnes", "type": "list", "hint": "Les colonnes d'un tableur, dans l'ordre où il les montre ; celles que la liste ne nomme pas viennent après, dans le leur. Le nom d'une colonne est l'identifiant du champ du cluster, le rang de la colonne dans un tableau à deux dimensions, « @ » pour les clés d'un dictionnaire, « 0 » pour des valeurs simples.",
+                   "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "w": { "name": "Largeur", "type": "int", "min": 20, "max": 2000 }, "digits": { "name": "Décimales", "type": "int", "min": 0, "max": 12 }, "hidden": { "name": "Cachée", "type": "bool" } } },
+    "head":      { "name": "Titres des colonnes", "type": "bool", "default": true, "hint": "La ligne des titres, qui reste en vue quand le tableur défile." },
+    "rowNums":   { "name": "Rang des lignes", "type": "bool", "default": true, "hint": "Le rang de chaque ligne devant elle, à partir de 0, comme sur le diagramme. Un dictionnaire n'en a pas : ses clés les remplacent." },
+    "stripes":   { "name": "Lignes rayées", "type": "bool", "default": false, "hint": "Une ligne sur deux est teintée : une longue ligne se suit mieux." },
+    "addRows":   { "name": "Ajouter des lignes", "type": "bool", "default": true, "hint": "On peut ajouter des lignes à une commande, en retirer et les déplacer ; à un tableau à deux dimensions, des colonnes aussi. Sinon, seules ses cases se règlent." },
+    "follow":    { "name": "Suivre la fin", "type": "bool", "default": false, "hint": "Quand le diagramme ajoute des lignes, la dernière reste en vue ; faire défiler vers le haut l'arrête, revenir en bas la reprend." },
+
+    "nodes":     { "name": "Branches", "type": "list", "hint": "Les branches d'un arbre, dans l'ordre, chacune avec les siennes (« items », de même, sur huit étages au plus). Le nom d'une branche est ce que reçoit le diagramme quand on la choisit, ou ce qu'il écrit pour la montrer ; chacun ne sert qu'une fois dans l'arbre.",
+                   "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisée", "type": "bool" }, "open": { "name": "Ouverte au départ", "type": "bool" }, "items": { "name": "Branches", "type": "list" } } },
+    "sep":       { "name": "Séparateur", "type": "string", "default": "/", "hint": "Ce qui sépare une branche de celle qui la contient, dans les textes d'un tableau." },
+    "unfolded":  { "name": "Tout ouvert", "type": "bool", "default": false, "hint": "Toutes les branches se voient dès l'ouverture de la fenêtre ; sinon, celles qu'on ouvre." }
   },
 
   "common": ["x", "y", "w", "h", "tab", "dimmed", "invisible", "in", "page"],
@@ -112,7 +125,10 @@
     "gauge":  { "name": "Cadran", "a": "un cadran", "since": 4, "fallback": "bar", "size": [200, 172], "keys": ["label", "hideLabel", "labelInk", "min", "max", "unit", "digits", "base", "color", "readout", "scale", "ticks", "zones", "mark", "font", "bold", "italic", "ink"], "defaults": { "bold": true } },
     "tank":   { "name": "Réservoir", "a": "un réservoir", "since": 4, "fallback": "bar", "size": [110, 190], "keys": ["label", "hideLabel", "labelInk", "min", "max", "unit", "digits", "color", "readout", "scale", "ticks", "zones", "mark", "font", "size", "bold", "italic", "ink", "fill", "border"] },
     "thermo": { "name": "Thermomètre", "a": "un thermomètre", "since": 4, "fallback": "bar", "size": [90, 200], "keys": ["label", "hideLabel", "labelInk", "min", "max", "unit", "digits", "color", "readout", "scale", "ticks", "zones", "mark", "font", "size", "bold", "italic", "ink", "fill", "border"] },
-    "big":    { "name": "Grand afficheur", "a": "un grand afficheur", "since": 4, "fallback": "field", "size": [180, 0], "keys": ["label", "hideLabel", "labelInk", "unit", "digits", "base", "color", "size", "font", "bold", "italic", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } }
+    "big":    { "name": "Grand afficheur", "a": "un grand afficheur", "since": 4, "fallback": "field", "size": [180, 0], "keys": ["label", "hideLabel", "labelInk", "unit", "digits", "base", "color", "size", "font", "bold", "italic", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+
+    "table":  { "name": "Tableur", "a": "un tableur", "since": 8, "fallback": "text", "size": [320, 180], "keys": ["label", "hideLabel", "labelInk", "cols", "head", "rowNums", "stripes", "addRows", "follow", "digits", "base", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] },
+    "tree":   { "name": "Arbre", "a": "un arbre", "since": 8, "fallback": "text", "size": [220, 200], "keys": ["label", "hideLabel", "labelInk", "nodes", "more", "sep", "unfolded", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
   },
 
   "decors": {
@@ -134,8 +150,8 @@
                  "indicator": [["field", "Afficheur"], ["bar", "Barre"], ["gauge", "Cadran"], ["tank", "Réservoir"], ["thermo", "Thermomètre"], ["big", "Grand afficheur"]], "plots": true },
     "enum":    { "control": [["select", "Liste déroulante"]], "indicator": [["field", "Afficheur"]], "plots": false },
     "cluster": { "control": [["group", "Groupe"]], "indicator": [["group", "Groupe"]], "plots": true },
-    "string":  { "control": [["text", "Champ de texte"]], "indicator": [["text", "Afficheur de texte"]], "plots": false },
-    "list":    { "indicator": [["list", "Liste"], ["text", "Texte"]], "plots": true },
-    "other":   { "control": [["text", "Saisie"]], "indicator": [["text", "Texte"]], "plots": true }
+    "string":  { "control": [["text", "Champ de texte"], ["tree", "Arbre"]], "indicator": [["text", "Afficheur de texte"], ["tree", "Arbre"]], "plots": false },
+    "list":    { "indicator": [["list", "Liste"], ["text", "Texte"]], "tables": true, "plots": true },
+    "other":   { "control": [["text", "Saisie"]], "indicator": [["text", "Texte"]], "tables": true, "plots": true }
   }
 }

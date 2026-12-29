@@ -3,10 +3,12 @@
 // des macros et du code (web/js/macrocheck.js) ; les langages d'une vue web — sa feuille de style, son script, sa
 // page — (web/js/weblang.js) ; ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
 // (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
-// aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; l'échelle d'un élément gradué — ses bornes, ses graduations,
-// ses zones de couleur, l'arc d'un cadran — et l'apparence réglée d'un élément — sa police, l'encre qui se lit sur son
-// fond, les classes et les variables qu'elle pose — (web/js/scale.js) ; et ce que l'éditeur retient d'une face-avant : l'ID
-// d'un élément, les onglets d'un décor (web/js/doc.js).
+// aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; l'échelle
+// d'un élément gradué — ses bornes, ses graduations, ses zones de couleur, l'arc d'un cadran — et l'apparence réglée d'un
+// élément — sa police, l'encre qui se lit sur son fond, les classes et les variables qu'elle pose — (web/js/scale.js) ;
+// ce que l'éditeur retient d'une face-avant : l'ID d'un élément, les onglets d'un décor (web/js/doc.js) ; les lignes et
+// les colonnes d'un tableur, ce qu'il copie et ce qu'il colle (web/js/table.js) ; les branches d'un arbre
+// (web/js/tree.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -884,4 +886,205 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual(lu.panel.map((it) => [it.name, it.in ?? '', it.page ?? '']), [['Onglets1', '', ''], ['Texte1', 'd1', ''], ['Texte2', 'd1', 'reglages']]);
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, contrôles`);
+// --- Le tableur d'une IHM ------------------------------------------------------------------------------
+// table.js range une valeur en lignes et en colonnes, la rend une case ou une ligne changées, sans jamais toucher à celle
+// qu'on lui donne, et lit ce qu'un autre tableur met au presse-papiers. Son dessin, son clavier et sa souris s'essaient
+// dans la page (tests/test_ui_vue_tableur.py).
+{
+  const {
+    tableKind, gridWidth, columnsOf, linesOf, cellOf, blankOf, freeKey, withCell, withNewLines, withoutLines, withMovedLines, withNewColumns, withoutColumns,
+    withBlankCells, cellsText, parseCells, copyOf, readCell, pasteCells, lineHeight, layoutOf, shownColumns, KEY_COLUMN, ONLY_COLUMN,
+  } = await import('../web/js/table.js');
+  const { setNamedTypes } = await import('../web/js/types.js');
+  const projet = [{ kind: 'enum', name: 'Etat', values: [{ id: 'e1', name: 'Arrêt', value: 0 }, { id: 'e2', name: 'Marche', value: 1 }] }, { kind: 'class', name: 'Moteur' }];
+  setNamedTypes(() => projet);
+  // Un cluster « Voie » : un nom, une mesure et sa valeur de départ, un état, un cluster dans le cluster ; et un objet, qui
+  // ne va sur aucune face-avant.
+  const champs = {
+    Voie: [{ id: 'f1', name: 'nom', type: 'string' }, { id: 'f2', name: 'mesure', type: 'f64', default: 1.5 }, { id: 'f3', name: 'état', type: 'Etat' },
+      { id: 'f4', name: 'place', type: 'Point' }, { id: 'f5', name: 'objet', type: 'Moteur' }],
+    Point: [{ id: 'f1', name: 'x', type: 'i32' }, { id: 'f2', name: 'y', type: 'i32', default: 7 }],
+  };
+  const fields = (name) => champs[name] || [];
+  const noms = (type, value, props) => columnsOf(type, value, fields, props).map((c) => `${c.id}:${c.title}${c.hidden ? '-' : ''}`).join(' ');
+  // Ce qui se range en lignes : un tableau, une grille, une matrice, un dictionnaire ; pas un scalaire, un texte, un
+  // cluster seul, ni trois dimensions.
+  assert.deepEqual(['Voie[]', 'f64[]', 'string[]', 'Etat[]', 'f64[][]', 'bool[][]', 'mat', 'dict<string,f64>', 'dict<i32,Voie>'].map(tableKind),
+    ['records', 'list', 'list', 'list', 'grid', 'grid', 'grid', 'dict', 'dict']);
+  assert.deepEqual(['f64', 'string', 'Voie', 'Etat', 'bool', 'f64[][][]', 'c64', 'image'].map(tableKind), ['', '', '', '', '', '', '', '']);
+
+  // Les colonnes : les champs du cluster qui vont sur une face-avant ; une seule ; les rangs d'une grille ; la clé, puis la
+  // valeur ou ses champs.
+  assert.equal(noms('Voie[]', []), 'f1:nom f2:mesure f3:état f4:place');
+  assert.equal(noms('f64[]', [1, 2]), `${ONLY_COLUMN}:Valeur`);
+  assert.equal(noms('f64[][]', [[1], [1, 2, 3], []]), '0:0 1:1 2:2');
+  assert.deepEqual([noms('mat', []), noms('f64[][]', null)], ['', '']);
+  assert.equal(noms('dict<string,f64>', {}), `${KEY_COLUMN}:Clé ${ONLY_COLUMN}:Valeur`);
+  assert.equal(noms('dict<i32,Voie>', {}), '@:Clé f1:nom f2:mesure f3:état f4:place');
+  assert.deepEqual(columnsOf('dict<i32,f64>', {}, fields).map((c) => [c.type, c.at]), [['i32', 'key'], ['f64', 'self']]);
+  assert.deepEqual([noms('f64', 1), noms('Inconnu[]', [])], ['', '']);
+  // La fiche en règle l'ordre, le titre, la largeur, les décimales, si on les voit ; celles qu'elle ne nomme pas viennent
+  // après ; ce qui n'est pas un réglage est ignoré.
+  const cols = [{ id: 'f3', title: ' État ' }, { id: 'f1', w: 90, hidden: true }, { id: 'zz' }, null, { title: 'x' }, { id: 'f3', title: 'Deux fois' }];
+  assert.equal(noms('Voie[]', [], { cols }), 'f3:Deux fois f1:nom- f2:mesure f4:place');
+  assert.deepEqual(columnsOf('Voie[]', [], fields, { cols: [{ id: 'f1', w: 19 }, { id: 'f2', w: 80, digits: 3 }, { id: 'f3', w: '80', digits: 13 }], digits: 1 }).map((c) => [c.w, c.digits]),
+    [[null, 1], [80, 3], [null, 1], [null, 1]]);
+  // Une page écrite à la main peut nommer la colonne par son champ ; un identifiant l'emporte sur un nom.
+  assert.equal(noms('Voie[]', [], { cols: [{ id: 'mesure', title: 'M' }, { id: 'f1', title: 'N' }] }), 'f2:M f1:N f3:état f4:place');
+  assert.equal(columnsOf('Double[]', [], () => [{ id: 'a', name: 'b', type: 'f64' }, { id: 'b', name: 'c', type: 'f64' }], { cols: [{ id: 'b', title: 'X' }] }).map((c) => c.title).join(), 'X,b');
+  // Une grille montre au moins les colonnes qu'on lui nomme, chacune à son rang.
+  assert.equal(noms('f64[][]', [[1, 2]], { cols: [{ id: '2', title: 'Z' }, { id: '0', title: 'X' }] }), '0:X 1:1 2:Z');
+  assert.deepEqual([gridWidth([[1, 2]], { cols: [{ id: '2' }] }), gridWidth([], { cols: [{ id: '01' }, { id: '1000' }, { id: '-1' }, { id: 'x' }] }), gridWidth(null)], [3, 0, 0]);
+
+  // Les lignes et leurs cases : un champ que la ligne ne dit pas a sa valeur de départ ; une rangée plus courte n'a pas la
+  // case. Les clés d'un dictionnaire se rangent comme dans le programme : les entières par leur valeur.
+  const voies = [{ f1: 'A', f2: 2.5, f3: 'e2', f4: { f1: 1, f2: 2 } }, { f1: 'B' }];
+  const [nom, mesure, etat, place] = columnsOf('Voie[]', voies, fields);
+  assert.deepEqual([cellOf('Voie[]', voies[0], mesure), cellOf('Voie[]', voies[1], mesure), cellOf('Voie[]', voies[1], etat), cellOf('Voie[]', voies[1], place), cellOf('Voie[]', undefined, nom)],
+    [2.5, 1.5, 'e1', { f1: 0, f2: 7 }, undefined]);
+  const [, deuxieme] = columnsOf('f64[][]', [[1, 2]], fields);
+  assert.deepEqual([[1, 2], [1], null].map((row) => cellOf('f64[][]', row, deuxieme)), [2, undefined, undefined]);
+  assert.deepEqual(linesOf('dict<i32,f64>', { 10: 1, 9: 2, '-3': 3 }).map(([k]) => k), ['-3', '9', '10']);
+  assert.deepEqual([linesOf('f64[]', null), linesOf('dict<string,f64>', null), linesOf('f64[]', [3, 4])], [[], [], [3, 4]]);
+  assert.deepEqual([blankOf('f64', fields), blankOf('Etat', fields), blankOf('Voie', fields)], [0, 'e1', { f1: '', f2: 1.5, f3: 'e1', f4: { f1: 0, f2: 7 } }]);
+
+  // Une case changée : la valeur d'avant ne bouge pas ; une ligne qui n'existe pas n'en a aucune.
+  const gelees = Object.freeze(voies.map(Object.freeze));
+  assert.deepEqual(withCell('Voie[]', gelees, 1, mesure, 9, fields), [voies[0], { f1: 'B', f2: 9, f3: 'e1', f4: { f1: 0, f2: 7 } }]);
+  assert.deepEqual([withCell('Voie[]', gelees, 2, mesure, 9, fields), withCell('f64[]', [], 0, columnsOf('f64[]', [], fields)[0], 9, fields), voies[1]], [null, null, { f1: 'B' }]);
+  // Dans une grille, la rangée se complète jusqu'à la case ; dans une matrice, toutes prennent la même longueur.
+  const [, , troisieme] = columnsOf('f64[][]', [[1, 2, 3], [4]], fields);
+  assert.deepEqual(withCell('f64[][]', Object.freeze([[1, 2, 3], [4]]), 1, troisieme, 6, fields), [[1, 2, 3], [4, 0, 6]]);
+  assert.deepEqual(withCell('mat', [[1, 2], [3, 4]], 0, troisieme, 5, fields), [[1, 2, 5], [3, 4, 0]]);
+  // Un dictionnaire : la valeur d'une clé, un champ de sa valeur ; une clé renommée, sauf si elle sert déjà.
+  const [cle, valeur] = columnsOf('dict<string,f64>', {}, fields);
+  const dico = Object.freeze({ b: 1, a: 2 });
+  assert.deepEqual(withCell('dict<string,f64>', dico, 0, valeur, 5, fields), { b: 1, a: 5 });
+  assert.deepEqual(withCell('dict<string,f64>', dico, 0, cle, 'c', fields), { b: 1, c: 2 });
+  assert.deepEqual([withCell('dict<string,f64>', dico, 0, cle, 'b', fields), withCell('dict<string,f64>', dico, 0, cle, 'a', fields), withCell('dict<string,f64>', dico, 5, valeur, 1, fields)], [null, dico, null]);
+  assert.deepEqual(withCell('dict<i32,Voie>', { 4: { f1: 'A' } }, 0, columnsOf('dict<i32,Voie>', {}, fields)[2], 8, fields), { 4: { f1: 'A', f2: 8, f3: 'e1', f4: { f1: 0, f2: 7 } } });
+
+  // Des lignes ajoutées, retirées, déplacées.
+  assert.deepEqual(withNewLines('f64[]', Object.freeze([1, 2]), 1, 2, fields), [1, 0, 0, 2]);
+  assert.deepEqual([withNewLines('f64[]', null, 9, 1, fields), withNewLines('f64[][]', [[1, 2]], 0, 1, fields, 2), withNewLines('mat', [], 0, 1, fields, 0)], [[0], [[0, 0], [1, 2]], [[0]]]);
+  assert.deepEqual(withNewLines('mat', [[1, 2]], 1, 1, fields, 3), [[1, 2, 0], [0, 0, 0]]);
+  assert.deepEqual(withNewLines('Voie[]', [], 0, 1, fields), [{ f1: '', f2: 1.5, f3: 'e1', f4: { f1: 0, f2: 7 } }]);
+  assert.deepEqual([withNewLines('dict<string,f64>', { clé: 1 }, 0, 2, fields), withNewLines('dict<i32,f64>', { 7: 1 }, 0, 1, fields), withNewLines('dict<string,f64>', null, 0, 0, fields)],
+    [{ clé: 1, 'clé 2': 0, 'clé 3': 0 }, { 7: 1, 8: 0 }, {}]);
+  assert.deepEqual([freeKey('dict<string,f64>', {}), freeKey('dict<i32,f64>', {}), freeKey('dict<i32,f64>', { '-5': 1 }), freeKey('dict<i32,f64>', { 2147483647: 1 })], ['clé', '0', '0', null]);
+  assert.deepEqual([withoutLines('f64[]', [1, 2, 3, 4], 1, 2), withoutLines('dict<i32,f64>', { 10: 1, 9: 2, 1: 3 }, 1, 2)], [[1, 4], { 1: 3 }]);
+  assert.deepEqual(withMovedLines('f64[]', Object.freeze([1, 2, 3, 4]), 1, 2, -1), [2, 3, 1, 4]);
+  assert.deepEqual(withMovedLines('f64[]', [1, 2, 3, 4], 1, 2, 1), [1, 4, 2, 3]);
+  assert.deepEqual([withMovedLines('f64[]', [1, 2], 0, 0, -1), withMovedLines('f64[]', [1, 2], 1, 1, 1), withMovedLines('dict<string,f64>', { a: 1, b: 2 }, 0, 0, 1)], [null, null, null]);
+  // Des colonnes, dans une grille.
+  assert.deepEqual([withNewColumns('f64[][]', [[1, 2], [3]], 2, 1, fields), withNewColumns('string[][]', [], 0, 1, fields), withoutColumns([[1, 2, 3], [4]], 0, 1)], [[[1, 2, 0], [3, 0, 0]], [['']], [[3], []]]);
+
+  // Le presse-papiers : ce qu'Excel et LibreOffice y mettent, à l'aller et au retour. Des guillemets autour d'une case qui a
+  // une tabulation, une fin de ligne ou un guillemet devant ; ceux du milieu d'un texte n'en veulent pas.
+  assert.equal(cellsText([['a', '1,5'], ['b\tc', 'une\ndeux'], ['"x"', 'x"y']]), 'a\t1,5\r\n"b\tc"\t"une\ndeux"\r\n"""x"""\tx"y');
+  for (const cases of [[['']], [['a', ''], ['', 'b']], [['b\tc', 'une\ndeux'], ['"x"', 'x"y']], [['', ''], ['', '']]]) assert.deepEqual(parseCells(cellsText(cases)), cases);
+  assert.deepEqual([parseCells('a\tb\r\nc\td\r\n'), parseCells('1\n2\r3'), parseCells(''), parseCells('"a""b"\t"c" d\n"pas fermé\tx'), parseCells('a\n\nb')],
+    [[['a', 'b'], ['c', 'd']], [['1'], ['2'], ['3']], [['']], [['a"b', 'c d'], ['"pas fermé', 'x']], [['a'], [''], ['b']]]);
+  // Une case copiée l'est tout entière, à la virgule de l'ordinateur ; ce qu'on colle peut avoir des milliers espacés.
+  assert.deepEqual([copyOf('f64', 0.1 + 0.2), copyOf('f64', 1234.5, true), copyOf('i32', 12, true), copyOf('string', 'l\'une\n'), copyOf('bool', true), copyOf('Etat', 'e2'), copyOf('f64', undefined), copyOf('Voie', {})],
+    ['0.30000000000000004', '1234,5', '12', 'l\'une\n', 'vrai', 'Marche', '', '']);
+  assert.deepEqual([readCell('f64', '1 234,5'), readCell('f64', '12\u202f345.25'), readCell('i32', '1\u00a0000'), readCell('Etat', 'Marche'), readCell('bool', 'faux'), readCell('bool', 'VRAI'), readCell('string', ' a b ')].map((x) => [x.ok, x.value]),
+    [[true, 1234.5], [true, 12345.25], [true, 1000], [true, 'e2'], [true, false], [true, true], [true, ' a b ']]);
+  assert.deepEqual([readCell('f64', 'abc').ok, readCell('Etat', 'Panne').ok, readCell('i32', '').ok], [false, false, false]);
+
+  // Coller : à partir d'une case, sur ce qu'on voit. Une case refusée garde sa valeur et se compte ; des lignes s'ajoutent
+  // quand le tableau peut grandir, sinon celles de trop se comptent.
+  const colle = (type, value, r, c, texte, options) => pasteCells(type, value, r, c, parseCells(texte), columnsOf(type, value, fields, options?.props).filter((x) => !x.hidden), fields, options);
+  assert.deepEqual(colle('f64[]', Object.freeze([1, 2]), 1, 0, '5\n6\n7', { grow: true }), { value: [1, 5, 6, 7], rows: 3, cols: 1, wrong: 0, more: 0 });
+  assert.deepEqual(colle('f64[]', [1, 2], 1, 0, '5\n6\n7'), { value: [1, 5], rows: 1, cols: 1, wrong: 0, more: 2 });
+  const collees = colle('Voie[]', voies, 0, 0, 'C\tabc\tMarche\t{1}\ttrop\nD\t3,5\tPanne', { grow: true });
+  assert.deepEqual([collees.value.map((v) => [v.f1, v.f2, v.f3]), collees.rows, collees.cols, collees.wrong, voies[0].f1], [[['C', 2.5, 'e2'], ['D', 3.5, 'e1']], 2, 4, 3, 'A']);
+  // Une grille s'élargit ; les colonnes cachées ne reçoivent rien.
+  assert.deepEqual(colle('f64[][]', [[1, 2], [3, 4]], 1, 1, '8\t9', { grow: true }).value, [[1, 2, 0], [3, 8, 9]]);
+  assert.deepEqual(colle('f64[][]', [[1, 2], [3, 4]], 1, 1, '8\t9'), { value: [[1, 2], [3, 8]], rows: 1, cols: 1, wrong: 0, more: 0 });
+  assert.deepEqual(colle('f64[][]', [[1, 2, 3]], 0, 0, '7\t8', { props: { cols: [{ id: '1', hidden: true }] } }).value, [[7, 2, 8]]);
+  // Un dictionnaire : une clé qu'il a déjà reçoit ses valeurs, une autre s'y ajoute ; sans sa colonne des clés, les lignes
+  // de trop ne savent pas où aller.
+  assert.deepEqual(colle('dict<string,f64>', { a: 1, b: 2 }, 0, 0, 'b\t20\nc\t30', { grow: true }), { value: { a: 1, b: 20, c: 30 }, rows: 2, cols: 2, wrong: 0, more: 0 });
+  assert.deepEqual([colle('dict<string,f64>', { a: 1 }, 0, 0, 'c\t30'), colle('dict<i32,f64>', { 1: 1 }, 0, 0, 'x\t30', { grow: true }), colle('dict<string,f64>', { a: 1 }, 0, 1, '5\n6', { grow: true })].map((x) => [x.value, x.wrong, x.more]),
+    [[{ a: 1 }, 0, 1], [{ 1: 1 }, 1, 0], [{ a: 5 }, 0, 1]]);
+  // La colonne des clés n'est pas toujours la première : c'est elle qui dit où va la ligne collée.
+  const cleAuBout = { grow: true, props: { cols: [{ id: '0' }, { id: '@' }] } };
+  assert.deepEqual(colle('dict<string,f64>', { a: 1, b: 2 }, 0, 0, '20\tb\n30\tc\nx\ta', cleAuBout), { value: { a: 1, b: 20, c: 30 }, rows: 3, cols: 2, wrong: 1, more: 0 });
+  assert.deepEqual(colle('dict<string,f64>', { a: 1, b: 2 }, 1, 1, 'c', cleAuBout), { value: { a: 1, b: 2, c: 0 }, rows: 1, cols: 1, wrong: 0, more: 0 });
+  // Rien de changé : la même valeur, et non une copie. Beaucoup de lignes ne coûtent pas plus qu'une chacune : trois mille
+  // clés prenaient vingt secondes quand chaque case recopiait le dictionnaire.
+  const intacte = Object.freeze({ a: 1 });
+  assert.equal(colle('dict<string,f64>', intacte, 0, 1, 'x').value, intacte);
+  const beaucoup = colle('dict<string,f64>', {}, 0, 0, Array.from({ length: 3000 }, (_, k) => `clé ${k}\t${k}`).join('\n'), { grow: true });
+  assert.deepEqual([Object.keys(beaucoup.value).length, beaucoup.value['clé 2999'], beaucoup.rows, beaucoup.wrong], [3000, 2999, 3000, 0]);
+  // Vider des cases : chacune revient à la valeur de départ de son type, le reste ne bouge pas, ni la valeur d'avant.
+  assert.deepEqual(withBlankCells('Voie[]', gelees, [[0, nom], [1, mesure]], fields).map((v) => [v.f1, v.f2]), [['', 2.5], ['B', 0]]);
+  assert.deepEqual([withBlankCells('dict<string,f64>', dico, [[1, valeur]], fields), withBlankCells('f64[][]', Object.freeze([[1, 2], [3]]), [[0, columnsOf('f64[][]', [[1, 2]], fields)[1]]], fields)],
+    [{ b: 0, a: 2 }, [[1, 0], [3]]]);
+
+  // Les places : ce qui reste de la largeur se partage entre les colonnes qu'on n'a pas réglées, et se compte au pixel près.
+  assert.deepEqual([lineHeight(), lineHeight({ size: 24 }), lineHeight({ size: 3 }), lineHeight({ size: 'x' })], [24, 39, 24, 24]);
+  const trois = columnsOf('Voie[]', [], fields, { cols: [{ id: 'f1', w: 60 }] }).slice(0, 3);
+  const large = layoutOf(trois, 401);
+  assert.deepEqual([large.width, large.at[0], large.at[1].x, large.at[2].x + large.at[2].w], [401, { x: 0, w: 60 }, 60, 401]);
+  const serre = layoutOf(trois, 100, { f2: 40 });
+  assert.deepEqual([serre.at[0].w, serre.at[1].w, serre.at[2].w >= 80, serre.width === serre.at[2].x + serre.at[2].w], [60, 40, true, true]);
+  assert.deepEqual(layoutOf([], 300), { at: [], width: 0 });
+  const places = [{ x: 0, w: 50 }, { x: 50, w: 50 }, { x: 100, w: 50 }];
+  assert.deepEqual([[0, 300], [0, 50], [50, 51], [49, 101], [150, 300]].map(([a, b]) => shownColumns(places, a, b)), [[0, 2], [0, 0], [1, 1], [0, 2], [0, -1]]);
+  setNamedTypes(() => null);
+}
+
+// --- L'arbre d'une IHM ---------------------------------------------------------------------------------
+// tree.js dit les branches d'un arbre — celles que dessine sa fiche, ou celles que donne un tableau de textes —, celles
+// qu'il faut ouvrir pour en voir une, et les lignes qu'on voit. Son dessin, son clavier et sa souris s'essaient dans la
+// page (tests/test_ui_vue_arbre.py).
+{
+  const { branchesOf, branchTitle, branchesFrom, chainTo, shownLines, lineStarting, TREE_DEPTH, PATH_DEPTH } = await import('../web/js/tree.js');
+  const { firstBranches, formStart, allBranches } = await import('../web/js/treeedit.js');
+  // « a(b c(d)) » : a contient b et c, qui contient d.
+  const dit = (list, what = (b) => b.id) => list.map((b) => what(b) + (b.items.length ? `(${dit(b.items, what)})` : '')).join(' ');
+  // Celles de la fiche : un nom chacune, qui ne sert qu'une fois — la première venue en lisant de haut en bas —, et huit
+  // étages ; ce qui n'est pas une branche n'en est pas une.
+  const fiche = { nodes: [{ id: 'a', title: ' Moteur ', open: true, items: [{ id: 'b' }, { id: 'c', items: [{ id: 'd' }, { id: 'a' }] }] }, { id: 'b', title: 'Redite' }, { title: 'Sans nom' }, null, { id: '' }, { id: 7 }, { id: 'e', items: 'x' }] };
+  assert.equal(dit(branchesOf(fiche)), 'a(b c(d)) e');
+  assert.equal(dit(branchesOf(fiche), branchTitle), 'Moteur(b c(d)) e');
+  assert.deepEqual([branchesOf({}), branchesOf(null), branchesOf({ nodes: {} })], [[], [], []]);
+  const profonde = (n) => (n ? [{ id: 'n' + n, items: profonde(n - 1) }] : []);
+  assert.equal(dit(branchesOf({ nodes: profonde(TREE_DEPTH + 2) })), 'n10(n9(n8(n7(n6(n5(n4(n3)))))))');
+  // Celles d'un tableau de textes : un chemin par branche, dont le nom est le texte tel qu'il est écrit. Une branche que
+  // rien ne nomme et qui en contient a son chemin pour nom ; l'ordre est celui où le tableau les nomme d'abord.
+  const donnees = branchesFrom(['Moteur/Vitesse', ' Pompe / Débit ', 'Moteur', 'Moteur/Couple', 'Moteur/Vitesse', '', ' / ', 'Pompe//Débit', 7, null], '');
+  assert.equal(dit(donnees, (b) => `${b.title}=${b.id}`), 'Moteur=Moteur(Vitesse=Moteur/Vitesse Couple=Moteur/Couple) Pompe=Pompe(Débit= Pompe / Débit ) 7=7');
+  assert.equal(dit(branchesFrom(['a.b', 'a/b', 'constructor', '__proto__.x'], '.')), 'a(a.b) a/b constructor __proto__(__proto__.x)');
+  assert.deepEqual([branchesFrom(null, '/'), branchesFrom('Moteur', '/')], [[], []]);
+  // Un texte qui n'est pas un chemin : son dernier morceau garde la suite, et son nom reste le texte entier.
+  const long = 'x/'.repeat(20000) + 'y';
+  let fond = branchesFrom([long], '/');
+  let etages = 0;
+  for (; fond.length; fond = fond[0].items) {
+    etages++;
+    if (!fond[0].items.length) assert.deepEqual([fond[0].id === long, fond[0].title.endsWith('/x/y')], [true, true]);
+  }
+  assert.equal(etages, PATH_DEPTH);
+  // Ce qu'il faut ouvrir pour voir une branche, elle comprise.
+  const branches = branchesOf(fiche);
+  assert.deepEqual(['a', 'd', 'e', 'zz', '', null].map((id) => chainTo(branches, id).map((b) => b.id).join('>')), ['a', 'a>c>d', 'e', '', '', '']);
+  // Les lignes qu'on voit : chacune avec son étage, la ligne qui la contient et son rang parmi ses voisines.
+  const vues = (open) => shownLines(branches, (b) => open.includes(b.id)).map((x) => `${x.b.id}:${x.level}:${x.parent}:${x.rank}/${x.count}${x.open ? '+' : ''}`).join(' ');
+  assert.equal(vues([]), 'a:1:-1:1/2 e:1:-1:2/2');
+  assert.equal(vues(['a', 'c', 'e']), 'a:1:-1:1/2+ b:2:0:1/2 c:2:0:2/2+ d:3:2:1/1 e:1:-1:2/2');   // « e » ne contient rien : elle ne s'ouvre pas
+  assert.equal(vues(['c']), 'a:1:-1:1/2 e:1:-1:2/2');
+  // La branche que cherche une frappe, en rond, sans regarder ni les accents ni les majuscules.
+  const lignes = shownLines(branchesFrom(['Débit', 'Pression', 'débitmètre', 'Écart'], '/'), () => false);
+  assert.deepEqual([[0, 'd'], [1, 'D'], [3, 'déb'], [0, 'debitm'], [0, 'e'], [0, 'x'], [-1, 'p']].map(([from, letters]) => lineStarting(lignes, from, letters)), [0, 2, 0, 2, 3, -1, 1]);
+  assert.equal(lineStarting([], 0, 'a'), -1);
+  // La fiche les lit à plat ; un élément qui devient un arbre a ses premières branches, sauf s'il en a, ou une variable qui
+  // les donne.
+  assert.deepEqual(allBranches(branches).map((x) => [x.b.id, x.level, x.k, x.up?.b.id ?? '']), [['a', 1, 0, ''], ['b', 2, 0, 'a'], ['c', 2, 1, 'a'], ['d', 3, 0, 'c'], ['e', 1, 1, '']]);
+  assert.equal(dit(branchesOf({ nodes: firstBranches() })), 'branche1(branche2)');
+  assert.deepEqual([formStart('tree', {}), formStart('tree', fiche), formStart('tree', { more: ['v1'] }), formStart('tree', { nodes: [{ title: 'x' }] }), formStart('text', {})], [{ nodes: firstBranches() }, {}, {}, { nodes: firstBranches() }, {}]);
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, le tableur, l'arbre, contrôles`);

@@ -336,8 +336,8 @@ def test_une_variable_globale_dit_l_ecran(tmp_path):
 
 def test_l_outil_verifie_les_ecrans_d_une_vue_non_enregistree(tmp_path):
     """/api/check vérifie le projet avec le modèle que l'éditeur lui donne : l'onglet « Erreurs » parle des écrans tels qu'on
-    les dessine, avant qu'ils soient enregistrés. Un modèle d'un format que l'outil ne connaît pas encore — le 4 — est
-    refusé, à la vérification comme à l'enregistrement."""
+    les dessine, avant qu'ils soient enregistrés. Un modèle d'un format que l'outil ne connaît pas encore est refusé, à la
+    vérification comme à l'enregistrement."""
     d = ecrans(tmp_path, modele("écran"))
     avant = lit(d, "ihm", "principale", "vue.ihm.json")
     messages = lambda res: [(x["severity"], x["message"]) for x in res["diagnostics"]]  # noqa: E731
@@ -347,7 +347,7 @@ def test_l_outil_verifie_les_ecrans_d_une_vue_non_enregistree(tmp_path):
         assert messages(srv.post("/api/check", {"project": "Ecrans", "overrides": {}, "view": dessine})[1]) == [
             ("error", ECRAN_MONTRE + "« drapeau ») : « drapeau » (booléen) ne dit pas un écran. Il faut un nombre, le rang de l'écran à partir de 0, ou un texte, son nom."),
             ("warning", VUE + " : le bouton d'écran « ailleurs » mène à « absent », un écran que la vue n'a pas : il ne fait rien.")]
-        futur = {**modele("écran"), "format": 8}   # 7 : le VI de rappel d'un élément
+        futur = {**modele("écran"), "format": 9}
         assert messages(srv.post("/api/check", {"project": "Ecrans", "overrides": {}, "view": futur})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
         assert srv.post("/api/view/save", {"project": "Ecrans", "model": futur, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
         assert messages(srv.post("/api/check", {"project": "Ecrans", "overrides": {}})[1]) == []

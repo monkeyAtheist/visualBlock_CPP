@@ -188,10 +188,10 @@ def test_format_7_des_vues(tmp_path):
         assert srv.post("/api/view/save", {"project": "P", "model": sans, "digest": ""})[0] == 200
         assert json.loads(lit(d, *chemin))["format"] == 2
         ecrit = lit(d, *chemin)
-        # 7 : le VI de rappel d'un élément.
-        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 8}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
+        # 8 : un tableur, un arbre.
+        assert srv.post("/api/view/save", {"project": "P", "model": {**sans, "format": 9}, "digest": ""}) == (400, {"error": "Le modèle de la vue ne se lit pas."})
         assert lit(d, *chemin) == ecrit
-    vue(d, {**dessin([VU]), "format": 8}, {})
+    vue(d, {**dessin([VU]), "format": 9}, {})
     assert verifie(d)[:2] == (1, ["ihm/principale/vue.ihm.json : format plus récent que cette version de l'outil."])
 
 

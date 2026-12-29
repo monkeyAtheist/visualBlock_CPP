@@ -1,0 +1,140 @@
+{
+  "format": 39,
+  "description": "Un devis dont la fenêtre montre un arbre et trois tableurs, dessinés dans l'onglet « Vue web » (sous le projet) : le catalogue, un arbre dont les branches sont les clés du tarif ; les lignes du devis et le tarif, deux tableurs que l'on règle case par case ; les montants, un troisième, que le diagramme calcule, comme le total. « Ajouter au devis » fait une ligne de l'article choisi dans l'arbre. « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "tarif", "type": "dict<string,f64>", "scope": "in", "default": {"Visserie/Vis M4": 0.12, "Visserie/Vis M6": 0.18, "Visserie/Écrou M4": 0.05, "Électricité/Câble": 0.9, "Électricité/Relais": 6.4, "Main-d'œuvre": 45}},
+    {"id": "v2", "name": "catalogue", "type": "string[]", "scope": "out", "default": []},
+    {"id": "v3", "name": "article", "type": "string", "scope": "in", "default": ""},
+    {"id": "v4", "name": "ajouter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "devis", "type": "Ligne[]", "scope": "local"},
+    {"id": "v6", "name": "montants", "type": "Montant[]", "scope": "out"},
+    {"id": "v7", "name": "total", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v8", "name": "arrêter", "type": "bool", "scope": "in", "default": false}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : un arbre, le catalogue ; trois tableurs — le devis et le tarif, que l'on règle, et les montants, que le diagramme calcule. F5 lance le programme dans sa fenêtre."}},
+      {"id": "S", "type": "sequence", "x": 40, "y": 90, "w": 2190, "h": 800, "props": {"layout": "flat"}, "tunnels": [], "frames": [
+        {
+          "w": 660,
+          "nodes": [
+            {"id": "d0", "type": "comment", "x": 20, "y": 12, "props": {"text": "1. Au départ : un tableau de clusters commence vide ; le diagramme écrit ses deux premières lignes."}},
+            {"id": "d1", "type": "const.string_array", "x": 24, "y": 110, "props": {"value": ["Visserie/Vis M4", "Main-d'œuvre"]}},
+            {"id": "d2", "type": "const.i32_array", "x": 24, "y": 160, "props": {"value": [100, 2]}},
+            {"id": "d3", "type": "const.f64_array", "x": 24, "y": 210, "props": {"value": [0.12, 45]}},
+            {"id": "d4", "type": "for", "x": 320, "y": 80, "w": 210, "h": 190, "tunnels": [{"id": "t1", "kind": "in", "y": 41, "mode": "index"}, {"id": "t2", "kind": "in", "y": 91, "mode": "index"}, {"id": "t3", "kind": "in", "y": 141, "mode": "index"}, {"id": "t4", "kind": "out", "y": 70, "mode": "index"}], "frames": [
+              {
+                "nodes": [
+                  {"id": "d5", "type": "bundle", "x": 50, "y": 40, "props": {"type": "Ligne", "items": ["f1", "f2", "f3"]}}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["d4", "t1"], "to": ["d5", "f1"]},
+                  {"id": "w2", "from": ["d4", "t2"], "to": ["d5", "f2"]},
+                  {"id": "w3", "from": ["d4", "t3"], "to": ["d5", "f3"]},
+                  {"id": "w4", "from": ["d5", "out"], "to": ["d4", "t4"]}
+                ]
+              }
+            ]},
+            {"id": "d6", "type": "var", "x": 564, "y": 139, "props": {"var": "v5", "access": "write"}}
+          ],
+          "wires": [
+            {"id": "w5", "from": ["d1", "out"], "to": ["d4", "t1"]},
+            {"id": "w6", "from": ["d2", "out"], "to": ["d4", "t2"]},
+            {"id": "w7", "from": ["d3", "out"], "to": ["d4", "t3"]},
+            {"id": "w8", "from": ["d4", "t4"], "to": ["d6", "in"]}
+          ]
+        },
+        {
+          "w": 1530,
+          "nodes": [
+            {"id": "m0", "type": "comment", "x": 680, "y": 12, "props": {"text": "2. En marche, vingt fois par seconde."}},
+            {"id": "W", "type": "while", "x": 690, "y": 60, "w": 1470, "h": 700, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "a0", "type": "comment", "x": 24, "y": 12, "props": {"text": "L'arbre suit le tarif : ses branches sont les clés du dictionnaire. Une clé de plus dans le tableur, « Famille/Article », est une branche de plus."}},
+                  {"id": "a1", "type": "var", "x": 34, "y": 66, "props": {"var": "v1", "access": "read"}},
+                  {"id": "a2", "type": "dict.split", "x": 220, "y": 47},
+                  {"id": "a3", "type": "var", "x": 440, "y": 66, "props": {"var": "v2", "access": "write"}},
+                  {"id": "b0", "type": "comment", "x": 24, "y": 146, "props": {"text": "« Ajouter » : l'article choisi dans l'arbre, s'il est au tarif, fait une ligne de plus au bout du devis — la variable que règle le tableur."}},
+                  {"id": "b1", "type": "var", "x": 34, "y": 244, "props": {"var": "v3", "access": "read"}},
+                  {"id": "b2", "type": "dict.has", "x": 220, "y": 205},
+                  {"id": "b3", "type": "var", "x": 220, "y": 290, "props": {"var": "v4", "access": "read"}},
+                  {"id": "b4", "type": "bool.and", "x": 430, "y": 225},
+                  {"id": "b6", "type": "case", "x": 540, "y": 190, "w": 900, "h": 230, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 140}, {"id": "t2", "kind": "in", "y": 205}], "frames": [
+                    {
+                      "nodes": [
+                        {"id": "c1", "type": "dict.get", "x": 40, "y": 110},
+                        {"id": "c2", "type": "var", "x": 470, "y": 79, "props": {"var": "v5", "access": "read"}},
+                        {"id": "c3", "type": "bundle", "x": 330, "y": 120, "props": {"type": "Ligne", "items": ["f3", "f1"]}},
+                        {"id": "c4", "type": "arr.append", "x": 620, "y": 60},
+                        {"id": "c5", "type": "var", "x": 800, "y": 79, "props": {"var": "v5", "access": "write"}}
+                      ],
+                      "wires": [
+                        {"id": "w9", "from": ["b6", "t1"], "to": ["c1", "dict"]},
+                        {"id": "w10", "from": ["b6", "t2"], "to": ["c1", "key"], "route": [20]},
+                        {"id": "w11", "from": ["b6", "t2"], "to": ["c3", "f1"], "route": [300]},
+                        {"id": "w12", "from": ["c1", "value"], "to": ["c3", "f3"]},
+                        {"id": "w13", "from": ["c2", "out"], "to": ["c4", "a"]},
+                        {"id": "w14", "from": ["c3", "out"], "to": ["c4", "x"]},
+                        {"id": "w15", "from": ["c4", "out"], "to": ["c5", "in"]}
+                      ]
+                    },
+                    {
+                      "nodes": [],
+                      "wires": []
+                    }
+                  ]},
+                  {"id": "g0", "type": "comment", "x": 24, "y": 446, "props": {"text": "Une ligne du devis, quantité × prix : un montant. Le second tableur les montre, et leur somme est le total."}},
+                  {"id": "b8", "type": "var", "x": 34, "y": 546, "props": {"var": "v5", "access": "read"}},
+                  {"id": "b9", "type": "for", "x": 190, "y": 490, "w": 560, "h": 170, "tunnels": [{"id": "t1", "kind": "in", "y": 67, "mode": "index"}, {"id": "t2", "kind": "out", "y": 67, "mode": "index"}, {"id": "t3", "kind": "out", "y": 140, "mode": "index"}], "frames": [
+                    {
+                      "nodes": [
+                        {"id": "f1", "type": "unbundle", "x": 34, "y": 37, "props": {"type": "Ligne", "items": ["f1", "f2", "f3"]}},
+                        {"id": "f2", "type": "num.mul", "x": 250, "y": 77},
+                        {"id": "f3", "type": "bundle", "x": 350, "y": 37, "props": {"type": "Montant", "items": ["f1", "f2"]}}
+                      ],
+                      "wires": [
+                        {"id": "w16", "from": ["b9", "t1"], "to": ["f1", "o"]},
+                        {"id": "w17", "from": ["f1", "f1"], "to": ["f3", "f1"], "route": [150]},
+                        {"id": "w18", "from": ["f1", "f2"], "to": ["f2", "x"]},
+                        {"id": "w19", "from": ["f1", "f3"], "to": ["f2", "y"]},
+                        {"id": "w20", "from": ["f2", "out"], "to": ["f3", "f2"]},
+                        {"id": "w21", "from": ["f3", "out"], "to": ["b9", "t2"]},
+                        {"id": "w22", "from": ["f2", "out"], "to": ["b9", "t3"], "route": [20]}
+                      ]
+                    }
+                  ]},
+                  {"id": "g1", "type": "var", "x": 800, "y": 546, "props": {"var": "v6", "access": "write"}},
+                  {"id": "g2", "type": "arr.sum", "x": 800, "y": 600},
+                  {"id": "g3", "type": "var", "x": 1010, "y": 619, "props": {"var": "v7", "access": "write"}},
+                  {"id": "e1", "type": "const.i32", "x": 1130, "y": 549, "props": {"value": 50}},
+                  {"id": "e2", "type": "time.wait", "x": 1230, "y": 530},
+                  {"id": "e3", "type": "var", "x": 1230, "y": 640, "props": {"var": "v8", "access": "read"}}
+                ],
+                "wires": [
+                  {"id": "w23", "from": ["a1", "out"], "to": ["a2", "dict"]},
+                  {"id": "w24", "from": ["a2", "keys"], "to": ["a3", "in"]},
+                  {"id": "w25", "from": ["a1", "out"], "to": ["b2", "dict"], "route": [20]},
+                  {"id": "w26", "from": ["b1", "out"], "to": ["b2", "key"]},
+                  {"id": "w27", "from": ["b2", "out"], "to": ["b4", "x"]},
+                  {"id": "w28", "from": ["b3", "out"], "to": ["b4", "y"], "route": [100]},
+                  {"id": "w29", "from": ["b4", "out"], "to": ["b6", "sel"]},
+                  {"id": "w30", "from": ["a1", "out"], "to": ["b6", "t1"], "route": [20]},
+                  {"id": "w31", "from": ["b1", "out"], "to": ["b6", "t2"], "route": [24]},
+                  {"id": "w32", "from": ["b8", "out"], "to": ["b9", "t1"]},
+                  {"id": "w33", "from": ["b9", "t2"], "to": ["g1", "in"]},
+                  {"id": "w34", "from": ["b9", "t3"], "to": ["g2", "a"]},
+                  {"id": "w35", "from": ["g2", "out"], "to": ["g3", "in"]},
+                  {"id": "w36", "from": ["e1", "out"], "to": ["e2", "ms"]},
+                  {"id": "w37", "from": ["e3", "out"], "to": ["W", "stop"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": []
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

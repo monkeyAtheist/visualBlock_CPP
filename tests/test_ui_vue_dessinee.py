@@ -483,9 +483,10 @@ QUATRE = {"format": 2, "window": {"w": 640, "h": 480}, "items": [
 ]}
 PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"], ["switch", "control", "Interrupteur"], ["rocker", "control", "Interrupteur à bascule"],
            ["toggle", "control", "Interrupteur à levier"], ["check", "control", "Case à cocher"], ["field", "control", "Champ"], ["slider", "control", "Glissière"],
-           ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"], ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"],
-           ["big", "indicator", "Grand afficheur"], ["bar", "indicator", "Barre"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"],
-           ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"], ["list", "indicator", "Liste"], ["chart", "indicator", "Graphe déroulant"],
+           ["knob", "control", "Bouton rotatif"], ["text", "control", "Champ de texte"], ["tree", "control", "Arbre"], ["table", "control", "Tableur"],
+           ["led", "indicator", "Voyant"], ["field", "indicator", "Afficheur"], ["big", "indicator", "Grand afficheur"], ["bar", "indicator", "Barre"],
+           ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"], ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"],
+           ["tree", "indicator", "Arbre"], ["list", "indicator", "Liste"], ["table", "indicator", "Tableur"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
            ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
 
@@ -669,8 +670,8 @@ def test_poser_et_lier_des_elements(atelier):
     assert "loose" in pose(page, "voyant1").get_attribute("class")
     assert pose(page, "voyant1").get_attribute("title") == "Cet élément n'est lié à aucune variable : glissez-en une dessus, ou choisissez-la dans sa fiche."
     assert fiche_lue(page, "vi-loose", "vi-var", "vi-kind") == ["Il est dessiné, et ne fait rien : liez-le à une variable du VI principal.", "", "led"]
-    assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Afficheur de texte", "Liste", "Graphe déroulant", "Graphe",
-                                         "Graphe XY"]
+    assert choix_de(page, "vi-kind") == ["Voyant", "Afficheur", "Grand afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Afficheur de texte", "Arbre", "Liste", "Tableur",
+                                         "Graphe déroulant", "Graphe", "Graphe XY"]
     # Lié par sa fiche à un nombre : un voyant n'y convient pas, il devient un afficheur.
     regle(page, "vi-var", "produit")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")

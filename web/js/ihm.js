@@ -225,7 +225,7 @@ async function start() {
     live, fields, editing: false, idle: true,
     onInput: (it, message) => {
       if (ended) return;
-      noteInput(live, it, message);
+      noteInput(live, it, message, ctx);
       if (online) sendInput(live, it, message, ctx);
     },
     leave,

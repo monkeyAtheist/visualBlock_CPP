@@ -33,7 +33,7 @@ import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
 import { lookOf } from './scale.js';
-import { historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus } from './sheet.js';
+import { BRANCHES, historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
@@ -41,6 +41,7 @@ export const FORMS = {
   select: 'Liste déroulante', text: 'Texte', list: 'Liste', group: 'Groupe', chart: 'Graphe déroulant', graph: 'Graphe', xy: 'Graphe XY',
   rocker: 'Interrupteur à bascule', toggle: 'Interrupteur à levier', lit: 'Bouton lumineux', knob: 'Bouton rotatif',
   gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur',
+  table: 'Tableur', tree: 'Arbre',
 };
 // Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; deux contiennent
 // d'autres éléments (« panel », « tabs ») ; un déroule des menus (« menu »).
@@ -88,6 +89,7 @@ const SAMPLES = {
   chart: ['f64', false], graph: ['f64[]', false], xy: ['c64[]', false],
   rocker: ['bool', true], toggle: ['bool', true], lit: ['bool', true], knob: ['f64', true],
   gauge: ['f64', false], tank: ['f64', false], thermo: ['f64', false], big: ['f64', false],
+  table: ['f64[][]', true], tree: ['string', true],
 };
 
 // La variable qu'un élément nomme : par son identifiant, sinon par son nom ; une variable du VI principal d'abord, sinon
@@ -171,15 +173,17 @@ export function nameOf(kind, control) {
   return FORMS[kind] || DECORS[kind] || kind;
 }
 
-// Les indicateurs qu'un graphe peut tracer avec le sien : ceux que la vue peut montrer, et qui se tracent de la même façon.
-export const moreChoices = (it, variables, fields) => (it.decor || it.loose ? []
-  : variables.filter((v) => v.role !== 'control' && v.id !== it.v.id && onPanel(v.type) && plotStyles(v.type, fields).includes(it.style)));
+// Ce qu'un élément peut montrer avec sa variable, parmi celles que la vue peut montrer. Un graphe : les indicateurs qui se
+// tracent de la même façon. Un arbre : les tableaux de textes, qui peuvent donner ses branches — une commande aussi.
+export const moreChoices = (it, variables, fields) => (it.decor || it.loose ? [] : variables.filter((v) => v.id !== it.v.id
+  && (it.style === 'tree' ? v.type === BRANCHES : v.role !== 'control' && onPanel(v.type) && plotStyles(v.type, fields).includes(it.style))));
 
-// Ceux qu'il trace (« more », dans cet ordre).
+// Ce qu'il montre avec elle (« more », dans cet ordre) ; un arbre n'en prend qu'un.
 export function moreOf(it, variables, fields) {
   const choices = moreChoices(it, variables, fields);
   const picked = (Array.isArray(it.props.more) ? it.props.more : []).map((said) => choices.find((v) => v.id === said) || choices.find((v) => v.name === said));
-  return picked.filter((v, k) => v && picked.indexOf(v) === k);
+  const more = picked.filter((v, k) => v && picked.indexOf(v) === k);
+  return it.style === 'tree' ? more.slice(0, 1) : more;
 }
 
 // Les courbes d'un graphe déroulant, d'après les traces de ses variables (trailOf(identifiant) : sa trace, ou rien).
@@ -278,7 +282,7 @@ function bodyOf(it, o) {
   const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, global: it.v.scope === 'global' }, {
     fields: o.fields,
     onInput: (message) => o.onInput?.(it, message),
-    more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: false }) })),
+    more: () => moreOf(it, o.variables, o.fields).map((v) => ({ name: v.name, type: v.type, value: o.value({ v, type: v.type, control: v.role === 'control' }) })),
     trails: () => (it.loose ? [] : trailsOf(it, o.variables, o.fields, o.trailOf || (() => null))),
     view: o.viewOf ? o.viewOf(it.key) : {},
   });
@@ -286,8 +290,8 @@ function bodyOf(it, o) {
   return { node: handle.root, handle };
 }
 
-// Ce qu'un élément dessiné suit : un graphe, sa variable et celles qu'il trace avec elle.
-const sourcesOf = (it, handle, o) => (handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
+// Ce qu'un élément dessiné suit : un graphe, un arbre, sa variable et celles qu'il montre avec elle.
+const sourcesOf = (it, handle, o) => (handle?.follows && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
 // Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office, qu'elle rend.
 function placeBox(box, it) {
