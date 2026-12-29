@@ -10,8 +10,8 @@ dans son cache ; SDL3 liée ; la notice des licences à côté de l'exécutable)
 Puis le programme lui-même, sur un écran qui n'existe pas (Xvfb, tenu par openbox) : il est joué par un scénario que le
 runtime lit (FILAIRE_BUREAU_SCRIPT : un geste par ligne, des attentes, des relevés de l'état de la fenêtre en JSON) — chaque
 sorte d'élément et de valeur, les écrans, le clavier, les boîtes de dialogue, la fin du diagramme, la fermeture, les options
-de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas. Enfin
-l'exemple DemoVueBureau.
+de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas ; la
+fenêtre redessinée hors de sa boucle pendant que le diagramme écrit. Enfin l'exemple DemoVueBureau.
 
 Il faut SDL3 compilée pour ce poste, un écran virtuel et son gestionnaire de fenêtres ; sans eux, les essais qui compilent
 ou lancent un programme sont sautés :
@@ -1986,6 +1986,32 @@ def test_de_vrais_evenements(tout, ecran, tmp_path):
     finally:
         lance.tue()
     assert p.code == 0 and p.reglages == ["arrêter = true"] and (apres["window"]["w"], apres["window"]["h"]) == (900, 600), apres["window"]
+
+
+def sans_attente():
+    """Un diagramme qui écrit « tours » à chaque tour de sa boucle, sans rien attendre, jusqu'à ce qu'on l'arrête."""
+    interieur = [rd("ra", "arreter", 40, 40), node("inc", "num.inc", 40, 120), wr("wt", "tours", 220, 120)]
+    fils = [wire(1, ("ra", "out"), ("L", "stop")), wire(2, ("L", "i"), ("inc", "x")), wire(3, ("inc", "out"), ("wt", "in"))]
+    boucle_ = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 420, "h": 220, "tunnels": [], "frames": [{"nodes": interieur, "wires": fils}]}
+    return [boucle_], [], [var("arreter", "arrêter", "bool", "in", False), var("tours", "tours", "i32", "out", 0)]
+
+
+@a_l_ecran
+def test_la_fenetre_redessinee_pendant_que_le_diagramme_ecrit(poste, ecran, tmp_path):
+    """Tant qu'on tire une fenêtre par sa barre de titre ou par son bord, Windows garde la main : SDL la fait redessiner
+    hors de sa boucle, depuis ceux qui regardent ses événements, sous son verrou — « exposer » le joue. Un diagramme qui
+    écrit une valeur à ce moment-là réveille la fenêtre en tenant le verrou de cette valeur : s'il attend pour cela le
+    verrou de SDL, pendant que le dessin attend celui de la valeur, les deux fils s'attendent et le programme se fige. Vu
+    sous Wine, une fois sur dix, la fenêtre tirée à la vraie souris (tests/test_windows.py). Ici le diagramme écrit sans
+    rien attendre, et la fenêtre est redessinée quarante fois de cette façon : elle suit la valeur, et s'arrête par son
+    bouton."""
+    _, exe = programme_de(poste, tmp_path, "Presse", sans_attente(), [
+        {"id": "tours", "kind": "field", "var": "tours", "x": 20, "y": 20, "w": 160},
+        {"id": "arreter", "kind": "button", "var": "arreter", "x": 20, "y": 100, "w": 120, "text": "Arrêter"}])
+    p = joue(ecran, tmp_path / "joue", exe, "attendre:300\netat:avant\n" + "exposer\n" * 40 + "etat:apres\nclic:arreter\nvoir:#fin=1\nfermer", delai=30)
+    avant, apres = p.etat("avant"), p.etat("apres")
+    assert p.code == 0 and p.reglages == ["arrêter = true (armé)"], p.erreurs
+    assert apres["frames"] >= avant["frames"] + 40 and int(apres["said"]["tours"]) > int(avant["said"]["tours"]) > 0, (avant["frames"], apres["frames"], avant["said"], apres["said"])
 
 
 @a_l_ecran

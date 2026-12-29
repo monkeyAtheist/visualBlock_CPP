@@ -123,7 +123,15 @@ void wake(Registry& r)
     SDL_Event event;
     SDL_zero(event);
     event.type = r.wakeEvent.load();
-    if (!SDL_PushEvent(&event)) r.woken = false;   // la file est pleine, ou fermée : le prochain changement réessaiera
+    event.common.timestamp = SDL_GetTicksNS();
+    // Ajouté à la file, jamais poussé. SDL_PushEvent appelle d'abord, sous son verrou et dans le fil qui pousse, ceux qui
+    // regardent les événements — onExpose, plus bas. Or qui réveille tient le verrou d'une valeur (fl_panel.h prend sa
+    // version sous ce verrou) ou celui du registre, et la fenêtre, redessinée depuis onExpose pendant qu'on la tire par
+    // sa barre de titre ou par son bord, tient le verrou de SDL et attend celui de la valeur : les deux fils
+    // s'attendaient, et le programme se figeait — vu sous Wine, une fois sur dix. SDL_PeepEvents n'appelle personne :
+    // SDL_events.h le dit du filtre (« events added with SDL_PeepEvents() do not »), et SDL_PushEvent n'est, dans SDL 3.4,
+    // que cet appel précédé de l'autre. Le fil qui attend est réveillé de même.
+    if (SDL_PeepEvents(&event, 1, SDL_ADDEVENT, 0, 0) <= 0) r.woken = false;   // la file est pleine, ou fermée : le prochain changement réessaiera
 }
 
 std::uint64_t bump(Registry& r)

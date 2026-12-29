@@ -31,6 +31,10 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   `web/style.css` ; `kLight`, `kDark`) : une forme, une clé ou une couleur de plus se dit des deux côtés, et
   `tests/test_vue_bureau.py` compare. La fenêtre vit sur le premier fil, le diagramme dans un fil que l'on joint. Le
   pilote de ses essais (`FILAIRE_BUREAU_SCRIPT`) est dans ce fichier : un geste nouveau y a son verbe.
+- **Dans ce runtime, le fil du diagramme ne pousse jamais d'événement** (`SDL_PushEvent`) : il l'ajoute (`wake`,
+  `SDL_PeepEvents`). Pousser appelle, sous le verrou de SDL, ceux qui regardent les événements — la fenêtre redessine
+  depuis là quand on la tire, en lisant chaque valeur sous son verrou —, et qui réveille tient déjà le verrou d'une
+  valeur : le programme se figeait (`docs/architecture.md` § 8, « La boucle »).
 - Un programme ne lève rien de lui-même hors des erreurs du diagramme (`flrt::Error`) ; une erreur que rien n'attrape
   finit le programme avec son code et son message.
 - `core.blocks.json` : un bloc par ligne ou presque, mis en page à la main. Y ajouter ou y changer un bloc par un
