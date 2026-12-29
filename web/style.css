@@ -1623,6 +1623,9 @@ ul.cf-problems.cf-float {
 .insp-static { color: var(--slate); }
 .insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
 .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+/* Ranger plusieurs éléments choisis : une rangée de boutons par groupe de gestes, serrées. */
+.insp-arrange { display: grid; gap: 6px; margin: 6px 0 12px; }
+.insp-arrange > .insp-actions { margin: 0; }
 .insp-sub { margin: 14px 0 4px; font-weight: 700; font-size: 12px; }
 .insp-pin { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; font-size: 12.5px; }
 .pin-chip { color: var(--tc); font-size: 11px; flex: none; }
@@ -2303,6 +2306,8 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 .face-sheet.editing .face-item { cursor: move; outline: 1px dashed transparent; outline-offset: 4px; }
 .face-sheet.editing .face-item:hover { outline-color: var(--slate-2); }
 .face-sheet.editing .face-item.selected { outline: 2px solid var(--hi); }
+/* Le cadre de sélection tracé sur le fond de la feuille, en « Modifier » : celui du diagramme (.marquee). */
+.face-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(var(--veil), 0.06); pointer-events: none; }
 .face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }
 .face-grip { display: none; position: absolute; top: 50%; right: -9px; width: 7px; height: 16px; margin-top: -8px; border: 1px solid var(--ink); background: var(--surface); cursor: ew-resize; }
 .face-grip.corner { top: auto; right: -9px; bottom: -9px; width: 9px; height: 9px; margin: 0; cursor: nwse-resize; }

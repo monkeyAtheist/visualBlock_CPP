@@ -461,9 +461,14 @@ def test_le_clavier_dans_la_page_de_l_apercu(atelier):  # noqa: F811
     champ.fill("321")
     champ.press("Enter")
     expect(ligne(page, "seuil").locator("output")).to_have_text("321")
-    # F5 : la page, et elle seule.
-    champ.press("F5")
+    # F5 : la page, et elle seule. La touche est tenue jusqu'à ce que la page soit revenue, puis relâchée : la page se
+    # recharge dès l'appui, et un relâchement envoyé à une page qui s'en va reste parfois sans réponse du navigateur —
+    # press("F5") attendait alors trente secondes une touche qui avait fait son effet (une fois sur soixante ici, la page
+    # bien rechargée : docs/etat.md, « Ce que le travail a appris »).
+    champ.focus()
+    page.keyboard.down("F5")
     expect(page.locator(".vp-log li", has_text=PRESENTEE)).to_have_count(2)
+    page.keyboard.up("F5")
     expect(vue.locator("#seuil input.fe-box")).to_have_value("321")
     assert page.evaluate("window.marque") == "la même page" and vue.title() == "Pas encore enregistré"
     assert journal(page) == [["info", PRESENTEE], ["info", "« seuil » ← 321"], ["info", PRESENTEE]]

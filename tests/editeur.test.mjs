@@ -3,7 +3,7 @@
 // des macros et du code (web/js/macrocheck.js) ; les langages d'une vue web — sa feuille de style, son script, sa
 // page — (web/js/weblang.js) ; ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
 // (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
-// répartir, l'ordre de lecture — (web/js/viewgeom.js) ; et l'échelle d'un élément gradué — ses bornes, ses graduations,
+// aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; et l'échelle d'un élément gradué — ses bornes, ses graduations,
 // ses zones de couleur, l'arc d'un cadran — (web/js/scale.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
@@ -597,10 +597,68 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.ok(sansEcrans.includes('<button type="button" class="fd fd-goto" data-vers="mesures">Écran</button>'));
 }
 
-// --- La géométrie d'un dessin de vue --------------------------------------------------------------------
+// --- La géométrie d'un dessin : une vue web, une face-avant ----------------------------------------------
 {
-  const { spread, readingOrder } = await import('../web/js/viewgeom.js');
+  const { spread, readingOrder, aligned, sized, axisOf, stepOnGrid, arrangeGroups, arrangeItems, SIDES } = await import('../web/js/viewgeom.js');
   const r = (key, x, y, w, h) => ({ key, x, y, w, h });
+  // Aligner : trois repères en X, trois en Y, sur le rectangle qui entoure les éléments. Seuls ceux qui bougent sont rendus.
+  const trois = [r('a', 10, 40, 100, 20), r('b', 60, 10, 80, 40), r('c', 30, 90, 30, 60)];           // ils tiennent dans 10..140 × 10..150
+  assert.deepEqual(SIDES.map(([side]) => side), ['left', 'center', 'right', 'top', 'middle', 'bottom']);
+  assert.deepEqual(SIDES.map(([side]) => axisOf(side)), ['x', 'x', 'x', 'y', 'y', 'y']);
+  assert.deepEqual(aligned(trois, 'left'), [['b', 10], ['c', 10]]);
+  assert.deepEqual(aligned(trois, 'right'), [['a', 40], ['c', 110]]);
+  assert.deepEqual(aligned(trois, 'center'), [['a', 25], ['b', 35], ['c', 60]]);                    // les centres sur la verticale 75
+  assert.deepEqual(aligned(trois, 'top'), [['a', 10], ['c', 10]]);
+  assert.deepEqual(aligned(trois, 'bottom'), [['a', 130], ['b', 110]]);
+  assert.deepEqual(aligned(trois, 'middle'), [['a', 70], ['b', 60], ['c', 50]]);                    // les centres sur l'horizontale 80
+  assert.deepEqual(aligned(aligned(trois, 'left').reduce((l, [key, x]) => l.map((e) => (e.key === key ? { ...e, x } : e)), trois), 'left'), []);   // déjà alignés
+  assert.deepEqual(aligned([r('a', 0, 0, 11, 10), r('b', 0, 50, 20, 10)], 'center'), [['a', 5]]);   // un demi-pixel s'arrondit
+  // Avec plusieurs éléments, le cadre de la fenêtre ne compte pas : c'est entre eux qu'ils s'alignent.
+  assert.deepEqual(aligned(trois, 'left', { x: 0, y: 0, w: 640, h: 480 }), [['b', 10], ['c', 10]]);
+  // Un seul : il se centre dans le cadre — la fenêtre —, et ne s'aligne sur aucun bord ; sans cadre, rien.
+  const seul = [r('a', 10, 20, 120, 35)];
+  assert.deepEqual(aligned(seul, 'center', { x: 0, y: 0, w: 640, h: 480 }), [['a', 260]]);
+  assert.deepEqual(aligned(seul, 'middle', { x: 0, y: 0, w: 640, h: 480 }), [['a', 223]]);
+  assert.deepEqual(aligned(seul, 'center', { x: 20, y: 10, w: 540, h: 420 }), [['a', 230]]);         // une zone qui ne part pas de zéro
+  assert.deepEqual(aligned(seul, 'middle', { x: 20, y: 10, w: 540, h: 420 }), [['a', 203]]);
+  assert.deepEqual(aligned([r('a', 260, 223, 120, 35)], 'center', { x: 0, y: 0, w: 640, h: 480 }), []);   // il y est déjà
+  assert.deepEqual(['left', 'right', 'top', 'bottom'].map((side) => aligned(seul, side, { x: 0, y: 0, w: 640, h: 480 })), [[], [], [], []]);
+  assert.deepEqual([aligned(seul, 'center'), aligned(seul, 'middle', null), aligned([], 'center', { x: 0, y: 0, w: 640, h: 480 })], [[], [], []]);
+  assert.deepEqual(aligned([r('a', 0, 0, 800, 20)], 'center', { x: 0, y: 0, w: 640, h: 480 }), []);  // plus large que la fenêtre : jamais avant le bord
+  // La même taille : la plus grande des éléments choisis ; il en faut deux.
+  assert.deepEqual(sized(trois, 'w'), [['b', 100], ['c', 100]]);
+  assert.deepEqual(sized(trois, 'h'), [['a', 60], ['b', 60]]);
+  assert.deepEqual([sized(seul, 'w'), sized([], 'h'), sized([r('a', 0, 0, 50, 20), r('b', 9, 9, 50, 30)], 'w')], [[], [], []]);
+  // Déplacer ce qu'on a rangé : un seul pas pour tout le groupe, celui qui mène son repère sur la grille. Un repère déjà
+  // sur la grille avance du pas demandé ; un repère rangé au pixel (65) y vient — et ce qui le suit garde son écart.
+  assert.deepEqual(stepOnGrid({ x: 40, y: 30 }, 10, 0, 10), [10, 0]);
+  assert.deepEqual(stepOnGrid({ x: 65, y: 96 }, 10, 0, 10), [15, 4]);                                 // 65 + 10 -> 80 ; 96 -> 100
+  assert.deepEqual(stepOnGrid({ x: 65, y: 96 }, 0, -20, 10), [5, -16]);                               // 65 -> 70 ; 96 - 20 -> 80
+  assert.deepEqual(stepOnGrid({ x: 64, y: 13 }, -10, 10, 10), [-14, 7]);                              // 54 -> 50 ; 23 -> 20
+  {
+    const centres = [r('a', 25, 0, 100, 20), r('b', 35, 30, 80, 20), r('c', 60, 60, 30, 20)];        // centrés sur 75
+    const [pas] = stepOnGrid(centres[1], 20, 0, 10);                                                  // on tire « b » de 20
+    assert.deepEqual([pas, ...centres.map((e) => e.x + pas + e.w / 2)], [25, 100, 100, 100]);         // « b » à 60, les centres ensemble
+  }
+  // Les lignes des menus : leurs clés, leurs noms, ce qui est grisé d'après ce qui est choisi, et ce qu'elles font.
+  const faits = [];
+  const gestes = { align: (side) => faits.push('align ' + side), spread: (way) => faits.push('spread ' + way), size: (dim) => faits.push('size ' + dim) };
+  const lignes = (chosen, key = 'm-view') => arrangeItems(chosen, gestes, key).map((l) => (l === '-' ? '-' : `${l.key}|${l.label}${l.disabled ? '|grisée' : ''}`));
+  assert.deepEqual(lignes({ count: 3 }), ['m-view-align-left|À gauche', 'm-view-align-center|Centrer en X', 'm-view-align-right|À droite', '-',
+    'm-view-align-top|En haut', 'm-view-align-middle|Centrer en Y', 'm-view-align-bottom|En bas', '-',
+    'm-view-spread-h|Répartir en largeur', 'm-view-spread-v|Répartir en hauteur', '-', 'm-view-size-w|Même largeur', 'm-view-size-h|Même hauteur']);
+  const grisees = (chosen) => arrangeItems(chosen, gestes, 'k').filter((l) => l !== '-' && l.disabled).map((l) => l.key.slice(2));
+  assert.deepEqual(grisees({ count: 2 }), ['spread-h', 'spread-v']);                                  // répartir en veut trois
+  assert.deepEqual(grisees({ count: 2, tall: 1 }), ['spread-h', 'spread-v', 'size-h']);               // un seul dont la hauteur se règle
+  assert.deepEqual(grisees({ count: 3, tall: 0, framed: true }), ['size-h']);
+  assert.equal(grisees({ count: 0, framed: true }).length, 10);
+  assert.equal(grisees({ count: 1 }).length, 10);                                                     // un seul, sans fenêtre : rien à faire
+  assert.deepEqual(lignes({ count: 1, framed: true }, 'fb').filter((l) => !l.endsWith('|grisée') && l !== '-'),
+    ['fb-align-center|Centrer en X dans la fenêtre', 'fb-align-middle|Centrer en Y dans la fenêtre']);
+  const groupes = arrangeGroups({ count: 3 }, gestes, 'vw');
+  assert.deepEqual([groupes.sides.length, groupes.spreads.length, groupes.sizes.length], [6, 2, 2]);
+  for (const l of [groupes.sides[1], groupes.sides[5], groupes.spreads[1], groupes.sizes[0], groupes.sizes[1]]) l.action();
+  assert.deepEqual(faits, ['align center', 'align bottom', 'spread v', 'size w', 'size h']);
   // Répartir : les deux du bout restent, les autres se rangent entre eux, le même vide entre voisins.
   assert.deepEqual(spread([r('a', 0, 0, 10, 10), r('b', 12, 0, 10, 10), r('c', 90, 0, 10, 10)], 'h'), [['b', 45]]);
   assert.deepEqual(spread([r('c', 0, 200, 10, 20), r('a', 0, 0, 10, 40), r('b', 0, 50, 10, 20), r('d', 0, 60, 10, 20)], 'v'), [['b', 80], ['d', 140]]);

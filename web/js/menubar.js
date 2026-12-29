@@ -14,7 +14,7 @@ import { showMenu, closeMenu } from './dialogs.js';
 import { workspaceItems, projectItems, treeFlat, setTreeFlat } from './sidebar.js';
 import { showHelp } from './help.js';
 import { openInstruments } from './instruments.js';
-import { runFace } from './face.js';
+import { runFace, faceEdit } from './face.js';
 import { showSettings } from './settings.js';
 import { THEMES, prefs, setPrefs } from './theme.js';
 import { PANELS, panelShown, togglePanel, toggleAllPanels } from './panels.js';
@@ -51,6 +51,16 @@ function fileMenu() {
   ];
 }
 
+// Ranger les éléments choisis — d'une vue web, d'une face-avant : aligner, répartir, donner la même taille. Un sous-menu
+// est grisé quand aucune de ses lignes n'aurait rien à faire ; « Aligner » s'ouvre dès qu'un élément est choisi là où il
+// peut se centrer dans la fenêtre.
+const idle = (lines) => lines.every((line) => line.disabled);
+const arrangeMenus = (edit, key) => [
+  { key: key + '-align', label: 'Aligner', disabled: idle(edit.arrange.sides), items: [...edit.arrange.sides.slice(0, 3), '-', ...edit.arrange.sides.slice(3)] },
+  { key: key + '-spread', label: 'Répartir', disabled: idle(edit.arrange.spreads), items: edit.arrange.spreads },
+  { key: key + '-size', label: 'Même taille', disabled: idle(edit.arrange.sizes), items: edit.arrange.sizes },
+];
+
 function editMenu() {
   const undoable = editedDoc();   // le VI de l'onglet, ou celui dont la page montre les macros
   const on = diagramShown();
@@ -63,8 +73,7 @@ function editMenu() {
     '-',
     { key: 'm-view-front', label: 'Mettre devant', disabled: !drawn.some, action: () => drawn.front() },
     { key: 'm-view-back', label: 'Mettre derrière', disabled: !drawn.some, action: () => drawn.back() },
-    { key: 'm-view-align', label: 'Aligner', disabled: !drawn.several, items: drawn.sides.map(([side, label]) => ({ key: 'm-view-align-' + side, label, action: () => drawn.align(side) })) },
-    { key: 'm-view-spread', label: 'Répartir', disabled: !drawn.many, items: drawn.spreads.map(([way, label]) => ({ key: 'm-view-spread-' + way, label, action: () => drawn.spread(way) })) },
+    ...arrangeMenus(drawn, 'm-view'),
     { key: 'm-view-tab', label: 'Ordre de tabulation', items: drawn.tabOrder },
     { key: 'm-view-screens', label: 'Écrans', items: drawn.screens },
     '-',
@@ -73,6 +82,9 @@ function editMenu() {
     '-',
     { key: 'm-view-take', label: 'Reprendre la page à la main…', disabled: drawn.desktop, action: () => drawn.takeOver() },
   ];
+  // La face-avant d'un VI qu'on dispose (« Modifier ») : tout choisir, retirer ce qui est choisi, comme le font ses touches,
+  // et ranger ses éléments choisis, comme ceux d'une vue.
+  const face = drawn ? null : faceEdit();
   return [
     { key: 'm-undo', label: 'Annuler', hint: 'Ctrl+Z', disabled: !live('btn-undo') && !undoable?.undoStack.length, action: () => press('btn-undo', () => undoable.undo()) },
     { key: 'm-redo', label: 'Rétablir', hint: 'Ctrl+Y', disabled: !live('btn-redo') && !undoable?.redoStack.length, action: () => press('btn-redo', () => undoable.redo()) },
@@ -82,9 +94,10 @@ function editMenu() {
     { key: 'm-paste', label: 'Coller', hint: 'Ctrl+V', disabled: off(drawn?.full), action: () => (drawn ? drawn.paste() : view.paste(false)) },
     { key: 'm-duplicate', label: 'Dupliquer', hint: 'Ctrl+D', disabled: off(drawn?.some), action: () => (drawn ? drawn.duplicate() : view.duplicate()) },
     '-',
-    { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: off(drawn?.any), action: () => (drawn ? drawn.selectAll() : view.selectAll()) },
-    { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: off(drawn?.some), action: () => (drawn ? drawn.remove() : view.deleteSelection()) },
+    { key: 'm-select-all', label: 'Tout sélectionner', hint: 'Ctrl+A', disabled: face ? !face.any : off(drawn?.any), action: () => (drawn || face ? (drawn || face).selectAll() : view.selectAll()) },
+    { key: 'm-delete', label: 'Supprimer la sélection', hint: 'Suppr', disabled: face ? !face.some : off(drawn?.some), action: () => (drawn || face ? (drawn || face).remove() : view.deleteSelection()) },
     ...arrange,
+    ...(face ? ['-', ...arrangeMenus(face, 'm-face')] : []),
   ];
 }
 

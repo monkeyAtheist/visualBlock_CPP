@@ -27,7 +27,7 @@ from test_core import cli, node, wire
 from test_face_avant import TYPES, boucle, projet
 from test_ihm import erreur
 from test_ui import FENETRE, box_of, browser, unfold  # noqa: F401
-from test_ui_face_avant import formes
+from test_ui_face_avant import RANGER, formes, lignes
 from test_ui_graphes import rampes
 from test_ui_ihm import voit
 from test_ui_vue_web import atelier, etat_de, fenetre, ferme, sans_fenetre  # noqa: F401
@@ -628,7 +628,7 @@ def test_l_onglet_de_la_vue_web(atelier):
     assert choix_de(page, "vi-kind") == ["Champ", "Glissière", "Bouton rotatif"]
     assert choix_de(page, "vi-var") == ["(aucune)", "gain — DBL, entrée", "arrêter — TF, entrée", "pas — I32, entrée", "total — I32, entrée", "produit — DBL, sortie", "tours — I32, sortie",
                                         "seuil — I32, locale", "mémo — I32, locale"]
-    assert barre() == ["vd-save", "vd-align"]
+    assert barre() == ["vd-save"]                             # « Aligner… » sert dès un élément : il le centre dans la fenêtre
     # Un décor.
     choisit(page, "titre")
     assert (canevas(page)["titre"], canevas(page)["sorte"]) == ("Texte", "Décor de la vue") and fiche_lue(page, "vi-text", "vi-size") == ["Compteur", "18"]
@@ -786,7 +786,7 @@ def test_deplacer_redimensionner_choisir(atelier):
     # Aligner.
     page.keyboard.press("Control+a")
     page.locator('.vd-bar [data-key="vd-align"]').click()
-    assert page.locator(".menu .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas", "Répartir en largeur", "Répartir en hauteur"]
+    assert page.locator(".menu .menu-item").all_inner_texts() == RANGER
     page.locator(".menu .menu-item", has_text="À gauche").click()
     assert {place[0] for place in canevas(page)["places"].values()} == {40}
     page.keyboard.press("Control+z")
@@ -801,8 +801,8 @@ def test_deplacer_redimensionner_choisir(atelier):
     # Les menus.
     pose(page, "tours").click(button="right", position={"x": 5, "y": 5})
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
-        "Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant", "Dupliquer", "Copier", "Mettre devant", "Mettre derrière", "Délier de sa variable",
-        "Supprimer"]
+        "Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant", "Dupliquer", "Copier", "Mettre devant", "Mettre derrière", "Aligner",
+        "Délier de sa variable", "Supprimer"]
     page.locator(".menu > .menu-item", has_text="Barre").click()
     expect(fiche(page, "vi-kind")).to_have_value("bar")
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
@@ -856,7 +856,7 @@ def test_le_menu_edition_agit_sur_la_vue(atelier):
     page.locator('.menu-top[data-menu="edition"]').click()
     page.locator('.menu.bar [data-key="m-view-align"]').focus()
     page.keyboard.press("ArrowRight")
-    assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas"]
+    assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == RANGER[:6]
     page.locator('.menu.bar .menu.sub [data-key="m-view-align-left"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     assert {place[0] for place in canevas(page)["places"].values()} == {40}
@@ -872,7 +872,7 @@ def test_le_menu_edition_agit_sur_la_vue(atelier):
     assert list(canevas(page)["places"]) == ["gain", "pas", "tours", "courbe"] and not canevas(page)["modifie"]
     # Copier, coller, dupliquer : une copie décalée, sous un nom libre, et c'est elle qui est choisie.
     par_le_menu(page, "m-copy")
-    assert edition(page) == ["m-undo", "m-cut", "m-copy", "m-paste", "m-duplicate", "m-select-all", "m-delete", "m-view-front", "m-view-back", "m-view-all"]
+    assert edition(page) == ["m-undo", "m-cut", "m-copy", "m-paste", "m-duplicate", "m-select-all", "m-delete", "m-view-front", "m-view-back", "m-view-align", "m-view-all"]
     assert not canevas(page)["modifie"]
     par_le_menu(page, "m-paste")
     expect(fiche(page, "vi-id")).to_have_value("champ1")
@@ -1298,11 +1298,12 @@ def test_repartir_les_elements(atelier):
     choisit_aussi(page, "pas")
     assert fiche(page, "vw-spread-v").count() == 0
     page.locator('.vd-bar [data-key="vd-align"]').click()
-    assert page.locator(".menu .menu-item").evaluate_all("(l) => l.filter((e) => e.disabled).map((e) => e.textContent.trim())") == ["Répartir en largeur", "Répartir en hauteur"]
+    assert page.locator(".menu .menu-item").evaluate_all("(l) => l.filter((e) => e.disabled).map((e) => e.textContent.trim())") == [
+        "Répartir en largeur", "Répartir en hauteur", "Même hauteur"]      # ni un champ ni une glissière n'ont une hauteur qui se règle
     page.keyboard.press("Escape")
     page.locator('.menu-top[data-menu="edition"]').click()
     assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.map((e) => [e.dataset.key, e.disabled])") == [
-        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-tab", False], ["m-view-screens", False], ["m-view-all", False], ["m-view-new-var", False],
+        ["m-view-front", False], ["m-view-back", False], ["m-view-align", False], ["m-view-spread", True], ["m-view-size", False], ["m-view-tab", False], ["m-view-screens", False], ["m-view-all", False], ["m-view-new-var", False],
         ["m-view-take", False]]
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_have_count(0)
@@ -1342,7 +1343,7 @@ def test_repartir_les_elements(atelier):
     # Par le menu d'un des éléments choisis.
     pose(page, "pas").click(button="right", position={"x": 4, "y": 4})
     page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
-    assert page.locator(".menu.sub .menu-item").all_inner_texts() == ["À gauche", "À droite", "En haut", "En bas", "Répartir en largeur", "Répartir en hauteur"]
+    assert page.locator(".menu.sub .menu-item").all_inner_texts() == RANGER
     page.locator(".menu.sub .menu-item", has_text="Répartir en hauteur").click()
     expect(page.locator(".menu")).to_have_count(0)
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
@@ -1361,6 +1362,131 @@ def test_repartir_les_elements(atelier):
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
     assert {nom: canevas(page)["places"][nom][:2] for nom in ("c1", "c2", "c3")} == {"c1": [40, 420], "c2": [270, 420], "c3": [500, 420]}
     assert vides(page, 0, "c1", "c2", "c3") == [170, 170]
+
+
+def test_centrer_et_donner_la_meme_taille(atelier):
+    """« Centrer en X », « Centrer en Y » : les éléments choisis se rangent l'un sous l'autre, ou côte à côte, leurs centres
+    sur l'axe de ce qui les entoure. « Même largeur », « Même hauteur » : ils prennent la plus grande des leurs — la
+    hauteur, ceux-là seuls dont elle se règle : un cadre, un bloc, pas un champ. Un seul élément choisi se centre dans la
+    fenêtre, et ne s'aligne sur aucun de ses bords. Les gestes sont dans le menu « Aligner… » de la barre, dans la fiche
+    de plusieurs éléments choisis, au menu « Édition » et dans le menu d'un élément ; chacun s'annule d'un coup, et ne
+    change rien — pas même l'onglet — quand tout est déjà rangé."""
+    srv, page, _ = atelier
+    d = dessine_dans(srv, page, COMMANDES)                                 # sa fenêtre : 640 × 480
+    depart = canevas(page)["places"]
+    actives = lambda ou=".menu": [ligne[:2] for ligne in lignes(page, ou) if not ligne[2]]  # noqa: E731
+    centres = [["Centrer en X dans la fenêtre"], ["Centrer en Y dans la fenêtre"]]
+    # Un seul élément : « Aligner… » sert encore, pour le centrer dans la fenêtre.
+    choisit(page, "arret")
+    assert barre_inactive(page) == ["vd-save"]
+    _, _, w, h = depart["arret"]
+    page.locator('.vd-bar [data-key="vd-align"]').click()
+    assert [ligne[1] for ligne in lignes(page)] == RANGER[:1] + ["Centrer en X dans la fenêtre"] + RANGER[2:4] + ["Centrer en Y dans la fenêtre"] + RANGER[5:]
+    assert actives() == [["vd-align-center", "Centrer en X dans la fenêtre"], ["vd-align-middle", "Centrer en Y dans la fenêtre"]]
+    page.locator('.menu [data-key="vd-align-center"]').click()
+    expect(pose(page, "arret")).to_have_css("left", f"{(640 - w + 1) // 2}px")
+    assert canevas(page)["modifie"] and canevas(page)["places"]["arret"][1] == depart["arret"][1]
+    # Au menu « Édition » : « Aligner » s'ouvre pour lui ; ni « Répartir » ni « Même taille ».
+    page.locator('.menu-top[data-menu="edition"]').click()
+    assert page.locator('.menu.bar [data-key^="m-view-"]').evaluate_all("(l) => l.filter((e) => e.disabled).map((e) => e.dataset.key)") == ["m-view-spread", "m-view-size"]
+    page.locator('.menu.bar [data-key="m-view-align"]').focus()
+    page.keyboard.press("ArrowRight")
+    assert [ligne[1:] for ligne in actives(".menu.bar .menu.sub")] == centres
+    page.locator('.menu.bar .menu.sub [data-key="m-view-align-middle"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    expect(pose(page, "arret")).to_have_css("top", f"{(480 - h + 1) // 2}px")
+    # Dans le menu de l'élément : les deux mêmes lignes.
+    pose(page, "arret").click(button="right", position={"x": 4, "y": 4})
+    page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
+    assert [ligne[1:] for ligne in actives(".menu.sub")] == centres
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu")).to_have_count(0)
+    # Déjà au centre : rien ne change. Deux annulations le ramènent d'où il venait, et l'onglet n'est plus modifié.
+    page.locator('.vd-bar [data-key="vd-align"]').click()
+    page.locator('.menu [data-key="vd-align-center"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    page.keyboard.press("Control+z")
+    expect(pose(page, "arret")).to_have_css("top", f"{depart['arret'][1]}px")
+    page.keyboard.press("Control+z")
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    assert canevas(page)["places"] == depart
+
+    # Trois éléments, par la fiche : six repères, répartir, la même largeur ; pas la même hauteur, aucun n'en a une à régler.
+    choisit_aussi(page, "total", "tours")
+    assert page.locator("#inspector button[data-key]").evaluate_all("(l) => l.map((e) => [e.dataset.key, e.textContent])") == [
+        ["vw-align-left", "À gauche"], ["vw-align-center", "Centrer en X"], ["vw-align-right", "À droite"], ["vw-align-top", "En haut"], ["vw-align-middle", "Centrer en Y"],
+        ["vw-align-bottom", "En bas"], ["vw-spread-h", "Répartir en largeur"], ["vw-spread-v", "Répartir en hauteur"], ["vw-size-w", "Même largeur"], ["vw-remove", "Supprimer"]]
+    # Centrer en X : le plus large ne bouge pas, le bouton vient sous lui, centre sur centre.
+    assert [depart[nom][2] for nom in ("total", "tours", "arret")] == [150, 150, 120]
+    fiche(page, "vw-align-center").click()
+    expect(pose(page, "arret")).to_have_css("left", "355px")                 # 340 + (150 - 120) / 2
+    vu = canevas(page)["places"]
+    assert {nom: p for nom, p in vu.items() if nom != "arret"} == {nom: p for nom, p in depart.items() if nom != "arret"} and vu["arret"][1:] == depart["arret"][1:]
+    assert choisis(page) == ["total", "tours", "arret"]
+    # Déplacer ce qu'on vient de ranger le garde rangé : le bouton qu'on tire vient sur la grille (355 + 20 : 380), et les
+    # deux autres le suivent du même pas (340 + 25), au lieu de revenir chacun à la grille de son côté — leurs centres
+    # restent sur une même verticale. Les flèches, de même, ne ramènent personne à la grille.
+    b = box_of(pose(page, "arret"))
+    glisse(page, b["x"] + 6, b["y"] + 6, 20, 0)
+    expect(pose(page, "arret")).to_have_css("left", "380px")
+    vu = canevas(page)["places"]
+    assert {nom: vu[nom][:2] for nom in ("total", "tours", "arret")} == {"total": [365, depart["total"][1]], "tours": [365, depart["tours"][1]], "arret": [380, depart["arret"][1]]}
+    assert len({vu[nom][0] + vu[nom][2] / 2 for nom in ("total", "tours", "arret")}) == 1 and choisis(page) == ["total", "tours", "arret"]
+    page.keyboard.press("ArrowLeft")
+    expect(pose(page, "arret")).to_have_css("left", "370px")
+    assert [canevas(page)["places"][nom][0] for nom in ("total", "tours")] == [355, 355]
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+z")
+    expect(pose(page, "arret")).to_have_css("left", "355px")
+    assert canevas(page)["places"] == vu | {nom: [p[0] - 25] + p[1:] for nom, p in vu.items() if nom in ("total", "tours", "arret")}
+    # Même largeur : celle du plus large.
+    fiche(page, "vw-size-w").click()
+    expect(pose(page, "arret")).to_have_css("width", "150px")
+    assert canevas(page)["places"]["arret"][:2] == [355, depart["arret"][1]]           # la taille seule : il reste où il était
+    fiche(page, "vw-align-left").click()
+    expect(pose(page, "arret")).to_have_css("left", "340px")
+    # Centrer en Y, par le menu d'un des éléments : les trois sur une même horizontale, celle du milieu de ce qui les entoure.
+    haut, bas = depart["total"][1], depart["arret"][1] + depart["arret"][3]
+    pose(page, "tours").click(button="right", position={"x": 4, "y": 4})
+    page.locator(".menu > .menu-item.has-sub", has_text="Aligner").click()
+    assert [ligne[1] for ligne in lignes(page, ".menu.sub")] == RANGER and [ligne[0] for ligne in lignes(page, ".menu.sub") if ligne[2]] == ["vc-size-h"]
+    page.locator('.menu.sub [data-key="vc-align-middle"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    for nom in ("total", "tours", "arret"):
+        expect(pose(page, nom)).to_have_css("top", f"{(haut + bas - depart[nom][3] + 1) // 2}px")
+    page.keyboard.press("Control+z")
+    expect(pose(page, "total")).to_have_css("top", f"{haut}px")
+    enregistre(page)
+    assert {e["id"]: [e.get(k) for k in ("x", "y", "w", "h")] for e in sur_le_disque(d)["items"] if e["id"] in ("total", "tours", "arret")} == {
+        "total": [340, 50, None, None], "tours": [340, 130, None, None], "arret": [340, 240, 150, None]}
+    # Déjà de la même largeur : le geste ne change rien, l'onglet reste enregistré.
+    fiche(page, "vw-size-w").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#inspector .insp-title")).to_have_text("Vue web")
+    assert not canevas(page)["modifie"]
+
+    # Même hauteur : un grand cadre, un petit, et un champ. Le petit cadre prend la hauteur du grand ; le champ garde la sienne.
+    choisit(page, "gauche")
+    choisit_aussi(page, "c1", "gain")
+    expect(fiche(page, "vw-size-h")).to_have_text("Même hauteur")
+    page.locator('.vd-bar [data-key="vd-align"]').click()
+    assert [ligne[0] for ligne in lignes(page) if ligne[2]] == []
+    page.locator('.menu [data-key="vd-size-h"]').click()
+    expect(pose(page, "c1")).to_have_css("height", "300px")
+    vu = canevas(page)["places"]
+    assert vu["c1"] == [40, 420, 60, 300] and vu["gain"] == depart["gain"] and vu["gauche"] == depart["gauche"]
+    # Au menu « Édition » : « Même taille ».
+    page.locator('.menu-top[data-menu="edition"]').click()
+    page.locator('.menu.bar [data-key="m-view-size"]').focus()
+    page.keyboard.press("ArrowRight")
+    assert page.locator(".menu.bar .menu.sub .menu-item").all_inner_texts() == RANGER[8:]
+    page.locator('.menu.bar .menu.sub [data-key="m-view-size-w"]').click()
+    expect(page.locator(".menu")).to_have_count(0)
+    for nom in ("c1", "gain"):
+        expect(pose(page, nom)).to_have_css("width", "280px")
+    enregistre(page)
+    assert {e["id"]: [e.get(k) for k in ("x", "y", "w", "h")] for e in sur_le_disque(d)["items"] if e["id"] in ("gauche", "c1", "gain")} == {
+        "gauche": [20, 20, 280, 300], "c1": [40, 420, 280, 300], "gain": [40, 50, 280, None]}
 
 
 def rangs(page):

@@ -3,9 +3,10 @@
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
 dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
-d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), du premier lot des éléments de plus pour
-une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` vers 23 h 11), et de la fenêtre de bureau d'une vue
-dessinée (28 décembre, sur une branche, livrée dans une pull request).
+d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), des deux premiers lots des éléments de
+plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
+éléments (nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05) —, et de la fenêtre de bureau d'une vue dessinée
+(28 décembre, sur une branche, livrée dans une pull request).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 
@@ -24,7 +25,8 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | La vue web, troisième étape, première partie : ses textes écrits dans Filaire, son canevas habillé, le thème de sa fenêtre | après la 0.62.0, sans numéro encore | 27 décembre ; dans `main` le même jour vers 18 h 03 (temps universel) |
 | La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
 | La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
-| Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même jour vers 23 h 11 (temps universel) |
+| Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même soir à 23 h 11 (temps universel) |
+| Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre ; dans `main` le 29 à 11 h 05 (temps universel) |
 | La fenêtre de bureau d'une vue dessinée : le programme la dessine lui-même (Dear ImGui sur SDL3), sans navigateur ; ses options — croix inactive, taille fixe, non déplaçable, premier plan — et son icône | après la 0.62.0, sans numéro encore | 28 décembre ; dans une pull request, pas encore dans `main` |
 | La fenêtre de bureau : les cadrans, les barres et les interrupteurs du 28 décembre, dessinés comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans la même pull request, pas encore dans `main` |
 
@@ -294,6 +296,22 @@ aussi. Le premier de ces lots est arrivé dans `main` avant elle : elle montre s
 remplacent, et l'outil le dit (décision 113) ; les dessiner est sa suite. `docs/architecture.md` § 8, « La fenêtre de
 bureau », dit comment lui apprendre une forme.
 
+**28 décembre, 23 h 11 (temps universel)** — il fusionne la pull request du premier lot, douze minutes après son
+ouverture, sans la commenter. Le deuxième lui est annoncé à 23 h 13 :
+
+> La PR 13 est fusionnée, merci. Je commence le lot 2, ranger les éléments, sur la vue web comme sur la face-avant :
+>
+> - centrer en X et en Y, en plus des quatre bords ;
+> - même largeur, même hauteur ;
+> - sur la face-avant, tout le rangement (aligner, répartir, même taille) et le cadre de sélection tracé à la souris,
+>   qu'elle n'a pas.
+>
+> Deux choix, à corriger si vous voulez autre chose : « même largeur » prend la plus grande des largeurs choisies, comme
+> LabVIEW ; avec un seul élément choisi, « centrer » le place au centre de la fenêtre.
+
+Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autres, sont faits sans lui (décisions 137 à
+146).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -323,7 +341,12 @@ bureau », dit comment lui apprendre une forme.
 - Des éléments de plus pour une IHM, premier lot (28 décembre, sa demande de 20 h 26) : un cadran à aiguille, un bouton
   rotatif, une barre graduée, couchée ou debout, avec son repère et ses zones de couleur, un réservoir, un thermomètre, un
   grand afficheur, des interrupteurs à bascule et à levier, un bouton lumineux, un voyant carré — sur la face-avant d'un
-  VI et dans une vue web. Dans `main` le 28 décembre, vers 23 h 11.
+  VI et dans une vue web. Dans `main` le 28 décembre à 23 h 11.
+- Des éléments de plus pour une IHM, deuxième lot (la fin de sa demande du 28 décembre : « différentes action pour ranger
+  les items sur les vues de l'IHM comme un aligner en X une selection d'item ») : aligner les éléments choisis sur six
+  repères — les bords et les axes de ce qui les entoure —, les répartir, leur donner la même largeur ou la même hauteur,
+  dans une vue web et sur la face-avant d'un VI ; centrer un élément seul dans la fenêtre ; le cadre de sélection de la
+  face-avant. Dans `main` le 29 décembre à 11 h 05.
 - Une IHM de bureau, sans navigateur (27 décembre, 18 h 18 ; sa carte du 28 décembre, à 17 h 59) : la fenêtre d'une vue
   dessinée est celle du navigateur ou une fenêtre de bureau, que le programme ouvre et dessine lui-même, avec Dear ImGui
   sur SDL3. Le designer, le modèle et les variables sont les mêmes ; on passe de l'une à l'autre par un réglage de la
@@ -344,10 +367,10 @@ bureau », dit comment lui apprendre une forme.
   apparences, les panneaux et les menus que d'autres lots ajoutent au modèle, à dessiner dans la fenêtre de bureau aussi
   — d'abord les huit formes du premier de ces lots, cadrans et interrupteurs, et les réglages d'une barre graduée,
   qu'elle montre aujourd'hui par leurs remplaçantes (décision 113).
-- De sa demande du 28 décembre : ranger les éléments (centrer, même largeur, même hauteur, et tout le rangement sur la
-  face-avant) ; régler l'apparence et l'état de chaque élément (police, style, bordure, couleurs, grisé, invisible) ; des
-  onglets à contenu, et plusieurs panneaux dans une vue à la façon de LabWindows/CVI ; une barre de menus, en haut ou sur
-  un côté ; un tableur et un arbre. Ce sont les lots 2 à 6 annoncés ce jour-là, dans un ordre qui n'est pas le sien.
+- De sa demande du 28 décembre : régler l'apparence et l'état de chaque élément (police, style, bordure, couleurs, grisé,
+  invisible) ; des onglets à contenu, et plusieurs panneaux dans une vue à la façon de LabWindows/CVI ; une barre de
+  menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont les lots 3 à 6 annoncés ce jour-là, dans un ordre qui
+  n'est pas le sien.
   Et, menés à part de ce document : un VI de rappel au déclenchement d'une action, une boucle d'événements, des nœuds de
   propriétés et de méthodes pour les éléments d'une IHM.
 
@@ -774,6 +797,58 @@ Tranché en le faisant, sans lui, et dit à la livraison :
     banc de mesure de `DemoVueDessinee` dans une fenêtre de bureau, avec son icône, un interrupteur « Perturbation » et
     une barre qui montre l'écart.
 
+Des éléments de plus pour une IHM, deuxième lot : ranger, dans la nuit du 28 au 29 décembre. Sa demande tient en une
+phrase — « différentes action pour ranger les items sur les vues de l'IHM comme un aligner en X une selection d'item
+etc... ». Le lot lui a été annoncé à 23 h 13, avec deux choix à corriger ; il n'a pas répondu. Tranché en le faisant,
+sans lui, et dit à la livraison (les numéros 99 à 136 sont pris par deux travaux menés à part, la fenêtre de bureau et
+les événements) :
+
+137. **Six repères pour aligner** : les quatre bords du rectangle qui entoure les éléments choisis, et ses deux axes.
+     « Aligner en X » est lu comme donner aux éléments un même repère en X : leur bord gauche (« À gauche »), leur axe
+     (« Centrer en X » : ils se rangent l'un sous l'autre, leurs centres sur une même verticale) ou leur bord droit
+     (« À droite ») ; de même en Y — « En haut », « Centrer en Y », « En bas ». Une vue web avait les quatre bords ; les
+     deux axes sont nouveaux. C'est entre eux que les éléments s'alignent : celui qui est déjà sur le repère ne bouge
+     pas.
+138. **La même taille est la plus grande** : « Même largeur » donne aux éléments choisis la largeur du plus large, « Même
+     hauteur » la hauteur du plus haut. LabVIEW offre les deux sens, le plus grand et le plus petit, et une taille
+     écrite (« Resize Objects ») ; ce lot n'a que le plus grand, celui qui ne coupe aucun libellé. Annoncé à 23 h 13.
+139. **« Même hauteur » ne touche que les éléments dont la hauteur se règle** — ceux qui ont une poignée de coin : un
+     graphe, un cadran, un bouton rotatif, un réservoir, une liste, un cadre ; dans une vue, tout décor. Un champ, un
+     bouton, une glissière couchée gardent la hauteur que leur donne leur dessin. La ligne est grisée quand moins de
+     deux des éléments choisis en ont une.
+140. **Un seul élément se centre dans la fenêtre** : « Centrer en X dans la fenêtre », « Centrer en Y dans la fenêtre ».
+     Dans une vue web, c'est la fenêtre de la vue ; sur une face-avant, la zone que montre la fenêtre du programme, quand
+     cette face-avant est son IHM — sans cela la feuille n'a pas de bord, et un élément seul n'a rien à ranger. Il ne
+     s'aligne pas sur un bord de la fenêtre. Plusieurs éléments s'alignent entre eux : ils ne se centrent pas ensemble
+     dans la fenêtre. Annoncé à 23 h 13.
+141. **Une place rangée est au pixel, pas à la grille** : centrer trois éléments de largeurs différentes ne tombe pas sur
+     un pas de dix, et ramener chacun à la grille déferait l'alignement. **Et ce qu'on a rangé le reste quand on le
+     déplace** : à la souris, l'élément qu'on tire vient sur la grille, et les autres le suivent du même pas ; aux
+     flèches, sur une face-avant, c'est le coin de ce qui est choisi qui y vient. Avant ce lot, un déplacement ramenait
+     chaque élément à la grille de son côté : c'était sans effet tant que tous y étaient, et cela défaisait de quelques
+     pixels un centrage — ou une répartition, que la vue web avait depuis le 27 décembre. Vu en relisant le lot, et
+     changé pour la vue web comme pour la face-avant. Un élément déplacé seul revient sur la grille, comme avant.
+142. **Sur une face-avant, ranger fixe la place de tous les éléments** que la feuille rangeait d'office, choisis ou non.
+     Tant qu'on n'a rien déplacé, elle les met en deux colonnes, et refait ces colonnes autour de ce qui a une place :
+     sans cette règle, aligner trois éléments en déplaçait un quatrième, qu'on n'avait pas choisi. « Tout remettre en
+     place », au clic droit sur la feuille, les rend à leurs colonnes. Le VI enregistré garde alors la place de chacun.
+143. **La face-avant a son cadre de sélection** : tracé sur le fond de la feuille, en « Modifier », il choisit ce qu'il
+     touche ; avec Maj ou Ctrl, en plus de ce qui l'était ; un clic sur le fond ne choisit plus rien. C'est celui d'une
+     vue web et du diagramme. Un clic droit sur un élément qui n'était pas choisi le choisit : « Aligner » range ce
+     que l'on voit choisi.
+144. **Les gestes sont aux quatre mêmes endroits**, dans une vue web et sur une face-avant : « Aligner… » dans la barre
+     (sur une face-avant, en « Modifier » seulement), « Aligner » au clic droit d'un élément, les boutons « Ranger » de
+     la fiche de plusieurs éléments choisis, et le menu « Édition » — « Aligner », « Répartir », « Même taille ». Sous
+     les mêmes noms ; une ligne est grisée quand elle n'aurait rien à faire. Sur une face-avant en « Modifier », le menu
+     « Édition » sait aussi « Tout sélectionner » et « Supprimer la sélection », que ses touches faisaient déjà.
+145. **Le modèle ne change pas** : ranger écrit des places et des tailles — `x`, `y`, `w`, `h` —, ce que la souris
+     écrivait déjà. Ni le format des VI (45) ni celui de `vue.ihm.json` ne bougent, ni le cœur, ni le runtime ; la
+     fenêtre de bureau, faite à part, dessine le même modèle et n'a rien à apprendre. Les calculs sont dans un seul
+     module, pour les deux éditeurs (`web/js/viewgeom.js`).
+146. **L'ordre de tabulation sur une face-avant n'est pas de ce lot** : la feuille de route le rangeait à côté de
+     l'alignement, mais il ne lui a pas été annoncé avec lui, et c'est un réglage de la fenêtre du programme plus
+     qu'un rangement. Il reste à faire.
+
 Les cadrans et les interrupteurs dans la fenêtre de bureau, le 29 décembre — la suite que la décision 113 annonçait, et
 sa demande du 28 décembre à 20 h 26 pour cette fenêtre : « l'idéal serait que tous cela soit sur les differents types
 d'IHM ». Tranché en le faisant, sans lui, et dit à la livraison. Les numéros 115 à 199 sont ceux d'autres lots, menés à
@@ -859,7 +934,14 @@ part : personne ne renumérote.
   que le lot ne fait pas, et qu'il peut demander : des formes pour une énumération (des boutons radio, un sélecteur à
   crans) ; un interrupteur debout ; des graduations le long d'une glissière ; une échelle logarithmique ; deux aiguilles
   sur un cadran.
-- La suite de sa demande du 28 décembre : les lots 2 à 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre,
+- Ranger (décisions 137 à 146), à lui montrer sous son Windows et dans Edge : « Aligner… » dans l'onglet « Vue web » et
+  sur une face-avant en « Modifier », le cadre de sélection de la face-avant ; rien de cela n'a été vu ailleurs que dans
+  Chromium. Les deux choix qui lui ont été annoncés le 28 décembre à 23 h 13, et qu'il n'a pas commentés : la plus
+  grande largeur (décision 138), l'élément seul centré dans la fenêtre (décision 140). Ce que le lot ne fait pas, et
+  qu'il peut demander : la plus petite largeur ou hauteur, une taille écrite pour tous ; centrer un groupe dans la
+  fenêtre, aligner sur un bord de la fenêtre ; un vide choisi entre voisins, plutôt qu'égalisé ; des raccourcis au
+  clavier ; l'ordre de tabulation sur une face-avant (décision 146).
+- La suite de sa demande du 28 décembre : les lots 3 à 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre,
   lui demander d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :

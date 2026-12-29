@@ -319,12 +319,15 @@ def test_graphe_deroulant(app):
     regle(page, "clearOnRun", "1")
     regle(page, "history", "16")
     utiliser(page)
+    # « Terminé » s'écrit dès le dernier état du programme, et le graphe ne dessine ses derniers points qu'à l'image
+    # suivante (schedule, graph.js) : après une exécution, on attend du graphe ce qu'on y lit, et pas ce qu'il disait
+    # déjà en cours de route — seize points, ou deux traces.
     execute(page)
-    expect(graphe(page, "produit")).to_have_attribute("data-points", "16")
-    assert vue(page, "produit") == [14, 29, 6, 16]                                  # de 7 à 14,5 : une échelle ronde autour
+    expect(graphe(page, "produit")).to_have_attribute("data-view", "14,29,6,16")    # de 7 à 14,5 : une échelle ronde autour
+    assert dit(page, "produit", "points") == "16"
     execute(page)
-    expect(graphe(page, "produit")).to_have_attribute("data-points", "16")
-    assert vue(page, "produit") == [14, 29, 6, 16]                                  # effacé, il repart de zéro
+    expect(graphe(page, "produit")).to_have_attribute("data-view", "14,29,6,16")    # effacé, il repart de zéro
+    assert dit(page, "produit", "points") == "16"
     # L'axe X en temps écoulé : des secondes ; trente tours de cinq millisecondes.
     modifier(page)
     choisit(page, "produit")
@@ -344,8 +347,8 @@ def test_graphe_deroulant(app):
     page.locator('#inspector [data-key="fa-more-tours"]').check()
     utiliser(page)
     execute(page)
-    expect(graphe(page, "produit")).to_have_attribute("data-curves", "2")
-    assert dit(page, "produit", "points") == "60" and legende(page, "produit") == ["produit", "tours"] and vue(page, "produit") == [0, 29, 0, 30]
+    expect(graphe(page, "produit")).to_have_attribute("data-points", "60")          # deux traces de trente points : la dernière image
+    assert dit(page, "produit", "curves") == "2" and legende(page, "produit") == ["produit", "tours"] and vue(page, "produit") == [0, 29, 0, 30]
     assert encre(page, "produit", 0.5, 15.5 / 30, ORANGE) and encre(page, "produit", 0.5, 7.25 / 30, BLEU)
     # La légende cache une courbe, et la remontre : l'échelle suit ce qui reste.
     item(page, "produit").locator(".fg-key", has_text="tours").click()
@@ -360,8 +363,8 @@ def test_graphe_deroulant(app):
     page.locator(".menu .menu-item", has_text="Retirer de la face-avant").click()
     expect(item(page, "tours")).to_have_count(0)
     execute(page)
-    expect(graphe(page, "produit")).to_have_attribute("data-curves", "2")
-    assert legende(page, "produit") == ["produit", "tours"] and dit(page, "produit", "points") == "60"
+    expect(graphe(page, "produit")).to_have_attribute("data-points", "60")
+    assert legende(page, "produit") == ["produit", "tours"] and dit(page, "produit", "curves") == "2"
     save(page)
     assert [it for it in saved_vi(srv, "Deroulant", "Boucle")["panel"]["items"] if it["var"] == "produit"] == [
         {"var": "produit", "style": "chart", "x": 300, "y": 30, "w": 440, "h": 240, "clearOnRun": True, "more": ["tours"]}]

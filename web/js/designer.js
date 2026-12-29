@@ -25,7 +25,7 @@ import {
   viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi, typeNatures,
 } from './store.js';
 import { api } from './api.js';
-import { field, textInput, select, typeFields } from './fields.js';
+import { field, textInput, select, typeFields, arrangeButtons } from './fields.js';
 import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
 import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
 import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
@@ -41,7 +41,7 @@ import {
 } from './viewsheet.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
-import { spread, readingOrder } from './viewgeom.js';
+import { aligned, axisOf, sized, spread, stepOnGrid, readingOrder, arrangeGroups, arrangeItems } from './viewgeom.js';
 
 let root = null;        // #page
 let ui = null;          // ce qui est construit une fois : la barre, la palette, le canevas
@@ -337,44 +337,46 @@ function reorder(page, keys, front) {
   });
 }
 
-// Les quatre bords où des éléments s'alignent, dans l'ordre des menus.
-const SIDES = [['left', 'À gauche'], ['right', 'À droite'], ['top', 'En haut'], ['bottom', 'En bas']];
+// Ranger les éléments choisis (viewgeom.js, que la face-avant d'un VI partage) : chaque geste écrit dans le modèle ce que
+// le calcul rend, et rien quand il n'y a rien à bouger — pas de pas de plus dans « Annuler ».
+// La hauteur d'un élément se règle quand il a sa poignée de coin (viewsheet.js) : un graphe, un cadran, un décor ; pas un
+// champ ni un bouton, que « Même hauteur » laisse comme ils sont.
+const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
+const chosenEls = (page) => [...page.sel].map((k) => els.get(k)).filter(Boolean);
+const chosenRects = (page, only = () => true) => chosenEls(page).filter(only).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+// Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, et la fenêtre où en centrer un seul.
+const chosenCount = (page) => ({ count: chosenEls(page).length, tall: chosenEls(page).filter(takesHeight).length, framed: true });
 
-function align(page, side) {
-  const rects = [...page.sel].map((k) => els.get(k)).filter(Boolean).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
-  if (rects.length < 2) return;
-  const left = Math.min(...rects.map((r) => r.x));
-  const top = Math.min(...rects.map((r) => r.y));
-  const right = Math.max(...rects.map((r) => r.x + r.w));
-  const bottom = Math.max(...rects.map((r) => r.y + r.h));
+function arrange(page, changes, write) {
+  if (!changes.length) return;
   changeView(page, (m) => {
-    for (const r of rects) {
-      const item = m.items.find((x) => x.id === r.key);
-      if (!item) continue;
-      if (side === 'left') item.x = left;
-      else if (side === 'right') item.x = Math.max(0, right - r.w);
-      else if (side === 'top') item.y = top;
-      else item.y = Math.max(0, bottom - r.h);
+    for (const [key, value] of changes) {
+      const item = m.items.find((x) => x.id === key);
+      if (item) write(item, value);
     }
   });
 }
 
-// Les deux sens où des éléments se répartissent, dans l'ordre des menus.
-const SPREADS = [['h', 'Répartir en largeur'], ['v', 'Répartir en hauteur']];
+// Aligne les éléments choisis sur un repère : un bord ou l'axe de ce qui les entoure. Un seul se centre dans la fenêtre.
+function align(page, side) {
+  const win = windowOf(page);
+  arrange(page, aligned(chosenRects(page), side, { x: 0, y: 0, w: win.w, h: win.h }), (item, place) => { item[axisOf(side)] = place; });
+}
 
 // Répartit les éléments choisis, trois au moins : les deux du bout restent où ils sont, les autres se rangent entre eux,
-// le même vide entre deux voisins (viewgeom.js).
+// le même vide entre deux voisins.
 function distribute(page, way) {
-  const rects = [...page.sel].map((k) => els.get(k)).filter(Boolean).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
-  const moved = spread(rects, way);
-  if (!moved.length) return;
-  changeView(page, (m) => {
-    for (const [key, place] of moved) {
-      const item = m.items.find((x) => x.id === key);
-      if (item) item[way === 'v' ? 'y' : 'x'] = Math.max(0, place);
-    }
-  });
+  arrange(page, spread(chosenRects(page), way), (item, place) => { item[way === 'v' ? 'y' : 'x'] = Math.max(0, place); });
 }
+
+// Donne aux éléments choisis, deux au moins, la largeur du plus large, ou la hauteur du plus haut — à ceux dont la
+// hauteur se règle.
+function resize(page, dim) {
+  arrange(page, sized(chosenRects(page, dim === 'h' ? takesHeight : undefined), dim), (item, size) => { item[dim] = size; });
+}
+
+// Ce que les menus font de ces gestes.
+const arranging = (page) => ({ align: (side) => align(page, side), spread: (way) => distribute(page, way), size: (dim) => resize(page, dim) });
 
 // ------------------------------------------------------------------------------------------------------------------
 // Les écrans
@@ -1552,7 +1554,8 @@ function renderBar() {
         () => addAll(page), hand),
       button('vd-front', 'Devant', 'Mettre les éléments choisis devant les autres', () => reorder(page, [...page.sel], true), hand || !count),
       button('vd-back', 'Derrière', 'Mettre les éléments choisis derrière les autres', () => reorder(page, [...page.sel], false), hand || !count),
-      button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins), ou les répartir (trois au moins)', (e) => alignMenu(page, e.currentTarget), hand || count < 2),
+      button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans la fenêtre',
+        (e) => alignMenu(page, e.currentTarget), hand || !count),
       h('button', {
         type: 'button', class: 'tb' + (page.tabbing ? ' on' : ''), dataset: { key: 'vd-tab-order' }, 'aria-pressed': page.tabbing ? 'true' : 'false', disabled: hand ? true : null,
         title: 'L\'ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir dans la fenêtre ; Échap, ou ce bouton, pour finir',
@@ -1573,11 +1576,7 @@ function renderBar() {
 
 function alignMenu(page, anchor) {
   const r = anchor.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 2, [
-    ...SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })),
-    '-',
-    ...SPREADS.map(([way, label]) => ({ label, disabled: page.sel.size < 3, action: () => distribute(page, way) })),
-  ]);
+  showMenu(r.left, r.bottom + 2, arrangeItems(chosenCount(page), arranging(page), 'vd'));
 }
 
 // Ce que les menus proposent pour l'ordre de tabulation.
@@ -1775,10 +1774,10 @@ function renderScreens(page) {
 function paintSelection() {
   if (!shown) return;
   for (const [key, e] of els) e.box.classList.toggle('selected', shown.sel.has(key));
-  // La barre dit ce qui s'applique aux éléments choisis.
-  for (const [key, least] of [['vd-front', 1], ['vd-back', 1], ['vd-align', 2]]) {
+  // La barre dit ce qui s'applique aux éléments choisis : il en faut un — seul, il se centre encore dans la fenêtre.
+  for (const key of ['vd-front', 'vd-back', 'vd-align']) {
     const b = ui.bar.querySelector(`[data-key="${key}"]`);
-    if (b) b.disabled = handWritten(shown) || shown.sel.size < least;
+    if (b) b.disabled = handWritten(shown) || !shown.sel.size;
   }
   const save = ui.bar.querySelector('[data-key="vd-save"]');
   if (save) save.disabled = !shown.dirty;
@@ -1879,9 +1878,12 @@ function onDown(e) {
         box.classList.add('sized');
       }
     } else {
+      // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
+      // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
+      const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
       for (const m of moved) {
-        m.el.box.style.left = Math.max(0, m.x + dx) + 'px';
-        m.el.box.style.top = Math.max(0, m.y + dy) + 'px';
+        m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
+        m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
       }
     }
   };
@@ -1897,7 +1899,7 @@ function onDown(e) {
       } else {
         for (const m2 of moved) {
           const r = rectOf(m2.el.box);
-          Object.assign(item(m2.el.it.key) || {}, { x: snap(r.x, GRID), y: snap(r.y, GRID) });
+          Object.assign(item(m2.el.it.key) || {}, { x: r.x, y: r.y });
         }
       }
     });
@@ -2006,11 +2008,7 @@ function onContext(e) {
     { label: 'Copier', hint: 'Ctrl+C', action: () => { clip = clone(chosenItems(page)); } },
     { label: 'Mettre devant', action: () => reorder(page, keys, true) },
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
-    keys.length > 1 ? {
-      label: 'Aligner',
-      items: [...SIDES.map(([side, label]) => ({ label, action: () => align(page, side) })), '-',
-        ...SPREADS.map(([way, label]) => ({ label, disabled: keys.length < 3, action: () => distribute(page, way) }))],
-    } : null,
+    { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     screens.length ? {
       label: 'Mettre sur l\'écran',
@@ -2031,17 +2029,12 @@ export function designerEdit() {
   if (!page || handWritten(page)) return null;
   return {
     some: page.sel.size > 0,
-    several: page.sel.size > 1,
-    many: page.sel.size > 2,
     full: clip.length > 0,
     any: els.size > 0,
     desktop: desktop(page),
-    sides: SIDES,
-    spreads: SPREADS,
+    arrange: arrangeGroups(chosenCount(page), arranging(page), 'm-view'),
     front: () => reorder(page, [...page.sel], true),
     back: () => reorder(page, [...page.sel], false),
-    align: (side) => align(page, side),
-    spread: (way) => distribute(page, way),
     tabOrder: tabMenu(page),
     screens: screenMenu(page),
     addAll: () => addAll(page),
@@ -2150,10 +2143,8 @@ export function renderViewInspector(rootEl, page, titleLine) {
   if (chosen.length > 1) {
     put(rootEl,
       h('p', { class: 'insp-hint', 'data-key': 'vw-count' }, `${chosen.length} éléments choisis : les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire.`),
-      h('div', { class: 'insp-actions' },
-        [['left', 'Aligner à gauche'], ['right', 'À droite'], ['top', 'En haut'], ['bottom', 'En bas']].map(([side, label]) => h('button', { type: 'button', onclick: () => align(page, side) }, label)),
-        chosen.length > 2 ? SPREADS.map(([way, label]) => h('button', { type: 'button', 'data-key': 'vw-spread-' + way, onclick: () => distribute(page, way) }, label)) : null,
-        h('button', { type: 'button', class: 'danger', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')),
+      ...arrangeButtons(arrangeGroups(chosenCount(page), arranging(page), 'vw')),
+      h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', 'data-key': 'vw-remove', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')),
       screenField(page, chosen.map((it) => it.item), 'vw-screen-of'));
     return;
   }
