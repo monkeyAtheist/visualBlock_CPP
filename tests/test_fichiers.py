@@ -360,7 +360,7 @@ def test_chaque_bloc_dans_un_programme(tmp_path):
 
 def test_la_famille_fichiers():
     cats = CORE["categories"]
-    assert cats.index("Fichiers") == cats.index("Système") + 1 == cats.index("Console") + 2   # la famille Système entre les deux (0.48)
+    assert cats[cats.index("Console"):][:4] == ["Console", "IHM", "Système", "Fichiers"]   # Système (0.48), IHM (les VI de rappel)
     blocks = [b for b in CORE["blocks"] if b["category"] == "Fichiers"]
     assert len(blocks) == 38
     assert [b["group"] for b in blocks] == (["Chemins"] * 9 + ["Lire et écrire"] * 5 + ["Dossiers et fichiers"] * 7 + ["Fichiers INI"] * 6   # INI : 0.31

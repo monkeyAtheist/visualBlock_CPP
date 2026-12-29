@@ -240,7 +240,7 @@ def test_format_36(tmp_path):
         assert srv.post("/api/vi/save", {"project": "P", "vi": "Main", "data": data})[0] == 200
         assert lit() < 36
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 50, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 49 : une barre de menus sur la face-avant
+        json.dump({"format": 51, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 50 : le VI de rappel d'un élément de l'IHM
     code_, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

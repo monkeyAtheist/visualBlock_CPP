@@ -168,8 +168,8 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3
-// s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
+// décrit (7 si l'un de ses éléments a un VI de rappel, 6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4
+// s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -209,7 +209,8 @@ struct ViewLinks {
 ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis);
 
 // Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet. Et ce qu'elle dit
-// des nœuds « Propriétés » du projet (checkIhmProps, plus bas), que le projet ait une vue ou non.
+// des nœuds « Propriétés » du projet (checkIhmProps, plus bas) et de ses VI de rappel (checkIhmCallbacks), que le projet
+// ait une vue ou non.
 void checkView(const Project& project, ProjectAnalysis& result);
 
 // --- Les propriétés des éléments de l'IHM (format 47 des VI) -----------------------------------------------------------
@@ -281,6 +282,59 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
 // montrent chaque cible possible (ViAnalysis::ihmVars…, ProjectAnalysis::ihmGlobals…). links : les liaisons de la vue du
 // projet, s'il en a une qui se lit.
 void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
+
+// --- Les VI de rappel de l'IHM (format 50 des VI, format 7 des vues) ---------------------------------------------------
+//
+// Un élément lié à une commande peut nommer un VI du projet (« on », kPanelOn) : le programme l'appelle quand
+// l'utilisateur règle la commande, pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les
+// événements » : flrt::run_ui, flrt::process_ui, resources/fl_events.h). C'est la fonction de rappel d'un contrôle de
+// LabWindows/CVI. Des onglets et une barre de menus en nomment un de même, par la variable qui dit l'onglet montré ou
+// qui reçoit l'article choisi. Un même VI sert autant de commandes qu'on veut ; une commande que plusieurs éléments
+// règlent appelle le VI de chacun, dans leur ordre, une fois par geste.
+//
+// Le VI reçoit l'événement par celles de ses entrées qui portent un nom convenu (callbackInput), sans égard aux
+// majuscules : « source » (ou « source de l'événement »), le nom de la commande ; « valeur » et « avant » (ou « valeur
+// d'avant »), sa valeur et celle d'avant le geste ; « instant » (ou « instant (ms) »), l'instant du geste, sur le
+// compteur de « Compteur (ms) » — les noms des bornes d'un cadre de la structure d'événements. Ses autres entrées
+// prennent leur valeur initiale, et ses sorties ne vont nulle part : il agit par les variables globales du projet, que
+// l'IHM montre, et par les nœuds « Propriétés ».
+enum class CallbackInput { None, Source, Value, Before, Time };
+CallbackInput callbackInput(const std::string& name);
+// Une entrée « valeur » ou « avant » de ce type reçoit-elle la valeur d'une commande de celui-là ? Le même type ; un
+// type où elle se convertit comme sur un fil (convertible, blocks.h) ; ou un texte, qui reçoit toute valeur écrite
+// comme par « Afficher » (flrt::text_of).
+bool callbackTakes(Type command, Type input);
+
+// Les VI de rappel d'une commande, dans le programme.
+struct IhmCallback {
+    std::string id;                 // la commande : une variable du VI d'où part le programme, ou une variable globale du projet
+    bool global = false;
+    std::string name;
+    Type type = Type::Unknown;
+    std::vector<std::string> vis;   // ses VI de rappel, dans l'ordre de ses éléments, une fois chacun
+};
+// Ce que l'analyse en dit : la phrase, et l'élément de face-avant qu'elle nomme, sous sa clé (Diagnostic::element).
+struct IhmRemark {
+    std::string message;
+    std::string element;
+};
+struct IhmCallbacks {
+    std::vector<IhmCallback> rows;      // une ligne par commande, dans l'ordre des éléments
+    bool runs = false;                  // un VI du programme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements »)
+    std::vector<IhmRemark> errors;      // ce qui empêche de construire le programme
+    std::vector<IhmRemark> warnings;
+};
+// Les VI de rappel de l'IHM du programme qui part du VI « root » : ceux de la vue web du projet (links : ses liaisons,
+// viewLinks ; root est alors le VI principal), sinon ceux de la face-avant de ce VI — l'IHM du programme, ou celle du
+// VI exécuté seul.
+IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const ViewLinks* links);
+// Les blocs qui exécutent l'IHM (resources/core.blocks.json), et ce qu'en ont les VI du programme qui part de « root ».
+extern const char* const kBlockIhmRun;       // "ihm.run"
+extern const char* const kBlockIhmProcess;   // "ihm.process"
+bool runsIhm(const Project& project, const ProjectAnalysis& analysis, const std::string& root);
+// Ce que l'analyse dit des VI de rappel du projet, une fois les VI analysés : ceux de la face-avant de chaque VI, comme
+// si le programme partait de lui, et ceux de la vue web. links : les liaisons de la vue, s'il en a une qui se lit.
+void checkIhmCallbacks(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
 
 // La vue web du projet nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par
 // « vars », par sa commande d'arrêt ? Par son identifiant ou par son nom, sans qu'une variable du VI principal les porte.

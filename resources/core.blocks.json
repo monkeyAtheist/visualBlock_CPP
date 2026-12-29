@@ -2,7 +2,7 @@
   "format": 1,
   "library": "core",
   "title": "Blocs de base",
-  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Dictionnaire", "Algèbre", "Analyse", "Signal", "Console", "Système", "Fichiers", "Image", "Vidéo", "Son", "Wi-Fi", "Bluetooth", "Instruments", "Liaisons", "Web", "Temps", "Synchronisation", "Erreurs"],
+  "categories": ["Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Dictionnaire", "Algèbre", "Analyse", "Signal", "Console", "IHM", "Système", "Fichiers", "Image", "Vidéo", "Son", "Wi-Fi", "Bluetooth", "Instruments", "Liaisons", "Web", "Temps", "Synchronisation", "Erreurs"],
   "blocks": [
     {
       "id": "const.f64", "name": "Constante numérique", "category": "Constantes", "style": "const",
@@ -1817,6 +1817,25 @@
       "description": "Donne une valeur à une variable d'environnement, pour le programme et les commandes qu'il lance ensuite. Une valeur vide la supprime. Lève une erreur (code −4) si le nom est vide ou contient « = ».",
       "inputs": [{"id": "name", "name": "nom", "type": "string"}, {"id": "value", "name": "valeur", "type": "string", "default": ""}],
       "code": ["flrt::set_environment_variable($name, $value, $ICI);"]
+    },
+
+    {
+      "id": "ihm.run", "name": "Exécuter l'IHM", "category": "IHM", "group": "VI de rappel", "style": "block", "keywords": "ihm interface fenêtre face-avant vue web événement geste attendre vi de rappel fonction de rappel callback boucle run user interface runuserinterface cvi", "waits": true,
+      "description": "Donne la main à l'IHM : attend ce que l'utilisateur fait dans la fenêtre du programme, et appelle à chaque geste le VI de rappel de la commande réglée (« Au changement », dans la fiche de son élément), l'un après l'autre. Le bloc rend la main quand un « Quitter l'IHM » est exécuté — « code » est celui qu'il a donné — ou quand la fenêtre est fermée — « fenêtre fermée » est alors vraie, et « code » vaut 0. C'est le RunUserInterface de LabWindows/CVI. Un seul fil exécute l'IHM à la fois : un second attend son tour. Sans fenêtre, le bloc rend la main aussitôt, « fenêtre fermée » à vrai. Dans un VI de rappel, il lève une erreur (code −21) : c'est l'IHM qui appelle ce VI.",
+      "outputs": [{"id": "code", "name": "code", "type": "i32"}, {"id": "closed", "name": "fenêtre fermée", "type": "bool"}],
+      "code": ["$code = flrt::run_ui($closed, $ICI);"], "includes": ["\"fl_events.h\""]
+    },
+    {
+      "id": "ihm.process", "name": "Traiter les événements", "category": "IHM", "group": "VI de rappel", "style": "block", "keywords": "ihm interface fenêtre face-avant vue web événement geste scruter vi de rappel fonction de rappel callback boucle process system events processsystemevents cvi",
+      "description": "Traite ce que l'utilisateur a fait dans la fenêtre depuis le dernier passage, sans attendre : appelle le VI de rappel de chaque commande réglée, dans l'ordre des gestes, puis rend la main. À poser dans une boucle qui fait autre chose entre deux passages. « quitter » est vrai quand un « Quitter l'IHM » a été exécuté (« code » est le sien) ou quand la fenêtre est fermée (« fenêtre fermée » est alors vraie) : câblez-le sur l'arrêt de la boucle. C'est le ProcessSystemEvents de LabWindows/CVI. Quand un autre fil exécute l'IHM, ou attend de le faire, le bloc ne traite rien : c'est à lui. Dans un VI de rappel non plus : les événements attendent que le VI ait fini.",
+      "outputs": [{"id": "quit", "name": "quitter", "type": "bool"}, {"id": "code", "name": "code", "type": "i32"}, {"id": "closed", "name": "fenêtre fermée", "type": "bool"}],
+      "code": ["$quit = flrt::process_ui($code, $closed);"], "includes": ["\"fl_events.h\""]
+    },
+    {
+      "id": "ihm.quit", "name": "Quitter l'IHM", "category": "IHM", "group": "VI de rappel", "style": "block", "keywords": "ihm interface fenêtre événement finir arrêter sortir rendre la main vi de rappel fonction de rappel callback quit user interface quituserinterface cvi",
+      "description": "Demande à « Exécuter l'IHM » de rendre la main, avec ce code (0 d'office) ; « Traiter les événements » rend alors « quitter » à vrai. Se pose n'importe où : dans un VI de rappel — celui d'un bouton « Quitter » —, dans une autre tâche. La fenêtre reste ouverte : c'est le diagramme qui décide de la suite. Demandé quand personne n'exécute l'IHM, il attend le prochain qui le fera. C'est le QuitUserInterface de LabWindows/CVI.",
+      "inputs": [{"id": "code", "name": "code", "type": "i32", "default": 0}],
+      "code": ["flrt::quit_ui($code);"], "includes": ["\"fl_events.h\""]
     },
 
     {

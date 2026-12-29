@@ -26,6 +26,7 @@ from test_ihm import OUI, construit, lance, programme, sans_fenetre  # noqa: F40
 from test_ihm_transport import VITE
 from test_panel_transport import OUI as PRIS
 from test_proprietes import prop
+from test_rappels import execute, quitter
 from test_variables import const, rd, var, wr
 from test_vue_ecrans import roles
 from test_vue_web import lit, verifie, vue, vue_json
@@ -342,6 +343,53 @@ def test_chaque_reglage_est_un_evenement(tmp_path, lance):
     assert i.regle("arreter", True) == (200, PRIS)
     i.attend(lambda p: p.fini)
     assert i.au_revoir() == (200, OUI) and i.sortie() == 0
+
+
+def a_rappels(root, **fenetre):
+    """Un projet dont trois tableurs et un arbre ont leur VI de rappel ; en face, ce que ces VI écrivent."""
+    notes = [{"id": f"g{k}", "name": nom, "type": sorte} for k, (nom, sorte) in enumerate((("combien", "i32"), ("avant", "i32"), ("qui", "string"), ("dit", "string"), ("gestes", "i32")), 1)]
+    compter = ([rd("rv", "valeur", 40, 40), node("n", "arr.size", 160, 40), wr("wn", "g1", 260, 44), rd("ra", "avant", 40, 100), node("m", "arr.size", 160, 100), wr("wm", "g2", 260, 104)],
+               [wire(1, ("rv", "out"), ("n", "a")), wire(2, ("n", "out"), ("wn", "in")), wire(3, ("ra", "out"), ("m", "a")), wire(4, ("m", "out"), ("wm", "in"))],
+               [var("valeur", "valeur", "Voie[]", "in"), var("avant", "valeur d'avant", "Voie[]", "in")])
+    dire = ([rd("rs", "source", 40, 40), wr("ws", "g3", 200, 40), rd("rv", "valeur", 40, 100), wr("wv", "g4", 200, 100), rd("rg", "g5", 40, 160), node("inc", "num.inc", 160, 160), wr("wg", "g5", 260, 164)],
+            [wire(1, ("rs", "out"), ("ws", "in")), wire(2, ("rv", "out"), ("wv", "in")), wire(3, ("rg", "out"), ("inc", "x")), wire(4, ("inc", "out"), ("wg", "in"))],
+            [var("source", "source", "string", "in", ""), var("valeur", "valeur", "string", "in", "")])
+    commandes = [var("lignes", "lignes", "Voie[]", "in"), var("grille", "grille", "f64[][]", "in", [[1, 2]]), var("seuils", "seuils", "dict<string,f64>", "local", {}), var("branche", "branche", "string", "local", "")]
+    elements = [{"id": "t", "kind": "table", "var": "lignes", "x": 0, "y": 0, "on": "Compter"}, {"id": "g", "kind": "table", "var": "grille", "x": 0, "y": 200, "on": "Dire"},
+                {"id": "s", "kind": "table", "var": "seuils", "role": "control", "x": 330, "y": 0, "on": "Dire"},
+                {"id": "a", "kind": "tree", "var": "branche", "role": "control", "x": 330, "y": 200, "nodes": ARBRE, "on": "Dire"}, {"id": "arret", "kind": "button", "var": "stop", "x": 0, "y": 400, "on": "Quitter"},
+                *({"id": f"vu{k}", "kind": "text" if k in (3, 4) else "field", "var": f"g{k}", "x": 600, "y": 40 * k} for k in range(1, 6))]
+    d = globales(projet(root, {"Main": execute([], commandes)[:3], "Compter": compter, "Dire": dire, "Quitter": quitter()}, types=TYPES), notes)
+    return vue(d, modele(elements, window={"stop": "", **fenetre}), {})
+
+
+def test_ils_ont_un_vi_de_rappel(tmp_path, lance):
+    """Un tableur, un arbre nomment un VI de rappel comme toute commande : il est appelé une fois par réglage. Sa « valeur »
+    est celle de la variable, entière — ici un tableau de clusters, dont il compte les lignes et celles d'avant —, ou ce
+    qu'en écrirait « Afficher » s'il la prend en texte : un même VI sert un tableau à deux dimensions, un dictionnaire et un
+    arbre, qui dit le nom de la branche. Leurs variables n'ont pas à être lues par le diagramme. La vue reste au format 8.
+    La fenêtre de bureau les appelle de même : tests/test_vue_bureau_tableur.py."""
+    d = a_rappels(tmp_path)
+    assert verifie(d) == (0, [], [])
+    with Server(workspace=str(tmp_path)) as srv:
+        lu = srv.get("/api/view?project=P")[1]
+        assert srv.post("/api/view/save", {"project": "P", "model": lu["model"], "digest": lu["digest"]})[0] == 200
+    ecrit = json.loads(lit(d, "ihm", "principale", "vue.ihm.json"))
+    assert ecrit["format"] == 8 and [e.get("on") for e in ecrit["items"][:5]] == ["Compter", "Dire", "Dire", "Dire", "Quitter"]
+    construit(d)
+    i = lance(programme(d), env=VITE)
+    for combien, avant in ((1, 0), (3, 1), (3, 3), (0, 3)):
+        assert i.regle("lignes", [{"nom": f"voie {k}"} for k in range(combien)]) == (200, PRIS)
+        i.attend(lambda p: (p.valeurs.get("g1"), p.valeurs.get("g2")) == (combien, avant))
+    for nieme, (ident, valeur, dit) in enumerate((("grille", [[1, 2.5], [3]], "[[1, 2.5], [3]]"), ("seuils", {"bas": 1, "haut": 9.5}, "{\"bas\": 1, \"haut\": 9.5}"), ("branche", "vitesse", "vitesse"),
+                                                  ("branche", "vitesse", "vitesse")), 1):
+        assert i.regle(ident, valeur) == (200, PRIS)
+        i.attend(lambda p: p.valeurs.get("g5") == nieme)
+        assert (i.valeurs["g3"], i.valeurs["g4"]) == (ident, dit)
+    assert i.regle("stop", True) == (200, PRIS)
+    i.attend(lambda p: p.fini)
+    assert i.au_revoir() == (200, OUI) and i.sortie() == 0
+    assert sorties_de(i.sorties)["code"] == "7"
 
 
 def test_leurs_reglages_depuis_le_diagramme(tmp_path, lance):

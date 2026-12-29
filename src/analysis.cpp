@@ -26,6 +26,7 @@ Json Diagnostic::toJson() const
     if (compiler) j.set("compiler", true);
     if (macro >= 0) j.set("macro", macro);
     if (!file.empty()) j.set("file", file);
+    if (!element.empty()) j.set("element", element);
     return j;
 }
 
@@ -2590,8 +2591,6 @@ private:
         // comme Additionner.
         std::stable_partition(va.iface.inputs.begin(), va.iface.inputs.end(), [](const Terminal& t) { return !t.repeats; });
         std::stable_partition(va.iface.outputs.begin(), va.iface.outputs.end(), [](const Terminal& t) { return !t.repeats; });
-        for (const Variable& v : vi.variables)
-            if (v.scope == "local" && va.vars[v.id].reads + va.vars[v.id].writes > 0) va.locals.push_back(v.id);
     }
 
     // Ce qu'attendent, d'une valeur, les entrées qu'elle nourrit : des valeurs connues d'avance, ou un chemin du disque.

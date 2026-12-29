@@ -376,7 +376,8 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     d = dessine_dans(srv, page, PETITE)
     choisit(page, "gain")
     lus = cles(page)
-    assert lus[lus.index("vi-when") + 1:lus.index("vi-x")] == ["vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",
+    assert lus[lus.index("vi-when") + 1:lus.index("vi-x")] == ["vi-on", "vi-on-new",          # son VI de rappel, puis son état
+                                                               "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",
                                                                "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
     assert fiche_lue(page, "vi-state", "vi-look") == ["État", "Apparence"]
     assert fiche_lue(page, *("vi-" + c for c in ETAT + APPARENCE)) == ["0", "0", "", "", "0", "0", "", "", "", "", "", ""]

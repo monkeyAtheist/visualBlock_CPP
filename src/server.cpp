@@ -1060,8 +1060,14 @@ private:
                 for (const CodeFile& file : p.codeFiles) files.push(codeFileJson(file));
                 pj.set("files", files);
                 Json vis = Json::array();
-                // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI.
+                // Qui appelle qui : l'éditeur en tire l'arborescence des sous-VI, et des VI de rappel (format 50).
                 Json calls = Json::object();
+                Json callbacks = Json::object();
+                const auto namesList = [](const std::set<std::string>& names) {
+                    Json list = Json::array();
+                    for (const std::string& one : names) list.push(Json(one));
+                    return list;
+                };
                 // Les membres des classes (0.41), par classe : leur nom, leur rôle, leur portée, leur description.
                 Json members = Json::object();
                 Json fns = Json::object();
@@ -1091,13 +1097,31 @@ private:
                     forEachNode(kv.second.diagram, [&](const Node& n) {
                         if (n.type == kNodeSubVi) callees.insert(n.props["vi"].asString());
                     });
-                    if (callees.empty()) continue;
-                    Json list = Json::array();
-                    for (const std::string& c : callees) list.push(Json(c));
-                    calls.set(kv.first, list);
+                    if (!callees.empty()) calls.set(kv.first, namesList(callees));
+                    // Ses VI de rappel (format 50), que sa face-avant appelle.
+                    std::set<std::string> rung;
+                    for (const PanelItem& item : kv.second.panel)
+                        if (!item.on().empty() && !item.data["hidden"].asBool(false)) rung.insert(item.on());
+                    if (!rung.empty()) callbacks.set(kv.first, namesList(rung));
                 }
                 pj.set("vis", vis);
                 pj.set("calls", calls);
+                if (callbacks.size() > 0) pj.set("callbacks", callbacks);
+                // Ceux de la vue web dessinée du projet (format 7 des vues), l'IHM du VI principal : l'élément, la variable
+                // qu'il nomme et le VI. L'éditeur garde au VI principal une variable qui ne sert qu'à cela.
+                Json rung = Json::array();
+                if (p.hasView() && p.view.drawn()) {
+                    for (const ViewItem& item : p.view.items) {
+                        const std::string on = item.data[kPanelOn].asString();
+                        if (on.empty()) continue;
+                        Json one = Json::object();
+                        one.set("element", Json(item.id));
+                        one.set("var", Json(item.var));
+                        one.set("on", Json(on));
+                        rung.push(one);
+                    }
+                }
+                if (rung.size() > 0) pj.set("viewCallbacks", rung);
                 pj.set("members", members);
                 if (fns.size() > 0) pj.set("fns", fns);
             } else {

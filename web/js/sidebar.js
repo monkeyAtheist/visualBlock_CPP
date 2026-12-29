@@ -10,7 +10,7 @@ import {
   duplicateVi, setMain, renameProject, duplicateProject, deleteProject, setActiveProject, addExample, importProject, openWorkspace,
   saveDoc, reveal, reportError, saveSettings, gatesOn, setStandard, setOutput, setExported, openViMacrosByName, classMembers, memberKey,
   createOverload, viShown, memberShown, viFunction, viOverloads, memberFunction, openLibrary, projectLibraries, createLibrary, deleteLibrary, showFace,
-  projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm, openView,
+  projectFiles, openFile, createFile, renameFile, deleteFile, projectIhm, setProjectIhm, openView, calledBy, viewCallbacks,
 } from './store.js';
 import { showMenu, askText, askConfirm, askForm, nameError, toast } from './dialogs.js';
 import { pickProject, pickWorkspace, pickNewWorkspace, askExample, freeName, baseName } from './workspace.js';
@@ -328,7 +328,8 @@ function memberMenu(p, cls, m, x, y) {
 async function deleteViDialog(project, vi) {
   const yes = await askConfirm({
     title: `Supprimer « ${vi} » ?`,
-    message: 'Son fichier est déplacé dans la corbeille du workspace (le dossier « .corbeille »). Les VI qui l\'appellent comme sous-VI signaleront une erreur.',
+    message: 'Son fichier est déplacé dans la corbeille du workspace (le dossier « .corbeille »). Les VI qui l\'appellent comme sous-VI signaleront une erreur, '
+      + 'et les commandes d\'une IHM dont il est le VI de rappel aussi.',
     okLabel: 'Supprimer le VI',
     danger: true,
   });
@@ -724,21 +725,20 @@ function restoreTree() {
 }
 
 // Sous-VI qu'appelle chaque VI d'un projet : d'après le diagramme des VI ouverts, modifications en
-// cours comprises, sinon d'après ce qui est enregistré.
+// cours comprises, sinon d'après ce qui est enregistré. Un VI de rappel (format 50) se range de même sous le VI dont
+// l'IHM l'appelle : celle de sa face-avant et, pour le VI principal, la vue web du projet. rung : ceux que seule l'IHM
+// appelle, sans que le diagramme en ait un nœud.
 function callsOf(p) {
   const calls = new Map();
+  const rung = new Map();
   for (const vi of p.vis) {
     const doc = S.tabs.find((d) => isDoc(d) && d.project === p.name && d.name === vi);
-    let list = p.calls?.[vi] || [];
-    if (doc) {
-      list = [];
-      for (const { node } of doc.index().nodes.values()) {
-        if (node.type === 'subvi' && node.props.vi) list.push(node.props.vi);
-      }
-    }
-    calls.set(vi, [...new Set(list)].filter((c) => c !== vi && p.vis.includes(c)).sort((a, b) => a.localeCompare(b)));
+    const { subs, callbacks } = doc ? calledBy(doc) : { subs: p.calls?.[vi] || [], callbacks: p.callbacks?.[vi] || [] };
+    const asked = vi === p.main ? [...callbacks, ...viewCallbacks(p.name).map((c) => c.on)] : callbacks;
+    calls.set(vi, [...new Set([...subs, ...asked])].filter((c) => c !== vi && p.vis.includes(c)).sort((a, b) => a.localeCompare(b)));
+    rung.set(vi, new Set(asked.filter((c) => !subs.includes(c))));
   }
-  return calls;
+  return { calls, rung };
 }
 
 // VI qui se rangent directement sous le projet : le VI principal d'abord, puis ceux que personne
@@ -1107,7 +1107,7 @@ export function renderTree() {
     }
 
     const analysis = proj(p.name).analysis;
-    const calls = flat ? new Map() : callsOf(p);
+    const { calls, rung } = flat ? { calls: new Map(), rung: new Map() } : callsOf(p);
     const addVi = (vi, depth, trail) => {
       const doc = S.tabs.find((d) => isDoc(d) && d.project === p.name && d.name === vi);
       const isMain = p.main === vi;
@@ -1122,6 +1122,7 @@ export function renderTree() {
         dataset: { project: p.name, vi, depth: String(depth) },
         draggable: 'true',
         title: isMain ? 'VI principal : point d\'entrée de l\'exécutable'
+          : rung.get(trail[trail.length - 1])?.has(vi) ? `VI de rappel : l'IHM de « ${trail[trail.length - 1]} » l'appelle quand l'utilisateur règle une commande. Glissez-le sur un diagramme pour l'appeler aussi de là.`
           : depth ? `Sous-VI appelé par « ${trail[trail.length - 1]} ». Glissez-le sur un diagramme pour l'appeler ailleurs.`
             : 'Glissez ce VI sur un diagramme pour l\'appeler comme sous-VI',
         onclick: () => run(openVi(p.name, vi)),

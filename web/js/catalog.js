@@ -160,6 +160,17 @@ export function catalog(doc) {
 
   const blocks = proj(doc.project).blocks;
   for (const category of blocks?.categories || []) {
+    // « Propriétés » d'un élément de l'IHM (format 47), en tête de sa famille : un seul bloc, dont la cible et les réglages
+    // se choisissent dans le nœud. Il part d'une variable que l'IHM montre, s'il y en a une.
+    if (category === 'IHM') {
+      items.push({
+        group: 'IHM', family: 'IHM', sub: null, label: 'Propriétés d\'un élément', symbol: '≡', glyph: 'settings', type: 'ihmprop', props: ihmFirstProps(doc),
+        description: 'Lit ou écrit, pendant que le programme tourne, les réglages d\'un élément de l\'IHM, comme le nœud de propriétés d\'une commande de LabVIEW : son libellé, '
+          + 'ses bornes, son unité, sa couleur, sa place… Sa cible se choisit dans le nœud (clic droit, ou sa fiche) : une variable que l\'IHM montre, un élément de la vue web, '
+          + 'un décor de la face-avant. Une ligne par réglage, en lecture ou en écriture ; étirez le nœud pour en ajouter.',
+        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur propriété propriétés property node réglage libellé couleur bornes maximum minimum unité texte place taille',
+      });
+    }
     for (const b of blocks.list) {
       if (b.category !== category) continue;
       items.push({
@@ -313,17 +324,6 @@ export function catalog(doc) {
         props: { class: c.type, method: c.methods?.[0]?.id },
         description: `Appelle une méthode ${c.of} : ${(c.methods || []).map((m) => m.name).join(', ')}.`,
         keywords: 'méthode nœud de méthode invoke node ' + c.noun,
-      });
-    }
-    // « Propriétés » d'un élément de l'IHM (format 47), après la console et ses boîtes de dialogue : un seul bloc, dont
-    // la cible et les réglages se choisissent dans le nœud. Il part d'une variable que l'IHM montre, s'il y en a une.
-    if (category === 'Console') {
-      items.push({
-        group: 'IHM', family: 'IHM', sub: null, label: 'Propriétés d\'un élément', symbol: '≡', glyph: 'settings', type: 'ihmprop', props: ihmFirstProps(doc),
-        description: 'Lit ou écrit, pendant que le programme tourne, les réglages d\'un élément de l\'IHM, comme le nœud de propriétés d\'une commande de LabVIEW : son libellé, '
-          + 'ses bornes, son unité, sa couleur, sa place… Sa cible se choisit dans le nœud (clic droit, ou sa fiche) : une variable que l\'IHM montre, un élément de la vue web, '
-          + 'un décor de la face-avant. Une ligne par réglage, en lecture ou en écriture ; étirez le nœud pour en ajouter.',
-        keywords: 'ihm interface face-avant vue web fenêtre élément commande indicateur propriété propriétés property node réglage libellé couleur bornes maximum minimum unité texte place taille',
       });
     }
   }

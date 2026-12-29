@@ -50,10 +50,11 @@ from test_core import cli, make_project, node, wire
 from test_evenements import ecoute
 from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
+from test_rappels import banc as banc_des_rappels, dessin as dessin_des_rappels
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
 from test_vue_bureau import (OBJETS, REGULIERES, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
-                             elements_des_gestes, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
+                             elements_des_gestes, elements_des_rappels, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
 from test_vue_bureau_tableur import AUTRES, CASES, FAIT, TABLEURS, VOIES, branches, choix, diagramme, lignes, saisie, titres
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
@@ -559,7 +560,7 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     que Windows en dit : la taille fixe (ni cadre à tirer, ni case d'agrandissement), le premier plan, la croix grisée
     tant que le diagramme tourne puis rendue, « Déplacer » retiré du menu de la fenêtre. Et ce qu'on y fait est un
     événement pour les structures d'événements du diagramme, comme sous Linux ; un réglage que le diagramme écrit par un
-    nœud « Propriétés » s'y voit.
+    nœud « Propriétés » s'y voit ; un geste y appelle le VI de rappel de sa commande.
 
     Les polices : un élément qui nomme la sienne (« font ») la reçoit des dossiers de polices de Windows — celui du
     système, %WINDIR%\\Fonts, et celui que l'utilisateur garnit, %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts — et du dossier
@@ -710,6 +711,16 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
         vues = {nom: releve(dossier, "a")["looks"][nom] for nom in nommees}
         # Le titre, gras d'office et penché : la seule face de sa famille, épaissie et penchée faute de mieux.
         assert vues["titre"]["title"] == "essai-systeme.ttf (penchée) (épaissie)" and vues["produit"]["sans"] == "essai-perso.ttf" and vues["seuil"]["sans"] == ajoutee, vues
+
+    # Un geste appelle le VI de rappel de sa commande (tests/test_vue_bureau.py, test_les_vi_de_rappel : le même projet), et
+    # « Quitter l'IHM », dans l'un d'eux, finit « Exécuter l'IHM » : le programme se termine avec sa fenêtre.
+    vue(banc_des_rappels(tmp_path / "w", elements=[], nom="Rappels"), dessin_des_rappels(elements_des_rappels(), w=420, h=260, kind="desktop", end="close"), {})
+    code, out = filaire(outil, "build", "Rappels", cwd=tmp_path / "w", delai=600)
+    assert code == 0 and "desktop_transport.cpp" not in out, out[-3000:]
+    code, sortie, reglages, erreurs, _ = joue("rappels", "voir:double=0.00\nclic:glisse@0.5,0.5\nvoir:double=10.00\nclic:mode\ntaper:3\ntouche:Entrée\nvoir:dernier=mode\nvoir:texte=3\nclic:quitter",
+                                              programme=str(tmp_path / "w" / "Rappels" / "build" / "bin" / "Rappels.exe"), args=())
+    assert code == 0 and reglages == ["consigne = 5", "mode = 3", "stop = true (armé)"] and "scénario" not in erreurs, (sortie, erreurs)
+    assert sortie.replace("\r", "") == "code = 7\nfermée = false\n", sortie
 
     # La vraie souris, dans un bureau virtuel de Wine : le scénario ne fait qu'attendre et relever. Le programme y est
     # lancé par explorer.exe, qui ne lui donne pas de sortie : on lit ses relevés.
@@ -1333,6 +1344,52 @@ def test_le_noeud_proprietes(tmp_path, prefixe, lance):
     assert sous_systeme(exe) == 3
     code, out, err = wine(prefixe, exe, "--quitter=true", cwd=d)
     assert (code, err) == (0, "") and sorties(out.splitlines()) == {"tension": "5", "pleine échelle lue": "nan"}, (code, out, err)
+
+
+def test_les_vi_de_rappel(tmp_path, prefixe, lance):
+    """Les VI de rappel (format 50 des VI, après la 0.62) : le programme de DemoRappels, compilé pour Windows. Sa table
+    s'inscrit avant main ; « Exécuter l'IHM » attend les gestes, et chacun appelle le VI de sa commande, avec sa source, sa
+    valeur et celle d'avant : « Régler » pour la consigne et la charge, « Commuter » pour « Marche » et « Arrêt », des boutons
+    armés, qui retombent. « Quitter » rend la main avec le code 1 ; la fenêtre fermée, avec 0. En programme de console, sans
+    fenêtre, « Exécuter l'IHM » rend la main aussitôt."""
+    d = str(tmp_path / "DemoRappels")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoRappels"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    sorties = lambda lignes: dict(ligne.split(" = ", 1) for ligne in lignes if " = " in ligne)             # noqa: E731
+    regle = lambda q, ident, valeur, **plus: q.demande("POST", "/set", {"id": ident, "value": valeur, **plus})[1]["ok"]     # noqa: E731
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("g1") == 12 and q.valeurs.get("g3") is False)
+    assert regle(p, "g1", 15) is True
+    p.attend(lambda q: q.valeurs.get("g7", "").startswith("consigne : 12 → 15, à "))
+    assert p.valeurs["g4"] == 0                                                        # la sortie est coupée
+    assert regle(p, "v1", True, latch=True) is True
+    p.attend(lambda q: q.valeurs.get("g4") == 15 and q.valeurs.get("g5") == 0.75 and q.valeurs.get("g6") == 11.25 and q.valeurs.get("v1") is False)
+    assert p.valeurs["g3"] is True and p.valeurs["g7"] == "marche"
+    assert regle(p, "g2", 50) is True
+    p.attend(lambda q: q.valeurs.get("g5") == 0.3 and q.valeurs.get("g7", "").startswith("charge : 20 → 50, à "))
+    assert regle(p, "v2", True, latch=True) is True
+    p.attend(lambda q: q.valeurs.get("g4") == 0 and q.valeurs.get("g7") == "arrêt")
+    assert p.dernier["done"] is False
+    assert regle(p, "v3", True, latch=True) is True
+    p.attend(lambda q: q.dernier["done"])
+    assert p.dernier["code"] == 0
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and sorties(p.sorties) == {"code": "1", "fenêtre fermée": "false"}, p.sorties
+    # La fenêtre fermée pendant que « Exécuter l'IHM » attend.
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("g1") == 12)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and sorties(p.sorties) == {"code": "0", "fenêtre fermée": "true"}, p.sorties
+    # Sans IHM : un programme de console, qui n'a pas de fenêtre à attendre.
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, cwd=d)
+    assert (code, err) == (0, "") and sorties(out.splitlines()) == {"code": "0", "fenêtre fermée": "true"}, (code, out, err)
 
 
 # --- les fils détachés ------------------------------------------------------------------------------------------------------

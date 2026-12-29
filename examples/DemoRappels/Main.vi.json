@@ -1,0 +1,47 @@
+{
+  "format": 50,
+  "description": "Une alimentation de laboratoire, dont chaque commande appelle un VI du projet : son VI de rappel.\n« Exécuter » (F5) lance le programme dans sa fenêtre : c'est la face-avant de ce VI (Ctrl+E). Une commande choisie sur la face-avant dit son VI de rappel dans sa fiche, à « Au changement ».\nLe bouton rotatif et la glissière appellent le même VI, Régler ; « Marche » et « Arrêt » en partagent un autre, Commuter ; « Quitter » a le sien.",
+  "variables": [
+    {"id": "v1", "name": "marche", "type": "bool", "scope": "in", "default": false},
+    {"id": "v2", "name": "arrêt", "type": "bool", "scope": "in", "default": false},
+    {"id": "v3", "name": "quitter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "code", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v5", "name": "fenêtre fermée", "type": "bool", "scope": "out", "default": false}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 220, "h": 440, "text": "Réglages"},
+    {"id": "d2", "kind": "frame", "x": 260, "y": 20, "w": 460, "h": 440, "text": "Sortie de l'alimentation"},
+    {"global": "g1", "role": "control", "x": 55, "y": 45, "style": "knob", "on": "Régler", "min": 0, "max": 30, "step": 0.5, "unit": "V", "digits": 1},
+    {"global": "g2", "role": "control", "x": 40, "y": 210, "w": 180, "style": "slider", "on": "Régler", "min": 10, "max": 100, "step": 5, "unit": "Ω", "digits": 0},
+    {"var": "v1", "x": 40, "y": 290, "w": 85, "style": "button", "on": "Commuter", "action": "latch-release", "text": "Marche"},
+    {"var": "v2", "x": 135, "y": 290, "w": 85, "style": "button", "on": "Commuter", "action": "latch-release", "text": "Arrêt"},
+    {"var": "v3", "x": 40, "y": 400, "w": 180, "style": "button", "on": "Quitter", "action": "latch-release", "text": "Quitter"},
+    {"global": "g4", "x": 280, "y": 50, "style": "gauge", "min": 0, "max": 30, "unit": "V", "digits": 1, "color": "blue"},
+    {"global": "g5", "x": 500, "y": 50, "style": "gauge", "min": 0, "max": 3, "unit": "A", "digits": 2, "zones": [{"from": 2, "color": "amber"}, {"from": 2.5, "color": "red"}]},
+    {"global": "g6", "x": 280, "y": 260, "w": 200, "style": "big", "unit": "W", "digits": 1},
+    {"global": "g3", "x": 500, "y": 260, "color": "red", "onText": "sous tension", "offText": "coupée"},
+    {"global": "g7", "x": 280, "y": 370, "w": 420},
+    {"var": "v4", "x": 40, "y": 500},
+    {"var": "v5", "x": 280, "y": 500, "onText": "oui", "offText": "non"}
+  ],
+    "ihm": {"on": true, "title": "Alimentation de laboratoire", "zone": {"x": 10, "y": 10, "w": 720, "h": 460}, "end": "close", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Exemple : des VI de rappel. Ce diagramme ne lit aucune commande : pendant que « Exécuter l'IHM » travaille, chaque geste appelle le VI que la fiche de la commande nomme."}},
+      {"id": "n1", "type": "comment", "x": 40, "y": 60, "props": {"text": "Un VI de rappel est un VI\ncomme un autre : ici, l'état\nde départ."}},
+      {"id": "n2", "type": "subvi", "x": 40, "y": 140, "props": {"vi": "Calculer"}},
+      {"id": "n3", "type": "comment", "x": 260, "y": 60, "props": {"text": "Attend les gestes, jusqu'à\n« Quitter l'IHM » ou la\nfermeture de la fenêtre."}},
+      {"id": "n4", "type": "ihm.run", "x": 260, "y": 140},
+      {"id": "n5", "type": "var", "x": 480, "y": 140, "props": {"var": "v4", "access": "write"}},
+      {"id": "n6", "type": "var", "x": 480, "y": 190, "props": {"var": "v5", "access": "write"}},
+      {"id": "n7", "type": "comment", "x": 700, "y": 60, "props": {"text": "L'IHM est finie : la sortie\nest coupée avant de partir."}},
+      {"id": "n8", "type": "const.bool", "x": 700, "y": 140, "props": {"value": false}},
+      {"id": "n9", "type": "var", "x": 820, "y": 140, "props": {"var": "g3", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n4", "code"], "to": ["n5", "in"]},
+      {"id": "w2", "from": ["n4", "closed"], "to": ["n6", "in"]},
+      {"id": "w3", "from": ["n8", "out"], "to": ["n9", "in"]}
+    ]
+  }
+}

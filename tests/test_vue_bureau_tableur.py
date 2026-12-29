@@ -38,7 +38,7 @@ from test_variables import const, rd, var, wr
 from test_vue_bureau import (  # noqa: F401 (ecran, poste : l'écran virtuel et le cache du poste, pris par leur nom)
     Lance, a_l_ecran, compte, construit, couleur_css, ecran, joue, melange, palettes_de_l_editeur, poste, proche, themes_de_l_editeur,
 )
-from test_vue_tableur import ARBRE, TYPES
+from test_vue_tableur import ARBRE, TYPES, a_rappels
 from test_vue_web import verifie, vue, vue_json
 
 # Ce que le diagramme peut écrire quand un scénario le demande : [clé, type, variable].
@@ -1572,6 +1572,40 @@ def test_de_vrais_evenements(tableurs, ecran, tmp_path):  # noqa: F811
 
 DEVIS = [["Visserie/Vis M4", "100", "0.12"], ["Main-d'œuvre", "2", "45.00"]]
 CATALOGUE = ["· Main-d'œuvre", "▾ Visserie", "  · Vis M4", "  · Vis M6", "  · Écrou M4", "▾ Électricité", "  · Câble", "  · Relais"]
+
+
+@a_l_ecran
+def test_leurs_vi_de_rappel(poste, ecran, tmp_path):  # noqa: F811
+    """Un tableur, un arbre d'une fenêtre de bureau appellent leur VI de rappel comme ceux d'une page (tests/test_vue_tableur.py),
+    dont le projet est repris ici : une fois par réglage — une ligne ajoutée, une case, une branche —, avec la valeur de la
+    variable, un tableau entier, et celle d'avant. Une branche choisie de nouveau ne règle rien : son VI n'est pas appelé."""
+    d = a_rappels(tmp_path, w=860, h=460, kind="desktop", end="close")
+    assert verifie(d) == (0, [], [])
+    p = joue(ecran, tmp_path / "joue", construit(poste, d), """
+        voir:vu5=0
+        clic:t/ajouter
+        voir:vu1=1
+        etat:ligne
+        clic:t/0/0
+        taper:Pompe
+        touche:Entrée
+        voir:vu2=1
+        etat:case
+        clic:g/0/1
+        taper:2,5
+        touche:Entrée
+        voir:vu5=1
+        etat:grille
+        clic:a/1
+        voir:vu5=2
+        clic:a/1
+        attendre:300
+        etat:branche
+        clic:arret
+    """)
+    dits = [[p.etat(n)["said"][f"vu{k}"] for k in range(1, 6)] for n in ("ligne", "case", "grille", "branche")]
+    assert dits == [["1", "0", "", "", "0"], ["1", "1", "", "", "0"], ["1", "1", "grille", "[[1, 2.5]]", "1"], ["1", "1", "branche", "vitesse", "2"]], (dits, p.erreurs)
+    assert p.code == 0 and [x.split(" = ")[0] for x in p.reglages] == ["lignes", "lignes", "grille", "branche", "stop"] and p.sortie == "code = 7\nfermée = false\n", (p.reglages, p.sortie)
 
 
 @a_l_ecran

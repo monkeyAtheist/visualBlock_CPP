@@ -1,0 +1,31 @@
+{
+  "format": 4,
+  "description": "Ce que l'alimentation fait de ses réglages : la tension, le courant et la puissance de la charge.\nIl lit les commandes et écrit les indicateurs, des variables globales que la fenêtre montre. Le VI principal l'appelle au départ ; les VI de rappel, à chaque geste.",
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Sortie coupée : pas de tension. Sinon, celle de la consigne ; la loi d'Ohm donne le reste."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 70, "props": {"var": "g1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 120, "props": {"var": "g3", "access": "read"}},
+      {"id": "n3", "type": "const.f64", "x": 40, "y": 170, "props": {"value": 0}},
+      {"id": "n4", "type": "cmp.select", "x": 220, "y": 80},
+      {"id": "n5", "type": "var", "x": 760, "y": 60, "props": {"var": "g4", "access": "write"}},
+      {"id": "n6", "type": "var", "x": 220, "y": 200, "props": {"var": "g2", "access": "read"}},
+      {"id": "n7", "type": "num.div", "x": 400, "y": 130},
+      {"id": "n8", "type": "var", "x": 760, "y": 134, "props": {"var": "g5", "access": "write"}},
+      {"id": "n9", "type": "num.mul", "x": 560, "y": 200},
+      {"id": "n10", "type": "var", "x": 760, "y": 204, "props": {"var": "g6", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n4", "t"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n4", "s"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n4", "f"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "in"]},
+      {"id": "w5", "from": ["n4", "out"], "to": ["n7", "x"]},
+      {"id": "w6", "from": ["n6", "out"], "to": ["n7", "y"]},
+      {"id": "w7", "from": ["n7", "out"], "to": ["n8", "in"]},
+      {"id": "w8", "from": ["n4", "out"], "to": ["n9", "x"]},
+      {"id": "w9", "from": ["n7", "out"], "to": ["n9", "y"]},
+      {"id": "w10", "from": ["n9", "out"], "to": ["n10", "in"]}
+    ]
+  }
+}

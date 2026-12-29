@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "description": "Le VI de rappel du bouton « Quitter » : « Exécuter l'IHM » rend la main au diagramme du VI principal, avec ce code.",
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Un code au choix : « Exécuter l'IHM » le rend au VI principal."}},
+      {"id": "n1", "type": "const.i32", "x": 40, "y": 70, "props": {"value": 1}},
+      {"id": "n2", "type": "ihm.quit", "x": 160, "y": 60}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n2", "code"]}
+    ]
+  }
+}

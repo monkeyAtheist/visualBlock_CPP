@@ -26,7 +26,7 @@ paths:
   l'essai compare ces lignes. Un symbole de Windows qui manque au faux s'y ajoute.
 - **Fautes posées** (`FAUTES`) : chaque entrée change un texte de la source, qui doit s'y trouver exactement une fois,
   et nomme la vérification qui doit le voir. Quand la source change, l'ancre change avec elle.
-- **Le format à venir** : quatorze suites écrivent un VI au format `kViFormat + 1` pour vérifier qu'il est refusé ;
+- **Le format à venir** : quinze suites écrivent un VI au format `kViFormat + 1` pour vérifier qu'il est refusé ;
   elles avancent avec `kViFormat`.
 - Rien n'ouvre de vraie fenêtre : `FILAIRE_IHM_BROWSER=aucun`, et l'essai joue la page. Les deux exceptions lancent
   Chromium sans écran, ou sur un écran virtuel (`xvfb-run`, `openbox`, `xdotool` pour le clavier ; sautée s'ils manquent).

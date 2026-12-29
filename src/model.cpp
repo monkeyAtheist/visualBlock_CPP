@@ -51,6 +51,9 @@ const char* const kIhmPropVar = "var";
 const char* const kIhmPropGlobal = "global";
 const char* const kIhmPropElement = "element";
 const char* const kIhmPropDecor = "decor";
+const char* const kPanelOn = "on";
+const char* const kPanelPageVar = "pageVar";
+const char* const kPanelMenuVar = "menuVar";
 const char* const kNodeParent = "parent";
 const char* const kNodeCallSite = "callsite";
 const char* const kNodeArgText = "argtext";
@@ -132,7 +135,7 @@ const char* const kPinEventValue = "value";
 const char* const kPinEventBefore = "before";
 const char* const kPinEventTime = "time";
 
-const int kViFormat = 49;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 50;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -193,7 +196,9 @@ namespace {
 //        « decor ») et ses lignes (« items ») ;
 //   48 : sur la face-avant, un panneau et des onglets (« kind » : « panel », « tabs » ; leurs « pages », « side »,
 //        « pageVar »), et ce qui est posé dedans (« in », « page » d'un élément de « panel ») ;
-//   49 : sur la face-avant, une barre de menus (« kind » : « menu » ; ses « menus », « dock », « menuVar »).
+//   49 : sur la face-avant, une barre de menus (« kind » : « menu » ; ses « menus », « dock », « menuVar ») ;
+//   50 : VI de rappel d'un élément de la face-avant (« on » d'un élément de « panel » : le nom d'un VI du projet), que
+//        le programme appelle quand l'utilisateur règle sa commande.
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -756,7 +761,7 @@ void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::strin
             else item.data.remove("menus");
             const std::string dock = item.data["dock"].asString();
             if (dock != "bottom" && dock != "left" && dock != "right") item.data.remove("dock");
-            settleVar(item, "menuVar");
+            settleVar(item, kPanelMenuVar);
         }
         if (!holdsPanelItems(item)) continue;
         holders[keyOf(item)] = k;
@@ -775,7 +780,7 @@ void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::strin
         else item.data.remove("pages");
         const std::string side = item.data["side"].asString();
         if (side != "bottom" && side != "left" && side != "right" && side != "none") item.data.remove("side");
-        settleVar(item, "pageVar");
+        settleVar(item, kPanelPageVar);
     }
     // Qui est dans quoi : la clé d'un élément -> celle de son conteneur.
     std::map<std::string, std::string> inside;
@@ -837,7 +842,8 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         err = "le fichier ne contient pas un objet JSON";
         return false;
     }
-    if (j["format"].asInt(1) > kViFormat) {
+    const int format = j["format"].asInt(1);
+    if (format > kViFormat) {
         err = "format de VI plus récent que cette version de l'outil";
         return false;
     }
@@ -901,6 +907,14 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         if (!placed.insert(key).second) continue;
         item.data = pj;
         if (!item.var.empty()) item.data.remove("global");   // l'un ou l'autre : la variable du VI passe avant
+        // Son VI de rappel (format 50) : le nom d'un VI, sur ce que l'utilisateur règle — l'élément d'une variable, des
+        // onglets, une barre de menus. Sur un autre décor, ou sous un nom qu'un VI ne peut pas porter, la clé est écartée ;
+        // le VI existe-t-il, convient-il : l'analyse le dit.
+        if (item.data.has(kPanelOn)) {
+            const std::string on = item.data[kPanelOn].isString() ? trim(item.data[kPanelOn].asString()) : std::string();
+            if ((item.id.empty() || panelTeller(item) != nullptr) && isValidName(on)) item.data.set(kPanelOn, Json(on));
+            else item.data.remove(kPanelOn);
+        }
         if (!item.global.empty()) placedGlobals.insert(item.global);
         out.panel.push_back(std::move(item));
     }
@@ -972,6 +986,13 @@ const Variable* Vi::findVariable(const std::string& id) const
     for (const Variable& v : variables)
         if (v.id == id) return &v;
     return nullptr;
+}
+
+const char* panelTeller(const PanelItem& item)
+{
+    if (item.id.empty()) return nullptr;
+    const std::string kind = item.data["kind"].asString();
+    return kind == "tabs" ? kPanelPageVar : kind == "menu" ? kPanelMenuVar : nullptr;
 }
 
 const PanelItem* Vi::panelItem(const std::string& varId) const
@@ -1472,8 +1493,16 @@ bool Vi::hasPanelHolders() const
 // la dessiner, et rien ne choisirait plus ses articles.
 bool Vi::hasPanelMenus() const { return std::any_of(panel.begin(), panel.end(), isPanelMenu); }
 
+// Ce que le format 50 apporte aux VI : le VI de rappel d'un élément de la face-avant. Une version antérieure garderait la
+// clé sans rien en faire : son programme n'appellerait pas le VI.
+bool Vi::hasCallbacks() const
+{
+    return std::any_of(panel.begin(), panel.end(), [](const PanelItem& item) { return !item.on().empty(); });
+}
+
 int Vi::format() const
 {
+    if (hasCallbacks()) return 50;
     if (hasPanelMenus()) return 49;
     if (hasPanelHolders()) return 48;
     if (hasIhmProperties()) return 47;
