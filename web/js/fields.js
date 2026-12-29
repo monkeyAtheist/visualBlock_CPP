@@ -81,6 +81,18 @@ export function field(label, control, hint, shown = false) {
     hint && !tip ? h('span', { class: 'insp-hint' }, hint) : null);
 }
 
+// Les boutons d'une fiche qui rangent plusieurs éléments choisis, d'après les groupes d'un menu (viewgeom.js,
+// arrangeGroups) : les mêmes gestes, sous les mêmes noms, une rangée par groupe — les trois repères en X, les trois en Y,
+// répartir, même taille. Un geste qui n'aurait rien à faire n'a pas de bouton.
+export function arrangeButtons(groups) {
+  const row = (lines) => {
+    const live = lines.filter((line) => !line.disabled);
+    return live.length ? h('div', { class: 'insp-actions' }, live.map((line) => h('button', { type: 'button', 'data-key': line.key, onclick: line.action }, line.label))) : null;
+  };
+  return [h('div', { class: 'insp-sub' }, 'Ranger'),
+    h('div', { class: 'insp-arrange' }, [row(groups.sides.slice(0, 3)), row(groups.sides.slice(3)), row(groups.spreads), row(groups.sizes)])];
+}
+
 // La valeur est validée quand le champ perd le focus, ou à la touche Entrée, si elle a changé.
 //
 // On ne s'en remet pas à l'événement « change » du navigateur : un champ reconstruit pendant la saisie

@@ -1,7 +1,87 @@
-// viewgeom.js — la géométrie d'un dessin de vue web : répartir des éléments, dire l'ordre où on les lit.
+// viewgeom.js — la géométrie d'un dessin : aligner des éléments, les répartir, leur donner la même taille, dire l'ordre
+// où on les lit.
 //
-// Pour l'éditeur de la vue (designer.js). Des rectangles en entrée — { key, x, y, w, h }, en pixels du modèle —, rien de
-// la page ni de l'éditeur : ce module s'essaie sous Node (tests/editeur.test.mjs).
+// Pour l'éditeur d'une vue web (designer.js) et pour la face-avant d'un VI (face.js), qui rangent leurs éléments de la
+// même façon. Des rectangles en entrée — { key, x, y, w, h }, en pixels du modèle —, rien de la page ni de l'éditeur :
+// ce module s'essaie sous Node (tests/editeur.test.mjs).
+
+// Ce que les menus proposent pour ranger des éléments, dans leur ordre. Aligner : trois repères en X — le bord gauche,
+// l'axe, le bord droit —, puis trois en Y. Répartir, en largeur ou en hauteur. Donner la même largeur, la même hauteur.
+export const SIDES = [['left', 'À gauche'], ['center', 'Centrer en X'], ['right', 'À droite'], ['top', 'En haut'], ['middle', 'Centrer en Y'], ['bottom', 'En bas']];
+export const SPREADS = [['h', 'Répartir en largeur'], ['v', 'Répartir en hauteur']];
+export const SIZES = [['w', 'Même largeur'], ['h', 'Même hauteur']];
+
+// L'axe où un alignement déplace : 'x' pour un repère en X, 'y' pour un repère en Y.
+export const axisOf = (side) => (side === 'top' || side === 'middle' || side === 'bottom' ? 'y' : 'x');
+
+// Aligne des rectangles sur un repère (SIDES). Deux au moins : sur le bord, ou sur l'axe, du rectangle qui les entoure
+// tous — à gauche, c'est le plus à gauche qui ne bouge pas ; « Centrer en X » les met l'un sous l'autre, leurs centres
+// sur une même verticale. Un seul, et un cadre { x, y, w, h } — la fenêtre — : il se centre dans ce cadre, et ne
+// s'aligne sur aucun de ses bords. Jamais avant le bord du dessin (0).
+// Rend ceux qui bougent : [[clé, sa nouvelle position sur l'axe de ce repère (axisOf)], …].
+export function aligned(rects, side, frame = null) {
+  const at = axisOf(side);
+  const size = at === 'y' ? 'h' : 'w';
+  const centring = side === 'center' || side === 'middle';
+  let low;
+  let high;
+  if (rects.length >= 2) {
+    low = Math.min(...rects.map((r) => r[at]));
+    high = Math.max(...rects.map((r) => r[at] + r[size]));
+  } else if (rects.length === 1 && frame && centring) {
+    low = frame[at] ?? 0;
+    high = low + frame[size];
+  } else {
+    return [];
+  }
+  const moved = [];
+  for (const r of rects) {
+    const said = centring ? (low + high - r[size]) / 2 : side === 'left' || side === 'top' ? low : high - r[size];
+    const place = Math.max(0, Math.round(said));
+    if (place !== r[at]) moved.push([r.key, place]);
+  }
+  return moved;
+}
+
+// Donne à des rectangles, deux au moins, la même largeur ('w') ou la même hauteur ('h') : la plus grande d'entre eux.
+// Rend ceux qui changent : [[clé, sa nouvelle taille], …].
+export function sized(rects, dim) {
+  if (rects.length < 2) return [];
+  const most = Math.max(...rects.map((r) => r[dim]));
+  return rects.filter((r) => r[dim] !== most).map((r) => [r.key, most]);
+}
+
+// Ce qu'un menu propose pour ranger les éléments choisis, en trois groupes : { sides, spreads, sizes }, chacun une liste
+// de lignes { key, label, disabled, action }. chosen : { count, combien sont choisis ; tall, combien d'entre eux ont une
+// hauteur qui se règle ; framed, il y a une fenêtre où centrer un élément seul }. act : { align(repère), spread(sens),
+// size(dimension) }. Une ligne est grisée quand elle n'aurait rien à faire : il faut deux éléments pour aligner et pour
+// donner la même taille, trois pour répartir ; un seul se centre dans la fenêtre, et sa ligne le dit. key : le début des
+// clés des lignes — « m-view » donne « m-view-align-left », « m-view-spread-h », « m-view-size-w ».
+export function arrangeGroups(chosen, act, key) {
+  const { count, tall = count, framed = false } = chosen;
+  const alone = count === 1 && framed;
+  const side = ([id, label]) => {
+    const centring = id === 'center' || id === 'middle';
+    return { key: `${key}-align-${id}`, label: alone && centring ? `${label} dans la fenêtre` : label, disabled: !(count >= 2 || (alone && centring)), action: () => act.align(id) };
+  };
+  return {
+    sides: SIDES.map(side),
+    spreads: SPREADS.map(([way, label]) => ({ key: `${key}-spread-${way}`, label, disabled: count < 3, action: () => act.spread(way) })),
+    sizes: SIZES.map(([dim, label]) => ({ key: `${key}-size-${dim}`, label, disabled: (dim === 'h' ? tall : count) < 2, action: () => act.size(dim) })),
+  };
+}
+
+// Les mêmes lignes en un seul menu, un trait entre les repères en X et ceux en Y, puis entre les groupes.
+export function arrangeItems(chosen, act, key) {
+  const g = arrangeGroups(chosen, act, key);
+  return [...g.sides.slice(0, 3), '-', ...g.sides.slice(3), '-', ...g.spreads, '-', ...g.sizes];
+}
+
+// Le pas d'un déplacement sur la grille, pour tout ce qu'on déplace ensemble : celui qui mène le repère du groupe —
+// l'élément qu'on tire, ou le coin de ce qui est choisi —, parti de ref { x, y }, sur la grille, une fois avancé de dx et
+// de dy. Un seul pas pour tous, au lieu de ramener chacun à la grille de son côté : ce qu'on a rangé au pixel — centré,
+// réparti — reste rangé quand on le déplace. Rend [le pas en x, le pas en y].
+export const stepOnGrid = (ref, dx, dy, grid) => [Math.round((ref.x + dx) / grid) * grid - ref.x, Math.round((ref.y + dy) / grid) * grid - ref.y];
 
 // Répartit des rectangles le long d'un axe — 'h', en largeur ; 'v', en hauteur. Les deux du bout restent où ils sont ;
 // les autres se rangent entre eux, dans l'ordre où ils étaient, le même vide entre deux voisins (un vide négatif, s'ils
