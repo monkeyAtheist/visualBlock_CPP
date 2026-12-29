@@ -2135,34 +2135,111 @@ def test_executer_depuis_l_editeur(poste, ecran, tmp_path, monkeypatch):
 # --- ce que le designer apprendra ---------------------------------------------------------------------------------------------
 
 def formes_du_designer():
-    """Les formes et les décors que l'outil connaît (src/view.cpp, kForms et kDecors), ce qu'il dit que la fenêtre de
-    bureau dessine (kDesktopKinds), et ce que son runtime dessine en effet (resources/desktop_transport.cpp)."""
+    """Ce que le designer pose — la table des éléments (resources/ihm.elements.json) —, ce que l'outil dit que la fenêtre de
+    bureau dessine (src/view.cpp, kDesktopKinds), et ce que son runtime dessine en effet
+    (resources/desktop_transport.cpp)."""
+    table = json.loads(lit(ROOT, "resources", "ihm.elements.json"))
     coeur, runtime = lit(ROOT, "src", "view.cpp"), lit(ROOT, "resources", "desktop_transport.cpp")
-    connues = [re.findall(r'\{"([\w-]+)", "', re.search(nom + r"\[\] = \{(.*?)\n\};", coeur, re.S).group(1)) for nom in ("kForms", "kDecors")]
     dites = re.findall(r'"([\w-]+)"', re.search(r"kDesktopKinds\[\] = \{(.*?)\};", coeur, re.S).group(1))
     dessinees = re.findall(r'"([\w-]+)"', re.search(r"bool isFormKind\(.*?kForms\[\] = \{(.*?)\};", runtime, re.S).group(1))
     dessinees += re.findall(r'kind == "([\w-]+)"', re.search(r"bool isDecorKind\(.*?\n\}", runtime, re.S).group(0))
-    return connues[0], connues[1], dites, dessinees
+    return table, dites, dessinees
+
+
+def remplacee_par(table, forme):
+    """Ce que la fenêtre de bureau montre à la place d'une forme qu'elle ne dessine pas : la forme que la table nomme
+    (« fallback »), et son nom comme la palette le dit — un champ qu'on ne règle pas est un afficheur."""
+    autre = table["forms"][forme]["fallback"]
+    roles = {role for classe in table["fits"].values() for role in ("control", "indicator") if any(f == forme for f, _ in classe.get(role, []))}
+    regle = roles != {"indicator"}
+    noms = {"field": "un champ" if regle else "un afficheur", "text": "un champ de texte" if regle else "un afficheur de texte"}
+    return autre, noms.get(autre) or table["forms"][autre]["a"]
+
+
+def variable_du_compteur(table, forme):
+    """Une variable du compteur d'essai (test_face_avant.boucle) à laquelle cette forme convient, ou None : il a des
+    nombres qu'on règle et qu'on lit, et un booléen qu'on règle."""
+    for classe, role, variable in (("number", "control", "gain"), ("number", "indicator", "produit"), ("bool", "control", "arreter")):
+        if any(f == forme for f, _ in table["fits"][classe].get(role, [])):
+            return variable
+    return None
 
 
 def test_les_formes_que_la_fenetre_de_bureau_dessine(tmp_path):
-    """Le designer apprendra des formes que la fenêtre de bureau ne dessine pas encore. Trois listes s'accordent : ce que
-    l'outil connaît, ce qu'il dit que la fenêtre de bureau dessine, et ce que son runtime dessine en effet. Une forme
-    que l'outil connaît et que le runtime ne dessine pas n'est pas une faute : il suffit qu'elle manque à kDesktopKinds
-    (src/view.cpp) — la vérification le dit alors à qui la pose dans une vue de bureau, et la fenêtre montre à sa place la
-    forme d'office de sa variable. Pour la dessiner : docs/architecture.md, « La fenêtre de bureau »."""
-    formes, decors, dites, dessinees = formes_du_designer()
-    assert len(formes) >= 14 and len(decors) >= 6 and len(set(dites)) == len(dites)
+    """Le designer apprend des formes que la fenêtre de bureau ne dessine pas encore : huit d'un coup le 28 décembre, les
+    cadrans et les interrupteurs. Trois listes s'accordent : la table des éléments, ce que l'outil dit que la fenêtre de
+    bureau dessine, et ce que son runtime dessine en effet. Une forme de la table que le runtime ne dessine pas n'est pas
+    une faute : il suffit qu'elle manque à kDesktopKinds (src/view.cpp). La vérification dit alors, à qui la pose dans une
+    vue de bureau, la forme que la fenêtre montre à sa place — celle que la table nomme (« fallback ») —, et vue.json la
+    porte à la fenêtre, élément par élément, avec les réglages d'office qui ne sont pas ceux de la remplaçante : un bouton
+    lumineux commute à l'appui, quand un bouton s'armerait. La fenêtre du navigateur dessine tout : rien ne s'y dit, rien
+    ne s'y ajoute. Pour apprendre une forme à la fenêtre de bureau : docs/architecture.md, « La fenêtre de bureau »."""
+    table, dites, dessinees = formes_du_designer()
+    formes, decors = list(table["forms"]), list(table["decors"])
+    assert len(formes) >= 22 and len(decors) >= 6 and len(set(dites)) == len(dites)
     # Ce que l'outil annonce est ce que le runtime dessine — le bloc de HTML à part, qu'il laisse vide et que l'outil dit.
     assert sorted(dites) == sorted(set(dessinees) - {"html"}), "kDesktopKinds (src/view.cpp) et isFormKind / isDecorKind (resources/desktop_transport.cpp) ne disent pas la même chose"
     assert set(dites) <= set(formes + decors), "kDesktopKinds nomme une forme que le designer n'a pas"
-    # Chaque forme qui manque à la fenêtre de bureau est dite par la vérification, élément par élément.
-    manquent = sorted(set(formes + decors) - set(dites) - {"html"})
-    if manquent:
-        d = dessine(tmp_path, [{"id": f"e{k}", "kind": kind, "x": 10, "y": 10 + 40 * k} for k, kind in enumerate(manquent)], window={"w": 400, "h": 300, "kind": "desktop"})
-        avertissements = verifie(d)[2]
-        for k in range(len(manquent)):
-            assert any(f"« e{k} »" in x and "la fenêtre de bureau ne dessine pas encore cette forme" in x for x in avertissements), (manquent[k], avertissements)
+    assert set(decors) - set(dites) == {"html"}, "un décor que la fenêtre de bureau ne dessine pas n'a rien pour le remplacer"
+    # Chaque forme qui manque à la fenêtre de bureau en nomme une qu'elle dessine.
+    manquent = sorted(set(formes) - set(dites))
+    for forme in manquent:
+        assert table["forms"][forme].get("fallback") in dites, f"« {forme} » ne nomme pas une forme que la fenêtre de bureau dessine (« fallback », resources/ihm.elements.json)"
+    if not manquent:
+        return
+    # Dans une vue de bureau : la vérification le dit, élément par élément, et vue.json porte la remplaçante.
+    elements = [{"id": f"e{k}", "kind": forme, "x": 10 + 220 * (k % 4), "y": 10 + 200 * (k // 4)} for k, forme in enumerate(manquent)]
+    for e in elements:
+        if variable := variable_du_compteur(table, e["kind"]):
+            e["var"] = variable
+    d = dessine(tmp_path, elements, format=4, window={"w": 900, "h": 620, "kind": "desktop"})
+    code, erreurs, avertissements = verifie(d)
+    assert code == 0 and erreurs == []
+    for e in elements:
+        attendu = f"{VUE} : « {e['id']} », {table['forms'][e['kind']]['a']} : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa place {remplacee_par(table, e['kind'])[1]}."
+        assert attendu in avertissements, (attendu, avertissements)
+    assert cli("gen", d)[0] == 0
+    portes = {x["id"]: x for x in vue_json(d)["items"]}
+    for e in elements:
+        assert (portes[e["id"]]["kind"], portes[e["id"]]["fallback"]) == (e["kind"], remplacee_par(table, e["kind"])[0]), portes[e["id"]]
+    # Celles du 28 décembre, tant qu'elles manquent : ce qui les remplace, nommé comme dans la palette, et l'action d'office
+    # d'un bouton lumineux, qui n'est pas celle d'un bouton.
+    dits = {e["kind"]: next(x for x in avertissements if f"« {e['id']} »" in x).rsplit("à sa place ", 1)[1] for e in elements}
+    for forme, nom in (("gauge", "une barre."), ("tank", "une barre."), ("big", "un afficheur."), ("knob", "une glissière."), ("toggle", "un interrupteur."), ("lit", "un bouton.")):
+        assert dits.get(forme, nom) == nom, (forme, dits)
+    for e in elements:
+        if e["kind"] == "lit":
+            assert portes[e["id"]]["action"] == "switch-press"
+    # La fenêtre du navigateur : ni avertissement, ni rien de plus dans vue.json.
+    web = dessine(tmp_path, elements, nom="Web", format=4, window={"w": 900, "h": 620})
+    assert not any("fenêtre de bureau" in x for x in verifie(web)[2]) and cli("gen", web)[0] == 0
+    assert all("fallback" not in x and "action" not in x for x in vue_json(web)["items"])
+
+
+def test_les_reglages_que_la_fenetre_de_bureau_ne_dessine_pas_encore(tmp_path):
+    """Une barre et une glissière ont appris des réglages après la fenêtre de bureau : debout, une couleur, des
+    graduations, un repère, des zones de couleur, la valeur qu'on n'écrit pas. Elle dessine ces formes sans eux, et la
+    vérification le dit, élément par élément, par le nom que la fiche leur donne. Rien ne se dit de ce qu'elle dessine —
+    une barre et une glissière couchées, la couleur d'un texte — ni d'un réglage laissé à sa valeur d'office ; et rien
+    dans la fenêtre du navigateur."""
+    elements = [
+        {"id": "niveau", "kind": "bar", "var": "tours", "x": 20, "y": 20, "dir": "v", "color": "amber", "readout": False, "scale": True, "ticks": 5,
+         "zones": [{"from": 80, "color": "red"}], "mark": 50},
+        {"id": "debout", "kind": "slider", "var": "gain", "x": 140, "y": 20, "dir": "v"},
+        {"id": "seuil", "kind": "bar", "var": "produit", "x": 260, "y": 20, "mark": 8},
+        {"id": "simple", "kind": "bar", "var": "produit", "x": 260, "y": 80, "dir": "h", "readout": True, "scale": False, "ticks": 4, "zones": []},
+        {"id": "couchee", "kind": "slider", "var": "pas", "x": 260, "y": 140},
+        {"id": "titre", "kind": "label", "x": 20, "y": 220, "text": "Niveau", "color": "red"},
+    ]
+    d = dessine(tmp_path, elements, window={"w": 500, "h": 300, "kind": "desktop"})
+    code, erreurs, avertissements = verifie(d)
+    assert code == 0 and erreurs == []
+    assert avertissements == [
+        f"{VUE} : « niveau », une barre : la fenêtre de bureau ne dessine pas encore ses réglages « Sens », « Couleur », « Valeur en chiffres », « Graduations », "
+        "« Zones de couleur » et « Repère ». Elle la montre sans eux.",
+        f"{VUE} : « debout », une glissière : la fenêtre de bureau ne dessine pas encore son réglage « Sens ». Elle la montre sans lui.",
+        f"{VUE} : « seuil », une barre : la fenêtre de bureau ne dessine pas encore son réglage « Repère ». Elle la montre sans lui."]
+    assert verifie(dessine(tmp_path, elements, nom="Web", window={"w": 500, "h": 300})) == (0, [], [])
 
 
 @a_l_ecran
@@ -2170,8 +2247,11 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     """Une vue dont un élément a une forme que ce runtime ne connaît pas — le designer l'a apprise après lui — s'ouvre
     quand même. Liée à une variable, la forme inconnue prend celle qu'elle nomme pour la remplacer (« fallback ») si
     elle convient à sa variable, sinon la forme d'office de son type : un champ pour un nombre qu'on règle, un afficheur
-    pour un nombre qu'on lit, un bouton ou un voyant pour un booléen — et elle se règle. Liée à rien, ou décor inconnu,
-    elle garde sa place : un cadre en tirets, qui dit ce qu'elle est. Des réglages inconnus sont ignorés."""
+    pour un nombre qu'on lit, un bouton ou un voyant pour un booléen — et elle se règle. Liée à rien, elle prend encore
+    le dessin de celle qui la remplace ; si elle n'en nomme pas, ou décor inconnu, elle garde sa place : un cadre en
+    tirets, qui dit ce qu'elle est. Des réglages inconnus sont ignorés. (L'outil écrit « fallback » pour chaque forme
+    que cette fenêtre ne dessine pas : test_les_formes_que_la_fenetre_de_bureau_dessine ; ici, la vue est écrite à la
+    main, pour ce qu'il n'écrit pas.)"""
     modele = json.loads(json.dumps(tout.vue))
     modele["items"] = [x for x in modele["items"] if x["id"] in ("barre", "arreter")] + [
         {"id": "molette", "kind": "knob", "var": "a_entier", "screen": "bools", "x": 40, "y": 120, "zones": [{"from": 5, "color": "amber"}], "ticks": 4, "min": 0, "max": 20},
@@ -2182,6 +2262,7 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
         {"id": "pousse", "kind": "rocker", "var": "a_top", "screen": "bools", "x": 440, "y": 200},
         {"id": "lampe", "kind": "lit", "var": "s_marche", "screen": "bools", "x": 240, "y": 200, "shape": "square"},
         {"id": "libre", "kind": "gauge", "screen": "bools", "x": 40, "y": 280, "label": "Régime"},
+        {"id": "cuve", "kind": "tank", "fallback": "bar", "screen": "bools", "x": 640, "y": 280, "label": "Cuve"},
         {"id": "menus", "kind": "menubar", "screen": "bools", "x": 240, "y": 280, "w": 300, "h": 30, "items": ["Fichier", "Aide"]},
     ]
     p = joue(ecran, tmp_path, tout.exe, """
@@ -2206,6 +2287,82 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     assert "molette/moins" in etat["zones"] and "molette/plus" in etat["zones"]
     hauteurs = {nom: etat["items"][nom]["rect"][3] for nom in ("molette", "cadran", "reservoir", "thermo", "levier", "pousse")}
     assert hauteurs == {"molette": 47.8, "cadran": 47.8, "reservoir": 35.8, "thermo": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
+    formes = {nom: etat["items"][nom]["form"] for nom in ("molette", "cadran", "reservoir", "thermo", "levier", "pousse", "lampe", "libre", "menus")}
+    assert formes == {"molette": "field", "cadran": "field", "reservoir": "bar", "thermo": "field", "levier": "switch", "pousse": "button", "lampe": "led", "libre": "gauge",
+                      "menus": "menubar"}, formes
+    # Liée à rien, la forme inconnue qui nomme sa remplaçante en prend le dessin : une barre, à zéro, de sa taille d'office.
+    assert etat["items"]["cuve"] == {"rect": [640, 280, 200, 35.8], "form": "bar"} and etat["said"]["cuve"] == "0"
+
+
+@a_l_ecran
+def test_un_programme_aux_formes_d_apres_elle(poste, ecran, tmp_path):
+    """Un programme que l'outil compile, et dont la vue de bureau a des formes arrivées après elle : la fenêtre montre pour
+    chacune celle que la table nomme, et elle se règle — un bouton rotatif par une glissière, un interrupteur à levier
+    par un interrupteur, un bouton lumineux par un bouton, qui commute à l'appui comme le bouton lumineux le ferait ; un
+    cadran et un réservoir par une barre, un grand afficheur par un afficheur. Ce que le designer a appris à des formes
+    qu'elle dessine déjà et qui tient en une couleur ou un contour, elle le dessine : un voyant carré, un voyant de la
+    couleur qu'on lui écrit, un texte d'une des quatre couleurs qui ont un nom, que chaque thème teint à sa façon."""
+    elements = [
+        {"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Formes d'après elle", "size": 20, "color": "blue"},
+        {"id": "molette", "kind": "knob", "var": "a_pct", "x": 20, "y": 60, "w": 200, "min": 0, "max": 100, "step": 10},
+        {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 260, "y": 60, "w": 200, "max": 100, "zones": [{"from": 80, "color": "red"}]},
+        {"id": "cuve", "kind": "tank", "var": "s_reel", "x": 500, "y": 60, "w": 160, "min": 0, "max": 10},
+        {"id": "chiffres", "kind": "big", "var": "s_entier", "x": 20, "y": 140, "w": 160},
+        {"id": "levier", "kind": "toggle", "var": "a_marche", "x": 260, "y": 140},
+        {"id": "lumineux", "kind": "lit", "var": "a_option", "x": 500, "y": 140, "text": "Option"},
+        {"id": "carre", "kind": "led", "var": "s_marche", "x": 20, "y": 220, "shape": "square", "color": "#c00000"},
+        {"id": "rond", "kind": "led", "var": "s_marche", "x": 260, "y": 220, "color": "#0a7"},
+        {"id": "arreter", "kind": "button", "var": "arreter", "x": 500, "y": 220, "w": 120, "text": "Arrêter"},
+    ]
+    modele = {"format": 4, "window": {"title": "Formes", "w": 700, "h": 300, "stop": "arreter", "kind": "desktop"}, "items": elements}
+    d = vue(projet(str(tmp_path), {"Main": diagramme_de_tout()}, types=TYPES, nom="Formes"), modele, {})
+    code, erreurs, avertissements = verifie(d)
+    assert code == 0 and erreurs == [] and len(avertissements) == 6 and all("ne dessine pas encore cette forme" in x for x in avertissements), avertissements
+    exe = construit(poste, d)
+    script = """
+        voir:chiffres=7
+        voir:cadran=40
+        voir:cuve=2.5
+        voir:carre=faux
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:levier
+        voir:carre=vrai
+        voir:rond=vrai
+        attendre:150
+        capture:marche
+        clic:lumineux
+        attendre:150
+        clic:molette@0.5,0.5
+        voir:cadran=50
+        fermer
+    """
+    p = joue(ecran, tmp_path / "clair", exe, script)
+    assert p.code == 0 and p.reglages == ["marche = true", "option = false", "taux = 50", "arrêter = true"], (p.reglages, p.erreurs)
+    etat, depart, marche = p.etat("depart"), p.image("depart"), p.image("marche")
+    assert {nom: etat["items"][nom]["form"] for nom in ("molette", "cadran", "cuve", "chiffres", "levier", "lumineux", "carre", "titre")} == {
+        "molette": "slider", "cadran": "bar", "cuve": "bar", "chiffres": "field", "levier": "switch", "lumineux": "button", "carre": "led", "titre": "label"}
+    clair, sombre = ({nom: couleur_css(valeur)[:3] for nom, valeur in palette.items() if re.fullmatch(r"#[0-9a-f]{3,6}", valeur.strip(), re.I)} for palette in palettes_de_l_editeur())
+
+    def compte(image, element, couleur):
+        x, y, largeur, hauteur = (int(v) for v in etat["items"][element]["rect"])
+        return sum(image.pixel(i, j) == couleur for j in range(y, y + hauteur) for i in range(x, x + largeur))
+
+    # Le voyant carré : vingt pixels de côté, un trait d'encre, un anneau de trois pixels du fond, et douze pixels de côté
+    # éteints, puis de la couleur écrite. Le voyant rond, à la sienne : « #0a7 » se lit « #00aa77 ».
+    assert compte(depart, "carre", clair["led-off"]) == 144 and compte(marche, "carre", clair["led-off"]) == 0
+    x, y, largeur, hauteur = (int(v) for v in etat["items"]["carre"]["rect"])
+    rouges = [(i, j) for j in range(y, y + hauteur) for i in range(x, x + largeur) if marche.pixel(i, j) == (0xC0, 0, 0)]
+    gauche, haut = min(i for i, _ in rouges), min(j for _, j in rouges)
+    assert len(rouges) == 144 and (max(i for i, _ in rouges), max(j for _, j in rouges)) == (gauche + 11, haut + 11)
+    coins = [(gauche - 4, haut - 4), (gauche + 15, haut - 4), (gauche - 4, haut + 15), (gauche + 15, haut + 15)]
+    assert [marche.pixel(i, j) for i, j in coins] == [clair["ink"]] * 4 and marche.pixel(gauche - 2, haut - 2) == clair["surface"]
+    assert compte(depart, "rond", clair["led-off"]) > 60 and compte(marche, "rond", (0x00, 0xAA, 0x77)) > 60 and compte(marche, "rond", clair["led-off"]) == 0
+    # Le titre : le bleu du thème, clair puis sombre.
+    assert compte(depart, "titre", clair["t-i32"]) > 40 and compte(depart, "titre", clair["ink"]) == 0
+    nuit = joue(ecran, tmp_path / "sombre", exe, "voir:chiffres=7\nattendre:150\netat:depart\ncapture:depart\nfermer", env={"FILAIRE_BUREAU_THEME": "dark"})
+    assert nuit.code == 0 and compte(nuit.image("depart"), "titre", sombre["t-i32"]) > 40 and compte(nuit.image("depart"), "titre", clair["t-i32"]) == 0
 
 
 @avec_sdl

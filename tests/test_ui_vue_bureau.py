@@ -241,8 +241,8 @@ def test_f5_ouvre_la_fenetre_de_bureau(browser, poste, ecran, tmp_path, monkeypa
 
 
 def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
-    """Le sujet « Vue web » de l'aide dit ce qu'est une fenêtre de bureau, où on la choisit, ce qu'elle ne montre pas, ses
-    réglages, son icône, et comment elle se compile."""
+    """Le sujet « Vue web » de l'aide dit ce qu'est une fenêtre de bureau, où on la choisit, ce qu'elle ne montre pas, les
+    formes qu'elle ne dessine pas encore et ce qui les remplace, ses réglages, son icône, et comment elle se compile."""
     srv, page, _ = atelier
     dessine_dans(srv, page, VUE)
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
@@ -250,7 +250,9 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
     expect(aide.locator(".help-title")).to_have_text("Vue web")
     for texte in ("Une vue dessinée peut aussi avoir une fenêtre de bureau", "« Fenêtre », dans la fiche de la vue", "une application de bureau, qui ne demande ni navigateur ni serveur local",
                   "« Reprendre la page à la main… » ne se propose pas tant que la fenêtre est de bureau",
-                  "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG", "Les réglages d'une fenêtre de bureau",
+                  "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG",
+                  "Les formes qu'une fenêtre de bureau ne dessine pas encore", "elle montre à leur place la forme la plus proche", "L'onglet « Erreurs » le dit, élément par élément",
+                  "Les réglages d'une fenêtre de bureau",
                   "« Croix de la fenêtre » : inactive tant que le diagramme tourne", "la fenêtre reste où elle s'ouvre (sous Windows)", "favicon.ico", "Compiler une fenêtre de bureau",
                   "avec MinGW-w64 (g++ ou clang++) ; pas avec MSVC", "SDL3 et Dear ImGui", "<programme>.licences.txt", "« kind » : « desktop » pour une fenêtre de bureau",
                   "« DemoVueBureau » : le banc dans une fenêtre de bureau, avec son icône, un interrupteur et une barre"):

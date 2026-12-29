@@ -829,9 +829,13 @@ bool readVue(const std::string& json, Vue& vue, std::string& why)
         // Sa variable ; une variable que la fenêtre ne sait pas montrer (une référence, un objet) le laisse lié à rien.
         const Var* named = variableOf(vue.vars, textOf(ij, "var"));
         if (named && !onPanel(vue.types, named->type)) named = nullptr;
-        // Un décor ; ou un élément d'une sorte que cette fenêtre ne connaît pas, lié à rien : sa place (drawDecor). Lié à
-        // une variable, il est une forme : celle d'office de son type (styleOf, plus bas).
-        it.decor = isDecorKind(it.kind) || (!isFormKind(it.kind) && !named);
+        // Une forme que cette fenêtre ne connaît pas dit parfois laquelle la remplace le mieux (« fallback » : une bascule se
+        // rabat sur un interrupteur) : l'outil l'écrit d'après la table des éléments (src/view.cpp, viewJson).
+        const std::string standIn = !isFormKind(it.kind) && isFormKind(textOf(ij, "fallback")) ? textOf(ij, "fallback") : std::string();
+        // Un décor ; ou un élément d'une sorte que cette fenêtre ne connaît pas, lié à rien, et que rien ne remplace : sa
+        // place (drawDecor). Lié à une variable, il est une forme : celle qui le remplace, sinon celle d'office de son type
+        // (styleOf, plus bas).
+        it.decor = isDecorKind(it.kind) || (!isFormKind(it.kind) && !named && standIn.empty());
         it.props = ij;
         it.x = static_cast<float>(numberOf(ij, "x", 0));
         it.y = static_cast<float>(numberOf(ij, "y", 0));
@@ -843,17 +847,18 @@ bool readVue(const std::string& json, Vue& vue, std::string& why)
         if (!it.decor) {
             it.v = named;
             if (it.v) {
-                // Sa forme, si elle convient à sa variable ; une forme que cette fenêtre ne connaît pas dit parfois laquelle
-                // la remplace le mieux (« fallback » : une bascule se rabat sur un interrupteur) ; sinon, celle d'office.
-                it.style = styleOf(vue.types, it.v->type, it.v->control, isFormKind(it.kind) ? it.kind : textOf(ij, "fallback"));
+                // Sa forme, si elle convient à sa variable ; pour une forme que cette fenêtre ne connaît pas, celle qui la
+                // remplace ; sinon, celle d'office.
+                it.style = styleOf(vue.types, it.v->type, it.v->control, isFormKind(it.kind) ? it.kind : standIn);
             } else {
-                // Lié à rien : de quoi le dessiner, à la façon de sa forme.
+                // Lié à rien : de quoi le dessiner, à la façon de sa forme — ou de celle qui la remplace.
                 it.loose = true;
+                if (!standIn.empty()) it.style = standIn;
                 bool control = false;
-                sampleOf(it.kind, it.own.type, control);
+                sampleOf(it.style, it.own.type, control);
                 const std::string role = textOf(ij, "role");
                 it.own.control = role.empty() ? control : role == "control";
-                it.own.name = textOf(ij, "label", formName(it.kind, it.own.control));
+                it.own.name = textOf(ij, "label", formName(it.style, it.own.control));
             }
         }
         vue.items.push_back(std::move(it));
@@ -948,6 +953,19 @@ bool cssColor(const std::string& text, ImU32& out)
         if (text.size() == 4) value = value * 16 + static_cast<unsigned>(digit);
     }
     out = rgb(value);
+    return true;
+}
+
+// La couleur qu'un élément se donne (« color »), comme la lit la page (colorOf, web/js/scale.js) : un des quatre noms que
+// chaque thème teint à sa façon — les couleurs des voyants —, ou un code écrit, le même dans les deux thèmes ; faux pour
+// le reste, et « out » garde ce qu'il valait.
+bool saidColor(const Palette& c, const std::string& said, ImU32& out)
+{
+    if (said == "green") out = c.tBool;
+    else if (said == "red") out = c.err;
+    else if (said == "amber") out = c.ledAmber;
+    else if (said == "blue") out = c.tI32;
+    else return cssColor(said, out);
     return true;
 }
 
@@ -2730,14 +2748,21 @@ void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         stateX += 22 + 6;
         text(g, g.regular, 12.5f, 22, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 28));
     } else {
-        // Un voyant : un disque de 20 px, cerclé d'encre, puis d'un anneau de 3 px de la couleur du fond.
+        // Un voyant : un disque de 20 px — un carré, s'il le dit (« shape ») —, cerclé d'encre, puis d'un anneau de 3 px de
+        // la couleur du fond. Allumé, il prend la couleur qu'il se donne (« color »), le vert des booléens sinon.
         const float top = y + (std::max)(0.0f, (h - 20) / 2);
-        const std::string hue = textOf(*s.props, "color");
-        const ImU32 lit = hue == "red" ? g.c->err : hue == "amber" ? g.c->ledAmber : hue == "blue" ? g.c->tI32 : g.c->tBool;
-        const ImVec2 centre{g.o.x + (x + 10) * g.k, g.o.y + (top + 10) * g.k};
-        g.dl->AddCircleFilled(centre, 10 * g.k, col(g.c->ink), 40);
-        g.dl->AddCircleFilled(centre, 10 * g.k - g.T(1), col(g.c->surface), 40);
-        g.dl->AddCircleFilled(centre, 6 * g.k, col(p.on ? lit : g.c->ledOff), 32);
+        ImU32 lit = g.c->tBool;
+        saidColor(*g.c, textOf(*s.props, "color"), lit);
+        const ImU32 light = p.on ? lit : g.c->ledOff;
+        if (textOf(*s.props, "shape") == "square") {
+            box(g, x, top, 20, 20, g.c->surface, g.c->ink, 1);
+            box(g, x + 4, top + 4, 12, 12, light, 0, 0);
+        } else {
+            const ImVec2 centre{g.o.x + (x + 10) * g.k, g.o.y + (top + 10) * g.k};
+            g.dl->AddCircleFilled(centre, 10 * g.k, col(g.c->ink), 40);
+            g.dl->AddCircleFilled(centre, 10 * g.k - g.T(1), col(g.c->surface), 40);
+            g.dl->AddCircleFilled(centre, 6 * g.k, col(light), 32);
+        }
         stateX += 20 + 6;
         text(g, g.regular, 12.5f, 20, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 26));
     }
@@ -4572,7 +4597,7 @@ LabelLook labelLook(const Ctx& g, const Item& it)
     if (size >= 6 && size <= 400) look.css = static_cast<float>(size);
     look.face = flagOf(it.props, "bold", true) ? &g.bold : &g.regular;
     look.color = g.c->ink;
-    cssColor(textOf(it.props, "color"), look.color);
+    saidColor(*g.c, textOf(it.props, "color"), look.color);
     const std::string align = textOf(it.props, "align");
     look.align = align == "center" ? 1 : align == "right" ? 2 : 0;
     look.lines = wrapped(g, *look.face, look.css, look.content, it.w);
@@ -5455,7 +5480,12 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     out += ",\"items\":{";
     bool first = true;
     for (const auto& entry : st.rects) {
-        out += (first ? "" : ",") + quoted(entry.first) + ":{\"rect\":" + rect(entry.second) + "}";
+        // Sa place, et la forme sous laquelle il est dessiné : la sienne, celle qui la remplace, ou celle d'office de sa
+        // variable ; pour un décor, sa sorte.
+        std::string form;
+        for (const Item& it : st.vue.items)
+            if (it.id == entry.first) form = it.decor ? it.kind : it.style;
+        out += (first ? "" : ",") + quoted(entry.first) + ":{\"rect\":" + rect(entry.second) + ",\"form\":" + quoted(form) + "}";
         first = false;
     }
     out += "},\"said\":{";

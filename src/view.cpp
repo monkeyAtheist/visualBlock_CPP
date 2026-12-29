@@ -132,6 +132,57 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
                                      "label", "frame", "image", "nav", "goto"};
 
+bool desktopDraws(const std::string& kind)
+{
+    return std::any_of(std::begin(kDesktopKinds), std::end(kDesktopKinds), [&](const char* known) { return kind == known; });
+}
+
+// La forme que la fenêtre de bureau montre à la place d'une forme qu'elle ne dessine pas : celle que la table nomme
+// (« fallback »), de proche en proche tant qu'elle ne la dessine pas non plus ; rien quand la table n'en nomme pas.
+std::string desktopStandIn(const std::string& kind)
+{
+    std::string other = kind;
+    for (int step = 0; step < 4; ++step) {
+        other = kindLine(other)["fallback"].asString();
+        if (other.empty() || desktopDraws(other)) return other;
+    }
+    return std::string();
+}
+
+// Une forme remplacée garde ses réglages d'office : là où ceux de la forme qui la remplace sont autres, l'élément les dit
+// lui-même — un bouton lumineux commute à l'appui, quand le bouton qui le remplace s'armerait (« defaults », sinon
+// « default » de la clé, dans la table). Ce que l'élément règle déjà n'est pas touché.
+void standInDefaults(const std::string& kind, const std::string& other, Json& item)
+{
+    const Json& keys = elementTable().json["keys"];
+    const auto usual = [&](const std::string& form, const std::string& key) -> const Json& {
+        const Json& own = kindLine(form)["defaults"][key];
+        return own.isNull() ? keys[key]["default"] : own;
+    };
+    for (const Json& said : kindLine(kind)["keys"].items()) {
+        const std::string key = said.asString();
+        const Json& mine = usual(kind, key);
+        if (item[key].isNull() && !mine.isNull() && mine.dump() != usual(other, key).dump()) item.set(key, mine);
+    }
+}
+
+// Les réglages qu'un élément se donne et que la fenêtre de bureau ne dessine pas encore, pour une forme qu'elle dessine :
+// ceux des éléments gradués, arrivés après elle — une barre ou une glissière debout ; la couleur d'une barre, ses
+// graduations, son repère, ses zones de couleur, sa valeur qu'on n'écrit pas. Leurs clés, dans l'ordre de la table.
+std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
+{
+    std::vector<std::string> keys;
+    if (kind != "bar" && kind != "slider") return keys;
+    if (data["dir"].asString() == "v") keys.push_back("dir");
+    if (kind != "bar") return keys;
+    if (!data["color"].asString().empty()) keys.push_back("color");
+    if (data["readout"].isBool() && !data["readout"].asBool()) keys.push_back("readout");
+    if (data["scale"].asBool()) keys.push_back("scale");   // une barre n'a de graduations que si on les demande
+    if (!data["zones"].items().empty()) keys.push_back("zones");
+    if (data["mark"].isNumber()) keys.push_back("mark");
+    return keys;
+}
+
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
 // écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
@@ -147,6 +198,21 @@ const char* fitClass(Type t, bool control)
     if (t.base == Base::String && t.rank == 0) return "string";
     if (t.rank == 1 && !control) return "list";
     return "other";
+}
+
+// Une forme qui ne fait que montrer : la table ne la propose qu'à des indicateurs (« fits »).
+bool onlyShows(const std::string& kind)
+{
+    bool shows = false;
+    for (const Json::Member& fit : elementTable().json["fits"].members()) {
+        const auto has = [&](const char* role) {
+            const std::vector<Json>& lines = fit.second[role].items();
+            return std::any_of(lines.begin(), lines.end(), [&](const Json& line) { return line.at(0).asString() == kind; });
+        };
+        if (has("control")) return false;
+        shows = shows || has("indicator");
+    }
+    return shows;
 }
 
 // La forme sous laquelle un élément lié est dessiné, nommée comme dans la palette de l'éditeur : un champ qu'on ne règle
@@ -719,9 +785,19 @@ void checkDesktop(View& view)
     for (const ViewItem& item : view.items) {
         if (item.kind == "html")
             view.remarks.push_back(label(view) + " : le bloc de HTML « " + item.id + " » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place.");
-        else if (std::none_of(std::begin(kDesktopKinds), std::end(kDesktopKinds), [&](const char* kind) { return item.kind == kind; }))
+        else if (!desktopDraws(item.kind)) {
+            // La forme qui la remplace, nommée comme dans la palette : un champ qu'on ne règle pas est un afficheur.
+            const std::string other = desktopStandIn(item.kind);
             view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa "
-                                   "place la forme d'office de sa variable ; sans variable, un cadre vide.");
+                                   "place " + (other.empty() ? std::string("la forme d'office de sa variable ; sans variable, un cadre vide.")
+                                                             : drawnKindName(other, !onlyShows(item.kind)) + "."));
+        } else if (const std::vector<std::string> skips = desktopSkips(item.kind, item.data); !skips.empty()) {
+            std::string said;
+            for (std::size_t k = 0; k < skips.size(); ++k)
+                said += std::string(k == 0 ? "" : k + 1 == skips.size() ? " et " : ", ") + "« " + elementTable().json["keys"][skips[k]]["name"].asString(skips[k]) + " »";
+            view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore " +
+                                   (skips.size() == 1 ? "son réglage " + said + ". Elle la montre sans lui." : "ses réglages " + said + ". Elle la montre sans eux."));
+        }
         const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string();
         if (!src.empty() && has(src) && !desktopReads(src))
             view.remarks.push_back(label(view) + " : l'image « " + item.id + " » (« " + src + " ») ne se dessine pas dans une fenêtre de bureau, qui lit les images PNG, BMP et JPEG. "
@@ -1272,6 +1348,15 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
                 Json list = Json::array();
                 for (const std::string& id : more->second) list.push(Json(id));
                 ij.set("more", list);
+            }
+            // Une fenêtre de bureau ne lit pas la table des éléments : la forme qu'elle ne dessine pas encore lui dit par
+            // quoi la remplacer (desktopStandIn). Une page, qui dessine toutes les formes, ne reçoit rien de plus.
+            if (viewDesktop(view) && !desktopDraws(item.kind) && item.kind != "html") {
+                const std::string other = desktopStandIn(item.kind);
+                if (!other.empty()) {
+                    ij.set("fallback", Json(other));
+                    standInDefaults(item.kind, other, ij);
+                }
             }
             items.push(ij);
         }
