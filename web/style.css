@@ -726,7 +726,8 @@ table.globals td.g-usage { padding-top: 11px; color: var(--ink-2); font-size: 12
 .g-usage .bad { color: var(--err); }
 .g-actions { text-align: right; }
 .g-delete { padding: 1px 7px; font-size: 14px; line-height: 1.2; color: var(--slate); }
-.g-delete:hover { color: var(--err); border-color: var(--err); }
+.g-delete:hover:not(:disabled) { color: var(--err); border-color: var(--err); }
+.g-delete:disabled { color: var(--slate-2); opacity: 0.55; }
 
 /* Page des macros (0.25) : même tableau que les globales, une ligne par entrée. Depuis la 0.28, ses
    macros-fonctions et ses directives : ce qu'entoure une condition est décalé d'un cran, et un filet par
@@ -883,7 +884,8 @@ table.class-fields .t-fdesc-line .g-ident { flex: 0 1 auto; min-width: 0; overfl
 .insp-pair { display: flex; gap: 6px; }
 .insp-pair > .field { width: auto; min-width: 0; }
 .insp-pair > .field:first-child { flex: 1 1 0; }
-.insp-pair > .field:last-child { flex: 0 0 auto; }
+.insp-pair > .field:not(:first-child) { flex: 0 0 auto; }
+.insp-pair > .g-delete { flex: none; padding: 0 8px; font-size: 16px; }
 table.class-members { min-width: 0; border-top: 1px solid var(--line-2); }
 table.class-members th { background: none; }
 table.class-members td { padding: 5px 8px; vertical-align: middle; }
@@ -1047,6 +1049,14 @@ button.link:hover { color: var(--ink); text-decoration-thickness: 2px; }
 /* Nœud de propriétés ou de méthode (0.19) : le jaune pâle des nœuds de propriétés de LabVIEW. */
 .k-member > .body { fill: var(--member); }
 .k-member > .head { fill: var(--member-head); }
+/* « Propriétés » d'un élément de l'IHM (format 47) : un onglet plein, à la couleur du type de la variable visée ; un décor
+   n'en a pas, il est gris. */
+.k-ihmprop.decor { --tc: var(--slate); }
+.k-ihmprop > .body { stroke: var(--tc); stroke-width: 1.5; }
+.k-ihmprop > .head { fill: var(--panel-2); fill: color-mix(in srgb, var(--tc) 16%, var(--surface)); }
+.k-ihmprop > .aim-tab { fill: var(--tc); }
+.k-ihmprop > .aim-sign { fill: none; stroke: var(--on-color); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.k-ihmprop.missing > .nt-title { fill: var(--err); }
 .member-glyph { font: 700 13px var(--font); fill: var(--ink-2); }
 .member-glyph.cluster-glyph { font: 700 11px var(--mono); fill: var(--t-cluster); }
 .member-glyph.object-glyph { fill: var(--t-object); }
@@ -1641,6 +1651,7 @@ ul.cf-problems.cf-float {
 .insp-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; font-size: 12.5px; }
 .insp-pin.current .pin-note { font-weight: 600; }
 .insp-static { color: var(--slate); }
+.insp-field > .field:disabled { color: var(--slate); background: transparent; }
 .insp-pin-option { margin: 0 0 6px 18px; font-size: 12px; color: var(--ink-2); }
 .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 /* Ranger plusieurs éléments choisis : une rangée de boutons par groupe de gestes, serrées. */

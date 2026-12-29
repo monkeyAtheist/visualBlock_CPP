@@ -64,6 +64,12 @@ paths:
   `viewsheet.js`) : ce qui habille un élément à sa naissance vaut ainsi après un réglage, sans second rendu à tenir.
   Une variable visée par un nœud est un usage, pour le VI comme pour une globale du projet (`usesOf`, `doc.js`). Les
   essais : `tests/test_ui_proprietes.py`.
+- **L'ID d'un élément d'une IHM** est ce que l'utilisateur en voit et en change ; la règle est `idProblem` (`doc.js`),
+  la même que `isItemName` (`src/view.cpp`). Un décor de face-avant a deux noms : `id`, interne et fixe, que visent les
+  nœuds, et `name`, son ID, que le cœur donne à qui n'en a pas (`nameDecors`, `src/model.cpp`) : une sorte de décor de
+  plus a son début de nom des deux côtés (`decorStem`, `DECOR_STEMS`). Un élément de vue web n'a que son `id` : le
+  changer passe par `changeView` (`store.js`), qui fait suivre les nœuds de tous les VI du projet (`followNames`). Une
+  sorte de décor de plus a aussi son pictogramme dans l'onglet du nœud (`IHM_SIGNS`, `DECOR_SIGNS`, `ihmprops.js`).
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :

@@ -38,7 +38,8 @@ import {
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
   holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH,
 } from './sheet.js';
-import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey } from './doc.js';
+import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
+import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
 import { pickPath, BROWSE_TIPS } from './pathpick.js';
 import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, typeLabel, isIntBase } from './types.js';
@@ -155,13 +156,6 @@ const holderAt = (clientX, clientY, skip) => holderUnder(sheet, els, clientX, cl
 // Ce qui est posé sur un onglet qu'on ne voit pas : dessiné, mais caché.
 const unseen = (e) => !!e.box.closest('.fd-hold[hidden]');
 
-// Le nom d'un conteneur dans les listes et les menus : le titre d'un panneau, les premiers onglets d'onglets.
-function holderName(it) {
-  if (it.decor === 'panel') return it.item.text ? `le panneau « ${it.item.text} »` : 'le panneau';
-  const titles = pagesOf(it.item).map((p) => p.title || p.id);
-  return titles.length ? `les onglets « ${titles.slice(0, 2).join(', ')}${titles.length > 2 ? '…' : ''} »` : 'les onglets';
-}
-
 // Ce que dit un geste refusé parce qu'il mettrait un conteneur trop profond.
 const TOO_DEEP = `Un élément a ${HOLD_DEPTH} conteneurs au plus autour de lui, l'un dans l'autre : rien n'a changé.`;
 
@@ -225,8 +219,6 @@ function moveOut(doc, keys) {
 
 // Au plus, comme le cœur et l'éditeur d'une vue.
 const PAGES_MAX = 100;
-// Le nom d'un onglet : celui d'un élément d'une vue (src/view.cpp, isItemName).
-const PAGE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 
 // Le nom d'un onglet neuf : « onglet3 » pour le troisième, ou le premier nom libre après lui.
 function freeTab(item) {
@@ -268,7 +260,7 @@ function editTab(doc, key, id, patch) {
   const pages = now?.kind === 'tabs' ? pagesOf(now) : [];
   if (!pages.some((p) => p.id === id)) return;
   const name = 'id' in patch ? String(patch.id).trim() : id;
-  const problem = !PAGE_NAME.test(name) || /^filaire/i.test(name) ? 'Un nom d\'onglet : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».'
+  const problem = !isItemName(name) ? 'Un nom d\'onglet : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».'
     : name !== id && pages.some((p) => p.id === name) ? `Un autre onglet porte déjà le nom « ${name} ».` : '';
   if (problem) {
     toast(problem, 'error');
@@ -1185,7 +1177,7 @@ function onContext(e) {
     '-',
     editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
     editing && it.decor === 'tabs' ? { key: 'fc-tab-add', label: 'Ajouter un onglet', action: () => addTab(doc, key) } : null,
-    held.length ? { key: 'fc-out', label: holder ? `Sortir ${holderName(holder).replace(/^les? /, (le) => (le === 'le ' ? 'du ' : 'des '))}` : 'Sortir de leur conteneur', action: () => moveOut(doc, held) } : null,
+    held.length ? { key: 'fc-out', label: holder ? `Sortir de « ${holder.item.name} »` : 'Sortir de leur conteneur', action: () => moveOut(doc, held) } : null,
     tabs.length > 1 ? {
       label: 'Mettre sur l\'onglet',
       items: tabs.map((p) => ({
@@ -1484,11 +1476,8 @@ function holderFields(doc, it) {
   if (!holders.length) return [];
   const holder = items.find((x) => x.key === inside.get(it.key)) || null;
   const pages = holder?.decor === 'tabs' ? pagesOf(holder.item) : [];
-  // Deux conteneurs du même nom se distinguent par leur rang.
-  const names = holders.map(holderName);
-  const label = (n) => names[n].replace(/^l/, 'L') + (names.filter((x) => x === names[n]).length > 1 ? ` (${names.slice(0, n + 1).filter((x) => x === names[n]).length})` : '');
   return [
-    field('Dans', select('fa-in', holder ? holder.key : '', [['', 'La feuille'], ...holders.map((x, n) => [x.key, label(n)])], (v) => moveInto(doc, it.key, v)),
+    field('Dans', select('fa-in', holder ? holder.key : '', [['', 'La feuille'], ...holders.map((x) => [x.key, decorChoice(x.item)])], (v) => moveInto(doc, it.key, v)),
       'Le panneau ou les onglets qui le contiennent : il se déplace, se grise et se cache avec eux, et sa place se compte du bord de leur intérieur. On l\'y dépose aussi à la souris.'),
     pages.length > 1 ? field('Onglet', select('fa-page', pageIn(it.item, holder.item), pages.map((p) => [p.id, p.title || p.id]), (v) => {
       doc.facePages.set(holder.key, v);   // la feuille le suit sur son onglet
@@ -1561,9 +1550,15 @@ function elementSheet(rootEl, doc, it, titleLine) {
     set({ [k]: v.trim() === '' || !Number.isFinite(n) ? null : n });
   }), hint);
   if (it.decor) {
+    const rename = (v) => {
+      const problem = doc.renameDecor(key, v.trim());
+      if (problem) toast(problem, 'error');
+      emit('selection');   // refusé, ou entouré d'espaces : le champ reprend son ID
+    };
     put(rootEl,
       titleLine(DECOR_NAMES[it.decor] || 'Décor', 'faceavant', 'la face-avant'),
       h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
+      field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
       it.decor === 'tabs' ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
         it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
       it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
@@ -1580,6 +1575,18 @@ function elementSheet(rootEl, doc, it, titleLine) {
   const number0 = rank === 0 && (isIntBase(base) || isFloatBase(base)) && !plot;
   const styles = stylesFor(it.type, it.control, fieldsOf(doc));
   const global = it.v.scope === 'global';
+  // L'ID d'un élément lié à une variable est le nom de celle-ci : le changer la renomme. Une globale se nomme sur sa page.
+  const id = textInput('fa-id', it.v.name, (v) => {
+    const name = v.trim();
+    const problem = !name ? 'Un élément a toujours un ID.' : name !== it.v.name && doc.findVariable(name)
+      ? `Une autre variable s'appelle « ${name} ». Pour n'en faire qu'une, renommez celle-ci sur le diagramme.` : '';
+    if (problem) toast(problem, 'error');
+    if (problem || name === it.v.name) emit('selection');   // le champ reprend le nom de la variable
+    else doc.change(() => {
+      doc.variable(it.v.id).name = name;
+    });
+  });
+  id.disabled = global;
   put(rootEl,
     titleLine(it.v.name, 'faceavant', 'la face-avant'),
     h('p', { class: 'insp-kind' }, `${it.control ? 'Commande' : 'Indicateur'} — ${typeLabel(it.type)}`),
@@ -1587,6 +1594,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       ? 'Une constante du projet : la fenêtre la montre, rien ne la change.'
       : it.control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
         : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
+    field('ID', id, global ? 'Le nom de sa variable globale ; il se change dans « Variables globales ».' : 'Le nom de sa variable : le changer ici la renomme, partout dans ce VI.'),
     styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null })), 'Ce que l\'élément est sur la face-avant.') : null,
     text('label', 'Libellé', 'Le nom montré sur la face-avant ; vide : celui de la variable.'));
   if (it.type === 'bool' && it.control) {

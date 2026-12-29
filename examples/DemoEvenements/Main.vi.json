@@ -13,8 +13,8 @@
     {"id": "v9", "name": "veille", "type": "bool", "scope": "out", "default": false}
   ],
   "panel": {"items": [
-    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 330, "text": "Commandes"},
-    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 360, "h": 330, "text": "Ce que le diagramme a reçu"},
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 250, "h": 330, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 290, "y": 20, "w": 360, "h": 330, "text": "Ce que le diagramme a reçu"},
     {"var": "v1", "x": 40, "y": 50, "w": 210, "style": "button", "action": "latch-release", "text": "Ajouter"},
     {"var": "v2", "x": 40, "y": 120, "style": "slider", "min": 1, "max": 10, "digits": 0},
     {"var": "v3", "x": 40, "y": 210, "w": 210, "style": "button", "action": "latch-release", "text": "Remettre à zéro"},

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <set>
 
 #include "dll.h"
@@ -345,6 +346,35 @@ void normalizeIhmProp(Json& props)
         if (!s.empty() && s != "=") items.push(Json(s));
     }
     props.set("items", items);
+}
+
+// Par quoi commence l'ID d'office d'un décor : sa sorte, telle que l'éditeur la nomme (DECOR_STEMS, web/js/doc.js).
+std::string decorStem(const std::string& kind)
+{
+    static const std::map<std::string, std::string> stems = {{"text", "Texte"}, {"frame", "Cadre"}, {"panel", "Panneau"}, {"tabs", "Onglets"}, {"menu", "Menu"}};
+    const auto it = stems.find(kind);
+    return it == stems.end() ? "Decor" : it->second;
+}
+
+// L'ID des décors d'une face-avant (« name ») : ceux qui en ont un bon, que nul autre n'a pris avant eux, le gardent ; les
+// autres en reçoivent un, le nom de leur sorte et le premier numéro libre, dans l'ordre du fichier. Un VI d'avant n'en a
+// aucun : lu deux fois, il reçoit deux fois les mêmes, et les enregistre avec lui.
+void nameDecors(std::vector<PanelItem>& panel)
+{
+    std::set<std::string> taken;
+    std::vector<PanelItem*> unnamed;
+    for (PanelItem& item : panel) {
+        if (item.id.empty()) continue;
+        const std::string name = item.data["name"].asString();
+        if (isItemName(name) && taken.insert(name).second) item.name = name;
+        else unnamed.push_back(&item);
+    }
+    for (PanelItem* item : unnamed) {
+        const std::string stem = decorStem(item->data["kind"].asString());
+        for (int k = 1; item->name.empty(); ++k)
+            if (taken.insert(stem + std::to_string(k)).second) item->name = stem + std::to_string(k);
+        item->data.set("name", Json(item->name));
+    }
 }
 
 struct Reader {
@@ -825,6 +855,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         out.panel.push_back(std::move(item));
     }
     settlePanelHolders(out.panel, varIds, placedGlobals);   // un panneau, des onglets, ce qu'ils contiennent (format 48)
+    nameDecors(out.panel);
     // L'IHM du programme (0.61) : ce qu'on en connaît, et rien d'autre. Une zone se mesure en pixels entiers ; la commande
     // d'arrêt doit être une variable du VI, ou une variable globale posée sur sa face-avant (format 45).
     out.ihm = Json();

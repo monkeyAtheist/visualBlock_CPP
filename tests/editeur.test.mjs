@@ -5,7 +5,8 @@
 // (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
 // aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; l'échelle d'un élément gradué — ses bornes, ses graduations,
 // ses zones de couleur, l'arc d'un cadran — et l'apparence réglée d'un élément — sa police, l'encre qui se lit sur son
-// fond, les classes et les variables qu'elle pose — (web/js/scale.js).
+// fond, les classes et les variables qu'elle pose — (web/js/scale.js) ; et ce que l'éditeur retient d'une face-avant : l'ID
+// d'un élément, les onglets d'un décor (web/js/doc.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -866,4 +867,21 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.deepEqual([...new Set(tout.flatMap((l) => Object.keys(l.vars)))].sort(), [...LOOK_VARS].sort());
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, contrôles`);
+// --- Une face-avant, comme l'éditeur la lit (web/js/doc.js) ----------------------------------------
+{
+  const { Doc, isItemName, idProblem } = await import('../web/js/doc.js');
+  // Un nom d'élément, d'écran, d'onglet, d'entrée de menu : la règle du cœur (isItemName, src/view.cpp).
+  assert.deepEqual(['a', 'Texte1', 'x-1_b', 'a'.repeat(40)].map(isItemName), [true, true, true, true]);
+  assert.deepEqual(['', '1a', 'été', 'a b', '_a', 'a'.repeat(41), 'filaire', 'Filaire-x'].map(isItemName), [false, false, false, false, false, false, false, false]);
+  assert.deepEqual([idProblem('Texte1', ['Cadre1']), idProblem('', [])], ['', 'Un élément a toujours un ID.']);
+  assert.match(idProblem('deux mots', []), /^Un ID : une lettre, puis des lettres sans accent/);
+  assert.equal(idProblem('Cadre1', ['Cadre1']), "Un autre élément a déjà l'ID « Cadre1 ».");
+  // Des onglets : un nom qui ne convient pas, ou déjà pris, est écarté ; ce qui était posé dessus revient au premier.
+  const pages = [{ id: 'mesures', title: 'Mesures' }, { id: '2x' }, { id: 'été' }, { id: 'filaire-page' }, { id: 'mesures', title: 'Encore' }, { id: '' }, 'x', { id: 'reglages', title: '' }];
+  const lu = new Doc('Essai', 'Main', { panel: { items: [{ id: 'd1', kind: 'tabs', name: 'Onglets1', x: 0, y: 0, pages },
+    { id: 'd2', kind: 'text', name: 'Texte1', in: 'd1', page: '2x', x: 0, y: 0 }, { id: 'd3', kind: 'text', name: 'Texte2', in: 'd1', page: 'reglages', x: 0, y: 0 }] } });
+  assert.deepEqual(lu.panel[0].pages, [{ id: 'mesures', title: 'Mesures' }, { id: 'reglages' }]);
+  assert.deepEqual(lu.panel.map((it) => [it.name, it.in ?? '', it.page ?? '']), [['Onglets1', '', ''], ['Texte1', 'd1', ''], ['Texte2', 'd1', 'reglages']]);
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, une face-avant, contrôles`);

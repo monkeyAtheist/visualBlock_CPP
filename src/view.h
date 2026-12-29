@@ -163,6 +163,11 @@ std::string viewText(const View& view);
 // « une glissière ». Elles sont dites dans la table des éléments, resources/ihm.elements.json.
 bool isViewForm(const std::string& kind);
 bool isViewDecor(const std::string& kind);
+// L'ID d'un élément, celui que l'utilisateur voit et règle — le nom d'un élément d'une vue, le « name » d'un décor de
+// face-avant — : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ » ; quarante au plus. Dans une vue
+// c'est aussi son identifiant dans la page (« #e3 »), que la feuille de style et le script de l'utilisateur nomment : il ne
+// commence pas par « filaire », le nom de ce que la page du programme pose elle-même.
+bool isItemName(const std::string& id);
 std::string viewKindName(const std::string& kind);
 // Les formes qui conviennent à une variable de ce type, selon son rôle, celle d'office en premier : celles de la table des
 // éléments (« fits »), puis les graphes que ses valeurs permettent. L'éditeur a les mêmes (stylesFor, web/js/elements.js ;
@@ -250,7 +255,7 @@ struct IhmShown {
     std::map<std::string, IhmElement> decors;                 // les décors d'une face-avant, par leur identifiant
 };
 // Le nom sous lequel on dit le décor « id » de la face-avant d'un VI — sur le nœud qui le vise, dans les messages, dans
-// le nom de ses propriétés : son texte, sinon son identifiant.
+// le nom de ses propriétés : son ID (PanelItem::name). Son texte ne le nomme pas : c'est ce que le nœud change.
 std::string faceDecorSaid(const Vi& vi, const std::string& id);
 // Ce que montre la face-avant d'un VI : celle du VI principal quand elle est l'IHM du programme, celle d'un VI exécuté
 // seul. Un élément retiré de la face-avant (« hidden ») n'y est pas.

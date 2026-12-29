@@ -386,11 +386,13 @@ struct ProjectAnalysis {
     std::set<std::string> viewed;
     // Pour les nœuds « Propriétés » de l'IHM (format 47), ce que l'éditeur offre (checkIhmProps, view.h) : les sortes des
     // éléments qui montrent chaque variable globale, sur une face-avant ou sur la vue web ; et les éléments de la vue web
-    // dessinée du projet, dans son ordre — leur nom, leur sorte, la variable qu'ils montrent (vide : un décor).
+    // dessinée du projet, dans son ordre — leur nom, leur sorte, la variable qu'ils montrent (vide : un décor), et les VI dont
+    // un nœud les vise par leur nom : l'éditeur y fait suivre un élément qu'on renomme.
     struct IhmNamed {
         std::string id;
         std::string kind;
         std::string var;
+        std::vector<std::string> aimed;
     };
     std::map<std::string, std::vector<std::string>> ihmGlobals;
     std::vector<IhmNamed> ihmElements;

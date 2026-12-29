@@ -16,14 +16,16 @@ from test_core import cli, program_output
 from test_face_avant import boucle, genere, projet
 from test_ihm import PAGE, avec_ihm, panel_de
 
-PANNEAU = {"id": "d1", "kind": "panel", "x": 40, "y": 40, "w": 260, "h": 220, "text": "Réglages"}
-ONGLETS = {"id": "d2", "kind": "tabs", "x": 340, "y": 40, "w": 360, "h": 260, "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "total"}], "side": "left", "pageVar": "pas"}
+PANNEAU = {"id": "d1", "kind": "panel", "name": "Panneau1", "x": 40, "y": 40, "w": 260, "h": 220, "text": "Réglages"}
+ONGLETS = {"id": "d2", "kind": "tabs", "name": "Onglets1", "x": 340, "y": 40, "w": 360, "h": 260, "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "total"}], "side": "left",
+           "pageVar": "pas"}
 # Un panneau et ce qu'il contient ; des onglets, un élément sur chacun, un texte qui ne dit pas le sien, un panneau dans un
 # onglet et un élément dans ce panneau.
 ELEMENTS = [
     PANNEAU, {"var": "gain", "in": "d1", "x": 20, "y": 20}, {"var": "arreter", "in": "d1", "x": 20, "y": 100},
     ONGLETS, {"var": "produit", "in": "d2", "page": "mesures", "x": 20, "y": 20}, {"var": "total", "in": "d2", "page": "total", "x": 20, "y": 20},
-    {"id": "d3", "kind": "text", "in": "d2", "x": 20, "y": 100, "text": "Note"}, {"id": "d4", "kind": "panel", "in": "d2", "page": "total", "x": 20, "y": 140, "w": 200, "h": 80},
+    {"id": "d3", "kind": "text", "name": "Texte1", "in": "d2", "x": 20, "y": 100, "text": "Note"},
+    {"id": "d4", "kind": "panel", "name": "Panneau2", "in": "d2", "page": "total", "x": 20, "y": 140, "w": 200, "h": 80},
     {"var": "memo", "in": "d4", "x": 10, "y": 10},
 ]
 
@@ -45,27 +47,30 @@ def fichier(d, vi):
 def test_format_48_et_modele(tmp_path):
     """Un panneau, des onglets, et ce qui est posé dedans s'enregistrent avec la face-avant, un élément par ligne, tels
     qu'on les a réglés : le VI passe alors au format 48. Un panneau vide y suffit ; un cadre et un texte n'y suffisent
-    pas, ni un élément qui se dit dans un cadre — un cadre ne contient rien, et ce qu'il dit est écarté. Le projet se
-    vérifie comme avant : les conteneurs ne changent rien au diagramme."""
+    pas, ni un élément qui se dit dans un cadre — un cadre ne contient rien, et ce qu'il dit est écarté. Un panneau sans
+    ID en reçoit un, « Panneau1 », comme un texte et un cadre (tests/test_proprietes.py). Le projet se vérifie comme
+    avant : les conteneurs ne changent rien au diagramme."""
     noeuds, fils, variables, _ = boucle()
-    cadre = [{"id": "d1", "kind": "frame", "x": 10, "y": 10, "w": 200, "h": 100, "text": "Cadre"}, {"id": "d2", "kind": "text", "x": 20, "y": 20, "text": "Note"}]
+    cadre = [{"id": "d1", "kind": "frame", "name": "Cadre1", "x": 10, "y": 10, "w": 200, "h": 100, "text": "Cadre"},
+             {"id": "d2", "kind": "text", "name": "Texte1", "x": 20, "y": 20, "text": "Note"}]
     d = projet(tmp_path, {"Main": (noeuds, fils, variables, ELEMENTS), "Cadre": (noeuds, fils, variables, cadre), "Vide": (noeuds, fils, variables, [{"id": "d1", "kind": "panel"}]),
                           "Dedans": (noeuds, fils, variables, [*cadre, {"var": "gain", "in": "d1", "page": "x", "x": 5, "y": 6}])})
     with Server(workspace=str(tmp_path)) as srv:
         assert relu(srv, "Main") == ELEMENTS
-        assert relu(srv, "Cadre") == cadre and relu(srv, "Vide") == [{"id": "d1", "kind": "panel"}]
+        assert relu(srv, "Cadre") == cadre and relu(srv, "Vide") == [{"id": "d1", "kind": "panel", "name": "Panneau1"}]
         assert relu(srv, "Dedans") == [*cadre, {"var": "gain", "x": 5, "y": 6}]
     texte = fichier(d, "Main")
     assert json.loads(texte)["format"] == 48
     assert ('  "panel": {"items": [\n'
-            '    {"id": "d1", "kind": "panel", "x": 40, "y": 40, "w": 260, "h": 220, "text": "Réglages"},\n'
+            '    {"id": "d1", "kind": "panel", "name": "Panneau1", "x": 40, "y": 40, "w": 260, "h": 220, "text": "Réglages"},\n'
             '    {"var": "gain", "in": "d1", "x": 20, "y": 20},\n'
             '    {"var": "arreter", "in": "d1", "x": 20, "y": 100},\n'
-            '    {"id": "d2", "kind": "tabs", "x": 340, "y": 40, "w": 360, "h": 260, "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "total"}], "side": "left", "pageVar": "pas"},\n'
+            '    {"id": "d2", "kind": "tabs", "name": "Onglets1", "x": 340, "y": 40, "w": 360, "h": 260, "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "total"}], '
+            '"side": "left", "pageVar": "pas"},\n'
             '    {"var": "produit", "in": "d2", "page": "mesures", "x": 20, "y": 20},\n'
             '    {"var": "total", "in": "d2", "page": "total", "x": 20, "y": 20},\n'
-            '    {"id": "d3", "kind": "text", "in": "d2", "x": 20, "y": 100, "text": "Note"},\n'
-            '    {"id": "d4", "kind": "panel", "in": "d2", "page": "total", "x": 20, "y": 140, "w": 200, "h": 80},\n'
+            '    {"id": "d3", "kind": "text", "name": "Texte1", "in": "d2", "x": 20, "y": 100, "text": "Note"},\n'
+            '    {"id": "d4", "kind": "panel", "name": "Panneau2", "in": "d2", "page": "total", "x": 20, "y": 140, "w": 200, "h": 80},\n'
             '    {"var": "memo", "in": "d4", "x": 10, "y": 10}\n'
             '  ]},\n  "diagram": {') in texte
     assert json.loads(fichier(d, "Vide"))["format"] == 48
@@ -79,7 +84,8 @@ def test_ce_que_des_onglets_enregistrent(tmp_path):
     chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire » —, une fois, cent au plus, et un titre s'il
     dit quelque chose. Le côté de leur barre ne s'écrit que s'il n'est pas en haut. La variable de l'onglet montré doit
     être une variable du VI, ou une variable globale posée sur sa face-avant. Le reste est écarté ; ce qui n'est pas des
-    onglets garde ses réglages tels quels, même de ces noms."""
+    onglets garde ses réglages tels quels, même de ces noms. Des onglets sans ID en reçoivent un, dans l'ordre du
+    fichier : « Onglets1 », « Onglets2 »…"""
     noeuds, fils, variables, _ = boucle()
     pages = [{"id": "a", "title": "A"}, {"id": "a", "title": "encore"}, {"id": "9b"}, {"id": "b c"}, {"id": "é"}, {"id": "Filaire1"}, {"id": "x" * 41}, {"id": "x" * 40, "title": ""},
              {"id": "c-d_2", "title": 12}, {"title": "sans nom"}, "texte", 7, None, {"id": 3}]
@@ -94,6 +100,7 @@ def test_ce_que_des_onglets_enregistrent(tmp_path):
         json.dump({"format": 1, "globals": [{"id": "g1", "name": "consigne", "type": "i32", "default": 0}, {"id": "g2", "name": "autre", "type": "i32", "default": 0}]}, f)
     with Server(workspace=str(tmp_path)) as srv:
         lus = relu(srv, "Main")
+    assert [it.pop("name", None) for it in lus] == [*(f"Onglets{k}" for k in range(1, 7)), None, "Cadre1", None]
     assert lus[0] == onglets(1, pages=gardees, pageVar="pas")
     assert lus[1] == onglets(2, pages=[{"id": f"p{k}"} for k in range(100)], side="bottom")
     assert lus[2] == onglets(3) and lus[3] == onglets(4, side="none")
@@ -133,6 +140,8 @@ def test_ce_qui_ne_tient_pas_est_ecarte(tmp_path):
         *[{"id": f"q{k}", "kind": "panel", **({"in": f"q{k - 1}"} if 0 < k < 9 else {})} for k in range(10)],
         {"id": "x1", "kind": "text", "in": "q9", "text": "dans q9"},
     ]
+    noms = {it["id"]: it.pop("name") for it in lus if "id" in it}
+    assert noms == {"c1": "Cadre1", "t1": "Onglets1", "x1": "Texte1", **{f"p{k}": f"Panneau{k}" for k in (1, 2, 3)}, **{f"q{k}": f"Panneau{k + 4}" for k in range(10)}}
     assert lus == attendus, [(a, b) for a, b in zip(lus, attendus) if a != b]
     assert json.loads(fichier(d, "Main"))["format"] == 48
 

@@ -775,6 +775,85 @@ def test_decors_et_variables_locales(app):
     expect(page.locator('.node.selected[data-id="rs"]')).to_have_count(1)
 
 
+def test_l_id_d_un_element(app):
+    """Chaque élément a un ID, en tête de sa fiche : par lui le vise un nœud « Propriétés ». Celui d'un décor lui est donné
+    quand on le pose — le nom de sa sorte et le premier numéro libre — ; il se change, et ne se voit pas sur la feuille. Un
+    ID vide, mal écrit ou déjà pris est refusé, et le champ reprend le sien ; le même, retapé, ne change rien. Celui d'un
+    élément lié à une variable est le nom de celle-ci : le changer la renomme, partout dans le VI ; le nom d'une autre
+    variable est refusé. Annuler défait l'un comme l'autre. Enregistré, il est dans le fichier."""
+    srv, page = app
+    ecrit(srv, page, "Identifiants", {"Main": boucle([])})
+    face(page)
+    ident = page.locator('#inspector [data-key="fa-id"]')
+
+    def ajoute(ligne, y):
+        page.locator(".face-sheet").click(button="right", position={"x": 620, "y": y})
+        page.get_by_role("menuitem", name=ligne).click()
+
+    def decor(did, nom):
+        b = box_of(page.locator(f'.face-item[data-key="d:{did}"]'))
+        page.mouse.click(b["x"] + 3, b["y"] + 3)
+        expect(ident).to_have_value(nom)
+
+    def refuse(nom, dit, reste):
+        regle(page, "id", nom)
+        expect(page.locator(".toast.error").last).to_have_text(dit)
+        expect(ident).to_have_value(reste)
+        page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
+
+    ajoute("Ajouter un texte", 40)
+    ajoute("Ajouter un cadre", 90)
+    ajoute("Ajouter un texte", 300)
+    decor("d2", "Cadre1")
+    decor("d3", "Texte2")
+    decor("d1", "Texte1")
+    assert page.locator("#inspector [data-key]").first.get_attribute("data-key") == "fa-id"
+    champ = ident.locator("xpath=ancestor::*[contains(@class, 'insp-field')]").locator(".insp-label")
+    assert (champ.inner_text(), champ.get_attribute("title")) == (
+        "ID", "Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.")
+    # Un autre : seul le champ le dit ; la feuille garde son texte.
+    regle(page, "id", "mesure")
+    expect(ident).to_have_value("mesure")
+    assert page.locator('.face-item[data-key="d:d1"] .fd').inner_text() == "Texte"
+    regle(page, "id", "  relevé  ".replace("é", "e"))                  # les espaces d'autour ne comptent pas
+    expect(ident).to_have_value("releve")
+    regle_id = "Un ID : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire »."
+    for nom, dit in (("", "Un élément a toujours un ID."), ("été", regle_id), ("2e", regle_id), ("Filaire-1", regle_id), ("x" * 41, regle_id), ("Cadre1", "Un autre élément a déjà l'ID « Cadre1 ».")):
+        refuse(nom, dit, "releve")
+    # « Texte1 » est libre : le suivant le prend. Annuler, trois fois : ce texte, puis les deux changements d'ID.
+    ajoute("Ajouter un texte", 340)
+    decor("d4", "Texte1")
+    page.keyboard.press("Control+z")
+    expect(page.locator('.face-item[data-key="d:d4"]')).to_have_count(0)
+    decor("d1", "releve")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+z")
+    decor("d1", "mesure")
+    # Un élément lié à une variable : son ID est le nom de la variable.
+    choisit(page, "gain")
+    expect(ident).to_have_value("gain")
+    assert champ.get_attribute("title") == "Le nom de sa variable : le changer ici la renomme, partout dans ce VI."
+    refuse("", "Un élément a toujours un ID.", "gain")
+    refuse("pas", "Une autre variable s'appelle « pas ». Pour n'en faire qu'une, renommez celle-ci sur le diagramme.", "gain")
+    regle(page, "id", "facteur d'échelle")                                   # une variable se nomme comme on veut
+    expect(page.locator("#inspector .insp-title")).to_have_text("facteur d'échelle")
+    expect(item(page, "gain").locator(".fe-label")).to_have_text("facteur d'échelle")
+    save(page)
+    data = saved_vi(srv, "Identifiants", "Main")
+    assert [(i["id"], i["name"]) for i in data["panel"]["items"]] == [("d1", "mesure"), ("d2", "Cadre1"), ("d3", "Texte2")], data["panel"]["items"]
+    assert [v["name"] for v in data["variables"]][0] == "facteur d'échelle"
+    # Le même ID, retapé entre des espaces : ni un ID déjà pris, ni un changement à enregistrer.
+    decor("d1", "mesure")
+    regle(page, "id", " mesure ")
+    expect(ident).to_have_value("mesure")
+    expect(page.locator(".toast.error")).to_have_count(0)
+    expect(page.locator(".tab.active .dot-dirty")).to_have_count(0)
+    page.keyboard.press("Control+e")
+    expect(page.locator('.node[data-id="g"]')).to_contain_text("facteur d'échelle")
+    page.keyboard.press("Control+z")
+    expect(page.locator('.node[data-id="g"]')).to_contain_text("gain")
+
+
 # --- les actions mécaniques ----------------------------------------------------------------------------------------------------
 
 def test_actions_mecaniques(app):

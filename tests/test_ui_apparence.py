@@ -632,7 +632,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     expect(item(page, "gain")).to_have_class(a_la_classe("fl-dimmed"))
     # Un texte : ses lettres, puis son état et le reste de son apparence.
     choisit_le_decor(page, "t1", "Texte")
-    assert cles(page) == ["fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
+    assert cles(page) == ["fa-id", "fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
                           "fa-borderWidth", "fa-radius"]
     assert fiche_lue(page, "fa-size", "fa-bold", "fa-align", "fa-color") == ["", "", "", ""]
     assert [choix_de(page, "fa-" + c) for c in ("bold", "align", "color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"], ["Celle de la fenêtre"] + NOMMEES]
@@ -647,7 +647,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
         "22px", "400", "center", "var(--err)", SERIF, "italic"]
     # Un cadre.
     choisit_le_decor(page, "c1", "Cadre")
-    assert cles(page) == ["fa-text", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius"]
+    assert cles(page) == ["fa-id", "fa-text", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius"]
     assert fiche_lue(page, "fa-bold") == ["1"]
     regle_la_face(page, "fill", "#")
     regle_la_face(page, "fill-hex", "#fff3b0")
@@ -675,7 +675,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     # Le VI enregistre ces réglages avec ses éléments, sans changer de format.
     save(page)
     vi = saved_vi(srv, "Essai", "Main")
-    regles = {x.get("var") or x["id"]: {k: v for k, v in x.items() if k not in ("var", "id", "kind", "x", "y", "w", "h", "text", "style")} for x in vi["panel"]["items"]}
+    regles = {x.get("var") or x["id"]: {k: v for k, v in x.items() if k not in ("var", "id", "name", "kind", "x", "y", "w", "h", "text", "style")} for x in vi["panel"]["items"]}
     assert regles == {"gain": {"fill": "amber", "labelInk": "blue", "size": 18, "dimmed": True}, "arreter": {}, "pas": {"invisible": True}, "produit": {}, "tours": {},
                       "t1": {"size": 22, "bold": False, "align": "center", "color": "red", "font": "serif", "italic": True}, "c1": {"fill": "#fff3b0", "radius": 8}}, regles
     assert vi["format"] < 43, vi["format"]

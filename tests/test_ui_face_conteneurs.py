@@ -224,15 +224,16 @@ def test_la_feuille_pose_chaque_element_dans_son_conteneur(app):
 
 def test_ajouter_un_panneau_et_des_onglets(app):
     """Le menu de la feuille ajoute un panneau — 240 × 160, titré « Panneau » — et des onglets — 320 × 200, « Onglet 1 » et
-    « Onglet 2 » —, là où l'on a cliqué, choisis, et derrière ce qui est déjà là. Leur fiche les nomme, règle le titre du
-    panneau, et dit comment on y dépose un élément. Le VI passe au format 48, et tout s'annule."""
+    « Onglet 2 » —, là où l'on a cliqué, choisis, et derrière ce qui est déjà là. Leur fiche les nomme — un ID d'office,
+    « Panneau1 », « Onglets1 », qu'on change en tête de la fiche —, règle le titre du panneau, et dit comment on y dépose
+    un élément. Le VI passe au format 48, et tout s'annule."""
     srv, page = app
     journal = ouvre(srv, page, vis={"Main": boucle()})
     menu_de_la_feuille(page, 520, 60, "Ajouter un panneau")
     expect(boite(page, "d:d1")).to_have_class(re.compile(r"\bselected\b"))
     expect(page.locator("#inspector .insp-kind")).to_have_text("Décor de la face-avant")
     assert page.locator("#inspector .insp-title, #inspector h2, #inspector h3").first.inner_text().startswith("Panneau")
-    assert champ(page, "text").input_value() == "Panneau"
+    assert champ(page, "id").input_value() == "Panneau1" and champ(page, "text").input_value() == "Panneau"
     expect(champ(page, "panel-hint")).to_contain_text("Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille.")
     b = box_of(boite(page, "d:d1"))
     assert sur_la_feuille(page, "d:d1") == (520, 60) and (round(b["width"]), round(b["height"])) == (240, 160)
@@ -246,12 +247,16 @@ def test_ajouter_un_panneau_et_des_onglets(app):
     assert sur_la_feuille(page, "d:d2") == (520, 260) and (round(b["width"]), round(b["height"])) == (320, 200)
     assert onglets_lus(page, "d:d2") == {"barre": [["Onglet 1", "onglet1", True, False], ["Onglet 2", "onglet2", False, False]], "montre": ["onglet1"]}
     expect(champ(page, "pages-count")).to_contain_text("2 onglets. Celui-ci a 0 élément : un élément y entre quand on le lâche dedans.")
+    assert champ(page, "id").input_value() == "Onglets1"
+    regle(page, "id", "vues")
+    assert champ(page, "id").input_value() == "vues"
     # Derrière ce qui est là : le dernier venu est le premier de la liste.
     forme, lus = elements(page, srv)
     assert forme == 48 and list(lus)[:2] == ["d2", "d1"]
-    assert lus["d1"] == {"id": "d1", "kind": "panel", "x": 520, "y": 60, "w": 240, "h": 160}
-    assert lus["d2"] == {"id": "d2", "kind": "tabs", "x": 520, "y": 260, "w": 320, "h": 200, "pages": [{"id": "onglet1", "title": "Onglet 1"}, {"id": "onglet2", "title": "Onglet 2"}]}
-    for _ in range(4):
+    assert lus["d1"] == {"id": "d1", "kind": "panel", "name": "Panneau1", "x": 520, "y": 60, "w": 240, "h": 160}
+    assert lus["d2"] == {"id": "d2", "kind": "tabs", "name": "vues", "x": 520, "y": 260, "w": 320, "h": 200,
+                         "pages": [{"id": "onglet1", "title": "Onglet 1"}, {"id": "onglet2", "title": "Onglet 2"}]}
+    for _ in range(5):
         page.keyboard.press("Control+z")
     expect(page.locator(".face-sheet .face-item.decor")).to_have_count(0)
     assert elements(page, srv)[0] == 42                                           # sans conteneur, le VI retrouve le format de sa face-avant
@@ -306,7 +311,7 @@ def test_deposer_dans_un_conteneur_et_en_sortir(app):
     # Un geste, une annulation.
     page.keyboard.press("Control+z")
     expect(boite(page, "d:d2").locator('.fd-hold[data-page="vide"] > .face-item.decor-panel')).to_have_count(1)
-    assert elements(page, srv)[1]["d4"] == {"id": "d4", "kind": "panel", "in": "d2", "page": "vide", "x": 20, "y": 20, "w": 200, "h": 120, "text": "Dans un onglet"}
+    assert elements(page, srv)[1]["d4"] == {"id": "d4", "kind": "panel", "name": "Panneau2", "in": "d2", "page": "vide", "x": 20, "y": 20, "w": 200, "h": 120, "text": "Dans un onglet"}
     # « Remettre à sa place d'office » sort aussi un élément de son conteneur ; « Tout remettre en place », chacun de ceux
     # des variables — un décor reste où on l'a mis.
     assert "Remettre à sa place d'office" in menu_de(page, "v:arreter")
@@ -465,13 +470,14 @@ def options(page, cle):
 
 def test_dans_et_sortir_de(app):
     """« Dans », sur la fiche d'un élément, dit ce qui le contient et le change : la feuille, un panneau, des onglets — avec
-    eux, « Onglet » dit sur lequel. Un conteneur ne s'offre ni lui-même ni ce qu'il contient. Au clic droit : « Sortir du
-    panneau… », « Sortir des onglets… » remettent l'élément là où son conteneur est posé, sans qu'il bouge sur la
-    feuille ; « Mettre sur l'onglet » le change d'onglet, et la feuille le suit."""
+    eux, « Onglet » dit sur lequel. Chacun s'y lit par son ID, puis par ce qui y est écrit : le titre d'un panneau, ceux
+    des onglets. Un conteneur ne s'offre ni lui-même ni ce qu'il contient. Au clic droit : « Sortir de « Panneau1 » »
+    remet l'élément là où son conteneur est posé, sans qu'il bouge sur la feuille ; « Mettre sur l'onglet » le change
+    d'onglet, et la feuille le suit."""
     srv, page = app
     journal = ouvre(srv, page)
     prend(page, "v:seuil")
-    assert options(page, "in") == [["", "La feuille"], ["d:d1", "Le panneau « Réglages »"], ["d:d2", "Les onglets « Mesures, Total… »"], ["d:d4", "Le panneau « Dans un onglet »"]]
+    assert options(page, "in") == [["", "La feuille"], ["d:d1", "Panneau1 : Réglages"], ["d:d2", "Onglets1 : Mesures, Total, vide"], ["d:d4", "Panneau2 : Dans un onglet"]]
     assert champ(page, "in").input_value() == "" and champ(page, "page").count() == 0
     # Dans le panneau : sa place sur la feuille n'y tombe pas, il vient près du coin de l'intérieur.
     regle(page, "in", "d:d1")
@@ -501,7 +507,7 @@ def test_dans_et_sortir_de(app):
     prend(page, "d:d1", 60, 10)
     assert [o[0] for o in options(page, "in")] == ["", "d:d2", "d:d4"]
     # Au clic droit, dans un panneau.
-    assert "Sortir du panneau « Réglages »" in menu_de(page, "v:gain")
+    assert "Sortir de « Panneau1 »" in menu_de(page, "v:gain")
     ici = sur_la_feuille(page, "v:gain")
     page.locator('.menu [data-key="fc-out"]').click()
     expect(boite(page, "d:d1").locator(".fd-hold > .face-item")).to_have_count(1)
@@ -510,7 +516,7 @@ def test_dans_et_sortir_de(app):
     onglet(page, "d:d2", "mesures").click()
     montre(page, "d:d2", "mesures")
     lignes = menu_de(page, "v:produit")
-    assert "Sortir des onglets « Mesures, Total… »" in lignes and "Mettre sur l'onglet▸" in lignes
+    assert "Sortir de « Onglets1 »" in lignes and "Mettre sur l'onglet▸" in lignes
     page.locator(".menu > .menu-item.has-sub", has_text="Mettre sur l'onglet").click()
     expect(page.locator(".menu.sub")).to_be_visible()
     assert page.locator(".menu.sub .menu-item").evaluate_all("(l) => l.map((e) => [e.textContent.trim(), e.getAttribute('aria-checked') === 'true'])") == [
@@ -533,7 +539,7 @@ def test_dans_et_sortir_de(app):
     # Le panneau posé dans un onglet sort des onglets : il va sur la feuille, à la même place.
     onglet(page, "d:d2", "vide").click()
     montre(page, "d:d2", "vide")
-    assert "Sortir des onglets « Mesures, Total… »" in menu_de(page, "d:d4", 60, 10)
+    assert "Sortir de « Onglets1 »" in menu_de(page, "d:d4", 60, 10)
     page.locator('.menu [data-key="fc-out"]').click()
     expect(page.locator('.face-sheet > .face-item[data-key="d:d4"]')).to_have_count(1)
     lus = elements(page, srv)[1]

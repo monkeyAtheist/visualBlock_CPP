@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { clone, splitArgs } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
-import { Doc, setGlobalsProvider } from './doc.js';
+import { Doc, aimedAt, setGlobalsProvider } from './doc.js';
 import { shapeOf } from './plot.js';
 import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
 import {
@@ -142,6 +142,8 @@ export class ViewPage {
     this.unsaved = false;
     this.pane = 'draw';
     this.texts = new Map();
+    this.renamed = new Map();     // les éléments qui ont changé d'ID depuis l'enregistrement : celui du fichier → celui du moment
+    this.following = null;        // les VI qu'on ouvre pour que leurs nœuds suivent, le temps de les lire
   }
 }
 
@@ -512,6 +514,7 @@ export function changeView(page, fn) {
   const before = JSON.stringify(page.model);
   fn(page.model);
   if (JSON.stringify(page.model) === before) return false;
+  followNames(page, renamedItems(JSON.parse(before), page.model));
   page.undoStack.push(before);
   if (page.undoStack.length > 200) page.undoStack.shift();
   page.redoStack.length = 0;
@@ -525,11 +528,75 @@ export function undoView(page, redo = false) {
   const before = page.model;
   (redo ? page.undoStack : page.redoStack).push(JSON.stringify(page.model));
   page.model = JSON.parse(from.pop());
+  followNames(page, renamedItems(before, page.model));
   const ids = new Set((page.model.items || []).map((it) => it.id));
   page.sel = new Set([...page.sel].filter((id) => ids.has(id)));
   // Ce que le geste défait se voit : le canevas passe à l'écran où c'est.
   page.screen = screenTouched(before, page.model) || page.screen;
   viewTouched(page);
+}
+
+// Les éléments qui ont changé d'ID d'un modèle à l'autre, l'ancien → le nouveau : à la même place dans la liste, un ID que
+// le second n'a plus, et un que le premier n'avait pas. Un geste qui ajoute, retire ou range ne renomme rien.
+function renamedItems(before, after) {
+  const ids = (m) => (Array.isArray(m?.items) ? m.items : []).map((it) => it?.id);
+  const [was, now] = [ids(before), ids(after)];
+  const map = new Map();
+  was.forEach((id, k) => {
+    if (id && now[k] && id !== now[k] && !now.includes(id) && !was.includes(now[k])) map.set(id, now[k]);
+  });
+  return map;
+}
+
+// Des éléments de la vue ont changé d'ID (map : l'ancien → le nouveau) : les nœuds « Propriétés » qui les visent suivent,
+// dans tous les VI du projet. Ceux qui sont ouverts, tout de suite ; les autres — l'analyse les nomme, leur fichier le
+// confirme — s'ouvrent derrière l'onglet affiché, modifiés : rien ne s'écrit sur le disque avant qu'on enregistre. Deux
+// changements de suite se suivent dans leur ordre. back : la vue s'est fermée sans être enregistrée, ils reviennent.
+function followNames(page, map, back = false) {
+  if (!map.size) return;
+  for (const [from, to] of map) {
+    const first = [...page.renamed].find(([, now]) => now === from)?.[0] ?? from;
+    if (first === to) page.renamed.delete(first);
+    else page.renamed.set(first, to);
+  }
+  const ofProject = () => docs().filter((d) => d.project === page.project);
+  const follow = () => {
+    const followed = ofProject().filter((d) => d.renameElements(map)).map((d) => d.name);
+    const aimed = (proj(page.project).analysis?.ihm?.elements || []).filter((e) => map.has(e.id)).flatMap((e) => e.aimed || []);
+    const closed = [...new Set(aimed)].filter((vi) => !ofProject().some((d) => d.name === vi));
+    const tell = () => {
+      if (!followed.length) return;
+      const [from, to] = [...map][0];
+      const said = map.size > 1 ? `${map.size} éléments ${back ? 'reprennent leur' : 'changent d\''} ID` : `« ${from} » ${back ? 'redevient' : 'devient'} « ${to} »`;
+      toast(`${said} : les nœuds « Propriétés » de ${followed.map((vi) => `« ${vi} »`).join(', ')} suivent${back ? '' : ', à enregistrer avec la vue'}.`, 'info', 6000);
+    };
+    if (!closed.length) {
+      tell();
+      return null;
+    }
+    return (async () => {
+      for (const vi of closed) {
+        if (!aimedAt((await api.vi(page.project, vi)).diagram?.nodes, map).length) continue;
+        await openVi(page.project, vi, false);
+        if (ofProject().find((d) => d.name === vi)?.renameElements(map)) followed.push(vi);
+      }
+      emit('tabs');
+      tell();
+    })().catch(reportError);
+  };
+  const work = page.following ? page.following.then(follow) : follow();
+  if (!work) return;
+  const mine = work.finally(() => {
+    if (page.following === mine) page.following = null;
+  });
+  page.following = mine;
+}
+
+// Un onglet qui vient de se fermer. Une vue fermée sans l'enregistrer rend à ses éléments l'ID qu'ils ont dans son fichier :
+// les nœuds qui avaient suivi, dans les VI qui restent, reviennent avec eux.
+function namesBack(tab) {
+  if (tab.kind !== 'view' || !tab.renamed.size || !projectInfo(tab.project)) return;
+  followNames(tab, new Map([...tab.renamed].map(([was, now]) => [now, was])), true);
 }
 
 // L'écran où se voit ce qui sépare deux modèles d'une vue qui en a plusieurs : un écran que le premier n'avait pas ; à
@@ -577,6 +644,7 @@ export async function saveView(page) {
     page.saved = text;
     page.digest = res.digest;
     page.unsaved = JSON.stringify(page.model) !== text;
+    page.renamed = renamedItems(JSON.parse(text), page.model);
   }
   let wrote = false;
   try {
@@ -819,6 +887,7 @@ export async function closeTab(i) {
   let next = S.tabs.indexOf(wasActive);
   if (next < 0) next = Math.min(i, S.tabs.length - 1);
   setActive(next);
+  namesBack(d);
   scheduleCheck(d.project, 0);
 }
 
@@ -852,6 +921,7 @@ export async function closeTabs(tabs) {
   let next = S.tabs.indexOf(wasActive);
   if (next < 0) next = Math.min(Math.max(0, before - 1), S.tabs.length - 1);
   setActive(next);
+  closing.forEach(namesBack);
   for (const project of new Set(closing.map((d) => d.project))) scheduleCheck(project, 0);
 }
 

@@ -934,6 +934,31 @@ def test_regler_des_onglets(atelier):
 ETAGE = {"id": "etage", "kind": "field", "var": "etage", "in": "vues", "page": "mesures", "x": 12, "y": 130, "w": 120}
 
 
+def test_changer_l_id_d_un_conteneur(atelier):
+    """Un panneau, des onglets qui changent d'ID gardent ce qu'ils contiennent : chaque élément posé dedans dit le nouveau,
+    dans le modèle comme sur le canevas, qui montre toujours l'onglet qu'on y regardait. Annuler rend l'ID d'avant à l'un
+    comme aux autres."""
+    srv, page, _ = atelier
+    d = ouvre(srv, page)
+    expect(page.locator(".vd-sheet .vue-item")).to_have_count(8)
+    avant = du_modele(page, d)
+    onglet_du_canevas(page, "vues", "courbes").click()
+    expect(fiche(page, "vi-pages")).to_have_value("courbes")
+    fiche_refaite(page, lambda: regle(page, "vi-id", "classeur"))
+    assert fiche_lue(page, "vi-id", "vi-pages") == ["classeur", "courbes"]
+    assert barre_d_onglets(page, "classeur") == [["mesures", "Mesures", False], ["courbes", "Courbes", True], ["reglages", "reglages", False]] and ou(page)["courbe"] == ["classeur", "courbes", 8, 8]
+    choisit(page, "commandes")
+    fiche_refaite(page, lambda: regle(page, "vi-id", "pupitre"))
+    neufs = {"commandes": "pupitre", "vues": "classeur"}
+    assert du_modele(page, d) == {neufs.get(nom, nom): [neufs.get(dans, dans), *reste] for nom, (dans, *reste) in avant.items()}
+    choisit(page, "saisie")
+    assert fiche_lue(page, "vi-in") == ["pupitre"] and choix_de(page, "vi-in") == ["La fenêtre", "Panneau « pupitre »", "Onglets « classeur »", "Panneau « dedans »"]
+    for _ in range(2):
+        page.locator("#btn-undo").click()
+    expect(pose(page, "vues")).to_have_count(1)
+    assert du_modele(page, d) == avant
+
+
 def test_ranger_et_numeroter_avec_des_conteneurs(atelier):
     """Ranger compare les places sur la fenêtre, où que chacun soit posé : on aligne un élément d'un panneau sur un élément
     d'un onglet, et chacun reste dans ce qui le contient. Un élément seul se centre dans l'intérieur de son conteneur. Un

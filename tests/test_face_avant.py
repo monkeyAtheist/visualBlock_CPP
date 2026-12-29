@@ -134,7 +134,8 @@ def genere(d, fichier):
 def test_format_42_et_modele(tmp_path):
     """Un VI garde sa face-avant sous « panel » : un élément par ligne, tel qu'on l'a réglé. Il passe alors au format 42 ;
     sans élément enregistré, il garde le sien. Un élément dont la variable n'existe pas, ou donné deux fois, est écarté à
-    la lecture ; un décor se reconnaît à son identifiant. Le projet se vérifie et s'exécute comme avant."""
+    la lecture ; un décor se reconnaît à son identifiant, et reçoit l'ID qu'il n'avait pas, « Cadre1 » (« name »). Le
+    projet se vérifie et s'exécute comme avant."""
     noeuds, fils, variables, _ = boucle()
     elements = [{"var": "gain", "x": 40, "y": 30, "style": "slider", "min": 0, "max": 10, "unit": "V", "inconnu": [1, {"a": None}]},
                 {"var": "fantome", "x": 1, "y": 2}, {"var": "gain", "x": 99, "y": 99}, {"id": "d1", "kind": "frame", "x": 10, "y": 10, "w": 200, "h": 100, "text": "Cadre"},
@@ -147,13 +148,13 @@ def test_format_42_et_modele(tmp_path):
             code, saved = srv.post("/api/vi/save", {"project": "P", "vi": vi, "data": res})
             assert code == 200, saved
         code, res = srv.get("/api/vi?project=P&vi=Main")
-        assert res["panel"] == {"items": [elements[0], elements[3], elements[8], elements[9]]}
+        assert res["panel"] == {"items": [elements[0], {**elements[3], "name": "Cadre1"}, elements[8], elements[9]]}
         assert "panel" not in srv.get("/api/vi?project=P&vi=Sans")[1]
     with open(os.path.join(d, "Main.vi.json"), encoding="utf-8") as f:
         texte = f.read()
     assert json.loads(texte)["format"] == 42
     assert ('  "panel": {"items": [\n    {"var": "gain", "x": 40, "y": 30, "style": "slider", "min": 0, "max": 10, "unit": "V", "inconnu": [1, {"a": null}]},\n'
-            '    {"id": "d1", "kind": "frame", "x": 10, "y": 10, "w": 200, "h": 100, "text": "Cadre"},\n    {"var": "memo"},\n'
+            '    {"id": "d1", "kind": "frame", "x": 10, "y": 10, "w": 200, "h": 100, "text": "Cadre", "name": "Cadre1"},\n    {"var": "memo"},\n'
             '    {"var": "arreter", "action": "latch-release", "hidden": true}\n  ]},\n  "diagram": {') in texte
     for vi in ("Sans", "Rien"):
         with open(os.path.join(d, vi + ".vi.json"), encoding="utf-8") as f:

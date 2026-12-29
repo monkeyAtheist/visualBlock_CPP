@@ -10,7 +10,8 @@
 // table des éléments (resources/ihm.elements.json), et leur type sur un fil ne dépend pas de l'élément. Ce qu'une cible
 // offre vient des sortes des éléments qui la montrent, que dit l'analyse du projet (analysis.vis[VI].ihm, analysis.ihm).
 
-import { proj } from './store.js';
+import { proj, projectInfo } from './store.js';
+import { SCOPE_GLYPHS } from './util.js';
 import { objPropItem, objPropText } from './blocks.js';
 import { stylesFor } from './elements.js';
 import { isConcrete } from './types.js';
@@ -20,11 +21,32 @@ export const isIhmProp = (node) => node?.type === IHM_PROP;
 
 // Les quatre sortes de cible, dans l'ordre où le cœur les lit (normalizeIhmProp) : une seule vaut.
 export const IHM_SORTS = [
-  ['var', 'Une variable de ce VI'],
-  ['global', 'Une variable globale'],
-  ['element', 'Un élément de la vue web'],
-  ['decor', 'Un décor de la face-avant'],
+  ['var', 'Variable'],
+  ['global', 'Variable globale'],
+  ['element', 'Élément de la vue'],
+  ['decor', 'Décor'],
 ];
+
+// Les pictogrammes de l'onglet du nœud, au trait, sur 11 × 11 comme ceux des portées (util.js) : ce qu'il vise se lit sans
+// un mot. Des curseurs pour une variable, le globe d'une variable globale, une fenêtre pour un élément de la vue web qui en
+// montre une ; pour un décor, ce qu'il est.
+export const IHM_SIGNS = {
+  var: SCOPE_GLYPHS.settings,
+  global: SCOPE_GLYPHS.global,
+  element: 'M0.5 1h10v9H0.5zM0.5 3.8h10M2.3 2.4h0.01M4.1 2.4h0.01',
+  text: 'M1.7 2.8V1h7.6v1.8M5.5 1v9M3.8 10h3.4',
+  frame: 'M3.1 1.7H0.7v8.6h9.6V1.7H7.9M4.6 1.7h1.8',
+  panel: 'M0.5 1h10v9H0.5zM2.6 3.4h2.6v1.9H2.6zM2.6 7.7h5.8M7.3 3.4h1.1',
+  tabs: 'M0.5 3.7h10v6.4H0.5zM0.5 3.7V1h3.7v2.7M4.2 1.9h3.3v1.8',
+  menu: 'M0.5 1h10v2.4H0.5zM0.5 3.4v6.7h6.4V3.4M4.2 1v2.4M2.4 5.7h2.6M2.4 7.8h2.6',
+  image: 'M0.5 1.2h10v8.6H0.5zM0.9 9l2.9-3.4 2.1 2.2 1.4-1.4 2.7 2.6M7.4 3.7h0.01',
+  html: 'M3.6 2.2L0.7 5.5l2.9 3.3M7.4 2.2l2.9 3.3-2.9 3.3',
+  screens: 'M0.5 3.6h6.9v6.6H0.5zM3.4 3.6V0.8h7.1v6.8H7.4',
+};
+// Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
+const DECOR_SIGNS = {
+  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens',
+};
 
 // La table des éléments, lue une fois au démarrage (elementfields.js, loadElementTable). Sans elle, le nœud n'offre rien.
 let table = null;
@@ -73,7 +95,7 @@ const isDecor = (it) => !it.var && !it.global && typeof it.id === 'string' && !!
 const decorOf = (doc, id) => doc.panel.find((it) => isDecor(it) && it.id === id) || null;
 // Sa sorte dans la table : un texte y est un « label » (faceDecorKind, src/view.cpp).
 const decorKind = (it) => (it && it.kind !== 'text' && table?.decors?.[it.kind] ? it.kind : 'label');
-const decorName = (it) => String(it.text ?? '').trim() || it.id;
+const decorName = (it) => it.name || it.id;   // son ID, que le cœur donne à qui n'en a pas (nameDecors, src/model.cpp)
 
 // Ce que l'analyse dit des IHM du projet, pour ce VI : { vars, decors } (ce que montre sa face-avant, et la vue web s'il
 // est le VI principal), { globals, elements }. Rien tant qu'elle n'a pas répondu.
@@ -124,27 +146,51 @@ function ihmFirstItems(choices) {
   return choices.length ? [choices[0].id] : [];
 }
 
-// Comment la cible se dit, comme sur le nœud que le cœur décrit : « de « jauge » », « de l'élément « titre » », « du
-// décor « Mesure » ». found : elle existe. Qu'aucune IHM ne la montre, c'est l'analyse qui le dit, sur le nœud.
+// Le type d'une variable que vise un nœud, d'où l'onglet prend sa couleur : celui qu'elle déclare, ou celui que l'analyse a
+// résolu dans ce VI (vi) ; de même pour une globale.
+function typeOf(doc, vi, id, declared) {
+  const a = proj(doc.project).analysis;
+  return a?.vis?.[vi]?.vars?.[id]?.type || a?.globals?.[id]?.type || declared || 'unknown';
+}
+
+// Comment la cible se dit. title : son ID, seul sur le nœud ; of : après « Propriétés » dans une phrase, comme le dit le
+// cœur — « de « jauge » », « de l'élément « titre » », « du décor « Texte1 » ». sign et type : son pictogramme, et le type
+// de sa variable, qui colore l'onglet — rien pour un décor. found : elle existe. Qu'aucune IHM ne la montre, c'est
+// l'analyse qui le dit, sur le nœud.
 function ihmTargetSaid(node, doc) {
   const target = ihmTarget(node);
-  if (!target) return { of: '', found: false, target: null };
+  if (!target) return { title: 'à choisir', of: '', sign: 'var', type: 'unknown', found: false, target: null };
   if (target.sort === 'var') {
     const v = doc.variable(target.id);
-    return { of: v ? `de « ${v.name || 'sans nom'} »` : 'd\'une variable ?', found: !!v, target };
+    const name = v?.name || 'sans nom';
+    return { title: v ? name : 'variable ?', of: v ? `de « ${name} »` : 'd\'une variable ?', sign: 'var', type: typeOf(doc, doc.name, target.id, v?.type), found: !!v, target };
   }
   if (target.sort === 'global') {
     const g = doc.globals().find((x) => x.id === target.id);
-    return { of: g ? `de « ${g.name} »` : 'd\'une variable globale ?', found: !!g, target };
+    return { title: g ? g.name : 'globale ?', of: g ? `de « ${g.name} »` : 'd\'une variable globale ?', sign: 'global', type: typeOf(doc, doc.name, target.id, g?.type), found: !!g, target };
   }
   if (target.sort === 'element') {
     // Sans vue dessinée, rien ne dit que l'élément manque : le nœud ne fait rien, et l'analyse le dit.
     const { project } = shownBy(doc);
     const drawn = Array.isArray(project?.elements) && project.elements.length > 0;
-    return { of: `de l'élément « ${target.id} »`, found: !drawn || project.elements.some((e) => e.id === target.id), target };
+    const e = project?.elements?.find((x) => x.id === target.id);
+    // Un élément qui montre une variable du VI principal, ou une globale, a la couleur de son type ; un décor n'en a pas.
+    const decor = e && table?.decors?.[e.kind];
+    return {
+      title: target.id, of: `de l'élément « ${target.id} »`, sign: decor ? DECOR_SIGNS[e.kind] || 'element' : 'element',
+      type: decor ? null : e?.var ? typeOf(doc, projectInfo(doc.project)?.main, e.var) : 'unknown', found: !drawn || !!e, target,
+    };
   }
   const d = decorOf(doc, target.id);
-  return { of: d ? `du décor « ${decorName(d)} »` : 'd\'un décor ?', found: !!d, target };
+  return { title: d ? decorName(d) : 'décor ?', of: d ? `du décor « ${decorName(d)} »` : 'd\'un décor ?', sign: DECOR_SIGNS[d?.kind] || 'frame', type: null, found: !!d, target };
+}
+
+// Un décor dans une liste : son ID, puis ce qui y est écrit, pour le reconnaître (« Texte1 : Dans la plage », « Onglets1 :
+// Mesures, Réglages ») ; à défaut, ce qu'il est, dans les mots de la table.
+export function decorChoice(it) {
+  const written = it.kind === 'tabs' ? (it.pages || []).map((p) => p.title || p.id).join(', ') : String(it.text ?? '');
+  const text = written.replace(/\s+/g, ' ').trim();
+  return `${decorName(it)} : ${text ? (text.length > 32 ? text.slice(0, 31) + '…' : text) : table?.decors?.[decorKind(it)]?.a}`;
 }
 
 // Ce qu'un nœud de ce VI peut viser, par sorte : { var: [[identifiant, nom]], global, element, decor }.
@@ -155,7 +201,7 @@ export function ihmTargets(doc) {
     var: doc.variables.map((v) => [v.id, (v.name || 'sans nom') + off(vi?.vars?.[v.id])]),
     global: doc.globals().filter((g) => !doc.variable(g.id)).map((g) => [g.id, g.name + off(project?.globals?.[g.id])]),
     element: (project?.elements || []).map((e) => [e.id, `${e.id} (${ihmKindName(e.kind)})`]),
-    decor: doc.panel.filter(isDecor).map((it) => [it.id, `${decorName(it)} (${ihmKindName(decorKind(it))})`]),
+    decor: doc.panel.filter(isDecor).map((it) => [it.id, decorChoice(it)]),
   };
 }
 
@@ -176,7 +222,8 @@ export function ihmPropsFor(node, sort, id, doc) {
 }
 
 // Le nœud vu comme un bloc (geometry.js), comme le cœur le décrit : une rangée par ligne, la broche d'une écriture à
-// gauche, celle d'une lecture à droite. missing : il n'a pas de cible, ou elle n'existe plus.
+// gauche, celle d'une lecture à droite. title : l'ID de sa cible, tout ce qu'il écrit dans son en-tête ; name : son nom dans
+// une phrase. missing : il n'a pas de cible, ou elle n'existe plus.
 export function ihmPropDef(node, doc) {
   const said = ihmTargetSaid(node, doc);
   const inputs = [];
@@ -189,7 +236,10 @@ export function ihmPropDef(node, doc) {
     if (write && key?.values.length) pin.values = key.values.filter((v) => v !== '');
     (write ? inputs : outputs).push(pin);
   });
-  return { kind: IHM_PROP, name: said.of ? `Propriétés ${said.of}` : 'Propriétés', inputs, outputs, missing: !said.target || !said.found, said };
+  return {
+    kind: IHM_PROP, title: said.title, name: said.of ? `Propriétés ${said.of}` : 'Propriétés', sign: said.sign, type: said.type, inputs, outputs,
+    missing: !said.target || !said.found, said,
+  };
 }
 
 // Ce dont le nœud montre des lignes, sous la forme qu'attendent la poignée et le compteur d'un nœud à lignes

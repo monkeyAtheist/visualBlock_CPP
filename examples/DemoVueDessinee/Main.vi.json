@@ -15,8 +15,8 @@
     {"id": "v11", "name": "tours", "type": "i32", "scope": "local", "default": 0}
   ],
   "panel": {"items": [
-    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 400, "text": "Commandes"},
-    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 500, "h": 400, "text": "Mesures"},
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 250, "h": 400, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 290, "y": 20, "w": 500, "h": 400, "text": "Mesures"},
     {"var": "v8", "x": 40, "y": 50, "w": 210},
     {"var": "v1", "x": 40, "y": 120, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
     {"var": "v2", "x": 40, "y": 190, "min": 0, "max": 1, "unit": "V", "digits": 2},

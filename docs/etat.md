@@ -25,7 +25,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Runtime des programmes | 61 fichiers, 51 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 68 fichiers, 41 000 lignes (`web/js/` : 66 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 203 suites pytest, un peu plus de 2 700 essais, 120 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 203 suites pytest, un peu plus de 2 700 essais, 121 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -97,8 +97,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   que le programme tourne, les réglages de la fiche d'un élément de l'IHM — son libellé, sa couleur, ses bornes, sa
   place… —, en visant une variable que l'IHM montre, un élément de la vue web ou un décor (`DemoProprietes`). Il vaut
   pour la face-avant d'un VI exécuté seul, pour la fenêtre du programme et pour une vue web dessinée. C'est, de sa
-  demande du 28 décembre, « l'équivalent d'un noeud de propriétés ». Essayé sous Linux dans Chromium, et sous Wine pour
-  le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+  demande du 28 décembre, « l'équivalent d'un noeud de propriétés ». Essayé sous Linux dans Chromium, sous Wine pour le
+  programme, et par lui sous Windows le 29 décembre, avec g++ 16.1.0 : « Très bien ça fonctionne ». Repris le même jour
+  sur ses retours : un ID par élément, un nœud réduit à celui de sa cible sous un onglet de couleur, une croix par
+  ligne ; cela n'a encore tourné que sous Linux, dans Chromium. Jamais avec MSVC.
 - **L'état et l'apparence des éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : griser un
   élément, le rendre invisible ; régler la police, la taille, la graisse, l'italique et la couleur de ses lettres, la
   couleur de son libellé, son fond, sa bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web
@@ -1046,7 +1048,8 @@ noeud de propriétés / invoke nodes. » Ceci est le nœud de propriétés : le 
 a été annoncé le 29 décembre à 1 h 24, avec une carte sur l'ordre de la suite — ce nœud d'abord, ou les VI de rappel —,
 retirée trente secondes plus tard pour ne pas l'attendre : il n'a répondu ni à l'une ni à l'autre. `docs/face-avant.md`
 garde l'annonce, la carte et ce qui a été tranché (décisions 170 à 189). Fait sur une branche, sans changer le numéro
-de version :
+de version, et dans `main` depuis le 29 décembre à 13 h 08 (temps universel). Ce qui suit est le lot tel qu'il y est
+entré ; ses retours du même jour l'ont changé (la section d'après) :
 - **un nœud de plus**, « Propriétés » : il vise un élément de l'IHM, et lit ou écrit, pendant que le programme tourne,
   les réglages de sa fiche — une ligne par réglage, lue ou écrite, comme le nœud « Propriétés » d'un objet ;
 - **quatre cibles** : une variable du VI ou une variable globale du projet — le nœud règle alors tous les éléments qui
@@ -1137,7 +1140,8 @@ runtime.
 
 **Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. Le nœud, sa fiche et les fenêtres n'ont été vus que dans
 Chromium, sous Linux ; sous Wine, le programme de l'exemple a tourné sans navigateur, l'essai jouant sa page par ses
-requêtes. La fenêtre de bureau (SDL), faite à part, ne lisait pas encore les propriétés, et rien n'y avait tourné :
+requêtes. (Depuis : il a ouvert l'exemple et l'a exécuté sous son Windows, avec g++ 16.1.0.) La fenêtre de bureau (SDL),
+faite à part, ne lisait pas encore les propriétés, et rien n'y avait tourné :
 c'est fait en réunissant les deux lots (plus bas). Sur les ressources embarquées — celles que l'outil livré emporte —,
 seules les suites du nœud ont tourné, après la passe et sur la même copie : `tests/test_embedded.py`,
 `tests/test_proprietes.py` et `tests/test_ui_proprietes.py`, 4, 14 et 24 essais, qui passent. La passe entière sur ces
@@ -1565,6 +1569,7 @@ universel), et la structure d'événements depuis 11 h 24 : leurs quatre commits
 (8a9009e), pour être remis ensemble. La fenêtre de bureau y est arrivée à 12 h 33, puis le nœud « Propriétés » à
 13 h 08, pendant que l'arbre se rejouait : `main` (ae12a38) a été repris par une fusion, qui garde les deux côtés. Les
 lots réunis : 51 exemples, 203 suites dont 86 de l'éditeur, 52 sujets d'aide, le format 48 des VI, le format 6 des vues.
+Leur pull request (la 18) est dans `main` depuis 14 h 49.
 - **Ce qui se recoupait** : les documents, les comptes et les listes d'exemples ; dans le code, les formats 46 et 48
   (`src/model.cpp`, `src/model.h`) et une ligne de l'aide, où les deux côtés restent. Le code de chaque commit a été
   comparé à celui d'avant le report : il n'y a que cela de différent ;
@@ -1609,6 +1614,74 @@ compte des points d'un nombre en gras), dans `tests/test_vue_bureau.py`. Ces lot
 ces deux essais comptent des points à l'unité près, et un poste sans carte graphique les pose un peu autrement. Leur
 correction est venue avec la suite de la fenêtre de bureau (plus haut). Les autres suites n'ont pas été rejouées, et la
 chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+
+## Après la 0.62, pas encore dans une version : ses retours sur le nœud « Propriétés »
+
+Demandé le 29 décembre à 13 h 24 (temps universel), un quart d'heure après l'entrée du nœud dans `main`, quand il l'a
+exécuté sous son Windows : un ID par élément, obligatoire et donné d'office, à la place du texte affiché ; des mots plus
+courts là où le nœud choisit ce qu'il vise ; une croix à côté de chaque ligne pour retirer celle-là ; un aspect propre
+au nœud, différent pour une variable et pour un décor, qui dispense du mot « Propriétés ». L'aspect lui a été demandé
+par une carte à trois dessins ; il a choisi « A. Un onglet à la couleur » à 13 h 32. `docs/face-avant.md` garde son
+message, la carte et ce qui a été tranché (décisions 190 à 199). Fait sur une branche, sans changer le numéro de
+version, ni le format des fichiers :
+- **un ID par élément** : un texte, un cadre, un panneau, des onglets d'une face-avant en ont un, toujours — « Texte1 »,
+  « Cadre1 », « Panneau1 », « Onglets1 » d'office, qui se change en tête de leur fiche. Celui d'une commande ou d'un
+  indicateur est le nom de sa variable, et le changer la renomme ; celui d'un élément d'une vue web était déjà son nom,
+  et le champ s'appelle « ID » lui aussi ;
+- **un ID changé n'oblige à rien reprendre** : un décor est visé par un numéro interne qui ne change pas ; quand c'est
+  un élément d'une vue web, les nœuds qui le visent suivent dans tous les VI du projet, les VI fermés s'ouvrant pour
+  cela, et Ctrl+Z dans la vue les ramène ;
+- **le bloc** : l'ID de sa cible, et rien d'autre, derrière un onglet dont la couleur est celle du type de la variable,
+  ou le gris d'un décor, et dont le pictogramme dit la sorte. Dans l'exemple `DemoProprietes`, le nœud d'une variable
+  passe de 180 à 80 points de large, celui du texte de 250 à 60 ;
+- **« Vise »** dit « Variable », « Variable globale », « Élément de la vue », « Décor » ;
+- **une croix à côté de chaque ligne** dans la fiche, et « Retirer cette ligne » au clic droit : celle qu'on veut, où
+  qu'elle soit, les autres gardant leurs fils. Tous les nœuds à lignes l'ont, pas seulement celui de l'IHM ;
+- **dans le cœur** : la clé `name` d'un décor, donnée à la lecture quand elle manque, qu'elle ne convient pas ou qu'un
+  autre l'a déjà ; les VI qui visent chaque élément d'une vue, dans ce que l'analyse dit à l'éditeur.
+
+Vérifié : sous Linux, dans Chromium. Sur une copie figée, 96 suites — les 82 de l'éditeur, 14 du cœur et du runtime — :
+832 essais passent, un est sauté (`xprop` manque à ce poste), trois échouaient. Les trois tenaient à l'essai : deux
+écrivaient en entier un cadre et un texte sans leur ID (`tests/test_face_avant.py`, `tests/test_ihm.py`), le troisième
+comptait les points des chiffres gras de la fenêtre de bureau, là où il fallait mesurer leur encre
+(`tests/test_vue_bureau.py`) ; corrigés, ils passent. Puis des fautes posées exprès : 11 dans le cœur, toutes vues ; 75
+dans le code neuf de l'éditeur, dont 18 ne l'étaient pas. Trois tenaient à des lignes qui ne servaient pas, retirées ;
+les essais complétés voient les quinze autres. Les douze suites que ces derniers changements touchent, rejouées sur une
+nouvelle copie : 134 essais, aucun échec, aucun saut. `tools/controles.sh` : sans remarque. Le code généré d'après les
+diagrammes des 49 exemples, par l'outil d'avant et par celui-ci, est le même à l'octet près, sauf dans `DemoProprietes`,
+où les commentaires et les messages nomment le décor par son ID ; dans les sept programmes à fenêtre, la page qu'ils
+emportent a changé, et la description de la face-avant de trois d'entre eux porte les ID. Un `DemoProprietes` d'avant
+ces retours, comme il en a un chez lui, ouvert par cet outil : le texte y a pris l'ID « Texte1 », le nœud qui le règle
+aussi, et son fichier n'a pas changé d'un octet.
+
+**Réuni avec les lots 3 à 5, puis avec la suite de la fenêtre de bureau**, entrés dans `main` pendant que ces retours
+se vérifiaient : la pull request 18 à 14 h 49 (c0108ad), la 19 à 15 h 37 (848a413). Deux fusions, qui gardent les deux
+côtés : seize fichiers avaient changé de part et d'autre, puis sept. Le raccord est avec les lots 3 à 5 : un panneau et
+des onglets prennent leur ID comme un texte et un cadre ; le nœud qui les vise a leur pictogramme, et celui qui vise une
+barre de menus le sien ; « Dans » et « Sortir de » nomment un conteneur par son ID ; une seule règle de nom vaut, dans
+l'éditeur, pour un élément, un écran, un onglet et un article de menu (`isItemName`, `web/js/doc.js`). Les essais des
+panneaux, des onglets et de l'apparence, qui écrivaient des décors sans ID, le donnent.
+
+Rejoué après chaque fusion, sur une copie figée : 41 suites, 646 essais, puis 15 suites, 305 essais — le nœud, les
+fiches, la vue web et sa fenêtre de bureau, le cœur. Tout passe, un essai étant sauté chaque fois (`xprop`), une fois
+corrigés deux défauts des essais du nœud : deux constantes de même nom que celles d'un autre lot, qui les cachaient, et
+une fiche lue avant d'être refaite. Dix-huit fautes posées exprès dans le raccord : trois ne se voyaient pas — un onglet
+mal nommé que l'éditeur lit, ce que contient un conteneur d'une vue qui change d'ID, l'onglet que le canevas en
+montrait. Deux essais de plus les voient (`tests/editeur.test.mjs`, `tests/test_ui_vue_conteneurs.py`), avec deux autres
+fautes dans la règle des noms. `tools/controles.sh`, rejoué sur l'arbre réuni : sans remarque.
+
+**Pas vérifié** : Edge ; son Windows, pour ce qui a changé ; MSVC ; Firefox. Le bloc, les fiches et les menus n'ont été
+vus que dans Chromium, sous Linux, dans les deux thèmes. La passe complète des 203 suites et la chaîne complète
+(`tools/verifier.sh`, cinq heures) n'ont pas été lancées sur cet état.
+**Limites.** Un ID changé dans une vue web n'entraîne ni `perso.css` ni `perso.js`, qui le nomment dans leur texte. Un
+modèle de vue changé hors de l'éditeur — à la main, par git — n'entraîne pas les nœuds : l'analyse signale ceux dont la
+cible a disparu. Un nœud copié avant que sa cible change d'ID, puis collé après, vise l'ancien. Un ID n'admet ni accent
+ni espace, sauf celui d'un élément lié à une variable, qui est le nom de cette variable. Un outil d'avant ouvre ces
+fichiers sans rien dire, et n'y montre pas l'ID.
+**Choisi sans lui, et modifiable** : les décisions 194 à 199 de `docs/face-avant.md`. Ce qui pèse le plus : l'ID d'un
+élément lié à une variable est le nom de cette variable, plutôt qu'un second nom ; la croix, demandée pour ce nœud, vaut
+pour tous les nœuds à lignes ; un VI fermé s'ouvre, modifié, quand un élément qu'il vise change d'ID ; la fiche d'une
+vue web dit « ID » et non plus « Nom ».
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -1827,15 +1900,18 @@ un vrai Windows, ni avant ni après.
   demandée à Windows. Et le défaut trouvé dans le `main` d'un programme à fenêtre de navigateur (plus haut), à corriger
   s'il le veut. Depuis le 29, ce qu'on fait dans une fenêtre de bureau arrive aux structures d'événements
   (décision 302), et ce qu'un nœud « Propriétés » écrit s'y voit (décision 303) : aucun exemple ne le montre encore.
-- **Le nœud « Propriétés »** (29 décembre), annoncé et fait sans réponse de lui : ni la lecture faite de sa phrase ni
-  l'ordre — ce nœud avant les VI de rappel — ne sont confirmés. À essayer chez lui avec `DemoProprietes`, dans Edge :
-  l'interrupteur du calibre, la glissière du seuil tirée pendant que l'aiguille bouge ; et le nœud dans l'éditeur. Ce
-  qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 170 à 189) ; ce qui pèse le plus : les
-  propriétés sont les réglages de la fiche, sans « Valeur » ; pas de référence de contrôle ; un réglage absent se lit −1
-  ou « pas un nombre » ; un réglage écrit ne revient pas dans la fiche. Depuis que les lots 3 à 5 y sont réunis, griser
-  ou cacher un élément depuis le diagramme, pendant qu'on s'en sert : à essayer de même. Et ce qu'il peut demander en
-  plus : les réglages de la fenêtre elle-même, les zones de couleur, un article de menu grisé pendant l'exécution, une
-  page écrite à la main.
+- **Ses retours sur le nœud « Propriétés »** (29 décembre) : à essayer chez lui avec `DemoProprietes` — le bloc et son
+  onglet, la croix d'une ligne, l'ID d'un texte changé dans sa fiche ; et avec `DemoVueDessinee`, un élément de la vue
+  qui change d'ID pendant qu'un nœud le vise. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions
+  194 à 199) ; ce qui pèse le plus : un élément lié à une variable a pour ID le nom de sa variable ; un ID n'a ni accent
+  ni espace ; un VI fermé dont un nœud suit s'ouvre, à enregistrer.
+- **Le nœud « Propriétés »** (29 décembre), qu'il a essayé (« Très bien ça fonctionne ») sans rien dire de la lecture
+  faite de sa phrase ni de l'ordre — ce nœud avant les VI de rappel. Ce qui a été choisi sans lui, à lui dire
+  (`docs/face-avant.md`, décisions 170 à 189) ; ce qui pèse le plus : les propriétés sont les réglages de la fiche, sans
+  « Valeur » ; pas de référence de contrôle ; un réglage absent se lit −1 ou « pas un nombre » ; un réglage écrit ne
+  revient pas dans la fiche. Depuis que les lots 3 à 5 y sont réunis, griser ou cacher un élément depuis le diagramme,
+  pendant qu'on s'en sert : à essayer de même. Et ce qu'il peut demander en plus : les réglages de la fenêtre elle-même,
+  les zones de couleur, un article de menu grisé pendant l'exécution, une page écrite à la main.
 - **L'état et l'apparence des éléments** (29 décembre), troisième lot de la même demande, annoncé à 1 h 23 et fait sans
   sa réponse. À essayer chez lui, dans Edge : « État » et « Apparence » dans la fiche d'un élément, sur une face-avant
   en « Modifier » et dans l'onglet « Vue web » ; une police de son PC (`Segoe UI`, `Consolas`), que rien n'a pu essayer
@@ -2053,6 +2129,10 @@ un vrai Windows, ni avant ni après.
   règles sans essai. Et en écrivant ces essais, un vrai défaut : une variable globale visée se supprimait. Le faire
   pour chaque lot, hors des suites, par un script jetable : un texte de la source, celui qui le remplace, l'essai qui
   doit le voir.
+- **ESLint ne dit pas un nom qui n'existe pas** : `tools/eslint.config.mjs` éteint `no-undef`. Une constante retirée de
+  `designer.js` y servait encore au nom d'un écran, et il n'en a rien dit. Avant de livrer un lot de l'éditeur, le
+  rejouer une fois avec `--rule 'no-undef: error'` : dix lignes sur des objets du navigateur (`URLSearchParams`,
+  `CSSStyleSheet`, `Element`, `Response`, `CustomEvent`) sont normales, toute autre est une faute.
 - **Un refus du serveur ne s'essaie pas dans une suite de l'éditeur.** Le navigateur écrit une erreur à sa console
   pour une réponse 400, et l'éditeur des essais (`app`) fait échouer l'essai dont la console en a une. Le refus du
   serveur s'essaie dans la suite du cœur ; celle de l'éditeur tient le refus que l'éditeur prononce lui-même.

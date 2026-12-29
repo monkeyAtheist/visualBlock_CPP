@@ -53,6 +53,15 @@ def test_un_noeud_de_proprietes_pose_regle_et_etire(app):
     wire_classes = classes_of(page, '.wire[data-id="w1"]')
     assert "t-mat" in wire_classes and "arr2" in wire_classes
     assert output(page) == ["2", "10", "2"]
+    # Une croix à côté de chaque propriété : celle du milieu s'en va, avec son fil ; les deux autres gardent le leur.
+    member.click()
+    panel.locator('[data-key="item-remove-1"]').click()
+    expect(member.locator(".nt-pin.end")).to_have_text(["Lignes", "Colonnes"])
+    expect(page.locator(".toast.info")).to_have_text("Un fil n'a pas pu suivre : il a été retiré.")
+    save(page)
+    saved = saved_vi(srv, "Proprietes", "Main")["diagram"]
+    assert [n["props"]["items"] for n in saved["nodes"] if n["id"] == "n2"] == [["rows", "cols"]]
+    assert sorted(w["from"][1] for w in saved["wires"] if w["from"][0] == "n2") == ["cols", "rows"]
 
 
 def test_un_noeud_de_methode_qui_change_de_methode(app):

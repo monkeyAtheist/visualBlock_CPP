@@ -539,17 +539,14 @@ bool isViewTextPath(const std::string& path)
     return false;
 }
 
-namespace {
-
-// Le nom d'un élément : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ » ; quarante au plus. C'est
-// aussi son identifiant dans la page (« #e3 »), que la feuille de style et le script de l'utilisateur nomment : il ne
-// commence pas par « filaire », le nom de ce que la page du programme pose elle-même.
 bool isItemName(const std::string& id)
 {
     const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
     if (id.empty() || id.size() > 40 || !letter(id[0]) || startsWith(toLowerAscii(id), "filaire")) return false;
     return std::all_of(id.begin(), id.end(), [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
 }
+
+namespace {
 
 // Les écrans du modèle : ce qu'on y comprend, chacun sous un nom à lui, dans l'ordre où ils sont écrits — le premier est
 // celui que la fenêtre montre au départ.
@@ -1598,9 +1595,7 @@ Json ihmDesigned(const IhmElement& element, const IhmKey& key)
 std::string faceDecorSaid(const Vi& vi, const std::string& id)
 {
     for (const PanelItem& item : vi.panel) {
-        if (!item.var.empty() || !item.global.empty() || item.id != id) continue;
-        const std::string text = trim(item.data["text"].asString());
-        return text.empty() ? id : text;
+        if (!item.name.empty() && item.id == id) return item.name;
     }
     return id;
 }
@@ -1702,7 +1697,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             const auto e = view.elements.find(item.id);
             if (e == view.elements.end()) continue;
             const auto shown = links->shown.find(item.id);
-            result.ihmElements.push_back({item.id, e->second.kind, shown == links->shown.end() ? std::string() : shown->second});
+            result.ihmElements.push_back({item.id, e->second.kind, shown == links->shown.end() ? std::string() : shown->second, {}});
         }
     }
 
@@ -1760,6 +1755,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
                 named = "l'élément « " + element + " »";
                 of = "de " + named;
+                // Ce VI le vise par son nom : l'éditeur y fera suivre un élément qu'on renomme (une fois par VI, dans leur ordre).
+                for (ProjectAnalysis::IhmNamed& e : result.ihmElements)
+                    if (e.id == element && (e.aimed.empty() || e.aimed.back() != kv.first)) e.aimed.push_back(kv.first);
                 if (const auto it = view.elements.find(element); it != view.elements.end()) {
                     aimed.push_back(&it->second);
                     if (desk) onDesktop.push_back(it->second.kind);
@@ -1769,11 +1767,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                     warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le "
                             "réglage absent. Choisissez une vue web pour IHM dans les propriétés du projet, ou donnez une autre cible à ce nœud.");
             } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
-                // Un décor se dit par son texte, comme sur le nœud (describeIhmProp) ; sans texte, par son identifiant.
                 if (const auto it = faces[kv.first].decors.find(decor); it != faces[kv.first].decors.end()) {
                     aimed.push_back(&it->second);
-                    const std::string text = trim(it->second.data["text"].asString());
-                    of = "du décor « " + (text.empty() ? decor : text) + " »";
+                    of = "du décor « " + faceDecorSaid(kv.second, decor) + " »";
                 }
             }
             if (aimed.empty()) return;

@@ -7,14 +7,14 @@ d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel),
 plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
 éléments (nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05) ; leur apparence et leur état (29 décembre) — ; du
 quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre) ; du cinquième pour
-la vue web : une barre de menus (29 décembre) — ces trois derniers sont remis ensemble, dans une même pull request — ;
-et de la fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à 12 h 33).
+la vue web : une barre de menus (29 décembre) — ces trois derniers sont dans `main` depuis le 29 à 14 h 49 — ; et de la
+fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à 12 h 33).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
 dans une fenêtre : la structure d'événements, faite ce jour-là et dans `main` le 29 à 11 h 24 (temps universel), puis
 les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent. Le nœud « Propriétés » est fait depuis
-le 29 décembre, sur une branche.
+le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitôt, et ses retours en ont changé l'aspect.
 
 ## Où on en est
 
@@ -39,12 +39,13 @@ le 29 décembre, sur une branche.
 | La fenêtre de bureau : ce qu'on y fait est un événement pour le diagramme, comme dans une page | après la 0.62.0, sans numéro encore | 29 décembre, en reprenant `main` après la structure d'événements ; dans `main` à 12 h 33 |
 | La fenêtre de bureau : un réglage que le diagramme écrit (le nœud « Propriétés ») s'y voit, comme dans une page | après la 0.62.0, sans numéro encore | 29 décembre, en réunissant les deux lots ; dans `main` à 13 h 08 (temps universel) |
 | Le nœud « Propriétés » : le diagramme lit et écrit, pendant que le programme tourne, les réglages de la fiche d'un élément — sur la face-avant et dans une vue web dessinée | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 13 h 08 (temps universel) |
-| Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les deux lots suivants |
-| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les lots 3 et 5 |
-| Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les lots 3 et 5 |
-| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les lots 3 et 4 |
-| La fenêtre de bureau : l'état et l'apparence qu'on règle à un élément — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure, arrondi —, dessinés comme dans la page, que la fiche les dise ou que le diagramme les écrive | après la 0.62.0, sans numéro encore | 29 décembre, remis avec la ligne suivante, à la suite des lots 3 à 5 |
-| La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre, remis à la suite des lots 3 à 5 |
+| Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49 (temps universel), avec les deux lots suivants |
+| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 5 |
+| Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 5 |
+| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 4 |
+| La fenêtre de bureau : l'état et l'apparence qu'on règle à un élément — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure, arrondi —, dessinés comme dans la page, que la fiche les dise ou que le diagramme les écrive | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 (temps universel), avec la ligne suivante |
+| La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 |
+| Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre |
 
 ## Ce qu'il a écrit
 
@@ -352,9 +353,10 @@ B peut encore s'inverser si les propriétés vous pressent plus que les événem
 
 Les quatre lots de l'étude, tels qu'elle les nomme :
 - A, « le nœud « Propriétés » » : sur la face-avant et la vue web dessinée — lire et écrire, pendant que le programme
-  tourne, les réglages d'un élément. **Fait** le 29 décembre, sur une branche (décisions 170 à 189) ;
+  tourne, les réglages d'un élément. **Fait** le 29 décembre, dans `main` à 13 h 08 (décisions 170 à 189), repris le
+  même jour sur ses retours (décisions 190 à 199) ;
 - B, « les événements, première façon » : la file d'événements dans le programme, les trois premiers événements, et la
-  structure d'événements. **Fait** le 28 décembre, dans `main` le 29 (décisions 115 à 136) ;
+  structure d'événements. **Fait** le 28 décembre, dans `main` le 29 à 11 h 24 (décisions 115 à 136) ;
 - C, « la seconde façon » — les VI de rappel —, avec les événements d'élément (clic, double clic, touche, focus, souris)
   et le nœud « Méthode » ;
 - D, « la suite » : les propriétés et les événements des nouveaux contrôles (onglets, tableur, arbre, menus) à mesure
@@ -519,9 +521,50 @@ cadre qui écoute leur variable (décision 271).
 lui avait été dit, à 12 h 12, que le nœud « Propriétés » (la 17), qui touche les mêmes documents, repasserait alors en
 conflit : il a repris ce `main` en gardant les deux côtés.
 
-**29 décembre, 13 h 08 (temps universel)** — il fusionne le nœud « Propriétés » (la pull request 17), sans rien écrire.
-Les lots 3, 4 et 5, qui venaient d'être accordés avec la fenêtre de bureau, le sont aussi avec ce nœud avant de lui être
-remis (décisions 167 à 169).
+**29 décembre, 13 h 08 (temps universel)** — il fusionne le nœud « Propriétés » (la pull request 17), sans rien écrire,
+et l'essaie sous son Windows, avec g++ 16.1.0. Les lots 3, 4 et 5, qui venaient d'être accordés avec la fenêtre de
+bureau, le sont aussi avec ce nœud avant de lui être remis (décisions 167 à 169).
+
+**29 décembre, 13 h 24 (temps universel)** — ses retours, écrits dans la discussion du projet, avec quatre captures de
+`DemoProprietes` ouvert puis exécuté chez lui :
+
+> Très bien ça fonctionne, par contre j'ai quelques améliorations à proposer, aujourd'hui pour lié un noeud de
+> propriétés à un objet par exemple un texte c'est le texte afficher qui fait office de ID pour la liaison, par exemple
+> pour lié le texte "Dans la plage" on a le bloc de propriété "Dans la plage". Il faudrait mettre en place un ID par
+> element (obligatoire mais un ID par défaut, par exemple Texte1). Il faudrait également essayer de raccourcir le texte
+> des noeud de propriété comme pour la partie "Vise" Il faudrait également pouvoir supprimer la ligne que l'on veut
+> enlever avec une croix à coter pour supprimer celle que l'on souhaite spécifiquement. Il faudrait également données un
+> aspect particulier au bloc propriétés pour qu'il renvoie visuellement à son fonctionnement (avec un visuel different
+> selon si c'est pour une variable ou un element du decor) Et comme ça on peut enlever le mot propriété et propriété du
+> décor du bloc pour le rendre plus petit.
+
+Il lui a été répondu, à 13 h 27, ce qui serait fait, dans une pull request à part, avant les VI de rappel : « **Un ID
+par élément.** Chaque texte ou cadre reçoit un ID visible et modifiable, « Texte1 », « Cadre1 » d'office. Un élément lié
+à une variable garde pour ID le nom de sa variable. Dans la vue web, le champ « Nom » devient « ID ». » ; des libellés
+courts dans « Vise », « Variable », « Décor »… ; « **Une croix à côté de chaque ligne**, dans la fiche, et la même
+action au clic droit sur la ligne du bloc. » ; « **Un bloc réduit à l'ID et à un pictogramme**, différent pour une
+variable et pour un décor. »
+
+Puis, à 13 h 30, trois aspects du bloc, dessinés côte à côte avec celui d'alors, et une carte : « Choisir l'aspect du
+bloc « Propriétés » : A, B ou C ? »
+- « A. Un onglet à la couleur », conseillée (« C'est le plus lisible de loin : même en petit, on voit si le bloc vise
+  une variable ou un décor. ») : « Le trait et l'onglet prennent la couleur du type de la variable ; un décor est gris,
+  avec un T ou un cadre dans l'onglet. » ;
+- « B. Le jaune gardé » : « Le jaune des nœuds de propriétés de LabVIEW reste ; seuls le pictogramme et un filet
+  changent de couleur. » ;
+- « C. Une fiche au coin plié » : « Comme A, sans onglet plein, avec un coin plié qui rappelle une fiche de réglages. »
+
+Il a choisi **« A. Un onglet à la couleur »**, à 13 h 32, et n'a rien écrit d'autre : ce qui lui avait été annoncé à
+13 h 27 est resté sans commentaire. Rien non plus, dans son message, sur l'ordre des lots ni sur la lecture faite de sa
+demande du 28 (décision 170).
+
+**29 décembre, 14 h 49 (temps universel)** — il fusionne les lots 3, 4 et 5 (la pull request 18), six minutes après son
+ouverture, sans rien écrire. Ses retours sur le nœud « Propriétés », faits sur le `main` d'avant, reprennent celui-ci en
+gardant les deux côtés : le panneau et les onglets d'une face-avant y prennent leur ID, comme un texte et un cadre
+(décision 190).
+
+**29 décembre, 15 h 37 (temps universel)** — il fusionne la suite de la fenêtre de bureau (la pull request 19), sans
+rien écrire. Ses retours reprennent ce `main` de même.
 
 ## Ses idées et la feuille de route
 
@@ -576,11 +619,14 @@ remis (décisions 167 à 169).
   d'un noeud de propriétés ») : le nœud « Propriétés », pour la face-avant et la vue web dessinée — une variable que
   l'IHM montre, un élément de la vue, un décor, et les réglages de sa fiche, lus ou écrits pendant que le programme
   tourne. Une constante câblée sur un choix ou une couleur en propose les valeurs, ce qu'il demandait le 11 décembre.
-  Dans `main` le 29 décembre à 13 h 08.
+  Dans `main` le 29 décembre à 13 h 08 ; essayé chez lui le même jour.
+- Ses retours sur ce nœud (29 décembre, 13 h 24) : un ID pour chaque élément d'une IHM, donné d'office et modifiable ;
+  des libellés courts ; une croix à côté de chaque ligne ; un bloc réduit à l'ID de sa cible, dont l'onglet dit par sa
+  couleur et son pictogramme s'il vise une variable ou un décor. Sur une branche ; pas encore dans `main`.
 - Des éléments de plus pour une IHM, troisième lot (« pouvoir parametres les différents controles (polices, style,
   bordures, couleurs, dimmed, invisible etc...) ») : l'état de chaque élément — grisé, invisible — et son apparence —
   ses lettres, son fond, sa bordure —, dans une vue web et sur la face-avant d'un VI, pour un élément ou pour plusieurs
-  éléments choisis (29 décembre).
+  éléments choisis. Dans `main` le 29 décembre à 14 h 49, comme les deux qui suivent.
 - Des éléments de plus pour une IHM, quatrième lot, pour la vue web (« des tab ou l'on a des onglets du contenus »,
   « plusieurs panels dans une vue aussi à la façon d'un labwindows/CVI ») : un panneau et des onglets, où l'on pose
   d'autres éléments ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable du diagramme qui dit
@@ -603,8 +649,8 @@ remis (décisions 167 à 169).
 - De la fenêtre de bureau, ce que le lot du 28 décembre laisse : la compiler avec MSVC ; ce qui ne vit que dans un
   navigateur (la feuille de style et le script de la vue, les blocs de HTML) ; l'icône dans le fichier de l'exécutable.
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
-  premier lot y sont dessinées ; l'apparence et l'état d'un élément, les panneaux, les onglets et la barre de menus ne
-  le sont pas encore — l'outil le dit, élément par élément —, et viennent ensuite.
+  premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets et la barre de menus
+  (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
 - De sa demande du 28 décembre : la barre de menus sur la face-avant d'un VI — le cinquième lot ne l'a encore donnée
   qu'à la vue web, comme annoncé — ; un tableur et un arbre. Ce sont la fin du lot 5 et le lot 6 annoncés ce jour-là,
   dans un ordre qui n'est pas le sien. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
@@ -1344,6 +1390,49 @@ répondu ni à la carte ni à l'annonce. Tranché en le faisant, sans lui, et di
     programme : un interrupteur change la pleine échelle du cadran, une glissière déplace son repère, le cadran rougit
     au-dessus du seuil, et un texte de la face-avant le dit.
 
+Ses retours sur le nœud « Propriétés », le 29 décembre. Tranché avec lui, par son message de 13 h 24 et sa carte de
+13 h 32 :
+
+190. **Chaque élément d'une IHM a un ID, toujours, et c'est lui qui le désigne** — non plus le texte affiché. Un texte,
+    un cadre, un panneau, des onglets d'une face-avant en reçoivent un d'office, le nom de leur sorte et le premier
+    numéro libre : « Texte1 », « Cadre1 », « Panneau1 », « Onglets1 ». Il est en tête de la fiche de l'élément, qui le
+    change. Dans une vue web, il existait déjà sous « Nom » : le champ s'appelle « ID » lui aussi. « Dans » et « Sortir
+    de », pour un élément posé dans un panneau ou dans des onglets, disent l'ID de ce qui le contient.
+191. **Des mots courts** : le nœud n'écrit que l'ID de sa cible, sans « Propriétés de » ni « Propriétés du décor » ;
+    « Vise » dit « Variable », « Variable globale », « Élément de la vue », « Décor ». La phrase entière reste dans la
+    bulle du nœud, les messages et le code C++, où il n'y a pas d'image pour la dire.
+192. **L'aspect A, « un onglet à la couleur »** : un onglet plein à gauche de l'en-tête, de la couleur du type de la
+    variable, comme le trait ; gris pour un décor. Un pictogramme dedans : des curseurs pour une variable, un T pour un
+    texte, un cadre pour un cadre.
+193. **Une croix à côté de chaque ligne**, dans la fiche, retire celle-là.
+
+Tranché en le faisant, sans lui — les deux premiers lui ont été annoncés à 13 h 27, sans commentaire de sa part —, et
+dit à la livraison :
+
+194. **L'ID d'un élément lié à une variable est le nom de sa variable**, sur une face-avant : un second nom serait à
+    tenir d'accord avec le premier. Le champ « ID » de sa fiche renomme la variable ; il refuse le nom d'une autre, là
+    où le champ « Nom » du diagramme réunit les deux. Celui d'une variable globale se lit seulement : elle se nomme sur
+    sa page.
+195. **« Retirer cette ligne » est aussi au clic droit**, sur la ligne ou sur sa broche ; et la croix comme le menu
+    valent pour tous les nœuds à lignes — « Propriétés » d'un objet, d'une matrice, d'une classe, « Assembler »,
+    « Désassembler » —, pour ne pas avoir deux gestes. Les autres lignes gardent leurs fils. La dernière ligne d'un nœud
+    ne se retire pas : sa croix est grisée. La poignée et le compteur retirent toujours la dernière.
+196. **L'ID d'un décor est une clé de plus dans le fichier** (`name`) ; son numéro interne (`d1`) reste, et c'est lui
+    que le nœud vise : changer l'ID d'un décor ne casse rien. Un fichier d'avant reçoit les siens à la lecture, toujours
+    les mêmes, et ne les écrit qu'à son enregistrement. Le format des VI ne monte pas : une version antérieure ne montre
+    pas cette clé, et la laisse où elle est.
+197. **La règle d'un ID est celle des noms d'éléments d'une vue web** : une lettre, puis des lettres sans accent, des
+    chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire » ; un seul élément par ID, parmi les
+    décors d'une face-avant ou parmi les éléments d'une vue. Un nom de variable garde ses accents et ses espaces.
+198. **Un élément d'une vue web qui change d'ID entraîne les nœuds qui le visent**, dans tous les VI du projet. Ceux qui
+    sont fermés s'ouvrent derrière l'onglet affiché, modifiés ; rien ne s'écrit avant qu'on enregistre, et un message
+    nomme les VI. Ctrl+Z dans la vue rend l'ancien ID aux nœuds, comme la vue fermée sans être enregistrée. `perso.css`
+    et `perso.js` ne suivent pas : ce sont ses textes.
+199. **Le reste de l'onglet** : un globe pour une variable globale ; une fenêtre pour un élément de la vue web, de la
+    couleur de la variable qu'il montre ; pour un panneau, pour des onglets, pour un décor de la vue, ce qu'il est. Sans
+    cible, ou quand elle n'existe plus, le trait est rouge, en tirets. Les nœuds « Propriétés » d'un objet, d'une
+    matrice et d'une classe gardent leur jaune : il ne parlait que de celui de l'IHM.
+
 Les cadrans et les interrupteurs dans la fenêtre de bureau, le 29 décembre — la suite que la décision 113 annonçait, et
 sa demande du 28 décembre à 20 h 26 pour cette fenêtre : « l'idéal serait que tous cela soit sur les differents types
 d'IHM ». Tranché en le faisant, sans lui, et dit à la livraison. Les numéros 115 à 199 sont ceux d'autres lots, menés à
@@ -1863,19 +1952,22 @@ dit à la livraison.
 
 ## Ouvert
 
-- Le nœud « Propriétés » (décisions 170 à 189), à lui montrer sous son Windows et dans Edge : `DemoProprietes` — sa
-  fenêtre, l'interrupteur du calibre, la glissière du seuil tirée pendant que l'aiguille bouge —, et le nœud dans
-  l'éditeur ; rien de cela n'a été vu ailleurs que dans Chromium, et sous Wine pour le programme. Ce qu'il n'a pas
-  confirmé : la lecture faite de sa phrase, et l'ordre des lots (décision 170). Ce qui a été choisi sans lui, et qu'il
-  peut vouloir autrement : les propriétés qui sont les réglages de la fiche, sans « Valeur » (décision 171) ; pas de
-  référence de contrôle (décision 172) ; le réglage absent, −1 ou « pas un nombre » (décision 175) ; une valeur hors
-  bornes ramenée sans erreur (décision 176) ; un réglage écrit qui ne revient pas dans la fiche (décision 178) ;
-  l'avertissement, et non le refus, pour un nœud dont rien ne montre la cible (décision 179) ; et, depuis la réunion
-  avec les lots 3 à 5, le clavier qui n'est pas rendu à un élément qu'on grise ou qu'on cache (décision 167), l'onglet
-  et le conteneur d'un élément, le bord d'une barre de menus, qui se lisent sans s'écrire (décision 168). Ce que le lot
-  ne fait pas, et qu'il peut demander : les zones de couleur et « Tracer aussi » ; les menus d'une barre — un article
-  grisé depuis le diagramme — ; les réglages d'une page écrite à la main ; ceux de la fenêtre elle-même — son titre, sa
-  taille.
+- Ses retours sur le nœud « Propriétés » (décisions 190 à 199), à lui montrer sous son Windows : le bloc et son onglet,
+  l'ID dans les fiches, la croix ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et
+  qu'il peut vouloir autrement : l'ID d'un élément lié à une variable, qui est le nom de sa variable (décision 194) ; un
+  ID sans accent ni espace (décision 197) ; les VI fermés qui s'ouvrent quand un élément de la vue web change d'ID
+  (décision 198) ; les autres nœuds « Propriétés », restés jaunes et avec leur titre (décision 199).
+- Le nœud « Propriétés » (décisions 170 à 189), essayé sous son Windows le 29 décembre avec `DemoProprietes` : « Très
+  bien ça fonctionne ». Ce qu'il n'a pas commenté : la lecture faite de sa phrase du 28, et l'ordre des lots (décision
+  170). Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : les propriétés qui sont les réglages de la
+  fiche, sans « Valeur » (décision 171) ; pas de référence de contrôle (décision 172) ; le réglage absent, −1 ou « pas
+  un nombre » (décision 175) ; une valeur hors bornes ramenée sans erreur (décision 176) ; un réglage écrit qui ne
+  revient pas dans la fiche (décision 178) ; l'avertissement, et non le refus, pour un nœud dont rien ne montre la cible
+  (décision 179) ; et, depuis la réunion avec les lots 3 à 5, le clavier qui n'est pas rendu à un élément qu'on grise ou
+  qu'on cache (décision 167), l'onglet et le conteneur d'un élément, le bord d'une barre de menus, qui se lisent sans
+  s'écrire (décision 168). Ce que le lot ne fait pas, et qu'il peut demander : les zones de couleur et « Tracer
+  aussi » ; les menus d'une barre — un article grisé depuis le diagramme — ; les réglages d'une page écrite à la main ;
+  ceux de la fenêtre elle-même — son titre, sa taille.
 - La structure d'événements (décisions 115 à 136), à lui montrer sous son Windows et dans Edge : `DemoEvenements` — sa
   fenêtre, « Ajouter » pressé vite plusieurs fois, la glissière tirée, la fenêtre fermée par sa croix —, et la structure
   dans l'éditeur ; rien de cela n'a été vu ailleurs que dans Chromium, et sous Wine pour le programme. Ce qui a été

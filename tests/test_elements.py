@@ -422,8 +422,8 @@ def test_l_outil_garde_l_etat_et_l_apparence(tmp_path):
     anciennes reste au format 2, un VI garde le sien — : un outil plus ancien les garde sans s'en servir."""
     d = moteur(tmp_path / "ws", REGLES_VUE)
     elements = [{"var": "c", "x": 20, "y": 20, **REGLES}, {"var": "m", "x": 20, "y": 100, "style": "button", "invisible": True, "fill": "green"},
-                {"id": "t1", "kind": "text", "x": 20, "y": 180, "text": "Moteur", "size": 20, "align": "center", "color": "red", "font": "mono", "dimmed": True},
-                {"id": "c1", "kind": "frame", "x": 10, "y": 10, "w": 300, "h": 240, "text": "Zone", "fill": "#fff3b0", "radius": 8}]
+                {"id": "t1", "kind": "text", "name": "Texte1", "x": 20, "y": 180, "text": "Moteur", "size": 20, "align": "center", "color": "red", "font": "mono", "dimmed": True},
+                {"id": "c1", "kind": "frame", "name": "Cadre1", "x": 10, "y": 10, "w": 300, "h": 240, "text": "Zone", "fill": "#fff3b0", "radius": 8}]
     face = projet(tmp_path / "ws", {"Main": ([], [], VARIABLES, elements)}, nom="Face")
     with Server(workspace=str(tmp_path / "ws")) as srv:
         code, lue = srv.get("/api/view?project=Moteur")

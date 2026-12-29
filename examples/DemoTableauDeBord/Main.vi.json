@@ -14,8 +14,8 @@
     {"id": "v10", "name": "surchauffe", "type": "bool", "scope": "out", "default": false}
   ],
   "panel": {"items": [
-    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 220, "h": 500, "text": "Commandes"},
-    {"id": "d2", "kind": "frame", "x": 260, "y": 20, "w": 580, "h": 500, "text": "Moteur"},
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 220, "h": 500, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 260, "y": 20, "w": 580, "h": 500, "text": "Moteur"},
     {"var": "v1", "x": 50, "y": 50, "style": "knob", "min": 0, "max": 55, "step": 0.5, "unit": "RPS", "digits": 1},
     {"var": "v2", "x": 50, "y": 230, "style": "toggle", "onText": "en marche", "offText": "à l'arrêt"},
     {"var": "v3", "x": 50, "y": 310, "style": "rocker", "onText": "tourne", "offText": "à l'arrêt"},
