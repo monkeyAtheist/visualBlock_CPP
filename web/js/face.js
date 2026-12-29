@@ -32,7 +32,8 @@ import { programBox } from './dialogbox.js';
 import { field, textInput, select, arrangeButtons } from './fields.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields, partAt, showPart, markParts } from './elementfields.js';
+import { formStart } from './treeedit.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
@@ -45,7 +46,7 @@ import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
 import { pickPath, BROWSE_TIPS } from './pathpick.js';
-import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, typeLabel, isIntBase } from './types.js';
+import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, isCluster, typeLabel, isIntBase } from './types.js';
 
 const LOOP_MS = 250;   // en continu : le temps laissé entre la fin d'une exécution et la suivante
 
@@ -397,10 +398,7 @@ const menuHost = (doc) => ({
   },
   change: (fn) => changeFace(doc, fn),
   room: (item) => roomOf(doc, item),
-  again: () => {
-    paintSelection();
-    emit('selection');
-  },
+  again: showChosen,
 });
 
 // Une barre de menus de plus, choisie : collée en haut de la fenêtre du programme si cette face-avant en est l'IHM,
@@ -692,9 +690,17 @@ function paintSelection() {
     const now = doc.faceSel.size === 1 && doc.faceSel.has(key) ? shownEntryOf(doc.faceMenus, key, e.it.item) : null;
     unfoldIn(e.box, e.it.item, now ? now.menu : -1, now ? now.line : -1);
   }
+  // De même la colonne, la branche qu'on règle, d'un tableur ou d'un arbre choisi seul.
+  markParts('fa', els, doc.faceMode === 'edit' && doc.faceSel.size === 1 ? [...doc.faceSel][0] : '');
   // « Aligner… », dans la barre, suit ce qui est choisi.
   const align = document.getElementById('face-align');
   if (align) align.disabled = !arrangeable(doc);
+}
+
+// Redessine ce qui marque les éléments choisis, et leur fiche.
+function showChosen() {
+  paintSelection();
+  emit('selection');
 }
 
 // --- La barre ---------------------------------------------------------------------------------------------------------
@@ -778,6 +784,9 @@ function setMode(doc, mode) {
   emit('selection');
 }
 
+// Un VI garde la valeur initiale de ces types ; un cluster, un tableau ou un dictionnaire de clusters n'en ont pas : ils
+// partent de celles de leurs champs, ou vides.
+const keepsInitial = (type) => !isCluster(splitType(type).item || type) && !isImage(type) && !isSound(type);
 // Une valeur que le fichier d'un VI sait garder : le JSON n'écrit pas un flottant non fini.
 const storable = (v) => (typeof v === 'number' ? Number.isFinite(v) : Array.isArray(v) ? v.every(storable) : v && typeof v === 'object' ? Object.values(v).every(storable) : true);
 
@@ -786,10 +795,10 @@ function defaultsMenu(doc, x, y) {
   showMenu(x, y, [
     {
       label: 'Prendre les valeurs actuelles comme valeurs initiales',
-      disabled: !controls.some((it) => doc.faceNow.has(it.v.id) && !isScalarCluster(it.type)),
+      disabled: !controls.some((it) => doc.faceNow.has(it.v.id) && keepsInitial(it.type)),
       action: () => changeFace(doc, () => {
         for (const it of controls) {
-          if (!doc.faceNow.has(it.v.id) || isScalarCluster(it.type) || isImage(it.type) || isSound(it.type)) continue;
+          if (!doc.faceNow.has(it.v.id) || !keepsInitial(it.type)) continue;
           const value = doc.faceNow.get(it.v.id);
           // Ce que le fichier du VI ne sait pas garder (un flottant non fini) reste hors de lui.
           if (!storable(value)) continue;
@@ -826,8 +835,9 @@ const liveOf = (doc) => ({
 
 function onInput(doc, it, message) {
   // Un réglage fait pendant la compilation part avec le premier état (flush).
-  noteInput(doc, it, message);
-  if (watching === doc && S.job.running && S.job.phase === 'run') sendInput(doc, it, message, liveOf(doc));
+  const ctx = liveOf(doc);
+  noteInput(doc, it, message, ctx);
+  if (watching === doc && S.job.running && S.job.phase === 'run') sendInput(doc, it, message, ctx);
 }
 
 // --- Les boîtes de dialogue du VI (0.61) --------------------------------------------------------------------------------
@@ -1043,8 +1053,10 @@ function onSheetDown(e) {
   // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, la feuille montre son contenu.
   const tab = grip ? null : e.target.closest('.fd-tab[data-onglet]');
   // L'entrée pressée, dans une barre de menus : relâchée sans avoir bougé, sa fiche la règle, et la feuille déroule son
-  // menu.
-  const entry = grip || e.shiftKey || e.ctrlKey || e.metaKey ? '' : entryAt(box, e.clientX, e.clientY);
+  // menu. De même le titre d'une colonne dans un tableur, une branche dans un arbre.
+  const plain = !grip && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+  const entry = plain ? entryAt(box, e.clientX, e.clientY) : '';
+  const part = plain ? partAt(box, e.clientX, e.clientY) : '';
   // Ce qu'on déplace : ce qui est choisi, hors ce qu'un conteneur choisi contient déjà — cela le suit. Chacun avec sa
   // place sur la feuille, le coin d'où sa place se compte, et ce qui le contient.
   const inside = insideOf(doc);
@@ -1099,6 +1111,10 @@ function onSheetDown(e) {
     if (!changed) {
       if (tab) showTab(doc, key, tab.dataset.onglet);
       else if (entry) showEntry(menuHost(doc), key, entry);
+      else if (part) {
+        showPart('fa', key, part);
+        showChosen();
+      }
       return;
     }
     if (grip) {
@@ -1327,7 +1343,7 @@ function onContext(e) {
       },
     },
     ...(styles.length > 1 ? ['-', ...styles.map(([id, name]) => ({
-      label: name, checked: it.style === id, action: () => changeFace(doc, () => doc.setPanelItem(key, { style: id, w: null, h: null })),
+      label: name, checked: it.style === id, action: () => changeFace(doc, () => doc.setPanelItem(key, { style: id, w: null, h: null, ...formStart(id, it.props) })),
     }))] : []),
     '-',
     editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
@@ -1809,7 +1825,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       : it.control ? 'Une variable globale du projet : la fenêtre la règle, et tous les VI du projet lisent ce qu\'elle a réglé.'
         : 'Une variable globale du projet : la fenêtre montre ce que les VI du projet y écrivent.') : null,
     field('ID', id, global ? 'Le nom de sa variable globale ; il se change dans « Variables globales ».' : 'Le nom de sa variable : le changer ici la renomme, partout dans ce VI.'),
-    styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null })), 'Ce que l\'élément est sur la face-avant.') : null,
+    styles.length > 1 ? field('Forme', select('fa-style', it.style, styles, (v) => set({ style: v, w: null, h: null, ...formStart(v, it.props) })), 'Ce que l\'élément est sur la face-avant.') : null,
     text('label', 'Libellé', 'Le nom montré sur la face-avant ; vide : celui de la variable.'));
   if (it.type === 'bool' && it.control) {
     const action = actionOf(it.props, it.style, global);
@@ -1834,12 +1850,19 @@ function elementSheet(rootEl, doc, it, titleLine) {
       text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.'),
       isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
-  // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère (elementfields.js).
-  if (!plot) put(rootEl, extraFields(it, { set, prefix: 'fa', again }));
+  // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère ; les colonnes d'un
+  // tableur, les branches d'un arbre (elementfields.js).
+  if (!plot) {
+    const items = it.style === 'tree' ? faceItems(doc) : [];
+    put(rootEl, extraFields(it, {
+      set, prefix: 'fa', again: showChosen, fields: fieldsOf(doc), value: it.v.default, sheet: 'La feuille',
+      lists: moreChoices(doc, it, items).map((o) => [o.v.id, o.props.label || o.v.name]), from: moreOf(doc, it, items)[0]?.v.id ?? '',
+    }));
+  }
   if (plot) graphSheet(rootEl, doc, it, { set, text, number });
-  if (it.type === 'string') put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
+  if (it.type === 'string' && formHas(it.style, 'lines')) put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
     (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
-  if (it.control && it.type !== 'bool' && !(isEnum(it.type) && rank === 0) && !isScalarCluster(it.type)) {
+  if (it.control && formHas(it.style, 'when') && it.type !== 'bool' && !(isEnum(it.type) && rank === 0) && !isScalarCluster(it.type)) {
     put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }

@@ -762,13 +762,19 @@ export function articleTeller(it, list) {
 // La longueur de l'historique d'un graphe déroulant : celle qu'on lui a réglée, 1 024 points d'office.
 export const historyOf = (it) => Math.min(65536, Math.max(16, Math.round(Number(it.props.history)) || 1024));
 
-// Les indicateurs qu'un graphe peut tracer avec le sien : ceux de la face-avant qui se tracent de la même façon.
-export const moreChoices = (it, items, fields) => items.filter((o) => !o.decor && !o.control && o.v.id !== it.v.id && plotStyles(o.type, fields).includes(it.style));
+// Le type de ce qui donne ses branches à un arbre : un tableau de textes, un chemin par branche (tree.js).
+export const BRANCHES = 'string[]';
 
-// Ceux qu'il trace (« more », dans cet ordre).
+// Ce qu'un élément peut montrer avec sa variable. Un graphe : les indicateurs de la face-avant qui se tracent de la même
+// façon. Un arbre : ses tableaux de textes, qui peuvent donner ses branches — une commande aussi.
+export const moreChoices = (it, items, fields) => items.filter((o) => !o.decor && o.v.id !== it.v.id
+  && (it.style === 'tree' ? o.type === BRANCHES : !o.control && plotStyles(o.type, fields).includes(it.style)));
+
+// Ce qu'il montre avec elle (« more », dans cet ordre) ; un arbre n'en prend qu'un.
 export function moreOf(it, items, fields) {
   const choices = moreChoices(it, items, fields);
-  return (Array.isArray(it.props.more) ? it.props.more : []).map((id) => choices.find((o) => o.v.id === id)).filter(Boolean);
+  const more = (Array.isArray(it.props.more) ? it.props.more : []).map((id) => choices.find((o) => o.v.id === id)).filter(Boolean);
+  return it.style === 'tree' ? more.slice(0, 1) : more;
 }
 
 // Les courbes d'un graphe déroulant : sa trace, et celles des indicateurs tracés avec lui.
@@ -1047,7 +1053,7 @@ function bodyOf(it, list, o, els) {
 }
 
 // Un graphe suit sa variable et celles qu'il trace avec elle.
-const sourcesOf = (it, handle, list, o) => (handle?.graph ? [it.v.id, ...moreOf(it, list, o.fields).map((x) => x.v.id)] : null);
+const sourcesOf = (it, handle, list, o) => (handle?.follows ? [it.v.id, ...moreOf(it, list, o.fields).map((x) => x.v.id)] : null);
 
 // Donne à la boîte d'un élément sa taille : celle de ses réglages, sinon sa taille d'office, qu'elle rend.
 function sizeBox(box, it) {
@@ -1221,15 +1227,18 @@ export function extentOf(els) {
 // montre en a.
 
 // Une commande vient d'être réglée sur la feuille. Tant que le programme n'a pas dit avoir pris ce réglage, ce qu'il rend
-// de cette commande est plus ancien que lui : la feuille garde le sien (applyState).
-export function noteInput(live, it, message) {
+// de cette commande est plus ancien que lui : la feuille garde le sien (applyState). Un arbre dont elle donne les branches
+// les reprend aussitôt, que le programme tourne ou non.
+export function noteInput(live, it, message, ctx) {
   const id = it.v.id;
-  if ('value' in message) {
-    live.faceNow.set(id, message.value);
-    if (message.latch) live.faceLatched.add(id);
-    else live.faceLatched.delete(id);
-  }
   live.faceMine.set(id, Infinity);
+  if (!('value' in message)) return;
+  live.faceNow.set(id, message.value);
+  if (message.latch) live.faceLatched.add(id);
+  else live.faceLatched.delete(id);
+  for (const e of ctx.els()?.values() || []) {
+    if (e.it.key !== it.key && e.sources?.includes(id)) e.handle.set(currentOf(live, e.it, ctx.fields), e.handle.root.classList.contains('stale'));
+  }
 }
 
 // Envoie un réglage au programme qui tourne ; sa réponse dit depuis quelle version de son état il le connaît.

@@ -10,11 +10,11 @@ paths:
   modification passe par `doc.change(() => …)`, qui la rend annulable.
 - Les textes de l'interface sont en français, avec ses guillemets (« ») et ses espaces insécables là où il en faut.
   Chaque nouveauté a sa ligne dans l'aide (`help.js`).
-- `sheet.js`, `elements.js`, `graph.js`, `plot.js`, `scale.js`, `dialogbox.js`, `types.js`, `util.js` sont aussi **la page
-  d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent rien importer du reste de
-  l'éditeur. Un module de plus dans cette page se nomme dans les deux listes du cœur (`kIhmPage`, `src/codegen.cpp` ;
-  `kDrawnPage`, `src/view.cpp`) et dans les suites qui les énumèrent (`tests/test_ihm.py`, `tests/test_vue_dessinee.py`,
-  `tests/test_vue_apercu.py`, `tests/test_ui_interface.py`).
+- `sheet.js`, `elements.js`, `table.js`, `tree.js`, `graph.js`, `plot.js`, `scale.js`, `dialogbox.js`, `types.js`,
+  `util.js` sont aussi **la page d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent
+  rien importer du reste de l'éditeur. Un module de plus dans cette page se nomme dans les deux listes du cœur
+  (`kIhmPage`, `src/codegen.cpp` ; `kDrawnPage`, `src/view.cpp`) et dans les suites qui les énumèrent
+  (`tests/test_ihm.py`, `tests/test_vue_dessinee.py`, `tests/test_vue_apercu.py`, `tests/test_ui_interface.py`).
 - `filaire.js` n'est pas un module de l'éditeur : c'est le script que le programme d'un projet à vue web sert à sa page
   (un script ordinaire, sans `import` ni `export`). Ses fonctions (`lire`, `ecouter`, `ecrire`, `appuyer`, `suivre`…) sont
   ce qu'appellent les pages des utilisateurs : on en ajoute, on n'en renomme pas. Ses essais : `tests/test_ui_vue_web.py`.
@@ -159,6 +159,23 @@ paths:
   texte, montrée ou non (`articleTeller`, `sheet.js`). Une pièce peut n'être rien : la feuille d'un VI qui n'est pas
   l'IHM du programme n'a pas de bord. Deux lectures disent la même règle et changent ensemble : `panelMenus`
   (`src/model.cpp`), `settledMenus` (`doc.js`). Les essais : `tests/test_ui_face_menus.py`, `tests/test_face_menus.py`.
+- **Un tableur, un arbre** (`table`, `tree` ; `docs/architecture.md` § 4, « Tableur et arbre », § 6, « Le tableur et
+  l'arbre », et § 9) : deux modules de la page d'un programme, chacun en deux moitiés. La première ne touche pas à la
+  page — les colonnes, les lignes, la même valeur une case changée, ce qui se copie et ce qui se colle ; les branches,
+  les lignes qu'on en voit —, et `tests/editeur.test.mjs` l'essaie sous Node : une règle de plus y va, pas dans le
+  dessin. La seconde ne dessine que ce qu'on voit, une fois sa hauteur connue (`ResizeObserver`) : un essai qui lit
+  juste après un redessin attend l'image suivante. **Un geste règle la valeur entière, une fois** (`commit`,
+  `table.js`) : deux réglages du même instant reviennent l'un après l'autre, et le premier écho défait le second. Une
+  valeur n'est jamais changée en place. **Ce que la souris peut tenir n'est pas refait quand une valeur arrive** — une
+  ligne, sa croix, « + Ligne » — : le programme peut écrire entre l'appui et le relâchement, et le clic se perdrait. Une
+  colonne se nomme par l'identifiant de son champ — `@` pour les clés d'un dictionnaire, `0` pour des valeurs simples,
+  son rang dans un tableau à deux dimensions — ; une branche, par un nom qui ne sert qu'une fois dans l'arbre :
+  `readTrees` (`src/view.cpp`), `branchesOf` (`tree.js`) et la fiche disent la même règle. La fiche règle une colonne,
+  une branche à la fois (`columnFields`, `treeFields`, `elementfields.js` ; les gestes d'une branche dans
+  `treeedit.js`) ; un clic dans l'élément seul choisi la désigne (`partAt`), et la feuille la cerne (`markParts`). La
+  variable qui donne les branches (`more`) se lie avec l'arbre : `viewLinks` (`src/view.cpp`), `moreOf` (`sheet.js`).
+  **Les mesures sont un accord avec la fenêtre de bureau**, qui les dessinera : on ne les change pas sans le dire. Les
+  essais : `tests/test_ui_vue_tableur.py`, `tests/test_ui_vue_arbre.py`, `tests/test_vue_tableur.py`.
 - **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
   réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
   `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et

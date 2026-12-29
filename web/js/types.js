@@ -265,7 +265,7 @@ function dictEntries(value) {
 
 // Les entrées dans l'ordre du dictionnaire, celui où le programme les range et les écrit : des entiers croissants, des
 // chaînes dans l'ordre de leurs caractères (celui de leurs octets en UTF-8). Une clé entière qui n'en est pas une vient à la fin.
-function sortedEntries(key, value) {
+export function sortedEntries(key, value) {
   const entries = dictEntries(value);
   if (isIntBase(key)) {
     const big = (k) => (/^-?\d+$/.test(k) ? BigInt(k) : null);
@@ -642,6 +642,24 @@ export function defaultValue(type) {
   // Une session part fermée, une référence non créée, une image vide, un son vide.
   if (base === 'instrument_session' || isReferenceBase(base) || base === 'image' || base === 'sound') return null;
   return base === 'bool' ? false : base === 'string' ? '' : base === 'c64' ? [0, 0] : 0;
+}
+
+// Ce qui va sur une face-avant : une valeur d'un type connu. Une référence, un objet, une session n'y ont pas d'élément.
+export function onPanel(type) {
+  if (!type || type === 'auto' || !isConcrete(type) || isGenericType(type)) return false;
+  return !isReference(type) && !isObject(type) && !isSession(type);
+}
+
+// La valeur de départ d'un cluster : celles de ses champs, pour ceux qui vont sur une face-avant. fieldsOf : le nom d'un
+// type -> ses champs.
+export function clusterDefault(type, fieldsOf) {
+  const out = {};
+  for (const f of fieldsOf(splitType(type).base) || []) {
+    if (!onPanel(f.type)) continue;
+    const nested = isCluster(f.type) && splitType(f.type).rank === 0 && !isDict(f.type);
+    out[f.id] = nested ? clusterDefault(f.type, fieldsOf) : (f.default ?? defaultValue(f.type));
+  }
+  return out;
 }
 
 function formatScalar(base, value, intBase) {

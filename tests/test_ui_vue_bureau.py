@@ -19,6 +19,7 @@ import time
 
 from playwright.sync_api import expect
 
+from harness import ROOT
 from test_ui import browser  # noqa: F401
 from test_ui_vue_apercu import apercu, relance
 from test_ui_vue_dessinee import ARBRE, canevas, choisit, choix_de, dessine_dans, enregistre, fiche, fiche_lue, ouvre_la_vue, regle, sur_le_disque, verifie_le_projet
@@ -188,6 +189,39 @@ def test_une_fenetre_de_bureau_prend_tout_ce_qu_on_pose(atelier):  # noqa: F811
     expect(fiche(page, "vw-desktop")).to_have_count(0)
 
 
+def test_ce_qu_elle_ne_dessine_pas_encore(atelier):  # noqa: F811
+    """Un tableur, un arbre : la fenêtre de bureau montre encore un champ de texte à leur place. La fiche de la vue les
+    compte, celle de l'élément le dit, l'onglet « Erreurs » aussi, élément par élément ; la fenêtre du navigateur les
+    dessine, et plus rien n'est dit. L'éditeur sait ces formes par une petite liste : l'envers de celle du cœur."""
+    srv, page, _ = atelier
+    dessine_dans(srv, page, {**VUE, "format": 8, "items": VUE["items"] + [
+        {"id": "devis", "kind": "table", "x": 20, "y": 200, "w": 160, "h": 120}, {"id": "tarif", "kind": "table", "x": 200, "y": 200, "w": 160, "h": 120},
+        {"id": "choix", "kind": "tree", "x": 380, "y": 200, "w": 160, "h": 120, "nodes": [{"id": "un", "title": "Un"}]}]})
+    regle(page, "vw-kind", "desktop")
+    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas. Un champ de texte y remplace ce qu'elle ne dessine pas encore : 2 tableurs, un arbre.")
+    assert "warn" in fiche(page, "vw-desktop").get_attribute("class")
+    expect(page.locator(".diag", has_text="la fenêtre de bureau ne dessine pas encore cette forme")).to_have_count(3)
+    for nom, dit in (("devis", "un tableur"), ("choix", "un arbre")):
+        choisit(page, nom)
+        expect(fiche(page, "vi-desktop")).to_have_text(f"La fenêtre de bureau ne dessine pas encore {dit} : un champ de texte y tiendra sa place.")
+    choisit(page, "gain")
+    expect(fiche(page, "vi-desktop")).to_have_count(0)
+    page.keyboard.press("Escape")
+    regle(page, "vw-kind", "")
+    expect(page.locator(".diag", has_text="fenêtre de bureau")).to_have_count(0)
+    choisit(page, "devis")
+    expect(fiche(page, "vi-desktop")).to_have_count(0)
+
+    def liste(chemin, motif, mot):
+        with open(os.path.join(ROOT, *chemin.split("/")), encoding="utf-8") as f:
+            return set(re.findall(mot, re.search(motif, f.read(), re.S).group(1)))
+
+    with open(os.path.join(ROOT, "resources", "ihm.elements.json"), encoding="utf-8") as f:
+        formes = set(json.load(f)["forms"])
+    dessinees = liste("src/view.cpp", r"kDesktopKinds\[\] = \{(.*?)\};", r'"([\w-]+)"')
+    assert liste("web/js/designer.js", r"const DESKTOP_LATER = \{(.*?)\};", r"(\w+): '") == formes - dessinees
+
+
 
 A_LA_MAIN = {"format": 1, "page": "index.html", "window": {"w": 640, "h": 480, "kind": "desktop", "closable": False}}
 PAGE = """<!doctype html>
@@ -277,8 +311,9 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
     for texte in ("Une vue dessinée peut aussi avoir une fenêtre de bureau", "« Fenêtre », dans la fiche de la vue", "une application de bureau, qui ne demande ni navigateur ni serveur local",
                   "« Reprendre la page à la main… » ne se propose pas tant que la fenêtre est de bureau",
                   "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG",
-                  "Les cadrans et les interrupteurs dans une fenêtre de bureau", "elle dessine toutes les formes du designer comme la page les dessine",
-                  "une barre ou une glissière debout, les graduations, le repère, les zones de couleur", "l'onglet « Erreurs » le dirait alors, élément par élément",
+                  "Les cadrans et les interrupteurs dans une fenêtre de bureau", "elle dessine les formes du designer comme la page les dessine",
+                  "une barre ou une glissière debout, les graduations, le repère, les zones de couleur", "Deux formes n'y sont pas encore, le tableur et l'arbre",
+                  "la fiche de la vue et l'onglet « Erreurs » le disent",
                   "L'état et l'apparence dans une fenêtre de bureau", "par son nom de famille", "la fenêtre la penche ou l'épaissit",
                   "Les panneaux, les onglets et les menus dans une fenêtre de bureau", "une barre de menus au bord que vous voulez", "ce n'est pas le menu de Windows",
                   "Les réglages d'une fenêtre de bureau",

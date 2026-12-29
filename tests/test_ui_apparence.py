@@ -55,12 +55,14 @@ VARIABLES = [var("cb", "marche", "bool", "in", False), var("ib", "alarme", "bool
              var("ce", "teinte", "Couleur", "in"), var("cp", "point", "Point", "in"), var("cs", "nom", "string", "in", "abc"), var("il", "courbe", "f64[]", "out", [1.5, 2.5, 4]),
              var("ix", "points", "Point[]", "out")]
 VARIABLE = {"button": "cb", "switch": "cb", "check": "cb", "rocker": "cb", "toggle": "cb", "lit": "cb", "led": "ib", "field": "cn", "slider": "cn", "knob": "cn", "bar": "in",
-            "gauge": "in", "tank": "in", "thermo": "in", "big": "in", "chart": "in", "select": "ce", "group": "cp", "text": "cs", "list": "il", "graph": "il", "xy": "ix"}
+            "gauge": "in", "tank": "in", "thermo": "in", "big": "in", "chart": "in", "select": "ce", "group": "cp", "text": "cs", "list": "il", "graph": "il", "xy": "ix",
+            "table": "il", "tree": "cs"}
 # Ce qu'il faut à une forme pour avoir quelque chose à montrer.
 GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"text": "Titre"}, "frame": {"text": "Cadre", "w": 200, "h": 120}, "goto": {"to": "+1", "text": "Suite"},
          "image": {"src": "point.png", "w": 60, "h": 60}, "html": {"html": "<p>Bonjour</p>", "w": 120, "h": 40}, "bar": {"scale": True},
          "panel": {"text": "Panneau", "w": 200, "h": 120}, "tabs": {"pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 120},
-         "menu": {"menus": [{"id": "un", "title": "Un", "items": [{"id": "article", "title": "Article"}]}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 30}}
+         "menu": {"menus": [{"id": "un", "title": "Un", "items": [{"id": "article", "title": "Article"}]}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 30},
+         "tree": {"nodes": [{"id": "abc", "title": "Abc", "open": True, "items": [{"id": "def", "title": "Def"}]}, {"id": "ghi", "title": "Ghi"}]}}
 # La valeur d'essai de chaque réglage ; « Gras » se règle à l'inverse de ce que la forme vaut d'office.
 VALEUR = {"dimmed": True, "invisible": True, "font": "serif", "size": 22, "italic": True, "ink": "#c00000", "labelInk": "#c00000", "fill": "#ffe08a", "border": "#c00000",
           "borderWidth": 5, "radius": 12}
@@ -126,7 +128,7 @@ def test_chaque_reglage_que_prend_une_forme_se_voit(atelier):
             valeur = (not ligne.get("defaults", {}).get("bold", TABLE["keys"]["bold"]["default"])) if cle == "bold" else VALEUR[cle]
             cas.append((forme, cle, cle in prend, nus.get(cle, nus[""]), pose_(cle, {**SUR.get(cle, {}), cle: valeur})))
     assert sorted(VARIABLE) == sorted(TABLE["forms"])                                               # une forme de plus dans la table a sa variable ici
-    modele = {"format": 6, "window": {"w": 640, "h": 480}, "screens": [{"id": "e1", "title": "Un"}, {"id": "e2", "title": "Deux"}], "items": items}
+    modele = {"format": 8, "window": {"w": 640, "h": 480}, "screens": [{"id": "e1", "title": "Un"}, {"id": "e2", "title": "Deux"}], "items": items}
     dessine_dans(srv, page, modele, {"point.png": POINT_PNG}, vis={"Main": ([], [], VARIABLES)}, types=TYPES)
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(len(items))
     lu = page.evaluate(PEINT)
