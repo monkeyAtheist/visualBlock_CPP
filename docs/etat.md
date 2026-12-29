@@ -668,21 +668,22 @@ la fusion l'a pris, il échoue deux fois de chaque côté, à la même ligne —
 sur le diagramme. Ce lot n'y change rien, et ne le corrige pas. Une retouche est venue après cette passe — un nombre
 exactement à mi-chemin, que la fenêtre arrondit désormais comme la page (`fixedText`) — : son essai, qui échoue sans
 elle, `tests/test_vue_bureau.py` en entier, `tests/test_embedded.py`, `test_une_fenetre_de_bureau` sous Wine,
-`tools/controles.sh` et la compilation par le g++ 16.1 ont été joués après elle. Avec un g++ 16.1 natif de Windows
-(WinLibs, UCRT) lancé sous Wine — la version de son compilateur, pas son installation — : le runtime de la fenêtre, Dear
-ImGui et le programme de `DemoVueBureau` compilés sans un avertissement (`-Wall -Wextra -Wpedantic -Wshadow`, et
-`-Wconversion` pour le runtime), liés à la SDL3 livrée ; ce programme joué sous Wine sur l'écran virtuel : le nom de
-l'opérateur, deux relevés, l'arrêt, le dernier message, ses sorties, le code 0. Avant la reprise de `main`, à la main :
-l'exemple lancé sans écran — le message, et le code 3 — sous Linux comme sous Wine ; et une première passe, arrêtée à sa
-45ᵉ suite sans un échec pour faire place à la fusion, qui ne compte pas pour l'arbre livré.
+`tools/controles.sh` et la compilation par le g++ 16.1 ont été joués après elle. Les 91 autres suites — le cœur, les
+transports — ont été jouées ensuite sur une copie figée de l'arbre livré, cette retouche comprise : 1 462 essais
+passent, aucun n'échoue, aucun n'est sauté. Avec un g++ 16.1 natif de Windows (WinLibs, UCRT) lancé sous Wine — la
+version de son compilateur, pas son installation — : le runtime de la fenêtre, Dear ImGui et le programme de
+`DemoVueBureau` compilés sans un avertissement (`-Wall -Wextra -Wpedantic -Wshadow`, et `-Wconversion` pour le runtime),
+liés à la SDL3 livrée ; ce programme joué sous Wine sur l'écran virtuel : le nom de l'opérateur, deux relevés, l'arrêt,
+le dernier message, ses sorties, le code 0. Avant la reprise de `main`, à la main : l'exemple lancé sans écran — le
+message, et le code 3 — sous Linux comme sous Wine ; et une première passe, arrêtée à sa 45ᵉ suite sans un échec pour
+faire place à la fusion, qui ne compte pas pour l'arbre livré.
 
 **Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
 que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
 logiciel) ; un vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue
 qu'avec Inter et DejaVu, et sous Wine, qui n'a aucune des polices qu'elle cherche, avec celle de Dear ImGui ; un clavier
-à méthode de saisie ; Edge, pour le côté de l'éditeur. Les 91 autres suites — le cœur, les transports — n'ont pas encore
-été rejouées sur l'arbre repris de `main` quand ceci s'écrit : leur résultat s'ajoute ici. La chaîne complète
-(`tools/verifier.sh` : ASan, la passe « autonome ») n'a pas été lancée.
+à méthode de saisie ; Edge, pour le côté de l'éditeur. La chaîne complète (`tools/verifier.sh` : ASan, la passe
+« autonome ») n'a pas été lancée.
 **Limites.** MinGW-w64 sur x86-64 seulement. Le dossier `tiers/` doit rester à côté de l'outil. Sous Linux, SDL3 se
 construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et
 le script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Les cadrans et les
