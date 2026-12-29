@@ -346,7 +346,8 @@ button:disabled { cursor: default; }
 #btn-stop:not(:disabled) { color: var(--err); }
 .when-narrow { display: none; }
 
-.tb, .btn, .mini {
+/* Les boutons d'une fiche d'élément d'IHM n'ont pas de classe : ils sont ceux du reste de la fiche, et non du navigateur. */
+.tb, .btn, .mini, .insp-actions > button {
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: 3px;
@@ -354,9 +355,9 @@ button:disabled { cursor: default; }
   line-height: 1.3;
   white-space: nowrap;
 }
-.tb:hover:not(:disabled), .btn:hover:not(:disabled), .mini:hover:not(:disabled) { border-color: var(--ink); }
-.tb:active:not(:disabled), .btn:active:not(:disabled) { background: var(--panel); }
-.tb:disabled, .btn:disabled { color: var(--slate-2); background: transparent; }
+.tb:hover:not(:disabled), .btn:hover:not(:disabled), .mini:hover:not(:disabled), .insp-actions > button:hover:not(:disabled) { border-color: var(--ink); }
+.tb:active:not(:disabled), .btn:active:not(:disabled), .insp-actions > button:active:not(:disabled) { background: var(--panel); }
+.tb:disabled, .btn:disabled, .insp-actions > button:disabled { color: var(--slate-2); background: transparent; }
 
 .tb.primary, .btn.primary {
   display: inline-flex;
@@ -371,7 +372,7 @@ button:disabled { cursor: default; }
 .tb.primary:disabled, .btn.primary:disabled { background: var(--slate-2); border-color: var(--slate-2); color: var(--on-ink); }
 .tb.primary svg { fill: var(--on-ink); }
 .tb.primary.broken svg { fill: var(--hi); }
-.btn.danger { color: var(--err); }
+.btn.danger, .insp-actions > button.danger { color: var(--err); }
 .btn.primary.danger { background: var(--err); border-color: var(--err); color: var(--on-color); }
 
 .mini { padding: 2px 8px; font-size: 12px; }
@@ -2472,7 +2473,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    canevas écrivait sa valeur en petit. tests/test_ui_vue_dessinee.py le refuse. */
 .fe-dial-value { font-variant-numeric: tabular-nums; }
 .fe-dial-unit { fill: var(--tc); font: 11.5px var(--font); text-anchor: middle; }
-.fe-rotary { cursor: pointer; touch-action: none; }
+/* On le tourne : le geste ne choisit pas le texte de ses graduations, d'où qu'il parte. */
+.fe-rotary { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .fe-rotary .fe-dial-value { font: 13px var(--mono); }
 .fe-rotary-body { fill: color-mix(in srgb, var(--tc) 9%, var(--surface)); stroke: var(--tc); stroke-width: 2; }
 .fe.down .fe-rotary-body { fill: color-mix(in srgb, var(--tc) 22%, var(--surface)); }
@@ -2608,7 +2610,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
    les change (« L'apparence et l'état réglés d'un élément », plus bas). Les mesures sont celles du modèle, que la
    fenêtre de bureau suit aussi (docs/architecture.md, § 4) : une barre couchée haute de 30 px, ou de la taille de ses
    lettres plus 16 ; debout, large de 160 px, ses titres hauts de même ; un article haut de 28 px, ou de cette taille
-   plus 14 ; un séparateur de 9 px. */
+   plus 14 ; un séparateur de 9 px. Une liste tient dans les neuf dixièmes de la fenêtre, et défile au-delà ;
+   « --m-scale », l'échelle de la page, que lui donne wireMenu, la suit quand la page est agrandie. */
 .fd-menu { position: relative; display: flex; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0;
   --m-ink: var(--ink); --m-bar: var(--panel-2); --m-list: var(--surface); border: 0 solid var(--m-ink); background: var(--m-bar); color: var(--m-ink); font-size: 13px; }
 .fd-menu.at-top { border-bottom-width: 1px; }
@@ -2630,7 +2633,8 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fd-menu-item.on { font-weight: 700; }
 .fd-menu-title:disabled, .fd-menu-item:disabled { opacity: 0.45; }
 .fd-menu-none { align-self: center; margin: 0 8px; padding: 3px 7px; border: 1px dashed var(--slate-2); color: var(--slate); font-size: 12px; white-space: nowrap; }
-.fd-menu-list { position: fixed; inset: auto; box-sizing: border-box; min-width: 160px; max-width: min(360px, 90vw); max-height: 90vh; margin: 0; padding: 4px 0; overflow-x: hidden; overflow-y: auto;
+.fd-menu-list { position: fixed; inset: auto; box-sizing: border-box; min-width: 160px; margin: 0; padding: 4px 0; overflow-x: hidden; overflow-y: auto;
+  max-width: min(360px, calc(90vw / var(--m-scale, 1))); max-height: calc(90vh / var(--m-scale, 1));
   border: 1px solid var(--m-ink); background: var(--m-list); color: var(--m-ink); box-shadow: 3px 3px 0 rgba(var(--shade), 0.18); transform-origin: 0 0; }
 .fd-menu-list.inline { position: absolute; z-index: 5; display: none; }
 .fd-menu-list.inline.open { display: block; }
@@ -2823,7 +2827,7 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-font > .fd-menu { --font: var(--fl-font); --mono: var(--fl-font); font-family: var(--fl-font); }
 .fl-size > .fd-menu { font-size: var(--fl-size); }
 .fl-size > .fd-menu:is(.at-left, .at-right) > .fd-menu-title { height: max(30px, calc(var(--fl-size) + 16px)); }
-.fl-size > .fd-menu > .fd-menu-list > .fd-menu-item { min-height: max(28px, calc(var(--fl-size) + 14px)); }
+.fl-size > .fd-menu > .fd-menu-list > .fd-menu-item { height: max(28px, calc(var(--fl-size) + 14px)); line-height: 1; }
 .fl-bold > .fd-menu { font-weight: 600; }
 .fl-regular > .fd-menu { font-weight: 400; }
 .fl-italic > .fd-menu { font-style: italic; }

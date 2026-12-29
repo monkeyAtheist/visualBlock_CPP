@@ -205,7 +205,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, dans `main` depuis le 29, sans numéro de version encore** |
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
-| 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour ; la face-avant d'un VI suit |
+| 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, puis pour la face-avant d'un VI (format 49 des VI), sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour |
 | 5.6 | Un tableur et un arbre | à faire |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
@@ -214,30 +214,31 @@ part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propri
 bureau (SDL).
 
 **Contenu.**
-- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau et les onglets aussi, dans
-  une vue web et sur la face-avant (lot 5.4, le 29 décembre). Restent la table (un tableau de clusters réglé case
-  par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de tabulation sur la
-  face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition, eux, y sont depuis
-  le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons
-  radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une glissière, une échelle
-  logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant le lot 5.2 : la plus
-  petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe dans la fenêtre,
-  aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger. Et en faisant
-  le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le souligné ; le style du
-  trait d'une bordure ; une taille et une graisse pour le libellé ; une apparence par état (une couleur à vrai, une autre
-  à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments. Et en faisant le lot 5.4 : un panneau que
-  celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les deux réponses de la carte
-  du 29 décembre qu'il n'a pas choisies — ; un conteneur dont le contenu défile ; un élément sur plusieurs onglets ; un
-  onglet grisé ou caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on ajoute ou qu'on réordonne
-  pendant l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu. Et,
-  pour la face-avant : un élément ajouté droit dans un conteneur depuis le menu de la feuille ; copier ou dupliquer un
-  conteneur ; une variable locale qui dit l'onglet sans être posée ; un exemple qui montre une face-avant à conteneurs.
-  Et en faisant le lot 5.5 : un article qui agit comme un bouton, avec sa propre variable, pour tous ou au choix de
-  chacun — les deux réponses de la carte du 29 décembre, 8 h 23, qu'il n'a pas choisies — ; des sous-menus ; une case
-  cochée, une icône, un raccourci, une lettre soulignée dans un menu ; un menu au clic droit sur un élément ; un article
-  que le diagramme grise, cache ou renomme pendant l'exécution ; une barre de menus qui pousse les autres éléments au
-  lieu de les couvrir, et qui suit la fenêtre du programme quand on l'agrandit ; une fonction de `filaire` qui choisit
-  un article.
+- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau, les onglets et la barre de
+  menus aussi, dans une vue web et sur la face-avant (lots 5.4 et 5.5, le 29 décembre). Restent la table (un tableau de
+  clusters réglé case par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de
+  tabulation sur la face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition,
+  eux, y sont depuis le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une
+  énumération (des boutons radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une
+  glissière, une échelle logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant
+  le lot 5.2 : la plus petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe
+  dans la fenêtre, aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour
+  ranger. Et en faisant le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le
+  souligné ; le style du trait d'une bordure ; une taille et une graisse pour le libellé ; une apparence par état (une
+  couleur à vrai, une autre à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments. Et en faisant
+  le lot 5.4 : un panneau que celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les
+  deux réponses de la carte du 29 décembre qu'il n'a pas choisies — ; un conteneur dont le contenu défile ; un élément
+  sur plusieurs onglets ; un onglet grisé ou caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on
+  ajoute ou qu'on réordonne pendant l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la
+  taille de son contenu. Et, pour la face-avant : un élément ajouté droit dans un conteneur depuis le menu de la
+  feuille ; copier ou dupliquer un conteneur ; une variable locale qui dit l'onglet sans être posée ; un exemple qui
+  montre une face-avant à conteneurs. Et en faisant le lot 5.5 : un article qui agit comme un bouton, avec sa propre
+  variable, pour tous ou au choix de chacun — les deux réponses de la carte du 29 décembre, 8 h 23, qu'il n'a pas
+  choisies — ; des sous-menus ; une case cochée, une icône, un raccourci, une lettre soulignée dans un menu ; un menu au
+  clic droit sur un élément ; un article que le diagramme grise, cache ou renomme pendant l'exécution ; une barre de
+  menus qui pousse les autres éléments au lieu de les couvrir, et qui suit la fenêtre du programme quand on l'agrandit ;
+  une fonction de `filaire` qui choisit un article. Et, pour la face-avant : un exemple qui montre une face-avant à
+  barre de menus ; copier ou dupliquer une barre ; son rang dans l'ordre de tabulation.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -273,8 +274,13 @@ choisi) et `web/style.css` (« Une barre de menus ») ; `web/js/vue.js` (`startM
 page ; c'est `web/js/designer.js` qui colle : tout geste y passe par `changeView`, qui remet à son bord chaque barre
 collée que le geste n'a pas lui-même déplacée. Elle se lit dans `src/view.cpp` (`readMenus` ; `viewLinks` pour sa
 variable). Deux suites la tiennent, mesures comprises (`docs/architecture.md` § 4, « Barre de menus ») :
-`tests/test_vue_menus.py`, `tests/test_ui_vue_menus.py`. La face-avant d'un VI ne l'a pas encore : le format 49 des VI
-lui est gardé.
+`tests/test_vue_menus.py`, `tests/test_ui_vue_menus.py`.
+La même barre sur la face-avant d'un VI : `web/js/sheet.js` (`wireBar`, `articleTeller`) la fait vivre ;
+`web/js/face.js` la pose, la lie et la colle — tout geste y passe par `changeFace` — ; `src/model.cpp`
+(`settlePanelHolders`, `panelMenus`) et `web/js/doc.js` (`settledMenus`) la lisent de même : le format 49 des VI. Ce que
+les deux éditeurs font d'une barre — la garder collée, ses menus, leur part de la fiche — est dans
+`web/js/menuedit.js`, à qui chacun dit ce qui lui est propre (`host`). Sa variable s'y appelle `menuVar`. Deux suites :
+`tests/test_face_menus.py`, `tests/test_ui_face_menus.py`.
 
 **À lui demander.** Pour le tableur et l'arbre : quelles données ils montrent — un tableau
 de clusters, un tableau à deux dimensions, un dictionnaire. Les deux cartes du 29 décembre ont leur réponse, donnée le

@@ -3,7 +3,8 @@ format (docs/architecture.md, § 4) ; un clic sur un titre déroule son menu, au
 coupe —, vers l'intérieur de la fenêtre quel que soit le bord où la barre est collée, et sans en sortir ; l'article
 choisi arrive au diagramme par la variable de la barre, à chaque fois, et à la page par l'événement « filaire-menu » ; un
 article grisé ne se choisit pas ; un article peut mener à un écran, et suit alors la règle d'un bouton d'écran ; le
-clavier ; une barre grisée ou invisible ; une fenêtre mise à l'échelle ; un navigateur sans l'API Popover.
+clavier ; une barre grisée ou invisible ; une fenêtre mise à l'échelle ; un menu plus haut que la fenêtre ; un navigateur
+sans l'API Popover.
 
 Puis dans l'éditeur, onglet « Vue web » : la palette a sa barre de menus ; elle se pose collée au bord haut de la fenêtre,
 ou du conteneur où on la lâche ; sa fiche règle ses menus, ses articles et ses séparateurs, son bord et sa variable ; le
@@ -76,6 +77,13 @@ ALLER = [{"id": "aller", "title": "Aller", "items": [{"id": "debut", "title": "A
          {"id": "fin", "title": "Réglages", "to": "reglages"}]
 A_ECRANS = [{"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 500, "h": 30, "menus": ALLER}, ELEMENTS[1], ELEMENTS[2]] + [
     {"id": "ici-" + e["id"], "kind": "label", "screen": e["id"], "x": 20, "y": 200, "text": "Ici : " + e["id"]} for e in ECRANS]
+# Une vue qui se met à l'échelle de sa fenêtre : un menu de quarante articles, plus haut qu'elle ; une barre aux grandes
+# lettres.
+LONGUES = [{"id": "menus", "kind": "menu", "var": "écran", "x": 0, "y": 0, "w": 500, "h": 30, "menus": [
+                {"id": "liste", "title": "Liste", "items": [{"id": f"a{k}", "title": f"Article {k}"} for k in range(1, 41)]}, {"id": "aide", "title": "Aide"}]},
+           {"id": "grande", "kind": "menu", "var": "écran", "x": 0, "y": 30, "w": 500, "h": 64, "size": 48, "menus": [
+                {"id": "gros", "title": "Gros", "items": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]}]},
+           *({**e, "y": e["y"] + 100} for e in ELEMENTS[1:])]
 # Ce que la page note des articles choisis, pour l'essai.
 ECOUTE = "window.choix = []; document.addEventListener('filaire-menu', (e) => window.choix.push(e.detail.menu + ' : ' + e.detail.article));"
 # Un navigateur d'avant l'API Popover : ses deux méthodes n'existent pas.
@@ -90,6 +98,7 @@ class Programmes:
         "Bords": lambda: modele(elements=aux_quatre_bords()),
         "Echelle": lambda: modele("écran", elements=FENETRE, window={"fit": "scale"}),
         "Ecrans": lambda: modele("écran", elements=A_ECRANS, screens=ECRANS),
+        "Longues": lambda: modele("écran", elements=LONGUES, window={"fit": "scale"}),
     }
 
     def __init__(self, racine):
@@ -501,6 +510,52 @@ def test_la_barre_dans_une_fenetre_a_l_echelle(programmes, fenetre):
     assert prend(page, "quitter") == {"id": "ecran", "value": "quitter"}
     deroule(page, "outils", "petite")
     assert cadre(page, '#petite .fd-menu-list[data-menu="outils"]') == [337, 165, 224, 327.6]
+    ferme(page)
+
+
+def test_un_menu_plus_haut_que_la_fenetre(programmes, fenetre):
+    """Un menu de quarante articles, dans une fenêtre qui ne peut pas les montrer : sa liste s'arrête aux neuf dixièmes de
+    la hauteur de la fenêtre, à son échelle aussi, et défile. Au clavier, l'article où l'on arrive est toujours en vue :
+    Fin mène au dernier, Haut à celui d'avant sans rien faire défiler, Début au premier ; Haut, depuis le premier, revient
+    au dernier. Déroulée de nouveau, la liste repart de son début. De grandes lettres font des articles de leur taille
+    plus 14 px, pas davantage."""
+    i, page, _ = fenetre(programmes["Longues"], largeur=700, hauteur=532)
+    expect(titre(page, "liste")).to_be_visible()
+    lu = """() => { const l = document.querySelector('#menus .fd-menu-list[data-menu="liste"]'), r = l.getBoundingClientRect(), a = document.activeElement.getBoundingClientRect();
+        return { haut: Math.round(r.top), hauteur: Math.round(r.height), defile: l.scrollHeight > l.clientHeight, debut: l.scrollTop === 0, fin: l.scrollTop + l.clientHeight >= l.scrollHeight - 1,
+                 entier: a.top >= r.top - 0.5 && a.bottom <= r.bottom + 0.5, place: Math.round(l.scrollTop) }; }"""
+    deroule(page, "liste")
+    vu = page.evaluate(lu)
+    assert vu["haut"] == 41 and vu["hauteur"] == round(532 * 0.9) and vu["defile"] and vu["debut"]
+    presse(page, "ArrowDown", ["menus", "a1"])
+    assert page.evaluate(lu) == {**vu, "entier": True}
+    presse(page, "End", ["menus", "a40"])
+    bout = page.evaluate(lu)
+    assert bout["entier"] and bout["fin"] and not bout["debut"]
+    presse(page, "ArrowUp", ["menus", "a39"])
+    assert page.evaluate(lu) == bout
+    presse(page, "Home", ["menus", "a1"])
+    assert page.evaluate(lu) == {**vu, "entier": True}
+    presse(page, "ArrowUp", ["menus", "a40"])
+    assert page.evaluate(lu) == bout
+    # À mi-chemin : la liste ne défile que de ce qu'il faut.
+    presse(page, "Home", ["menus", "a1"])
+    for k in range(2, 21):
+        presse(page, "ArrowDown", ["menus", f"a{k}"])
+    milieu = page.evaluate(lu)
+    assert milieu["entier"] and not milieu["debut"] and not milieu["fin"]
+    # Refermée, puis déroulée à la souris : de son début.
+    presse(page, "End", ["menus", "a40"])
+    presse(page, "Escape", ["menus", "liste"])
+    referme(page)
+    deroule(page, "liste")
+    assert page.evaluate(lu)["debut"]
+    page.keyboard.press("Escape")
+    referme(page)
+    # De grandes lettres : 48 px, des articles de 62, à l'échelle de la fenêtre.
+    deroule(page, "gros", "grande")
+    assert [cadre(page, f'#grande .fd-menu-item[data-article="{a}"]')[3] for a in ("un", "deux")] == [86.8, 86.8]
+    assert liste(page, "gros", "grande").evaluate("(l) => l.scrollHeight <= l.clientHeight && [...l.children].every((n) => n.scrollHeight <= n.clientHeight)")
     ferme(page)
 
 

@@ -132,7 +132,7 @@ const char* const kPinEventValue = "value";
 const char* const kPinEventBefore = "before";
 const char* const kPinEventTime = "time";
 
-const int kViFormat = 48;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 49;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -192,12 +192,14 @@ namespace {
 //   47 : nœud « Propriétés » d'un élément de l'IHM (« ihmprop ») : sa cible (« var », « global », « element » ou
 //        « decor ») et ses lignes (« items ») ;
 //   48 : sur la face-avant, un panneau et des onglets (« kind » : « panel », « tabs » ; leurs « pages », « side »,
-//        « pageVar »), et ce qui est posé dedans (« in », « page » d'un élément de « panel »).
+//        « pageVar »), et ce qui est posé dedans (« in », « page » d'un élément de « panel ») ;
+//   49 : sur la face-avant, une barre de menus (« kind » : « menu » ; ses « menus », « dock », « menuVar »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
 // (view.cpp).
 const std::size_t kMaxPanelPages = 100;   // les onglets d'un décor « tabs »
+const std::size_t kMaxPanelMenus = 200;   // les menus d'une barre de menus (format 49), leurs articles et leurs séparateurs
 const int kMaxPanelDepth = 8;             // les conteneurs autour d'un élément, l'un dans l'autre
 // L'IHM du programme (0.61) : les bornes de ce qu'un VI en enregistre.
 const std::size_t kMaxIhmTitle = 200;   // les octets du titre de la fenêtre
@@ -675,21 +677,55 @@ void writeDiagram(std::string& s, const Diagram& d, int indent)
     s += d.wires.empty() ? "]\n" : "\n" + pad + "]\n";
 }
 
-// Le nom d'un onglet : celui d'un élément d'une vue (view.cpp) — une lettre, puis des lettres sans accent, des chiffres,
-// « - » et « _ », quarante au plus, sans commencer par « filaire ».
-bool isPageName(const std::string& id)
-{
-    const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
-    if (id.empty() || id.size() > 40 || !letter(id[0]) || startsWith(toLowerAscii(id), "filaire")) return false;
-    return std::all_of(id.begin(), id.end(), [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
-}
-
 // Un décor qui contient d'autres éléments : un panneau, des onglets.
 bool holdsPanelItems(const PanelItem& item)
 {
     if (item.id.empty()) return false;
     const std::string kind = item.data["kind"].asString();
     return kind == "panel" || kind == "tabs";
+}
+
+// Une barre de menus (format 49).
+bool isPanelMenu(const PanelItem& item) { return !item.id.empty() && item.data["kind"].asString() == "menu"; }
+
+// Les menus d'une barre de menus sur la face-avant : ceux d'une vue (readMenus, view.cpp), sans l'écran où mène un
+// article — une face-avant n'en a pas. Un menu dit son nom, son titre, s'il est grisé, et ses « items » : des articles,
+// qui disent de même les leurs, et des séparateurs ({ "sep": true }). Ce qui ne tient pas est écarté : un nom qui ne
+// convient pas, ou qui sert déjà dans la barre ; une ligne de trop.
+Json panelMenus(const Json& said)
+{
+    std::set<std::string> names;
+    std::size_t lines = 0;
+    const auto entry = [&](const Json& ej, Json& out) {
+        const std::string id = ej["id"].asString();
+        if (lines >= kMaxPanelMenus || !ej["id"].isString() || !isItemName(id) || !names.insert(id).second) return false;
+        ++lines;
+        out = Json::object();
+        out.set("id", Json(id));
+        if (ej["title"].isString() && !ej["title"].asString().empty()) out.set("title", ej["title"]);
+        if (ej["dimmed"].asBool()) out.set("dimmed", Json(true));
+        return true;
+    };
+    Json menus = Json::array();
+    for (const Json& mj : said.items()) {
+        Json menu;
+        if (!entry(mj, menu)) continue;
+        Json articles = Json::array();
+        for (const Json& aj : mj["items"].items()) {
+            Json article = Json::object();
+            if (aj["sep"].asBool()) {
+                if (lines >= kMaxPanelMenus) break;
+                ++lines;
+                article.set("sep", Json(true));
+            } else if (!entry(aj, article)) {
+                continue;
+            }
+            articles.push(article);
+        }
+        if (articles.size() > 0) menu.set("items", articles);
+        menus.push(menu);
+    }
+    return menus;
 }
 
 // Un panneau, des onglets sur la face-avant (format 48), tels que l'éditeur les lit aussi (settleHolders, web/js/doc.js).
@@ -701,12 +737,27 @@ bool holdsPanelItems(const PanelItem& item)
 // est écarté : l'élément est alors sur la feuille. Les deux règles qui gardent un arbre sont celles des vues
 // (readHolders, view.cpp) : dans l'ordre de la liste, l'élément qui fermerait une boucle ; puis, de la feuille vers le
 // fond, celui qui aurait plus de huit conteneurs autour de lui.
+// Et une barre de menus (format 49) : ses « menus » (panelMenus), le bord où elle se colle (« dock » : « bottom »,
+// « left », « right » ; en haut, d'office, ne s'écrit pas) et la variable qui reçoit le nom de l'article choisi
+// (« menuVar », comme « pageVar »).
 void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::string>& variables, const std::set<std::string>& globals)
 {
     const auto keyOf = [](const PanelItem& item) { return !item.var.empty() ? "v\n" + item.var : !item.global.empty() ? "g\n" + item.global : "d\n" + item.id; };
+    // La variable que nomme un décor sous cette clé : une du VI, ou une globale posée sur sa face-avant ; sinon, rien.
+    const auto settleVar = [&](PanelItem& item, const char* key) {
+        const std::string id = item.data[key].asString();
+        if (!item.data[key].isString() || (!variables.count(id) && !globals.count(id))) item.data.remove(key);
+    };
     std::map<std::string, std::size_t> holders;   // la clé d'un décor qui contient -> son rang dans la liste
     for (std::size_t k = 0; k < panel.size(); ++k) {
         PanelItem& item = panel[k];
+        if (isPanelMenu(item)) {
+            if (const Json menus = panelMenus(item.data["menus"]); menus.size() > 0) item.data.set("menus", menus);
+            else item.data.remove("menus");
+            const std::string dock = item.data["dock"].asString();
+            if (dock != "bottom" && dock != "left" && dock != "right") item.data.remove("dock");
+            settleVar(item, "menuVar");
+        }
         if (!holdsPanelItems(item)) continue;
         holders[keyOf(item)] = k;
         if (item.data["kind"].asString() != "tabs") continue;
@@ -714,7 +765,7 @@ void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::strin
         std::set<std::string> names;
         for (const Json& pj : item.data["pages"].items()) {
             const std::string id = pj["id"].asString();
-            if (pages.size() >= kMaxPanelPages || !pj["id"].isString() || !isPageName(id) || !names.insert(id).second) continue;
+            if (pages.size() >= kMaxPanelPages || !pj["id"].isString() || !isItemName(id) || !names.insert(id).second) continue;
             Json page = Json::object();
             page.set("id", Json(id));
             if (pj["title"].isString() && !pj["title"].asString().empty()) page.set("title", pj["title"]);
@@ -724,8 +775,7 @@ void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::strin
         else item.data.remove("pages");
         const std::string side = item.data["side"].asString();
         if (side != "bottom" && side != "left" && side != "right" && side != "none") item.data.remove("side");
-        const std::string teller = item.data["pageVar"].asString();
-        if (!item.data["pageVar"].isString() || (!variables.count(teller) && !globals.count(teller))) item.data.remove("pageVar");
+        settleVar(item, "pageVar");
     }
     // Qui est dans quoi : la clé d'un élément -> celle de son conteneur.
     std::map<std::string, std::string> inside;
@@ -854,7 +904,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         if (!item.global.empty()) placedGlobals.insert(item.global);
         out.panel.push_back(std::move(item));
     }
-    settlePanelHolders(out.panel, varIds, placedGlobals);   // un panneau, des onglets, ce qu'ils contiennent (format 48)
+    settlePanelHolders(out.panel, varIds, placedGlobals);   // un panneau, des onglets, ce qu'ils contiennent (format 48) ; une barre de menus (49)
     nameDecors(out.panel);
     // L'IHM du programme (0.61) : ce qu'on en connaît, et rien d'autre. Une zone se mesure en pixels entiers ; la commande
     // d'arrêt doit être une variable du VI, ou une variable globale posée sur sa face-avant (format 45).
@@ -1418,8 +1468,13 @@ bool Vi::hasPanelHolders() const
     return false;
 }
 
+// Ce que le format 49 apporte aux VI : une barre de menus sur la face-avant. Une version antérieure la garderait sans
+// la dessiner, et rien ne choisirait plus ses articles.
+bool Vi::hasPanelMenus() const { return std::any_of(panel.begin(), panel.end(), isPanelMenu); }
+
 int Vi::format() const
 {
+    if (hasPanelMenus()) return 49;
     if (hasPanelHolders()) return 48;
     if (hasIhmProperties()) return 47;
     if (hasEvents()) return 46;

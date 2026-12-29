@@ -19,7 +19,8 @@
 //
 // Après la 0.62 (format 48 des VI), deux décors contiennent d'autres éléments : le panneau et les onglets (« Un panneau,
 // des onglets », plus bas). On y dépose un élément à la souris, on l'en sort de même ; il se déplace, se grise, se cache
-// et se supprime avec eux.
+// et se supprime avec eux. Un troisième porte des menus (format 49) : la barre de menus (« Les barres de menus »), que
+// l'on règle comme dans une vue web (menuedit.js).
 
 import { h, put, snap, clamp } from './util.js';
 import {
@@ -32,11 +33,13 @@ import { field, textInput, select, arrangeButtons } from './fields.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
+import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
   holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH,
+  innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller,
 } from './sheet.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
@@ -92,7 +95,7 @@ export function placeGlobal(doc, id, control, place = {}) {
   const g = doc.globals().find((x) => x.id === id);
   if (!g || doc.variable(id) || doc.panelItem('g:' + id) || !onPanel(g.type)) return;
   doc.faceMode = 'edit';
-  doc.change(() => {
+  changeFace(doc, () => {
     doc.setPanelItem('g:' + id, { ...place, role: control && !g.const ? 'control' : null });
     doc.faceSel = new Set(['g:' + id]);
   });
@@ -174,7 +177,7 @@ function rehome(doc, moves) {
     toast(TOO_DEEP, 'error');
     return false;
   }
-  doc.change(() => {
+  changeFace(doc, () => {
     for (const m of moves) {
       const patch = { x: Math.max(0, Math.round(m.x)), y: Math.max(0, Math.round(m.y)) };
       if (m.into !== undefined) Object.assign(patch, { in: m.into ? m.into.slice(2) : null, page: m.into && m.page ? m.page : null });
@@ -245,7 +248,7 @@ function addTab(doc, key) {
     toast(`Des onglets en ont ${PAGES_MAX} au plus.`, 'error');
     return;
   }
-  doc.change(() => {
+  changeFace(doc, () => {
     const item = doc.panelItem(key);
     const id = freeTab(item);
     item.pages = [...pagesOf(item), { id, title: `Onglet ${id.slice(6)}` }];
@@ -267,7 +270,7 @@ function editTab(doc, key, id, patch) {
     emit('selection');   // le champ reprend le nom de l'onglet
     return;
   }
-  doc.change(() => {
+  changeFace(doc, () => {
     const item = doc.panelItem(key);
     const list = pagesOf(item);
     const p = list.find((x) => x.id === id);
@@ -292,7 +295,7 @@ function moveTab(doc, key, id, by) {
   const now = doc.panelItem(key);
   const k = now?.kind === 'tabs' ? pagesOf(now).findIndex((p) => p.id === id) : -1;
   if (k < 0 || k + by < 0 || k + by >= pagesOf(now).length) return;
-  doc.change(() => {
+  changeFace(doc, () => {
     const item = doc.panelItem(key);
     const list = pagesOf(item);
     for (const other of doc.panel) {
@@ -314,7 +317,7 @@ function removeTab(doc, key, id) {
   const inside = faceHolders(items);
   const on = items.filter((it) => inside.get(it.key) === key && pageIn(it.item, now) === id).map((it) => it.key);
   let gone = 0;
-  doc.change(() => {
+  changeFace(doc, () => {
     const out = discard(doc, on);
     gone = out.length;
     // Une entrée, une sortie retirée avec son onglet n'y reviendra pas : elle se remettra à sa place d'office.
@@ -328,6 +331,131 @@ function removeTab(doc, key, id) {
   });
   emit('selection');
   if (gone) toast(`L'onglet est retiré, avec ${gone > 1 ? `ses ${gone} éléments` : 'son élément'}. Ctrl+Z le rend.`, 'info', 6000);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les barres de menus (format 49)
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Une barre se colle au bord de ce qui la tient, comme dans une vue web : l'intérieur d'un panneau ou d'onglets ; sur
+// la feuille, la fenêtre du programme, quand cette face-avant en est l'IHM — la zone qu'elle lui donne. Sinon la
+// feuille n'a pas de bord : la barre y reste où on la pose. Choisir un article dit son nom à la variable de la barre
+// (« menuVar ») : une commande de texte de cette face-avant.
+
+// Les barres de la face-avant, dans l'ordre du dessin, chacune avec sa pièce (eachBarRoom, sheet.js) — rien, sur une
+// feuille sans fenêtre. visit(barre, pièce, où) la range s'il y a lieu, et dit si elle y est collée ; où : ce qui la
+// tient et son onglet, en un texte.
+function barRooms(doc, visit) {
+  const items = faceItems(doc).filter((it) => !it.hidden);
+  const byKey = new Map(items.map((it) => [it.key, it]));
+  const inside = faceHolders(items);
+  const holderOf = (item) => byKey.get(inside.get(panelKey(item)));
+  const zone = frameOf(doc);
+  const together = (a, b) => {
+    const holder = holderOf(a);
+    return holder === holderOf(b) && (holder?.decor !== 'tabs' || pageIn(a, holder.item) === pageIn(b, holder.item));
+  };
+  eachBarRoom(items.filter((it) => it.decor === 'menu').map((it) => it.item), (item) => (holderOf(item) ? innerRoom(holderOf(item).item) : zone), together,
+    (item, room) => visit(item, room, `${inside.get(panelKey(item)) || (zone ? 'zone' : '')}\n${item.page || ''}`));
+}
+
+// La pièce d'une barre, d'après la face-avant telle qu'elle est ; rien : elle n'a pas de bord où se coller.
+function roomOf(doc, item) {
+  let found = null;
+  barRooms(doc, (bar, room) => {
+    if (bar === item) found = room;
+    return !!room && isDocked(bar, room);
+  });
+  return found;
+}
+
+// Un geste sur la face-avant, qui s'annule. Tous passent par ici : une barre de menus collée à son bord y reste
+// (keepDocked, menuedit.js), et la variable qu'aucune barre, qu'aucun onglet ne nomme plus s'en va si elle n'était ici
+// que pour eux (dropTeller).
+function changeFace(doc, fn) {
+  doc.change(() => {
+    const told = () => new Set(doc.panel.flatMap((item) => [item.menuVar, item.pageVar]).filter(Boolean));
+    const before = told();
+    if (doc.panel.some((item) => item.kind === 'menu')) keepDocked((visit) => barRooms(doc, visit), () => fn(doc));
+    else fn(doc);
+    const after = told();
+    for (const id of before) {
+      if (!after.has(id)) dropTeller(doc, id);
+    }
+  });
+}
+
+// Ce que la face-avant dit d'une barre à l'éditeur de ses menus (menuedit.js). L'entrée que sa fiche règle — un menu,
+// un article, un séparateur — est retenue par le document (doc.faceMenus) ; tant que la barre est seule choisie, la
+// feuille déroule le menu de cette entrée, et un clic y en choisit une autre.
+const menuHost = (doc) => ({
+  prefix: 'fa',
+  picked: doc.faceMenus,
+  item: (key) => {
+    const item = doc.panelItem(key);
+    return item?.kind === 'menu' ? item : null;
+  },
+  change: (fn) => changeFace(doc, fn),
+  room: (item) => roomOf(doc, item),
+  again: () => {
+    paintSelection();
+    emit('selection');
+  },
+});
+
+// Une barre de menus de plus, choisie : collée en haut de la fenêtre du programme si cette face-avant en est l'IHM,
+// sinon là où l'on a cliqué.
+function addBar(doc, place) {
+  doc.faceMode = 'edit';
+  changeFace(doc, () => {
+    const item = doc.addPanelDecor('menu', { ...place, w: 320, h: 30, menus: firstMenus() });
+    const room = roomOf(doc, item);
+    if (room) Object.assign(item, dockedRect(item, room));
+    doc.faceSel = new Set(['d:' + item.id]);
+  });
+  emit('selection');
+}
+
+// La variable qui reçoit le nom de l'article choisi est une commande de cette face-avant. Une variable locale, une
+// variable globale du projet qu'on n'y a pas posée y vient sans se montrer (« hidden ») : c'est la barre qui la règle.
+// Le menu de la feuille la montre, si on le veut (« Remettre ») ; sinon, elle s'en va avec la dernière barre qui la
+// nomme.
+const tellerKey = (doc, id) => (doc.variable(id) ? 'v:' : 'g:') + id;
+const placedByChoice = (doc, id) => !doc.variable(id) || doc.variable(id).scope === 'local';
+function placeTeller(doc, id) {
+  if (!doc.variable(id) && !doc.globals().some((g) => g.id === id)) return;
+  if (placedByChoice(doc, id) && !doc.panelItem(tellerKey(doc, id))) doc.setPanelItem(tellerKey(doc, id), { role: 'control', hidden: true });
+}
+function dropTeller(doc, id) {
+  if (placedByChoice(doc, id) && doc.panelItem(tellerKey(doc, id))?.hidden) doc.dropPanelItem(tellerKey(doc, id));
+}
+
+// Lie une barre à la variable qui recevra le nom de l'article choisi ; '' : à aucune.
+function bindMenu(doc, key, id) {
+  changeFace(doc, () => {
+    if (id) placeTeller(doc, id);
+    doc.setPanelItem(key, { menuVar: id });
+  });
+}
+
+// L'accès à une variable qu'on vient de créer, posé sur le diagramme, sous ce qui s'y trouve. À appeler dans un geste.
+function placeAccess(doc, v, access) {
+  const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
+  const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
+  doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: v.id, access });
+}
+
+// Crée la variable d'une barre : une variable locale de texte, et sa lecture sur le diagramme.
+function newTeller(doc, key) {
+  let made = null;
+  changeFace(doc, () => {
+    made = doc.addVariable({ name: doc.uniqueVariableName('article'), type: 'string', scope: 'local', default: '' });
+    placeAccess(doc, made, 'read');
+    placeTeller(doc, made.id);
+    doc.setPanelItem(key, { menuVar: made.id });
+  });
+  emit('selection');
+  toast(`« ${made.name} » est créée, une variable locale de texte. Sa lecture est posée sur le diagramme, sous le reste : elle rend le nom de l'article choisi.`, 'info', 9000);
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -438,18 +566,33 @@ function zoneFrame(z, editing) {
     editing ? ['e', 's', 'se'].map((g) => h('span', { class: 'face-zone-grip ' + g, dataset: { zone: g }, title: 'Faire glisser pour changer la taille de la zone' })) : null);
 }
 
-// La zone qui entoure les éléments dessinés, à la grille, avec une marge ; celle d'office s'il n'y en a pas.
-function zoneAround() {
-  if (!els.size) return { ...IHM_ZONE };
-  const r = extentOf(els);
-  const x = Math.max(0, Math.floor((r.left - 20) / GRID) * GRID);
-  const y = Math.max(0, Math.floor((r.top - 20) / GRID) * GRID);
-  return { x, y, w: clamp(Math.ceil((r.right + 20 - x) / GRID) * GRID, IHM_MIN, IHM_MAX), h: clamp(Math.ceil((r.bottom + 20 - y) / GRID) * GRID, IHM_MIN, IHM_MAX) };
+// La zone qui entoure les éléments dessinés, à la grille, avec une marge ; celle d'office s'il n'y en a pas. Les barres
+// de menus collées à ses bords — ou qui s'y colleront, quand la fenêtre arrive — n'en sont pas : elle leur garde leur
+// place, au-delà de la marge.
+function zoneAround(doc) {
+  const inside = insideOf(doc);
+  const bars = new Set();
+  const edge = { top: 0, bottom: 0, left: 0, right: 0 };
+  barRooms(doc, (bar, room) => {
+    const stuck = !room || isDocked(bar, room);
+    if (stuck && !inside.has(panelKey(bar))) {
+      bars.add(panelKey(bar));
+      edge[dockOf(bar)] += thickOf(bar) || 0;
+    }
+    return !!room && stuck;
+  });
+  const rest = new Map([...els].filter(([key]) => !bars.has(key)));
+  if (!rest.size) return { ...IHM_ZONE };
+  const r = extentOf(rest);
+  const x = Math.max(0, Math.floor((r.left - 20 - edge.left) / GRID) * GRID);
+  const y = Math.max(0, Math.floor((r.top - 20 - edge.top) / GRID) * GRID);
+  const side = (far) => clamp(Math.ceil(far / GRID) * GRID, IHM_MIN, IHM_MAX);
+  return { x, y, w: side(r.right + 20 + edge.right - x), h: side(r.bottom + 20 + edge.bottom - y) };
 }
 
 // Règle l'IHM ; la première fois, sa zone est celle qui entoure les éléments.
 function setIhm(doc, patch) {
-  doc.change(() => doc.setIhm(doc.ihm ? patch : { zone: zoneAround(), ...patch }));
+  changeFace(doc, () => doc.setIhm(doc.ihm ? patch : { zone: zoneAround(doc), ...patch }));
   emit('selection');   // la fiche montre la fenêtre
 }
 
@@ -489,7 +632,7 @@ function dragZone(doc, e, part) {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     if (z.x === from.x && z.y === from.y && z.w === from.w && z.h === from.h) return;
-    doc.change(() => doc.setIhm({ zone: z }));
+    changeFace(doc, () => doc.setIhm({ zone: z }));
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
@@ -522,7 +665,7 @@ function ihmSheet(rootEl, doc) {
     h('div', { class: 'insp-sides' }, side('x', 'Gauche', 'Le bord gauche de la zone sur la face-avant.'), side('y', 'Haut', 'Son bord haut.')),
     h('p', { class: 'insp-hint' }, 'La fenêtre montre ce cadre et rien d\'autre : ce qui est dehors reste pour le labo. En mode « Modifier », son étiquette le déplace, ses poignées le redimensionnent.'),
     h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', 'data-key': 'ihm-fit', onclick: () => setIhm(doc, { zone: zoneAround() }) }, 'Ajuster aux éléments')),
+      h('button', { type: 'button', 'data-key': 'ihm-fit', onclick: () => setIhm(doc, { zone: zoneAround(doc) }) }, 'Ajuster aux éléments')),
     field('Au démarrage', select('ihm-start', ihm.start ?? '', [['', 'Fenêtre à la taille de la zone'], ['maximized', 'Fenêtre agrandie'], ['fullscreen', 'Plein écran']],
       (v) => setIhm(doc, { start: v })), 'En plein écran, la fenêtre n\'a ni barre de titre ni croix : rien à déplacer, à réduire ou à fermer d\'un clic. Alt+F4 la ferme ; prévoyez un bouton « Arrêter ».'),
     field('Contenu de la fenêtre', select('ihm-scale', ihm.fit === 'scale' ? 'scale' : '', [['', 'À sa taille'], ['scale', 'À l\'échelle de la fenêtre']],
@@ -543,6 +686,12 @@ function paintSelection() {
     emit('selection');
   }
   for (const [key, e] of els) e.box.classList.toggle('selected', doc.faceMode === 'edit' && doc.faceSel.has(key));
+  // D'une barre de menus choisie seule, la feuille déroule le menu qu'on règle dans sa fiche, et y cerne ce qu'on règle.
+  for (const [key, e] of doc.faceMode === 'edit' ? els : []) {
+    if (e.it.decor !== 'menu') continue;
+    const now = doc.faceSel.size === 1 && doc.faceSel.has(key) ? shownEntryOf(doc.faceMenus, key, e.it.item) : null;
+    unfoldIn(e.box, e.it.item, now ? now.menu : -1, now ? now.line : -1);
+  }
   // « Aligner… », dans la barre, suit ce qui est choisi.
   const align = document.getElementById('face-align');
   if (align) align.disabled = !arrangeable(doc);
@@ -638,7 +787,7 @@ function defaultsMenu(doc, x, y) {
     {
       label: 'Prendre les valeurs actuelles comme valeurs initiales',
       disabled: !controls.some((it) => doc.faceNow.has(it.v.id) && !isScalarCluster(it.type)),
-      action: () => doc.change(() => {
+      action: () => changeFace(doc, () => {
         for (const it of controls) {
           if (!doc.faceNow.has(it.v.id) || isScalarCluster(it.type) || isImage(it.type) || isSound(it.type)) continue;
           const value = doc.faceNow.get(it.v.id);
@@ -893,6 +1042,9 @@ function onSheetDown(e) {
   const grip = e.target.closest('.face-grip')?.dataset.grip;
   // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, la feuille montre son contenu.
   const tab = grip ? null : e.target.closest('.fd-tab[data-onglet]');
+  // L'entrée pressée, dans une barre de menus : relâchée sans avoir bougé, sa fiche la règle, et la feuille déroule son
+  // menu.
+  const entry = grip || e.shiftKey || e.ctrlKey || e.metaKey ? '' : entryAt(box, e.clientX, e.clientY);
   // Ce qu'on déplace : ce qui est choisi, hors ce qu'un conteneur choisi contient déjà — cela le suit. Chacun avec sa
   // place sur la feuille, le coin d'où sa place se compte, et ce qui le contient.
   const inside = insideOf(doc);
@@ -946,12 +1098,15 @@ function onSheetDown(e) {
     window.removeEventListener('pointerup', up);
     if (!changed) {
       if (tab) showTab(doc, key, tab.dataset.onglet);
+      else if (entry) showEntry(menuHost(doc), key, entry);
       return;
     }
     if (grip) {
-      doc.change(() => {
+      changeFace(doc, () => {
         const r = rectOf(box);   // comptée d'où il est posé : la feuille, ou l'intérieur de son conteneur
-        doc.setPanelItem(key, { x: snap(r.x, GRID), y: snap(r.y, GRID), w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
+        // Celui que la feuille rangeait d'office prend la place où il est ; les autres gardent la leur, au pixel.
+        const place = box.classList.contains('auto') ? { x: snap(r.x, GRID), y: snap(r.y, GRID) } : {};
+        doc.setPanelItem(key, { ...place, w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
       });
       return;
     }
@@ -1077,7 +1232,7 @@ const chosenCount = (doc) => {
 function arrange(doc, changes, patch) {
   if (!changes.length) return;
   const said = new Map(changes);
-  doc.change(() => {
+  changeFace(doc, () => {
     for (const e of els.values()) {
       const key = e.it.key;
       const auto = e.box.classList.contains('auto');
@@ -1172,11 +1327,13 @@ function onContext(e) {
       },
     },
     ...(styles.length > 1 ? ['-', ...styles.map(([id, name]) => ({
-      label: name, checked: it.style === id, action: () => doc.change(() => doc.setPanelItem(key, { style: id, w: null, h: null })),
+      label: name, checked: it.style === id, action: () => changeFace(doc, () => doc.setPanelItem(key, { style: id, w: null, h: null })),
     }))] : []),
     '-',
     editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
     editing && it.decor === 'tabs' ? { key: 'fc-tab-add', label: 'Ajouter un onglet', action: () => addTab(doc, key) } : null,
+    editing && it.decor === 'menu' && doc.faceSel.size === 1 ? { key: 'fc-menu-add', label: 'Ajouter un menu', action: () => addMenu(menuHost(doc), key) } : null,
+    editing && it.decor === 'menu' && doc.faceSel.size === 1 && menusOf(it.item).length ? { key: 'fc-menu-article', label: 'Ajouter un article', action: () => addArticle(menuHost(doc), key) } : null,
     held.length ? { key: 'fc-out', label: holder ? `Sortir de « ${holder.item.name} »` : 'Sortir de leur conteneur', action: () => moveOut(doc, held) } : null,
     tabs.length > 1 ? {
       label: 'Mettre sur l\'onglet',
@@ -1191,7 +1348,7 @@ function onContext(e) {
     } : null,
     it.decor || !shownOnDiagram(doc, it) ? null : { label: 'Montrer sur le diagramme', action: () => showOnDiagram(doc, it.v.id) },
     it.decor || it.v.scope !== 'global' ? null : { label: 'Ouvrir les variables globales', action: () => openGlobals(doc.project) },
-    it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => doc.change(() => doc.setPanelItem(key, OFFICE)) } : null,
+    it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => changeFace(doc, () => doc.setPanelItem(key, OFFICE)) } : null,
     { label: it.decor ? 'Supprimer' : 'Retirer de la face-avant', danger: true, action: () => removeItems(doc, [key]) },
   ]);
 }
@@ -1219,11 +1376,9 @@ async function addGraph(doc, style, place, signal = false) {
   try {
     const type = signal ? await ensureSignalType(doc.project) : GRAPHS[style][1];
     doc.faceMode = 'edit';
-    doc.change(() => {
+    changeFace(doc, () => {
       const v = doc.addVariable({ name: doc.uniqueVariableName(signal ? 'signal' : GRAPHS[style][0]), type, scope: 'local', default: signal ? undefined : defaultValue(type) });
-      const low = doc.nodes.reduce((y, n) => Math.max(y, n.y + (n.h || 60)), 0);
-      const leftmost = doc.nodes.reduce((x, n) => Math.min(x, n.x), Infinity);
-      doc.addNode('var', snap(Number.isFinite(leftmost) ? leftmost : 60, GRID), snap(low + 40, GRID), { var: v.id, access: 'write' });
+      placeAccess(doc, v, 'write');
       doc.setPanelItem('v:' + v.id, { ...place, style });
       doc.faceSel = new Set(['v:' + v.id]);
     });
@@ -1237,7 +1392,7 @@ async function addGraph(doc, style, place, signal = false) {
 // Un panneau, des onglets de plus : posé derrière ce qui est là, et choisi — on y dépose ensuite ce qu'il doit contenir.
 function addHolder(doc, patch, kind) {
   doc.faceMode = 'edit';
-  doc.change(() => {
+  changeFace(doc, () => {
     doc.faceSel = new Set(['d:' + doc.addPanelDecor(kind, patch).id]);
   });
   emit('selection');
@@ -1254,13 +1409,14 @@ function sheetMenu(doc, x, y) {
   const pose = (list, control) => list.map((g) => ({ label: g.name, hint: g.const ? 'constante' : typeLabel(g.type), action: () => placeGlobal(doc, g.id, control, place) }));
   const add = (make) => {
     doc.faceMode = 'edit';
-    doc.change(make);
+    changeFace(doc, make);
   };
   showMenu(x, y, [
     { label: 'Ajouter un texte', action: () => add(() => doc.addPanelDecor('text', { ...place, text: 'Texte' })) },
     { label: 'Ajouter un cadre', action: () => add(() => doc.addPanelDecor('frame', { ...place, w: 240, h: 160, text: 'Cadre' })) },
     { label: 'Ajouter un panneau', action: () => addHolder(doc, { ...place, w: 240, h: 160, text: 'Panneau' }, 'panel') },
     { label: 'Ajouter des onglets', action: () => addHolder(doc, { ...place, w: 320, h: 200, pages: [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }] }, 'tabs') },
+    { label: 'Ajouter une barre de menus', action: () => addBar(doc, place) },
     '-',
     { label: 'Ajouter un graphe déroulant', hint: 'un nombre à chaque tour', action: () => addGraph(doc, 'chart', place) },
     { label: 'Ajouter un graphe', hint: 'un tableau', action: () => addGraph(doc, 'graph', place) },
@@ -1275,9 +1431,9 @@ function sheetMenu(doc, x, y) {
     globals.length ? { label: 'Poser une variable globale en indicateur', items: pose(globals, false) } : null,
     settable.length ? { label: 'Poser une variable globale en commande', items: pose(settable, true) } : null,
     hidden.length ? '-' : null,
-    ...hidden.map((it) => ({ label: `Remettre « ${it.v.name} »`, action: () => doc.change(() => doc.setPanelItem(it.key, { hidden: null })) })),
+    ...hidden.map((it) => ({ label: `Remettre « ${it.v.name} »`, action: () => changeFace(doc, () => doc.setPanelItem(it.key, { hidden: null })) })),
     '-',
-    { label: 'Tout remettre en place', disabled: !doc.panel.some((it) => (it.var || it.global) && Number.isFinite(it.x)), action: () => doc.change(() => {
+    { label: 'Tout remettre en place', disabled: !doc.panel.some((it) => (it.var || it.global) && Number.isFinite(it.x)), action: () => changeFace(doc, () => {
       for (const it of doc.panel) {
         if (!it.var && !it.global) continue;
         for (const k of Object.keys(OFFICE)) delete it[k];
@@ -1289,14 +1445,16 @@ function sheetMenu(doc, x, y) {
 
 // Retire des éléments, et ce qu'ils contiennent. À appeler dans change() ; rend les clés de tout ce qui est parti.
 // Une entrée, une sortie n'est plus montrée (elle se remet par le menu de la feuille) ; une variable locale, une variable
-// globale et un décor quittent la face-avant.
+// globale et un décor quittent la face-avant — sauf la commande qui reçoit l'article choisi dans une barre de menus qui
+// reste : elle ne se montre plus, et la barre la règle toujours.
 function discard(doc, keys) {
   const items = faceItems(doc);
   const gone = [...withHeld(faceHolders(items), keys)];
+  const told = new Set(items.filter((x) => x.decor === 'menu' && !gone.includes(x.key)).map((x) => articleTeller(x, items)?.key));
   for (const key of gone) {
     const it = items.find((x) => x.key === key);
     if (!it) continue;
-    if (it.decor || it.v.scope === 'local' || it.v.scope === 'global') doc.dropPanelItem(key);
+    if (it.decor || (!told.has(key) && (it.v.scope === 'local' || it.v.scope === 'global'))) doc.dropPanelItem(key);
     else doc.setPanelItem(key, { hidden: true });
   }
   // Ce qui se disait dans un conteneur parti n'est plus dans rien : une entrée, une sortie retirée avec lui se remettra à
@@ -1312,7 +1470,7 @@ function discard(doc, keys) {
 function removeItems(doc, keys) {
   const asked = new Set(keys);
   let more = 0;
-  doc.change(() => {
+  changeFace(doc, () => {
     more = discard(doc, keys).filter((key) => !asked.has(key)).length;
   });
   doc.faceSel.clear();
@@ -1376,7 +1534,7 @@ export function faceKey(e) {
     const rects = chosenEls(doc).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
     if (!rects.length) return true;
     const [sx, sy] = stepOnGrid({ x: Math.min(...rects.map((r) => r.x)), y: Math.min(...rects.map((r) => r.y)) }, dx, dy, GRID);
-    doc.change(() => {
+    changeFace(doc, () => {
       for (const r of rects) doc.setPanelItem(r.key, { x: Math.max(0, r.x + sx), y: Math.max(0, r.y + sy) });
     });
     return true;
@@ -1410,7 +1568,7 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
     less.length ? h('p', { class: 'insp-hint', 'data-key': 'face-less' },
       `Sans élément : ${less.map((v) => `« ${v.name} » (${typeLabel(typeOf(doc, v))})`).join(', ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null,
-    doc.faceMode === 'edit' ? h('p', { class: 'insp-hint' }, 'Choisissez un élément pour le régler ; un clic droit sur la feuille ajoute un texte, un cadre, un panneau, des onglets, une variable locale.')
+    doc.faceMode === 'edit' ? h('p', { class: 'insp-hint' }, 'Choisissez un élément pour le régler ; un clic droit sur la feuille ajoute un texte, un cadre, un panneau, des onglets, une barre de menus, une variable locale.')
       : h('p', { class: 'insp-hint' }, '« Modifier » dispose et règle les éléments. « Exécuter ce VI » le lance seul, avec les valeurs de ses commandes.'));
   if (isMain(doc) && chosen.length === 0) ihmSheet(rootEl, doc);
 }
@@ -1459,12 +1617,12 @@ function graphSheet(rootEl, doc, it, { set, text, number }) {
 
 // Règle plusieurs éléments d'un seul geste, qui s'annule d'un coup. patches : [[clé, retouche]].
 function patchItems(doc, patches) {
-  doc.change(() => {
+  changeFace(doc, () => {
     for (const [key, patch] of patches) doc.setPanelItem(key, patch);
   });
 }
 
-const DECOR_NAMES = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets' };
+const DECOR_NAMES = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets', menu: 'Barre de menus' };
 
 // Où est posé un élément, dans sa fiche : ce qui le contient (« Dans ») et, dans des onglets, son onglet. Rien tant que
 // la face-avant n'a ni panneau ni onglets où le mettre.
@@ -1537,9 +1695,64 @@ function tabsFields(doc, it, set) {
   ];
 }
 
+// Une barre de menus, dans sa fiche : l'entrée qu'on règle — un menu, un article, un séparateur —, de quoi en ajouter,
+// en déplacer et en retirer, le bord où la barre est collée (menuedit.js) ; et la variable qui reçoit le nom de
+// l'article choisi.
+function menuFields(doc, it) {
+  const key = it.key;
+  const host = menuHost(doc);
+  const { fields, clicked } = entryFields(host, key, it.item, {
+    sheet: 'La feuille',
+    named: 'La variable de la barre le reçoit quand on le choisit. Chaque nom ne sert qu\'une fois dans la barre.',
+  });
+  const room = roomOf(doc, it.item);
+  const held = insideOf(doc).has(key);
+  // Ce qui peut recevoir ce nom : une commande de texte de la face-avant ; une variable locale, une globale du projet qui
+  // n'y sont pas, et y viendront en commande.
+  const items = faceItems(doc).filter((x) => !x.decor);
+  const words = { in: 'entrée', inout: 'entrée et sortie', local: 'locale', global: 'globale' };
+  const fit = [
+    ...items.filter((x) => x.control && saysArticle(x)).map((x) => ({ id: x.v.id, name: x.v.name, scope: x.v.scope, unseen: x.hidden })),
+    ...doc.variables.filter((v) => v.scope === 'local' && !doc.panelItem('v:' + v.id) && typeOf(doc, v) === 'string'),
+    ...faceGlobals(doc).filter((g) => !g.const && saysArticle(g)).map((g) => ({ id: g.id, name: g.name, scope: 'global' })),
+  ];
+  const said = typeof it.item.menuVar === 'string' ? it.item.menuVar : '';
+  const here = items.find((x) => x.v.id === said) || null;   // sur la face-avant, montrée ou non
+  const bound = articleTeller(it, items) ? fit.find((v) => v.id === said) : null;
+  const away = here ? null : fit.find((v) => v.id === said) || null;   // une variable qui conviendrait, et n'y est pas
+  const choices = [['', '(aucune)'], ...fit.filter((v) => v !== away).map((v) => [v.id, `${v.name} — ${typeLabel('string')}, ${words[v.scope]}`])];
+  const saidName = here?.v.name || away?.name || said;
+  if (said && !bound) choices.push([said, `« ${saidName} » (${!here ? 'absente de cette face-avant' : saysArticle(here) ? 'un indicateur' : 'pas un texte'})`]);
+  const read = 'Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant ; ou une structure d\'événements reçoit chaque choix.';
+  const told = !bound
+    ? `Une variable de texte du VI, ou une variable globale du projet : elle reçoit le nom de l'article qu'on choisit. Il la faut en commande ; celle qui n'est pas sur la face-avant y vient sans se montrer. ${read}`
+    : `Elle reçoit le nom de l'article qu'on choisit${clicked ? ` : « ${clicked} » pour celui-ci` : ''}. ${read}${bound.unseen ? ' La feuille ne la montre pas : un clic droit sur le fond l\'y met (« Remettre »).' : ''}`;
+  return [
+    ...fields,
+    ...dockFields(host, key, it.item, !room
+      ? 'Le sens où la barre se couche — en haut ou en bas — ou se dresse — sur un côté —, et où ses menus se déroulent.'
+      : `Le bord ${held ? 'de l\'intérieur de son conteneur' : 'de la fenêtre du programme'} où la barre se colle. Couchée en haut ou en bas, debout sur un côté ; ses menus se déroulent vers l'intérieur. `
+        + 'Collée, elle suit la taille de ce qui la tient. Plusieurs barres collées se partagent les bords dans l\'ordre où elles sont arrivées : la première prend tout son bord, les suivantes ce qui reste.'),
+    room ? null : h('p', { class: 'insp-hint', 'data-key': 'fa-free' },
+      'Cette face-avant n\'est pas l\'IHM du programme : la barre reste où vous la posez. Elle se colle à son bord dans un panneau, dans des onglets, et dans la fenêtre du programme.'),
+    field('Variable de l\'article choisi', select('fa-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(doc, key, v)), told),
+    !said || bound ? null : h('p', { class: 'insp-hint warn', 'data-key': 'fa-menu-idle' },
+      `La barre ne règle pas « ${saidName} » : ${!here ? 'cette face-avant ne l\'a pas' : saysArticle(here) ? 'c\'est un indicateur, il lui faut une commande' : 'ce n\'est pas un texte'}.`),
+    bound ? null : h('div', { class: 'insp-actions' },
+      away ? h('button', {
+        type: 'button', 'data-key': 'fa-menu-place', onclick: () => bindMenu(doc, key, said),
+        title: 'La mettre sur cette face-avant, en commande, sans la montrer : la barre la règle alors',
+      }, `Reprendre « ${saidName} »`) : null,
+      h('button', {
+        type: 'button', 'data-key': 'fa-menu-new', onclick: () => newTeller(doc, key),
+        title: 'Créer une variable locale de texte pour cette barre ; sa lecture est posée sur le diagramme, sous le reste',
+      }, 'Créer sa variable')),
+  ];
+}
+
 function elementSheet(rootEl, doc, it, titleLine) {
   const key = it.key;
-  const set = (patch) => doc.change(() => doc.setPanelItem(key, patch));
+  const set = (patch) => changeFace(doc, () => doc.setPanelItem(key, patch));
   const again = () => emit('selection');
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
@@ -1559,10 +1772,11 @@ function elementSheet(rootEl, doc, it, titleLine) {
       titleLine(DECOR_NAMES[it.decor] || 'Décor', 'faceavant', 'la face-avant'),
       h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
       field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
-      it.decor === 'tabs' ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
+      it.decor === 'tabs' || it.decor === 'menu' ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
         it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
       it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
       it.decor === 'tabs' ? tabsFields(doc, it, set) : null,
+      it.decor === 'menu' ? menuFields(doc, it) : null,
       it.decor === 'panel' ? h('p', { class: 'insp-hint', 'data-key': 'fa-panel-hint' },
         'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille. Le panneau se déplace par son bord ou sa barre.') : null,
       holderFields(doc, it),

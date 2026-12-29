@@ -205,7 +205,8 @@ def test_le_bouton_rotatif(programmes, fenetre):
     """Un bouton rotatif se tourne au clavier — les flèches d'un pas, Page précédente et Page suivante de dix, Début et
     Fin aux bornes — et à la souris : là où on le prend, puis là où on le mène, au pas près. Sa valeur part à chaque pas ;
     réglé « à la validation », elle ne part qu'au relâchement — mais une touche la valide. Dans l'ouverture du bas, on ne
-    le prend pas, et l'on ne saute pas d'un bout de l'échelle à l'autre. Il annonce sa valeur comme une glissière."""
+    le prend pas, et l'on ne saute pas d'un bout de l'échelle à l'autre ; d'où que parte le geste, il ne choisit pas le
+    texte des graduations. Il annonce sa valeur comme une glissière."""
     i, page, _ = fenetre(programmes["Cadrans"], largeur=780, hauteur=600)
     chiffres = element(page, "consigne").locator(".fe-dial-value")
     suit = element(page, "cadran").locator(".fe-dial-value")
@@ -222,13 +223,14 @@ def test_le_bouton_rotatif(programmes, fenetre):
         expect(suit).to_have_text(voulu)                                          # le programme l'a reçue
     vu = rotatif(page, "consigne")
     assert (vu["annonce"][3:], vu["angle"], vu["arc"]) == (["0", "0.0 V"], "translate(75 70) rotate(-120.00)", None)
-    # À la souris : pris en haut du cadran, c'est le milieu de l'échelle ; mené à droite, les sept huitièmes, au pas près.
+    # À la souris : pris en haut du cadran, c'est le milieu de l'échelle ; mené à droite, un peu sous l'horizontale, 44 V.
+    # Les angles visés tombent sur un pas : à l'horizontale même, 43,75 V, entre deux pas, un rien ferait lire l'un ou l'autre.
     page.mouse.move(*autour(page, "consigne", 0))
     page.mouse.down()
     expect(chiffres).to_have_text("25.0 V")
     assert rotatif(page, "consigne")["tenu"] is True
     expect(suit).to_have_text("25.0")                                             # à chaque pas, sans attendre le relâchement
-    page.mouse.move(*autour(page, "consigne", 90))
+    page.mouse.move(*autour(page, "consigne", 91.2))
     expect(chiffres).to_have_text("44.0 V")
     page.mouse.up()
     expect(suit).to_have_text("44.0")
@@ -238,6 +240,8 @@ def test_le_bouton_rotatif(programmes, fenetre):
         page.mouse.move(*point)
         page.mouse.down()
         assert rotatif(page, "consigne") == {**rotatif(page, "consigne"), "ecrit": "44.0 V", "tenu": False}
+        page.mouse.move(*autour(page, "consigne", -100, rayon=62))
+        assert page.evaluate("() => String(getSelection())") == ""
         page.mouse.up()
     # Pris au bas de l'échelle, il n'en saute pas le haut par l'ouverture.
     page.mouse.move(*autour(page, "consigne", -115))
@@ -255,7 +259,7 @@ def test_le_bouton_rotatif(programmes, fenetre):
     page.mouse.move(*autour(page, "pas", 0))
     page.mouse.down()
     expect(element(page, "pas").locator(".fe-dial-value")).to_have_text("5")
-    page.mouse.move(*autour(page, "pas", 60))
+    page.mouse.move(*autour(page, "pas", 72))
     expect(element(page, "pas").locator(".fe-dial-value")).to_have_text("8")
     assert page.evaluate("filaire.lire('pas')") == 3 and niveau.inner_text() == "3 L"      # rien n'est parti
     page.mouse.up()

@@ -524,6 +524,7 @@ struct Vi {
     bool hasEvents() const;         // structure d'événements (format 46)
     bool hasIhmProperties() const;  // nœud « Propriétés » d'un élément de l'IHM (format 47)
     bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
+    bool hasPanelMenus() const;     // barre de menus sur la face-avant (format 49)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

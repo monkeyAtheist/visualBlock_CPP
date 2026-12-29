@@ -7,8 +7,9 @@ d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel),
 plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
 éléments (nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05) ; leur apparence et leur état (29 décembre) — ; du
 quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre) ; du cinquième pour
-la vue web : une barre de menus (29 décembre) — ces trois derniers sont dans `main` depuis le 29 à 14 h 49 — ; et de la
-fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à 12 h 33).
+la vue web : une barre de menus (29 décembre) — ces trois derniers sont dans `main` depuis le 29 à 14 h 49 —, puis pour
+la face-avant d'un VI (29 décembre) ; et de la fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à
+12 h 33).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
@@ -42,10 +43,11 @@ le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitô
 | Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49 (temps universel), avec les deux lots suivants |
 | Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 5 |
 | Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 5 |
-| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 4 |
+| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 4 |
 | La fenêtre de bureau : l'état et l'apparence qu'on règle à un élément — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure, arrondi —, dessinés comme dans la page, que la fiche les dise ou que le diagramme les écrive | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 (temps universel), avec la ligne suivante |
 | La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 |
-| Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre |
+| Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 58 (temps universel) |
+| Des éléments de plus pour une IHM, cinquième lot, sur la face-avant d'un VI : la même barre de menus, ajoutée au clic droit sur la feuille ; collée au bord de la fenêtre du programme, d'un panneau ou d'onglets ; l'article choisi écrit son nom dans une commande de texte, que la feuille montre ou non. Le format 49 des VI | après la 0.62.0, sans numéro encore | 29 décembre |
 
 ## Ce qu'il a écrit
 
@@ -622,7 +624,7 @@ rien écrire. Ses retours reprennent ce `main` de même.
   Dans `main` le 29 décembre à 13 h 08 ; essayé chez lui le même jour.
 - Ses retours sur ce nœud (29 décembre, 13 h 24) : un ID pour chaque élément d'une IHM, donné d'office et modifiable ;
   des libellés courts ; une croix à côté de chaque ligne ; un bloc réduit à l'ID de sa cible, dont l'onglet dit par sa
-  couleur et son pictogramme s'il vise une variable ou un décor. Sur une branche ; pas encore dans `main`.
+  couleur et son pictogramme s'il vise une variable ou un décor. Dans `main` le 29 décembre à 15 h 58.
 - Des éléments de plus pour une IHM, troisième lot (« pouvoir parametres les différents controles (polices, style,
   bordures, couleurs, dimmed, invisible etc...) ») : l'état de chaque élément — grisé, invisible — et son apparence —
   ses lettres, son fond, sa bordure —, dans une vue web et sur la face-avant d'un VI, pour un élément ou pour plusieurs
@@ -639,6 +641,8 @@ rien écrire. Ses retours reprennent ce `main` de même.
   menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...) ») : une barre de menus que l'on colle à un bord
   de la fenêtre — en haut, en bas, à gauche, à droite —, ses menus, leurs articles et leurs séparateurs, et une variable
   de texte du diagramme qui reçoit le nom de l'article choisi (29 décembre).
+- La même barre de menus sur la face-avant d'un VI, collée au bord de la fenêtre du programme quand cette face-avant est
+  son IHM, ou au bord d'un panneau, d'onglets (29 décembre).
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -651,9 +655,8 @@ rien écrire. Ses retours reprennent ce `main` de même.
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
   premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets et la barre de menus
   (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
-- De sa demande du 28 décembre : la barre de menus sur la face-avant d'un VI — le cinquième lot ne l'a encore donnée
-  qu'à la vue web, comme annoncé — ; un tableur et un arbre. Ce sont la fin du lot 5 et le lot 6 annoncés ce jour-là,
-  dans un ordre qui n'est pas le sien. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
+- De sa demande du 28 décembre : un tableur et un arbre. C'est le lot 6 annoncé ce jour-là, dans un ordre qui n'est pas
+  le sien. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
   de menu qui agit comme un bouton, ne sont pas demandés : ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi
   la zone fixe et le nom écrit dans une variable.
   Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
@@ -1762,7 +1765,7 @@ question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui,
 Des éléments de plus pour une IHM, cinquième lot : une barre de menus, dans une vue web, le 29 décembre. Ses mots : « il
 faudrait également pouvoir mettre un menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...) ». Le lot lui
 a été annoncé à 8 h 23, une carte posée au même moment ; il n'a répondu ni à l'une ni à l'autre. Tranché en le faisant,
-sans lui, et dit à la livraison (les numéros 291 à 299 sont gardés pour la face-avant d'un VI, qui suit ; 300 à 319 sont
+sans lui, et dit à la livraison (les numéros 291 à 299 sont ceux de la face-avant d'un VI, plus bas ; 300 à 319 sont
 pris par la fenêtre de bureau, menée à part) :
 
 269. **Une barre de menus est un élément qu'on pose dans la fenêtre**, comme la barre d'écrans — annoncé à 8 h 23, et
@@ -1871,10 +1874,43 @@ pris par la fenêtre de bureau, menée à part) :
      canevas ; une fonction de `filaire`, pour un script, qui choisit un article ; et la face-avant d'un VI, qui vient
      ensuite — annoncé : « La vue web et la face-avant d'abord ».
 
+Le même lot sur la face-avant d'un VI, le 29 décembre. Annoncé à 8 h 23 avec la vue web, et ses réponses de 10 h 36 et
+de 10 h 37 valent pour lui : un article écrit son nom dans une variable. Le reste est tranché en le faisant, sans lui,
+et dit à la livraison :
+
+291. **La même barre que dans une vue web** : les menus, leurs articles, leurs séparateurs, le bord, le clavier, l'état
+     et l'apparence, et la même fiche. « Ajouter une barre de menus » est au clic droit sur la feuille, avec les autres
+     décors. Sur une feuille que l'on dispose, la barre choisie déroule le menu qu'on règle ; sur une feuille qui sert,
+     elle vit. Comme tout décor, elle a un ID, « Menu1 » d'office, par lequel la vise un nœud « Propriétés » (décision
+     190). Ce que les deux éditeurs font d'une barre est écrit une seule fois (`web/js/menuedit.js`).
+292. **L'article choisi écrit son nom dans une commande de texte de la face-avant**, une variable du VI ou une variable
+     globale (`menuVar`), et cette commande n'a pas à se voir. Une variable locale ou globale qui n'est pas sur la
+     face-avant y vient sans se montrer quand on la choisit, et s'en va avec la dernière barre qui la nomme ;
+     « Remettre », au menu de la feuille, la montre. La retirer de la feuille ne la délie pas de la barre. Une variable
+     qui n'est pas une commande, ou pas un texte, ne reçoit rien : la fiche dit pourquoi.
+293. **« Créer sa variable »** : un bouton de la fiche crée une variable locale de texte, la lie à la barre et pose sa
+     lecture sur le diagramme, sous le reste. Un VI neuf n'a pas de variable de texte à offrir.
+294. **La barre se colle au bord de la fenêtre du programme quand cette face-avant en est l'IHM** : la zone que ses
+     réglages lui donnent. Dans un panneau, dans des onglets, au bord de leur intérieur. Sur la feuille d'un VI qui
+     n'est pas l'IHM du programme, il n'y a pas de bord : la barre reste où on la pose, et sa fiche le dit.
+295. **« Ajuster aux éléments » laisse leur place aux barres collées** : la zone entoure les autres éléments, avec sa
+     marge, et les barres vont au-delà.
+296. **Pas de « Mène à »** : une face-avant n'a pas d'écrans. Des onglets que dit la même variable montrent l'onglet qui
+     porte le nom de l'article : c'est ainsi qu'un menu y change de page.
+297. **Quand le VI ne tourne pas, un article choisi règle sa commande**, comme la main sur un champ : l'exécution
+     suivante part avec ce nom. Pendant qu'il tourne, chaque choix arrive au diagramme, deux fois de suite le même
+     aussi ; le diagramme vide la variable après l'avoir lue, ou une structure d'événements reçoit chaque choix.
+298. **Le format 49 des VI**, pour un VI dont la face-avant a une barre de menus, et pour lui seul : un outil d'avant la
+     garderait sans la dessiner, et rien ne choisirait plus ses articles. Le numéro a été convenu d'avance avec ce qui
+     était mené à part : 47 est celui du nœud « Propriétés », 50 est gardé aux VI de rappel.
+299. **Ce que le lot ne fait pas** : ce que ne fait pas la barre d'une vue web (décision 290) ; un exemple qui montre
+     une face-avant à barre de menus ; copier ou dupliquer une barre ; choisir son rang dans l'ordre de tabulation — les
+     barres y viennent après les autres éléments — ; une barre collée au bord d'une feuille sans fenêtre.
+
 La fenêtre de bureau et la structure d'événements, réunies le 29 décembre : la première a repris `main` après la
 seconde, et le raccord des deux est parti avec cette fusion. Tranché en le faisant, sans lui, d'après ce que fait la
-fenêtre d'un navigateur. Les numéros 291 à 299 sont gardés pour un travail qui n'est pas encore dans `main` ; 211 à 219,
-300 et 301 sont plus haut, avec les cadrans de cette fenêtre : personne ne renumérote.
+fenêtre d'un navigateur. Les numéros 211 à 219, 300 et 301 sont plus haut, avec les cadrans de cette fenêtre :
+personne ne renumérote.
 
 302. **Dans une fenêtre de bureau, tout ce que l'utilisateur règle est un événement, comme dans la page** — l'écran
     qu'il choisit aussi, par la variable de l'écran montré —, et fermer la fenêtre presse la commande d'arrêt, dont
@@ -1930,12 +1966,10 @@ dit à la livraison.
     c'est l'appui qui le fait. Joué par le pilote des essais, pas sur un écran tactile.
 313. **Ce qui s'écarte encore de la page** : la largeur d'un titre, d'un article, d'un onglet, qui suit celle de ses
     lettres (décision 219) — six pixels au plus, sur un long article ; au dernier arrêt de la vue, Tab revient au
-    premier, quand une page passe la main au navigateur ; une liste trop longue occupe neuf dixièmes de la hauteur de la
-    fenêtre quelle que soit l'échelle de la vue, quand la page multiplie cette limite par l'échelle et laisse la liste
-    sortir de la fenêtre au-delà de 1,1 ; dans une telle liste, la fenêtre fait défiler jusqu'à l'article où passe le
-    clavier, quand la page le laisse hors de vue ; avec des lettres de plus de 35 px, un article garde la hauteur écrite
-    plus haut (la taille plus 14), quand celui de la page grandit avec sa ligne. Ces trois derniers, vus en comparant,
-    ont été dits au lot du designer.
+    premier, quand une page passe la main au navigateur. Trois autres écarts, vus en comparant, étaient des défauts de
+    la page, corrigés le même jour : une liste trop longue sortait de la fenêtre dans une vue agrandie de plus d'un
+    dixième ; dans une telle liste, l'article où passe le clavier restait hors de vue ; avec des lettres de plus de
+    35 px, un article prenait plus que la hauteur écrite plus haut (la taille plus 14).
 
 ## Le principe
 
@@ -2039,9 +2073,13 @@ dit à la livraison.
   bouton d'écran (décision 276) ; l'éditeur qui colle, et non la fenêtre (décision 278) ; les bords partagés dans
   l'ordre du dessin (décision 279) ; les mesures (décision 283). Ce que le lot ne fait pas, et qu'il peut demander : la
   décision 290.
-- La suite de sa demande du 28 décembre : la fin du lot 5 — la barre de menus sur la face-avant d'un VI —, puis le lot
-  6, annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander d'abord quelles données ils montrent — un
-  tableau de clusters, un tableau à deux dimensions.
+- La même barre sur la face-avant d'un VI (décisions 291 à 299), à lui montrer de même : « Ajouter une barre de menus »
+  au clic droit sur la feuille, « Créer sa variable », et la fenêtre Edge d'un programme dont la zone en a une. Ce qui a
+  été choisi sans lui : la commande qui n'a pas à se voir (décision 292) ; la barre sans bord où se coller sur la
+  feuille d'un VI qui n'est pas l'IHM (décision 294) ; des onglets qui suivent l'article, à la place de « Mène à »
+  (décision 296) ; pas d'exemple (décision 299).
+- La suite de sa demande du 28 décembre : le lot 6, annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander
+  d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un
