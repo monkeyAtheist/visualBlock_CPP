@@ -124,7 +124,7 @@ de l'ordre, sont une proposition.
 
 | | Lot | État |
 | --- | --- | --- |
-| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, sur une branche, sans numéro de version encore** (`DemoEvenements`) |
+| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` depuis le 29, sans numéro de version encore** (`DemoEvenements`) |
 | 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée | à faire |
 | 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur agit sur un élément ; les événements propres à un élément — clic, double clic, touche, focus, souris — ; le nœud « Méthode » | à faire |
 | 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
@@ -154,8 +154,9 @@ de l'ordre, sont une proposition.
   effacer un graphe, fermer la fenêtre, la mettre au premier plan — demande un canal d'ordres vers la fenêtre, sur le
   modèle des boîtes de dialogue.
 - 4.4, la suite : à mesure que le lot 5 apporte des contrôles — onglets, tableur, arbre, menus —, leurs propriétés et
-  leurs événements (onglet changé, cellule changée, ligne choisie, article de menu choisi) ; la fenêtre de bureau à
-  parité ; les références d'éléments, qui servent à écrire un sous-VI valable pour plusieurs éléments.
+  leurs événements (cellule changée, ligne choisie ; l'onglet changé et l'article de menu choisi arrivent déjà, par leur
+  variable, en « valeur changée ») ; la fenêtre de bureau à parité ; les références d'éléments, qui servent à écrire un
+  sous-VI valable pour plusieurs éléments.
 
 **Où.** Fait pour 4.1 : le runtime (`resources/panel_events.h`, `fl_events.h` ; `panel_transport.cpp`, où `/set` passe
 par `userAssign`), le nœud `event` du cœur (`src/model.cpp`, `analysis.cpp`, `codegen.cpp`), `web/js/structures.js`, le
@@ -182,10 +183,10 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | | Lot | État |
 | --- | --- | --- |
 | 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, dans `main` le soir même, sans numéro de version encore** (`DemoTableauDeBord`) |
-| 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
-| 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, sur une branche, sans numéro de version encore** |
-| 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), sur une branche, sans numéro de version encore** ; la fenêtre de bureau, menée à part, ne les dessine pas encore |
-| 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), sur une branche, sans numéro de version encore** ; la face-avant d'un VI suit ; la fenêtre de bureau, menée à part, ne la dessine pas encore |
+| 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, dans `main` depuis le 29, sans numéro de version encore** |
+| 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, sans numéro de version encore** |
+| 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), sans numéro de version encore** ; la fenêtre de bureau, menée à part, ne les dessine pas encore |
+| 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), sans numéro de version encore** ; la face-avant d'un VI suit ; la fenêtre de bureau, menée à part, ne la dessine pas encore |
 | 5.6 | Un tableur et un arbre | à faire |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
@@ -270,9 +271,9 @@ de tabulation réglé onglet par onglet ; « classeur », le nom donné à des o
 de la face-avant ses entrées et ses sorties, qui se remettent par le menu ; un conteneur passe derrière les éléments
 de la feuille.
 Et ce que le lot 5.5 a choisi (décisions 269 à 290, hors la 270, qui est sa réponse) : la variable de l'article choisi,
-que le diagramme vide après l'avoir lue ; une barre qui couvre ce qui est sous elle, et que l'éditeur colle à son bord ;
-plusieurs barres collées qui se partagent les bords dans l'ordre du dessin ; pas de sous-menus ; la vue web d'abord, la
-face-avant ensuite.
+que la boucle de l'exemple vide après l'avoir lue ; une barre qui couvre ce qui est sous elle, et que l'éditeur colle à
+son bord ; plusieurs barres collées qui se partagent les bords dans l'ordre du dessin ; pas de sous-menus ; la vue web
+d'abord, la face-avant ensuite.
 
 ### Lot 6 — la vue web
 

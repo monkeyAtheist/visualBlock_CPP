@@ -5,14 +5,14 @@ Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de l
 dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
 d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et des trois premiers lots des éléments
 de plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
-éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche) —, du
-quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre, sur une branche), et
-du cinquième pour la vue web : une barre de menus (29 décembre, sur une branche).
+éléments (nuit du 28 au 29 décembre, dans `main` à 11 h 05) ; leur apparence et leur état (29 décembre) — ; du
+quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre) ; et du cinquième pour
+la vue web : une barre de menus (29 décembre). Les trois derniers sont remis ensemble, dans une même pull request.
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
-dans une fenêtre : la structure d'événements, faite ce jour-là sur une branche, puis les VI de rappel et les nœuds de
-propriétés et de méthodes, qui la suivent.
+dans une fenêtre : la structure d'événements, faite ce jour-là et dans `main` le lendemain à 11 h 24, puis les VI de
+rappel et les nœuds de propriétés et de méthodes, qui la suivent.
 
 ## Où on en est
 
@@ -30,12 +30,12 @@ propriétés et de méthodes, qui la suivent.
 | La vue web, troisième étape, seconde partie : l'aperçu sans compiler, la page reprise à la main, créer une variable, répartir, l'ordre de tabulation | après la 0.62.0, sans numéro encore | 27 décembre, à la suite de la première ; dans `main` avec elle vers 18 h 03 (temps universel) |
 | La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
 | Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même soir à 23 h 11 (temps universel) |
-| Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre, sur une branche ; pas encore dans `main` |
-| La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre, sur une branche ; pas encore dans `main` |
-| Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
-| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
-| Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
-| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
+| Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05 (temps universel) |
+| La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre, dans `main` le 29 à 11 h 24 (temps universel) |
+| Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les deux lots suivants |
+| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les lots 3 et 5 |
+| Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les lots 3 et 5 |
+| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre, remis avec les lots 3 et 4 |
 
 ## Ce qu'il a écrit
 
@@ -307,7 +307,7 @@ Les quatre lots de l'étude, tels qu'elle les nomme :
 - A, « le nœud « Propriétés » » : sur la face-avant et la vue web dessinée — lire et écrire, pendant que le programme
   tourne, les réglages d'un élément ;
 - B, « les événements, première façon » : la file d'événements dans le programme, les trois premiers événements, et la
-  structure d'événements. **Fait** le 28 décembre, sur une branche (décisions 115 à 136) ;
+  structure d'événements. **Fait** le 28 décembre, dans `main` le 29 (décisions 115 à 136) ;
 - C, « la seconde façon » — les VI de rappel —, avec les événements d'élément (clic, double clic, touche, focus, souris)
   et le nœud « Méthode » ;
 - D, « la suite » : les propriétés et les événements des nouveaux contrôles (onglets, tableur, arbre, menus) à mesure
@@ -430,6 +430,12 @@ l'on replie, le panneau dans sa propre fenêtre, l'article qui agit comme un bou
 sont donc pas demandés ; ils se bâtiraient sur ce qui est là. Il n'a rien écrit avec ces deux choix, et la pull request
 du deuxième lot n'est pas fusionnée à cette heure.
 
+**29 décembre, 11 h 05 et 11 h 24 (temps universel)** — il fusionne la pull request du deuxième lot, sans la commenter,
+puis celle de la structure d'événements. À 11 h 45, il lui a été dit que la barre de menus d'une vue web est faite, avec
+sa capture. Les lots 3, 4 et 5, qui attendaient derrière le deuxième, sont reportés sur `main` et lui sont remis dans
+une même pull request. Ils y rencontrent la structure d'événements : un article choisi, un onglet montré arrivent au
+cadre qui écoute leur variable (décision 271).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -464,27 +470,27 @@ du deuxième lot n'est pas fusionnée à cette heure.
   les items sur les vues de l'IHM comme un aligner en X une selection d'item ») : aligner les éléments choisis sur six
   repères — les bords et les axes de ce qui les entoure —, les répartir, leur donner la même largeur ou la même hauteur,
   dans une vue web et sur la face-avant d'un VI ; centrer un élément seul dans la fenêtre ; le cadre de sélection de la
-  face-avant. Sur une branche ; pas encore dans `main`.
+  face-avant. Dans `main` le 29 décembre à 11 h 05.
 - Recevoir dans le diagramme ce que l'utilisateur fait dans une fenêtre, première des deux façons qu'il a choisies
   (28 décembre, sa demande de 20 h 26 et sa carte de 20 h 45) : la structure d'événements, « à la façon d'un labview » —
   la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté
-  seul, la fenêtre du programme et une vue web. Sur une branche ; pas encore dans `main`.
+  seul, la fenêtre du programme et une vue web. Dans `main` le 29 décembre à 11 h 24.
 - Des éléments de plus pour une IHM, troisième lot (« pouvoir parametres les différents controles (polices, style,
   bordures, couleurs, dimmed, invisible etc...) ») : l'état de chaque élément — grisé, invisible — et son apparence —
   ses lettres, son fond, sa bordure —, dans une vue web et sur la face-avant d'un VI, pour un élément ou pour plusieurs
-  éléments choisis. Sur une branche ; pas encore dans `main`.
+  éléments choisis (29 décembre).
 - Des éléments de plus pour une IHM, quatrième lot, pour la vue web (« des tab ou l'on a des onglets du contenus »,
   « plusieurs panels dans une vue aussi à la façon d'un labwindows/CVI ») : un panneau et des onglets, où l'on pose
   d'autres éléments ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable du diagramme qui dit
-  l'onglet montré. Sur une branche ; pas encore dans `main`.
+  l'onglet montré (29 décembre).
 - Le même quatrième lot sur la face-avant d'un VI (« l'idéal serait que tous cela soit sur les differents types
   d'IHM ») : un panneau et des onglets au clic droit sur la feuille, où l'on dépose les commandes, les indicateurs et
   les décors ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme, quand la face-avant
-  est son IHM, les montre avec ce qu'ils contiennent. Sur une branche ; pas encore dans `main`.
+  est son IHM, les montre avec ce qu'ils contiennent (29 décembre).
 - Des éléments de plus pour une IHM, cinquième lot, pour la vue web (« il faudrait également pouvoir mettre un
   menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...) ») : une barre de menus que l'on colle à un bord
   de la fenêtre — en haut, en bas, à gauche, à droite —, ses menus, leurs articles et leurs séparateurs, et une variable
-  de texte du diagramme qui reçoit le nom de l'article choisi. Sur une branche ; pas encore dans `main`.
+  de texte du diagramme qui reçoit le nom de l'article choisi (29 décembre).
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
@@ -1257,12 +1263,13 @@ pris par la fenêtre de bureau, menée à part) :
      de l'article, par le chemin d'un réglage ordinaire — et chaque choix est un réglage, même celui du même article
      deux fois de suite. « Agir comme un bouton », une variable booléenne par article, et « Les deux, au choix par
      article » ne sont pas faits, et il ne les a pas demandés : ils s'ajouteraient à ceci, article par article.
-271. **Le diagramme lit la variable, agit, puis la vide** pour attendre le choix suivant : sans la structure
-     d'événements, menée à part, c'est ainsi qu'il voit chaque choix, et le même article choisi deux fois. Un choix
-     arrivé entre la lecture et l'écriture du texte vide serait perdu : quelques microsecondes, que l'exemple accepte.
-     `DemoVueMenus` le montre : un compteur que pilotent deux barres, celle du haut et celle de gauche, par une même
-     variable locale. Quand la structure d'événements sera là, chaque choix sera un événement de cette variable, sans
-     rien vider : la fenêtre envoie déjà chaque choix.
+271. **Le diagramme lit la variable, agit, puis la vide** pour attendre le choix suivant : dans une boucle qui la relit
+     à chaque tour, c'est ainsi qu'il voit chaque choix, et le même article choisi deux fois. Un choix arrivé entre la
+     lecture et l'écriture du texte vide serait perdu : quelques microsecondes, que l'exemple accepte. `DemoVueMenus` le
+     montre : un compteur que pilotent deux barres, celle du haut et celle de gauche, par une même variable locale.
+     **Ou une structure d'événements le reçoit** : la fenêtre envoie chaque choix, et chaque envoi est une « valeur
+     changée » de cette variable, sans rien à vider ni à relire. Elle est arrivée dans `main` pendant que la barre se
+     vérifiait, et l'exemple garde sa boucle.
 272. **La variable est une commande de texte** : une entrée du VI principal, ou une variable locale ou globale que la
      vue lie en commande — en la choisissant, l'onglet « Vue web » l'écrit de lui-même (`vars`) quand rien ne dit encore
      son rôle. Une sortie, une variable qu'un élément montre en indicateur, une variable qui n'est pas un texte ne
@@ -1428,12 +1435,12 @@ pris par la fenêtre de bureau, menée à part) :
   dans Chromium. Il a répondu à la carte de 8 h 23 le même jour, à 10 h 37 : un article écrit son nom dans une
   variable (décision 270), ce qui est fait. Ce
   qui a été choisi sans lui, et qu'il peut vouloir autrement : la barre posée dans la fenêtre, qui couvre ce qui est
-  sous elle au lieu de le pousser (décision 269) ; le diagramme qui lit la variable puis la vide, en attendant la
-  structure d'événements (décision 271) ; un menu sans article qui se clique (décision 273) ; les noms `menu1`,
-  `article1`, et le même nom permis dans deux barres (décision 274) ; l'article d'écran qui suit la règle d'un bouton
-  d'écran (décision 276) ; l'éditeur qui colle, et non la fenêtre (décision 278) ; les bords partagés dans l'ordre du
-  dessin (décision 279) ; les mesures (décision 283). Ce que le lot ne fait pas, et qu'il peut demander : la décision
-  290.
+  sous elle au lieu de le pousser (décision 269) ; l'exemple dont la boucle lit la variable puis la vide, plutôt que de
+  recevoir une structure d'événements (décision 271) ; un menu sans article qui se clique (décision 273) ; les noms
+  `menu1`, `article1`, et le même nom permis dans deux barres (décision 274) ; l'article d'écran qui suit la règle d'un
+  bouton d'écran (décision 276) ; l'éditeur qui colle, et non la fenêtre (décision 278) ; les bords partagés dans
+  l'ordre du dessin (décision 279) ; les mesures (décision 283). Ce que le lot ne fait pas, et qu'il peut demander : la
+  décision 290.
 - La suite de sa demande du 28 décembre : la fin du lot 5 — la barre de menus sur la face-avant d'un VI —, puis le lot
   6, annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander d'abord quelles données ils montrent — un
   tableau de clusters, un tableau à deux dimensions.

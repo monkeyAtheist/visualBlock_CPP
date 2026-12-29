@@ -3571,9 +3571,10 @@ function menuFields(page, it, vars) {
     choices.push([said, `« ${said} » (${!other ? 'absente du VI principal' + (hasGlobals(page) ? ' et des variables globales' : '') : saysArticle(other) ? 'un indicateur' : 'pas un texte'})`]);
   }
   const idle = bound && bound.role !== 'control';
-  const told = !bound ? 'Une variable de texte du VI principal, ou une variable globale : elle reçoit le nom de l\'article qu\'on choisit. Il la faut en commande. '
-    + 'Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant.'
-    : `Elle reçoit le nom de l'article qu'on choisit${clicked ? ` : « ${entry.id} » pour celui-ci` : ''}. Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant.`;
+  const read = 'Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant ; ou une structure d\'événements reçoit chaque choix.';
+  const told = !bound
+    ? `Une variable de texte du VI principal, ou une variable globale : elle reçoit le nom de l'article qu'on choisit. Il la faut en commande. ${read}`
+    : `Elle reçoit le nom de l'article qu'on choisit${clicked ? ` : « ${entry.id} » pour celui-ci` : ''}. ${read}`;
   return [
     h('p', { class: 'insp-hint', 'data-key': 'vi-menu-count' },
       (menus ? `${menus} menu${menus > 1 ? 's' : ''}, ${articles} article${articles > 1 ? 's' : ''}. ` : 'Elle n\'a aucun menu : « + Menu » en ajoute un. ')

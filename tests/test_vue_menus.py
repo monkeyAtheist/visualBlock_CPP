@@ -19,11 +19,14 @@ import subprocess
 import pytest
 
 from harness import ROOT, Server
-from test_core import cli
+from test_core import cli, wire
+from test_evenements import FERMEE, cadre, change, fin, plus_un, sorties_de, structure, tourne
 from test_face_avant import genere, projet
 from test_globales_ihm import globales
 from test_ihm import OUI, construit, lance, programme, sans_fenetre  # noqa: F401
 from test_ihm_transport import VITE
+from test_panel_transport import OUI as PRIS
+from test_variables import var, wr
 from test_vue_dessinee import MODELE as SANS_BARRE, FICHIERS
 from test_vue_ecrans import ECRANS, navigue, roles
 from test_vue_web import compteur, lit, verifie, vue, vue_json
@@ -405,6 +408,47 @@ process.stdout.write(JSON.stringify([vues, Object.values(roomBeside({ x: 10, y: 
         ["dernier", [160, 30, 240, 310], [160, 30, 240, 30], True],             # ce qui reste, au milieu
     ]
     assert a_cote == [10, 20, 240, 200]                                         # à gauche d'une barre collée à droite
+
+
+# --- la structure d'événements ----------------------------------------------------------------------------------------------
+
+def test_chaque_choix_est_un_evenement(tmp_path, lance):
+    """Une structure d'événements reçoit ce qu'on choisit dans la fenêtre : l'article d'une barre de menus, l'onglet qu'on
+    montre. Ce sont des réglages comme les autres, chacun d'une variable locale que la vue lie en commande, donc des
+    « valeur changée » : une par choix, et deux quand on choisit deux fois de suite le même article. Le diagramme, qui
+    attend sans délai, n'a rien à relire, ni rien à vider."""
+    choisi, montre = plus_un("choix reçus", 1), plus_un("onglets montrés", 2)
+    E = structure([
+        cadre([change("choix")], [*choisi[0], wr("wa", "article", 240, 120), wr("wv", "venu de", 240, 180)],
+              [*choisi[1], wire(20, ("E", "value"), ("wa", "in")), wire(21, ("E", "source"), ("wv", "in"))]),
+        cadre([change("onglet")], [*montre[0], wr("wo", "page", 240, 120), wr("wb", "quittée", 240, 180)],
+              [*montre[1], wire(22, ("E", "value"), ("wo", "in")), wire(23, ("E", "before"), ("wb", "in"))]),
+        cadre([change("arreter"), FERMEE], *fin(3)),
+    ])
+    variables = [var("choix", "choix", "string", "local", ""), var("onglet", "onglet", "string", "local", "mesures"), var("arreter", "arrêter", "bool", "in", False)]
+    variables += [var(nom, nom, sorte, "out", 0 if sorte == "i32" else "") for nom, sorte in
+                  (("choix reçus", "i32"), ("article", "string"), ("venu de", "string"), ("onglets montrés", "i32"), ("page", "string"), ("quittée", "string"))]
+    onglets = {"id": "o", "kind": "tabs", "var": "onglet", "x": 20, "y": 160, "w": 300, "h": 180,
+               "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "reglages", "title": "Réglages"}]}
+    vue_ = modele("choix", elements=[ELEMENTS[0], ELEMENTS[2], onglets], vars=[{"var": "choix", "role": "control"}, {"var": "onglet", "role": "control"}])
+    d = vue(projet(tmp_path, {"Main": ([tourne([E], [])], [], variables)}), vue_, {})
+    assert verifie(d) == (0, [], [])
+    construit(d)
+    i = lance(programme(d), env=VITE)
+    i.attend(lambda p: p.valeurs.get("choix") == "" and p.valeurs.get("onglet") == "mesures")   # les locales sont là quand le diagramme part
+    for nieme, article in enumerate(("ouvrir", "quitter", "quitter", "aide"), 1):
+        assert i.regle("choix", article) == (200, PRIS)
+        i.attend(lambda p: p.valeurs.get("choix reçus") == nieme and p.valeurs.get("article") == article)
+    assert i.valeurs["venu de"] == "choix" and i.valeurs["choix"] == "aide"          # rien ne la vide
+    for nieme, (page, avant) in enumerate((("reglages", "mesures"), ("mesures", "reglages")), 1):
+        assert i.regle("onglet", page) == (200, PRIS)
+        i.attend(lambda p: p.valeurs.get("onglets montrés") == nieme and p.valeurs.get("page") == page and p.valeurs.get("quittée") == avant)
+    assert i.regle("arreter", True) == (200, PRIS)
+    i.attend(lambda p: p.fini)
+    assert i.au_revoir() == (200, OUI)
+    assert i.sortie() == 0
+    sorties = sorties_de(i.sorties)
+    assert (sorties["choix reçus"], sorties["article"], sorties["onglets montrés"], sorties["page"]) == ("4", "aide", "2", "mesures"), i.sorties
 
 
 # --- l'exemple --------------------------------------------------------------------------------------------------------------

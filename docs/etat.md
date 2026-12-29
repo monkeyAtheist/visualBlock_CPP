@@ -616,7 +616,8 @@ La fin de sa demande du 28 décembre à 20 h 26 (temps universel) — « Il faud
 ranger les items sur les vues de l'IHM comme un aligner en X une selection d'item etc... » —, et le deuxième des six
 lots qui lui ont été annoncés. Le lot lui a été dit à 23 h 13, sitôt le premier fusionné, avec deux choix à corriger ;
 il n'y a pas répondu avant la livraison (`docs/face-avant.md`, où son message et l'annonce sont en entier, et les
-décisions 137 à 146). Fait dans la nuit du 28 au 29 décembre, sur une branche, sans changer le numéro de version :
+décisions 137 à 146). Fait dans la nuit du 28 au 29 décembre, sans changer le numéro de version, et dans `main` depuis
+le 29 à 11 h 05 (temps universel) :
 - **six repères pour aligner**, où une vue web en avait quatre : les bords gauche, droit, haut et bas de ce qui entoure
   les éléments choisis, et ses deux axes — « Centrer en X » les range l'un sous l'autre, leurs centres sur une même
   verticale ; « Centrer en Y », côte à côte ;
@@ -710,8 +711,8 @@ Demandé le 28 décembre à 20 h 26 (temps universel), dans le message qui deman
 récupérer les events dans une boucle event à la façon d'un labview (à étudier). » L'étude lui a été remise le soir même,
 avec une carte — « Choisir comment le diagramme reçoit les événements de l'IHM » — ; il y a choisi, à 20 h 45 : « Les
 deux, la structure d'abord ». `docs/face-avant.md` garde ses mots, la carte et ce qui a été tranché
-(décisions 115 à 136). Ceci est la structure : le lot 4.1 de `docs/feuille-de-route.md`. Fait sur une branche, sans
-changer le numéro de version :
+(décisions 115 à 136). Ceci est la structure : le lot 4.1 de `docs/feuille-de-route.md`. Fait sans changer le numéro de
+version, et dans `main` depuis le 29 décembre à 11 h 24 (temps universel) :
 - **une structure de plus**, la structure d'événements : d'un à 64 cadres, chacun traitant un ou plusieurs événements.
   Elle attend, exécute le cadre de l'événement arrivé, une fois, et le diagramme continue ; dans une boucle While, un
   événement par tour, et le programme ne consomme rien en attendant ;
@@ -816,7 +817,7 @@ Une parenthèse de sa demande du 28 décembre à 20 h 26 (temps universel) — �
 différents controles (polices, style, bordures, couleurs, dimmed, invisible etc...) » —, et le troisième des six lots
 qui lui ont été annoncés. Le lot lui a été dit le 29 décembre à 1 h 23, sitôt le deuxième remis, avec trois choix à
 corriger ; il n'y a pas répondu avant la livraison (`docs/face-avant.md`, où son message et l'annonce sont en entier, et
-les décisions 147 à 166). Fait le 29 décembre, sur une branche, sans changer le numéro de version :
+les décisions 147 à 166). Fait le 29 décembre, sans changer le numéro de version, et remis avec les deux suivants :
 - **deux états** pour tout élément, lié à une variable ou de décor : « Grisé » — pâli, sans couleur, hors d'atteinte de
   la souris et du clavier, sa valeur toujours tenue à jour — et « Invisible » — la fenêtre du programme ne le montre
   pas, sa place reste vide, il reçoit toujours sa valeur ; l'éditeur le montre très pâle, dans un pointillé, pour qu'on
@@ -915,8 +916,8 @@ quatrième des six lots qui lui ont été annoncés. La question qui change ce q
 le 29 décembre à 3 h 27 — ce qu'est un panneau : une zone fixe, une zone que l'on déplace, une fenêtre à part —, et le
 lot annoncé à 3 h 28. Il n'avait répondu ni à l'une ni à l'autre quand la vue web a été faite (`docs/face-avant.md`, où
 la carte et l'annonce sont en entier, et les décisions 220 à 245) ; **il a répondu à la carte à 10 h 36 : une zone
-fixe**, ce qui était fait. Fait le 29 décembre, sur une branche, sans changer le
-numéro de version, **pour la vue web ; la face-avant d'un VI a suivi le même jour** (section suivante) :
+fixe**, ce qui était fait. Fait le 29 décembre, sans changer le numéro de version, **pour la vue web ; la face-avant
+d'un VI a suivi le même jour** (section suivante) :
 - **deux éléments qui en contiennent d'autres**, sous « Conteneurs » dans la palette : le **panneau** — un rectangle,
   son cadre, sa barre de titre s'il a un titre ; c'est la zone fixe, la réponse qu'il a choisie sur la carte — et les
   **onglets**, qui montrent un de leurs contenus à la fois, le premier au départ ;
@@ -1004,7 +1005,7 @@ La seconde partie du quatrième lot. Sa demande du 28 décembre la veut — « l
 differents types d'IHM » —, l'annonce du 29 décembre à 3 h 28 (temps universel) la plaçait — « La vue web d'abord, la
 face-avant ensuite » —, et le message de 6 h 17 l'a dite commencée : « Je passe à la face-avant. » Il n'avait répondu ni
 à la carte ni à ces messages quand elle a été faite (`docs/face-avant.md`, décisions 250 à 268). Fait le 29 décembre,
-sur une branche, sans changer le numéro de version :
+sans changer le numéro de version :
 - **les deux conteneurs d'une vue, sur la face-avant** : un panneau et des onglets, au même dessin et aux mêmes mesures.
   En « Modifier », un clic droit sur la feuille les ajoute (« Ajouter un panneau », « Ajouter des onglets ») ; ils
   arrivent derrière ce qui est là, et passent derrière les éléments de la feuille, comme un cadre ;
@@ -1092,8 +1093,8 @@ annoncés. La question qui change ce qu'on construit lui a été posée par une 
 un article : écrire son nom dans une variable, agir comme un bouton, ou l'un ou l'autre au choix —, et le lot annoncé
 dans la même minute. Il n'avait répondu ni à l'une ni à l'autre quand la vue web a été faite (`docs/face-avant.md`, où
 la carte et l'annonce sont en entier, et les décisions 269 à 290) ; **il a répondu à la carte à 10 h 37, pendant qu'elle
-se vérifiait : écrire son nom dans une variable**, ce qui était fait. Fait le 29 décembre, sur une branche, sans changer
-le numéro de version, **pour la vue web ; la face-avant d'un VI suit** :
+se vérifiait : écrire son nom dans une variable**, ce qui était fait. Fait le 29 décembre, sans changer le numéro de
+version, **pour la vue web ; la face-avant d'un VI suit** :
 - **un élément de plus, la barre de menus**, sous « Décor » dans la palette, et au clic droit sur le fond : des menus,
   leurs articles, des séparateurs. Deux niveaux, sans sous-menus ; un menu sans article est lui-même un article ; deux
   cents lignes au plus par barre ;
@@ -1108,7 +1109,7 @@ le numéro de version, **pour la vue web ; la face-avant d'un VI suit** :
   une ligne, sur le canevas, le choisit ;
 - **un article choisi écrit son nom dans une variable de texte**, la « variable de l'article choisi » de sa barre :
   c'est la première réponse de la carte, celle qu'il a choisie. Une commande, que le diagramme lit, puis vide pour
-  attendre le choix suivant ; deux barres peuvent régler la même ;
+  attendre le choix suivant, ou que reçoit une structure d'événements ; deux barres peuvent régler la même ;
 - **un article peut mener à un écran**, dans une vue qui en a plusieurs, comme un bouton d'écran : il ne se choisit pas
   quand il ne mène nulle part, et il est marqué sur l'écran qu'on voit ;
 - **dans la fenêtre du programme**, un menu se déroule d'un clic, par-dessus tout ce que la fenêtre montre — la couche
@@ -1129,7 +1130,7 @@ le numéro de version, **pour la vue web ; la face-avant d'un VI suit** :
   de l'article choisi qui n'est pas une commande de texte, et une barre de plus de deux cents lignes. Ni le C++ du
   runtime ni le format des VI ne bougent : l'article choisi arrive par le chemin d'un réglage ordinaire ;
 - **un exemple de plus, `DemoVueMenus`** — un compteur que pilotent deux barres de menus, en haut et à gauche — et deux
-  suites de plus, `tests/test_vue_menus.py` (20 essais) et `tests/test_ui_vue_menus.py` (20) : 49 exemples, 198 suites.
+  suites de plus, `tests/test_vue_menus.py` (21 essais) et `tests/test_ui_vue_menus.py` (20) : 49 exemples, 198 suites.
   L'aide (« Vue web ») et le mode d'emploi (`README.md`, « Une barre de menus ») le disent, avec une capture
   (`docs/vue-menus.png`) ;
 - **corrigé au passage, un oubli du troisième lot** : enfoncé, un bouton dont le fond est réglé prend pour fond la
@@ -1174,17 +1175,46 @@ dessine pas la barre. Les suites du cœur que le lot ne touche pas n'ont pas ét
 (`tools/verifier.sh`) n'a pas été lancée.
 **Limites.** Dans une vue web seulement : la face-avant d'un VI n'a pas encore de barre de menus. Deux niveaux, sans
 sous-menus ; deux cents lignes au plus par barre. Un article écrit son nom dans la variable de sa barre : il n'agit pas
-comme un bouton, et n'a ni case cochée, ni icône, ni raccourci, ni lettre soulignée. Le diagramme vide la variable après
-l'avoir lue : un choix arrivé entre les deux — quelques microsecondes — serait perdu. Rien ne grise, ne cache ni ne
-renomme un article pendant l'exécution. Une barre couvre ce qui est sous elle, sans pousser les autres éléments ; c'est
-l'éditeur qui la colle à son bord : dans la fenêtre du programme, elle garde la place que le dessin lui donne. Sur le
-canevas, et dans un navigateur sans l'API Popover, le menu déroulé d'une barre posée dans un panneau ou des onglets est
-coupé au bord de celui-ci. Une vue qui a une barre de menus ne s'ouvre pas dans l'outil d'avant.
+comme un bouton, et n'a ni case cochée, ni icône, ni raccourci, ni lettre soulignée. Un diagramme qui relit la variable
+à chaque tour la vide après l'avoir lue : un choix arrivé entre les deux — quelques microsecondes — serait perdu ; une
+structure d'événements les reçoit tous. Rien ne grise, ne cache ni ne renomme un article pendant l'exécution. Une barre
+couvre ce qui est sous elle, sans pousser les autres éléments ; c'est l'éditeur qui la colle à son bord : dans la
+fenêtre du programme, elle garde la place que le dessin lui donne. Sur le canevas, et dans un navigateur sans l'API
+Popover, le menu déroulé d'une barre posée dans un panneau ou des onglets est coupé au bord de celui-ci. Une vue qui a
+une barre de menus ne s'ouvre pas dans l'outil d'avant.
 **Choisi sans lui, et modifiable** : les décisions 269 à 290 de `docs/face-avant.md`, hors la 270, qui est sa réponse à
-la carte. Ce qui pèse le plus : le diagramme vide la variable de l'article choisi après l'avoir lue ; deux barres
-peuvent régler la même ; la barre est un élément posé dans la fenêtre, qui couvre ce qui est sous elle, et que l'éditeur
-colle à son bord ; plusieurs barres collées se partagent les bords dans l'ordre du dessin ; pas de sous-menus ; la vue
-web d'abord, la face-avant d'un VI ensuite.
+la carte. Ce qui pèse le plus : la boucle de l'exemple vide la variable de l'article choisi après l'avoir lue ; deux
+barres peuvent régler la même ; la barre est un élément posé dans la fenêtre, qui couvre ce qui est sous elle, et que
+l'éditeur colle à son bord ; plusieurs barres collées se partagent les bords dans l'ordre du dessin ; pas de
+sous-menus ; la vue web d'abord, la face-avant d'un VI ensuite.
+
+## Après la 0.62, pas encore dans une version : ces trois lots, réunis avec la structure d'événements
+
+L'état et l'apparence, le panneau et les onglets, la barre de menus ont été écrits l'un sur l'autre, à partir du
+deuxième lot, pendant que sa pull request attendait. Elle est dans `main` depuis le 29 décembre à 11 h 05 (temps
+universel), et la structure d'événements depuis 11 h 24 : leurs quatre commits ont été reportés un par un sur ce `main`
+(8a9009e), pour être remis ensemble.
+- **Ce qui se recoupait** : les documents, les comptes et les listes d'exemples ; dans le code, les formats 46 et 48
+  (`src/model.cpp`, `src/model.h`) et une ligne de l'aide, où les deux côtés restent. Le code de chaque commit a été
+  comparé à celui d'avant le report : il n'y a que cela de différent ;
+- **ce qui se rencontre** : un article choisi dans une barre de menus, un onglet qu'on montre règlent une variable ; une
+  structure d'événements qui l'écoute les reçoit donc, un par un, sans que rien n'ait été écrit pour cela. Un essai le
+  tient (`test_chaque_choix_est_un_evenement`, `tests/test_vue_menus.py`), et l'aide, la fiche d'une barre et le mode
+  d'emploi le disent. `DemoVueMenus` garde sa boucle, qui relit la variable et la vide ;
+- **un défaut de la 0.61, trouvé par cet essai et corrigé** : un programme à IHM ne se compilait pas quand son VI
+  principal avait une entrée ou une sortie nommée « page », « ihm », « assets » ou « pageCount » : `main()` se donne des
+  variables de ces noms, et les déclare à côté de celles du VI. « page » est pourtant le nom qui vient pour l'onglet
+  montré. `main()` prend maintenant un numéro pour les siennes quand le VI a pris le nom (`own`, dans `mainFile`,
+  `src/codegen.cpp`) ; de même pour « error » et « code », qui se compilaient avec un avertissement. Un essai le tient,
+  pour les trois sortes de programme (`test_des_variables_au_nom_de_celles_de_main`, `tests/test_ihm.py`).
+
+**Vérifié** (le 29 décembre, sur l'arbre réuni, sous Linux, Chromium) : 117 suites rejouées sur une copie figée, les 84
+de l'éditeur et 33 du cœur et du runtime — 1 100 essais passent, un est sauté (il lui faut `xvfb-run` et `openbox`),
+aucun échec. Le C++ généré des 47 exemples de ce `main`, par son outil et par celui-ci, 911 fichiers comparés : seule la
+page de la fenêtre (`fl_ihm_page.cpp`) change, dans les six programmes qui en ont une.
+**Pas vérifié** : ce que disent les quatre sections qui précèdent — Edge, un vrai Windows, MSVC, Firefox. Les 81 autres
+suites du cœur et du runtime n'ont pas été rejouées sur cet arbre, qui ne change rien de ce qu'elles essaient ; ni
+`tools/verifier.sh`.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -1405,9 +1435,9 @@ donne sous un vrai Windows.
   sa réponse. Il a répondu à la carte de 8 h 23 le même jour, à 10 h 37 : un article écrit son nom dans une variable de
   texte, ce qui est fait. À essayer chez lui avec `DemoVueMenus`, dans Edge : dérouler un menu à la souris et au
   clavier, choisir un article, coller la barre à un autre bord dans l'onglet « Vue web ». Ce qui a été choisi sans lui,
-  à lui dire (`docs/face-avant.md`, décisions 269 à 290) ; ce qui pèse le plus : la variable de l'article choisi, que le
-  diagramme vide après l'avoir lue ; une barre qui couvre ce qui est sous elle ; pas de sous-menus. La face-avant d'un
-  VI n'a pas encore de barre de menus.
+  à lui dire (`docs/face-avant.md`, décisions 269 à 290) ; ce qui pèse le plus : la variable de l'article choisi, que la
+  boucle de l'exemple vide après l'avoir lue ; une barre qui couvre ce qui est sous elle ; pas de sous-menus. La
+  face-avant d'un VI n'a pas encore de barre de menus.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -1487,6 +1517,11 @@ donne sous un vrai Windows.
   limite qu'un essai lui donnait (`tests/test_ui_projets.py`, de 500 à 600 px) ; `DemoVueMenus`, le 49e, aucune. Trois
   essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à
   avancer avec elle.
+- **Git réunit sans un mot deux changements identiques.** Deux lots écrits à part font chacun passer un compte de 46 à
+  47 : une fois réunis, il en faut 48, et git laisse 47 sans signaler de conflit. Au report des lots 3 à 5 sur `main`,
+  des comptes d'exemples étaient faux ainsi dans deux essais et dans ce document. Après une réunion, chercher aussi les
+  comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
+  treize essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
   `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (51
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de

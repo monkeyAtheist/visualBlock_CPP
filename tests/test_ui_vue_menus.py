@@ -841,8 +841,9 @@ def test_coller_la_barre_a_un_bord(atelier):
 
 
 SANS_VARIABLE = ("Une variable de texte du VI principal, ou une variable globale : elle reçoit le nom de l'article qu'on choisit. Il la faut en commande. "
-                 "Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant.")
-RECOIT = "Elle reçoit le nom de l'article qu'on choisit%s. Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant."
+                 "Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant ; ou une structure d'événements reçoit chaque choix.")
+RECOIT = ("Elle reçoit le nom de l'article qu'on choisit%s. "
+          "Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant ; ou une structure d'événements reçoit chaque choix.")
 INDICATEUR = "« %s » est un indicateur dans cette vue : la barre ne peut pas la régler, et le projet ne se construit pas. Faites-en une commande."
 # Un afficheur de texte qui montre la variable locale « page » : elle est un indicateur dans la vue.
 MONTREE = {"id": "lue", "kind": "text", "var": "page", "role": "indicator", "x": 20, "y": 200, "w": 200}
