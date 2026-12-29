@@ -58,8 +58,13 @@ def test_la_table_se_tient():
     dit son type ; un choix, ses valeurs ; une valeur d'office est une valeur qui convient ; celui qu'un diagramme lit sans
     pouvoir l'écrire, parce qu'il est fixé quand la fenêtre se dessine, le dit (« live » : false). Une forme arrivée au format 4
     nomme une forme plus ancienne qui convient aux mêmes variables (« fallback ») : c'est elle qu'une fenêtre qui ne sait
-    pas la dessiner montre à sa place. Chaque forme convient à quelque chose."""
-    assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "forms", "decors", "fits"}
+    pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait l'utilisateur d'un
+    élément lié à une commande, d'une barre de menus ou d'onglets, et la clé qui nomme alors son VI de rappel ; ce n'est pas
+    un réglage, et elle ne porte le nom d'aucun."""
+    assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "forms", "decors", "fits"}
+    assert TABLE["events"] == {"on": {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
+                                                                       "pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel."}}
+    assert not set(TABLE["events"]) & (set(TABLE["keys"]) | set(TABLE["common"]) | {"id", "kind", "var", "global", "role", "style"})
     assert TABLE["colors"] == [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]]
     cles, formes, decors = TABLE["keys"], TABLE["forms"], TABLE["decors"]
     assert not set(formes) & set(decors)

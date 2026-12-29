@@ -27,6 +27,9 @@ export async function loadElementTable() {
   return table;
 }
 
+// Ce qu'un élément annonce, et le VI de rappel qui y répond (callbacks.js) : le nom de l'événement, ce qu'il dit.
+export const elementEvent = (key) => table?.events?.[key] || { name: 'Au changement', hint: '' };
+
 // Une forme a-t-elle ce réglage ? Vrai tant qu'on ne sait pas.
 export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[style].keys || []).includes(key);
 

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "variables": [
+    {"id": "g1", "name": "consigne", "type": "f64", "default": 12, "description": "la tension demandée : le bouton rotatif de la fenêtre la règle"},
+    {"id": "g2", "name": "charge", "type": "f64", "default": 20, "description": "la résistance branchée sur la sortie, en ohms"},
+    {"id": "g3", "name": "sortie", "type": "bool", "default": false, "description": "la sortie est-elle sous tension ? Le VI de rappel des boutons « Marche » et « Arrêt » l'écrit, et le VI principal à la fin"},
+    {"id": "g4", "name": "tension", "type": "f64", "default": 0, "description": "aux bornes de la charge : le VI Calculer l'écrit"},
+    {"id": "g5", "name": "courant", "type": "f64", "default": 0, "description": "dans la charge : le VI Calculer l'écrit"},
+    {"id": "g6", "name": "puissance", "type": "f64", "default": 0, "description": "ce que la charge dissipe : le VI Calculer l'écrit"},
+    {"id": "g7", "name": "dernier geste", "type": "string", "default": "", "description": "ce que le dernier VI de rappel a reçu"}
+  ]
+}

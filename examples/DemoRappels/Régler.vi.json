@@ -1,0 +1,30 @@
+{
+  "format": 16,
+  "description": "Le VI de rappel du bouton rotatif et de la glissière : appelé à chaque fois que l'utilisateur règle l'une de ces commandes.\nUne entrée reçoit ce que l'événement apporte quand elle en porte le nom : « source », le nom de la commande ; « valeur » et « avant », sa valeur et celle d'avant ; « instant », les millisecondes depuis le lancement.",
+  "variables": [
+    {"id": "v1", "name": "source", "type": "string", "scope": "in", "default": ""},
+    {"id": "v2", "name": "avant", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v3", "name": "valeur", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v4", "name": "instant", "type": "i32", "scope": "in", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Ce que l'IHM donne à ce VI, parce que ses entrées portent ces noms."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 70, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 120, "props": {"var": "v2", "access": "read"}},
+      {"id": "n3", "type": "var", "x": 40, "y": 170, "props": {"var": "v3", "access": "read"}},
+      {"id": "n4", "type": "var", "x": 40, "y": 220, "props": {"var": "v4", "access": "read"}},
+      {"id": "n5", "type": "format", "x": 220, "y": 90, "props": {"format": "%s : %g → %g, à %d ms"}},
+      {"id": "n6", "type": "var", "x": 520, "y": 130, "props": {"var": "g7", "access": "write"}},
+      {"id": "n7", "type": "comment", "x": 720, "y": 20, "props": {"text": "La commande a déjà sa nouvelle\nvaleur : Calculer la lit."}},
+      {"id": "n8", "type": "subvi", "x": 720, "y": 130, "props": {"vi": "Calculer"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n5", "v1"]},
+      {"id": "w2", "from": ["n2", "out"], "to": ["n5", "v2"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n5", "v3"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "v4"]},
+      {"id": "w5", "from": ["n5", "out"], "to": ["n6", "in"]}
+    ]
+  }
+}

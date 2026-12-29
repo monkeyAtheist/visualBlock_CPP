@@ -114,6 +114,13 @@ extern const char* const kIhmPropVar;      // "var"
 extern const char* const kIhmPropGlobal;   // "global"
 extern const char* const kIhmPropElement;  // "element"
 extern const char* const kIhmPropDecor;    // "decor"
+// Le VI de rappel d'un élément de l'IHM (format 50 des VI, format 7 des vues), comme la fonction de rappel d'un contrôle
+// de LabWindows/CVI : la clé « on » d'un élément lié à une commande — sur une face-avant (PanelItem), sur une vue web
+// dessinée (ViewItem, view.h) — nomme un VI du projet, que le programme appelle quand l'utilisateur règle la commande
+// (view.h, « Les VI de rappel de l'IHM »).
+extern const char* const kPanelOn;         // "on"
+extern const char* const kPanelPageVar;    // "pageVar" : la variable qui dit l'onglet montré par des onglets (format 48)
+extern const char* const kPanelMenuVar;    // "menuVar" : celle qui reçoit l'article choisi dans une barre de menus (format 49)
 // Les membres de classe (0.47) : « Propriétés » de la classe, sans objet (props.static : true), lit et écrit ses attributs de
 // classe et lit ses constantes ; « Méthode » appelle une méthode de classe sans objet, d'après la méthode elle-même.
 extern const char* const kPropStatic;      // "static"
@@ -409,6 +416,9 @@ struct PanelItem {
     Json data;            // l'élément entier, tel qu'il s'écrit
 
     bool isControl() const { return data["role"].asString() == "control"; }
+    // Son VI de rappel (format 50) : le VI du projet que le programme appelle quand l'utilisateur règle cette commande, ou
+    // choisit un onglet, un article ; vide : aucun.
+    std::string on() const { return data[kPanelOn].asString(); }
     // Un graphe (0.60) : graphe déroulant, graphe, graphe XY. C'est l'éditeur qui le dessine ; le cœur n'en retient que
     // ceci : exécuté depuis sa face-avant, le VI n'écrit pas dans la console une sortie qu'un graphe montre.
     bool isGraph() const
@@ -417,6 +427,9 @@ struct PanelItem {
         return style == "chart" || style == "graph" || style == "xy";
     }
 };
+// La clé sous laquelle un décor nomme la variable qu'il règle quand on s'en sert : des onglets, une barre de menus ; nulle
+// pour un autre élément.
+const char* panelTeller(const PanelItem& item);
 
 struct Vi {
     std::string name;          // nom du fichier sans extension ; « Classe:membre » pour un membre de classe (0.41)
@@ -525,6 +538,7 @@ struct Vi {
     bool hasIhmProperties() const;  // nœud « Propriétés » d'un élément de l'IHM (format 47)
     bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
     bool hasPanelMenus() const;     // barre de menus sur la face-avant (format 49)
+    bool hasCallbacks() const;      // VI de rappel d'un élément de la face-avant (format 50)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

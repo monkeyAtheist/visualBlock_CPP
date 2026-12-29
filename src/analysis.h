@@ -31,6 +31,9 @@ struct Diagnostic {
     int macro = -1;
     // Un fichier libre du projet, « outils.cpp » (dossier code/) : line et column y sont. Vide sinon.
     std::string file;
+    // Un élément de la face-avant du VI, sous la clé que lui donne l'éditeur : « v:v2 » (une variable du VI), « g:g1 » (une
+    // variable globale). L'éditeur montre la face-avant, cet élément choisi. Vide sinon.
+    std::string element;
 
     Json toJson() const;
 };
@@ -236,7 +239,6 @@ struct ViAnalysis {
     std::vector<std::string> callees;       // sous-VI appelés (sans doublon), code désactivé compris
     std::vector<std::string> liveCallees;   // ceux que le code généré appelle vraiment
     std::map<std::string, VarInfo> vars;    // variables du VI et globales qu'il utilise, par identifiant
-    std::vector<std::string> locals;        // variables locales utilisées, dans l'ordre de la table
     std::map<std::string, int> sequence;    // rang d'exécution de chaque nœud dans son cadre, à partir de 1 (commentaires exclus)
     // Désactivations « selon une condition » (0.25) : la valeur de leur condition, sans puis avec FL_DEBUG.
     std::map<std::string, std::pair<bool, bool>> conditions;

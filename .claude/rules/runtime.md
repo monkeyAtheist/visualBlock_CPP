@@ -47,6 +47,11 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   sa fiche —, `null` quand le réglage est absent, et ne se règle pas depuis la fenêtre. Ce qui lit l'état — une page,
   la fenêtre de bureau — ne prend pas ces identifiants pour des variables (`propName`, dans `web/js/sheet.js` et dans
   `desktop_transport.cpp`). `tests/test_proprietes_transport.py`.
+- Les VI de rappel (`flrt::Callbacks`, au bas de `fl_events.h`) : un seul fil a le tour (`UiTurn`). « Exécuter l'IHM »
+  le garde jusqu'à ce qu'il rende la main ; « Traiter les événements » le prend pour un événement à la fois, et le
+  laisse à qui l'attend. Leur verrou n'est jamais tenu pendant une attente, ni pendant un VI de rappel. Une fenêtre n'a
+  rien à faire de plus que les trois appels de `panel_events.h`. `tests/test_rappels_transport.py`, dont une reprise
+  sous TSan.
 - Un programme ne lève rien de lui-même hors des erreurs du diagramme (`flrt::Error`) ; une erreur que rien n'attrape
   finit le programme avec son code et son message.
 - `core.blocks.json` : un bloc par ligne ou presque, mis en page à la main. Y ajouter ou y changer un bloc par un

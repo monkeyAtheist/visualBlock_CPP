@@ -13,6 +13,9 @@ Dans l'ordre :
 1. `src/model.cpp`
    - `const int kViFormat = N;` — le format que cette version sait lire au plus ;
    - le commentaire d'histoire juste dessous : une ligne « N : ce qui arrive, et dans quelle version » ;
+   - des numéros sont-ils réservés à des lots menés à part ? Si l'un d'eux précède N et n'est pas encore dans l'arbre,
+     `Vi::fromJson` refuse un fichier à ce format, plutôt que d'en écarter le contenu sans rien dire ; le lot qui
+     l'apporte retire ce refus ;
    - la lecture : normaliser la nouvelle donnée (bornes, valeurs permises), écarter le reste ;
    - `Vi::format()` : une ligne en tête, `if (<le VI se sert de la nouveauté>) return N;` ;
    - l'écriture : n'écrire la donnée que si elle dit quelque chose.

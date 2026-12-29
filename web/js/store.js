@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { clone, splitArgs } from './util.js';
 import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
-import { Doc, aimedAt, setGlobalsProvider } from './doc.js';
+import { Doc, aimedAt, setGlobalsProvider, setViewCallbacksProvider } from './doc.js';
 import { shapeOf } from './plot.js';
 import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
 import {
@@ -189,6 +189,26 @@ export function setRunArgs(project, text) {
 
 // Les documents tiennent d'ici les variables globales de leur projet.
 setGlobalsProvider((project) => projectInfo(project)?.globals ?? null);
+
+// Ce qu'un VI ouvert appelle, modifications comprises : ses sous-VI, et les VI de rappel que nomme sa face-avant (format 50).
+export const calledBy = (doc) => ({
+  subs: [...doc.index().nodes.values()].filter(({ node }) => node.type === 'subvi' && node.props.vi).map(({ node }) => node.props.vi),
+  callbacks: doc.panel.filter((it) => it.on && !it.hidden).map((it) => it.on),
+});
+
+// Les VI de rappel que donne le modèle d'une vue web (format 7) : { element, var, on } par élément qui en a un — var, la
+// variable telle qu'il la nomme. Une page écrite à la main n'en appelle aucun.
+const rungBy = (model) => (model.page ? [] : (model.items || []).filter((it) => it.on).map((it) => ({ element: it.id, var: it.var || '', on: it.on })));
+
+// Ceux de la vue web d'un projet : d'après son onglet, s'il est ouvert, modifications comprises ; sinon d'après ce qui est
+// enregistré.
+export function viewCallbacks(project) {
+  const page = S.tabs.find((t) => t.kind === 'view' && t.project === project && t.loaded && t.model);
+  return page ? rungBy(page.model) : projectInfo(project)?.viewCallbacks || [];
+}
+
+// Et ceux que cette vue donne aux variables d'un VI : elle ne montre que celles du VI principal.
+setViewCallbacksProvider((doc) => (projectInfo(doc.project)?.main === doc.name ? viewCallbacks(doc.project) : []));
 
 // Refus attendu d'une action (nom déjà pris, variable encore utilisée…) : il s'explique à
 // l'utilisateur, sans être une anomalie à consigner.
@@ -644,6 +664,8 @@ export async function saveView(page) {
     page.saved = text;
     page.digest = res.digest;
     page.unsaved = JSON.stringify(page.model) !== text;
+    const info = projectInfo(page.project);
+    if (info) info.viewCallbacks = rungBy(JSON.parse(text));   // l'onglet fermé, c'est de là qu'on les tient
     page.renamed = renamedItems(JSON.parse(text), page.model);
   }
   let wrote = false;
@@ -837,6 +859,13 @@ export async function openVi(project, name, activate = true) {
   }
 }
 
+// Un VI ouvert, relu sous le nom qu'il porte à présent : le serveur vient de récrire son fichier (un VI, un type, un attribut
+// renommés). L'onglet montre ce qu'il montrait : l'endroit du diagramme, ou la face-avant, son mode et ce qu'on y a choisi.
+async function rereadDoc(d, name) {
+  const fresh = new Doc(d.project, name, await api.vi(d.project, name));
+  return Object.assign(fresh, { view: d.view, face: d.face, faceMode: d.faceMode, faceSel: d.faceSel });
+}
+
 async function loadVi(project, name) {
   await ensureProject(project);
   const data = await api.vi(project, name);
@@ -930,8 +959,14 @@ export async function closeTabs(tabs) {
 export async function saveDoc(doc) {
   if (!doc || !doc.dirty) return;
   const version = doc.version;
+  const { subs, callbacks } = calledBy(doc);
   await api.saveVi(doc.project, doc.name, doc.toJson());
   if (doc.version === version) doc.dirty = false;
+  const info = projectInfo(doc.project);
+  if (info) {   // l'onglet fermé, c'est de là que l'arborescence tient ce qu'il appelle
+    (info.calls ||= {})[doc.name] = subs;
+    (info.callbacks ||= {})[doc.name] = callbacks;
+  }
   emit('doc-saved', doc);
 }
 
@@ -1363,10 +1398,10 @@ export async function renameVi(project, oldName, newName) {
     if (!isDoc(d) && d.kind === 'macros' && d.project === project && moved[d.vi]) d.vi = moved[d.vi];   // la page de ses macros le suit (0.28)
     if (!isDoc(d) || d.project !== project) continue;
     const name = moved[d.name] || d.name;
-    const fresh = new Doc(project, name, await api.vi(project, name));
-    fresh.view = d.view;
-    S.tabs[i] = fresh;
+    S.tabs[i] = await rereadDoc(d, name);
   }
+  // La vue web suit le nouveau nom d'un VI de rappel : son onglet relit le modèle, qui vient d'être récrit.
+  for (const page of S.tabs) if (page.kind === 'view' && page.project === project && page.loaded) await reloadView(page, true);
   await loadState();
   emit('active');
   scheduleCheck(project, 0);
@@ -1554,9 +1589,7 @@ function queueTypes(project, compute) {
         const d = S.tabs[i];
         if (!isDoc(d) || d.project !== project) continue;
         const name = moved.has(d.cls) ? memberKey(moved.get(d.cls), d.member) : d.name;
-        const fresh = new Doc(project, name, await api.vi(project, name));
-        fresh.view = d.view;
-        S.tabs[i] = fresh;
+        S.tabs[i] = await rereadDoc(d, name);
       }
     }
     // Les accesseurs qui ont suivi leur attribut (0.43) : un renommage touche aussi les VI qui les appellent, tous les
@@ -1571,9 +1604,7 @@ function queueTypes(project, compute) {
         if (!isDoc(d) || d.project !== project) continue;
         const name = names[d.name] || d.name;
         if (!all && !rewritten.has(name)) continue;
-        const fresh = new Doc(project, name, await api.vi(project, name));
-        fresh.view = d.view;
-        S.tabs[i] = fresh;
+        S.tabs[i] = await rereadDoc(d, name);
       }
       saveSession();
     }

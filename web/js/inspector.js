@@ -7,7 +7,7 @@ import { h, put, scopeGlyph } from './util.js';
 import {
   S, on, proj, activeDoc, activePage, projectInfo, openVi, openGlobals, openMacros, openViMacros, pageDoc, setMain, setStandard, setOutput, setExported, reportError, overridesFor,
   typeNatures, projectTypes, projectType, openTypes, namedChoices, memberKey, saveDoc, loadState, scheduleCheck,
-  viFunction, viOverloads, viShown, memberShown, shownText, overloadSig, classMembers, createOverload,
+  viFunction, viOverloads, viShown, memberShown, shownText, overloadSig, classMembers, createOverload, openView,
 } from './store.js';
 import { api } from './api.js';
 import {
@@ -31,7 +31,7 @@ import { codePins } from './code.js';
 import { ARG_NODES, CALL_NODES } from './geometry.js';
 import { FORMAT_NODES, formatDef } from './formats.js';
 import { visibleMacros, macroResult, signatureOf } from './macrolist.js';
-import { renderFaceInspector } from './face.js';
+import { renderFaceInspector, editElement } from './face.js';
 import { renderViewInspector } from './designer.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
@@ -78,7 +78,7 @@ function about(text) {
 const FAMILY_TOPIC = {
   Instruments: 'instruments', Liaisons: 'liaisons', Octets: 'liaisons', Web: 'web', Système: 'systeme', Image: 'images', Vidéo: 'video', Son: 'son', Bibliothèques: 'bibliotheques', 'Fichiers C/C++': 'fichiers', Synchronisation: 'synchro', Tableaux: 'tableaux', Algèbre: 'matrices',
   Analyse: 'tableaux', Signal: 'tableaux', Bits: 'nombres', Numérique: 'nombres', Cluster: 'clusters', Énumération: 'enumerations', Classe: 'classes',
-  Dictionnaire: 'dictionnaires', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth',
+  Dictionnaire: 'dictionnaires', 'Wi-Fi': 'wifi', Bluetooth: 'bluetooth', IHM: 'rappels',
 };
 // Les groupes qui ont leur sujet à eux, dans une famille (0.58) : la connexion GATT, dans la famille Bluetooth.
 const GROUP_TOPIC = { 'Connexion GATT': 'gatt', 'Mesures standard': 'gatt' };
@@ -806,13 +806,15 @@ function renderVi(root, doc) {
   const inputs = vi?.interface.inputs || [];
   const outputs = vi?.interface.outputs || [];
   const locals = doc.variables.filter((v) => v.scope === 'local').map((v) => ({ id: v.id, name: v.name, type: shownType(doc, v) }));
+  // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20), la structure d'événements qui
+  // l'écoute (format 46), le nœud « Propriétés » qui la vise (format 47). Une commande qui ne sert qu'à appeler son VI de
+  // rappel (format 50) n'est que sur la face-avant, ou sur la vue web.
   const focusFirst = (p) => {
-    // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20), la structure
-    // d'événements qui l'écoute (format 46), le nœud « Propriétés » qui la vise (format 47).
     const first = doc.accesses(p.id)[0] || doc.registersOn(p.id)[0]?.node || doc.firstListener(p.id) || doc.propsOn(p.id)[0];
     if (first) view.focusNode(first.id);
+    else callbackRows(doc, p.id)[0]?.show();
   };
-  const tip = (list) => list.map((p) => ({ ...p, tip: 'Montrer cette variable sur le diagramme' }));
+  const tip = (list) => list.map((p) => ({ ...p, tip: (doc.usesOnDiagram(p.id) ? null : callbackRows(doc, p.id)[0]?.tip) || 'Montrer cette variable sur le diagramme' }));
   if (!inputs.length && !outputs.length) {
     put(root, h('p', { class: 'insp-hint', title: 'Posez une variable « Entrée du VI » ou « Sortie du VI » pour lui en donner : elles deviennent les broches du VI quand un autre l\'appelle.' },
       'Ni entrée ni sortie.'));
@@ -910,6 +912,19 @@ function renderVi(root, doc) {
   }
 }
 
+// Les VI de rappel d'une variable (format 50), que nomment son élément sur la face-avant, des onglets ou une barre de menus
+// qui la règlent, et l'élément de la vue web : l'IHM les appelle quand l'utilisateur la règle. Une ligne chacun, qui mène à
+// cet élément.
+const callbackRows = (doc, id) => {
+  const web = doc.viewCallbackOn(id);
+  return [
+    ...doc.callbacksOn(id).map(({ item, on }) => ({
+      name: 'VI de rappel', note: `« ${on} »`, tip: `Montrer ${item.startsWith('d:') ? 'cet élément' : 'cette commande'} sur la face-avant`, show: () => editElement(doc, item),
+    })),
+    web ? { name: 'VI de rappel', note: `« ${web.on} », vue web`, tip: 'Montrer cette commande sur la vue web', show: () => openView(doc.project, true, web.element) } : null,
+  ].filter(Boolean);
+};
+
 // Fin de la fiche d'un accès : ses diagnostics, les autres accès à la même variable, son repère C++.
 function accessList(root, doc, node, v, shown, accesses) {
   for (const d of (proj(doc.project).analysis?.diagnostics || []).filter((x) => x.vi === doc.name && x.node === node.id)) {
@@ -923,7 +938,8 @@ function accessList(root, doc, node, v, shown, accesses) {
   const listeners = v ? doc.listenersOf(v.id) : [];
   // Les nœuds « Propriétés » qui la visent (format 47) aussi : ils règlent les éléments qui la montrent.
   const aiming = v ? doc.propsOn(v.id) : [];
-  if (accesses.length + registers.length + listeners.length + aiming.length > 1) {
+  const callbacks = v ? callbackRows(doc, v.id) : [];
+  if (accesses.length + registers.length + listeners.length + aiming.length + callbacks.length > 1) {
     const sequence = proj(doc.project).analysis?.vis?.[doc.name]?.sequence || {};
     const where = (n) => {
       const at = doc.entry(n.id);
@@ -950,8 +966,12 @@ function accessList(root, doc, node, v, shown, accesses) {
         id: n.id, type: shown, name: 'Propriétés', note: (writes ? 'réglages de ses éléments' : 'lecture de ses réglages') + ', ' + where(n), write: writes,
         tip: 'Montrer ce nœud sur le diagramme',
       };
-    }));
+    })).concat(callbacks.map((r) => ({ ...r, id: '', type: shown, write: false })));
     put(root, pinList('Accès à cette variable', rows, (r) => (r.write ? '◂' : '▸'), null, (r) => {
+      if (r.show) {
+        r.show();
+        return;
+      }
       // Une structure d'événements se montre au cadre qui écoute la variable.
       if (r.frame !== undefined && doc.node(r.id)) view.showFrame(doc.node(r.id), r.frame);
       view.focusNode(r.id);
@@ -1009,13 +1029,17 @@ function renderVariable(root, doc, node) {
     // pour tous les accès de celle-ci.
     const other = doc.findVariable(name);
     if (other) {
+      let lost = null;
       doc.change(() => {
         for (const n of doc.accesses(v.id)) n.props.var = other.id;
         for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
         doc.retargetListeners(v.id, other.id);   // structures d'événements qui l'écoutent (format 46)
         doc.retargetProps(v.id, other.id);   // nœuds « Propriétés » qui la visent (format 47)
+        doc.retargetTellers(v.id, other.id);   // onglets et barres de menus qui la règlent (formats 48 et 49)
+        lost = doc.retargetCallback(v.id, other.id);   // son VI de rappel (format 50)
       });
-      toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe (Ctrl+Z pour annuler).`, 'info', 6000);
+      toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe`
+        + (lost ? `, sans son VI de rappel, « ${lost} »` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
       return;
     }
     change({ name });

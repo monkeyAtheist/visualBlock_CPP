@@ -373,6 +373,19 @@ export function planExtraction(doc, ids, tools) {
   };
 }
 
+// La largeur d'un accès à une variable du document doc, qui dépend de son nom et de son type : de quoi aligner à droite les
+// entrées d'un VI que l'éditeur compose.
+export function accessWidth(doc, blocks, access) {
+  const ctx = {
+    blocks,
+    variable: (id) => {
+      const v = doc.variable(id);
+      return v ? { id, name: v.name, type: isConcrete(v.type) ? v.type : 'unknown', declared: v.type, scope: v.scope, constant: false } : null;
+    },
+  };
+  return (id) => describeNode({ id: '', type: 'var', x: 0, y: 0, props: { var: id, access } }, ctx).w;
+}
+
 // Le nouveau VI. Inscrit dans le plan l'identifiant de chaque entrée et de chaque sortie : ce
 // seront les broches de l'appel.
 export function buildSubVi(doc, plan, name, blocks) {
@@ -395,18 +408,9 @@ export function buildSubVi(doc, plan, name, blocks) {
   for (const input of plan.inputs) input.id = sub.addVariable({ name: named(input.name || 'entrée'), type: input.type, scope: 'in' }).id;
   for (const output of plan.outputs) output.id = sub.addVariable({ name: named(output.name), type: 'auto', scope: 'out' }).id;
 
-  // Largeur d'un accès, qui dépend du nom de sa variable.
-  const ctx = {
-    blocks,
-    variable: (id) => {
-      const v = sub.variable(id);
-      return v ? { id, name: v.name, type: isConcrete(v.type) ? v.type : 'unknown', declared: v.type, scope: v.scope, constant: false } : null;
-    },
-  };
-  const widthOf = (id, access) => describeNode({ id: '', type: 'var', x: 0, y: 0, props: { var: id, access } }, ctx).w;
-
   // Les entrées à gauche, chacune en face de ce qu'elle alimente ; la sélection ; les sorties à droite.
-  const column = Math.max(0, ...plan.inputs.map((input) => widthOf(input.id, 'read')));
+  const widthOf = accessWidth(sub, blocks, 'read');
+  const column = Math.max(0, ...plan.inputs.map((input) => widthOf(input.id)));
   const left = plan.inputs.length ? 40 + column + 60 : 40;
   const dx = left - plan.box.x0;
   const dy = 40 - plan.box.y0;
@@ -433,7 +437,7 @@ export function buildSubVi(doc, plan, name, blocks) {
   for (const input of plan.inputs) {
     const y = Math.max(snap(input.y + dy - 10), floor);
     floor = y + 30;
-    const access = sub.addNode('var', 40 + column - widthOf(input.id, 'read'), y, { var: input.id, access: 'read' });
+    const access = sub.addNode('var', 40 + column - widthOf(input.id), y, { var: input.id, access: 'read' });
     for (const to of input.to) sub.addWire([access.id, 'out'], to);
   }
   const right = snap(plan.box.x1 + dx) + 60;

@@ -481,7 +481,7 @@ def test_format_25(tmp_path):
                                  "wires": []}}) == 200 and lu() < 22
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 50, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 49 : une barre de menus sur la face-avant
+        json.dump({"format": 51, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 50 : le VI de rappel d'un élément de l'IHM
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

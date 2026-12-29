@@ -47,11 +47,11 @@ SANS_ERREUR = {"system.pc", "system.memory", "system.cpu", "system.battery", "sy
 # --- le catalogue ------------------------------------------------------------------------------------------------------
 
 def test_catalogue():
-    """La famille, après la Console : quatre groupes, dans l'ordre de la palette ; chaque bloc demande fl_system.h et
+    """La famille, après la Console et l'IHM : quatre groupes, dans l'ordre de la palette ; chaque bloc demande fl_system.h et
     dit, s'il ne se fait que sous Windows, l'erreur qu'il lève ailleurs. Le groupe de la Console qui lance des
     commandes et lit l'environnement a pris le nom « Commandes et environnement »."""
     categories = _DATA["categories"]
-    assert categories[categories.index("Console") + 1] == "Système"
+    assert categories[categories.index("Console"):][:3] == ["Console", "IHM", "Système"]
     assert [b["id"] for b in FAMILLE] == [i for g in GROUPES.values() for i in g]
     assert list(dict.fromkeys(b["group"] for b in FAMILLE)) == list(GROUPES)
     for b in FAMILLE:
@@ -232,7 +232,7 @@ def test_format_34(tmp_path):
         assert lit() < 34
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 50, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 49 : une barre de menus sur la face-avant
+        json.dump({"format": 51, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 50 : le VI de rappel d'un élément de l'IHM
     code_, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 
