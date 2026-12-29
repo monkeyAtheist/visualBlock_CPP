@@ -70,6 +70,7 @@ struct GeneratedProject {
     bool bluetooth = false;                 // il se sert du Bluetooth (0.54) : WinRT chargé à la demande, ou le bus D-Bus
     bool dll = false;                       // il appelle des bibliothèques (0.49) : dlopen hors de Windows
     bool panel = false;                     // un VI exécuté depuis sa face-avant (0.59) : un serveur local, son fil (-pthread)
+    bool events = false;                    // il a une structure d'événements (format 46 des VI) : sa file attend sous un verrou (-pthread)
     std::string output = "exe";             // ce qu'il produit : « exe », « dll » ou « lib » (Project::type ; un VI exécuté seul : « exe »)
     bool window = false;                    // un programme à IHM (0.61) : sa fenêtre, pas de console sous Windows (-mwindows)
     // Les DLL à copier à côté de l'exécutable (0.49) : leur fichier, et le nom qu'elles y prennent.

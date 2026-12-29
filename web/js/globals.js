@@ -47,7 +47,8 @@ async function show(project, vi, id) {
   try {
     await openVi(project, vi);
     const doc = activeDoc();
-    const first = doc?.accesses(id)[0] || doc?.registersOn(id)[0]?.node;   // ou la boucle d'un registre (0.20)
+    // Ou la boucle d'un registre (0.20), ou la structure d'événements qui l'écoute (format 46).
+    const first = doc?.accesses(id)[0] || doc?.registersOn(id)[0]?.node || doc?.firstListener(id);
     if (first) view.focusNode(first.id);
   } catch (err) {
     reportError(err);

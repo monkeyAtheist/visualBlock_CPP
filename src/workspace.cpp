@@ -1125,6 +1125,8 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
                 used = used || (n.type == kNodeVar && n.props["var"].asString() == g.id && !vi.findVariable(g.id));
                 // Un registre à décalage qui travaille sur elle (0.20) l'utilise aussi.
                 for (const Tunnel& t : n.tunnels) used = used || (t.var == g.id && !vi.findVariable(g.id));
+                // Une structure d'événements qui l'écoute (format 46), de même.
+                for (const std::string& heard : eventVars(n)) used = used || (heard == g.id && !vi.findVariable(g.id));
             });
             if (used) {
                 err = "La variable globale « " + g.name + " » est encore utilisée par le VI « " + vi.name + " ».";
@@ -2492,8 +2494,9 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     for (const auto& kv : project.vis)
         for (const Macro& m : kv.second.macros) variadic = variadic || m.variadic();
     out.request.conformingPreprocessor = variadic;
-    // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52).
-    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel;   // le serveur de la face-avant (0.59)
+    // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52) ; le serveur de la face-avant
+    // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI).
+    out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events;
     out.request.instruments = out.generated.instruments;   // les instruments (0.30)
     out.request.links = out.generated.links;               // les liaisons (0.35)
     out.request.web = out.generated.web;                   // les requêtes web (0.36)

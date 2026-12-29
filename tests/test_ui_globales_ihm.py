@@ -616,7 +616,7 @@ def test_l_aide_parle_des_globales_sur_une_ihm(app):
     aide = page.locator(".help-window")
     expect(aide.locator(".help-topic.active")).to_have_attribute("data-topic", "faceavant")
     expect(aide.locator(".help-body")).to_contain_text("« Poser une variable globale en indicateur », « … en commande »")
-    assert aide.locator(".help-topic").count() == 50
+    assert aide.locator(".help-topic").count() == 51
     for sujet, textes in (("globales", ("Une variable globale se pose aussi sur une IHM", "« Utilisation », sur la page", "Sur une face-avant", "Sur une vue web", "Une constante sur une IHM",
                                         "il commute, il ne s'arme pas", "l'écriture du diagramme remplace le réglage", "Supprimer une globale posée sur une IHM", "Sans IHM", "Dans un nœud de code",
                                         "flg::consigne.get()", "DemoGlobalesIHM")),

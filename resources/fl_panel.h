@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "fl_json.h"
+#include "panel_events.h"
 #include "panel_transport.h"
 
 #if defined(FLRT_PANEL_MATRIX)
@@ -602,6 +603,13 @@ public:
         }
     }
 
+    // L'événement de sa dernière écriture venue de la fenêtre est traité (après la 0.62) : comme une lecture, pour un
+    // bouton armé.
+    void taken() override
+    {
+        if constexpr (std::is_same_v<T, bool>) (void)static_cast<bool>(*this);
+    }
+
     void release() override
     {
         const std::lock_guard<std::mutex> lock(mu_);
@@ -675,6 +683,25 @@ public:
     Indicator(const char* id_, const char* name_, T initial = T{}, PanelScope scope = PanelScope::Vi) : PanelValue<T>(id_, name_, false, std::move(initial), scope) {}
     using PanelValue<T>::operator=;
 };
+
+// La valeur que porte un événement « valeur changée » (après la 0.62), ou celle d'avant : le JSON de la fenêtre, relu
+// comme la commande l'a lu (flrt::EventTaken, fl_events.h). Ce qui ne se lit pas rend la valeur d'office du type.
+template <typename T>
+inline T event_value(const std::string& json)
+{
+    T v{};
+    if (json.empty()) return v;
+    try {
+        std::string why;
+        const JsonValue doc = JsonReader(json).document();
+        if (!panel_get(doc, v, why)) return T{};
+    } catch (const JsonFault&) {
+        return T{};
+    } catch (const std::exception&) {
+        return T{};
+    }
+    return v;
+}
 
 // Une variable globale que l'IHM montre, et que des tâches se partagent : sous le verrou des variables partagées, comme
 // toute variable partagée — une section exclusive, qui le tient, la protège de même —, puis sous le sien, que la fenêtre

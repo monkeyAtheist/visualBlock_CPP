@@ -904,6 +904,54 @@ def test_des_globales_sur_une_ihm(tmp_path, prefixe, lance):
     assert final["done"] is True and final["code"] == 0 and final["values"] == {"v1": 7.1, "g1": 7.0, "g2": 0.2, "g4": True}, final
 
 
+def test_la_structure_d_evenements(tmp_path, prefixe, lance):
+    """La structure d'événements (format 46 des VI, après la 0.62) : le programme de DemoEvenements, compilé pour Windows. La
+    file de sa structure s'inscrit avant main ; ce que la page règle arrive au cadre qui l'écoute — « Ajouter », un bouton
+    armé, avance le total et retombe ; la glissière donne son pas d'avant ; une seconde sans geste allume « veille » ;
+    « Quitter » finit la boucle. La fenêtre fermée pendant que la structure attend : sa commande d'arrêt passe à vrai, et son
+    cadre finit le programme. En programme de console, sans fenêtre, « fenêtre fermée » arrive aussitôt."""
+    d = str(tmp_path / "DemoEvenements")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoEvenements"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    appuie = lambda p, ident: p.demande("POST", "/set", {"id": ident, "value": True, "latch": True})[1]   # noqa: E731 — un bouton armé
+    sorties = lambda lignes: dict(ligne.split(" = ", 1) for ligne in lignes if " = " in ligne)             # noqa: E731
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("v9") is True)                                    # une seconde sans geste : la veille
+    for n in (1, 2, 3):
+        assert appuie(p, "v1")["ok"] is True
+        p.attend(lambda q: q.valeurs.get("v5") == n and q.valeurs.get("v1") is False)  # un pas, et le bouton est retombé
+    assert p.valeurs["v6"] == "ajouter" and p.valeurs["v7"] > 0 and p.dernier["done"] is False
+    assert p.demande("POST", "/set", {"id": "v2", "value": 4})[1]["ok"] is True
+    p.attend(lambda q: q.valeurs.get("v6") == "pas")
+    assert p.valeurs["v8"] == 1 and p.valeurs["v5"] == 3                               # le pas d'avant ; le total n'a pas bougé
+    assert appuie(p, "v1")["ok"] is True
+    p.attend(lambda q: q.valeurs.get("v5") == 7)
+    assert appuie(p, "v3")["ok"] is True
+    p.attend(lambda q: q.valeurs.get("v5") == 0 and q.valeurs.get("v6") == "remettre à zéro")
+    assert appuie(p, "v4")["ok"] is True
+    p.attend(lambda q: q.dernier["done"])
+    assert p.dernier["code"] == 0 and p.dernier["closing"] is True
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    assert sorties(p.sorties)["total"] == "0" and sorties(p.sorties)["dernier geste"] == "remettre à zéro" and len(p.sorties) == 5, p.sorties
+    # La fenêtre fermée pendant que la structure attend.
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    assert appuie(p, "v1")["ok"] is True
+    p.attend(lambda q: q.valeurs.get("v5") == 1)
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0 and sorties(p.sorties)["total"] == "1", p.sorties
+    # Sans IHM : un programme de console, qui ne reçoit aucun geste.
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, "--pas=3", cwd=d)
+    assert (code, err) == (0, "") and sorties(out.splitlines()) == {"total": "0", "dernier geste": "", "instant du geste": "0", "pas d'avant": "0", "veille": "false"}, (code, out, err)
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")

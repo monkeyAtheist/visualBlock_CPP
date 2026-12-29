@@ -67,15 +67,24 @@ export const STRUCT = {
     keywords: 'structure de spécialisation type générique template modèle T sorte entier flottant if constexpr',
     description: 'Dans un VI générique : un cadre par sorte de type. Chaque appel garde le premier cadre qui accepte son type T (entier, flottant, chaîne, un type précis…), à défaut le cadre par défaut ; le C++ de cette instance ne contient que lui.',
   },
+  // Une structure d'événements (format 46 des VI) : un cadre par événement de l'IHM.
+  event: {
+    title: 'Structure d\'événements',
+    frames: 1,
+    many: true,
+    keywords: 'événement évènement event IHM interface fenêtre bouton clic geste valeur changée fermée délai timeout attendre scruter callback rappel',
+    description: 'Attend ce que l\'utilisateur fait dans la fenêtre du programme, au lieu de scruter ses commandes. Un cadre par événement : la valeur d\'une commande a changé, la fenêtre se ferme, le délai est écoulé. Elle exécute le cadre de l\'événement arrivé, et lui donne la commande, sa valeur, celle d\'avant et l\'instant du geste. Posée dans une boucle While, elle traite un événement par tour. Ses événements se choisissent dans ses propriétés.',
+  },
 };
 
 export const STRUCT_MIN_W = 120;
 export const STRUCT_MIN_H = 80;
 export const FRAME_MIN_W = 80;      // bande d'une séquence à plat
-export const MAX_FRAMES = 64;       // cas d'une condition, cadres d'une séquence ou d'une spécialisation
+export const MAX_FRAMES = 64;       // cas d'une condition, cadres d'une séquence, d'une spécialisation ou d'une structure d'événements
 
 // Broches propres aux structures : un tunnel ne peut pas porter ces identifiants.
-export const RESERVED_PINS = new Set(['i', 'n', 'stop', 'sel', 'period', 'count', 'reset', 'elapsed', 'late', 'code', 'message', 'rethrow', 'token', 'lock']);
+export const RESERVED_PINS = new Set(['i', 'n', 'stop', 'sel', 'period', 'count', 'reset', 'elapsed', 'late', 'code', 'message', 'rethrow', 'token', 'lock',
+  'timeout', 'source', 'value', 'before', 'time']);
 
 export const isStructure = (node) => !!node && Object.prototype.hasOwnProperty.call(STRUCT, node.type);
 // Une boucle : elle seule porte des registres à décalage et des tunnels indexés.
@@ -130,6 +139,17 @@ export const FIXED = {
     right: [
       ['rethrow', 'bool', '↑', 'Relancer : vrai à la fin de ce cadre, l\'erreur reprend son chemin vers la gestion d\'erreur qui entoure celle-ci'],
     ],
+  },
+  // Une structure d'événements (format 46) : ce que chaque cadre apprend de son événement. La valeur et celle d'avant
+  // ont le type des commandes du cadre affiché, que l'analyse donne (describeStructure, geometry.js).
+  event: {
+    left: [
+      ['time', 'i32', 't', 't : instant du geste, en millisecondes, sur le compteur de « Compteur (ms) »'],
+      ['before', null, 'av', 'Valeur d\'avant : celle que la commande avait juste avant le geste'],
+      ['value', null, 'v', 'Valeur : celle que l\'utilisateur vient de donner à la commande'],
+      ['source', 'string', 'ab', 'Source : le nom de la commande dont la valeur a changé ; vide pour « fenêtre fermée » et « délai écoulé »'],
+    ],
+    right: [],
   },
 };
 
@@ -360,6 +380,46 @@ export function frameUsers(node, k, viAnalysis) {
   return live.filter((inst) => inst.frames?.[node.id] === k).map((inst) => inst.type);
 }
 
+// --- Structure d'événements (format 46 des VI) -----------------------------------------------------
+
+// Les événements d'un cadre, tels que le cœur les garde (eventValues, src/model.cpp) : la valeur changée d'une commande
+// ({ event: 'value', var, last }), la fenêtre fermée ({ event: 'closed' }), le délai écoulé ({ event: 'timeout' }). Ce
+// qui n'en est pas un est écarté, comme un événement dit deux fois.
+export function normalizeEvents(values) {
+  const events = [];
+  const seen = new Set();
+  for (const v of Array.isArray(values) ? values : []) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+    let event = null;
+    if (v.event === 'value' && typeof v.var === 'string' && v.var) event = v.last === true ? { event: 'value', var: v.var, last: true } : { event: 'value', var: v.var };
+    else if (v.event === 'closed' || v.event === 'timeout') event = { event: v.event };
+    if (!event || seen.has(eventKey(event))) continue;
+    seen.add(eventKey(event));
+    events.push(event);
+  }
+  return events;
+}
+
+// Ce qui fait qu'un événement est le même qu'un autre : sa sorte, et sa commande.
+export const eventKey = (event) => event.event + '\n' + (event.event === 'value' ? event.var : '');
+
+// Les deux événements qui ne tiennent pas à une commande, et leur nom.
+export const WINDOW_EVENTS = [
+  ['closed', 'fenêtre fermée', 'L\'utilisateur ferme la fenêtre du programme. Le diagramme a alors dix secondes pour finir de lui-même.'],
+  ['timeout', 'délai écoulé', 'Aucun événement n\'est venu dans le délai câblé sur le bord gauche de la structure, en millisecondes.'],
+];
+
+// Ce qu'un cadre traite, en toutes lettres : « marche, stop : valeur changée ; fenêtre fermée ». nameOf(id) : le nom de
+// la variable qui porte cet identifiant, ou rien si elle n'existe plus. short : pour la légende de la structure, où la
+// place est comptée, « marche, stop, fenêtre fermée » : une commande nommée seule, c'est sa valeur qui a changé.
+export function eventsText(frame, nameOf, short = false) {
+  const values = frame?.values || [];
+  const commands = values.filter((e) => e.event === 'value').map((e) => nameOf?.(e.var) || 'variable introuvable');
+  const others = WINDOW_EVENTS.filter(([kind]) => values.some((e) => e.event === kind)).map(([, label]) => label);
+  if (short) return [...commands, ...others].join(', ');
+  return [...(commands.length ? [commands.join(', ') + ' : valeur changée'] : []), ...others].join(' ; ');
+}
+
 // --- Désactivation -------------------------------------------------------------------------------
 
 export const DISABLE_STATES = [
@@ -404,8 +464,9 @@ export function frameRuns(node, k, debug, cond) {
 
 // --- Noms ----------------------------------------------------------------------------------------
 
-// Nom d'un cadre, tel qu'il s'affiche dans la légende de la structure et dans les propriétés.
-export function frameLabel(node, k) {
+// Nom d'un cadre, tel qu'il s'affiche dans la légende de la structure et dans les propriétés. nameOf : pour une structure
+// d'événements, de quoi nommer les commandes de ses cadres ; short : sa forme courte, celle de la légende (eventsText).
+export function frameLabel(node, k, nameOf = null, short = false) {
   if (node.type === 'case') {
     if (caseKind(node) === 'bool') return k === 0 ? 'Vrai' : 'Faux';
     const frame = node.frames[k];
@@ -415,6 +476,7 @@ export function frameLabel(node, k) {
   }
   if (node.type === 'sequence') return `${k + 1} / ${node.frames.length}`;
   if (node.type === 'specialize') return specializeText(node.frames[k]) || 'sans type';
+  if (node.type === 'event') return eventsText(node.frames[k], nameOf, short) || 'aucun événement';
   if (node.type === 'disable') return k === 0 ? 'Actif' : 'Inactif';
   if (node.type === 'try') return TRY_FRAMES[k] || '';
   return 'Corps';
@@ -445,8 +507,9 @@ export const taskName = (node) => (node?.type === 'task' ? String(node.props?.na
 // la séquence le montre à droite dans le cadre qui l'écrit, à gauche dans les suivants.
 export function borderSlots(node, side) {
   const ys = [];
-  // N d'une boucle For, sélecteur d'une condition, jeton d'arrêt d'une tâche et verrou d'une section (0.33).
-  if (side === 'left' && (node.type === 'for' || node.type === 'case' || node.type === 'task' || node.type === 'exclusive')) ys.push(30);
+  // N d'une boucle For, sélecteur d'une condition, jeton d'arrêt d'une tâche et verrou d'une section (0.33), délai d'une
+  // structure d'événements (format 46).
+  if (side === 'left' && (node.type === 'for' || node.type === 'case' || node.type === 'task' || node.type === 'exclusive' || node.type === 'event')) ys.push(30);
   (FIXED[node.type]?.[side] || []).forEach((_, k) => ys.push(node.h - 30 - 20 * k));
   for (const t of node.tunnels) {
     if (t.kind === 'shift' || t.kind === 'pass' || (t.kind === 'in') === (side === 'left')) ys.push(t.y);

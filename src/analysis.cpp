@@ -233,7 +233,16 @@ Json ProjectAnalysis::toJson() const
                 pins.set(nk.first + "." + ik.first, typeId(ik.second.type));
                 if (ik.second.coerced) coerced.push(nk.first + "." + ik.first);
             }
-            for (const auto& sk : info.innerOut) pins.set(nk.first + ":" + sk.first, typeId(sk.second));
+            for (const auto& sk : info.innerOut) {
+                // La valeur d'un événement (format 46) n'a pas le même type d'un cadre à l'autre : dite juste après.
+                if (info.kind == NodeKind::Event && (sk.first == kPinEventValue || sk.first == kPinEventBefore)) continue;
+                pins.set(nk.first + ":" + sk.first, typeId(sk.second));
+            }
+            // « nœud:value@cadre », « nœud:before@cadre » : le type des commandes que le cadre écoute.
+            for (std::size_t f = 0; f < info.eventValue.size(); ++f) {
+                for (const char* pin : {kPinEventValue, kPinEventBefore})
+                    pins.set(nk.first + ":" + pin + "@" + std::to_string(f), typeId(info.eventValue[f]));
+            }
             for (std::size_t f = 0; f < info.innerIn.size(); ++f) {
                 for (const auto& ik : info.innerIn[f]) {
                     pins.set(nk.first + ":" + ik.first, typeId(ik.second.type));
@@ -614,6 +623,7 @@ std::string structureName(NodeKind kind)
         case NodeKind::Task: return "la tâche";
         case NodeKind::Exclusive: return "la section exclusive";
         case NodeKind::Specialize: return "la structure de spécialisation";
+        case NodeKind::Event: return "la structure d'événements";
         default: break;
     }
     return "la condition";
@@ -2312,6 +2322,9 @@ private:
                 collectAccesses(n.frames[f], ox + n.x, oy + n.y, conditional || !runs, va, out, inner, dead || skipped, innerSection,
                                 many || isParallel(n));
             }
+            // Une structure d'événements (format 46) écoute des commandes : autant de lectures, qu'elle porte. La variable
+            // compte ainsi parmi celles dont le VI se sert, même si aucun accès ne la lit.
+            for (const std::string& heard : eventVars(n)) out.push_back({&n, ox + n.x, oy + n.y, conditional, heard, false, task, false, dead, section, many});
             for (const Tunnel& t : n.tunnels) {
                 if (t.var.empty() || t.kind != "shift") continue;
                 const bool inside = conditional || !sure;   // une boucle For peut ne faire aucun tour
@@ -3002,6 +3015,7 @@ private:
                         : n.type == kNodeTask ? NodeKind::Task
                         : n.type == kNodeExclusive ? NodeKind::Exclusive
                         : n.type == kNodeSpecialize ? NodeKind::Specialize
+                        : n.type == kNodeEvent ? NodeKind::Event
                         : NodeKind::Case;
             describeStructure(vi, info);
         } else if (const BlockDef* b = project_.blocks.find(n.type)) {
@@ -4087,6 +4101,15 @@ private:
             info.innerSinks.push_back(makePin(kPinReset, "remise à zéro", Type::Bool));
             info.innerSinks.push_back(makePin(kPinStop, "condition d'arrêt", Type::Bool));
         }
+        // Structure d'événements (format 46) : son délai, sur son bord gauche ; dans chaque cadre, ce qu'il apprend de
+        // l'événement. La valeur et celle d'avant ont le type des commandes du cadre (checkEvents, typeStructure).
+        if (info.kind == NodeKind::Event) {
+            info.inputs.push_back(makePin(kPinTimeout, "délai (ms)", Type::I32));
+            info.innerSources.push_back(makePin(kPinEventSource, "source de l'événement", Type::String));
+            info.innerSources.push_back(makePin(kPinEventValue, "valeur", Type::Unknown));
+            info.innerSources.push_back(makePin(kPinEventBefore, "valeur d'avant", Type::Unknown));
+            info.innerSources.push_back(makePin(kPinEventTime, "instant (ms)", Type::I32));
+        }
         if (info.kind == NodeKind::Try) {
             info.innerSources.push_back(makePin(kPinErrorCode, "code de l'erreur", Type::I32));
             info.innerSources.push_back(makePin(kPinErrorMessage, "message de l'erreur", Type::String));
@@ -4598,6 +4621,7 @@ private:
             case NodeKind::Task:
             case NodeKind::Exclusive:
             case NodeKind::Specialize:
+            case NodeKind::Event:
                 typeStructure(vi, va, info, scope);
                 return;
         }
@@ -6127,6 +6151,7 @@ private:
         for (const Tunnel& t : n.tunnels)
             if (isLoop && t.indexing && t.kind == "in" && scope.incoming.count(n.id + "\n" + t.id)) indexedInput = true;
         if (info.kind == NodeKind::Case) checkCases(vi, info);
+        if (info.kind == NodeKind::Event) checkEvents(vi, va, info);
 
         // a. Face extérieure : ce qui arrive sur le bord gauche.
         for (const PinDef& pin : info.inputs) {
@@ -6155,6 +6180,18 @@ private:
                           "Types incompatibles sur le verrou de la section exclusive : attendu un verrou, un verrou lecteurs-écrivain ou un "
                           "sémaphore, reçu " + typeLabel(ii.sourceType) + ".",
                           pin.id, ii.wire);
+            } else if (pin.id == kPinTimeout && info.kind == NodeKind::Event) {
+                // Le délai d'une structure d'événements (format 46) : facultatif, des millisecondes. Non câblé, elle attend
+                // sans délai.
+                ii.type = Type::I32;
+                if (ii.connected && isConcrete(ii.sourceType)) {
+                    if (!accepts(ii.sourceType, ii.type))
+                        error(vi.name, n.id,
+                              "Types incompatibles sur le délai de la structure d'événements : attendu " + typeLabel(ii.type) + ", des millisecondes, reçu " +
+                                  typeLabel(ii.sourceType) + ".",
+                              pin.id, ii.wire);
+                    else ii.coerced = coercion(ii.sourceType, ii.type);
+                }
             } else if (isCount || pin.id == kPinSelector) {
                 const std::string name = isCount ? "le nombre d'itérations (N) de la boucle For" : "le sélecteur de la condition";
                 ii.type = pin.type;
@@ -6253,6 +6290,12 @@ private:
                 const bool quiet = info.kind == NodeKind::Specialize && va.iface.generic && (dead || va.param.base == Base::Unknown);
                 deadDepth_ += dead ? 1 : 0;
                 quietDepth_ += quiet ? 1 : 0;
+                // Une structure d'événements (format 46) : la valeur de l'événement a, dans chaque cadre, le type des
+                // commandes que ce cadre écoute.
+                if (info.kind == NodeKind::Event && f < info.eventValue.size()) {
+                    info.innerOut[kPinEventValue] = info.eventValue[f];
+                    info.innerOut[kPinEventBefore] = info.eventValue[f];
+                }
                 info.frameOrder[f] = analyzeDiagram(vi, va, n.frames[f], &info, f);
                 deadDepth_ -= dead ? 1 : 0;
                 quietDepth_ -= quiet ? 1 : 0;
@@ -6297,6 +6340,7 @@ private:
         }
         if (info.kind == NodeKind::Timed) typeTimed(vi, info);
         if (info.kind == NodeKind::Try) typeTry(vi, info);
+        if (info.kind == NodeKind::Event) typeEvents(vi, va, info);
         for (const Tunnel& t : n.tunnels) {
             if (t.kind == "in") {
                 if (!info.in[t.id].connected && info.innerUsed.count(t.id))
@@ -6318,6 +6362,121 @@ private:
                       "décochez « tours en parallèle » dans les propriétés de la boucle.",
                       t.id);
         }
+    }
+
+    // --- La structure d'événements (format 46) ---
+
+    // Les événements de chaque cadre. La commande d'un « valeur changée » existe, et l'utilisateur peut la régler : une
+    // entrée du VI, une variable locale, une variable globale qui n'est pas une constante — à l'IHM du programme de la poser
+    // en commande ; un événement n'a qu'un cadre. Ce que l'analyse retient va dans info.events, que le générateur lit ; le
+    // type de la valeur, cadre par cadre, dans info.eventValue.
+    void checkEvents(const Vi& vi, const ViAnalysis& va, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        info.events.assign(n.frames.size(), {});
+        info.eventValue.assign(n.frames.size(), Type::Unknown);
+        info.timeoutFrame = -1;
+        // Sa file d'événements est déclarée une fois, à côté de la fonction du VI (emitEvents, codegen.cpp).
+        if (va.iface.generic)
+            error(vi.name, n.id, "Une structure d'événements ne se pose pas dans un VI générique. Posez-la dans un VI ordinaire, qui appelle celui-ci.");
+        else if (va.iface.form == "template")
+            error(vi.name, n.id, "Une structure d'événements ne se pose pas dans un VI dont l'entrée ou la sortie répétable prend la forme d'un "
+                                 "modèle variadique : sa fonction est écrite dans un en-tête, que chaque appelant inclut, et la file d'événements "
+                                 "de la structure ne s'y déclare pas une seule fois. Choisissez la forme tableau, ou posez-la dans un autre VI.");
+        std::map<std::string, std::size_t> taken;   // un événement, et le cadre qui le traite
+        std::size_t total = 0;
+        for (std::size_t f = 0; f < n.frames.size(); ++f) {
+            bool typed = true;             // les commandes du cadre ont toutes le même type
+            Type common = Type::Unknown;
+            for (const Json& e : n.frames[f].values.items()) {
+                EventWish w;
+                w.kind = e["event"].asString();
+                w.var = w.kind == kEventValue ? e["var"].asString() : std::string();
+                w.last = w.kind == kEventValue && e["last"].asBool(false);
+                std::string what = w.kind == kEventClosed ? "« fenêtre fermée »" : "« délai écoulé »";
+                Type type = Type::Unknown;
+                if (w.kind == kEventValue) {
+                    const auto found = va.vars.find(w.var);
+                    if (found == va.vars.end()) {
+                        error(vi.name, n.id, "Un cadre de la structure d'événements écoute une variable qui n'existe plus : retirez cet événement du cadre.");
+                        continue;
+                    }
+                    const VarInfo& v = found->second;
+                    what = "« valeur changée » de « " + v.name + " »";
+                    if (v.scope == "out") {
+                        error(vi.name, n.id, "« " + v.name + " » est une sortie du VI : sur une IHM c'est un indicateur, que l'utilisateur ne règle pas. "
+                                             "Une structure d'événements écoute une commande : une entrée du VI, une variable locale ou une variable "
+                                             "globale que l'IHM pose en commande.");
+                        continue;
+                    }
+                    if (v.constant) {
+                        error(vi.name, n.id, "« " + v.name + " » est une constante du projet : rien ne la règle, elle n'a pas d'événement « valeur changée ».");
+                        continue;
+                    }
+                    if (isConcrete(v.type) && !(isValueBase(v.type.base) && !isGeneric(v.type))) {
+                        error(vi.name, n.id, "« " + v.name + " » (" + typeLabel(v.type) + ") ne se montre pas sur une IHM : elle n'a pas de commande, donc pas "
+                                             "d'événement « valeur changée ».");
+                        continue;
+                    }
+                    type = v.type;
+                }
+                const auto first = taken.insert({w.kind + "\n" + w.var, f});
+                if (!first.second) {
+                    // Deux fois dans le même cadre : la lecture du VI l'a déjà écarté ; ici, deux cadres.
+                    error(vi.name, n.id, "L'événement " + what + " est traité par deux cadres de la structure d'événements : un seul peut le recevoir.");
+                    continue;
+                }
+                if (w.kind == kEventTimeout) info.timeoutFrame = static_cast<int>(f);
+                if (w.kind == kEventValue) {
+                    if (common == Type::Unknown && typed) common = type;
+                    typed = typed && isConcrete(type) && type == common;
+                }
+                info.events[f].push_back(w);
+                ++total;
+            }
+            info.eventValue[f] = typed ? common : Type::Unknown;
+            if (n.frames[f].values.size() == 0 && n.frames.size() > 1)
+                report("warning", vi.name, n.id, "", "",
+                       "Le cadre " + std::to_string(f + 1) + " de la structure d'événements ne traite aucun événement : il ne s'exécutera jamais. "
+                       "Donnez-lui ses événements dans les propriétés de la structure, ou supprimez-le.");
+        }
+        if (total == 0)
+            error(vi.name, n.id, "La structure d'événements ne traite aucun événement : elle attendrait sans fin. Donnez à un cadre au moins un "
+                                 "événement, dans les propriétés de la structure.");
+    }
+
+    // Ce qu'un cadre lit de son événement, une fois les cadres analysés : la valeur et celle d'avant ne se lisent que là
+    // où elles ont un type. Et le délai : un cadre « délai écoulé » ne s'exécute que s'il est câblé.
+    void typeEvents(const Vi& vi, const ViAnalysis& va, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        for (std::size_t f = 0; f < n.frames.size() && f < info.innerReads.size(); ++f) {
+            if (isConcrete(info.eventValue[f])) continue;
+            for (const char* pin : {kPinEventValue, kPinEventBefore}) {
+                if (!info.innerReads[f].count(pin)) continue;
+                std::vector<std::string> names;
+                for (const EventWish& w : info.events[f]) {
+                    const auto v = va.vars.find(w.var);
+                    if (w.kind == kEventValue && v != va.vars.end()) names.push_back("« " + v->second.name + " » (" + typeLabel(v->second.type) + ")");
+                }
+                const std::string which = pin == std::string(kPinEventValue) ? "La valeur de l'événement" : "La valeur d'avant l'événement";
+                error(vi.name, n.id,
+                      names.empty() ? which + " ne se lit pas dans le cadre " + std::to_string(f + 1) +
+                                          " de la structure d'événements : ce cadre ne traite aucun « valeur changée »."
+                      : names.size() == 1 ? which + " ne se lit pas dans le cadre " + std::to_string(f + 1) + " de la structure d'événements : le type de " +
+                                                names[0] + " n'est pas connu. Précisez-le dans les propriétés de la variable."
+                                          : which + " ne se lit pas dans le cadre " + std::to_string(f + 1) +
+                                                " de la structure d'événements : ses commandes n'ont pas toutes le même type (" + join(names, ", ") +
+                                                "). Donnez un cadre à chaque type, ou lisez les commandes elles-mêmes.",
+                      pin);
+                break;
+            }
+        }
+        const auto timeout = info.in.find(kPinTimeout);
+        if (info.timeoutFrame >= 0 && (timeout == info.in.end() || !timeout->second.connected))
+            report("warning", vi.name, n.id, kPinTimeout, "",
+                   "Un cadre de la structure d'événements traite « délai écoulé », mais son délai n'est pas câblé : sans délai, ce cadre ne "
+                   "s'exécute pas. Câblez des millisecondes sur le bord gauche de la structure.");
     }
 
     // Boucle cadencée : ce qu'elle relit à la fin de chaque tour. Seule la période est obligatoire ;
@@ -6509,6 +6668,15 @@ private:
                       "Un tunnel de sortie de la structure de spécialisation n'est pas câblé dans le cadre « " +
                           specializeFrameLabel(n.frames[static_cast<std::size_t>(info.chosen)]) + " », celui que T = " + typeLabel(own.param) +
                           " choisit.",
+                      t.id);
+        } else if (info.kind == NodeKind::Event) {
+            // Comme dans LabVIEW : un cadre qui ne câble pas un tunnel de sortie lui laisse la valeur d'office de son type
+            // (faux, zéro, un texte vide). Il faut qu'un cadre au moins le câble : c'est lui qui lui donne son type.
+            if (wired == 0 && used) error(vi.name, n.id, "Un tunnel de sortie de la structure d'événements n'est câblé dans aucun de ses cadres.", t.id);
+            if (conflict)
+                error(vi.name, n.id,
+                      std::string("Types incompatibles sur un tunnel de sortie de la structure d'événements : ses cadres y câblent ") + typeLabel(first) +
+                          " et " + typeLabel(clash) + ".",
                       t.id);
         } else if (info.kind == NodeKind::Disable) {
             // Selon l'état, c'est l'un ou l'autre cadre qui s'exécute : chacun de ceux qui peuvent l'être doit le câbler.

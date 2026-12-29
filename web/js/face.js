@@ -821,10 +821,11 @@ function removeItems(doc, keys) {
 }
 
 // Ce VI accède-t-il à la variable de l'élément ? Une globale posée ici peut n'être lue et écrite que par d'autres VI.
-const shownOnDiagram = (doc, it) => it.v.scope !== 'global' || doc.accesses(it.v.id).length > 0;
+const shownOnDiagram = (doc, it) => it.v.scope !== 'global' || doc.accesses(it.v.id).length > 0 || doc.listenersOf(it.v.id).length > 0;
 
 function showOnDiagram(doc, varId) {
-  const access = doc.accesses(varId)[0];
+  // Un accès, ou à défaut la structure d'événements qui écoute la variable (format 46).
+  const access = doc.accesses(varId)[0] || doc.firstListener(varId);
   showFace(doc, false);
   if (!access) return;
   doc.reveal(access.id);

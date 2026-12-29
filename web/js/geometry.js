@@ -60,15 +60,32 @@ function describeStructure(node, ctx) {
   const users = node.type === 'specialize' ? frameUsers(node, shown, ctx.vi) : null;
   // Ce que tient une section exclusive (0.34) : sous un verrou lecteurs-écrivain, elle lit ou elle écrit.
   const lockBase = node.type === 'exclusive' ? baseOf(outerType('lock')) : null;
-  // Son onglet dit ce qui la distingue : le nom d'une tâche, les tours parallèles d'une boucle For (0.34).
+  // Son onglet dit ce qui la distingue : le nom d'une tâche, les tours parallèles d'une boucle For (0.34). Celui d'une
+  // structure d'événements (format 46) est court : les événements du cadre affiché le suivent.
   const title = node.type === 'task' && taskName(node) ? truncate(`Tâche ${taskName(node)}`, 'nt-legend', Math.max(60, w - 60))
     : isParallel(node) ? 'Boucle For, tours parallèles'
       : lockBase === 'rwlock' ? (readsOnly(node) ? 'Section de lecture' : 'Section d\'écriture')
-        : def.title;
+        : node.type === 'event' ? 'Événements'
+          : def.title;
+  // Une structure d'événements : le nom des commandes que ses cadres écoutent, et le type de la valeur dans le cadre
+  // affiché, celui de ses commandes quand elles ont toutes le même (l'analyse fait de même : typeEvents).
+  const commandName = (id) => {
+    const v = ctx.variable?.(id);
+    return v ? (v.name || 'sans nom') : null;
+  };
+  const eventType = () => {
+    const types = (node.frames[shown]?.values || []).filter((e) => e.event === 'value').map((e) => ctx.variable?.(e.var)?.type || 'unknown');
+    const own = types.length && types.every((t) => t === types[0] && isConcrete(t)) ? types[0] : 'unknown';
+    return own !== 'unknown' ? own : innerType('value@' + shown);
+  };
+  const events = node.type === 'event';
   const g = {
     kind: 'structure', sub: node.type, title, w, h, shown, flat, parallel: isParallel(node),
-    // Un seul cadre visible à la fois : son nom, entre les flèches qui passent au précédent et au suivant.
-    frameName: node.frames.length > 1 && !flat ? frameLabel(node, shown) : null,
+    // Un seul cadre visible à la fois : son nom, entre les flèches qui passent au précédent et au suivant. Une structure
+    // d'événements dit toujours ce que traite son cadre, même si elle n'en a qu'un (single : sans flèches alors).
+    frameName: (node.frames.length > 1 || events) && !flat ? frameLabel(node, shown, commandName, true) : null,
+    frameFull: events ? frameLabel(node, shown, commandName) : null,
+    single: node.frames.length === 1,
     // Séquence à plat : ses bandes, de gauche à droite.
     bands: flat ? node.frames.map((f, k) => ({ x: frameStart(node, k), w: f.w })) : null,
     // Désactivation : son état, et si le cadre affiché est celui qu'elle écarte.
@@ -103,6 +120,12 @@ function describeStructure(node, ctx) {
       -10, 30, { hit: [-6, -10, 16, 20], coerced: outerCoerced('lock') });
     g.terminals.push({ kind: 'lock', pin: 'lock', x: 0, y: 30, type });
   }
+  if (events) {
+    // Le délai d'une structure d'événements (format 46), facultatif : non câblé, elle attend sans fin.
+    const name = 'Délai, en millisecondes : passé sans événement, le cadre « délai écoulé » s\'exécute ; non câblé, la structure attend sans fin';
+    pin(g.inputs, 'timeout', name, 'i32', -10, 30, { hit: [-6, -10, 25, 20], coerced: outerCoerced('timeout') });
+    g.terminals.push({ kind: 'box', pin: 'timeout', x: 0, y: 30, type: 'i32', text: 'ms' });
+  }
   if (node.type === 'case') {
     // Le sélecteur prend la couleur de ce sur quoi la condition aiguille : une énumération du projet (0.39)
     // par son nom, tant que le projet l'a.
@@ -121,12 +144,14 @@ function describeStructure(node, ctx) {
       'bool', w - 30, h - 30, { hit: [-6, -10, 26, 20] });
     g.terminals.push({ kind: 'stop', pin: 'stop', x: w - 20, y: h - 30, type: 'bool', again });
   }
-  // Boucle cadencée, gestion d'erreur : leurs autres bornes fixes, en colonne au-dessus des coins du
-  // bas. Celles d'une gestion d'erreur n'existent que dans le cadre « En cas d'erreur ».
-  const fixed = node.type === 'timed' || node.type === 'try' ? FIXED[node.type] : null;
+  // Boucle cadencée, gestion d'erreur, structure d'événements : leurs autres bornes fixes, en colonne au-dessus des
+  // coins du bas. Celles d'une gestion d'erreur n'existent que dans le cadre « En cas d'erreur ». La valeur d'un
+  // événement et celle d'avant n'ont pas de type écrit : elles prennent celui des commandes du cadre affiché.
+  const fixed = node.type === 'timed' || node.type === 'try' || events ? FIXED[node.type] : null;
   if (fixed && (fixed.frame === undefined || fixed.frame === shown)) {
-    fixed.left.forEach(([id, type, text, tip], k) => {
+    fixed.left.forEach(([id, written, text, tip], k) => {
       if (id === 'i') return;   // posée plus haut, comme pour toute boucle
+      const type = written || eventType();
       pin(g.innerOut, id, tip, type, 30, h - 30 - 20 * k, { hit: [-20, -10, 26, 20] });
       g.terminals.push({ kind: 'box', pin: id, x: 20, y: h - 30 - 20 * k, type, text });
     });
@@ -204,11 +229,15 @@ function describeStructure(node, ctx) {
     }
   }
   g.legendW = Math.ceil(textWidth(g.title, 'nt-legend'));
-  if (g.frameName) g.frameName = truncate(g.frameName, 'nt-legend', 180);
+  // Les événements d'un cadre font vite une longue ligne : elle suit la largeur de la structure, et se coupe plutôt que
+  // de dépasser de son bord (l'infobulle et les propriétés la disent en entier).
+  if (g.frameName) g.frameName = truncate(g.frameName, 'nt-legend', events ? clamp(w - g.legendW - 94, 60, 320) : 180);
   g.frameW = g.frameName ? Math.ceil(textWidth(g.frameName, 'nt-legend')) : 0;
   g.stateW = g.stateText ? Math.ceil(textWidth(g.stateText, 'nt-legend')) + 12 : 0;
   // Largeur de la légende : le titre, le sélecteur de cadre, puis l'état d'une désactivation.
   g.legendFull = g.legendW + 12 + (g.frameName ? g.frameW + 40 : 0) + (g.stateW ? g.stateW + 6 : 0);
+  // Ce qu'il lui faut au plus juste : une structure d'événements se resserre jusque-là, son cadre nommé plus court.
+  if (events) g.legendMin = g.legendW + 12 + Math.min(g.frameW, 60) + 40;
   return g;
 }
 

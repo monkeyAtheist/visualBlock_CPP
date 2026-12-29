@@ -24,9 +24,9 @@ import { emit } from './events.js';
 import { clamp, snap, clone } from './util.js';
 import {
   STRUCT, STRUCT_MIN_W, minHeight, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart,
-  caseKind, borderSlots, passageSpan, throughFrames, freeSpecializeKind, orderSpecializeTypes,
+  caseKind, borderSlots, passageSpan, throughFrames, freeSpecializeKind, orderSpecializeTypes, normalizeEvents, eventKey,
 } from './structures.js';
-import { splitType, isConcrete, isIntegerType, isUnarrayable, MAX_RANK, enumValues, isGenericType } from './types.js';
+import { splitType, isConcrete, isIntegerType, isUnarrayable, MAX_RANK, enumValues, isGenericType, isKnownValueType } from './types.js';
 import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
@@ -169,6 +169,14 @@ function normalizeNode(n) {
     } else {
       for (const frame of node.frames) delete frame.w;
     }
+    if (node.type === 'event') {
+      // Une structure d'événements (format 46) : chaque cadre dit ses événements, des objets que normalizeFrame ne
+      // connaît pas. Les garder ici, comme le cœur le fait, sans quoi l'enregistrement les effacerait.
+      node.frames.forEach((frame, k) => {
+        frame.values = normalizeEvents(given[k]?.values);
+        delete frame.default;
+      });
+    }
     if (node.type === 'case') {
       // Ce sur quoi la condition aiguille est écrit une fois pour toutes : cela ne dépend plus des
       // valeurs saisies ensuite. Sur un booléen, ses cas n'ont ni valeurs ni cas par défaut.
@@ -202,9 +210,13 @@ function normalizeFrame(f) {
 
 const emptyFrame = () => ({ nodes: [], wires: [] });
 
-// Le moins de cadres qu'une structure garde : un pour une séquence ou une spécialisation (0.57), sinon ceux
-// qu'elle a en naissant.
-const fewestFrames = (node) => (node.type === 'sequence' || node.type === 'specialize' ? 1 : STRUCT[node.type].frames);
+// Les événements « valeur changée » des cadres d'une structure d'événements (format 46) : chacun nomme la variable
+// de sa commande (« var »), comme un accès nomme la sienne. Rien pour un autre nœud.
+const listenedBy = (node) => (node.type === 'event' ? (node.frames || []).flatMap((frame) => (frame.values || []).filter((e) => e.event === 'value')) : []);
+
+// Le moins de cadres qu'une structure garde : un pour une séquence, une spécialisation (0.57) ou une structure
+// d'événements (format 46), sinon ceux qu'elle a en naissant.
+const fewestFrames = (node) => (node.type === 'sequence' || node.type === 'specialize' || node.type === 'event' ? 1 : STRUCT[node.type].frames);
 
 // Valeur d'un cas, réécrite pour un sélecteur d'une autre nature ; null si elle n'a pas d'équivalent.
 function convertCaseValue(v, kind) {
@@ -614,6 +626,12 @@ export class Doc {
         node.frames[0].values = ['int'];
         node.frames[1].default = true;
       }
+      // Une structure d'événements (format 46) naît avec un cadre « fenêtre fermée » : de quoi finir sa boucle, et rien
+      // qui manque encore.
+      if (type === 'event') {
+        node.frames[0].values = [{ event: 'closed' }];
+        node.w = 320;   // sa légende nomme les événements du cadre affiché : de quoi en lire deux ou trois
+      }
     }
     this.diagram(scope).nodes.push(node);
     this.touch();
@@ -674,6 +692,7 @@ export class Doc {
       for (const t of n.tunnels || []) {
         if (t.var) t.var = adopt(t.var);   // registre sur une variable (0.20)
       }
+      for (const e of listenedBy(n)) e.var = adopt(e.var);   // commandes qu'écoute une structure d'événements (format 46)
       for (const frame of n.frames || []) frame.nodes = keep(frame.nodes);
       return true;
     });
@@ -779,9 +798,65 @@ export class Doc {
     return list;
   }
 
-  // Une variable sert tant qu'un nœud y accède ou qu'un registre travaille sur elle.
+  // Les événements « valeur changée » des structures d'événements (format 46) qui écoutent une variable :
+  // [{ node, frame, event }], frame étant le rang du cadre.
+  listenersOf(id) {
+    const list = [];
+    for (const e of this.index().nodes.values()) {
+      if (e.node.type !== 'event') continue;
+      e.node.frames.forEach((frame, k) => {
+        for (const event of frame.values || []) {
+          if (event.event === 'value' && event.var === id) list.push({ node: e.node, frame: k, event });
+        }
+      });
+    }
+    return list;
+  }
+
+  // La première structure d'événements qui écoute la variable, mise au cadre qui traite cet événement : c'est elle
+  // qu'on montre quand la variable n'a pas d'accès sur le diagramme. Rien si aucune ne l'écoute.
+  firstListener(id) {
+    const first = this.listenersOf(id)[0];
+    if (!first) return null;
+    first.node.props.shown = first.frame;   // un réglage d'affichage, qui ne s'annule pas (showFrame, diagram.js)
+    return first.node;
+  }
+
+  // Les commandes qu'une structure d'événements peut écouter : les entrées du VI, ses variables locales et les
+  // variables globales du projet, d'un type qui se montre sur une IHM. Ni une sortie, qui y est un indicateur, ni une
+  // constante, que rien ne règle. L'analyse dit de même (checkEvents, src/analysis.cpp).
+  listenable() {
+    return this.allVariables().filter((v) => v.scope !== 'out' && !v.const && (!isConcrete(v.type) || isKnownValueType(v.type)));
+  }
+
+  // Le nom de la variable qui porte cet identifiant, pour dire les événements d'un cadre (eventsText, structures.js) ;
+  // rien si elle n'existe plus.
+  nameOf(id) {
+    const v = this.resolve(id);
+    return v ? (v.name || 'sans nom') : null;
+  }
+
+  // Les structures d'événements qui écoutaient la variable « from » écoutent « to » (deux variables n'en font plus
+  // qu'une). Un cadre qui écoutait déjà « to » ne l'écoute pas deux fois, et un seul cadre la garde.
+  retargetListeners(from, to) {
+    const touched = new Set();
+    for (const l of this.listenersOf(from)) {
+      l.event.var = to;
+      touched.add(l.node);
+    }
+    for (const node of touched) {
+      const seen = new Set();
+      for (const frame of node.frames) {
+        frame.values = normalizeEvents(frame.values).filter((e) => !seen.has(eventKey(e)));
+        for (const e of frame.values) seen.add(eventKey(e));
+      }
+    }
+  }
+
+  // Une variable sert tant qu'un nœud y accède, qu'un registre travaille sur elle ou qu'une structure d'événements
+  // l'écoute.
   usesOf(id) {
-    return this.accesses(id).length + this.registersOn(id).length;
+    return this.accesses(id).length + this.registersOn(id).length + this.listenersOf(id).length;
   }
 
   // Variable de ce VI à laquelle doit accéder un nœud venu d'ailleurs (collé, dupliqué), d'après la
@@ -813,6 +888,7 @@ export class Doc {
         for (const t of n.tunnels || []) {
           if (t.var) take(t.var);   // registre sur une variable (0.20)
         }
+        for (const e of listenedBy(n)) take(e.var);   // commandes d'une structure d'événements (format 46)
         for (const frame of n.frames || []) walk(frame.nodes);
       }
     };
@@ -990,6 +1066,7 @@ export class Doc {
       for (const t of node.tunnels || []) {
         if (t.var) used.add(t.var);   // registre sur une variable (0.20)
       }
+      for (const e of listenedBy(node)) used.add(e.var);   // une commande qu'une structure d'événements écoute (format 46)
     }
     this.variables = this.variables.filter((v) => used.has(v.id));
     // Sur la face-avant (0.59), l'élément d'une variable part avec elle. Celui d'une globale part avec la globale, quand
@@ -1353,6 +1430,9 @@ export class Doc {
     const frame = emptyFrame();
     if (isFlat(node)) frame.w = source?.w || 160;
     if (node.type === 'case' && caseKind(node) !== 'bool') frame.values = [];
+    // Un cadre de structure d'événements (format 46) naît sans événement, même s'il en recopie un : un événement n'est
+    // traité que par un cadre.
+    if (node.type === 'event') frame.values = [];
     // Un cadre de spécialisation (0.57) prend la première sorte de type qu'aucun autre n'accepte, même s'il en
     // recopie un : il ne servirait jamais, avec les mêmes types que lui.
     if (node.type === 'specialize') {
@@ -1554,6 +1634,22 @@ export class Doc {
       moved.push(...other.values.filter((v) => frame.values.includes(v)));
       other.values = other.values.filter((v) => !frame.values.includes(v));
     });
+    return moved;
+  }
+
+  // Donne ses événements au cadre k d'une structure d'événements (format 46). Un événement n'est traité que par un
+  // cadre : il quitte les autres. Renvoie ceux qui ont ainsi changé de cadre.
+  setEvents(node, k, values) {
+    const frame = node.frames[k];
+    if (!frame || node.type !== 'event') return [];
+    frame.values = normalizeEvents(values);
+    const mine = new Set(frame.values.map(eventKey));
+    const moved = [];
+    for (const other of node.frames) {
+      if (other === frame) continue;
+      moved.push(...(other.values || []).filter((e) => mine.has(eventKey(e))));
+      other.values = (other.values || []).filter((e) => !mine.has(eventKey(e)));
+    }
     return moved;
   }
 

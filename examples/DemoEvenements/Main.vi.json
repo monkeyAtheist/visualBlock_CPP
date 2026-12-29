@@ -1,0 +1,122 @@
+{
+  "format": 46,
+  "description": "Un compteur que ses boutons font avancer, sans boucle qui relit ses commandes : une structure d'événements attend chaque geste et exécute le cadre qui le traite. Sa face-avant (Ctrl+E) est l'IHM du programme : F5 le lance dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "ajouter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v2", "name": "pas", "type": "f64", "scope": "in", "default": 1},
+    {"id": "v3", "name": "remettre à zéro", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "quitter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "total", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v6", "name": "dernier geste", "type": "string", "scope": "out", "default": ""},
+    {"id": "v7", "name": "instant du geste", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v8", "name": "pas d'avant", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v9", "name": "veille", "type": "bool", "scope": "out", "default": false}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 330, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 360, "h": 330, "text": "Ce que le diagramme a reçu"},
+    {"var": "v1", "x": 40, "y": 50, "w": 210, "style": "button", "action": "latch-release", "text": "Ajouter"},
+    {"var": "v2", "x": 40, "y": 120, "style": "slider", "min": 1, "max": 10, "digits": 0},
+    {"var": "v3", "x": 40, "y": 210, "w": 210, "style": "button", "action": "latch-release", "text": "Remettre à zéro"},
+    {"var": "v4", "x": 40, "y": 280, "w": 210, "style": "button", "action": "latch-release", "text": "Quitter"},
+    {"var": "v5", "x": 310, "y": 50, "digits": 0},
+    {"var": "v9", "x": 480, "y": 50, "color": "amber", "onText": "oui", "offText": "non"},
+    {"var": "v6", "x": 310, "y": 130, "w": 320},
+    {"var": "v8", "x": 310, "y": 210, "digits": 0},
+    {"var": "v7", "x": 480, "y": 210, "unit": "ms"}
+  ],
+    "ihm": {"on": true, "title": "Compteur à événements", "zone": {"x": 10, "y": 10, "w": 650, "h": 350}, "end": "close", "stop": "v4", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "c0", "type": "comment", "x": 40, "y": 16, "props": {"text": "La boucle fait un tour par événement : la structure attend un geste, exécute le cadre qui le traite, et rend la main."}},
+      {"id": "c1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Les flèches de sa légende montrent ses cinq cadres ; ses propriétés disent ce que chacun traite."}},
+      {"id": "L", "type": "while", "x": 40, "y": 80, "w": 700, "h": 380, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "d", "type": "const.i32", "x": 30, "y": 60, "props": {"value": 1000}},
+            {"id": "E", "type": "event", "x": 130, "y": 40, "w": 480, "h": 280, "tunnels": [{"id": "t1", "kind": "out", "y": 60}], "frames": [
+              {
+                "values": [{"event": "value", "var": "v1"}],
+                "nodes": [
+                  {"id": "a0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Ajouter » : le total avance d'un pas."}},
+                  {"id": "a1", "type": "var", "x": 80, "y": 60, "props": {"var": "v5", "access": "read"}},
+                  {"id": "a2", "type": "var", "x": 80, "y": 100, "props": {"var": "v2", "access": "read"}},
+                  {"id": "a3", "type": "num.add", "x": 220, "y": 60},
+                  {"id": "a4", "type": "var", "x": 320, "y": 70, "props": {"var": "v5", "access": "write"}},
+                  {"id": "a5", "type": "var", "x": 220, "y": 180, "props": {"var": "v6", "access": "write"}},
+                  {"id": "a6", "type": "var", "x": 220, "y": 240, "props": {"var": "v7", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w10", "from": ["a1", "out"], "to": ["a3", "x"]},
+                  {"id": "w11", "from": ["a2", "out"], "to": ["a3", "y"]},
+                  {"id": "w12", "from": ["a3", "out"], "to": ["a4", "in"]},
+                  {"id": "w13", "from": ["E", "source"], "to": ["a5", "in"]},
+                  {"id": "w14", "from": ["E", "time"], "to": ["a6", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v3"}],
+                "nodes": [
+                  {"id": "z0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Remettre à zéro » : le total repart de zéro."}},
+                  {"id": "z1", "type": "const.f64", "x": 220, "y": 70, "props": {"value": 0}},
+                  {"id": "z2", "type": "var", "x": 320, "y": 70, "props": {"var": "v5", "access": "write"}},
+                  {"id": "z3", "type": "var", "x": 220, "y": 180, "props": {"var": "v6", "access": "write"}},
+                  {"id": "z4", "type": "var", "x": 220, "y": 240, "props": {"var": "v7", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w20", "from": ["z1", "out"], "to": ["z2", "in"]},
+                  {"id": "w21", "from": ["E", "source"], "to": ["z3", "in"]},
+                  {"id": "w22", "from": ["E", "time"], "to": ["z4", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v2", "last": true}],
+                "nodes": [
+                  {"id": "p0", "type": "comment", "x": 70, "y": 16, "props": {"text": "La glissière : sa valeur d'avant le geste, sur la borne « av »."}},
+                  {"id": "p4", "type": "comment", "x": 70, "y": 40, "props": {"text": "De plusieurs changements qui attendent, seul le dernier arrive."}},
+                  {"id": "p2", "type": "var", "x": 220, "y": 180, "props": {"var": "v6", "access": "write"}},
+                  {"id": "p1", "type": "var", "x": 220, "y": 210, "props": {"var": "v8", "access": "write"}},
+                  {"id": "p3", "type": "var", "x": 220, "y": 240, "props": {"var": "v7", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w30", "from": ["E", "before"], "to": ["p1", "in"]},
+                  {"id": "w31", "from": ["E", "source"], "to": ["p2", "in"]},
+                  {"id": "w32", "from": ["E", "time"], "to": ["p3", "in"]}
+                ]
+              },
+              {
+                "values": [{"event": "value", "var": "v4"}, {"event": "closed"}],
+                "nodes": [
+                  {"id": "q0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Quitter », ou la fenêtre fermée : la boucle finit."}},
+                  {"id": "q2", "type": "comment", "x": 70, "y": 90, "props": {"text": "Les autres cadres laissent ce tunnel à faux, sa valeur d'office."}},
+                  {"id": "q1", "type": "const.bool", "x": 380, "y": 50, "props": {"value": true}}
+                ],
+                "wires": [
+                  {"id": "w40", "from": ["q1", "out"], "to": ["E", "t1"]}
+                ]
+              },
+              {
+                "values": [{"event": "timeout"}],
+                "nodes": [
+                  {"id": "r0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Une seconde sans geste : le voyant « veille » change d'état."}},
+                  {"id": "r1", "type": "var", "x": 80, "y": 70, "props": {"var": "v9", "access": "read"}},
+                  {"id": "r2", "type": "bool.not", "x": 220, "y": 60},
+                  {"id": "r3", "type": "var", "x": 320, "y": 70, "props": {"var": "v9", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w50", "from": ["r1", "out"], "to": ["r2", "x"]},
+                  {"id": "w51", "from": ["r2", "out"], "to": ["r3", "in"]}
+                ]
+              }
+            ]}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["d", "out"], "to": ["E", "timeout"]},
+            {"id": "w2", "from": ["E", "t1"], "to": ["L", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

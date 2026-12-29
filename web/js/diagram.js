@@ -24,7 +24,7 @@ import {
 import {
   STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
   frameWord, caseKind, caseEnum, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight, isParallel,
-  specializeText, parseSpecializeTypes,
+  specializeText, parseSpecializeTypes, eventKey, eventsText, WINDOW_EVENTS,
 } from './structures.js';
 import { showMenu, showVariablePicker, showValuePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
 import { expectedAt, constantChoices, fitsType } from './choices.js';
@@ -84,6 +84,7 @@ const OBTAIN_BLOCKS = {
 const STRUCT_OF = {
   while: 'la boucle While', for: 'la boucle For', timed: 'la boucle cadencée', case: 'la condition', sequence: 'la séquence',
   disable: 'la désactivation', try: 'la gestion d\'erreur', task: 'la tâche', exclusive: 'la section exclusive', specialize: 'la spécialisation',
+  event: 'la structure d\'événements',
 };
 
 const ROOT = { owner: null, frame: 0 };
@@ -103,6 +104,7 @@ const UNWRAP = {
   task: 'Retirer la tâche, garder son contenu',
   exclusive: 'Retirer la section exclusive, garder son contenu',
   specialize: 'Retirer la spécialisation, garder ce cadre',
+  event: 'Retirer la structure d\'événements, garder ce cadre',
 };
 
 
@@ -231,6 +233,8 @@ export class DiagramView {
     this.raf = 0;
     this.showOrder = false;    // afficher le rang d'exécution de tous les nœuds
     this.order = new Map();    // id de nœud -> rang d'exécution à afficher
+    // Le nom d'une commande, pour dire les événements d'un cadre (frameLabel, eventsText) ; rien si elle n'existe plus.
+    this.commandName = (id) => this.doc?.nameOf(id) ?? null;
 
     this.pattern = s('pattern', { id: 'grid', x: -10, y: -10, width: 20, height: 20, patternUnits: 'userSpaceOnUse' },
       s('circle', { class: 'grid-dot', cx: 10, cy: 10, r: 0.9 }));
@@ -972,14 +976,18 @@ export class DiagramView {
     if (g.frameName) {
       const hiddenFrame = this.marks.hidden.get(node.id);
       const word = frameWord(node);
-      const alert = hiddenFrame !== undefined ? `Le ${word} ${frameLabel(node, hiddenFrame)} contient des erreurs. ` : '';
-      legend.append(s('g', { class: 'frame-switch' + (alert ? ' has-error' : ''), 'data-node': node.id, transform: `translate(${x} 0)` },
-        s('title', { text: alert + `Passer au ${word} précédent ou suivant` }),
+      const alert = hiddenFrame !== undefined ? `Le ${word} ${frameLabel(node, hiddenFrame, this.commandName)} contient des erreurs. ` : '';
+      // Une structure d'événements (format 46) : ce que traite son cadre, en entier, la légende pouvant le couper ; et
+      // pas de flèches tant qu'elle n'a qu'un cadre.
+      const full = g.frameFull ? `Ce cadre traite : ${g.frameFull}. ` : '';
+      const arrows = !(g.frameFull && g.single);
+      legend.append(s('g', { class: 'frame-switch' + (alert ? ' has-error' : '') + (arrows ? '' : ' single'), 'data-node': node.id, transform: `translate(${x} 0)` },
+        s('title', { text: alert + full + (arrows ? `Passer au ${word} précédent ou suivant` : 'Un double-clic sur le titre de la structure choisit ses événements.') }),
         s('rect', { class: 'switch-bg', x: 0, y: -8, width: g.frameW + 34, height: 16, rx: 2 }),
-        s('rect', { class: 'switch-prev', x: 0, y: -8, width: 15, height: 16 }),
-        s('path', { class: 'switch-arrow', d: 'M10 -4l-5 4l5 4z' }),
+        arrows ? s('rect', { class: 'switch-prev', x: 0, y: -8, width: 15, height: 16 }) : null,
+        arrows ? s('path', { class: 'switch-arrow', d: 'M10 -4l-5 4l5 4z' }) : null,
         s('text', { class: 'nt-legend', x: 17, y: 4, text: g.frameName }),
-        s('path', { class: 'switch-arrow', d: `M${g.frameW + 24} -4l5 4l-5 4z` }),
+        arrows ? s('path', { class: 'switch-arrow', d: `M${g.frameW + 24} -4l5 4l-5 4z` }) : null,
         alert ? s('circle', { class: 'switch-alert', cx: g.frameW + 34, cy: -8, r: 3.5 }) : null));
       x += g.frameW + 40;
     }
@@ -1446,9 +1454,11 @@ export class DiagramView {
     return { w: ceil10(w), h: ceil10(hh) };
   }
 
-  // Largeur de la légende d'une structure : son titre et, pour une condition, le sélecteur de cas.
+  // Largeur de la légende d'une structure : son titre et, pour une condition, le sélecteur de cas. Celle d'une
+  // structure d'événements se coupe avant de la tenir large (legendMin, geometry.js).
   legendWidth(node) {
-    return this.measure(node).legendFull;
+    const g = this.measure(node);
+    return g.legendMin ?? g.legendFull;
   }
 
   // Fait entrer dans une structure les blocs voisins qu'elle recouvre (leur centre est dans son
@@ -2335,6 +2345,7 @@ export class DiagramView {
       ? `Un fil ne remonte pas vers un cadre précédent : le cadre ${to + 1} s'exécute avant le cadre ${from + 1}.`
       : owner.type === 'case' ? 'Deux cas d\'une condition ne se relient pas par un fil : un seul s\'exécute.'
         : owner.type === 'specialize' ? 'Deux cadres d\'une spécialisation ne se relient pas par un fil : un appel n\'en garde qu\'un.'
+        : owner.type === 'event' ? 'Deux cadres d\'une structure d\'événements ne se relient pas par un fil : un seul s\'exécute à chaque événement.'
         : owner.type === 'try' ? 'Les cadres d\'une gestion d\'erreur ne se relient pas par un fil : ce qu\'ils partagent entre par un tunnel, ou passe par une variable.'
           : 'Les deux cadres d\'une désactivation ne se relient pas par un fil : un seul s\'exécute.', 'error');
   }
@@ -3120,6 +3131,8 @@ export class DiagramView {
       this.editCaseValues(node, shownFrame(node));
     } else if (node.type === 'specialize') {
       this.editSpecializeTypes(node, shownFrame(node));
+    } else if (node.type === 'event') {
+      this.pickEvents(id);
     }
   }
 
@@ -3182,6 +3195,68 @@ export class DiagramView {
     emit('selection');
   }
 
+  // Donne ses événements à un cadre d'une structure d'événements (format 46). Un événement n'est traité que par un
+  // cadre : pris à un autre, on le dit.
+  setEvents(node, k, values) {
+    const doc = this.doc;
+    if (node.type !== 'event' || !node.frames[k]) return;
+    this.closeEditor(true);
+    let moved = [];
+    doc.change(() => {
+      moved = doc.setEvents(node, k, values);
+    });
+    if (moved.length) {
+      const list = moved.map((e) => `« ${eventsText({ values: [e] }, this.commandName)} »`).join(', ');
+      toast(moved.length === 1 ? `${list} était traité par un autre cadre : il l'est maintenant par celui-ci.`
+        : `${list} étaient traités par d'autres cadres : ils le sont maintenant par celui-ci.`, 'info', 5000);
+    }
+    emit('selection');
+  }
+
+  // Les événements que peut traiter le cadre k d'une structure d'événements, en entrées de menu à cocher : la valeur
+  // changée de chaque commande que le VI peut écouter, puis la fenêtre fermée et le délai écoulé. Un événement que
+  // traite déjà un autre cadre le dit, à droite : coché ici, il le quitte.
+  eventItems(node, k) {
+    const doc = this.doc;
+    const values = node.frames[k]?.values || [];
+    const has = (key) => values.some((e) => eventKey(e) === key);
+    const entry = (event, label, title) => {
+      const key = eventKey(event);
+      const other = node.frames.findIndex((f, j) => j !== k && (f.values || []).some((e) => eventKey(e) === key));
+      return {
+        label, title, checked: has(key), hint: other >= 0 ? `cadre ${other + 1}` : null, key: 'event-' + (event.event === 'value' ? event.var : event.event),
+        action: () => this.setEvents(node, k, has(key) ? values.filter((e) => eventKey(e) !== key) : [...values, event]),
+      };
+    };
+    const commands = doc.listenable();
+    // Ce que le cadre écoute encore et qui n'est plus une commande (une variable supprimée, devenue une sortie) : de
+    // quoi le lui retirer.
+    const gone = values.filter((e) => e.event === 'value' && !commands.some((v) => v.id === e.var));
+    return [
+      { head: 'Valeur changée' },
+      ...commands.map((v) => entry({ event: 'value', var: v.id }, v.name || 'sans nom',
+        `L'utilisateur change « ${v.name || 'sans nom'} » (${SCOPES[v.scope] || 'variable'}) dans la fenêtre du programme`)),
+      ...gone.map((e) => entry(e, this.commandName(e.var) || 'variable introuvable', 'Cette variable n\'est pas, ou n\'est plus, une commande : décochez-la.')),
+      commands.length || gone.length ? null
+        : { label: 'Aucune commande : posez une entrée du VI ou une variable', disabled: true },
+      '-',
+      { head: 'Fenêtre' },
+      ...WINDOW_EVENTS.map(([kind, label, title]) => entry({ event: kind }, label.replace(/^./, (c) => c.toUpperCase()), title)),
+    ];
+  }
+
+  // Double-clic sur la légende d'une structure d'événements : les événements du cadre affiché, sous elle.
+  pickEvents(id) {
+    const doc = this.doc;
+    const node = doc?.node(id);
+    const o = this.pos.get(id);
+    if (!node || node.type !== 'event' || !o) return;
+    this.closeEditor(true);
+    const r = this.svg.getBoundingClientRect();
+    const v = doc.view;
+    showMenu(r.left + v.x + (o.x + 12) * v.k, r.top + v.y + (o.y + 12) * v.k, this.eventItems(node, shownFrame(node)), { className: 'event-menu' });
+  }
+
   // Donne ses valeurs à un cas. Une valeur ne mène qu'à un cas : prise à un autre, on le dit.
   setCaseValues(node, k, values) {
     if (!node.frames[k]) return;
@@ -3238,7 +3313,8 @@ export class DiagramView {
     const doc = this.doc;
     if (node.frames.length >= MAX_FRAMES) {
       toast(node.type === 'case' ? `Une condition a ${MAX_FRAMES} cas au plus.`
-        : node.type === 'specialize' ? `Une spécialisation a ${MAX_FRAMES} cadres au plus.` : `Une séquence a ${MAX_FRAMES} cadres au plus.`, 'error');
+        : node.type === 'specialize' ? `Une spécialisation a ${MAX_FRAMES} cadres au plus.`
+          : node.type === 'event' ? `Une structure d'événements a ${MAX_FRAMES} cadres au plus.` : `Une séquence a ${MAX_FRAMES} cadres au plus.`, 'error');
       return;
     }
     this.closeEditor(true);
@@ -3320,7 +3396,7 @@ export class DiagramView {
       const word = frameWord(node);
       const ok = await askConfirm({
         title: UNWRAP[node.type].replace(/,.*$/, '') + ' ?',
-        message: `Seul le ${word} affiché (« ${frameLabel(node, shown)} ») est conservé : le contenu des autres ${word === 'cas' ? 'cas' : 'cadres'} sera supprimé.`,
+        message: `Seul le ${word} affiché (« ${frameLabel(node, shown, this.commandName)} ») est conservé : le contenu des autres ${word === 'cas' ? 'cas' : 'cadres'} sera supprimé.`,
         okLabel: 'Retirer',
         danger: true,
       });
@@ -3477,6 +3553,14 @@ export class DiagramView {
       for (let f = 0; f < count; f++) {
         if (f !== k) items.push({ label: `Afficher le cadre « ${frameLabel(node, f)} »`, action: () => this.showFrame(node, f) });
       }
+    } else if (node.type === 'event') {
+      // Structure d'événements (format 46) : les événements du cadre, puis ses cadres. Leur ordre ne compte pas.
+      items.push(
+        count > 1 ? { label: `Afficher le cadre « ${frameLabel(node, next, this.commandName)} »`, action: () => this.showFrame(node, next) } : null,
+        { label: 'Événements de ce cadre', items: this.eventItems(node, k) },
+        { label: 'Ajouter un cadre après', action: () => this.addFrameTo(node, k + 1) },
+        { label: 'Dupliquer ce cadre', action: () => this.addFrameTo(node, k + 1, k) },
+        { label: 'Supprimer ce cadre', disabled: count <= 1, danger: true, action: () => this.removeFrameOf(node, k) });
     } else if (node.type === 'specialize') {
       // Spécialisation (0.57) : les types du cadre, le cadre par défaut, l'ordre des cadres, qui compte.
       const fallback = !!node.frames[k].default;

@@ -14,11 +14,11 @@ import { ARG_NODES, CALL_NODES } from './geometry.js';
 import { FORMAT_NODES } from './formats.js';
 import { visibleMacros } from './macrolist.js';
 
-const STRUCT_SYMBOL = { while: '↻', for: 'N', case: '?', sequence: '»', disable: '//', timed: '◷', try: '!', task: '∥', exclusive: '§', specialize: '<T>' };
+const STRUCT_SYMBOL = { while: '↻', for: 'N', case: '?', sequence: '»', disable: '//', timed: '◷', try: '!', task: '∥', exclusive: '§', specialize: '<T>', event: '↯' };
 // La spécialisation (0.57) choisit son cadre à la compilation, selon le type T : avec #ifdef et #if.
 const STRUCT_SUB = {
   while: 'Boucles', for: 'Boucles', timed: 'Boucles', case: 'Exécution', sequence: 'Exécution', try: 'Exécution', disable: 'Exécution', task: 'Exécution',
-  exclusive: 'Exécution', specialize: 'Compilation conditionnelle',
+  exclusive: 'Exécution', specialize: 'Compilation conditionnelle', event: 'Exécution',
 };
 export const SCOPE_SYMBOL = { local: 'x', in: '⇥', out: '↦', inout: '⇸', global: '⊕', const: '⊜' };
 
