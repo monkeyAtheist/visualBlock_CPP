@@ -6,12 +6,13 @@ dans `main`), de la troisième étape de la vue web, en deux parties (27 décemb
 d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), des deux premiers lots des éléments de
 plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
 éléments (nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05) —, et de la fenêtre de bureau d'une vue dessinée
-(28 décembre, sur une branche, livrée dans une pull request).
+(28 décembre, dans `main` le 29 à 12 h 33, temps universel).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
 dans une fenêtre : la structure d'événements, faite ce jour-là et dans `main` le 29 à 11 h 24 (temps universel), puis
-les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent.
+les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent. Le nœud « Propriétés » est fait depuis
+le 29 décembre, sur une branche.
 
 ## Où on en est
 
@@ -31,9 +32,11 @@ les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent.
 | Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même soir à 23 h 11 (temps universel) |
 | Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre ; dans `main` le 29 à 11 h 05 (temps universel) |
 | La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le 29 à 11 h 24 (temps universel) |
-| La fenêtre de bureau d'une vue dessinée : le programme la dessine lui-même (Dear ImGui sur SDL3), sans navigateur ; ses options — croix inactive, taille fixe, non déplaçable, premier plan — et son icône | après la 0.62.0, sans numéro encore | 28 décembre ; dans une pull request, pas encore dans `main` |
-| La fenêtre de bureau : les cadrans, les barres et les interrupteurs du 28 décembre, dessinés comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans la même pull request, pas encore dans `main` |
-| La fenêtre de bureau : ce qu'on y fait est un événement pour le diagramme, comme dans une page | après la 0.62.0, sans numéro encore | 29 décembre, en reprenant `main` après la structure d'événements ; dans la même pull request, pas encore dans `main` |
+| La fenêtre de bureau d'une vue dessinée : le programme la dessine lui-même (Dear ImGui sur SDL3), sans navigateur ; ses options — croix inactive, taille fixe, non déplaçable, premier plan — et son icône | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le 29 à 12 h 33 (temps universel) |
+| La fenêtre de bureau : les cadrans, les barres et les interrupteurs du 28 décembre, dessinés comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` le même jour, avec elle |
+| La fenêtre de bureau : ce qu'on y fait est un événement pour le diagramme, comme dans une page | après la 0.62.0, sans numéro encore | 29 décembre, en reprenant `main` après la structure d'événements ; dans `main` le même jour, avec elle |
+| La fenêtre de bureau : un réglage que le diagramme écrit (le nœud « Propriétés ») s'y voit, comme dans une page | après la 0.62.0, sans numéro encore | 29 décembre, en réunissant les deux lots ; pas encore dans `main` |
+| Le nœud « Propriétés » : le diagramme lit et écrit, pendant que le programme tourne, les réglages de la fiche d'un élément — sur la face-avant et dans une vue web dessinée | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -341,7 +344,7 @@ B peut encore s'inverser si les propriétés vous pressent plus que les événem
 
 Les quatre lots de l'étude, tels qu'elle les nomme :
 - A, « le nœud « Propriétés » » : sur la face-avant et la vue web dessinée — lire et écrire, pendant que le programme
-  tourne, les réglages d'un élément ;
+  tourne, les réglages d'un élément. **Fait** le 29 décembre, sur une branche (décisions 170 à 189) ;
 - B, « les événements, première façon » : la file d'événements dans le programme, les trois premiers événements, et la
   structure d'événements. **Fait** le 28 décembre, sur une branche (décisions 115 à 136) ;
 - C, « la seconde façon » — les VI de rappel —, avec les événements d'élément (clic, double clic, touche, focus, souris)
@@ -364,6 +367,42 @@ ouverture, sans la commenter. Le deuxième lui est annoncé à 23 h 13 :
 
 Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autres, sont faits sans lui (décisions 137 à
 146).
+
+**29 décembre, 1 h 24 (temps universel)** — le nœud « Propriétés », annoncé ; l'ordre des lots, qu'il n'a pas choisi.
+Aucun message de lui à cette heure : il n'a rien écrit depuis sa carte du 28 à 20 h 45. La structure d'événements
+livrée (une pull request ouverte à 1 h 13), il restait de sa demande les VI de rappel d'une part, le
+nœud de propriétés et le nœud de méthodes de l'autre. Une carte le lui a demandé, à 1 h 24 : « Faire d'abord le nœud de
+propriétés, ou les VI de rappel ? » Ses deux réponses, chacune avec ce qu'elle entraîne :
+- « Le nœud de propriétés d'abord », conseillée (« Il est plus court, et il servira dès que le designer apportera
+  « estompé » et « invisible ». Les VI de rappel reprennent ensuite la file d'événements déjà faite. ») : « Je fais
+  maintenant le nœud qui lit et écrit les réglages d'un élément pendant que le programme tourne, puis les VI de
+  rappel. » ;
+- « Les VI de rappel d'abord » : « Je fais maintenant les VI appelés quand vous agissez sur un élément, avec le clic, la
+  touche et le focus, puis le nœud de propriétés. »
+
+Avec la carte, l'annonce du lot : « Le lot suivant, tel que je le comprends : sur le diagramme, un nœud « Propriétés »
+vise une variable de l'IHM, ou un élément par son nom, et lit ou écrit les réglages de sa fiche pendant que le programme
+tourne (libellé, texte, couleur, bornes, unité, échelles d'un graphe, place et taille). Il vaudra pour la face-avant et
+la vue web dessinée. « Estompé » et « invisible » arrivent avec le prochain lot du designer. Je le commence sans
+attendre votre réponse. »
+
+**La carte a été retirée trente secondes plus tard, sans réponse de lui**, pour ne pas l'attendre : l'ordre des deux
+lots se change sans rien défaire, et le travail est parti sur le choix conseillé. **L'ordre n'est donc pas le sien** —
+ni entre la structure d'événements et le nœud « Propriétés » (décision 117), ni entre ce nœud et les VI de rappel
+(décision 170). S'il demande l'inverse pour la suite, on le suit. L'annonce, elle, est restée sans réponse : ce que le
+lot a compris de sa phrase — « Récupérer / mettre à jour les paramètres des différents elements de l'IHM avec
+l'équivalent d'un noeud de propriétés » — n'a pas été confirmé par lui, et lui est redit à la livraison.
+
+**29 décembre, 11 h 06 (temps universel)** — « J'ai un merge conflit pour merge le PR15 », écrit dans la discussion du
+projet. Il venait de fusionner « Ranger les éléments » (la pull request 14), à 11 h 05, et la structure d'événements
+(la 15) touchait les mêmes pages de documentation. `main` a été repris dans la branche de la 15 en gardant les deux
+côtés, poussé à 11 h 21, et il lui a été répondu : « La pull request 15 se fusionne maintenant : GitHub n'y voit plus de
+conflit. » Il l'a fusionnée à 11 h 24, sans rien écrire d'autre. Le nœud « Propriétés », qui attendait cette fusion, a
+été posé sur ce `main`.
+
+**29 décembre, 12 h 33 (temps universel)** — il fusionne la fenêtre de bureau (la pull request 16), sans rien écrire. Il
+lui avait été dit, à 12 h 12, que le nœud « Propriétés » (la 17), qui touche les mêmes documents, repasserait alors en
+conflit : il a repris ce `main` en gardant les deux côtés.
 
 ## Ses idées et la feuille de route
 
@@ -407,13 +446,18 @@ Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autr
 - Une IHM de bureau, sans navigateur (27 décembre, 18 h 18 ; sa carte du 28 décembre, à 17 h 59) : la fenêtre d'une vue
   dessinée est celle du navigateur ou une fenêtre de bureau, que le programme ouvre et dessine lui-même, avec Dear ImGui
   sur SDL3. Le designer, le modèle et les variables sont les mêmes ; on passe de l'une à l'autre par un réglage de la
-  fiche de la vue. Fait le 28 décembre, sur une branche, dans une pull request.
+  fiche de la vue. Fait le 28 décembre ; dans `main` le 29 à 12 h 33.
 - Pour cette fenêtre de bureau, ce que son message du 25 décembre demandait hors du plein écran : une fenêtre qu'on
   n'agrandit pas, qu'on ne ferme pas par sa croix tant que le diagramme tourne, qu'on ne déplace pas (sous Windows), qui
   reste au premier plan ; et son icône, dans la barre de titre et la barre des tâches.
 - Dans cette fenêtre de bureau, ce qu'on fait arrive au diagramme comme depuis une page : ses gestes sont des événements
   pour les structures d'événements. Fait le 29 décembre, en réunissant les deux travaux dans la même pull request
-  (décision 302).
+  (décision 302) ; et ce que le diagramme écrit à un élément s'y voit (décision 303).
+- Lire et écrire depuis le diagramme les réglages des éléments d'une IHM (28 décembre, sa demande de 20 h 26 : « l'équivalent
+  d'un noeud de propriétés ») : le nœud « Propriétés », pour la face-avant et la vue web dessinée — une variable que
+  l'IHM montre, un élément de la vue, un décor, et les réglages de sa fiche, lus ou écrits pendant que le programme
+  tourne. Une constante câblée sur un choix ou une couleur en propose les valeurs, ce qu'il demandait le 11 décembre.
+  Sur une branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -432,12 +476,12 @@ Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autr
   menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont les lots 3 à 6 annoncés ce jour-là, dans un ordre qui
   n'est pas le sien.
   Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
-  qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; les nœuds de propriétés
-  et de méthodes pour les éléments d'une IHM.
+  qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; le nœud de méthodes
+  (« invoke nodes ») pour les éléments d'une IHM — le nœud de propriétés est fait.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
-  d'événements (lot 4). Son message du 28 décembre reprend l'un et l'autre, et la structure d'événements est faite.
+  d'événements (lot 4). Son message du 28 décembre reprend l'un et l'autre, et les deux sont faits.
 - Les variables globales du projet sur une face-avant (faites le 27 décembre, avec celles de la vue web) ; les sondes sur
   les fils ; l'apparence des blocs VI.
 
@@ -989,6 +1033,70 @@ les événements) :
      l'alignement, mais il ne lui a pas été annoncé avec lui, et c'est un réglage de la fenêtre du programme plus
      qu'un rangement. Il reste à faire.
 
+Le nœud « Propriétés », le 29 décembre. Les décisions 147 à 169 sont celles d'un lot mené à part — l'apparence et
+l'état des éléments — : elles arrivent avec lui. Rien n'est tranché avec lui dans ce lot : sa demande dit quoi, pas
+comment, et il n'a répondu ni à la carte ni à l'annonce. Tranché en le faisant, sans lui, et dit à la livraison :
+
+170. **Le nœud « Propriétés » avant les VI de rappel.** La carte qui le lui demandait a été retirée avant qu'il y
+    réponde : le nœud est plus court, il sert dès que la fiche d'un élément gagne un réglage, et les VI de rappel
+    reprennent ensuite la file d'événements déjà faite. L'ordre se change sans rien défaire.
+171. **Une propriété est un réglage de la fiche**, ni plus ni moins : les clés que la table des éléments
+    (`resources/ihm.elements.json`, décision 86) donne à chaque forme, et les cinq de tout élément — gauche, haut,
+    largeur, hauteur, rang de tabulation. Un réglage que la fiche gagne devient une propriété sans une ligne de plus :
+    « grisé » et « invisible » arriveront ainsi. Pas de propriété « Valeur » : la valeur se lit et s'écrit par la
+    variable.
+172. **Quatre cibles** : une variable du VI, une variable globale du projet — le nœud règle alors tous les éléments qui
+    la montrent, sur la face-avant comme sur la vue web, comme le nœud de propriétés lié à une commande dans LabVIEW —,
+    un élément de la vue web dessinée désigné par son nom, un décor de la face-avant du VI. Pas de référence de
+    contrôle : le nœud nomme sa cible, et ne se câble pas sur une autre.
+173. **Une ligne par réglage, lue ou écrite**, sur le modèle du nœud « Propriétés » d'un objet (0.42) : la broche d'une
+    lecture à droite, celle d'une écriture à gauche. Pas de broche d'ordre : dans un nœud, les lignes s'exécutent de
+    haut en bas ; sans fil entre eux, deux nœuds s'exécutent de gauche à droite, comme deux blocs.
+174. **Sur un fil**, un réglage est un entier, un nombre, un booléen ou un texte. Un choix et une couleur sont des
+    textes, ceux que le fichier enregistre (`v`, `red`, `#c00000`), et la constante qu'on y câble propose les valeurs
+    que le réglage admet — sa demande du 11 décembre. Les réglages qui sont des listes (les zones de couleur, « Tracer
+    aussi ») ne s'offrent pas.
+175. **Un réglage absent** se lit −1 pour un entier, « pas un nombre » pour un nombre, un texte vide, faux. L'écrire
+    ainsi le retire : l'élément prend son réglage d'office, pas celui de sa fiche.
+176. **Ce qu'on écrit est ramené à ce que le réglage admet**, sans erreur à l'exécution : un entier dans ses bornes, un
+    nombre fini ; un choix ou une couleur qui n'existe pas retire le réglage.
+177. **Une lecture rend le réglage de la fiche, puis ce que le diagramme a écrit.** Elle ne lit pas la fenêtre : rien de
+    ce que l'utilisateur y fait ne change un réglage. Quand une variable est montrée par plusieurs éléments, la fiche
+    lue est celle du premier qui a ce réglage.
+178. **Un réglage écrit tient jusqu'à la fin du programme**, et la fiche ne change pas : le programme repart d'elle à
+    chaque lancement.
+179. **Le nœud agit là où l'IHM du programme montre sa cible.** Une variable ou un décor du VI : sur la face-avant du VI
+    dont part le programme, et, pour une variable du VI principal, sur la vue web qui la montre ; une variable globale,
+    un élément de la vue : depuis n'importe quel VI. Ailleurs — sans IHM, dans une bibliothèque, dans un sous-VI —,
+    écrire est sans effet et lire rend le réglage absent. C'est un avertissement, pas une erreur : le même VI sert de
+    programme et de sous-VI.
+180. **Les réglages voyagent par le chemin des valeurs** : un emplacement de plus dans l'état que la fenêtre lit, nommé
+    par la variable ou l'élément, un point, la clé du réglage (`v4.max`, `#titre.text`). Il part quand le diagramme l'a
+    écrit, pas avant ; écrire deux fois la même valeur ne fait rien partir. Pas de protocole nouveau.
+181. **La page redessine le seul élément visé, par le chemin de sa naissance**, et sa boîte reste : il n'y a pas de
+    second rendu à tenir d'accord avec le premier. Un bouton tenu est relâché, une saisie en cours validée, le clavier
+    rendu à l'élément redessiné ; un élément déplacé entre dans la zone que montre la fenêtre, ou en sort.
+182. **Ce qui se lit sans s'écrire** est marqué dans la table (`"live": false`) : le rang de tabulation, la profondeur
+    d'un graphe déroulant, fixés quand la fenêtre se dessine.
+183. **Depuis la face-avant d'un VI exécuté seul**, les réglages écrits se voient ; « Modifier » y montre de nouveau
+    ceux de la fiche, et l'exécution suivante repart d'eux.
+184. **Une variable visée sert au VI** comme par un accès : elle n'en est pas retirée tant qu'un nœud la vise, et sa
+    fiche montre le nœud. De même **une variable globale visée sert au projet** : la page « Variables globales » dit
+    quels VI la visent, et elle ne se supprime pas tant qu'un nœud la vise. Un nœud qui vise une variable ou un décor du
+    VI ne devient pas un sous-VI, où il ne réglerait plus cet élément.
+185. **Un décor de face-avant**, texte ou cadre, a pour réglages son texte, sa place et sa taille. À reprendre quand
+    l'apparence des éléments donnera au texte ses propres réglages.
+186. **Une page web écrite à la main ne reçoit aucun réglage** : seules la face-avant et la vue dessinée savent
+    redessiner un élément. L'aperçu d'une vue sans compiler ne joue pas le diagramme, donc pas ses nœuds.
+187. **Le format 47 des VI**, pour un VI qui a un nœud « Propriétés », et pour lui seul : l'outil d'avant le dit trop
+    récent, plutôt que de l'ouvrir sans son nœud. Le code généré pour un VI sans ce nœud ne change pas d'un octet.
+188. **Les mots** : « Propriétés d'un élément » dans le menu de pose, sous une famille « IHM » dont la tuile vient
+    entre « Console » et « Système » ; « Propriétés de « tension » » sur le nœud ; « Viser » pour choisir sa cible ;
+    « réglage » pour chaque ligne, le mot de la fiche ; « Lecture », « Écriture ».
+189. **Un exemple, `DemoProprietes`** : un voltmètre à deux calibres. La face-avant de son VI principal est l'IHM du
+    programme : un interrupteur change la pleine échelle du cadran, une glissière déplace son repère, le cadran rougit
+    au-dessus du seuil, et un texte de la face-avant le dit.
+
 Les cadrans et les interrupteurs dans la fenêtre de bureau, le 29 décembre — la suite que la décision 113 annonçait, et
 sa demande du 28 décembre à 20 h 26 pour cette fenêtre : « l'idéal serait que tous cela soit sur les differents types
 d'IHM ». Tranché en le faisant, sans lui, et dit à la livraison. Les numéros 115 à 199 sont ceux d'autres lots, menés à
@@ -1059,6 +1167,13 @@ renumérote.
     l'événement part de même. Sans commande d'arrêt, une structure qui attend « fenêtre fermée » donne au diagramme ses
     dix secondes pour finir.
 
+La fenêtre de bureau et le nœud « Propriétés », le même jour. Les deux pull requests, la 16 et la 17, étaient ouvertes
+sur le même `main` ; la 16 y est entrée la première, et le raccord part avec la 17. Tranché en le faisant, sans lui :
+
+303. **Un réglage que le diagramme écrit refait l'élément dans la fenêtre de bureau sans rien valider ni relâcher** :
+    une saisie en cours s'y poursuit, là où la page la valide avant de refaire l'élément. Un réglage retiré rend à
+    l'élément son réglage d'office, comme dans la page, et non celui de sa fiche.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -1074,6 +1189,16 @@ renumérote.
 
 ## Ouvert
 
+- Le nœud « Propriétés » (décisions 170 à 189), à lui montrer sous son Windows et dans Edge : `DemoProprietes` — sa
+  fenêtre, l'interrupteur du calibre, la glissière du seuil tirée pendant que l'aiguille bouge —, et le nœud dans
+  l'éditeur ; rien de cela n'a été vu ailleurs que dans Chromium, et sous Wine pour le programme. Ce qu'il n'a pas
+  confirmé : la lecture faite de sa phrase, et l'ordre des lots (décision 170). Ce qui a été choisi sans lui, et qu'il
+  peut vouloir autrement : les propriétés qui sont les réglages de la fiche, sans « Valeur » (décision 171) ; pas de
+  référence de contrôle (décision 172) ; le réglage absent, −1 ou « pas un nombre » (décision 175) ; une valeur hors
+  bornes ramenée sans erreur (décision 176) ; un réglage écrit qui ne revient pas dans la fiche (décision 178) ;
+  l'avertissement, et non le refus, pour un nœud dont rien ne montre la cible (décision 179). Ce que le lot ne fait pas,
+  et qu'il peut demander : « grisé » et « invisible », qui arrivent avec l'apparence des éléments ; les zones de couleur
+  et « Tracer aussi » ; les réglages d'une page écrite à la main ; ceux de la fenêtre elle-même — son titre, sa taille.
 - La structure d'événements (décisions 115 à 136), à lui montrer sous son Windows et dans Edge : `DemoEvenements` — sa
   fenêtre, « Ajouter » pressé vite plusieurs fois, la glissière tirée, la fenêtre fermée par sa croix —, et la structure
   dans l'éditeur ; rien de cela n'a été vu ailleurs que dans Chromium, et sous Wine pour le programme. Ce qui a été
@@ -1087,8 +1212,8 @@ renumérote.
 - La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : les VI de rappel — l'étude propose
   un champ « Au changement » dans la fiche d'un élément, des entrées reconnues à leur nom, et les blocs « Exécuter
   l'IHM », « Traiter les événements », « Quitter l'IHM » ; rien n'en est tranché avec lui au-delà de « les deux » — ; le
-  nœud « Propriétés », qui lira la table des éléments (décision 86). Le raccord de la fenêtre de bureau est fait
-  (décision 302).
+  nœud « Méthode ». Les raccords de la fenêtre de bureau aux événements et au nœud « Propriétés » sont faits (décisions
+  302 et 303).
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

@@ -1,0 +1,100 @@
+{
+  "format": 47,
+  "description": "Un voltmètre à deux calibres, dont le diagramme règle lui-même le cadran : un nœud « Propriétés » écrit son maximum d'après le calibre, pose son repère sur le seuil et le colore en rouge quand la tension le dépasse ; un autre change le texte d'un décor ; un troisième relit le maximum du cadran. Sa face-avant (Ctrl+E) est l'IHM du programme : F5 le lance dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "calibre 100 V", "type": "bool", "scope": "in", "default": false},
+    {"id": "v2", "name": "seuil (%)", "type": "f64", "scope": "in", "default": 70},
+    {"id": "v3", "name": "quitter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "tension", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v5", "name": "pleine échelle lue", "type": "f64", "scope": "out", "default": 0}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 250, "h": 330, "text": "Réglages"},
+    {"id": "d2", "kind": "frame", "x": 290, "y": 20, "w": 330, "h": 330, "text": "Ce que le diagramme règle"},
+    {"var": "v1", "x": 40, "y": 50, "style": "switch", "onText": "0 à 100 V", "offText": "0 à 10 V"},
+    {"var": "v2", "x": 40, "y": 130, "w": 210, "style": "slider", "min": 0, "max": 100, "digits": 0, "unit": "%"},
+    {"var": "v3", "x": 40, "y": 280, "w": 210, "style": "button", "action": "latch-release", "text": "Quitter"},
+    {"var": "v4", "x": 355, "y": 50, "style": "gauge", "min": 0, "max": 10, "unit": "V", "digits": 1, "color": "green"},
+    {"id": "d3", "kind": "text", "x": 310, "y": 240, "text": "Dans la plage"},
+    {"var": "v5", "x": 310, "y": 280, "digits": 0, "unit": "V"}
+  ],
+    "ihm": {"on": true, "title": "Voltmètre à deux calibres", "zone": {"x": 10, "y": 10, "w": 620, "h": 350}, "end": "close", "stop": "v3", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "L", "type": "while", "x": 40, "y": 40, "w": 1580, "h": 710, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "c100", "type": "const.f64", "x": 110, "y": 40, "props": {"value": 100}},
+            {"id": "rc", "type": "var", "x": 20, "y": 60, "props": {"var": "v1", "access": "read"}},
+            {"id": "c10", "type": "const.f64", "x": 110, "y": 82, "props": {"value": 10}},
+            {"id": "max", "type": "cmp.select", "x": 190, "y": 28},
+            {"id": "dbl", "type": "num.to_f64", "x": 60, "y": 190},
+            {"id": "k", "type": "const.f64", "x": 60, "y": 240, "props": {"value": 0.05}},
+            {"id": "ph", "type": "num.mul", "x": 150, "y": 200},
+            {"id": "sin", "type": "num.sin", "x": 230, "y": 200},
+            {"id": "un", "type": "const.f64", "x": 230, "y": 250, "props": {"value": 1}},
+            {"id": "pos", "type": "num.add", "x": 310, "y": 205},
+            {"id": "demi", "type": "const.f64", "x": 360, "y": 120, "props": {"value": 0.5}},
+            {"id": "amp", "type": "num.mul", "x": 430, "y": 90},
+            {"id": "u", "type": "num.mul", "x": 510, "y": 180},
+            {"id": "wu", "type": "var", "x": 600, "y": 184, "props": {"var": "v4", "access": "write"}},
+            {"id": "rs", "type": "var", "x": 20, "y": 340, "props": {"var": "v2", "access": "read"}},
+            {"id": "pc", "type": "num.mul", "x": 400, "y": 330},
+            {"id": "cent", "type": "const.f64", "x": 400, "y": 390, "props": {"value": 100}},
+            {"id": "sv", "type": "num.div", "x": 490, "y": 340},
+            {"id": "gt", "type": "cmp.gt", "x": 620, "y": 300},
+            {"id": "rouge", "type": "const.string", "x": 620, "y": 390, "props": {"value": "red"}},
+            {"id": "vert", "type": "const.string", "x": 620, "y": 432, "props": {"value": "green"}},
+            {"id": "coul", "type": "cmp.select", "x": 720, "y": 360},
+            {"id": "haut", "type": "const.string", "x": 560, "y": 520, "props": {"value": "Au-dessus du seuil"}},
+            {"id": "bas", "type": "const.string", "x": 560, "y": 562, "props": {"value": "Dans la plage"}},
+            {"id": "txt", "type": "cmp.select", "x": 780, "y": 490},
+            {"id": "P1", "type": "ihmprop", "x": 920, "y": 40, "props": {"items": ["=max", "=mark", "=color"], "var": "v4"}},
+            {"id": "P2", "type": "ihmprop", "x": 960, "y": 498, "props": {"items": ["=text"], "decor": "d3"}},
+            {"id": "P3", "type": "ihmprop", "x": 1160, "y": 40, "props": {"items": ["max"], "var": "v4"}},
+            {"id": "wl", "type": "var", "x": 1390, "y": 58, "props": {"var": "v5", "access": "write"}},
+            {"id": "ms", "type": "const.i32", "x": 60, "y": 630, "props": {"value": 20}},
+            {"id": "att", "type": "time.wait", "x": 150, "y": 620},
+            {"id": "rq", "type": "var", "x": 1380, "y": 650, "props": {"var": "v3", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["c100", "out"], "to": ["max", "t"]},
+            {"id": "w2", "from": ["rc", "out"], "to": ["max", "s"]},
+            {"id": "w3", "from": ["c10", "out"], "to": ["max", "f"]},
+            {"id": "w4", "from": ["L", "i"], "to": ["dbl", "x"]},
+            {"id": "w5", "from": ["dbl", "out"], "to": ["ph", "x"]},
+            {"id": "w6", "from": ["k", "out"], "to": ["ph", "y"]},
+            {"id": "w7", "from": ["ph", "out"], "to": ["sin", "x"]},
+            {"id": "w8", "from": ["sin", "out"], "to": ["pos", "x"]},
+            {"id": "w9", "from": ["un", "out"], "to": ["pos", "y"]},
+            {"id": "w10", "from": ["max", "out"], "to": ["amp", "x"]},
+            {"id": "w11", "from": ["demi", "out"], "to": ["amp", "y"]},
+            {"id": "w12", "from": ["amp", "out"], "to": ["u", "x"]},
+            {"id": "w13", "from": ["pos", "out"], "to": ["u", "y"]},
+            {"id": "w14", "from": ["u", "out"], "to": ["wu", "in"]},
+            {"id": "w15", "from": ["max", "out"], "to": ["pc", "x"]},
+            {"id": "w16", "from": ["rs", "out"], "to": ["pc", "y"]},
+            {"id": "w17", "from": ["pc", "out"], "to": ["sv", "x"]},
+            {"id": "w18", "from": ["cent", "out"], "to": ["sv", "y"]},
+            {"id": "w19", "from": ["u", "out"], "to": ["gt", "x"]},
+            {"id": "w20", "from": ["sv", "out"], "to": ["gt", "y"]},
+            {"id": "w21", "from": ["rouge", "out"], "to": ["coul", "t"]},
+            {"id": "w22", "from": ["gt", "out"], "to": ["coul", "s"]},
+            {"id": "w23", "from": ["vert", "out"], "to": ["coul", "f"]},
+            {"id": "w24", "from": ["haut", "out"], "to": ["txt", "t"]},
+            {"id": "w25", "from": ["gt", "out"], "to": ["txt", "s"]},
+            {"id": "w26", "from": ["bas", "out"], "to": ["txt", "f"]},
+            {"id": "w27", "from": ["max", "out"], "to": ["P1", "=max"]},
+            {"id": "w28", "from": ["sv", "out"], "to": ["P1", "=mark"]},
+            {"id": "w29", "from": ["coul", "out"], "to": ["P1", "=color"]},
+            {"id": "w30", "from": ["txt", "out"], "to": ["P2", "=text"]},
+            {"id": "w31", "from": ["P3", "max"], "to": ["wl", "in"]},
+            {"id": "w32", "from": ["ms", "out"], "to": ["att", "ms"]},
+            {"id": "w33", "from": ["rq", "out"], "to": ["L", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

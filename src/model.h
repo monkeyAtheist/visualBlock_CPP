@@ -102,6 +102,18 @@ extern const char* const kPropCtor;        // "ctor"
 // attribut, dans l'ordre où elles s'exécutent : son identifiant pour une lecture (« f2 »), précédé de « = » pour une
 // écriture (« =f2 »).
 extern const char* const kNodeObjProp;     // "objprop"
+// « Propriétés » d'un élément de l'IHM (format 47), comme le Property Node d'un contrôle de LabVIEW : il lit et écrit,
+// pendant que le programme tourne, les réglages de la fiche d'un élément — ceux de la table des éléments
+// (resources/ihm.elements.json). Sa cible, l'une de quatre propriétés : « var », une variable du VI, et « global », une
+// variable globale du projet — tous les éléments qui la montrent, sur la face-avant comme sur la vue web — ; « element »,
+// un élément de la vue web du projet, par son nom ; « decor », un décor de la face-avant du VI, par son identifiant.
+// props.items : une ligne par réglage, dans l'ordre où elles s'exécutent : sa clé pour une lecture (« max »), précédée
+// de « = » pour une écriture (« =max »).
+extern const char* const kNodeIhmProp;     // "ihmprop"
+extern const char* const kIhmPropVar;      // "var"
+extern const char* const kIhmPropGlobal;   // "global"
+extern const char* const kIhmPropElement;  // "element"
+extern const char* const kIhmPropDecor;    // "decor"
 // Les membres de classe (0.47) : « Propriétés » de la classe, sans objet (props.static : true), lit et écrit ses attributs de
 // classe et lit ses constantes ; « Méthode » appelle une méthode de classe sans objet, d'après la méthode elle-même.
 extern const char* const kPropStatic;      // "static"
@@ -500,6 +512,7 @@ struct Vi {
     // hasIhm(), plus haut : réglages de l'IHM du programme (0.61)
     bool hasPanelGlobals() const;   // variable globale du projet posée sur la face-avant
     bool hasEvents() const;         // structure d'événements (format 46)
+    bool hasIhmProperties() const;  // nœud « Propriétés » d'un élément de l'IHM (format 47)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

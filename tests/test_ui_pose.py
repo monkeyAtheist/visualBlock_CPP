@@ -13,7 +13,7 @@ from test_ui_mise_en_page import audit
 from test_ui_structures import at, save
 
 FAMILIES = ["Variables", "Structures", "Constantes", "Numérique", "Comparaison", "Booléen", "Bits", "Chaîne", "Tableau", "Dictionnaire", "Cluster", "Énumération", "Classe", "Algèbre", "Analyse",
-            "Signal", "Console", "Système", "Fichiers", "Image", "Vidéo", "Son", "Wi-Fi", "Bluetooth", "Instruments", "Liaisons", "Web", "Temps", "Synchronisation", "Erreurs"]
+            "Signal", "Console", "IHM", "Système", "Fichiers", "Image", "Vidéo", "Son", "Wi-Fi", "Bluetooth", "Instruments", "Liaisons", "Web", "Temps", "Synchronisation", "Erreurs"]
 
 
 # --- aides ------------------------------------------------------------------------------------

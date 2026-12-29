@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). docs/architecture.md, § 4, « La table des éléments », dit le reste.",
+  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. docs/architecture.md, § 4, « La table des éléments », dit le reste.",
 
   "colors": [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]],
 
@@ -9,7 +9,7 @@
     "y":         { "name": "Haut", "type": "int", "min": 0, "max": 100000, "hint": "Son bord haut." },
     "w":         { "name": "Largeur", "type": "int", "min": 10, "max": 10000, "hint": "En pixels ; absente : sa largeur d'office (« size »)." },
     "h":         { "name": "Hauteur", "type": "int", "min": 10, "max": 10000, "hint": "En pixels ; absente : sa hauteur d'office, ou celle de son contenu." },
-    "tab":       { "name": "Rang de tabulation", "type": "int", "min": 1, "max": 32767, "hint": "L'ordre où la touche Tab passe par les éléments ; absent : l'ordre du dessin." },
+    "tab":       { "name": "Rang de tabulation", "type": "int", "min": 1, "max": 32767, "live": false, "hint": "L'ordre où la touche Tab passe par les éléments ; absent : l'ordre du dessin." },
 
     "label":     { "name": "Libellé", "type": "string", "hint": "Le nom montré au-dessus de l'élément ; vide : celui de la variable." },
     "hideLabel": { "name": "Libellé caché", "type": "bool", "default": false, "hint": "Sans son libellé, l'élément ne montre que sa valeur." },
@@ -49,7 +49,7 @@
     "x0":        { "name": "Origine de X", "type": "number", "default": 0, "hint": "L'abscisse du premier point d'un tableau." },
     "dx":        { "name": "Pas de X", "type": "number", "default": 1, "hint": "L'écart entre deux points d'un tableau." },
     "plot":      { "name": "Tracé", "type": "choice", "default": "line", "values": [["line", "Ligne"], ["points", "Points"], ["both", "Ligne et points"]], "hint": "Des points reliés par une ligne, ou chacun sa marque ; d'office des points pour des complexes sur un graphe XY." },
-    "history":   { "name": "Historique", "type": "int", "min": 16, "max": 65536, "default": 1024, "hint": "Le nombre de points qu'un graphe déroulant garde." },
+    "history":   { "name": "Historique", "type": "int", "min": 16, "max": 65536, "default": 1024, "live": false, "hint": "Le nombre de points qu'un graphe déroulant garde." },
     "xMode":     { "name": "Axe X", "type": "choice", "default": "index", "values": [["index", "Numéro du point"], ["time", "Temps écoulé (s)"]], "hint": "Le rang de chaque écriture, ou l'instant où le diagramme l'a faite." },
     "square":    { "name": "Repère orthonormé", "type": "bool", "default": false, "hint": "Une unité a la même longueur sur les deux axes : un cercle reste un cercle." },
     "names":     { "name": "Noms des courbes", "type": "text", "hint": "Un par ligne, dans l'ordre des courbes ; une ligne vide garde le nom d'office." },

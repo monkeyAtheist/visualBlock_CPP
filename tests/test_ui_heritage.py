@@ -158,7 +158,7 @@ def test_aide_et_points_d_interrogation(app):
     fenetre = page.locator(".help-window")
     expect(fenetre.locator(".help-title")).to_have_text("La page « Types »")
     expect(fenetre.locator(".help-group-title")).to_have_text(["Prise en main", "Diagramme", "Données", "Communication", "Projet"])
-    assert fenetre.locator(".help-topic").count() == 51
+    assert fenetre.locator(".help-topic").count() == 52
     fenetre.locator('[data-key="help-search"]').fill("VIRTUELLE pure")   # chaque mot, sans accents ni casse, dans un même paragraphe ou une même ligne
     expect(fenetre.locator(".help-title").first).to_contain_text("Recherche :")
     expect(fenetre.locator(".help-found-title", has_text="Héritage et interfaces")).to_have_count(1)

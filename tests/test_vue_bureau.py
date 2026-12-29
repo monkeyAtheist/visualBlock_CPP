@@ -46,6 +46,8 @@ from harness import BINARY, DEV_ARGS, ROOT, Server
 from test_arrays import strict
 from test_core import cli, node, wire
 from test_evenements import ecoute
+from test_proprietes import prop, tourne as tourne_des_proprietes
+from test_structures import struct as cadres
 from test_face_avant import TYPES, boucle, genere, projet
 from test_ihm import demandes, dialogues, erreur
 from test_variables import const, rd, var, wr
@@ -532,8 +534,16 @@ def ecran():
     serveur = subprocess.Popen(["Xvfb", "-displayfd", str(ecriture), "-screen", "0", "1280x800x24", "-nolisten", "tcp"], pass_fds=[ecriture],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.close(ecriture)
-    numero = os.read(lecture, 16).decode().strip() if select.select([lecture], [], [], 30)[0] else ""
+    # Il écrit son numéro, puis sa fin de ligne, en deux fois. Fermer le tube entre les deux l'arrête aussitôt (« Cannot
+    # write display number ») : on lit jusqu'à la fin de la ligne.
+    numero = ""
+    while not numero.endswith("\n") and select.select([lecture], [], [], 30)[0]:
+        lu = os.read(lecture, 16).decode()
+        if not lu:
+            break
+        numero += lu
     os.close(lecture)
+    numero = numero.strip()
     assert numero.isdigit(), "Xvfb n'a pas démarré"
     # XInput 2 coupé : sous Xvfb, chaque clic de xdotool arriverait deux fois à SDL.
     env = {"DISPLAY": ":" + numero, "SDL_VIDEO_X11_XINPUT2": "0"}
@@ -1867,6 +1877,114 @@ def test_les_gestes_sont_des_evenements_pour_le_diagramme(poste, ecran, tmp_path
     p = joue(ecran, tmp_path / "fermee", sourd, "voir:fin=pas finie\nattendre:300\nfermer")
     assert p.code == 0 and p.reglages == [], (p.reglages, p.erreurs)
     assert "fin = \n" in p.sortie and re.search(r"^tours = \d+$", p.sortie, re.M) and p.duree < 8, (p.sortie, p.duree)
+
+
+# --- les propriétés : un réglage que le diagramme écrit rhabille l'élément -----------------------------------------------------
+
+def diagramme_des_reglages():
+    """Le VI d'essai des propriétés. À chaque tour, tant que « écrire » est vrai, trois nœuds « Propriétés » écrivent : le
+    maximum (« maxi »), le libellé (« texte ») et les décimales (« chiffres ») de la variable « jauge » — de tous les
+    éléments qui la montrent ; le texte (« texte ») de l'élément « titre » ; la gauche et la largeur (« place ») de
+    l'élément « cadre ». Et un quatrième écrit sans cesse les décimales du champ « place » — le rang du tour, modulo 7 :
+    ce champ est refait pendant qu'on y écrit."""
+    ecrit = cadres("C", "case", 40, 60, 460, 380, frames=[
+        ([rd("rm", "maxi", 20, 20), rd("rt", "texte", 20, 90), rd("rc", "chiffres", 20, 160), rd("rp", "place", 20, 250),
+          prop("PJ", 220, 20, ["=max", "=label", "=digits"], {"var": "jauge"}),
+          prop("PT", 220, 170, ["=text"], {"element": "titre"}),
+          prop("PC", 220, 250, ["=x", "=w"], {"element": "cadre"})],
+         [wire(30, ("rm", "out"), ("PJ", "=max")), wire(31, ("rt", "out"), ("PJ", "=label")), wire(32, ("rc", "out"), ("PJ", "=digits")),
+          wire(33, ("rt", "out"), ("PT", "=text")), wire(34, ("rp", "out"), ("PC", "=x")), wire(35, ("rp", "out"), ("PC", "=w"))]),
+        ([], []),
+    ])
+    variables = [var("ecrire", "écrire", "bool", "in", False), var("maxi", "maxi", "f64", "in", 50), var("texte", "texte", "string", "in", "Tension"),
+                 var("chiffres", "chiffres", "i32", "in", 2), var("place", "place", "i32", "in", 120), var("stop", "stop", "bool", "in", False),
+                 var("jauge", "jauge", "f64", "out", 0), var("tours", "tours", "i32", "out", 0)]
+    sans_cesse = [prop("PF", 600, 300, ["=digits"], {"var": "place"}), node("mo", "num.quotrem", 520, 300), const("c7", "i32", 7, 440, 340)]
+    fils = [wire(1, ("re", "out"), ("C", "sel")), wire(70, ("L", "i"), ("mo", "x")), wire(71, ("c7", "out"), ("mo", "y")), wire(72, ("mo", "r"), ("PF", "=digits"))]
+    return [tourne_des_proprietes([rd("re", "ecrire", 10, 10), ecrit] + sans_cesse, fils)], [], variables
+
+
+def elements_des_reglages():
+    """Sa vue : « jauge » en cadran et en barre, un titre, un cadre ; et de quoi régler ce que le diagramme écrit."""
+    return [{"id": "cadran", "kind": "gauge", "var": "jauge", "x": 300, "y": 20, "min": 0, "max": 100, "unit": "V"},
+            {"id": "barre", "kind": "bar", "var": "jauge", "x": 300, "y": 230, "w": 200, "max": 20},
+            {"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Banc", "size": 18},
+            {"id": "cadre", "kind": "frame", "x": 10, "y": 300, "w": 200, "h": 60, "text": "Cadre"},
+            {"id": "ecrire", "kind": "switch", "var": "ecrire", "x": 20, "y": 50},
+            {"id": "maxi", "kind": "field", "var": "maxi", "x": 20, "y": 110},
+            {"id": "texte", "kind": "text", "var": "texte", "x": 20, "y": 170},
+            {"id": "chiffres", "kind": "field", "var": "chiffres", "x": 20, "y": 230},
+            {"id": "place", "kind": "field", "var": "place", "x": 180, "y": 230, "w": 110}]
+
+
+@a_l_ecran
+def test_un_reglage_que_le_diagramme_ecrit(poste, ecran, tmp_path):
+    """Le nœud « Propriétés » (format 47 des VI) dans une fenêtre de bureau : un réglage que le diagramme écrit à un
+    élément pendant que le programme tourne y arrive comme dans la page d'un navigateur, et l'élément est refait sous ce
+    réglage. Tant que le diagramme n'a rien écrit, chacun garde les réglages de sa fiche. Visée par sa variable, une
+    propriété règle tous les éléments qui la montrent — le maximum du cadran et celui de la barre, leur libellé, leurs
+    décimales ; par son nom, un seul — le texte d'un titre, la place et la largeur d'un cadre. Un réglage que le
+    diagramme retire (un entier négatif, un texte vide) rend à l'élément son réglage d'office, pas celui de sa fiche :
+    le cadran perd ses décimales et reprend pour libellé le nom de sa variable ; un texte vidé se montre vide, sans le
+    mot qui tient la place d'un texte jamais écrit. Un élément refait pendant qu'on y saisit garde la saisie en cours :
+    rien n'y est validé ni abandonné."""
+    _, exe = programme_de(poste, tmp_path, "Reglages", diagramme_des_reglages(), elements_des_reglages(), w=640, h=400, stop="stop")
+    p = joue(ecran, tmp_path / "reglages", exe, """
+        voir:cadran=0 V
+        etat:avant
+        capture:avant
+        clic:ecrire
+        voir:titre=Tension
+        voir:cadran=0.00 V
+        voir:barre=0.00
+        etat:ecrit
+        capture:ecrit
+        clic:maxi
+        taper:80
+        touche:Entrée
+        clic:chiffres
+        taper:-1
+        touche:Entrée
+        clic:place
+        taper:40
+        attendre:150
+        etat:saisie
+        touche:Entrée
+        clic:texte
+        touche:Suppr
+        touche:Entrée
+        voir:titre=
+        voir:cadran=0 V
+        etat:retire
+        capture:retire
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    assert p.reglages == ["écrire = true", "maxi = 80", "chiffres = -1", "place = 40", 'texte = ""', "stop = true"], p.reglages
+    avant, ecrit, saisie, retire = (p.etat(nom) for nom in ("avant", "ecrit", "saisie", "retire"))
+    # Le champ « place », que le diagramme refait sans cesse : ce qu'on y saisit y reste, et Entrée le règle.
+    assert saisie["focus"] == "place" and saisie["said"]["place"] == "40" and list(saisie["written"]["place"]) == ["digits"], (saisie["said"], saisie["written"])
+    for etat in (avant, ecrit, retire):
+        etat["written"].pop("place", None)
+    # Rien d'autre n'est écrit : les réglages de la fiche.
+    assert avant["written"] == {} and avant["said"]["titre"] == "Banc" and avant["said"]["barre"] == "0", avant["said"]
+    assert avant["scales"]["cadran"]["to"] == 100 and avant["scales"]["barre"]["to"] == 20 and avant["items"]["cadre"]["rect"] == [10, 300, 200, 60]
+    # Écrits : la variable règle ses deux éléments, la barre perd le maximum de sa fiche ; le titre et le cadre, le leur.
+    jauge = {"max": 50, "label": "Tension", "digits": 2}
+    assert ecrit["written"] == {"cadran": jauge, "barre": jauge, "titre": {"text": "Tension"}, "cadre": {"x": 120, "w": 120}}, ecrit["written"]
+    assert ecrit["scales"]["cadran"]["to"] == 50 and ecrit["scales"]["cadran"]["texts"][-1] == "50" and ecrit["scales"]["barre"]["to"] == 50, ecrit["scales"]
+    assert ecrit["said"]["cadran"] == "0.00 V" and ecrit["said"]["barre"] == "0.00" and ecrit["said"]["titre"] == "Tension", ecrit["said"]
+    assert ecrit["items"]["cadre"]["rect"] == [120, 300, 120, 60] and ecrit["items"]["titre"]["rect"][2] > avant["items"]["titre"]["rect"][2], ecrit["items"]
+    # Retirés : le réglage d'office. Le maximum, lui, n'est que changé.
+    absent = {"max": 80, "label": None, "digits": None}
+    assert retire["written"] == {"cadran": absent, "barre": absent, "titre": {"text": None}, "cadre": {"x": 40, "w": 40}}, retire["written"]
+    assert retire["scales"]["cadran"]["to"] == 80 and retire["scales"]["barre"]["to"] == 80, retire["scales"]
+    assert retire["said"]["cadran"] == "0 V" and retire["said"]["barre"] == "0" and retire["said"]["titre"] == "", retire["said"]
+    assert retire["items"]["cadre"]["rect"] == [40, 300, 40, 60] and retire["items"]["titre"]["rect"][2] == 0, retire["items"]
+    # Le libellé du cadran, au-dessus de lui : « jauge », puis « Tension », puis « jauge » de nouveau.
+    libelle = [[image.pixel(x, y) for y in range(20, 38) for x in range(300, 420)] for image in (p.image("avant"), p.image("ecrit"), p.image("retire"))]
+    assert libelle[0] == libelle[2] != libelle[1] and len(set(libelle[1])) > 1
+    assert re.search(r"^tours = \d+$", p.sortie, re.M) and "jauge = 0\n" in p.sortie, p.sortie
 
 
 # --- la fenêtre : sa taille, ses options, son thème, de vrais événements ---------------------------------------------------------
@@ -3259,7 +3377,9 @@ def test_un_texte_coupe_sans_police_du_systeme(tout, ecran, tmp_path):
     avec = joue(ecran, tmp_path / "avec", tout.exe, scenario)
     seule = joue(ecran, tmp_path / "sans", tout.exe, scenario, env=sans)
     assert avec.code == 0 and seule.code == 0, (avec.erreurs, seule.erreurs)
-    assert seule.etat("vu")["dots"] == "..." and seule.etat("vu")["said"] == avec.etat("vu")["said"] and seule.reglages == avec.reglages == ["marche = true", "arrêter = true"]
+    # Ce que montrent les deux fenêtres est le même, sauf le compte des tours du diagramme, qui dépend de l'instant.
+    dits = [{cle: dit for cle, dit in p.etat("vu")["said"].items() if cle != "tours"} for p in (avec, seule)]
+    assert seule.etat("vu")["dots"] == "..." and dits[0] == dits[1] and len(dits[0]) > 30 and seule.reglages == avec.reglages == ["marche = true", "arrêter = true"]
     assert seule.etat("vu")["faces"] == {"regular": "", "bold": "", "heavy": "", "mono": ""}, seule.etat("vu")["faces"]
     if avec.etat("vu")["dots"] != "…":
         pytest.skip("ce poste n'a aucune des polices que la fenêtre cherche : elle y prend déjà la police incluse")

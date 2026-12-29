@@ -51,7 +51,8 @@ from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
-from test_vue_bureau import OBJETS, bitmap_d_icone, bureau, ecran, elements_des_gestes, fichier_ico, fichiers_generes, quartiers  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
+from test_vue_bureau import (OBJETS, bitmap_d_icone, bureau, diagramme_des_reglages, ecran, elements_des_gestes,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
+                             elements_des_reglages, fichier_ico, fichiers_generes, quartiers)
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
 from test_vue_dessinee import PAGE_DESSINEE, brut
@@ -554,7 +555,8 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     commande, la commande d'arrêt finit le diagramme, ses sorties sont écrites. Les options de la fenêtre, lues dans ce
     que Windows en dit : la taille fixe (ni cadre à tirer, ni case d'agrandissement), le premier plan, la croix grisée
     tant que le diagramme tourne puis rendue, « Déplacer » retiré du menu de la fenêtre. Et ce qu'on y fait est un
-    événement pour les structures d'événements du diagramme, comme sous Linux.
+    événement pour les structures d'événements du diagramme, comme sous Linux ; un réglage que le diagramme écrit par un
+    nœud « Propriétés » s'y voit.
 
     Avec la vraie souris, dans un bureau virtuel de Wine — la barre de titre y est celle de Windows : tirer la barre de
     titre déplace une fenêtre ordinaire, et sa croix ferme le programme ; une fenêtre qui ne se déplace pas (« movable » :
@@ -649,6 +651,17 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
                                               "voir:vu=2.5\nvoir:avant=1.5\nfermer", programme=str(tmp_path / "w" / "Gestes" / "build" / "bin" / "Gestes.exe"), args=())
     assert code == 0 and reglages == ["marche = true (armé)", "consigne = 2.5", "stop = true"] and "scénario" not in erreurs, (sortie, erreurs)
     assert all(x + "\n" in sortie.replace("\r", "") for x in ("dernier = marche", "vu = 2.5", "avant = 1.5", "fin = stop")), sortie
+
+    # Un réglage que le diagramme écrit (tests/test_vue_bureau.py, test_un_reglage_que_le_diagramme_ecrit : le même projet) :
+    # par leur variable, le cadran et la barre ; par leur nom, le titre et le cadre.
+    vue(projet(tmp_path / "w", {"Main": diagramme_des_reglages()}, nom="Reglages"), {"format": 2, "window": {"title": "Réglages", "w": 640, "h": 400, "kind": "desktop", "stop": "stop"}, "items": elements_des_reglages()}, {})
+    code, out = filaire(outil, "build", "Reglages", cwd=tmp_path / "w", delai=600)
+    assert code == 0 and "desktop_transport.cpp" not in out, out[-3000:]
+    code, sortie, reglages, erreurs, dossier = joue("reglages", "voir:cadran=0 V\nclic:ecrire\nvoir:titre=Tension\nvoir:cadran=0.00 V\nvoir:barre=0.00\netat:ecrit.json\nfermer",
+                                                    programme=str(tmp_path / "w" / "Reglages" / "build" / "bin" / "Reglages.exe"), args=())
+    ecrit = releve(dossier, "ecrit")
+    assert code == 0 and reglages == ["écrire = true", "stop = true"] and "scénario" not in erreurs, (sortie, erreurs)
+    assert ecrit["scales"]["cadran"]["to"] == ecrit["scales"]["barre"]["to"] == 50 and ecrit["written"]["titre"] == {"text": "Tension"} and ecrit["items"]["cadre"]["rect"][0] == 120, ecrit
 
     # La vraie souris, dans un bureau virtuel de Wine : le scénario ne fait qu'attendre et relever. Le programme y est
     # lancé par explorer.exe, qui ne lui donne pas de sortie : on lit ses relevés.
@@ -1161,6 +1174,42 @@ def test_la_structure_d_evenements(tmp_path, prefixe, lance):
     assert sous_systeme(exe) == 3
     code, out, err = wine(prefixe, exe, "--pas=3", cwd=d)
     assert (code, err) == (0, "") and sorties(out.splitlines()) == {"total": "0", "dernier geste": "", "instant du geste": "0", "pas d'avant": "0", "veille": "false"}, (code, out, err)
+
+
+def test_le_noeud_proprietes(tmp_path, prefixe, lance):
+    """Le nœud « Propriétés » (format 47 des VI, après la 0.62) : le programme de DemoProprietes, compilé pour Windows. Les
+    réglages que son diagramme écrit voyagent avec l'état que la page lit : le maximum du cadran suit le calibre, son repère
+    le seuil, sa couleur et le texte du décor le dépassement ; le maximum relu par un autre nœud est celui qui vient d'être
+    écrit. « Quitter » finit la boucle. En programme de console, sans IHM, rien ne voyage et le maximum relu est absent."""
+    d = str(tmp_path / "DemoProprietes")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoProprietes"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    sorties = lambda lignes: dict(ligne.split(" = ", 1) for ligne in lignes if " = " in ligne)             # noqa: E731
+    regle = lambda q, ident, valeur: q.demande("POST", "/set", {"id": ident, "value": valeur})[1]["ok"]    # noqa: E731
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    p.attend(lambda q: q.valeurs.get("v4.max") == 10 and q.valeurs.get("v4.mark") == 7 and q.valeurs.get("v5") == 10)
+    assert regle(p, "v2", 0) is True
+    p.attend(lambda q: q.valeurs.get("v4.mark") == 0 and q.valeurs.get("v4.color") == "red" and q.valeurs.get("#d3.text") == "Au-dessus du seuil")
+    assert regle(p, "v2", 100) is True
+    p.attend(lambda q: q.valeurs.get("v4.mark") == 10 and q.valeurs.get("v4.color") == "green" and q.valeurs.get("#d3.text") == "Dans la plage")
+    assert regle(p, "v1", True) is True
+    p.attend(lambda q: q.valeurs.get("v4.max") == 100 and q.valeurs.get("v4.mark") == 100 and q.valeurs.get("v5") == 100)
+    assert p.dernier["done"] is False
+    assert p.demande("POST", "/set", {"id": "v3", "value": True, "latch": True})[1]["ok"] is True          # « Quitter », un bouton armé
+    p.attend(lambda q: q.dernier["done"])
+    assert p.dernier["code"] == 0
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    assert sorties(p.sorties)["pleine échelle lue"] == "100" and len(p.sorties) == 2, p.sorties
+    # Sans IHM : un programme de console, un tour de boucle. Rien ne voyage : le maximum relu est le réglage absent.
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, "--quitter=true", cwd=d)
+    assert (code, err) == (0, "") and sorties(out.splitlines()) == {"tension": "5", "pleine échelle lue": "nan"}, (code, out, err)
 
 
 # --- les fils détachés ------------------------------------------------------------------------------------------------------

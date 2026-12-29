@@ -21,7 +21,7 @@ import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
 import { colorOf } from './scale.js';
-import { historyOf } from './sheet.js';
+import { historyOf, settle, refocus } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
@@ -193,7 +193,8 @@ function decorNode(it, o) {
     if (o.html) o.html(node, typeof item.html === 'string' ? item.html : '');
     return node;
   }
-  const node = h('div', { class: 'fd fd-text' }, item.text || 'Texte');
+  // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
+  const node = h('div', { class: 'fd fd-text' }, item.text || (it.written && 'text' in it.written ? '' : 'Texte'));
   const size = Math.round(Number(item.size));
   if (size >= 6 && size <= 400) node.style.fontSize = size + 'px';
   if (item.bold === false) node.style.fontWeight = '400';
@@ -245,6 +246,37 @@ function bodyOf(it, o) {
 // Ce qu'un élément dessiné suit : un graphe, sa variable et celles qu'il trace avec elle.
 const sourcesOf = (it, handle, o) => (handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
+// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office, qu'elle rend.
+function placeBox(box, it) {
+  const size = sizeOf(it);
+  const w = it.item.w > 0 ? it.item.w : size.w;
+  const tall = it.item.h > 0 ? it.item.h : size.h;
+  box.style.width = w ? w + 'px' : '';
+  box.style.height = tall ? tall + 'px' : '';
+  box.classList.toggle('sized', !!tall);
+  box.style.left = (Number(it.item.x) || 0) + 'px';
+  box.style.top = (Number(it.item.y) || 0) + 'px';
+  return size;
+}
+
+// Rhabille un élément déjà dessiné (drawView), d'après d'autres réglages — ceux que le diagramme vient de lui écrire
+// (le nœud « Propriétés », format 47 des VI) : son corps est refait par le chemin de sa naissance, et sa boîte, qui
+// reste, reprend sa place et sa taille. Ce qu'on y tenait est relâché ; ce qui y avait le clavier le perd, une saisie en
+// cours validée, puis le retrouve dans le corps neuf. Son rang de tabulation suit de lui-même (rankBox).
+// e : l'élément dessiné, { it, box, handle, sources } ; it : le même, sous ses nouveaux réglages ; o : comme pour drawView.
+export function redressView(e, it, o) {
+  const old = e.box.firstElementChild;
+  const focused = old ? settle(old) : -1;
+  const { node, handle } = bodyOf(it, o);
+  if (old) old.replaceWith(node);
+  else e.box.prepend(node);
+  placeBox(e.box, it);
+  e.it = it;
+  e.handle = handle;
+  e.sources = sourcesOf(it, handle, o);
+  refocus(node, focused);
+}
+
 // Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre du modèle : le dernier est dessus — sauf un cadre,
 // qui reste derrière ce qu'il entoure.
 // o : { fields, variables, editing (leurs poignées ; rien ne s'y règle), ids (chaque boîte porte le nom de son élément,
@@ -259,19 +291,10 @@ export function drawView(sheet, list, o) {
   sheet.replaceChildren();
   for (const it of list) {
     const { node, handle } = bodyOf(it, o);
-    const size = sizeOf(it);
-    const w = it.item.w > 0 ? it.item.w : size.w;
-    const tall = it.item.h > 0 ? it.item.h : size.h;
     const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose ? ' loose' : ''), dataset: { key: it.key } }, node);
     if (o.ids) box.id = it.key;
     if (it.item.screen) box.dataset.ecran = String(it.item.screen);
-    if (w) box.style.width = w + 'px';
-    if (tall) {
-      box.style.height = tall + 'px';
-      box.classList.add('sized');
-    }
-    box.style.left = (Number(it.item.x) || 0) + 'px';
-    box.style.top = (Number(it.item.y) || 0) + 'px';
+    const size = placeBox(box, it);
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
       if (size.h || it.decor) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));

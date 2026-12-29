@@ -35,6 +35,7 @@ import { renderFaceInspector } from './face.js';
 import { renderViewInspector } from './designer.js';
 import { wishSentence } from './paths.js';
 import { BROWSE_TIPS } from './pathpick.js';
+import { IHM_SORTS, ihmKey, ihmPropDef, ihmChoices, ihmItemRange, ihmTargets } from './ihmprops.js';
 
 // La valeur d'une liste de choix (0.30), dans le type de sa propriété : la liste ne rend que du texte.
 const choiceValue = (type, text) => (isRealBase(type) ? Number(text) : type === 'bool' ? text === 'true' : text);
@@ -97,6 +98,7 @@ function nodeTopic(node, def) {
   if (node.type === 'timed' || node.type === 'try') return 'temps';
   if (node.type === 'specialize') return 'specialisation';   // 0.57
   if (node.type === 'event') return 'evenements';   // format 46
+  if (node.type === 'ihmprop') return 'proprietesihm';   // format 47
   if (node.type === 'case' || node.type === 'sequence' || node.type === 'disable') return 'ordre';
   if (isStructure(node)) return 'structures';
   return GROUP_TOPIC[def?.group] || FAMILY_TOPIC[def?.category] || 'blocs';
@@ -805,9 +807,9 @@ function renderVi(root, doc) {
   const outputs = vi?.interface.outputs || [];
   const locals = doc.variables.filter((v) => v.scope === 'local').map((v) => ({ id: v.id, name: v.name, type: shownType(doc, v) }));
   const focusFirst = (p) => {
-    // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20), ou la structure
-    // d'événements qui l'écoute (format 46).
-    const first = doc.accesses(p.id)[0] || doc.registersOn(p.id)[0]?.node || doc.firstListener(p.id);
+    // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20), la structure
+    // d'événements qui l'écoute (format 46), le nœud « Propriétés » qui la vise (format 47).
+    const first = doc.accesses(p.id)[0] || doc.registersOn(p.id)[0]?.node || doc.firstListener(p.id) || doc.propsOn(p.id)[0];
     if (first) view.focusNode(first.id);
   };
   const tip = (list) => list.map((p) => ({ ...p, tip: 'Montrer cette variable sur le diagramme' }));
@@ -919,7 +921,9 @@ function accessList(root, doc, node, v, shown, accesses) {
   const registers = v ? doc.registersOn(v.id) : [];
   // Les structures d'événements qui l'écoutent (format 46) en sont aussi : elles réagissent quand l'utilisateur la règle.
   const listeners = v ? doc.listenersOf(v.id) : [];
-  if (accesses.length + registers.length + listeners.length > 1) {
+  // Les nœuds « Propriétés » qui la visent (format 47) aussi : ils règlent les éléments qui la montrent.
+  const aiming = v ? doc.propsOn(v.id) : [];
+  if (accesses.length + registers.length + listeners.length + aiming.length > 1) {
     const sequence = proj(doc.project).analysis?.vis?.[doc.name]?.sequence || {};
     const where = (n) => {
       const at = doc.entry(n.id);
@@ -940,7 +944,13 @@ function accessList(root, doc, node, v, shown, accesses) {
       id: l.node.id, type: shown, name: 'Structure d\'événements',
       note: `valeur changée, cadre ${l.frame + 1}`, write: false, frame: l.frame,
       tip: 'Montrer cette structure sur le diagramme, au cadre qui traite cet événement',
-    })));
+    }))).concat(aiming.map((n) => {
+      const writes = (n.props.items || []).some((s) => objPropItem(s).write);
+      return {
+        id: n.id, type: shown, name: 'Propriétés', note: (writes ? 'réglages de ses éléments' : 'lecture de ses réglages') + ', ' + where(n), write: writes,
+        tip: 'Montrer ce nœud sur le diagramme',
+      };
+    }));
     put(root, pinList('Accès à cette variable', rows, (r) => (r.write ? '◂' : '▸'), null, (r) => {
       // Une structure d'événements se montre au cadre qui écoute la variable.
       if (r.frame !== undefined && doc.node(r.id)) view.showFrame(doc.node(r.id), r.frame);
@@ -1003,6 +1013,7 @@ function renderVariable(root, doc, node) {
         for (const n of doc.accesses(v.id)) n.props.var = other.id;
         for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
         doc.retargetListeners(v.id, other.id);   // structures d'événements qui l'écoutent (format 46)
+        doc.retargetProps(v.id, other.id);   // nœuds « Propriétés » qui la visent (format 47)
       });
       toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe (Ctrl+Z pour annuler).`, 'info', 6000);
       return;
@@ -1134,6 +1145,65 @@ function formField(doc, v, change) {
   }
   const form = v.form || '';
   return field('Fonction C++', select('var-form', form, FORMS, (f) => change({ form: f || undefined })), FORM_HINT[v.scope][form]);
+}
+
+// La fiche de « Propriétés » d'un élément de l'IHM (format 47) : ce que le nœud vise — la sorte de sa cible, puis la
+// cible —, une rangée par réglage, lu ou écrit, et leur nombre. Ce que l'analyse en dit (une cible qu'aucune IHM ne
+// montre, un réglage que la cible n'a pas) s'écrit dessous, avec les autres messages du nœud.
+const IHM_AIMED = {
+  var: ['Variable', 'Tous les éléments qui la montrent : sur la face-avant de ce VI, et sur la vue web s\'il est le VI principal.'],
+  global: ['Variable globale', 'Tous les éléments qui la montrent, sur une face-avant comme sur la vue web.'],
+  element: ['Élément', 'L\'élément de la vue web qui porte ce nom : le « Nom » de sa fiche, dans « Vue web ».'],
+  decor: ['Décor', 'Un texte ou un cadre de la face-avant de ce VI.'],
+};
+function ihmPropSheet(doc, node) {
+  const { said } = ihmPropDef(node, doc);
+  const { target, found } = said;
+  const targets = ihmTargets(doc);
+  const fields = [];
+  const sorts = IHM_SORTS.filter(([sort]) => sort === target?.sort || targets[sort].length);
+  if (!sorts.length) {
+    fields.push(h('p', { class: 'insp-hint', 'data-key': 'ihmprop-none' },
+      'Rien à viser ici : ce VI n\'a ni variable ni décor sur sa face-avant, et le projet ni variable globale ni vue web dessinée. Posez une variable, puis choisissez-la ici.'));
+  } else {
+    fields.push(field('Vise', select('ihmprop-sort', target?.sort || '', target ? sorts : [['', 'Choisir…'], ...sorts], (v) => {
+      if (v && v !== target?.sort && targets[v].length) view.setIhmTarget(node.id, v, targets[v][0][0]);
+    }), 'Une variable : tous les éléments qui la montrent. Un élément de la vue web, un décor de la face-avant : celui-là seul.'));
+  }
+  if (target) {
+    const [label, hint] = IHM_AIMED[target.sort];
+    const list = [...targets[target.sort]];
+    if (!list.some(([id]) => id === target.id)) list.unshift([target.id, found ? target.id : `${target.id} (introuvable)`]);
+    fields.push(field(label, select('ihmprop-target', target.id, list, (v) => view.setIhmTarget(node.id, target.sort, v)), hint));
+    // Une rangée par ligne : le réglage, puis le sens. Une ligne déjà présente ne se répète pas ; un réglage qui se lit
+    // sans s'écrire (son rang de tabulation) n'offre pas l'écriture.
+    const items = node.props.items || [];
+    const options = ihmChoices(node, doc);
+    items.forEach((s, k) => {
+      const { write, id } = objPropItem(s);
+      const current = options.find((c) => c.id === id);
+      const offered = options.filter((c) => (write ? c.write : c.read) && (objPropText(c.id, write) === s || !items.includes(objPropText(c.id, write))))
+        .map((c) => [c.id, c.name]);
+      if (!offered.some(([v]) => v === id)) offered.unshift([id, current ? `${current.name} (ne s'écrit pas)` : `${ihmKey(id)?.name || id} (pas un réglage de cette cible)`]);
+      const setting = select('ihmprop-' + k, id, offered, (v) => view.setMemberItem(node.id, k, objPropText(v, write)));
+      const modes = [['read', 'Lecture'], ['write', 'Écriture']].filter(([m]) => m === (write ? 'write' : 'read')
+        || (current && (m === 'write' ? current.write : current.read) && !items.includes(objPropText(id, m === 'write'))));
+      const mode = select('ihmprop-mode-' + k, write ? 'write' : 'read', modes, (v) => {
+        const text = objPropText(id, v === 'write');
+        if (text !== s) view.setObjPropItems(node.id, items.map((x, j) => (j === k ? text : x)));
+      });
+      fields.push(field(`Ligne ${k + 1}`, h('div', { class: 'insp-pair' }, setting, mode), current?.description || ihmKey(id)?.description || null));
+    });
+    const range = ihmItemRange(node, doc);
+    if (range) fields.push(countField(range, node));
+  }
+  return {
+    title: 'Propriétés',
+    kind: !target ? 'Cible à choisir' : !found ? 'Cible introuvable' : `Réglages ${said.of}`,
+    description: 'Lit ou écrit, pendant que le programme tourne, les réglages d\'un élément de l\'IHM, comme le nœud de propriétés d\'une commande de LabVIEW : une ligne par réglage, '
+      + 'de haut en bas. Une écriture tient jusqu\'à la fin du programme ; la fiche de l\'élément ne change pas.',
+    fields,
+  };
 }
 
 // Compteur du nombre d'entrées d'un bloc, ou des entrées répétées d'un appel : ses deux boutons.
@@ -1299,6 +1369,11 @@ function renderNode(root, doc, node) {
       const methods = (cls.methods || []).map((m) => [m.id, m.name]);
       fields.push(field('Méthode', select('member-method', node.props.method || '', methods, (v) => view.setMemberMethod(node.id, v)), md.method?.description));
     }
+  } else if (node.type === 'ihmprop') {
+    // « Propriétés » d'un élément de l'IHM (format 47) : ce que le nœud vise, puis une rangée par réglage.
+    const sheet = ihmPropSheet(doc, node);
+    ({ title, kind, description } = sheet);
+    fields.push(...sheet.fields);
   } else if (isClassNode(node)) {
     // Les nœuds d'une classe (0.41) : la classe, puis la méthode de « Méthode », ou les lignes de « Propriétés » (0.42).
     const types = projectTypes(doc.project);

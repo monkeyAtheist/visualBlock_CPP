@@ -21,6 +21,11 @@
 // serveur de la page — windowOpen avant le départ du diagramme, userAssign pour chaque réglage (assign, plus bas),
 // windowClosing quand on la ferme.
 //
+// Un réglage qu'un diagramme écrit à un élément pendant que le programme tourne (le nœud « Propriétés », format 47 des
+// VI ; flrt::Property, fl_panel.h) arrive avec les valeurs, sous le nom « <variable>.<réglage> » ou
+// « #<élément>.<réglage> » : la fenêtre le pose par-dessus les réglages du modèle et refait l'élément par le chemin de
+// sa naissance (noteProp, plus bas), comme la page (web/js/sheet.js, web/js/vue.js).
+//
 // Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
 // l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
 // FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images), FILAIRE_BUREAU_VUE (un fichier vue.json lu à la place
@@ -616,7 +621,9 @@ struct Item {
     std::string id;
     std::string kind;         // la forme que le modèle demande
     std::string style;        // celle qu'il prend : la sienne si elle convient à sa variable, sinon celle d'office
-    JsonValue props;          // l'élément du modèle, entier : ses réglages
+    JsonValue props;          // l'élément, entier : ses réglages — ceux du modèle, sous ceux que le diagramme lui a écrits
+    JsonValue model;          // tel que le modèle le dit ; gardé à la première écriture du diagramme
+    std::vector<std::pair<std::string, JsonValue>> written;   // ce que le diagramme lui a écrit : réglage, valeur — null : retiré
     const Var* v = nullptr;   // sa variable ; pour un élément lié à rien, « own »
     Var own;
     bool decor = false;
@@ -786,6 +793,59 @@ void defaultSize(const Types& types, Item& it)
     if (it.h <= 0) it.h = h;
 }
 
+// Un élément, d'après ce que le modèle en dit — ou ce qu'il en dit sous les réglages que le diagramme lui a écrits
+// (redress, plus bas) : sa sorte, sa variable, sa forme, sa place. Faux s'il n'a pas de nom. Reste à faire une fois
+// l'élément à sa place dans la liste, où son adresse ne change plus : settle.
+bool itemOf(const Vue& vue, const JsonValue& ij, Item& it)
+{
+    it.id = textOf(ij, "id");
+    it.kind = textOf(ij, "kind");
+    if (it.id.empty()) return false;
+    // Sa variable ; une variable que la fenêtre ne sait pas montrer (une référence, un objet) le laisse lié à rien.
+    const Var* named = variableOf(vue.vars, textOf(ij, "var"));
+    if (named && !onPanel(vue.types, named->type)) named = nullptr;
+    // Une forme que cette fenêtre ne connaît pas dit parfois laquelle la remplace le mieux (« fallback » : une bascule se
+    // rabat sur un interrupteur) : l'outil l'écrit d'après la table des éléments (src/view.cpp, viewJson).
+    const std::string standIn = !isFormKind(it.kind) && isFormKind(textOf(ij, "fallback")) ? textOf(ij, "fallback") : std::string();
+    // Un décor ; ou un élément d'une sorte que cette fenêtre ne connaît pas, lié à rien, et que rien ne remplace : sa
+    // place (drawDecor). Lié à une variable, il est une forme : celle qui le remplace, sinon celle d'office de son type
+    // (styleOf, plus bas).
+    it.decor = isDecorKind(it.kind) || (!isFormKind(it.kind) && !named && standIn.empty());
+    it.props = ij;
+    it.x = static_cast<float>(numberOf(ij, "x", 0));
+    it.y = static_cast<float>(numberOf(ij, "y", 0));
+    it.w = static_cast<float>((std::max)(0.0, numberOf(ij, "w", 0)));
+    it.h = static_cast<float>((std::max)(0.0, numberOf(ij, "h", 0)));
+    it.screen = textOf(ij, "screen");
+    it.tab = tabRank(ij);
+    it.style = it.kind;
+    if (!it.decor) {
+        it.v = named;
+        if (it.v) {
+            // Sa forme, si elle convient à sa variable ; pour une forme que cette fenêtre ne connaît pas, celle qui la
+            // remplace ; sinon, celle d'office.
+            it.style = styleOf(vue.types, it.v->type, it.v->control, isFormKind(it.kind) ? it.kind : standIn);
+        } else {
+            // Lié à rien : de quoi le dessiner, à la façon de sa forme — ou de celle qui la remplace.
+            it.loose = true;
+            if (!standIn.empty()) it.style = standIn;
+            bool control = false;
+            sampleOf(it.style, it.own.type, control);
+            const std::string role = textOf(ij, "role");
+            it.own.control = role.empty() ? control : role == "control";
+            it.own.name = textOf(ij, "label", formName(it.style, it.own.control));
+        }
+    }
+    return true;
+}
+
+// Un élément lié à rien se montre par sa propre variable ; et chacun a sa taille d'office.
+void settle(const Types& types, Item& it)
+{
+    if (!it.decor && it.loose) it.v = &it.own;
+    defaultSize(types, it);
+}
+
 bool readVue(const std::string& json, Vue& vue, std::string& why)
 {
     JsonValue doc;
@@ -883,52 +943,99 @@ bool readVue(const std::string& json, Vue& vue, std::string& why)
     for (const JsonValue& ij : items->items) {
         if (ij.kind != JsonKind::Object) continue;
         Item it;
-        it.id = textOf(ij, "id");
-        it.kind = textOf(ij, "kind");
-        if (it.id.empty()) continue;
-        // Sa variable ; une variable que la fenêtre ne sait pas montrer (une référence, un objet) le laisse lié à rien.
-        const Var* named = variableOf(vue.vars, textOf(ij, "var"));
-        if (named && !onPanel(vue.types, named->type)) named = nullptr;
-        // Une forme que cette fenêtre ne connaît pas dit parfois laquelle la remplace le mieux (« fallback » : une bascule se
-        // rabat sur un interrupteur) : l'outil l'écrit d'après la table des éléments (src/view.cpp, viewJson).
-        const std::string standIn = !isFormKind(it.kind) && isFormKind(textOf(ij, "fallback")) ? textOf(ij, "fallback") : std::string();
-        // Un décor ; ou un élément d'une sorte que cette fenêtre ne connaît pas, lié à rien, et que rien ne remplace : sa
-        // place (drawDecor). Lié à une variable, il est une forme : celle qui le remplace, sinon celle d'office de son type
-        // (styleOf, plus bas).
-        it.decor = isDecorKind(it.kind) || (!isFormKind(it.kind) && !named && standIn.empty());
-        it.props = ij;
-        it.x = static_cast<float>(numberOf(ij, "x", 0));
-        it.y = static_cast<float>(numberOf(ij, "y", 0));
-        it.w = static_cast<float>((std::max)(0.0, numberOf(ij, "w", 0)));
-        it.h = static_cast<float>((std::max)(0.0, numberOf(ij, "h", 0)));
-        it.screen = textOf(ij, "screen");
-        it.tab = tabRank(ij);
-        it.style = it.kind;
-        if (!it.decor) {
-            it.v = named;
-            if (it.v) {
-                // Sa forme, si elle convient à sa variable ; pour une forme que cette fenêtre ne connaît pas, celle qui la
-                // remplace ; sinon, celle d'office.
-                it.style = styleOf(vue.types, it.v->type, it.v->control, isFormKind(it.kind) ? it.kind : standIn);
-            } else {
-                // Lié à rien : de quoi le dessiner, à la façon de sa forme — ou de celle qui la remplace.
-                it.loose = true;
-                if (!standIn.empty()) it.style = standIn;
-                bool control = false;
-                sampleOf(it.style, it.own.type, control);
-                const std::string role = textOf(ij, "role");
-                it.own.control = role.empty() ? control : role == "control";
-                it.own.name = textOf(ij, "label", formName(it.style, it.own.control));
-            }
-        }
-        vue.items.push_back(std::move(it));
+        if (itemOf(vue, ij, it)) vue.items.push_back(std::move(it));
     }
-    // Un élément lié à rien se montre par sa propre variable : son adresse ne change plus, la liste est faite.
-    for (Item& it : vue.items) {
-        if (!it.decor && it.loose) it.v = &it.own;
-        defaultSize(vue.types, it);
-    }
+    // L'adresse d'un élément ne change plus, la liste est faite.
+    for (Item& it : vue.items) settle(vue.types, it);
     return true;
+}
+
+// --- Les réglages que le diagramme écrit (le nœud « Propriétés », format 47 des VI) -------------------------------------------
+//
+// Une propriété voyage comme une variable, parmi les valeurs du programme, sous le nom « <variable>.<réglage> » — elle
+// vise tous les éléments qui montrent cette variable — ou « #<élément>.<réglage> » — l'élément de ce nom. Elle vaut le
+// réglage, ou null quand le diagramme l'a retiré : l'élément reprend alors son réglage d'office. La fenêtre garde, par
+// élément, ce que le diagramme a écrit, le pose par-dessus les réglages du modèle, et refait l'élément par le chemin de
+// sa naissance — sa place et sa taille comprises. Ce qui se lit de ses réglages à chaque image (son libellé, ses bornes,
+// sa couleur, son apparence) suit de lui-même. C'est ce que fait la page (web/js/sheet.js : propName, propValue,
+// withProps ; web/js/vue.js).
+
+// Ce que le nom d'une propriété désigne : « v2.max », le réglage « max » des éléments qui montrent la variable v2 ;
+// « #e3.text », celui de l'élément nommé e3. Le dernier point sépare. Faux si ce n'en est pas un.
+bool propName(const std::string& id, bool& element, std::string& target, std::string& key)
+{
+    const std::size_t dot = id.rfind('.');
+    if (dot == std::string::npos || dot < 1 || dot + 1 >= id.size()) return false;
+    element = id[0] == '#';
+    if (element && dot < 2) return false;
+    target = element ? id.substr(1, dot - 1) : id.substr(0, dot);
+    key = id.substr(dot + 1);
+    return true;
+}
+
+// Deux valeurs d'un réglage sont-elles la même ? Un réglage est un oui ou un non, un nombre, un texte — ou rien.
+bool sameSetting(const JsonValue& a, const JsonValue& b)
+{
+    if (a.kind != b.kind) return false;
+    if (a.kind == JsonKind::Bool) return a.boolean == b.boolean;
+    if (a.kind == JsonKind::Number) return a.number == b.number;
+    if (a.kind == JsonKind::String) return a.text == b.text;
+    return true;
+}
+
+// Refait un élément d'après ce que le modèle en dit, sous ce que le diagramme lui a écrit. Son nom ne change pas : c'est
+// par lui qu'on le retrouve, et ce qu'on y tient ou y saisit (les parties, par clé) reste le sien.
+void redress(const Vue& vue, Item& it)
+{
+    JsonValue props = it.model;
+    for (const auto& entry : it.written) {
+        props.members.erase(std::remove_if(props.members.begin(), props.members.end(), [&](const flrt::JsonMember& m) { return m.name == entry.first; }), props.members.end());
+        if (entry.second.kind == JsonKind::Null) continue;   // retiré : le réglage d'office
+        flrt::JsonMember m;
+        m.name = entry.first;
+        m.value = entry.second;
+        props.members.push_back(std::move(m));
+    }
+    Item fresh;
+    if (!itemOf(vue, props, fresh)) return;   // un nom vidé : ne se peut, le nœud n'écrit que des réglages
+    fresh.id = it.id;
+    fresh.model = std::move(it.model);
+    fresh.written = std::move(it.written);
+    it = std::move(fresh);
+    settle(vue.types, it);
+}
+
+// Le programme dit ce que vaut une propriété : les éléments qu'elle vise la gardent, et sont refaits. Ce qui n'est ni un
+// oui ou un non, ni un nombre fini, ni un texte non vide retire le réglage — le texte vide est un réglage absent.
+// Vrai si un élément a changé.
+bool noteProp(Vue& vue, const std::string& id, const JsonValue& wire)
+{
+    bool element = false;
+    std::string target;
+    std::string key;
+    if (!propName(id, element, target, key)) return false;
+    JsonValue value;
+    if (wire.kind == JsonKind::Bool || (wire.kind == JsonKind::Number && std::isfinite(wire.number)) || (wire.kind == JsonKind::String && !wire.text.empty())) value = wire;
+    bool changed = false;
+    for (Item& it : vue.items) {
+        if (element ? it.id != target : it.decor || it.loose || !it.v || it.v->id != target) continue;
+        const auto found = std::find_if(it.written.begin(), it.written.end(), [&](const std::pair<std::string, JsonValue>& entry) { return entry.first == key; });
+        if (found != it.written.end() && sameSetting(found->second, value)) continue;
+        if (it.written.empty()) it.model = it.props;
+        if (found == it.written.end()) it.written.emplace_back(key, value);
+        else found->second = value;
+        redress(vue, it);
+        changed = true;
+    }
+    return changed;
+}
+
+// Le diagramme a-t-il écrit ce réglage à cet élément — fût-ce pour le retirer ?
+bool wrote(const Item& it, const char* key)
+{
+    for (const auto& entry : it.written)
+        if (entry.first == key) return true;
+    return false;
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -2728,8 +2835,19 @@ bool pull(State& st)
     st.code = r.code.load();
     for (const auto& entry : changed) {
         try {
+            JsonValue value = flrt::JsonReader(entry.second).document();
+            // Ce qui n'est pas une variable de la vue : le réglage d'un de ses éléments, que le diagramme écrit (le nœud
+            // « Propriétés ») — la fenêtre ne le prend pas pour une valeur.
+            const bool variable = std::any_of(st.vue.vars.begin(), st.vue.vars.end(), [&](const Var& v) { return v.id == entry.first; });
+            bool element = false;
+            std::string target;
+            std::string key;
+            if (!variable && propName(entry.first, element, target, key)) {
+                if (noteProp(st.vue, entry.first, value)) st.frames = (std::max)(st.frames, 3);   // une taille d'office se prend en deux images
+                continue;
+            }
             Shown& s = st.shown[entry.first];
-            s.value = flrt::JsonReader(entry.second).document();
+            s.value = std::move(value);
             s.has = true;
         } catch (const flrt::JsonFault&) {
             // une valeur qui ne se lit pas garde la précédente
@@ -5557,7 +5675,8 @@ struct LabelLook {
 LabelLook labelLook(const Ctx& g, const Item& it)
 {
     LabelLook look;
-    look.content = orElse(textOf(it.props, "text"), "Texte");
+    // Un texte sans rien garde de quoi le voir ; celui que le diagramme a écrit se montre tel quel, même vide.
+    look.content = wrote(it, "text") ? textOf(it.props, "text") : orElse(textOf(it.props, "text"), "Texte");
     const double size = std::round(numberOf(it.props, "size", 0));
     if (size >= 6 && size <= 400) look.css = static_cast<float>(size);
     look.face = flagOf(it.props, "bold", true) ? &g.bold : &g.regular;
@@ -6485,6 +6604,16 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
     for (const auto& entry : st.parts) {
         if (entry.second.refusal.empty()) continue;
         out += (first ? "" : ",") + quoted(entry.first) + ":" + quoted(entry.second.refusal);
+        first = false;
+    }
+    // Ce que le diagramme a écrit à chaque élément (le nœud « Propriétés ») : réglage, valeur — null : retiré.
+    out += "},\"written\":{";
+    first = true;
+    for (const Item& it : st.vue.items) {
+        if (it.written.empty()) continue;
+        out += (first ? "" : ",") + quoted(it.id) + ":{";
+        for (std::size_t k = 0; k < it.written.size(); ++k) out += (k ? "," : "") + quoted(it.written[k].first) + ":" + dumped(it.written[k].second);
+        out += "}";
         first = false;
     }
     out += "},\"stops\":[";

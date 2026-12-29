@@ -52,7 +52,8 @@ def premiere_classe(forme):
 def test_la_table_se_tient():
     """Chaque forme et chaque décor dit son nom, son nom avec l'article (celui des messages de l'outil), le format de
     vue.ihm.json où il arrive, et ses réglages ; chaque réglage nommé est décrit, et chaque réglage décrit sert. Un réglage
-    dit son type ; un choix, ses valeurs ; une valeur d'office est une valeur qui convient. Une forme arrivée au format 4
+    dit son type ; un choix, ses valeurs ; une valeur d'office est une valeur qui convient ; celui qu'un diagramme lit sans
+    pouvoir l'écrire, parce qu'il est fixé quand la fenêtre se dessine, le dit (« live » : false). Une forme arrivée au format 4
     nomme une forme plus ancienne qui convient aux mêmes variables (« fallback ») : c'est elle qu'une fenêtre qui ne sait
     pas la dessiner montre à sa place. Chaque forme convient à quelque chose."""
     assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "forms", "decors", "fits"}
@@ -74,7 +75,8 @@ def test_la_table_se_tient():
             assert cles[cle]["type"] != "bool" or isinstance(valeur, bool), (nom, cle)
     assert servent == set(cles), sorted(set(cles) ^ servent)
     for nom, cle in cles.items():
-        assert set(cle) <= {"name", "type", "min", "max", "above", "values", "of", "default", "hint"} and cle["name"] and cle["hint"].endswith("."), nom
+        assert set(cle) <= {"name", "type", "min", "max", "above", "values", "of", "default", "live", "hint"} and cle["name"] and cle["hint"].endswith("."), nom
+        assert cle.get("live", False) is False, nom        # « live » ne se dit que pour refuser : un réglage fixé quand la fenêtre se dessine
         assert cle["type"] in ("bool", "number", "int", "string", "text", "choice", "color", "list", "vars"), nom
         assert ("values" in cle) == (cle["type"] == "choice") and ("of" in cle) == (cle["type"] == "list"), nom
         if cle["type"] == "choice":

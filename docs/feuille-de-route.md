@@ -129,12 +129,13 @@ invoke nodes. » — le tout « sur les differents types d'IHM ». L'étude lui 
 y a choisi, à 20 h 45 : **« Les deux, la structure d'abord »** — la structure d'événements à la façon de LabVIEW, puis
 les VI de rappel à la façon de LabWindows/CVI, sur la même file d'événements. `docs/face-avant.md` garde ses mots, la
 carte et ses quatre réponses. **Il n'a choisi que cela** : la place du nœud « Propriétés » entre les deux, et le reste
-de l'ordre, sont une proposition.
+de l'ordre, sont une proposition. Le 29 décembre, une carte lui demandait lequel faire d'abord, du nœud « Propriétés »
+ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est passé le premier.
 
 | | Lot | État |
 | --- | --- | --- |
-| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, sur une branche, sans numéro de version encore** (`DemoEvenements`) |
-| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée | à faire |
+| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` le 29, sans numéro de version encore** (`DemoEvenements`) |
+| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée | **fait le 29 décembre, sur une branche, sans numéro de version encore** (`DemoProprietes`) |
 | 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur agit sur un élément ; les événements propres à un élément — clic, double clic, touche, focus, souris — ; le nœud « Méthode » | à faire |
 | 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
 
@@ -145,15 +146,19 @@ de l'ordre, sont une proposition.
   trois appels, `windowOpen()`, `userAssign()` et `windowClosing()`, avec leur essai —, a été posé le 29 décembre, quand
   elle a repris `main` (décision 302). Il en reste : un avertissement pour une commande écoutée que le programme ne
   montre sur aucune IHM.
-- 4.2, le nœud « Propriétés » : un bloc qui nomme un élément de l'IHM — le champ « Nom » de sa fiche dans une vue
-  dessinée, le nom du contrôle sur une face-avant — et liste des propriétés, chacune lue ou écrite, de haut en bas,
-  comme dans LabVIEW. Le nom d'une propriété est la clé du réglage dans le modèle : `resources/ihm.elements.json`
-  (lot 5.1) dit pour chaque forme ses réglages, leur type et leurs valeurs permises, si bien qu'un réglage nouveau du
-  designer devient une propriété sans travail de plus. Premières propriétés proposées : estompé (`dimmed`), invisible
-  (`invisible`), libellé, texte, couleur, bornes et pas, unité, décimales, échelles d'un graphe, position et taille. Une
-  propriété qui ne prend que quelques valeurs les propose à la constante câblée, comme l'entrée d'un bloc déclare ses
-  `values` (demande du 11 décembre). Une propriété dont le diagramme se sert devient une variable de plus de l'IHM, et
-  voyage par le chemin des valeurs : pas de protocole nouveau.
+- 4.2, fait : le mode d'emploi est dans `README.md` (« Régler un élément depuis le diagramme : le nœud
+  « Propriétés » »), la façon dans `docs/architecture.md` (§ 4, § 5, § 6, § 8 « Les réglages qu'écrit le diagramme »,
+  § 9), ce qui a été tranché dans `docs/face-avant.md` (décisions 170 à 189). Le nœud vise une variable que l'IHM
+  montre, un élément de la vue dessinée par son nom, ou un décor de la face-avant, et lit ou écrit les réglages de sa
+  fiche, de haut en bas, comme dans LabVIEW. Une propriété est la clé d'un réglage dans la table des éléments
+  (`resources/ihm.elements.json`, lot 5.1) : un réglage nouveau du designer devient une propriété sans travail de plus.
+  Une constante câblée sur un choix ou une couleur propose ses valeurs (demande du 11 décembre). Il en reste, à poser
+  par celui des lots qui sera fusionné le second : « grisé » (`dimmed`) et « invisible », qui arrivent dans la table
+  avec l'apparence des éléments (lot 5.3) — la page appelle alors `applyLook` sur l'élément qu'elle vient de redessiner,
+  et le décor « texte » d'une face-avant prend les réglages de son étiquette — ; les conteneurs du lot 5.4, où un
+  élément est dans la fenêtre si son panneau ou son onglet y est. La fenêtre de bureau (SDL) lit les réglages écrits
+  depuis que les deux lots sont réunis (29 décembre, décision 303). Et, s'il les demande : les réglages de la fenêtre
+  elle-même (son titre, sa taille), ceux qui sont des listes (les zones de couleur), une page écrite à la main.
 - 4.3, les VI de rappel : dans la fiche d'un élément, un champ « Au changement » reçoit un VI du projet (la clé `on` du
   modèle, réservée à cela) ; ce VI reçoit la source, la valeur, l'ancienne valeur et l'instant par des entrées reconnues
   à leur nom. Trois blocs font tourner l'ensemble, d'après ceux de CVI : « Exécuter l'IHM » (`RunUserInterface`),
@@ -168,16 +173,21 @@ de l'ordre, sont une proposition.
 
 **Où.** Fait pour 4.1 : le runtime (`resources/panel_events.h`, `fl_events.h` ; `panel_transport.cpp`, où `/set` passe
 par `userAssign`), le nœud `event` du cœur (`src/model.cpp`, `analysis.cpp`, `codegen.cpp`), `web/js/structures.js`, le
-format 46 des VI. Pour 4.2 : la table des éléments et `elementTableText()` (`src/view.cpp`), `resources/fl_panel.h`, et
-pour modèle les nœuds « Propriété » des classes (0.19, 0.42) ; un format de plus. Pour 4.3 : la même file
+format 46 des VI. Fait pour 4.2 : le runtime (`resources/fl_panel.h` : `flrt::property`, `flrt::property_int` et les
+siennes), le nœud `ihmprop` du cœur (`src/model.cpp` ; `view.cpp`, où `ihmKey` lit la table et `checkIhmProps` dit ce
+qu'aucune IHM ne montre ; `analysis.cpp` ; `codegen.cpp`), `web/js/ihmprops.js` pour le nœud dans l'éditeur, et pour
+les pages `sheet.js`, `viewsheet.js`, `ihm.js`, `vue.js`, `face.js` ; le format 47 des VI. Pour 4.3 : la même file
 (`fl::panel::EventPort`), qui a alors un second lecteur ; `web/js/viewsheet.js` et `sheet.js` pour le champ de la fiche.
 
-**À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui. Si l'ordre lui
-va — le nœud « Propriétés », puis les VI de rappel — ou s'il veut l'inverse. Pour le nœud « Propriétés » : quelles
-propriétés d'abord. Pour les VI de rappel : quels événements d'un élément d'abord, et si un même VI peut servir
+**À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui, et du nœud
+« Propriétés », une fois `DemoProprietes` essayé. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de
+rappel : il ne l'a pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages
+de la fiche — la valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur
+hors bornes doit être une erreur plutôt qu'une valeur ramenée. Pour les VI de rappel : quels événements d'un élément
+d'abord, et si un même VI peut servir
 plusieurs éléments. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur
-ne le permet pas, une fenêtre de bureau le pourrait. Et ce que le lot 4.1 a choisi sans lui (`docs/face-avant.md`,
-décisions 117 à 136).
+ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui
+(`docs/face-avant.md`, décisions 117 à 136, puis 170 à 189).
 
 ### Lot 5 — les éléments avancés et les graphes
 
@@ -309,18 +319,17 @@ avec ce qui lui a été annoncé à 18 h 06.
    lequel seul le diagramme change l'écran. Dans l'éditeur : les onglets des écrans au-dessus du canevas, « Écrans » dans
    la fiche de la vue, dans la palette et au menu « Édition » ; la page reprise à la main et l'aperçu les connaissent.
    `docs/face-avant.md`, décisions 71 à 83.
-5. **La fenêtre de bureau d'une vue dessinée : faite le 28 décembre, sur une branche, livrée dans une pull request, sans
-   numéro de version encore** (`src/view.cpp`, `src/tiers.cpp`, `src/toolchain.cpp`, `src/codegen.cpp`,
-   `resources/desktop_transport.cpp`, `web/js/designer.js`, le dossier `tiers/`, l'exemple `DemoVueBureau`). « Fenêtre :
-   du navigateur, ou de bureau », dans la fiche de la vue (`window.kind`) : en « de bureau », le programme crée sa fenêtre
-   avec SDL3 et y dessine la vue avec Dear ImGui, sans navigateur ni serveur local — le même designer, le même modèle, les
-   mêmes variables, sans format nouveau. Tous les éléments du designer, les écrans, le clavier, les boîtes de dialogue ;
-   quatre réglages de fenêtre (`closable`, `resizable`, `movable`, `top`) et son icône (`favicon.ico`). Les deux
-   bibliothèques sont dans `tiers/`, à côté de l'outil ; Dear ImGui et le runtime de la fenêtre sont compilés une fois
-   par poste. MinGW-w64 seulement. `docs/face-avant.md`, décisions 99 à 114. Depuis le 29 décembre, dans la même pull
-   request : les cadrans, les barres et les interrupteurs du lot 5.1 y sont dessinés comme dans la page, et un défaut du
-   premier jet est corrigé — tirer la fenêtre pendant que le diagramme écrivait pouvait figer le programme (décisions
-   200 à 210).
+5. **La fenêtre de bureau d'une vue dessinée : faite le 28 décembre, dans `main` depuis le 29, sans numéro de version
+   encore** (`src/view.cpp`, `src/tiers.cpp`, `src/toolchain.cpp`, `src/codegen.cpp`, `resources/desktop_transport.cpp`,
+   `web/js/designer.js`, le dossier `tiers/`, l'exemple `DemoVueBureau`). « Fenêtre : du navigateur, ou de bureau »,
+   dans la fiche de la vue (`window.kind`) : en « de bureau », le programme crée sa fenêtre avec SDL3 et y dessine la
+   vue avec Dear ImGui, sans navigateur ni serveur local — le même designer, le même modèle, les mêmes variables, sans
+   format nouveau. Tous les éléments du designer, les écrans, le clavier, les boîtes de dialogue ; quatre réglages de
+   fenêtre (`closable`, `resizable`, `movable`, `top`) et son icône (`favicon.ico`). Les deux bibliothèques sont dans
+   `tiers/`, à côté de l'outil ; Dear ImGui et le runtime de la fenêtre sont compilés une fois par poste. MinGW-w64
+   seulement. `docs/face-avant.md`, décisions 99 à 114. Depuis le 29 décembre, dans la même pull request : les cadrans,
+   les barres et les interrupteurs du lot 5.1 y sont dessinés comme dans la page, et un défaut du premier jet est
+   corrigé — tirer la fenêtre pendant que le diagramme écrivait pouvait figer le programme (décisions 200 à 210).
 
 **Le lot à part des variables globales : fait le 27 décembre, dans `main` le même jour, sans numéro de version encore**
 (`src/codegen.cpp`, `src/view.cpp`, `src/analysis.cpp`, `resources/fl_panel.h`, `web/js/face.js`, `web/js/designer.js`,
@@ -356,7 +365,8 @@ fenêtre de bureau »). **Fait le 29 décembre : les huit formes du lot 5.1** �
 afficheur, bouton rotatif, interrupteurs à bascule et à levier, bouton lumineux — et les réglages d'une barre et d'une
 glissière (debout, couleur, graduations, repère, zones). **Fait le même jour, en reprenant `main` après la structure
 d'événements : le raccord des événements du diagramme** (lot 4.1) — ce qu'on règle dans la fenêtre, et sa fermeture,
-arrivent aux structures qui les attendent. **Ensuite, dans cet ordre** : l'apparence et l'état d'un élément (lot 5.3 :
+arrivent aux structures qui les attendent ; **et le raccord du nœud « Propriétés »** (lot 4.2) — un réglage que le
+diagramme écrit à un élément s'y voit. **Ensuite, dans cet ordre** : l'apparence et l'état d'un élément (lot 5.3 :
 grisé, invisible, police, couleurs, bordure), dès que ce lot est dans `main` ; puis les onglets à contenu et les
 panneaux (lot 5.4), dont le format est convenu avec leur lot. D'ici là, la fenêtre montre une forme qu'elle ne connaît
 pas par celle que la table des éléments nomme pour la remplacer, et l'outil le dit.

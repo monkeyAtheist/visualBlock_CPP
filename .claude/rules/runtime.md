@@ -35,6 +35,12 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   `SDL_PeepEvents`). Pousser appelle, sous le verrou de SDL, ceux qui regardent les événements — la fenêtre redessine
   depuis là quand on la tire, en lisant chaque valeur sous son verrou —, et qui réveille tient déjà le verrou d'une
   valeur : le programme se figeait (`docs/architecture.md` § 8, « La boucle »).
+- Une propriété d'élément (`flrt::Property<T>`, `fl_panel.h` ; le nœud « Propriétés », format 47 des VI) est un
+  emplacement de plus du registre de l'IHM, sous l'identifiant `<variable>.<clé>` ou `#<élément>.<clé>`, créé par le
+  premier nœud qui la nomme. Elle ne part qu'une fois écrite par le diagramme — avant, la fenêtre garde le réglage de
+  sa fiche —, `null` quand le réglage est absent, et ne se règle pas depuis la fenêtre. Ce qui lit l'état — une page,
+  la fenêtre de bureau — ne prend pas ces identifiants pour des variables (`propName`, dans `web/js/sheet.js` et dans
+  `desktop_transport.cpp`). `tests/test_proprietes_transport.py`.
 - Un programme ne lève rien de lui-même hors des erreurs du diagramme (`flrt::Error`) ; une erreur que rien n'attrape
   finit le programme avec son code et son message.
 - `core.blocks.json` : un bloc par ligne ou presque, mis en page à la main. Y ajouter ou y changer un bloc par un
