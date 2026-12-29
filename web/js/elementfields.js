@@ -34,6 +34,8 @@ export async function loadElementTable() {
 
 // Ce qu'un élément annonce, et le VI de rappel qui y répond (callbacks.js) : le nom de l'événement, ce qu'il dit.
 export const elementEvent = (key) => table?.events?.[key] || { name: 'Au changement', hint: '' };
+// Un élément de cette sorte prend-il le clavier sans être une commande — une liste, un graphe, un tableur, un panneau ?
+export const takesKeyboard = (kind) => (table?.forms?.[kind] || table?.decors?.[kind])?.focus === true;
 
 // Une forme a-t-elle ce réglage ? Vrai tant qu'on ne sait pas.
 export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[style].keys || []).includes(key);

@@ -24,7 +24,7 @@ import { emit } from './events.js';
 import { clamp, snap, clone } from './util.js';
 import {
   STRUCT, STRUCT_MIN_W, minHeight, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart,
-  caseKind, borderSlots, passageSpan, throughFrames, freeSpecializeKind, orderSpecializeTypes, normalizeEvents, eventKey,
+  caseKind, borderSlots, passageSpan, throughFrames, freeSpecializeKind, orderSpecializeTypes, normalizeEvents, eventKey, callbacksOf,
 } from './structures.js';
 import { splitType, isConcrete, isIntegerType, isUnarrayable, MAX_RANK, enumValues, isGenericType, isKnownValueType } from './types.js';
 import { ROUTE_MAX } from './geometry.js';
@@ -44,8 +44,9 @@ function knownGlobalsOf(project) {
   const list = globalsOf(project);
   return Array.isArray(list) ? list : null;
 }
-// Les VI de rappel que la vue web du projet donne aux variables d'un VI (format 7 des vues) : [{ element, var, on }].
-// Fournis de même ; rien, pour un VI qui n'est pas le VI principal.
+// Les VI de rappel que la vue web du projet donne à ses éléments (formats 7 et 9 des vues) : [{ element, var, on, key }], key
+// disant l'événement s'il n'est pas le changement de la variable. Fournis de même ; rien, pour un VI qui n'est pas le VI
+// principal.
 let viewCallbacksOf = () => [];
 export function setViewCallbacksProvider(fn) {
   viewCallbacksOf = fn;
@@ -183,11 +184,12 @@ export const panelKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g
 // l'article choisi ; rien pour un autre élément.
 const tellerOf = (item) => (item.var || item.global ? undefined : { tabs: 'pageVar', menu: 'menuVar' }[item.kind]);
 
-// Les nœuds « Propriétés » d'un diagramme, structures comprises, qui visent par son ID un élément de la vue web parmi ids.
+// Ce qui vise par son ID un élément de la vue web parmi ids, dans un diagramme, structures comprises : les réglages d'un nœud
+// « Propriétés » (format 47), un geste qu'attend un cadre d'une structure d'événements (format 51). Chacun a « element ».
 export function aimedAt(nodes, ids) {
   return (nodes || []).flatMap((node) => [
-    ...(node.type === 'ihmprop' && ids.has(node.props?.element) ? [node] : []),
-    ...(node.frames || []).flatMap((f) => aimedAt(f.nodes, ids)),
+    ...(node.type === 'ihmprop' && ids.has(node.props?.element) ? [node.props] : []),
+    ...(node.frames || []).flatMap((f) => [...(node.type === 'event' ? f.values || [] : []).filter((e) => ids.has(e.element)), ...aimedAt(f.nodes, ids)]),
   ]);
 }
 
@@ -289,6 +291,7 @@ function normalizeNode(n) {
         frame.values = normalizeEvents(given[k]?.values);
         delete frame.default;
       });
+      node.h = Math.max(minHeight(node), node.h);   // un geste (format 51) donne des bornes de plus à son cadre
     }
     if (node.type === 'case') {
       // Ce sur quoi la condition aiguille est écrit une fois pour toutes : cela ne dépend plus des
@@ -335,9 +338,12 @@ function aimAt(doc, node, id) {
 
 const emptyFrame = () => ({ nodes: [], wires: [] });
 
-// Les événements « valeur changée » des cadres d'une structure d'événements (format 46) : chacun nomme la variable
-// de sa commande (« var »), comme un accès nomme la sienne. Rien pour un autre nœud.
-const listenedBy = (node) => (node.type === 'event' ? (node.frames || []).flatMap((frame) => (frame.values || []).filter((e) => e.event === 'value')) : []);
+// Les événements des cadres d'une structure d'événements (format 46) qui nomment une variable (« var »), comme un accès
+// nomme la sienne : la valeur changée de sa commande, un geste sur l'élément qui la montre (format 51). Rien pour un autre nœud.
+const listenedBy = (node) => (node.type === 'event' ? (node.frames || []).flatMap((frame) => (frame.values || []).filter((e) => e.var)) : []);
+
+// Ce qui, dans un nœud, nomme un décor de la face-avant (« decor ») : un nœud « Propriétés », un geste qu'attend un cadre.
+const decorAims = (node) => [...(node.type === 'ihmprop' ? [node.props] : []), ...(node.type === 'event' ? (node.frames || []).flatMap((f) => f.values || []) : [])].filter((x) => x.decor);
 
 // Le moins de cadres qu'une structure garde : un pour une séquence, une spécialisation (0.57) ou une structure
 // d'événements (format 46), sinon ceux qu'elle a en naissant.
@@ -598,11 +604,11 @@ export class Doc {
 
   // Des éléments de la vue web ont changé d'ID (map : l'ancien → le nouveau) : les nœuds « Propriétés » qui les visent par
   // cet ID suivent, ici et dans ce que rendraient Ctrl+Z et Ctrl+Y. Ce geste est celui de la vue : il ne s'annule pas
-  // d'ici, il se défait en annulant le sien. Rend vrai si un nœud de ce VI a suivi.
+  // d'ici, il se défait en annulant le sien. Rend vrai si quelque chose de ce VI a suivi.
   renameElements(map) {
     const follow = (nodes) => {
       const found = aimedAt(nodes, map);
-      for (const node of found) node.props.element = map.get(node.props.element);
+      for (const aim of found) aim.element = map.get(aim.element);
       return found.length > 0;
     };
     const past = (text) => {
@@ -838,6 +844,13 @@ export class Doc {
       if (!adopted.has(id)) adopted.set(id, this.adoptVariable(defs[id], id));
       return adopted.get(id);
     };
+    // Un décor est « d1 » dans le fichier de son VI, un autre l'est dans celui d'un autre VI : venu d'ailleurs, un nœud vise
+    // le décor qui a ici le même ID. S'il n'y en a pas, il garde cet ID pour cible, que l'analyse dit absente.
+    const decorHere = (id) => {
+      const from = defs['d:' + id];
+      if (!from?.name || from.of === this) return id;
+      return this.panel.find((it) => !it.var && !it.global && it.name === from.name)?.id || from.name;
+    };
     const keep = (list) => list.filter((n) => {
       if (!accept(n)) return false;
       ids.set(n.id, 'n' + nextNode++);
@@ -845,8 +858,9 @@ export class Doc {
       for (const t of n.tunnels || []) {
         if (t.var) t.var = adopt(t.var);   // registre sur une variable (0.20)
       }
-      for (const e of listenedBy(n)) e.var = adopt(e.var);   // commandes qu'écoute une structure d'événements (format 46)
+      for (const e of listenedBy(n)) e.var = adopt(e.var);   // ce qu'écoute une structure d'événements (formats 46 et 51)
       if (aimedBy(n)) aimAt(this, n, adopt(aimedBy(n)));       // variable que vise un nœud « Propriétés » de l'IHM (format 47)
+      for (const x of decorAims(n)) x.decor = decorHere(x.decor);
       for (const frame of n.frames || []) frame.nodes = keep(frame.nodes);
       return true;
     });
@@ -952,15 +966,15 @@ export class Doc {
     return list;
   }
 
-  // Les événements « valeur changée » des structures d'événements (format 46) qui écoutent une variable :
-  // [{ node, frame, event }], frame étant le rang du cadre.
+  // Les événements des structures d'événements (format 46) qui nomment une variable — sa valeur changée, un geste sur
+  // l'élément qui la montre (format 51) : [{ node, frame, event }], frame étant le rang du cadre.
   listenersOf(id) {
     const list = [];
     for (const e of this.index().nodes.values()) {
       if (e.node.type !== 'event') continue;
       e.node.frames.forEach((frame, k) => {
         for (const event of frame.values || []) {
-          if (event.event === 'value' && event.var === id) list.push({ node: e.node, frame: k, event });
+          if (event.var === id) list.push({ node: e.node, frame: k, event });
         }
       });
     }
@@ -983,11 +997,12 @@ export class Doc {
     return this.allVariables().filter((v) => v.scope !== 'out' && !v.const && (!isConcrete(v.type) || isKnownValueType(v.type)));
   }
 
-  // Le nom de la variable qui porte cet identifiant, pour dire les événements d'un cadre (eventsText, structures.js) ;
-  // rien si elle n'existe plus.
-  nameOf(id) {
-    const v = this.resolve(id);
-    return v ? (v.name || 'sans nom') : null;
+  // Le nom de ce que concerne un événement d'un cadre (eventTarget, structures.js), pour le dire (eventsText) : une
+  // variable, un élément de la vue web, qui n'a que son ID, un décor de la face-avant. Rien s'il n'existe plus.
+  nameOf(id, sort = 'var') {
+    if (sort === 'element') return id;
+    const v = sort === 'decor' ? this.panel.find((it) => !it.var && !it.global && it.id === id) : this.resolve(id);
+    return v ? (v.name || (sort === 'decor' ? id : 'sans nom')) : null;
   }
 
   // Les structures d'événements qui écoutaient la variable « from » écoutent « to » (deux variables n'en font plus
@@ -1022,32 +1037,31 @@ export class Doc {
     for (const node of this.propsOn(from)) aimAt(this, node, to);
   }
 
-  // Les VI de rappel d'une variable de ce VI (format 50), [{ item, on }] : celui que nomme son élément, sur la face-avant, et
-  // ceux des onglets et des barres de menus qui la règlent. L'IHM les appelle quand l'utilisateur la règle : la commande sert
-  // au VI sans qu'aucun nœud y accède. Rien d'un élément que la face-avant ne montre pas.
+  // Les VI de rappel d'une variable de ce VI (formats 50 et 51), [{ item, key, vi }] : ceux que nomme son élément, sur la
+  // face-avant, et ceux des onglets et des barres de menus qui la règlent. L'IHM les appelle quand l'utilisateur la règle, ou
+  // touche à l'élément : la variable sert au VI sans qu'aucun nœud y accède. Rien d'un élément qui n'est pas montré.
   callbacksOn(id) {
     if (!this.variable(id)) return [];
-    return this.panel.filter((it) => it.on && !it.hidden && (it.var || it[tellerOf(it)]) === id).map((it) => ({ item: panelKey(it), on: it.on }));
+    return this.panel.filter((it) => !it.hidden && (it.var || it[tellerOf(it)]) === id).flatMap((it) => callbacksOf(it).map(({ key, vi }) => ({ item: panelKey(it), key, vi })));
   }
 
-  // Celui que lui donne la vue web du projet, quand ce VI en est le principal : l'élément et le VI, ou null. Un élément nomme
+  // Ceux que lui donne la vue web du projet, quand ce VI en est le principal : [{ element, var, on, key }]. Un élément nomme
   // sa variable par son identifiant, ou par son nom si aucune n'a cet identifiant.
-  viewCallbackOn(id) {
+  viewCallbacksOn(id) {
     const v = this.variable(id);
-    return (v && viewCallbacksOf(this).find((c) => c.var === id || (c.var === v.name && !this.variable(c.var)))) || null;
+    return v ? viewCallbacksOf(this).filter((c) => c.var === id || (c.var === v.name && !this.variable(c.var))) : [];
   }
 
-  // Celui de l'élément de « from » passe à « to » (deux variables n'en font plus qu'une), si c'est une commande que la
-  // face-avant montre et qui n'en a pas. Rend le nom de celui qui se perd, ou null.
-  retargetCallback(from, to) {
+  // Ceux de l'élément de « from » passent à « to » (deux variables n'en font plus qu'une), si la face-avant la montre et n'en
+  // a pas déjà un pour le même événement ; celui de son changement, si c'est une commande. Rend ceux qui se perdent.
+  retargetCallbacks(from, to) {
     const own = this.panelItem('v:' + from);
-    const name = own && !own.hidden && own.on;
-    if (!name) return null;
-    delete own.on;
-    const { key, item, control } = this.onFace(to);
-    if (!control || item?.hidden || (item?.on && item.on !== name)) return name;
-    this.setPanelItem(key, { on: name });
-    return null;
+    const given = own && !own.hidden ? callbacksOf(own) : [];
+    for (const { key } of given) delete own[key];
+    const { key: at, item, always, control } = this.onFace(to);
+    const kept = given.filter(({ key, vi }) => (always || item) && !item?.hidden && (key !== 'on' || control) && (item?.[key] || vi) === vi);
+    if (kept.length) this.setPanelItem(at, Object.fromEntries(kept.map(({ key, vi }) => [key, vi])));
+    return given.filter((c) => !kept.includes(c)).map(({ vi }) => vi);
   }
 
   // Des onglets, une barre de menus qui réglaient « from » règlent « to » (deux variables n'en font plus qu'une). Une
@@ -1080,7 +1094,7 @@ export class Doc {
   // Une variable sert tant que le diagramme s'en sert, ou que son élément a un VI de rappel, sur la face-avant ou sur la
   // vue web.
   usesOf(id) {
-    return this.usesOnDiagram(id) + this.callbacksOn(id).length + (this.viewCallbackOn(id) ? 1 : 0);
+    return this.usesOnDiagram(id) + this.callbacksOn(id).length + this.viewCallbacksOn(id).length;
   }
 
   // Variable de ce VI à laquelle doit accéder un nœud venu d'ailleurs (collé, dupliqué), d'après la
@@ -1098,7 +1112,7 @@ export class Doc {
   }
 
   // Définitions des variables auxquelles accèdent des nœuds (cadres imbriqués compris), pour les
-  // emporter avec eux dans le presse-papiers.
+  // emporter avec eux dans le presse-papiers ; et l'ID des décors qu'ils visent, sous leur clé (« d:d1 »).
   definitionsFor(nodes) {
     const defs = {};
     const take = (id) => {
@@ -1114,6 +1128,7 @@ export class Doc {
         }
         for (const e of listenedBy(n)) take(e.var);   // commandes d'une structure d'événements (format 46)
         if (aimedBy(n)) take(aimedBy(n));              // variable que vise un nœud « Propriétés » de l'IHM (format 47)
+        for (const { decor } of decorAims(n)) defs['d:' + decor] = { name: this.panelItem('d:' + decor)?.name, of: this };
         for (const frame of n.frames || []) walk(frame.nodes);
       }
     };
@@ -1294,7 +1309,7 @@ export class Doc {
       for (const e of listenedBy(node)) used.add(e.var);   // une commande qu'une structure d'événements écoute (format 46)
       if (aimedBy(node)) used.add(aimedBy(node));          // une variable que vise un nœud « Propriétés » de l'IHM (format 47)
     }
-    for (const { id } of this.variables) if (this.callbacksOn(id).length || this.viewCallbackOn(id)) used.add(id);   // une commande qui a un VI de rappel (format 50)
+    for (const { id } of this.variables) if (this.callbacksOn(id).length || this.viewCallbacksOn(id).length) used.add(id);   // dont l'élément a un VI de rappel (format 50)
     this.variables = this.variables.filter((v) => used.has(v.id));
     // Sur la face-avant (0.59), l'élément d'une variable part avec elle. Celui d'une globale part avec la globale, quand
     // le projet l'a retirée : il ne tient pas à un accès du diagramme. Tant que le projet n'est pas connu, il reste.
@@ -1906,6 +1921,7 @@ export class Doc {
       moved.push(...(other.values || []).filter((e) => mine.has(eventKey(e))));
       other.values = (other.values || []).filter((e) => !mine.has(eventKey(e)));
     }
+    node.h = Math.max(minHeight(node), node.h);   // un geste (format 51) donne des bornes de plus à son cadre
     return moved;
   }
 

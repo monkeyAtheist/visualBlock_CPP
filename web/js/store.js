@@ -8,6 +8,7 @@ import { on, emit } from './events.js';
 import { Doc, aimedAt, setGlobalsProvider, setViewCallbacksProvider } from './doc.js';
 import { shapeOf } from './plot.js';
 import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
+import { callbacksOf } from './structures.js';
 import {
   defaultValue, BASE_TYPES, ITEM_TYPES, splitType, isTypeName, hasItem, setNamedTypes, typeAbbr, cppType, isCluster, isGenericType,
 } from './types.js';
@@ -193,12 +194,14 @@ setGlobalsProvider((project) => projectInfo(project)?.globals ?? null);
 // Ce qu'un VI ouvert appelle, modifications comprises : ses sous-VI, et les VI de rappel que nomme sa face-avant (format 50).
 export const calledBy = (doc) => ({
   subs: [...doc.index().nodes.values()].filter(({ node }) => node.type === 'subvi' && node.props.vi).map(({ node }) => node.props.vi),
-  callbacks: doc.panel.filter((it) => it.on && !it.hidden).map((it) => it.on),
+  callbacks: doc.panel.filter((it) => !it.hidden).flatMap((it) => callbacksOf(it).map(({ vi }) => vi)),
 });
 
-// Les VI de rappel que donne le modèle d'une vue web (format 7) : { element, var, on } par élément qui en a un — var, la
-// variable telle qu'il la nomme. Une page écrite à la main n'en appelle aucun.
-const rungBy = (model) => (model.page ? [] : (model.items || []).filter((it) => it.on).map((it) => ({ element: it.id, var: it.var || '', on: it.on })));
+// Les VI de rappel que donne le modèle d'une vue web (formats 7 et 9) : { element, var, on, key } par VI que nomme un élément
+// — var, la variable telle qu'il la nomme ; key, l'événement, s'il n'est pas le changement de celle-ci. Une page écrite à la
+// main n'en appelle aucun. Le serveur dit de même (src/server.cpp).
+const rungBy = (model) => (model.page ? [] : (model.items || []).flatMap((it) => callbacksOf(it)
+  .map(({ key, vi }) => ({ element: it.id, var: it.var || '', on: vi, ...(key === 'on' ? {} : { key }) }))));
 
 // Ceux de la vue web d'un projet : d'après son onglet, s'il est ouvert, modifications comprises ; sinon d'après ce qui est
 // enregistré.
@@ -568,10 +571,11 @@ function renamedItems(before, after) {
   return map;
 }
 
-// Des éléments de la vue ont changé d'ID (map : l'ancien → le nouveau) : les nœuds « Propriétés » qui les visent suivent,
-// dans tous les VI du projet. Ceux qui sont ouverts, tout de suite ; les autres — l'analyse les nomme, leur fichier le
-// confirme — s'ouvrent derrière l'onglet affiché, modifiés : rien ne s'écrit sur le disque avant qu'on enregistre. Deux
-// changements de suite se suivent dans leur ordre. back : la vue s'est fermée sans être enregistrée, ils reviennent.
+// Des éléments de la vue ont changé d'ID (map : l'ancien → le nouveau) : ce qui les vise suit — un nœud « Propriétés », un
+// geste attendu (aimedAt, doc.js) —, dans tous les VI du projet. Ceux qui sont ouverts, tout de suite ; les autres —
+// l'analyse les nomme, leur fichier le confirme — s'ouvrent derrière l'onglet affiché, modifiés : rien ne s'écrit sur le
+// disque avant qu'on enregistre. Deux changements de suite se suivent dans leur ordre. back : la vue s'est fermée sans être
+// enregistrée, ils reviennent.
 function followNames(page, map, back = false) {
   if (!map.size) return;
   for (const [from, to] of map) {
@@ -588,7 +592,7 @@ function followNames(page, map, back = false) {
       if (!followed.length) return;
       const [from, to] = [...map][0];
       const said = map.size > 1 ? `${map.size} éléments ${back ? 'reprennent leur' : 'changent d\''} ID` : `« ${from} » ${back ? 'redevient' : 'devient'} « ${to} »`;
-      toast(`${said} : les nœuds « Propriétés » de ${followed.map((vi) => `« ${vi} »`).join(', ')} suivent${back ? '' : ', à enregistrer avec la vue'}.`, 'info', 6000);
+      toast(`${said} : ce qui ${map.size > 1 ? 'les' : 'le'} vise dans ${followed.map((vi) => `« ${vi} »`).join(', ')} suit${back ? '' : ', à enregistrer avec la vue'}.`, 'info', 6000);
     };
     if (!closed.length) {
       tell();
@@ -613,7 +617,7 @@ function followNames(page, map, back = false) {
 }
 
 // Un onglet qui vient de se fermer. Une vue fermée sans l'enregistrer rend à ses éléments l'ID qu'ils ont dans son fichier :
-// les nœuds qui avaient suivi, dans les VI qui restent, reviennent avec eux.
+// ce qui avait suivi, dans les VI qui restent, revient avec eux.
 function namesBack(tab) {
   if (tab.kind !== 'view' || !tab.renamed.size || !projectInfo(tab.project)) return;
   followNames(tab, new Map([...tab.renamed].map(([was, now]) => [now, was])), true);

@@ -1,18 +1,20 @@
-// callbacks.js — le VI de rappel d'une commande de l'IHM, vu de l'éditeur (format 50 des VI, format 7 des vues).
+// callbacks.js — les VI de rappel d'un élément de l'IHM, vus de l'éditeur (formats 50 et 51 des VI, 7 et 9 des vues).
 //
-// Une commande nomme un VI du projet : la clé « on » de son élément, sur une face-avant comme dans une vue web dessinée.
-// Le programme appelle ce VI chaque fois que l'utilisateur la règle, pendant que le diagramme exécute l'IHM (« Exécuter
-// l'IHM », « Traiter les événements ») : c'est la fonction de rappel d'un contrôle de LabWindows/CVI. Les deux fiches d'un
-// élément (face.js, designer.js) ont le même champ, « Au changement », et les mêmes boutons : ouvrir ce VI, en créer un.
+// Un élément nomme des VI du projet, un par événement, sur une face-avant comme dans une vue web dessinée : la clé « on » pour
+// une commande que l'utilisateur règle, « onClick », « onDouble », « onKey », « onFocus » et « onBlur » pour ce qu'il fait de
+// n'importe quel élément. Le programme appelle ces VI pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter
+// les événements ») : ce sont les fonctions de rappel d'un contrôle de LabWindows/CVI. Les fiches d'un élément (face.js,
+// designer.js) ont les mêmes champs, « Au changement », « Au clic »… : le VI, de quoi l'ouvrir, de quoi en créer un.
 //
 // Ce qu'un VI de rappel reçoit, et ce qu'il ne peut pas être, se dit dans le cœur (src/view.h, « Les VI de rappel de
-// l'IHM ») : la liste n'écarte que ce qui ne conviendrait à aucune commande, la vérification dit le reste.
+// l'IHM ») : la liste n'écarte que ce qui ne conviendrait à aucun élément, la vérification dit le reste.
 
 import { h } from './util.js';
 import { field, select } from './fields.js';
 import { askText, nameError } from './dialogs.js';
 import { proj, projectInfo, openVi, createViWith, viOverloads, reportError } from './store.js';
-import { elementEvent } from './elementfields.js';
+import { elementEvent, takesKeyboard } from './elementfields.js';
+import { CALLBACK_KEYS, callbacksOf } from './structures.js';
 import { Doc } from './doc.js';
 import { accessWidth } from './extract.js';
 
@@ -29,73 +31,139 @@ function candidates(project, root) {
   });
 }
 
-// Le VI de rappel que nomme un élément, s'il est dans le projet.
-export const callbackOf = (project, props) => (projectInfo(project)?.vis || []).find((name) => name === props?.on) || null;
+const inProject = (project, name) => (projectInfo(project)?.vis || []).includes(name);
 
-// Ce que la fiche d'un élément en montre, pour une commande ; pour un autre élément, seulement s'il lui en reste un.
-// project, root : le projet, et le VI d'où part le programme de cette IHM. command : la commande, { name, type, base }, ou
-// rien si l'élément n'en est pas une ; why dit alors pourquoi son VI n'est pas appelé. on : le VI qu'il nomme. prefix : le
-// début du nom de chaque champ (« vi », « fa »). set(nom) l'écrit, ou le retire (null).
-export function callbackFields({ project, root, command, why, on, prefix, set }) {
-  const now = typeof on === 'string' ? on : '';
-  if (!command && !now) return [];
-  const event = elementEvent('on');
-  const there = !!callbackOf(project, { on: now });
-  const choices = [['', '(aucun)'], ...(command ? candidates(project, root) : []).map((name) => [name, name])];
-  if (now && !choices.some(([id]) => id === now)) choices.push([now, !there ? `${now} (absent du projet)` : command ? `${now} (ne convient pas)` : now]);
+// Le VI qu'un élément nomme pour son changement, s'il est dans le projet.
+export const callbackOf = (project, item) => (inProject(project, item?.on) ? item.on : null);
+
+// De quoi ouvrir les VI de rappel d'un élément, dans son menu : une entrée chacun, avec son événement s'il en a plusieurs.
+export function callbackItems(project, item) {
+  const there = callbacksOf(item).filter(({ vi }) => inProject(project, vi));
+  return there.map(({ key, vi }) => ({
+    label: there.length > 1 ? `Ouvrir « ${vi} », ${lower(elementEvent(key).name)}` : `Ouvrir son VI de rappel, « ${vi} »`,
+    action: () => openVi(project, vi).catch(reportError),
+  }));
+}
+const lower = (said) => said.replace(/^./, (c) => c.toLowerCase());
+
+// Ce que demande un geste de plus que d'être montré : le clavier, que prend une commande, une liste, un graphe, un tableur,
+// un panneau, et qu'un texte ou un voyant ne prennent pas.
+const KEYED = new Set(['onKey', 'onFocus', 'onBlur']);
+// Ce que la liste d'un champ rend quand on y choisit « Nouveau VI… » : aucun VI ne porte ce nom-là.
+const NEW = '*';
+let unfolded = false;   // « Autres événements » : les champs que l'élément n'emploie pas se montrent, dans toutes les fiches
+
+// Les champs des VI de rappel d'un élément, dans sa fiche : « Au changement » s'il est une commande, « Au clic », et les
+// autres sur demande, ou dès qu'il s'en sert. project, root : le projet, et le VI d'où part le programme de cette IHM.
+// item : ses réglages, qui nomment ses VI. kind : ce qu'il est dans la table des éléments. name : le nom de sa commande ;
+// id : son ID, s'il est autre. command : vrai s'il est une commande liée ; why dit sinon pourquoi le VI de son changement
+// n'est pas appelé. value : la variable qu'il montre, { type, base }, ou rien. prefix : le début du nom de chaque champ
+// (« vi », « fa »). set(clé, nom) écrit un VI, ou le retire (null). again : redessine la fiche.
+export function callbackFields({ project, root, item, kind, name, id = name, command, why, value, prefix, set, again }) {
+  const now = Object.fromEntries(callbacksOf(item).map(({ key, vi }) => [key, vi]));
+  const keyboard = command || takesKeyboard(kind);
+  const offered = (key) => (key === 'on' ? command : keyboard || !KEYED.has(key));
+  const shown = (key) => now[key] || (offered(key) && (key === 'on' || key === 'onClick' || unfolded));
+  const more = CALLBACK_KEYS.some((key) => offered(key) && !now[key] && key !== 'on' && key !== 'onClick');
+  const vis = candidates(project, root);
+  const row = (key) => {
+    const event = elementEvent(key);
+    const vi = now[key] || '';
+    const there = inProject(project, vi);
+    const choices = [['', '(aucun)'], ...(offered(key) ? vis : []).map((v) => [v, v])];
+    if (vi && !choices.some(([v]) => v === vi)) choices.push([vi, !there ? `${vi} (absent du projet)` : offered(key) ? `${vi} (ne convient pas)` : vi]);
+    if (offered(key)) choices.push([NEW, 'Nouveau VI…']);
+    const list = select(`${prefix}-${key}`, vi, choices, (v) => {
+      if (v !== NEW) {
+        set(key, v || null);
+        return;
+      }
+      list.value = vi;   // le nom se demande d'abord ; renoncer ne change rien
+      create({ project, key, name: key === 'on' ? name : id, value, set }).catch(reportError);
+    });
+    return [
+      field(event.name, h('div', { class: 'insp-pair' }, list,
+        there ? h('button', { type: 'button', class: 'mini', 'data-key': `${prefix}-${key}-open`, title: `Ouvrir « ${vi} »`, onclick: () => openVi(project, vi).catch(reportError) }, 'Ouvrir') : null), event.hint),
+      offered(key) ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-${key}-none` }, key === 'on'
+        ? why || 'Un indicateur n\'appelle aucun VI : l\'utilisateur ne le règle pas.' : 'Cet élément ne prend pas le clavier : ce VI n\'est pas appelé.'),
+    ];
+  };
   return [
     h('div', { class: 'insp-sub' }, 'VI de rappel'),
-    field(event.name, select(`${prefix}-on`, now, choices, (v) => set(v || null)), event.hint),
-    command ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-on-none` }, why || 'Un indicateur n\'appelle aucun VI : l\'utilisateur ne le règle pas.'),
-    h('div', { class: 'insp-actions' },
-      there ? h('button', { type: 'button', class: 'btn', 'data-key': `${prefix}-on-open`, onclick: () => openVi(project, now).catch(reportError) }, `Ouvrir « ${now} »`) : null,
-      command ? h('button', { type: 'button', class: 'btn', 'data-key': `${prefix}-on-new`, onclick: () => create({ project, command, set }).catch(reportError) }, 'Nouveau VI de rappel…') : null),
+    CALLBACK_KEYS.filter(shown).map(row),
+    more ? h('div', { class: 'insp-actions' }, h('button', {
+      type: 'button', class: 'btn', 'data-key': `${prefix}-events`, 'aria-expanded': String(unfolded),
+      title: 'Double clic, touche, clavier reçu ou perdu', onclick: () => {
+        unfolded = !unfolded;
+        again();
+      },
+    }, unfolded ? 'Moins d\'événements' : 'Autres événements…')) : null,
   ];
 }
 
-// Celui d'onglets, d'une barre de menus (kind) : appelé quand l'utilisateur y choisit un onglet, un article. C'est leur
-// variable qui le dit au programme : il leur en faut une, et que ce soit une commande. bound : cette variable, { name, type,
-// base, control }, ou rien. Le reste, comme callbackFields.
-export const choiceCallback = ({ kind, bound, ...field }) => callbackFields({
-  ...field, command: bound?.control ? bound : null,
-  why: bound ? '' : kind === 'menu' ? 'Aucune variable ne reçoit l\'article choisi : son VI n\'est pas appelé.' : 'Aucune variable ne dit l\'onglet montré : leur VI n\'est pas appelé.',
-});
+// Ce que l'utilisateur règle dans des onglets, dans une barre de menus (kind), pour leurs VI de rappel : l'onglet qu'il
+// montre, l'article qu'il choisit. C'est leur variable qui le dit au programme : il leur en faut une, et que ce soit une
+// commande. bound : cette variable, { name, type, base, control }, ou rien. Rend ce qu'en attend callbackFields.
+export const choiceBound = (kind, bound) => (bound
+  ? { command: bound.control, value: { type: bound.type, base: bound.base }, name: bound.name }
+  : { why: kind === 'menu' ? 'Aucune variable ne reçoit l\'article choisi : son VI n\'est pas appelé.' : 'Aucune variable ne dit l\'onglet montré : leur VI n\'est pas appelé.' });
 
-// Crée le VI de rappel d'une commande, le lui donne, et l'ouvre : il reste à écrire ce qu'il fait.
-async function create({ project, command, set }) {
+// Une entrée qu'un VI de rappel neuf peut avoir : son nom, celui d'une borne d'un cadre de la structure d'événements ; ce
+// qu'on en dit ; son type — sans lui, celui de la variable que montre l'élément : il n'a pas l'entrée s'il n'en montre pas.
+const INPUTS = {
+  value: ['valeur', 'sa valeur'],
+  before: ['valeur d\'avant', 'celle d\'avant le geste'],
+  x: ['x', 'l\'endroit du clic', { type: 'i32' }],
+  y: ['y', '', { type: 'i32' }],
+  key: ['touche', 'la touche', { type: 'string' }],
+};
+// Un VI de rappel neuf, par événement : le début de son nom, ce qui le fait appeler, et ce qu'il reçoit.
+const BORN = {
+  on: ['Au changement de', 'règle', ['value', 'before']],
+  onClick: ['Au clic sur', 'clique sur', ['value', 'x', 'y']],
+  onDouble: ['Au double clic sur', 'fait un double clic sur', ['value', 'x', 'y']],
+  onKey: ['À une touche dans', 'frappe une touche dans', ['value', 'key']],
+  onFocus: ['Au focus reçu par', 'amène le clavier à', ['value']],
+  onBlur: ['Au focus perdu par', 'retire le clavier à', ['value']],
+};
+
+// Crée le VI de rappel d'un élément pour un événement, le lui donne, et l'ouvre : il reste à écrire ce qu'il fait.
+async function create({ project, key, name, value, set }) {
   const taken = projectInfo(project)?.vis || [];
   const problem = (v) => nameError(v) || (taken.some((x) => x.toLowerCase() === v.toLowerCase()) ? 'Un VI porte déjà ce nom dans ce projet.' : null);
-  const name = await askText({
-    title: `Nouveau VI de rappel de « ${command.name} »`,
+  const vi = await askText({
+    title: `Nouveau VI de rappel de « ${name} »`,
     label: 'Nom du VI',
-    value: proposed(command.name, problem),
+    value: proposed(BORN[key][0], name, problem),
     okLabel: 'Créer le VI',
     validate: problem,
   });
-  if (!name) return;
-  await createViWith(project, name, fresh(project, name, command).toJson());
-  set(name);
-  await openVi(project, name);
+  if (!vi) return;
+  await createViWith(project, vi, fresh(project, vi, key, name, value).toJson());
+  set(key, vi);
+  await openVi(project, vi);
 }
 
-// Le nom proposé : « Au changement de consigne », « d'arrêt », « d'heure », « de hauteur », sans ce qu'un nom de VI n'admet
-// pas ; rien s'il est pris, ou trop long.
-function proposed(variable, problem) {
-  const said = variable.replace(/[<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const name = `Au changement ${/^(?:[aeiouyàâéèêëîïôûù]|h(?!au))/i.test(said) ? 'd\'' : 'de '}${said}`;
+// Le nom proposé : « Au changement de consigne », « Au clic sur Texte1 », sans ce qu'un nom de VI n'admet pas ; rien s'il
+// est pris, ou trop long.
+function proposed(stem, element, problem) {
+  const said = element.replace(/[<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = stem.endsWith(' de') && /^(?:[aeiouyàâéèêëîïôûù]|h(?!au))/i.test(said) ? `${stem.slice(0, -1)}'${said}` : `${stem} ${said}`;
   return said && new TextEncoder().encode(name).length <= 96 && !problem(name) ? name : '';
 }
 
-// Un VI de rappel neuf : les quatre entrées que l'événement remplit, sous les noms des bornes d'un cadre de la structure
-// d'événements, chacune lue une fois sur le diagramme, à gauche.
-function fresh(project, name, command) {
-  const doc = new Doc(project, name, {
-    description: `VI de rappel : l'IHM l'appelle quand l'utilisateur règle « ${command.name} ». Il reçoit le nom de la commande, sa valeur, celle d'avant le geste, et l'instant du geste.`,
+// Un VI de rappel neuf : les entrées que l'événement remplit, chacune lue une fois sur le diagramme, à gauche.
+function fresh(project, vi, key, name, value) {
+  const [, when, gets] = BORN[key];
+  const given = gets.map((id) => INPUTS[id]).filter(([, , type]) => type || value);
+  const told = [key === 'on' ? 'le nom de la commande' : 'l\'ID de l\'élément', ...given.map(([, said]) => said).filter(Boolean)];
+  const doc = new Doc(project, vi, {
+    description: `VI de rappel : l'IHM l'appelle quand l'utilisateur ${when} « ${name} ». Il reçoit ${told.join(', ')}, et l'instant du geste.`,
     variables: [], diagram: { nodes: [], wires: [] },
   });
-  const value = { type: command.type, base: command.base };   // du type de la commande, montrée dans la même base
-  const ids = [['source de l\'événement', { type: 'string' }], ['valeur', value], ['valeur d\'avant', value], ['instant (ms)', { type: 'i32' }]]
-    .map(([said, kind]) => doc.addVariable({ name: said, scope: 'in', ...kind }).id);
+  // La valeur, et celle d'avant, sont montrées dans la même base que la variable.
+  const ids = [['source de l\'événement', '', { type: 'string' }], ...given, ['instant (ms)', '', { type: 'i32' }]]
+    .map(([said, , type = { type: value.type, base: value.base }]) => doc.addVariable({ name: said, scope: 'in', ...type }).id);
   const widths = ids.map(accessWidth(doc, proj(project).blocks, 'read'));
   const right = 40 + Math.max(...widths);
   ids.forEach((id, k) => doc.addNode('var', right - widths[k], 40 + 40 * k, { var: id, access: 'read' }));

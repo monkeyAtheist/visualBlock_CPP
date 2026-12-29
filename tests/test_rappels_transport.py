@@ -22,7 +22,7 @@ import time
 import pytest
 
 from harness import ROOT
-from test_evenements_transport import Labo, OK, Page, regle
+from test_evenements_transport import Labo, OK, Page, geste, regle
 from test_ihm_transport import ASAN, VITE, WARNINGS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -168,6 +168,25 @@ def test_une_commande_reglee_appelle_son_vi_de_rappel(lance):
     relues dans le type de la commande : un booléen, un nombre, un texte, et une variable globale du projet. Une commande
     qui a deux VI de rappel — deux éléments d'une vue la montrent — les appelle tous deux, dans l'ordre de la table."""
     verifie_valeurs(lance)
+
+
+def verifie_gestes(lance):
+    i = lance("--gestes", env=VITE)
+    assert i.etat(since=0)["hears"] == {"v1": ["click"], "#d1": ["double"], "v3": ["key"]}
+    regle(i, "v1", True)
+    assert geste(i, "v1", "click", shown="v1", x=12, y=7) == {"ok": True}
+    assert geste(i, "#d1", "double", x=3, y=4) == {"ok": True}
+    assert geste(i, "v3", "key", shown="v3", key="Entrée") == {"ok": True}
+    assert i.attend_lignes(4, "rappel ", "geste ") == ["rappel 0 Note marche vrai faux", "geste 10 marche clic 12,7 «» true", "geste 11 Texte1 double clic 3,4 «» -", 'geste 12 nom touche 0,0 «Entrée» ""']
+    assert geste(i, "#d1", "click", x=1, y=1) == {"ok": False, "error": "rien n'attend ce geste"}
+    quitte(i)
+
+
+def test_un_clic_une_touche_appellent_leur_vi_de_rappel(lance):
+    """Un élément dit aussi le VI à appeler quand on y clique, quand on y frappe une touche : une ligne de la table chacun,
+    avec sa cible, sa sorte et l'ID de l'élément. La page apprend ces gestes comme ceux d'une structure d'événements ; le
+    VI du réglage que fait un clic passe avant celui du clic."""
+    verifie_gestes(lance)
 
 
 def test_une_commande_sans_vi_de_rappel_n_appelle_rien(lance):
@@ -738,8 +757,8 @@ def test_un_programme_sans_fenetre(banc):
 # Les fautes posées, les sanitizers
 # ----------------------------------------------------------------------------------------------------------------------
 
-EXECUTER = "        const int kind = table.port().wait(20, event);\n        if (kind == fl::panel::kEventValue) table.call(std::move(event));\n"
-TRAITER = "        const int kind = table.port().wait(0, event);\n        if (kind == fl::panel::kEventValue) table.call(std::move(event));\n"
+EXECUTER = "        const int kind = table.port().wait(20, event);\n        if (kind == fl::panel::kEventValue || fl::panel::isGesture(kind)) table.call(std::move(event));\n"
+TRAITER = "        const int kind = table.port().wait(0, event);\n        if (kind == fl::panel::kEventValue || fl::panel::isGesture(kind)) table.call(std::move(event));\n"
 FERME = "        else if (kind == fl::panel::kEventClosed || table.port().stranded()) events_detail::UiTurn::shut();\n"
 # « Traiter les événements » prend le tour pour chaque événement ; la faute : une fois pour tout ce qui attend.
 UN_TOUR = ("    for (;;) {\n"
@@ -752,6 +771,8 @@ FAUTES = [
     ("le VI de rappel d'une autre commande est appelé", "if (rows_[static_cast<std::size_t>(row)].call) rows_[static_cast<std::size_t>(row)].call(taken);",
      "if (rows_[0].call) rows_[0].call(taken);", verifie_valeurs),
     ("le bouton armé ne retombe pas", "        const EventTaken taken(std::move(event));\n", "        const EventTaken& taken = *new EventTaken(std::move(event));\n", verifie_bouton_arme),
+    ("un geste est attendu comme un réglage", "out.push_back({static_cast<int>(k), rows[k].kind, ", "out.push_back({static_cast<int>(k), kEventValue, ", verifie_gestes),
+    ("l'ID de l'élément n'arrive pas à son VI de rappel", 'false, rows[k].source ? rows[k].source : ""});', 'false, ""});', verifie_gestes),
     ("l'instant est celui où le VI de rappel est appelé", "static_cast<long long>(tick_ms()) - (age > 0 ? age : 0)", "static_cast<long long>(tick_ms())", verifie_instant),
     ("« Quitter l'IHM » n'est pas appris", "        if (!u.quit) return closed;\n", "        if (true) return closed;\n", verifie_quitter),
     ("« Quitter l'IHM » est appris deux fois", "        u.quit = false;\n        code = u.code;\n", "        code = u.code;\n", verifie_quitter),
@@ -820,6 +841,7 @@ def test_sous_asan_et_ubsan(banc_asan, tmp_path):
 
     try:
         verifie_valeurs(lanceur)
+        verifie_gestes(lanceur)
         verifie_ordre(lanceur, combien=80)
         verifie_quitter(lanceur)
         verifie_quitter_d_ailleurs(lanceur)

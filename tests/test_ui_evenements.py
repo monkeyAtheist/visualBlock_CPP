@@ -274,24 +274,26 @@ def test_un_evenement_n_est_traite_que_par_un_cadre(app):
 
 def test_choisir_les_evenements_par_un_menu(app):
     """Un double-clic sur le titre de la légende ouvre, sous elle, les événements du cadre affiché : les commandes sous
-    « Valeur changée », cochées ou non, avec le cadre qui les traite déjà ; « Fenêtre fermée » et « Délai écoulé » sous
-    « Fenêtre ». Le clic droit de la structure offre le même choix (« Événements de ce cadre ») et ses cadres : afficher
-    le suivant, en ajouter un, le dupliquer (la copie garde les blocs, pas les événements, qu'un seul cadre traite), le
-    supprimer."""
+    « Valeur changée », cochées ou non, avec le cadre qui les traite déjà ; un sous-menu par geste, sous « Geste »
+    (tests/test_ui_gestes.py) ; « Fenêtre fermée » et « Délai écoulé » sous « Fenêtre ». Le clic droit de la structure
+    offre le même choix (« Événements de ce cadre ») et ses cadres : afficher le suivant, en ajouter un, le dupliquer (la
+    copie garde les blocs, pas les événements, qu'un seul cadre traite), le supprimer."""
     srv, page = app
     dedans = ([node("neg", "bool.not", 120, 60)], [])
     projet_evt(srv, page, cadres=[cadre([change("v1"), FERMEE], *dedans), cadre([change("v2")])])
     st = structure(page)
     titre = st.locator(".legend > text.nt-legend").first
     lignes = "(els) => els.map((e) => [e.dataset.key, e.getAttribute('aria-checked'), e.querySelector('.menu-hint')?.textContent ?? ''])"
+    gestes = [["gesture-" + sorte, None, "▸"] for sorte in ("click", "double", "key", "focus", "blur")]
 
     titre.dblclick()
     menu = page.locator(".menu.event-menu")
-    expect(menu.locator(".menu-head")).to_have_text(["Valeur changée", "Fenêtre"])
+    expect(menu.locator(".menu-head")).to_have_text(["Valeur changée", "Geste", "Fenêtre"])
     assert menu.locator(".menu-item").evaluate_all(lignes) == [
         ["event-v1", "true", ""], ["event-v2", "false", "cadre 2"], ["event-v3", "false", ""], ["event-v5", "false", ""],
-        ["event-closed", "true", ""], ["event-timeout", "false", ""]]
-    expect(menu.locator(".menu-item > span:not(.menu-mark):not(.menu-hint)")).to_have_text(["marche", "consigne", "stop", "gain", "Fenêtre fermée", "Délai écoulé"])
+        *gestes, ["event-closed", "true", ""], ["event-timeout", "false", ""]]
+    expect(menu.locator(".menu-item > span:not(.menu-mark):not(.menu-hint)")).to_have_text([
+        "marche", "consigne", "stop", "gain", "Clic", "Double clic", "Touche", "Focus reçu", "Focus perdu", "Fenêtre fermée", "Délai écoulé"])
     menu.locator('[data-key="event-v3"]').click()
     expect(page.locator(".menu")).to_have_count(0)
     expect(nom_du_cadre(page)).to_have_text("marche, stop, fenêtre fermée")
@@ -305,7 +307,7 @@ def test_choisir_les_evenements_par_un_menu(app):
     page.locator(".menu > .menu-item.has-sub", has_text="Événements de ce cadre").click()
     assert page.locator(".menu.sub .menu-item").evaluate_all(lignes) == [
         ["event-v1", "false", ""], ["event-v2", "false", "cadre 2"], ["event-v3", "true", ""], ["event-v5", "false", ""],
-        ["event-closed", "true", ""], ["event-timeout", "false", ""]]
+        *gestes, ["event-closed", "true", ""], ["event-timeout", "false", ""]]
     page.locator('.menu.sub [data-key="event-timeout"]').click()
     expect(nom_du_cadre(page)).to_have_text("stop, fenêtre fermée, délai écoulé")
 
@@ -576,8 +578,8 @@ def test_une_structure_qui_ecoute_ce_vi_ne_devient_pas_un_sous_vi(app):
     titre.click(button="right")
     page.locator(".menu-item", has_text="Créer un sous-VI").click()
     expect(page.locator(".toast.error")).to_have_text(
-        "La sélection contient une structure d'événements qui écoute une variable de ce VI : dans un sous-VI, elle n'entendrait plus "
-        "cette commande. Une variable globale, elle, s'écoute de partout.")
+        "La sélection contient une structure d'événements qui écoute une variable ou un décor de ce VI : dans un sous-VI, elle ne les "
+        "entendrait plus. Une variable globale, un élément de la vue web s'écoutent de partout.")
     expect(page.locator(".dialog")).to_have_count(0)
     assert sorted(f for f in os.listdir(os.path.join(srv.workspace, "Evt")) if f.endswith(".vi.json")) == ["Main.vi.json"]
 

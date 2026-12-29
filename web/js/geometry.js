@@ -4,7 +4,7 @@
 import { textWidth, clamp } from './util.js';
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameLabel, frameRuns, caseKind, disableState,
-  continuesWhileTrue, DISABLE_SHORT, passageSpan, FIXED, conditionDirective, isParallel, readsOnly, taskName, frameUsers,
+  continuesWhileTrue, DISABLE_SHORT, passageSpan, fixedPins, conditionDirective, isParallel, readsOnly, taskName, frameUsers,
 } from './structures.js';
 import { baseOf, rankOf, isConcrete, formatValue, isEnum, enumValues, enumName, typeAbbr } from './types.js';
 import { blockInputs, blockOutputs, repeatOf, subviDef, memberDef, bundleDef, isBundle, enumDef, classDef, isClassNode } from './blocks.js';
@@ -67,12 +67,9 @@ function describeStructure(node, ctx) {
       : lockBase === 'rwlock' ? (readsOnly(node) ? 'Section de lecture' : 'Section d\'écriture')
         : node.type === 'event' ? 'Événements'
           : def.title;
-  // Une structure d'événements : le nom des commandes que ses cadres écoutent, et le type de la valeur dans le cadre
-  // affiché, celui de ses commandes quand elles ont toutes le même (l'analyse fait de même : typeEvents).
-  const commandName = (id) => {
-    const v = ctx.variable?.(id);
-    return v ? (v.name || 'sans nom') : null;
-  };
+  // Une structure d'événements : le nom de ce que ses cadres écoutent — une commande, un élément de l'IHM (ctx.nameOf) —,
+  // et le type de la valeur dans le cadre affiché, celui de ses commandes quand elles ont toutes le même (l'analyse fait de
+  // même : typeEvents).
   const eventType = () => {
     const types = (node.frames[shown]?.values || []).filter((e) => e.event === 'value').map((e) => ctx.variable?.(e.var)?.type || 'unknown');
     const own = types.length && types.every((t) => t === types[0] && isConcrete(t)) ? types[0] : 'unknown';
@@ -83,8 +80,8 @@ function describeStructure(node, ctx) {
     kind: 'structure', sub: node.type, title, w, h, shown, flat, parallel: isParallel(node),
     // Un seul cadre visible à la fois : son nom, entre les flèches qui passent au précédent et au suivant. Une structure
     // d'événements dit toujours ce que traite son cadre, même si elle n'en a qu'un (single : sans flèches alors).
-    frameName: (node.frames.length > 1 || events) && !flat ? frameLabel(node, shown, commandName, true) : null,
-    frameFull: events ? frameLabel(node, shown, commandName) : null,
+    frameName: (node.frames.length > 1 || events) && !flat ? frameLabel(node, shown, ctx.nameOf, true) : null,
+    frameFull: events ? frameLabel(node, shown, ctx.nameOf) : null,
     single: node.frames.length === 1,
     // Séquence à plat : ses bandes, de gauche à droite.
     bands: flat ? node.frames.map((f, k) => ({ x: frameStart(node, k), w: f.w })) : null,
@@ -146,8 +143,9 @@ function describeStructure(node, ctx) {
   }
   // Boucle cadencée, gestion d'erreur, structure d'événements : leurs autres bornes fixes, en colonne au-dessus des
   // coins du bas. Celles d'une gestion d'erreur n'existent que dans le cadre « En cas d'erreur ». La valeur d'un
-  // événement et celle d'avant n'ont pas de type écrit : elles prennent celui des commandes du cadre affiché.
-  const fixed = node.type === 'timed' || node.type === 'try' || events ? FIXED[node.type] : null;
+  // événement et celle d'avant n'ont pas de type écrit : elles prennent celui des commandes du cadre affiché. Ce qu'apprend
+  // un geste ne se montre que dans le cadre qui en attend un (fixedPins).
+  const fixed = node.type === 'timed' || node.type === 'try' || events ? fixedPins(node, shown) : null;
   if (fixed && (fixed.frame === undefined || fixed.frame === shown)) {
     fixed.left.forEach(([id, written, text, tip], k) => {
       if (id === 'i') return;   // posée plus haut, comme pour toute boucle

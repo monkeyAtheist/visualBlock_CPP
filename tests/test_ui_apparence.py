@@ -376,7 +376,7 @@ def test_la_fiche_regle_l_etat_et_l_apparence(atelier):
     d = dessine_dans(srv, page, PETITE)
     choisit(page, "gain")
     lus = cles(page)
-    assert lus[lus.index("vi-when") + 1:lus.index("vi-x")] == ["vi-on", "vi-on-new",          # son VI de rappel, puis son état
+    assert lus[lus.index("vi-when") + 1:lus.index("vi-x")] == ["vi-on", "vi-onClick", "vi-events",          # son VI de rappel, puis son état
                                                                "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-size", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",
                                                                "vi-fill", "vi-border", "vi-borderWidth", "vi-radius"]
     assert fiche_lue(page, "vi-state", "vi-look") == ["État", "Apparence"]
@@ -635,7 +635,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
     expect(item(page, "gain")).to_have_class(a_la_classe("fl-dimmed"))
     # Un texte : ses lettres, puis son état et le reste de son apparence.
     choisit_le_decor(page, "t1", "Texte")
-    assert cles(page) == ["fa-id", "fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
+    assert cles(page) == ["fa-id", "fa-text", "fa-size", "fa-bold", "fa-align", "fa-color", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-italic", "fa-fill", "fa-border",
                           "fa-borderWidth", "fa-radius"]
     assert fiche_lue(page, "fa-size", "fa-bold", "fa-align", "fa-color") == ["", "", "", ""]
     assert [choix_de(page, "fa-" + c) for c in ("bold", "align", "color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"], ["Celle de la fenêtre"] + NOMMEES]
@@ -650,7 +650,7 @@ def test_l_etat_et_l_apparence_sur_la_face_avant(app):
         "22px", "400", "center", "var(--err)", SERIF, "italic"]
     # Un cadre.
     choisit_le_decor(page, "c1", "Cadre")
-    assert cles(page) == ["fa-id", "fa-text", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius"]
+    assert cles(page) == ["fa-id", "fa-text", "fa-onClick", "fa-events", "fa-state", "fa-dimmed", "fa-invisible", "fa-look", "fa-font", "fa-size", "fa-bold", "fa-italic", "fa-ink", "fa-fill", "fa-border", "fa-borderWidth", "fa-radius"]
     assert fiche_lue(page, "fa-bold") == ["1"]
     regle_la_face(page, "fill", "#")
     regle_la_face(page, "fill-hex", "#fff3b0")

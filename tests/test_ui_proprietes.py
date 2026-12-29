@@ -1854,7 +1854,7 @@ def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
     expect(page.locator(".toast")).to_have_count(0)
     page.keyboard.press("Control+z")
     renomme(page, "titre", "entete")
-    dit_et_efface(page, "« titre » devient « entete » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« titre » devient « entete » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
     assert vises(srv, "Main") == ["titre", "barre", "titre"] and vises(srv, "Autre") == ["titre"]          # rien n'est écrit
     expect_no_error(page)
@@ -1866,9 +1866,9 @@ def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
         page.locator(".toast").evaluate_all("(els) => els.forEach((e) => e.remove())")
     # Annuler, rétablir : dans la vue.
     page.keyboard.press("Control+z")
-    dit_et_efface(page, "« entete » devient « titre » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« entete » devient « titre » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     page.keyboard.press("Control+y")
-    dit_et_efface(page, "« titre » devient « entete » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« titre » devient « entete » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     par_le_menu(page, "m-save-all", "fichier")
     expect(page.locator(".tab .dot-dirty")).to_have_count(0)
     assert vises(srv, "Main") == ["entete", "barre", "entete"] and vises(srv, "Autre") == ["entete"] and vises(srv, "Tiers") == ["barre"]
@@ -1883,7 +1883,7 @@ def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
     expect(pin(page, "P", "size")).to_have_count(1)
     ouvre_la_vue(page, "Labo")
     renomme(page, "entete", "mot")
-    dit_et_efface(page, "« entete » devient « mot » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« entete » devient « mot » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     open_vi(page, "Main", project="Labo")
     expect(titre(page)).to_have_text("mot")
     page.keyboard.press("Control+z")
@@ -1898,7 +1898,7 @@ def test_les_noeuds_suivent_un_element_qui_change_d_id(app):  # noqa: F811
     expect(pin(page, "P", "text")).to_have_count(1)
     onglet(page, "Vue web").click()
     renomme(page, "mot", "mots")
-    dit_et_efface(page, "« mot » devient « mots » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« mot » devient « mots » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     open_vi(page, "Main", project="Labo")
     page.keyboard.press("Control+y")
     expect(pin(page, "P", "size")).to_have_count(1)
@@ -1923,7 +1923,7 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
     assert len(retenues) == 1 and onglets(page) == ["Main•", ">Vue web•"]
     retenues.append(None)                                                          # la suite passe sans attendre
     retenues[0].continue_()
-    dit_et_efface(page, "« un » devient « deux » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« un » devient « deux » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     page.unroute_all()
     assert onglets(page) == ["Main•", ">Vue web•", "Autre•"]
     open_vi(page, "Autre", project="Labo")
@@ -1937,7 +1937,7 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
         expect(page.locator(".dialog")).to_have_count(0)
 
     ferme("Vue web", "Fermer")
-    dit_et_efface(page, "« deux » redevient « titre » : les nœuds « Propriétés » de « Main », « Autre » suivent.")
+    dit_et_efface(page, "« deux » redevient « titre » : ce qui le vise dans « Main », « Autre » suit.")
     expect(titre(page, "A")).to_have_text("titre")
     open_vi(page, "Main", project="Labo")
     expect(titre(page)).to_have_text("titre")
@@ -1946,10 +1946,10 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
     # De nouveau ; et tout se ferme, sauf « Main ».
     ouvre_la_vue(page, "Labo")
     renomme(page, "titre", "trois")
-    dit_et_efface(page, "« titre » devient « trois » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« titre » devient « trois » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     idle(page)
     ferme("Main", "Fermer les autres")
-    dit_et_efface(page, "« trois » redevient « titre » : les nœuds « Propriétés » de « Main » suivent.")
+    dit_et_efface(page, "« trois » redevient « titre » : ce qui le vise dans « Main » suit.")
     assert onglets(page) == [">Main•"]
     expect(titre(page)).to_have_text("titre")
     idle(page)
@@ -1957,7 +1957,7 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
     # Enregistrée, la vue se ferme sans rien demander, et les nœuds gardent l'ID nouveau : c'est celui de son fichier.
     ouvre_la_vue(page, "Labo")
     renomme(page, "titre", "quatre")
-    dit_et_efface(page, "« titre » devient « quatre » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« titre » devient « quatre » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     par_le_menu(page, "m-save-all", "fichier")
     expect(page.locator(".tab .dot-dirty")).to_have_count(0)
     idle(page)
@@ -1972,7 +1972,7 @@ def test_un_element_renomme_puis_la_vue_fermee(app):  # noqa: F811
     # Un dernier ID, puis tout se ferme.
     ouvre_la_vue(page, "Labo")
     renomme(page, "quatre", "cinq")
-    dit_et_efface(page, "« quatre » devient « cinq » : les nœuds « Propriétés » de « Main », « Autre » suivent, à enregistrer avec la vue.")
+    dit_et_efface(page, "« quatre » devient « cinq » : ce qui le vise dans « Main », « Autre » suit, à enregistrer avec la vue.")
     idle(page)
     ferme("Vue web", "Tout fermer")
     idle(page)
@@ -2028,10 +2028,10 @@ def test_une_globale_visee_tient_au_projet(app):  # noqa: F811
         page.locator(".dialog button", has_text="Supprimer la variable").click()
 
     open_globals(page, "Labo")
-    expect(usage("g1")).to_have_text("visée par un nœud « Propriétés » dans Autre, Main")
+    expect(usage("g1")).to_have_text("visée dans Autre, Main")
     expect(usage("g2")).to_have_text("pas encore utilisée")
     lien = usage("g1").locator("button.link", has_text="Main")
-    assert lien.get_attribute("title") == "Ouvrir « Main » sur le nœud « Propriétés » qui règle les éléments de cette variable"
+    assert lien.get_attribute("title") == "Ouvrir « Main » sur ce qui y vise les éléments de cette variable : un nœud « Propriétés », une structure d'événements"
     lien.click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Main")
     expect(page.locator(".node.selected")).to_have_attribute("data-id", "PG")
@@ -2049,7 +2049,7 @@ def test_une_globale_visee_tient_au_projet(app):  # noqa: F811
     expect(page.locator('.node[data-id="PG"]')).to_have_count(0)
     save(page)
     open_globals(page, "Labo")
-    expect(usage("g1")).to_have_text("visée par un nœud « Propriétés » dans Autre")
+    expect(usage("g1")).to_have_text("visée dans Autre")
     usage("g1").locator("button.link", has_text="Autre").click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Autre")
     expect(page.locator(".node.selected")).to_have_attribute("data-id", "PA")

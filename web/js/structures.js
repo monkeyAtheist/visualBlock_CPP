@@ -72,8 +72,8 @@ export const STRUCT = {
     title: 'Structure d\'événements',
     frames: 1,
     many: true,
-    keywords: 'événement évènement event IHM interface fenêtre bouton clic geste valeur changée fermée délai timeout attendre scruter callback rappel',
-    description: 'Attend ce que l\'utilisateur fait dans la fenêtre du programme, au lieu de scruter ses commandes. Un cadre par événement : la valeur d\'une commande a changé, la fenêtre se ferme, le délai est écoulé. Elle exécute le cadre de l\'événement arrivé, et lui donne la commande, sa valeur, celle d\'avant et l\'instant du geste. Posée dans une boucle While, elle traite un événement par tour. Ses événements se choisissent dans ses propriétés.',
+    keywords: 'événement évènement event IHM interface fenêtre bouton clic double souris touche focus geste valeur changée fermée délai timeout attendre scruter callback rappel',
+    description: 'Attend ce que l\'utilisateur fait dans la fenêtre du programme, au lieu de scruter ses commandes. Un cadre par événement : la valeur d\'une commande a changé, un clic, un double clic, une touche, le clavier qui vient à un élément ou s\'en va, la fenêtre se ferme, le délai est écoulé. Elle exécute le cadre de l\'événement arrivé, et lui donne l\'élément et l\'instant du geste, puis selon l\'événement la valeur et celle d\'avant, l\'endroit du clic, la touche. Posée dans une boucle While, elle traite un événement par tour. Ses événements se choisissent dans ses propriétés.',
   },
 };
 
@@ -84,7 +84,7 @@ export const MAX_FRAMES = 64;       // cas d'une condition, cadres d'une séquen
 
 // Broches propres aux structures : un tunnel ne peut pas porter ces identifiants.
 export const RESERVED_PINS = new Set(['i', 'n', 'stop', 'sel', 'period', 'count', 'reset', 'elapsed', 'late', 'code', 'message', 'rethrow', 'token', 'lock',
-  'timeout', 'source', 'value', 'before', 'time']);
+  'timeout', 'source', 'value', 'before', 'time', 'what', 'x', 'y', 'key']);
 
 export const isStructure = (node) => !!node && Object.prototype.hasOwnProperty.call(STRUCT, node.type);
 // Une boucle : elle seule porte des registres à décalage et des tunnels indexés.
@@ -147,18 +147,40 @@ export const FIXED = {
       ['time', 'i32', 't', 't : instant du geste, en millisecondes, sur le compteur de « Compteur (ms) »'],
       ['before', null, 'av', 'Valeur d\'avant : celle que la commande avait juste avant le geste'],
       ['value', null, 'v', 'Valeur : celle que l\'utilisateur vient de donner à la commande'],
-      ['source', 'string', 'ab', 'Source : le nom de la commande dont la valeur a changé ; vide pour « fenêtre fermée » et « délai écoulé »'],
+      ['source', 'string', 'ab', 'Source : le nom de la commande, ou de la variable que montre l\'élément ; son ID, s\'il n\'en montre pas ; vide pour la fenêtre'],
     ],
     right: [],
   },
 };
 
-// Hauteur que ces bornes occupent au bas de chaque colonne : rien ne se pose dessus.
-export function cornerReserve(node) {
+// Ce qu'un cadre d'une structure d'événements apprend d'un geste (format 51), au-dessus des quatre bornes que tous ont ; et
+// les gestes qui le donnent.
+const GESTURE_PINS = [
+  ['what', 'string', 'év', 'Événement : « clic », « double clic », « touche », « focus reçu » ou « focus perdu »'],
+  ['y', 'i32', 'y', 'y : où est le clic, en pixels depuis le haut de l\'élément, ou de la fenêtre'],
+  ['x', 'i32', 'x', 'x : où est le clic, en pixels depuis la gauche de l\'élément, ou de la fenêtre'],
+  ['key', 'string', '⌨', 'Touche : « A », « Entrée », « Ctrl+S »…, comme un menu écrit ses raccourcis'],
+];
+const GIVEN_BY = { what: ['click', 'double', 'key', 'focus', 'blur'], x: ['click', 'double'], y: ['click', 'double'], key: ['key'] };
+
+// Les bornes fixes que montre le cadre k d'une structure. Celles d'un geste ne se voient que dans un cadre qui en attend un,
+// ou dont un fil les lit encore : l'analyse dit alors ce qui ne va pas, et le fil se voit.
+export function fixedPins(node, k) {
   const fixed = FIXED[node?.type];
+  const frame = node?.type === 'event' ? node.frames?.[k] : null;
+  if (!frame) return fixed;
+  const given = GESTURE_PINS.filter(([id]) => (frame.values || []).some((e) => GIVEN_BY[id].includes(e.event))
+    || (frame.wires || []).some((w) => w.from[0] === node.id && w.from[1] === id));
+  return { ...fixed, left: [...fixed.left, ...given] };
+}
+
+// Hauteur que ces bornes occupent au bas de chaque colonne : rien ne se pose dessus. Celle d'une structure ne dépend pas du
+// cadre affiché : c'est celle de son cadre qui en montre le plus.
+export function cornerReserve(node) {
   const rows = (list) => (list?.length ? 30 + 20 * list.length : 0);
   if (node?.type === 'for') return { left: 50, right: 50 };   // comme une boucle While : ses deux coins restent libres
-  return { left: rows(fixed?.left), right: rows(fixed?.right) };
+  const frames = node?.type === 'event' && node.frames?.length ? node.frames.map((_, k) => fixedPins(node, k)) : [FIXED[node?.type]];
+  return { left: Math.max(...frames.map((f) => rows(f?.left))), right: Math.max(...frames.map((f) => rows(f?.right))) };
 }
 
 // Plus petite hauteur d'une structure : celle de sa plus haute colonne de bornes, sous la légende.
@@ -382,17 +404,45 @@ export function frameUsers(node, k, viAnalysis) {
 
 // --- Structure d'événements (format 46 des VI) -----------------------------------------------------
 
+// Ce que l'utilisateur fait d'un élément de l'IHM (format 51) : l'événement, la clé de son VI de rappel sur un élément, son
+// nom, s'il se dit aussi de toute la fenêtre, et ce qu'il est. Les mêmes, dans le même ordre, que le cœur (ihmGestures,
+// src/model.cpp).
+export const GESTURES = [
+  ['click', 'onClick', 'clic', true, 'Un clic du bouton principal de la souris, sur l\'élément ou sur ce qu\'il contient'],
+  ['double', 'onDouble', 'double clic', true, 'Un double clic, après les deux clics qui le font'],
+  ['key', 'onKey', 'touche', true, 'Une touche frappée, pendant que l\'élément ou ce qu\'il contient a le clavier'],
+  ['focus', 'onFocus', 'focus reçu', false, 'Le clavier vient à l\'élément, ou à ce qu\'il contient'],
+  ['blur', 'onBlur', 'focus perdu', false, 'Le clavier quitte l\'élément et ce qu\'il contient'],
+];
+export const isGesture = (event) => GESTURES.some(([kind]) => kind === event.event);
+
+// Les clés d'un élément qui nomment un VI de rappel (formats 50 et 51) : son changement, puis ses gestes ; et ceux que nomme
+// un élément, [{ key, vi }], dans cet ordre.
+export const CALLBACK_KEYS = ['on', ...GESTURES.map(([, key]) => key)];
+export const callbacksOf = (item) => CALLBACK_KEYS.filter((key) => typeof item?.[key] === 'string' && item[key]).map((key) => ({ key, vi: item[key] }));
+
+// Ce que concerne un événement : { sort, id } — la commande, ou la variable que montre l'élément (« var ») ; un élément de
+// la vue web, par son ID (« element ») ; un décor de la face-avant (« decor ») —, ou rien : la fenêtre.
+export function eventTarget(event) {
+  const sort = ['var', 'element', 'decor'].find((s) => typeof event[s] === 'string' && event[s]);
+  return sort ? { sort, id: event[sort] } : null;
+}
+
 // Les événements d'un cadre, tels que le cœur les garde (eventValues, src/model.cpp) : la valeur changée d'une commande
-// ({ event: 'value', var, last }), la fenêtre fermée ({ event: 'closed' }), le délai écoulé ({ event: 'timeout' }). Ce
-// qui n'en est pas un est écarté, comme un événement dit deux fois.
+// ({ event: 'value', var, last }), un geste sur un élément ({ event: 'click', element }) ou dans la fenêtre
+// ({ event: 'key' }), la fenêtre fermée ({ event: 'closed' }), le délai écoulé ({ event: 'timeout' }). Ce qui n'en est pas
+// un est écarté, comme un événement dit deux fois.
 export function normalizeEvents(values) {
   const events = [];
   const seen = new Set();
   for (const v of Array.isArray(values) ? values : []) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
     let event = null;
-    if (v.event === 'value' && typeof v.var === 'string' && v.var) event = v.last === true ? { event: 'value', var: v.var, last: true } : { event: 'value', var: v.var };
-    else if (v.event === 'closed' || v.event === 'timeout') event = { event: v.event };
+    const target = eventTarget(v);
+    const gesture = GESTURES.find(([kind]) => kind === v.event);
+    if (v.event === 'value' && target?.sort === 'var') event = v.last === true ? { event: 'value', var: v.var, last: true } : { event: 'value', var: v.var };
+    else if (gesture && target) event = { event: v.event, [target.sort]: target.id };
+    else if (gesture?.[3] || v.event === 'closed' || v.event === 'timeout') event = { event: v.event };
     if (!event || seen.has(eventKey(event))) continue;
     seen.add(eventKey(event));
     events.push(event);
@@ -400,24 +450,39 @@ export function normalizeEvents(values) {
   return events;
 }
 
-// Ce qui fait qu'un événement est le même qu'un autre : sa sorte, et sa commande.
-export const eventKey = (event) => event.event + '\n' + (event.event === 'value' ? event.var : '');
+// Ce qui fait qu'un événement est le même qu'un autre : sa sorte, et ce qu'il concerne.
+export function eventKey(event) {
+  const target = eventTarget(event);
+  return target ? `${event.event}\n${target.sort}\n${target.id}` : event.event;
+}
 
-// Les deux événements qui ne tiennent pas à une commande, et leur nom.
+// Un événement parmi ceux d'un menu ou d'une fiche : l'identifiant d'une commande, « click-Texte1 », « key », « closed ».
+export const eventTag = (event) => [event.event === 'value' ? '' : event.event, eventTarget(event)?.id].filter(Boolean).join('-');
+
+// Les deux événements qui ne tiennent ni à une commande ni à un geste, et leur nom.
 export const WINDOW_EVENTS = [
   ['closed', 'fenêtre fermée', 'L\'utilisateur ferme la fenêtre du programme. Le diagramme a alors dix secondes pour finir de lui-même.'],
   ['timeout', 'délai écoulé', 'Aucun événement n\'est venu dans le délai câblé sur le bord gauche de la structure, en millisecondes.'],
 ];
 
-// Ce qu'un cadre traite, en toutes lettres : « marche, stop : valeur changée ; fenêtre fermée ». nameOf(id) : le nom de
-// la variable qui porte cet identifiant, ou rien si elle n'existe plus. short : pour la légende de la structure, où la
-// place est comptée, « marche, stop, fenêtre fermée » : une commande nommée seule, c'est sa valeur qui a changé.
+// Ce qu'un cadre traite, en toutes lettres : « marche, stop : valeur changée ; Texte1 : clic, touche ; fenêtre fermée ».
+// nameOf(id, sorte) : le nom de la variable, de l'élément ou du décor qui porte cet identifiant (eventTarget), ou rien s'il
+// n'existe plus. short : pour la légende de la structure, où la place est comptée, « marche, stop, Texte1 (clic, touche),
+// fenêtre fermée » : une commande nommée seule, c'est sa valeur qui a changé.
 export function eventsText(frame, nameOf, short = false) {
   const values = frame?.values || [];
-  const commands = values.filter((e) => e.event === 'value').map((e) => nameOf?.(e.var) || 'variable introuvable');
+  const commands = values.filter((e) => e.event === 'value').map((e) => nameOf?.(e.var, 'var') || 'variable introuvable');
+  const touched = new Map();   // chaque élément, avec ses gestes
+  for (const e of values) {
+    const gesture = GESTURES.find(([kind]) => kind === e.event);
+    if (!gesture) continue;
+    const target = eventTarget(e);
+    const name = !target ? 'la fenêtre' : nameOf?.(target.id, target.sort) || (target.sort === 'var' ? 'variable introuvable' : 'élément introuvable');
+    touched.set(name, [...(touched.get(name) || []), gesture[2]]);
+  }
   const others = WINDOW_EVENTS.filter(([kind]) => values.some((e) => e.event === kind)).map(([, label]) => label);
-  if (short) return [...commands, ...others].join(', ');
-  return [...(commands.length ? [commands.join(', ') + ' : valeur changée'] : []), ...others].join(' ; ');
+  if (short) return [...commands, ...[...touched].map(([name, said]) => `${name} (${said.join(', ')})`), ...others].join(', ');
+  return [...(commands.length ? [commands.join(', ') + ' : valeur changée'] : []), ...[...touched].map(([name, said]) => `${name} : ${said.join(', ')}`), ...others].join(' ; ');
 }
 
 // --- Désactivation -------------------------------------------------------------------------------

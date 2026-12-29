@@ -533,6 +533,24 @@ void addTrail(std::string& trails, const std::string& id, const Sample* samples,
     trails += "]}";
 }
 
+// Ce que le programme attend des éléments de son IHM (panel_events.h) : la page n'annonce que cela. Rien n'est attendu : rien
+// n'est dit.
+std::string hears()
+{
+    const std::vector<Listened> all = listened();
+    std::vector<std::string> done;
+    std::string out;
+    for (const Listened& one : all) {
+        if (std::find(done.begin(), done.end(), one.id) != done.end()) continue;
+        done.push_back(one.id);
+        std::string words;
+        for (const Listened& same : all)
+            if (same.id == one.id) words += (words.empty() ? "" : ",") + quoted(gestureWord(same.kind));
+        out += (out.empty() ? "" : ",") + quoted(one.id) + ":[" + words + "]";
+    }
+    return out.empty() ? out : ",\"hears\":{" + out + "}";
+}
+
 std::string collect(std::uint64_t since, bool final)
 {
     Registry& r = registry();
@@ -577,6 +595,7 @@ std::string collect(std::uint64_t since, bool final)
         if (!r.error.empty()) more += ",\"error\":" + quoted(r.error);
         if (r.closing) more += ",\"closing\":true";
     }
+    if (since == 0) more += hears();
     return "{\"version\":" + std::to_string(version) + ",\"done\":" + (final ? "true" : "false") + ",\"code\":" + std::to_string(code) +
            ",\"values\":{" + values + "}" + (trails.empty() ? "" : ",\"trails\":{" + trails + "}") + more + "}";
 }
@@ -620,6 +639,33 @@ std::string state(std::uint64_t since, bool& final)
     return text;
 }
 
+// Ce que l'utilisateur a fait d'un élément (panel_events.h) : un clic, une touche, le clavier qui y vient ou s'en va. id : la
+// cible, telle que « hears » l'a dite ; « shown » : la variable que montre cet élément, s'il en montre une.
+std::string gesture(const std::vector<Member>& members, const std::string& id, const std::string& wordText)
+{
+    std::string word;
+    Gesture done;
+    if (stringOf(wordText, word)) done.kind = gestureKind(word);
+    if (word.empty() || !isGesture(done.kind)) return failure("la demande annonce un geste inconnu");
+    const auto number = [&](const char* name) {
+        const std::string* v = memberOf(members, name);
+        const double read = v ? std::strtod(v->c_str(), nullptr) : 0.0;
+        return read > -1e6 && read < 1e6 ? static_cast<int>(read) : 0;
+    };
+    done.x = number("x");
+    done.y = number("y");
+    if (const std::string* key = memberOf(members, "key"); key && (!stringOf(*key, done.key) || done.key.size() > 64)) return failure("la demande ne dit pas quelle touche");
+    std::string shown = id;
+    if (const std::string* other = memberOf(members, "shown"); other && !stringOf(*other, shown)) return failure("la demande ne dit pas quelle variable montre l'élément");
+    Registry& r = registry();
+    const std::lock_guard<std::mutex> lock(r.mu);
+    const Slot* slot = nullptr;
+    for (const Slot* s : r.slots)
+        if (s->id == shown) slot = s;
+    if (!userGesture(id, done, slot)) return failure("rien n'attend ce geste");
+    return "{\"ok\":true}";
+}
+
 std::string set(const std::string& body)
 {
     std::vector<Member> members;
@@ -627,6 +673,7 @@ std::string set(const std::string& body)
     const std::string* idText = memberOf(members, "id");
     std::string id;
     if (!idText || !stringOf(*idText, id)) return failure("la demande ne dit pas quelle commande régler");
+    if (const std::string* word = memberOf(members, "event")) return gesture(members, id, *word);
     const auto flag = [&](const char* name) {
         const std::string* v = memberOf(members, name);
         return v && *v == "true";

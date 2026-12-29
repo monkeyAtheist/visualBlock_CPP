@@ -16,7 +16,8 @@ Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le d
 dans une fenêtre : la structure d'événements, faite ce jour-là et dans `main` le 29 à 11 h 24 (temps universel), puis
 les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent. Le nœud « Propriétés » est fait depuis
 le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitôt, et ses retours en ont changé l'aspect,
-dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, sur une branche.
+dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, et dans `main` à 20 h 52 ; les gestes sur un
+élément — clic, double clic, touche, focus — les suivent, le soir même.
 
 ## Où on en est
 
@@ -51,7 +52,8 @@ dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, sur un
 | Des éléments de plus pour une IHM, cinquième lot, sur la face-avant d'un VI : la même barre de menus, ajoutée au clic droit sur la feuille ; collée au bord de la fenêtre du programme, d'un panneau ou d'onglets ; l'article choisi écrit son nom dans une commande de texte, que la feuille montre ou non. Le format 49 des VI | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 17 h 35 (temps universel) |
 | Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 19 h 08 (temps universel) |
 | Les VI de rappel : une commande de l'IHM nomme un VI du projet, que le programme appelle à chaque geste — sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 20 h 52 (temps universel) |
-| La fenêtre de bureau : le même tableur et le même arbre, à la souris, au doigt et au clavier, comme dans la page ; copier et coller avec les autres programmes du poste ; les bulles d'aide | après la 0.62.0, sans numéro encore | 29 décembre |
+| La fenêtre de bureau : le même tableur et le même arbre, à la souris, au doigt et au clavier, comme dans la page ; copier et coller avec les autres programmes du poste ; les bulles d'aide | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 21 h 25 (temps universel) |
+| Les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou qui s'en va, reçus par une structure d'événements ou par un VI de rappel, sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre |
 
 ## Ce qu'il a écrit
 
@@ -698,8 +700,9 @@ est choisi sans lui (décisions 360 à 384).
 - Recevoir dans le diagramme ce que l'utilisateur fait dans une fenêtre, seconde des deux façons qu'il a choisies (28
   décembre, sa demande de 20 h 26 : « associer une fonction de callback (un VI) au déclenchement d'un action sur le
   controle ») : les VI de rappel, comme les fonctions de rappel de LabWindows/CVI, pour l'événement « la valeur a
-  changé », sur la face-avant et dans une vue web dessinée, sa fenêtre de bureau comprise. Fait le 29 décembre, sur une
-  branche ; pas encore dans `main`.
+  changé », sur la face-avant et dans une vue web dessinée, sa fenêtre de bureau comprise. Dans `main` le 29 décembre à
+  20 h 52. Puis, pour les deux façons, les gestes sur un élément : un clic, un double clic, une touche, le clavier qui y
+  vient ou s'en va (29 décembre).
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -2069,7 +2072,7 @@ faisant, sans lui, et dit à la livraison ; les trois premières lui ont été a
 334. **Une page écrite à la main n'appelle aucun VI** : rien n'y dit quelle commande est quel élément. « Reprendre la
      page à la main » le dit avant de le faire.
 335. **« Nouveau VI de rappel… » crée le VI**, ses quatre entrées déjà lues sur son diagramme, le donne à la commande,
-     et l'ouvre. Nom proposé : « Au changement de consigne ».
+     et l'ouvre. Nom proposé : « Au changement de consigne ». (Depuis la décision 356, « Nouveau VI… », dans la liste.)
 336. **Dans l'arborescence, un VI de rappel se range sous le VI dont l'IHM l'appelle**, comme un sous-VI.
 337. **Un VI de rappel renommé est suivi** par les commandes qui le nomment, dans les faces-avant et dans la vue ;
      **supprimé, il est signalé**, et rien ne se récrit.
@@ -2089,6 +2092,49 @@ faisant, sans lui, et dit à la livraison ; les trois premières lui ont été a
      leur variable, comme pour une commande : sans elle, ou quand elle est un indicateur, il ne serait jamais appelé, et
      l'outil le dit. Un VI par barre, pas un par article. Cette variable, la feuille n'a pas à la montrer, ni le
      diagramme à la lire : le VI de rappel suffit à la garder dans le VI.
+
+Les gestes sur un élément, le 29 décembre : la suite des deux façons, dans la même annonce de 9 h 33 — « Le clic, la
+touche et le focus viendront après » —, restée sans réponse. Tranché en le faisant, sans lui, et dit à la livraison.
+
+344. **Cinq gestes de plus, sur n'importe quel élément** : le clic, le double clic, la touche, le focus reçu, le focus
+     perdu. Un texte, une image, un voyant, un panneau en ont comme une commande : cliquer un titre est aussi « un
+     action sur le controle ».
+345. **Les deux façons les reçoivent**, avec les mêmes règles : un cadre de la structure d'événements en attend, à côté
+     des valeurs changées ; et la fiche d'un élément nomme un VI de rappel pour chacun — « Au clic », « Au double
+     clic », « À une touche », « Au focus reçu », « Au focus perdu ».
+346. **Dans une structure, un geste se choisit par l'élément** : par la variable qu'il montre, s'il en montre une — tous
+     les éléments qui la montrent y répondent —, sinon par son ID. Le clic, le double clic et la touche s'attendent
+     aussi dans toute la fenêtre.
+347. **Un geste ne porte pas de valeur.** Le cadre lit ce qu'il attendait — la variable par son nom, l'élément par son
+     ID —, le geste en un mot, l'endroit d'un clic, la touche ; la valeur se lit par la variable. Un VI de rappel, qui
+     ne voit pas les variables du VI principal, reçoit, lui, ce que vaut celle que montre l'élément.
+348. **Le clic vient après ce qu'il règle** : un bouton cliqué change de valeur, puis dit son clic. Un programme qui
+     attend les deux reçoit deux événements, toujours dans cet ordre.
+349. **Un geste vaut pour l'élément où il est fait, puis pour ce qui le contient**, de l'intérieur vers le dehors, puis
+     pour la fenêtre : cliquer un voyant posé dans un panneau, c'est aussi cliquer le panneau. Le clavier ne quitte pas
+     un panneau tant qu'il passe d'un de ses éléments à l'autre.
+350. **Un clic est celui du bouton principal, ou du doigt**, sans avoir glissé de plus de quatre pixels. Ni le clic
+     droit, ni la souris qui passe, ni la molette : ils demanderaient un menu à dérouler, ou feraient des centaines
+     d'événements par seconde.
+351. **Une touche se dit comme un menu écrit ses raccourcis** : « A », « Entrée », « Ctrl+S », « Maj+Tab » ; un autre
+     caractère, tel qu'il s'écrit. Ce sont les noms de « Touche enfoncée ? » et d'« Appuyer sur des touches ».
+352. **Une touche que le programme attend est à lui** : F5 ne recharge plus la page, Ctrl+S n'ouvre plus rien. Ce qui
+     sert à écrire dans un champ — copier, coller, tout sélectionner, annuler — reste au champ. Dans l'éditeur, une
+     touche n'est au VI qui tourne que sur sa face-avant, et les raccourcis de l'éditeur lui restent tous.
+353. **La touche et le focus viennent à ce qui prend le clavier** : une commande, une liste, un graphe, un tableur, un
+     arbre, et ce qui les contient. La fiche d'un texte, d'un voyant n'offre pas ces champs, et la vérification signale
+     un geste qui ne viendra jamais — celui-là, ou celui d'un élément qu'aucune IHM ne montre.
+354. **Un texte, un cadre dont on attend un clic prennent la souris**, et la flèche y devient une main. Sans cela ils la
+     laissent, comme avant, à ce qu'ils couvrent.
+355. **Un élément grisé n'annonce rien** ; une page écrite à la main et l'aperçu d'une vue non plus. La fenêtre
+     n'annonce que ce que le programme attend : elle l'apprend de lui en s'ouvrant.
+356. **La fiche reste courte** : « Au clic » s'y voit toujours, les autres sous « Autres événements… », et un champ qui
+     sert reste montré. « Nouveau VI… » passe à la fin de la liste, à la place du bouton de la décision 335 : il y en
+     aurait eu un par champ.
+357. **Le format 51 des VI et le format 9 de la vue web**, pour qui se sert d'un geste, et pour lui seul ; le 8 est
+     celui du tableur et de l'arbre.
+358. **Copiés dans un autre VI, un cadre et un nœud « Propriétés » y visent le décor du même ID**, ou disent qu'il n'y
+     en a pas. Le nœud visait jusque-là, sans rien dire, le décor que le fichier de cet autre VI numérote pareil.
 
 Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
 du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
@@ -2240,16 +2286,22 @@ le faisant, sans lui, et dit à la livraison.
   « Value (Signaling) » — ; des événements que le diagramme fabrique lui-même.
 - Les VI de rappel (décisions 320 à 343), à lui montrer sous son Windows et dans Edge avec `DemoRappels` : tourner
   « consigne », presser « Marche », « Arrêt », puis « Quitter » ; fermer la fenêtre par sa croix ; et dans l'éditeur, le
-  champ « Au changement » et « Nouveau VI de rappel… » ; rien de cela n'a été vu ailleurs que dans Chromium, et sous
+  champ « Au changement » et « Nouveau VI… » ; rien de cela n'a été vu ailleurs que dans Chromium, et sous
   Wine pour le programme. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : les entrées reconnues à leur
   nom (décision 321) ; un VI appelé seulement quand le diagramme exécute l'IHM (décision 323), un à la fois (décision
   324) ; « Quitter l'IHM », qui ne ferme pas la fenêtre (décision 325) ; pas de VI de rappel pour la fermeture (décision
   326). Ce que le lot ne fait pas, et qu'il peut demander : un VI de rappel qui refuse le geste, ou qui refuse la
   fermeture ; un VI pour toutes les commandes à la fois, posé une fois.
-- La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : les événements propres à un
-  élément — le clic, la touche, le focus —, pour la structure comme pour les VI de rappel ; le nœud « Méthode ». Les
-  raccords de la fenêtre de bureau aux événements et au nœud « Propriétés » sont faits (décisions 302 et 303), et les VI
-  de rappel n'en demandaient pas.
+- Les gestes sur un élément (décisions 344 à 358), à lui montrer sous son Windows et dans Edge : un clic sur un texte,
+  un double clic, une touche, dans une structure d'événements et par un VI de rappel, dans la fenêtre du navigateur et
+  dans celle de bureau. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un geste qui vaut aussi pour ce
+  qui contient l'élément (décision 349) ; les touches que le programme prend au navigateur (décision 352) ; un texte qui
+  prend la souris dès qu'on en attend un clic (décision 354). Ce que le lot ne fait pas, et qu'il peut demander : le
+  clic droit, avec un menu à dérouler ; la souris qui entre, qui sort, qui passe ; la molette ; un VI de rappel pour
+  toute la fenêtre.
+- La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : le nœud « Méthode ». Les raccords
+  de la fenêtre de bureau aux événements et au nœud « Propriétés » sont faits (décisions 302 et 303), et les VI de
+  rappel n'en demandaient pas ; les gestes sur un élément, si (`desktop_transport.cpp`).
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

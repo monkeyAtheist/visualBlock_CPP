@@ -1,0 +1,146 @@
+{
+  "format": 51,
+  "description": "Un robot sur un plan, qu'on mène à la souris et au clavier : un clic l'envoie là où l'on clique, un double clic le ramène au centre, les flèches le décalent.\nUne structure d'événements attend ces gestes sur le plan et dans la fenêtre ; un nœud « Propriétés » déplace le robot. Sa face-avant (Ctrl+E) est l'IHM du programme : F5 le lance dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "quitter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v2", "name": "cible x", "type": "i32", "scope": "out", "default": 160},
+    {"id": "v3", "name": "cible y", "type": "i32", "scope": "out", "default": 125},
+    {"id": "v4", "name": "dernier geste", "type": "string", "scope": "out", "default": ""},
+    {"id": "v5", "name": "touche", "type": "string", "scope": "out", "default": ""},
+    {"id": "v6", "name": "x", "type": "f64", "scope": "local", "default": 160},
+    {"id": "v7", "name": "y", "type": "f64", "scope": "local", "default": 125}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "panel", "name": "Plan", "x": 20, "y": 20, "w": 320, "h": 250},
+    {"id": "d2", "kind": "text", "name": "Robot", "in": "d1", "x": 148, "y": 113, "w": 24, "h": 24, "text": "R", "bold": true, "align": "center", "color": "#ffffff", "fill": "blue", "radius": 12},
+    {"id": "d3", "kind": "frame", "name": "Cadre1", "x": 360, "y": 20, "w": 260, "h": 300, "text": "Ce que le diagramme a reçu"},
+    {"id": "d4", "kind": "text", "name": "Aide", "x": 20, "y": 284, "w": 320, "text": "Cliquez sur le plan : le robot y va. Un double clic le ramène au centre, les flèches le déplacent.", "size": 12, "bold": false},
+    {"var": "v4", "x": 380, "y": 50, "w": 220},
+    {"var": "v5", "x": 380, "y": 120, "w": 220},
+    {"var": "v2", "x": 380, "y": 190, "w": 100, "unit": "px"},
+    {"var": "v3", "x": 500, "y": 190, "w": 100, "unit": "px"},
+    {"var": "v1", "x": 380, "y": 264, "w": 220, "style": "button", "action": "latch-release", "text": "Quitter"}
+  ], "ihm": {"on": true, "title": "Le robot suit vos gestes", "zone": {"x": 10, "y": 10, "w": 620, "h": 320}, "end": "close", "stop": "v1", "fit": "scale"}},
+  "diagram": {
+    "nodes": [
+      {"id": "c0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Des gestes sur un élément : un clic, un double clic sur le plan, une touche. Personne ne règle rien ; le diagramme les reçoit quand même."}},
+      {"id": "c1", "type": "comment", "x": 40, "y": 40, "props": {"text": "Les flèches de la légende montrent les cinq cadres de la structure ; ses propriétés disent ce que chacun attend."}},
+      {"id": "L", "type": "while", "x": 40, "y": 80, "w": 760, "h": 420, "tunnels": [], "frames": [
+        {"nodes": [
+          {"id": "d", "type": "const.i32", "x": 30, "y": 60, "props": {"value": 30}},
+          {"id": "E", "type": "event", "x": 130, "y": 40, "w": 540, "h": 320, "tunnels": [{"id": "t1", "kind": "out", "y": 60}], "frames": [
+            {"values": [{"event": "click", "decor": "d1"}], "nodes": [
+              {"id": "a0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Un clic sur le plan : x et y disent où, depuis son coin."}},
+              {"id": "a1", "type": "var", "x": 220, "y": 110, "props": {"var": "v2", "access": "write"}},
+              {"id": "a2", "type": "var", "x": 220, "y": 150, "props": {"var": "v3", "access": "write"}},
+              {"id": "a3", "type": "var", "x": 220, "y": 200, "props": {"var": "v4", "access": "write"}}
+            ], "wires": [
+              {"id": "w10", "from": ["E", "x"], "to": ["a1", "in"]},
+              {"id": "w11", "from": ["E", "y"], "to": ["a2", "in"]},
+              {"id": "w12", "from": ["E", "what"], "to": ["a3", "in"]}
+            ]},
+            {"values": [{"event": "double", "decor": "d1"}], "nodes": [
+              {"id": "m0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Un double clic : le robot retourne au centre."}},
+              {"id": "m5", "type": "comment", "x": 70, "y": 40, "props": {"text": "Les deux clics qui le font sont passés avant, par l'autre cadre."}},
+              {"id": "m1", "type": "const.i32", "x": 110, "y": 80, "props": {"value": 160}},
+              {"id": "m2", "type": "const.i32", "x": 110, "y": 120, "props": {"value": 125}},
+              {"id": "m3", "type": "var", "x": 220, "y": 80, "props": {"var": "v2", "access": "write"}},
+              {"id": "m4", "type": "var", "x": 220, "y": 120, "props": {"var": "v3", "access": "write"}},
+              {"id": "m6", "type": "var", "x": 220, "y": 200, "props": {"var": "v4", "access": "write"}}
+            ], "wires": [
+              {"id": "w20", "from": ["m1", "out"], "to": ["m3", "in"]},
+              {"id": "w21", "from": ["m2", "out"], "to": ["m4", "in"]},
+              {"id": "w22", "from": ["E", "what"], "to": ["m6", "in"]}
+            ]},
+            {"values": [{"event": "key"}], "nodes": [
+              {"id": "t0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Une touche, où que soit le clavier dans la fenêtre : les flèches déplacent la cible."}},
+              {"id": "K", "type": "case", "x": 170, "y": 44, "w": 330, "h": 110, "props": {"selector": "string", "shown": 0}, "tunnels": [], "frames": [
+                {"values": ["Gauche"], "nodes": [
+                  {"id": "kg1", "type": "var", "x": 20, "y": 40, "props": {"var": "v2", "access": "read"}},
+                  {"id": "kg2", "type": "const.i32", "x": 20, "y": 74, "props": {"value": 20}},
+                  {"id": "kg3", "type": "num.sub", "x": 130, "y": 40},
+                  {"id": "kg4", "type": "var", "x": 200, "y": 50, "props": {"var": "v2", "access": "write"}}
+                ], "wires": [
+                  {"id": "wkg1", "from": ["kg1", "out"], "to": ["kg3", "x"]},
+                  {"id": "wkg2", "from": ["kg2", "out"], "to": ["kg3", "y"]},
+                  {"id": "wkg3", "from": ["kg3", "out"], "to": ["kg4", "in"]}
+                ]},
+                {"values": ["Droite"], "nodes": [
+                  {"id": "kd1", "type": "var", "x": 20, "y": 40, "props": {"var": "v2", "access": "read"}},
+                  {"id": "kd2", "type": "const.i32", "x": 20, "y": 74, "props": {"value": 20}},
+                  {"id": "kd3", "type": "num.add", "x": 130, "y": 40},
+                  {"id": "kd4", "type": "var", "x": 200, "y": 50, "props": {"var": "v2", "access": "write"}}
+                ], "wires": [
+                  {"id": "wkd1", "from": ["kd1", "out"], "to": ["kd3", "x"]},
+                  {"id": "wkd2", "from": ["kd2", "out"], "to": ["kd3", "y"]},
+                  {"id": "wkd3", "from": ["kd3", "out"], "to": ["kd4", "in"]}
+                ]},
+                {"values": ["Haut"], "nodes": [
+                  {"id": "kh1", "type": "var", "x": 20, "y": 40, "props": {"var": "v3", "access": "read"}},
+                  {"id": "kh2", "type": "const.i32", "x": 20, "y": 74, "props": {"value": 20}},
+                  {"id": "kh3", "type": "num.sub", "x": 130, "y": 40},
+                  {"id": "kh4", "type": "var", "x": 200, "y": 50, "props": {"var": "v3", "access": "write"}}
+                ], "wires": [
+                  {"id": "wkh1", "from": ["kh1", "out"], "to": ["kh3", "x"]},
+                  {"id": "wkh2", "from": ["kh2", "out"], "to": ["kh3", "y"]},
+                  {"id": "wkh3", "from": ["kh3", "out"], "to": ["kh4", "in"]}
+                ]},
+                {"values": ["Bas"], "nodes": [
+                  {"id": "kb1", "type": "var", "x": 20, "y": 40, "props": {"var": "v3", "access": "read"}},
+                  {"id": "kb2", "type": "const.i32", "x": 20, "y": 74, "props": {"value": 20}},
+                  {"id": "kb3", "type": "num.add", "x": 130, "y": 40},
+                  {"id": "kb4", "type": "var", "x": 200, "y": 50, "props": {"var": "v3", "access": "write"}}
+                ], "wires": [
+                  {"id": "wkb1", "from": ["kb1", "out"], "to": ["kb3", "x"]},
+                  {"id": "wkb2", "from": ["kb2", "out"], "to": ["kb3", "y"]},
+                  {"id": "wkb3", "from": ["kb3", "out"], "to": ["kb4", "in"]}
+                ]},
+                {"values": [], "default": true, "nodes": [
+                  {"id": "k0", "type": "comment", "x": 20, "y": 40, "props": {"text": "Les autres touches ne déplacent rien."}}
+                ], "wires": []}
+              ]},
+              {"id": "t1", "type": "var", "x": 220, "y": 180, "props": {"var": "v5", "access": "write"}},
+              {"id": "t2", "type": "var", "x": 220, "y": 214, "props": {"var": "v4", "access": "write"}}
+            ], "wires": [
+              {"id": "w30", "from": ["E", "key"], "to": ["K", "sel"]},
+              {"id": "w31", "from": ["E", "key"], "to": ["t1", "in"]},
+              {"id": "w32", "from": ["E", "what"], "to": ["t2", "in"]}
+            ]},
+            {"values": [{"event": "value", "var": "v1"}, {"event": "closed"}], "nodes": [
+              {"id": "q0", "type": "comment", "x": 70, "y": 16, "props": {"text": "« Quitter », ou la fenêtre fermée : la boucle finit."}},
+              {"id": "q1", "type": "const.bool", "x": 460, "y": 50, "props": {"value": true}}
+            ], "wires": [
+              {"id": "w40", "from": ["q1", "out"], "to": ["E", "t1"]}
+            ]},
+            {"values": [{"event": "timeout"}], "nodes": [
+              {"id": "r0", "type": "comment", "x": 70, "y": 16, "props": {"text": "Trente millisecondes sans geste : le robot fait un pas vers sa cible."}},
+              {"id": "r9", "type": "comment", "x": 70, "y": 40, "props": {"text": "Le nœud « Propriétés » le déplace : il règle la gauche et le haut de ce texte."}},
+              {"id": "r1", "type": "var", "x": 70, "y": 80, "props": {"var": "v6", "access": "read"}},
+              {"id": "r2", "type": "var", "x": 70, "y": 114, "props": {"var": "v2", "access": "read"}},
+              {"id": "r3", "type": "subvi", "x": 190, "y": 74, "props": {"vi": "Avancer"}},
+              {"id": "r4", "type": "var", "x": 330, "y": 80, "props": {"var": "v6", "access": "write"}},
+              {"id": "r5", "type": "var", "x": 70, "y": 190, "props": {"var": "v7", "access": "read"}},
+              {"id": "r6", "type": "var", "x": 70, "y": 224, "props": {"var": "v3", "access": "read"}},
+              {"id": "r7", "type": "subvi", "x": 190, "y": 184, "props": {"vi": "Avancer"}},
+              {"id": "r8", "type": "var", "x": 330, "y": 190, "props": {"var": "v7", "access": "write"}},
+              {"id": "P", "type": "ihmprop", "x": 430, "y": 120, "props": {"items": ["=x", "=y"], "decor": "d2"}}
+            ], "wires": [
+              {"id": "w50", "from": ["r1", "out"], "to": ["r3", "v1"]},
+              {"id": "w51", "from": ["r2", "out"], "to": ["r3", "v2"]},
+              {"id": "w52", "from": ["r3", "v3"], "to": ["r4", "in"]},
+              {"id": "w53", "from": ["r3", "v4"], "to": ["P", "=x"]},
+              {"id": "w54", "from": ["r5", "out"], "to": ["r7", "v1"]},
+              {"id": "w55", "from": ["r6", "out"], "to": ["r7", "v2"]},
+              {"id": "w56", "from": ["r7", "v3"], "to": ["r8", "in"]},
+              {"id": "w57", "from": ["r7", "v4"], "to": ["P", "=y"]}
+            ]}
+          ]}
+        ], "wires": [
+          {"id": "w1", "from": ["d", "out"], "to": ["E", "timeout"]},
+          {"id": "w2", "from": ["E", "t1"], "to": ["L", "stop"]}
+        ]}
+      ]}
+    ],
+    "wires": []
+  }
+}

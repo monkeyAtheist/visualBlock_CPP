@@ -155,6 +155,15 @@ std::string specializeFrameLabel(const Diagram& frame)
     return s.empty() ? "sans type" : s;
 }
 
+bool eventGives(const std::vector<EventWish>& events, const std::string& pin)
+{
+    return std::any_of(events.begin(), events.end(), [&](const EventWish& w) {
+        if (!ihmGesture(w.kind)) return false;
+        if (pin == kPinEventX || pin == kPinEventY) return w.kind == "click" || w.kind == "double";
+        return pin == kPinEventKey ? w.kind == "key" : pin == kPinEventWhat;
+    });
+}
+
 bool ProjectAnalysis::hasErrors(const std::string& vi) const
 {
     for (const Diagnostic& d : diagnostics)
@@ -4247,6 +4256,11 @@ private:
             info.innerSources.push_back(makePin(kPinEventValue, "valeur", Type::Unknown));
             info.innerSources.push_back(makePin(kPinEventBefore, "valeur d'avant", Type::Unknown));
             info.innerSources.push_back(makePin(kPinEventTime, "instant (ms)", Type::I32));
+            // Un geste (format 51) : lequel, l'endroit d'un clic, la touche.
+            info.innerSources.push_back(makePin(kPinEventWhat, "événement", Type::String));
+            info.innerSources.push_back(makePin(kPinEventX, "x", Type::I32));
+            info.innerSources.push_back(makePin(kPinEventY, "y", Type::I32));
+            info.innerSources.push_back(makePin(kPinEventKey, "touche", Type::String));
         }
         if (info.kind == NodeKind::Try) {
             info.innerSources.push_back(makePin(kPinErrorCode, "code de l'erreur", Type::I32));
@@ -6533,6 +6547,10 @@ private:
                 w.last = w.kind == kEventValue && e["last"].asBool(false);
                 std::string what = w.kind == kEventClosed ? "« fenêtre fermée »" : "« délai écoulé »";
                 Type type = Type::Unknown;
+                if (const IhmGesture* gesture = ihmGesture(w.kind)) {
+                    if (!aimGesture(vi, va, n, e, *gesture, w)) continue;
+                    what = std::string("« ") + gesture->said + " » de " + (w.said.empty() ? "la fenêtre" : "« " + w.said + " »");
+                }
                 if (w.kind == kEventValue) {
                     const auto found = va.vars.find(w.var);
                     if (found == va.vars.end()) {
@@ -6558,7 +6576,7 @@ private:
                     }
                     type = v.type;
                 }
-                const auto first = taken.insert({w.kind + "\n" + w.var, f});
+                const auto first = taken.insert({w.kind + "\n" + w.var + "\n" + w.element + "\n" + w.decor, f});
                 if (!first.second) {
                     // Deux fois dans le même cadre : la lecture du VI l'a déjà écarté ; ici, deux cadres.
                     error(vi.name, n.id, "L'événement " + what + " est traité par deux cadres de la structure d'événements : un seul peut le recevoir.");
@@ -6583,11 +6601,61 @@ private:
                                  "événement, dans les propriétés de la structure.");
     }
 
+    // L'élément dont un cadre attend un geste (format 51) : w.var, w.element ou w.decor, et w.said, comme on le dit ; rien :
+    // la fenêtre. Faux, et l'erreur est dite, s'il n'existe plus. Qu'une IHM le montre, qu'il prenne le clavier :
+    // checkIhmGestures (view.cpp) le dit, une fois tous les VI analysés.
+    bool aimGesture(const Vi& vi, const ViAnalysis& va, const Node& n, const Json& e, const IhmGesture& gesture, EventWish& w)
+    {
+        const std::string awaits = std::string("Un cadre de la structure d'événements attend « ") + gesture.said + " »";
+        const std::string cure = " : retirez cet événement du cadre.";
+        w.var = e[kIhmPropVar].asString();
+        w.element = e[kIhmPropElement].asString();
+        w.decor = e[kIhmPropDecor].asString();
+        if (!w.var.empty()) {
+            // Une variable du VI, ou une globale du projet, dont ce VI ne lit peut-être pas la valeur.
+            const auto v = va.vars.find(w.var);
+            const auto g = result_.globals.find(w.var);
+            if (v == va.vars.end() && g == result_.globals.end()) {
+                error(vi.name, n.id, awaits + " d'une variable qui n'existe plus" + cure);
+                return false;
+            }
+            w.said = v != va.vars.end() ? v->second.name : g->second.name;
+        } else if (!w.element.empty()) {
+            w.said = w.element;
+            // Le projet a une vue dessinée : elle a cet élément, ou la structure est en erreur.
+            if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
+                std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == w.element; })) {
+                error(vi.name, n.id, awaits + " de « " + w.element + " », un élément que la vue web « " + project_.view.name + " » n'a pas, ou n'a plus : retirez "
+                                         "cet événement du cadre, ou redonnez cet ID à l'élément, dans l'éditeur de la vue.");
+                return false;
+            }
+        } else if (!w.decor.empty()) {
+            if (std::none_of(vi.panel.begin(), vi.panel.end(), [&](const PanelItem& item) { return item.id == w.decor; })) {
+                error(vi.name, n.id, awaits + " d'un décor qui n'est pas, ou n'est plus, sur la face-avant de ce VI" + cure);
+                return false;
+            }
+            w.said = faceDecorSaid(vi, w.decor);
+        }
+        return true;
+    }
+
     // Ce qu'un cadre lit de son événement, une fois les cadres analysés : la valeur et celle d'avant ne se lisent que là
-    // où elles ont un type. Et le délai : un cadre « délai écoulé » ne s'exécute que s'il est câblé.
+    // où elles ont un type, et ce que dit un geste que là où il y en a un. Et le délai : un cadre « délai écoulé » ne
+    // s'exécute que s'il est câblé.
     void typeEvents(const Vi& vi, const ViAnalysis& va, NodeInfo& info)
     {
         const Node& n = *info.node;
+        for (std::size_t f = 0; f < info.events.size() && f < info.innerReads.size(); ++f) {
+            for (const char* pin : {kPinEventWhat, kPinEventX, kPinEventY, kPinEventKey}) {
+                if (!info.innerReads[f].count(pin) || eventGives(info.events[f], pin)) continue;
+                const std::string where = " ne se lit pas dans le cadre " + std::to_string(f + 1) + " de la structure d'événements : ce cadre ";
+                error(vi.name, n.id,
+                      pin == std::string(kPinEventWhat)  ? "« événement »" + where + "n'attend ni clic, ni touche."
+                      : pin == std::string(kPinEventKey) ? "La touche" + where + "n'en attend aucune."
+                                                         : "L'endroit du clic" + where + "n'en attend aucun.",
+                      pin);
+            }
+        }
         for (std::size_t f = 0; f < n.frames.size() && f < info.innerReads.size(); ++f) {
             if (isConcrete(info.eventValue[f])) continue;
             for (const char* pin : {kPinEventValue, kPinEventBefore}) {

@@ -63,18 +63,25 @@ def test_la_table_se_tient():
     pouvoir l'écrire, parce qu'il est fixé quand la fenêtre se dessine, le dit (« live » : false). Une forme arrivée au format 4,
     ou après lui, nomme une forme plus ancienne qui convient aux mêmes variables (« fallback ») : c'est elle qu'une fenêtre
     qui ne sait pas la dessiner montre à sa place. Chaque forme convient à quelque chose. « events » : ce que fait
-    l'utilisateur d'un élément lié à une commande, d'une barre de menus ou d'onglets, et la clé qui nomme alors son VI de
-    rappel ; ce n'est pas un réglage, et elle ne porte le nom d'aucun."""
+    l'utilisateur d'un élément, et la clé qui nomme alors son VI de rappel ; un geste dit aussi sa sorte (« event »), celle
+    des événements d'une structure, et son nom court (« said ») ; ce n'est pas un réglage, et aucune clé ne porte le nom d'un
+    réglage."""
     assert TABLE["format"] == 1 and set(TABLE) == {"format", "about", "colors", "keys", "common", "events", "forms", "decors", "fits"}
-    assert TABLE["events"] == {"on": {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
-                                                                       "pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel."}}
+    gestes = dict(TABLE["events"])
+    assert list(gestes) == ["on", "onClick", "onDouble", "onKey", "onFocus", "onBlur"]
+    assert gestes.pop("on") == {"name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, "
+                                                                 "pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel."}
+    assert [(g["name"], g["event"], g["said"]) for g in gestes.values()] == [
+        ("Au clic", "click", "clic"), ("Au double clic", "double", "double clic"), ("À une touche", "key", "touche"),
+        ("Au focus reçu", "focus", "focus reçu"), ("Au focus perdu", "blur", "focus perdu")]
+    assert all(set(g) == {"name", "event", "said", "hint"} and g["hint"].startswith("Le VI du projet appelé ") and g["hint"].endswith(".") for g in gestes.values())
     assert not set(TABLE["events"]) & (set(TABLE["keys"]) | set(TABLE["common"]) | {"id", "kind", "var", "global", "role", "style"})
     assert TABLE["colors"] == [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]]
     cles, formes, decors = TABLE["keys"], TABLE["forms"], TABLE["decors"]
     assert not set(formes) & set(decors)
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():
-        assert set(ligne) <= {"name", "a", "since", "fallback", "size", "upright", "keys", "defaults"}, nom
+        assert set(ligne) <= {"name", "a", "since", "focus", "fallback", "size", "upright", "keys", "defaults"} and ligne.get("focus", True) is True, nom
         assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6, 8), nom
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])

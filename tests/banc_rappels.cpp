@@ -47,6 +47,9 @@
 //   --sans-table       aucune table : aucune commande n'a de VI de rappel
 //   --arret            la fermeture de la fenêtre met « stop » à vrai
 //   --rappel-stop      « stop » a un VI de rappel
+//   --gestes           trois lignes de plus, 10, 11 et 12, pour ce qu'on fait d'un élément sans rien y régler : un clic sur
+//                      « marche », un double clic sur le texte « Texte1 » (#d1), une touche dans « nom ». Chaque appel donne
+//                      « geste <ligne> <source> <ce qui est arrivé> <x>,<y> «<touche>» <ce que vaut la variable> »
 //   --sans-fenetre     n'ouvre aucune fenêtre
 // Il écrit « banc : départ » quand son diagramme commence, « banc : fin » quand il a fini, puis « perdus <n> ».
 #define FLRT_MAIN
@@ -173,12 +176,26 @@ void rappel_v4(const flrt::EventTaken& e)
     vi_Note(4, e.source(), truth(flrt::event_value<bool>(e.value())), truth(flrt::event_value<bool>(e.before())), e.time());
 }
 
+// Le VI « Geste » : il écrit ce qu'il reçoit d'un clic, d'une touche.
+void vi_Geste(int row, const flrt::EventTaken& e)
+{
+    say("geste " + std::to_string(row) + " " + e.source() + " " + e.what() + " " + std::to_string(e.x()) + "," + std::to_string(e.y()) + " «" + e.key() + "» " + (e.shown().empty() ? std::string("-") : e.shown()));
+}
+void rappel_clic(const flrt::EventTaken& e) { vi_Geste(10, e); }
+void rappel_double(const flrt::EventTaken& e) { vi_Geste(11, e); }
+void rappel_touche(const flrt::EventTaken& e) { vi_Geste(12, e); }
+
 // La table, inscrite quand le programme commence — celle du code généré l'est avant main ; ici, les options disent ce
 // qu'elle attend.
-std::unique_ptr<flrt::Callbacks> makeTable(bool deaf, std::size_t capacity, bool withStop)
+std::unique_ptr<flrt::Callbacks> makeTable(bool deaf, std::size_t capacity, bool withStop, bool gestures)
 {
     std::vector<flrt::Callback> rows = {{"v1", rappel_v1}, {"v2", rappel_v2}, {"v3", rappel_v3}, {"g1", rappel_g1}};
     if (withStop) rows.push_back({"v4", rappel_v4});
+    if (gestures) {
+        rows.push_back({"v1", rappel_clic, flrt::kEventClick, "marche"});
+        rows.push_back({"#d1", rappel_double, flrt::kEventDouble, "Texte1"});
+        rows.push_back({"v3", rappel_touche, flrt::kEventKey, "nom"});
+    }
     return std::make_unique<flrt::Callbacks>(std::move(rows), !deaf, capacity);
 }
 
@@ -212,7 +229,7 @@ int main(int argc, char** argv)
     reads = has(argc, argv, "--lire");
     threads = has(argc, argv, "--fils");
     std::unique_ptr<flrt::Callbacks> table;
-    if (!has(argc, argv, "--sans-table")) table = makeTable(has(argc, argv, "--sourd"), static_cast<std::size_t>(capacity), has(argc, argv, "--rappel-stop"));
+    if (!has(argc, argv, "--sans-table")) table = makeTable(has(argc, argv, "--sourd"), static_cast<std::size_t>(capacity), has(argc, argv, "--rappel-stop"), has(argc, argv, "--gestes"));
     std::unique_ptr<flrt::EventPort> port;
     if (structure) port = std::make_unique<flrt::EventPort>(std::vector<flrt::EventWish>{{0, flrt::kEventValue, "v1", false}});
 

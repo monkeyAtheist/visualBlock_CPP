@@ -23,8 +23,14 @@
 //   --sans-fenetre  n'ouvre aucune fenêtre
 //   --lire          le cadre 0 lit « marche », comme un diagramme qui y poserait sa variable
 //   --ecrit         avant sa boucle, le diagramme écrit lui-même « consigne » : ce n'est pas un événement
-//   --deux          une seconde structure attend aussi « marche », dans une tâche : chacune en reçoit un exemplaire
+//   --deux          une seconde structure attend aussi « marche », dans une tâche : chacune en reçoit un exemplaire ; avec
+//                   --gestes, elle en attend aussi le clic
 //   --tache=MS      la structure tourne dans une tâche, que le diagramme prie de s'arrêter après MS
+//   --gestes        trois cadres de plus, pour ce qu'on fait d'un élément sans rien y régler : 5, un clic sur
+//                   « marche » ou sur le texte « Texte1 » (#d1), et le double clic de celui-ci ; 6, une touche sur
+//                   « marche », dans « nom » ou dans la fenêtre ; 7, le clavier qui vient à « Panneau1 » (#d2), ou qui
+//                   s'en va. Une ligne chacun : « geste <cadre> <source> <ce qui est arrivé> <x>,<y> «<touche>» <ce que
+//                   vaut la variable> <instant> »
 // Il écrit « banc : départ » quand son diagramme commence, « banc : fin » quand il a fini, puis « perdus <n> ».
 #define FLRT_MAIN
 #define FLRT_TASKS
@@ -74,13 +80,23 @@ int numberOf(int argc, char** argv, const char* option, int fallback)
 
 // La file de la structure, inscrite quand le programme commence — celle du code généré l'est avant main ; ici, les
 // options disent ce qu'elle attend.
-std::unique_ptr<flrt::EventPort> makePort(bool last, bool deaf, std::size_t capacity)
+std::unique_ptr<flrt::EventPort> makePort(bool last, bool deaf, bool gestures, std::size_t capacity)
 {
     std::vector<flrt::EventWish> wishes = {
         {0, flrt::kEventValue, "v1", false}, {0, flrt::kEventValue, "v4", false}, {1, flrt::kEventValue, "v2", last},
         {2, flrt::kEventValue, "v3", false}, {2, flrt::kEventValue, "g1", false},
     };
     if (!deaf) wishes.push_back({3, flrt::kEventClosed, "", false});
+    if (gestures) {
+        wishes.push_back({5, flrt::kEventClick, "v1", false, "marche"});
+        wishes.push_back({5, flrt::kEventClick, "#d1", false, "Texte1"});
+        wishes.push_back({5, flrt::kEventDouble, "#d1", false, "Texte1"});
+        wishes.push_back({6, flrt::kEventKey, "v1", false, "marche"});
+        wishes.push_back({6, flrt::kEventKey, "v3", false, "nom"});
+        wishes.push_back({6, flrt::kEventKey, "", false});
+        wishes.push_back({7, flrt::kEventFocus, "#d2", false, "Panneau1"});
+        wishes.push_back({7, flrt::kEventBlur, "#d2", false, "Panneau1"});
+    }
     return std::make_unique<flrt::EventPort>(std::move(wishes), capacity);
 }
 
@@ -102,9 +118,13 @@ int main(int argc, char** argv)
     const bool reads = has(argc, argv, "--lire");
     const bool writes = has(argc, argv, "--ecrit");
     const bool twice = has(argc, argv, "--deux");
-    const std::unique_ptr<flrt::EventPort> port = makePort(has(argc, argv, "--dernier"), has(argc, argv, "--sourd"), static_cast<std::size_t>(capacity));
+    const std::unique_ptr<flrt::EventPort> port = makePort(has(argc, argv, "--dernier"), has(argc, argv, "--sourd"), has(argc, argv, "--gestes"), static_cast<std::size_t>(capacity));
     std::unique_ptr<flrt::EventPort> second;
-    if (twice) second = std::make_unique<flrt::EventPort>(std::vector<flrt::EventWish>{{0, flrt::kEventValue, "v1", false}});
+    if (twice) {
+        std::vector<flrt::EventWish> wishes = {{0, flrt::kEventValue, "v1", false}};
+        if (has(argc, argv, "--gestes")) wishes.push_back({1, flrt::kEventClick, "v1", false, "marche"});
+        second = std::make_unique<flrt::EventPort>(std::move(wishes));
+    }
 
     flrt::init_console();
     const bool lab = flrt::panel_open(argc, argv);   // --filaire-face=<dossier> : un VI exécuté depuis sa face-avant
@@ -141,8 +161,9 @@ int main(int argc, char** argv)
             // La seconde structure : sa file a son exemplaire de chaque événement de « marche ».
             other = std::thread([&] {
                 while (!over) {
-                    const flrt::EventTaken e(*second, 20, 1, "banc, seconde structure");
+                    const flrt::EventTaken e(*second, 20, 2, "banc, seconde structure");
                     if (e.frame() == 0) say("ev2 " + e.source() + " " + (flrt::event_value<bool>(e.value()) ? "vrai" : "faux"));
+                    if (e.frame() == 1) say("geste2 " + e.source() + " " + e.what() + " " + e.shown());
                 }
             });
         }
@@ -177,6 +198,12 @@ int main(int argc, char** argv)
                 break;
             case 4:   // délai écoulé
                 say(head + "délai" + tail);
+                break;
+            case 5:   // clic, double clic
+            case 6:   // touche
+            case 7:   // focus reçu, focus perdu
+                say("geste " + std::to_string(e.frame()) + " " + (e.source().empty() ? std::string("-") : e.source()) + " " + e.what() + " " + std::to_string(e.x()) + "," + std::to_string(e.y()) + " «" +
+                    e.key() + "» " + (e.shown().empty() ? std::string("-") : e.shown()) + tail);
                 break;
             default:   // la tâche est priée de s'arrêter, et la structure n'a pas de cadre « délai écoulé »
                 say("ev aucune");

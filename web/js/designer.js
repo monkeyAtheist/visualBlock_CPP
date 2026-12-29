@@ -41,7 +41,7 @@ import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas, lookFields, labelFields, partAt, showPart, keepPart, markParts } from './elementfields.js';
-import { callbackFields, callbackOf, choiceCallback } from './callbacks.js';
+import { callbackFields, callbackItems, callbackOf, choiceBound } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
 import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -2583,7 +2583,6 @@ function onContext(e) {
   const free = chosenItems(page).filter((item) => !inside.has(item.id));
   const places = new Set(free.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
   const on = places.size === 1 ? [...places][0] : null;
-  const callback = keys.length === 1 ? callbackOf(page.project, it.item) : null;
   // Ce qui est choisi dans un conteneur : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
   const held = outermost(page.model, keys).filter((k) => inside.has(k));
   const holders = new Set(held.map((k) => inside.get(k)));
@@ -2598,7 +2597,7 @@ function onContext(e) {
     { label: 'Mettre devant', action: () => reorder(page, keys, true) },
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
     { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
-    callback ? { label: `Ouvrir son VI de rappel, « ${callback} »`, action: () => openVi(page.project, callback).catch(reportError) } : null,
+    ...(keys.length === 1 ? callbackItems(page.project, it.item) : []),
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     it.decor === 'tabs' && keys.length === 1 ? { key: 'vc-tab-add', label: 'Ajouter un onglet', action: () => addTab(page, it.key) } : null,
     it.decor === 'menu' && keys.length === 1 ? { key: 'vc-menu-add', label: 'Ajouter un menu', action: () => addMenu(menuHost(page), it.key) } : null,
@@ -3191,15 +3190,15 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
   const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(page, patches), prefix: 'vi', again, skip });
+  // Les VI que l'IHM appelle quand l'utilisateur règle cet élément, clique dessus, y frappe une touche… (callbacks.js).
+  const callbacks = (more) => callbackFields({
+    project: page.project, root: projectInfo(page.project)?.main, item: it.item, kind: it.decor || (it.loose ? it.item.kind : it.style), name: key, id: key, prefix: 'vi', again,
+    set: (event, vi) => set({ [event]: vi }), ...more,
+  });
   if (it.decor) {
-    // Le VI que l'IHM appelle quand l'utilisateur choisit un onglet, un article (callbacks.js) : leur variable le dit au programme.
-    const callback = () => {
-      const bound = variableOf(vars, typeof it.item.var === 'string' ? it.item.var : '');
-      return choiceCallback({
-        kind: it.decor, bound: bound && { name: bound.name, type: bound.type, base: bound.base, control: bound.role === 'control' },
-        project: page.project, root: projectInfo(page.project)?.main, on: it.item.on, prefix: 'vi', set: (vi) => set({ on: vi }),
-      });
-    };
+    // Ce que règlent des onglets, une barre de menus : la variable qui dit l'onglet montré, qui reçoit l'article choisi.
+    const chooses = it.decor === 'tabs' || it.decor === 'menu';
+    const told = chooses ? variableOf(vars, typeof it.item.var === 'string' ? it.item.var : '') : null;
     put(rootEl,
       titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
       h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : holds(it.decor) ? 'Contient des éléments' : it.decor === 'menu' ? 'Menus de la fenêtre' : 'Décor de la vue'),
@@ -3217,9 +3216,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
           + ' : un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, on trace un cadre de sélection.'),
         text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : un panneau sans barre de titre.'));
     } else if (it.decor === 'tabs') {
-      put(rootEl, tabsFields(page, it, vars, set), callback());
+      put(rootEl, tabsFields(page, it, vars, set));
     } else if (it.decor === 'menu') {
-      put(rootEl, menuFields(page, it, vars), callback());
+      put(rootEl, menuFields(page, it, vars));
     } else if (it.decor === 'image') {
       const files = page.files.map((f) => f.path).filter((p) => IMAGES.test(p));
       const now = it.props.src || '';
@@ -3259,6 +3258,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
           : h('p', { class: 'insp-hint' }, 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais inerte : sans script, sans lien, sans rien charger d\'ailleurs. '
             + 'La fenêtre du programme le montre entier.'));
     }
+    put(rootEl, callbacks(chooses ? choiceBound(it.decor, told && { name: told.name, type: told.type, base: told.base, control: told.role === 'control' })
+      : { why: 'Un décor ne se règle pas : son VI n\'est pas appelé.' }));
     put(rootEl, look(it.decor === 'label' ? ['size', 'bold'] : []), placeFields(page, it, set), actions);
     return;
   }
@@ -3357,11 +3358,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     put(rootEl, field('Prise en compte', select('vi-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
-  // Le VI que l'IHM appelle quand l'utilisateur règle cette commande (callbacks.js).
-  put(rootEl, callbackFields({
-    project: page.project, root: projectInfo(page.project)?.main, command: control && !it.loose ? { name: it.v.name, type, base: it.v.base } : null,
-    why: it.loose ? 'Lié à aucune variable, cet élément ne règle rien : son VI n\'est pas appelé.' : '', on: it.item.on, prefix: 'vi', set: (name) => set({ on: name }),
-  }));
+  put(rootEl, callbacks(it.loose ? { why: 'Lié à aucune variable, cet élément ne règle rien : son VI n\'est pas appelé.' }
+    : { command: control, value: { type, base: it.v.base }, name: it.v.name }));
   put(rootEl, look(), placeFields(page, it, set), actions);
 }
 
