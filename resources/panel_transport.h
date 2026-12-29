@@ -29,6 +29,9 @@
 // Les boîtes de dialogue d'un VI exécuté depuis sa face-avant (0.61) : quand init.json dit "dialogs":true, qui a lancé le
 // VI (l'éditeur) sait les montrer ; l'état porte alors « dialog », et POST /answer?t=jeton y répond, comme dans une IHM.
 //
+// Les événements (après la 0.62) : ce que l'utilisateur règle dans la fenêtre, et sa fermeture, sont aussi rendus au
+// diagramme comme des événements, par panel_events.h — commun à cette fenêtre et à la fenêtre de bureau.
+//
 // Ce fichier ne connaît ni les diagrammes ni le runtime de Filaire : fl_panel.h s'en sert. Il n'inclut que la
 // bibliothèque standard ; le réseau est celui des liaisons (link_transport.cpp), la fenêtre celle d'ihm_transport.cpp.
 #pragma once
@@ -66,6 +69,9 @@ public:
     // « before » : le nombre d'écritures faites avant la première rendue — la page sait ainsi lesquelles elle a déjà, et
     // combien lui ont échappé. Faux s'il n'y en a pas.
     virtual bool trail(std::uint64_t since, std::uint64_t upto, std::vector<Sample>& out, std::uint64_t& before) const = 0;
+    // L'événement de sa dernière écriture venue de la fenêtre a été traité par une structure d'événements
+    // (panel_events.h, après la 0.62) : un bouton armé retombe, comme s'il avait été lu. Sans effet sur le reste.
+    virtual void taken() {}
 
     std::string id;         // l'identifiant de sa variable dans le VI : « v1 » ; celui d'une variable globale : « g1 »
     std::string name;       // son nom, pour les messages

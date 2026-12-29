@@ -1161,7 +1161,7 @@ FAUTES = [
      "        if (r.ihm && req.path != \"/hello\" && (r.token.empty() || req.query[\"t\"] != r.token)) {\n            respond(*stream, 403, failure(\"jeton refusé\"));", verifie_jeton_et_hote),
     ("la trace repart quand la page se recharge", "if (const auto known = r.traced.find(m.name); known != r.traced.end() && known->second == capacity) continue;",
      "", verifie_trace),
-    ("la commande d'arrêt n'est pas mise à vrai", "pressed = slot->assign(\"true\", false, false, ignored);",
+    ("la commande d'arrêt n'est pas mise à vrai", "pressed = userAssign(*slot, \"true\", false, false, ignored);",
      "pressed = false;", verifie_arret_demande),
     ("le ménage n'a pas de limite", "while (!r.done && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(10));\n            if (r.done) return;",
      "while (!r.done) std::this_thread::sleep_for(std::chrono::milliseconds(10));\n            if (r.done) return;", verifie_arret_trop_long),

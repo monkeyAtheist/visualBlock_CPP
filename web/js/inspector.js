@@ -17,7 +17,7 @@ import {
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseEnum, caseValuesText, parseCaseValues,
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
-  isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes,
+  isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, WINDOW_EVENTS,
 } from './structures.js';
 import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
 import { toast } from './dialogs.js';
@@ -96,6 +96,7 @@ function nodeTopic(node, def) {
   if (node.type === 'exclusive') return 'synchro';
   if (node.type === 'timed' || node.type === 'try') return 'temps';
   if (node.type === 'specialize') return 'specialisation';   // 0.57
+  if (node.type === 'event') return 'evenements';   // format 46
   if (node.type === 'case' || node.type === 'sequence' || node.type === 'disable') return 'ordre';
   if (isStructure(node)) return 'structures';
   return GROUP_TOPIC[def?.group] || FAMILY_TOPIC[def?.category] || 'blocs';
@@ -108,7 +109,7 @@ const SCOPE_NAME = { local: 'variable locale', in: 'entrée du VI', out: 'sortie
 // Où se trouve un accès, dans la liste des accès d'une variable : court, la colonne est étroite.
 const IN_STRUCT = {
   while: 'boucle While', for: 'boucle For', case: 'condition', disable: 'désactivation', timed: 'boucle cadencée', try: 'gestion d\'erreur', task: 'tâche',
-  exclusive: 'section exclusive', specialize: 'spécialisation',
+  exclusive: 'section exclusive', specialize: 'spécialisation', event: 'structure d\'événements',
 };
 // Une globale ne figure pas parmi ces choix : elle se déclare sur la page du projet, pas depuis un VI.
 const SCOPE_CHOICES = [['local', 'Locale à ce VI'], ['in', 'Entrée du VI'], ['out', 'Sortie du VI'], ['inout', 'Entrée et sortie du VI']];
@@ -407,6 +408,7 @@ function structureFields(doc, node) {
   }
 
   if (node.type === 'specialize') fields.push(...specializeFields(doc, node));
+  if (node.type === 'event') fields.push(...eventFields(doc, node));
 
   if (node.type === 'sequence') {
     fields.push(field('Présentation', select('layout', isFlat(node) ? 'flat' : 'stack',
@@ -548,6 +550,73 @@ function specializeFields(doc, node) {
       })));
   }
   return fields;
+}
+
+// Une structure d'événements (format 46) : le cadre affiché, les événements qu'il traite, ce qu'il en apprend.
+function eventFields(doc, node) {
+  const count = node.frames.length;
+  const shown = shownFrame(node);
+  const values = node.frames[shown].values || [];
+  const nameOf = (id) => doc.nameOf(id);
+  const frames = node.frames.map((_, k) => [String(k), `${k + 1} : ${frameLabel(node, k, nameOf)}`]);
+  const set = (list) => view.setEvents(node, shown, list);
+  // Une ligne à cocher par événement. Celui que traite déjà un autre cadre le dit : coché ici, il le quitte.
+  const line = (event, label, tip, type = null) => {
+    const key = eventKey(event);
+    const other = node.frames.findIndex((f, k) => k !== shown && (f.values || []).some((e) => eventKey(e) === key));
+    const box = h('input', { type: 'checkbox', 'data-event': event.event === 'value' ? event.var : event.event });
+    box.checked = values.some((e) => eventKey(e) === key);
+    box.addEventListener('change', () => set(box.checked ? [...values, event] : values.filter((e) => eventKey(e) !== key)));
+    return h('label', { class: 'insp-check', title: tip }, box,
+      type ? h('span', { class: 'pin-chip ' + typeClass(type) }, typeAbbr(type)) : null,
+      h('span', {}, label, other >= 0 ? h('span', { class: 'insp-static' }, ` (cadre ${other + 1})`) : null));
+  };
+  // Sous une commande cochée : ne garder que son dernier changement, pour une glissière que l'on fait courir.
+  const lastOnly = (event) => {
+    const box = h('input', { type: 'checkbox', 'data-last': event.var });
+    box.checked = !!event.last;
+    box.addEventListener('change', () => set(values.map((e) => (e !== event ? e : box.checked ? { event: 'value', var: e.var, last: true } : { event: 'value', var: e.var }))));
+    return h('label', {
+      class: 'insp-check insp-pin-option',
+      title: 'Si plusieurs changements de cette commande attendent, le cadre ne reçoit que le dernier : pour une glissière que l\'utilisateur fait courir.',
+    }, box, 'Le dernier changement seulement');
+  };
+  const commands = doc.listenable();
+  const rows = [];
+  for (const v of commands) {
+    const mine = values.find((e) => e.event === 'value' && e.var === v.id);
+    rows.push(line({ event: 'value', var: v.id }, v.name || 'sans nom',
+      `L'utilisateur change « ${v.name || 'sans nom'} » (${SCOPE_NAME[v.scope] || 'variable'}) dans la fenêtre du programme`, shownType(doc, v)));
+    if (mine) rows.push(lastOnly(mine));
+  }
+  // Ce que le cadre écoute encore et qui n'est plus une commande : de quoi le lui retirer.
+  for (const e of values.filter((x) => x.event === 'value' && !commands.some((v) => v.id === x.var))) {
+    rows.push(line(e, nameOf(e.var) || 'variable introuvable', 'Cette variable n\'est pas, ou n\'est plus, une commande : décochez-la.'));
+  }
+  // La valeur et celle d'avant ont le type des commandes du cadre, quand elles ont toutes le même.
+  const types = values.filter((e) => e.event === 'value').map((e) => {
+    const v = doc.resolve(e.var);
+    return v ? shownType(doc, v) : 'unknown';
+  });
+  const typed = types.length > 0 && types.every((t) => t === types[0] && isConcrete(t));
+  const pins = FIXED.event.left.slice().reverse().map(([id, type, text, tip]) => [id, type || (typed ? types[0] : 'unknown'), text, tip]);
+  return [
+    field('Cadre affiché', select('shown', String(shown), frames, (v) => view.showFrame(node, Number(v))),
+      'La structure attend un événement, puis exécute le cadre qui le traite. Un événement n\'est traité que par un cadre.'),
+    h('div', { class: 'insp-pins', 'data-key': 'events' },
+      h('div', { class: 'insp-sub' }, 'Ce cadre traite la valeur changée de'),
+      rows.length ? rows : h('p', { class: 'insp-hint' }, 'Aucune commande pour l\'instant : posez une entrée du VI ou une variable, elle sera proposée ici.'),
+      h('div', { class: 'insp-sub' }, 'Et aussi'),
+      WINDOW_EVENTS.map(([kind, label, tip]) => line({ event: kind }, label.replace(/^./, (c) => c.toUpperCase()), tip))),
+    h('div', { class: 'insp-actions' },
+      h('button', { class: 'btn', 'data-key': 'frame-add', onclick: () => view.addFrameTo(node, shown + 1) }, 'Ajouter un cadre'),
+      h('button', { class: 'btn', 'data-key': 'frame-copy', onclick: () => view.addFrameTo(node, shown + 1, shown) }, 'Dupliquer'),
+      h('button', { class: 'btn danger', 'data-key': 'frame-remove', disabled: count <= 1 ? true : null, onclick: () => view.removeFrameOf(node, shown) }, 'Supprimer ce cadre')),
+    fixedList('Bornes de ce cadre, données à chaque événement', pins),
+    typed ? null : h('p', { class: 'insp-hint', 'data-key': 'event-untyped' }, types.length
+      ? 'Les commandes de ce cadre n\'ont pas toutes le même type : la valeur et la valeur d\'avant ne s\'y lisent pas. Donnez un cadre à chaque type.'
+      : 'Ce cadre ne traite aucune « valeur changée » : la valeur et la valeur d\'avant ne s\'y lisent pas.'),
+  ];
 }
 
 // Légende des bornes fixes d'une structure : leur signe, puis ce qu'elles sont.
@@ -736,8 +805,9 @@ function renderVi(root, doc) {
   const outputs = vi?.interface.outputs || [];
   const locals = doc.variables.filter((v) => v.scope === 'local').map((v) => ({ id: v.id, name: v.name, type: shownType(doc, v) }));
   const focusFirst = (p) => {
-    // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20).
-    const first = doc.accesses(p.id)[0] || doc.registersOn(p.id)[0]?.node;
+    // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20), ou la structure
+    // d'événements qui l'écoute (format 46).
+    const first = doc.accesses(p.id)[0] || doc.registersOn(p.id)[0]?.node || doc.firstListener(p.id);
     if (first) view.focusNode(first.id);
   };
   const tip = (list) => list.map((p) => ({ ...p, tip: 'Montrer cette variable sur le diagramme' }));
@@ -847,7 +917,9 @@ function accessList(root, doc, node, v, shown, accesses) {
   // Les autres accès : une variable remplace un fil, encore faut-il retrouver ses deux bouts. Les
   // registres qui travaillent sur elle (0.20) en sont, portés par leur boucle.
   const registers = v ? doc.registersOn(v.id) : [];
-  if (accesses.length + registers.length > 1) {
+  // Les structures d'événements qui l'écoutent (format 46) en sont aussi : elles réagissent quand l'utilisateur la règle.
+  const listeners = v ? doc.listenersOf(v.id) : [];
+  if (accesses.length + registers.length + listeners.length > 1) {
     const sequence = proj(doc.project).analysis?.vis?.[doc.name]?.sequence || {};
     const where = (n) => {
       const at = doc.entry(n.id);
@@ -864,8 +936,16 @@ function accessList(root, doc, node, v, shown, accesses) {
       id: r.node.id, type: shown, name: `Registre de la ${IN_STRUCT[r.node.type] || 'boucle'}`,
       note: 'lecture et écriture à chaque tour' + (sequence[r.node.id] ? `, n° ${sequence[r.node.id]}` : ''), write: true,
       tip: 'Montrer cette boucle sur le diagramme',
+    }))).concat(listeners.map((l) => ({
+      id: l.node.id, type: shown, name: 'Structure d\'événements',
+      note: `valeur changée, cadre ${l.frame + 1}`, write: false, frame: l.frame,
+      tip: 'Montrer cette structure sur le diagramme, au cadre qui traite cet événement',
     })));
-    put(root, pinList('Accès à cette variable', rows, (r) => (r.write ? '◂' : '▸'), null, (r) => view.focusNode(r.id)));
+    put(root, pinList('Accès à cette variable', rows, (r) => (r.write ? '◂' : '▸'), null, (r) => {
+      // Une structure d'événements se montre au cadre qui écoute la variable.
+      if (r.frame !== undefined && doc.node(r.id)) view.showFrame(doc.node(r.id), r.frame);
+      view.focusNode(r.id);
+    }));
   }
   put(root, h('p', { class: 'insp-ref' }, `Repère dans le code C++ : [${node.id}]`));
 }
@@ -922,6 +1002,7 @@ function renderVariable(root, doc, node) {
       doc.change(() => {
         for (const n of doc.accesses(v.id)) n.props.var = other.id;
         for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
+        doc.retargetListeners(v.id, other.id);   // structures d'événements qui l'écoutent (format 46)
       });
       toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe (Ctrl+Z pour annuler).`, 'info', 6000);
       return;

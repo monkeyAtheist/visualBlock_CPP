@@ -8,6 +8,9 @@ plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` 
 éléments (nuit du 28 au 29 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
+Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
+dans une fenêtre : la structure d'événements, faite ce jour-là sur une branche, puis les VI de rappel et les nœuds de
+propriétés et de méthodes, qui la suivent.
 
 ## Où on en est
 
@@ -26,6 +29,7 @@ avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-r
 | La vue web : plusieurs écrans dans une même fenêtre, la barre d'écrans et les boutons d'écran, la variable qui dit l'écran montré | après la 0.62.0, sans numéro encore | 27 décembre au soir ; dans `main` le même soir vers 22 h 05 (temps universel) |
 | Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même soir à 23 h 11 (temps universel) |
 | Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre, sur une branche ; pas encore dans `main` |
+| La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -255,6 +259,54 @@ contrôles » ; « Onglets à contenu et panneaux » ; « Tableur et arbre ». E
 pas l'attendre : l'ordre se change sans rien défaire, et le premier lot est parti sur le choix conseillé. **L'ordre n'est
 donc pas le sien** : s'il en demande un autre, on le suit.
 
+**28 décembre, 20 h 45 (temps universel)** — comment le diagramme reçoit les événements de l'IHM, par carte. Le deuxième
+travail né de son message de 20 h 26 tient à deux de ses phrases : « Il serait bien également de pouvoir associer une
+fonction de callback (un VI) au déclenchement d'un action sur le controle et / ou récupérer les events dans une boucle
+event à la façon d'un labview (à étudier). » et « Il faudrait également pouvoir Récupérer / mettre à jour les paramètres
+des différents elements de l'IHM avec l'équivalent d'un noeud de propriétés / invoke nodes. » — avec, pour le tout,
+« l'idéal serait que tous cela soit sur les differents types d'IHM ».
+
+Lu ainsi. « (à étudier) » : une étude d'abord, et c'est lui qui tranche. « Une fonction de callback (un VI) » : la façon
+de LabWindows/CVI, qu'il cite dans le même message pour les panneaux — un VI du projet, appelé quand l'utilisateur agit
+sur un contrôle. « Une boucle event à la façon d'un labview » : la structure d'événements de LabVIEW, posée dans une
+boucle While. « Et / ou » : l'une, l'autre, ou les deux — la question à lui poser. « Un noeud de propriétés / invoke
+nodes » : lire et écrire, pendant que le programme tourne, les réglages d'un élément de l'IHM (le nœud de propriétés),
+et lui faire faire quelque chose (le nœud de méthode, « Invoke Node » dans LabVIEW).
+
+L'étude lui a été remise à 20 h 44, dans un document tenu hors du dépôt, « Filaire : piloter l'IHM depuis le
+diagramme » : les deux façons de recevoir les événements comparées, les nœuds « Propriétés » et « Méthode », et quatre
+lots. Au même instant, une carte : « Choisir comment le diagramme reçoit les événements de l'IHM ». Ses quatre réponses,
+chacune avec ce qu'elle entraîne :
+- « Les deux, la structure d'abord », conseillée (« La structure garde les données sur des fils et figurait déjà sur la
+  feuille de route ; les VI de rappel viennent ensuite à moindres frais, sur la même file. ») : « Je fais la structure
+  d'événements façon LabVIEW au lot B, puis les VI de rappel façon LabWindows/CVI au lot C, sur la même file. » ;
+- « Les deux, les VI de rappel d'abord » : « Je fais les VI de rappel et le bloc « Exécuter l'IHM » au lot B, puis la
+  structure d'événements au lot C. » ;
+- « La structure d'événements seule » : « Je ne fais que la structure d'événements ; les VI de rappel ne sont pas
+  construits, et pourront l'être plus tard. » ;
+- « Les VI de rappel seuls » : « Je ne fais que les VI de rappel ; la structure d'événements n'est pas construite, et
+  pourra l'être plus tard. »
+
+Il a choisi **« Les deux, la structure d'abord »**, quarante-six secondes après la carte, et n'a rien écrit d'autre. Ce
+qu'il a tranché tient donc dans la carte : les deux façons, et leur ordre. L'étude propose davantage : sous « Ce que je
+choisis sans vous, sauf avis contraire », les trois premiers événements, les VI de rappel exécutés dans le fil du
+diagramme, un élément désigné par son nom dans le nœud ; puis ses règles pour les événements, et un découpage en quatre
+lots. Rien de cela n'est tenu pour lu : à lui redire à chaque livraison. Il lui a été répondu, à 20 h 47 : « Noté : les
+deux façons, la structure d'événements d'abord. Je commence par elle, parce qu'elle ne dépend d'aucun autre fil. Le nœud
+« Propriétés » suivra, sur la table des réglages que prépare le fil de l'UI designer. » **L'ordre entre la structure et
+le nœud « Propriétés » n'est donc pas le sien**, et l'étude, reprise après son choix, le lui dit : « L'ordre de A et de
+B peut encore s'inverser si les propriétés vous pressent plus que les événements. »
+
+Les quatre lots de l'étude, tels qu'elle les nomme :
+- A, « le nœud « Propriétés » » : sur la face-avant et la vue web dessinée — lire et écrire, pendant que le programme
+  tourne, les réglages d'un élément ;
+- B, « les événements, première façon » : la file d'événements dans le programme, les trois premiers événements, et la
+  structure d'événements. **Fait** le 28 décembre, sur une branche (décisions 115 à 136) ;
+- C, « la seconde façon » — les VI de rappel —, avec les événements d'élément (clic, double clic, touche, focus, souris)
+  et le nœud « Méthode » ;
+- D, « la suite » : les propriétés et les événements des nouveaux contrôles (onglets, tableur, arbre, menus) à mesure
+  qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments.
+
 **28 décembre, 23 h 11 (temps universel)** — il fusionne la pull request du premier lot, douze minutes après son
 ouverture, sans la commenter. Le deuxième lui est annoncé à 23 h 13 :
 
@@ -306,6 +358,10 @@ Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autr
   repères — les bords et les axes de ce qui les entoure —, les répartir, leur donner la même largeur ou la même hauteur,
   dans une vue web et sur la face-avant d'un VI ; centrer un élément seul dans la fenêtre ; le cadre de sélection de la
   face-avant. Sur une branche ; pas encore dans `main`.
+- Recevoir dans le diagramme ce que l'utilisateur fait dans une fenêtre, première des deux façons qu'il a choisies
+  (28 décembre, sa demande de 20 h 26 et sa carte de 20 h 45) : la structure d'événements, « à la façon d'un labview » —
+  la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté
+  seul, la fenêtre du programme et une vue web. Sur une branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
@@ -318,12 +374,13 @@ Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autr
   invisible) ; des onglets à contenu, et plusieurs panneaux dans une vue à la façon de LabWindows/CVI ; une barre de
   menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont les lots 3 à 6 annoncés ce jour-là, dans un ordre qui
   n'est pas le sien.
-  Et, menés à part de ce document : un VI de rappel au déclenchement d'une action, une boucle d'événements, des nœuds de
-  propriétés et de méthodes pour les éléments d'une IHM.
+  Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
+  qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; les nœuds de propriétés
+  et de méthodes pour les éléments d'une IHM.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
-  d'événements (lot 4).
+  d'événements (lot 4). Son message du 28 décembre reprend l'un et l'autre, et la structure d'événements est faite.
 - Les variables globales du projet sur une face-avant (faites le 27 décembre, avec celles de la vue web) ; les sondes sur
   les fils ; l'apparence des blocs VI.
 
@@ -658,6 +715,86 @@ faire, et la carte sur l'ordre a été retirée. Tranché en le faisant, sans lu
     rotatif pour la consigne, un bouton lumineux, un interrupteur à bascule, un voyant carré ; sa fenêtre est sombre. La
     face-avant de son VI montre les mêmes variables autrement : un thermomètre, un interrupteur à levier.
 
+La structure d'événements, le 28 décembre. Les décisions 99 à 114 sont celles de la fenêtre de bureau, menée à part :
+elles arrivent avec elle. Tranché avec lui, par sa carte de 20 h 45 :
+
+115. **Le diagramme reçoit les événements de l'IHM des deux façons** : par une structure d'événements, à la façon de
+    LabVIEW, et par des VI de rappel, à la façon de LabWindows/CVI. Les deux lisent la même file d'événements du
+    programme.
+116. **La structure d'événements d'abord**, les VI de rappel ensuite.
+
+Tranché en la faisant, sans lui — proposé par l'étude, qu'il n'a pas commentée, ou décidé en écrivant le lot —, et dit à
+la livraison :
+
+117. **La structure avant le nœud « Propriétés ».** L'étude nomme « lot A » le nœud « Propriétés » et « lot B » les
+    événements ; le lot B est parti le premier, parce qu'il ne dépend d'aucun autre travail — le nœud lit la table des
+    éléments (décision 86), qui s'écrivait encore. Les VI de rappel (lot C) viennent après le nœud.
+118. **Trois événements pour commencer** : « valeur changée » — l'utilisateur a réglé une commande —, « fenêtre
+    fermée », « délai écoulé ». Ceux d'un élément — clic, double clic, touche, focus, souris — viendront avec les VI de
+    rappel : ils demanderont aux pages de les annoncer, quand ces trois-là ne leur demandent rien.
+119. **Seuls les gestes de l'utilisateur font un événement** : ni ce que le diagramme écrit dans une variable, ni les
+    valeurs de départ. C'est la règle de LabVIEW, et elle évite qu'un cadre qui écrit sa propre commande se réveille
+    lui-même. Un réglage qui redonne la même valeur est un événement tout de même : l'utilisateur a agi. Une valeur que
+    le programme refuse n'en est pas un.
+120. **Le programme fabrique l'événement là où la fenêtre écrit une valeur** (`userAssign`, dans le runtime) : aucune
+    page n'a changé. La face-avant d'un VI exécuté seul, la fenêtre du programme, une vue web dessinée ou écrite à la
+    main font leurs événements sans une ligne de plus ; la fenêtre de bureau n'aura que trois appels à faire.
+121. **Une commande, c'est ce que l'IHM donne à régler** : une entrée du VI, une variable locale, une variable globale
+    du projet. Une sortie du VI est un indicateur, une constante du projet ne se règle pas : ni l'une ni l'autre ne
+    s'écoute, et l'analyse le refuse.
+122. **Chaque structure a sa file, pour tout le programme** : inscrite avant `main`, elle retient un geste même quand la
+    structure n'est pas en train d'attendre — entre deux tours de sa boucle, pendant un cadre long. Chaque structure
+    reçoit son exemplaire de ce qu'elle traite ; ce que personne ne traite n'est gardé nulle part. Une file garde 4 096
+    événements, et efface le plus ancien au-delà.
+123. **Un événement n'a qu'un cadre dans une structure, et il n'y a pas de cadre par défaut** : un événement que la
+    structure ne traite pas ne lui arrive pas. Coché dans un cadre, il quitte celui qui l'avait, et l'éditeur le dit ;
+    l'analyse refuse un fichier écrit à la main qui le met dans deux. Une structure a d'un à 64 cadres.
+124. **Dans un cadre, quatre données** : le nom de la commande réglée, sa valeur, celle qu'elle avait juste avant le
+    geste, l'instant du geste — des millisecondes, sur le compteur du bloc « Compteur (ms) ». La valeur et la valeur
+    d'avant ont le type des commandes du cadre : elles ne se lisent que dans un cadre dont les commandes ont toutes le
+    même type. Filaire n'a pas de type qui porterait n'importe quelle valeur, et un cadre par type se lit mieux.
+125. **« Le dernier changement seulement »** est un réglage par événement : si plusieurs changements d'une commande
+    attendent, le cadre ne reçoit que le dernier, avec la valeur d'avant le premier. Pour une glissière que l'on fait
+    courir ; d'office, chaque changement fait son événement.
+126. **Un bouton armé reste enfoncé le temps de son cadre**, et retombe à la fin du cadre, que le diagramme l'ait lu ou
+    non ; lu dans son cadre, il s'y lit vrai, une fois, et retombe aussitôt. Jusque-là, c'est la lecture qui le
+    relâchait, et un diagramme qui attend l'événement ne le lit plus. L'étude le faisait retomber dès son événement pris
+    (« cela vaut lecture ») : le cadre qui le lit l'aurait alors trouvé faux. Un bouton armé « jusqu'au relâchement » ne
+    retombe que relâché. Sur une variable globale, un bouton commute toujours (décision 41) : son événement vient à
+    chaque clic.
+127. **Fermer la fenêtre ne se refuse pas** : la page d'un navigateur ne peut pas retenir sa fenêtre. Pas d'événement
+    « filtre », comme en a LabVIEW. Le diagramme garde ses dix secondes pour finir (0.61) ; si une commande d'arrêt est
+    réglée, son événement « valeur changée » vient d'abord, puis « fenêtre fermée ». Sans cadre « fenêtre fermée » ni
+    commande d'arrêt, fermer la fenêtre arrête le programme sur-le-champ, comme avant.
+128. **Un tunnel de sortie se câble dans un cadre au moins**, et prend la valeur d'office de son type — faux, zéro, un
+    texte vide — dans un cadre qui ne le câble pas, comme le permet LabVIEW. C'est ce qui laisse le seul cadre « fenêtre
+    fermée » finir la boucle, sans constante « faux » dans chacun des autres.
+129. **Le délai est une borne de la structure**, en millisecondes : rien n'est venu d'ici là, le cadre « délai écoulé »
+    s'exécute, s'il y en a un, et le diagramme continue. Non câblée, la structure attend sans fin.
+130. **Sans fenêtre, « fenêtre fermée » arrive une fois** — un programme de console, `--sans-ihm` — : un diagramme écrit
+    pour sa fenêtre finit de lui-même. Ensuite, une attente sans délai lève une erreur (−20), qu'une gestion d'erreur
+    attrape, plutôt que d'attendre pour toujours. Depuis la face-avant d'un VI (« Exécuter ce VI »), « Arrêter » arrête
+    le VI sur-le-champ, sans « fenêtre fermée ». Dans une tâche, l'arrêt demandé coupe l'attente.
+131. **Une commande écoutée est un usage de la variable** : elle reste au VI tant qu'un cadre l'écoute, même sans accès
+    qui la lise ; sa fiche compte la structure parmi ses accès ; une globale écoutée ne se supprime pas. Une structure
+    qui écoute une variable de son VI ne devient pas un sous-VI, où elle n'entendrait plus cette commande.
+132. **Pas de structure d'événements dans un VI générique, ni dans un VI à forme variadique** : leur code est un modèle
+    du C++, écrit dans un en-tête, où une file inscrite avant `main` n'a pas sa place. L'analyse le refuse, en le
+    disant.
+133. **Une commande écoutée qui n'est sur aucune IHM du programme ne fait jamais d'événement, et rien ne le signale** :
+    une entrée d'un VI appelé comme un sous-VI, une variable locale que la fenêtre ne montre pas, tout le programme
+    construit `--sans-ihm`. Son cadre est généré, et ne s'exécute pas. C'est une limite de ce lot : l'analyse d'un VI ne
+    sait pas seule où il sera appelé.
+134. **Le format 46 des VI**, pour un VI qui a une structure d'événements, et pour lui seul : l'outil d'avant le dit
+    trop récent, plutôt que de l'ouvrir sans sa structure. Le runtime gagne deux fichiers (`panel_events.h`,
+    `fl_events.h`) ; le code généré pour un VI sans structure ne change pas d'un octet.
+135. **Les mots** : « structure d'événements » ; « cadre », comme pour une condition ou une séquence ; « valeur
+    changée », « fenêtre fermée », « délai écoulé ». Sur le diagramme, les bornes `ms` (le délai), `ab` (la commande
+    réglée), `v` (sa valeur), `av` (celle d'avant), `t` (l'instant).
+136. **Un exemple, `DemoEvenements`** : un compteur dont le diagramme ne relit pas ses commandes. La face-avant de son
+    VI principal est l'IHM du programme : « Ajouter », une glissière pour le pas, « Remettre à zéro », « Quitter », et
+    un voyant « veille » que le délai écoulé fait clignoter.
+
 Des éléments de plus pour une IHM, deuxième lot : ranger, dans la nuit du 28 au 29 décembre. Sa demande tient en une
 phrase — « différentes action pour ranger les items sur les vues de l'IHM comme un aligner en X une selection d'item
 etc... ». Le lot lui a été annoncé à 23 h 13, avec deux choix à corriger ; il n'a pas répondu. Tranché en le faisant,
@@ -722,6 +859,21 @@ les événements) :
 
 ## Ouvert
 
+- La structure d'événements (décisions 115 à 136), à lui montrer sous son Windows et dans Edge : `DemoEvenements` — sa
+  fenêtre, « Ajouter » pressé vite plusieurs fois, la glissière tirée, la fenêtre fermée par sa croix —, et la structure
+  dans l'éditeur ; rien de cela n'a été vu ailleurs que dans Chromium, et sous Wine pour le programme. Ce qui a été
+  choisi sans lui, et qu'il peut vouloir autrement : seuls les gestes font un événement, pas ce que le diagramme écrit
+  (décision 119) ; la valeur lue seulement dans un cadre d'un seul type (décision 124) ; le bouton armé qui retombe à la
+  fin de son cadre (décision 126) ; la fermeture qui ne se refuse pas (décision 127) ; le tunnel de sortie qui prend la
+  valeur d'office de son type (décision 128) ; les noms des bornes — `ab`, `v`, `av`, `t` (décision 135). Ce que le lot
+  ne fait pas, et qu'il peut demander : un avertissement pour une commande écoutée que le programme ne montre sur aucune
+  IHM (décision 133) ; un événement quand le diagramme écrit une valeur — LabVIEW a pour cela une propriété à part,
+  « Value (Signaling) » — ; des événements que le diagramme fabrique lui-même.
+- La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : les VI de rappel — l'étude propose
+  un champ « Au changement » dans la fiche d'un élément, des entrées reconnues à leur nom, et les blocs « Exécuter
+  l'IHM », « Traiter les événements », « Quitter l'IHM » ; rien n'en est tranché avec lui au-delà de « les deux » — ; le
+  nœud « Propriétés », qui lira la table des éléments (décision 86) ; le raccord de la fenêtre de bureau, par trois
+  appels.
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

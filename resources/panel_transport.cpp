@@ -33,6 +33,7 @@
 
 #include "ihm_transport.h"
 #include "link_transport.h"
+#include "panel_events.h"
 
 namespace fl::panel {
 
@@ -647,8 +648,9 @@ std::string set(const std::string& body)
     if (!value) return failure("la demande ne donne pas de valeur");
     if (slot->everyone && flag("latch"))
         return failure("« " + slot->name + " » est une variable globale : un bouton ne s'y arme pas, plusieurs VI la lisent. Il commute : réglez-la à vrai, puis à faux");
+    // Un geste de l'utilisateur : la valeur, et son événement pour les structures qui l'attendent (panel_events.h).
     std::string error;
-    if (!slot->assign(*value, flag("latch"), flag("held"), error)) return failure(error);
+    if (!userAssign(*slot, *value, flag("latch"), flag("held"), error)) return failure(error);
     return done();
 }
 
@@ -860,8 +862,10 @@ void shutServer(Registry& r)
 }
 
 // Le fil qui surveille la fenêtre pendant que le diagramme tourne. Quand elle se ferme : la commande d'arrêt, s'il y en a
-// une, passe à vrai, et le diagramme a dix secondes pour finir de lui-même ; sinon, ou passé ce délai, le programme
-// s'arrête là — comme le fait la fermeture de la face-avant d'un VI qui tourne.
+// une, passe à vrai — comme si l'utilisateur l'avait pressée : son événement part aussi —, les structures d'événements
+// qui l'attendent reçoivent « fenêtre fermée » (après la 0.62), et le diagramme a dix secondes pour finir de lui-même ;
+// sans commande d'arrêt ni structure qui l'attende, ou passé ce délai, le programme s'arrête là — comme le fait la
+// fermeture de la face-avant d'un VI qui tourne.
 void watchWindow()
 {
     Registry& r = registry();
@@ -881,9 +885,10 @@ void watchWindow()
             for (Slot* slot : r.slots) {
                 if (slot->id != r.stop || !slot->control) continue;
                 std::string ignored;
-                pressed = slot->assign("true", false, false, ignored);
+                pressed = userAssign(*slot, "true", false, false, ignored);
             }
         }
+        if (windowClosing()) pressed = true;
         if (pressed) {
             const Clock::time_point until = Clock::now() + std::chrono::milliseconds(r.stopMs);
             while (!r.done && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -1195,6 +1200,7 @@ void start()
     }
     r.port = r.listener->port();
     r.acceptor = std::thread(acceptLoop);
+    windowOpen();   // la face-avant de l'éditeur règle des commandes : ses gestes sont des événements (panel_events.h)
     // Le port : l'éditeur lit ce fichier pour savoir où joindre le programme.
     if (!writeWhole(r.dir + "/port", std::to_string(r.port.load()) + "\n"))
         complain("le fichier « " + r.dir + "/port » ne s'écrit pas : l'éditeur ne verra pas la face-avant.");
@@ -1305,6 +1311,7 @@ bool openIhm(const Ihm& ihm)
         const std::lock_guard<std::mutex> lock(r.mu);
         r.origin = Clock::now();   // l'instant zéro des traces : le départ du diagramme
     }
+    windowOpen();   // la fenêtre est là : ses gestes sont des événements (panel_events.h)
     r.watcher = std::thread(watchWindow);
     return true;
 }

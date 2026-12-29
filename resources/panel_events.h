@@ -1,0 +1,282 @@
+// panel_events.h — les événements de l'IHM (après la 0.62) : ce que l'utilisateur fait dans la fenêtre d'un programme,
+// rendu au diagramme par ses structures d'événements.
+//
+// Sans eux, un diagramme scrute ses commandes. Avec eux, chaque écriture venue de la fenêtre laisse un événement,
+// « valeur changée », qui porte la valeur d'avant et celle d'après ; la fermeture de la fenêtre en laisse un autre. Une
+// structure d'événements a sa file (EventPort) : elle y inscrit, pour tout le temps du programme, les événements que ses
+// cadres traitent, et y attend le suivant. Deux structures qui attendent le même événement en reçoivent chacune un
+// exemplaire ; ce que personne n'attend n'est gardé nulle part.
+//
+// Seuls les gestes de l'utilisateur font un événement : ni ce que le diagramme écrit lui-même, ni les valeurs de départ.
+// C'est donc la fenêtre qui les annonce. Son transport appelle :
+//   windowOpen()      quand elle peut envoyer des événements ;
+//   userAssign(…)     à la place de Slot::assign, pour une valeur que l'utilisateur règle ;
+//   windowClosing()   quand il la ferme.
+//
+// Tout est ici, en en-tête, pour que les deux fenêtres (la page d'un navigateur, panel_transport.cpp ; la fenêtre de
+// bureau) s'en servent sans rien récrire, et qu'un programme sans fenêtre compile quand même ses structures
+// d'événements : elles y apprennent, à leur première attente, qu'aucune fenêtre n'est là.
+//
+// Ce fichier ne connaît ni les diagrammes ni le runtime de Filaire : fl_events.h s'en sert. Il n'inclut que la
+// bibliothèque standard.
+#pragma once
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "panel_transport.h"
+
+namespace fl::panel {
+
+// Les sortes d'événements, et ce que rend une attente.
+constexpr int kEventNone = -1;      // rien ne viendra : le programme n'a pas de fenêtre, et l'attente est sans délai
+constexpr int kEventTimeout = 0;    // rien n'est venu dans le délai
+constexpr int kEventValue = 1;      // « valeur changée » : l'utilisateur a réglé une commande
+constexpr int kEventClosed = 2;     // « fenêtre fermée » : il ferme la fenêtre
+
+// Ce qu'une file garde au plus : au-delà, le plus ancien événement s'efface (lost() les compte).
+constexpr std::size_t kEventQueue = 4096;
+
+struct Event {
+    int kind = kEventTimeout;
+    int frame = -1;                 // le cadre qui le traite, tel que sa structure l'a inscrit
+    std::string id;                 // « valeur changée » : l'identifiant de la commande,
+    std::string source;             //   son nom,
+    std::string value;              //   sa valeur, en JSON, telle que la fenêtre l'a donnée,
+    std::string before;             //   et celle qu'elle avait juste avant
+    std::chrono::steady_clock::time_point at{};   // l'instant du geste
+    // La commande elle-même : qui a traité l'événement le lui dit (Slot::taken), et un bouton armé retombe. Elle vit au
+    // moins autant que le diagramme qui la lit : une commande du VI d'où part le programme, ou une variable globale.
+    Slot* slot = nullptr;
+};
+
+// Ce qu'un cadre attend.
+struct Wish {
+    int frame = 0;
+    int kind = kEventValue;
+    std::string id;                 // « valeur changée » : l'identifiant de la commande
+    // Ne garder que le dernier : tant que l'événement d'avant attend dans la file, le suivant le remplace (sa valeur
+    // d'avant reste celle du premier). Pour une glissière, dont chaque pas est un événement.
+    bool last = false;
+};
+
+class EventPort;
+
+namespace events_detail {
+
+struct Hub {
+    std::mutex mu;                      // les files, et ce qui suit ; pris après le verrou du registre d'une fenêtre, jamais avant
+    std::vector<EventPort*> ports;
+    bool open = false;                  // une fenêtre peut envoyer des événements
+};
+
+inline Hub& hub()
+{
+    static Hub* const h = new Hub;      // jamais détruit : un fil de la fenêtre peut encore s'en servir quand le programme finit
+    return *h;
+}
+
+}  // namespace events_detail
+
+// La file d'une structure d'événements. Inscrite dès sa création — avant main, pour celle d'un diagramme : rien de ce
+// que fait l'utilisateur ne lui échappe, même entre deux appels du VI qui la porte.
+class EventPort {
+public:
+    explicit EventPort(std::vector<Wish> wishes, std::size_t capacity = kEventQueue) : wishes_(std::move(wishes)), capacity_((std::max)(capacity, static_cast<std::size_t>(1)))
+    {
+        events_detail::Hub& h = events_detail::hub();
+        const std::lock_guard<std::mutex> lock(h.mu);
+        h.ports.push_back(this);
+    }
+    ~EventPort()
+    {
+        events_detail::Hub& h = events_detail::hub();
+        const std::lock_guard<std::mutex> lock(h.mu);
+        h.ports.erase(std::remove(h.ports.begin(), h.ports.end(), this), h.ports.end());
+    }
+    EventPort(const EventPort&) = delete;
+    EventPort& operator=(const EventPort&) = delete;
+
+    // Attend le prochain événement, timeoutMs au plus (négatif : sans délai), et rend sa sorte ; « out » le reçoit.
+    // kEventTimeout : rien n'est venu. Sans fenêtre : « fenêtre fermée » une fois, si un cadre l'attend — une boucle
+    // qui tourne jusque-là finit ainsi d'elle-même — ; puis kEventNone si l'attente est sans délai, plutôt que
+    // d'attendre pour toujours.
+    int wait(long long timeoutMs, Event& out)
+    {
+        events_detail::Hub& h = events_detail::hub();
+        const std::chrono::steady_clock::time_point until = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs > 0 ? timeoutMs : 0);
+        std::unique_lock<std::mutex> lock(h.mu);
+        for (;;) {
+            if (!queue_.empty()) {
+                out = std::move(queue_.front());
+                queue_.pop_front();
+                return out.kind;
+            }
+            if (!h.open) {
+                const Wish* closing = wishOf(kEventClosed);
+                if (closing && !told_) {
+                    told_ = true;
+                    out = Event();
+                    out.kind = kEventClosed;
+                    out.frame = closing->frame;
+                    out.at = std::chrono::steady_clock::now();
+                    return kEventClosed;
+                }
+                if (timeoutMs < 0) return kEventNone;
+            }
+            if (timeoutMs == 0) return kEventTimeout;
+            if (timeoutMs < 0) {
+                came_.wait(lock);
+            } else if (came_.wait_until(lock, until) == std::cv_status::timeout && queue_.empty()) {
+                return kEventTimeout;
+            }
+        }
+    }
+
+    // Rien ne viendra plus : le programme n'a pas de fenêtre, et ce que la file avait à dire est dit.
+    bool stranded() const
+    {
+        events_detail::Hub& h = events_detail::hub();
+        const std::lock_guard<std::mutex> lock(h.mu);
+        return !h.open && queue_.empty() && (told_ || !wishOf(kEventClosed));
+    }
+
+    // Les événements effacés parce que la file était pleine.
+    std::uint64_t lost() const
+    {
+        const std::lock_guard<std::mutex> lock(events_detail::hub().mu);
+        return lost_;
+    }
+
+    // --- Ce qui suit est appelé sous le verrou, par les fonctions de la fenêtre ---
+
+    // Un cadre attend-il la valeur de cette commande ?
+    bool hears(const std::string& id) const
+    {
+        for (const Wish& w : wishes_)
+            if (w.kind == kEventValue && w.id == id) return true;
+        return false;
+    }
+    // L'utilisateur a réglé cette commande.
+    void offerValue(Slot& slot, const std::string& value, const std::string& before, std::chrono::steady_clock::time_point at)
+    {
+        for (const Wish& w : wishes_) {
+            if (w.kind != kEventValue || w.id != slot.id) continue;
+            if (w.last) {
+                for (Event& e : queue_) {
+                    if (e.kind != kEventValue || e.frame != w.frame || e.id != slot.id) continue;
+                    e.value = value;
+                    e.at = at;
+                    e.slot = &slot;
+                    return;
+                }
+            }
+            Event e;
+            e.kind = kEventValue;
+            e.frame = w.frame;
+            e.id = slot.id;
+            e.source = slot.name;
+            e.value = value;
+            e.before = before;
+            e.at = at;
+            e.slot = &slot;
+            push(std::move(e));
+            return;   // une structure ne traite un événement que dans un cadre
+        }
+    }
+    // Il ferme la fenêtre. Vrai si un cadre l'attend.
+    bool offerClosed(std::chrono::steady_clock::time_point at)
+    {
+        const Wish* closing = wishOf(kEventClosed);
+        if (!closing || told_) return closing != nullptr;
+        told_ = true;
+        Event e;
+        e.kind = kEventClosed;
+        e.frame = closing->frame;
+        e.at = at;
+        push(std::move(e));
+        return true;
+    }
+    // Une fenêtre s'ouvre : sa fermeture sera dite.
+    void reopen() { told_ = false; }
+
+private:
+    const Wish* wishOf(int kind) const
+    {
+        for (const Wish& w : wishes_)
+            if (w.kind == kind) return &w;
+        return nullptr;
+    }
+    void push(Event e)
+    {
+        if (queue_.size() >= capacity_) {
+            queue_.pop_front();
+            ++lost_;
+        }
+        queue_.push_back(std::move(e));
+        came_.notify_all();
+    }
+
+    std::vector<Wish> wishes_;
+    std::size_t capacity_;
+    std::deque<Event> queue_;           // sous le verrou du registre des files, comme tout ce qui suit
+    std::condition_variable came_;
+    bool told_ = false;                 // « fenêtre fermée » est déjà dit
+    std::uint64_t lost_ = 0;
+};
+
+// Une fenêtre peut envoyer des événements : à appeler quand elle s'ouvre, avant que le diagramme ne parte.
+inline void windowOpen()
+{
+    events_detail::Hub& h = events_detail::hub();
+    const std::lock_guard<std::mutex> lock(h.mu);
+    h.open = true;
+    for (EventPort* p : h.ports) p->reopen();
+}
+
+// L'utilisateur ferme la fenêtre : les structures qui l'attendent reçoivent « fenêtre fermée ». Vrai s'il y en a une —
+// le diagramme a alors de quoi finir de lui-même, et la fenêtre lui en laisse le temps.
+inline bool windowClosing()
+{
+    events_detail::Hub& h = events_detail::hub();
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::lock_guard<std::mutex> lock(h.mu);
+    bool heard = false;
+    for (EventPort* p : h.ports) heard = p->offerClosed(now) || heard;
+    return heard;
+}
+
+// Une valeur que l'utilisateur règle dans la fenêtre : comme Slot::assign, et l'événement « valeur changée » pour les
+// structures qui l'attendent. À n'appeler que pour un geste — pas pour une valeur de départ.
+inline bool userAssign(Slot& slot, const std::string& json, bool latch, bool held, std::string& error)
+{
+    events_detail::Hub& h = events_detail::hub();
+    bool heard = false;
+    {
+        const std::lock_guard<std::mutex> lock(h.mu);
+        for (const EventPort* p : h.ports) heard = heard || p->hears(slot.id);
+    }
+    // La valeur d'avant ne se lit que si quelqu'un l'attend : un grand tableau prend son temps.
+    std::string before;
+    if (heard) {
+        std::uint64_t ignored = 0;
+        if (!slot.snapshot(0, before, ignored)) before.clear();
+    }
+    if (!slot.assign(json, latch, held, error)) return false;
+    if (heard) {
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        const std::lock_guard<std::mutex> lock(h.mu);
+        for (EventPort* p : h.ports) p->offerValue(slot, json, before, now);
+    }
+    return true;
+}
+
+}  // namespace fl::panel

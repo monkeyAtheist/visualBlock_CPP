@@ -18,10 +18,10 @@ Dans l'ordre :
    - l'écriture : n'écrire la donnée que si elle dit quelque chose.
 2. `web/js/doc.js` : la même normalisation côté éditeur, à la lecture et à l'enregistrement — sans quoi l'éditeur
    efface la donnée au premier enregistrement.
-3. Les onze suites qui écrivent un VI « au format à venir » pour vérifier qu'il est refusé : `test_classes`,
-   `test_clusters`, `test_famille_systeme`, `test_image`, `test_liaisons`, `test_nombres`, `test_parallele`, `test_son`,
-   `test_ssh`, `test_video`, `test_web` — chercher `json.dump({"format": ` ; le nombre passe à N + 1, et son
-   commentaire dit ce qu'est N.
+3. Les treize suites qui écrivent un VI « au format à venir » pour vérifier qu'il est refusé : `test_classes`,
+   `test_clusters`, `test_evenements`, `test_famille_systeme`, `test_globales_ihm`, `test_image`, `test_liaisons`,
+   `test_nombres`, `test_parallele`, `test_son`, `test_ssh`, `test_video`, `test_web` — chercher
+   `json.dump({"format": ` ; le nombre passe à N + 1, et son commentaire dit ce qu'est N.
 4. Un essai du format dans la suite de la nouveauté : le VI qui s'en sert s'écrit au format N ; celui qui ne s'en sert
    pas garde le sien ; une valeur inconnue est écartée ; le texte écrit est celui attendu, clé par clé.
 5. Les exemples qui se servent de la nouveauté : leur `"format"` et leur donnée, par remplacement exact
@@ -29,5 +29,5 @@ Dans l'ordre :
 6. Les documents : `docs/architecture.md` § 4 (la donnée, ses valeurs, son format) ; `README.md` (« Le format N ») ;
    `docs/etat.md` (le tableau des chiffres) ; `CLAUDE.md` et `.claude/rules/essais.md` s'ils citent le nombre.
 
-Vérifier : la suite de la nouveauté, les onze suites du point 3, `tests/test_api.py`, et une suite `test_ui_*` qui
+Vérifier : la suite de la nouveauté, les treize suites du point 3, `tests/test_api.py`, et une suite `test_ui_*` qui
 enregistre un VI depuis l'éditeur.

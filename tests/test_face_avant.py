@@ -175,9 +175,9 @@ def test_cli_face(tmp_path):
     code, out = cli("gen", d, "--face", "Boucle")
     assert code == 0, out
     fichiers = set(os.listdir(os.path.join(d, "build", "gen")))
-    assert {"face_Boucle.h", "face_Boucle.cpp", "face_Boucle_main.cpp", "fl_panel.h", "panel_transport.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp",
-            "link_transport.h", "link_transport.cpp", "fl_link.h", "fl_runtime.h", "CMakeLists.txt"} <= fichiers
-    assert not {"main.cpp", "vi_Boucle.cpp", "vi_Main.cpp", "fl_panel_types.h", "fl_ihm_page.cpp", "fl_dialog.h"} & fichiers, fichiers
+    assert {"face_Boucle.h", "face_Boucle.cpp", "face_Boucle_main.cpp", "fl_panel.h", "panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h",
+            "ihm_transport.cpp", "link_transport.h", "link_transport.cpp", "fl_link.h", "fl_runtime.h", "CMakeLists.txt"} <= fichiers
+    assert not {"main.cpp", "vi_Boucle.cpp", "vi_Main.cpp", "fl_panel_types.h", "fl_ihm_page.cpp", "fl_dialog.h", "fl_events.h"} & fichiers, fichiers
     entete, corps, principal = genere(d, "face_Boucle.h"), genere(d, "face_Boucle.cpp"), genere(d, "face_Boucle_main.cpp")
     assert ("namespace flp {\nvoid vi_Boucle(flrt::Control<double>& gain, flrt::Control<int32_t>& total, flrt::Control<int32_t>& pas, flrt::Control<bool>& arreter, "
             "flrt::Indicator<double>& produit, flrt::Indicator<int32_t>& tours);\n}") in entete      # dans l'ordre du connecteur
@@ -631,7 +631,7 @@ def test_sous_windows_l_option_de_la_face_avant_ne_revient_pas_au_programme(tmp_
     resources = os.path.join(ROOT, "resources")
     # Les en-têtes de la bibliothèque standard, lus avant que _WIN32 soit défini : ils sont ceux de Linux.
     standard = set()
-    for nom in ("fl_runtime.h", "fl_files.h", "fl_json.h", "fl_panel.h", "panel_transport.h"):
+    for nom in ("fl_runtime.h", "fl_files.h", "fl_json.h", "fl_panel.h", "panel_transport.h", "panel_events.h"):
         with open(os.path.join(resources, nom), encoding="utf-8") as f:
             standard |= set(re.findall(r"^#include <([a-z_]+)>", f.read(), flags=re.M))
     source = tmp_path / "banc.cpp"

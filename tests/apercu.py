@@ -87,6 +87,8 @@ l'aiguille au bord de sa zone rouge, la vitesse et la température en grands chi
 bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le voyant carré (après la 0.62).
 docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran sur
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
+docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
+« ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
 à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
 de la page (la vue web, troisième étape, après la 0.62).
@@ -1178,6 +1180,24 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(1000, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "elements.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # La structure d'événements (format 46 des VI, après la 0.62) : DemoEvenements, sa structure choisie sur le cadre
+    # « ajouter » — sa légende et ses flèches, le délai câblé sur « ms », les bornes « ab », « v », « av » et « t » du cadre —
+    # et sa fiche : le cadre affiché, les événements qu'il traite, une case par commande, puis ceux de la fenêtre. Deux
+    # pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoEvenements")
+    show(editeur, "DemoEvenements")
+    editeur.locator(".tab.active", has_text="DemoEvenements").wait_for()
+    editeur.locator(".node.s-event .legend > text.nt-legend").first.click()
+    editeur.locator('#inspector [data-key="events"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()   # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "evenements.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # L'aperçu d'une vue : le sous-onglet « Aperçu » de DemoVueDessinee. À droite, la page de la vue, jouée sans compiler ; à
