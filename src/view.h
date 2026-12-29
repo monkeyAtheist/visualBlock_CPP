@@ -50,6 +50,21 @@
 // l'écrire ; un indicateur : seul le diagramme change l'écran, et la barre ne se clique pas. Une valeur qui ne désigne
 // aucun écran — un rang hors de la liste, un nom inconnu — laisse la fenêtre sur l'écran qu'elle montre.
 //
+// La fenêtre d'une vue dessinée est celle d'un navigateur (Edge ou Chrome, sans barre d'adresse), ou une fenêtre de
+// bureau (« window.kind » : « desktop ») : le programme la crée et la dessine alors lui-même, avec SDL3 et Dear ImGui,
+// sans navigateur ni serveur local. Le modèle, les éléments et les liaisons sont les mêmes ; seul change ce que le
+// programme emporte (vue.json et les images, au lieu de la page et de ses modules) et ce qui le dessine
+// (resources/desktop_transport.cpp). Ce qui ne vit que dans un navigateur n'y est pas : perso.css, perso.js, un bloc de
+// HTML. Elle a ses réglages à elle, que la fenêtre d'un navigateur ne sait pas tenir :
+//
+//   "window": {"title": "Banc de mesure", "w": 800, "h": 480, "kind": "desktop",
+//              "closable": false,     la croix ne ferme pas la fenêtre (ni Alt+F4) : le programme finit par son diagramme
+//              "resizable": false,    sa taille est fixe : ni bordure à tirer, ni bouton pour l'agrandir
+//              "movable": false,      elle reste où elle s'ouvre
+//              "top": true}           elle reste au-dessus des autres fenêtres
+//
+// Son icône est le fichier favicon.ico du dossier de la vue, comme pour la page d'un navigateur.
+//
 // Une vue écrite à la main — le modèle nomme sa page (« page ») ; ses éléments, s'il en a, ne sont pas dessinés :
 //
 //   {
@@ -235,6 +250,15 @@ using ViewTexts = std::map<std::string, std::string>;
 // lui sert ce module et ce qu'il lui faut, et vue.json lui donne les types du projet ; une vue dessinée ne dit rien ici.
 bool viewKeepsElements(const View& view);
 
+// La vue demande-t-elle une fenêtre de bureau (« window.kind » : « desktop ») ? Le programme la crée et la dessine alors
+// lui-même, d'après les éléments de la vue, sans navigateur ni serveur (resources/desktop_transport.cpp).
+bool viewDesktop(const View& view);
+// Sa fenêtre de bureau aura-t-elle une image à décoder — un élément « image » qu'elle sait lire, ou son icône ?
+bool viewDesktopImages(const View& view);
+// Ce qu'un programme à fenêtre de bureau emporte de sa vue : vue.json d'abord, puis les images que ses éléments nomment
+// et qu'il sait lire (PNG, BMP, JPEG), et son icône (favicon.ico). Faux, et pourquoi, si l'un d'eux ne se lit plus.
+bool viewDesktopAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err);
+
 // Ce que le programme sert à sa fenêtre, dans l'ordre : pour une vue dessinée, la page qui la dessine et ses modules ; les
 // fichiers du dossier de la vue ; filaire.js ; vue.json. Une page écrite à la main qui nomme « filaire/js/vue.js » reçoit
 // aussi ces modules. texts : des textes à servir à la place de ceux du disque (l'aperçu de l'éditeur) — chacun doit être
@@ -243,7 +267,7 @@ bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const V
                 const ViewTexts* texts = nullptr);
 
 // fl_ihm_page.cpp pour un programme à vue web : ce que rend viewAssets, compilé dans le programme, qui le sert lui-même à
-// sa fenêtre. Faux, et pourquoi, de même.
+// sa fenêtre — ou, pour une fenêtre de bureau, ce que rend viewDesktopAssets, qu'il lit lui-même. Faux, et pourquoi, de même.
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err);
 
 // vue.json : ce que la page sait de la vue — la fenêtre, et chaque variable liée (identifiant, nom, rôle, type, forme) ;

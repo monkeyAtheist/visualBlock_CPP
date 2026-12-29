@@ -12,6 +12,7 @@
 #include "dll.h"
 #include "library.h"
 #include "resources.h"
+#include "tiers.h"
 #include "view.h"
 
 namespace fl {
@@ -2499,6 +2500,13 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     // Les tâches (0.29) ; le fil d'une caméra (0.51), celui du son joué sans attendre (0.52) ; le serveur de la face-avant
     // (0.59) ; la file d'une structure d'événements, qui attend sous un verrou (format 46 des VI).
     out.request.threads = usesTasks(project) || out.generated.video || out.generated.sound || out.generated.panel || out.generated.events;
+    // La fenêtre de bureau d'une vue : le diagramme a son fil, la fenêtre garde le premier. Dear ImGui et SDL3 se prennent
+    // dans le dossier « tiers » de l'outil ; s'il manque, c'est la compilation qui le dira — le code, lui, est généré.
+    if (!out.generated.desktop.empty()) {
+        out.request.threads = true;
+        fillDesktopKit(out.request.desktop);
+        for (const std::string& src : out.generated.desktop) out.request.desktop.users.push_back("gen/" + src);
+    }
     out.request.instruments = out.generated.instruments;   // les instruments (0.30)
     out.request.links = out.generated.links;               // les liaisons (0.35)
     out.request.web = out.generated.web;                   // les requêtes web (0.36)
@@ -2517,6 +2525,12 @@ bool prepareBuild(const Project& project, const ProjectAnalysis& analysis, bool 
     for (const CodeFile& f : project.codeFiles)
         if (f.kind != CodeKind::Header) out.request.sources.push_back("../" + std::string(kCodeDir) + "/" + f.name);
     out.executable = builtExecutable(out.request);
+    // Les licences de Dear ImGui et de SDL3, à côté du programme qui les contient : c'est avec lui qu'elles se donnent.
+    if (std::string notice; !out.generated.desktop.empty() && desktopNotice(out.request.desktop, notice)) {
+        const fs::path file = out.executable.parent_path() / toPath(out.generated.exeName + kDesktopNotice);
+        std::string current;
+        if (!(readFile(file, current) && current == notice) && !writeFile(file, notice, &err)) return false;
+    }
     if (out.generated.output != "exe") {
         // L'en-tête d'une bibliothèque, à côté d'elle : c'est lui que l'on donne avec elle.
         out.header = out.executable.parent_path() / toPath(out.generated.exeName + ".h");

@@ -140,7 +140,8 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
         "Elle garde les éléments de Filaire : chaque boîte qui porte data-filaire — sa forme, sa variable, ses réglages — est dessinée par filaire/js/vue.js, que le programme fournit, "
         "et vit comme dans une vue dessinée.")
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
-        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-screens", "vw-one-screen", "vw-screen-add", "vw-files", "vw-kit", "vw-folder"]
+        "vw-mode", "vw-kind", "vw-title", "vw-w", "vw-h", "vw-start", "vw-fit", "vw-theme", "vw-end", "vw-stop", "vw-screens", "vw-one-screen", "vw-screen-add", "vw-files", "vw-icon", "vw-kit",
+        "vw-folder"]                                                                           # « Fenêtre », l'icône : la fenêtre de bureau
     assert fiche_lue(page, "vw-one-screen") == ["La fenêtre n'a qu'un écran. Avec plusieurs, elle en montre un à la fois : dans la page, une balise dit son écran (data-ecran) et ce qui "
                                                 "y mène dit où (data-vers) ; une variable du diagramme peut aussi dire l'écran montré."]
     assert fiche_lue(page, "vw-mode", "vw-fit", "vw-files", "vw-kit") == [

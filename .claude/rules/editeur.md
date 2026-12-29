@@ -86,6 +86,12 @@ paths:
   qui ne désigne aucun écran — sont écrites au § 6 : un autre dessin de la même vue les suit, et on ne les change pas
   sans le dire. Une clé d'écran de plus se dit dans le cœur (`src/view.cpp`), dans `viewsheet.js`, dans `viewpage.js` et
   dans l'aide. Les essais : `tests/test_ui_vue_ecrans.py`, `tests/test_vue_ecrans.py`.
+- **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
+  réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
+  `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et
+  « Script », et le canevas ne l'applique pas ; l'outil le redit en avertissements (`checkDesktop`, `src/view.cpp`). Ce
+  qui change le dessin du canevas entre dans sa signature, et ce qu'une vue de bureau ne peut pas faire s'éteint aussi
+  au menu (`designerEdit`). Les essais : `tests/test_ui_vue_bureau.py`.
 - Ranger les éléments choisis — les aligner, les répartir, leur donner la même taille — se calcule dans `viewgeom.js`,
   pour l'éditeur d'une vue (`designer.js`) comme pour la face-avant d'un VI (`face.js`). `arrangeGroups` y fait aussi les
   lignes des menus : la barre, le clic droit, la fiche (`arrangeButtons`, `fields.js`) et le menu « Édition »

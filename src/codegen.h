@@ -73,6 +73,10 @@ struct GeneratedProject {
     bool events = false;                    // il a une structure d'événements (format 46 des VI) : sa file attend sous un verrou (-pthread)
     std::string output = "exe";             // ce qu'il produit : « exe », « dll » ou « lib » (Project::type ; un VI exécuté seul : « exe »)
     bool window = false;                    // un programme à IHM (0.61) : sa fenêtre, pas de console sous Windows (-mwindows)
+    // La fenêtre de bureau d'une vue (view.h, « window.kind ») : ceux de ses sources qui se servent de Dear ImGui et de
+    // SDL3 (« desktop_transport.cpp »), que la compilation prend dans le dossier « tiers » de Filaire (tiers.h). Aucun :
+    // le programme n'a pas de fenêtre de bureau.
+    std::vector<std::string> desktop;
     // Les DLL à copier à côté de l'exécutable (0.49) : leur fichier, et le nom qu'elles y prennent.
     std::vector<std::pair<fs::path, std::string>> copies;
 };

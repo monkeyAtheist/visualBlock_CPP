@@ -4413,14 +4413,16 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     }
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
-    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events) {
+    const bool desktop = !gen.desktop.empty();
+    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || desktop) {
         // Les tâches (0.29) : la bibliothèque des fils d'exécution du système (-pthread, ou rien sous Windows). Une caméra
         // (0.51) a aussi son fil, qui reçoit ses images ; le son (0.52), le sien, qui joue sans qu'on l'attende ; l'IHM et
-        // les boîtes de dialogue (0.61), celui du serveur de la fenêtre. Une structure d'événements (format 46 des VI)
-        // attend sous un verrou, même sans fenêtre.
+        // les boîtes de dialogue (0.61), celui du serveur de la fenêtre ; une fenêtre de bureau garde le premier fil, et le
+        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre.
         s += usesTasks(project) ? "# Les tâches du projet s'exécutent dans des fils à elles.\n"
              : gen.video        ? "# La caméra reçoit ses images dans un fil à elle.\n"
              : gen.sound        ? "# Le son joué sans attendre a son fil à lui.\n"
+             : desktop          ? "# La fenêtre de bureau garde le premier fil : le diagramme s'exécute dans le sien.\n"
              : gen.panel        ? "# La fenêtre du programme est servie par un fil à elle.\n"
                                 : "# Les structures d'événements attendent sous un verrou.\n";
         s += "find_package(Threads REQUIRED)\n";
@@ -4436,6 +4438,46 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         // L'IHM (0.61) : sous Windows, un programme sans console. Avec MSVC, main.cpp demande lui-même son point d'entrée.
         s += "# L'IHM : la face-avant du VI principal dans la fenêtre du programme, sans console sous Windows.\n";
         s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+    }
+    if (desktop) {
+        // La fenêtre de bureau : Dear ImGui se compile avec le programme, SDL3 se lie. Les deux sont dans le dossier « tiers »
+        // de Filaire, que ce fichier ne peut pas nommer — il ne sait pas où l'outil est installé : on le donne à CMake.
+        s += "# La fenêtre de bureau : Dear ImGui, compilée avec le programme, et SDL3, une bibliothèque statique. Les deux sont dans le\n";
+        s += "# dossier « tiers » de Filaire, à nommer à CMake :\n";
+        s += "#   cmake -S . -B out -DFILAIRE_TIERS=<dossier de Filaire>/tiers\n";
+        s += "set(FILAIRE_TIERS \"\" CACHE PATH \"Le dossier tiers de Filaire : Dear ImGui et SDL3\")\n";
+        s += "if(NOT EXISTS \"${FILAIRE_TIERS}/imgui/imgui.cpp\")\n";
+        s += "  message(FATAL_ERROR \"La fenetre de bureau demande Dear ImGui et SDL3 : -DFILAIRE_TIERS=<dossier de Filaire>/tiers\")\n";
+        s += "endif()\n";
+        s += "target_sources(" + gen.exeName + " PRIVATE\n";
+        for (const char* source : {"imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "backends/imgui_impl_sdl3.cpp", "backends/imgui_impl_sdlrenderer3.cpp"})
+            s += std::string("  \"${FILAIRE_TIERS}/imgui/") + source + "\"\n";
+        s += ")\n";
+        s += "target_include_directories(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/imgui\" \"${FILAIRE_TIERS}/imgui/backends\" \"${FILAIRE_TIERS}/sdl3/include\")\n";
+        s += "target_compile_definitions(" + gen.exeName +
+             " PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_WIN32_FUNCTIONS)\n";
+        s += "# SDL3 : celle que nomme FILAIRE_SDL ; sinon celle que Filaire livre pour MinGW-w64 ; ailleurs, celle du dossier si elle y\n";
+        s += "# est, sinon celle du système. Ce qu'une SDL3 statique demande au système la suit.\n";
+        s += "#   cmake -S . -B out -DFILAIRE_TIERS=… -DFILAIRE_SDL=<chemin>/libSDL3.a\n";
+        s += "set(FILAIRE_SDL \"\" CACHE FILEPATH \"La bibliotheque SDL3 a lier, a la place de celle du dossier tiers\")\n";
+        s += "if(WIN32)\n";
+        s += "  set(FILAIRE_SDL_SYSTEME kernel32 user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32)\n";
+        s += "else()\n";
+        s += "  set(FILAIRE_SDL_SYSTEME m ${CMAKE_DL_LIBS})\n";
+        s += "endif()\n";
+        s += "if(FILAIRE_SDL)\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_SDL}\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "elseif(MINGW)\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/mingw-x86_64/libSDL3.a\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "elseif(EXISTS \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\")\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "else()\n";
+        s += "  find_package(SDL3 REQUIRED CONFIG)\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE SDL3::SDL3)\n";
+        s += "endif()\n";
+        s += "if(MINGW)\n";
+        s += "  target_link_options(" + gen.exeName + " PRIVATE -static)\n";
+        s += "endif()\n";
     }
     if (gen.instruments) {
         // Les instruments (0.30) : les sockets de Windows, et le chargement de VISA à la demande ailleurs
@@ -5026,6 +5068,8 @@ struct FaceMain {
     std::string stop;                    // la commande que la fermeture de la fenêtre met à vrai
     std::string panelJson;               // la face-avant telle que la page la lit (panel.json)
     std::string view;                    // une vue web (view.h) : son nom ; la fenêtre montre sa page, pas la face-avant
+    bool desktop = false;                // cette vue demande une fenêtre de bureau : le programme la dessine lui-même
+    bool images = false;                 // et elle a des images, ou une icône : le programme emporte de quoi les décoder
 };
 
 // Les octets d'un texte en décimal, trente-deux par ligne, chacun suivi d'une virgule : un tableau d'octets est accepté
@@ -5051,8 +5095,9 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     const auto bound = [&](const Terminal& t) { return face && face->bound.count(t.id) > 0; };
 
     const bool view = window && !face->view.empty();
+    const bool desktop = view && face->desktop;
     std::string s = banner(view ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la vue web « " + face->view +
-                                      " » est l'IHM du programme."
+                                      (desktop ? " » est l'IHM du programme, dans une fenêtre de bureau." : " » est l'IHM du programme.")
                            : window ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la face-avant est l'IHM du programme."
                            : face ? "point d'entrée du VI « " + viName + " » du projet « " + project.name + " », exécuté seul depuis sa face-avant."
                                   : "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " ».");
@@ -5082,13 +5127,21 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     if (links) s += "#include \"fl_link.h\"\n";
     for (const std::string& header : webs) s += "#include \"" + header + "\"\n";
     if (ssh) s += "#include \"fl_ssh.h\"\n";
-    s += "#include \"" + (face ? faceFile(iface) : iface.funcName) + ".h\"\n\n";
+    s += "#include \"" + (face ? faceFile(iface) : iface.funcName) + ".h\"\n";
+    if (desktop) {
+        // La fenêtre de bureau (fl_desktop.h) ; avec des images, de quoi les décoder (image_codecs.cpp).
+        if (face->images) s += "#define FLRT_DESKTOP_IMAGES   // la vue a des images, ou une icône : fl_desktop.h amène de quoi les décoder\n";
+        s += "#include \"fl_desktop.h\"\n";
+    }
+    s += "\n";
     if (window) {
         s += "#if defined(_MSC_VER)\n";
         s += view ? "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa vue web. (MinGW : -mwindows, à l'édition de liens.)\n"
                   : "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa face-avant. (MinGW : -mwindows, à l'édition de liens.)\n";
         s += "#pragma comment(linker, \"/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup\")\n#endif\n\n";
-        if (view) {
+        if (desktop) {
+            s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : vue.json, et les images que la vue nomme\n}\n\n";
+        } else if (view) {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : les fichiers de la vue web, filaire.js et vue.json\n}\n\n";
         } else {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : la page de l'IHM, la même pour tous les programmes\n}\n\n";
@@ -5207,6 +5260,34 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     if (iface.callSite) callArgs.push_back("flrt::Appel{\"\", \"\", __FILE__, __LINE__}");
     for (const Terminal& t : iface.inputs)
         if (t.texted) callArgs.push_back(cppStringLiteral("ligne de commande (" + t.ident + ")"));
+    // Ce que le programme écrit de ses sorties, une fois le diagramme fini.
+    const auto shows = [&](const std::string& indent) {
+        std::string text;
+        for (const Terminal& t : iface.outputs) {
+            // Sur un graphe de la face-avant (0.60), une sortie n'est pas réécrite ici : un tableau de mille points noierait
+            // la console, à chaque exécution d'un VI lancé en continu.
+            if (face && face->graphed.count(t.id) > 0) continue;
+            // Une sortie entière s'affiche dans sa base : « masque = 0x0FFF ».
+            const std::string shown = t.ident + (bound(t) ? ".get()" : "");
+            if (!t.base.empty() && isIntegerBase(t.type.base))
+                text += indent + "flrt::show_based(" + cppStringLiteral(t.name) + ", " + shown + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
+            else
+                text += indent + "flrt::show(" + cppStringLiteral(t.name) + ", " + shown + ");\n";
+        }
+        return text;
+    };
+    if (desktop) {
+        // Une fenêtre de bureau : SDL veut sa fenêtre sur le premier fil, le diagramme s'exécute donc dans un autre, et tout
+        // tient en un appel. Aucune variable de plus ici : elle porterait peut-être le nom d'une variable du VI.
+        s += "\n    // La fenêtre de bureau du programme : ce fil, le premier, la crée et la dessine d'après sa vue, compilée dans le\n";
+        s += "    // programme (vue.json) ; le diagramme s'exécute dans un fil à lui. Une erreur que rien n'y a attrapée est montrée\n";
+        s += "    // dans la fenêtre, qui reste ouverte tant qu'on ne l'a pas fermée.\n";
+        s += "    return flrt::panel_desktop(" + cppStringLiteral(face->app) + ", &flrt::ihm_page, " + (face->images ? "&flrt::desktop_decode" : "nullptr") + ", [&]() {\n";
+        s += "        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
+        if (const std::string written = shows("        "); !written.empty()) s += "\n" + written;
+        s += "    });\n}\n";
+        return {std::string("main.cpp"), s};
+    }
     if (window) {
         s += "\n    // La fenêtre du programme : sa page, compilée dans le programme. Le diagramme part quand elle s'est ouverte.\n";
         s += "    std::size_t pageCount = 0;\n";
@@ -5245,20 +5326,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "        return flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
         s += "    }\n";
     }
-    if (!iface.outputs.empty()) {
-        s += "\n";
-        for (const Terminal& t : iface.outputs) {
-            // Sur un graphe de la face-avant (0.60), une sortie n'est pas réécrite ici : un tableau de mille points noierait
-            // la console, à chaque exécution d'un VI lancé en continu.
-            if (face && face->graphed.count(t.id) > 0) continue;
-            // Une sortie entière s'affiche dans sa base : « masque = 0x0FFF ».
-            const std::string shown = t.ident + (bound(t) ? ".get()" : "");
-            if (!t.base.empty() && isIntegerBase(t.type.base))
-                s += "    flrt::show_based(" + cppStringLiteral(t.name) + ", " + shown + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
-            else
-                s += "    flrt::show(" + cppStringLiteral(t.name) + ", " + shown + ");\n";
-        }
-    }
+    if (!iface.outputs.empty()) s += "\n" + shows("    ");
     s += window ? "    return flrt::panel_close(0);   // la fenêtre reste sur les résultats, ou se ferme : le programme finit avec elle\n}\n" : "    return 0;\n}\n";
     return {face && !window ? faceFile(iface) + "_main.cpp" : std::string("main.cpp"), s};
 }
@@ -5610,6 +5678,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     // elle : c'est l'une ou l'autre.
     const bool view = face.empty() && !library && ihm && !project.ihmKind.empty();
     const bool window = face.empty() && !library && ihm && (view || project.vis.at(root).ihmOn());
+    // Une fenêtre de bureau, si la vue en demande une : le programme la dessine lui-même, sans navigateur ni serveur.
+    const bool desktop = view && viewDesktop(project.view);
     if (window) {
         const std::string refusal = faceRefusal(project, analysis, root);
         if (!refusal.empty()) {
@@ -5685,6 +5755,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         faceMain.closeAtEnd = w["end"].asString() == "close";
         faceMain.start = w["start"].asString() == "fullscreen" ? 2 : w["start"].asString() == "maximized" ? 1 : 0;
         faceMain.stop = links.stop;
+        faceMain.desktop = desktop;
+        faceMain.images = desktop && viewDesktopImages(project.view);
     } else if (window) {
         const Vi& main = project.vis.at(root);
         faceMain.window = true;
@@ -5888,7 +5960,22 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     out.panel = includes("fl_panel.h");
     if (dialogs && !bring({"fl_dialog.h"})) return false;
     if (out.panel && !bring({"fl_panel.h"})) return false;
-    if (out.panel || dialogs) {
+    if (desktop) {
+        // La fenêtre de bureau d'une vue : desktop_transport.cpp tient le registre des commandes et des indicateurs et les
+        // boîtes de dialogue (ce que panel_transport.h déclare) dans le programme même, et dessine la fenêtre avec Dear ImGui
+        // sur SDL3. Ni serveur local, ni navigateur à chercher, ni liaisons : rien de panel_transport.cpp ni
+        // d'ihm_transport.cpp. La compilation prend les deux bibliothèques dans le dossier « tiers » de Filaire (tiers.h).
+        // panel_events.h : comme la fenêtre servie, elle annonce ce que l'utilisateur y fait (format 46 des VI).
+        if (!bring({"panel_transport.h", "panel_events.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp"})) return false;
+        out.sources.push_back("desktop_transport.cpp");
+        out.desktop.push_back("desktop_transport.cpp");
+        // Ses images et son icône se décodent par les codecs de l'image (0.50), sans le reste : ni capture, ni visionneuse.
+        if (faceMain.images && !out.image) {
+            if (!bring({"image_transport.h", "image_codecs.cpp"})) return false;
+            out.sources.push_back("image_codecs.cpp");
+        }
+        out.panel = false;   // aucun serveur
+    } else if (out.panel || dialogs) {
         // panel_events.h : ce que l'utilisateur fait dans la fenêtre laisse un événement (format 46 des VI), que le
         // transport annonce, qu'une structure l'attende ou non.
         if (!bring({"panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp"})) return false;
@@ -5900,9 +5987,10 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     // Les événements de l'IHM (format 46 des VI) : un fichier qui inclut fl_events.h — une structure d'événements — amène la
     // file d'événements (panel_events.h, tout en en-tête) et ce qu'elle sait d'une commande (panel_transport.h). Un
     // programme sans fenêtre n'amène rien de plus : ses structures apprennent, en attendant, qu'aucune fenêtre n'est là.
+    // Une fenêtre de bureau les a déjà amenés, plus haut.
     out.events = includes("fl_events.h");
     if (out.events && !bring({"fl_events.h"})) return false;
-    if (out.events && !out.panel && !bring({"panel_transport.h", "panel_events.h"})) return false;
+    if (out.events && !out.panel && !desktop && !bring({"panel_transport.h", "panel_events.h"})) return false;
     // Les liaisons (0.35), de même : un fichier qui inclut fl_link.h amène link_transport.cpp.
     for (const GeneratedFile& f : out.files) out.links = out.links || f.content.find("#include \"fl_link.h\"") != std::string::npos;
     if (out.links) {

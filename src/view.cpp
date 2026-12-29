@@ -75,6 +75,14 @@ const char* const kPageRoot = "<html lang=\"fr\" translate=\"no\">";
 // La feuille de style et le script que l'utilisateur ajoute à une vue dessinée, s'ils sont dans son dossier.
 const char* const kOwnStyle = "perso.css";
 const char* const kOwnScript = "perso.js";
+// L'icône de la fenêtre, si elle est dans le dossier de la vue : celle de la page d'un navigateur, celle d'une fenêtre de
+// bureau.
+const char* const kIcon = "favicon.ico";
+// Les réglages d'une fenêtre de bureau qui se disent par « false » : elle se ferme par sa croix, se redimensionne et se
+// déplace tant qu'on ne dit pas le contraire.
+const char* const kDesktopOffs[] = {"closable", "resizable", "movable"};
+// Les images qu'une fenêtre de bureau sait lire : celles que décode le runtime (image_codecs.cpp).
+const char* const kDesktopImages[] = {".png", ".bmp", ".jpg", ".jpeg"};
 
 // Les formes d'un élément lié — celles des éléments d'une face-avant (web/js/elements.js) —, les décors, leur nom, les
 // formes qui conviennent à chaque type et le format de vue.ihm.json où chacun arrive : tout cela est dit une fois, dans la
@@ -117,6 +125,60 @@ const Json& kindLine(const std::string& kind)
 // Le format de vue.ihm.json où cette sorte d'élément arrive : une version d'avant l'écarterait en lisant.
 int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2); }
 
+// Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : aujourd'hui toutes
+// les formes et tous les décors du designer, sauf le bloc de HTML. Une forme que le designer apprend manque ici tant que
+// ce runtime ne la dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer
+// (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
+// (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
+const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
+                                     "select", "text", "list", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto"};
+
+bool desktopDraws(const std::string& kind)
+{
+    return std::any_of(std::begin(kDesktopKinds), std::end(kDesktopKinds), [&](const char* known) { return kind == known; });
+}
+
+// La forme que la fenêtre de bureau montre à la place d'une forme qu'elle ne dessine pas : celle que la table nomme
+// (« fallback »), de proche en proche tant qu'elle ne la dessine pas non plus ; rien quand la table n'en nomme pas.
+std::string desktopStandIn(const std::string& kind)
+{
+    std::string other = kind;
+    for (int step = 0; step < 4; ++step) {
+        other = kindLine(other)["fallback"].asString();
+        if (other.empty() || desktopDraws(other)) return other;
+    }
+    return std::string();
+}
+
+// Une forme remplacée garde ses réglages d'office : là où ceux de la forme qui la remplace sont autres, l'élément les dit
+// lui-même — un bouton lumineux commute à l'appui, quand le bouton qui le remplace s'armerait (« defaults », sinon
+// « default » de la clé, dans la table). Ce que l'élément règle déjà n'est pas touché.
+void standInDefaults(const std::string& kind, const std::string& other, Json& item)
+{
+    const Json& keys = elementTable().json["keys"];
+    const auto usual = [&](const std::string& form, const std::string& key) -> const Json& {
+        const Json& own = kindLine(form)["defaults"][key];
+        return own.isNull() ? keys[key]["default"] : own;
+    };
+    for (const Json& said : kindLine(kind)["keys"].items()) {
+        const std::string key = said.asString();
+        const Json& mine = usual(kind, key);
+        if (item[key].isNull() && !mine.isNull() && mine.dump() != usual(other, key).dump()) item.set(key, mine);
+    }
+}
+
+// Les réglages qu'un élément se donne et que la fenêtre de bureau ne dessine pas encore, pour une forme qu'elle dessine :
+// leurs clés, dans l'ordre de la table. Aucun aujourd'hui — elle dessine ceux des éléments gradués, qu'elle a d'abord
+// laissés : une barre ou une glissière debout, la couleur d'une barre, ses graduations, son repère, ses zones de couleur, sa
+// valeur qu'on n'écrit pas. Un réglage que le designer apprend et qu'elle ne dessine pas encore se dit ici, comme une forme
+// manque à kDesktopKinds : la vérification en avertit alors (checkDesktop).
+std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
+{
+    (void)kind;
+    (void)data;
+    return {};
+}
+
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
 // écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
@@ -132,6 +194,21 @@ const char* fitClass(Type t, bool control)
     if (t.base == Base::String && t.rank == 0) return "string";
     if (t.rank == 1 && !control) return "list";
     return "other";
+}
+
+// Une forme qui ne fait que montrer : la table ne la propose qu'à des indicateurs (« fits »).
+bool onlyShows(const std::string& kind)
+{
+    bool shows = false;
+    for (const Json::Member& fit : elementTable().json["fits"].members()) {
+        const auto has = [&](const char* role) {
+            const std::vector<Json>& lines = fit.second[role].items();
+            return std::any_of(lines.begin(), lines.end(), [&](const Json& line) { return line.at(0).asString() == kind; });
+        };
+        if (has("control")) return false;
+        shows = shows || has("indicator");
+    }
+    return shows;
 }
 
 // La forme sous laquelle un élément lié est dessiné, nommée comme dans la palette de l'éditeur : un champ qu'on ne règle
@@ -240,6 +317,13 @@ Json readWindow(const Json& wj)
     if (theme == "dark" || theme == "system") window.set("theme", Json(theme));
     // La variable qui dit l'écran montré : elle ne vaut que pour une vue qui a des écrans (readModel).
     if (!wj["screen"].asString().empty()) window.set("screen", Json(wj["screen"].asString()));
+    // La fenêtre de bureau : le programme la crée et la dessine lui-même (SDL3, Dear ImGui), sans navigateur. Sans rien
+    // dire, c'est celle du navigateur. Ses réglages à elle — la croix qui ne ferme pas, la taille fixe, la fenêtre qu'on
+    // ne déplace pas, le premier plan — se gardent quelle que soit la fenêtre choisie : on y revient sans les refaire.
+    if (wj["kind"].asString() == "desktop") window.set("kind", Json("desktop"));
+    for (const char* off : kDesktopOffs)
+        if (wj[off].isBool() && !wj[off].asBool()) window.set(off, Json(false));
+    if (wj["top"].asBool()) window.set("top", Json(true));
     return window;
 }
 
@@ -643,9 +727,12 @@ void checkPage(View& view, const std::string& model)
 void checkDrawn(View& view)
 {
     const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
-    // La page est celle que le programme dessine : un index.html resté dans le dossier n'est pas servi.
+    // La page est celle que le programme dessine : un index.html resté dans le dossier n'est pas servi. Une fenêtre de
+    // bureau n'a pas de page du tout.
     if (has("index.html"))
-        view.remarks.push_back(where(view) + "/index.html : la vue est dessinée, et le programme sert à cette adresse la page qui la dessine. Ce fichier-ci n'est pas servi.");
+        view.remarks.push_back(where(view) + "/index.html : la vue est dessinée, et " +
+                               (viewDesktop(view) ? "sa fenêtre de bureau la dessine sans page. Ce fichier-ci ne sert pas."
+                                                  : "le programme sert à cette adresse la page qui la dessine. Ce fichier-ci n'est pas servi."));
     for (const ViewItem& item : view.items) {
         if (item.kind != "image") continue;
         const std::string src = item.data["src"].asString();
@@ -667,7 +754,68 @@ void checkDrawn(View& view)
     }
 }
 
+// Une image que la fenêtre de bureau sait lire, d'après son nom.
+bool desktopReads(const std::string& path)
+{
+    const std::string lower = toLowerAscii(path);
+    return std::any_of(std::begin(kDesktopImages), std::end(kDesktopImages), [&](const char* ext) { return endsWith(lower, ext); });
+}
+
+// Une fenêtre de bureau : le programme la dessine lui-même d'après les éléments de la vue. Ce qui ne vit que dans un
+// navigateur n'y est pas — une page écrite à la main, la feuille de style et le script de l'utilisateur, un bloc de HTML,
+// une image que le runtime ne décode pas.
+void checkDesktop(View& view)
+{
+    if (!view.drawn()) {
+        // Sans page ni éléments, checkPage l'a déjà dit.
+        if (!view.page.empty())
+            view.problems.push_back(label(view) + " demande une fenêtre de bureau, que le programme dessine lui-même d'après les éléments de la vue : sa page écrite à la main, « " +
+                                    view.page + " », ne s'y montre pas. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou dessinez la vue.");
+        return;
+    }
+    const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
+    if (has(kOwnStyle))
+        view.remarks.push_back(where(view) + "/" + kOwnStyle + " : la fenêtre de bureau n'a pas de navigateur, cette feuille de style ne s'y applique pas.");
+    if (has(kOwnScript))
+        view.remarks.push_back(where(view) + "/" + kOwnScript + " : la fenêtre de bureau n'a pas de navigateur, ce script ne s'y exécute pas.");
+    for (const ViewItem& item : view.items) {
+        if (item.kind == "html")
+            view.remarks.push_back(label(view) + " : le bloc de HTML « " + item.id + " » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place.");
+        else if (!desktopDraws(item.kind)) {
+            // La forme qui la remplace, nommée comme dans la palette : un champ qu'on ne règle pas est un afficheur.
+            const std::string other = desktopStandIn(item.kind);
+            view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa "
+                                   "place " + (other.empty() ? std::string("la forme d'office de sa variable ; sans variable, un cadre vide.")
+                                                             : drawnKindName(other, !onlyShows(item.kind)) + "."));
+        } else if (const std::vector<std::string> skips = desktopSkips(item.kind, item.data); !skips.empty()) {
+            std::string said;
+            for (std::size_t k = 0; k < skips.size(); ++k)
+                said += std::string(k == 0 ? "" : k + 1 == skips.size() ? " et " : ", ") + "« " + elementTable().json["keys"][skips[k]]["name"].asString(skips[k]) + " »";
+            view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore " +
+                                   (skips.size() == 1 ? "son réglage " + said + ". Elle la montre sans lui." : "ses réglages " + said + ". Elle la montre sans eux."));
+        }
+        const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string();
+        if (!src.empty() && has(src) && !desktopReads(src))
+            view.remarks.push_back(label(view) + " : l'image « " + item.id + " » (« " + src + " ») ne se dessine pas dans une fenêtre de bureau, qui lit les images PNG, BMP et JPEG. "
+                                   "Un cadre vide tient sa place.");
+    }
+}
+
 }  // namespace
+
+bool viewDesktop(const View& view)
+{
+    return view.window["kind"].asString() == "desktop";
+}
+
+bool viewDesktopImages(const View& view)
+{
+    const auto has = [&](const std::string& path) { return std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == path; }); };
+    if (has(kIcon)) return true;
+    for (const ViewItem& item : view.items)
+        if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src) && has(src)) return true;
+    return false;
+}
 
 View loadView(const fs::path& projectDir, const std::string& name, const Json* given)
 {
@@ -719,6 +867,7 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
     listFiles(view);
     if (view.drawn()) checkDrawn(view);
     else checkPage(view, model);
+    if (viewDesktop(view)) checkDesktop(view);
     return view;
 }
 
@@ -1416,7 +1565,14 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
     if (!links.screen.empty()) j.set("screen", Json(links.screen));
     // L'icône de la fenêtre, quand la vue en a une sans que sa page la nomme (filaire.js).
     for (const ViewFile& f : view.files)
-        if (f.path == "favicon.ico") j.set("icon", Json(f.path));
+        if (f.path == kIcon) j.set("icon", Json(f.path));
+    // Une fenêtre de bureau, et ses réglages à elle : la page d'un navigateur n'en ferait rien, et ne les reçoit pas.
+    if (viewDesktop(view)) {
+        j.set("desktop", Json(true));
+        for (const char* off : kDesktopOffs)
+            if (view.window[off].isBool() && !view.window[off].asBool()) j.set(off, Json(false));
+        if (view.window["top"].asBool()) j.set("top", Json(true));
+    }
     Json variables = Json::array();
     const auto vi = project.vis.find(project.mainVi);
     const auto va = analysis.vis.find(project.mainVi);
@@ -1478,6 +1634,15 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
                 for (const std::string& id : more->second) list.push(Json(id));
                 ij.set("more", list);
             }
+            // Une fenêtre de bureau ne lit pas la table des éléments : la forme qu'elle ne dessine pas encore lui dit par
+            // quoi la remplacer (desktopStandIn). Une page, qui dessine toutes les formes, ne reçoit rien de plus.
+            if (viewDesktop(view) && !desktopDraws(item.kind) && item.kind != "html") {
+                const std::string other = desktopStandIn(item.kind);
+                if (!other.empty()) {
+                    ij.set("fallback", Json(other));
+                    standInDefaults(item.kind, other, ij);
+                }
+            }
             items.push(ij);
         }
         j.set("items", items);
@@ -1498,9 +1663,11 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         Json types = Json::array();
         for (const TypeDef& t : project.types) types.push(t.toJson());
         j.set("types", types);
+        // La feuille de style et le script de l'utilisateur, que la page charge une fois la vue dessinée. Une fenêtre de
+        // bureau ne les lit pas : l'aperçu de sa vue, joué dans un navigateur, ne les charge pas non plus.
         Json own = Json::array();
         for (const char* file : {kOwnStyle, kOwnScript})
-            if (std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == file; })) own.push(Json(file));
+            if (!viewDesktop(view) && std::any_of(view.files.begin(), view.files.end(), [&](const ViewFile& f) { return f.path == file; })) own.push(Json(file));
         j.set("own", own);
     }
     return j.dump();
@@ -1596,13 +1763,45 @@ bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const V
     return true;
 }
 
+bool viewDesktopAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err)
+{
+    const View& view = project.view;
+    out.clear();
+    ViewAsset known;
+    known.name = "vue.json";
+    known.type = "application/json; charset=utf-8";
+    known.data = viewJson(project, analysis, links);
+    out.push_back(std::move(known));
+    // Les images que ses éléments nomment, une fois chacune, et son icône : ce que la fenêtre sait lire, et rien d'autre du
+    // dossier — ni page, ni feuille de style, ni script.
+    std::set<std::string> wanted;
+    for (const ViewItem& item : view.items)
+        if (const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string(); desktopReads(src)) wanted.insert(src);
+    wanted.insert(kIcon);
+    for (const ViewFile& file : view.files) {
+        if (!wanted.count(file.path)) continue;
+        ViewAsset asset;
+        if (!readFile(view.dir / toPath(file.path), asset.data)) {
+            err = "Le fichier " + where(view) + "/" + file.path + " de la vue ne se lit plus.";
+            return false;
+        }
+        asset.name = file.path;
+        asset.type = mimeOf(file.path);
+        out.push_back(std::move(asset));
+    }
+    return true;
+}
+
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err)
 {
     const View& view = project.view;
+    const bool desktop = viewDesktop(view);
     std::vector<ViewAsset> assets;
-    if (!viewAssets(project, analysis, links, assets, err)) return false;
-    std::string s = banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
-                           where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
+    if (!(desktop ? viewDesktopAssets(project, analysis, links, assets, err) : viewAssets(project, analysis, links, assets, err))) return false;
+    std::string s = desktop ? banner("la vue de l'IHM : vue.json, ce que l'outil sait de la vue web « " + view.name + " » (" + where(view) +
+                                     "), et les images qu'elle nomme. Le programme les lit lui-même pour dessiner sa fenêtre de bureau.")
+                            : banner(std::string("la page de l'IHM : ") + (view.drawn() ? "la page qui dessine la vue web « " : "les fichiers de la vue web « ") + view.name + " » (" +
+                                     where(view) + "), filaire.js et vue.json, que le programme sert lui-même à sa fenêtre.");
     s += "#include <cstddef>\n\n#include \"panel_transport.h\"\n\nnamespace {\n";
     std::string table;
     std::size_t k = 0;
