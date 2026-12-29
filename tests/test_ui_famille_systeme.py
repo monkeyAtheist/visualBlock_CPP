@@ -21,14 +21,15 @@ GROUPES = ["Ce PC", "Clavier et souris", "Fenêtres", "Simulation"]
 
 
 def test_la_famille_systeme(app):
-    """La tuile « Système » suit la Console, son pictogramme à la couleur des fenêtres ; sa plaque a quatre groupes,
-    29 blocs, dont aucun nom ne se coupe. L'aide a une rubrique à elle ; la recherche trouve les blocs par les mots
-    de Windows (« findwindow », « sendinput ») comme par les leurs."""
+    """La tuile « Système » suit la Console et l'IHM, son pictogramme à la couleur des fenêtres ; sa plaque a quatre
+    groupes, 29 blocs, dont aucun nom ne se coupe. L'aide a une rubrique à elle ; la recherche trouve les blocs par
+    les mots de Windows (« findwindow », « sendinput ») comme par les leurs."""
     srv, page = app
     new_project(page, "Famille")
     pose = open_pose(page)
     noms = pose.locator(".pose-tile-name").all_inner_texts()
-    assert noms.index("Système") == noms.index("Console") + 1 == noms.index("Fichiers") - 1, noms
+    # « IHM » s'est glissée entre la Console et lui (le nœud « Propriétés », après la 0.62)
+    assert noms.index("Système") == noms.index("Console") + 2 == noms.index("IHM") + 1 == noms.index("Fichiers") - 1, noms
     expect(tile(page, "Système").locator("svg .t-window")).to_have_count(2)
     tile(page, "Système").hover()
     expect(plate(page).locator(".pose-fam-name")).to_have_text("Système")

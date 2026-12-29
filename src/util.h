@@ -54,6 +54,8 @@ bool isHiddenEntry(const fs::path& p);
 std::string fileStamp();
 // Cherche un exécutable dans le PATH ; renvoie son chemin complet ou une chaîne vide.
 std::string findInPath(const std::string& program);
+// Le dossier où se trouve l'outil lui-même (filaire.exe) ; vide là où le système ne le dit pas.
+fs::path executableDir();
 const char* platformName();                    // "windows", "linux" ou "macos"
 const char* exeSuffix();                       // ".exe" sous Windows, "" ailleurs
 

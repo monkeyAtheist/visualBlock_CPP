@@ -902,13 +902,24 @@ struct GlobalsPanel {
     bool types = false;     // le projet a des types : fl_panel_types.h
 };
 
+// Ce que l'IHM du programme montre, pour les nœuds « Propriétés » (format 47 des VI) : les éléments de chaque cible
+// (IhmShown, view.h). Là où un nœud vise ce que l'IHM montre, ses réglages sont des propriétés du runtime
+// (flrt::property, fl_panel.h), et le source de son VI inclut fl_panel.h avec les définitions de la face-avant. Sans IHM,
+// rien de cela : le nœud ne fait rien, et le code est celui d'avant.
+struct PanelProps {
+    IhmShown shown;
+    std::string defines;    // comme GlobalsPanel
+    bool types = false;
+};
+
 class ViGenerator {
 public:
     // instance (0.55) : l'analyse d'une instance d'un VI générique, à la place de celle du VI. panel : les variables
-    // globales que l'IHM du programme montre, s'il en a une.
-    ViGenerator(const Project& project, const ProjectAnalysis& analysis, const Vi& vi, const ViAnalysis* instance = nullptr, const GlobalsPanel* panel = nullptr)
-        : project_(project), analysis_(analysis), vi_(vi), va_(instance ? *instance : analysis.vis.at(vi.name)), panel_(panel), complex_(usesComplex(analysis)),
-          dicts_(usesDicts(analysis)), tasks_(usesTasks(project)), stops_(usesStopTokens(analysis))
+    // globales que l'IHM du programme montre, s'il en a une. props : ce que cette IHM montre, pour les nœuds « Propriétés ».
+    ViGenerator(const Project& project, const ProjectAnalysis& analysis, const Vi& vi, const ViAnalysis* instance = nullptr, const GlobalsPanel* panel = nullptr,
+                const PanelProps* props = nullptr)
+        : project_(project), analysis_(analysis), vi_(vi), va_(instance ? *instance : analysis.vis.at(vi.name)), panel_(panel), props_(props),
+          complex_(usesComplex(analysis)), dicts_(usesDicts(analysis)), tasks_(usesTasks(project)), stops_(usesStopTokens(analysis))
     {
         for (const auto& kv : va_.vars)
             if (kv.second.scope != "global") used_.insert(kv.second.ident);
@@ -1021,13 +1032,13 @@ public:
         includes += defines;
         includes += "#include \"fl_runtime.h\"\n";
         // Des variables globales que l'IHM montre : fl_globals.h les déclare avec fl_panel.h, qui passe ici avec le reste de
-        // la bibliothèque d'exécution, avant les macros du projet.
-        if (panelGlobals()) includes += "#include \"fl_panel.h\"\n";
+        // la bibliothèque d'exécution, avant les macros du projet. Une propriété d'un élément de l'IHM (format 47), de même.
+        if (panelHeader()) includes += "#include \"fl_panel.h\"\n";
         for (const std::string& inc : local) includes += "#include " + inc + "\n";
         // Les types du projet (0.38), avant ses macros : leurs structs ne les voient pas. Un membre de classe (0.41) y
         // trouve la déclaration de sa classe.
-        if (usesNamed(va_) || member || (panelGlobals() && panel_->types)) includes += "#include \"fl_types.h\"\n";
-        if (panelGlobals() && panel_->types) includes += "#include \"fl_panel_types.h\"\n";
+        if (usesNamed(va_) || member || panelTypes()) includes += "#include \"fl_types.h\"\n";
+        if (panelTypes()) includes += "#include \"fl_panel_types.h\"\n";
         // Les macros du projet (0.25), après la bibliothèque d'exécution et les en-têtes des blocs, qui ne
         // les voient pas ; avant les globales et les VI appelés, dont l'analyse a vérifié les noms.
         if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
@@ -1039,7 +1050,11 @@ public:
     // La face-avant (0.59) : ce VI est exécuté seul, depuis elle. bound : ses variables qui y sont posées, par leur
     // identifiant ; vrai pour une commande, faux pour un indicateur. Leurs lectures prennent toujours une copie, et la
     // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. À dire avant writeBody.
-    void setFace(std::map<std::string, bool> bound) { face_ = std::move(bound); }
+    void setFace(std::map<std::string, bool> bound)
+    {
+        face_ = std::move(bound);
+        faced_ = true;
+    }
 
     // L'en-tête et le source de la variante « face-avant » du VI, une fois son corps écrit : face_<VI>.h et face_<VI>.cpp.
     // defines : les définitions que la face-avant demande à la bibliothèque d'exécution (FLRT_PANEL_MATRIX…) ; types : le
@@ -1177,7 +1192,7 @@ public:
         // Les inclusions du code, et les fonctions des nœuds de code, propres à ce fichier. Sous le modèle
         // variadique (0.22), la définition vit dans l'en-tête, que chaque appelant inclut : ses fonctions de
         // nœuds de code y sont « inline », dans un espace de noms à elle.
-        const std::string includes = sourceIncludes(member, panelGlobals() ? panel_->defines : std::string());
+        const std::string includes = sourceIncludes(member, panelDefines());
         // Le constructeur d'une classe dérivée (0.44) que le diagramme n'appelle pas par « Méthode parente » : celui de la
         // classe de base s'exécute d'abord, de lui-même, comme en C++.
         if (!va_.baseConstructor.empty()) {
@@ -1301,6 +1316,7 @@ public:
             includes_.insert(p->includes_.begin(), p->includes_.end());
             calleeHeaders_.insert(p->calleeHeaders_.begin(), p->calleeHeaders_.end());
             usesGlobals_ = usesGlobals_ || p->usesGlobals_;
+            usesProps_ = usesProps_ || p->usesProps_;
             named = named || usesNamed(p->va_);
             codeTexts_.insert(p->codeTexts_.begin(), p->codeTexts_.end());
         }
@@ -1353,12 +1369,12 @@ public:
         if (complex_) includes += kComplexDefine;
         if (dicts_) includes += kDictDefine;
         if (tasks_) includes += kTasksDefine;
-        if (panelGlobals()) includes += panel_->defines;   // des variables globales que l'IHM montre : comme sourceIncludes
+        includes += panelDefines();   // des variables globales que l'IHM montre, une propriété de l'IHM : comme sourceIncludes
         includes += "#include \"fl_runtime.h\"\n";
-        if (panelGlobals()) includes += "#include \"fl_panel.h\"\n";
+        if (panelHeader()) includes += "#include \"fl_panel.h\"\n";
         for (const std::string& inc : local) includes += "#include " + inc + "\n";
-        if (named || (panelGlobals() && panel_->types)) includes += "#include \"fl_types.h\"\n";
-        if (panelGlobals() && panel_->types) includes += "#include \"fl_panel_types.h\"\n";
+        if (named || panelTypes()) includes += "#include \"fl_types.h\"\n";
+        if (panelTypes()) includes += "#include \"fl_panel_types.h\"\n";
         if (!project_.macros.empty()) includes += "#include \"fl_macros.h\"\n";
         if (usesGlobals_) includes += "#include \"fl_globals.h\"\n";
         for (const std::string& callee : calleeHeaders_) includes += "#include \"" + callee + "\"\n";
@@ -2668,6 +2684,100 @@ private:
         if (!classWide) vars_[n.id + ".out"] = object;
     }
 
+    // Le nœud « Propriétés » d'un élément de l'IHM (format 47) : ses lignes, dans l'ordre. Là où l'IHM du programme montre
+    // sa cible, chaque réglage est une propriété du runtime (flrt::property, fl_panel.h), que la fenêtre reçoit avec les
+    // valeurs des variables une fois que le diagramme l'a écrite ; avant, une lecture rend le réglage de la fiche, celui du
+    // premier élément visé qui l'a. Une valeur écrite est ramenée dans les bornes du réglage.
+    //   const double max_n3 = flrt::property<double>("v2.max", "Maximum de « pas »", 10.0).get();
+    //   flrt::property<int32_t>("v2.digits", "Décimales de « pas »", -1).set(flrt::property_int(add_n4, 0, 12));
+    // Ailleurs — un programme sans IHM, une bibliothèque, un VI que le programme appelle et dont la face-avant ne se voit
+    // pas —, rien ne voyage : une écriture ne fait rien, une lecture rend le réglage absent.
+    //   const double max_n3 = std::numeric_limits<double>::quiet_NaN();
+    void emitIhmProp(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        const BlockDef& b = *info.block;
+        // La cible, et les éléments de l'IHM du programme qui la montrent. Une variable du VI et un décor de sa face-avant ne
+        // se voient que si le programme part de ce VI : dans sa variante « face-avant ».
+        std::vector<const IhmElement*> aimed;
+        std::string slot;   // le début de l'identifiant de ses propriétés : « v2 », « #e3 »
+        std::string of;     // ce que le nœud vise, dans le nom de ses propriétés : « de « pas » »
+        const auto several = [&](const std::map<std::string, std::vector<IhmElement>>& where, const std::string& id) {
+            if (const auto it = where.find(id); it != where.end())
+                for (const IhmElement& e : it->second) aimed.push_back(&e);
+        };
+        const auto single = [&](const std::map<std::string, IhmElement>& where, const std::string& id) {
+            if (const auto it = where.find(id); it != where.end()) aimed.push_back(&it->second);
+        };
+        if (const std::string var = n.props[kIhmPropVar].asString(); !var.empty()) {
+            slot = var;
+            const Variable* v = vi_.findVariable(var);
+            of = "de « " + (v ? v->name : var) + " »";
+            if (props_ && faced_) several(props_->shown.vars, var);
+        } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
+            slot = global;
+            const auto g = analysis_.globals.find(global);
+            of = "de « " + (g == analysis_.globals.end() ? global : g->second.name) + " »";
+            if (props_) several(props_->shown.globals, global);
+        } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
+            slot = "#" + element;
+            of = "de l'élément « " + element + " »";
+            if (props_) single(props_->shown.elements, element);
+        } else if (const std::string decor = n.props[kIhmPropDecor].asString(); !decor.empty()) {
+            slot = "#" + decor;
+            of = "du décor « " + faceDecorSaid(vi_, decor) + " »";
+            if (props_ && faced_) single(props_->shown.decors, decor);
+        }
+        const bool shown = !aimed.empty();
+        heading(b.name, n);
+        if (!shown) line("// L'IHM de ce programme ne montre pas sa cible : rien ne voyage.");
+        else usesProps_ = true;
+        for (const Json& item : n.props["items"].items()) {
+            const std::string s = item.asString();
+            const bool write = !s.empty() && s[0] == '=';
+            const std::string id = write ? s.substr(1) : s;
+            IhmKey key;
+            if (!ihmKey(id, key)) continue;
+            if (!write && !info.usedOut.count(id)) continue;   // une lecture que rien n'utilise
+            const std::string type = cppType(key.type);
+            // Le réglage de la fiche : celui du premier élément visé qui l'a ; sinon le réglage absent.
+            Json designed;
+            for (const IhmElement* e : aimed) {
+                if (!ihmHas(e->kind, id)) continue;
+                designed = ihmDesigned(*e, key);
+                break;
+            }
+            const std::string initial = key.type == Type::Bool     ? (designed.asBool(false) ? "true" : "false")
+                                        : key.type == Type::String ? cppStringLiteral(designed.asString())
+                                        : key.type == Type::I32    ? std::to_string(designed.isNumber() ? static_cast<int>(std::lround(designed.asNumber())) : -1)
+                                                                   : cppDoubleLiteral(designed.isNumber() ? designed.asNumber() : std::numeric_limits<double>::quiet_NaN());
+            const std::string property = "flrt::property<" + type + ">(" + cppStringLiteral(slot + "." + id) + ", " + cppStringLiteral(key.name + " " + of) + ", " + initial + ")";
+            if (write) {
+                const std::string value = unparenthesized(operand(info, *b.input(s)));
+                if (!shown) {
+                    line("(void)(" + value + ");");
+                    continue;
+                }
+                // Ce que le réglage admet : un entier dans ses bornes, un nombre fini, un choix de la table, une couleur ; le
+                // reste devient le réglage absent (fl_panel.h).
+                std::string listed = "{";
+                for (std::size_t k = 0; k < key.values.size(); ++k) listed += (k ? ", " : "") + cppStringLiteral(key.values[k].asString());
+                listed += "}";
+                const std::string kept = key.bounded                 ? "flrt::property_int(" + value + ", " + std::to_string(key.low) + ", " + std::to_string(key.high) + ")"
+                                         : key.floored               ? "flrt::property_above(" + value + ", " + cppDoubleLiteral(key.floor) + ")"
+                                         : key.type == Type::F64     ? "flrt::property_number(" + value + ")"
+                                         : key.color                 ? "flrt::property_color(" + value + ", " + listed + ")"
+                                         : key.choice                ? "flrt::property_choice(" + value + ", " + listed + ")"
+                                                                     : value;
+                line(property + ".set(" + kept + ");");
+                continue;
+            }
+            const std::string var = newVar(cppIdent(id, "reglage") + "_" + n.id);
+            line("const " + type + " " + var + " = " + (shown ? property + ".get()" : key.type == Type::String ? "std::string()" : initial) + ";");
+            vars_[n.id + "." + id] = var;
+        }
+    }
+
     void emitBlock(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -2762,6 +2872,10 @@ private:
         }
         if (n.type == kNodeObjProp) {
             emitObjProp(info);
+            return;
+        }
+        if (n.type == kNodeIhmProp) {
+            emitIhmProp(info);
             return;
         }
 
@@ -4175,6 +4289,15 @@ private:
     const GlobalsPanel* panel_ = nullptr;       // les variables globales que l'IHM du programme montre ; nul : aucune
     // Ce VI se sert des globales, et fl_globals.h inclut fl_panel.h : son source prend les définitions de la face-avant.
     bool panelGlobals() const { return usesGlobals_ && panel_ && panel_->live; }
+    // Les nœuds « Propriétés » (format 47) : ce que l'IHM du programme montre ; nul : il n'en a pas. faced_ : ce générateur
+    // écrit la variante « face-avant » du VI d'où part le programme (setFace). usesProps_ : l'un de ses nœuds vise ce que
+    // l'IHM montre, et son source inclut fl_panel.h, avec les définitions de la face-avant.
+    const PanelProps* props_ = nullptr;
+    bool faced_ = false;
+    bool usesProps_ = false;
+    bool panelHeader() const { return panelGlobals() || usesProps_; }
+    bool panelTypes() const { return (panelGlobals() && panel_->types) || (usesProps_ && props_->types); }
+    std::string panelDefines() const { return panelGlobals() ? panel_->defines : usesProps_ ? props_->defines : std::string(); }
     // Une variable que la fenêtre lit ou règle pendant que le diagramme tourne : posée sur la face-avant, ou une globale
     // que l'IHM montre. Une constante n'en est pas : rien ne l'écrit, elle reste ce qu'elle est.
     bool live(const VarInfo& v) const
@@ -4290,14 +4413,16 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     }
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
-    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events) {
+    const bool desktop = !gen.desktop.empty();
+    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || desktop) {
         // Les tâches (0.29) : la bibliothèque des fils d'exécution du système (-pthread, ou rien sous Windows). Une caméra
         // (0.51) a aussi son fil, qui reçoit ses images ; le son (0.52), le sien, qui joue sans qu'on l'attende ; l'IHM et
-        // les boîtes de dialogue (0.61), celui du serveur de la fenêtre. Une structure d'événements (format 46 des VI)
-        // attend sous un verrou, même sans fenêtre.
+        // les boîtes de dialogue (0.61), celui du serveur de la fenêtre ; une fenêtre de bureau garde le premier fil, et le
+        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre.
         s += usesTasks(project) ? "# Les tâches du projet s'exécutent dans des fils à elles.\n"
              : gen.video        ? "# La caméra reçoit ses images dans un fil à elle.\n"
              : gen.sound        ? "# Le son joué sans attendre a son fil à lui.\n"
+             : desktop          ? "# La fenêtre de bureau garde le premier fil : le diagramme s'exécute dans le sien.\n"
              : gen.panel        ? "# La fenêtre du programme est servie par un fil à elle.\n"
                                 : "# Les structures d'événements attendent sous un verrou.\n";
         s += "find_package(Threads REQUIRED)\n";
@@ -4313,6 +4438,46 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
         // L'IHM (0.61) : sous Windows, un programme sans console. Avec MSVC, main.cpp demande lui-même son point d'entrée.
         s += "# L'IHM : la face-avant du VI principal dans la fenêtre du programme, sans console sous Windows.\n";
         s += "set_target_properties(" + gen.exeName + " PROPERTIES WIN32_EXECUTABLE ON)\n";
+    }
+    if (desktop) {
+        // La fenêtre de bureau : Dear ImGui se compile avec le programme, SDL3 se lie. Les deux sont dans le dossier « tiers »
+        // de Filaire, que ce fichier ne peut pas nommer — il ne sait pas où l'outil est installé : on le donne à CMake.
+        s += "# La fenêtre de bureau : Dear ImGui, compilée avec le programme, et SDL3, une bibliothèque statique. Les deux sont dans le\n";
+        s += "# dossier « tiers » de Filaire, à nommer à CMake :\n";
+        s += "#   cmake -S . -B out -DFILAIRE_TIERS=<dossier de Filaire>/tiers\n";
+        s += "set(FILAIRE_TIERS \"\" CACHE PATH \"Le dossier tiers de Filaire : Dear ImGui et SDL3\")\n";
+        s += "if(NOT EXISTS \"${FILAIRE_TIERS}/imgui/imgui.cpp\")\n";
+        s += "  message(FATAL_ERROR \"La fenetre de bureau demande Dear ImGui et SDL3 : -DFILAIRE_TIERS=<dossier de Filaire>/tiers\")\n";
+        s += "endif()\n";
+        s += "target_sources(" + gen.exeName + " PRIVATE\n";
+        for (const char* source : {"imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "backends/imgui_impl_sdl3.cpp", "backends/imgui_impl_sdlrenderer3.cpp"})
+            s += std::string("  \"${FILAIRE_TIERS}/imgui/") + source + "\"\n";
+        s += ")\n";
+        s += "target_include_directories(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/imgui\" \"${FILAIRE_TIERS}/imgui/backends\" \"${FILAIRE_TIERS}/sdl3/include\")\n";
+        s += "target_compile_definitions(" + gen.exeName +
+             " PRIVATE IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_WIN32_FUNCTIONS)\n";
+        s += "# SDL3 : celle que nomme FILAIRE_SDL ; sinon celle que Filaire livre pour MinGW-w64 ; ailleurs, celle du dossier si elle y\n";
+        s += "# est, sinon celle du système. Ce qu'une SDL3 statique demande au système la suit.\n";
+        s += "#   cmake -S . -B out -DFILAIRE_TIERS=… -DFILAIRE_SDL=<chemin>/libSDL3.a\n";
+        s += "set(FILAIRE_SDL \"\" CACHE FILEPATH \"La bibliotheque SDL3 a lier, a la place de celle du dossier tiers\")\n";
+        s += "if(WIN32)\n";
+        s += "  set(FILAIRE_SDL_SYSTEME kernel32 user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32 setupapi shell32)\n";
+        s += "else()\n";
+        s += "  set(FILAIRE_SDL_SYSTEME m ${CMAKE_DL_LIBS})\n";
+        s += "endif()\n";
+        s += "if(FILAIRE_SDL)\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_SDL}\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "elseif(MINGW)\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/mingw-x86_64/libSDL3.a\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "elseif(EXISTS \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\")\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE \"${FILAIRE_TIERS}/sdl3/linux-${CMAKE_SYSTEM_PROCESSOR}/libSDL3.a\" ${FILAIRE_SDL_SYSTEME})\n";
+        s += "else()\n";
+        s += "  find_package(SDL3 REQUIRED CONFIG)\n";
+        s += "  target_link_libraries(" + gen.exeName + " PRIVATE SDL3::SDL3)\n";
+        s += "endif()\n";
+        s += "if(MINGW)\n";
+        s += "  target_link_options(" + gen.exeName + " PRIVATE -static)\n";
+        s += "endif()\n";
     }
     if (gen.instruments) {
         // Les instruments (0.30) : les sockets de Windows, et le chargement de VISA à la demande ailleurs
@@ -4811,7 +4976,7 @@ std::string executableName(const Project& project)
 // Un VI générique (0.55) : le corps de chaque instance que le programme exécute, T écrit « T » là où l'instance a son type.
 // Le même texte pour toutes : un seul modèle ; sinon, une spécialisation par type, chaque corps écrit avec ses types.
 static std::vector<GeneratedFile> generateGeneric(const Project& project, const ProjectAnalysis& analysis, const Vi& vi,
-                                                  std::map<std::string, std::string>* values, const GlobalsPanel* panel)
+                                                  std::map<std::string, std::string>* values, const GlobalsPanel* panel, const PanelProps* props)
 {
     std::vector<const ViInstance*> live;
     if (const auto it = analysis.instances.find(vi.name); it != analysis.instances.end())
@@ -4819,7 +4984,7 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
             if (inst.live) live.push_back(&inst);
     std::vector<std::unique_ptr<ViGenerator>> parts;
     for (const ViInstance* inst : live) {
-        parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel));
+        parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel, props));
         const TypeParamScope param(inst->param);
         parts.back()->writeBody();
     }
@@ -4828,24 +4993,25 @@ static std::vector<GeneratedFile> generateGeneric(const Project& project, const 
     if (!single) {
         parts.clear();
         for (const ViInstance* inst : live) {
-            parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel));
+            parts.push_back(std::make_unique<ViGenerator>(project, analysis, vi, &inst->analysis, panel, props));
             parts.back()->writeBody();
         }
     }
     std::vector<ViGenerator*> bodies;
     for (const auto& p : parts) bodies.push_back(p.get());
-    ViGenerator own(project, analysis, vi, nullptr, panel);
+    ViGenerator own(project, analysis, vi, nullptr, panel, props);
     std::vector<GeneratedFile> files = own.assembleGeneric(bodies, live, single);
     if (values && !parts.empty()) *values = parts[0]->values();
     return files;
 }
 
-// panel : les variables globales que l'IHM du programme montre, s'il en a une (generateProject).
+// panel : les variables globales que l'IHM du programme montre, s'il en a une (generateProject) ; props : ce qu'elle
+// montre, pour les nœuds « Propriétés ».
 static std::vector<GeneratedFile> generateViWith(const Project& project, const ProjectAnalysis& analysis, const std::string& viName,
-                                                 std::map<std::string, std::string>* values, const GlobalsPanel* panel)
+                                                 std::map<std::string, std::string>* values, const GlobalsPanel* panel, const PanelProps* props = nullptr)
 {
-    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values, panel);
-    ViGenerator gen(project, analysis, project.vis.at(viName), nullptr, panel);
+    if (analysis.vis.at(viName).iface.generic) return generateGeneric(project, analysis, project.vis.at(viName), values, panel, props);
+    ViGenerator gen(project, analysis, project.vis.at(viName), nullptr, panel, props);
     std::vector<GeneratedFile> files = gen.run();
     if (values) *values = gen.values();
     return files;
@@ -4902,6 +5068,8 @@ struct FaceMain {
     std::string stop;                    // la commande que la fermeture de la fenêtre met à vrai
     std::string panelJson;               // la face-avant telle que la page la lit (panel.json)
     std::string view;                    // une vue web (view.h) : son nom ; la fenêtre montre sa page, pas la face-avant
+    bool desktop = false;                // cette vue demande une fenêtre de bureau : le programme la dessine lui-même
+    bool images = false;                 // et elle a des images, ou une icône : le programme emporte de quoi les décoder
 };
 
 // Les octets d'un texte en décimal, trente-deux par ligne, chacun suivi d'une virgule : un tableau d'octets est accepté
@@ -4941,8 +5109,9 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     const std::string panel = own("kPanel");   // la face-avant du VI, à côté de main()
 
     const bool view = window && !face->view.empty();
+    const bool desktop = view && face->desktop;
     std::string s = banner(view ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la vue web « " + face->view +
-                                      " » est l'IHM du programme."
+                                      (desktop ? " » est l'IHM du programme, dans une fenêtre de bureau." : " » est l'IHM du programme.")
                            : window ? "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " », dont la face-avant est l'IHM du programme."
                            : face ? "point d'entrée du VI « " + viName + " » du projet « " + project.name + " », exécuté seul depuis sa face-avant."
                                   : "point d'entrée du projet « " + project.name + " » : exécute le VI principal « " + viName + " ».");
@@ -4972,13 +5141,21 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     if (links) s += "#include \"fl_link.h\"\n";
     for (const std::string& header : webs) s += "#include \"" + header + "\"\n";
     if (ssh) s += "#include \"fl_ssh.h\"\n";
-    s += "#include \"" + (face ? faceFile(iface) : iface.funcName) + ".h\"\n\n";
+    s += "#include \"" + (face ? faceFile(iface) : iface.funcName) + ".h\"\n";
+    if (desktop) {
+        // La fenêtre de bureau (fl_desktop.h) ; avec des images, de quoi les décoder (image_codecs.cpp).
+        if (face->images) s += "#define FLRT_DESKTOP_IMAGES   // la vue a des images, ou une icône : fl_desktop.h amène de quoi les décoder\n";
+        s += "#include \"fl_desktop.h\"\n";
+    }
+    s += "\n";
     if (window) {
         s += "#if defined(_MSC_VER)\n";
         s += view ? "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa vue web. (MinGW : -mwindows, à l'édition de liens.)\n"
                   : "// Un programme à IHM n'a pas de console : sa fenêtre est celle de sa face-avant. (MinGW : -mwindows, à l'édition de liens.)\n";
         s += "#pragma comment(linker, \"/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup\")\n#endif\n\n";
-        if (view) {
+        if (desktop) {
+            s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : vue.json, et les images que la vue nomme\n}\n\n";
+        } else if (view) {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : les fichiers de la vue web, filaire.js et vue.json\n}\n\n";
         } else {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : la page de l'IHM, la même pour tous les programmes\n}\n\n";
@@ -5097,6 +5274,34 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     if (iface.callSite) callArgs.push_back("flrt::Appel{\"\", \"\", __FILE__, __LINE__}");
     for (const Terminal& t : iface.inputs)
         if (t.texted) callArgs.push_back(cppStringLiteral("ligne de commande (" + t.ident + ")"));
+    // Ce que le programme écrit de ses sorties, une fois le diagramme fini.
+    const auto shows = [&](const std::string& indent) {
+        std::string text;
+        for (const Terminal& t : iface.outputs) {
+            // Sur un graphe de la face-avant (0.60), une sortie n'est pas réécrite ici : un tableau de mille points noierait
+            // la console, à chaque exécution d'un VI lancé en continu.
+            if (face && face->graphed.count(t.id) > 0) continue;
+            // Une sortie entière s'affiche dans sa base : « masque = 0x0FFF ».
+            const std::string shown = t.ident + (bound(t) ? ".get()" : "");
+            if (!t.base.empty() && isIntegerBase(t.type.base))
+                text += indent + "flrt::show_based(" + cppStringLiteral(t.name) + ", " + shown + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
+            else
+                text += indent + "flrt::show(" + cppStringLiteral(t.name) + ", " + shown + ");\n";
+        }
+        return text;
+    };
+    if (desktop) {
+        // Une fenêtre de bureau : SDL veut sa fenêtre sur le premier fil, le diagramme s'exécute donc dans un autre, et tout
+        // tient en un appel. Aucune variable de plus ici : elle porterait peut-être le nom d'une variable du VI.
+        s += "\n    // La fenêtre de bureau du programme : ce fil, le premier, la crée et la dessine d'après sa vue, compilée dans le\n";
+        s += "    // programme (vue.json) ; le diagramme s'exécute dans un fil à lui. Une erreur que rien n'y a attrapée est montrée\n";
+        s += "    // dans la fenêtre, qui reste ouverte tant qu'on ne l'a pas fermée.\n";
+        s += "    return flrt::panel_desktop(" + cppStringLiteral(face->app) + ", &flrt::ihm_page, " + (face->images ? "&flrt::desktop_decode" : "nullptr") + ", [&]() {\n";
+        s += "        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
+        if (const std::string written = shows("        "); !written.empty()) s += "\n" + written;
+        s += "    });\n}\n";
+        return {std::string("main.cpp"), s};
+    }
     if (window) {
         s += "\n    // La fenêtre du programme : sa page, compilée dans le programme. Le diagramme part quand elle s'est ouverte.\n";
         const std::string page = own("page"), count = own("pageCount"), assets = own("assets"), ihm = own("ihm"), error = own("error");
@@ -5137,20 +5342,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
         s += "        return flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
         s += "    }\n";
     }
-    if (!iface.outputs.empty()) {
-        s += "\n";
-        for (const Terminal& t : iface.outputs) {
-            // Sur un graphe de la face-avant (0.60), une sortie n'est pas réécrite ici : un tableau de mille points noierait
-            // la console, à chaque exécution d'un VI lancé en continu.
-            if (face && face->graphed.count(t.id) > 0) continue;
-            // Une sortie entière s'affiche dans sa base : « masque = 0x0FFF ».
-            const std::string shown = t.ident + (bound(t) ? ".get()" : "");
-            if (!t.base.empty() && isIntegerBase(t.type.base))
-                s += "    flrt::show_based(" + cppStringLiteral(t.name) + ", " + shown + ", " + (t.base == "hex" ? "16" : "2") + ");\n";
-            else
-                s += "    flrt::show(" + cppStringLiteral(t.name) + ", " + shown + ");\n";
-        }
-    }
+    if (!iface.outputs.empty()) s += "\n" + shows("    ");
     s += window ? "    return flrt::panel_close(0);   // la fenêtre reste sur les résultats, ou se ferme : le programme finit avec elle\n}\n" : "    return 0;\n}\n";
     return {face && !window ? faceFile(iface) + "_main.cpp" : std::string("main.cpp"), s};
 }
@@ -5502,6 +5694,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     // elle : c'est l'une ou l'autre.
     const bool view = face.empty() && !library && ihm && !project.ihmKind.empty();
     const bool window = face.empty() && !library && ihm && (view || project.vis.at(root).ihmOn());
+    // Une fenêtre de bureau, si la vue en demande une : le programme la dessine lui-même, sans navigateur ni serveur.
+    const bool desktop = view && viewDesktop(project.view);
     if (window) {
         const std::string refusal = faceRefusal(project, analysis, root);
         if (!refusal.empty()) {
@@ -5540,19 +5734,28 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         shown.types = faceMain.types;
     }
     const GlobalsPanel* globalsPanel = shown.bound.empty() ? nullptr : &shown;
+    // Ce que l'IHM montre, pour les nœuds « Propriétés » (format 47) : les éléments de la vue web si elle est dessinée,
+    // sinon ceux de la face-avant du VI d'où part le programme.
+    PanelProps props;
+    if (faced) {
+        props.shown = view ? viewShown(project, analysis, links) : faceShown(project, analysis, root);
+        props.defines = faceMain.defines;
+        props.types = faceMain.types;
+    }
+    const PanelProps* panelProps = faced ? &props : nullptr;
     // Les VI d'abord : le point d'entrée dépend de ce qu'ils emploient (SSH, 0.37). Il reste le premier fichier.
     std::vector<GeneratedFile> viFiles;
     for (const std::string& vi : needed) {
         // Exécuté seul, le VI n'est appelé par personne (un appel en rond est refusé) : sa fonction ordinaire ne sert pas.
         // Sauf pour un fichier libre qui inclut son en-tête.
         if (faced && vi == root && !fromCode.count(vi)) continue;
-        for (GeneratedFile& f : generateViWith(project, analysis, vi, nullptr, globalsPanel)) viFiles.push_back(std::move(f));
+        for (GeneratedFile& f : generateViWith(project, analysis, vi, nullptr, globalsPanel, panelProps)) viFiles.push_back(std::move(f));
     }
     // La variante du VI exécuté depuis sa face-avant (0.59), à la place de sa fonction ordinaire.
     if (faced) {
         for (const PanelItem& item : project.vis.at(root).panel)
             if (!view && !item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
-        ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel);
+        ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel, panelProps);
         gen.setFace(faceMain.bound);
         gen.writeBody();
         for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
@@ -5568,6 +5771,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         faceMain.closeAtEnd = w["end"].asString() == "close";
         faceMain.start = w["start"].asString() == "fullscreen" ? 2 : w["start"].asString() == "maximized" ? 1 : 0;
         faceMain.stop = links.stop;
+        faceMain.desktop = desktop;
+        faceMain.images = desktop && viewDesktopImages(project.view);
     } else if (window) {
         const Vi& main = project.vis.at(root);
         faceMain.window = true;
@@ -5771,7 +5976,22 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     out.panel = includes("fl_panel.h");
     if (dialogs && !bring({"fl_dialog.h"})) return false;
     if (out.panel && !bring({"fl_panel.h"})) return false;
-    if (out.panel || dialogs) {
+    if (desktop) {
+        // La fenêtre de bureau d'une vue : desktop_transport.cpp tient le registre des commandes et des indicateurs et les
+        // boîtes de dialogue (ce que panel_transport.h déclare) dans le programme même, et dessine la fenêtre avec Dear ImGui
+        // sur SDL3. Ni serveur local, ni navigateur à chercher, ni liaisons : rien de panel_transport.cpp ni
+        // d'ihm_transport.cpp. La compilation prend les deux bibliothèques dans le dossier « tiers » de Filaire (tiers.h).
+        // panel_events.h : comme la fenêtre servie, elle annonce ce que l'utilisateur y fait (format 46 des VI).
+        if (!bring({"panel_transport.h", "panel_events.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp"})) return false;
+        out.sources.push_back("desktop_transport.cpp");
+        out.desktop.push_back("desktop_transport.cpp");
+        // Ses images et son icône se décodent par les codecs de l'image (0.50), sans le reste : ni capture, ni visionneuse.
+        if (faceMain.images && !out.image) {
+            if (!bring({"image_transport.h", "image_codecs.cpp"})) return false;
+            out.sources.push_back("image_codecs.cpp");
+        }
+        out.panel = false;   // aucun serveur
+    } else if (out.panel || dialogs) {
         // panel_events.h : ce que l'utilisateur fait dans la fenêtre laisse un événement (format 46 des VI), que le
         // transport annonce, qu'une structure l'attende ou non.
         if (!bring({"panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp"})) return false;
@@ -5783,9 +6003,10 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     // Les événements de l'IHM (format 46 des VI) : un fichier qui inclut fl_events.h — une structure d'événements — amène la
     // file d'événements (panel_events.h, tout en en-tête) et ce qu'elle sait d'une commande (panel_transport.h). Un
     // programme sans fenêtre n'amène rien de plus : ses structures apprennent, en attendant, qu'aucune fenêtre n'est là.
+    // Une fenêtre de bureau les a déjà amenés, plus haut.
     out.events = includes("fl_events.h");
     if (out.events && !bring({"fl_events.h"})) return false;
-    if (out.events && !out.panel && !bring({"panel_transport.h", "panel_events.h"})) return false;
+    if (out.events && !out.panel && !desktop && !bring({"panel_transport.h", "panel_events.h"})) return false;
     // Les liaisons (0.35), de même : un fichier qui inclut fl_link.h amène link_transport.cpp.
     for (const GeneratedFile& f : out.files) out.links = out.links || f.content.find("#include \"fl_link.h\"") != std::string::npos;
     if (out.links) {

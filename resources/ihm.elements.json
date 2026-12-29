@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). docs/architecture.md, § 4, « La table des éléments », dit le reste.",
+  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. docs/architecture.md, § 4, « La table des éléments », dit le reste.",
 
   "colors": [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]],
 
@@ -9,7 +9,7 @@
     "y":         { "name": "Haut", "type": "int", "min": 0, "max": 100000, "hint": "Son bord haut." },
     "w":         { "name": "Largeur", "type": "int", "min": 10, "max": 10000, "hint": "En pixels ; absente : sa largeur d'office (« size »)." },
     "h":         { "name": "Hauteur", "type": "int", "min": 10, "max": 10000, "hint": "En pixels ; absente : sa hauteur d'office, ou celle de son contenu." },
-    "tab":       { "name": "Rang de tabulation", "type": "int", "min": 1, "max": 32767, "hint": "L'ordre où la touche Tab passe par les éléments ; absent : l'ordre du dessin." },
+    "tab":       { "name": "Rang de tabulation", "type": "int", "min": 1, "max": 32767, "live": false, "hint": "L'ordre où la touche Tab passe par les éléments ; absent : l'ordre du dessin." },
     "dimmed":    { "name": "Grisé", "type": "bool", "default": false, "hint": "L'élément est pâli et ne se règle plus : ni la souris ni le clavier ne l'atteignent. Sa valeur reste tenue à jour." },
     "invisible": { "name": "Invisible", "type": "bool", "default": false, "hint": "La fenêtre du programme ne le montre pas, et sa place reste vide ; l'éditeur le montre pâli, pour qu'on puisse le régler." },
 
@@ -59,7 +59,7 @@
     "x0":        { "name": "Origine de X", "type": "number", "default": 0, "hint": "L'abscisse du premier point d'un tableau." },
     "dx":        { "name": "Pas de X", "type": "number", "default": 1, "hint": "L'écart entre deux points d'un tableau." },
     "plot":      { "name": "Tracé", "type": "choice", "default": "line", "values": [["line", "Ligne"], ["points", "Points"], ["both", "Ligne et points"]], "hint": "Des points reliés par une ligne, ou chacun sa marque ; d'office des points pour des complexes sur un graphe XY." },
-    "history":   { "name": "Historique", "type": "int", "min": 16, "max": 65536, "default": 1024, "hint": "Le nombre de points qu'un graphe déroulant garde." },
+    "history":   { "name": "Historique", "type": "int", "min": 16, "max": 65536, "default": 1024, "live": false, "hint": "Le nombre de points qu'un graphe déroulant garde." },
     "xMode":     { "name": "Axe X", "type": "choice", "default": "index", "values": [["index", "Numéro du point"], ["time", "Temps écoulé (s)"]], "hint": "Le rang de chaque écriture, ou l'instant où le diagramme l'a faite." },
     "square":    { "name": "Repère orthonormé", "type": "bool", "default": false, "hint": "Une unité a la même longueur sur les deux axes : un cercle reste un cercle." },
     "names":     { "name": "Noms des courbes", "type": "text", "hint": "Un par ligne, dans l'ordre des courbes ; une ligne vide garde le nom d'office." },
@@ -70,13 +70,13 @@
     "html":      { "name": "HTML", "type": "text", "hint": "Posé tel quel dans la page d'une vue web." },
     "to":        { "name": "Mène à", "type": "string", "hint": "Le nom d'un écran de la vue ; « +1 » : le suivant ; « -1 » : le précédent." },
 
-    "in":        { "name": "Dans", "type": "string", "hint": "Le panneau ou les onglets qui contiennent l'élément, par leur nom ; sa place se compte alors depuis le coin de leur intérieur." },
-    "page":      { "name": "Onglet", "type": "string", "hint": "L'onglet où est l'élément, par son nom, quand des onglets le contiennent ; absent : le premier." },
+    "in":        { "name": "Dans", "type": "string", "live": false, "hint": "Le panneau ou les onglets qui contiennent l'élément, par leur nom ; sa place se compte alors depuis le coin de leur intérieur." },
+    "page":      { "name": "Onglet", "type": "string", "live": false, "hint": "L'onglet où est l'élément, par son nom, quand des onglets le contiennent ; absent : le premier." },
     "pages":     { "name": "Onglets", "type": "list", "hint": "Les onglets, dans l'ordre : le premier est celui qu'on voit au départ.",
                    "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" } } },
     "side":      { "name": "Barre d'onglets", "type": "choice", "default": "top", "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"], ["none", "Cachée"]], "hint": "Le côté où sont les onglets ; cachée, seule la variable des onglets choisit celui qu'on voit." },
 
-    "dock":      { "name": "Bord", "type": "choice", "default": "top", "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"]], "hint": "Le bord où se colle une barre de menus : couchée en haut ou en bas, debout à gauche ou à droite. Ses menus se déroulent vers l'intérieur." },
+    "dock":      { "name": "Bord", "type": "choice", "default": "top", "live": false, "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"]], "hint": "Le bord où se colle une barre de menus : couchée en haut ou en bas, debout à gauche ou à droite. Ses menus se déroulent vers l'intérieur." },
     "menus":     { "name": "Menus", "type": "list", "hint": "Les menus de la barre, dans l'ordre, et leurs articles. Un menu sans article en est un lui-même : on le clique. Le nom d'un article est ce que reçoit la variable de la barre quand on le choisit.",
                    "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisé", "type": "bool" }, "to": { "name": "Mène à", "type": "string" },
                            "items": { "name": "Articles", "type": "list", "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisé", "type": "bool" },
@@ -118,9 +118,9 @@
     "html":   { "name": "Bloc HTML", "a": "un bloc de HTML", "since": 2, "size": [240, 120], "keys": ["html"] },
     "nav":    { "name": "Barre d'écrans", "a": "une barre d'écrans", "since": 3, "keys": ["dir", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "keys": ["to", "text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
+    "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "fallback": "frame", "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "fallback": "frame", "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "fallback": "frame", "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
   },
 
   "fits": {

@@ -290,6 +290,31 @@ const char* exeSuffix()
 #endif
 }
 
+fs::path executableDir()
+{
+#if FL_WINDOWS
+    // Le chemin peut dépasser MAX_PATH : le tampon grandit tant qu'il est rempli.
+    std::wstring buf(260, L'\0');
+    for (;;) {
+        const DWORD got = GetModuleFileNameW(nullptr, &buf[0], static_cast<DWORD>(buf.size()));
+        if (got == 0) return fs::path();
+        if (got < buf.size()) {
+            buf.resize(static_cast<std::size_t>(got));
+            break;
+        }
+        if (buf.size() >= 32768) return fs::path();
+        buf.resize(buf.size() * 2);
+    }
+    return toPath(narrow(buf)).parent_path();
+#elif defined(__linux__)
+    std::error_code ec;
+    const fs::path self = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::path() : self.parent_path();
+#else
+    return fs::path();
+#endif
+}
+
 std::string findInPath(const std::string& program)
 {
 #if FL_WINDOWS

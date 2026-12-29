@@ -11,7 +11,8 @@
 // (commande réglée -> version de l'état du programme qui la connaît ; Infinity : pas encore), faceSeq (commande -> rang de
 // son dernier réglage envoyé), faceLate (commande -> dernier état écarté en attendant la réponse à son réglage),
 // faceTrails (indicateur -> sa trace), faceTraced (indicateur -> longueur de sa trace), faceViews (élément -> ce que son
-// graphe garde d'un dessin au suivant), facePages (des onglets -> l'onglet qu'ils montrent).
+// graphe garde d'un dessin au suivant), facePages (des onglets -> l'onglet qu'ils montrent), faceProps (élément -> les
+// réglages que le diagramme lui a écrits, format 47).
 
 import { h, snap } from './util.js';
 import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
@@ -28,7 +29,7 @@ export const GAP = 18;
 export function newLive() {
   return {
     faceNow: new Map(), faceSeen: new Map(), faceFresh: new Set(), faceLatched: new Set(), faceMine: new Map(), faceSeq: new Map(), faceLate: new Map(),
-    faceTrails: new Map(), faceTraced: {}, faceViews: new Map(), facePages: new Map(),
+    faceTrails: new Map(), faceTraced: {}, faceViews: new Map(), facePages: new Map(), faceProps: new Map(),
   };
 }
 
@@ -767,6 +768,66 @@ export function viewOf(live, key) {
 
 export const rectOf = (box) => ({ x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight });
 
+// --- Les réglages que le diagramme écrit (format 47 des VI) ---
+//
+// Le nœud « Propriétés » lit et écrit, pendant que le programme tourne, les réglages de la fiche d'un élément : son
+// libellé, ses bornes, sa couleur, sa place. Une propriété voyage avec l'état du programme, parmi ses valeurs, sous le
+// nom « <variable>.<réglage> » — elle vise l'élément qui montre cette variable — ou « #<décor>.<réglage> ». Elle vaut le
+// réglage, ou null quand le diagramme l'a retiré : l'élément reprend alors son réglage d'office. La feuille garde ce que
+// le diagramme a écrit (live.faceProps : clé de l'élément -> { réglage : valeur, ou null }), le pose par-dessus les
+// réglages de la fiche, et rhabille l'élément par le chemin de sa naissance. Rien n'en est enregistré.
+
+// Ce que le programme dit d'un réglage, tel que la feuille le garde : sa valeur, ou null pour un réglage absent — le
+// texte vide en est un, et des octets qui ne sont pas un texte ne règlent rien.
+export const propValue = (wire) => (typeof wire === 'boolean' || (typeof wire === 'number' && Number.isFinite(wire)) || (typeof wire === 'string' && wire !== '') ? wire : null);
+
+// Ce que le nom d'une propriété désigne : { variable, key } pour « v2.max », { element, key } pour « #d1.text ». Rien si
+// ce n'en est pas un.
+export function propName(id) {
+  const dot = typeof id === 'string' ? id.lastIndexOf('.') : -1;
+  if (dot < 1 || dot === id.length - 1) return null;
+  const key = id.slice(dot + 1);
+  if (id[0] !== '#') return { variable: id.slice(0, dot), key };
+  return dot > 1 ? { element: id.slice(1, dot), key } : null;
+}
+
+// Des réglages, ceux que le diagramme a écrits (written : { réglage : valeur, ou null s'il l'a retiré }) posés
+// par-dessus ceux de la fiche.
+export function withProps(props, written) {
+  const out = { ...props };
+  for (const [key, value] of Object.entries(written)) {
+    if (value === null) delete out[key];
+    else out[key] = value;
+  }
+  return out;
+}
+
+// L'élément tel que l'exécution le montre : celui de la fiche, sous les réglages que le diagramme lui a écrits.
+export function liveItem(live, it) {
+  const written = live.faceProps?.get(it.key);
+  if (!written) return it;
+  const props = withProps(it.props, written);
+  return { ...it, item: props, props, written };
+}
+
+// Ce qui prend le clavier dans le corps d'un élément, dans l'ordre.
+const focusStops = (node) => [...node.querySelectorAll('input, select, textarea, button, [tabindex]')];
+
+// Avant de refaire ou de retirer le corps d'un élément : ce qu'on y tenait est relâché, et ce qui y avait le clavier le
+// perd — une saisie en cours est validée, comme chaque fois qu'un champ perd le clavier. Rend le rang, parmi ce qui y
+// prend le clavier, de ce qui l'avait ; −1 si rien ne l'avait.
+export function settle(node) {
+  for (const button of node.querySelectorAll('button')) button.dispatchEvent(new Event('pointercancel'));
+  const focused = node.contains(document.activeElement) ? focusStops(node).indexOf(document.activeElement) : -1;
+  if (node.contains(document.activeElement)) document.activeElement.blur();
+  return focused;
+}
+
+// Rend le clavier à ce qui, dans un corps refait, est à la place de ce qui l'avait (settle).
+export function refocus(node, rank) {
+  if (rank >= 0) focusStops(node)[rank]?.focus({ preventScroll: true });
+}
+
 // --- Pour qui dispose une feuille (face.js, designer.js) : où est une boîte, quel conteneur un point vise ---
 
 // La place d'une balise sur la feuille (sheet), en pixels du modèle, où qu'elle soit posée : pour une boîte de la feuille,
@@ -812,13 +873,11 @@ export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
 // La taille d'office d'un décor : celle d'un cadre, d'un panneau, d'onglets ; un texte prend celle de ses lettres.
 const decorSize = (kind) => (kind === 'frame' || kind === 'panel' ? { w: 240, h: 160 } : kind === 'tabs' ? { w: 320, h: 200 } : { w: 0, h: 0 });
 
-// Ce qui va être caché rend ce qu'il tenait : un bouton qu'on y pressait est relâché, et ce qui y avait le clavier le
-// perd — une saisie en cours est validée, comme chaque fois qu'un champ perd le clavier. Rend vrai s'il l'avait.
+// Ce qui va être caché, ou grisé, rend ce qu'il tenait (settle). Rend vrai si le clavier y était.
 function letGo(node) {
-  for (const button of node.querySelectorAll('button')) button.dispatchEvent(new Event('pointercancel'));
-  if (!node.contains(document.activeElement)) return false;
-  document.activeElement.blur();
-  return true;
+  const had = node.contains(document.activeElement);
+  settle(node);
+  return had;
 }
 
 // Un écran qui s'en va, un onglet qu'on quitte, dans la fenêtre d'un programme : ce qui y était tenu est rendu (letGo),
@@ -923,58 +982,109 @@ export function holdTabs(els, running) {
   }
 }
 
+// Le corps d'un élément — celui d'un décor, ou un élément de face-avant — et de quoi le régler (handle ; rien pour un
+// décor). list : les éléments de la feuille, tels qu'elle les montre ; els : la table de ceux qu'elle dessine.
+function bodyOf(it, list, o, els) {
+  if (holds(it.decor)) {
+    const told = o.editing ? null : pageTeller(it, list);
+    const said = told ? pageSaid(pagesOf(it.item), told.type, currentOf(o.live, told, o.fields)) : '';
+    const was = o.live.facePages?.get(it.key) || '';
+    return { node: holderNode(it.decor, it.item, told?.control ? said || was : was || said), handle: null };
+  }
+  if (it.decor) {
+    // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
+    const text = it.item.text || (it.decor === 'frame' || (it.written && 'text' in it.written) ? '' : 'Texte');
+    const node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, text) : text);
+    return { node: it.decor === 'text' ? styleLabel(node, it.item) : node, handle: null };
+  }
+  const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
+  const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null, global: it.v.scope === 'global' }, {
+    fields: o.fields,
+    onInput: (message) => {
+      o.onInput(it, message);
+      if ('value' in message) followPages(els, new Map([[it.v.id, message.value]]));   // des onglets suivent peut-être cette commande
+    },
+    browse: o.browse ? (value) => o.browse(it, value) : null,
+    more: () => moreOf(it, list, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
+    trails: () => trailsOf(o.live, it, list, o.fields),
+    view: viewOf(o.live, it.key),
+  });
+  handle.set(currentOf(o.live, it, o.fields), !it.control && !o.live.faceFresh.has(it.v.id) && !o.idle);
+  return { node: handle.root, handle };
+}
+
+// Un graphe suit sa variable et celles qu'il trace avec elle.
+const sourcesOf = (it, handle, list, o) => (handle?.graph ? [it.v.id, ...moreOf(it, list, o.fields).map((x) => x.v.id)] : null);
+
+// Donne à la boîte d'un élément sa taille : celle de ses réglages, sinon sa taille d'office, qu'elle rend.
+function sizeBox(box, it) {
+  const size = it.decor ? decorSize(it.decor) : defaultSize(it.type, it.control, it.style, it.props);
+  const w = it.item?.w > 0 ? it.item.w : size.w;
+  const tall = it.item?.h > 0 ? it.item.h : size.h;
+  box.style.width = w ? w + 'px' : '';
+  box.style.height = tall ? tall + 'px' : '';
+  box.classList.toggle('sized', !!tall);
+  return size;
+}
+
+// Et sa place, pour ce que ses réglages en disent.
+function placeBox(box, it) {
+  if (Number.isFinite(it.item?.x)) box.style.left = it.item.x + 'px';
+  if (Number.isFinite(it.item?.y)) box.style.top = it.item.y + 'px';
+}
+
+// Rhabille un élément déjà dessiné, d'après d'autres réglages — ceux que le diagramme vient de lui écrire : son corps
+// est refait par le chemin de sa naissance, et sa boîte, qui reste, reprend sa taille, et sa place si elle est réglée.
+// Un panneau, des onglets gardent leur corps, où est posé ce qu'ils contiennent : leur titre, leur barre, leur apparence
+// sont refaits autour (dressHolder), et ce qu'ils contiennent n'en sait rien. Un élément que le diagramme grise ou cache
+// pendant qu'on s'en sert finit le geste comme s'il perdait le clavier, et ne le retrouve pas.
+// Ce qui tient à la boîte — ses poignées, le choix qu'on en a fait, sa place d'office — n'en sait rien non plus.
+function redress(e, it, list, o, els) {
+  const at = list.indexOf(e.it);
+  if (at >= 0) list[at] = it;
+  const off = lookOf(it.props).off;
+  if (off) (o.leave || letGo)(e.box);
+  e.it = it;
+  sizeBox(e.box, it);
+  placeBox(e.box, it);
+  if (holds(it.decor)) {
+    dressHolder(e.box, it.item, { editing: !!o.editing });
+    return;
+  }
+  const old = e.box.firstElementChild;
+  const focused = old && !off ? settle(old) : -1;
+  const { node, handle } = bodyOf(it, list, o, els);
+  if (old) old.replaceWith(node);
+  else e.box.prepend(node);
+  e.handle = handle;
+  e.sources = sourcesOf(it, handle, list, o);
+  applyLook(e.box, it.props, { editing: !!o.editing });
+  refocus(node, focused);
+}
+
 // Dessine les éléments sur la feuille, et les place. o : { live, fields, editing (leurs poignées), idle (rien ne tourne :
 // un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée), leave(nœud) (de quoi quitter
-// le contenu d'un onglet qu'on cache : keepKeyboard, dans la fenêtre d'un programme) } ; et, dans l'éditeur seulement,
+// ce qu'on cache ou ce qu'on grise : keepKeyboard, dans la fenêtre d'un programme) } ; et, dans l'éditeur seulement,
 // pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
+// Une feuille qu'on dispose montre les réglages de la fiche ; sinon, par-dessus, ceux que le diagramme a écrits.
 // Ce qui est posé dans un panneau ou dans des onglets est dessiné dans leur boîte, à sa place comptée de leur intérieur.
 // D'onglets, un seul contenu se voit. Sur une feuille qui sert : celui que dit leur commande, si elle en dit un ; sinon
 // celui qu'ils montraient (live.facePages, où la feuille note chaque changement) ; sinon celui que dit leur indicateur ;
 // sinon le premier. Sur une feuille qu'on dispose : celui qu'ils montraient, sinon le premier.
-// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs) }.
+// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs),
+// redress(élément) (le rhabille) }.
 export function fillSheet(sheet, items, o) {
   const els = new Map();
   sheet.replaceChildren();
+  const list = o.editing ? [...items] : items.map((it) => liveItem(o.live, it));
   const autos = { true: [], false: [] };
-  const inside = faceHolders(items);
+  const inside = faceHolders(list);
   const made = [];
-  for (const it of items) {
+  for (const it of list) {
     if (it.hidden) continue;
-    let node;
-    let handle = null;
-    if (holds(it.decor)) {
-      const told = o.editing ? null : pageTeller(it, items);
-      const said = told ? pageSaid(pagesOf(it.item), told.type, currentOf(o.live, told, o.fields)) : '';
-      const was = o.live.facePages?.get(it.key) || '';
-      node = holderNode(it.decor, it.item, told?.control ? said || was : was || said);
-    } else if (it.decor) {
-      node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, it.item.text || '') : (it.item.text || 'Texte'));
-      if (it.decor === 'text') styleLabel(node, it.item);
-    } else {
-      const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
-      handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null, global: it.v.scope === 'global' }, {
-        fields: o.fields,
-        onInput: (message) => {
-          o.onInput(it, message);
-          if ('value' in message) followPages(els, new Map([[it.v.id, message.value]]));   // des onglets suivent peut-être cette commande
-        },
-        browse: o.browse ? (value) => o.browse(it, value) : null,
-        more: () => moreOf(it, items, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
-        trails: () => trailsOf(o.live, it, items, o.fields),
-        view: viewOf(o.live, it.key),
-      });
-      node = handle.root;
-      handle.set(currentOf(o.live, it, o.fields), !it.control && !o.live.faceFresh.has(it.v.id) && !o.idle);
-    }
-    const size = it.decor ? decorSize(it.decor) : defaultSize(it.type, it.control, it.style, it.props);
-    const w = it.item?.w > 0 ? it.item.w : size.w;
-    const tall = it.item?.h > 0 ? it.item.h : size.h;
+    const { node, handle } = bodyOf(it, list, o, els);
     const box = h('div', { class: 'face-item' + (it.decor ? ' decor decor-' + it.decor : ''), dataset: { key: it.key } }, node);
-    if (w) box.style.width = w + 'px';
-    if (tall) {
-      box.style.height = tall + 'px';
-      box.classList.add('sized');
-    }
+    const size = sizeBox(box, it);
     applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     // L'onglet qu'on voit est retenu : la feuille le remontre quand elle se redessine, en changeant de mode aussi.
     if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
@@ -983,8 +1093,9 @@ export function fillSheet(sheet, items, o) {
       if (size.h || it.decor === 'frame') box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
     }
     made.push([it, box]);
-    // Un graphe suit sa variable et celles qu'il trace avec elle.
-    els.set(it.key, { handle, it, box, sources: handle?.graph ? [it.v.id, ...moreOf(it, items, o.fields).map((x) => x.v.id)] : null });
+    const e = { handle, it, box, sources: sourcesOf(it, handle, list, o) };
+    e.redress = (next) => redress(e, next, list, o, els);
+    els.set(it.key, e);
   }
   // Chacun à sa place : sur la feuille, ou dans le contenu de ce qui le tient — où sa place se compte de l'intérieur.
   for (const [it, box] of made) {
@@ -992,15 +1103,12 @@ export function fillSheet(sheet, items, o) {
     const hold = holder ? holdFor(holder.box, holder.it.item, it.item) : null;
     (hold || sheet).append(box);
     const placed = it.item && Number.isFinite(it.item.x) && Number.isFinite(it.item.y);
-    if (placed || hold) {
-      box.style.left = (placed ? it.item.x : 0) + 'px';
-      box.style.top = (placed ? it.item.y : 0) + 'px';
-    } else {
-      autos[String(!!it.control)].push(box);
-    }
+    if (hold) Object.assign(box.style, { left: '0px', top: '0px' });   // sans place, au coin de l'intérieur
+    if (placed || hold) placeBox(box, it);
+    else autos[String(!!it.control)].push(box);
   }
   for (const e of els.values()) {
-    if (e.it.decor === 'tabs') wireTabs(e, els, items, o);
+    if (e.it.decor === 'tabs') wireTabs(e, els, list, o);
   }
   // Les éléments sans place : en colonne, les commandes à gauche et les indicateurs à droite, sous ceux qui y sont déjà.
   const taken = [...els.values()].filter((e) => e.box.parentNode === sheet && e.box.style.left).map((e) => rectOf(e.box));
@@ -1018,6 +1126,10 @@ export function fillSheet(sheet, items, o) {
       taken.push({ x, y, w: width, h: height });
       y = snap(y + height + GAP, GRID);
     }
+  }
+  // Un élément sans place à qui le diagramme n'en a écrit qu'une moitié la prend, et garde l'autre d'office.
+  for (const e of els.values()) {
+    if (e.box.classList.contains('auto')) placeBox(e.box, e.it);
   }
   // La feuille couvre ses éléments, et un peu plus.
   const reach = extentOf(els);
@@ -1050,7 +1162,10 @@ export function extentOf(els) {
 //
 // ctx : ce qui dépend de qui montre la feuille — { fields, post(demande) (envoie un réglage au programme, et rend une
 // promesse de sa réponse : { ok, version, error, idle }), els() (la table des éléments si cette feuille est montrée, sinon
-// null), items() (les éléments du VI) }.
+// null), items() (les éléments du VI) } ; et, pour les réglages que le diagramme écrit, editing() (on dispose la feuille :
+// elle garde les réglages de la fiche), dressed(clés) (le diagramme vient d'écrire un réglage à ces éléments : ceux qui
+// sont montrés sont rhabillés) et drawn() (tous les éléments de la feuille, ceux qu'elle ne montre pas aussi), si qui la
+// montre en a.
 
 // Une commande vient d'être réglée sur la feuille. Tant que le programme n'a pas dit avoir pris ce réglage, ce qu'il rend
 // de cette commande est plus ancien que lui : la feuille garde le sien (applyState).
@@ -1104,9 +1219,15 @@ export function applyState(live, values, version, trails, ctx) {
   const shown = ctx.els();
   const changed = new Set();
   const said = new Map();   // ce que valent à présent les variables que cet état a changées
+  const dressed = new Set();
   for (const [id, wire] of Object.entries(values)) {
     const it = byId.get(id);
-    if (!it) continue;
+    if (!it) {
+      // Ce qui n'est pas une variable de la face-avant : peut-être le réglage d'un élément, que le diagramme vient d'écrire.
+      const key = noteProp(live, id, wire, items, ctx);
+      if (key) dressed.add(key);
+      continue;
+    }
     if (it.control && live.faceMine.has(id) && !(version >= live.faceMine.get(id))) {
       live.faceLate.set(id, { version, wire });   // peut-être plus récent que le réglage, dont la réponse n'est pas encore là
       continue;
@@ -1124,9 +1245,10 @@ export function applyState(live, values, version, trails, ctx) {
     const e = shown ? shown.get(it.key) : null;
     if (e?.handle && !e.sources) e.handle.set(value, false);
   }
-  // Des onglets suivent leur variable.
-  if (shown && said.size) followPages(shown, said);
+  // Des onglets suivent leur variable — ceux qui sont hors de la zone de la fenêtre aussi : ils peuvent y entrer.
+  if (shown && said.size) followPages(ctx.drawn?.() || shown, said);
   else if (said.size) notePages(live, items, said);
+  if (dressed.size) ctx.dressed?.([...dressed]);
   for (const [id, part] of Object.entries(trails && typeof trails === 'object' ? trails : {})) {
     if (!part || !Array.isArray(part.p)) continue;
     if (!live.faceTrails.has(id)) live.faceTrails.set(id, newTrail());
@@ -1138,4 +1260,22 @@ export function applyState(live, values, version, trails, ctx) {
     if (e.sources && e.sources.some((id) => changed.has(id))) e.handle.set(currentOf(live, e.it, ctx.fields), false);
   }
   return changed;
+}
+
+// Le programme dit ce que vaut une propriété (« v2.max », « #d1.text ») : la feuille le garde, et l'élément visé est
+// rhabillé s'il est montré. Rend la clé de cet élément ; rien si ce n'est pas le réglage d'un élément de cette
+// face-avant, s'il n'a pas changé, ou si on dispose la feuille.
+function noteProp(live, id, wire, items, ctx) {
+  const name = propName(id);
+  if (!name || !live.faceProps) return '';
+  const it = items.find((x) => (name.element ? x.decor && x.item.id === name.element : !x.decor && x.v.id === name.variable));
+  if (!it) return '';
+  const value = propValue(wire);
+  if (!live.faceProps.has(it.key)) live.faceProps.set(it.key, {});
+  const written = live.faceProps.get(it.key);
+  if (name.key in written && written[name.key] === value) return '';
+  written[name.key] = value;
+  if (ctx.editing?.()) return '';
+  ctx.els()?.get(it.key)?.redress(liveItem(live, it));
+  return it.key;
 }

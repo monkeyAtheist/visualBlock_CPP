@@ -208,6 +208,11 @@
   // Les réglages qui attendent que le programme ait déclaré leur commande : repris à chaque état, et quand il n'est plus là.
   const attentes = [];
   let absent = false;              // le programme ne répond plus
+  // Les réglages que le diagramme écrit aux éléments d'une vue dessinée (le nœud « Propriétés », format 47 des VI) : ce
+  // que le programme en dit, par identifiant (« v2.max », « #titre.text »), et la fonction de la page qui les applique
+  // (js/vue.js). Une page écrite à la main n'en reçoit rien.
+  const reglages = new Map();      // identifiant -> { texte, fil } : ce qu'il vaut, tel qu'il voyage
+  let surReglage = null;
   // Les écrans de la vue, que la page qui la dessine montre un à la fois (js/vue.js) : leur liste, le nom de celui qui est
   // montré, et sa fonction qui en change. Une page qui ne dessine pas la vue n'en a pas.
   let ecrans = [];
@@ -259,10 +264,26 @@
     prevenir(v);
   }
 
+  // Ce que le programme dit d'un réglage d'élément : la page qui dessine la vue l'apprend, une fois par changement.
+  function reglage(id, fil) {
+    const texte = JSON.stringify(fil);
+    if (reglages.get(id)?.texte === texte) return;
+    reglages.set(id, { texte, fil });
+    if (!surReglage) return;
+    try {
+      surReglage(id, fil);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   function appliquer(etat) {
     for (const [id, fil] of Object.entries(etat.values)) {
       const v = variables.find((x) => x.id === id);
-      if (!v) continue;
+      if (!v) {
+        if (dessin) reglage(id, fil);   // ce qui n'est pas une variable de la vue : le réglage d'un de ses éléments
+        continue;
+      }
       if (v.role === 'commande' && miens.has(id) && !(etat.version >= miens.get(id))) {
         tardifs.set(id, { version: etat.version, fil });   // peut-être plus récent que le réglage, dont la réponse n'est pas encore là
         continue;
@@ -744,6 +765,12 @@
           });
         }
         return () => fils.get(id).delete(f);
+      },
+      // f(identifiant, valeur telle qu'elle voyage) pour chaque réglage d'élément que le diagramme écrit (le nœud
+      // « Propriétés ») : ceux qu'on a déjà reçus d'abord, puis chaque changement.
+      reglages(f) {
+        surReglage = f;
+        for (const [id, r] of reglages) f(id, r.fil);
       },
       // Règle une commande d'une valeur déjà telle qu'elle voyage ; action : { latch, held }, ou { release }.
       regler: (id, fil, action = {}) => regler(id, fil, { ...action, brut: true }),

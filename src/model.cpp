@@ -45,6 +45,11 @@ const char* const kNodeInvoke = "invoke";
 const char* const kNodeDelete = "delete";
 const char* const kNodeSelf = "self";
 const char* const kNodeObjProp = "objprop";
+const char* const kNodeIhmProp = "ihmprop";
+const char* const kIhmPropVar = "var";
+const char* const kIhmPropGlobal = "global";
+const char* const kIhmPropElement = "element";
+const char* const kIhmPropDecor = "decor";
 const char* const kNodeParent = "parent";
 const char* const kNodeCallSite = "callsite";
 const char* const kNodeArgText = "argtext";
@@ -183,7 +188,8 @@ namespace {
 //        indicateur ; elle peut être la commande d'arrêt de l'IHM (« stop » de « ihm ») ;
 //   46 : structure d'événements (« event »), ses cadres et leurs événements (« values » : « value » d'une commande,
 //        « closed », « timeout ») ;
-//   47 : le nœud « Propriétés » de l'IHM, construit à part ;
+//   47 : nœud « Propriétés » d'un élément de l'IHM (« ihmprop ») : sa cible (« var », « global », « element » ou
+//        « decor ») et ses lignes (« items ») ;
 //   48 : sur la face-avant, un panneau et des onglets (« kind » : « panel », « tabs » ; leurs « pages », « side »,
 //        « pageVar »), et ce qui est posé dedans (« in », « page » d'un élément de « panel »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
@@ -322,6 +328,25 @@ Json endpointJson(const Endpoint& e)
     return a;
 }
 
+// Le nœud « Propriétés » d'un élément de l'IHM (format 47) : sa cible, une seule — la première dite, dans l'ordre « var »,
+// « global », « element », « decor » —, et ses lignes, des textes non vides (« clé » pour une lecture, « =clé » pour une
+// écriture). Le reste est écarté ; ce que le nœud vise et ce qu'il montre se vérifient à l'analyse.
+void normalizeIhmProp(Json& props)
+{
+    bool aimed = false;
+    for (const char* target : {kIhmPropVar, kIhmPropGlobal, kIhmPropElement, kIhmPropDecor}) {
+        if (!props.has(target)) continue;
+        if (aimed || !props[target].isString() || props[target].asString().empty()) props.remove(target);
+        else aimed = true;
+    }
+    Json items = Json::array();
+    for (const Json& item : props["items"].items()) {
+        const std::string s = item.isString() ? item.asString() : std::string();
+        if (!s.empty() && s != "=") items.push(Json(s));
+    }
+    props.set("items", items);
+}
+
 struct Reader {
     std::set<std::string> nodeIds;
     std::set<std::string> wireIds;
@@ -354,6 +379,7 @@ struct Reader {
                 n.w = std::max(kMinCodeW, nj["w"].asNumber(280));
                 n.h = std::max(kMinCodeH, nj["h"].asNumber(140));
             }
+            if (n.type == kNodeIhmProp) normalizeIhmProp(n.props);
             out.nodes.push_back(std::move(n));
         }
         for (const Json& wj : d["wires"].items()) {
@@ -1343,6 +1369,14 @@ bool Vi::hasEvents() const
     return found;
 }
 
+// Ce que le format 47 apporte aux VI : le nœud « Propriétés » d'un élément de l'IHM.
+bool Vi::hasIhmProperties() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeIhmProp; });
+    return found;
+}
+
 // Ce que le format 48 apporte aux VI : sur la face-avant, un panneau ou des onglets, et un élément posé dedans. Une
 // version antérieure garderait le décor sans le dessiner, et poserait sur la feuille ce qu'il contenait, à une place
 // comptée de son intérieur.
@@ -1356,6 +1390,7 @@ bool Vi::hasPanelHolders() const
 int Vi::format() const
 {
     if (hasPanelHolders()) return 48;
+    if (hasIhmProperties()) return 47;
     if (hasEvents()) return 46;
     if (hasPanelGlobals()) return 45;
     if (hasIhm() && (ihm["start"].isString() || ihm["fit"].isString())) return 44;

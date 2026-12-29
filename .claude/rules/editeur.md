@@ -56,6 +56,14 @@ paths:
   (`font-variant-numeric`, `border-width`) : le navigateur ne sait pas récrire ce mélange, et le canevas perd le
   raccourci. Écrire les propriétés longues, ou mettre la suite dans une seconde règle.
   `tests/test_ui_vue_dessinee.py` le refuse (`test_le_canevas_a_toutes_les_regles_de_la_fenetre`).
+- **Le nœud « Propriétés » d'un élément** (`ihmprops.js` ; format 47 des VI ; `docs/architecture.md` § 9) : ses lignes
+  sont les réglages de la table. Un réglage de plus y devient une propriété sans rien écrire : lui donner
+  `"live": false` s'il est fixé quand la fenêtre se dessine, et un type que `WIRE` (`ihmprops.js`) et `ihmKey`
+  (`src/view.cpp`) savent mettre sur un fil. L'éditeur offre, le cœur tranche. Une page applique un réglage écrit en
+  refaisant l'élément par le chemin de sa naissance, sa boîte gardée (`redress`, `sheet.js` ; `redressView`,
+  `viewsheet.js`) : ce qui habille un élément à sa naissance vaut ainsi après un réglage, sans second rendu à tenir.
+  Une variable visée par un nœud est un usage, pour le VI comme pour une globale du projet (`usesOf`, `doc.js`). Les
+  essais : `tests/test_ui_proprietes.py`.
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :
@@ -135,6 +143,12 @@ paths:
   barre : `readMenus` (`src/view.cpp`) et la fiche disent la même règle. **Les mesures de la barre et de ses listes sont
   un accord avec la fenêtre de bureau** : on ne les change pas sans le dire, et `tests/test_ui_vue_menus.py` les mesure.
   Les essais : `tests/test_ui_vue_menus.py`, `tests/test_vue_menus.py`.
+- **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
+  réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
+  `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et
+  « Script », et le canevas ne l'applique pas ; l'outil le redit en avertissements (`checkDesktop`, `src/view.cpp`). Ce
+  qui change le dessin du canevas entre dans sa signature, et ce qu'une vue de bureau ne peut pas faire s'éteint aussi
+  au menu (`designerEdit`). Les essais : `tests/test_ui_vue_bureau.py`.
 - Ranger les éléments choisis — les aligner, les répartir, leur donner la même taille — se calcule dans `viewgeom.js`,
   pour l'éditeur d'une vue (`designer.js`) comme pour la face-avant d'un VI (`face.js`). `arrangeGroups` y fait aussi les
   lignes des menus : la barre, le clic droit, la fiche (`arrangeButtons`, `fields.js`) et le menu « Édition »

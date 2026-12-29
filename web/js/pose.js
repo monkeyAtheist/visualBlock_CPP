@@ -71,7 +71,7 @@ export function rememberPosed(item) {
 const FAMILY_ORDER = [
   'Variables', 'Structures', 'Constantes', 'Numérique', 'Comparaison', 'Booléen', 'Bits', 'Chaîne', 'Tableau', 'Dictionnaire', 'Cluster', 'Énumération', 'Classe',
   'Algèbre', 'Analyse',
-  'Signal', 'Console', 'Système',
+  'Signal', 'Console', 'IHM', 'Système',
   'Fichiers', 'Image', 'Vidéo', 'Son', 'Wi-Fi', 'Bluetooth', 'Instruments', 'Liaisons', 'Web', 'Temps', 'Synchronisation', 'Erreurs', 'Sous-VI', 'Bibliothèques', 'Fichiers C/C++',
 ];
 
@@ -159,6 +159,13 @@ const ICONS = {
     s('path', { d: 'M9.5 27.5v-3M16 27.5v-7.5M22.5 27.5v-4.5', class: 't-f64 thick' }),
   ],
   Console: () => [s('rect', { x: 4.5, y: 7.5, width: 23, height: 17 }), s('path', { d: 'M9 12.5l4 3.5-4 3.5M15.5 20h7' })],
+  // Une fenêtre, sa barre de titre, et ce qu'on y règle : un cadran, deux lignes de réglages (format 47).
+  IHM: () => [
+    s('rect', { x: 3.5, y: 5.5, width: 25, height: 21, rx: 1.5 }),
+    s('path', { d: 'M3.5 10.5h25' }),
+    s('path', { d: 'M7.5 21.5a4.5 4.5 0 0 1 9 0M12 21.5l2.7-3.5', class: 't-f64' }),
+    s('path', { d: 'M20 15.5h5M20 19.5h5', class: 't-bool' }),
+  ],
   // Un écran sur son pied, une fenêtre et sa barre de titre, le pointeur de la souris : ce PC, ses fenêtres, le clavier
   // et la souris (0.48).
   Système: () => [

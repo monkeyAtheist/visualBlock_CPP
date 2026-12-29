@@ -245,6 +245,18 @@ function normalizeFrame(f) {
   return frame;
 }
 
+// La variable que nomme un nœud « Propriétés » d'un élément de l'IHM (format 47), comme un accès nomme la sienne : celle
+// du VI qu'il vise (« var »), ou la globale (« global »). Rien pour un autre nœud, ni pour celui qui vise un élément de
+// la vue web ou un décor de la face-avant. Le serveur rend un VI tel que le cœur l'a lu (normalizeIhmProp, src/model.cpp) :
+// le nœud arrive ici avec une seule cible et des lignes qui sont des textes.
+const aimedBy = (node) => (node.type === 'ihmprop' ? node.props.var || node.props.global || '' : '');
+// Ce nœud vise la variable « id » de ce VI, là où elle est : celle du VI s'il la déclare, la globale sinon.
+function aimAt(doc, node, id) {
+  delete node.props.var;
+  delete node.props.global;
+  node.props[doc.variable(id) ? 'var' : 'global'] = id;
+}
+
 const emptyFrame = () => ({ nodes: [], wires: [] });
 
 // Les événements « valeur changée » des cadres d'une structure d'événements (format 46) : chacun nomme la variable
@@ -407,6 +419,8 @@ export class Doc {
     this.faceTraced = {};
     this.faceViews = new Map();   // élément -> ce que son graphe garde d'un dessin au suivant : son zoom, ses courbes cachées
     this.facePages = new Map();   // des onglets -> l'onglet qu'ils montrent, sur la feuille qu'on dispose comme sur celle qui sert
+    // Format 47 : élément -> les réglages que le diagramme lui a écrits pendant la dernière exécution (le nœud « Propriétés »)
+    this.faceProps = new Map();
     this.faceRun = { state: 'idle' };
     this.faceDialog = null;      // la boîte de dialogue que le VI exécuté attend qu'on referme (0.61)
     this.faceAnswered = 0;       // la dernière à laquelle on a répondu
@@ -735,6 +749,7 @@ export class Doc {
         if (t.var) t.var = adopt(t.var);   // registre sur une variable (0.20)
       }
       for (const e of listenedBy(n)) e.var = adopt(e.var);   // commandes qu'écoute une structure d'événements (format 46)
+      if (aimedBy(n)) aimAt(this, n, adopt(aimedBy(n)));       // variable que vise un nœud « Propriétés » de l'IHM (format 47)
       for (const frame of n.frames || []) frame.nodes = keep(frame.nodes);
       return true;
     });
@@ -895,10 +910,25 @@ export class Doc {
     }
   }
 
-  // Une variable sert tant qu'un nœud y accède, qu'un registre travaille sur elle ou qu'une structure d'événements
-  // l'écoute.
+  // Les nœuds « Propriétés » de l'IHM (format 47) qui visent une variable — celle du VI, ou une globale —, à toutes les
+  // profondeurs : ils règlent l'élément qui la montre.
+  propsOn(id) {
+    const list = [];
+    for (const e of this.index().nodes.values()) {
+      if (aimedBy(e.node) === id) list.push(e.node);
+    }
+    return list;
+  }
+
+  // Ceux qui visaient la variable « from » visent « to » (deux variables n'en font plus qu'une).
+  retargetProps(from, to) {
+    for (const node of this.propsOn(from)) aimAt(this, node, to);
+  }
+
+  // Une variable sert tant qu'un nœud y accède, qu'un registre travaille sur elle, qu'une structure d'événements
+  // l'écoute ou qu'un nœud « Propriétés » vise son élément.
   usesOf(id) {
-    return this.accesses(id).length + this.registersOn(id).length + this.listenersOf(id).length;
+    return this.accesses(id).length + this.registersOn(id).length + this.listenersOf(id).length + this.propsOn(id).length;
   }
 
   // Variable de ce VI à laquelle doit accéder un nœud venu d'ailleurs (collé, dupliqué), d'après la
@@ -931,6 +961,7 @@ export class Doc {
           if (t.var) take(t.var);   // registre sur une variable (0.20)
         }
         for (const e of listenedBy(n)) take(e.var);   // commandes d'une structure d'événements (format 46)
+        if (aimedBy(n)) take(aimedBy(n));              // variable que vise un nœud « Propriétés » de l'IHM (format 47)
         for (const frame of n.frames || []) walk(frame.nodes);
       }
     };
@@ -1109,6 +1140,7 @@ export class Doc {
         if (t.var) used.add(t.var);   // registre sur une variable (0.20)
       }
       for (const e of listenedBy(node)) used.add(e.var);   // une commande qu'une structure d'événements écoute (format 46)
+      if (aimedBy(node)) used.add(aimedBy(node));          // une variable que vise un nœud « Propriétés » de l'IHM (format 47)
     }
     this.variables = this.variables.filter((v) => used.has(v.id));
     // Sur la face-avant (0.59), l'élément d'une variable part avec elle. Celui d'une globale part avec la globale, quand

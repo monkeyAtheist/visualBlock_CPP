@@ -517,6 +517,16 @@ export function describeNode(node, ctx) {
     outs = (def?.outputs || (node.type === 'delete' || node.type === 'parent' ? [] : [{ id: 'out', name: 'objet', type: 'unknown' }]))
       .map((p) => ({ id: p.id, name: p.name, type: p.type, inout: !!p.inout, row: p.row }));
     resizable = node.type === 'objprop' && !!def;
+  } else if (node.type === 'ihmprop') {
+    // « Propriétés » d'un élément de l'IHM (format 47) : un bloc fait d'après sa cible et ses lignes (ihmprops.js), une
+    // rangée par réglage lu ou écrit, qui s'étire comme « Propriétés » d'un objet.
+    const def = ctx.ihm ? ctx.ihm(node) : null;
+    title = truncate(def ? def.name : 'Propriétés', 'nt-title', 260);
+    style = 'member';
+    missing = !def || def.missing;
+    ins = (def?.inputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
+    outs = (def?.outputs || []).map((p) => ({ id: p.id, name: p.name, type: p.type, row: p.row }));
+    resizable = !!def && !def.missing;
   } else if (node.type === 'toenum') {
     // « Vers l'énumération » (0.39) : un bloc fait d'après une énumération du projet.
     const def = enumDef(node, ctx.types);

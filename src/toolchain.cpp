@@ -1,8 +1,11 @@
 #include "toolchain.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <set>
 #include <system_error>
+
+#include "tiers.h"
 
 #if FL_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
@@ -262,6 +265,16 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     const std::string exeRel = "bin/" + builtName(request);
     const bool dll = request.output == "dll", lib = request.output == "lib";
 
+    // La fenêtre de bureau d'une vue : Dear ImGui, compilée avec le programme, et SDL3, liée. Ce qui l'empêche de se
+    // compiler ici — le dossier « tiers » manque, ce compilateur n'a pas sa SDL3 — se dit avant toute commande.
+    const DesktopKit& desktop = request.desktop;
+    std::string sdl;
+    if (desktop.wanted) {
+        plan.error = desktop.error;
+        if (plan.error.empty()) sdl = desktopLibrary(desktop, toolchain, plan.error);
+        if (!plan.error.empty()) return plan;
+    }
+
     if (toolchain.id == "msvc") {
         // cl.exe n'est utilisable qu'après vcvars64.bat : les deux sont enchaînés dans le même cmd.exe. Une
         // seule commande compile tout et lie ; /MP : plusieurs sources à la fois (0.35).
@@ -346,11 +359,79 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
             step.command.args.push_back("-x");
             step.command.args.push_back("c");
         }
+        // Un source du programme qui se sert de Dear ImGui et de SDL3 — le runtime de la fenêtre de bureau : leurs en-têtes,
+        // pour lui seul. Les autres ne les voient pas, et passer d'une fenêtre à l'autre ne les fait pas recompiler. Quand le
+        // poste a un cache, il est compilé plus bas, avec Dear ImGui : son objet est le même pour tous les projets.
+        if (desktop.wanted && std::find(desktop.users.begin(), desktop.users.end(), src) != desktop.users.end()) {
+            if (!desktop.cache.empty()) continue;
+            for (const std::string& define : desktop.defines) step.command.args.push_back("-D" + define);
+            for (const std::string& include : desktop.includeDirs) {
+                step.command.args.push_back("-I");
+                step.command.args.push_back(include);
+            }
+            step.includeDirs = desktop.includeDirs;
+        }
         step.command.args.push_back("-c");
         step.command.args.push_back(src);
         step.command.args.push_back("-o");
         step.command.args.push_back(step.object);
         plan.objects.push_back(step);
+    }
+    if (desktop.wanted) {
+        // Dear ImGui : toujours optimisée, sans rien du projet — ni sa norme, ni son mode Débogage. Ses objets sont donc les
+        // mêmes pour tous les projets du poste : ils vont dans son cache, un dossier par compilateur et par jeu d'options,
+        // et se compilent une fois. Sans cache (le poste ne dit pas où en garder un), avec les objets du projet. Le runtime
+        // de la fenêtre (resources/desktop_transport.cpp, copié dans gen/) les y rejoint : il ne dépend pas non plus du
+        // projet, et c'est le plus long à compiler de tout le programme. Chaque objet garde l'empreinte de ce que sa
+        // compilation a lu (compile.cpp) : une autre version de Filaire, un autre runtime, et il se refait.
+        std::vector<std::string> shared = toolchain.extraArgs;
+        shared.push_back("-std=c++17");
+        shared.push_back("-O2");
+        for (const std::string& define : desktop.defines) shared.push_back("-D" + define);
+        for (const std::string& include : desktop.includeDirs) {
+            shared.push_back("-I");
+            shared.push_back(include);
+        }
+        std::string where = "obj/tiers";
+        if (!desktop.cache.empty()) {
+            const std::string target = thirdPartyTarget(toolchain.target);
+            where = desktop.cache + "/" + toolchain.id + "-" + (target.empty() ? std::string("cible") : target) + "-" +
+                    thirdPartyKey(toolchain.name + "\n" + toolchain.target + "\n" + toolchain.exe + "\n" + join(shared, "\n"));
+        }
+        for (const std::string& src : desktop.sources) {
+            CompileStep step;
+            step.source = src;
+            step.object = where + "/" + fromPath(toPath(src).stem()) + ".o";
+            step.shared = true;
+            step.includeDirs = desktop.includeDirs;
+            step.command = base;
+            step.command.args = shared;
+            step.command.args.push_back("-c");
+            step.command.args.push_back(src);
+            step.command.args.push_back("-o");
+            step.command.args.push_back(step.object);
+            plan.objects.push_back(step);
+        }
+        if (!desktop.cache.empty()) {
+            for (const std::string& src : desktop.users) {
+                CompileStep step;
+                step.source = src;
+                step.object = where + "/" + fromPath(toPath(src).stem()) + ".o";
+                step.shared = true;
+                step.includeDirs = desktop.includeDirs;
+                step.command = base;
+                step.command.args = shared;
+                step.command.args.push_back("-fwrapv");   // comme le reste du programme
+#if !FL_WINDOWS
+                step.command.args.push_back("-pthread");  // le diagramme a son fil
+#endif
+                step.command.args.push_back("-c");
+                step.command.args.push_back(src);
+                step.command.args.push_back("-o");
+                step.command.args.push_back(step.object);
+                plan.objects.push_back(step);
+            }
+        }
     }
 
     // Une bibliothèque statique : une archive des objets, sans édition de liens.
@@ -379,6 +460,11 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     plan.link.args.push_back("-o");
     plan.link.args.push_back(exeRel);
     for (const CompileStep& step : plan.objects) plan.link.args.push_back(step.object);
+    // SDL3, après les objets qui l'appellent : une bibliothèque statique, dont l'éditeur de liens ne prend que ce qui sert.
+    if (desktop.wanted) {
+        plan.link.args.push_back(sdl);
+        plan.libraries.push_back(sdl);
+    }
 #if FL_WINDOWS
     // Exécutable autonome : pas de dépendance aux DLL de MinGW (libstdc++, libgcc, winpthread).
     plan.link.args.push_back("-static");
@@ -418,6 +504,28 @@ CompilePlan compilePlan(const Toolchain& toolchain, const BuildRequest& request)
     // requêtes web (0.36), de même : libcurl ; les bibliothèques du projet (0.49) ; le son (0.52) : ALSA.
     if (request.instruments || request.web || request.dll || request.sound) plan.link.args.push_back("-ldl");
 #endif
+    if (desktop.wanted) {
+        // Ce que SDL3 demande au système, après elle. C'est la cible du compilateur qui le dit : celle de la bibliothèque
+        // qu'on vient de lier. Sous Windows : la fenêtre et ses messages (user32, gdi32), l'horloge (winmm), la saisie (imm32),
+        // le presse-papiers et les boîtes de fichiers (ole32, oleaut32, uuid, shell32), la version du système (version),
+        // le registre (advapi32), les périphériques (setupapi). Ailleurs : les mathématiques, et dlopen — SDL3 charge à la
+        // demande les bibliothèques de X11.
+        const std::string target = thirdPartyTarget(toolchain.target);
+        const bool windows = target.empty() ? FL_WINDOWS != 0 : startsWith(target, "mingw-");
+        // … une fois chacune : la face-avant, l'image ou le système du même programme en ont peut-être déjà nommé.
+        const auto wanted = [&](const std::string& option) {
+            if (std::find(plan.link.args.begin(), plan.link.args.end(), option) == plan.link.args.end()) plan.link.args.push_back(option);
+        };
+        if (windows) {
+            for (const char* option : {"-lkernel32", "-luser32", "-lgdi32", "-lwinmm", "-limm32", "-lole32", "-loleaut32", "-lversion", "-luuid", "-ladvapi32",
+                                       "-lsetupapi", "-lshell32"})
+                wanted(option);
+        } else {
+            wanted("-pthread");
+            wanted("-lm");
+            wanted("-ldl");
+        }
+    }
     return plan;
 }
 

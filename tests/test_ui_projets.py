@@ -107,7 +107,7 @@ def test_arborescence_projet_actif_et_sous_vi(app):
     srv, page = app
     assert tree(page) == [["P", "Demo"], ["V", "globals", 0], ["V", "types", 0], ["V", "macros", 0], ["V", "Main", 0], ["V", "Moyenne", 1],
                           ["P", "DemoBibliotheque"], ["P", "DemoBlocsCpp"], ["P", "DemoBluetooth"], ["P", "DemoBoucles"], ["P", "DemoCadence"], ["P", "DemoClasses"], ["P", "DemoClusters"], ["P", "DemoCode"], ["P", "DemoDictionnaire"], ["P", "DemoDll"], ["P", "DemoEvenements"], ["P", "DemoFaceAvant"], ["P", "DemoFichiers"], ["P", "DemoGatt"], ["P", "DemoGenerique"], ["P", "DemoGlobalesIHM"], ["P", "DemoGraphes"], ["P", "DemoHeritage"], ["P", "DemoIHM"], ["P", "DemoImage"], ["P", "DemoInstruments"], ["P", "DemoJournal"],
-                          ["P", "DemoJson"], ["P", "DemoLiaisons"], ["P", "DemoOperateurs"], ["P", "DemoParallele"], ["P", "DemoReglages"], ["P", "DemoSequence"], ["P", "DemoSon"], ["P", "DemoSpecialisation"], ["P", "DemoSsh"], ["P", "DemoStatiques"], ["P", "DemoSurcharge"], ["P", "DemoSynchro"], ["P", "DemoSysteme"], ["P", "DemoTableauDeBord"], ["P", "DemoTableaux"], ["P", "DemoTaches"], ["P", "DemoTrames"], ["P", "DemoVariables"], ["P", "DemoVideo"], ["P", "DemoVueDessinee"], ["P", "DemoVueEcrans"], ["P", "DemoVueMenus"], ["P", "DemoVueOnglets"], ["P", "DemoVueWeb"], ["P", "DemoWeb"], ["P", "DemoWifi"]]
+                          ["P", "DemoJson"], ["P", "DemoLiaisons"], ["P", "DemoOperateurs"], ["P", "DemoParallele"], ["P", "DemoProprietes"], ["P", "DemoReglages"], ["P", "DemoSequence"], ["P", "DemoSon"], ["P", "DemoSpecialisation"], ["P", "DemoSsh"], ["P", "DemoStatiques"], ["P", "DemoSurcharge"], ["P", "DemoSynchro"], ["P", "DemoSysteme"], ["P", "DemoTableauDeBord"], ["P", "DemoTableaux"], ["P", "DemoTaches"], ["P", "DemoTrames"], ["P", "DemoVariables"], ["P", "DemoVideo"], ["P", "DemoVueBureau"], ["P", "DemoVueDessinee"], ["P", "DemoVueEcrans"], ["P", "DemoVueMenus"], ["P", "DemoVueOnglets"], ["P", "DemoVueWeb"], ["P", "DemoWeb"], ["P", "DemoWifi"]]
     active(page, "Demo")
     expect(page.locator("#tree-panel h2")).to_have_text("Workspace")
     expect(page.locator("#workspace-path")).to_contain_text(srv.workspace)
@@ -269,7 +269,7 @@ def test_clic_droit_dans_l_arborescence(app):
                  "Dessiner les blocs booléens avec leur symbole"]
     assert items(page.locator("#workspace-path")) == workspace
     # Sous la dernière ligne. Le projet actif est replié d'abord, la fenêtre agrandie et la limite avec la palette
-    # descendue : avec les quarante-neuf exemples, la liste remplirait sinon le panneau, sans place sous la dernière
+    # descendue : avec les cinquante et un exemples, la liste remplirait sinon le panneau, sans place sous la dernière
     # ligne. La limite descend de 600 pixels (400 jusqu'au quarante-troisième exemple, qui tenait à 3 pixels près ; 500
     # jusqu'au quarante-septième, le suivant dépassant de 22 pixels).
     viewport = page.viewport_size
@@ -434,7 +434,7 @@ def test_ajouter_un_exemple_et_importer_un_projet(app):
     srv, page = app
     ws = srv.workspace
     workspace_menu(page, "Ajouter un exemple…")
-    expect(page.locator(".example-row")).to_have_count(49)
+    expect(page.locator(".example-row")).to_have_count(51)
     expect(page.locator(".example-row.chosen .example-name")).to_have_text("Demo")
     expect(page.locator(".dialog input[type=text]")).to_have_value("Demo 2")          # « Demo » est pris
     page.locator('.example-row[data-example="DemoCadence"]').click()
@@ -559,7 +559,7 @@ def test_nouveau_workspace_et_retour(app):
     page.locator(".menu-item", has_text="ws").click()
     page.locator(".dialog button", has_text="Continuer sans enregistrer").click()
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(49)
+    expect(page.locator(".tree-row.project")).to_have_count(51)
     expect(page.locator(".tab.active")).to_have_attribute("title", "Demo / Main")     # le VI principal du projet actif
     assert len(saved_vi(srv, os.path.join("..", "bancs", "Demo"), "Main")["diagram"]["nodes"]) == 15     # rien n'a été enregistré
 
@@ -584,7 +584,7 @@ def test_nouveau_workspace_et_retour(app):
     expect(page.locator(".dialog .fb-note")).to_have_text("« bancs » est un workspace Filaire.")
     folder_row(page, "ws").dblclick()
     shown(page, ws)
-    expect(page.locator(".dialog .fb-note")).to_have_text("49 projets dans ce dossier.")
+    expect(page.locator(".dialog .fb-note")).to_have_text("51 projets dans ce dossier.")
     folder_row(page, "DemoBoucles").dblclick()
     shown(page, os.path.join(ws, "DemoBoucles"))
     expect(page.locator(".dialog .fb-note")).to_contain_text("celui d'un projet")
@@ -594,7 +594,7 @@ def test_nouveau_workspace_et_retour(app):
     shown(page, ws)
     submit(page)
     expect(page.locator("#workspace-path")).to_contain_text(ws)
-    expect(page.locator(".tree-row.project")).to_have_count(49)
+    expect(page.locator(".tree-row.project")).to_have_count(51)
 
     # Rechargée, la page reste sur ce workspace et rouvre les onglets qui étaient les siens.
     open_vi(page, "Moyenne")

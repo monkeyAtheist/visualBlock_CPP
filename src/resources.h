@@ -22,6 +22,9 @@ extern const EmbeddedAsset kEmbeddedAssets[];
 extern const std::size_t kEmbeddedAssetCount;
 
 void setResourceDevRoot(const fs::path& root);
+// La racine de développement (--dev), ou un chemin vide : ce que l'outil lit hors de ses ressources s'y cherche d'abord
+// (le dossier « tiers », tiers.h).
+fs::path resourceDevRoot();
 bool loadResource(const std::string& path, std::string& out);
 // Chemins des ressources dont le nom commence par prefix (ex. "examples/").
 std::vector<std::string> listResources(const std::string& prefix);

@@ -18,6 +18,9 @@
 // en chiffres), une matrice (ses rangées). Une énumération voyage par son entier, un cluster en objet, un champ par
 // identifiant : leurs fonctions sont écrites avec les types du projet (fl_panel_types.h). Une image et un son ne
 // donnent que leurs dimensions.
+//
+// Les propriétés des éléments (format 47 des VI) : un réglage de la fiche d'un élément, que le diagramme lit et écrit
+// pendant que le programme tourne (flrt::Property<T>, flrt::property, plus bas), voyage de même.
 #pragma once
 
 #include <cerrno>
@@ -27,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -729,6 +733,180 @@ inline void shared_set(Indicator<T>& x, const typename same<T>::type& value)
 {
     const Guard guard(Lock::Shared);
     x = value;
+}
+
+// ----------------------------------------------------------------------------------------
+// Les propriétés des éléments de l'IHM (format 47 des VI)
+// ----------------------------------------------------------------------------------------
+//
+// Une propriété est un réglage de la fiche d'un élément — son libellé, ses bornes, sa couleur, sa place — que le
+// diagramme lit et écrit pendant que le programme tourne (le nœud « Propriétés »). Elle voyage comme une variable : un
+// emplacement de plus, sous l'identifiant « <cible>.<clé> » — « v2.max » pour tous les éléments qui montrent la variable
+// v2, « #e3.text » pour l'élément nommé e3 —, que la page reçoit avec l'état et applique à ses éléments.
+//
+//     const double m = flrt::property<double>("v2.max", "Maximum de « consigne »", 10.0).get();
+//     flrt::property<std::string>("v2.unit", "Unité de « consigne »", std::string("V")).set("mV");
+//
+// Tant que le diagramme ne l'a pas écrite, rien ne part : la page garde le réglage de la fiche, et une lecture rend
+// celui que le programme a reçu à sa compilation (le troisième argument). Écrite, elle part avec le prochain état, et
+// une page qui arrive plus tard la reçoit aussi. Écrire deux fois la même valeur ne renvoie rien.
+//
+// Un réglage peut être absent — la largeur d'office, l'échelle automatique, aucune unité. Dans le diagramme, un entier
+// absent vaut −1, un nombre « pas un nombre », un texte le texte vide. Sur le fil, un entier ou un nombre absent part
+// « null » : la page retire alors ce réglage de ses éléments, qui reprennent leur réglage d'office.
+
+// Deux valeurs d'une propriété sont-elles la même ? Deux « pas un nombre » le sont : c'est ainsi qu'un nombre dit
+// « réglage absent », et l'écrire à chaque tour d'une boucle ne doit pas réveiller la page à chaque tour.
+template <typename T>
+inline bool property_same(const T& a, const T& b)
+{
+    if constexpr (std::is_floating_point_v<T>) {
+        if (std::isnan(a) && std::isnan(b)) return true;
+    }
+    return a == b;
+}
+
+// Ce qui part d'une propriété : sa valeur, ou « null » pour un réglage absent — un entier négatif, un nombre qui n'en est
+// pas un. La page n'a pas à connaître le type du réglage pour le savoir.
+template <typename T>
+inline void property_put(std::string& json, const T& v)
+{
+    if constexpr (std::is_floating_point_v<T>) {
+        if (!std::isfinite(v)) {
+            json += "null";
+            return;
+        }
+    } else if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+        if (v < 0) {
+            json += "null";
+            return;
+        }
+    }
+    panel_put(json, v);
+}
+
+template <typename T>
+class Property : public fl::panel::Slot {
+public:
+    Property(const char* id_, const char* name_, T initial) : value_(std::move(initial))
+    {
+        id = id_;
+        name = name_;
+        control = false;       // la fenêtre ne la règle pas : elle la reçoit
+        fl::panel::add(*this);
+    }
+    Property(const Property&) = delete;
+    Property& operator=(const Property&) = delete;
+
+    // Ce que le diagramme a écrit en dernier ; avant toute écriture, le réglage de la fiche.
+    T get() const
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        return value_;
+    }
+    // Une écriture : la page l'appliquera à ses éléments. La première part toujours, même égale au réglage de la fiche :
+    // plusieurs éléments peuvent montrer la même variable sous des réglages différents, et tous prennent alors celui-ci.
+    void set(const T& v)
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        if (written_ && property_same(value_, v)) return;
+        value_ = v;
+        written_ = true;
+        changed_ = fl::panel::nextVersion();
+    }
+    // Le diagramme l'a-t-il écrite ?
+    bool written() const
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        return written_;
+    }
+
+    bool snapshot(std::uint64_t since, std::string& json, std::uint64_t& changed) const override
+    {
+        T copy{};
+        {
+            const std::lock_guard<std::mutex> lock(mu_);
+            changed = changed_;
+            if (!written_ || changed <= since) return false;
+            copy = value_;
+        }
+        property_put(json, copy);
+        return true;
+    }
+    bool assign(const std::string&, bool, bool, std::string& error) override
+    {
+        error = "une propriété ne se règle pas depuis la fenêtre : c'est le diagramme qui l'écrit";
+        return false;
+    }
+    void release() override {}
+    std::uint64_t changed() const override
+    {
+        const std::lock_guard<std::mutex> lock(mu_);
+        return changed_;
+    }
+    void trace(std::size_t) override {}
+    bool trail(std::uint64_t, std::uint64_t, std::vector<fl::panel::Sample>&, std::uint64_t&) const override { return false; }
+
+private:
+    mutable std::mutex mu_;
+    T value_;
+    bool written_ = false;
+    std::uint64_t changed_ = 0;
+};
+
+// La propriété de cet identifiant : une seule pour tout le programme, que chaque nœud qui la nomme retrouve, dans quelque
+// VI et dans quelque fil que ce soit. Créée par le premier qui s'en sert, avec le réglage de la fiche ; jamais détruite,
+// comme le registre où elle s'inscrit : la page la lit jusqu'à la fin du programme. name : son nom, pour les messages.
+template <typename T>
+inline Property<T>& property(const char* id, const char* name, const T& initial)
+{
+    static std::mutex* const guard = new std::mutex;
+    static std::map<std::string, Property<T>*>* const all = new std::map<std::string, Property<T>*>;
+    const std::lock_guard<std::mutex> lock(*guard);
+    auto found = all->find(id);
+    if (found == all->end()) found = all->emplace(id, new Property<T>(id, name, initial)).first;
+    return *found->second;
+}
+
+// Ce que vaut un entier écrit dans une propriété : négatif, il dit « réglage absent » (la largeur d'office, la place
+// d'office…) et devient −1 ; sinon il est ramené dans les bornes que la table des éléments donne à ce réglage.
+inline int32_t property_int(int32_t v, int32_t lowest, int32_t highest)
+{
+    if (v < 0) return -1;
+    return v < lowest ? lowest : v > highest ? highest : v;
+}
+// Un nombre écrit dans une propriété : l'infini n'est le réglage de rien, et dit « réglage absent » comme « pas un
+// nombre ».
+inline double property_number(double v)
+{
+    return std::isfinite(v) ? v : std::numeric_limits<double>::quiet_NaN();
+}
+// Un nombre qui doit dépasser « floor » (un pas, strictement positif) : sinon « réglage absent », pas un nombre.
+inline double property_above(double v, double floor)
+{
+    return std::isfinite(v) && v > floor ? v : std::numeric_limits<double>::quiet_NaN();
+}
+// Un choix écrit dans une propriété : l'une des valeurs que la table des éléments donne à ce réglage ; toute autre devient
+// le texte vide — le réglage absent —, et l'élément prend son choix d'office. Ce que le diagramme relit est ainsi ce que
+// la fenêtre montre.
+inline std::string property_choice(const std::string& v, std::initializer_list<const char*> allowed)
+{
+    for (const char* a : allowed)
+        if (v == a) return v;
+    return std::string();
+}
+// Une couleur : l'un des noms de la table (« green », « red »…), ou « #c00 », « #c00000 » ; toute autre devient le texte
+// vide, et l'élément prend sa couleur d'office.
+inline std::string property_color(const std::string& v, std::initializer_list<const char*> names)
+{
+    for (const char* a : names)
+        if (v == a) return v;
+    if ((v.size() != 4 && v.size() != 7) || v[0] != '#') return std::string();
+    for (std::size_t k = 1; k < v.size(); ++k) {
+        const char c = v[k];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return std::string();
+    }
+    return v;
 }
 
 // Le point d'entrée d'un VI exécuté depuis sa face-avant : avant de créer ses commandes ; avant de l'appeler ; après lui.

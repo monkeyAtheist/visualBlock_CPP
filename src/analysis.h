@@ -248,6 +248,11 @@ struct ViAnalysis {
     // L'analyse d'une instance d'un VI générique (0.55) : le type T avec lequel son diagramme a été vérifié. Unknown pour
     // l'analyse du VI lui-même, où T reste générique.
     Type param = Type::Unknown;
+    // Pour les nœuds « Propriétés » de l'IHM (format 47), ce que l'éditeur offre : les sortes — formes et décors de la
+    // table des éléments — des éléments qui montrent chaque variable du VI, par identifiant : sur sa face-avant, et sur la
+    // vue web dessinée du projet pour le VI principal ; et la sorte de chaque décor de sa face-avant (checkIhmProps, view.h).
+    std::map<std::string, std::vector<std::string>> ihmVars;
+    std::map<std::string, std::string> ihmDecors;
 };
 
 // Une instance d'un VI générique (0.55) : son diagramme analysé avec un type T que le projet emploie, à l'appel d'un diagramme
@@ -379,6 +384,19 @@ struct ProjectAnalysis {
     // format 45), et celles que la vue web du projet lie. L'éditeur le dit dans la page « Variables globales ».
     std::map<std::string, std::vector<std::string>> faces;
     std::set<std::string> viewed;
+    // Pour les nœuds « Propriétés » de l'IHM (format 47), ce que l'éditeur offre (checkIhmProps, view.h) : les sortes des
+    // éléments qui montrent chaque variable globale, sur une face-avant ou sur la vue web ; et les éléments de la vue web
+    // dessinée du projet, dans son ordre — leur nom, leur sorte, la variable qu'ils montrent (vide : un décor).
+    struct IhmNamed {
+        std::string id;
+        std::string kind;
+        std::string var;
+    };
+    std::map<std::string, std::vector<std::string>> ihmGlobals;
+    std::vector<IhmNamed> ihmElements;
+    // Les VI dont un nœud « Propriétés » vise chaque variable globale (format 47), qu'une IHM la montre ou non : la page
+    // « Variables globales » de l'éditeur le dit, et une globale visée ne se retire pas (Workspace::setGlobals).
+    std::map<std::string, std::vector<std::string>> ihmAimed;
     const ViInstance* instance(const std::string& vi, const std::string& key) const;
 
     bool hasErrors(const std::string& vi) const;

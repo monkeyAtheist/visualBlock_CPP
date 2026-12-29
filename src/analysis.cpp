@@ -384,6 +384,22 @@ Json ProjectAnalysis::toJson() const
         }
         if (!va.conditions.empty()) vj.set("conditions", conditions);
         if (!va.macroLive.empty()) vj.set("macroLive", livesJson(va.macroLive));
+        // Ce que les IHM montrent de ses variables et de ses décors (format 47) : les sortes de leurs éléments, d'où
+        // l'éditeur tire les réglages qu'un nœud « Propriétés » offre.
+        if (!va.ihmVars.empty() || !va.ihmDecors.empty()) {
+            Json shownVars = Json::object();
+            for (const auto& sk : va.ihmVars) {
+                Json kinds = Json::array();
+                for (const std::string& kind : sk.second) kinds.push(Json(kind));
+                shownVars.set(sk.first, kinds);
+            }
+            Json decors = Json::object();
+            for (const auto& dk : va.ihmDecors) decors.set(dk.first, Json(dk.second));
+            Json ij = Json::object();
+            ij.set("vars", shownVars);
+            ij.set("decors", decors);
+            vj.set("ihm", ij);
+        }
         visJson.set(kv.first, vj);
     }
 
@@ -397,6 +413,12 @@ Json ProjectAnalysis::toJson() const
             gj.set("faces", list);
         }
         if (viewed.count(gk.first)) gj.set("view", true);
+        // Les VI dont un nœud « Propriétés » la vise (format 47). Absent d'une globale qu'aucun ne vise.
+        if (const auto aimed = ihmAimed.find(gk.first); aimed != ihmAimed.end()) {
+            Json list = Json::array();
+            for (const std::string& vi : aimed->second) list.push(vi);
+            gj.set("aimed", list);
+        }
         globalsJson.set(gk.first, gj);
     }
 
@@ -404,6 +426,27 @@ Json ProjectAnalysis::toJson() const
     out.set("diagnostics", diags);
     out.set("vis", visJson);
     out.set("globals", globalsJson);
+    // De même pour les variables globales, et les éléments de la vue web dessinée du projet (format 47).
+    if (!ihmGlobals.empty() || !ihmElements.empty()) {
+        Json shownGlobals = Json::object();
+        for (const auto& sk : ihmGlobals) {
+            Json kinds = Json::array();
+            for (const std::string& kind : sk.second) kinds.push(Json(kind));
+            shownGlobals.set(sk.first, kinds);
+        }
+        Json elements = Json::array();
+        for (const IhmNamed& e : ihmElements) {
+            Json ej = Json::object();
+            ej.set("id", e.id);
+            ej.set("kind", e.kind);
+            if (!e.var.empty()) ej.set("var", e.var);
+            elements.push(ej);
+        }
+        Json ij = Json::object();
+        ij.set("globals", shownGlobals);
+        ij.set("elements", elements);
+        out.set("ihm", ij);
+    }
     // Les types du projet (0.38) : le nom C++ de chaque struct et de chacun de ses membres, par nom de type et
     // identifiant de champ. Absent d'un projet sans type : sa vérification reste celle d'avant.
     if (!types.empty()) {
@@ -2995,6 +3038,8 @@ private:
             describeClassNode(vi, info);
         } else if (n.type == kNodeObjProp) {
             describeObjProp(vi, info);
+        } else if (n.type == kNodeIhmProp) {
+            describeIhmProp(vi, info);
         } else if (n.type == kNodeParent) {
             describeParent(vi, info);
         } else if (n.type == kNodeEnum || n.type == kNodeToEnum) {
@@ -3470,6 +3515,94 @@ private:
             else b->outputs.push_back(makePin(id, f->name, f->type));
         }
         if (n.props["items"].size() == 0) error(vi.name, n.id, "Ce nœud ne montre aucun attribut : choisissez-en un.");
+        info.inputs = b->inputs;
+        info.outputs = b->outputs;
+    }
+
+    // Le nœud « Propriétés » d'un élément de l'IHM (format 47), à la façon du nœud de propriétés d'un contrôle de LabVIEW.
+    // Sa cible, l'une de quatre : une variable du VI (« var ») ou une variable globale du projet (« global ») — tous les
+    // éléments qui la montrent —, un élément de la vue web dessinée du projet par son nom (« element »), un décor de la
+    // face-avant du VI (« decor »). Puis une ligne par réglage, lu ou écrit, dans l'ordre de props.items (« max » se lit,
+    // « =max » s'écrit) : une lecture rend la sortie qui porte l'identifiant du réglage, une écriture prend l'entrée qui
+    // porte « = » et cet identifiant.
+    //
+    // Les réglages sont ceux de la table des éléments (ihmKey, view.h), et leur type sur un fil ne dépend pas de l'élément :
+    // les broches sont typées sans savoir quelle IHM montrera la cible. Ici, ce qui met le nœud en erreur ; ce qu'aucune IHM
+    // ne montre et le réglage qu'aucun élément visé n'a sont des avertissements, dits une fois tous les VI analysés
+    // (checkIhmProps, view.cpp). Le nœud n'a pas de broche d'ordre : sans fil entre eux, deux nœuds s'exécutent de gauche à
+    // droite.
+    void describeIhmProp(const Vi& vi, NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        auto b = std::make_shared<BlockDef>();
+        info.kind = NodeKind::Block;
+        info.own = b;
+        info.block = b.get();
+        b->library = "core";
+        b->category = "IHM";
+        b->id = n.type;
+        b->name = "Propriétés";
+        const std::string var = n.props[kIhmPropVar].asString();
+        const std::string global = n.props[kIhmPropGlobal].asString();
+        const std::string element = n.props[kIhmPropElement].asString();
+        const std::string decor = n.props[kIhmPropDecor].asString();
+        const std::string choose = " Choisissez la cible de ce nœud dans sa fiche, ou supprimez-le.";
+        if (!var.empty()) {
+            if (const Variable* v = vi.findVariable(var)) b->name += " de « " + v->name + " »";
+            else error(vi.name, n.id, "Ce nœud vise une variable que le VI n'a pas, ou n'a plus (« " + var + " »)." + choose);
+        } else if (!global.empty()) {
+            const auto g = std::find_if(project_.globals.begin(), project_.globals.end(), [&](const Variable& x) { return x.id == global; });
+            if (g != project_.globals.end()) b->name += " de « " + g->name + " »";
+            else error(vi.name, n.id, "Ce nœud vise une variable globale que le projet n'a pas, ou n'a plus (« " + global + " »)." + choose);
+        } else if (!element.empty()) {
+            b->name += " de l'élément « " + element + " »";
+            // Le projet a une vue dessinée : elle a cet élément, ou le nœud est en erreur. Sans vue dessinée, le nœud ne fait
+            // rien, et checkIhmProps le dit.
+            if (project_.hasView() && !project_.isLibrary() && project_.view.drawn() &&
+                std::none_of(project_.view.items.begin(), project_.view.items.end(), [&](const ViewItem& item) { return item.id == element; }))
+                error(vi.name, n.id, "La vue web « " + project_.view.name + " » n'a pas, ou n'a plus, d'élément nommé « " + element + " »." + choose +
+                                         " Ou redonnez ce nom à l'élément, dans l'éditeur de la vue.");
+        } else if (!decor.empty()) {
+            const auto d = std::find_if(vi.panel.begin(), vi.panel.end(), [&](const PanelItem& item) { return item.var.empty() && item.global.empty() && item.id == decor; });
+            if (d != vi.panel.end()) {
+                b->name += " du décor « " + faceDecorSaid(vi, decor) + " »";
+            } else {
+                error(vi.name, n.id, "La face-avant de ce VI n'a pas, ou n'a plus, de décor « " + decor + " »." + choose);
+            }
+        } else {
+            error(vi.name, n.id, "Ce nœud ne vise aucun élément de l'IHM : choisissez sa cible dans sa fiche — une variable que l'IHM montre, un élément "
+                                 "de la vue web, un décor de la face-avant.");
+        }
+        std::set<std::string> seen;
+        for (const Json& item : n.props["items"].items()) {
+            const std::string s = item.asString();
+            const bool write = !s.empty() && s[0] == '=';
+            const std::string id = write ? s.substr(1) : s;
+            IhmKey key;
+            if (!ihmKey(id, key)) {
+                error(vi.name, n.id, "Ce nœud montre un réglage que les éléments d'une IHM n'ont pas, ou qui ne se lit pas depuis un diagramme (« " + id +
+                                         " ») : retirez cette ligne.");
+                continue;
+            }
+            if (!seen.insert(s).second) {
+                error(vi.name, n.id, "« " + key.name + " » est " + (write ? "écrit" : "lu") + " deux fois par ce nœud : retirez l'une des deux lignes.");
+                continue;
+            }
+            // Un réglage fixé quand la fenêtre se dessine : la broche reste, pour que le fil qui y arrive ne soit pas en cause.
+            if (write && !key.writable)
+                error(vi.name, n.id, "« " + key.name + " » se lit, sans s'écrire : ce réglage est fixé quand la fenêtre se dessine. Passez cette ligne en "
+                                     "lecture, ou retirez-la.");
+            PinDef p = makePin(write ? s : id, key.name, key.type);
+            if (write) {
+                p.values = key.values;   // un choix, une couleur : ce que l'éditeur propose à la constante qu'on y câble
+                b->inputs.push_back(p);
+            } else {
+                b->outputs.push_back(p);
+            }
+        }
+        // Sans cible, il n'y a pas encore de réglage à choisir : une faute suffit.
+        const bool aims = !var.empty() || !global.empty() || !element.empty() || !decor.empty();
+        if (aims && n.props["items"].size() == 0) error(vi.name, n.id, "Ce nœud ne montre aucun réglage : choisissez-en un dans sa fiche.");
         info.inputs = b->inputs;
         info.outputs = b->outputs;
     }

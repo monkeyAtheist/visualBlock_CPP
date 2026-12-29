@@ -387,6 +387,10 @@ function build(items) {
   const doc = shownDoc;
   const editing = doc.faceMode === 'edit';
   sheet.classList.toggle('editing', editing);
+  // Ce que le diagramme a écrit des réglages des éléments (le nœud « Propriétés ») tient jusqu'à l'exécution suivante, ou
+  // jusqu'à ce qu'on dispose la face-avant : on y voit alors, et on y règle, ce que dit la fiche. Pendant que le VI
+  // tourne, la feuille qu'on dispose les met seulement de côté.
+  if (editing && watching !== doc) doc.faceProps.clear();
   els = fillSheet(sheet, items, {
     live: doc, fields: fieldsOf(doc), editing, idle: doc.faceRun.state === 'idle', onInput: (it, message) => onInput(doc, it, message),
     // Une commande dont la valeur est un chemin : elle se choisit sur le disque, par le navigateur de fichiers.
@@ -405,14 +409,17 @@ function build(items) {
       faceGlobals(doc).length ? h('p', { dataset: { key: 'face-globals' } }, 'Ou posez ici une variable globale du projet, en commande ou en indicateur : un clic droit sur la feuille.') : null));
   }
   // L'IHM du programme (0.61) : la zone de la face-avant que sa fenêtre montre.
-  if (ihmOn(doc)) {
-    const z = doc.ihm.zone;
-    sheet.append(zoneFrame(z, editing));
-    const reach = extentOf(els);
-    sheet.style.minWidth = `max(100%, ${Math.max(reach.right, z.x + z.w) + 80}px)`;
-    sheet.style.minHeight = `max(100%, ${Math.max(reach.bottom, z.y + z.h) + 80}px)`;
-  }
+  if (ihmOn(doc)) sheet.append(zoneFrame(doc.ihm.zone, editing));
+  fitSheet(doc);
   paintSelection();
+}
+
+// La feuille couvre ses éléments, la zone que montre la fenêtre du programme, et un peu plus.
+function fitSheet(doc) {
+  const reach = extentOf(els);
+  const z = ihmOn(doc) ? doc.ihm.zone : { x: 0, y: 0, w: 0, h: 0 };
+  sheet.style.minWidth = `max(100%, ${Math.max(reach.right, z.x + z.w) + 80}px)`;
+  sheet.style.minHeight = `max(100%, ${Math.max(reach.bottom, z.y + z.h) + 80}px)`;
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -664,7 +671,17 @@ function defaultsMenu(doc, x, y) {
 // --- Régler une commande ----------------------------------------------------------------------------------------------
 
 // Ce qui, pour la feuille, dépend de l'éditeur : un réglage part par l'outil, et la feuille n'est montrée que si ce VI l'est.
-const liveOf = (doc) => ({ fields: fieldsOf(doc), post: (wire) => api.faceSet(wire), els: () => (shownDoc === doc ? els : null), items: () => faceItems(doc) });
+const liveOf = (doc) => ({
+  fields: fieldsOf(doc), post: (wire) => api.faceSet(wire), els: () => (shownDoc === doc ? els : null), items: () => faceItems(doc),
+  // Les réglages que le diagramme écrit (le nœud « Propriétés ») : la feuille qu'on dispose garde ceux de la fiche ; un
+  // élément rhabillé a pu changer de place ou de taille.
+  editing: () => doc.faceMode === 'edit',
+  dressed: () => {
+    if (shownDoc !== doc) return;
+    fitSheet(doc);
+    paintSelection();
+  },
+});
 
 function onInput(doc, it, message) {
   // Un réglage fait pendant la compilation part avec le premier état (flush).
@@ -737,6 +754,7 @@ export async function runFace(doc) {
   doc.faceLate.clear();
   doc.faceRun = { state: 'building', code: 0 };
   doc.faceFresh.clear();
+  doc.faceProps.clear();   // chaque exécution repart des réglages de la fiche
   doc.faceAnswered = 0;   // les boîtes de dialogue se comptent à partir de un, à chaque exécution
   setDialog(doc, null);
   watching = doc;
@@ -1311,11 +1329,13 @@ function removeItems(doc, keys) {
 }
 
 // Ce VI accède-t-il à la variable de l'élément ? Une globale posée ici peut n'être lue et écrite que par d'autres VI.
-const shownOnDiagram = (doc, it) => it.v.scope !== 'global' || doc.accesses(it.v.id).length > 0 || doc.listenersOf(it.v.id).length > 0;
+const shownOnDiagram = (doc, it) => it.v.scope !== 'global' || doc.accesses(it.v.id).length > 0 || doc.listenersOf(it.v.id).length > 0
+  || doc.propsOn(it.v.id).length > 0;
 
 function showOnDiagram(doc, varId) {
-  // Un accès, ou à défaut la structure d'événements qui écoute la variable (format 46).
-  const access = doc.accesses(varId)[0] || doc.firstListener(varId);
+  // Un accès, ou à défaut la structure d'événements qui écoute la variable (format 46), ou le nœud « Propriétés » qui
+  // vise son élément (format 47).
+  const access = doc.accesses(varId)[0] || doc.firstListener(varId) || doc.propsOn(varId)[0];
   showFace(doc, false);
   if (!access) return;
   doc.reveal(access.id);

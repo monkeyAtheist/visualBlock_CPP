@@ -1148,7 +1148,7 @@ def test_la_vue_dessinee_ou_ecrite_a_la_main(atelier):
     assert barre_inactive(page) == ["vd-all", "vd-front", "vd-back", "vd-align", "vd-tab-order"] and canevas(page)["modifie"]
     expect(fiche(page, "vw-fit")).to_have_count(0)                                          # la fiche suit : une page écrite à la main n'a pas d'échelle
     assert page.locator("#inspector [data-key]").evaluate_all("(l) => l.map((e) => e.dataset.key)") == [
-        "vw-mode", "vw-title", "vw-w", "vw-h", "vw-start", "vw-theme", "vw-end", "vw-stop", "vw-files", "vw-folder"]
+        "vw-mode", "vw-kind", "vw-title", "vw-w", "vw-h", "vw-start", "vw-theme", "vw-end", "vw-stop", "vw-files", "vw-icon", "vw-folder"]   # « Fenêtre », l'icône : la fenêtre de bureau
     assert fiche_lue(page, "vw-mode", "vw-files") == ["hand", "ihm/principale : vue.ihm.json, index.html."]
     assert sorted(os.listdir(dossier)) == ["index.html", "vue.ihm.json"]
     with open(os.path.join(dossier, "index.html"), encoding="utf-8") as f:

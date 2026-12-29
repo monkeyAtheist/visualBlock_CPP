@@ -30,6 +30,7 @@ session cloud. `tools/installer-dependances.sh --verifier` dit ce que la machine
 | classes | `test_classes`, `test_ui_classes`, `test_ui_heritage` |
 | types | `test_clusters`, `test_nombres`, `test_dictionnaires`, `test_ui_clusters` |
 | windows | `test_windows` (MinGW-w64 et Wine ; sautée sans eux), `test_fenetre` |
+| bureau | `test_vue_bureau` (la SDL3 du poste : `tools/construire-sdl.sh` ; `Xvfb`, `openbox`, `xdotool` ; sautée en partie sans eux), `test_ui_vue_bureau`, `test_windows` |
 | embarqué | `test_embedded`, puis une suite quelconque avec `FILAIRE_DEV=0` |
 
 Pour un autre domaine : `ls tests/test_*<mot>*.py`. Les suites `test_ui_*` pilotent l'éditeur dans Chromium.

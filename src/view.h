@@ -65,8 +65,37 @@
 // conteneur peut en contenir un autre, huit au plus l'un dans l'autre. La barre d'onglets est en haut, en bas, sur un
 // côté, ou cachée (« side » : « top », « bottom », « left », « right », « none »). Une variable peut dire l'onglet montré
 // (« var »), comme pour l'écran : un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom ; une commande, la
-// fenêtre la règle quand on change d'onglet ; un indicateur, seul le diagramme en change. Les mesures de l'intérieur
-// d'un conteneur sont dans docs/architecture.md (§ 4) : la page d'un navigateur et la fenêtre de bureau les suivent.
+// fenêtre la règle quand on change d'onglet ; un indicateur, seul le diagramme en change.
+//
+// Un troisième, la barre de menus (« menu »), fait passer le modèle au format 6 ; chaque menu déroule ses articles :
+//
+//   {"id": "barre", "kind": "menu", "var": "commande", "x": 0, "y": 0, "w": 800, "h": 30, "menus": [
+//     {"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir", "title": "Ouvrir…"}, {"sep": true},
+//                                                     {"id": "quitter", "title": "Quitter"}]},
+//     {"id": "aide", "title": "Aide", "to": "ecran-aide"}]}
+//
+// L'article choisi écrit son nom (« id ») dans la variable de la barre (« var »), une commande de texte. Un menu sans
+// article en est un lui-même ; « dimmed » en grise un ; « to » le fait mener de plus à un écran, comme un bouton d'écran.
+// « dock » dit le bord vers lequel la barre est tournée (« top » d'office, « bottom », « left », « right ») ; sa place est
+// écrite comme celle de tout élément : c'est l'éditeur qui la colle à ce bord.
+//
+// Les mesures de l'intérieur d'un conteneur et celles d'une barre de menus sont dans docs/architecture.md (§ 4). La page
+// d'un navigateur les suit ; une fenêtre de bureau ne dessine encore ni les uns ni les autres (checkDesktop, view.cpp).
+//
+// La fenêtre d'une vue dessinée est celle d'un navigateur (Edge ou Chrome, sans barre d'adresse), ou une fenêtre de
+// bureau (« window.kind » : « desktop ») : le programme la crée et la dessine alors lui-même, avec SDL3 et Dear ImGui,
+// sans navigateur ni serveur local. Le modèle, les éléments et les liaisons sont les mêmes ; seul change ce que le
+// programme emporte (vue.json et les images, au lieu de la page et de ses modules) et ce qui le dessine
+// (resources/desktop_transport.cpp). Ce qui ne vit que dans un navigateur n'y est pas : perso.css, perso.js, un bloc de
+// HTML. Elle a ses réglages à elle, que la fenêtre d'un navigateur ne sait pas tenir :
+//
+//   "window": {"title": "Banc de mesure", "w": 800, "h": 480, "kind": "desktop",
+//              "closable": false,     la croix ne ferme pas la fenêtre (ni Alt+F4) : le programme finit par son diagramme
+//              "resizable": false,    sa taille est fixe : ni bordure à tirer, ni bouton pour l'agrandir
+//              "movable": false,      elle reste où elle s'ouvre
+//              "top": true}           elle reste au-dessus des autres fenêtres
+//
+// Son icône est le fichier favicon.ico du dossier de la vue, comme pour la page d'un navigateur.
 //
 // Une vue écrite à la main — le modèle nomme sa page (« page ») ; ses éléments, s'il en a, ne sont pas dessinés :
 //
@@ -111,7 +140,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 5 (un panneau, des onglets)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 6 (une barre de menus)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -126,8 +155,8 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (5 s'il a un panneau ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi
-// en changer, 2 s'il a des éléments, 1 sinon).
+// décrit (6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3
+// s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -161,8 +190,79 @@ struct ViewLinks {
 };
 ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis);
 
-// Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet.
+// Ce que l'analyse dit de la vue : ses erreurs et ses avertissements, parmi les diagnostics du projet. Et ce qu'elle dit
+// des nœuds « Propriétés » du projet (checkIhmProps, plus bas), que le projet ait une vue ou non.
 void checkView(const Project& project, ProjectAnalysis& result);
+
+// --- Les propriétés des éléments de l'IHM (format 47 des VI) -----------------------------------------------------------
+//
+// Un nœud « Propriétés » (kNodeIhmProp, model.h) lit et écrit, pendant que le programme tourne, les réglages de la fiche
+// d'un élément. Ces réglages sont ceux de la table des éléments (resources/ihm.elements.json) : les réglages communs
+// (« common » : sa place, sa taille) et ceux de sa forme, ou de son décor (« keys »). Un réglage de plus dans la table est
+// une propriété de plus, sans rien écrire ici.
+
+// Un réglage de la table, tel qu'un diagramme le lit et l'écrit. Son type sur un fil : un entier (« int » : I32), un
+// nombre (« number » : F64), un booléen, ou un texte (« string », « text », « choice », « color »). Une liste (les zones
+// de couleur) et des variables (« Tracer aussi ») ne se lisent pas depuis un diagramme : ihmKey les refuse.
+//
+// Le réglage absent d'une fiche — « automatique », « celui d'office » — se lit et s'écrit lui aussi : −1 pour un entier,
+// « pas un nombre » pour un nombre, le texte vide. Ce qu'un diagramme écrit est ramené à ce que le réglage admet, et le
+// reste devient le réglage absent : un entier hors de ses bornes y est ramené, un nombre infini, un choix que la table
+// n'a pas, une couleur qui n'en est pas une sont absents. Ce que le diagramme relit est ainsi ce que la fenêtre montre.
+struct IhmKey {
+    std::string id;                 // « max »
+    std::string name;               // « Maximum »
+    Type type = Type::Unknown;
+    bool writable = true;           // faux (« live » : false) : fixé quand la fenêtre se dessine ; il se lit, sans s'écrire
+    bool bounded = false;           // un entier : ses bornes (« min », « max »), où une valeur écrite est ramenée
+    int low = 0;
+    int high = 0;
+    bool floored = false;           // un nombre qui doit dépasser un plancher (« above ») : sinon, c'est le réglage absent
+    double floor = 0;
+    bool choice = false;            // un choix : l'une de ses valeurs (« values »), sinon c'est le réglage absent
+    bool color = false;             // une couleur : l'un des noms de la table (« values »), ou « #c00 », « #c00000 »
+    std::vector<Json> values;       // un choix : ses valeurs ; une couleur : les noms de la table
+};
+// Le réglage « id » de la table ; faux s'il n'y est pas, ou ne se lit pas depuis un diagramme.
+bool ihmKey(const std::string& id, IhmKey& out);
+
+// Un élément d'une IHM, pour ce nœud : sa sorte dans la table — sa forme, ou son décor — et ses réglages tels qu'ils
+// sont écrits (l'élément d'une face-avant, PanelItem::data ; celui d'une vue, ViewItem::data). Le décor d'une face-avant a
+// sa sorte de la table — « frame », « panel », « tabs » — ; un texte est ici un « label ».
+struct IhmElement {
+    std::string kind;
+    Json data;
+};
+// Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
+std::vector<std::string> ihmKeys(const std::string& kind);
+// La sorte a-t-elle ce réglage ?
+bool ihmHas(const std::string& kind, const std::string& key);
+// La valeur d'un réglage tel que l'élément est dessiné : celle de sa fiche ; sinon celle d'office de sa forme
+// (« defaults »), puis celle du réglage (« default ») ; sinon rien (nul) : le réglage absent.
+Json ihmDesigned(const IhmElement& element, const IhmKey& key);
+
+// Ce qu'une IHM montre, pour ce nœud : les éléments qui montrent chaque variable — un seul sur une face-avant, autant
+// qu'on en a posé sur une vue dessinée —, et ceux qu'on désigne par leur nom.
+struct IhmShown {
+    std::map<std::string, std::vector<IhmElement>> vars;      // les variables du VI d'où part le programme, par identifiant
+    std::map<std::string, std::vector<IhmElement>> globals;   // les variables globales du projet, de même
+    std::map<std::string, IhmElement> elements;               // les éléments d'une vue dessinée, par leur nom
+    std::map<std::string, IhmElement> decors;                 // les décors d'une face-avant, par leur identifiant
+};
+// Le nom sous lequel on dit le décor « id » de la face-avant d'un VI — sur le nœud qui le vise, dans les messages, dans
+// le nom de ses propriétés : son texte, sinon son identifiant.
+std::string faceDecorSaid(const Vi& vi, const std::string& id);
+// Ce que montre la face-avant d'un VI : celle du VI principal quand elle est l'IHM du programme, celle d'un VI exécuté
+// seul. Un élément retiré de la face-avant (« hidden ») n'y est pas.
+IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, const std::string& viName);
+// Ce que montre la vue web du projet, si elle est dessinée. links : ses liaisons (viewLinks).
+IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links);
+
+// Ce que l'analyse dit des nœuds « Propriétés » du projet, une fois les VI analysés : des avertissements — la cible
+// qu'aucune IHM ne montre, le réglage qu'aucun de ses éléments n'a —, et, pour l'éditeur, les sortes des éléments qui
+// montrent chaque cible possible (ViAnalysis::ihmVars…, ProjectAnalysis::ihmGlobals…). links : les liaisons de la vue du
+// projet, s'il en a une qui se lit.
+void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
 
 // La vue web du projet nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par
 // « vars », par sa commande d'arrêt ? Par son identifiant ou par son nom, sans qu'une variable du VI principal les porte.
@@ -186,6 +286,15 @@ using ViewTexts = std::map<std::string, std::string>;
 // lui sert ce module et ce qu'il lui faut, et vue.json lui donne les types du projet ; une vue dessinée ne dit rien ici.
 bool viewKeepsElements(const View& view);
 
+// La vue demande-t-elle une fenêtre de bureau (« window.kind » : « desktop ») ? Le programme la crée et la dessine alors
+// lui-même, d'après les éléments de la vue, sans navigateur ni serveur (resources/desktop_transport.cpp).
+bool viewDesktop(const View& view);
+// Sa fenêtre de bureau aura-t-elle une image à décoder — un élément « image » qu'elle sait lire, ou son icône ?
+bool viewDesktopImages(const View& view);
+// Ce qu'un programme à fenêtre de bureau emporte de sa vue : vue.json d'abord, puis les images que ses éléments nomment
+// et qu'il sait lire (PNG, BMP, JPEG), et son icône (favicon.ico). Faux, et pourquoi, si l'un d'eux ne se lit plus.
+bool viewDesktopAssets(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, std::vector<ViewAsset>& out, std::string& err);
+
 // Ce que le programme sert à sa fenêtre, dans l'ordre : pour une vue dessinée, la page qui la dessine et ses modules ; les
 // fichiers du dossier de la vue ; filaire.js ; vue.json. Une page écrite à la main qui nomme « filaire/js/vue.js » reçoit
 // aussi ces modules. texts : des textes à servir à la place de ceux du disque (l'aperçu de l'éditeur) — chacun doit être
@@ -194,7 +303,7 @@ bool viewAssets(const Project& project, const ProjectAnalysis& analysis, const V
                 const ViewTexts* texts = nullptr);
 
 // fl_ihm_page.cpp pour un programme à vue web : ce que rend viewAssets, compilé dans le programme, qui le sert lui-même à
-// sa fenêtre. Faux, et pourquoi, de même.
+// sa fenêtre — ou, pour une fenêtre de bureau, ce que rend viewDesktopAssets, qu'il lit lui-même. Faux, et pourquoi, de même.
 bool generateViewPage(const Project& project, const ProjectAnalysis& analysis, const ViewLinks& links, GeneratedFile& out, std::string& err);
 
 // vue.json : ce que la page sait de la vue — la fenêtre, et chaque variable liée (identifiant, nom, rôle, type, forme) ;

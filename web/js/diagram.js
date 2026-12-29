@@ -46,6 +46,7 @@ import { attachEditor, renderProblems } from './editor.js';
 import { coloredLines } from './cpp.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
+import { IHM_SORTS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget } from './ihmprops.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
 const OBTAIN_BLOCKS = {
@@ -311,6 +312,8 @@ export class DiagramView {
     ctx.choices = (node, type) => constantChoices(doc, ctx, node, type);
     // Le chemin qu'attendent les entrées où une constante ou la lecture d'une variable est câblée (paths.js).
     ctx.paths = (node) => sourcePath(doc, ctx, node);
+    // « Propriétés » d'un élément de l'IHM (format 47) : sa cible et ses lignes, vues comme un bloc (ihmprops.js).
+    ctx.ihm = (node) => ihmPropDef(node, doc);
     return ctx;
   }
 
@@ -797,8 +800,10 @@ export class DiagramView {
           // objet, « Assembler » et « Désassembler » gardent leurs accolades, à la couleur des objets.
           const klass = isClassNode(node);
           const onObject = cluster && !!classTypeOf(projectTypes(this.doc.project), node.props.type);
-          const glyph = klass ? { new: '+', invoke: 'ƒ', delete: '×', self: '•', objprop: '≡', parent: '↑' }[node.type] : cluster ? '{}' : node.type === 'prop' ? '≡' : 'ƒ';
-          const about = klass ? { new: 'Instancier une classe', invoke: 'Appeler une méthode', delete: 'Détruire un objet', self: 'Cet objet', objprop: 'Propriétés d\'un objet',
+          // « Propriétés » d'un élément de l'IHM (format 47) : les trois traits d'un nœud de propriétés.
+          const ihm = isIhmProp(node);
+          const glyph = klass ? { new: '+', invoke: 'ƒ', delete: '×', self: '•', objprop: '≡', parent: '↑' }[node.type] : cluster ? '{}' : node.type === 'prop' || ihm ? '≡' : 'ƒ';
+          const about = ihm ? 'Propriétés d\'un élément de l\'IHM' + (g.missing ? ' : cible à choisir' : '') : klass ? { new: 'Instancier une classe', invoke: 'Appeler une méthode', delete: 'Détruire un objet', self: 'Cet objet', objprop: 'Propriétés d\'un objet',
             parent: 'Méthode parente : ce membre, tel que la classe de base le définit' }[node.type]
             + (g.missing ? (node.type === 'parent' ? ' : rien à exécuter ici'
               : node.type === 'invoke' && classTypeOf(projectTypes(this.doc.project), node.props.type) ? ' : méthode à choisir' : ' : classe à choisir') : '')
@@ -4224,7 +4229,8 @@ export class DiagramView {
       const shownField = isBundle(owner) && ep.side !== 'inner' && ep.pin !== 'o' && ep.pin !== 'out'
         ? this.fieldMenu(owner, (owner.props.items || []).indexOf(ep.pin)) : null;
       // Broche d'une ligne de « Propriétés » (0.42) : sa ligne se change d'ici. La broche porte le texte de la ligne.
-      const shownLine = owner.type === 'objprop' && ep.pin !== 'o' && ep.pin !== 'out' ? this.objPropLineItems(owner, (owner.props.items || []).indexOf(ep.pin)) : [];
+      const shownLine = (owner.type === 'objprop' || isIhmProp(owner)) && ep.pin !== 'o' && ep.pin !== 'out'
+        ? this.objPropLineItems(owner, (owner.props.items || []).indexOf(ep.pin)) : [];
       if (ep.dir === 'out') {
         // Dans une séquence : la valeur peut passer aux cadres suivants (c'est la seule façon de le
         // faire quand la séquence est empilée, où un fil ne se tire pas d'un cadre à l'autre).
@@ -4326,13 +4332,17 @@ export class DiagramView {
       // À la hauteur d'un champ montré par « Assembler » ou « Désassembler » (0.40) : il se change d'ici.
       const shownField = !many ? this.fieldMenuAt(node, w) : null;
       // « Propriétés » d'un objet (0.42) : la ligne sous le pointeur, puis toutes à la fois.
-      const objprop = !many && node.type === 'objprop';
+      // De même « Propriétés » d'un élément de l'IHM (format 47), qui choisit d'abord ce qu'il vise.
+      const objprop = !many && (node.type === 'objprop' || isIhmProp(node));
       const shownLine = objprop ? this.objPropLineItems(node, this.objPropIndexAt(node, w)) : [];
+      const aim = !many && isIhmProp(node) ? this.ihmAimItems(node) : null;
       // Une constante ou une variable qu'attend un chemin (paths.js) : le navigateur de fichiers, comme par son petit dossier.
       const browsed = !many ? this.measure(node).browse : null;
       showMenu(e.clientX, e.clientY, [
         browsed ? { label: browseLabel(browsed.kind), action: () => this.browsePathSoon(id) } : null,
         browsed ? '-' : null,
+        aim,
+        aim ? '-' : null,
         ...shownLine,
         objprop ? { label: 'Tout changer en lecture', action: () => this.objPropAll(node, false) } : null,
         objprop ? { label: 'Tout changer en écriture', action: () => this.objPropAll(node, true) } : null,
@@ -4509,6 +4519,7 @@ export class DiagramView {
   // Ce que règlent la poignée, le menu et le compteur d'un nœud : les entrées d'un bloc ou d'un appel,
   // les propriétés d'un nœud de propriétés (0.19), les champs d'« Assembler » et de « Désassembler » (0.38).
   countRange(node) {
+    if (isIhmProp(node)) return this.doc ? ihmItemRange(node, this.doc) : null;   // les réglages d'un élément de l'IHM (format 47)
     if (hasItems(node)) {
       return this.doc ? itemRange(node, proj(this.doc.project).blocks, projectTypes(this.doc.project), this.doc.cls || null, proj(this.doc.project).analysis) : null;
     }
@@ -4518,6 +4529,7 @@ export class DiagramView {
   // Ce dont un nœud montre des éléments : son type de valeur, ou son type du projet (blocks.js, itemsClass). Les
   // attributs privés d'une classe (0.41) ne se montrent que dans ses membres.
   itemsClassOf(node) {
+    if (isIhmProp(node)) return this.doc ? ihmItemsClass(node, this.doc) : null;
     return this.doc ? itemsClass(node, proj(this.doc.project).blocks, projectTypes(this.doc.project), this.doc.cls || null, proj(this.doc.project).analysis) : null;
   }
 
@@ -4642,8 +4654,10 @@ export class DiagramView {
     this.setClassProps(id, this.classPropsFor(node, cls));
   }
 
-  // « Propriétés » d'un objet (0.42) : ce que sa classe offre d'ici (blocks.js, objPropChoices).
+  // « Propriétés » d'un objet (0.42) : ce que sa classe offre d'ici (blocks.js, objPropChoices). « Propriétés » d'un élément
+  // de l'IHM (format 47) : les réglages de ce qu'il vise (ihmprops.js, ihmChoices), sous la même forme.
   objPropChoicesOf(node) {
+    if (isIhmProp(node)) return ihmChoices(node, this.doc);
     const types = projectTypes(this.doc.project);
     return objPropChoices(classTypeOf(types, node.props.type), this.doc.cls || null, proj(this.doc.project).analysis, types);
   }
@@ -4657,15 +4671,17 @@ export class DiagramView {
   }
 
   // Le menu de la k-ième ligne de « Propriétés » (0.42) : un autre attribut, dans le même sens ; passer en lecture ou en
-  // écriture. Hors de sa classe, un attribut privé ne se lit que par son getter, ne s'écrit que par son setter.
+  // écriture. Hors de sa classe, un attribut privé ne se lit que par son getter, ne s'écrit que par son setter. Pour un
+  // élément de l'IHM (format 47) : un autre réglage ; quelques-uns se lisent sans s'écrire.
   objPropLineItems(node, k) {
     const items = node.props.items || [];
     if (k < 0 || k >= items.length) return [];
     const { write, id } = objPropItem(items[k]);
+    const ihm = isIhmProp(node);
     const choices = this.objPropChoicesOf(node);
     const current = choices.find((c) => c.id === id);
     const pick = {
-      label: 'Choisir l\'attribut',
+      label: ihm ? 'Choisir le réglage' : 'Choisir l\'attribut',
       items: choices.filter((c) => (write ? c.write : c.read)).map((c) => {
         const text = objPropText(c.id, write);
         const taken = text !== items[k] && items.includes(text);
@@ -4685,7 +4701,7 @@ export class DiagramView {
     const toggle = {
       label: write ? 'Changer en lecture' : 'Changer en écriture',
       disabled: !possible || items.includes(other),
-      hint: items.includes(other) ? 'déjà sur le nœud' : current && !possible ? (write ? 'pas de getter' : 'pas de setter') : undefined,
+      hint: items.includes(other) ? 'déjà sur le nœud' : current && !possible ? (ihm ? 'ne s\'écrit pas' : write ? 'pas de getter' : 'pas de setter') : undefined,
       action: () => this.setObjPropItems(node.id, items.map((s, j) => (j === k ? other : s))),
     };
     return [pick.items.length ? pick : null, toggle, '-'];
@@ -4700,10 +4716,43 @@ export class DiagramView {
   setObjPropItems(id, items) {
     const doc = this.doc;
     const node = doc.node(id);
-    if (!node || node.type !== 'objprop' || JSON.stringify(items) === JSON.stringify(node.props.items || [])) return;
+    if (!node || (node.type !== 'objprop' && !isIhmProp(node)) || JSON.stringify(items) === JSON.stringify(node.props.items || [])) return;
     let lost = 0;
     doc.change(() => {
       lost = doc.setItems(node, items);
+      this.growChain(doc.entry(id).owner);
+    });
+    emit('selection');
+    this.tellDropped(lost);
+  }
+
+  // Le menu « Viser » de « Propriétés » d'un élément de l'IHM (format 47) : ce que le nœud peut viser, sorte par sorte.
+  ihmAimItems(node) {
+    const targets = ihmTargets(this.doc);
+    const now = ihmTarget(node);
+    const sorts = IHM_SORTS.filter(([sort]) => targets[sort].length).map(([sort, label]) => ({
+      label,
+      items: targets[sort].map(([id, name]) => ({
+        label: (now?.sort === sort && now.id === id ? '✓ ' : '') + name,
+        action: () => this.setIhmTarget(node.id, sort, id),
+      })),
+    }));
+    return { label: 'Viser', items: sorts.length ? sorts : [{ label: 'Rien à viser : ni variable, ni vue web, ni décor', disabled: true }] };
+  }
+
+  // « Propriétés » d'un élément de l'IHM vise autre chose : ses lignes que la nouvelle cible offre aussi restent, avec
+  // leurs fils ; les fils des broches qui disparaissent tombent.
+  setIhmTarget(id, sort, target) {
+    const doc = this.doc;
+    const node = doc.node(id);
+    const now = ihmTarget(node);
+    if (!node || !isIhmProp(node) || (now && now.sort === sort && now.id === target)) return;
+    const props = ihmPropsFor(node, sort, target, doc);
+    const def = ihmPropDef({ ...node, props }, doc);
+    const pins = { ins: new Set(def.inputs.map((p) => p.id)), outs: new Set(def.outputs.map((p) => p.id)) };
+    let lost = 0;
+    doc.change(() => {
+      lost = doc.setMember(node, props, pins);
       this.growChain(doc.entry(id).owner);
     });
     emit('selection');

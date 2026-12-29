@@ -32,7 +32,8 @@
 import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
-import { historyOf, holds, holdersOf, holderNode, holdFor, menuNode, dockOf, lyingDock, menuThickness } from './sheet.js';
+import { lookOf } from './scale.js';
+import { historyOf, holds, holdersOf, holderNode, holdFor, dressHolder, menuNode, dockOf, lyingDock, menuThickness, settle, refocus } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
@@ -226,7 +227,8 @@ function decorNode(it, o) {
     if (o.html) o.html(node, typeof item.html === 'string' ? item.html : '');
     return node;
   }
-  return styleLabel(h('div', { class: 'fd fd-text' }, item.text || 'Texte'), item);
+  // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
+  return styleLabel(h('div', { class: 'fd fd-text' }, item.text || (it.written && 'text' in it.written ? '' : 'Texte')), item);
 }
 
 // Le rang de tabulation d'un élément (« tab », un entier à partir de 1), ou 0 : il n'en a pas. La touche Tab passe d'abord
@@ -287,6 +289,52 @@ function bodyOf(it, o) {
 // Ce qu'un élément dessiné suit : un graphe, sa variable et celles qu'il trace avec elle.
 const sourcesOf = (it, handle, o) => (handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
 
+// Donne à la boîte d'un élément sa place et sa taille : celles de ses réglages, sinon sa taille d'office, qu'elle rend.
+function placeBox(box, it) {
+  const size = sizeOf(it);
+  const w = it.item.w > 0 ? it.item.w : size.w;
+  const tall = it.item.h > 0 ? it.item.h : size.h;
+  box.style.width = w ? w + 'px' : '';
+  box.style.height = tall ? tall + 'px' : '';
+  box.classList.toggle('sized', !!tall);
+  box.style.left = (Number(it.item.x) || 0) + 'px';
+  box.style.top = (Number(it.item.y) || 0) + 'px';
+  return size;
+}
+
+// Rhabille un élément déjà dessiné (drawView), d'après d'autres réglages — ceux que le diagramme vient de lui écrire
+// (le nœud « Propriétés », format 47 des VI) : son corps est refait par le chemin de sa naissance, et sa boîte, qui
+// reste, reprend sa place et sa taille. Ce qu'on y tenait est relâché ; ce qui y avait le clavier le perd, une saisie en
+// cours validée, puis le retrouve dans le corps neuf — sauf si l'élément est à présent grisé ou invisible : il ne le
+// retrouve pas. Son rang de tabulation suit de lui-même (rankBox).
+// Un panneau, des onglets, une barre de menus gardent leur corps : ce qu'ils contiennent y est posé, et leurs boutons
+// vivent. Leur titre, leur barre, leur apparence sont refaits autour (dressHolder) ; ce qu'ils contiennent n'en sait
+// rien, et y garde le clavier tant qu'ils ne sont ni grisés ni invisibles.
+// e : l'élément dessiné, { it, box, handle, sources, menu (pour une barre de menus qui vit : wireMenu) } ; it : le même,
+// sous ses nouveaux réglages ; o : comme pour drawView, et leave(nœud) (de quoi quitter ce qu'on grise : keepKeyboard).
+export function redressView(e, it, o) {
+  const off = lookOf(it.item).off;
+  if (off) {
+    e.menu?.close();   // un menu déroulé se referme, sans rien choisir
+    (o.leave || settle)(e.box);
+  }
+  e.it = it;
+  placeBox(e.box, it);
+  if (holds(it.decor) || it.decor === 'menu') {
+    dressHolder(e.box, it.item, o);
+    return;
+  }
+  const old = e.box.firstElementChild;
+  const focused = old && !off ? settle(old) : -1;
+  const { node, handle } = bodyOf(it, o);
+  if (old) old.replaceWith(node);
+  else e.box.prepend(node);
+  e.handle = handle;
+  e.sources = sourcesOf(it, handle, o);
+  applyLook(e.box, it.item);
+  refocus(node, focused);
+}
+
 // Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre du modèle : le dernier est dessus — sauf un cadre,
 // qui reste derrière ce qu'il entoure. Ce qui est dans un panneau ou dans des onglets est dessiné avec eux, à leur rang,
 // dans l'ordre du modèle entre ce qu'ils contiennent.
@@ -306,20 +354,11 @@ export function drawView(sheet, list, o) {
   sheet.replaceChildren();
   for (const it of list) {
     const { node, handle } = bodyOf(it, o);
-    const size = sizeOf(it);
-    const w = it.item.w > 0 ? it.item.w : size.w;
-    const tall = it.item.h > 0 ? it.item.h : size.h;
     const box = h('div', { class: 'face-item vue-item' + (it.decor ? ' decor decor-' + it.decor : '') + (it.loose ? ' loose' : ''), dataset: { key: it.key } }, node);
     boxes.add(box);
     if (o.ids) box.id = it.key;
     if (it.item.screen && !inside.has(it.key)) box.dataset.ecran = String(it.item.screen);
-    if (w) box.style.width = w + 'px';
-    if (tall) {
-      box.style.height = tall + 'px';
-      box.classList.add('sized');
-    }
-    box.style.left = (Number(it.item.x) || 0) + 'px';
-    box.style.top = (Number(it.item.y) || 0) + 'px';
+    const size = placeBox(box, it);
     applyLook(box, it.item, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
