@@ -142,7 +142,9 @@ paths:
   `vue.js`) : chaque choix en est un, même deux fois le même — rien ne les filtre. Un nom ne sert qu'une fois dans une
   barre : `readMenus` (`src/view.cpp`) et la fiche disent la même règle. **Les mesures de la barre et de ses listes sont
   un accord avec la fenêtre de bureau** : on ne les change pas sans le dire, et `tests/test_ui_vue_menus.py` les mesure.
-  Les essais : `tests/test_ui_vue_menus.py`, `tests/test_vue_menus.py`.
+  La fenêtre de bureau rejoue ses gestes un à un (`resources/desktop_transport.cpp` : `unroll`, `menuKeys`, `pickLine`,
+  `closeMenu`, d'après `wireMenu`) : qui en change un change l'autre, et rejoue `tests/test_vue_bureau.py`. Les essais :
+  `tests/test_ui_vue_menus.py`, `tests/test_vue_menus.py`.
 - **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
   réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
   `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et

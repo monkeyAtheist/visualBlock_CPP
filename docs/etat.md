@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 51 (`examples/`) |
 | Sujets de l'aide | 52 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 39 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 61 fichiers, 48 000 lignes (`resources/`) |
+| Runtime des programmes | 61 fichiers, 51 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 68 fichiers, 41 000 lignes (`web/js/` : 66 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 203 suites pytest, un peu plus de 2 700 essais, 116 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 203 suites pytest, un peu plus de 2 700 essais, 120 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -69,9 +69,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   s'ouvre, au choix, dans la fenêtre d'un navigateur ou dans une fenêtre de bureau, que le programme crée et dessine
   lui-même avec SDL3 et Dear ImGui — ni navigateur, ni page, ni serveur local. Le même designer, le même modèle, les mêmes
   variables ; quatre réglages de fenêtre de plus (croix inactive, taille fixe, fenêtre qui reste où elle s'ouvre, premier
-  plan) et l'icône de la fenêtre (`DemoVueBureau`). Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée
-  sous Linux, sur un écran virtuel, et sous Wine ; ni sous un vrai Windows, ni avec le MinGW de l'utilisateur ; MSVC est
-  refusé.
+  plan) et l'icône de la fenêtre (`DemoVueBureau`). Elle dessine tous les éléments du designer, l'état et l'apparence
+  qu'on leur règle, les panneaux, les onglets et la barre de menus. Les deux bibliothèques sont dans `tiers/`, à côté de
+  l'outil. Essayée sous Linux, sur un écran virtuel, et sous Wine ; ni sous un vrai Windows, ni avec le MinGW de
+  l'utilisateur ; MSVC est refusé.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -963,6 +964,51 @@ une structure d'événements derrière sa fenêtre, et l'essai de la structure d
 et par celui de cette branche (911 fichiers). Après la première des deux fusions, dix suites de l'éditeur (118 essais
 passent). Les autres suites n'ont pas été rejouées sur l'arbre réuni, et la chaîne complète n'a pas été lancée.
 
+**Le 29 décembre, à la suite : l'état et l'apparence d'un élément.** Ce que le designer apprenait à régler la même
+nuit — grisé, invisible ; la police, la taille, le gras, l'italique, la couleur des lettres et celle du libellé ; le
+fond, la bordure, son épaisseur, son arrondi —, la fenêtre de bureau le dessine, sur chacun des trente formes et décors
+qui en prennent. La page fait foi, partie par partie : le runtime suit `web/style.css` règle par règle et lit les
+réglages comme `lookOf` de `web/js/scale.js` ; `kLookKeys` recopie ce que chaque forme prend, et un essai le compare à
+la table des éléments. Un élément grandit avec ses lettres et sa bordure comme dans la page. Une police nommée est
+cherchée par son nom de famille dans les dossiers de polices du poste, lus la première fois qu'un élément en demande
+une ; faute d'italique ou de gras, la fenêtre la penche ou l'épaissit. Grisé : la couleur qu'on verrait est calculée,
+exacte sur un fond uni. Ce que le diagramme écrit par un nœud « Propriétés » s'y voit de même ; griser ou cacher un
+élément pendant qu'on s'en sert finit le geste, comme dans la page. Deux défauts du premier lot corrigés en passant : un
+texte coupé après une lettre accentuée, qui perdait cette lettre ; un titre coupé, centré quand la page le range à
+gauche. `docs/face-avant.md`, décisions 211 à 219, 300, 301 et 304.
+
+**Dans le même lot : les panneaux, les onglets et la barre de menus.** Ce que le designer venait d'apprendre à poser, la
+fenêtre de bureau le dessine et le joue : un conteneur avec ce qu'il tient, coupé à son bord, à son rang ; des onglets
+sur les quatre côtés ou sans barre, et leur variable ; une barre de menus à n'importe quel bord, à la souris, au doigt,
+au clavier. La page fait foi, pour les gestes comme pour les mesures. Trois choses du premier lot corrigées en passant :
+un élément posé sur une liste ou sur un texte de plusieurs lignes passait dessous ; un bouton d'écran qui s'en allait
+avec son écran gardait le clavier ; deux essais de points échouaient sur un poste sans carte graphique. Un paquet
+manquait à la liste de ceux que `tools/construire-sdl.sh` demande sous Linux (`libxtst-dev`, sans lequel SDL ne se
+configure pas) : les trois scripts qui la portent le nomment. L'outil ne refuse plus une vue de bureau qui a un panneau,
+des onglets ou une barre de menus, et n'avertit plus que de ce qui ne vit que dans un navigateur. Pas d'exemple de
+plus : `DemoVueOnglets` et `DemoVueMenus` s'ouvrent dans une fenêtre de bureau en changeant un réglage
+(`docs/vue-bureau-menus.png`). `docs/face-avant.md`, décisions 305 à 313.
+
+Ces deux lots ont été faits sur un arbre d'essai, puis reportés sur `main` quand les lots 3 à 5 du designer y ont été
+(plus bas : « ces trois lots, réunis avec ce que `main` avait reçu »). Vérifié sur l'arbre d'essai, dans Chromium et
+dans la fenêtre, sous Linux : l'apparence comparée côte à côte, dans les deux thèmes, sur sept vues (cent
+soixante-dix-neuf éléments), puis les hauteurs de vingt-huit éléments ; les boîtes des conteneurs, des onglets, des
+titres et des listes sur les quatre bords, avec des lettres et des bordures réglées ; les mêmes suites de gestes — cent
+cinquante touches et deux cent quarante-huit gestes de souris sur les menus, vingt-huit entre écrans et menus, vingt et
+un entre onglets et panneaux —, identiques à chaque pas, sauf la touche Tab au bout de la vue, que la page rend au
+navigateur. Les essais de la fenêtre y ont aussi été rejoués avec le rendu logiciel de SDL, comme sur un poste sans
+carte graphique, et, sous Wine, sur les programmes compilés pour Windows : 42 essais sur 44 y passent ; les deux autres
+comptent sur les polices ou le gestionnaire de fenêtres de cette machine, et échouent de même avec le runtime d'avant.
+
+Vérifié sur l'arbre livré, joué sur une copie figée : `tests/test_vue_bureau.py` en entier (76 essais passent) ; ses
+trente suites voisines — l'éditeur, les vues, les éléments, la face-avant, les événements, le nœud « Propriétés » (469
+essais passent, aucun échec) ; `test_une_fenetre_de_bureau` sous Wine, avec MinGW-w64 croisé et `-Werror`, qui joue
+désormais aussi un panneau, des onglets, un menu et trois polices d'essai ; `tools/controles.sh` : sans remarque ; le
+runtime de la fenêtre compilé seul par g++ 13.3 et clang++ 18.1 avec `-Wconversion -Werror`. Le C++ généré pour les 51
+exemples est celui de `main`, à l'octet près : seul change le runtime de la fenêtre, copié dans le programme de
+`DemoVueBureau`. Les autres suites n'ont pas été rejouées, et la chaîne complète (`tools/verifier.sh`) n'a pas été
+lancée.
+
 **Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
 que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
 logiciel) ; un vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue
@@ -980,9 +1026,12 @@ ni la sélection du texte d'un indicateur. Sans aucune des polices qu'elle cherc
 n'a pas le caractère « … » : un texte coupé y finit par trois points, et un grand nombre y est vite trop large. Ce n'est
 pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne valent que sous Windows. L'icône n'est pas
 dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à l'écran, de tailles limites. L'aperçu
-d'une telle vue reste joué dans un navigateur. Elle ne dessine pas encore ce que les lots 3 à 5 du designer ont apporté
-le 29 décembre (plus bas) : l'état et l'apparence d'un élément, qu'un avertissement nomme ; les panneaux, les onglets et
-les barres de menus, que l'outil refuse dans une vue de bureau. Le reste est au § 11 de `docs/architecture.md`.
+d'une telle vue reste joué dans un navigateur. L'état et l'apparence d'un élément, les panneaux, les onglets et la barre
+de menus y sont, à ceci près : la largeur d'un texte s'écarte d'un ou deux pour cent de celle de la page ; un texte
+qu'on est en train d'écrire, un texte de plusieurs lignes qu'on règle ne sont ni penchés ni épaissis faute d'italique ou
+de gras dans leur police ; un nombre en gras dans Cascadia Mono est épaissi, et non tiré de la police ; la liste ouverte
+d'une liste déroulante garde les couleurs de la fenêtre ; un élément grisé hors d'un fond uni est pâli partie par
+partie ; la liste d'un menu ne déborde pas de la fenêtre du programme. Le reste est au § 11 de `docs/architecture.md`.
 **Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
 annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
 seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
@@ -1222,8 +1271,8 @@ fichier ; la fiche ne sait dire qu'une police manque que pour le PC où l'on des
 trait pour une bordure, ni ombre ni dégradé. Le libellé n'a que la police et sa couleur : ni taille ni graisse à lui.
 Un réglage resté sur un élément dont on a changé la forme, et que la forme nouvelle ne prend pas, reste dans le modèle
 sans effet. L'encre prise d'office ne vaut que pour ce qui est écrit sur le fond réglé : le texte à côté d'un
-interrupteur, la valeur à côté d'une barre gardent l'encre de la fenêtre. La fenêtre de bureau lit les mêmes clés et ne
-les dessine pas encore : l'outil en avertit (« ces trois lots, réunis avec ce que `main` avait reçu », plus bas).
+interrupteur, la valeur à côté d'une barre gardent l'encre de la fenêtre. La fenêtre de bureau lit les mêmes clés, et
+les dessine depuis le même jour (« la fenêtre de bureau d'une vue dessinée », plus haut).
 **Choisi sans lui, et modifiable** : les décisions 147 à 166 de `docs/face-avant.md`. Les trois qui lui ont été dites
 à 1 h 23 : « style » lu comme gras et italique ; une police nommée, sans fichier emporté ; des réglages qui portent sur
 le corps de l'élément. Et celles qu'il n'a pas vues : le libellé a sa couleur, au-delà de l'annonce ; les lettres
@@ -1302,10 +1351,9 @@ les deux suites du lot et celle de la table, rejouées sur les ressources embarq
 `tools/controles.sh`, sans remarque — zéro avertissement avec g++ et clang++, les branches Windows contre le faux
 Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
 
-**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. La fenêtre de bureau ne
-dessine pas encore ces éléments, et refuse une vue qui en a (« ces trois lots, réunis avec ce que `main` avait reçu »,
-plus bas). Les suites du cœur que le lot ne touche pas n'ont pas été rejouées. La chaîne complète (`tools/verifier.sh`)
-n'a pas été lancée.
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. La fenêtre de bureau les
+dessine depuis le même jour (« la fenêtre de bureau d'une vue dessinée », plus haut). Les suites du cœur que le lot ne
+touche pas n'ont pas été rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
 **Limites.** La face-avant d'un VI a ces éléments depuis (section suivante) ; pour une vue web : un panneau est une zone
 fixe : celui qui se sert du programme ne le déplace ni ne le replie, et il ne s'ouvre pas dans sa propre fenêtre — les
 deux réponses de la carte qu'il n'a pas choisies. Rien ne défile dans un conteneur. Un élément est sur un seul onglet ;
@@ -1388,9 +1436,9 @@ avertissement avec g++ et clang++, les branches Windows contre le faux Windows, 
 Node, MinGW ; les deux suites du lot, celle de la table et `tests/test_embedded.py` sur les ressources embarquées
 (`FILAIRE_DEV=0`, 35 essais).
 
-**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. La fenêtre de bureau ne
-dessine pas ces éléments, et une face-avant n'y va pas. Les suites du cœur que le lot ne touche pas n'ont pas été
-rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. Une face-avant ne va pas dans
+une fenêtre de bureau. Les suites du cœur que le lot ne touche pas n'ont pas été rejouées. La chaîne complète
+(`tools/verifier.sh`) n'a pas été lancée.
 **Limites.** Celles d'une vue web, section précédente : un panneau est une zone fixe, rien ne défile dans un conteneur,
 un élément est sur un seul onglet. Et, sur une face-avant : la variable de l'onglet montré se prend parmi celles que la
 face-avant montre — une variable locale qui n'y est pas posée ne le dit pas — ; un conteneur passe derrière les éléments
@@ -1491,9 +1539,9 @@ ressources embarquées (`FILAIRE_DEV=0`, 57 essais) ; `tools/controles.sh`, sans
 et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
 
 **Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. Un navigateur sans l'API
-Popover n'a été joué qu'en retirant ses deux méthodes à Chromium (`test_sans_l_api_popover`). La fenêtre de bureau ne
-dessine pas la barre, et refuse une vue qui en a une. Les suites du cœur que le lot ne touche pas n'ont pas été
-rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+Popover n'a été joué qu'en retirant ses deux méthodes à Chromium (`test_sans_l_api_popover`). La fenêtre de bureau la
+dessine depuis le même jour (« la fenêtre de bureau d'une vue dessinée », plus haut). Les suites du cœur que le lot ne
+touche pas n'ont pas été rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
 **Limites.** Dans une vue web seulement : la face-avant d'un VI n'a pas encore de barre de menus. Deux niveaux, sans
 sous-menus ; deux cents lignes au plus par barre. Un article écrit son nom dans la variable de sa barre : il n'agit pas
 comme un bouton, et n'a ni case cochée, ni icône, ni raccourci, ni lettre soulignée. Un diagramme qui relit la variable
@@ -1524,21 +1572,20 @@ lots réunis : 51 exemples, 203 suites dont 86 de l'éditeur, 52 sujets d'aide, 
   structure d'événements qui l'écoute les reçoit donc, un par un, sans que rien n'ait été écrit pour cela. Un essai le
   tient (`test_chaque_choix_est_un_evenement`, `tests/test_vue_menus.py`), et l'aide, la fiche d'une barre et le mode
   d'emploi le disent. `DemoVueMenus` garde sa boucle, qui relit la variable et la vide ;
-- **la fenêtre de bureau ne dessine pas encore ces trois lots, et le dit** : elle lit le même modèle, et le designer
-  vient d'y apprendre ce qu'elle ne sait pas montrer. Le raccord part avec la fusion. Une vue de bureau qui a un
-  panneau, des onglets ou une barre de menus ne se compile pas : l'onglet « Erreurs » nomme chacun de ces éléments et dit
-  quoi faire — un cadre à leur place montrerait une autre vue que celle qui est dessinée. L'état et l'apparence d'un
-  élément sont un avertissement, réglage par réglage : elle montre l'élément sans eux. La fiche de la vue dit l'un et
-  l'autre dès que l'on choisit « De bureau », et l'aide a sa ligne. Les y dessiner est la suite, d'après les mesures que
-  `docs/architecture.md` garde ;
+- **la fenêtre de bureau ne dessinait pas ces trois lots** : elle lit le même modèle, et le designer venait d'y
+  apprendre ce qu'elle ne savait pas montrer. À la fusion, une vue de bureau qui a un panneau, des onglets ou une barre
+  de menus a été refusée, élément par élément — un cadre à leur place aurait montré une autre vue que celle qui est
+  dessinée —, et l'état et l'apparence d'un élément ont été un avertissement, réglage par réglage. Elle dessine tout
+  cela depuis le même jour, d'après les mesures que `docs/architecture.md` garde (« la fenêtre de bureau d'une vue
+  dessinée », plus haut) : l'outil n'en refuse plus rien et n'en avertit plus ;
 - **le nœud « Propriétés » règle ce que ces lots ajoutent à la fiche** : « Grisé », « Invisible », les lettres, le fond,
   la bordure, le titre d'un panneau, la barre des onglets sont des propriétés de plus, sans une ligne dans le nœud. Ce
   qu'il a fallu écrire est dans les pages (`web/js/sheet.js`, `web/js/viewsheet.js`) : un élément que le diagramme grise
   ou cache pendant qu'on s'en sert rend ce qu'on y tenait, et ne reprend pas le clavier ; un panneau, des onglets, une
   barre de menus sont refaits autour de ce qu'ils contiennent, qui n'en sait rien. « Dans », « Onglet » et le bord d'une
-  barre de menus se lisent sans s'écrire. Et, dans une vue de bureau, un réglage écrit que sa fenêtre ne dessine pas
-  encore est un avertissement sur le nœud (`docs/face-avant.md`, décisions 167 à 169). Huit essais de plus le tiennent :
-  sept dans `tests/test_ui_proprietes.py`, un dans `tests/test_vue_bureau.py` ;
+  barre de menus se lisent sans s'écrire. Et, dans une vue de bureau, un réglage écrit que sa fenêtre ne dessinerait pas
+  est un avertissement sur le nœud (`docs/face-avant.md`, décisions 167 à 169) ; elle les dessine tous depuis. Sept
+  essais de plus le tiennent, dans `tests/test_ui_proprietes.py` ;
 - **un défaut de la 0.61, trouvé par l'essai des événements et corrigé** : un programme à IHM ne se compilait pas quand
   son VI principal avait une entrée ou une sortie nommée « page », « ihm », « assets » ou « pageCount » : `main()` se
   donne des variables de ces noms, et les déclare à côté de celles du VI. « page » est pourtant le nom qui vient pour
@@ -1560,8 +1607,8 @@ fenêtre de bureau échouent sur la machine de cette passe, sur `main` comme ici
 `test_les_cadrans_et_les_niveaux` (un pixel de la colonne du thermomètre) et `test_les_grands_nombres_sont_en_gras` (le
 compte des points d'un nombre en gras), dans `tests/test_vue_bureau.py`. Ces lots ne touchent pas à ce qu'ils mesurent :
 ces deux essais comptent des points à l'unité près, et un poste sans carte graphique les pose un peu autrement. Leur
-correction est écrite, et passe ici ; elle vient avec la suite de la fenêtre de bureau. Les autres suites n'ont pas été
-rejouées, et la chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+correction est venue avec la suite de la fenêtre de bureau (plus haut). Les autres suites n'ont pas été rejouées, et la
+chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -1770,13 +1817,16 @@ un vrai Windows, ni avant ni après.
   réglant « Fenêtre » sur « De bureau », sur ses deux PC — la première compilation avec son MinGW et le dossier
   `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un écran à 125 ou 150 % ; la croix
   inactive, la taille fixe, « Reste où elle s'ouvre » ; le bouton rotatif tourné à la souris, les grands nombres en
-  gras ; la fenêtre tirée et agrandie pendant que le programme tourne. Quatre choix annoncés le 28 décembre à 18 h 06,
-  restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML propres à la
-  fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`,
-  décisions 105 à 114, et 200 à 210 pour les cadrans. Et le défaut trouvé dans le `main` d'un programme à fenêtre de
-  navigateur (plus haut), à corriger s'il le veut. Depuis le 29, ce qu'on fait dans une fenêtre de bureau arrive aux
-  structures d'événements (décision 302), et ce qu'un nœud « Propriétés » écrit s'y voit (décision 303) : aucun exemple
-  ne le montre encore.
+  gras ; la fenêtre tirée et agrandie pendant que le programme tourne ; `DemoVueOnglets` et `DemoVueMenus` réglés de
+  même — un menu laissé pour une autre fenêtre, une barre à gauche ou en bas, au doigt s'il a un écran tactile — ; une
+  police de Windows qu'un élément nomme, un italique, un gras, un élément grisé. Quatre choix annoncés le 28 décembre à
+  18 h 06, restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML
+  propres à la fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui :
+  `docs/face-avant.md`, décisions 105 à 114, 200 à 210 pour les cadrans, 211 à 219, 300 et 301 pour l'état et
+  l'apparence, 304 à 313 pour les panneaux, les onglets et les menus — dont la barre dessinée par la fenêtre, et non
+  demandée à Windows. Et le défaut trouvé dans le `main` d'un programme à fenêtre de navigateur (plus haut), à corriger
+  s'il le veut. Depuis le 29, ce qu'on fait dans une fenêtre de bureau arrive aux structures d'événements
+  (décision 302), et ce qu'un nœud « Propriétés » écrit s'y voit (décision 303) : aucun exemple ne le montre encore.
 - **Le nœud « Propriétés »** (29 décembre), annoncé et fait sans réponse de lui : ni la lecture faite de sa phrase ni
   l'ordre — ce nœud avant les VI de rappel — ne sont confirmés. À essayer chez lui avec `DemoProprietes`, dans Edge :
   l'interrupteur du calibre, la glissière du seuil tirée pendant que l'aiguille bouge ; et le nœud dans l'éditeur. Ce
