@@ -4814,7 +4814,9 @@ def test_la_liste_d_un_menu_reste_dans_la_fenetre(tout, ecran, tmp_path):
     haut = lambda etat, cle: p.etat(etat)["zones"][cle][1]  # noqa: E731
     assert listes["longue"][3] - listes["longue"][1] == 540 and haut("longue", "longue/a0") == listes["longue"][1] + 5 and haut("molette", "longue/a0") < haut("longue", "longue/a0") - 40
     fond, debut = p.etat("fond"), p.etat("debut")
-    assert fond["focus"] == "longue/a29" and fond["zones"]["longue/a29"][3] <= listes["longue"][3] and debut["focus"] == "longue/a0" and debut["zones"]["longue/a0"][1] >= listes["longue"][1]
+    # Aux deux bouts de la liste, sa marge et sa bordure se voient avec l'article : 5 px, comme dans la page.
+    assert fond["focus"] == "longue/a29" and fond["zones"]["longue/a29"][3] == listes["longue"][3] - 5
+    assert debut["focus"] == "longue/a0" and debut["zones"]["longue/a0"][1] == listes["longue"][1] + 5
     # À la moitié, à une fois et un cinquième.
     petite, grande = p.etat("petite"), p.etat("grande")
     assert petite["scale"] == 0.5 and listes["petite"][2] == 450 and listes["petite"][3] - listes["petite"][1] == 20 and grande["scale"] == 1.2

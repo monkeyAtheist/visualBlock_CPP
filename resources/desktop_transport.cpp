@@ -7750,7 +7750,13 @@ const MenuLine* drawUnrolled(const Ctx& g, State& st, const Item& it, const ImVe
             const bool keyed = st.focus == key;
             if (hovered || (keyed && st.focusVisible)) in.dl->AddRectFilled(a, b, col(mix(c.ink, c.list, 0.14f)));
             text(in, here ? strong : face, css, row, 14, at, off ? mix(c.ink, c.list, kDimmed) : c.ink, fitted(g, here ? strong : face, css, line.title, room - 28));
-            if (keyed && st.menuReveal) ImGui::ScrollToRect(window, ImRect(a, b), ImGuiScrollFlags_KeepVisibleEdgeY);
+            if (keyed && st.menuReveal) {
+                // L'article où passe le clavier vient en vue ; au bout de la liste, sa marge avec lui, comme dans la page.
+                const float above = (at - 4) * g.k;
+                const float below = (at + row + 4) * g.k - (H - 2 * border);
+                if (ImGui::GetScrollY() > above) ImGui::SetScrollY(above);
+                else if (ImGui::GetScrollY() < below) ImGui::SetScrollY(below);
+            }
             st.zones[key] = ImVec4(a.x, a.y, b.x, b.y);
             st.said[key] = line.title + (here ? " (montré)" : off ? " (éteint)" : "");
             if (clicked && !off) chosen = &line;
