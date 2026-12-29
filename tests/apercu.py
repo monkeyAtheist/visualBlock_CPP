@@ -111,6 +111,9 @@ docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le
 docs/proprietes-ihm.png : DemoProprietes, son premier nœud « Propriétés » choisi : ses trois écritures câblées, le nœud qui écrit
 le texte d'un décor, celui qui lit le maximum ; et sa fiche — ce qu'il vise, une rangée par ligne, lue ou écrite (le nœud
 « Propriétés » de l'IHM, après la 0.62).
+docs/rappels.png : la face-avant du VI principal de DemoRappels, en mode « Modifier », le bouton « Marche » choisi : sa fiche, et
+son VI de rappel, « Commuter », au champ « Au changement » ; à gauche, les VI de rappel rangés sous le VI principal (les VI de
+rappel de l'IHM, après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
 à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
 de la page (la vue web, troisième étape, après la 0.62).
@@ -1485,6 +1488,29 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "proprietes-ihm.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Les VI de rappel de l'IHM (format 50 des VI, après la 0.62) : la face-avant du VI principal de DemoRappels, en mode
+    # « Modifier », le bouton « Marche » choisi. Sa fiche finit par son VI de rappel : « Au changement », « Commuter », que
+    # le bouton « Arrêt » appelle aussi, « Ouvrir « Commuter » » et « Nouveau VI de rappel… ». À gauche, l'arborescence range
+    # les VI de rappel sous le VI dont l'IHM les appelle. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoRappels")
+    show(editeur, "DemoRappels")
+    editeur.locator(".tab.active", has_text="DemoRappels").wait_for()
+    editeur.keyboard.press("Control+e")
+    editeur.locator("#face-edit").click()
+    editeur.locator(".face-sheet.editing").wait_for()
+    marche = editeur.locator('.face-item[data-key="v:v1"]').bounding_box()
+    editeur.mouse.click(marche["x"] + 6, marche["y"] + 6)
+    editeur.locator('#inspector [data-key="fa-on"]').wait_for()
+    editeur.locator(".sb-state", has_text="exécutable").wait_for()                   # l'analyse est revenue : la fiche ne bouge plus
+    editeur.locator('.tree-row.project[data-project="DemoRappels"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "rappels.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # L'aperçu d'une vue : le sous-onglet « Aperçu » de DemoVueDessinee. À droite, la page de la vue, jouée sans compiler ; à

@@ -2271,7 +2271,23 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
                         break;
                     }
             });
+            // Un VI de rappel (format 50) : l'élément de face-avant qui le nomme le suit.
+            for (PanelItem& item : kv.second.panel) {
+                if (item.on() != oldName) continue;
+                item.data.set(kPanelOn, Json(newName));
+                changed = true;
+            }
             if (changed && !writeFile(viPath(project, kv.first), kv.second.toText(), &err)) return false;
+        }
+        // Et l'élément de la vue web du projet (format 7 des vues), de même.
+        if (p.hasView() && p.view.problems.empty()) {
+            bool changed = false;
+            for (ViewItem& item : p.view.items) {
+                if (item.data[kPanelOn].asString() != oldName) continue;
+                item.data.set(kPanelOn, Json(newName));
+                changed = true;
+            }
+            if (changed && !writeFile(p.view.dir / kViewFile, viewText(p.view), &err)) return false;
         }
     }
     Json manifest;

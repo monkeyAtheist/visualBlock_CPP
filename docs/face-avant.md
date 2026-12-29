@@ -8,14 +8,15 @@ plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` 
 éléments (nuit du 28 au 29 décembre, dans `main` le 29 à 11 h 05) ; leur apparence et leur état (29 décembre) — ; du
 quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre) ; du cinquième pour
 la vue web : une barre de menus (29 décembre) — ces trois derniers sont dans `main` depuis le 29 à 14 h 49 —, puis pour
-la face-avant d'un VI (29 décembre) ; et de la fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à
-12 h 33).
+la face-avant d'un VI (29 décembre, dans `main` à 17 h 35) ; du sixième : un tableur et un arbre (29 décembre, dans
+`main` à 19 h 08) ; et de la fenêtre de bureau d'une vue dessinée (28 décembre, dans `main` le 29 à 12 h 33).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
 dans une fenêtre : la structure d'événements, faite ce jour-là et dans `main` le 29 à 11 h 24 (temps universel), puis
 les VI de rappel et les nœuds de propriétés et de méthodes, qui la suivent. Le nœud « Propriétés » est fait depuis
-le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitôt, et ses retours en ont changé l'aspect.
+le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitôt, et ses retours en ont changé l'aspect,
+dans `main` à 15 h 58. Les VI de rappel sont faits depuis le même jour, sur une branche.
 
 ## Où on en est
 
@@ -47,8 +48,9 @@ le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitô
 | La fenêtre de bureau : l'état et l'apparence qu'on règle à un élément — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure, arrondi —, dessinés comme dans la page, que la fiche les dise ou que le diagramme les écrive | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 (temps universel), avec la ligne suivante |
 | La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 |
 | Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 58 (temps universel) |
-| Des éléments de plus pour une IHM, cinquième lot, sur la face-avant d'un VI : la même barre de menus, ajoutée au clic droit sur la feuille ; collée au bord de la fenêtre du programme, d'un panneau ou d'onglets ; l'article choisi écrit son nom dans une commande de texte, que la feuille montre ou non. Le format 49 des VI | après la 0.62.0, sans numéro encore | 29 décembre |
-| Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre |
+| Des éléments de plus pour une IHM, cinquième lot, sur la face-avant d'un VI : la même barre de menus, ajoutée au clic droit sur la feuille ; collée au bord de la fenêtre du programme, d'un panneau ou d'onglets ; l'article choisi écrit son nom dans une commande de texte, que la feuille montre ou non. Le format 49 des VI | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 17 h 35 (temps universel) |
+| Des éléments de plus pour une IHM, sixième lot, dans une vue web et sur la face-avant d'un VI : un tableur, dont on lit et règle les cases — un tableau, un tableau de clusters, un tableau à deux dimensions, une matrice, un dictionnaire — ; un arbre, dont on ouvre les branches et choisit l'une, dessinées dans la fiche ou données par un tableau de textes. Le format 8 des vues | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 19 h 08 (temps universel) |
+| Les VI de rappel : une commande de l'IHM nomme un VI du projet, que le programme appelle à chaque geste — sur la face-avant, dans une vue web dessinée et dans sa fenêtre de bureau | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -361,7 +363,8 @@ Les quatre lots de l'étude, tels qu'elle les nomme :
 - B, « les événements, première façon » : la file d'événements dans le programme, les trois premiers événements, et la
   structure d'événements. **Fait** le 28 décembre, dans `main` le 29 à 11 h 24 (décisions 115 à 136) ;
 - C, « la seconde façon » — les VI de rappel —, avec les événements d'élément (clic, double clic, touche, focus, souris)
-  et le nœud « Méthode » ;
+  et le nœud « Méthode ». **Fait** pour les VI de rappel, le 29 décembre, sur les événements d'aujourd'hui (décisions
+  320 à 342) ; le reste suit, en deux fois ;
 - D, « la suite » : les propriétés et les événements des nouveaux contrôles (onglets, tableur, arbre, menus) à mesure
   qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments.
 
@@ -495,6 +498,14 @@ n'a répondu ni à la carte ni à l'annonce avant que la vue web du lot soit fai
 variable, la réponse conseillée, et les autres choix du lot sont faits sans lui (décisions 269 à 290). **Il a répondu à
 la carte à 10 h 37** (ci-dessous) : « Écrire son nom dans une variable ».
 
+**29 décembre, 9 h 33 (temps universel)** — les VI de rappel, annoncés, quand les pull requests 14 et 15 n'étaient pas
+encore fusionnées : « Les VI de rappel, tels que je les comprends. Dans la fiche d'une commande, un champ « Au
+changement » reçoit un VI du projet. Ce VI est appelé à chaque geste, avec le nom de la commande, sa valeur, celle
+d'avant et l'instant. Trois blocs font tourner l'ensemble : « Exécuter l'IHM », « Traiter les événements », « Quitter
+l'IHM ». Un même VI peut servir plusieurs commandes. Le clic, la touche et le focus viendront après, puis le nœud
+« Méthode ». Je commence sans attendre. » Il n'y a pas répondu : ce qui suit de ce lot est fait sans lui (décisions
+320 à 343).
+
 **29 décembre, 10 h 36 et 10 h 37 (temps universel)** — ses réponses aux deux cartes, à onze secondes l'une de l'autre,
 pendant que la vue web du cinquième lot se vérifie. Sur la carte de 3 h 27, « Choisir ce qu'est un panneau dans une vue,
 à la façon de CVI », son choix : « Zone fixe qui contient », que la carte décrivait ainsi : « Un rectangle avec ses
@@ -568,6 +579,9 @@ gardant les deux côtés : le panneau et les onglets d'une face-avant y prennent
 
 **29 décembre, 15 h 37 (temps universel)** — il fusionne la suite de la fenêtre de bureau (la pull request 19), sans
 rien écrire. Ses retours reprennent ce `main` de même.
+
+**29 décembre, 15 h 58 (temps universel)** — il fusionne ses retours sur le nœud « Propriétés » (la pull request 20),
+douze minutes après son ouverture, sans rien écrire. Les VI de rappel partent de ce `main`.
 
 **29 décembre, 14 h 59 (temps universel)** — le sixième lot, le dernier des six annoncés, commence comme les deux d'avant
 par ce qui change ce qu'on construit : d'où viennent les données d'un tableur, et celles d'un arbre. Deux cartes le lui
@@ -680,6 +694,11 @@ est choisi sans lui (décisions 360 à 384).
   matrices et les dictionnaires du diagramme, dont on règle les cases et les lignes ; un arbre pour choisir un nom parmi
   des branches, dessinées dans l'éditeur ou données en marche. Dans une vue web et sur la face-avant d'un VI
   (29 décembre).
+- Recevoir dans le diagramme ce que l'utilisateur fait dans une fenêtre, seconde des deux façons qu'il a choisies (28
+  décembre, sa demande de 20 h 26 : « associer une fonction de callback (un VI) au déclenchement d'un action sur le
+  controle ») : les VI de rappel, comme les fonctions de rappel de LabWindows/CVI, pour l'événement « la valeur a
+  changé », sur la face-avant et dans une vue web dessinée, sa fenêtre de bureau comprise. Fait le 29 décembre, sur une
+  branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2) :
@@ -697,9 +716,9 @@ est choisi sans lui (décisions 360 à 384).
   tableur et l'arbre. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
   de menu qui agit comme un bouton, ne sont pas demandés : ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi
   la zone fixe et le nom écrit dans une variable.
-  Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
-  qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; le nœud de méthodes
-  (« invoke nodes ») pour les éléments d'une IHM — le nœud de propriétés est fait.
+  Et, de la même demande : les événements propres à un élément — le clic, la touche, le focus —, pour la structure
+  d'événements comme pour les VI de rappel ; le nœud de méthodes (« invoke nodes ») pour les éléments d'une IHM. Le nœud
+  de propriétés et les VI de rappel sont faits.
 
 **Ce que la feuille de route du 9 décembre contenait, et que ses messages ne reprenaient pas**
 - Les nœuds de propriété, avec les valeurs proposées à la constante câblée (demande du 11 décembre) ; la structure
@@ -2009,6 +2028,68 @@ dit à la livraison.
     dixième ; dans une telle liste, l'article où passe le clavier restait hors de vue ; avec des lettres de plus de
     35 px, un article prenait plus que la hauteur écrite plus haut (la taille plus 14).
 
+Les VI de rappel, le 29 décembre : la seconde des deux façons qu'il a choisies par carte le 28 à 20 h 45. Tranché en le
+faisant, sans lui, et dit à la livraison ; les trois premières lui ont été annoncées à 9 h 33, sans réponse. Les numéros
+314 à 319 restent à la fenêtre de bureau : personne ne renumérote.
+
+320. **Un champ, « Au changement », dans la fiche d'une commande**, sur la face-avant et dans la vue web : un VI du
+     projet, que l'IHM appelle chaque fois que l'utilisateur règle cette commande. C'est la fonction de rappel d'un
+     contrôle de LabWindows/CVI, pour un seul événement d'abord : la valeur a changé.
+321. **Le VI reçoit l'événement par le nom de ses entrées** — « source de l'événement », « valeur », « valeur d'avant »,
+     « instant (ms) », ou « source », « avant », « instant » —, ceux des bornes d'un cadre de la structure d'événements.
+     Aucune n'est obligatoire ; une autre entrée garde sa valeur initiale. Une entrée « valeur » de type texte reçoit
+     toute valeur, écrite : un même VI sert des commandes de types différents.
+322. **Trois blocs, ceux de LabWindows/CVI** : « Exécuter l'IHM », qui attend et appelle ; « Traiter les événements »,
+     qui appelle ce qui attend et rend la main, pour une boucle ; « Quitter l'IHM ».
+323. **Rien n'est appelé tant que le diagramme n'exécute pas l'IHM.** L'autre voie était que la fenêtre appelle les VI
+     d'elle-même : deux diagrammes auraient tourné à la fois sur les mêmes variables, sans que le dessin le montre.
+     Oublier « Exécuter l'IHM » est signalé.
+324. **Un seul VI de rappel à la fois, dans l'ordre des gestes**, dans la tâche qui exécute l'IHM. Un VI qui dure
+     retarde les suivants, qui attendent ; la fenêtre répond toujours.
+325. **« Quitter l'IHM » rend la main, avec un code, sans fermer la fenêtre** : le diagramme continue après « Exécuter
+     l'IHM », et peut l'exécuter de nouveau. Demandé avant que rien ne l'exécute, il attend le prochain.
+326. **La fenêtre fermée rend la main aussi**, « fenêtre fermée » à vrai : pas de VI de rappel pour la fermeture. Sans
+     fenêtre, « Exécuter l'IHM » rend la main aussitôt, de même.
+327. **Dans un VI de rappel, « Exécuter l'IHM » est une erreur** — à la vérification, ou à l'exécution, de code −21 — et
+     « Traiter les événements » ne traite rien : c'est l'IHM qui appelle ce VI.
+328. **Un bouton armé reste enfoncé le temps de son VI de rappel**, et s'y lit vrai, comme le temps d'un cadre de la
+     structure d'événements (décision 126).
+329. **Une erreur que rien n'attrape dans un VI de rappel sort par le bloc qui exécute l'IHM** : une gestion d'erreur
+     autour de lui l'attrape, comme pour un sous-VI.
+330. **Ce qui ne peut pas être un VI de rappel est refusé** à la vérification, et la liste ne l'offre pas quand elle le
+     sait : un membre de classe, un VI générique ou surchargé, une entrée répétable, le VI d'où part le programme ou un
+     VI qui l'appelle. Une référence, un objet ne passent pas non plus.
+331. **Une commande qui a un VI de rappel sert au VI**, sans aucun nœud : un bouton « Quitter » n'a rien à faire sur le
+     diagramme. Son VI de rappel retiré, si plus rien ne se sert d'elle, elle quitte le VI, et un message le dit. Une
+     commande de la vue web sert de même au VI principal ; elle le quitte, elle, à la modification suivante de ce VI.
+332. **Un élément passé en indicateur garde son VI de rappel**, que rien n'appelle : la fiche et la vérification le
+     disent. Redevenu commande, il l'a encore.
+333. **Dans une vue, plusieurs éléments peuvent régler la même commande** : leurs VI sont appelés à chaque geste, fait
+     sur l'un ou sur l'autre, dans l'ordre des éléments, un VI nommé deux fois une seule.
+334. **Une page écrite à la main n'appelle aucun VI** : rien n'y dit quelle commande est quel élément. « Reprendre la
+     page à la main » le dit avant de le faire.
+335. **« Nouveau VI de rappel… » crée le VI**, ses quatre entrées déjà lues sur son diagramme, le donne à la commande,
+     et l'ouvre. Nom proposé : « Au changement de consigne ».
+336. **Dans l'arborescence, un VI de rappel se range sous le VI dont l'IHM l'appelle**, comme un sous-VI.
+337. **Un VI de rappel renommé est suivi** par les commandes qui le nomment, dans les faces-avant et dans la vue ;
+     **supprimé, il est signalé**, et rien ne se récrit.
+338. **Un message qui parle d'un élément y mène** : la face-avant s'ouvre, l'élément choisi. Une commande n'a pas
+     forcément de nœud à montrer sur le diagramme.
+339. **Deux variables qui n'en font plus qu'une** : le VI de rappel de l'une passe à l'autre, si elle n'en a pas ; sinon
+     il se perd, et un message le dit. Une barre de menus, des onglets de la face-avant suivent la variable, avec le
+     leur.
+340. **Les deux façons vivent ensemble** : la même commande peut avoir un VI de rappel et un cadre de structure
+     d'événements ; chacun reçoit son exemplaire de chaque geste.
+341. **Le format 50 des VI et le format 7 de la vue web**, pour qui a un VI de rappel et pour lui seul.
+342. **Un exemple, `DemoRappels`** : une alimentation de laboratoire dont le diagramme principal n'a que « Exécuter
+     l'IHM » à attendre. Ses indicateurs sont des variables globales, puisqu'un VI de rappel ne voit pas les variables
+     du VI principal.
+343. **Une barre de menus, des onglets ont le même champ**, dans une vue web et sur une face-avant : le VI est appelé à
+     chaque article choisi, à chaque onglet montré par l'utilisateur, et reçoit le nom de l'un ou de l'autre. Il suit
+     leur variable, comme pour une commande : sans elle, ou quand elle est un indicateur, il ne serait jamais appelé, et
+     l'outil le dit. Un VI par barre, pas un par article. Cette variable, la feuille n'a pas à la montrer, ni le
+     diagramme à la lire : le VI de rappel suffit à la garder dans le VI.
+
 Les éléments d'une IHM, sixième lot : un tableur et un arbre, le 29 décembre — « un tableurs, des tree », dans sa demande
 du 28 décembre à 20 h 26. Les deux cartes posées à 14 h 59 étaient sans réponse : les décisions 360 et 372 suivent ce
 qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui est dit à la livraison.
@@ -2071,8 +2152,8 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
      L'arbre qu'on vient de poser en a deux, pour qu'on voie ce qu'il fait.
 379. **Un clic dans l'élément choisi désigne ce que sa fiche règle** : le titre d'une colonne, une branche. La feuille le
      cerne.
-380. **Le format 8 de `vue.ihm.json`**, pour une vue qui a un tableur ou un arbre, et pour elle seule ; le 7 est laissé
-     aux VI de rappel. Le format des VI ne monte pas : comme pour un cadran (décision 96), la forme est un mot que le
+380. **Le format 8 de `vue.ihm.json`**, pour une vue qui a un tableur ou un arbre, et pour elle seule ; le 7 est celui
+     des VI de rappel. Le format des VI ne monte pas : comme pour un cadran (décision 96), la forme est un mot que le
      cœur garde, et l'outil d'avant dessine à sa place la forme d'office du type.
 381. **Le nœud « Propriétés » lit et écrit leurs réglages simples** — les titres, le rang, les rayures, l'ajout de
      lignes, le suivi, les décimales, « Tout ouvert », le séparateur, l'apparence —, pas les colonnes ni les branches,
@@ -2127,11 +2208,18 @@ qu'elles conseillaient. Le reste est tranché en le faisant, sans lui, et lui es
   ne fait pas, et qu'il peut demander : un avertissement pour une commande écoutée que le programme ne montre sur aucune
   IHM (décision 133) ; un événement quand le diagramme écrit une valeur — LabVIEW a pour cela une propriété à part,
   « Value (Signaling) » — ; des événements que le diagramme fabrique lui-même.
-- La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : les VI de rappel — l'étude propose
-  un champ « Au changement » dans la fiche d'un élément, des entrées reconnues à leur nom, et les blocs « Exécuter
-  l'IHM », « Traiter les événements », « Quitter l'IHM » ; rien n'en est tranché avec lui au-delà de « les deux » — ; le
-  nœud « Méthode ». Les raccords de la fenêtre de bureau aux événements et au nœud « Propriétés » sont faits (décisions
-  302 et 303).
+- Les VI de rappel (décisions 320 à 343), à lui montrer sous son Windows et dans Edge avec `DemoRappels` : tourner
+  « consigne », presser « Marche », « Arrêt », puis « Quitter » ; fermer la fenêtre par sa croix ; et dans l'éditeur, le
+  champ « Au changement » et « Nouveau VI de rappel… » ; rien de cela n'a été vu ailleurs que dans Chromium, et sous
+  Wine pour le programme. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : les entrées reconnues à leur
+  nom (décision 321) ; un VI appelé seulement quand le diagramme exécute l'IHM (décision 323), un à la fois (décision
+  324) ; « Quitter l'IHM », qui ne ferme pas la fenêtre (décision 325) ; pas de VI de rappel pour la fermeture (décision
+  326). Ce que le lot ne fait pas, et qu'il peut demander : un VI de rappel qui refuse le geste, ou qui refuse la
+  fermeture ; un VI pour toutes les commandes à la fois, posé une fois.
+- La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : les événements propres à un
+  élément — le clic, la touche, le focus —, pour la structure comme pour les VI de rappel ; le nœud « Méthode ». Les
+  raccords de la fenêtre de bureau aux événements et au nœud « Propriétés » sont faits (décisions 302 et 303), et les VI
+  de rappel n'en demandaient pas.
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut

@@ -135,8 +135,9 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 | | Lot | État |
 | --- | --- | --- |
 | 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` depuis le 29, sans numéro de version encore** (`DemoEvenements`) |
-| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée ; puis, sur ses retours du même jour, un ID pour chaque élément, un nœud réduit à celui de sa cible, une croix par ligne | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoProprietes`) ; ses retours, **faits le même jour, sur une branche** |
-| 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur agit sur un élément ; les événements propres à un élément — clic, double clic, touche, focus, souris — ; le nœud « Méthode » | à faire |
+| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée ; puis, sur ses retours du même jour, un ID pour chaque élément, un nœud réduit à celui de sa cible, une croix par ligne | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoProprietes`) ; ses retours, **faits et dans `main` le même jour** |
+| 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur règle une commande | **fait le 29 décembre, sur une branche** (`DemoRappels`) |
+| | La suite du « lot C » : les événements propres à un élément — clic, double clic, touche, focus, souris —, pour la structure d'événements comme pour les VI de rappel ; puis le nœud « Méthode » | à faire |
 | 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
 
 **Contenu.**
@@ -160,14 +161,18 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
   fenêtre de bureau (SDL) lit les réglages écrits, l'état et l'apparence compris (décisions 303 et 304). Il en reste,
   s'il les demande : les réglages de la fenêtre elle-même (son titre, sa taille), ceux qui sont des listes (les zones de
   couleur, les menus d'une barre), une page écrite à la main.
-- 4.3, les VI de rappel : dans la fiche d'un élément, un champ « Au changement » reçoit un VI du projet (la clé `on` du
-  modèle, réservée à cela) ; ce VI reçoit la source, la valeur, l'ancienne valeur et l'instant par des entrées reconnues
-  à leur nom. Trois blocs font tourner l'ensemble, d'après ceux de CVI : « Exécuter l'IHM » (`RunUserInterface`),
-  « Traiter les événements » (`ProcessSystemEvents`), « Quitter l'IHM » (`QuitUserInterface`). Les VI de rappel
-  s'exécutent dans le fil du diagramme, quand il rend la main à l'IHM : pas de concurrence nouvelle. Les événements d'un
-  élément demandent à chaque page de les annoncer, IHM par IHM. Le nœud « Méthode » — donner le focus à un champ,
-  effacer un graphe, fermer la fenêtre, la mettre au premier plan — demande un canal d'ordres vers la fenêtre, sur le
-  modèle des boîtes de dialogue.
+- 4.3, les VI de rappel, fait pour la valeur d'une commande : le mode d'emploi est dans `README.md` (« Appeler un VI à
+  chaque geste : les VI de rappel »), la façon dans `docs/architecture.md` (§ 4, § 5, § 6, § 8 « Exécuter l'IHM », § 9),
+  ce qui a été tranché dans `docs/face-avant.md` (décisions 320 à 343). Dans la fiche d'une commande, d'une barre de
+  menus, d'onglets, un champ « Au changement » reçoit un VI du projet (la clé `on` du modèle) ; ce VI reçoit la source,
+  la valeur, celle d'avant et l'instant par des entrées reconnues à leur nom. Trois blocs font tourner l'ensemble,
+  d'après ceux de CVI : « Exécuter l'IHM » (`RunUserInterface`), « Traiter les événements » (`ProcessSystemEvents`),
+  « Quitter l'IHM » (`QuitUserInterface`). Les VI de rappel s'exécutent dans le fil du diagramme qui exécute l'IHM, l'un
+  après l'autre : pas de concurrence nouvelle.
+- La suite du 4.3 : les événements d'un élément demandent à chaque page de les annoncer, IHM par IHM, et au modèle une
+  clé par événement à côté de `on` ; la structure d'événements les écoute aussi. Le nœud « Méthode » — donner le focus à
+  un champ, effacer un graphe, fermer la fenêtre, la mettre au premier plan — demande un canal d'ordres vers la fenêtre,
+  sur le modèle des boîtes de dialogue.
 - 4.4, la suite : les propriétés et les événements des contrôles du lot 5. Les onglets, les panneaux, les menus, le
   tableur et l'arbre ont déjà les leurs : leurs réglages par le nœud « Propriétés », sauf ceux qui sont des listes ;
   l'onglet changé, l'article et la branche choisis, la valeur d'un tableur par leur variable, en « valeur changée ».
@@ -178,18 +183,22 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 par `userAssign`), le nœud `event` du cœur (`src/model.cpp`, `analysis.cpp`, `codegen.cpp`), `web/js/structures.js`, le
 format 46 des VI. Fait pour 4.2 : le runtime (`resources/fl_panel.h` : `flrt::property`, `flrt::property_int` et les
 siennes), le nœud `ihmprop` du cœur (`src/model.cpp` ; `view.cpp`, où `ihmKey` lit la table et `checkIhmProps` dit ce
-qu'aucune IHM ne montre ; `analysis.cpp` ; `codegen.cpp`), `web/js/ihmprops.js` pour le nœud dans l'éditeur, et pour
-les pages `sheet.js`, `viewsheet.js`, `ihm.js`, `vue.js`, `face.js` ; le format 47 des VI. Pour 4.3 : la même file
-(`fl::panel::EventPort`), qui a alors un second lecteur ; `web/js/viewsheet.js` et `sheet.js` pour le champ de la fiche.
+qu'aucune IHM ne montre ; `analysis.cpp` ; `codegen.cpp`), `web/js/ihmprops.js` pour le nœud dans l'éditeur, et pour les
+pages `sheet.js`, `viewsheet.js`, `ihm.js`, `vue.js`, `face.js` ; le format 47 des VI. Fait pour 4.3 : le runtime
+(`flrt::Callbacks`, au bas de `resources/fl_events.h`), le cœur (`ihmCallbacks`, `src/view.cpp` ; `callbacksFile`,
+`src/codegen.cpp`), `web/js/callbacks.js` pour les deux fiches ; le format 50 des VI et le format 7 des vues. Pour sa
+suite : les pages (`sheet.js`, `viewsheet.js`, `filaire.js`), la fenêtre de bureau, et `panel_events.h`, dont les
+événements n'ont aujourd'hui qu'une valeur.
 
 **À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui, et du nœud
 « Propriétés » dans son nouvel aspect. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de rappel : il ne l'a
 pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages de la fiche — la
 valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur hors bornes doit être
-une erreur plutôt qu'une valeur ramenée. Pour les VI de rappel : quels événements d'un élément d'abord, et si un même VI
-peut servir plusieurs éléments. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre
-de navigateur ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui
-(`docs/face-avant.md`, décisions 117 à 136, puis 170 à 189 et 194 à 199).
+une erreur plutôt qu'une valeur ramenée. Ce qu'il dit des VI de rappel, une fois `DemoRappels` essayé chez lui ; et
+quels événements d'un élément il veut d'abord — le clic, le double clic, la touche, le focus. Si la fermeture de la
+fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur ne le permet pas, une fenêtre de bureau
+le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui (`docs/face-avant.md`, décisions 117 à 136, 170 à 189,
+194 à 199), et 4.3 après eux (320 à 343).
 
 ### Lot 5 — les éléments avancés et les graphes
 
@@ -207,7 +216,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau les dessine depuis le même jour |
 | 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, puis pour la face-avant d'un VI (format 49 des VI), sans numéro de version encore** ; une fenêtre de bureau la dessine depuis le même jour |
-| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, sans numéro de version encore**, sur le choix conseillé de deux cartes restées sans réponse ; une fenêtre de bureau montre encore un champ de texte à leur place |
+| 5.6 | Un tableur, qui montre et règle case par case un tableau de clusters, un tableau à une ou deux dimensions, une matrice, un dictionnaire ; un arbre, dont la branche choisie écrit son nom dans une variable de texte, et dont les branches sont dessinées ou données par un tableau de textes | **fait le 29 décembre, pour la vue web (`DemoVueTableur`, format 8 de `vue.ihm.json`) et pour la face-avant d'un VI, dans `main` le même jour, sans numéro de version encore**, sur le choix conseillé de deux cartes restées sans réponse ; une fenêtre de bureau montre encore un champ de texte à leur place |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
 une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Menés à

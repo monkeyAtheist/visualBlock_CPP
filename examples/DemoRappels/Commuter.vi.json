@@ -1,0 +1,24 @@
+{
+  "format": 4,
+  "description": "Le VI de rappel de « Marche » et de « Arrêt » : il met la sortie sous tension, ou la coupe.\nIl sert deux commandes : son entrée « source » dit laquelle l'a appelé.",
+  "variables": [
+    {"id": "v1", "name": "source", "type": "string", "scope": "in", "default": ""}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 20, "props": {"text": "Appelé par « marche » : la sortie est mise sous tension. Par « arrêt » : elle est coupée."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 70, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "const.string", "x": 40, "y": 140, "props": {"value": "marche"}},
+      {"id": "n3", "type": "var", "x": 380, "y": 70, "props": {"var": "g7", "access": "write"}},
+      {"id": "n4", "type": "cmp.eq", "x": 240, "y": 120},
+      {"id": "n5", "type": "var", "x": 380, "y": 130, "props": {"var": "g3", "access": "write"}},
+      {"id": "n6", "type": "subvi", "x": 580, "y": 100, "props": {"vi": "Calculer"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n1", "out"], "to": ["n3", "in"]},
+      {"id": "w2", "from": ["n1", "out"], "to": ["n4", "x"]},
+      {"id": "w3", "from": ["n2", "out"], "to": ["n4", "y"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "in"]}
+    ]
+  }
+}

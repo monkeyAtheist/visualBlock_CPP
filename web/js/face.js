@@ -24,7 +24,7 @@
 
 import { h, put, snap, clamp } from './util.js';
 import {
-  S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm, openGlobals,
+  S, on, emit, proj, activeDoc, projectType, projectInfo, buildFace, stopJob, showFace, reportError, ensureSignalType, setProjectIhm, openGlobals, openVi,
 } from './store.js';
 import { api } from './api.js';
 import { showMenu, toast } from './dialogs.js';
@@ -33,6 +33,7 @@ import { field, textInput, select, arrangeButtons } from './fields.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas, lookFields, labelFields, partAt, showPart, markParts } from './elementfields.js';
+import { callbackFields, callbackOf, choiceCallback } from './callbacks.js';
 import { formStart } from './treeedit.js';
 import { keepDocked, thickOf, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
@@ -40,7 +41,7 @@ import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
   holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH,
-  innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller,
+  innerRoom, menusOf, dockOf, dockedRect, isDocked, eachBarRoom, unfoldIn, articleTeller, pageTeller,
 } from './sheet.js';
 import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
 import { decorChoice } from './ihmprops.js';
@@ -1319,6 +1320,7 @@ function onContext(e) {
   }
   const styles = it.decor ? [] : stylesFor(it.type, it.control, fieldsOf(doc));
   const graph = el.handle?.graph;
+  const callback = callbackOf(doc.project, it.props);
   // Ce qui est choisi dans un conteneur : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
   const inside = insideOf(doc);
   const held = editing ? chosenEls(doc).map((x) => x.it.key).filter((k) => inside.has(k)) : [];
@@ -1333,20 +1335,13 @@ function onContext(e) {
       { label: 'Enregistrer l\'image…', action: () => saveImage(graph.image(it.props.label || it.v.name), it.props.label || it.v.name) },
       '-',
     ] : []),
-    {
-      label: 'Régler cet élément…',
-      action: () => {
-        doc.faceMode = 'edit';
-        doc.faceSel = new Set([key]);
-        render(true);
-        emit('selection');
-      },
-    },
+    { label: 'Régler cet élément…', action: () => editElement(doc, key) },
     ...(styles.length > 1 ? ['-', ...styles.map(([id, name]) => ({
       label: name, checked: it.style === id, action: () => changeFace(doc, () => doc.setPanelItem(key, { style: id, w: null, h: null, ...formStart(id, it.props) })),
     }))] : []),
     '-',
     editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
+    callback ? { label: `Ouvrir son VI de rappel, « ${callback} »`, action: () => openVi(doc.project, callback).catch(reportError) } : null,
     editing && it.decor === 'tabs' ? { key: 'fc-tab-add', label: 'Ajouter un onglet', action: () => addTab(doc, key) } : null,
     editing && it.decor === 'menu' && doc.faceSel.size === 1 ? { key: 'fc-menu-add', label: 'Ajouter un menu', action: () => addMenu(menuHost(doc), key) } : null,
     editing && it.decor === 'menu' && doc.faceSel.size === 1 && menusOf(it.item).length ? { key: 'fc-menu-article', label: 'Ajouter un article', action: () => addArticle(menuHost(doc), key) } : null,
@@ -1367,6 +1362,15 @@ function onContext(e) {
     it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => changeFace(doc, () => doc.setPanelItem(key, OFFICE)) } : null,
     { label: it.decor ? 'Supprimer' : 'Retirer de la face-avant', danger: true, action: () => removeItems(doc, [key]) },
   ]);
+}
+
+// Choisit un élément de la face-avant d'un VI, sous sa clé, pour le régler : la face-avant se montre, et sa fiche avec elle.
+export function editElement(doc, key) {
+  doc.faceMode = 'edit';
+  doc.faceSel = new Set([key]);
+  showFace(doc, true);
+  render(true);
+  emit('selection');
 }
 
 // Met un texte dans le presse-papiers, et le dit.
@@ -1494,14 +1498,14 @@ function removeItems(doc, keys) {
   if (more) toast(`${more > 1 ? `Les ${more} éléments posés dedans sont retirés` : 'L\'élément posé dedans est retiré'} aussi. Ctrl+Z rend le tout.`, 'info', 6000);
 }
 
-// Ce VI accède-t-il à la variable de l'élément ? Une globale posée ici peut n'être lue et écrite que par d'autres VI.
-const shownOnDiagram = (doc, it) => it.v.scope !== 'global' || doc.accesses(it.v.id).length > 0 || doc.listenersOf(it.v.id).length > 0
-  || doc.propsOn(it.v.id).length > 0;
+// Le diagramme de ce VI se sert-il de la variable de l'élément ? Une globale posée ici peut n'être lue et écrite que par
+// d'autres VI ; une commande peut ne servir qu'à appeler son VI de rappel (format 50).
+const shownOnDiagram = (doc, it) => doc.usesOnDiagram(it.v.id) > 0;
 
 function showOnDiagram(doc, varId) {
-  // Un accès, ou à défaut la structure d'événements qui écoute la variable (format 46), ou le nœud « Propriétés » qui
-  // vise son élément (format 47).
-  const access = doc.accesses(varId)[0] || doc.firstListener(varId) || doc.propsOn(varId)[0];
+  // Un accès, ou à défaut la boucle dont un registre travaille sur la variable (0.20), la structure d'événements qui
+  // l'écoute (format 46), ou le nœud « Propriétés » qui vise son élément (format 47).
+  const access = doc.accesses(varId)[0] || doc.registersOn(varId)[0]?.node || doc.firstListener(varId) || doc.propsOn(varId)[0];
   showFace(doc, false);
   if (!access) return;
   doc.reveal(access.id);
@@ -1778,7 +1782,25 @@ function elementSheet(rootEl, doc, it, titleLine) {
     const n = Number(String(v).replace(',', '.'));
     set({ [k]: v.trim() === '' || !Number.isFinite(n) ? null : n });
   }), hint);
+  // Le VI que l'IHM appelle quand l'utilisateur règle la variable v par cet élément (callbacks.js) : l'écrire, ou le retirer.
+  // Le diagramme ne se servait pas de cette commande : son VI de rappel retiré, elle ne sert plus à rien (doc.js, usesOf).
+  const setCallback = (v) => (name) => {
+    set({ on: name });
+    if (!name && v && v.scope !== 'global' && !doc.variable(v.id)) {
+      toast(`« ${v.name} » n'est ni lue par le diagramme, ni reliée à un VI de rappel : elle a quitté le VI (Ctrl+Z pour la reprendre).`, 'info', 6000);
+    }
+  };
   if (it.decor) {
+    // Des onglets, une barre de menus : l'IHM l'appelle quand l'utilisateur choisit un onglet, un article, que leur variable
+    // dit au programme.
+    const callback = () => {
+      const items = faceItems(doc);
+      const told = it.decor === 'tabs' ? pageTeller(it, items) : items.find((x) => !x.decor && x.v.id === it.item.menuVar && saysArticle(x));
+      return choiceCallback({
+        kind: it.decor, bound: told && { name: told.v.name, type: told.type, base: told.v.base, control: told.control },
+        project: doc.project, root: doc.name, on: it.item.on, prefix: 'fa', set: setCallback(told?.v),
+      });
+    };
     const rename = (v) => {
       const problem = doc.renameDecor(key, v.trim());
       if (problem) toast(problem, 'error');
@@ -1791,8 +1813,8 @@ function elementSheet(rootEl, doc, it, titleLine) {
       it.decor === 'tabs' || it.decor === 'menu' ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
         it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
       it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
-      it.decor === 'tabs' ? tabsFields(doc, it, set) : null,
-      it.decor === 'menu' ? menuFields(doc, it) : null,
+      it.decor === 'tabs' ? [tabsFields(doc, it, set), callback()] : null,
+      it.decor === 'menu' ? [menuFields(doc, it), callback()] : null,
       it.decor === 'panel' ? h('p', { class: 'insp-hint', 'data-key': 'fa-panel-hint' },
         'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille. Le panneau se déplace par son bord ou sa barre.') : null,
       holderFields(doc, it),
@@ -1833,7 +1855,8 @@ function elementSheet(rootEl, doc, it, titleLine) {
       field('Action mécanique', select('fa-action', action, actionsFor(global).map(([id, name]) => [id, name]), (v) => set({ action: v })),
         global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
           : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
-      h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2] + (isLatch(action) ? ' À lire dans une boucle.' : '')));
+      h('p', { class: 'insp-hint', 'data-key': 'fa-action-hint' }, ACTIONS.find(([id]) => id === action)[2]
+        + (!isLatch(action) ? '' : callbackOf(doc.project, it.props) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
   if (it.type === 'bool' && !isKey(it.style)) {
@@ -1866,6 +1889,11 @@ function elementSheet(rootEl, doc, it, titleLine) {
     put(rootEl, field('Prise en compte', select('fa-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
+  // Le VI que l'IHM appelle quand l'utilisateur règle cette commande (callbacks.js).
+  put(rootEl, callbackFields({
+    project: doc.project, root: doc.name, command: it.control ? { name: it.v.name, type: it.type, base: it.v.base } : null,
+    on: it.props.on, prefix: 'fa', set: setCallback(it.v),
+  }));
   // Le rôle se choisit pour une variable locale et pour une globale ; une constante du projet n'est qu'un indicateur.
   if (it.v.scope === 'local' || (global && !it.v.const)) {
     put(rootEl, field('Rôle', select('fa-role', it.control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']],

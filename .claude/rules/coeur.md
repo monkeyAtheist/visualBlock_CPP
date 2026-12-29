@@ -19,6 +19,10 @@ paths:
   programme (`props_`, `faced_`, `codegen.cpp`) : là où l'IHM ne montre pas la cible, le code ne fait rien voyager. Une
   cible que rien ne montre est donc un avertissement (`checkIhmProps`), jamais une erreur. Une variable visée est un
   usage : une globale visée ne se retire pas (`Workspace::setGlobals`).
+- Les VI de rappel d'une IHM (la clé `on` d'un élément, format 50 des VI, 7 des vues ; `docs/architecture.md` § 5, § 6)
+  se lisent en un seul endroit, `ihmCallbacks` (`view.cpp`) : la vérification et `fl_rappels.cpp` (`callbacksFile`,
+  `codegen.cpp`) s'en servent toutes deux. Une règle sur ce qu'un VI de rappel peut être ou recevoir s'écrit là
+  (`callbackRefusal`, `callbackInput`, `callbackTakes`) ; la liste de l'éditeur n'écarte que ce qui saute aux yeux.
 - Zéro avertissement avec `-Wall -Wextra -Wpedantic -Wshadow`, g++ et clang++ ; chaque `std::` a son en-tête
   (`python3 tools/entetes.py`).
 - Les branches Windows (`#if FL_WINDOWS`) se compilent ici contre `tests/winstub` (`-DFL_FAKE_WINDOWS`) : cela ne

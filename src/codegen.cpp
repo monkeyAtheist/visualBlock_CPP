@@ -968,11 +968,13 @@ public:
         prepareVariadic();
         emitVariadicHead();
         if (!fresh_) gap();
-        // Variables locales : déclarées en tête, avec leur valeur initiale.
-        for (const std::string& id : va_.locals) {
-            const VarInfo& v = va_.vars.at(id);
-            // Aucun accès câblé : rien ne s'en sert — sauf une commande qu'une structure d'événements écoute (format 46).
-            if (v.liveReads + v.liveWrites == 0 && !(listened_.count(id) && live(v) && controlOf(v))) continue;
+        // Variables locales : déclarées en tête, avec leur valeur initiale, dans l'ordre de la table.
+        for (const Variable& local : vi_.variables) {
+            if (local.scope != "local") continue;
+            const VarInfo& v = va_.vars.at(local.id);
+            // Aucun accès câblé : rien ne s'en sert — sauf une commande dont une structure d'événements (format 46) ou un VI
+            // de rappel (format 50) attend les changements.
+            if (v.liveReads + v.liveWrites == 0 && !(listened_.count(v.id) && live(v) && controlOf(v))) continue;
             if (fresh_) line("// Variables locales");
             if (live(v)) {
                 // Posée sur la face-avant (0.59) : une commande ou un indicateur, qui s'y inscrit le temps de la fonction.
@@ -1049,11 +1051,13 @@ public:
 
     // La face-avant (0.59) : ce VI est exécuté seul, depuis elle. bound : ses variables qui y sont posées, par leur
     // identifiant ; vrai pour une commande, faux pour un indicateur. Leurs lectures prennent toujours une copie, et la
-    // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. À dire avant writeBody.
-    void setFace(std::map<std::string, bool> bound)
+    // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. called : celles qui ont un VI de rappel (format 50).
+    // À dire avant writeBody.
+    void setFace(std::map<std::string, bool> bound, const std::set<std::string>& called)
     {
         face_ = std::move(bound);
         faced_ = true;
+        listened_.insert(called.begin(), called.end());
     }
 
     // L'en-tête et le source de la variante « face-avant » du VI, une fois son corps écrit : face_<VI>.h et face_<VI>.cpp.
@@ -4285,7 +4289,7 @@ private:
     bool usesGlobals_ = false;                  // le VI lit ou écrit une variable globale
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
     std::map<std::string, bool> face_;          // exécuté depuis sa face-avant (0.59) : ses variables posées ; vrai : une commande
-    std::set<std::string> listened_;            // les variables qu'une structure d'événements du VI écoute (format 46)
+    std::set<std::string> listened_;            // celles dont une structure d'événements, un VI de rappel attend les changements
     const GlobalsPanel* panel_ = nullptr;       // les variables globales que l'IHM du programme montre ; nul : aucune
     // Ce VI se sert des globales, et fl_globals.h inclut fl_panel.h : son source prend les définitions de la face-avant.
     bool panelGlobals() const { return usesGlobals_ && panel_ && panel_->live; }
@@ -5637,6 +5641,135 @@ static GeneratedFile generatePanelTypes(const Project& project, const ProjectAna
     return {"fl_panel_types.h", h};
 }
 
+// Les en-têtes de la bibliothèque d'exécution que demande une valeur de ce type : une matrice, une image, un son.
+static void valueHeaders(Type t, std::set<std::string>& headers)
+{
+    if (t.base == Base::Matrix || ((hasItem(t) || isDict(t)) && t.item == Base::Matrix)) headers.insert("fl_algebra.h");
+    if (needsImage(t)) headers.insert("fl_image.h");
+    if (needsSound(t)) headers.insert("fl_sound.h");
+}
+
+// fl_rappels.cpp (format 50 des VI) : les VI de rappel de l'IHM. Une fonction par commande, qui appelle ses VI de rappel
+// dans l'ordre de ses éléments, et la table qui les donne à la bibliothèque d'exécution (flrt::Callbacks, fl_events.h) :
+//
+//   namespace {
+//
+//   // « consigne » : valeur changée. VI de rappel : « Noter », « Doubler ».
+//   void rappel_1(const flrt::EventTaken& evenement)
+//   {
+//       const double valeur = flrt::event_value<double>(evenement.value());
+//       vi_Noter(evenement.source(), flrt::text_of(valeur), evenement.time());
+//       vi_Doubler(valeur);
+//   }
+//
+//   flrt::Callbacks rappels({
+//       {"v2", rappel_1}   // « consigne »
+//   }, true);
+//
+//   }  // namespace
+//
+// Un VI de rappel est appelé comme un sous-VI dont rien ne serait câblé : celles de ses entrées qui portent un nom convenu
+// (callbackInput, view.h) reçoivent l'événement, les autres leur valeur initiale, et ses sorties une variable que rien ne
+// lit. La table est inscrite avant main, comme la file d'une structure d'événements. callbacks.runs : un VI du programme
+// exécute l'IHM ; la table attend alors aussi « fenêtre fermée », qui finit « Exécuter l'IHM ». face : ce que l'IHM
+// demande à fl_panel.h, qui lit la valeur d'un événement comme sa commande l'a lue.
+static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis& analysis, const IhmCallbacks& callbacks, const FaceMain& face)
+{
+    std::set<std::string> headers, callees;
+    std::string functions;
+    std::vector<std::pair<std::string, std::string>> lines;   // une ligne de la table, son commentaire
+    for (std::size_t k = 0; k < callbacks.rows.size(); ++k) {
+        const IhmCallback& row = callbacks.rows[k];
+        const std::string function = "rappel_" + std::to_string(k + 1);
+        const std::string type = cppType(row.type);
+        valueHeaders(row.type, headers);
+        bool value = false, before = false, read = false;   // ce que ses VI lisent de l'événement
+        std::string body;
+        std::vector<std::string> said;
+        for (std::size_t c = 0; c < row.vis.size(); ++c) {
+            const ViInterface& ci = analysis.vis.at(row.vis[c]).iface;
+            callees.insert(ci.funcName + ".h");
+            said.push_back("« " + commentText(row.vis[c]) + " »");
+            const std::string prefix = "a" + std::to_string(c + 1) + "_";
+            std::vector<std::string> args;
+            for (const Terminal& t : ci.inputs) {
+                valueHeaders(t.type, headers);
+                std::string given;
+                const CallbackInput role = callbackInput(t.name);
+                if (role == CallbackInput::Source) {
+                    given = "evenement.source()";
+                    read = true;
+                } else if (role == CallbackInput::Time) {
+                    given = convert("evenement.time()", Type::I32, t.type);
+                    read = true;
+                } else if (role == CallbackInput::Value || role == CallbackInput::Before) {
+                    // Du type de la commande : tel quel, converti comme sur un fil, ou écrit en texte comme par « Afficher ».
+                    const std::string taken = role == CallbackInput::Before ? "avant" : "valeur";
+                    (role == CallbackInput::Before ? before : value) = true;
+                    given = row.type == t.type || convertible(row.type, t.type) ? convert(taken, row.type, t.type) : "flrt::text_of(" + taken + ")";
+                } else {
+                    given = unparenthesized(literal(t.def, t.type, t.base));
+                }
+                if (!t.inout) {
+                    args.push_back(given);
+                    continue;
+                }
+                // Une entrée et sortie : le VI la reçoit par référence.
+                body += "    " + std::string(cppType(t.type)) + " " + prefix + t.ident + " = " + unparenthesized(given) + ";\n";
+                args.push_back(prefix + t.ident);
+            }
+            for (const Terminal& t : ci.outputs) {
+                if (t.inout) continue;
+                valueHeaders(t.type, headers);
+                body += "    " + std::string(cppType(t.type)) + " " + prefix + t.ident + "{};   // sa sortie « " + commentText(t.name) + " », que rien ne lit\n";
+                args.push_back(prefix + t.ident);
+            }
+            body += "    " + (ci.callName.empty() ? ci.funcName : ci.callName) + "(" + join(args, ", ") + ");\n";
+        }
+        const std::string named = "« " + commentText(row.name) + " »" + (row.global ? ", une variable globale" : "");
+        functions += "// " + named + " : valeur changée. VI de rappel : " + join(said, ", ") + ".\n";
+        functions += "void " + function + "(const flrt::EventTaken&" + (value || before || read ? " evenement" : "") + ")\n{\n";
+        if (value) functions += "    const " + type + " valeur = flrt::event_value<" + type + ">(evenement.value());\n";
+        if (before) functions += "    const " + type + " avant = flrt::event_value<" + type + ">(evenement.before());\n";
+        functions += body + "}\n\n";
+        lines.push_back({"{" + cppStringLiteral(row.id) + ", " + function + "}", named});
+    }
+
+    std::string s = banner("les VI de rappel de l'IHM du projet « " + project.name + " » : ce que l'utilisateur règle dans la fenêtre appelle un VI.");
+    if (usesComplex(analysis)) s += kComplexDefine;
+    if (usesDicts(analysis)) s += kDictDefine;
+    if (usesTasks(project)) s += kTasksDefine;
+    s += face.defines;
+    s += "#include \"fl_runtime.h\"\n#include \"fl_panel.h\"\n";
+    for (const std::string& header : headers) s += "#include \"" + header + "\"\n";
+    s += "#include \"fl_events.h\"\n";
+    // Comme le source d'un VI : les types du projet, ses macros, puis les VI appelés.
+    if (!analysis.types.empty()) s += "#include \"fl_types.h\"\n";
+    if (face.types) s += "#include \"fl_panel_types.h\"\n";
+    if (!project.macros.empty()) s += "#include \"fl_macros.h\"\n";
+    for (const std::string& callee : callees) s += "#include \"" + callee + "\"\n";
+    s += "\nnamespace {\n\n" + functions;
+    const std::string closes = callbacks.runs ? "true" : "false";
+    if (lines.empty()) {
+        s += "// Aucune commande de l'IHM n'a de VI de rappel : la table n'attend que « fenêtre fermée », qui finit « Exécuter l'IHM ».\n";
+        s += "// Inscrite avant main, elle l'apprend même si la fenêtre est fermée avant que le diagramme n'exécute l'IHM.\n";
+        s += "flrt::Callbacks rappels({}, " + closes + ");\n";
+    } else {
+        s += "// La table des VI de rappel : une ligne par commande. Inscrite avant main, elle reçoit ce que fait l'utilisateur dès\n";
+        s += "// que la fenêtre est ouverte ; rien n'est appelé tant que le diagramme n'exécute pas l'IHM.\n";
+        std::size_t width = 0;
+        for (std::size_t k = 0; k < lines.size(); ++k) width = (std::max)(width, lines[k].first.size() + (k + 1 < lines.size() ? 1 : 0));
+        s += "flrt::Callbacks rappels({\n";
+        for (std::size_t k = 0; k < lines.size(); ++k) {
+            const std::string text = lines[k].first + (k + 1 < lines.size() ? "," : "");
+            s += "    " + text + std::string(width - text.size(), ' ') + "   // " + lines[k].second + "\n";
+        }
+        s += "}, " + closes + ");" + (callbacks.runs ? "   // et « fenêtre fermée », qui finit « Exécuter l'IHM »" : "   // rien n'exécute l'IHM : aucun VI n'est appelé") + "\n";
+    }
+    s += "\n}  // namespace\n";
+    return {"fl_rappels.cpp", s};
+}
+
 bool generateProject(const Project& project, const ProjectAnalysis& analysis, GeneratedProject& out, std::string& err, const std::string& face, bool ihm)
 {
     out = GeneratedProject();
@@ -5682,14 +5815,15 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     for (const std::string& vi : fromCode)
         for (const std::string& name : analysis.closure(vi))
             if (std::find(needed.begin(), needed.end(), name) == needed.end()) needed.push_back(name);
-    for (const std::string& vi : needed) {
-        if (!analysis.vis.at(vi).ok) {
-            const Vi& v = project.vis.at(vi);
-            err = (v.isMember() ? "Le membre « " + v.member + " » de la classe « " + v.cls + " »" : "Le VI « " + vi + " »") +
-                  " contient des erreurs : corrigez-les avant de générer le code.";
-            return false;
-        }
-    }
+    const auto sound = [&](const std::string& vi) {
+        if (analysis.vis.at(vi).ok) return true;
+        const Vi& v = project.vis.at(vi);
+        err = (v.isMember() ? "Le membre « " + v.member + " » de la classe « " + v.cls + " »" : "Le VI « " + vi + " »") +
+              " contient des erreurs : corrigez-les avant de générer le code.";
+        return false;
+    };
+    for (const std::string& vi : needed)
+        if (!sound(vi)) return false;
 
     // L'IHM du programme (0.61) : la face-avant du VI principal, dans la fenêtre du programme. Son point d'entrée est celui
     // d'un VI exécuté seul, qui ouvre lui-même sa fenêtre. Une vue web, si le projet en choisit une (view.h), passe avant
@@ -5720,6 +5854,25 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     }
     const bool faced = !face.empty() || window;
     out.exeName = face.empty() ? executableName(project) : faceFile(analysis.vis.at(root).iface);
+    // Les VI de rappel de l'IHM (format 50 des VI) : ceux de la vue web, sinon ceux de la face-avant du VI d'où part le
+    // programme. Ils entrent dans le programme avec les VI qu'ils appellent, après les autres. Sans IHM, aucun.
+    IhmCallbacks callbacks;
+    if (faced) {
+        callbacks = ihmCallbacks(project, analysis, root, view ? &links : nullptr);
+        if (!callbacks.errors.empty()) {
+            err = (view ? std::string() : "Sur la face-avant du VI « " + root + " », ") + callbacks.errors.front().message;
+            return false;
+        }
+        for (const IhmCallback& row : callbacks.rows) {
+            for (const std::string& vi : row.vis) {
+                for (const std::string& name : analysis.closure(vi)) {
+                    if (std::find(needed.begin(), needed.end(), name) != needed.end()) continue;
+                    if (!sound(name)) return false;
+                    needed.push_back(name);
+                }
+            }
+        }
+    }
     // Ce que l'IHM lie : les variables du VI d'où part le programme, et les variables globales du projet qu'elle montre —
     // celles que la vue web nomme, ou celles posées sur la face-avant de ce VI. Tous les VI du programme lisent et écrivent
     // alors ces globales à travers elle (GlobalsPanel). Sans IHM, aucune : le code est celui d'un programme console.
@@ -5757,8 +5910,11 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     if (faced) {
         for (const PanelItem& item : project.vis.at(root).panel)
             if (!view && !item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
+        std::set<std::string> called;
+        for (const IhmCallback& row : callbacks.rows)
+            if (!row.global) called.insert(row.id);
         ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel, panelProps);
-        gen.setFace(faceMain.bound);
+        gen.setFace(faceMain.bound, called);
         gen.writeBody();
         for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
     }
@@ -5812,6 +5968,11 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     for (GeneratedFile& f : viFiles) {
         if (endsWith(f.name, ".cpp")) out.sources.push_back(f.name);
         out.files.push_back(std::move(f));
+    }
+    // La table des VI de rappel (format 50 des VI), dès que l'IHM en a, ou qu'un VI du programme l'exécute.
+    if (faced && (!callbacks.rows.empty() || callbacks.runs)) {
+        out.files.push_back(callbacksFile(project, analysis, callbacks, faceMain));
+        out.sources.push_back(out.files.back().name);
     }
 
     if (!project.macros.empty()) out.files.push_back(generateMacros(project));

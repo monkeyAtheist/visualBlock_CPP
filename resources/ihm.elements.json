@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. docs/architecture.md, § 4, « La table des éléments », dit le reste.",
+  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). Un diagramme lit et écrit ces réglages pendant que le programme tourne (le nœud « Propriétés ») ; « live » : false sur un réglage : il est fixé quand la fenêtre se dessine, et se lit sans s'écrire. « events » : ce que fait l'utilisateur d'un élément lié à une commande, et la clé de l'élément qui nomme le VI du projet appelé alors, son VI de rappel (« on » : sa valeur a changé). docs/architecture.md, § 4, « La table des éléments », dit le reste.",
 
   "colors": [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]],
 
@@ -97,6 +97,10 @@
   },
 
   "common": ["x", "y", "w", "h", "tab", "dimmed", "invisible", "in", "page"],
+
+  "events": {
+    "on":        { "name": "Au changement", "hint": "Le VI du projet appelé à chaque fois que l'utilisateur règle cette commande, ou choisit ici un onglet, un article, pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements ») : son VI de rappel." }
+  },
 
   "forms": {
     "button": { "name": "Bouton", "a": "un bouton", "since": 2, "size": [120, 0], "keys": ["text", "action", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "action": "latch-release", "bold": true } },

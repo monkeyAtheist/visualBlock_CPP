@@ -18,7 +18,7 @@
 //
 // Les variables du VI sont dans doc.variables : { id, name, type, scope, default }. Un nœud « var » est
 // un accès à l'une d'elles, ou à une variable globale du projet : props.var donne son identifiant,
-// props.access vaut 'read' ou 'write'. Une variable du VI n'existe que tant qu'un nœud y accède.
+// props.access vaut 'read' ou 'write'. Une variable du VI n'existe que tant que quelque chose s'en sert (voir usesOf).
 
 import { emit } from './events.js';
 import { clamp, snap, clone } from './util.js';
@@ -43,6 +43,12 @@ export function setGlobalsProvider(fn) {
 function knownGlobalsOf(project) {
   const list = globalsOf(project);
   return Array.isArray(list) ? list : null;
+}
+// Les VI de rappel que la vue web du projet donne aux variables d'un VI (format 7 des vues) : [{ element, var, on }].
+// Fournis de même ; rien, pour un VI qui n'est pas le VI principal.
+let viewCallbacksOf = () => [];
+export function setViewCallbacksProvider(fn) {
+  viewCallbacksOf = fn;
 }
 
 export const SCOPES = { local: 'locale', in: 'entrée du VI', out: 'sortie du VI', inout: 'entrée et sortie du VI', global: 'globale' };
@@ -173,6 +179,9 @@ function normalizePanel(panel) {
 }
 
 export const panelKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g:' + item.global : 'd:' + item.id);
+// La clé sous laquelle un décor nomme la variable qu'il règle quand on s'en sert : celle de l'onglet montré, celle de
+// l'article choisi ; rien pour un autre élément.
+const tellerOf = (item) => (item.var || item.global ? undefined : { tabs: 'pageVar', menu: 'menuVar' }[item.kind]);
 
 // Les nœuds « Propriétés » d'un diagramme, structures comprises, qui visent par son ID un élément de la vue web parmi ids.
 export function aimedAt(nodes, ids) {
@@ -1013,10 +1022,65 @@ export class Doc {
     for (const node of this.propsOn(from)) aimAt(this, node, to);
   }
 
-  // Une variable sert tant qu'un nœud y accède, qu'un registre travaille sur elle, qu'une structure d'événements
-  // l'écoute ou qu'un nœud « Propriétés » vise son élément.
-  usesOf(id) {
+  // Les VI de rappel d'une variable de ce VI (format 50), [{ item, on }] : celui que nomme son élément, sur la face-avant, et
+  // ceux des onglets et des barres de menus qui la règlent. L'IHM les appelle quand l'utilisateur la règle : la commande sert
+  // au VI sans qu'aucun nœud y accède. Rien d'un élément que la face-avant ne montre pas.
+  callbacksOn(id) {
+    if (!this.variable(id)) return [];
+    return this.panel.filter((it) => it.on && !it.hidden && (it.var || it[tellerOf(it)]) === id).map((it) => ({ item: panelKey(it), on: it.on }));
+  }
+
+  // Celui que lui donne la vue web du projet, quand ce VI en est le principal : l'élément et le VI, ou null. Un élément nomme
+  // sa variable par son identifiant, ou par son nom si aucune n'a cet identifiant.
+  viewCallbackOn(id) {
+    const v = this.variable(id);
+    return (v && viewCallbacksOf(this).find((c) => c.var === id || (c.var === v.name && !this.variable(c.var)))) || null;
+  }
+
+  // Celui de l'élément de « from » passe à « to » (deux variables n'en font plus qu'une), si c'est une commande que la
+  // face-avant montre et qui n'en a pas. Rend le nom de celui qui se perd, ou null.
+  retargetCallback(from, to) {
+    const own = this.panelItem('v:' + from);
+    const name = own && !own.hidden && own.on;
+    if (!name) return null;
+    delete own.on;
+    const { key, item, control } = this.onFace(to);
+    if (!control || item?.hidden || (item?.on && item.on !== name)) return name;
+    this.setPanelItem(key, { on: name });
+    return null;
+  }
+
+  // Des onglets, une barre de menus qui réglaient « from » règlent « to » (deux variables n'en font plus qu'une). Une
+  // variable locale, une globale que la face-avant n'avait pas y vient alors sans se montrer.
+  retargetTellers(from, to) {
+    const tellers = this.panel.filter((it) => it[tellerOf(it)] === from);
+    if (!tellers.length) return;
+    for (const it of tellers) it[tellerOf(it)] = to;
+    const { key, item, always } = this.onFace(to);
+    if (!item && !always) this.setPanelItem(key, { role: this.onFace(from).control && !this.resolve(to)?.const ? 'control' : null, hidden: true });
+  }
+
+  // Une variable du VI, ou une globale du projet, sur la face-avant : la clé de son élément, l'élément s'il est posé ou
+  // réglé, si l'utilisateur la règle, et si elle y a toujours sa place (une entrée, une sortie).
+  onFace(id) {
+    const v = this.variable(id);
+    const key = (v ? 'v:' : 'g:') + id;
+    const item = this.panelItem(key);
+    const always = !!v && v.scope !== 'local';
+    return { key, item, always, control: always ? v.scope !== 'out' : item?.role === 'control' };
+  }
+
+  // Combien de fois le diagramme se sert de la variable : les nœuds qui y accèdent, les registres qui travaillent sur elle,
+  // les cadres qui l'écoutent, les nœuds « Propriétés » qui visent son élément. Le demander ne change rien à l'affichage,
+  // à la différence de firstListener.
+  usesOnDiagram(id) {
     return this.accesses(id).length + this.registersOn(id).length + this.listenersOf(id).length + this.propsOn(id).length;
+  }
+
+  // Une variable sert tant que le diagramme s'en sert, ou que son élément a un VI de rappel, sur la face-avant ou sur la
+  // vue web.
+  usesOf(id) {
+    return this.usesOnDiagram(id) + this.callbacksOn(id).length + (this.viewCallbackOn(id) ? 1 : 0);
   }
 
   // Variable de ce VI à laquelle doit accéder un nœud venu d'ailleurs (collé, dupliqué), d'après la
@@ -1219,7 +1283,7 @@ export class Doc {
     this.touch();
   }
 
-  // Retire les variables du VI auxquelles plus aucun nœud n'accède.
+  // Retire les variables du VI dont plus rien ne se sert.
   pruneVariables() {
     const used = new Set();
     for (const { node } of this.index().nodes.values()) {
@@ -1230,6 +1294,7 @@ export class Doc {
       for (const e of listenedBy(node)) used.add(e.var);   // une commande qu'une structure d'événements écoute (format 46)
       if (aimedBy(node)) used.add(aimedBy(node));          // une variable que vise un nœud « Propriétés » de l'IHM (format 47)
     }
+    for (const { id } of this.variables) if (this.callbacksOn(id).length || this.viewCallbackOn(id)) used.add(id);   // une commande qui a un VI de rappel (format 50)
     this.variables = this.variables.filter((v) => used.has(v.id));
     // Sur la face-avant (0.59), l'élément d'une variable part avec elle. Celui d'une globale part avec la globale, quand
     // le projet l'a retirée : il ne tient pas à un accès du diagramme. Tant que le projet n'est pas connu, il reste.
@@ -1246,8 +1311,8 @@ export class Doc {
   // une du VI (has(identifiant)), ni une globale posée sur la face-avant.
   dropStrayTellers(has) {
     for (const it of this.panel) {
-      const key = it.var || it.global ? '' : { tabs: 'pageVar', menu: 'menuVar' }[it.kind];
-      if (key && it[key] && !has(it[key]) && !this.panel.some((x) => x.global === it[key])) delete it[key];
+      const key = tellerOf(it);
+      if (it[key] && !has(it[key]) && !this.panel.some((x) => x.global === it[key])) delete it[key];
     }
   }
 

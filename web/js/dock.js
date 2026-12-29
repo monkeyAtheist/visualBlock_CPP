@@ -6,6 +6,7 @@ import {
   reportError, sendInput, pageDoc, openViMacrosByName,
 } from './store.js';
 import { focusMacroRow } from './macros.js';
+import { editElement } from './face.js';
 import { api } from './api.js';
 import { toast } from './dialogs.js';
 import { highlighted } from './editor.js';
@@ -332,7 +333,8 @@ function renderProjectErrors(root, project, titled) {
           : /macro/i.test(d.message) ? 'macros' : /globale/i.test(d.message) ? 'globals' : null;
     root.append(h('button', {
       class: 'diag ' + d.severity,
-      title: d.file ? `Ouvrir code/${d.file} à la ligne ${d.line}` : row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.vi ? 'Afficher le bloc concerné'
+      title: d.file ? `Ouvrir code/${d.file} à la ligne ${d.line}` : row >= 0 ? `Afficher la ligne ${row + 1} des macros ${d.vi ? 'du VI' : 'du projet'}` : d.element ? 'Afficher l\'élément concerné, sur la face-avant du VI'
+        : d.vi ? 'Afficher le bloc concerné'
         : page === 'macros' ? 'Ouvrir la page des macros' : page === 'types' ? 'Ouvrir la page des types' : page === 'view' ? 'Ouvrir la vue web, sur l\'élément concerné'
           : page ? 'Ouvrir la page des variables globales' : '',   // une faute de macro sans ligne
       onclick: async () => {
@@ -357,6 +359,7 @@ function renderProjectErrors(root, project, titled) {
         if (!d.vi) return;
         try {
           await openVi(project, d.vi);
+          if (d.element) editElement(activeDoc(), d.element);
           if (d.node) view.focusNode(d.node);
           // Une ligne d'un nœud de code : son texte s'ouvre, la ligne sélectionnée.
           if (d.node && d.line > 0) view.editCodeAt(d.node, d.line);

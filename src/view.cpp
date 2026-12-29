@@ -20,12 +20,13 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 8 : une vue qui a un tableur ou un arbre (« table », « tree ») ; 7 : pris d'avance, pour les VI de rappel d'un élément ;
-// 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une
-// forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une
-// vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui
-// a des éléments (« items ») ; 1 : une page écrite à la main.
+// 8 : une vue qui a un tableur ou un arbre (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel
+// (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se
+// sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des
+// éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ;
+// 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
 const int kViewFormat = 8;
+const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
@@ -926,6 +927,20 @@ void readItems(View& view, const Json& list, const std::string& model)
             const bool head = std::any_of(std::begin(kHead), std::end(kHead), [&](const char* k) { return m.first == k; });
             if (!head && !m.second.isNull()) data.set(m.first, m.second);
         }
+        // Son VI de rappel (format 7) : le nom d'un VI, sur un élément lié — des onglets et une barre de menus compris, que
+        // l'on règle en y choisissant. Sur un autre décor, ou sous un nom qu'un VI ne peut pas porter, la clé est écartée,
+        // et on le dit ; le VI existe-t-il, convient-il : l'analyse le dit.
+        if (data.has(kPanelOn)) {
+            const std::string on = data[kPanelOn].isString() ? trim(data[kPanelOn].asString()) : std::string();
+            const bool settles = !decor || decorBinds(kind);
+            if (settles && isValidName(on)) {
+                data.set(kPanelOn, Json(on));
+            } else {
+                view.remarks.push_back(model + " : le VI de rappel de l'élément " + (item.id.empty() ? "(" + viewKindName(kind) + ")" : "« " + item.id + " »") +
+                                       " (« on ») est ignoré : " + (settles ? "ce n'est pas le nom d'un VI." : "ce décor ne règle aucune commande."));
+                data.remove(kPanelOn);
+            }
+        }
         item.data = std::move(data);
         view.items.push_back(std::move(item));
     }
@@ -1181,6 +1196,8 @@ Json viewModel(const View& view)
     int format = view.hasItems ? 2 : 1;
     if (!view.screens.empty()) format = 3;
     for (const ViewItem& item : view.items) format = (std::max)(format, kindSince(item.kind));
+    for (const ViewItem& item : view.items)
+        if (!item.data[kPanelOn].asString().empty()) format = (std::max)(format, kViewCallbacks);
     j.set("format", Json(format));
     j.set("window", view.window);
     if (!view.page.empty()) j.set("page", Json(view.page));
@@ -1594,6 +1611,7 @@ void checkView(const Project& project, ProjectAnalysis& result)
     ViewLinks links;
     const bool read = checkViewLinks(project, result, links);
     checkIhmProps(project, result, read ? &links : nullptr);
+    checkIhmCallbacks(project, result, read ? &links : nullptr);
 }
 
 // --- Les propriétés des éléments de l'IHM (format 47 des VI) ---
@@ -1890,6 +1908,274 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             }
         });
     }
+}
+
+// --- Les VI de rappel de l'IHM (format 50 des VI, format 7 des vues) ---
+
+const char* const kBlockIhmRun = "ihm.run";
+const char* const kBlockIhmProcess = "ihm.process";
+
+CallbackInput callbackInput(const std::string& name)
+{
+    // Sans égard aux majuscules sans accent, ni à l'apostrophe qu'on a tapée.
+    std::string said = toLowerAscii(trim(name));
+    for (std::size_t at = said.find("\xE2\x80\x99"); at != std::string::npos; at = said.find("\xE2\x80\x99", at)) said.replace(at, 3, "'");
+    if (said == "source" || said == "source de l'événement") return CallbackInput::Source;
+    if (said == "valeur") return CallbackInput::Value;
+    if (said == "avant" || said == "valeur d'avant") return CallbackInput::Before;
+    if (said == "instant" || said == "instant (ms)") return CallbackInput::Time;
+    return CallbackInput::None;
+}
+
+bool callbackTakes(Type command, Type input)
+{
+    return command == input || convertible(command, input) || input == Type::String;
+}
+
+namespace {
+
+// Le premier VI, parmi « root » et ceux qu'il appelle, dont le diagramme a ce bloc ; vide : aucun.
+std::string blockHolder(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const char* block)
+{
+    for (const std::string& name : analysis.closure(root)) {
+        const auto vi = project.vis.find(name);
+        if (vi == project.vis.end()) continue;
+        bool found = false;
+        forEachNode(vi->second.diagram, [&](const Node& n) { found = found || n.type == block; });
+        if (found) return name;
+    }
+    return std::string();
+}
+
+// Pourquoi ce VI ne peut pas être un VI de rappel du programme qui part de « root », quelle que soit la commande ; vide
+// s'il le peut. La phrase suit « nomme le VI de rappel « X » : ».
+std::string callbackRefusal(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const std::string& name)
+{
+    const Vi& vi = project.vis.at(name);
+    const ViInterface& iface = analysis.vis.at(name).iface;
+    if (iface.generic) return "c'est un VI générique, dont le type T vient de chaque appel : l'IHM ne lui en donne pas.";
+    if (!vi.overload.empty() || iface.overloads.size() > 1)
+        return "c'est une surcharge de la fonction « " + (iface.fn.empty() ? name : iface.fn) + " » : l'IHM ne choisit pas entre elles.";
+    if (iface.repeatedInput() || iface.repeatedOutput())
+        return "il a une entrée ou une sortie répétable : l'IHM ne sait pas combien lui en donner.";
+    const bool texted = std::any_of(iface.inputs.begin(), iface.inputs.end(), [](const Terminal& t) { return t.texted; });
+    if (iface.callSite || texted)
+        return "il lit le lieu de son appel ou le texte de ses arguments (« Lieu de l'appel », « Texte de l'argument ») : l'IHM ne l'appelle d'aucun diagramme.";
+    if (name == root) return "c'est le VI d'où part le programme : il s'exécute déjà, et c'est lui qui exécute l'IHM.";
+    const std::vector<std::string> called = analysis.closure(name);
+    if (std::find(called.begin(), called.end(), root) != called.end()) return "il appelle le VI « " + root + " », d'où part le programme, qui s'exécute déjà.";
+    if (const std::string holder = blockHolder(project, analysis, name, kBlockIhmRun); !holder.empty())
+        return "il exécute l'IHM (bloc « Exécuter l'IHM »" + (holder == name ? std::string() : ", dans le VI « " + holder + " »") +
+               "), et c'est elle qui l'appelle. Dans un VI de rappel, « Quitter l'IHM » rend la main à celui qui l'exécute.";
+    const auto value = [](Type t) { return isValueBase(t.base) && !isGeneric(t); };
+    for (const Terminal& t : iface.inputs) {
+        const std::string said = "son entrée « " + t.name + " » (" + typeLabel(t.type) + ")";
+        switch (callbackInput(t.name)) {
+            case CallbackInput::Source:
+                if (!(t.type == Type::String)) return said + " reçoit le nom de la commande : il lui faut le type texte.";
+                break;
+            case CallbackInput::Time:
+                if (!convertible(Type::I32, t.type)) return said + " reçoit l'instant du geste, en millisecondes : il lui faut un type de nombre.";
+                break;
+            default:
+                if (!value(t.type)) return said + " ne reçoit rien de l'IHM : un VI de rappel n'a pour entrées et pour sorties que des valeurs.";
+                break;
+        }
+    }
+    for (const Terminal& t : iface.outputs)
+        if (!value(t.type))
+            return "sa sortie « " + t.name + " » (" + typeLabel(t.type) + ") ne va nulle part : un VI de rappel n'a pour entrées et pour sorties que des valeurs.";
+    return std::string();
+}
+
+}  // namespace
+
+bool runsIhm(const Project& project, const ProjectAnalysis& analysis, const std::string& root)
+{
+    return !blockHolder(project, analysis, root, kBlockIhmRun).empty() || !blockHolder(project, analysis, root, kBlockIhmProcess).empty();
+}
+
+IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const ViewLinks* links)
+{
+    IhmCallbacks out;
+    const auto found = project.vis.find(root);
+    const auto analysed = analysis.vis.find(root);
+    if (found == project.vis.end() || analysed == analysis.vis.end()) return out;
+    const Vi& vi = found->second;
+    const ViAnalysis& va = analysed->second;
+    out.runs = runsIhm(project, analysis, root);
+
+    // Les éléments qui nomment un VI de rappel, dans leur ordre : la variable qu'ils montrent, son rôle, et comment on
+    // les dit — sur une face-avant, par le nom de leur variable, ou par l'ID d'un décor ; sur une vue, par leur nom et leur
+    // sorte. Pour des onglets, c'est la variable qui dit l'onglet montré ; pour une barre de menus, celle qui reçoit
+    // l'article choisi.
+    struct Named {
+        std::string var;
+        bool global = false;
+        bool control = false;
+        std::string on;
+        std::string said;
+        std::string element;   // sa clé pour l'éditeur, sur une face-avant
+        std::string teller;    // sur une face-avant, la sorte du décor qui règle la variable : « tabs », « menu »
+    };
+    std::vector<Named> named;
+    std::string ihm;   // l'IHM, telle qu'on la dit en tête d'une phrase
+    // Des onglets, une barre de menus qui ne sont liés à rien : leur VI ne sera jamais appelé.
+    const auto untold = [&](const Named& n, bool menu) {
+        out.warnings.push_back({n.said + " nomme le VI de rappel « " + n.on + " », qui ne sera jamais appelé : " +
+                                    (menu ? "aucune variable ne reçoit l'article choisi. Donnez-lui une commande de texte (« Variable de l'article choisi »)."
+                                          : "aucune variable ne dit l'onglet montré. Donnez-leur une commande (« Variable de l'onglet montré »)."),
+                                n.element});
+    };
+    if (links) {
+        if (!project.hasView()) return out;
+        const View& view = project.view;
+        ihm = label(view);
+        const bool any = std::any_of(view.items.begin(), view.items.end(), [](const ViewItem& item) { return !item.data[kPanelOn].asString().empty(); });
+        // Une page écrite à la main qui garde des éléments : rien ne dit au programme quelle variable chacun règle.
+        if (any && !view.drawn())
+            out.warnings.push_back({ihm + " est écrite à la main : les VI de rappel de ses éléments (« on ») ne sont pas appelés. Ils le sont dans une vue dessinée.", {}});
+        if (!view.drawn()) return out;
+        for (const ViewItem& item : view.items) {
+            Named n;
+            n.on = item.data[kPanelOn].asString();
+            if (n.on.empty()) continue;
+            n.said = ihm + " : l'élément « " + item.id + " » (" + viewKindName(item.kind) + ")";
+            const std::map<std::string, std::string>& bound = item.kind == "tabs" ? links->paged : item.kind == "menu" ? links->picked : links->shown;
+            const auto shown = bound.find(item.id);
+            if (shown == bound.end()) {
+                // Un élément qui n'est lié à rien : viewLinks le dit. Des onglets, une barre de menus s'en passent d'ordinaire.
+                if (decorBinds(item.kind) && item.var.empty()) untold(n, item.kind == "menu");
+                continue;
+            }
+            n.var = shown->second;
+            const auto local = links->bound.find(n.var);
+            const auto global = links->globals.find(n.var);
+            if (local == links->bound.end() && global == links->globals.end()) continue;
+            n.global = local == links->bound.end();
+            n.control = n.global ? global->second : local->second;
+            named.push_back(std::move(n));
+        }
+    } else {
+        // Un VI qui ne s'exécute pas seul n'a pas de programme qui parte de lui.
+        if (!vi.hasCallbacks() || !faceRefusal(project, analysis, root).empty()) return out;
+        ihm = "La face-avant";
+        const std::map<std::string, bool> bound = faceBindings(vi, va);
+        const LiveGlobals globals = vi.hasPanelGlobals() ? faceGlobals(project, analysis, root).bound : LiveGlobals();
+        for (const PanelItem& item : vi.panel) {
+            Named n;
+            n.on = item.on();
+            if (n.on.empty() || item.data["hidden"].asBool(false)) continue;   // un élément retiré de la face-avant ne se règle pas
+            if (const char* teller = panelTeller(item)) {
+                // La variable qu'il règle n'a pas à se voir : la face-avant l'a, montrée ou non.
+                n.teller = item.data["kind"].asString();
+                n.var = item.data[teller].asString();
+                n.global = !vi.findVariable(n.var);
+                n.said = "Le décor « " + faceDecorSaid(vi, item.id) + " »";
+                n.element = "d:" + item.id;
+            } else {
+                n.global = item.var.empty();
+                n.var = n.global ? item.global : item.var;
+                n.element = (n.global ? "g:" : "v:") + n.var;
+            }
+            const auto role = n.global ? globals.find(n.var) : bound.find(n.var);
+            if (role == (n.global ? globals.end() : bound.end())) {   // rien que la face-avant montre : faceGlobals le dit
+                if (!n.teller.empty()) untold(n, n.teller == "menu");
+                continue;
+            }
+            n.control = role->second;
+            named.push_back(std::move(n));
+        }
+    }
+    if (named.empty()) return out;
+
+    std::map<std::string, std::string> refusals;   // par VI nommé : pourquoi il ne convient à aucune commande ; vide : il convient
+    std::set<std::string> told;                    // ce qui est déjà dit d'un VI
+    for (Named& n : named) {
+        const VarInfo* v = nullptr;
+        if (n.global) {
+            if (const auto g = analysis.globals.find(n.var); g != analysis.globals.end()) v = &g->second;
+        } else if (const auto local = va.vars.find(n.var); local != va.vars.end()) {
+            v = &local->second;
+        }
+        if (!v) continue;
+        if (n.said.empty()) n.said = (n.global ? "La variable globale « " : "« ") + v->name + " »";
+        const std::string names = n.said + " nomme le VI de rappel « " + n.on + " »";
+        if (!project.vis.count(n.on) || !analysis.vis.count(n.on)) {
+            out.errors.push_back({names + ", qui n'existe pas dans le projet. Choisissez-en un autre dans sa fiche (« Au changement »), ou retirez-le.", n.element});
+            continue;
+        }
+        if (!n.control) {
+            out.warnings.push_back({names + ", qui ne sera jamais appelé : " + (links || !n.teller.empty() ? "il montre" : "c'est") + " un indicateur, que l'utilisateur ne règle pas.",
+                                    n.element});
+            continue;
+        }
+        // Sur une vue, viewLinks refuse une variable qui ne convient pas ; sur une face-avant, le décor ne la règle pas.
+        if (!n.teller.empty() && v->type != Type::String && !(n.teller == "tabs" && isNumeric(v->type))) {
+            out.warnings.push_back({names + ", qui ne sera jamais appelé : « " + v->name + " » (" + typeLabel(v->type) + ") " +
+                                        (n.teller == "menu" ? "ne reçoit pas le nom d'un article. Il faut un texte." : "ne dit pas un onglet. Il faut un nombre ou un texte."),
+                                    n.element});
+            continue;
+        }
+        if (!refusals.count(n.on)) refusals[n.on] = callbackRefusal(project, analysis, root, n.on);
+        if (!refusals[n.on].empty()) {
+            // Une fois par VI : ce qui l'écarte ne tient pas à la commande.
+            if (told.insert("refus\n" + n.on).second) out.errors.push_back({names + " : " + refusals[n.on], n.element});
+            continue;
+        }
+        // Sa valeur, et celle d'avant : du type de la commande.
+        for (const Terminal& t : analysis.vis.at(n.on).iface.inputs) {
+            const CallbackInput role = callbackInput(t.name);
+            if ((role != CallbackInput::Value && role != CallbackInput::Before) || callbackTakes(v->type, t.type)) continue;
+            out.errors.push_back({names + ", dont l'entrée « " + t.name + " » (" + typeLabel(t.type) + ") ne reçoit pas sa valeur (" + typeLabel(v->type) +
+                                      ") : donnez à cette entrée ce type, un type où il se convertit, ou le type texte, qui reçoit toute valeur écrite comme par « Afficher ».",
+                                  n.element});
+        }
+        if (const std::string holder = blockHolder(project, analysis, n.on, kBlockIhmProcess); !holder.empty() && told.insert("traite\n" + n.on).second)
+            out.warnings.push_back({names + ", qui traite les événements (bloc « Traiter les événements »" + (holder == n.on ? std::string() : ", dans le VI « " + holder + " »") +
+                                        ") : dans un VI de rappel, ce bloc ne traite rien — les événements attendent que le VI ait fini.",
+                                    n.element});
+        auto row = std::find_if(out.rows.begin(), out.rows.end(), [&](const IhmCallback& r) { return r.global == n.global && r.id == n.var; });
+        if (row == out.rows.end()) {
+            IhmCallback fresh;
+            fresh.id = n.var;
+            fresh.global = n.global;
+            fresh.name = v->name;
+            fresh.type = v->type;
+            out.rows.push_back(std::move(fresh));
+            row = out.rows.end() - 1;
+        }
+        if (!among(row->vis, n.on)) row->vis.push_back(n.on);
+    }
+    if (!out.rows.empty() && !out.runs)
+        out.warnings.push_back({ihm + " a des VI de rappel, et aucun VI du programme n'exécute l'IHM : aucun ne sera appelé. Posez « Exécuter l'IHM » (famille IHM) dans le "
+                                      "diagramme du VI « " + root + " », ou « Traiter les événements » dans sa boucle.",
+                                {}});
+    return out;
+}
+
+void checkIhmCallbacks(const Project& project, ProjectAnalysis& result, const ViewLinks* links)
+{
+    const auto report = [&](const char* severity, const std::string& vi, const IhmRemark& said) {
+        Diagnostic d;
+        d.severity = severity;
+        d.vi = vi;
+        d.message = said.message;
+        d.element = said.element;
+        result.diagnostics.push_back(d);
+    };
+    // La face-avant de chaque VI, comme si le programme partait de lui : c'est le cas du VI principal dont elle est l'IHM,
+    // et de tout VI qu'on exécute seul.
+    for (const auto& kv : project.vis) {
+        if (!kv.second.hasCallbacks()) continue;
+        const IhmCallbacks face = ihmCallbacks(project, result, kv.first, nullptr);
+        for (const IhmRemark& e : face.errors) report("error", kv.first, e);
+        for (const IhmRemark& w : face.warnings) report("warning", kv.first, w);
+    }
+    if (!links) return;
+    const IhmCallbacks view = ihmCallbacks(project, result, project.mainVi, links);
+    for (const IhmRemark& e : view.errors) report("error", std::string(), e);
+    for (const IhmRemark& w : view.warnings) report("warning", std::string(), w);
 }
 
 bool viewNames(const Project& project, const Variable& global)

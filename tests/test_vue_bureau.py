@@ -53,6 +53,7 @@ from test_arrays import strict
 from test_core import cli, node, wire
 from test_evenements import ecoute
 from test_proprietes import prop, tourne as tourne_des_proprietes
+from test_rappels import BARRE, CHOISIES, EN_COMMANDE, FEUILLETS, banc as banc_des_rappels, dessin, execute as execute_l_ihm
 from test_structures import struct as cadres
 from test_face_avant import TYPES, boucle, genere, projet
 from test_globales_ihm import globales
@@ -1913,6 +1914,80 @@ def test_les_gestes_sont_des_evenements_pour_le_diagramme(poste, ecran, tmp_path
     p = joue(ecran, tmp_path / "fermee", sourd, "voir:fin=pas finie\nattendre:300\nfermer")
     assert p.code == 0 and p.reglages == [], (p.reglages, p.erreurs)
     assert "fin = \n" in p.sortie and re.search(r"^tours = \d+$", p.sortie, re.M) and p.duree < 8, (p.sortie, p.duree)
+
+
+# --- les VI de rappel : un geste appelle un VI du projet ------------------------------------------------------------------------
+
+def elements_des_rappels():
+    """La vue du projet d'essai des VI de rappel (tests/test_rappels.py, banc) : une glissière, un champ et un bouton armé,
+    chacun avec le sien ; en face, ce que ces VI écrivent. Le pas de la glissière est grand : un clic en son milieu donne 5,
+    quelle que soit la police, dont les chiffres à côté d'elle prennent leur largeur."""
+    return [{"id": "glisse", "kind": "slider", "var": "g1", "role": "control", "x": 20, "y": 20, "w": 160, "max": 10, "step": 5, "digits": 2, "on": "Doubler"},
+            {"id": "mode", "kind": "field", "var": "g8", "role": "control", "x": 20, "y": 90, "on": "Noter"},
+            {"id": "quitter", "kind": "button", "var": "stop", "x": 20, "y": 170, "w": 150, "text": "Quitter", "on": "Quitter"},
+            {"id": "double", "kind": "field", "var": "g2", "x": 210, "y": 20, "digits": 2},
+            {"id": "dernier", "kind": "text", "var": "g3", "x": 210, "y": 70, "w": 180},
+            {"id": "gestes", "kind": "field", "var": "g4", "x": 210, "y": 120},
+            {"id": "texte", "kind": "text", "var": "g5", "x": 210, "y": 190, "w": 80},
+            {"id": "avant", "kind": "text", "var": "g6", "x": 310, "y": 190, "w": 80}]
+
+
+@a_l_ecran
+def test_les_vi_de_rappel(poste, ecran, tmp_path):
+    """Un VI de rappel (format 50 des VI, format 7 des vues) est appelé depuis une fenêtre de bureau comme depuis la page
+    d'un navigateur : ce qu'on règle prend la file des événements, et le programme appelle le VI ; la fenêtre n'a rien de
+    plus à faire. Régler la glissière appelle le sien avec sa valeur ; un nombre saisi, le sien avec le nom de la
+    commande, sa valeur et celle d'avant ; et la fenêtre montre ce qu'ils écrivent. Le bouton « Quitter », armé, appelle
+    le VI qui quitte l'IHM : « Exécuter l'IHM » rend son code, le diagramme écrit ses sorties et la fenêtre se ferme avec
+    lui. La croix, elle, finit « Exécuter l'IHM » en disant la fenêtre fermée."""
+    d = vue(banc_des_rappels(tmp_path, elements=[], nom="Rappels"), dessin(elements_des_rappels(), w=420, h=260, kind="desktop", end="close"), {})
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    p = joue(ecran, tmp_path / "gestes", exe, """
+        voir:double=0.00
+        clic:glisse@0.5,0.5
+        voir:double=10.00
+        clic:mode
+        taper:3
+        touche:Entrée
+        voir:dernier=mode
+        etat:note
+        clic:quitter
+    """)
+    assert p.code == 0 and p.reglages == ["consigne = 5", "mode = 3", "stop = true (armé)"], (p.reglages, p.erreurs)
+    dit = p.etat("note")["said"]
+    assert (dit["glisse"], dit["double"], dit["gestes"], dit["texte"], dit["avant"]) == ("5.00", "10.00", "1", "3", "0"), dit
+    assert p.sortie == "code = 7\nfermée = false\n" and p.duree < 8, (p.sortie, p.duree)
+    p = joue(ecran, tmp_path / "croix", exe, "voir:double=0.00\nattendre:200\nfermer")
+    assert p.code == 0 and p.reglages == [] and p.sortie == "code = 0\nfermée = true\n" and p.duree < 8, (p.sortie, p.erreurs, p.duree)
+
+
+@a_l_ecran
+def test_le_vi_de_rappel_d_une_barre_de_menus_et_d_onglets(poste, ecran, tmp_path):
+    """Une barre de menus, des onglets d'une fenêtre de bureau appellent le leur comme ceux d'une page : à chaque article
+    choisi, le même deux fois de suite compris, à chaque onglet que l'utilisateur montre. Le VI reçoit le nom de l'article,
+    de l'onglet, et ce qu'il y avait avant."""
+    vus = [e for e in elements_des_rappels() if e["id"] in ("dernier", "gestes", "texte", "avant")]
+    d = vue(banc_des_rappels(tmp_path, elements=[], principal=lambda e: execute_l_ihm(e, CHOISIES), nom="Choix"),
+            {**dessin([BARRE, {**FEUILLETS, "w": 170}, *vus], w=420, h=260, kind="desktop", end="close"), "vars": EN_COMMANDE}, {})
+    assert verifie(d) == (0, [], [])
+    p = joue(ecran, tmp_path / "gestes", construit(poste, d), """
+        voir:feuillets=mesures
+        clic:menus/fichier
+        clic:menus/ouvrir
+        voir:gestes=1
+        clic:menus/fichier
+        clic:menus/ouvrir
+        voir:gestes=2
+        etat:article
+        clic:feuillets/reglages
+        voir:gestes=3
+        etat:onglet
+        fermer
+    """)
+    assert p.code == 0 and p.reglages == ['choix = "ouvrir"', 'choix = "ouvrir"', 'onglet = "reglages"'], (p.reglages, p.erreurs)
+    dits = [[p.etat(nom)["said"][e] for e in ("dernier", "texte", "avant")] for nom in ("article", "onglet")]
+    assert dits == [["choix", "ouvrir", "ouvrir"], ["onglet", "reglages", "mesures"]] and p.sortie == "code = 0\nfermée = true\n", (dits, p.sortie)
 
 
 # --- les propriétés : un réglage que le diagramme écrit rhabille l'élément -----------------------------------------------------

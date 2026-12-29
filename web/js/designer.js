@@ -41,6 +41,7 @@ import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas, lookFields, labelFields, partAt, showPart, keepPart, markParts } from './elementfields.js';
+import { callbackFields, callbackOf, choiceCallback } from './callbacks.js';
 import { idProblem, isItemName } from './doc.js';
 import { firstBranches, formStart } from './treeedit.js';
 import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
@@ -1018,8 +1019,8 @@ function tabClick(page, it) {
 // ------------------------------------------------------------------------------------------------------------------
 
 // Une variable locale de plus dans le VI principal, créée d'ici et posée sur la vue : on dessine une fenêtre sans
-// retourner au diagramme pour chaque valeur qu'elle doit montrer. Une variable n'existe dans un VI que par ses accès
-// (doc.js, pruneVariables) : le sien est posé sur le diagramme, sous ce qui s'y trouve — une écriture pour un indicateur,
+// retourner au diagramme pour chaque valeur qu'elle doit montrer. Une variable n'existe dans un VI que par ce qui s'en
+// sert (doc.js, usesOf) : un accès est posé sur le diagramme, sous ce qui s'y trouve — une écriture pour un indicateur,
 // une lecture pour une commande —, comme le fait la face-avant pour un graphe. Le VI, ouvert s'il ne l'était pas, reste
 // à enregistrer.
 async function newVariable(page) {
@@ -2582,6 +2583,7 @@ function onContext(e) {
   const free = chosenItems(page).filter((item) => !inside.has(item.id));
   const places = new Set(free.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
   const on = places.size === 1 ? [...places][0] : null;
+  const callback = keys.length === 1 ? callbackOf(page.project, it.item) : null;
   // Ce qui est choisi dans un conteneur : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
   const held = outermost(page.model, keys).filter((k) => inside.has(k));
   const holders = new Set(held.map((k) => inside.get(k)));
@@ -2596,6 +2598,7 @@ function onContext(e) {
     { label: 'Mettre devant', action: () => reorder(page, keys, true) },
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
     { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
+    callback ? { label: `Ouvrir son VI de rappel, « ${callback} »`, action: () => openVi(page.project, callback).catch(reportError) } : null,
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     it.decor === 'tabs' && keys.length === 1 ? { key: 'vc-tab-add', label: 'Ajouter un onglet', action: () => addTab(page, it.key) } : null,
     it.decor === 'menu' && keys.length === 1 ? { key: 'vc-menu-add', label: 'Ajouter un menu', action: () => addMenu(menuHost(page), it.key) } : null,
@@ -3068,6 +3071,8 @@ async function takeOver(page) {
         + 'La page est ensuite à vous, dans le sous-onglet « Page » : Filaire ne la récrit plus, et ce que vous changerez au dessin ne s\'y verra pas.',
       'Le dessin est gardé : « Dessinée ici », dans la fiche de la vue, y revient.',
     ];
+    const called = itemsOf(page).filter((it) => it.on).length;
+    if (called) notes.push(`${called} élément${called > 1 ? 's ont' : ' a'} un VI de rappel : une page écrite à la main n'en appelle aucun.`);
     if (disk.present) notes.push(`${TAKEN_PAGE} existe déjà dans le dossier de la vue : il est remplacé` + (edited?.loaded && edited.text !== edited.saved ? ', avec ce que vous y avez écrit sans l\'enregistrer.' : '.'));
     if (taken.scripts) notes.push(`${taken.scripts > 1 ? 'Les scripts des blocs de HTML ne sont pas repris : ils' : 'Le script d\'un bloc de HTML n\'est pas repris : il'} ne s'exécutai${taken.scripts > 1 ? 'en' : ''}t pas dans la fenêtre.`);
     if (hidden) notes.push(`${hidden} élément${hidden > 1 ? 's sont' : ' est'} hors de la fenêtre : ${hidden > 1 ? 'ils restent' : 'il reste'} dans la page, caché${hidden > 1 ? 's' : ''} (« hidden »).`);
@@ -3186,6 +3191,14 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   // fiche montre déjà plus haut.
   const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(page, patches), prefix: 'vi', again, skip });
   if (it.decor) {
+    // Le VI que l'IHM appelle quand l'utilisateur choisit un onglet, un article (callbacks.js) : leur variable le dit au programme.
+    const callback = () => {
+      const bound = variableOf(vars, typeof it.item.var === 'string' ? it.item.var : '');
+      return choiceCallback({
+        kind: it.decor, bound: bound && { name: bound.name, type: bound.type, base: bound.base, control: bound.role === 'control' },
+        project: page.project, root: projectInfo(page.project)?.main, on: it.item.on, prefix: 'vi', set: (vi) => set({ on: vi }),
+      });
+    };
     put(rootEl,
       titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
       h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : holds(it.decor) ? 'Contient des éléments' : it.decor === 'menu' ? 'Menus de la fenêtre' : 'Décor de la vue'),
@@ -3203,9 +3216,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
           + ' : un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, on trace un cadre de sélection.'),
         text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : un panneau sans barre de titre.'));
     } else if (it.decor === 'tabs') {
-      put(rootEl, tabsFields(page, it, vars, set));
+      put(rootEl, tabsFields(page, it, vars, set), callback());
     } else if (it.decor === 'menu') {
-      put(rootEl, menuFields(page, it, vars));
+      put(rootEl, menuFields(page, it, vars), callback());
     } else if (it.decor === 'image') {
       const files = page.files.map((f) => f.path).filter((p) => IMAGES.test(p));
       const now = it.props.src || '';
@@ -3308,7 +3321,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       field('Action mécanique', select('vi-action', action, actionsFor(global).map(([id, label]) => [id, label]), (v) => set({ action: v })),
         global ? 'Quand la valeur change. Sur une variable globale, un bouton commute et ne s\'arme pas : plusieurs VI la lisent, et le premier le désarmerait pour les autres.'
           : 'Quand la valeur change, et si elle revient d\'elle-même : comme dans LabVIEW.'),
-      h('p', { class: 'insp-hint', 'data-key': 'vi-action-hint' }, ACTIONS.find(([id]) => id === action)[2] + (isLatch(action) ? ' À lire dans une boucle.' : '')));
+      h('p', { class: 'insp-hint', 'data-key': 'vi-action-hint' }, ACTIONS.find(([id]) => id === action)[2]
+        + (!isLatch(action) ? '' : callbackOf(page.project, it.item) ? ' Avec son VI de rappel : à la fin de ce VI.' : ' À lire dans une boucle.')));
     if (isKey(it.style)) put(rootEl, text('text', 'Texte du bouton', 'Ce qui est écrit sur le bouton ; vide : le nom de la variable.'));
   }
   if (type === 'bool' && !isKey(it.style)) {
@@ -3342,6 +3356,11 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     put(rootEl, field('Prise en compte', select('vi-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
+  // Le VI que l'IHM appelle quand l'utilisateur règle cette commande (callbacks.js).
+  put(rootEl, callbackFields({
+    project: page.project, root: projectInfo(page.project)?.main, command: control && !it.loose ? { name: it.v.name, type, base: it.v.base } : null,
+    why: it.loose ? 'Lié à aucune variable, cet élément ne règle rien : son VI n\'est pas appelé.' : '', on: it.item.on, prefix: 'vi', set: (name) => set({ on: name }),
+  }));
   put(rootEl, look(), placeFields(page, it, set), actions);
 }
 
