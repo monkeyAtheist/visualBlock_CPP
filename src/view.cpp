@@ -130,13 +130,12 @@ const Json& kindLine(const std::string& kind)
 int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2); }
 
 // Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : aujourd'hui toutes
-// les formes du designer, et ses décors sauf le bloc de HTML, le panneau, les onglets et la barre de menus, qu'une vue de
-// bureau ne peut pas encore avoir (checkDesktop). Une forme que le designer apprend manque ici tant que ce runtime ne la
-// dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer (« fallback »), sinon
-// la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit (checkDesktop).
-// tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
+// les formes du designer, et tous ses décors sauf le bloc de HTML. Une forme que le designer apprend manque ici tant que
+// ce runtime ne la dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer
+// (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
+// (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "select", "text", "list", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto"};
+                                     "select", "text", "list", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto", "panel", "tabs", "menu"};
 
 bool desktopDraws(const std::string& kind)
 {
@@ -173,21 +172,15 @@ void standInDefaults(const std::string& kind, const std::string& other, Json& it
 }
 
 // Les réglages qu'un élément se donne et que la fenêtre de bureau ne dessine pas encore, pour une forme qu'elle dessine :
-// leurs clés, dans l'ordre de la table. Aujourd'hui, son état et son apparence — grisé, invisible ; ses lettres, son fond,
-// sa bordure — ; elle a toujours dessiné la taille et la graisse d'un texte, la taille d'un grand afficheur. Un réglage que
-// le designer apprend et qu'elle ne dessine pas encore se dit ici, comme une forme manque à kDesktopKinds : la vérification
-// en avertit alors (checkDesktop).
+// leurs clés, dans l'ordre de la table. Aucun aujourd'hui — elle a d'abord laissé ceux des éléments gradués, puis l'état et
+// l'apparence d'un élément ; elle les dessine. Un réglage que le designer apprend et qu'elle ne dessine pas encore se dit
+// ici, comme une forme manque à kDesktopKinds : la vérification en avertit alors, sur l'élément (checkDesktop) et sur un
+// nœud « Propriétés » qui l'écrit (checkIhmProps).
 std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
 {
-    std::vector<std::string> skips;
-    for (const char* key : {"dimmed", "invisible", "labelInk", "size", "bold", "italic", "font", "ink", "fill", "border", "borderWidth", "radius"}) {
-        const std::string said = key;
-        const bool drawn = (said == "size" && (kind == "label" || kind == "big")) || (said == "bold" && kind == "label");
-        const Json& value = data[said];
-        const bool idle = value.isNull() || (value.isBool() && !value.asBool() && said != "bold");   // « Grisé : non » ne change rien
-        if (!drawn && !idle) skips.push_back(said);
-    }
-    return skips;
+    (void)kind;
+    (void)data;
+    return {};
 }
 
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
@@ -1007,8 +1000,8 @@ bool desktopReads(const std::string& path)
 
 // Une fenêtre de bureau : le programme la dessine lui-même d'après les éléments de la vue. Ce qui ne vit que dans un
 // navigateur n'y est pas — une page écrite à la main, la feuille de style et le script de l'utilisateur, un bloc de HTML,
-// une image que le runtime ne décode pas. Et ce que cette fenêtre ne dessine pas encore : les panneaux, les onglets et les
-// barres de menus, qu'elle refuse ; un réglage d'un élément, qu'elle laisse (desktopSkips).
+// une image que le runtime ne décode pas. Et, quand il y en a, ce que cette fenêtre ne dessine pas encore : une forme, qu'elle
+// remplace (desktopStandIn) ; un réglage d'un élément, qu'elle laisse (desktopSkips).
 void checkDesktop(View& view)
 {
     if (!view.drawn()) {
@@ -1026,12 +1019,7 @@ void checkDesktop(View& view)
     for (const ViewItem& item : view.items) {
         if (item.kind == "html")
             view.remarks.push_back(label(view) + " : le bloc de HTML « " + item.id + " » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place.");
-        else if (!desktopDraws(item.kind) && (holdsItems(item.kind) || item.kind == "menu")) {
-            // Un cadre à la place d'un conteneur mettrait ses éléments ailleurs, à une place comptée de son intérieur ; à la
-            // place d'une barre de menus, il laisserait le programme sans ses commandes. Mieux vaut le dire que montrer cela.
-            view.problems.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore les panneaux, les onglets ni les barres "
-                                    "de menus. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cet élément.");
-        } else if (!desktopDraws(item.kind)) {
+        else if (!desktopDraws(item.kind)) {
             // La forme qui la remplace, nommée comme dans la palette : un champ qu'on ne règle pas est un afficheur.
             const std::string other = desktopStandIn(item.kind);
             view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa "

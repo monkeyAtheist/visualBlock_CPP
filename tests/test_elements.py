@@ -107,9 +107,8 @@ def test_la_table_se_tient():
                 for role in ROLES:
                     noms = [f for f, _ in fit.get(role, [])]
                     assert nom not in noms or repli in noms, (nom, repli, classe, role)
-    # Un décor que la fenêtre de bureau ne dessine pas encore nomme le cadre, qui l'entoure : c'est ce qu'elle montrerait à sa
-    # place, si la vérification ne refusait pas une telle vue (tests/test_vue_bureau.py).
-    assert {nom: ligne["fallback"] for nom, ligne in decors.items() if "fallback" in ligne} == {"panel": "frame", "tabs": "frame", "menu": "frame"}
+    # Les décors n'en ont pas : la fenêtre de bureau les dessine tous, sauf le bloc de HTML, que rien ne remplace.
+    assert all("fallback" not in ligne for ligne in decors.values())
 
 
 def de_l_editeur():

@@ -147,14 +147,6 @@ const lineOf = (it) => (it.decor ? table.decors?.[it.decor === 'text' ? 'label' 
 // Ce qu'un réglage vaut d'office pour cette ligne : ce qu'elle dit, sinon ce que dit le réglage.
 const defaultIn = (line, key) => line.defaults?.[key] ?? table.keys[key]?.default;
 
-// Ce qu'une fenêtre de bureau laisse d'un élément : l'état et l'apparence qu'il se donne, qu'elle ne dessine pas encore —
-// sauf la taille et la graisse d'un texte, la taille d'un grand afficheur, qu'elle a toujours dessinées. La vérification du
-// projet nomme ces réglages un à un (desktopSkips, src/view.cpp).
-export function plainOnDesktop(it) {
-  const drawn = it.decor === 'label' ? ['size', 'bold'] : it.style === 'big' ? ['size'] : [];
-  return [...STATE, ...LOOK].some((key) => !drawn.includes(key) && it.props[key] != null && (key === 'bold' || it.props[key] !== false));
-}
-
 // Les polices du PC que le champ propose : celles de Windows, que la fenêtre du programme trouvera le plus souvent.
 const PC_FONTS = ['Arial', 'Bahnschrift', 'Calibri', 'Cambria', 'Candara', 'Cascadia Mono', 'Consolas', 'Constantia', 'Corbel', 'Courier New', 'Georgia', 'Impact',
   'Lucida Console', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
