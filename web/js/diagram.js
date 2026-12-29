@@ -24,7 +24,7 @@ import {
 import {
   STRUCT, STRUCT_MIN_W, FRAME_MIN_W, MAX_FRAMES, isStructure, isLoop, isFlat, shownFrame, visibleFrames, frameStart, frameAt, frameLabel,
   frameWord, caseKind, caseEnum, caseValuesText, parseCaseValues, disableState, continuesWhileTrue, borderSlots, passageSpan, cornerReserve, minHeight, isParallel,
-  specializeText, parseSpecializeTypes, eventKey, eventsText, WINDOW_EVENTS,
+  specializeText, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, GESTURES, WINDOW_EVENTS,
 } from './structures.js';
 import { showMenu, showVariablePicker, showValuePicker, closeMenu, askText, askConfirm, askForm, toast, nameError } from './dialogs.js';
 import { expectedAt, constantChoices, fitsType } from './choices.js';
@@ -46,7 +46,7 @@ import { attachEditor, renderProblems } from './editor.js';
 import { coloredLines } from './cpp.js';
 import { SCOPES, isInputScope } from './doc.js';
 import { planExtraction, buildSubVi, applyExtraction, orderChanges } from './extract.js';
-import { IHM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget } from './ihmprops.js';
+import { IHM_SORTS, IHM_SIGNS, isIhmProp, ihmPropDef, ihmChoices, ihmItemsClass, ihmItemRange, ihmPropsFor, ihmTargets, ihmTarget, eventTargets } from './ihmprops.js';
 
 // Le bloc qui crée une référence (0.33), proposé sur une broche qui en attend une.
 const OBTAIN_BLOCKS = {
@@ -234,8 +234,8 @@ export class DiagramView {
     this.raf = 0;
     this.showOrder = false;    // afficher le rang d'exécution de tous les nœuds
     this.order = new Map();    // id de nœud -> rang d'exécution à afficher
-    // Le nom d'une commande, pour dire les événements d'un cadre (frameLabel, eventsText) ; rien si elle n'existe plus.
-    this.commandName = (id) => this.doc?.nameOf(id) ?? null;
+    // Le nom de ce que concerne un événement d'un cadre (frameLabel, eventsText) ; rien s'il n'existe plus.
+    this.nameOf = (id, sort) => this.doc?.nameOf(id, sort) ?? null;
 
     this.pattern = s('pattern', { id: 'grid', x: -10, y: -10, width: 20, height: 20, patternUnits: 'userSpaceOnUse' },
       s('circle', { class: 'grid-dot', cx: 10, cy: 10, r: 0.9 }));
@@ -314,6 +314,8 @@ export class DiagramView {
     ctx.paths = (node) => sourcePath(doc, ctx, node);
     // « Propriétés » d'un élément de l'IHM (format 47) : sa cible et ses lignes, vues comme un bloc (ihmprops.js).
     ctx.ihm = (node) => ihmPropDef(node, doc);
+    // Le nom de ce qu'écoutent les cadres d'une structure d'événements (formats 46 et 51).
+    ctx.nameOf = (id, sort) => doc.nameOf(id, sort);
     return ctx;
   }
 
@@ -999,7 +1001,7 @@ export class DiagramView {
     if (g.frameName) {
       const hiddenFrame = this.marks.hidden.get(node.id);
       const word = frameWord(node);
-      const alert = hiddenFrame !== undefined ? `Le ${word} ${frameLabel(node, hiddenFrame, this.commandName)} contient des erreurs. ` : '';
+      const alert = hiddenFrame !== undefined ? `Le ${word} ${frameLabel(node, hiddenFrame, this.nameOf)} contient des erreurs. ` : '';
       // Une structure d'événements (format 46) : ce que traite son cadre, en entier, la légende pouvant le couper ; et
       // pas de flèches tant qu'elle n'a qu'un cadre.
       const full = g.frameFull ? `Ce cadre traite : ${g.frameFull}. ` : '';
@@ -3229,28 +3231,47 @@ export class DiagramView {
       moved = doc.setEvents(node, k, values);
     });
     if (moved.length) {
-      const list = moved.map((e) => `« ${eventsText({ values: [e] }, this.commandName)} »`).join(', ');
+      const list = moved.map((e) => `« ${eventsText({ values: [e] }, this.nameOf)} »`).join(', ');
       toast(moved.length === 1 ? `${list} était traité par un autre cadre : il l'est maintenant par celui-ci.`
         : `${list} étaient traités par d'autres cadres : ils le sont maintenant par celui-ci.`, 'info', 5000);
     }
     emit('selection');
   }
 
-  // Les événements que peut traiter le cadre k d'une structure d'événements, en entrées de menu à cocher : la valeur
-  // changée de chaque commande que le VI peut écouter, puis la fenêtre fermée et le délai écoulé. Un événement que
-  // traite déjà un autre cadre le dit, à droite : coché ici, il le quitte.
+  // Un événement que peut traiter le cadre k d'une structure d'événements, en entrée de menu à cocher. Celui que traite
+  // déjà un autre cadre le dit, à droite : coché ici, il le quitte.
+  eventItem(node, k, event, label, title) {
+    const values = node.frames[k]?.values || [];
+    const key = eventKey(event);
+    const has = values.some((e) => eventKey(e) === key);
+    const other = node.frames.findIndex((f, j) => j !== k && (f.values || []).some((e) => eventKey(e) === key));
+    return {
+      label, title, checked: has, hint: other >= 0 ? `cadre ${other + 1}` : null,
+      key: 'event-' + eventTag(event),
+      action: () => this.setEvents(node, k, has ? values.filter((e) => eventKey(e) !== key) : [...values, event]),
+    };
+  }
+
+  // Les gestes que peut attendre le cadre (format 51), un sous-menu chacun : la fenêtre, s'il s'y dit, puis les éléments de
+  // l'IHM, sorte par sorte.
+  gestureItems(node, k) {
+    const sorts = eventTargets(this.doc);
+    return GESTURES.map(([kind, , said, window, tip]) => ({
+      label: said.replace(/^./, (c) => c.toUpperCase()), key: 'gesture-' + kind,
+      items: [
+        window ? this.eventItem(node, k, { event: kind }, 'La fenêtre', 'Où que ce soit dans la fenêtre du programme') : null,
+        ...sorts.flatMap(({ label, list }) => [{ head: label }, ...list.map(([sort, id, name]) => this.eventItem(node, k, { event: kind, [sort]: id }, name, tip))]),
+        window || sorts.length ? null : { label: 'Aucun élément : posez une variable ou un décor sur l\'IHM', disabled: true },
+      ],
+    }));
+  }
+
+  // Les événements que peut traiter le cadre, en entrées de menu à cocher : la valeur changée de chaque commande que le VI
+  // peut écouter ; les gestes que le cadre attend, puis ceux qu'il pourrait attendre ; la fenêtre fermée et le délai écoulé.
   eventItems(node, k) {
     const doc = this.doc;
     const values = node.frames[k]?.values || [];
-    const has = (key) => values.some((e) => eventKey(e) === key);
-    const entry = (event, label, title) => {
-      const key = eventKey(event);
-      const other = node.frames.findIndex((f, j) => j !== k && (f.values || []).some((e) => eventKey(e) === key));
-      return {
-        label, title, checked: has(key), hint: other >= 0 ? `cadre ${other + 1}` : null, key: 'event-' + (event.event === 'value' ? event.var : event.event),
-        action: () => this.setEvents(node, k, has(key) ? values.filter((e) => eventKey(e) !== key) : [...values, event]),
-      };
-    };
+    const entry = (event, label, title) => this.eventItem(node, k, event, label, title);
     const commands = doc.listenable();
     // Ce que le cadre écoute encore et qui n'est plus une commande (une variable supprimée, devenue une sortie) : de
     // quoi le lui retirer.
@@ -3259,13 +3280,23 @@ export class DiagramView {
       { head: 'Valeur changée' },
       ...commands.map((v) => entry({ event: 'value', var: v.id }, v.name || 'sans nom',
         `L'utilisateur change « ${v.name || 'sans nom'} » (${SCOPES[v.scope] || 'variable'}) dans la fenêtre du programme`)),
-      ...gone.map((e) => entry(e, this.commandName(e.var) || 'variable introuvable', 'Cette variable n\'est pas, ou n\'est plus, une commande : décochez-la.')),
+      ...gone.map((e) => entry(e, this.nameOf(e.var, 'var') || 'variable introuvable', 'Cette variable n\'est pas, ou n\'est plus, une commande : décochez-la.')),
       commands.length || gone.length ? null
         : { label: 'Aucune commande : posez une entrée du VI ou une variable', disabled: true },
+      '-',
+      { head: 'Geste' },
+      ...values.filter(isGesture).map((e) => entry(e, eventsText({ values: [e] }, this.nameOf))),
+      ...this.gestureItems(node, k),
       '-',
       { head: 'Fenêtre' },
       ...WINDOW_EVENTS.map(([kind, label, title]) => entry({ event: kind }, label.replace(/^./, (c) => c.toUpperCase()), title)),
     ];
+  }
+
+  // « Attendre un geste… », dans la fiche de la structure : les mêmes sous-menus, sous le bouton.
+  pickGesture(node, k, button) {
+    const r = button.getBoundingClientRect();
+    showMenu(r.left, r.bottom + 2, this.gestureItems(node, k), { className: 'event-menu', anchor: button });
   }
 
   // Double-clic sur la légende d'une structure d'événements : les événements du cadre affiché, sous elle.
@@ -3419,7 +3450,7 @@ export class DiagramView {
       const word = frameWord(node);
       const ok = await askConfirm({
         title: UNWRAP[node.type].replace(/,.*$/, '') + ' ?',
-        message: `Seul le ${word} affiché (« ${frameLabel(node, shown, this.commandName)} ») est conservé : le contenu des autres ${word === 'cas' ? 'cas' : 'cadres'} sera supprimé.`,
+        message: `Seul le ${word} affiché (« ${frameLabel(node, shown, this.nameOf)} ») est conservé : le contenu des autres ${word === 'cas' ? 'cas' : 'cadres'} sera supprimé.`,
         okLabel: 'Retirer',
         danger: true,
       });
@@ -3579,7 +3610,7 @@ export class DiagramView {
     } else if (node.type === 'event') {
       // Structure d'événements (format 46) : les événements du cadre, puis ses cadres. Leur ordre ne compte pas.
       items.push(
-        count > 1 ? { label: `Afficher le cadre « ${frameLabel(node, next, this.commandName)} »`, action: () => this.showFrame(node, next) } : null,
+        count > 1 ? { label: `Afficher le cadre « ${frameLabel(node, next, this.nameOf)} »`, action: () => this.showFrame(node, next) } : null,
         { label: 'Événements de ce cadre', items: this.eventItems(node, k) },
         { label: 'Ajouter un cadre après', action: () => this.addFrameTo(node, k + 1) },
         { label: 'Dupliquer ce cadre', action: () => this.addFrameTo(node, k + 1, k) },

@@ -17,7 +17,7 @@ import {
 import {
   STRUCT, isStructure, isLoop, isFlat, shownFrame, frameLabel, frameRuns, caseKind, caseEnum, caseValuesText, parseCaseValues,
   disableState, continuesWhileTrue, CASE_KINDS, DISABLE_STATES, passageSpan, FIXED, TRY_CATCH, conditionDirective,
-  isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, WINDOW_EVENTS,
+  isParallel, parallelWorkers, readsOnly, MAX_WORKERS, SPECIALIZE_KINDS, isSpecializeKind, parseSpecializeTypes, eventKey, eventTag, eventsText, isGesture, GESTURES, WINDOW_EVENTS, fixedPins,
 } from './structures.js';
 import { field, textInput, select, valueField, intBaseField, typeFields, rebuild } from './fields.js';
 import { toast } from './dialogs.js';
@@ -559,14 +559,14 @@ function eventFields(doc, node) {
   const count = node.frames.length;
   const shown = shownFrame(node);
   const values = node.frames[shown].values || [];
-  const nameOf = (id) => doc.nameOf(id);
+  const nameOf = (id, sort) => doc.nameOf(id, sort);
   const frames = node.frames.map((_, k) => [String(k), `${k + 1} : ${frameLabel(node, k, nameOf)}`]);
   const set = (list) => view.setEvents(node, shown, list);
   // Une ligne à cocher par événement. Celui que traite déjà un autre cadre le dit : coché ici, il le quitte.
   const line = (event, label, tip, type = null) => {
     const key = eventKey(event);
     const other = node.frames.findIndex((f, k) => k !== shown && (f.values || []).some((e) => eventKey(e) === key));
-    const box = h('input', { type: 'checkbox', 'data-event': event.event === 'value' ? event.var : event.event });
+    const box = h('input', { type: 'checkbox', 'data-event': eventTag(event) });
     box.checked = values.some((e) => eventKey(e) === key);
     box.addEventListener('change', () => set(box.checked ? [...values, event] : values.filter((e) => eventKey(e) !== key)));
     return h('label', { class: 'insp-check', title: tip }, box,
@@ -595,19 +595,28 @@ function eventFields(doc, node) {
   for (const e of values.filter((x) => x.event === 'value' && !commands.some((v) => v.id === x.var))) {
     rows.push(line(e, nameOf(e.var) || 'variable introuvable', 'Cette variable n\'est pas, ou n\'est plus, une commande : décochez-la.'));
   }
+  // Les gestes que le cadre attend (format 51) ; un menu en donne d'autres, sur un élément de l'IHM ou dans la fenêtre.
+  const gestures = values.filter(isGesture).map((e) => line(e, eventsText({ values: [e] }, nameOf), GESTURES.find(([kind]) => kind === e.event)[4]));
   // La valeur et celle d'avant ont le type des commandes du cadre, quand elles ont toutes le même.
   const types = values.filter((e) => e.event === 'value').map((e) => {
     const v = doc.resolve(e.var);
     return v ? shownType(doc, v) : 'unknown';
   });
   const typed = types.length > 0 && types.every((t) => t === types[0] && isConcrete(t));
-  const pins = FIXED.event.left.slice().reverse().map(([id, type, text, tip]) => [id, type || (typed ? types[0] : 'unknown'), text, tip]);
+  const pins = fixedPins(node, shown).left.slice().reverse().map(([id, type, text, tip]) => [id, type || (typed ? types[0] : 'unknown'), text, tip]);
   return [
     field('Cadre affiché', select('shown', String(shown), frames, (v) => view.showFrame(node, Number(v))),
       'La structure attend un événement, puis exécute le cadre qui le traite. Un événement n\'est traité que par un cadre.'),
     h('div', { class: 'insp-pins', 'data-key': 'events' },
       h('div', { class: 'insp-sub' }, 'Ce cadre traite la valeur changée de'),
       rows.length ? rows : h('p', { class: 'insp-hint' }, 'Aucune commande pour l\'instant : posez une entrée du VI ou une variable, elle sera proposée ici.'),
+      h('div', { class: 'insp-sub' }, 'Un geste de l\'utilisateur'),
+      gestures,
+      h('div', { class: 'insp-actions' },
+        h('button', {
+          type: 'button', class: 'btn', 'data-key': 'gesture-add', onclick: (e) => view.pickGesture(node, shown, e.currentTarget),
+          title: 'Un clic, un double clic, une touche, le clavier qui vient ou s\'en va : sur un élément de l\'IHM, un texte ou un cadre compris, ou dans la fenêtre',
+        }, 'Attendre un geste…')),
       h('div', { class: 'insp-sub' }, 'Et aussi'),
       WINDOW_EVENTS.map(([kind, label, tip]) => line({ event: kind }, label.replace(/^./, (c) => c.toUpperCase()), tip))),
     h('div', { class: 'insp-actions' },
@@ -912,17 +921,20 @@ function renderVi(root, doc) {
   }
 }
 
-// Les VI de rappel d'une variable (format 50), que nomment son élément sur la face-avant, des onglets ou une barre de menus
-// qui la règlent, et l'élément de la vue web : l'IHM les appelle quand l'utilisateur la règle. Une ligne chacun, qui mène à
-// cet élément.
+// Les VI de rappel d'une variable (formats 50 et 51), que nomment son élément sur la face-avant, des onglets ou une barre de
+// menus qui la règlent, et les éléments de la vue web : l'IHM les appelle quand l'utilisateur la règle, ou touche à
+// l'élément. Une ligne chacun, qui mène à cet élément.
 const callbackRows = (doc, id) => {
-  const web = doc.viewCallbackOn(id);
+  const note = (vi, key) => `« ${vi} »` + (key && key !== 'on' ? `, ${GESTURES.find(([, k]) => k === key)[2]}` : '');
+  const what = (key) => (key && key !== 'on' ? 'cet élément' : 'cette commande');
   return [
-    ...doc.callbacksOn(id).map(({ item, on }) => ({
-      name: 'VI de rappel', note: `« ${on} »`, tip: `Montrer ${item.startsWith('d:') ? 'cet élément' : 'cette commande'} sur la face-avant`, show: () => editElement(doc, item),
+    ...doc.callbacksOn(id).map(({ item, key, vi }) => ({
+      name: 'VI de rappel', note: note(vi, key), tip: `Montrer ${what(item.startsWith('d:') ? 'decor' : key)} sur la face-avant`, show: () => editElement(doc, item),
     })),
-    web ? { name: 'VI de rappel', note: `« ${web.on} », vue web`, tip: 'Montrer cette commande sur la vue web', show: () => openView(doc.project, true, web.element) } : null,
-  ].filter(Boolean);
+    ...doc.viewCallbacksOn(id).map((c) => ({
+      name: 'VI de rappel', note: `${note(c.on, c.key)}, vue web`, tip: `Montrer ${what(c.key)} sur la vue web`, show: () => openView(doc.project, true, c.element),
+    })),
+  ];
 };
 
 // Fin de la fiche d'un accès : ses diagnostics, les autres accès à la même variable, son repère C++.
@@ -958,7 +970,7 @@ function accessList(root, doc, node, v, shown, accesses) {
       tip: 'Montrer cette boucle sur le diagramme',
     }))).concat(listeners.map((l) => ({
       id: l.node.id, type: shown, name: 'Structure d\'événements',
-      note: `valeur changée, cadre ${l.frame + 1}`, write: false, frame: l.frame,
+      note: `${GESTURES.find(([kind]) => kind === l.event.event)?.[2] || 'valeur changée'}, cadre ${l.frame + 1}`, write: false, frame: l.frame,
       tip: 'Montrer cette structure sur le diagramme, au cadre qui traite cet événement',
     }))).concat(aiming.map((n) => {
       const writes = (n.props.items || []).some((s) => objPropItem(s).write);
@@ -1029,17 +1041,17 @@ function renderVariable(root, doc, node) {
     // pour tous les accès de celle-ci.
     const other = doc.findVariable(name);
     if (other) {
-      let lost = null;
+      let lost = [];
       doc.change(() => {
         for (const n of doc.accesses(v.id)) n.props.var = other.id;
         for (const r of doc.registersOn(v.id)) r.tunnel.var = other.id;   // registres sur la variable (0.20)
         doc.retargetListeners(v.id, other.id);   // structures d'événements qui l'écoutent (format 46)
         doc.retargetProps(v.id, other.id);   // nœuds « Propriétés » qui la visent (format 47)
         doc.retargetTellers(v.id, other.id);   // onglets et barres de menus qui la règlent (formats 48 et 49)
-        lost = doc.retargetCallback(v.id, other.id);   // son VI de rappel (format 50)
+        lost = doc.retargetCallbacks(v.id, other.id);   // ses VI de rappel (formats 50 et 51)
       });
       toast(`${other.scope === 'global' ? 'La variable globale' : 'Une variable'} « ${other.name} » existait déjà : « ${v.name} » l'a rejointe`
-        + (lost ? `, sans son VI de rappel, « ${lost} »` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
+        + (lost.length ? `, sans ${lost.length > 1 ? 'ses' : 'son'} VI de rappel, ${lost.map((vi) => `« ${vi} »`).join(', ')}` : '') + (doc.variable(v.id) ? ', sauf dans la vue web, où elle a un VI de rappel' : '') + ' (Ctrl+Z pour annuler).', 'info', 6000);
       return;
     }
     change({ name });

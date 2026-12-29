@@ -53,9 +53,10 @@ import pytest
 from harness import BINARY, DEV_ARGS, ROOT, Server
 from test_arrays import strict
 from test_core import cli, node, wire
-from test_evenements import ecoute
+from test_evenements import cadre, ecoute
+from test_gestes import AVERTIS, attentif, avertit, banc_dessine, geste, principal as principal_des_gestes, rappel as rappel_des_gestes
 from test_proprietes import prop, tourne as tourne_des_proprietes
-from test_rappels import BARRE, CHOISIES, EN_COMMANDE, FEUILLETS, banc as banc_des_rappels, dessin, execute as execute_l_ihm
+from test_rappels import BARRE, CHOISIES, EN_COMMANDE, FEUILLETS, GLOBALES, PAGES, banc as banc_des_rappels, dessin, execute as execute_l_ihm, quitter
 from test_structures import struct as cadres
 from test_face_avant import TYPES, boucle, genere, projet
 from test_globales_ihm import globales
@@ -92,6 +93,8 @@ SDL = sdl_du_poste()
 avec_sdl = pytest.mark.skipif(not SDL, reason="il faut SDL3 compilée pour ce poste : bash tools/construire-sdl.sh")
 a_l_ecran = pytest.mark.skipif(not SDL or not (shutil.which("xvfb-run") and shutil.which("openbox")),
                                reason="il faut SDL3 compilée pour ce poste (bash tools/construire-sdl.sh), xvfb-run et openbox")
+avec_xdotool = pytest.mark.skipif(not SDL or not (shutil.which("xvfb-run") and shutil.which("openbox") and shutil.which("xdotool")),
+                                  reason="il faut SDL3 compilée pour ce poste (bash tools/construire-sdl.sh), xvfb-run, openbox et xdotool")
 
 
 def outil(*args, env=None, delai=300):
@@ -1992,6 +1995,240 @@ def test_le_vi_de_rappel_d_une_barre_de_menus_et_d_onglets(poste, ecran, tmp_pat
     assert dits == [["choix", "ouvrir", "ouvrir"], ["onglet", "reglages", "mesures"]] and p.sortie == "code = 0\nfermée = true\n", (dits, p.sortie)
 
 
+# --- ce qu'on fait d'un élément sans rien y régler : un clic, une touche, le clavier qui vient ou qui s'en va -------------------
+
+def au_point(x, y, l=700, h=560):
+    """La cible d'un scénario à cet endroit de la vue, en pixels du modèle : là où rien ne se règle, aucune zone ne se dit."""
+    return f"#fenetre@{(x + 0.5) / l},{(y + 0.5) / h}"
+
+
+@avec_xdotool
+def test_les_gestes_sur_un_element(poste, ecran, tmp_path):
+    """Un clic, un double clic, une touche, le clavier qui vient à un élément ou qui s'en va (format 51 des VI, format 9 des
+    vues) : la fenêtre de bureau les annonce comme la page d'un navigateur (tests/test_ui_gestes.py joue la même vue). Le VI
+    que l'élément nomme pour ce geste reçoit son ID, l'endroit, la touche, la valeur montrée. Un clic vient après la valeur
+    qu'il a changée ; un geste vaut pour l'élément, puis pour ce qui le contient. Un bouton pressé au clavier n'est pas
+    cliqué. Rien ne s'annonce d'un élément grisé, d'une glissière qu'on tire, ni du clavier qui passe d'un élément d'un
+    panneau à l'autre. Un texte ne prend le pointeur que parce qu'un clic y est attendu."""
+    d = vue(globales(projet(str(tmp_path), {"Main": principal_des_gestes([]), "Noter": rappel_des_gestes(), "Quitter": quitter()}, nom="Banc"), GLOBALES),
+            banc_dessine(kind="desktop", end="close"), {})
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    rien = "?|?|0.5|-1|?"                      # ce que lit une entrée que le geste ne remplit pas : sa valeur initiale
+    p = joue(ecran, tmp_path / "gestes", exe, f"""
+        voir:Compte=0
+        clic:{au_point(30, 25)}
+        voir:Compte=1
+        attendre:600
+        double:{au_point(32, 26)}
+        voir:Compte=4
+        clic:Bascule
+        voir:Compte=6
+        touche:Espace
+        voir:Compte=7
+        clic:{au_point(200, 75)}
+        clic:{au_point(170, 25)}
+        appuyer:Saisie@0.95,0.5
+        voir:Compte=8
+        lacher
+        voir:Compte=9
+        touche:Fin
+        touche:A
+        taper:a
+        touche:Entrée
+        voir:Compte=15
+        touche:Tab
+        voir:Compte=17
+        etat:panneau
+        appuyer:Glissiere@0.3,0.5
+        survol:Glissiere@0.6,0.5
+        lacher
+        attendre:200
+        clic:Glissiere@0.5,0.5
+        voir:Compte=19
+        clic:{au_point(400, 540)}
+        voir:Compte=20
+        clic:Feuillets/reglages
+        voir:Compte=21
+        clic:Barre/fichier
+        voir:Compte=22
+        clic:Barre/ouvrir
+        voir:Compte=23
+        attendre:200
+        etat:fin
+        clic:Fin
+    """)
+    notes = p.etat("fin")["said"]["Journal"].strip().split("\n")
+    assert p.code == 0 and len(notes) == 23, (notes, p.erreurs)
+    assert notes[:4] == ["clic|Titre|?|?|10|5|?", "clic|Titre|?|?|12|6|?", "clic|Titre|?|?|12|6|?", "double clic|Titre|?|?|12|6|?"], notes[:4]
+    assert notes[4] == "changement|marche|true|false|0.5|-1|?" and re.fullmatch(r"clic\|Bascule\|true\|true\|\d+\|\d+\|\?", notes[5]), notes[4:6]
+    assert notes[6] == "changement|marche|false|true|0.5|-1|?", notes[6]                                  # au clavier : sa valeur, sans clic
+    assert notes[7] == f"focus reçu|Reglages|{rien}" and re.fullmatch(r"clic\|Reglages\|\?\|\?\|\d+\|\d+\|\?", notes[8]), notes[7:9]
+    saisie = lambda valeur, touche: [f"touche|Saisie|{valeur}|{valeur}|0.5|-1|{touche}", f"touche|Reglages|?|?|0.5|-1|{touche}"]             # noqa: E731
+    assert notes[9:17] == [*saisie("banc", "Fin"), *saisie("banc", "A"), *saisie("banca", "Entrée"), *saisie("banca", "Tab")], notes[9:17]
+    assert p.etat("panneau")["focus"].startswith("Glissiere"), p.etat("panneau")["focus"]                  # le clavier n'a pas quitté le panneau
+    assert re.fullmatch(r"clic\|Glissiere\|5\|5\|\d+\|\d+\|\?", notes[17]) and re.fullmatch(r"clic\|Reglages\|\?\|\?\|\d+\|\d+\|\?", notes[18]), notes[17:19]
+    assert notes[19] == f"focus perdu|Reglages|{rien}", notes[19]
+    # Des onglets, une barre de menus disent la variable qu'ils règlent, une fois qu'elle l'est ; la liste d'un menu est la barre.
+    for lue, attendue in zip(notes[20:], (r"clic\|Feuillets\|reglages\|reglages", r"clic\|Barre\|\|", r"clic\|Barre\|ouvrir\|ouvrir")):
+        assert re.fullmatch(attendue + r"\|-?\d+\|-?\d+\|\?", lue), notes[20:]
+    assert p.sortie == "code = 7\nfermée = false\n", p.sortie
+
+    # Au vrai clavier : une touche qui écrit dans un champ arrive après le texte qu'elle a changé, si le champ le donne
+    # pendant la saisie.
+    lance = Lance(ecran, tmp_path / "clavier", exe, "voir:Compte=0\nattendre:300\netat:pret\nvoir:Compte=10\netat:ecrit\nvoir:#fin=1")
+    pret, f = lance.etat("pret"), lance.fenetre("Rappels")
+    lance.x("windowactivate", "--sync", f)
+    lance.clic(f, pret, "Saisie", 0.95)
+    lance.x("key", "--delay", "60", "End", "x", "y", "BackSpace")
+    ecrit = lance.etat("ecrit")["said"]["Journal"].strip().split("\n")
+    assert ecrit[2:] == [*saisie("banc", "Fin"), *saisie("bancx", "X"), *saisie("bancxy", "Y"), *saisie("bancx", "Retour arrière")], ecrit
+    lance.clic(f, pret, "Fin")
+    assert lance.finit().code == 0
+
+
+@a_l_ecran
+def test_les_gestes_dans_une_fenetre_a_l_echelle(poste, ecran, tmp_path):
+    """Une fenêtre plus grande que sa vue, dont le contenu suit la taille. L'endroit d'un clic se compte en pixels du modèle,
+    depuis le coin de l'élément, puis de la fenêtre. Un geste attendu par la variable que montre un élément arrive, quel que
+    soit l'ID de cet élément. Dans un texte de plusieurs lignes, Entrée arrive après la ligne qu'elle ajoute. Une boîte de
+    dialogue garde ses touches et ses clics, celui qu'on fait à côté d'elle compris, même relâché une fois qu'elle s'en est
+    allée : rien ne s'en dit à la fenêtre, ni après. Un texte dont on attend un clic le prend au bouton qu'il couvre ; un autre
+    laisse le sien au champ qu'il couvre. Des onglets ont le clavier, quel que soit celui qu'on choisit : passer de l'un à
+    l'autre n'est ni le perdre, ni le recevoir."""
+    lues = ("compte", "x", "y", "qui", "ex", "ey", "frappe", "lu", "key", "vu", "fois")
+    textes = [{"id": nom, "kind": "label", "text": nom, "x": x, "y": y, "w": 40, "h": 24} for nom, x, y in (("Calque", 60, 80), ("Voile", 100, 160))]
+    elements = [*AVERTIS, *textes, {"id": "Feuillets", "kind": "tabs", "x": 40, "y": 450, "w": 300, "h": 60, "pages": PAGES},
+                *({"id": nom, "kind": "text" if nom in ("qui", "frappe", "lu", "key", "vu") else "field", "var": nom, "x": 40 + 120 * (k % 3), "y": 220 + 55 * (k // 3), "w": 100}
+                  for k, nom in enumerate(lues))]
+    compte = [wr("wvu", "vu", 220, 20), rd("rfo", "fois", 40, 240), node("ifo", "num.inc", 140, 240), wr("wfo", "fois", 240, 244)]
+    autre = cadre([geste("click", element="Voile"), geste("focus", element="Feuillets"), geste("blur", element="Feuillets")], compte,
+                  [wire(80, ("E", "what"), ("wvu", "in")), wire(81, ("rfo", "out"), ("ifo", "x")), wire(82, ("ifo", "out"), ("wfo", "in"))])
+    _, exe = programme_de(poste, tmp_path, "Avertis", avertit(encore=[autre], variables=[var("vu", "vu", "string", "out", ""), var("fois", "fois", "i32", "out", 0)]), elements,
+                          w=400, h=520, fit="scale", stop="stop", end="close")
+    ici = lambda x, y: au_point(x, y, 400, 520)                                                              # noqa: E731
+    p = joue(ecran, tmp_path / "echelle", exe, f"""
+        voir:compte=0
+        taille:600x780
+        attendre:300
+        clic:{ici(70, 90)}
+        voir:compte=1
+        etat:clic
+        touche:Fin
+        voir:key=Fin
+        touche:Entrée
+        voir:compte=3
+        etat:ligne
+        clic:Avis@0.2,0.5
+        voir:#boite~Attention
+        attendre:150
+        clic:{ici(370, 20)}
+        attendre:150
+        appuyer:{ici(370, 20)}
+        touche:Entrée
+        voir:compte=4
+        attendre:150
+        lacher
+        attendre:200
+        etat:lache
+        attendre:600
+        clic:Avis@0.2,0.5
+        voir:#boite~Attention
+        attendre:150
+        clic:boite/0
+        voir:compte=5
+        attendre:300
+        clic:{ici(370, 20)}
+        voir:compte=6
+        etat:vide
+        clic:{ici(120, 172)}
+        voir:compte=7
+        attendre:100
+        etat:voile
+        clic:Feuillets/mesures
+        voir:compte=8
+        touche:Tab
+        voir:#clavier=Feuillets/reglages
+        voir:compte=9
+        attendre:100
+        etat:onglets
+        clic:{ici(370, 20)}
+        voir:compte=10
+        voir:vu=focus perdu
+        etat:apres
+        clic:Fin
+    """)
+    clic, ligne, lache, vide, voile, onglets, apres = (p.etat(nom)["said"] for nom in ("clic", "ligne", "lache", "vide", "voile", "onglets", "apres"))
+    la = lambda dit, **ou: all(abs(int(dit[k]) - v) <= 1 for k, v in ou.items())                             # noqa: E731 — à un pixel près
+    assert clic["qui"] == "nom" and la(clic, x=70, y=90, ex=30, ey=50), clic
+    assert (ligne["frappe"], ligne["key"], ligne["lu"]) == ("Entrée", "Entrée", "banc\n"), ligne
+    assert lache["compte"] == "4" and p.etat("lache")["dialog"] is None, lache
+    assert la(vide, x=370, y=20) and vide["fois"] == "0", vide
+    assert (voile["vu"], voile["fois"]) == ("clic", "1") and p.etat("voile")["dialog"] is None, voile
+    assert (onglets["vu"], onglets["fois"], apres["fois"]) == ("focus reçu", "2", "3"), (onglets, apres)
+    assert p.code == 0, p.erreurs
+
+
+@avec_xdotool
+def test_de_vrais_gestes_sur_un_element(poste, ecran, tmp_path):
+    """Les mêmes, par la souris et le clavier du système (xdotool) : un clic, un double clic, des touches. Une structure
+    d'événements attend ce qui se fait dans toute la fenêtre, et les touches d'un champ : une frappe dans ce champ en fait
+    deux. Une touche se dit du nom que lui donne la page : « A », « Ctrl+S », « Maj+Tab », « F5 », « ? » ; Maj seule n'en est
+    pas une. Huit frappes d'un coup arrivent toutes, chacune après la lettre qu'elle écrit. Et une touche se dit du caractère
+    qu'elle écrit sur un clavier français : « é », le « 2 » de Maj, « @ » et « € » d'AltGr."""
+    elements = [{"id": "nom", "kind": "text", "var": "nom", "when": "input", "x": 20, "y": 20, "w": 160}, {"id": "stop", "kind": "button", "var": "stop", "x": 20, "y": 80, "w": 150, "text": "Stop"},
+                *({"id": nom, "kind": "text" if nom in ("source", "what", "key", "lu") else "field", "var": nom, "x": 220, "y": 20 + 50 * k, "w": 160}
+                  for k, nom in enumerate(("source", "what", "x", "y", "key", "compte", "lu")))]
+    _, exe = programme_de(poste, tmp_path, "Attentif", attentif(geste("double"), lit=True), elements, w=420, h=390, stop="stop", end="close")
+    frappes = [("F5", "F5"), ("a", "A"), ("shift+a", "Maj+A"), ("ctrl+s", "Ctrl+S"), ("question", "?"), ("Return", "Entrée"), ("KP_Enter", "Entrée"), ("Prior", "Page préc."), ("shift+Tab", "Maj+Tab")]
+    etapes = "".join(f"\nvoir:key={nom}\nvoir:compte={k + 5}\netat:t{k}" for k, (_, nom) in enumerate(frappes))
+    lance = Lance(ecran, tmp_path / "vrais", exe, "voir:compte=0\nattendre:300\netat:pret\nvoir:compte=1\netat:un\nvoir:compte=4\netat:quatre" + etapes
+                  + f"\nvoir:compte={len(frappes) + 5}\netat:champ\nvoir:compte={len(frappes) + 21}\netat:rafale\nvoir:#fin=1")
+    pret = lance.etat("pret")
+    f = lance.fenetre("Attentif")
+    lance.x("windowactivate", "--sync", f)
+    lance.x("mousemove", "--window", f, "60", "300", "click", "1")
+    un = lance.etat("un")["said"]
+    assert (un["source"], un["what"], un["x"], un["y"]) == ("", "clic", "60", "300"), un
+    time.sleep(0.7)                                                                             # que le clic d'avant ne compte pas pour un double clic
+    lance.x("mousemove", "--window", f, "70", "310", "click", "--repeat", "2", "--delay", "80", "1")
+    quatre = lance.etat("quatre")["said"]
+    assert (quatre["what"], quatre["x"], quatre["y"]) == ("double clic", "70", "310"), quatre
+    lance.x("key", "shift")
+    for k, (touche, nom) in enumerate(frappes):
+        lance.x("key", "--delay", "40", touche)
+        assert lance.etat(f"t{k}")["said"]["what"] == "touche", (touche, nom)
+    lance.clic(f, pret, "nom", 0.95)                                                             # il donne le clavier au champ, et prend tout son texte
+    lance.etat("champ")
+    lance.x("type", "--delay", "0", "aaaaaaaa")
+    rafale = lance.etat("rafale")["said"]
+    assert (rafale["key"], rafale["nom"], rafale["lu"]) == ("A", "a" * 8, "a" * 8), rafale
+    lance.clic(f, pret, "stop")
+    p = lance.finit()
+    assert p.code == 0, p.erreurs
+
+    # Sur un clavier français.
+    frappes = [("eacute", "é"), ("2", "2"), ("at", "@"), ("EuroSign", "€"), ("q", "Q"), ("KP_1", "1")]
+    disposition = lambda nom: subprocess.run(["setxkbmap", nom], env=dict(os.environ, **ecran), check=True, timeout=30)             # noqa: E731
+    disposition("fr")
+    try:
+        lance = Lance(ecran, tmp_path / "azerty", exe, "voir:compte=0\nattendre:300\netat:pret\nvoir:compte=1\netat:un"
+                      + "".join(f"\nvoir:key={nom}\nvoir:compte={2 * k + 3}\netat:t{k}" for k, (_, nom) in enumerate(frappes)) + "\nvoir:#fin=1")
+        pret, f = lance.etat("pret"), lance.fenetre("Attentif")
+        lance.x("windowactivate", "--sync", f)
+        lance.clic(f, pret, "nom", 0.95)
+        lance.etat("un")
+        for k, (touche, _) in enumerate(frappes):
+            lance.x("key", "--delay", "40", touche)
+            lu = lance.etat(f"t{k}")["said"]
+        assert lu["nom"] == "é2@€q1", lu               # le clic qui a donné le clavier au champ a pris tout son texte
+        lance.clic(f, pret, "stop")
+        p = lance.finit()
+    finally:
+        disposition("us")
+    assert p.code == 0, p.erreurs
+
+
 # --- les propriétés : un réglage que le diagramme écrit rhabille l'élément -----------------------------------------------------
 
 def diagramme_des_reglages():
@@ -2399,10 +2636,6 @@ def test_les_options_de_la_fenetre(tout, ecran, tmp_path):
     assert (w["fullscreen"], w["w"], w["h"], w["resizable"], etat["scale"]) == (True, 1280, 800, False, 1.33)
     # Un titre vide : le nom du programme.
     assert joue(ecran, tmp_path / "titre", tout.exe, court, vue=dict(tout.vue, title="")).etat("a")["title"] == "Tout"
-
-
-avec_xdotool = pytest.mark.skipif(not SDL or not (shutil.which("xvfb-run") and shutil.which("openbox") and shutil.which("xdotool")),
-                                  reason="il faut SDL3 compilée pour ce poste (bash tools/construire-sdl.sh), xvfb-run, openbox et xdotool")
 
 
 @avec_xdotool

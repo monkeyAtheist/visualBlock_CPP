@@ -1098,27 +1098,31 @@ private:
                         if (n.type == kNodeSubVi) callees.insert(n.props["vi"].asString());
                     });
                     if (!callees.empty()) calls.set(kv.first, namesList(callees));
-                    // Ses VI de rappel (format 50), que sa face-avant appelle.
+                    // Ses VI de rappel (formats 50 et 51), que sa face-avant appelle.
                     std::set<std::string> rung;
-                    for (const PanelItem& item : kv.second.panel)
-                        if (!item.on().empty() && !item.data["hidden"].asBool(false)) rung.insert(item.on());
+                    for (const PanelItem& item : kv.second.panel) {
+                        if (item.data["hidden"].asBool(false)) continue;
+                        forEachCallback(item.data, [&](const std::string&, const std::string& called) { rung.insert(called); });
+                    }
                     if (!rung.empty()) callbacks.set(kv.first, namesList(rung));
                 }
                 pj.set("vis", vis);
                 pj.set("calls", calls);
                 if (callbacks.size() > 0) pj.set("callbacks", callbacks);
-                // Ceux de la vue web dessinée du projet (format 7 des vues), l'IHM du VI principal : l'élément, la variable
-                // qu'il nomme et le VI. L'éditeur garde au VI principal une variable qui ne sert qu'à cela.
+                // Ceux de la vue web dessinée du projet (formats 7 et 9 des vues), l'IHM du VI principal : l'élément, la
+                // variable qu'il nomme, le VI, et l'événement (« key ») s'il n'est pas le changement de cette variable. L'éditeur
+                // garde au VI principal une variable qui ne sert qu'à cela.
                 Json rung = Json::array();
                 if (p.hasView() && p.view.drawn()) {
                     for (const ViewItem& item : p.view.items) {
-                        const std::string on = item.data[kPanelOn].asString();
-                        if (on.empty()) continue;
-                        Json one = Json::object();
-                        one.set("element", Json(item.id));
-                        one.set("var", Json(item.var));
-                        one.set("on", Json(on));
-                        rung.push(one);
+                        forEachCallback(item.data, [&](const std::string& key, const std::string& called) {
+                            Json one = Json::object();
+                            one.set("element", Json(item.id));
+                            one.set("var", Json(item.var));
+                            one.set("on", Json(called));
+                            if (key != kPanelOn) one.set("key", Json(key));
+                            rung.push(one);
+                        });
                     }
                 }
                 if (rung.size() > 0) pj.set("viewCallbacks", rung);

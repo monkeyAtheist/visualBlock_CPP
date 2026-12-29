@@ -989,6 +989,18 @@ bool Workspace::saveViewText(const std::string& project, const std::string& name
 
 namespace {
 
+// Un VI est renommé : l'élément d'une IHM qui en fait un de ses VI de rappel nomme désormais le nouveau. Vrai s'il en change.
+bool followCallbacks(Json& element, const std::string& from, const std::string& to)
+{
+    bool changed = false;
+    for (const std::string& key : callbackKeys()) {
+        if (element[key].asString() != from) continue;
+        element.set(key, Json(to));
+        changed = true;
+    }
+    return changed;
+}
+
 // La liste « exports » de project.json, où « from » devient « to » (vide : il en sort). Rend vrai si elle a changé.
 bool changeExports(Json& manifest, const std::string& from, const std::string& to)
 {
@@ -1128,6 +1140,7 @@ bool Workspace::setGlobals(const std::string& project, const Json& globals, std:
                 for (const Tunnel& t : n.tunnels) used = used || (t.var == g.id && !vi.findVariable(g.id));
                 // Une structure d'événements qui l'écoute (format 46), de même.
                 for (const std::string& heard : eventVars(n)) used = used || (heard == g.id && !vi.findVariable(g.id));
+                for (const std::string& heard : gestureVars(n)) used = used || (heard == g.id && !vi.findVariable(g.id));
                 // Un nœud « Propriétés » de l'IHM qui la vise (format 47) aussi : il ne viserait plus rien.
                 used = used || (n.type == kNodeIhmProp && n.props[kIhmPropGlobal].asString() == g.id);
             });
@@ -2271,22 +2284,14 @@ bool Workspace::renameVi(const std::string& project, const std::string& oldName,
                         break;
                     }
             });
-            // Un VI de rappel (format 50) : l'élément de face-avant qui le nomme le suit.
-            for (PanelItem& item : kv.second.panel) {
-                if (item.on() != oldName) continue;
-                item.data.set(kPanelOn, Json(newName));
-                changed = true;
-            }
+            // Un VI de rappel (formats 50 et 51) : l'élément de face-avant qui le nomme le suit.
+            for (PanelItem& item : kv.second.panel) changed = followCallbacks(item.data, oldName, newName) || changed;
             if (changed && !writeFile(viPath(project, kv.first), kv.second.toText(), &err)) return false;
         }
-        // Et l'élément de la vue web du projet (format 7 des vues), de même.
+        // Et l'élément de la vue web du projet (formats 7 et 9 des vues), de même.
         if (p.hasView() && p.view.problems.empty()) {
             bool changed = false;
-            for (ViewItem& item : p.view.items) {
-                if (item.data[kPanelOn].asString() != oldName) continue;
-                item.data.set(kPanelOn, Json(newName));
-                changed = true;
-            }
+            for (ViewItem& item : p.view.items) changed = followCallbacks(item.data, oldName, newName) || changed;
             if (changed && !writeFile(p.view.dir / kViewFile, viewText(p.view), &err)) return false;
         }
     }

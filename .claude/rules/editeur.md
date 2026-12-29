@@ -70,10 +70,16 @@ paths:
   plus a son début de nom des deux côtés (`decorStem`, `DECOR_STEMS`). Un élément de vue web n'a que son `id` : le
   changer passe par `changeView` (`store.js`), qui fait suivre les nœuds de tous les VI du projet (`followNames`). Une
   sorte de décor de plus a aussi son pictogramme dans l'onglet du nœud (`IHM_SIGNS`, `DECOR_SIGNS`, `ihmprops.js`).
-- **Le VI de rappel d'une commande** (`callbacks.js` ; la clé `on` d'un élément) : un seul champ, le même dans les deux
-  fiches (`face.js`, `designer.js`), pour une commande comme pour des onglets et une barre de menus, dont la variable
-  est la commande (`choiceCallback`). Une commande qui en a un sert au VI sans nœud (`callbacksOn`, `usesOf`,
-  `doc.js`) : tout ce qui compte les usages d'une variable le compte. Les essais : `tests/test_ui_rappels.py`.
+- **Les VI de rappel d'un élément** (`callbacks.js` ; ses clés `on`, `onClick`, `onKey`…) : un champ par événement, les
+  mêmes dans les deux fiches (`face.js`, `designer.js`). « Au changement » est à ce que l'utilisateur règle : une
+  commande, des onglets, une barre de menus, dont la variable est la commande (`choiceBound`). Les gestes sont à tout
+  élément, ceux du clavier à ce qui le prend : une commande, et la forme ou le décor que la table dit (« focus »,
+  `resources/ihm.elements.json`). Une variable dont un élément en nomme un sert au VI sans nœud (`callbacksOn`,
+  `usesOf`, `doc.js`) : tout ce qui compte les usages d'une variable le compte. Les essais :
+  `tests/test_ui_rappels.py`, `tests/test_ui_gestes.py`.
+- **Ce qu'une page annonce des gestes** (`gestures.js`) : une seule écoute pour toute la feuille, sur les boîtes qui
+  portent leur clé (`data-key`) ; une forme de plus n'a rien à y faire. Un geste part après les réglages en route
+  (`pendingPosts`) : ce qui règle une valeur passe donc par l'envoi de la page, jamais par une requête à lui.
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :

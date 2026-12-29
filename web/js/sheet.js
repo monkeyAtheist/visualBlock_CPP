@@ -687,6 +687,16 @@ export function wireMenu(box, item, pick) {
 
 // La clé d'un élément posé : « v:<variable> », « g:<variable globale> », « d:<décor> » (comme panelKey, dans doc.js).
 export const itemKey = (item) => (item.var ? 'v:' + item.var : item.global ? 'g:' + item.global : 'd:' + item.id);
+// Ce que désigne cette clé quand on annonce un geste au programme (gestures.js) : la variable que montre l'élément, par
+// l'identifiant qu'elle a pour lui, ou son décor, « #d1 », et la variable qu'il règle si ce sont des onglets, une barre de
+// menus. items : les éléments de la feuille.
+export function faceTargets(key, items) {
+  const id = key.slice(2);
+  if (!key.startsWith('d:')) return { ids: [id], shown: id };
+  const decor = items.find((it) => it.key === key)?.item;
+  return { ids: ['#' + id], shown: decor?.pageVar || decor?.menuVar };
+}
+export const decorKey = (id) => itemKey({ id });
 
 // Les éléments d'un VI : ceux de ses entrées et de ses sorties, ceux des variables locales et des variables globales du
 // projet qu'on y a posées, et ses décors.

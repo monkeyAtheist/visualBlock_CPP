@@ -973,8 +973,9 @@ public:
             if (local.scope != "local") continue;
             const VarInfo& v = va_.vars.at(local.id);
             // Aucun accès câblé : rien ne s'en sert — sauf une commande dont une structure d'événements (format 46) ou un VI
-            // de rappel (format 50) attend les changements.
-            if (v.liveReads + v.liveWrites == 0 && !(listened_.count(v.id) && live(v) && controlOf(v))) continue;
+            // de rappel (format 50) attend les changements, ou la variable d'un élément dont on attend un geste (format 51),
+            // qui en rend la valeur.
+            if (v.liveReads + v.liveWrites == 0 && !(listened_.count(v.id) && live(v) && controlOf(v)) && !(gestured_.count(v.id) && live(v))) continue;
             if (fresh_) line("// Variables locales");
             if (live(v)) {
                 // Posée sur la face-avant (0.59) : une commande ou un indicateur, qui s'y inscrit le temps de la fonction.
@@ -1051,13 +1052,14 @@ public:
 
     // La face-avant (0.59) : ce VI est exécuté seul, depuis elle. bound : ses variables qui y sont posées, par leur
     // identifiant ; vrai pour une commande, faux pour un indicateur. Leurs lectures prennent toujours une copie, et la
-    // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. called : celles qui ont un VI de rappel (format 50).
-    // À dire avant writeBody.
-    void setFace(std::map<std::string, bool> bound, const std::set<std::string>& called)
+    // fonction les reçoit en flrt::Control<T>& ou flrt::Indicator<T>&. callbacks : les VI de rappel de l'IHM, qui attendent
+    // les changements de certaines (format 50), ou lisent celle d'un élément (format 51). À dire avant writeBody.
+    void setFace(std::map<std::string, bool> bound, const std::vector<IhmCallback>& callbacks)
     {
         face_ = std::move(bound);
         faced_ = true;
-        listened_.insert(called.begin(), called.end());
+        for (const IhmCallback& row : callbacks)
+            if (!row.global) (row.event == kEventValue ? listened_ : gestured_).insert(row.id);
     }
 
     // L'en-tête et le source de la variante « face-avant » du VI, une fois son corps écrit : face_<VI>.h et face_<VI>.cpp.
@@ -4072,6 +4074,21 @@ private:
         fresh_ = false;
     }
 
+    // L'élément dont ce cadre attend un geste (format 51) est-il sur l'IHM de ce programme ? target : le nom qu'il a pour elle
+    // (gestureTarget, view.h) ; vide : la fenêtre, que tout programme à IHM a.
+    bool gestureHere(const EventWish& w, std::string& target) const
+    {
+        if (!props_) return false;
+        const IhmShown& shown = props_->shown;
+        const std::string item = w.element.empty() ? w.decor : w.element;
+        target = item.empty() ? w.var : gestureTarget(item);
+        // Une globale dont ce VI ne lit pas la valeur n'est pas parmi ses variables.
+        const auto v = va_.vars.find(w.var);
+        if (!w.var.empty()) return v == va_.vars.end() || v->second.scope == "global" ? shown.globals.count(w.var) > 0 : faced_ && shown.vars.count(w.var) > 0;
+        if (!w.element.empty()) return shown.elements.count(w.element) > 0;
+        return w.decor.empty() || (faced_ && shown.decors.count(w.decor) > 0);
+    }
+
     // Structure d'événements (format 46). Sa file est déclarée une fois, à côté de la fonction du VI : inscrite avant main,
     // elle reçoit ce que fait l'utilisateur même entre deux passages. À chaque passage, la structure y prend l'événement
     // suivant, le temps du cadre qui le traite.
@@ -4098,7 +4115,9 @@ private:
     //
     // Une commande qui n'en est pas une dans ce programme — une variable que son IHM ne règle pas, ou toute variable d'un
     // VI appelé comme un sous-VI — n'est pas dans la file : son événement ne viendrait jamais, et son cadre reste là, sans
-    // rien pour l'exécuter.
+    // rien pour l'exécuter. De même un geste (format 51) sur un élément que son IHM ne montre pas.
+    //
+    //       {2, flrt::kEventClick, "#Texte1", false, "Texte1"}   // « Texte1 » : clic
     void emitEvents(const NodeInfo& info)
     {
         const Node& n = *info.node;
@@ -4111,6 +4130,7 @@ private:
         const std::string port = reserve("evenements_" + n.id);
         std::vector<std::pair<std::string, std::string>> wishes;   // la ligne, son commentaire
         std::vector<char> heard(n.frames.size(), 0);
+        bool gestures = false;   // l'un d'eux attend un geste sur un élément (format 51)
         std::vector<std::string> labels(n.frames.size());
         for (std::size_t f = 0; f < n.frames.size() && f < info.events.size(); ++f) {
             std::vector<std::string> values, others;
@@ -4120,6 +4140,14 @@ private:
                     others.push_back("fenêtre fermée");
                 } else if (w.kind == kEventTimeout) {
                     others.push_back("délai écoulé");
+                } else if (const IhmGesture* gesture = ihmGesture(w.kind)) {
+                    const std::string comment = (w.said.empty() ? "la fenêtre" : "« " + commentText(w.said) + " »") + " : " + gesture->said;
+                    others.push_back(comment);
+                    gestures = true;
+                    std::string target;
+                    if (!gestureHere(w, target)) continue;
+                    wishes.push_back({"{" + std::to_string(f) + ", flrt::" + gesture->constant + ", " + cppStringLiteral(target) + ", false, " + cppStringLiteral(w.said) + "}",
+                                      comment});
                 } else if (const auto found = va_.vars.find(w.var); found != va_.vars.end()) {
                     const VarInfo& v = found->second;
                     values.push_back("« " + commentText(v.name) + " »");
@@ -4139,7 +4167,7 @@ private:
         f += "// La file de la structure d'événements [" + n.id + "] : ce que ses cadres attendent. Inscrite avant main, elle reçoit ce que\n";
         f += "// fait l'utilisateur même entre deux passages.\n";
         if (wishes.empty()) {
-            f += "flrt::EventPort " + port + "({});   // aucune de ses commandes n'est sur l'IHM de ce programme\n\n";
+            f += "flrt::EventPort " + port + "({});   // " + (gestures ? "rien de ce qu'elle attend" : "aucune de ses commandes") + " n'est sur l'IHM de ce programme\n\n";
         } else {
             std::size_t width = 0;
             for (std::size_t k = 0; k < wishes.size(); ++k) width = (std::max)(width, wishes[k].first.size() + (k + 1 < wishes.size() ? 1 : 0));
@@ -4166,6 +4194,10 @@ private:
             // Ce que le cadre lit de son événement.
             vars_[n.id + ":" + kPinEventSource] = taken + ".source()";
             vars_[n.id + ":" + kPinEventTime] = taken + ".time()";
+            vars_[n.id + ":" + kPinEventWhat] = taken + ".what()";
+            vars_[n.id + ":" + kPinEventX] = taken + ".x()";
+            vars_[n.id + ":" + kPinEventY] = taken + ".y()";
+            vars_[n.id + ":" + kPinEventKey] = taken + ".key()";
             const Type type = k < info.eventValue.size() ? info.eventValue[k] : Type::Unknown;
             for (const char* pin : {kPinEventValue, kPinEventBefore}) {
                 vars_.erase(n.id + ":" + pin);
@@ -4290,6 +4322,7 @@ private:
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
     std::map<std::string, bool> face_;          // exécuté depuis sa face-avant (0.59) : ses variables posées ; vrai : une commande
     std::set<std::string> listened_;            // celles dont une structure d'événements, un VI de rappel attend les changements
+    std::set<std::string> gestured_;            // celles que montre un élément dont un VI de rappel attend un geste
     const GlobalsPanel* panel_ = nullptr;       // les variables globales que l'IHM du programme montre ; nul : aucune
     // Ce VI se sert des globales, et fl_globals.h inclut fl_panel.h : son source prend les définitions de la face-avant.
     bool panelGlobals() const { return usesGlobals_ && panel_ && panel_->live; }
@@ -5374,6 +5407,7 @@ static const char* const kIhmPage[][3] = {
     {"js/ihm.js", "web/js/ihm.js", "text/javascript; charset=utf-8"},
     {"js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
     {"js/dialogbox.js", "web/js/dialogbox.js", "text/javascript; charset=utf-8"},
+    {"js/gestures.js", "web/js/gestures.js", "text/javascript; charset=utf-8"},
     {"js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
     {"js/table.js", "web/js/table.js", "text/javascript; charset=utf-8"},
     {"js/tree.js", "web/js/tree.js", "text/javascript; charset=utf-8"},
@@ -5649,8 +5683,9 @@ static void valueHeaders(Type t, std::set<std::string>& headers)
     if (needsSound(t)) headers.insert("fl_sound.h");
 }
 
-// fl_rappels.cpp (format 50 des VI) : les VI de rappel de l'IHM. Une fonction par commande, qui appelle ses VI de rappel
-// dans l'ordre de ses éléments, et la table qui les donne à la bibliothèque d'exécution (flrt::Callbacks, fl_events.h) :
+// fl_rappels.cpp (formats 50 et 51 des VI) : les VI de rappel de l'IHM. Une fonction par commande, qui appelle ses VI de
+// rappel dans l'ordre de ses éléments, une par geste sur un élément, et la table qui les donne à la bibliothèque d'exécution
+// (flrt::Callbacks, fl_events.h) :
 //
 //   namespace {
 //
@@ -5662,8 +5697,15 @@ static void valueHeaders(Type t, std::set<std::string>& headers)
 //       vi_Doubler(valeur);
 //   }
 //
+//   // « Texte1 » : clic. VI de rappel : « Ouvrir ».
+//   void rappel_2(const flrt::EventTaken& evenement)
+//   {
+//       vi_Ouvrir(evenement.x(), evenement.y());
+//   }
+//
 //   flrt::Callbacks rappels({
-//       {"v2", rappel_1}   // « consigne »
+//       {"v2", rappel_1},                                     // « consigne »
+//       {"#Texte1", rappel_2, flrt::kEventClick, "Texte1"}    // « Texte1 » : clic
 //   }, true);
 //
 //   }  // namespace
@@ -5680,9 +5722,11 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
     std::vector<std::pair<std::string, std::string>> lines;   // une ligne de la table, son commentaire
     for (std::size_t k = 0; k < callbacks.rows.size(); ++k) {
         const IhmCallback& row = callbacks.rows[k];
+        const IhmGesture* gesture = ihmGesture(row.event);
         const std::string function = "rappel_" + std::to_string(k + 1);
-        const std::string type = cppType(row.type);
-        valueHeaders(row.type, headers);
+        const bool typed = isConcrete(row.type);   // faux : un geste sur un élément qui ne montre aucune variable
+        const std::string type = typed ? cppType(row.type) : std::string();
+        if (typed) valueHeaders(row.type, headers);
         bool value = false, before = false, read = false;   // ce que ses VI lisent de l'événement
         std::string body;
         std::vector<std::string> said;
@@ -5695,20 +5739,28 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
             for (const Terminal& t : ci.inputs) {
                 valueHeaders(t.type, headers);
                 std::string given;
-                const CallbackInput role = callbackInput(t.name);
-                if (role == CallbackInput::Source) {
-                    given = "evenement.source()";
-                    read = true;
-                } else if (role == CallbackInput::Time) {
-                    given = convert("evenement.time()", Type::I32, t.type);
-                    read = true;
-                } else if (role == CallbackInput::Value || role == CallbackInput::Before) {
-                    // Du type de la commande : tel quel, converti comme sur un fil, ou écrit en texte comme par « Afficher ».
-                    const std::string taken = role == CallbackInput::Before ? "avant" : "valeur";
-                    (role == CallbackInput::Before ? before : value) = true;
-                    given = row.type == t.type || convertible(row.type, t.type) ? convert(taken, row.type, t.type) : "flrt::text_of(" + taken + ")";
-                } else {
-                    given = unparenthesized(literal(t.def, t.type, t.base));
+                CallbackInput role = callbackInput(t.name);
+                // Ce que cet événement-là n'apprend pas : l'entrée garde sa valeur initiale.
+                if (!callbackGets(row.event, role) || (!typed && (role == CallbackInput::Value || role == CallbackInput::Before))) role = CallbackInput::None;
+                read = read || role != CallbackInput::None;
+                switch (role) {
+                    case CallbackInput::Source: given = "evenement.source()"; break;
+                    case CallbackInput::What: given = "evenement.what()"; break;
+                    case CallbackInput::Key: given = "evenement.key()"; break;
+                    case CallbackInput::Time: given = convert("evenement.time()", Type::I32, t.type); break;
+                    case CallbackInput::X: given = convert("evenement.x()", Type::I32, t.type); break;
+                    case CallbackInput::Y: given = convert("evenement.y()", Type::I32, t.type); break;
+                    case CallbackInput::Value:
+                    case CallbackInput::Before: {
+                        // Du type de la commande : tel quel, converti comme sur un fil, ou écrit en texte comme par « Afficher ».
+                        // Un geste ne change pas la valeur : celle d'avant est la même.
+                        const bool old = role == CallbackInput::Before && !gesture;
+                        const std::string taken = old ? "avant" : "valeur";
+                        (old ? before : value) = true;
+                        given = row.type == t.type || convertible(row.type, t.type) ? convert(taken, row.type, t.type) : "flrt::text_of(" + taken + ")";
+                        break;
+                    }
+                    case CallbackInput::None: given = unparenthesized(literal(t.def, t.type, t.base)); break;
                 }
                 if (!t.inout) {
                     args.push_back(given);
@@ -5726,13 +5778,16 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
             }
             body += "    " + (ci.callName.empty() ? ci.funcName : ci.callName) + "(" + join(args, ", ") + ");\n";
         }
-        const std::string named = "« " + commentText(row.name) + " »" + (row.global ? ", une variable globale" : "");
-        functions += "// " + named + " : valeur changée. VI de rappel : " + join(said, ", ") + ".\n";
-        functions += "void " + function + "(const flrt::EventTaken&" + (value || before || read ? " evenement" : "") + ")\n{\n";
-        if (value) functions += "    const " + type + " valeur = flrt::event_value<" + type + ">(evenement.value());\n";
+        const std::string named = "« " + commentText(gesture ? row.source : row.name) + " »" + (row.global ? ", une variable globale" : "");
+        functions += "// " + named + " : " + (gesture ? gesture->said : "valeur changée") + ". VI de rappel : " + join(said, ", ") + ".\n";
+        functions += "void " + function + "(const flrt::EventTaken&" + (read ? " evenement" : "") + ")\n{\n";
+        if (value) functions += "    const " + type + " valeur = flrt::event_value<" + type + ">(evenement." + (gesture ? "shown" : "value") + "());\n";
         if (before) functions += "    const " + type + " avant = flrt::event_value<" + type + ">(evenement.before());\n";
         functions += body + "}\n\n";
-        lines.push_back({"{" + cppStringLiteral(row.id) + ", " + function + "}", named});
+        if (gesture)
+            lines.push_back({"{" + cppStringLiteral(row.target) + ", " + function + ", flrt::" + gesture->constant + ", " + cppStringLiteral(row.source) + "}",
+                             named + " : " + gesture->said});
+        else lines.push_back({"{" + cppStringLiteral(row.id) + ", " + function + "}", named});
     }
 
     std::string s = banner("les VI de rappel de l'IHM du projet « " + project.name + " » : ce que l'utilisateur règle dans la fenêtre appelle un VI.");
@@ -5755,7 +5810,8 @@ static GeneratedFile callbacksFile(const Project& project, const ProjectAnalysis
         s += "// Inscrite avant main, elle l'apprend même si la fenêtre est fermée avant que le diagramme n'exécute l'IHM.\n";
         s += "flrt::Callbacks rappels({}, " + closes + ");\n";
     } else {
-        s += "// La table des VI de rappel : une ligne par commande. Inscrite avant main, elle reçoit ce que fait l'utilisateur dès\n";
+        const bool gestures = std::any_of(callbacks.rows.begin(), callbacks.rows.end(), [](const IhmCallback& row) { return row.event != kEventValue; });
+        s += std::string("// La table des VI de rappel : une ligne par ") + (gestures ? "événement" : "commande") + ". Inscrite avant main, elle reçoit ce que fait l'utilisateur dès\n";
         s += "// que la fenêtre est ouverte ; rien n'est appelé tant que le diagramme n'exécute pas l'IHM.\n";
         std::size_t width = 0;
         for (std::size_t k = 0; k < lines.size(); ++k) width = (std::max)(width, lines[k].first.size() + (k + 1 < lines.size() ? 1 : 0));
@@ -5910,11 +5966,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
     if (faced) {
         for (const PanelItem& item : project.vis.at(root).panel)
             if (!view && !item.var.empty() && item.isGraph()) faceMain.graphed.insert(item.var);
-        std::set<std::string> called;
-        for (const IhmCallback& row : callbacks.rows)
-            if (!row.global) called.insert(row.id);
         ViGenerator gen(project, analysis, project.vis.at(root), nullptr, globalsPanel, panelProps);
-        gen.setFace(faceMain.bound, called);
+        gen.setFace(faceMain.bound, callbacks.rows);
         gen.writeBody();
         for (GeneratedFile& f : gen.assembleFace(faceMain.defines, faceMain.types)) viFiles.push_back(std::move(f));
     }

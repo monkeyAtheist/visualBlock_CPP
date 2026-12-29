@@ -26,6 +26,7 @@ import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
 import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard, propName, propValue, withProps, settle } from './sheet.js';
 import { viewItems, drawView, dressView, redressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu } from './viewsheet.js';
+import { listenGestures } from './gestures.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -599,10 +600,29 @@ async function start() {
     screens?.paint();
   });
 
+  // Ce que l'utilisateur fait d'un élément sans rien y régler, un clic, une touche : ce que le programme en attend lui est
+  // annoncé. Un élément d'une vue dessinée s'y nomme de deux façons : par son ID, « #consigne », et par la variable qu'il
+  // montre ; des onglets, une barre de menus, par leur ID, avec la variable qu'ils règlent. Une page écrite à la main dit
+  // elle-même au programme ce qu'on y fait, par une variable.
+  const gestures = drawn ? listenGestures({
+    zone: () => zone,
+    targetsOf: (key) => {
+      const it = all.get(key)?.it;
+      if (!it) return null;
+      if (!it.decor) return { ids: ['#' + key, ...(it.loose ? [] : [it.v.id])], shown: it.loose ? '' : it.v.id };
+      return { ids: ['#' + key], shown: typeof it.item.var === 'string' ? variableOf(variables, it.item.var)?.id : '' };
+    },
+    keyOf: (id) => id,
+    settled: gate.regles,
+    send: gate.annoncer,
+  }) : null;
+  gate.attendus((said) => gestures?.hear(said));
+
   // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme une
   // face-avant, la fenêtre le dit — sauf si elle se ferme, ou si filaire.js vient d'y écrire l'erreur du programme.
   window.filaire.fini.then(({ code, erreur }) => {
     ended = true;
+    gestures?.hear({});
     document.body.classList.add('ended');
     document.title = `${document.title} — terminé`;
     for (const e of all.values()) {

@@ -54,13 +54,27 @@ extern const char* const kNodeExclusive;   // "exclusive" : section exclusive, s
 // cadre dont les types (« values ») conviennent à son T, ou le cadre par défaut (« default »).
 extern const char* const kNodeSpecialize;  // "specialize"
 // Structure d'événements (format 46) : un cadre par événement de l'IHM — « valeur changée » d'une commande, « fenêtre
-// fermée », « délai écoulé ». Elle attend le prochain événement que ses cadres traitent, et exécute le cadre qui le
-// traite. Chaque cadre dit les siens (« values », voir Diagram).
+// fermée », « délai écoulé », ou ce qu'on fait d'un élément sans rien y régler : un clic, une touche (format 51). Elle
+// attend le prochain événement que ses cadres traitent, et exécute le cadre qui le traite. Chaque cadre dit les siens
+// (« values », voir Diagram).
 extern const char* const kNodeEvent;       // "event"
 // Les événements d'un cadre : la clé « event » de chacun, et ce qu'elle vaut.
 extern const char* const kEventValue;      // "value"   : la commande « var » a été réglée dans la fenêtre ; « last » : ne garder que le dernier
 extern const char* const kEventClosed;     // "closed"  : l'utilisateur ferme la fenêtre
 extern const char* const kEventTimeout;    // "timeout" : rien n'est venu dans le délai de la structure
+// Un geste de l'utilisateur sur un élément de l'IHM (format 51 des VI, format 9 des vues), qui n'y règle rien. Un cadre le
+// traite (« event »), sur l'élément qui montre une variable (« var »), sur un élément de la vue web, par son ID
+// (« element »), sur un décor de la face-avant du VI (« decor », son identifiant) ; sans l'un d'eux, dans la fenêtre. Un
+// élément nomme pour lui un VI de rappel (« onClick »…), comme « on » pour sa valeur.
+struct IhmGesture {
+    const char* event;      // « click » : dans un cadre, et entre le programme et sa page (resources/panel_events.h)
+    const char* key;        // « onClick » : la clé de son VI de rappel, sur un élément
+    const char* said;       // « clic » : comme on le dit
+    const char* constant;   // « kEventClick » : sa sorte, dans la bibliothèque d'exécution
+    bool window;            // la fenêtre le reçoit aussi : un clic, une touche ; pas le clavier qui va d'un élément à un autre
+};
+const std::vector<IhmGesture>& ihmGestures();
+const IhmGesture* ihmGesture(const std::string& event);   // nul : aucun ne porte ce mot
 extern const char* const kNodeProp;        // "prop"      : propriétés d'une valeur (props.class, props.items), 0.19
 extern const char* const kNodeMethod;      // "method"    : méthode d'une valeur (props.class, props.method), 0.19
 // Arguments de l'entrée et de la sortie répétables du VI (0.22) : leur nombre, la valeur suivante, et
@@ -121,6 +135,15 @@ extern const char* const kIhmPropDecor;    // "decor"
 extern const char* const kPanelOn;         // "on"
 extern const char* const kPanelPageVar;    // "pageVar" : la variable qui dit l'onglet montré par des onglets (format 48)
 extern const char* const kPanelMenuVar;    // "menuVar" : celle qui reçoit l'article choisi dans une barre de menus (format 49)
+// Les clés d'un élément qui nomment un VI de rappel : « on », puis celle de chaque geste. Et ceux qu'un élément nomme :
+// fn(clé, nom du VI), dans cet ordre.
+const std::vector<std::string>& callbackKeys();
+template <typename Fn>
+void forEachCallback(const Json& element, Fn&& fn)
+{
+    for (const std::string& key : callbackKeys())
+        if (const std::string vi = element[key].asString(); !vi.empty()) fn(key, vi);
+}
 // Les membres de classe (0.47) : « Propriétés » de la classe, sans objet (props.static : true), lit et écrit ses attributs de
 // classe et lit ses constantes ; « Méthode » appelle une méthode de classe sans objet, d'après la méthode elle-même.
 extern const char* const kPropStatic;      // "static"
@@ -190,10 +213,14 @@ extern const char* const kPinLock;           // "lock"    : verrou ou sémaphore
 // Structure d'événements (format 46), sur son bord gauche :
 extern const char* const kPinTimeout;        // "timeout" : le délai de l'attente, en millisecondes ; non câblée, elle attend sans délai
 // et dans chaque cadre, ce que le cadre apprend de l'événement :
-extern const char* const kPinEventSource;    // "source"  : le nom de la commande réglée ; vide pour un autre événement
+extern const char* const kPinEventSource;    // "source"  : le nom de la commande réglée, l'ID de l'élément ; vide pour un autre événement
 extern const char* const kPinEventValue;     // "value"   : sa valeur
 extern const char* const kPinEventBefore;    // "before"  : celle qu'elle avait juste avant
 extern const char* const kPinEventTime;      // "time"    : l'instant du geste, en millisecondes, sur le compteur de « Compteur (ms) »
+extern const char* const kPinEventWhat;      // "what"    : un geste (format 51) : lequel, en un mot, « clic », « touche »…
+extern const char* const kPinEventX;         // "x"       : un clic : où, en pixels, depuis le coin haut gauche de l'élément
+extern const char* const kPinEventY;         // "y"
+extern const char* const kPinEventKey;       // "key"     : une touche : laquelle, « A », « Entrée », « Ctrl+S »
 bool isReservedPin(const std::string& id);
 
 // Passage d'une donnée à travers le bord d'une structure.
@@ -237,6 +264,8 @@ std::string taskName(const Node& n);
 // Les commandes qu'écoute une structure d'événements (format 46) : la variable de chaque « valeur changée » de ses cadres,
 // dans l'ordre des cadres, chacune une fois. Vide pour un autre nœud.
 std::vector<std::string> eventVars(const Node& n);
+// Et celles dont elle attend un geste sur l'élément qui les montre (format 51), de même.
+std::vector<std::string> gestureVars(const Node& n);
 
 struct Node {
     std::string id;     // unique dans tout le VI, structures comprises
@@ -281,7 +310,8 @@ struct Wire {
 //              ce cas ; nul pour une condition sur un booléen (deux cadres, Vrai puis Faux) ;
 //              pour une structure de spécialisation, les types que le cadre accepte ;
 //              pour une structure d'événements, les événements que le cadre traite, un objet chacun :
-//              {"event": "value", "var": "v1", "last": true}, {"event": "closed"}, {"event": "timeout"} ;
+//              {"event": "value", "var": "v1", "last": true}, {"event": "closed"}, {"event": "timeout"},
+//              {"event": "click", "element": "Texte1"} (IhmGesture) ;
 //   isDefault: ce cas est celui des valeurs qu'aucun autre ne nomme.
 struct Diagram {
     std::vector<Node> nodes;
@@ -416,9 +446,6 @@ struct PanelItem {
     Json data;            // l'élément entier, tel qu'il s'écrit
 
     bool isControl() const { return data["role"].asString() == "control"; }
-    // Son VI de rappel (format 50) : le VI du projet que le programme appelle quand l'utilisateur règle cette commande, ou
-    // choisit un onglet, un article ; vide : aucun.
-    std::string on() const { return data[kPanelOn].asString(); }
     // Un graphe (0.60) : graphe déroulant, graphe, graphe XY. C'est l'éditeur qui le dessine ; le cœur n'en retient que
     // ceci : exécuté depuis sa face-avant, le VI n'écrit pas dans la console une sortie qu'un graphe montre.
     bool isGraph() const
@@ -539,6 +566,7 @@ struct Vi {
     bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
     bool hasPanelMenus() const;     // barre de menus sur la face-avant (format 49)
     bool hasCallbacks() const;      // VI de rappel d'un élément de la face-avant (format 50)
+    bool hasGestures() const;       // geste sur un élément : dans une structure d'événements, ou son VI de rappel (format 51)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

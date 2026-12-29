@@ -55,6 +55,11 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   laisse à qui l'attend. Leur verrou n'est jamais tenu pendant une attente, ni pendant un VI de rappel. Une fenêtre n'a
   rien à faire de plus que les trois appels de `panel_events.h`. `tests/test_rappels_transport.py`, dont une reprise
   sous TSan.
+- Les gestes sur un élément (`panel_events.h` : `listened`, `userGesture`) : une fenêtre n'annonce que ce que le
+  programme attend, une fois dit ce que le geste a réglé, pour l'élément puis pour ce qui le contient, de l'intérieur
+  vers le dehors, puis pour la fenêtre. Dans la fenêtre de bureau, `tellGestures` le lit à la fin de l'image : une
+  forme de plus n'a rien à y faire, si la clé de ce qui y prend le clavier commence par l'ID de l'élément
+  (« <ID>/saisie »). `tests/test_vue_bureau.py`.
 - Un programme ne lève rien de lui-même hors des erreurs du diagramme (`flrt::Error`) ; une erreur que rien n'attrape
   finit le programme avec son code et son message.
 - `core.blocks.json` : un bloc par ligne ou presque, mis en page à la main. Y ajouter ou y changer un bloc par un

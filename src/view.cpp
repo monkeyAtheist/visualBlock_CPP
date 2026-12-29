@@ -20,13 +20,16 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 8 : une vue qui a un tableur ou un arbre (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel
-// (« on ») ; 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se
-// sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des
-// éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ;
-// 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 8;
+// 9 : une vue dont un élément a un VI de rappel pour un geste (« onClick », « onKey »…) ; 8 : un tableur, un arbre
+// (« table », « tree ») ; 7 : une vue dont un élément a un VI de rappel (« on ») ; 6 : une barre de menus (« menu ») ;
+// 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran,
+// un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une vue qui a des écrans (« screens »),
+// ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une
+// page écrite à la main.
+const int kViewFormat = 9;
 const int kViewCallbacks = 7;   // le format où arrive le VI de rappel d'un élément
+const int kViewGestures = 9;    // celui où arrive le VI de rappel d'un geste sur un élément
+
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
@@ -69,6 +72,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/vue.js", "web/js/vue.js", "text/javascript; charset=utf-8"},
     {"filaire/js/viewsheet.js", "web/js/viewsheet.js", "text/javascript; charset=utf-8"},
     {"filaire/js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/gestures.js", "web/js/gestures.js", "text/javascript; charset=utf-8"},
     {"filaire/js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
     {"filaire/js/table.js", "web/js/table.js", "text/javascript; charset=utf-8"},
     {"filaire/js/tree.js", "web/js/tree.js", "text/javascript; charset=utf-8"},
@@ -927,18 +931,20 @@ void readItems(View& view, const Json& list, const std::string& model)
             const bool head = std::any_of(std::begin(kHead), std::end(kHead), [&](const char* k) { return m.first == k; });
             if (!head && !m.second.isNull()) data.set(m.first, m.second);
         }
-        // Son VI de rappel (format 7) : le nom d'un VI, sur un élément lié — des onglets et une barre de menus compris, que
-        // l'on règle en y choisissant. Sur un autre décor, ou sous un nom qu'un VI ne peut pas porter, la clé est écartée,
-        // et on le dit ; le VI existe-t-il, convient-il : l'analyse le dit.
-        if (data.has(kPanelOn)) {
-            const std::string on = data[kPanelOn].isString() ? trim(data[kPanelOn].asString()) : std::string();
-            const bool settles = !decor || decorBinds(kind);
-            if (settles && isValidName(on)) {
-                data.set(kPanelOn, Json(on));
+        // Ses VI de rappel (formats 7 et 9) : le nom d'un VI, pour la valeur d'un élément lié — des onglets et une barre de
+        // menus compris, que l'on règle en y choisissant —, pour un geste sur n'importe quel élément. Pour la valeur d'un
+        // autre décor, ou sous un nom qu'un VI ne peut pas porter, la clé est écartée, et on le dit ; le VI existe-t-il,
+        // convient-il : l'analyse le dit.
+        for (const std::string& name : callbackKeys()) {
+            if (!data.has(name)) continue;
+            const std::string vi = data[name].isString() ? trim(data[name].asString()) : std::string();
+            const bool settles = name != kPanelOn || !decor || decorBinds(kind);
+            if (settles && isValidName(vi)) {
+                data.set(name, Json(vi));
             } else {
                 view.remarks.push_back(model + " : le VI de rappel de l'élément " + (item.id.empty() ? "(" + viewKindName(kind) + ")" : "« " + item.id + " »") +
-                                       " (« on ») est ignoré : " + (settles ? "ce n'est pas le nom d'un VI." : "ce décor ne règle aucune commande."));
-                data.remove(kPanelOn);
+                                       " (« " + name + " ») est ignoré : " + (settles ? "ce n'est pas le nom d'un VI." : "ce décor ne règle aucune commande."));
+                data.remove(name);
             }
         }
         item.data = std::move(data);
@@ -1197,7 +1203,7 @@ Json viewModel(const View& view)
     if (!view.screens.empty()) format = 3;
     for (const ViewItem& item : view.items) format = (std::max)(format, kindSince(item.kind));
     for (const ViewItem& item : view.items)
-        if (!item.data[kPanelOn].asString().empty()) format = (std::max)(format, kViewCallbacks);
+        forEachCallback(item.data, [&](const std::string& key, const std::string&) { format = (std::max)(format, key == kPanelOn ? kViewCallbacks : kViewGestures); });
     j.set("format", Json(format));
     j.set("window", view.window);
     if (!view.page.empty()) j.set("page", Json(view.page));
@@ -1611,6 +1617,7 @@ void checkView(const Project& project, ProjectAnalysis& result)
     ViewLinks links;
     const bool read = checkViewLinks(project, result, links);
     checkIhmProps(project, result, read ? &links : nullptr);
+    checkIhmGestures(project, result, read ? &links : nullptr);
     checkIhmCallbacks(project, result, read ? &links : nullptr);
 }
 
@@ -1629,6 +1636,13 @@ std::string faceDecorKind(const PanelItem& item)
 bool among(const std::vector<std::string>& list, const std::string& s)
 {
     return std::find(list.begin(), list.end(), s) != list.end();
+}
+
+// Un VI vise un élément, ou une variable globale : la liste de ceux qui le font l'a, une fois, à sa place dans l'ordre.
+void aimedIn(std::vector<std::string>& list, const std::string& vi)
+{
+    const auto at = std::lower_bound(list.begin(), list.end(), vi);
+    if (at == list.end() || *at != vi) list.insert(at, vi);
 }
 
 }  // namespace
@@ -1721,6 +1735,7 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
         const std::string wanted = item ? item->data["style"].asString() : std::string();
         e.kind = among(forms, wanted) ? wanted : forms.front();
         e.data = item ? item->data : Json::object();
+        e.control = control;
         return true;
     };
     const auto hidden = [](const PanelItem* item) { return item && item->data["hidden"].asBool(false); };
@@ -1769,6 +1784,7 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
         }
         const std::vector<std::string> forms = viewForms(type, role->second, analysis);
         if (!forms.empty() && !among(forms, e.kind)) e.kind = forms.front();
+        e.control = role->second;
         out.elements[item.id] = e;
         (local ? out.vars : out.globals)[shown->second].push_back(std::move(e));
     }
@@ -1848,8 +1864,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             } else if (const std::string global = n.props[kIhmPropGlobal].asString(); !global.empty()) {
                 const auto g = result.globals.find(global);
                 if (g == result.globals.end()) return;
-                // Ce VI la vise : la page « Variables globales » le dit (une fois par VI, dans l'ordre des VI).
-                if (std::vector<std::string>& by = result.ihmAimed[global]; by.empty() || by.back() != kv.first) by.push_back(kv.first);
+                aimedIn(result.ihmAimed[global], kv.first);   // la page « Variables globales » le dit
                 named = "la variable globale « " + g->second.name + " »";
                 of = "de " + named;
                 for (const auto& face : faces) take(face.second.globals, global);
@@ -1860,9 +1875,9 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             } else if (const std::string element = n.props[kIhmPropElement].asString(); !element.empty()) {
                 named = "l'élément « " + element + " »";
                 of = "de " + named;
-                // Ce VI le vise par son nom : l'éditeur y fera suivre un élément qu'on renomme (une fois par VI, dans leur ordre).
+                // Ce VI le vise par son nom : l'éditeur y fera suivre un élément qu'on renomme.
                 for (ProjectAnalysis::IhmNamed& e : result.ihmElements)
-                    if (e.id == element && (e.aimed.empty() || e.aimed.back() != kv.first)) e.aimed.push_back(kv.first);
+                    if (e.id == element) aimedIn(e.aimed, kv.first);
                 if (const auto it = view.elements.find(element); it != view.elements.end()) {
                     aimed.push_back(&it->second);
                     if (desk) onDesktop.push_back(it->second.kind);
@@ -1910,7 +1925,103 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
     }
 }
 
-// --- Les VI de rappel de l'IHM (format 50 des VI, format 7 des vues) ---
+// --- Ce que l'utilisateur fait d'un élément (format 51 des VI, format 9 des vues) ---
+
+std::string gestureTarget(const std::string& item)
+{
+    return "#" + item;
+}
+
+namespace {
+
+// Ce geste demande-t-il que l'élément ait le clavier ? Une touche, le clavier qui vient ou s'en va.
+bool takesKeys(const std::string& event)
+{
+    return event == "key" || event == "focus" || event == "blur";
+}
+
+// L'élément prend-il le clavier, lui ou ce qu'il contient ? Une commande, toujours ; un indicateur, un décor, si la table le
+// dit (« focus ») : une liste qui défile, un graphe et sa légende, un panneau.
+bool typesInto(const IhmElement& e)
+{
+    return e.control || kindLine(e.kind)["focus"].asBool(false);
+}
+
+}  // namespace
+
+void checkIhmGestures(const Project& project, ProjectAnalysis& result, const ViewLinks* links)
+{
+    const auto waits = [](const Vi& vi) {
+        bool found = false;
+        forEachNode(vi.diagram, [&](const Node& n) {
+            if (n.type != kNodeEvent) return;
+            for (const Diagram& frame : n.frames)
+                for (const Json& e : frame.values.items()) found = found || ihmGesture(e["event"].asString());
+        });
+        return found;
+    };
+    if (std::none_of(project.vis.begin(), project.vis.end(), [&](const auto& kv) { return waits(kv.second); })) return;
+    const bool drawn = links && project.view.drawn();
+    const IhmShown view = links ? viewShown(project, result, *links) : IhmShown();
+    std::map<std::string, IhmShown> faces;
+    for (const auto& kv : project.vis) faces[kv.first] = faceShown(project, result, kv.first);
+    for (const auto& kv : project.vis) {
+        const Vi& vi = kv.second;
+        const auto analysed = result.vis.find(kv.first);
+        if (analysed == result.vis.end() || !waits(vi)) continue;
+        const bool main = kv.first == project.mainVi;
+        const auto warn = [&](const std::string& node, const std::string& message) {
+            Diagnostic d;
+            d.severity = "warning";
+            d.vi = kv.first;
+            d.node = node;
+            d.message = message;
+            result.diagnostics.push_back(d);
+        };
+        for (const auto& nk : analysed->second.nodes) {
+            if (nk.second.kind != NodeKind::Event) continue;
+            for (const std::vector<EventWish>& frame : nk.second.events) {
+                for (const EventWish& w : frame) {
+                    const IhmGesture* gesture = ihmGesture(w.kind);
+                    if (!gesture || (w.var.empty() && w.element.empty() && w.decor.empty())) continue;
+                    const std::string awaited = std::string("« ") + gesture->said + " » de « " + w.said + " »";
+                    std::vector<const IhmElement*> aimed;
+                    const auto take = [&](const std::map<std::string, std::vector<IhmElement>>& where) {
+                        if (const auto it = where.find(w.var); it != where.end())
+                            for (const IhmElement& e : it->second) aimed.push_back(&e);
+                    };
+                    std::string nowhere;
+                    if (!w.var.empty() && vi.findVariable(w.var)) {
+                        take(faces[kv.first].vars);
+                        if (main) take(view.vars);
+                        nowhere = main && drawn ? "ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent cette variable"
+                                                : "la face-avant de ce VI ne montre pas cette variable";
+                    } else if (!w.var.empty()) {
+                        aimedIn(result.ihmAimed[w.var], kv.first);
+                        for (const auto& face : faces) take(face.second.globals);
+                        take(view.globals);
+                        nowhere = "aucune IHM ne montre cette variable globale : ni une face-avant, ni la vue web du projet";
+                    } else if (!w.element.empty()) {
+                        for (ProjectAnalysis::IhmNamed& e : result.ihmElements)
+                            if (e.id == w.element) aimedIn(e.aimed, kv.first);
+                        if (const auto it = view.elements.find(w.element); it != view.elements.end()) aimed.push_back(&it->second);
+                        nowhere = "c'est un élément d'une vue web dessinée, et le projet n'en a pas";
+                    } else {
+                        if (const auto it = faces[kv.first].decors.find(w.decor); it != faces[kv.first].decors.end()) aimed.push_back(&it->second);
+                        nowhere = "la face-avant de ce VI ne montre pas ce décor";
+                    }
+                    if (aimed.empty())
+                        warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", qui ne viendra jamais : " + nowhere + ".");
+                    else if (takesKeys(w.kind) && std::none_of(aimed.begin(), aimed.end(), [](const IhmElement* e) { return typesInto(*e); }))
+                        warn(nk.first, "Un cadre de la structure d'événements attend " + awaited + ", qui ne viendra jamais : cet élément ne prend pas le clavier. Attendez " +
+                                           (gesture->window ? "la touche de la fenêtre, ou celle d'une commande." : "le clavier d'une commande."));
+                }
+            }
+        }
+    }
+}
+
+// --- Les VI de rappel de l'IHM (formats 50 et 51 des VI, formats 7 et 9 des vues) ---
 
 const char* const kBlockIhmRun = "ihm.run";
 const char* const kBlockIhmProcess = "ihm.process";
@@ -1924,7 +2035,22 @@ CallbackInput callbackInput(const std::string& name)
     if (said == "valeur") return CallbackInput::Value;
     if (said == "avant" || said == "valeur d'avant") return CallbackInput::Before;
     if (said == "instant" || said == "instant (ms)") return CallbackInput::Time;
+    if (said == "x") return CallbackInput::X;
+    if (said == "y") return CallbackInput::Y;
+    if (said == "touche") return CallbackInput::Key;
+    if (said == "événement" || said == "Événement") return CallbackInput::What;
     return CallbackInput::None;
+}
+
+bool callbackGets(const std::string& event, CallbackInput input)
+{
+    switch (input) {
+        case CallbackInput::None: return false;
+        case CallbackInput::X:
+        case CallbackInput::Y: return event == "click" || event == "double";
+        case CallbackInput::Key: return event == "key";
+        default: return true;
+    }
 }
 
 bool callbackTakes(Type command, Type input)
@@ -1947,9 +2073,9 @@ std::string blockHolder(const Project& project, const ProjectAnalysis& analysis,
     return std::string();
 }
 
-// Pourquoi ce VI ne peut pas être un VI de rappel du programme qui part de « root », quelle que soit la commande ; vide
-// s'il le peut. La phrase suit « nomme le VI de rappel « X » : ».
-std::string callbackRefusal(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const std::string& name)
+// Pourquoi ce VI ne peut pas être un VI de rappel du programme qui part de « root » pour cet événement, quel que soit
+// l'élément ; vide s'il le peut. La phrase suit « nomme le VI de rappel « X » : ».
+std::string callbackRefusal(const Project& project, const ProjectAnalysis& analysis, const std::string& root, const std::string& name, const std::string& event)
 {
     const Vi& vi = project.vis.at(name);
     const ViInterface& iface = analysis.vis.at(name).iface;
@@ -1970,12 +2096,24 @@ std::string callbackRefusal(const Project& project, const ProjectAnalysis& analy
     const auto value = [](Type t) { return isValueBase(t.base) && !isGeneric(t); };
     for (const Terminal& t : iface.inputs) {
         const std::string said = "son entrée « " + t.name + " » (" + typeLabel(t.type) + ")";
-        switch (callbackInput(t.name)) {
+        const CallbackInput role = callbackInput(t.name);
+        const bool text = t.type == Type::String, number = convertible(Type::I32, t.type);
+        switch (callbackGets(event, role) ? role : CallbackInput::None) {
             case CallbackInput::Source:
-                if (!(t.type == Type::String)) return said + " reçoit le nom de la commande : il lui faut le type texte.";
+                if (!text) return said + " reçoit " + (event == kEventValue ? "le nom de la commande" : "l'ID de l'élément") + " : il lui faut le type texte.";
+                break;
+            case CallbackInput::Key:
+                if (!text) return said + " reçoit la touche frappée : il lui faut le type texte.";
+                break;
+            case CallbackInput::What:
+                if (!text) return said + " reçoit ce qui est arrivé, en un mot : il lui faut le type texte.";
                 break;
             case CallbackInput::Time:
-                if (!convertible(Type::I32, t.type)) return said + " reçoit l'instant du geste, en millisecondes : il lui faut un type de nombre.";
+                if (!number) return said + " reçoit l'instant du geste, en millisecondes : il lui faut un type de nombre.";
+                break;
+            case CallbackInput::X:
+            case CallbackInput::Y:
+                if (!number) return said + " reçoit l'endroit du clic, en pixels : il lui faut un type de nombre.";
                 break;
             default:
                 if (!value(t.type)) return said + " ne reçoit rien de l'IHM : un VI de rappel n'a pour entrées et pour sorties que des valeurs.";
@@ -2005,24 +2143,41 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
     const ViAnalysis& va = analysed->second;
     out.runs = runsIhm(project, analysis, root);
 
-    // Les éléments qui nomment un VI de rappel, dans leur ordre : la variable qu'ils montrent, son rôle, et comment on
-    // les dit — sur une face-avant, par le nom de leur variable, ou par l'ID d'un décor ; sur une vue, par leur nom et leur
-    // sorte. Pour des onglets, c'est la variable qui dit l'onglet montré ; pour une barre de menus, celle qui reçoit
-    // l'article choisi.
+    // Les éléments qui nomment un VI de rappel, dans leur ordre : l'événement, le VI, la variable qu'ils montrent, son rôle,
+    // et comment on les dit — sur une face-avant, par le nom de leur variable, ou par l'ID d'un décor ; sur une vue, par leur
+    // nom et leur sorte. Pour des onglets, c'est la variable qui dit l'onglet montré ; pour une barre de menus, celle qui
+    // reçoit l'article choisi.
     struct Named {
+        std::string event;
+        std::string on;
+        std::string field;     // le champ de sa fiche : « Au changement », « Au clic »
         std::string var;
         bool global = false;
         bool control = false;
-        std::string on;
+        std::string target;    // un geste : l'élément, tel que la fenêtre le nomme, et son ID
+        std::string id;
+        std::string decor;     //   un décor de face-avant : son identifiant
         std::string said;
         std::string element;   // sa clé pour l'éditeur, sur une face-avant
         std::string teller;    // sur une face-avant, la sorte du décor qui règle la variable : « tabs », « menu »
     };
     std::vector<Named> named;
+    // Chaque VI que nomme cet élément : n, et l'événement qui l'appelle.
+    const auto take = [&](const Json& data, const Named& n) {
+        forEachCallback(data, [&](const std::string& key, const std::string& called) {
+            Named one = n;
+            one.on = called;
+            one.event = kEventValue;
+            for (const IhmGesture& g : ihmGestures())
+                if (key == g.key) one.event = g.event;
+            one.field = elementTable().json["events"][key]["name"].asString();
+            named.push_back(std::move(one));
+        });
+    };
     std::string ihm;   // l'IHM, telle qu'on la dit en tête d'une phrase
     // Des onglets, une barre de menus qui ne sont liés à rien : leur VI ne sera jamais appelé.
-    const auto untold = [&](const Named& n, bool menu) {
-        out.warnings.push_back({n.said + " nomme le VI de rappel « " + n.on + " », qui ne sera jamais appelé : " +
+    const auto untold = [&](const Named& n, const std::string& on, bool menu) {
+        out.warnings.push_back({n.said + " nomme le VI de rappel « " + on + " », qui ne sera jamais appelé : " +
                                     (menu ? "aucune variable ne reçoit l'article choisi. Donnez-lui une commande de texte (« Variable de l'article choisi »)."
                                           : "aucune variable ne dit l'onglet montré. Donnez-leur une commande (« Variable de l'onglet montré »)."),
                                 n.element});
@@ -2031,30 +2186,31 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
         if (!project.hasView()) return out;
         const View& view = project.view;
         ihm = label(view);
-        const bool any = std::any_of(view.items.begin(), view.items.end(), [](const ViewItem& item) { return !item.data[kPanelOn].asString().empty(); });
+        bool any = false;
+        for (const ViewItem& item : view.items) forEachCallback(item.data, [&](const std::string&, const std::string&) { any = true; });
         // Une page écrite à la main qui garde des éléments : rien ne dit au programme quelle variable chacun règle.
         if (any && !view.drawn())
             out.warnings.push_back({ihm + " est écrite à la main : les VI de rappel de ses éléments (« on ») ne sont pas appelés. Ils le sont dans une vue dessinée.", {}});
         if (!view.drawn()) return out;
         for (const ViewItem& item : view.items) {
             Named n;
-            n.on = item.data[kPanelOn].asString();
-            if (n.on.empty()) continue;
             n.said = ihm + " : l'élément « " + item.id + " » (" + viewKindName(item.kind) + ")";
+            n.target = gestureTarget(item.id);
+            n.id = item.id;
             const std::map<std::string, std::string>& bound = item.kind == "tabs" ? links->paged : item.kind == "menu" ? links->picked : links->shown;
-            const auto shown = bound.find(item.id);
-            if (shown == bound.end()) {
+            if (const auto shown = bound.find(item.id); shown != bound.end()) {
+                const auto local = links->bound.find(shown->second);
+                const auto global = links->globals.find(shown->second);
+                if (local != links->bound.end() || global != links->globals.end()) {
+                    n.var = shown->second;
+                    n.global = local == links->bound.end();
+                    n.control = n.global ? global->second : local->second;
+                }
+            } else if (const std::string on = item.data[kPanelOn].asString(); !on.empty() && decorBinds(item.kind) && item.var.empty()) {
                 // Un élément qui n'est lié à rien : viewLinks le dit. Des onglets, une barre de menus s'en passent d'ordinaire.
-                if (decorBinds(item.kind) && item.var.empty()) untold(n, item.kind == "menu");
-                continue;
+                untold(n, on, item.kind == "menu");
             }
-            n.var = shown->second;
-            const auto local = links->bound.find(n.var);
-            const auto global = links->globals.find(n.var);
-            if (local == links->bound.end() && global == links->globals.end()) continue;
-            n.global = local == links->bound.end();
-            n.control = n.global ? global->second : local->second;
-            named.push_back(std::move(n));
+            take(item.data, n);
         }
     } else {
         // Un VI qui ne s'exécute pas seul n'a pas de programme qui parte de lui.
@@ -2063,70 +2219,103 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
         const std::map<std::string, bool> bound = faceBindings(vi, va);
         const LiveGlobals globals = vi.hasPanelGlobals() ? faceGlobals(project, analysis, root).bound : LiveGlobals();
         for (const PanelItem& item : vi.panel) {
+            if (item.data["hidden"].asBool(false)) continue;   // un élément retiré de la face-avant ne se règle pas
             Named n;
-            n.on = item.on();
-            if (n.on.empty() || item.data["hidden"].asBool(false)) continue;   // un élément retiré de la face-avant ne se règle pas
-            if (const char* teller = panelTeller(item)) {
-                // La variable qu'il règle n'a pas à se voir : la face-avant l'a, montrée ou non.
-                n.teller = item.data["kind"].asString();
-                n.var = item.data[teller].asString();
-                n.global = !vi.findVariable(n.var);
+            if (!item.id.empty()) {
                 n.said = "Le décor « " + faceDecorSaid(vi, item.id) + " »";
                 n.element = "d:" + item.id;
-            } else {
-                n.global = item.var.empty();
-                n.var = n.global ? item.global : item.var;
-                n.element = (n.global ? "g:" : "v:") + n.var;
-            }
-            const auto role = n.global ? globals.find(n.var) : bound.find(n.var);
-            if (role == (n.global ? globals.end() : bound.end())) {   // rien que la face-avant montre : faceGlobals le dit
-                if (!n.teller.empty()) untold(n, n.teller == "menu");
+                n.target = gestureTarget(item.id);
+                n.id = item.name;
+                n.decor = item.id;
+                if (const char* teller = panelTeller(item)) {
+                    // La variable qu'il règle n'a pas à se voir : la face-avant l'a, montrée ou non.
+                    n.teller = item.data["kind"].asString();
+                    const std::string set = item.data[teller].asString();
+                    n.global = !vi.findVariable(set);
+                    const auto role = n.global ? globals.find(set) : bound.find(set);
+                    if (role != (n.global ? globals.end() : bound.end())) {
+                        n.var = set;
+                        n.control = role->second;
+                    } else if (const std::string on = item.data[kPanelOn].asString(); !on.empty()) {
+                        untold(n, on, n.teller == "menu");
+                    }
+                }
+                take(item.data, n);
                 continue;
             }
+            n.global = item.var.empty();
+            n.var = n.global ? item.global : item.var;
+            const auto role = n.global ? globals.find(n.var) : bound.find(n.var);
+            if (role == (n.global ? globals.end() : bound.end())) continue;   // rien que la face-avant montre : faceGlobals le dit
             n.control = role->second;
-            named.push_back(std::move(n));
+            n.element = (n.global ? "g:" : "v:") + n.var;
+            n.target = n.var;
+            take(item.data, n);
         }
     }
     if (named.empty()) return out;
 
-    std::map<std::string, std::string> refusals;   // par VI nommé : pourquoi il ne convient à aucune commande ; vide : il convient
+    // Ce que l'IHM montre, pour dire d'un élément s'il prend le clavier.
+    const bool keyed = std::any_of(named.begin(), named.end(), [](const Named& n) { return takesKeys(n.event); });
+    const IhmShown ground = !keyed ? IhmShown() : links ? viewShown(project, analysis, *links) : faceShown(project, analysis, root);
+    const auto mute = [&](const Named& n) {
+        const IhmElement* e = nullptr;
+        if (links || !n.decor.empty()) {
+            const std::map<std::string, IhmElement>& from = links ? ground.elements : ground.decors;
+            if (const auto it = from.find(links ? n.id : n.decor); it != from.end()) e = &it->second;
+        } else {
+            const std::map<std::string, std::vector<IhmElement>>& from = n.global ? ground.globals : ground.vars;
+            if (const auto it = from.find(n.var); it != from.end() && !it->second.empty()) e = &it->second.front();
+        }
+        return e && !typesInto(*e);
+    };
+    std::map<std::string, std::string> refusals;   // par VI nommé : pourquoi il ne convient à aucun élément ; vide : il convient
     std::set<std::string> told;                    // ce qui est déjà dit d'un VI
     for (Named& n : named) {
+        const bool gesture = n.event != kEventValue;
         const VarInfo* v = nullptr;
         if (n.global) {
             if (const auto g = analysis.globals.find(n.var); g != analysis.globals.end()) v = &g->second;
         } else if (const auto local = va.vars.find(n.var); local != va.vars.end()) {
             v = &local->second;
         }
-        if (!v) continue;
-        if (n.said.empty()) n.said = (n.global ? "La variable globale « " : "« ") + v->name + " »";
-        const std::string names = n.said + " nomme le VI de rappel « " + n.on + " »";
+        if (!v && !gesture) continue;   // un élément qui n'est lié à rien ne se règle pas (viewLinks, faceGlobals le disent) ; un geste s'en passe
+        if (n.said.empty() && v) n.said = (n.global ? "La variable globale « " : "« ") + v->name + " »";
+        if (n.id.empty() && v) n.id = v->name;
+        const std::string names = n.said + " nomme le VI de rappel « " + n.on + " »" + (gesture ? " (« " + n.field + " »)" : std::string());
         if (!project.vis.count(n.on) || !analysis.vis.count(n.on)) {
-            out.errors.push_back({names + ", qui n'existe pas dans le projet. Choisissez-en un autre dans sa fiche (« Au changement »), ou retirez-le.", n.element});
+            out.errors.push_back({names + ", qui n'existe pas dans le projet. Choisissez-en un autre dans sa fiche" + (gesture ? std::string() : " (« " + n.field + " »)") +
+                                      ", ou retirez-le.",
+                                  n.element});
             continue;
         }
-        if (!n.control) {
+        if (!gesture && !n.control) {
             out.warnings.push_back({names + ", qui ne sera jamais appelé : " + (links || !n.teller.empty() ? "il montre" : "c'est") + " un indicateur, que l'utilisateur ne règle pas.",
                                     n.element});
             continue;
         }
         // Sur une vue, viewLinks refuse une variable qui ne convient pas ; sur une face-avant, le décor ne la règle pas.
-        if (!n.teller.empty() && v->type != Type::String && !(n.teller == "tabs" && isNumeric(v->type))) {
+        if (!gesture && !n.teller.empty() && v->type != Type::String && !(n.teller == "tabs" && isNumeric(v->type))) {
             out.warnings.push_back({names + ", qui ne sera jamais appelé : « " + v->name + " » (" + typeLabel(v->type) + ") " +
                                         (n.teller == "menu" ? "ne reçoit pas le nom d'un article. Il faut un texte." : "ne dit pas un onglet. Il faut un nombre ou un texte."),
                                     n.element});
             continue;
         }
-        if (!refusals.count(n.on)) refusals[n.on] = callbackRefusal(project, analysis, root, n.on);
-        if (!refusals[n.on].empty()) {
-            // Une fois par VI : ce qui l'écarte ne tient pas à la commande.
-            if (told.insert("refus\n" + n.on).second) out.errors.push_back({names + " : " + refusals[n.on], n.element});
+        if (takesKeys(n.event) && mute(n)) {
+            out.warnings.push_back({names + ", qui ne sera jamais appelé : cet élément ne prend pas le clavier.", n.element});
             continue;
         }
-        // Sa valeur, et celle d'avant : du type de la commande.
+        const std::string asked = n.event + "\n" + n.on;
+        if (!refusals.count(asked)) refusals[asked] = callbackRefusal(project, analysis, root, n.on, n.event);
+        if (!refusals[asked].empty()) {
+            // Une fois par VI et par raison : ce qui l'écarte ne tient pas à l'élément.
+            if (told.insert("refus\n" + n.on + "\n" + refusals[asked]).second) out.errors.push_back({names + " : " + refusals[asked], n.element});
+            continue;
+        }
+        // Sa valeur, et celle d'avant : du type de la variable.
         for (const Terminal& t : analysis.vis.at(n.on).iface.inputs) {
             const CallbackInput role = callbackInput(t.name);
-            if ((role != CallbackInput::Value && role != CallbackInput::Before) || callbackTakes(v->type, t.type)) continue;
+            if (!v || (role != CallbackInput::Value && role != CallbackInput::Before) || callbackTakes(v->type, t.type)) continue;
             out.errors.push_back({names + ", dont l'entrée « " + t.name + " » (" + typeLabel(t.type) + ") ne reçoit pas sa valeur (" + typeLabel(v->type) +
                                       ") : donnez à cette entrée ce type, un type où il se convertit, ou le type texte, qui reçoit toute valeur écrite comme par « Afficher ».",
                                   n.element});
@@ -2135,13 +2324,22 @@ IhmCallbacks ihmCallbacks(const Project& project, const ProjectAnalysis& analysi
             out.warnings.push_back({names + ", qui traite les événements (bloc « Traiter les événements »" + (holder == n.on ? std::string() : ", dans le VI « " + holder + " »") +
                                         ") : dans un VI de rappel, ce bloc ne traite rien — les événements attendent que le VI ait fini.",
                                     n.element});
-        auto row = std::find_if(out.rows.begin(), out.rows.end(), [&](const IhmCallback& r) { return r.global == n.global && r.id == n.var; });
+        auto row = std::find_if(out.rows.begin(), out.rows.end(), [&](const IhmCallback& r) {
+            return r.event == n.event && (gesture ? r.target == n.target : r.global == n.global && r.id == n.var);
+        });
         if (row == out.rows.end()) {
             IhmCallback fresh;
-            fresh.id = n.var;
-            fresh.global = n.global;
-            fresh.name = v->name;
-            fresh.type = v->type;
+            fresh.event = n.event;
+            if (gesture) {
+                fresh.target = n.target;
+                fresh.source = n.id;
+            }
+            if (v) {
+                fresh.id = n.var;
+                fresh.global = n.global;
+                fresh.name = v->name;
+                fresh.type = v->type;
+            }
             out.rows.push_back(std::move(fresh));
             row = out.rows.end() - 1;
         }

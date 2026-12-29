@@ -8,7 +8,7 @@ import re
 
 from playwright.sync_api import Error, expect
 
-from test_ui import aide, app, browser, new_project, pin, place, run, saved_vi, wire, wrap_in  # noqa: F401
+from test_ui import aide, app, browser, center, new_project, pin, place, run, saved_vi, wire, wrap_in  # noqa: F401
 from test_ui_execution import program_lines, select_structure, structure
 from test_ui_extraction import prepared
 from test_ui_pose import open_pose, plate, tile
@@ -152,8 +152,7 @@ def test_jeton_d_une_tache(app):
 
 
 def center_of(page, node, name):
-    box = pin(page, node, name).bounding_box()
-    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    return center(pin(page, node, name))
 
 
 def test_un_programme_qui_se_synchronise(app):

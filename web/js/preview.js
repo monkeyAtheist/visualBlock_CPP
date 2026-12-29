@@ -34,7 +34,7 @@ const SANDBOX = 'allow-scripts allow-same-origin';
 let ui = null;           // ce qui est construit une fois
 let ctx = null;          // ce que l'onglet sait de la vue : { variables(page), fields(page), ranges(page) }
 let wanted = null;       // la page dont on veut l'aperçu ; rien : le sous-onglet n'est pas montré
-let live = null;         // l'aperçu en cours : { page, key, origin, frame, program, timer, rows, signature, size, … }
+let live = null;         // l'aperçu en cours : { page, key, origin, frame, program, timer, rows, made, size, … }
 let asked = 0;           // le rang de la dernière demande : la réponse d'une plus ancienne est laissée
 let pending = null;      // la relance qui attend que la vue ait fini de changer
 let animating = true;    // « Les indicateurs varient » : réglé une fois pour toutes les vues
@@ -164,11 +164,25 @@ function dragCorner(e) {
 // Ce que l'aperçu montre : il n'est relancé que si cela change. Chaque fichier du dossier y compte par ce qu'il contient
 // — le texte qu'on en a dans l'éditeur, enregistré ou non ; à défaut, sa taille —, et un texte qui n'est pas encore un
 // fichier, dès qu'on y a écrit. Enregistrer ne change donc rien à ce qui est montré, et ne relance rien.
-function signatureOf(page) {
-  const contents = new Map(page.files.map((f) => [f.path, f.size]));
-  for (const e of page.texts.values()) if (e.loaded && (contents.has(e.name) || e.text !== e.saved)) contents.set(e.name, e.text);
-  const files = [...contents].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return JSON.stringify([page.project, page.model, files, ctx.variables(page).map((v) => [v.id, v.name, v.type, v.role, v.default])]);
+function madeOf(page) {
+  const files = new Map(page.files.map((f) => [f.path, { size: f.size }]));
+  for (const e of page.texts.values()) {
+    const file = files.get(e.name);
+    if (e.loaded && (file || e.text !== e.saved)) files.set(e.name, { size: file?.size, text: e.text, saved: e.text === e.saved });
+  }
+  return { files, rest: JSON.stringify([page.project, page.model, ctx.variables(page).map((v) => [v.id, v.name, v.type, v.role, v.default])]) };
+}
+
+// Montre-t-il la même chose ? Un texte que l'éditeur n'avait pas encore lu au lancement, et qu'il vient de lire sur le
+// disque — la feuille de style, que le canevas demande en s'ouvrant —, n'est pas un changement : le fichier a la taille
+// qu'il avait, et la page le montre déjà.
+function sameMade(was, now) {
+  return was.rest === now.rest && was.files.size === now.files.size && [...now.files].every(([name, b]) => {
+    const a = was.files.get(name);
+    if (!a) return false;
+    if (a.text !== undefined && b.text !== undefined) return a.text === b.text;
+    return a.size === b.size && a.saved !== false && b.saved !== false;
+  });
 }
 
 function stop() {
@@ -188,7 +202,7 @@ function stop() {
 async function start(page) {
   stop();
   const rank = asked;
-  const signature = signatureOf(page);
+  const made = madeOf(page);
   fill(ui.note, 'Préparation de l\'aperçu…');
   ui.note.hidden = false;
   ui.note.classList.remove('error');
@@ -232,7 +246,7 @@ async function start(page) {
   const frame = h('iframe', { class: 'vp-frame', title: 'Aperçu de la vue', dataset: { key: 'vp-frame' } });
   frame.setAttribute('sandbox', SANDBOX);
   const now = {
-    page, key: String(res.key), origin: String(res.origin), frame, program, timer: 0, rows: new Map(), signature,
+    page, key: String(res.key), origin: String(res.origin), frame, program, timer: 0, rows: new Map(), made,
     size: { w: res.vue.w > 0 ? res.vue.w : 640, h: res.vue.h > 0 ? res.vue.h : 480 }, shown: null,
     // Ce qu'on sait de la page : son pont a parlé, et elle n'est pas partie ; depuis combien de tours d'horloge il se
     // tait ; si le journal a dit qu'elle ne répond plus.
@@ -339,7 +353,10 @@ function stale(page) {
   clearTimeout(pending);
   pending = setTimeout(() => {
     pending = null;
-    if (wanted === page && (!live || live.signature !== signatureOf(page))) start(page);
+    if (wanted !== page) return;
+    const made = madeOf(page);
+    if (live && sameMade(live.made, made)) live.made = made;   // les textes lus depuis : le prochain changement s'y compare
+    else start(page);
   }, STALE_MS);
 }
 

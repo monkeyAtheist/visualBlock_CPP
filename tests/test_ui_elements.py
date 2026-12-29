@@ -402,7 +402,8 @@ def test_la_palette_et_la_fiche_d_un_element_gradue(atelier):
     regle(page, "vi-var", "produit")
     expect(page.locator("#inspector .insp-kind")).to_have_text("Indicateur — flottant (DBL)")
     assert cles(page) == ["vi-id", "vi-var", "vi-kind", "vi-label", "vi-hideLabel", "vi-min", "vi-max", "vi-unit", "vi-digits", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark",
-                          "vi-zones", "vi-zone-add", "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
+                          "vi-zones", "vi-zone-add", "vi-onClick", "vi-events",   # ses VI de rappel : tests/test_ui_gestes.py
+                          "vi-state", "vi-dimmed", "vi-invisible", "vi-look", "vi-font", "vi-bold", "vi-italic", "vi-ink", "vi-labelInk",   # tests/test_ui_apparence.py
                           "vi-x", "vi-y", "vi-w", "vi-h", "vi-dup", "vi-front", "vi-back", "vi-del"]
     assert fiche_lue(page, "vi-kind", "vi-min", "vi-max", "vi-color", "vi-readout", "vi-scale", "vi-ticks", "vi-mark") == ["gauge", "", "", "", "1", "1", "", ""]
     assert choix_de(page, "vi-color") == ["Celle du type", "Vert", "Rouge", "Orange", "Bleu", "Autre…"] and choix_de(page, "vi-scale") == ["Oui", "Non"]

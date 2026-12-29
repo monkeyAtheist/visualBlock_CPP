@@ -1,0 +1,40 @@
+{
+  "format": 4,
+  "description": "Un pas du robot vers sa cible, sur un axe : un cinquième du chemin qui reste.\nRend sa nouvelle position, et la place de son bord : la position est celle de son centre.",
+  "variables": [
+    {"id": "v1", "name": "position", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v2", "name": "cible", "type": "f64", "scope": "in", "default": 0},
+    {"id": "v3", "name": "suivante", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v4", "name": "bord", "type": "i32", "scope": "out", "default": 0}
+  ],
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "Un cinquième du chemin à chaque pas : vite au départ, doucement à l'arrivée."}},
+      {"id": "n1", "type": "var", "x": 40, "y": 60, "props": {"var": "v1", "access": "read"}},
+      {"id": "n2", "type": "var", "x": 40, "y": 110, "props": {"var": "v2", "access": "read"}},
+      {"id": "n3", "type": "num.sub", "x": 180, "y": 90},
+      {"id": "n4", "type": "const.f64", "x": 180, "y": 160, "props": {"value": 0.2}},
+      {"id": "n5", "type": "num.mul", "x": 280, "y": 100},
+      {"id": "n6", "type": "num.add", "x": 380, "y": 60},
+      {"id": "n7", "type": "var", "x": 500, "y": 70, "props": {"var": "v3", "access": "write"}},
+      {"id": "n8", "type": "comment", "x": 380, "y": 200, "props": {"text": "12 : la moitié du robot, un disque de 24 pixels."}},
+      {"id": "n9", "type": "const.f64", "x": 380, "y": 160, "props": {"value": 12}},
+      {"id": "n10", "type": "num.sub", "x": 480, "y": 130},
+      {"id": "n11", "type": "num.round", "x": 570, "y": 130},
+      {"id": "n12", "type": "var", "x": 660, "y": 140, "props": {"var": "v4", "access": "write"}}
+    ],
+    "wires": [
+      {"id": "w1", "from": ["n2", "out"], "to": ["n3", "x"]},
+      {"id": "w2", "from": ["n1", "out"], "to": ["n3", "y"]},
+      {"id": "w3", "from": ["n3", "out"], "to": ["n5", "x"]},
+      {"id": "w4", "from": ["n4", "out"], "to": ["n5", "y"]},
+      {"id": "w5", "from": ["n1", "out"], "to": ["n6", "x"]},
+      {"id": "w6", "from": ["n5", "out"], "to": ["n6", "y"]},
+      {"id": "w7", "from": ["n6", "out"], "to": ["n7", "in"]},
+      {"id": "w8", "from": ["n6", "out"], "to": ["n10", "x"]},
+      {"id": "w9", "from": ["n9", "out"], "to": ["n10", "y"]},
+      {"id": "w10", "from": ["n10", "out"], "to": ["n11", "x"]},
+      {"id": "w11", "from": ["n11", "out"], "to": ["n12", "in"]}
+    ]
+  }
+}

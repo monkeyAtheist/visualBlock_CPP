@@ -111,6 +111,36 @@ const char* const kNodeEvent = "event";
 const char* const kEventValue = "value";
 const char* const kEventClosed = "closed";
 const char* const kEventTimeout = "timeout";
+
+const std::vector<IhmGesture>& ihmGestures()
+{
+    static const std::vector<IhmGesture> gestures = {
+        {"click", "onClick", "clic", "kEventClick", true},
+        {"double", "onDouble", "double clic", "kEventDouble", true},
+        {"key", "onKey", "touche", "kEventKey", true},
+        {"focus", "onFocus", "focus reçu", "kEventFocus", false},
+        {"blur", "onBlur", "focus perdu", "kEventBlur", false},
+    };
+    return gestures;
+}
+
+const IhmGesture* ihmGesture(const std::string& event)
+{
+    for (const IhmGesture& g : ihmGestures())
+        if (event == g.event) return &g;
+    return nullptr;
+}
+
+const std::vector<std::string>& callbackKeys()
+{
+    static const std::vector<std::string> keys = [] {
+        std::vector<std::string> out = {kPanelOn};
+        for (const IhmGesture& g : ihmGestures()) out.push_back(g.key);
+        return out;
+    }();
+    return keys;
+}
+
 const char* const kDisableOn = "on";
 const char* const kDisableOff = "off";
 const char* const kDisableDebug = "debug";
@@ -134,8 +164,12 @@ const char* const kPinEventSource = "source";
 const char* const kPinEventValue = "value";
 const char* const kPinEventBefore = "before";
 const char* const kPinEventTime = "time";
+const char* const kPinEventWhat = "what";
+const char* const kPinEventX = "x";
+const char* const kPinEventY = "y";
+const char* const kPinEventKey = "key";
 
-const int kViFormat = 50;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 51;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -198,7 +232,11 @@ namespace {
 //        « pageVar »), et ce qui est posé dedans (« in », « page » d'un élément de « panel ») ;
 //   49 : sur la face-avant, une barre de menus (« kind » : « menu » ; ses « menus », « dock », « menuVar ») ;
 //   50 : VI de rappel d'un élément de la face-avant (« on » d'un élément de « panel » : le nom d'un VI du projet), que
-//        le programme appelle quand l'utilisateur règle sa commande.
+//        le programme appelle quand l'utilisateur règle sa commande ;
+//   51 : gestes de l'utilisateur sur un élément : un clic, un double clic, une touche, le clavier qui y vient ou s'en va
+//        (« event » : « click », « double », « key », « focus », « blur », et leur cible, « var », « element » ou
+//        « decor », dans un cadre d'une structure d'événements), et leurs VI de rappel (« onClick », « onDouble »,
+//        « onKey », « onFocus », « onBlur » d'un élément de « panel »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
@@ -241,7 +279,7 @@ bool isReservedPin(const std::string& id)
 {
     for (const char* pin : {kPinIndex, kPinCount, kPinStop, kPinSelector, kPinPeriod, kPinTurns, kPinReset, kPinElapsed, kPinLate,
                             kPinErrorCode, kPinErrorMessage, kPinRethrow, kPinToken, kPinLock, kPinTimeout, kPinEventSource, kPinEventValue,
-                            kPinEventBefore, kPinEventTime})
+                            kPinEventBefore, kPinEventTime, kPinEventWhat, kPinEventX, kPinEventY, kPinEventKey})
         if (id == pin) return true;
     return false;
 }
@@ -265,17 +303,29 @@ std::string disableState(const Node& n)
     return state == kDisableOn || state == kDisableDebug || state == kDisableMacro ? state : std::string(kDisableOff);
 }
 
-std::vector<std::string> eventVars(const Node& n)
+// Les variables que nomment les événements des cadres : ceux de leur valeur, ou les gestes sur l'élément qui les montre.
+static std::vector<std::string> namedVars(const Node& n, bool gestures)
 {
     std::vector<std::string> vars;
     if (n.type != kNodeEvent) return vars;
     for (const Diagram& frame : n.frames) {
         for (const Json& e : frame.values.items()) {
-            const std::string var = e["event"].asString() == kEventValue ? e["var"].asString() : std::string();
+            const std::string kind = e["event"].asString();
+            const std::string var = (gestures ? ihmGesture(kind) != nullptr : kind == kEventValue) ? e["var"].asString() : std::string();
             if (!var.empty() && std::find(vars.begin(), vars.end(), var) == vars.end()) vars.push_back(var);
         }
     }
     return vars;
+}
+
+std::vector<std::string> eventVars(const Node& n)
+{
+    return namedVars(n, false);
+}
+
+std::vector<std::string> gestureVars(const Node& n)
+{
+    return namedVars(n, true);
 }
 
 bool continuesWhileTrue(const Node& n)
@@ -504,8 +554,9 @@ struct Reader {
     }
 
     // Les événements que traite un cadre d'une structure d'événements (format 46), un objet chacun : « value », avec la
-    // commande qu'il concerne (« var ») et « last » s'il ne faut garder que le dernier ; « closed » ; « timeout ». Ce que
-    // cette version ne connaît pas est écarté, comme un événement dit deux fois dans le cadre.
+    // commande qu'il concerne (« var ») et « last » s'il ne faut garder que le dernier ; « closed » ; « timeout » ; un geste
+    // (format 51), avec sa cible — « var », « element » ou « decor », la première dite — ou sans elle, dans la fenêtre. Ce
+    // que cette version ne connaît pas est écarté, comme un événement dit deux fois dans le cadre.
     static Json eventValues(const Json& values)
     {
         Json out = Json::array();
@@ -522,6 +573,16 @@ struct Reader {
                 e.set("var", var);
                 if (v["last"].asBool(false)) e.set("last", true);
                 key += "\n" + var;
+            } else if (const IhmGesture* gesture = ihmGesture(kind)) {
+                bool aimed = false;
+                for (const char* target : {kIhmPropVar, kIhmPropElement, kIhmPropDecor}) {
+                    const std::string said = v[target].isString() ? v[target].asString() : std::string();
+                    if (aimed || said.empty()) continue;
+                    aimed = true;
+                    e.set(target, said);
+                    key += std::string("\n") + target + "\n" + said;
+                }
+                if (!aimed && !gesture->window) continue;
             } else if (kind != kEventClosed && kind != kEventTimeout) {
                 continue;
             }
@@ -907,13 +968,15 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         if (!placed.insert(key).second) continue;
         item.data = pj;
         if (!item.var.empty()) item.data.remove("global");   // l'un ou l'autre : la variable du VI passe avant
-        // Son VI de rappel (format 50) : le nom d'un VI, sur ce que l'utilisateur règle — l'élément d'une variable, des
-        // onglets, une barre de menus. Sur un autre décor, ou sous un nom qu'un VI ne peut pas porter, la clé est écartée ;
-        // le VI existe-t-il, convient-il : l'analyse le dit.
-        if (item.data.has(kPanelOn)) {
-            const std::string on = item.data[kPanelOn].isString() ? trim(item.data[kPanelOn].asString()) : std::string();
-            if ((item.id.empty() || panelTeller(item) != nullptr) && isValidName(on)) item.data.set(kPanelOn, Json(on));
-            else item.data.remove(kPanelOn);
+        // Ses VI de rappel (formats 50 et 51) : le nom d'un VI, pour ce que l'utilisateur règle — l'élément d'une variable, des
+        // onglets, une barre de menus —, et pour un geste sur n'importe quel élément. Pour la valeur d'un autre décor, ou sous
+        // un nom qu'un VI ne peut pas porter, la clé est écartée ; le VI existe-t-il, convient-il : l'analyse le dit.
+        const bool told = item.id.empty() || panelTeller(item) != nullptr;
+        for (const std::string& name : callbackKeys()) {
+            if (!item.data.has(name)) continue;
+            const std::string vi = item.data[name].isString() ? trim(item.data[name].asString()) : std::string();
+            if ((name != kPanelOn || told) && isValidName(vi)) item.data.set(name, Json(vi));
+            else item.data.remove(name);
         }
         if (!item.global.empty()) placedGlobals.insert(item.global);
         out.panel.push_back(std::move(item));
@@ -1497,11 +1560,30 @@ bool Vi::hasPanelMenus() const { return std::any_of(panel.begin(), panel.end(), 
 // clé sans rien en faire : son programme n'appellerait pas le VI.
 bool Vi::hasCallbacks() const
 {
-    return std::any_of(panel.begin(), panel.end(), [](const PanelItem& item) { return !item.on().empty(); });
+    bool found = false;
+    for (const PanelItem& item : panel) forEachCallback(item.data, [&](const std::string&, const std::string&) { found = true; });
+    return found;
+}
+
+// Ce que le format 51 apporte aux VI : ce que l'utilisateur fait d'un élément sans rien y régler, dans un cadre d'une
+// structure d'événements ou par un VI de rappel. Une version antérieure écarterait l'événement du cadre, et n'appellerait
+// pas le VI.
+bool Vi::hasGestures() const
+{
+    bool found = false;
+    for (const PanelItem& item : panel)
+        forEachCallback(item.data, [&](const std::string& key, const std::string&) { found = found || key != kPanelOn; });
+    forEachNode(diagram, [&](const Node& n) {
+        if (n.type != kNodeEvent) return;
+        for (const Diagram& frame : n.frames)
+            for (const Json& e : frame.values.items()) found = found || ihmGesture(e["event"].asString());
+    });
+    return found;
 }
 
 int Vi::format() const
 {
+    if (hasGestures()) return 51;
     if (hasCallbacks()) return 50;
     if (hasPanelMenus()) return 49;
     if (hasPanelHolders()) return 48;

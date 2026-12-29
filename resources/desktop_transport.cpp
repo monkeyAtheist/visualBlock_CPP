@@ -17,9 +17,10 @@
 // s'en va rend le clavier à personne — comme dans la page.
 //
 // Ce que l'utilisateur règle dans la fenêtre, et sa fermeture, sont aussi des événements pour le diagramme (les
-// structures d'événements, format 46 des VI) : la fenêtre les annonce par les trois appels de panel_events.h, comme le
+// structures d'événements, format 46 des VI) : la fenêtre les annonce par les appels de panel_events.h, comme le
 // serveur de la page — windowOpen avant le départ du diagramme, userAssign pour chaque réglage (assign, plus bas),
-// windowClosing quand on la ferme.
+// userGesture pour ce qu'il fait d'un élément sans rien y régler, un clic, une touche (tellGestures, plus bas ; format 51
+// des VI), windowClosing quand on la ferme.
 //
 // Un réglage qu'un diagramme écrit à un élément pendant que le programme tourne (le nœud « Propriétés », format 47 des
 // VI ; flrt::Property, fl_panel.h) arrive avec les valeurs, sous le nom « <variable>.<réglage> » ou
@@ -51,6 +52,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <iterator>
 #include <locale>
@@ -3623,6 +3625,13 @@ struct Paged {
     std::string value;          // ce qu'elle valait à la dernière lecture
 };
 
+// Une touche frappée, à dire au programme : son nom, et le numéro du premier geste qui la suit. Dear ImGui les compte, et
+// en étale sur plusieurs images ce qui lui arrive d'un coup.
+struct Typed {
+    std::string key;
+    ImU32 next = 0;
+};
+
 // Ce qu'un tableur garde d'une image à la suivante (web/js/table.js) : la case choisie, la saisie en cours, ce que la souris
 // tire, les largeurs qu'elle a données, son défilement.
 struct TableView {
@@ -3748,6 +3757,16 @@ struct State {
     bool popup = false;                     // une liste déroulante était dépliée à l'image d'avant : le clavier est à elle
     bool popupNow = false;                  // … et l'est à cette image
     bool clickTaken = false;                // le clic de cette image est allé à un arrêt de la touche Tab
+    // Ce qu'on fait d'un élément sans rien y régler (tellGestures). Un élément est ici son rang dans la vue ; une liste va
+    // de l'intérieur vers le dehors : lui, puis ses conteneurs.
+    std::set<std::pair<std::string, int>> hears;   // ce que le programme en attend : une cible, une sorte (panel_events.h)
+    bool onView = false;                    // le pointeur est, à cette image, sur la vue ou sur la liste d'un menu,
+    int under = -1;                         // … et sur cet élément ; -1 : sur aucun
+    bool pressedIn = false;                 // l'appui en cours a commencé sur la vue,
+    std::vector<int> pressed;               // … sur ces éléments,
+    ImVec2 pressedAt{0, 0};                 // … et à cet endroit de la fenêtre
+    std::vector<int> keyed;                 // ceux qui avaient le clavier à l'image d'avant
+    std::deque<Typed> typed;                // les touches frappées, pas encore dites
     // Les écrans.
     std::size_t screen = 0;                 // celui qu'on voit
     std::size_t screenNext = 0;             // celui qu'on verra à l'image suivante
@@ -4013,6 +4032,159 @@ void tabbing(State& st)
         if (st.order[st.order.size() - 1 - k].key.compare(0, bar.size(), bar) == 0) at = count - 1 - static_cast<std::ptrdiff_t>(k) + (io.KeyShift ? 1 : 0);
     const std::ptrdiff_t next = io.KeyShift ? (at <= 0 ? count - 1 : at - 1) : (at < 0 || at == count - 1 ? 0 : at + 1);
     focusTo(st, st.order[static_cast<std::size_t>(next)]);
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Ce qu'on fait d'un élément sans rien y régler : un clic, une touche, le clavier qui vient ou s'en va (web/js/gestures.js)
+// ----------------------------------------------------------------------------------------------------------------------
+
+// Un caractère qui s'écrit : ni l'espace, ni une touche.
+bool isWritten(SDL_Keycode code) { return code > 0x20 && code != 0x7F && (code < 0x80 || code >= 0xA0) && code != 0xFFFD && code < 0x110000; }
+
+// Le nom d'une frappe, celui que lui donne la page (gestures.js, keyName) : « A », « Ctrl+S », « Maj+Tab », « F5 » ; un
+// autre caractère se dit tel qu'il s'écrit, Maj comprise : « ? », « é », « 1 ». Vide pour une touche qui n'en est pas une à
+// elle seule : Maj, Ctrl. code : ce qu'elle donne, avec Maj et Verr. Maj.
+std::string keyName(SDL_Keycode code, SDL_Keymod mod)
+{
+    // Le pavé numérique : ce qu'il écrit, ou la touche qu'il est sans Verr. Num.
+    static const struct {
+        SDL_Keycode code;
+        SDL_Keycode locked;
+        SDL_Keycode free;
+    } kPad[] = {{SDLK_KP_0, SDLK_0, SDLK_INSERT},          {SDLK_KP_1, SDLK_1, SDLK_END},           {SDLK_KP_2, SDLK_2, SDLK_DOWN},
+                {SDLK_KP_3, SDLK_3, SDLK_PAGEDOWN},        {SDLK_KP_4, SDLK_4, SDLK_LEFT},          {SDLK_KP_5, SDLK_5, SDLK_UNKNOWN},
+                {SDLK_KP_6, SDLK_6, SDLK_RIGHT},           {SDLK_KP_7, SDLK_7, SDLK_HOME},          {SDLK_KP_8, SDLK_8, SDLK_UP},
+                {SDLK_KP_9, SDLK_9, SDLK_PAGEUP},          {SDLK_KP_PERIOD, SDLK_PERIOD, SDLK_DELETE}, {SDLK_KP_ENTER, SDLK_RETURN, SDLK_RETURN},
+                {SDLK_KP_DIVIDE, SDLK_SLASH, SDLK_SLASH},  {SDLK_KP_MULTIPLY, SDLK_ASTERISK, SDLK_ASTERISK}, {SDLK_KP_MINUS, SDLK_MINUS, SDLK_MINUS},
+                {SDLK_KP_PLUS, SDLK_PLUS, SDLK_PLUS}};
+    static const struct {
+        SDL_Keycode code;
+        const char* name;
+    } kNames[] = {{SDLK_RETURN, "Entrée"}, {SDLK_ESCAPE, "Échap"},  {SDLK_TAB, "Tab"},          {SDLK_LEFT_TAB, "Tab"}, {SDLK_BACKSPACE, "Retour arrière"}, {SDLK_DELETE, "Suppr"},
+                  {SDLK_INSERT, "Inser"},  {SDLK_SPACE, "Espace"},  {SDLK_HOME, "Début"},       {SDLK_END, "Fin"},                  {SDLK_PAGEUP, "Page préc."},
+                  {SDLK_PAGEDOWN, "Page suiv."}, {SDLK_UP, "Haut"}, {SDLK_DOWN, "Bas"},         {SDLK_LEFT, "Gauche"},              {SDLK_RIGHT, "Droite"},
+                  {SDLK_APPLICATION, "Menu"},    {SDLK_MENU, "Menu"}, {SDLK_PAUSE, "Pause"}};
+    if (const auto* pad = std::find_if(std::begin(kPad), std::end(kPad), [&](const auto& one) { return one.code == code; }); pad != std::end(kPad)) code = (mod & SDL_KMOD_NUM) ? pad->locked : pad->free;
+    const bool letter = (code >= 'a' && code <= 'z') || (code >= 'A' && code <= 'Z');
+    const bool written = !letter && isWritten(code);
+    std::string name;
+    if (letter) name.assign(1, static_cast<char>(code & ~0x20u));
+    else if (written) {
+        char utf8[8] = {};
+        SDL_UCS4ToUTF8(code, utf8);
+        name = utf8;
+    } else if (code >= SDLK_F1 && code <= SDLK_F12) name = "F" + std::to_string(code - SDLK_F1 + 1);
+    else if (code >= SDLK_F13 && code <= SDLK_F24) name = "F" + std::to_string(code - SDLK_F13 + 13);
+    else if (const auto* key = std::find_if(std::begin(kNames), std::end(kNames), [&](const auto& one) { return one.code == code; }); key != std::end(kNames)) name = key->name;
+    if (name.empty()) return name;
+    return std::string((mod & SDL_KMOD_CTRL) ? "Ctrl+" : "") + ((mod & SDL_KMOD_ALT) ? "Alt+" : "") + ((mod & SDL_KMOD_SHIFT) && !written ? "Maj+" : "") + name;
+}
+
+// Celui d'une touche du clavier, dans sa disposition ; « € », « @ » : AltGr a servi à écrire le caractère, et ne se dit pas.
+std::string strokeName(SDL_Scancode scancode, SDL_Keymod mod)
+{
+    const auto level = static_cast<SDL_Keymod>(mod & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS));
+    const SDL_Keycode code = SDL_GetKeyFromScancode(scancode, level, false);
+    if (mod & (SDL_KMOD_MODE | SDL_KMOD_RALT)) {
+        const SDL_Keycode third = SDL_GetKeyFromScancode(scancode, static_cast<SDL_Keymod>(level | SDL_KMOD_MODE), false);
+        if (third != code && isWritten(third)) return keyName(third, SDL_KMOD_NONE);
+    }
+    return keyName(code, mod);
+}
+
+// Une touche vient d'être frappée, et donnée à Dear ImGui : elle se dira une fois servie.
+void noteKey(State& st, const std::string& key)
+{
+    if (!key.empty() && !st.hears.empty()) st.typed.push_back({key, ImGui::GetCurrentContext()->InputEventsNextEventId});
+}
+
+// Un texte, un cadre laissent passer le pointeur à ce qu'ils couvrent (web/vue.css) ; celui dont le programme attend un clic
+// le prend, et le montre.
+bool isThin(const Item& it) { return it.kind == "label" || it.kind == "frame"; }
+bool takesClick(const State& st, const Item& it) { return isThin(it) && (st.hears.count({"#" + it.id, kEventClick}) || st.hears.count({"#" + it.id, kEventDouble})); }
+
+// Un élément et ses conteneurs, de l'intérieur vers le dehors ; aucun pour -1.
+std::vector<int> outward(const State& st, int rank)
+{
+    std::vector<int> ranks;
+    for (; rank >= 0; rank = st.vue.items[static_cast<std::size_t>(rank)].in) ranks.push_back(rank);
+    return ranks;
+}
+
+// Dit un geste au programme, s'il l'attend : sur cet élément — par son ID, puis par la variable qu'il montre —, ou sur la
+// fenêtre (-1).
+void tell(const State& st, int rank, const Gesture& gesture)
+{
+    std::vector<std::string> targets{std::string()};
+    std::string shown;
+    if (rank >= 0) {
+        const Item& it = st.vue.items[static_cast<std::size_t>(rank)];
+        targets = {"#" + it.id};
+        if (!it.decor && !it.loose) {
+            shown = it.v->id;
+            targets.push_back(shown);
+        } else if (const Var* set = it.pageVar ? it.pageVar : it.pickVar) {
+            shown = set->id;   // des onglets, une barre de menus : la variable qu'ils règlent
+        }
+    }
+    for (const std::string& target : targets) {
+        if (!st.hears.count({target, gesture.kind})) continue;
+        Registry& r = registry();
+        const std::lock_guard<std::mutex> lock(r.mu);
+        const auto slot = std::find_if(r.slots.begin(), r.slots.end(), [&](const Slot* one) { return one->id == shown; });
+        userGesture(target, gesture, slot == r.slots.end() ? nullptr : *slot);
+    }
+}
+
+// À la fin d'une image, quand chaque élément a servi : ce qu'un geste y a réglé est parti avant lui. one : les pixels de la
+// fenêtre pour un pixel d'une page, à l'échelle 1. boxed : une boîte de dialogue était là à cette image ; la frappe ou le
+// clic qui vient de la refermer était pour elle.
+void tellGestures(State& st, float one, bool boxed)
+{
+    if (st.hears.empty()) return;
+    const ImGuiContext& ui = *ImGui::GetCurrentContext();
+    const auto among = [](const std::vector<int>& list, int rank) { return std::find(list.begin(), list.end(), rank) != list.end(); };
+    // Les frappes servies à cette image étaient à qui avait le clavier avant elle. Une boîte de dialogue garde les siennes.
+    while (!st.typed.empty() && (ui.InputEventsQueue.empty() || st.typed.front().next <= ui.InputEventsQueue.front().EventId)) {
+        const Gesture stroke{kEventKey, 0, 0, st.typed.front().key};
+        st.typed.pop_front();
+        if (boxed) continue;
+        for (const int rank : st.keyed) tell(st, rank, stroke);
+        tell(st, -1, stroke);
+    }
+    // Le clavier a changé de place. Une boîte de dialogue le prend le temps d'une réponse : rien ne se dit tant qu'elle est là.
+    if (!boxed) {
+        const std::string owner = st.focus.substr(0, st.focus.find('/'));
+        const auto at = std::find_if(st.vue.items.begin(), st.vue.items.end(), [&](const Item& it) { return it.id == owner; });
+        const std::vector<int> now = outward(st, at == st.vue.items.end() ? -1 : static_cast<int>(at - st.vue.items.begin()));
+        const std::vector<int> before = std::exchange(st.keyed, now);
+        for (const int rank : before)
+            if (!among(now, rank)) tell(st, rank, {kEventBlur, 0, 0, std::string()});
+        for (const int rank : now)
+            if (!among(before, rank)) tell(st, rank, {kEventFocus, 0, 0, std::string()});
+    }
+    // Un clic : le bouton principal, relâché où il a été appuyé — à quatre pixels près : au-delà, on tirait une glissière.
+    const ImVec2 mouse = ui.IO.MousePos;
+    const std::vector<int> under = outward(st, st.under);
+    if (st.under >= 0 && takesClick(st, st.vue.items[static_cast<std::size_t>(st.under)])) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (ImGui::IsMouseClicked(0)) {
+        st.pressedIn = st.onView && !boxed;
+        st.pressed = under;
+        st.pressedAt = mouse;
+    }
+    if (!ImGui::IsMouseReleased(0) || !std::exchange(st.pressedIn, false)) return;
+    if (!st.onView || boxed || std::hypot(mouse.x - st.pressedAt.x, mouse.y - st.pressedAt.y) > 4 * one) return;
+    const float x = (mouse.x - st.zoneOrigin.x) / st.zoneK;
+    const float y = (mouse.y - st.zoneOrigin.y) / st.zoneK;
+    const auto put = [](int kind, float left, float top) { return Gesture{kind, static_cast<int>(std::lround(left)), static_cast<int>(std::lround(top)), std::string()}; };
+    for (const int kind : {kEventClick, kEventDouble}) {
+        if (kind == kEventDouble && ui.IO.MouseClickedLastCount[0] % 2 != 0) break;
+        for (const int rank : under) {
+            const ImVec4& box = st.rects[st.vue.items[static_cast<std::size_t>(rank)].id];
+            if (among(st.pressed, rank)) tell(st, rank, put(kind, x - box.x, y - box.y));
+        }
+        tell(st, -1, put(kind, x, y));
+    }
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -10487,6 +10659,10 @@ const MenuLine* drawUnrolled(const Ctx& g, State& st, const Item& it, const ImVe
                                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | fixed)) {
         ImGuiWindow* const window = ImGui::GetCurrentWindow();
         if (st.menuFresh) ImGui::BringWindowToDisplayFront(window);
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+            st.onView = true;   // ce qu'on fait de sa liste, on le fait d'elle
+            st.under = static_cast<int>(st.menuBar);
+        }
         Ctx in = g;
         in.dl = window->DrawList;
         // Son ombre (box-shadow: 3px 3px 0) : ce qui en dépasse, à droite et en dessous.
@@ -10922,22 +11098,26 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         if (holder) return holder->pages.empty() || it.page == page;
         return vue.screens.empty() || it.screen.empty() || it.screen == current;
     };
-    // Le conteneur, la barre de menus du dessus sous le pointeur, s'il y en a : ce qu'ils couvrent ne s'atteint pas à travers
-    // eux — sauf s'ils sont grisés ou cachés. Une liste dépliée, un menu déroulé, eux, passent devant tout.
+    // Le conteneur, la barre de menus du dessus sous le pointeur, s'il y en a — ou le texte, le cadre dont le programme attend
+    // un clic : ce qu'ils couvrent ne s'atteint pas à travers eux — sauf s'ils sont grisés ou cachés. Une liste dépliée, un
+    // menu déroulé, eux, passent devant tout.
     ImGuiContext& ui = *ImGui::GetCurrentContext();
     ImGuiWindow* const window = ImGui::GetCurrentWindow();
+    const ImVec2 mouse = ui.IO.MousePos;
+    const auto over = [&](const ImVec4& r) { return mouse.x >= g.X(r.x) && mouse.x < g.X(r.x + r.z) && mouse.y >= g.Y(r.y) && mouse.y < g.Y(r.y + r.w); };
+    const bool seen = !covered && !g.ghost && ui.HoveredWindow && ui.HoveredWindow->RootWindow == window->RootWindow;
     std::size_t cover = 0;
-    if (!covered && !g.ghost && ui.HoveredWindow && ui.HoveredWindow->RootWindow == window->RootWindow) {
-        const ImVec2 mouse = ui.IO.MousePos;
-        for (std::size_t n = 0; n < list.size(); ++n) {
-            const Item& it = vue.items[list[n]];
-            if (!coversItems(it.kind) || !here(it) || flagOf(it.props, "dimmed", false) || flagOf(it.props, "invisible", false)) continue;
-            Ctx sized = g;
-            sized.look = lookOf(*g.c, it.props, it.kind);
-            const ImVec4 r = itemRect(sized, st, it);
-            if (mouse.x >= g.X(r.x) && mouse.x < g.X(r.x + r.z) && mouse.y >= g.Y(r.y) && mouse.y < g.Y(r.y + r.w)) cover = n;
-        }
+    for (std::size_t n = 0; seen && n < list.size(); ++n) {
+        const Item& it = vue.items[list[n]];
+        if (!(coversItems(it.kind) || takesClick(st, it)) || !here(it) || flagOf(it.props, "dimmed", false) || flagOf(it.props, "invisible", false)) continue;
+        Ctx sized = g;
+        sized.look = lookOf(*g.c, it.props, it.kind);
+        const ImVec4 r = itemRect(sized, st, it);
+        if (over(r)) cover = n;
     }
+    // Le pointeur est dans ce que ce niveau montre : l'élément où il est, le dernier dessiné, reçoit le clic qu'on y fait.
+    const bool within = seen && window->ClipRect.Contains(mouse);
+    if (within && !holder) st.onView = true;
     std::vector<Painted> painted;
     for (std::size_t n = 0; n < list.size(); ++n) {
         const Item& it = vue.items[list[n]];
@@ -10971,6 +11151,7 @@ void drawLevel(const Ctx& g, State& st, const std::vector<std::size_t>& list, co
         // Couvert, il ne voit pas le pointeur ; ni, à l'image suivante, ce qui est pour Dear ImGui une fenêtre dans la
         // fenêtre — une liste, un texte de plusieurs lignes —, à qui iraient sinon la molette et les clics.
         const bool below = covered || n < cover;
+        if (within && !below && !own.ghost && !own.leaving && over(r) && (!isThin(it) || takesClick(st, it))) st.under = static_cast<int>(list[n]);
         ImGuiWindow* const pointed = ui.HoveredWindow;
         const int parts = window->DC.ChildWindows.Size;
         if (below) ui.HoveredWindow = nullptr;
@@ -11028,6 +11209,8 @@ void drawView(const Ctx& g, State& st)
     st.looks.clear();
     st.menuOver = st.menuOverNow;
     st.menuOverNow.clear();
+    st.onView = false;
+    st.under = -1;
     drawLevel(g, st, st.vue.roots, nullptr, {0, 0}, false);
     if (st.menuBar >= 0 && (ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2))) {
         // Un appui ailleurs que sur la barre du menu déroulé et sur sa liste le referme ; il va aussi à ce qu'il vise. Sur
@@ -11826,20 +12009,28 @@ bool pointAt(const State& st, const std::string& target, ImVec2& out)
     return true;
 }
 
-ImGuiKey keyNamed(const std::string& name)
+// Une touche d'un scénario : pour Dear ImGui, et pour SDL.
+struct ScriptKey {
+    ImGuiKey key = ImGuiKey_None;
+    SDL_Keycode code = SDLK_UNKNOWN;
+};
+ScriptKey keyNamed(const std::string& name)
 {
     static const struct {
         const char* name;
         ImGuiKey key;
-    } kKeys[] = {{"Entrée", ImGuiKey_Enter},   {"Entree", ImGuiKey_Enter},     {"Échap", ImGuiKey_Escape},     {"Echap", ImGuiKey_Escape},      {"Tab", ImGuiKey_Tab},
-                 {"Espace", ImGuiKey_Space},             {"Haut", ImGuiKey_UpArrow},     {"Bas", ImGuiKey_DownArrow},              {"Gauche", ImGuiKey_LeftArrow},  {"Droite", ImGuiKey_RightArrow},
-                 {"Début", ImGuiKey_Home},     {"Debut", ImGuiKey_Home},       {"Fin", ImGuiKey_End},                    {"PagePréc", ImGuiKey_PageUp}, {"PagePrec", ImGuiKey_PageUp},
-                 {"PageSuiv", ImGuiKey_PageDown},        {"Suppr", ImGuiKey_Delete},     {"Retour", ImGuiKey_Backspace},           {"Inser", ImGuiKey_Insert},      {"F2", ImGuiKey_F2}};
+        SDL_Keycode code;
+    } kKeys[] = {{"Entrée", ImGuiKey_Enter, SDLK_RETURN},     {"Entree", ImGuiKey_Enter, SDLK_RETURN},    {"Échap", ImGuiKey_Escape, SDLK_ESCAPE},   {"Echap", ImGuiKey_Escape, SDLK_ESCAPE},
+                 {"Tab", ImGuiKey_Tab, SDLK_TAB},             {"Espace", ImGuiKey_Space, SDLK_SPACE},     {"Haut", ImGuiKey_UpArrow, SDLK_UP},       {"Bas", ImGuiKey_DownArrow, SDLK_DOWN},
+                 {"Gauche", ImGuiKey_LeftArrow, SDLK_LEFT},   {"Droite", ImGuiKey_RightArrow, SDLK_RIGHT}, {"Début", ImGuiKey_Home, SDLK_HOME},      {"Debut", ImGuiKey_Home, SDLK_HOME},
+                 {"Fin", ImGuiKey_End, SDLK_END},             {"PagePréc", ImGuiKey_PageUp, SDLK_PAGEUP}, {"PagePrec", ImGuiKey_PageUp, SDLK_PAGEUP}, {"PageSuiv", ImGuiKey_PageDown, SDLK_PAGEDOWN},
+                 {"Suppr", ImGuiKey_Delete, SDLK_DELETE},     {"Retour", ImGuiKey_Backspace, SDLK_BACKSPACE}, {"Inser", ImGuiKey_Insert, SDLK_INSERT},  {"F2", ImGuiKey_F2, SDLK_F2}};
     for (const auto& entry : kKeys)
-        if (name == entry.name) return entry.key;
-    if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z') return static_cast<ImGuiKey>(ImGuiKey_A + (name[0] - 'A'));
-    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9') return static_cast<ImGuiKey>(ImGuiKey_0 + (name[0] - '0'));
-    return ImGuiKey_None;
+        if (name == entry.name) return {entry.key, entry.code};
+    if (name.size() != 1) return {};
+    if (name[0] >= 'A' && name[0] <= 'Z') return {static_cast<ImGuiKey>(ImGuiKey_A + (name[0] - 'A')), SDLK_A + static_cast<SDL_Keycode>(name[0] - 'A')};
+    if (name[0] >= '0' && name[0] <= '9') return {static_cast<ImGuiKey>(ImGuiKey_0 + (name[0] - '0')), SDLK_0 + static_cast<SDL_Keycode>(name[0] - '0')};
+    return {};
 }
 
 // Joue ce qui est dû du scénario, avant l'image. Rend vrai s'il a fait un geste : il faut des images pour le montrer.
@@ -11986,7 +12177,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
                 break;
             }
         }
-        const ImGuiKey key = keyNamed(name);
+        const auto [key, code] = keyNamed(name);
         if (key == ImGuiKey_None) {
             missed("la touche n'a pas ce nom");
             return false;
@@ -11998,6 +12189,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
             if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
             if (alt) io.AddKeyEvent(ImGuiMod_Alt, true);
             io.AddKeyEvent(key, true);
+            noteKey(st, keyName(code, static_cast<SDL_Keymod>((shift ? SDL_KMOD_LSHIFT : 0u) | (ctrl ? SDL_KMOD_LCTRL : 0u) | (alt ? SDL_KMOD_LALT : 0u))));
             s.phase = 1;
             pause(50);
         } else {
@@ -12262,6 +12454,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     r.open = true;
     r.origin = Clock::now();   // l'instant zéro des traces : le départ du diagramme
     windowOpen();              // la fenêtre est là : ses gestes sont des événements (panel_events.h)
+    for (const Listened& one : listened()) st.hears.insert({one.id, one.kind});
 
     // Le diagramme, dans un fil à lui : SDL veut la fenêtre sur le premier. Il est joint avant que la fonction rende la
     // main, sauf si la fenêtre fermée l'a attendu en vain.
@@ -12300,6 +12493,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         // Le diagramme a fini : ses indicateurs gardent leurs dernières valeurs, ses commandes ne sont plus lues. Comme la
         // fenêtre d'un navigateur, celle-ci le dit — sauf si elle se ferme, ou si elle montre l'erreur qui l'a arrêté.
         endSeen = true;
+        st.hears.clear();   // plus personne n'attend rien
         blur(st);
         st.screenFree = true;   // plus rien ne la retient sur un écran, sur un onglet
         for (Paged& p : st.paged) p.open = true;
@@ -12390,7 +12584,8 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         Ctx flat = g;
         flat.k = one;
         flat.o = {0, 0};
-        if (st.dialogShown) drawDialog(flat, st);
+        const bool boxed = st.dialogShown;
+        if (boxed) drawDialog(flat, st);
         drawStatus(flat, st);
         // Ce qu'on a cliqué se tait jusqu'à ce que le pointeur en parte.
         if (!ImGui::IsMouseDown(0) && !ImGui::IsMouseReleased(0) && st.hintNow != st.hintQuiet) st.hintQuiet.clear();
@@ -12403,6 +12598,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             st.focusAsked.clear();
             st.menuLeft.clear();
         }
+        tellGestures(st, one, boxed);
 
         ImGui::Render();
         const ImVec4 paper = ImGui::ColorConvertU32ToFloat4(c.paper);
@@ -12482,6 +12678,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             held = now;
         }
         ImGui_ImplSDL3_ProcessEvent(&event);
+        if (event.type == SDL_EVENT_KEY_DOWN) noteKey(st, strokeName(event.key.scancode, event.key.mod));
         if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) closeMenu(st);
         if (event.type == SDL_EVENT_QUIT) closing = true;   // le système arrête le programme : la croix n'y est pour rien
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) closeAsked = true;

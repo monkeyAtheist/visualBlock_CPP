@@ -1392,6 +1392,35 @@ def test_les_vi_de_rappel(tmp_path, prefixe, lance):
     assert (code, err) == (0, "") and sorties(out.splitlines()) == {"code": "0", "fenêtre fermée": "true"}, (code, out, err)
 
 
+def test_les_gestes_sur_un_element(tmp_path, prefixe, lance):
+    """Les gestes sur un élément (format 51 des VI, après la 0.62) : le programme de DemoGestes, compilé pour Windows. Son
+    premier état dit ce qu'il attend ; un clic sur le plan envoie le robot là où l'on clique, un double clic le ramène au
+    centre, une flèche déplace sa cible. En programme de console, sans fenêtre, il finit aussitôt."""
+    d = str(tmp_path / "DemoGestes")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoGestes"), d)
+    genere(d)
+    exe = croise(d)
+    assert sous_systeme(exe) == 2
+    p = lance(exe, cwd=d, FILAIRE_IHM_BROWSER="aucun", FILAIRE_IHM_GRACE_MS="300").adresse()
+    assert p.demande("POST", "/hello", {"page": "p1", "dialogs": True}) == (200, OUI)
+    ou = lambda q: (q.valeurs.get("#d2.x"), q.valeurs.get("#d2.y"))                                         # noqa: E731 — le coin du robot, à douze pixels de son centre
+    p.attend(lambda q: ou(q) == (148, 113))
+    annonce = lambda cible, sorte, **quoi: p.demande("POST", "/set", {"id": cible, "event": sorte, **quoi})                  # noqa: E731
+    assert annonce("#d1", "click", x=60, y=200) == (200, OUI)
+    p.attend(lambda q: ou(q) == (48, 188) and q.valeurs["v4"] == "clic")
+    assert annonce("#d1", "double", x=60, y=200) == (200, OUI)
+    p.attend(lambda q: ou(q) == (148, 113) and q.valeurs["v4"] == "double clic")
+    assert annonce("", "key", key="Droite") == (200, OUI)
+    p.attend(lambda q: ou(q) == (168, 113) and (q.valeurs["v4"], q.valeurs["v5"]) == ("touche", "Droite"))
+    assert p.demande("POST", "/bye", {"page": "p1"}) == (200, OUI)
+    assert p.sortie() == 0
+    genere(d, "--sans-ihm")
+    exe = croise(d)
+    assert sous_systeme(exe) == 3
+    code, out, err = wine(prefixe, exe, cwd=d)
+    assert (code, err) == (0, "") and out.splitlines() == ["cible x = 160", "cible y = 125", "touche = ", "dernier geste = "], (code, out, err)
+
+
 # --- les fils détachés ------------------------------------------------------------------------------------------------------
 
 BANC_FILS = os.path.join(ROOT, "tests", "banc_fils_detaches.cpp")

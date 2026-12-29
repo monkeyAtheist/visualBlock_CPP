@@ -153,7 +153,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 8 (un tableur, un arbre)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 9 (le VI de rappel d'un geste)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -168,8 +168,9 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (7 si l'un de ses éléments a un VI de rappel, 6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4
-// s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
+// décrit (9 si l'un de ses éléments a un VI de rappel pour un geste, 8 s'il a un tableur ou un arbre, 7 si l'un de ses
+// éléments a un VI de rappel pour sa valeur, 6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4 s'il se
+// sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -251,6 +252,7 @@ bool ihmKey(const std::string& id, IhmKey& out);
 struct IhmElement {
     std::string kind;
     Json data;
+    bool control = false;           // lié à une commande : l'utilisateur le règle, et il prend le clavier
 };
 // Les réglages d'une sorte d'élément qu'un diagramme sait lire, dans l'ordre de la table : les communs, puis les siens.
 std::vector<std::string> ihmKeys(const std::string& kind);
@@ -283,31 +285,54 @@ IhmShown viewShown(const Project& project, const ProjectAnalysis& analysis, cons
 // projet, s'il en a une qui se lit.
 void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
 
-// --- Les VI de rappel de l'IHM (format 50 des VI, format 7 des vues) ---------------------------------------------------
+// --- Ce que l'utilisateur fait d'un élément (format 51 des VI, format 9 des vues) ---------------------------------------
+//
+// Un clic, une touche (IhmGesture, model.h) : un cadre d'une structure d'événements l'attend, ou l'élément nomme pour lui un
+// VI de rappel (plus bas). Entre le programme et sa fenêtre, un élément se nomme par la variable qu'il montre (« v1 »,
+// « g1 »), ou par lui-même : « # » suivi de l'ID d'un élément d'une vue (« #Texte1 »), de l'identifiant d'un décor d'une
+// face-avant (« #d1 ») ; la fenêtre, par rien (resources/panel_events.h, Wish::id).
+std::string gestureTarget(const std::string& item);
+// Ce que l'analyse dit des gestes qu'attendent les cadres des structures d'événements du projet, une fois les VI analysés :
+// un élément qu'aucune IHM ne montre, ou qui ne prend jamais le clavier. Ce qui met une structure en erreur — un élément
+// qui n'existe plus — est dit par l'analyse de son VI (checkEvents, analysis.cpp).
+void checkIhmGestures(const Project& project, ProjectAnalysis& result, const ViewLinks* links);
+
+// --- Les VI de rappel de l'IHM (formats 50 et 51 des VI, formats 7 et 9 des vues) --------------------------------------
 //
 // Un élément lié à une commande peut nommer un VI du projet (« on », kPanelOn) : le programme l'appelle quand
 // l'utilisateur règle la commande, pendant que le diagramme exécute l'IHM (« Exécuter l'IHM », « Traiter les
 // événements » : flrt::run_ui, flrt::process_ui, resources/fl_events.h). C'est la fonction de rappel d'un contrôle de
 // LabWindows/CVI. Des onglets et une barre de menus en nomment un de même, par la variable qui dit l'onglet montré ou
 // qui reçoit l'article choisi. Un même VI sert autant de commandes qu'on veut ; une commande que plusieurs éléments
-// règlent appelle le VI de chacun, dans leur ordre, une fois par geste.
+// règlent appelle le VI de chacun, dans leur ordre, une fois par geste. Un élément, quel qu'il soit, en nomme aussi un pour
+// chaque geste qui n'y règle rien (« onClick », « onKey »…, IhmGesture) : celui-là n'est que pour lui.
 //
 // Le VI reçoit l'événement par celles de ses entrées qui portent un nom convenu (callbackInput), sans égard aux
-// majuscules : « source » (ou « source de l'événement »), le nom de la commande ; « valeur » et « avant » (ou « valeur
-// d'avant »), sa valeur et celle d'avant le geste ; « instant » (ou « instant (ms) »), l'instant du geste, sur le
-// compteur de « Compteur (ms) » — les noms des bornes d'un cadre de la structure d'événements. Ses autres entrées
-// prennent leur valeur initiale, et ses sorties ne vont nulle part : il agit par les variables globales du projet, que
-// l'IHM montre, et par les nœuds « Propriétés ».
-enum class CallbackInput { None, Source, Value, Before, Time };
+// majuscules : « source » (ou « source de l'événement »), le nom de la commande, l'ID de l'élément ; « valeur » et
+// « avant » (ou « valeur d'avant »), sa valeur et celle d'avant le geste — pour un clic, une touche, celle que montre
+// l'élément, les deux fois — ; « instant » (ou « instant (ms) »), l'instant du geste, sur le compteur de « Compteur (ms) » ;
+// « x », « y », l'endroit d'un clic ; « touche », celle qu'on a frappée ; « événement », ce qui est arrivé, en un mot — les
+// noms des bornes d'un cadre de la structure d'événements. Ses autres entrées, et celles que cet événement-là n'a pas à
+// dire, prennent leur valeur initiale, et ses sorties ne vont nulle part : il agit par les variables globales du projet,
+// que l'IHM montre, et par les nœuds « Propriétés ».
+enum class CallbackInput { None, Source, Value, Before, Time, X, Y, Key, What };
 CallbackInput callbackInput(const std::string& name);
 // Une entrée « valeur » ou « avant » de ce type reçoit-elle la valeur d'une commande de celui-là ? Le même type ; un
 // type où elle se convertit comme sur un fil (convertible, blocks.h) ; ou un texte, qui reçoit toute valeur écrite
 // comme par « Afficher » (flrt::text_of).
 bool callbackTakes(Type command, Type input);
 
-// Les VI de rappel d'une commande, dans le programme.
+// Un événement apprend-il cela à son VI de rappel ? event : kEventValue, ou le mot d'un geste.
+bool callbackGets(const std::string& event, CallbackInput input);
+
+// Les VI de rappel d'une commande, ou d'un geste sur un élément, dans le programme.
 struct IhmCallback {
-    std::string id;                 // la commande : une variable du VI d'où part le programme, ou une variable globale du projet
+    std::string event = kEventValue;   // la commande a été réglée ; ou un geste : « click »… (IhmGesture)
+    std::string target;             // un geste : l'élément, comme la fenêtre le nomme (gestureTarget)
+    std::string source;             //   et l'ID que l'événement en rend
+    // La commande : une variable du VI d'où part le programme, ou une variable globale du projet. Un geste : celle que
+    // montre l'élément ; vide s'il n'en montre pas, et le type est alors inconnu.
+    std::string id;
     bool global = false;
     std::string name;
     Type type = Type::Unknown;
@@ -319,7 +344,7 @@ struct IhmRemark {
     std::string element;
 };
 struct IhmCallbacks {
-    std::vector<IhmCallback> rows;      // une ligne par commande, dans l'ordre des éléments
+    std::vector<IhmCallback> rows;      // une ligne par commande, par geste sur un élément, dans l'ordre des éléments
     bool runs = false;                  // un VI du programme exécute l'IHM (« Exécuter l'IHM », « Traiter les événements »)
     std::vector<IhmRemark> errors;      // ce qui empêche de construire le programme
     std::vector<IhmRemark> warnings;

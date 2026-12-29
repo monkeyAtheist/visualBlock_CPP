@@ -34,11 +34,16 @@ namespace flrt {
 constexpr int32_t kEventError = -20;   // une structure d'événements attend sans délai, et rien ne peut plus venir
 
 // La file d'une structure, et ce qu'un cadre en attend : { cadre, sorte, identifiant de la commande, ne garder que le
-// dernier }.
+// dernier } ; pour un geste sur un élément (format 51 des VI) : { cadre, sorte, cible, faux, ID de l'élément }.
 using EventPort = fl::panel::EventPort;
 using EventWish = fl::panel::Wish;
 constexpr int kEventValue = fl::panel::kEventValue;
 constexpr int kEventClosed = fl::panel::kEventClosed;
+constexpr int kEventClick = fl::panel::kEventClick;
+constexpr int kEventDouble = fl::panel::kEventDouble;
+constexpr int kEventKey = fl::panel::kEventKey;
+constexpr int kEventFocus = fl::panel::kEventFocus;
+constexpr int kEventBlur = fl::panel::kEventBlur;
 
 namespace events_detail {
 // « Compteur (ms) » compte depuis son premier appel : il est fait ici, avant main, pour que l'instant d'un événement se
@@ -66,7 +71,7 @@ public:
             // Un jeton d'arrêt ne sait pas sur quoi sa tâche attend : l'attente se fait alors par tranches de 20 ms.
             if (watched && (slice < 0 || slice > 20)) slice = 20;
             const int kind = port.wait(slice, event_);
-            if (kind == fl::panel::kEventValue || kind == fl::panel::kEventClosed) break;
+            if (kind > fl::panel::kEventTimeout) break;
             const bool stopped = watched && stop.requested();
             if (!stopped && timeout_ms < 0 && (kind == fl::panel::kEventNone || port.stranded()))
                 throw Error(kEventError,
@@ -94,10 +99,29 @@ public:
     EventTaken& operator=(const EventTaken&) = delete;
 
     int frame() const { return event_.frame; }             // le cadre à exécuter ; −1 : aucun
-    const std::string& source() const { return event_.source; }   // le nom de la commande ; vide hors de « valeur changée »
+    // Le nom de la commande, l'ID de l'élément ; vide pour « fenêtre fermée », « délai écoulé », et un geste dans la fenêtre.
+    const std::string& source() const { return event_.source; }
     const std::string& value() const { return event_.value; }     // sa valeur et celle d'avant, en JSON (flrt::event_value, fl_panel.h)
     const std::string& before() const { return event_.before; }
+    const std::string& shown() const { return event_.shown; }     // un geste : ce que vaut la variable que montre l'élément, en JSON
     int32_t time() const { return time_; }                 // l'instant du geste, en millisecondes, comme « Compteur (ms) »
+    int32_t x() const { return event_.x; }                 // où est le clic, depuis le coin haut gauche de l'élément, en pixels
+    int32_t y() const { return event_.y; }
+    const std::string& key() const { return event_.key; }  // la touche : « A », « Entrée », « Ctrl+S »
+    // Ce qui est arrivé, en un mot : un même VI de rappel, un même cadre en reçoivent de plusieurs sortes.
+    std::string what() const
+    {
+        switch (event_.kind) {
+            case fl::panel::kEventValue: return "changement";
+            case fl::panel::kEventClosed: return "fenêtre fermée";
+            case fl::panel::kEventClick: return "clic";
+            case fl::panel::kEventDouble: return "double clic";
+            case fl::panel::kEventKey: return "touche";
+            case fl::panel::kEventFocus: return "focus reçu";
+            case fl::panel::kEventBlur: return "focus perdu";
+            default: return "délai écoulé";
+        }
+    }
 
 private:
     // L'instant du geste, sur le compteur de « Compteur (ms) » : sa valeur de maintenant, moins l'âge de l'événement.
@@ -136,10 +160,13 @@ private:
 
 constexpr int32_t kUiError = -21;      // « Exécuter l'IHM » dans un VI de rappel : ce fil exécute déjà l'IHM
 
-// Une ligne de la table : une commande, et ce qui appelle ses VI de rappel, dans l'ordre de leurs éléments.
+// Une ligne de la table : une commande, et ce qui appelle ses VI de rappel, dans l'ordre de leurs éléments. Pour un geste
+// sur un élément (format 51 des VI) : sa cible (fl::panel::Wish::id), sa sorte, et l'ID de l'élément, que l'événement rend.
 struct Callback {
     const char* id;
     void (*call)(const EventTaken&);
+    int kind = kEventValue;
+    const char* source = "";
 };
 
 class Callbacks;
@@ -211,12 +238,13 @@ public:
     }
 
 private:
-    // Ce que la file attend : la valeur de chaque commande de la table, sa ligne pour cadre ; puis la fermeture.
+    // Ce que la file attend : l'événement de chaque ligne de la table, sa ligne pour cadre ; puis la fermeture.
     static std::vector<EventWish> wishes(const std::vector<Callback>& rows, bool closes)
     {
         std::vector<EventWish> out;
-        for (std::size_t k = 0; k < rows.size(); ++k) out.push_back({static_cast<int>(k), kEventValue, rows[k].id ? rows[k].id : "", false});
-        if (closes) out.push_back({static_cast<int>(rows.size()), kEventClosed, "", false});
+        for (std::size_t k = 0; k < rows.size(); ++k)
+            out.push_back({static_cast<int>(k), rows[k].kind, rows[k].id ? rows[k].id : "", false, rows[k].source ? rows[k].source : ""});
+        if (closes) out.push_back({static_cast<int>(rows.size()), kEventClosed, "", false, ""});
         return out;
     }
 
@@ -321,7 +349,7 @@ inline int32_t run_ui(bool& closed, const char* where)
         // sa tâche attend.
         fl::panel::Event event;
         const int kind = table.port().wait(20, event);
-        if (kind == fl::panel::kEventValue) table.call(std::move(event));
+        if (kind == fl::panel::kEventValue || fl::panel::isGesture(kind)) table.call(std::move(event));
         else if (kind == fl::panel::kEventClosed || table.port().stranded()) events_detail::UiTurn::shut();
     }
 }
@@ -343,7 +371,7 @@ inline bool process_ui(int32_t& code, bool& closed)
         if (events_detail::UiTurn::over(code, closed)) return true;
         fl::panel::Event event;
         const int kind = table.port().wait(0, event);
-        if (kind == fl::panel::kEventValue) table.call(std::move(event));
+        if (kind == fl::panel::kEventValue || fl::panel::isGesture(kind)) table.call(std::move(event));
         else if (kind == fl::panel::kEventClosed || table.port().stranded()) events_detail::UiTurn::shut();
         else return false;
     }

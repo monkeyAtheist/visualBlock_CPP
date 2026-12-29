@@ -169,10 +169,19 @@ inline bool isLoop(NodeKind k)
 
 // Un événement que traite un cadre d'une structure d'événements (format 46), tel que l'analyse l'a retenu.
 struct EventWish {
-    std::string kind;   // kEventValue, kEventClosed ou kEventTimeout
-    std::string var;    // « valeur changée » : l'identifiant de la commande, une variable du VI ou une globale du projet
+    std::string kind;   // kEventValue, kEventClosed, kEventTimeout, ou le mot d'un geste (IhmGesture, model.h)
+    // « valeur changée » : l'identifiant de la commande, une variable du VI ou une globale du projet. Un geste : celle que
+    // montre l'élément ; ou bien l'élément d'une vue web, par son ID, le décor de la face-avant du VI, par son identifiant ;
+    // rien : la fenêtre.
+    std::string var;
     bool last = false;  // ne garder que le dernier
+    std::string element;
+    std::string decor;
+    std::string said;   // un geste : l'élément tel qu'on le dit, que l'événement rend — le nom de sa variable, son ID
 };
+// Ce cadre apprend-il cela de l'événement qu'il traite ? Pour les bornes d'un geste : lequel (kPinEventWhat), l'endroit
+// d'un clic (kPinEventX, kPinEventY), la touche (kPinEventKey).
+bool eventGives(const std::vector<EventWish>& events, const std::string& pin);
 
 // Ce sur quoi une condition aiguille : un booléen (deux cas, Vrai puis Faux), ou les valeurs d'un
 // entier ou d'une chaîne, avec un cas par défaut ; ou les noms d'une énumération du projet (0.39), où le cas
@@ -388,8 +397,9 @@ struct ProjectAnalysis {
     std::set<std::string> viewed;
     // Pour les nœuds « Propriétés » de l'IHM (format 47), ce que l'éditeur offre (checkIhmProps, view.h) : les sortes des
     // éléments qui montrent chaque variable globale, sur une face-avant ou sur la vue web ; et les éléments de la vue web
-    // dessinée du projet, dans son ordre — leur nom, leur sorte, la variable qu'ils montrent (vide : un décor), et les VI dont
-    // un nœud les vise par leur nom : l'éditeur y fait suivre un élément qu'on renomme.
+    // dessinée du projet, dans son ordre — leur nom, leur sorte, la variable qu'ils montrent (vide : un décor), et les VI qui
+    // les visent par leur nom, par un tel nœud ou par un geste qu'attend une structure d'événements (format 51) : l'éditeur y
+    // fait suivre un élément qu'on renomme.
     struct IhmNamed {
         std::string id;
         std::string kind;
@@ -398,8 +408,8 @@ struct ProjectAnalysis {
     };
     std::map<std::string, std::vector<std::string>> ihmGlobals;
     std::vector<IhmNamed> ihmElements;
-    // Les VI dont un nœud « Propriétés » vise chaque variable globale (format 47), qu'une IHM la montre ou non : la page
-    // « Variables globales » de l'éditeur le dit, et une globale visée ne se retire pas (Workspace::setGlobals).
+    // Les VI qui visent ainsi les éléments de chaque variable globale, qu'une IHM la montre ou non : la page « Variables
+    // globales » de l'éditeur le dit, et une globale visée ne se retire pas (Workspace::setGlobals).
     std::map<std::string, std::vector<std::string>> ihmAimed;
     const ViInstance* instance(const std::string& vi, const std::string& key) const;
 

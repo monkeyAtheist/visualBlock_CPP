@@ -541,7 +541,7 @@ def test_format_21(tmp_path):
             assert saved["format"] == wanted and saved["variables"][0]["type"] == typ, (typ, saved)
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 51, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 50 : le VI de rappel d'un élément de l'IHM
+        json.dump({"format": 52, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 51 : un geste sur un élément de l'IHM
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

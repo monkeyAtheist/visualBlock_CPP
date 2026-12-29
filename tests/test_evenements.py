@@ -118,7 +118,7 @@ def test_format_46_et_modele(tmp_path):
     with open(os.path.join(d, "Sans.vi.json"), encoding="utf-8") as f:
         assert json.load(f)["format"] < 46
     with open(os.path.join(d, "Sans.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 51, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 50 : le VI de rappel d'un élément de l'IHM
+        json.dump({"format": 52, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 51 : un geste sur un élément de l'IHM
     code, out = cli("check", d)
     assert "Sans.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 

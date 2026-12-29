@@ -320,6 +320,29 @@ def atelier_et_sa_console(browser, tmp_path):  # noqa: F811
         assert not problemes, f"erreurs dans la console du navigateur : {problemes}"
 
 
+def test_l_apercu_ouvert_avant_que_la_feuille_soit_lue_ne_repart_pas(atelier):
+    """L'éditeur lit la feuille de style de la vue en ouvrant l'onglet. L'aperçu lancé avant qu'elle soit lue ne repart
+    pas quand elle l'est : la page la montre déjà. Un vrai changement de cette feuille, ensuite, le relance."""
+    srv, page, _ = atelier
+    retenues = []
+    page.route("**/api/view/text?*", lambda route: retenues.append(route))
+    dessine_dans(srv, page, MODELE, FICHIERS)
+    vue = apercu(page)
+    assert [r.request.url.split("name=")[1] for r in retenues] == ["perso.css"]     # demandée, et pas encore lue
+    assert vue.evaluate("getComputedStyle(document.querySelector('#titre .fd-text')).color") == "rgb(0, 0, 255)"
+    adresse = page.locator('[data-key="vp-frame"]').get_attribute("src")
+    with page.expect_response("**/api/view/text?*"):
+        retenues[0].continue_()
+    page.unroute("**/api/view/text?*")
+    # L'aperçu repart quatre dixièmes de seconde après un changement : ce délai passé, deux fois plutôt qu'une, il n'a pas bougé.
+    page.wait_for_timeout(1000)
+    assert page.locator('[data-key="vp-frame"]').get_attribute("src") == adresse
+    montre(page, "Style")
+    ecrit(page, PERSO_CSS.replace("rgb(0, 0, 255)", "rgb(0, 0, 254)"))     # de la même longueur : c'est le texte qui compte
+    vue = apercu(page)
+    assert vue.evaluate("getComputedStyle(document.querySelector('#titre .fd-text')).color") == "rgb(0, 0, 254)"
+
+
 def test_la_page_de_l_apercu_est_tenue_a_l_ecart(atelier_et_sa_console):
     """La page de l'aperçu est celle de l'utilisateur, et ses scripts tournent : elle est servie à une autre adresse que
     l'éditeur, dans un cadre qui ne lui laisse ni ouvrir une fenêtre, ni une boîte du navigateur, ni naviguer hors de

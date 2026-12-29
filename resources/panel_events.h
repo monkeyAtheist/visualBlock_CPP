@@ -2,15 +2,17 @@
 // rendu au diagramme par ses structures d'événements.
 //
 // Sans eux, un diagramme scrute ses commandes. Avec eux, chaque écriture venue de la fenêtre laisse un événement,
-// « valeur changée », qui porte la valeur d'avant et celle d'après ; la fermeture de la fenêtre en laisse un autre. Une
-// structure d'événements a sa file (EventPort) : elle y inscrit, pour tout le temps du programme, les événements que ses
-// cadres traitent, et y attend le suivant. Deux structures qui attendent le même événement en reçoivent chacune un
+// « valeur changée », qui porte la valeur d'avant et celle d'après ; la fermeture de la fenêtre en laisse un autre ; et ce
+// qu'on fait d'un élément, sans rien y régler — un clic, une touche, le clavier qui y vient ou s'en va —, un autre encore.
+// Une structure d'événements a sa file (EventPort) : elle y inscrit, pour tout le temps du programme, les événements que
+// ses cadres traitent, et y attend le suivant. Deux structures qui attendent le même événement en reçoivent chacune un
 // exemplaire ; ce que personne n'attend n'est gardé nulle part.
 //
 // Seuls les gestes de l'utilisateur font un événement : ni ce que le diagramme écrit lui-même, ni les valeurs de départ.
 // C'est donc la fenêtre qui les annonce. Son transport appelle :
 //   windowOpen()      quand elle peut envoyer des événements ;
 //   userAssign(…)     à la place de Slot::assign, pour une valeur que l'utilisateur règle ;
+//   userGesture(…)    pour ce qu'il fait d'un élément, parmi ce que listened() dit attendu ;
 //   windowClosing()   quand il la ferme.
 //
 // Tout est ici, en en-tête, pour que les deux fenêtres (la page d'un navigateur, panel_transport.cpp ; la fenêtre de
@@ -41,6 +43,12 @@ constexpr int kEventNone = -1;      // rien ne viendra : le programme n'a pas de
 constexpr int kEventTimeout = 0;    // rien n'est venu dans le délai
 constexpr int kEventValue = 1;      // « valeur changée » : l'utilisateur a réglé une commande
 constexpr int kEventClosed = 2;     // « fenêtre fermée » : il ferme la fenêtre
+// Ce qu'il fait d'un élément de l'IHM (format 51 des VI) — une commande, un indicateur, un décor —, ou de la fenêtre :
+constexpr int kEventClick = 3;      // « clic » : un appui et son relâchement, du bouton principal de la souris ou du doigt
+constexpr int kEventDouble = 4;     // « double clic » : après les deux clics qui le font
+constexpr int kEventKey = 5;        // « touche » : le clavier est à l'élément, ou à ce qu'il contient
+constexpr int kEventFocus = 6;      // « focus reçu » : le clavier vient à l'élément, ou à ce qu'il contient
+constexpr int kEventBlur = 7;       // « focus perdu » : il s'en va
 
 // Ce qu'une file garde au plus : au-delà, le plus ancien événement s'efface (lost() les compte).
 constexpr std::size_t kEventQueue = 4096;
@@ -52,6 +60,11 @@ struct Event {
     std::string source;             //   son nom,
     std::string value;              //   sa valeur, en JSON, telle que la fenêtre l'a donnée,
     std::string before;             //   et celle qu'elle avait juste avant
+    // Un geste sur un élément : « id » est sa cible, « source » son ID.
+    std::string shown;              // ce que vaut la variable qu'il montre, en JSON ; vide s'il n'en montre pas
+    int x = 0;                      // « clic », « double clic » : l'endroit, en pixels, depuis le coin haut gauche de l'élément
+    int y = 0;
+    std::string key;                // « touche » : le caractère, ou le nom de la touche, après ses modificateurs : « Ctrl+S »
     std::chrono::steady_clock::time_point at{};   // l'instant du geste
     // La commande elle-même : qui a traité l'événement le lui dit (Slot::taken), et un bouton armé retombe. Elle vit au
     // moins autant que le diagramme qui la lit : une commande du VI d'où part le programme, ou une variable globale.
@@ -62,11 +75,46 @@ struct Event {
 struct Wish {
     int frame = 0;
     int kind = kEventValue;
-    std::string id;                 // « valeur changée » : l'identifiant de la commande
+    // « valeur changée » : l'identifiant de la commande. Un geste : celui de la variable que l'élément montre (« v1 »,
+    // « g1 »), ou l'élément lui-même (« #Texte1 » d'une vue, « #d1 » d'une face-avant) ; vide : la fenêtre.
+    std::string id;
     // Ne garder que le dernier : tant que l'événement d'avant attend dans la file, le suivant le remplace (sa valeur
     // d'avant reste celle du premier). Pour une glissière, dont chaque pas est un événement.
     bool last = false;
+    std::string source{};           // un geste : l'ID de l'élément, que l'événement rend
 };
+
+// Un geste de l'utilisateur sur un élément, tel que la fenêtre l'annonce.
+struct Gesture {
+    int kind = kEventClick;
+    int x = 0;
+    int y = 0;
+    std::string key;
+};
+// Ce que la fenêtre a à annoncer : une cible (Wish::id) et la sorte de geste que quelqu'un en attend.
+struct Listened {
+    std::string id;
+    int kind = kEventClick;
+};
+constexpr bool isGesture(int kind) { return kind >= kEventClick && kind <= kEventBlur; }
+// Le mot de chacun entre le programme et sa page ; kEventNone : aucun ne porte ce mot.
+inline const char* gestureWord(int kind)
+{
+    switch (kind) {
+        case kEventClick: return "click";
+        case kEventDouble: return "double";
+        case kEventKey: return "key";
+        case kEventFocus: return "focus";
+        case kEventBlur: return "blur";
+        default: return "";
+    }
+}
+inline int gestureKind(const std::string& word)
+{
+    for (int kind = kEventClick; kind <= kEventBlur; ++kind)
+        if (word == gestureWord(kind)) return kind;
+    return kEventNone;
+}
 
 class EventPort;
 
@@ -192,6 +240,38 @@ public:
             return;   // une structure ne traite un événement que dans un cadre
         }
     }
+    // Ce que ses cadres attendent des éléments.
+    void listenedTo(std::vector<Listened>& out) const
+    {
+        for (const Wish& w : wishes_) {
+            if (!isGesture(w.kind)) continue;
+            const bool known = std::any_of(out.begin(), out.end(), [&](const Listened& one) { return one.kind == w.kind && one.id == w.id; });
+            if (!known) out.push_back({w.id, w.kind});
+        }
+    }
+    bool hearsGesture(const std::string& id, int kind) const
+    {
+        return std::any_of(wishes_.begin(), wishes_.end(), [&](const Wish& w) { return w.kind == kind && w.id == id; });
+    }
+    // L'utilisateur a fait ce geste sur cette cible ; shown : ce que vaut la variable qu'elle montre, si elle en montre une.
+    void offerGesture(const std::string& id, const Gesture& gesture, const std::string& shown, std::chrono::steady_clock::time_point at)
+    {
+        for (const Wish& w : wishes_) {
+            if (w.kind != gesture.kind || w.id != id) continue;
+            Event e;
+            e.kind = gesture.kind;
+            e.frame = w.frame;
+            e.id = id;
+            e.source = w.source;
+            e.shown = shown;
+            e.x = gesture.x;
+            e.y = gesture.y;
+            e.key = gesture.key;
+            e.at = at;
+            push(std::move(e));
+            return;   // une structure ne traite un événement que dans un cadre
+        }
+    }
     // Il ferme la fenêtre. Vrai si un cadre l'attend.
     bool offerClosed(std::chrono::steady_clock::time_point at)
     {
@@ -276,6 +356,38 @@ inline bool userAssign(Slot& slot, const std::string& json, bool latch, bool hel
         const std::lock_guard<std::mutex> lock(h.mu);
         for (EventPort* p : h.ports) p->offerValue(slot, json, before, now);
     }
+    return true;
+}
+
+// Ce que le programme attend des éléments de son IHM : la fenêtre n'annonce que cela. Les files sont inscrites avant main,
+// avec tout ce que leurs cadres attendent : la réponse ne change pas pendant que le programme tourne.
+inline std::vector<Listened> listened()
+{
+    events_detail::Hub& h = events_detail::hub();
+    const std::lock_guard<std::mutex> lock(h.mu);
+    std::vector<Listened> out;
+    for (const EventPort* p : h.ports) p->listenedTo(out);
+    return out;
+}
+
+// L'utilisateur a fait ce geste sur cette cible (Wish::id). shown : la variable que montre l'élément, s'il en montre une et
+// que le programme la connaît ; l'événement porte alors ce qu'elle vaut. Vrai si quelqu'un l'attendait.
+inline bool userGesture(const std::string& id, const Gesture& gesture, const Slot* shown)
+{
+    events_detail::Hub& h = events_detail::hub();
+    bool heard = false;
+    {
+        const std::lock_guard<std::mutex> lock(h.mu);
+        for (const EventPort* p : h.ports) heard = heard || p->hearsGesture(id, gesture.kind);
+    }
+    if (!heard) return false;
+    // Hors du verrou des files, comme userAssign : la valeur a le sien, et un grand tableau prend son temps.
+    std::string value;
+    std::uint64_t ignored = 0;
+    if (shown && !shown->snapshot(0, value, ignored)) value.clear();
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::lock_guard<std::mutex> lock(h.mu);
+    for (EventPort* p : h.ports) p->offerGesture(id, gesture, value, now);
     return true;
 }
 

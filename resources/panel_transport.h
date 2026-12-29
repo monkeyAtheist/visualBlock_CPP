@@ -13,7 +13,11 @@
 //                                 Rien n'a changé : la réponse attend, vingt secondes au plus.
 //   POST /set?t=jeton             règle une commande : {"id":"v1","value":2.5}. Un bouton armé : "latch":true, et
 //                                 "held":true tant qu'il est tenu ; {"id":"v3","release":true} quand il est relâché.
+//                                 Ou annonce ce que l'utilisateur fait d'un élément (panel_events.h) : {"id":"#Texte1",
+//                                 "event":"click","x":12,"y":5}, {"id":"v3","event":"key","key":"Ctrl+S"} ; "shown":"v3",
+//                                 la variable que cet élément montre.
 //                                 Rend {"ok":true}, ou {"ok":false,"error":"…"}.
+// L'état complet (since=0) dit aussi « hears », ce que le programme attend des éléments : {"v3":["click"],"#Texte1":["key"]}.
 //
 // L'IHM d'un programme (0.61). Un programme construit avec une IHM montre la face-avant de son VI principal dans une
 // fenêtre à lui : il sert lui-même la page, l'ouvre dans une fenêtre d'application (ihm_transport.h), attend qu'elle s'y

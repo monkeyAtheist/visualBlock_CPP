@@ -111,6 +111,9 @@ docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : 
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
 docs/evenements.png : DemoEvenements, sa structure d'événements choisie sur le cadre « ajouter » : la légende, le délai câblé sur
 « ms », les bornes du cadre, et la fiche qui coche les événements qu'il traite (la structure d'événements, après la 0.62).
+docs/gestes.png : DemoGestes, sa structure d'événements choisie sur le cadre qui attend un clic sur le plan : la légende, les
+bornes « év », « x » et « y » d'un geste câblées, et la fiche, où le geste attendu a sa case (les gestes sur un élément, après
+la 0.62).
 docs/proprietes-ihm.png : DemoProprietes, son premier nœud « Propriétés » choisi : ses trois écritures câblées, le nœud qui écrit
 le texte d'un décor, celui qui lit le maximum ; et sa fiche — ce qu'il vise, une rangée par ligne, lue ou écrite (le nœud
 « Propriétés » de l'IHM, après la 0.62).
@@ -1506,6 +1509,24 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "evenements.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
+    # Un geste sur un élément (format 51 des VI, après la 0.62) : DemoGestes, sa structure choisie sur le cadre qui attend un
+    # clic sur le plan — « Plan (clic) » dans sa légende ; l'endroit du clic, « x » et « y », câblé sur la cible du robot, le
+    # geste en un mot, « év », sur « dernier geste » — et sa fiche : le geste attendu, coché, et « Attendre un geste… ». Deux
+    # pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoGestes")
+    show(editeur, "DemoGestes")
+    editeur.locator(".tab.active", has_text="DemoGestes").wait_for()
+    editeur.locator(".node.s-event .legend > text.nt-legend").first.click()
+    editeur.locator('#inspector [data-key="gesture-add"]').wait_for()
+    editeur.locator(".cart-cell.good .cart-val", has_text="Exécutable").wait_for()   # l'analyse est revenue : la fiche ne bouge plus
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "gestes.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
     # Le nœud « Propriétés » de l'IHM (format 47 des VI, après la 0.62) : DemoProprietes, son premier nœud choisi — il écrit
     # « Maximum », « Repère » et « Couleur » du cadran « tension » —, celui qui écrit le texte d'un décor, celui qui lit le
     # maximum ; et la fiche du nœud choisi : ce qu'il vise, une rangée par ligne, lue ou écrite, le nombre de réglages. Deux
@@ -1525,9 +1546,9 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # Les VI de rappel de l'IHM (format 50 des VI, après la 0.62) : la face-avant du VI principal de DemoRappels, en mode
-    # « Modifier », le bouton « Marche » choisi. Sa fiche finit par son VI de rappel : « Au changement », « Commuter », que
-    # le bouton « Arrêt » appelle aussi, « Ouvrir « Commuter » » et « Nouveau VI de rappel… ». À gauche, l'arborescence range
-    # les VI de rappel sous le VI dont l'IHM les appelle. Deux pixels par point.
+    # « Modifier », le bouton « Marche » choisi. Sa fiche finit par ses VI de rappel : « Au changement », « Commuter », que
+    # le bouton « Arrêt » appelle aussi, et de quoi l'ouvrir ; « Au clic » ; « Autres événements… ». À gauche, l'arborescence
+    # range les VI de rappel sous le VI dont l'IHM les appelle. Deux pixels par point.
     editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
     editeur.goto(srv.url + "/")
     editeur.wait_for_selector(".tab.active")

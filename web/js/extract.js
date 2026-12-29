@@ -217,12 +217,13 @@ export function planExtraction(doc, ids, tools) {
   if (hasSpecialize(nodes)) {
     return { error: 'La sélection contient une spécialisation : elle choisit son cadre selon le type T de ce VI générique, que le sous-VI n\'aurait pas.' };
   }
-  // Une structure d'événements (format 46) écoute des commandes de ce VI : dans un sous-VI, ses variables en seraient
-  // d'autres, que l'IHM ne règle pas. Une variable globale, elle, s'écoute de partout.
-  const listensHere = (list) => list.some((n) => (n.type === 'event' && n.frames.some((f) => (f.values || []).some((e) => e.event === 'value' && doc.variable(e.var))))
+  // Une structure d'événements (format 46) écoute une variable de ce VI, ou un geste sur ce qui la montre, sur un décor de sa
+  // face-avant (format 51) : dans un sous-VI, elle écouterait les siens, que l'IHM ne montre pas. Une variable globale, un
+  // élément de la vue web s'écoutent de partout.
+  const listensHere = (list) => list.some((n) => (n.type === 'event' && n.frames.some((f) => (f.values || []).some((e) => e.decor || (e.var && doc.variable(e.var)))))
     || (n.frames || []).some((f) => listensHere(f.nodes || [])));
   if (listensHere(nodes)) {
-    return { error: 'La sélection contient une structure d\'événements qui écoute une variable de ce VI : dans un sous-VI, elle n\'entendrait plus cette commande. Une variable globale, elle, s\'écoute de partout.' };
+    return { error: 'La sélection contient une structure d\'événements qui écoute une variable ou un décor de ce VI : dans un sous-VI, elle ne les entendrait plus. Une variable globale, un élément de la vue web s\'écoutent de partout.' };
   }
   // Un nœud « Propriétés » de l'IHM (format 47) qui vise une variable ou un décor de ce VI : dans un sous-VI, il viserait
   // les siens, qu'aucune fenêtre ne montre. Une variable globale, un élément de la vue web se visent de partout.

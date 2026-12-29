@@ -1,13 +1,13 @@
 """Les VI de rappel de l'IHM, à l'écran (format 50 des VI, format 7 des vues). Dans l'éditeur : le champ « Au changement »
 de la fiche d'une commande, sur la face-avant d'un VI et dans la vue web dessinée — les VI qu'il offre, celui qu'il garde
-quand le projet ne l'a plus ou qu'il ne convient pas — ; « Nouveau VI de rappel… », qui crée un VI avec les entrées que
+quand le projet ne l'a plus ou qu'il ne convient pas — ; « Nouveau VI… », qui crée un VI avec les entrées que
 l'événement remplit ; les menus du clic droit ; renommer et supprimer un VI de rappel ; sa place dans l'arborescence ;
 l'onglet « Erreurs », qui mène à l'élément ; la page reprise à la main ; les trois blocs de la famille « IHM » ; l'aide.
 Et ce qui tourne : un geste sur la face-avant d'un VI exécuté dans l'éditeur, et dans la fenêtre d'un programme, jouée
 par Chromium.
 
-Ce que le cœur lit, vérifie et génère est dans tests/test_rappels.py ; la table des commandes et le tour de qui les
-appelle, dans tests/test_rappels_transport.py.
+Les VI de rappel d'un geste, un clic, une touche, sont dans tests/test_ui_gestes.py. Ce que le cœur lit, vérifie et génère
+est dans tests/test_rappels.py ; la table des commandes et le tour de qui les appelle, dans tests/test_rappels_transport.py.
 
     python3 -m pytest tests/test_ui_rappels.py
 """
@@ -48,7 +48,7 @@ def sans_fenetre(monkeypatch):
 
 # --- le projet de ces essais, et sa fiche -----------------------------------------------------------------------------------
 
-NOUVEAU = "Nouveau VI de rappel…"
+NOUVEAU = "Nouveau VI…"
 SANS_EFFET = "Un indicateur n'appelle aucun VI : l'utilisateur ne le règle pas."
 SANS_VARIABLE = "Lié à aucune variable, cet élément ne règle rien : son VI n'est pas appelé."
 SANS_ONGLET = "Aucune variable ne dit l'onglet montré : leur VI n'est pas appelé."
@@ -103,19 +103,18 @@ def choisit(page, cle, dx=4):
 
 
 def rappel(page, debut="fa"):
-    """Ce que la fiche dit du VI de rappel, lu en une fois : le VI nommé, ce que la liste offre, la remarque, les boutons ;
-    rien si la fiche n'a pas ce champ."""
+    """Ce que la fiche dit du VI de rappel d'un changement, lu en une fois : le VI nommé, ce que la liste offre, la remarque,
+    et l'infobulle du bouton qui ouvre le VI ; rien si la fiche n'a pas ce champ."""
     return page.evaluate("""(debut) => {
         const lu = (fin) => document.querySelector(`#inspector [data-key="${debut}-on${fin}"]`);
-        return lu('') && { vi: lu('').value, offre: [...lu('').options].map((o) => o.textContent), dit: lu('-none')?.textContent ?? null,
-            boutons: [lu('-open'), lu('-new')].filter(Boolean).map((b) => b.textContent) }; }""", debut)
+        return lu('') && { vi: lu('').value, offre: [...lu('').options].map((o) => o.textContent), dit: lu('-none')?.textContent ?? null, ouvre: lu('-open')?.title ?? null }; }""", debut)
 
 
 def nomme(page, vi, debut="fa"):
     """Donne un VI de rappel à la commande choisie, ou le retire (vi vide), et attend que la fiche le dise."""
     inspector(page, debut + "-on").select_option(vi)
     if vi:
-        expect(inspector(page, debut + "-on-open")).to_have_text(f"Ouvrir « {vi} »")
+        expect(inspector(page, debut + "-on-open")).to_have_attribute("title", f"Ouvrir « {vi} »")
     else:
         expect(inspector(page, debut + "-on-open")).to_have_count(0)
 
@@ -147,20 +146,20 @@ def test_le_champ_sur_la_face_avant(app):  # noqa: F811
     face(page)
     modifier(page)
     choisit(page, "g:g1")
-    assert rappel(page) == {"vi": "Doubler", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": ["Ouvrir « Doubler »", NOUVEAU]}
+    assert rappel(page) == {"vi": "Doubler", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": "Ouvrir « Doubler »"}
     with open(os.path.join(ROOT, "resources", "ihm.elements.json"), encoding="utf-8") as f:
         annonce = json.load(f)["events"]["on"]
     assert champ(page, "fa-on") == (annonce["name"], annonce["hint"]) and annonce["name"] == "Au changement"
     nomme(page, "Noter")
     expect(page.locator(".tab.active .dot-dirty")).to_have_count(1)
     page.locator("#btn-undo").click()
-    expect(inspector(page, "fa-on-open")).to_have_text("Ouvrir « Doubler »")
+    expect(inspector(page, "fa-on-open")).to_have_attribute("title", "Ouvrir « Doubler »")
     page.locator("#btn-redo").click()
-    expect(inspector(page, "fa-on-open")).to_have_text("Ouvrir « Noter »")
+    expect(inspector(page, "fa-on-open")).to_have_attribute("title", "Ouvrir « Noter »")
     save(page)
     assert saved_vi(srv, "Banc", "Main")["format"] == 50 and enregistres(srv) == {"g1": "Noter", "stop": "Quitter"}
     nomme(page, "")
-    assert rappel(page) == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [NOUVEAU]}
+    assert rappel(page) == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": None}
     save(page)
     assert enregistres(srv) == {"stop": "Quitter"}
     # Un indicateur n'a pas ce champ.
@@ -171,7 +170,7 @@ def test_le_champ_sur_la_face_avant(app):  # noqa: F811
     nomme(page, "Doubler")
     inspector(page, "fa-role").select_option("indicator")
     expect(inspector(page, "fa-on-none")).to_have_text(SANS_EFFET)
-    assert rappel(page) == {"vi": "Doubler", "offre": ["(aucun)", "Doubler"], "dit": SANS_EFFET, "boutons": ["Ouvrir « Doubler »"]}
+    assert rappel(page) == {"vi": "Doubler", "offre": ["(aucun)", "Doubler"], "dit": SANS_EFFET, "ouvre": "Ouvrir « Doubler »"}
     inspector(page, "fa-on").select_option("")
     expect(inspector(page, "fa-on")).to_have_count(0)
     # Un bouton armé qui a un VI de rappel : sa fiche dit qu'il retombe à la fin de ce VI, sans boucle qui le lise.
@@ -268,10 +267,10 @@ def barre_lue(elements):
 def test_une_barre_et_des_onglets_d_une_face_avant(app):  # noqa: F811
     """Une barre de menus, des onglets d'une face-avant ont le même champ, sous celui de leur variable : dès que c'est une
     commande, montrée ou non. Tant qu'ils n'en ont pas, rien ; s'ils nomment déjà un VI, la fiche dit qu'il n'est pas
-    appelé, et ne propose que de le retirer. « Nouveau VI de rappel… » crée le VI du type de leur variable ; le clic droit y
-    mène, qu'on se serve de la face-avant ou qu'on la dispose. Un autre décor n'a pas ce champ."""
+    appelé, et ne propose que de le retirer. « Nouveau VI… » crée le VI du type de leur variable ; le clic droit y mène,
+    qu'on se serve de la face-avant ou qu'on la dispose. Un autre décor n'a pas ce champ."""
     srv, page = app
-    tous = ["(aucun)", "Doubler", "Noter", "Quitter"]
+    tous = ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU]
     barre = {k: v for k, v in sans_variable(MENU).items() if k != "on"}
     ouvre(srv, page, [barre, ONGLETS, {"var": "onglet", "role": "control", "x": 240, "y": 60}, {"id": "d3", "kind": "panel", "name": "Panneau1", "x": 20, "y": 220, "w": 200, "h": 100, "text": "Réglages"}], principal=barre_lue)
     face(page)
@@ -282,13 +281,13 @@ def test_une_barre_et_des_onglets_d_une_face_avant(app):  # noqa: F811
     assert rappel(page) is None
     inspector(page, "fa-menu-var").select_option("choix")
     expect(inspector(page, "fa-on")).to_have_value("")
-    assert rappel(page) == {"vi": "", "offre": tous, "dit": None, "boutons": [NOUVEAU]}
+    assert rappel(page) == {"vi": "", "offre": tous, "dit": None, "ouvre": None}
     nomme(page, "Noter")
     choisit(page, "d:d2", 190)
-    assert rappel(page) == {"vi": "Noter", "offre": tous, "dit": None, "boutons": ["Ouvrir « Noter »", NOUVEAU]}
+    assert rappel(page) == {"vi": "Noter", "offre": tous, "dit": None, "ouvre": "Ouvrir « Noter »"}
     inspector(page, "fa-pages-var").select_option("")
     expect(inspector(page, "fa-on-none")).to_have_text(SANS_ONGLET)
-    assert rappel(page) == {"vi": "Noter", "offre": ["(aucun)", "Noter"], "dit": SANS_ONGLET, "boutons": ["Ouvrir « Noter »"]}
+    assert rappel(page) == {"vi": "Noter", "offre": ["(aucun)", "Noter"], "dit": SANS_ONGLET, "ouvre": "Ouvrir « Noter »"}
     inspector(page, "fa-pages-var").select_option("code")                                     # un indicateur : l'utilisateur n'y écrit pas
     expect(inspector(page, "fa-on-none")).to_have_text(SANS_EFFET)
     inspector(page, "fa-pages-var").select_option("onglet")
@@ -473,14 +472,14 @@ def test_ce_que_la_liste_offre(app):  # noqa: F811
     modifier(page)
     offre = ["(aucun)", "Doubler", "Execute", "Noter", "Quitter"]
     choisit(page, "g:g1")
-    assert rappel(page) == {"vi": "Fantome", "offre": offre + ["Fantome (absent du projet)"], "dit": None, "boutons": [NOUVEAU]}
+    assert rappel(page) == {"vi": "Fantome", "offre": offre + ["Fantome (absent du projet)", NOUVEAU], "dit": None, "ouvre": None}
     choisit(page, "v:stop")
-    assert rappel(page) == {"vi": "Generique", "offre": offre + ["Generique (ne convient pas)"], "dit": None, "boutons": ["Ouvrir « Generique »", NOUVEAU]}
+    assert rappel(page) == {"vi": "Generique", "offre": offre + ["Generique (ne convient pas)", NOUVEAU], "dit": None, "ouvre": "Ouvrir « Generique »"}
     nomme(page, "Quitter")
-    assert rappel(page)["offre"] == offre
+    assert rappel(page)["offre"] == offre + [NOUVEAU]
     choisit(page, "g:g1")
     nomme(page, "Execute")
-    assert rappel(page) == {"vi": "Execute", "offre": offre, "dit": None, "boutons": ["Ouvrir « Execute »", NOUVEAU]}
+    assert rappel(page) == {"vi": "Execute", "offre": offre + [NOUVEAU], "dit": None, "ouvre": "Ouvrir « Execute »"}
     page.locator(".dock-tabs button", has_text="Erreurs").click()
     expect(page.locator(".diag.error .diag-msg")).to_have_text([
         "La variable globale « consigne » nomme le VI de rappel « Execute » : il exécute l'IHM (bloc « Exécuter l'IHM »), et c'est elle qui l'appelle. Dans un VI de rappel, "
@@ -528,8 +527,8 @@ def test_un_message_mene_a_l_element(app):  # noqa: F811
 # --- un VI de rappel neuf -----------------------------------------------------------------------------------------------------
 
 def nouveau(page, debut="fa"):
-    """« Nouveau VI de rappel… », dans la fiche de la commande choisie : la boîte qui demande son nom."""
-    inspector(page, debut + "-on-new").click()
+    """« Nouveau VI… », au bas de la liste de la commande choisie : la boîte qui demande son nom."""
+    inspector(page, debut + "-on").select_option(label=NOUVEAU)
     boite = page.locator(".dialog")
     expect(boite).to_be_visible()
     return boite
@@ -544,7 +543,7 @@ def lectures(page):
 
 
 def test_un_nouveau_vi_de_rappel(app):  # noqa: F811
-    """« Nouveau VI de rappel… » propose un nom tiré de celui de la commande, refuse sur place un nom pris ou impossible, et
+    """« Nouveau VI… » propose un nom tiré de celui de la commande, refuse sur place un nom pris ou impossible, et
     ne fait rien si l'on renonce. Validé, il crée le VI, le donne à la commande, et l'ouvre : les quatre entrées que
     l'événement remplit, « valeur » et « valeur d'avant » du type de la commande et dans sa base, chacune lue une fois sur
     le diagramme, alignées à droite. Rien à en redire : le projet se vérifie et se construit. Un nom déjà pris, ou trop
@@ -645,28 +644,28 @@ def test_le_champ_dans_la_vue_web(app):  # noqa: F811
     """La fiche d'un élément de la vue web a le même champ, pour une commande : les VI du projet, sauf le VI principal, d'où
     part le programme. Le changer se défait et se refait ; la vue le garde sous « on », au format 7. Un indicateur, un décor
     n'ont pas ce champ ; un élément lié à aucune variable qui nomme un VI dit qu'il ne l'appelle pas, et ne propose que de
-    le retirer. « Nouveau VI de rappel… » crée le VI et l'ouvre, du type de la variable que l'élément règle."""
+    le retirer. « Nouveau VI… » crée le VI et l'ouvre, du type de la variable que l'élément règle."""
     srv, page = app
     d = ouvre_la_vue_de(srv, page, [GLISSE, ARRET, VU, SEUL, TITRE])
     choisit_dans_la_vue(page, "glisse")
-    assert rappel(page, "vi") == {"vi": "Doubler", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": ["Ouvrir « Doubler »", NOUVEAU]}
+    assert rappel(page, "vi") == {"vi": "Doubler", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": "Ouvrir « Doubler »"}
     nomme(page, "Noter", "vi")
     page.locator("#btn-undo").click()
-    expect(inspector(page, "vi-on-open")).to_have_text("Ouvrir « Doubler »")
+    expect(inspector(page, "vi-on-open")).to_have_attribute("title", "Ouvrir « Doubler »")
     page.locator("#btn-redo").click()
-    expect(inspector(page, "vi-on-open")).to_have_text("Ouvrir « Noter »")
+    expect(inspector(page, "vi-on-open")).to_have_attribute("title", "Ouvrir « Noter »")
     choisit_dans_la_vue(page, "arret")
     expect(inspector(page, "vi-action-hint")).to_have_text(RETOMBE + " Avec son VI de rappel : à la fin de ce VI.")
     nomme(page, "", "vi")
     expect(inspector(page, "vi-action-hint")).to_have_text(RETOMBE + " À lire dans une boucle.")
-    assert rappel(page, "vi") == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [NOUVEAU]}
+    assert rappel(page, "vi") == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": None}
     enregistre(page)
     assert sur_le_disque(d)["format"] == 7 and nommes(d) == {"glisse": "Noter", "seul": "Noter"}
     for nom in ("vu", "titre"):
         choisit_dans_la_vue(page, nom)
         assert rappel(page, "vi") is None, nom
     choisit_dans_la_vue(page, "seul")
-    assert rappel(page, "vi") == {"vi": "Noter", "offre": ["(aucun)", "Noter"], "dit": SANS_VARIABLE, "boutons": ["Ouvrir « Noter »"]}
+    assert rappel(page, "vi") == {"vi": "Noter", "offre": ["(aucun)", "Noter"], "dit": SANS_VARIABLE, "ouvre": "Ouvrir « Noter »"}
     inspector(page, "vi-on").select_option("")
     expect(inspector(page, "vi-on")).to_have_count(0)
     choisit_dans_la_vue(page, "arret")
@@ -698,7 +697,7 @@ EN_COMMANDE = {"choix": "control", "rang": "control", "vue": "indicator"}
 def test_une_barre_de_menus_et_des_onglets(app):  # noqa: F811
     """Une barre de menus, des onglets d'une vue ont le même champ, sous celui de leur variable : dès que c'est une
     commande. Tant qu'ils n'en ont pas, rien ; s'ils nomment déjà un VI, la fiche dit qu'il n'est pas appelé, et ne propose
-    que de le retirer. « Nouveau VI de rappel… » crée le VI du type de leur variable ; le clic droit y mène aussi."""
+    que de le retirer. « Nouveau VI… » crée le VI du type de leur variable ; le clic droit y mène aussi."""
     srv, page = app
     modele = {**dessin([MENUS, {**FEUILLETS, "var": "v7", "on": "Noter"}, TITRE]), "vars": [{"var": v, "role": r} for v, r in EN_COMMANDE.items()]}
     d = ouvre(srv, page, [], modele=modele, principal=lambda e: execute(e, CHOISIES))
@@ -707,13 +706,13 @@ def test_une_barre_de_menus_et_des_onglets(app):  # noqa: F811
     assert rappel(page, "vi") is None
     fiche(page, "vi-menu-var").select_option("choix")
     expect(inspector(page, "vi-on")).to_have_value("")
-    assert rappel(page, "vi") == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [NOUVEAU]}
+    assert rappel(page, "vi") == {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": None}
     nomme(page, "Noter", "vi")
     choisit_dans_la_vue(page, "feuillets")                                                    # sa variable, « rang », dite par son identifiant
-    assert rappel(page, "vi") == {"vi": "Noter", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": ["Ouvrir « Noter »", NOUVEAU]}
+    assert rappel(page, "vi") == {"vi": "Noter", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": "Ouvrir « Noter »"}
     fiche(page, "vi-pages-var").select_option("")
     expect(inspector(page, "vi-on-none")).to_have_text(SANS_ONGLET)
-    assert rappel(page, "vi") == {"vi": "Noter", "offre": ["(aucun)", "Noter"], "dit": SANS_ONGLET, "boutons": ["Ouvrir « Noter »"]}
+    assert rappel(page, "vi") == {"vi": "Noter", "offre": ["(aucun)", "Noter"], "dit": SANS_ONGLET, "ouvre": "Ouvrir « Noter »"}
     fiche(page, "vi-pages-var").select_option("vue")                                          # un indicateur : l'utilisateur n'y écrit pas
     expect(inspector(page, "vi-on-none")).to_have_text(SANS_EFFET)
     fiche(page, "vi-pages-var").select_option("v7")
@@ -736,15 +735,15 @@ REGLEES = [var("lignes", "lignes", "Voie[]", "in"), var("branche", "branche", "s
 
 
 def test_un_tableur_et_un_arbre(app):  # noqa: F811
-    """Un tableur et un arbre d'une vue ont le champ comme toute commande. « Nouveau VI de rappel… » crée le VI du type de
-    leur variable : pour un tableur, le tableau entier, ici de clusters. La vue garde leur VI au format 8, qui est le leur,
-    et l'outil n'y trouve rien à redire."""
+    """Un tableur et un arbre d'une vue ont le champ comme toute commande. « Nouveau VI… » crée le VI du type de leur
+    variable : pour un tableur, le tableau entier, ici de clusters. La vue garde leur VI au format 8, qui est le leur, et
+    l'outil n'y trouve rien à redire."""
     srv, page = app
     tableur = {"id": "voies", "kind": "table", "var": "lignes", "x": 140, "y": 20, "w": 400, "h": 150}
     arbre_ = {"id": "plan", "kind": "tree", "var": "branche", "x": 140, "y": 190, "w": 200, "h": 120, "nodes": BRANCHES}
     d = ouvre(srv, page, [], modele=dessin([tableur, arbre_, ARRET]), principal=lambda e: execute(e, REGLEES), types=TYPES)
     ouvre_la_vue(page, "Banc")
-    libre = {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [NOUVEAU]}
+    libre = {"vi": "", "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": None}
     choisit_dans_la_vue(page, "plan")
     assert rappel(page, "vi") == libre
     nomme(page, "Noter", "vi")
@@ -777,7 +776,7 @@ def test_un_tableur_et_un_arbre_d_une_face_avant(app):  # noqa: F811
         choisit(page, cle)
         inspector(page, "fa-style").select_option(forme)
         expect(element(page, cle).locator(".fe-table, .fe-tree")).to_have_count(1)
-        assert rappel(page) == {"vi": vi, "offre": ["(aucun)", "Doubler", "Noter", "Quitter"], "dit": None, "boutons": [f"Ouvrir « {vi} »", NOUVEAU]}
+        assert rappel(page) == {"vi": vi, "offre": ["(aucun)", "Doubler", "Noter", "Quitter", NOUVEAU], "dit": None, "ouvre": f"Ouvrir « {vi} »"}
     nomme(page, "Noter")
     save(page)
     ecrit = saved_vi(srv, "Banc", "Main")
@@ -801,7 +800,8 @@ def test_un_message_mene_a_l_element_de_la_vue(app):  # noqa: F811
     message.click()
     expect(page.locator(".tab.active .tab-name")).to_have_text("Vue web")
     expect(fiche(page, "vi-id")).to_have_value("glisse")
-    assert rappel(page, "vi")["offre"][-1] == "Fantome (absent du projet)" and rappel(page, "vi")["boutons"] == [NOUVEAU]
+    dit = rappel(page, "vi")
+    assert dit["offre"][-2:] == ["Fantome (absent du projet)", NOUVEAU] and dit["ouvre"] is None, dit
     nomme(page, "Doubler", "vi")
     expect(page.locator(".diag")).to_have_count(0)
 
@@ -885,7 +885,7 @@ def test_renommer_et_supprimer_un_vi_de_rappel(app):  # noqa: F811
     onglet(page, "Main").click()
     expect(element(page, "v:stop")).to_have_class(re.compile(r"\bselected\b"))
     choisit(page, "v:stop")
-    assert rappel(page) == {"vi": "Journal", "offre": ["(aucun)", "Doubler", "Journal", "Quitter"], "dit": None, "boutons": ["Ouvrir « Journal »", NOUVEAU]}
+    assert rappel(page) == {"vi": "Journal", "offre": ["(aucun)", "Doubler", "Journal", "Quitter", NOUVEAU], "dit": None, "ouvre": "Ouvrir « Journal »"}
     nomme(page, "Quitter")
     save(page)
     # Supprimé : rien n'est retiré des commandes.
@@ -899,7 +899,7 @@ def test_renommer_et_supprimer_un_vi_de_rappel(app):  # noqa: F811
     expect(page.locator(".diag.error .diag-msg")).to_have_text(
         ["La variable globale « consigne »" + absent, "La vue web « principale » : l'élément « glisse » (une glissière)" + absent])
     choisit(page, "g:g1")
-    assert rappel(page)["offre"][-1] == "Journal (absent du projet)"
+    assert rappel(page)["offre"][-2:] == ["Journal (absent du projet)", NOUVEAU]
 
 
 def test_l_arborescence_range_les_vi_de_rappel(app):  # noqa: F811
@@ -1018,7 +1018,7 @@ def test_la_page_reprise_a_la_main(app):  # noqa: F811
 def test_les_trois_blocs_et_l_aide(app):  # noqa: F811
     """« Exécuter l'IHM », « Traiter les événements » et « Quitter l'IHM » sont dans la famille « IHM », sous « VI de
     rappel », après « Propriétés d'un élément » ; la recherche les trouve par ce mot, par « callback », et par le nom de
-    leur fonction de LabWindows/CVI. Leur « ? » ouvre l'aide « VI de rappel d'une commande »."""
+    leur fonction de LabWindows/CVI. Leur « ? » ouvre l'aide « VI de rappel d'un élément de l'IHM »."""
     srv, page = app
     ouvre(srv, page, [{"global": "g1", "role": "control", "x": 40, "y": 40, "on": "Doubler"}])
     open_pose(page)
@@ -1046,7 +1046,7 @@ def test_les_trois_blocs_et_l_aide(app):  # noqa: F811
     page.locator("#btn-help").click()
     page.locator('.help-topic[data-topic="rappels"]').click()
     fenetre_ = page.locator(".help-window")
-    expect(fenetre_.locator(".help-title")).to_have_text("VI de rappel d'une commande")
+    expect(fenetre_.locator(".help-title")).to_have_text("VI de rappel d'un élément de l'IHM")
     for texte in ("LabWindows/CVI", "« Au changement », dans la fiche d'une commande", "source de l'événement", "fl_rappels.cpp", "sert au VI comme par un accès"):
         expect(fenetre_.locator(".help-body")).to_contain_text(texte)
     page.keyboard.press("Escape")

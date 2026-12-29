@@ -12,8 +12,9 @@ saisie.
 L'arbre : ce qu'il dessine, la souris, le clavier, les branches que donne un tableau de textes, l'indicateur qui montre la
 branche nommée, vingt mille branches ; ce qu'on attend est dit comme dans l'essai de la page (tests/test_ui_vue_arbre.py).
 
-Les deux : le doigt, les bulles d'aide, le cerne du clavier, l'apparence, de vrais événements du système (xdotool). Et
-l'exemple DemoVueTableur, sa fenêtre réglée « de bureau » (tests/test_ui_vue_tableur.py joue les mêmes gestes dans sa page).
+Les deux : le doigt, les bulles d'aide, le cerne du clavier, l'apparence, de vrais événements du système (xdotool) ; leurs
+VI de rappel, et ce qu'ils annoncent d'un clic, d'une touche, du clavier qui vient et s'en va. Et l'exemple DemoVueTableur,
+sa fenêtre réglée « de bureau » (tests/test_ui_vue_tableur.py joue les mêmes gestes dans sa page).
 
 Sous Windows : tests/test_windows.py en joue l'essentiel par Wine. Ce que l'outil lit et vérifie d'un tableur et d'un arbre :
 tests/test_vue_tableur.py.
@@ -32,7 +33,10 @@ import pytest
 from harness import ROOT
 from test_core import node, wire
 from test_face_avant import projet
+from test_gestes import NOTE, rappel
+from test_globales_ihm import globales
 from test_proprietes import prop
+from test_rappels import GLOBALES, execute, quitter
 from test_structures import struct as cadres
 from test_variables import const, rd, var, wr
 from test_vue_bureau import (  # noqa: F401 (ecran, poste : l'écran virtuel et le cache du poste, pris par leur nom)
@@ -1566,6 +1570,101 @@ def test_de_vrais_evenements(tableurs, ecran, tmp_path):  # noqa: F811
     fini = p.finit()
     assert lignes(p.etat("ouverte"), "voies")[0][:2] == ["Moteur bis", "72.5"] and lignes(p.etat("collee"), "chemins") == [["Moteur bis"]]
     assert fini.code == 0 and lue(fini, "choix") == "journal" and lue(fini, "chemins") == '["Moteur bis"]'
+
+
+TOUS = {"on": NOTE, "onClick": NOTE, "onDouble": NOTE, "onKey": NOTE, "onFocus": NOTE, "onBlur": NOTE}
+RANGES = [{"id": "mots", "kind": "table", "var": "mots", "role": "control", "x": 20, "y": 20, "w": 280, "h": 180, **TOUS},
+          {"id": "branche", "kind": "tree", "var": "branche", "role": "control", "x": 20, "y": 230, "w": 280, "h": 180, "nodes": ARBRE, **TOUS},
+          {"id": "Fin", "kind": "button", "var": "stop", "action": "latch-release", "text": "Quitter", "x": 20, "y": 440, "on": "Quitter"},
+          {"id": "Journal", "kind": "text", "var": "g5", "x": 340, "y": 20, "w": 420, "h": 380}, {"id": "Compte", "kind": "field", "var": "g4", "x": 340, "y": 430}]
+
+
+@a_l_ecran
+def test_leurs_gestes(poste, ecran, tmp_path):  # noqa: F811
+    """Un clic sur une case, sur une branche, un double clic, une touche frappée sur la grille ou dans une case ouverte, le
+    clavier qui vient et s'en va : un tableur et un arbre d'une fenêtre de bureau les annoncent comme ceux d'une page
+    (tests/test_ui_gestes.py, test_sur_un_tableur_et_un_arbre, joue les mêmes), après ce que le geste a réglé. Passer de la
+    grille à sa case ouverte n'est pas perdre le clavier. À la vraie souris et au vrai clavier aussi, Ctrl+C tapé d'un trait
+    compris : il se dit avec son Ctrl, lâché dans l'image même où C s'enfonce."""
+    vi = execute([], [var("mots", "mots", "string[]", "in", ["un", "deux", "trois"]), var("branche", "branche", "string", "in", "")])[:3]
+    d = vue(globales(projet(str(tmp_path), {"Main": vi, NOTE: rappel(), "Quitter": quitter()}, nom="Ranges"), GLOBALES),
+            {"format": 9, "window": {"title": "Tableur et arbre", "w": 800, "h": 520, "stop": "", "kind": "desktop", "end": "close"}, "items": RANGES}, {})
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    p = joue(ecran, tmp_path / "pilote", exe, """
+        voir:Compte=0
+        clic:mots/1/0
+        voir:Compte=2
+        attendre:600
+        double:mots/1/0
+        voir:Compte=5
+        touche:Z
+        taper:z
+        touche:Entrée
+        voir:Compte=8
+        touche:Q
+        taper:q
+        touche:Haut
+        voir:Compte=11
+        touche:Suppr
+        voir:Compte=13
+        touche:Tab
+        voir:Compte=16
+        touche:Bas
+        voir:Compte=18
+        clic:branche/3
+        voir:Compte=20
+        attendre:600
+        double:branche/3
+        voir:Compte=23
+        attendre:200
+        etat:fin
+        clic:Fin
+    """)
+    liste = lambda *v: json.dumps(v, ensure_ascii=False)  # noqa: E731
+    trois, z, q, vide = liste("un", "deux", "trois"), liste("un", "z", "trois"), liste("un", "z", "q"), liste("un", "", "q")
+    attendues = [
+        f"focus reçu|mots|{trois}|{trois}", f"clic|mots|{trois}|{trois}", *[f"{quoi}|mots|{trois}|{trois}" for quoi in ("clic", "clic", "double clic")],
+        f"touche|mots|{trois}|{trois}|Z", f"changement|mots|{z}|{trois}", f"touche|mots|{z}|{z}|Entrée", f"touche|mots|{z}|{z}|Q", f"changement|mots|{q}|{z}", f"touche|mots|{q}|{q}|Haut",
+        f"changement|mots|{vide}|{q}", f"touche|mots|{vide}|{vide}|Suppr", f"touche|mots|{vide}|{vide}|Tab", f"focus perdu|mots|{vide}|{vide}", "focus reçu|branche||",
+        "changement|branche|vitesse|", "touche|branche|vitesse|vitesse|Bas", "changement|branche|pompe|vitesse", *[f"{quoi}|branche|pompe|pompe" for quoi in ("clic", "clic", "clic", "double clic")],
+    ]
+
+    def dites(etat):
+        """Ce que « Noter » a écrit : événement, source, valeur, valeur d'avant, et la touche ; l'endroit d'un clic est dans
+        l'élément."""
+        lues = []
+        for note in etat["said"]["Journal"].strip().split("\n"):
+            quoi, source, valeur, avant, x, y, touche = note.split("|")
+            assert (0 < float(x) < 280 and 0 < int(y) < 180) if "clic" in quoi else (x, y) == ("0.5", "-1"), note
+            lues.append("|".join([quoi, source, valeur, avant, *([touche] if quoi == "touche" else [])]))
+            assert quoi == "touche" or touche == "?", note
+        return lues
+
+    assert dites(p.etat("fin")) == attendues, p.erreurs
+    assert p.code == 0 and p.sortie == "code = 7\nfermée = false\n", (p.erreurs, p.sortie)
+
+    lance = Lance(ecran, tmp_path / "reel", exe, "voir:Compte=0\nattendre:300\netat:pret\nvoir:Compte=5\netat:copie\nvoir:Compte=8\netat:ouverte\nvoir:Compte=13\netat:choisie\nvoir:#fin=1")
+    pret, f = lance.etat("pret"), lance.fenetre("Tableur et arbre")
+    lance.x("windowactivate", "--sync", f)
+    lance.clic(f, pret, "mots/1/0")
+    lance.x("keydown", "ctrl")
+    time.sleep(0.1)
+    lance.x("keydown", "--delay", "0", "c", "keyup", "--delay", "0", "ctrl", "keyup", "--delay", "0", "c")
+    lance.x("key", "Down", "Up")
+    lance.etat("copie")
+    time.sleep(0.6)
+    lance.clic(f, pret, "mots/1/0")
+    lance.clic(f, pret, "mots/1/0")
+    lance.etat("ouverte")
+    lance.x("key", "Escape")
+    lance.clic(f, pret, "branche/1")
+    vues = dites(lance.etat("choisie"))
+    assert vues[:5] == [f"focus reçu|mots|{trois}|{trois}", f"clic|mots|{trois}|{trois}", *[f"touche|mots|{trois}|{trois}|{touche}" for touche in ("Ctrl+C", "Bas", "Haut")]], vues
+    assert vues[5:] == [*[f"{quoi}|mots|{trois}|{trois}" for quoi in ("clic", "clic", "double clic")], f"touche|mots|{trois}|{trois}|Échap", f"focus perdu|mots|{trois}|{trois}",
+                        "focus reçu|branche||", "changement|branche|vitesse|", "clic|branche|vitesse|vitesse"], vues
+    lance.clic(f, pret, "Fin")
+    assert lance.finit().code == 0
 
 
 # --- l'exemple ------------------------------------------------------------------------------------------------------------------

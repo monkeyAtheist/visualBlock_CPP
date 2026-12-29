@@ -213,6 +213,10 @@
   // (js/vue.js). Une page écrite à la main n'en reçoit rien.
   const reglages = new Map();      // identifiant -> { texte, fil } : ce qu'il vaut, tel qu'il voyage
   let surReglage = null;
+  // Les gestes que le programme attend des éléments d'une vue dessinée, un clic, une touche (js/gestures.js) : la fonction de
+  // la page qui l'apprend, au premier état. enRoute : les réglages sans réponse encore ; un geste s'annonce après eux.
+  let surAttendus = null;
+  const enRoute = new Set();
   // Les écrans de la vue, que la page qui la dessine montre un à la fois (js/vue.js) : leur liste, le nom de celui qui est
   // montré, et sa fonction qui en change. Une page qui ne dessine pas la vue n'en a pas.
   let ecrans = [];
@@ -278,6 +282,7 @@
   }
 
   function appliquer(etat) {
+    if (etat.hears && surAttendus) surAttendus(etat.hears);
     for (const [id, fil] of Object.entries(etat.values)) {
       const v = variables.find((x) => x.id === id);
       if (!v) {
@@ -773,7 +778,21 @@
         for (const [id, r] of reglages) f(id, r.fil);
       },
       // Règle une commande d'une valeur déjà telle qu'elle voyage ; action : { latch, held }, ou { release }.
-      regler: (id, fil, action = {}) => regler(id, fil, { ...action, brut: true }),
+      regler(id, fil, action = {}) {
+        const reglage = regler(id, fil, { ...action, brut: true });
+        const revenu = () => enRoute.delete(reglage);
+        enRoute.add(reglage);
+        reglage.then(revenu, revenu);
+        return reglage;
+      },
+      // f(ce que le programme attend des éléments : { cible : [sortes] }), quand il le dit, dans son premier état : la page ne
+      // le demande qu'une fois la vue dessinée ; une promesse tenue quand les réglages en route ont leur réponse ; et
+      // l'annonce d'un geste, qui rend une promesse.
+      attendus(f) {
+        surAttendus = f;
+      },
+      regles: () => Promise.allSettled([...enRoute]),
+      annoncer: (geste) => demande('/set', geste),
       // f(rang, [instant, valeur, instant, valeur…]) pour chaque lot d'écritures que le programme a gardées.
       tracer(id, points, f) {
         if (!lots.has(id)) lots.set(id, { points: 1, fonctions: new Set() });

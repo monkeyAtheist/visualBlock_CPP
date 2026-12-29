@@ -4,9 +4,9 @@ diagramme est une boucle autour d'une structure d'événements. Les essais jouen
 
 Ce que le diagramme reçoit : une valeur réglée par la page, avec celle d'avant et l'instant du geste ; dans l'ordre, sans
 perte ; rien pour ce qu'il écrit lui-même, ni pour les valeurs de départ ; un bouton armé qui retombe quand son cadre a
-fini ; « ne garder que le dernier » ; la file pleine ; deux structures ; la fermeture de la fenêtre, avec ou sans
-commande d'arrêt ; le délai ; un programme sans fenêtre ; une tâche priée de s'arrêter. Puis des fautes posées dans les
-sources, que ces essais doivent voir, et le tout sous ASan et UBSan.
+fini ; « ne garder que le dernier » ; la file pleine ; deux structures ; un clic, une touche, le clavier qui vient ou s'en
+va ; la fermeture de la fenêtre, avec ou sans commande d'arrêt ; le délai ; un programme sans fenêtre ; une tâche priée de
+s'arrêter. Puis des fautes posées dans les sources, que ces essais doivent voir, et le tout sous ASan et UBSan.
 
     python3 -m pytest tests/test_evenements_transport.py
 """
@@ -77,7 +77,7 @@ class Page(Ihm):
 
 def sans_instant(ligne):
     """« ev 0 marche vrai faux 1234 » sans son instant ; ce qui suit l'instant (« lu:vrai ») reste."""
-    return re.sub(r" -?\d+( lu:\w+)?$", r"\1", ligne) if ligne.startswith("ev ") else ligne
+    return re.sub(r" -?\d+( lu:\w+)?$", r"\1", ligne) if ligne.startswith(("ev ", "geste ")) else ligne
 
 
 def instant(ligne):
@@ -507,6 +507,95 @@ def test_dans_une_tache_l_arret_demande_coupe_l_attente(lance):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+# Ce qu'on fait d'un élément sans rien y régler (format 51 des VI)
+# ----------------------------------------------------------------------------------------------------------------------
+
+ATTENDUS = {"v1": ["click", "key"], "#d1": ["click", "double"], "v3": ["key"], "": ["key"], "#d2": ["focus", "blur"]}
+
+
+def geste(i, cible, sorte, **quoi):
+    """La page annonce un geste : ce que le programme en répond."""
+    code, reponse = i.demande("POST", f"/set?t={i.jeton}", {"id": cible, "event": sorte, **quoi})
+    assert code == 200, (code, reponse)
+    return reponse
+
+
+def verifie_gestes(lance):
+    i = lance("--gestes", env=VITE)
+    regle(i, "v1", True)
+    for cible, sorte, quoi in (("v1", "click", {"shown": "v1", "x": 12, "y": 7}), ("#d1", "click", {"x": 3, "y": -4}), ("#d1", "double", {"x": 3, "y": 4, "shown": "v2"}),
+                               ("v3", "key", {"shown": "v3", "key": "Ctrl+É"}), ("", "key", {"key": "Entrée"}), ("#d2", "focus", {}), ("#d2", "blur", {"shown": "inconnue"}), ("v1", "key", {"key": "Espace"})):
+        assert geste(i, cible, sorte, **quoi) == {"ok": True}, (cible, sorte)
+    assert i.attend_evenements(8, prefixe="geste ") == [
+        "geste 5 marche clic 12,7 «» true", "geste 5 Texte1 clic 3,-4 «» -", "geste 5 Texte1 double clic 3,4 «» 1.5",
+        'geste 6 nom touche 0,0 «Ctrl+É» ""', "geste 6 - touche 0,0 «Entrée» -", "geste 7 Panneau1 focus reçu 0,0 «» -", "geste 7 Panneau1 focus perdu 0,0 «» -",
+        "geste 6 marche touche 0,0 «Espace» true"]
+    # Ce qu'un bouton règle passe avant le clic qui l'a réglé.
+    assert [sans_instant(x) for x in i.sorties[1:3]] == ["ev 0 marche vrai faux", "geste 5 marche clic 12,7 «» true"]
+    arrete(i)
+
+
+def test_un_clic_une_touche_le_clavier_qui_vient(lance):
+    """Ce qu'on fait d'un élément sans rien y régler est un événement pour le cadre qui l'attend : un clic, un double clic,
+    avec l'endroit ; une touche, avec son nom ; le clavier qui vient, et qui s'en va. L'événement porte l'ID de l'élément —
+    rien, dans la fenêtre —, ce que vaut la variable qu'il montre, s'il en montre une que le programme connaît, et son
+    instant."""
+    verifie_gestes(lance)
+
+
+def verifie_attendus(lance):
+    i = lance("--gestes", env=VITE)
+    assert i.etat(since=0)["hears"] == ATTENDUS
+    regle(i, "v2", 3)
+    assert "hears" not in i.etat(since=1)
+    arrete(i)
+    i = lance(env=VITE)
+    assert "hears" not in i.etat(since=0)
+    arrete(i)
+
+
+def test_la_page_apprend_ce_que_le_programme_attend(lance):
+    """Le premier état dit à la page les gestes que le programme attend, par cible : elle n'annonce que ceux-là. Les états
+    suivants ne le redisent pas, et un programme qui n'en attend aucun n'en dit rien."""
+    verifie_attendus(lance)
+
+
+def verifie_clic_a_deux(lance):
+    i = lance("--gestes", "--deux", env=VITE)
+    assert i.etat(since=0)["hears"] == ATTENDUS
+    assert geste(i, "v1", "click", shown="v1", x=1, y=2) == {"ok": True}
+    assert i.attend_evenements(1, prefixe="geste ") == ["geste 5 marche clic 1,2 «» false"]
+    assert i.attend_evenements(1, prefixe="geste2 ") == ["geste2 marche clic false"]
+    arrete(i)
+
+
+def test_deux_structures_attendent_le_meme_clic(lance):
+    """Deux structures qui attendent le même clic en reçoivent chacune un exemplaire ; la page, elle, n'apprend cette
+    attente qu'une fois, et n'annonce ce clic qu'une fois."""
+    verifie_clic_a_deux(lance)
+
+
+def verifie_refuses(lance):
+    i = lance("--gestes", env=VITE)
+    for cible, sorte, quoi, dit in (("v2", "click", {}, "rien n'attend ce geste"), ("#d1", "key", {"key": "A"}, "rien n'attend ce geste"), ("", "click", {}, "rien n'attend ce geste"),
+                                    ("v1", "clic", {}, "la demande annonce un geste inconnu"), ("v1", "value", {}, "la demande annonce un geste inconnu"),
+                                    ("v1", "", {}, "la demande annonce un geste inconnu"), ("v1", 3, {}, "la demande annonce un geste inconnu"),
+                                    ("v3", "key", {"key": 13}, "la demande ne dit pas quelle touche"), ("v3", "key", {"key": "x" * 65}, "la demande ne dit pas quelle touche"),
+                                    ("v1", "click", {"shown": 1}, "la demande ne dit pas quelle variable montre l'élément")):
+        assert geste(i, cible, sorte, **quoi) == {"ok": False, "error": dit}, (cible, sorte, quoi)
+    # Un endroit qui n'en est pas un se lit zéro : le geste, lui, a eu lieu. Une variable est la sienne, sans qu'on le redise.
+    assert geste(i, "v1", "click", x="loin", y=1e9) == {"ok": True}
+    assert i.attend_evenements(1, prefixe="geste ") == ["geste 5 marche clic 0,0 «» false"]
+    arrete(i)
+
+
+def test_un_geste_que_rien_n_attend_est_refuse(lance):
+    """Un geste que nul cadre n'attend, sur cette cible, est refusé, comme un mot que le programme ne connaît pas, une
+    touche ou une variable qui ne se lisent pas : rien n'arrive au diagramme."""
+    verifie_refuses(lance)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
 # Les fautes posées, les sanitizers
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -543,6 +632,16 @@ FAUTES = [
     ("l'instant est celui où l'événement est pris", RUNTIME, "static_cast<long long>(tick_ms()) - (age > 0 ? age : 0)", "static_cast<long long>(tick_ms())", "instant"),
     ("l'arrêt demandé ne coupe pas l'attente", RUNTIME, "            if (watched && (slice < 0 || slice > 20)) slice = 20;\n", "", verifie_tache),
     ("le délai n'est pas attendu", RUNTIME, "steady::now() + std::chrono::milliseconds(timeout_ms > 0 ? timeout_ms : 0);", "steady::now();", verifie_delai),
+    ("un geste arrive au cadre d'un autre élément", EVENEMENTS, "            if (w.kind != gesture.kind || w.id != id) continue;\n", "            if (w.kind != gesture.kind) continue;\n", verifie_gestes),
+    ("un geste arrive au cadre d'une autre sorte", EVENEMENTS, "            if (w.kind != gesture.kind || w.id != id) continue;\n", "            if (!isGesture(w.kind) || w.id != id) continue;\n", verifie_gestes),
+    ("la valeur de la variable montrée n'est pas lue", EVENEMENTS, "    if (shown && !shown->snapshot(0, value, ignored)) value.clear();\n", "    (void)ignored;\n", verifie_gestes),
+    ("un geste oublie l'ID de son élément", EVENEMENTS, "            e.source = w.source;\n", "", verifie_gestes),
+    ("un geste que rien n'attend est accepté", EVENEMENTS, "    if (!heard) return false;\n", "", verifie_refuses),
+    ("une cible attendue de deux cadres est dite deux fois", EVENEMENTS, "            if (!known) out.push_back({w.id, w.kind});\n", "            out.push_back({w.id, w.kind});\n            (void)known;\n", verifie_clic_a_deux),
+    ("la page n'apprend pas ce que le programme attend", TRANSPORT, "    if (since == 0) more += hears();\n", "", verifie_attendus),
+    ("la page l'apprend à chaque état", TRANSPORT, "    if (since == 0) more += hears();\n", "    more += hears();\n", verifie_attendus),
+    ("la variable montrée n'est pas cherchée", TRANSPORT, "        if (s->id == shown) slot = s;\n", "        if (s->id == id) slot = s;\n", verifie_gestes),
+    ("un endroit trop loin déborde", TRANSPORT, "        return read > -1e6 && read < 1e6 ? static_cast<int>(read) : 0;\n", "        return static_cast<int>(read);\n", verifie_refuses),
 ]
 
 
@@ -633,6 +732,9 @@ def test_sous_asan_et_ubsan(banc_asan, tmp_path):
         verifie_commande_d_arret(lanceur)
         verifie_fermeture_occupee(lanceur)
         verifie_tache(lanceur)
+        verifie_gestes(lanceur)
+        verifie_refuses(lanceur)
+        verifie_clic_a_deux(lanceur)
         verifie_labo(banc_asan, tmp_path)
     finally:
         for i in lances:
