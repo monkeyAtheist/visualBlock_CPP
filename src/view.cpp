@@ -19,10 +19,11 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la
-// table des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav »,
-// « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 4;
+// 6 : une vue qui a une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui
+// se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des
+// éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ;
+// 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
+const int kViewFormat = 6;
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
@@ -40,6 +41,9 @@ const int kViewHeight = 480;
 const std::size_t kMaxViewVars = 500;
 const std::size_t kMaxViewItems = 2000;   // les éléments d'une vue dessinée
 const std::size_t kMaxViewScreens = 100;  // ses écrans
+const std::size_t kMaxViewPages = 100;    // les onglets d'un élément « tabs »
+const int kMaxHoldDepth = 8;              // les conteneurs autour d'un élément, l'un dans l'autre (HOLD_DEPTH, web/js/viewsheet.js)
+const std::size_t kMaxMenuLines = 200;    // les menus d'une barre de menus, leurs articles et leurs séparateurs (MENU_LINES, web/js/sheet.js)
 const std::size_t kMaxViewHtml = 65536;   // les octets d'un bloc de HTML
 const int kMaxViewPlace = 100000;         // la place d'un élément, en pixels
 const int kMinItemSide = 10;              // ses côtés, quand il les dit
@@ -126,10 +130,11 @@ const Json& kindLine(const std::string& kind)
 int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2); }
 
 // Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : aujourd'hui toutes
-// les formes et tous les décors du designer, sauf le bloc de HTML. Une forme que le designer apprend manque ici tant que
-// ce runtime ne la dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer
-// (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
-// (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
+// les formes du designer, et ses décors sauf le bloc de HTML, le panneau, les onglets et la barre de menus, qu'une vue de
+// bureau ne peut pas encore avoir (checkDesktop). Une forme que le designer apprend manque ici tant que ce runtime ne la
+// dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer (« fallback »), sinon
+// la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit (checkDesktop).
+// tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
                                      "select", "text", "list", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto"};
 
@@ -168,20 +173,30 @@ void standInDefaults(const std::string& kind, const std::string& other, Json& it
 }
 
 // Les réglages qu'un élément se donne et que la fenêtre de bureau ne dessine pas encore, pour une forme qu'elle dessine :
-// leurs clés, dans l'ordre de la table. Aucun aujourd'hui — elle dessine ceux des éléments gradués, qu'elle a d'abord
-// laissés : une barre ou une glissière debout, la couleur d'une barre, ses graduations, son repère, ses zones de couleur, sa
-// valeur qu'on n'écrit pas. Un réglage que le designer apprend et qu'elle ne dessine pas encore se dit ici, comme une forme
-// manque à kDesktopKinds : la vérification en avertit alors (checkDesktop).
+// leurs clés, dans l'ordre de la table. Aujourd'hui, son état et son apparence — grisé, invisible ; ses lettres, son fond,
+// sa bordure — ; elle a toujours dessiné la taille et la graisse d'un texte, la taille d'un grand afficheur. Un réglage que
+// le designer apprend et qu'elle ne dessine pas encore se dit ici, comme une forme manque à kDesktopKinds : la vérification
+// en avertit alors (checkDesktop).
 std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
 {
-    (void)kind;
-    (void)data;
-    return {};
+    std::vector<std::string> skips;
+    for (const char* key : {"dimmed", "invisible", "labelInk", "size", "bold", "italic", "font", "ink", "fill", "border", "borderWidth", "radius"}) {
+        const std::string said = key;
+        const bool drawn = (said == "size" && (kind == "label" || kind == "big")) || (said == "bold" && kind == "label");
+        const Json& value = data[said];
+        const bool idle = value.isNull() || (value.isBool() && !value.asBool() && said != "bold");   // « Grisé : non » ne change rien
+        if (!drawn && !idle) skips.push_back(said);
+    }
+    return skips;
 }
 
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
 // écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
+
+// Un décor qui lie une variable (« var ») : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui
+// reçoit le nom de l'article choisi.
+bool decorBinds(const std::string& kind) { return kind == "tabs" || kind == "menu"; }
 
 // La classe d'un type dans la table (« fits ») : ce qui décide des formes qui lui conviennent. Dans l'ordre où
 // l'éditeur les éprouve (stylesFor, web/js/elements.js).
@@ -576,11 +591,217 @@ bool hasScreen(const View& view, const std::string& id)
     return std::any_of(view.screens.begin(), view.screens.end(), [&](const ViewScreen& s) { return s.id == id; });
 }
 
+// Ce qui contient quoi (format 5). Deux décors contiennent d'autres éléments : le panneau (« panel ») et les onglets
+// (« tabs », « pages » : [{ id, title }]). Un élément dit ce qui le contient (« in », le nom d'un panneau ou d'onglets)
+// et, dans des onglets, l'onglet où il est (« page » ; sans rien dire, le premier) ; sa place se compte alors depuis le
+// coin de leur intérieur, et il est sur leur écran. Ce qui ne tient pas debout est écarté, et dit : l'élément revient
+// dans la fenêtre. Les deux règles qui gardent un arbre sont celles de l'éditeur et de la page (holdersOf,
+// web/js/viewsheet.js) : dans l'ordre de la liste, l'élément qui fermerait une boucle ; puis, de la fenêtre vers le fond,
+// celui qui aurait plus de huit conteneurs autour de lui.
+bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs"; }
+
+void readHolders(View& view, const std::string& model)
+{
+    std::map<std::string, std::size_t> at;
+    for (std::size_t k = 0; k < view.items.size(); ++k) at[view.items[k].id] = k;
+    const auto said = [&](const ViewItem& item) { return model + " : l'élément « " + item.id + " »"; };
+    // Les onglets de chaque « tabs » : ce qu'on y comprend, chacun sous un nom à lui, dans l'ordre où ils sont écrits — le
+    // premier est celui qu'on voit au départ.
+    for (ViewItem& item : view.items) {
+        if (item.kind != "tabs") continue;
+        const std::string tabs = model + " : les onglets « " + item.id + " »";
+        Json pages = Json::array();
+        std::set<std::string> names;
+        for (const Json& pj : item.data["pages"].items()) {
+            const std::string id = pj["id"].asString();
+            if (!pj.isObject() || id.empty()) {
+                view.remarks.push_back(tabs + " : une ligne de « pages » ne dit pas le nom de son onglet (« id »). Elle est ignorée.");
+                continue;
+            }
+            if (!isItemName(id)) {
+                view.remarks.push_back(tabs + " : « " + id + " » ne convient pas au nom d'un onglet (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                       "quarante au plus, sans commencer par « filaire »). L'onglet est ignoré.");
+                continue;
+            }
+            if (!names.insert(id).second) {
+                view.remarks.push_back(tabs + " : deux onglets portent le nom « " + id + " ». Le second est ignoré.");
+                continue;
+            }
+            if (pages.size() >= kMaxViewPages) {
+                view.problems.push_back(tabs + " ont plus de " + std::to_string(kMaxViewPages) + " onglets.");
+                break;
+            }
+            Json page = Json::object();
+            page.set("id", Json(id));
+            if (const std::string title = titleOf(pj["title"]); !title.empty()) page.set("title", Json(title));
+            pages.push(page);
+        }
+        if (pages.size() == 0) view.remarks.push_back(tabs + " n'ont aucun onglet (« pages ») : ce qu'ils contiennent est montré sans barre d'onglets.");
+        item.data.set("pages", pages);
+    }
+    // Qui est dans quoi : nom de l'élément -> nom de son conteneur.
+    std::map<std::string, std::string> inside;
+    const auto leave = [&](ViewItem& item) {
+        item.data.remove("in");
+        item.data.remove("page");
+    };
+    for (ViewItem& item : view.items) {
+        if (!item.data.has("in")) continue;
+        const std::string to = item.data["in"].asString();
+        const auto target = at.find(to);
+        if (to.empty() || target == at.end() || !holdsItems(view.items[target->second].kind)) {
+            view.remarks.push_back(said(item) + " se dit dans « " + to + " » (« in »), qui n'est ni un panneau ni des onglets de la vue. Il est posé dans la fenêtre.");
+            leave(item);
+            continue;
+        }
+        bool loop = false;
+        for (std::string k = to;;) {
+            if (k == item.id) {
+                loop = true;
+                break;
+            }
+            const auto up = inside.find(k);
+            if (up == inside.end()) break;
+            k = up->second;
+        }
+        if (loop) {
+            view.remarks.push_back(said(item) + " se dit dans « " + to + " », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre.");
+            leave(item);
+            continue;
+        }
+        inside[item.id] = to;
+    }
+    std::map<std::string, int> depth;
+    for (const ViewItem& start : view.items) {
+        std::vector<std::string> chain;
+        std::string k = start.id;
+        while (inside.count(k) && !depth.count(k)) {
+            chain.push_back(k);
+            k = inside[k];
+        }
+        int d = depth.count(k) ? depth[k] : 0;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            ++d;
+            if (d > kMaxHoldDepth) {
+                ViewItem& deep = view.items[at[*it]];
+                view.remarks.push_back(said(deep) + " aurait plus de " + std::to_string(kMaxHoldDepth) + " conteneurs autour de lui, l'un dans l'autre. Il est posé dans la fenêtre, avec ce qu'il contient.");
+                leave(deep);
+                inside.erase(*it);
+                d = 0;
+            }
+            depth[*it] = d;
+        }
+    }
+    for (ViewItem& item : view.items) {
+        const auto in = inside.find(item.id);
+        if (in == inside.end()) {
+            if (item.data.has("page")) {
+                view.remarks.push_back(said(item) + " dit un onglet (« page ») sans être dans des onglets. Ce réglage est ignoré.");
+                item.data.remove("page");
+            }
+            continue;
+        }
+        const ViewItem& holder = view.items[at[in->second]];
+        if (item.data.has("page")) {
+            const std::string page = item.data["page"].asString();
+            const std::vector<Json>& pages = holder.data["pages"].items();
+            if (holder.kind != "tabs") {
+                view.remarks.push_back(said(item) + " dit un onglet (« page ») dans « " + holder.id + " », qui est un panneau. Ce réglage est ignoré.");
+                item.data.remove("page");
+            } else if (std::none_of(pages.begin(), pages.end(), [&](const Json& pj) { return pj["id"].asString() == page; })) {
+                view.remarks.push_back(said(item) + " est sur l'onglet « " + page + " », que les onglets « " + holder.id + " » n'ont pas. Il est montré sur le premier.");
+                item.data.remove("page");
+            }
+        }
+        // Il est sur l'écran de ce qui le contient, au bout de la chaîne : le sien n'a rien à dire.
+        std::string root = in->second;
+        while (inside.count(root)) root = inside[root];
+        item.screen = view.items[at[root]].screen;
+        item.data.remove("screen");
+    }
+}
+
+// Les menus d'une barre de menus (format 6) : ce qu'on y comprend, dans l'ordre où ils sont écrits. Un menu dit son nom
+// (« id »), son titre (« title »), ses articles (« items ») — chacun son nom et son titre, ou { "sep": true }, un
+// séparateur ; un menu sans article en est un lui-même : on le clique. Un nom ne sert qu'une fois dans la barre : c'est
+// lui que la variable de la barre reçoit quand l'article est choisi. « dimmed » : il est grisé, et ne se choisit pas ;
+// « to » : l'écran où il mène de plus, comme un bouton d'écran. Les règles sont celles de l'éditeur et de la page
+// (menusOf, web/js/sheet.js).
+void readMenus(View& view, const std::string& model)
+{
+    for (ViewItem& item : view.items) {
+        if (item.kind != "menu") continue;
+        const std::string bar = model + " : la barre de menus « " + item.id + " »";
+        std::set<std::string> names;
+        std::size_t lines = 0;
+        bool full = false;
+        // De la place pour une ligne de plus — un menu, un article, un séparateur ? Sinon, la barre le dit une fois.
+        const auto room = [&]() {
+            if (lines < kMaxMenuLines) {
+                ++lines;
+                return true;
+            }
+            if (!full) view.problems.push_back(bar + " a plus de " + std::to_string(kMaxMenuLines) + " menus, articles et séparateurs.");
+            full = true;
+            return false;
+        };
+        // Un menu, un article : ce qu'on en garde ; ou rien, et pourquoi.
+        const auto entry = [&](const Json& ej, const std::string& what, Json& out) {
+            const std::string id = ej["id"].asString();
+            if (!ej.isObject() || id.empty()) {
+                view.remarks.push_back(bar + " : " + what + " ne dit pas son nom (« id »). Il est ignoré.");
+                return false;
+            }
+            if (!isItemName(id)) {
+                view.remarks.push_back(bar + " : « " + id + " » ne convient pas au nom d'" + what + " (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                       "quarante au plus, sans commencer par « filaire »). Il est ignoré.");
+                return false;
+            }
+            if (names.count(id)) {
+                view.remarks.push_back(bar + " : le nom « " + id + " » sert deux fois, et la variable de la barre ne les distinguerait pas. Le second est ignoré.");
+                return false;
+            }
+            if (!room()) return false;
+            names.insert(id);
+            out = Json::object();
+            out.set("id", Json(id));
+            if (const std::string title = titleOf(ej["title"]); !title.empty()) out.set("title", Json(title));
+            if (ej["dimmed"].asBool()) out.set("dimmed", Json(true));
+            if (const std::string to = ej["to"].asString(); !to.empty()) out.set("to", Json(to));
+            return true;
+        };
+        Json menus = Json::array();
+        for (const Json& mj : item.data["menus"].items()) {
+            Json menu;
+            if (!entry(mj, "un menu", menu)) continue;
+            Json articles = Json::array();
+            for (const Json& aj : mj["items"].items()) {
+                if (aj.isObject() && aj["sep"].asBool()) {
+                    if (!room()) break;
+                    Json sep = Json::object();
+                    sep.set("sep", Json(true));
+                    articles.push(sep);
+                    continue;
+                }
+                Json article;
+                if (!entry(aj, "un article", article)) continue;
+                if (aj["items"].size() > 0)
+                    view.remarks.push_back(bar + " : l'article « " + article["id"].asString() + " » a ses propres articles (« items »), et un menu n'a pas de sous-menu. Ils sont ignorés.");
+                articles.push(article);
+            }
+            if (articles.size() > 0) menu.set("items", articles);
+            menus.push(menu);
+        }
+        if (menus.size() == 0) view.remarks.push_back(bar + " n'a aucun menu (« menus ») : elle ne montre rien.");
+        item.data.set("menus", menus);
+    }
+}
+
 // Les éléments du modèle : ce qu'on y comprend, chacun sous un nom à lui. Ses clés connues d'abord, dans leur ordre ; ses
 // réglages ensuite, tels qu'ils sont écrits.
 void readItems(View& view, const Json& list, const std::string& model)
 {
-    static const char* const kHead[] = {"id", "kind", "screen", "var", "role", "x", "y", "w", "h"};
+    static const char* const kHead[] = {"id", "kind", "screen", "in", "page", "var", "role", "x", "y", "w", "h"};
     std::set<std::string> names;
     for (const Json& ij : list.items()) {
         const std::string kind = ij["kind"].asString();
@@ -618,7 +839,9 @@ void readItems(View& view, const Json& list, const std::string& model)
             view.problems.push_back(label(view) + " a plus de " + std::to_string(kMaxViewItems) + " éléments.");
             break;
         }
-        item.var = decor ? std::string() : ij["var"].asString();
+        // La variable qu'il montre ; un décor n'en a pas — sauf des onglets, dont une variable peut dire l'onglet montré,
+        // et une barre de menus, dont une variable reçoit le nom de l'article choisi.
+        item.var = decor && !decorBinds(kind) ? std::string() : ij["var"].asString();
         // L'écran où il est ; sans rien dire, il est sur tous. Un écran que la vue n'a pas : l'élément ne se verrait jamais,
         // et ne se retrouverait pas dans l'éditeur — il est montré sur tous, et on le dit.
         item.screen = ij["screen"].asString();
@@ -631,6 +854,9 @@ void readItems(View& view, const Json& list, const std::string& model)
         data.set("id", Json(item.id));
         data.set("kind", Json(kind));
         if (!item.screen.empty()) data.set("screen", Json(item.screen));
+        // Ce qui le contient et son onglet, tels qu'ils sont dits : readHolders les contrôle, une fois tous les éléments lus.
+        for (const char* key : {"in", "page"})
+            if (!ij[key].isNull()) data.set(key, ij[key]);
         if (!item.var.empty()) data.set("var", Json(item.var));
         if (!role.empty()) data.set("role", Json(role));
         data.set("x", Json(whole(ij["x"], 0, kMaxViewPlace, 0)));
@@ -653,6 +879,8 @@ void readItems(View& view, const Json& list, const std::string& model)
         names.insert(item.id);
         item.data.set("id", Json(item.id));
     }
+    readHolders(view, model);
+    readMenus(view, model);
 }
 
 // Le modèle, lu dans la vue : la fenêtre, la page, les écrans, les éléments, les variables locales liées.
@@ -749,6 +977,22 @@ void checkDrawn(View& view)
         if (to.empty()) view.remarks.push_back(said + " ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent.");
         else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il ne fait rien.");
     }
+    // Un article de menu qui mène à un écran (« to ») : de même. Dans la fenêtre, il suit la règle d'un bouton d'écran :
+    // celui qui ne mène nulle part est grisé (startScreens, web/js/vue.js).
+    for (const ViewItem& item : view.items) {
+        if (item.kind != "menu") continue;
+        const auto check = [&](const Json& ej) {
+            const std::string to = ej["to"].asString();
+            if (to.empty()) return;
+            const std::string said = label(view) + " : l'article « " + ej["id"].asString() + " » de la barre de menus « " + item.id + " »";
+            if (view.screens.empty()) view.remarks.push_back(said + " mène à « " + to + " » (« to »), et la vue n'a pas d'écrans : il n'y mène pas.");
+            else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il est grisé, et ne se choisit pas.");
+        };
+        for (const Json& mj : item.data["menus"].items()) {
+            check(mj);
+            for (const Json& aj : mj["items"].items()) check(aj);
+        }
+    }
 }
 
 // Une image que la fenêtre de bureau sait lire, d'après son nom.
@@ -760,7 +1004,8 @@ bool desktopReads(const std::string& path)
 
 // Une fenêtre de bureau : le programme la dessine lui-même d'après les éléments de la vue. Ce qui ne vit que dans un
 // navigateur n'y est pas — une page écrite à la main, la feuille de style et le script de l'utilisateur, un bloc de HTML,
-// une image que le runtime ne décode pas.
+// une image que le runtime ne décode pas. Et ce que cette fenêtre ne dessine pas encore : les panneaux, les onglets et les
+// barres de menus, qu'elle refuse ; un réglage d'un élément, qu'elle laisse (desktopSkips).
 void checkDesktop(View& view)
 {
     if (!view.drawn()) {
@@ -778,7 +1023,12 @@ void checkDesktop(View& view)
     for (const ViewItem& item : view.items) {
         if (item.kind == "html")
             view.remarks.push_back(label(view) + " : le bloc de HTML « " + item.id + " » ne se dessine pas dans une fenêtre de bureau, qui n'a pas de navigateur. Un cadre vide tient sa place.");
-        else if (!desktopDraws(item.kind)) {
+        else if (!desktopDraws(item.kind) && (holdsItems(item.kind) || item.kind == "menu")) {
+            // Un cadre à la place d'un conteneur mettrait ses éléments ailleurs, à une place comptée de son intérieur ; à la
+            // place d'une barre de menus, il laisserait le programme sans ses commandes. Mieux vaut le dire que montrer cela.
+            view.problems.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore les panneaux, les onglets ni les barres "
+                                    "de menus. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cet élément.");
+        } else if (!desktopDraws(item.kind)) {
             // La forme qui la remplace, nommée comme dans la palette : un champ qu'on ne règle pas est un afficheur.
             const std::string other = desktopStandIn(item.kind);
             view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa "
@@ -789,7 +1039,7 @@ void checkDesktop(View& view)
             for (std::size_t k = 0; k < skips.size(); ++k)
                 said += std::string(k == 0 ? "" : k + 1 == skips.size() ? " et " : ", ") + "« " + elementTable().json["keys"][skips[k]]["name"].asString(skips[k]) + " »";
             view.remarks.push_back(label(view) + " : « " + item.id + " », " + viewKindName(item.kind) + " : la fenêtre de bureau ne dessine pas encore " +
-                                   (skips.size() == 1 ? "son réglage " + said + ". Elle la montre sans lui." : "ses réglages " + said + ". Elle la montre sans eux."));
+                                   (skips.size() == 1 ? "son réglage " + said + ". Elle montre l'élément sans lui." : "ses réglages " + said + ". Elle montre l'élément sans eux."));
         }
         const std::string src = item.kind == "image" ? item.data["src"].asString() : std::string();
         if (!src.empty() && has(src) && !desktopReads(src))
@@ -1165,6 +1415,53 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             links.screen = v->id;
         }
     }
+    // L'onglet montré par des onglets (« tabs », « var ») : une variable le dit de même — un nombre, le rang de l'onglet à
+    // partir de 0, ou un texte, son nom —, avec les mêmes rôles.
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            if (item.kind != "tabs" || item.var.empty()) continue;
+            std::string why;
+            const VarInfo* v = find(item.var, why);
+            const std::string said = label(view) + " : l'onglet montré par « " + item.id + " » (« var » : « " + item.var + " »)";
+            if (!v) {
+                links.errors.push_back(said + " : " + why);
+            } else if (!(isNumeric(v->type) || v->type == Type::String)) {
+                links.errors.push_back(said + " : « " + v->name + " » (" + typeLabel(v->type) + ") ne dit pas un onglet. Il faut un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom.");
+            } else {
+                const auto role = roles.find(v->id);
+                const bool control = chosen(*v) ? (role != roles.end() && role->second == "control" && !v->constant) : v->scope != "out";
+                bind(*v, control);
+                links.paged[item.id] = v->id;
+            }
+        }
+    }
+    // L'article choisi dans une barre de menus (« menu », « var ») : une commande de texte en reçoit le nom. C'est la
+    // fenêtre qui l'écrit : une variable locale ou globale est liée en commande (un élément, « vars »).
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            if (item.kind != "menu" || item.var.empty()) continue;
+            std::string why;
+            const VarInfo* v = find(item.var, why);
+            const std::string said = label(view) + " : l'article choisi dans la barre de menus « " + item.id + " » (« var » : « " + item.var + " »)";
+            if (!v) {
+                links.errors.push_back(said + " : " + why);
+                continue;
+            }
+            if (v->type != Type::String) {
+                links.errors.push_back(said + " : « " + v->name + " » (" + typeLabel(v->type) + ") ne reçoit pas le nom d'un article. Il faut un texte.");
+                continue;
+            }
+            const auto role = roles.find(v->id);
+            const bool control = chosen(*v) ? (role != roles.end() && role->second == "control" && !v->constant) : v->scope != "out";
+            if (!control) {
+                links.errors.push_back(said + " : « " + v->name + " » est un indicateur, que le diagramme écrit : la fenêtre n'y écrirait pas l'article choisi. " +
+                                       (chosen(*v) && !v->constant ? "Liez-la en commande (un élément qui la règle, ou « vars »)." : "Il faut une commande."));
+                continue;
+            }
+            bind(*v, true);
+            links.picked[item.id] = v->id;
+        }
+    }
     // La commande d'arrêt : une commande booléenne parmi les variables liées.
     const std::string stop = view.window["stop"].asString();
     if (!stop.empty()) {
@@ -1228,8 +1525,13 @@ void checkView(const Project& project, ProjectAnalysis& result)
 
 namespace {
 
-// La sorte du décor d'une face-avant dans la table : un texte comme un cadre n'ont qu'un réglage, leur texte.
-const char* const kFaceDecorKind = "frame";
+// La sorte du décor d'une face-avant dans la table : « kind » le dit, et un texte (« text ») y est un « label », dont il a
+// les réglages.
+std::string faceDecorKind(const PanelItem& item)
+{
+    const std::string kind = item.data["kind"].asString();
+    return kind == "text" || !kindLine(kind).isObject() ? "label" : kind;
+}
 
 bool among(const std::vector<std::string>& list, const std::string& s)
 {
@@ -1343,7 +1645,7 @@ IhmShown faceShown(const Project& project, const ProjectAnalysis& analysis, cons
             if (bound != globals.end() && !out.globals.count(item.global) && element(analysis.globals.at(item.global).type, bound->second, &item, e))
                 out.globals[item.global].push_back(std::move(e));
         } else if (item.var.empty() && !item.id.empty()) {
-            out.decors[item.id] = IhmElement{kFaceDecorKind, item.data};
+            out.decors[item.id] = IhmElement{faceDecorKind(item), item.data};
         }
     }
     return out;
@@ -1414,6 +1716,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
     // Les nœuds : ce qu'aucune IHM ne montre, le réglage qu'aucun des éléments visés n'a. Ce qui met un nœud en erreur
     // — une cible qui n'existe plus, un réglage inconnu — est dit par l'analyse de son VI (describeIhmProp, analysis.cpp).
     const std::string nothing = " Ce nœud ne change rien, et ses lectures rendent le réglage absent.";
+    const bool desk = links && project.view.drawn() && viewDesktop(project.view);
     for (const auto& kv : project.vis) {
         const Vi& vi = kv.second;
         if (!vi.hasIhmProperties() || !result.vis.count(kv.first)) continue;
@@ -1429,11 +1732,14 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
         forEachNode(vi.diagram, [&](const Node& n) {
             if (n.type != kNodeIhmProp) return;
             std::vector<const IhmElement*> aimed;
+            std::vector<std::string> onDesktop;   // les sortes de ceux que montre une fenêtre de bureau
             std::string named;   // la cible, telle qu'on la dit
             std::string of;      // et telle qu'on la dit après « un réglage »
-            const auto take = [&](const std::map<std::string, std::vector<IhmElement>>& where, const std::string& id) {
-                if (const auto it = where.find(id); it != where.end())
-                    for (const IhmElement& e : it->second) aimed.push_back(&e);
+            const auto take = [&](const std::map<std::string, std::vector<IhmElement>>& where, const std::string& id, bool inView = false) {
+                const auto it = where.find(id);
+                if (it == where.end()) return;
+                for (const IhmElement& e : it->second) aimed.push_back(&e);
+                if (inView && desk) kindsOf(it->second, onDesktop);
             };
             if (const std::string var = n.props[kIhmPropVar].asString(); !var.empty()) {
                 const Variable* v = vi.findVariable(var);
@@ -1441,7 +1747,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 named = "« " + v->name + " »";
                 of = "de " + named;
                 take(faces[kv.first].vars, var);
-                if (main) take(view.vars, var);
+                if (main) take(view.vars, var, true);
                 if (aimed.empty())
                     warn(n, (main && links && project.view.drawn() ? "Ni la face-avant de ce VI ni la vue web « " + project.view.name + " » ne montrent "
                                                                    : "La face-avant de ce VI ne montre pas ") +
@@ -1454,7 +1760,7 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 named = "la variable globale « " + g->second.name + " »";
                 of = "de " + named;
                 for (const auto& face : faces) take(face.second.globals, global);
-                take(view.globals, global);
+                take(view.globals, global, true);
                 if (aimed.empty())
                     warn(n, "Aucune IHM ne montre " + named + " : ni une face-avant, ni la vue web du projet." + nothing +
                                 " Posez-la sur l'IHM, ou retirez ce nœud.");
@@ -1464,7 +1770,10 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
                 // Ce VI le vise par son nom : l'éditeur y fera suivre un élément qu'on renomme (une fois par VI, dans leur ordre).
                 for (ProjectAnalysis::IhmNamed& e : result.ihmElements)
                     if (e.id == element && (e.aimed.empty() || e.aimed.back() != kv.first)) e.aimed.push_back(kv.first);
-                if (const auto it = view.elements.find(element); it != view.elements.end()) aimed.push_back(&it->second);
+                if (const auto it = view.elements.find(element); it != view.elements.end()) {
+                    aimed.push_back(&it->second);
+                    if (desk) onDesktop.push_back(it->second.kind);
+                }
                 // Une vue dessinée qui n'a pas cet élément : l'analyse du VI l'a refusé. Ici, le projet sans vue dessinée.
                 else if (!(links && project.view.drawn()))
                     warn(n, "Ce nœud vise " + named + " d'une vue web dessinée, et le projet n'en a pas : il ne change rien, et ses lectures rendent le "
@@ -1486,9 +1795,18 @@ void checkIhmProps(const Project& project, ProjectAnalysis& result, const ViewLi
             std::set<std::string> seen;
             for (const Json& item : n.props["items"].items()) {
                 const std::string s = item.asString();
-                const std::string id = !s.empty() && s[0] == '=' ? s.substr(1) : s;
+                const bool write = !s.empty() && s[0] == '=';
+                const std::string id = write ? s.substr(1) : s;
                 IhmKey key;
-                if (!ihmKey(id, key) || !seen.insert(id).second) continue;
+                if (!ihmKey(id, key)) continue;
+                // Un réglage écrit que la fenêtre de bureau ne dessine pas encore (desktopSkips) : elle le reçoit, et l'élément
+                // n'en change pas.
+                Json one = Json::object();
+                one.set(id, Json(true));
+                if (write && std::any_of(onDesktop.begin(), onDesktop.end(), [&](const std::string& kind) { return ihmHas(kind, id) && !desktopSkips(kind, one).empty(); }))
+                    warn(n, "« " + key.name + " » : la fenêtre de bureau de la vue ne dessine pas encore ce réglage " + of + ", et ce que cette ligne écrit n'y change "
+                            "rien. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cette ligne.");
+                if (!seen.insert(id).second) continue;
                 bool held = false;
                 for (const std::string& kind : kinds) held = held || ihmHas(kind, id);
                 if (!held)
@@ -1516,7 +1834,9 @@ bool viewNames(const Project& project, const Variable& global)
     for (const ViewVar& vv : view.vars)
         if (names(vv.var)) return true;
     for (const ViewItem& item : view.items) {
-        if (isViewDecor(item.kind)) continue;
+        // Un décor ne nomme pas de variable — sauf des onglets, celle qui dit l'onglet montré, et une barre de menus,
+        // celle qui reçoit l'article choisi.
+        if (isViewDecor(item.kind) && !decorBinds(item.kind)) continue;
         if (names(item.var)) return true;
         if (item.data["more"].isArray())
             for (const Json& mj : item.data["more"].items())
@@ -1622,7 +1942,11 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         for (const ViewItem& item : view.items) {
             Json ij = item.data;
             const auto shown = links.shown.find(item.id);
+            const auto paged = links.paged.find(item.id);
+            const auto picked = links.picked.find(item.id);
             if (shown != links.shown.end()) ij.set("var", Json(shown->second));
+            else if (paged != links.paged.end()) ij.set("var", Json(paged->second));     // la variable qui dit l'onglet montré
+            else if (picked != links.picked.end()) ij.set("var", Json(picked->second));   // celle qui reçoit l'article choisi
             else ij.remove("var");
             ij.remove("more");
             if (const auto more = links.more.find(item.id); more != links.more.end() && !more->second.empty()) {

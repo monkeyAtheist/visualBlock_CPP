@@ -36,12 +36,17 @@ export const IHM_SIGNS = {
   element: 'M0.5 1h10v9H0.5zM0.5 3.8h10M2.3 2.4h0.01M4.1 2.4h0.01',
   text: 'M1.7 2.8V1h7.6v1.8M5.5 1v9M3.8 10h3.4',
   frame: 'M3.1 1.7H0.7v8.6h9.6V1.7H7.9M4.6 1.7h1.8',
+  panel: 'M0.5 1h10v9H0.5zM2.6 3.4h2.6v1.9H2.6zM2.6 7.7h5.8M7.3 3.4h1.1',
+  tabs: 'M0.5 3.7h10v6.4H0.5zM0.5 3.7V1h3.7v2.7M4.2 1.9h3.3v1.8',
+  menu: 'M0.5 1h10v2.4H0.5zM0.5 3.4v6.7h6.4V3.4M4.2 1v2.4M2.4 5.7h2.6M2.4 7.8h2.6',
   image: 'M0.5 1.2h10v8.6H0.5zM0.9 9l2.9-3.4 2.1 2.2 1.4-1.4 2.7 2.6M7.4 3.7h0.01',
   html: 'M3.6 2.2L0.7 5.5l2.9 3.3M7.4 2.2l2.9 3.3-2.9 3.3',
   screens: 'M0.5 3.6h6.9v6.6H0.5zM3.4 3.6V0.8h7.1v6.8H7.4',
 };
 // Le pictogramme d'un décor, par sa sorte : celle d'une face-avant (« text »), celle d'une vue (« label »).
-const DECOR_SIGNS = { text: 'text', label: 'text', frame: 'frame', image: 'image', html: 'html', nav: 'screens', goto: 'screens' };
+const DECOR_SIGNS = {
+  text: 'text', label: 'text', frame: 'frame', panel: 'panel', tabs: 'tabs', menu: 'menu', image: 'image', html: 'html', nav: 'screens', goto: 'screens',
+};
 
 // La table des éléments, lue une fois au démarrage (elementfields.js, loadElementTable). Sans elle, le nœud n'offre rien.
 let table = null;
@@ -88,6 +93,8 @@ export function ihmTarget(node) {
 // Un décor de la face-avant du VI : un élément de « panel » qui n'est ni celui d'une variable ni celui d'une globale.
 const isDecor = (it) => !it.var && !it.global && typeof it.id === 'string' && !!it.id;
 const decorOf = (doc, id) => doc.panel.find((it) => isDecor(it) && it.id === id) || null;
+// Sa sorte dans la table : un texte y est un « label » (faceDecorKind, src/view.cpp).
+const decorKind = (it) => (it && it.kind !== 'text' && table?.decors?.[it.kind] ? it.kind : 'label');
 const decorName = (it) => it.name || it.id;   // son ID, que le cœur donne à qui n'en a pas (nameDecors, src/model.cpp)
 
 // Ce que l'analyse dit des IHM du projet, pour ce VI : { vars, decors } (ce que montre sa face-avant, et la vue web s'il
@@ -103,13 +110,14 @@ function kindsOf(target, doc) {
   if (target.sort === 'var') return vi?.vars?.[target.id] || [];
   if (target.sort === 'global') return project?.globals?.[target.id] || [];
   if (target.sort === 'element') return (project?.elements || []).filter((e) => e.id === target.id).map((e) => e.kind);
-  return decorOf(doc, target.id) ? [vi?.decors?.[target.id] || 'frame'] : [];
+  const decor = decorOf(doc, target.id);
+  return decor ? [vi?.decors?.[target.id] || decorKind(decor)] : [];
 }
 
 // Les sortes qu'une cible pourrait prendre, quand aucune IHM ne la montre encore : les formes qui conviennent au type
 // d'une variable, toutes les formes et tous les décors pour un élément qu'on ne connaît pas.
 function possibleKinds(target, doc) {
-  if (target.sort === 'decor') return ['frame'];
+  if (target.sort === 'decor') return [decorKind(decorOf(doc, target.id))];
   if (target.sort === 'element') return [...Object.keys(table?.forms || {}), ...Object.keys(table?.decors || {})];
   const v = doc.resolve(target.id);
   const resolved = proj(doc.project).analysis?.vis?.[doc.name]?.vars?.[target.id]?.type;
@@ -177,11 +185,12 @@ function ihmTargetSaid(node, doc) {
   return { title: d ? decorName(d) : 'décor ?', of: d ? `du décor « ${decorName(d)} »` : 'd\'un décor ?', sign: DECOR_SIGNS[d?.kind] || 'frame', type: null, found: !!d, target };
 }
 
-// Un décor dans une liste : son ID, puis ce qui y est écrit, pour le reconnaître (« Texte1 : Dans la plage ») ; à défaut, ce
-// qu'il est.
-function decorChoice(it) {
-  const text = String(it.text ?? '').replace(/\s+/g, ' ').trim();
-  return `${decorName(it)} : ${text ? (text.length > 32 ? text.slice(0, 31) + '…' : text) : it.kind === 'frame' ? 'un cadre' : 'un texte'}`;
+// Un décor dans une liste : son ID, puis ce qui y est écrit, pour le reconnaître (« Texte1 : Dans la plage », « Onglets1 :
+// Mesures, Réglages ») ; à défaut, ce qu'il est, dans les mots de la table.
+export function decorChoice(it) {
+  const written = it.kind === 'tabs' ? (it.pages || []).map((p) => p.title || p.id).join(', ') : String(it.text ?? '');
+  const text = written.replace(/\s+/g, ' ').trim();
+  return `${decorName(it)} : ${text ? (text.length > 32 ? text.slice(0, 31) + '…' : text) : table?.decors?.[decorKind(it)]?.a}`;
 }
 
 // Ce qu'un nœud de ce VI peut viser, par sorte : { var: [[identifiant, nom]], global, element, decor }.

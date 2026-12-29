@@ -50,6 +50,38 @@
 // l'écrire ; un indicateur : seul le diagramme change l'écran, et la barre ne se clique pas. Une valeur qui ne désigne
 // aucun écran — un rang hors de la liste, un nom inconnu — laisse la fenêtre sur l'écran qu'elle montre.
 //
+// Deux décors contiennent d'autres éléments, et font passer le modèle au format 5 : le panneau (« panel » ; « text » : son
+// titre) et les onglets (« tabs »), qui montrent un de leurs contenus à la fois :
+//
+//   {"id": "reglages", "kind": "panel", "x": 20, "y": 60, "w": 260, "h": 200, "text": "Réglages"},
+//   {"id": "gain", "kind": "field", "var": "v1", "in": "reglages", "x": 12, "y": 12},
+//   {"id": "vues", "kind": "tabs", "x": 300, "y": 60, "w": 420, "h": 300, "side": "top", "var": "onglet",
+//    "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "courbes", "title": "Courbes"}]},
+//   {"id": "courbe", "kind": "chart", "var": "v2", "in": "vues", "page": "courbes", "x": 10, "y": 10, "w": 390, "h": 240}
+//
+// Un élément dit ce qui le contient (« in », le nom d'un panneau ou d'onglets) et, dans des onglets, l'onglet où il est
+// (« page » ; sans rien dire, le premier). Sa place se compte alors depuis le coin de l'intérieur de son conteneur, qui le
+// coupe à son bord ; il est sur son écran, se grise et se cache avec lui, et se dessine avec lui, à son rang. Un
+// conteneur peut en contenir un autre, huit au plus l'un dans l'autre. La barre d'onglets est en haut, en bas, sur un
+// côté, ou cachée (« side » : « top », « bottom », « left », « right », « none »). Une variable peut dire l'onglet montré
+// (« var »), comme pour l'écran : un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom ; une commande, la
+// fenêtre la règle quand on change d'onglet ; un indicateur, seul le diagramme en change.
+//
+// Un troisième, la barre de menus (« menu »), fait passer le modèle au format 6 ; chaque menu déroule ses articles :
+//
+//   {"id": "barre", "kind": "menu", "var": "commande", "x": 0, "y": 0, "w": 800, "h": 30, "menus": [
+//     {"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir", "title": "Ouvrir…"}, {"sep": true},
+//                                                     {"id": "quitter", "title": "Quitter"}]},
+//     {"id": "aide", "title": "Aide", "to": "ecran-aide"}]}
+//
+// L'article choisi écrit son nom (« id ») dans la variable de la barre (« var »), une commande de texte. Un menu sans
+// article en est un lui-même ; « dimmed » en grise un ; « to » le fait mener de plus à un écran, comme un bouton d'écran.
+// « dock » dit le bord vers lequel la barre est tournée (« top » d'office, « bottom », « left », « right ») ; sa place est
+// écrite comme celle de tout élément : c'est l'éditeur qui la colle à ce bord.
+//
+// Les mesures de l'intérieur d'un conteneur et celles d'une barre de menus sont dans docs/architecture.md (§ 4). La page
+// d'un navigateur les suit ; une fenêtre de bureau ne dessine encore ni les uns ni les autres (checkDesktop, view.cpp).
+//
 // La fenêtre d'une vue dessinée est celle d'un navigateur (Edge ou Chrome, sans barre d'adresse), ou une fenêtre de
 // bureau (« window.kind » : « desktop ») : le programme la crée et la dessine alors lui-même, avec SDL3 et Dear ImGui,
 // sans navigateur ni serveur local. Le modèle, les éléments et les liaisons sont les mêmes ; seul change ce que le
@@ -108,7 +140,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 4 (un cadran, un réservoir…)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 6 (une barre de menus)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -123,8 +155,8 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments,
-// 1 sinon).
+// décrit (6 s'il a une barre de menus, 5 s'il a un panneau ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3
+// s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -154,6 +186,10 @@ struct ViewLinks {
     // graphe, ceux des autres indicateurs qu'il trace avec elle (« more »).
     std::map<std::string, std::string> shown;
     std::map<std::string, std::vector<std::string>> more;
+    // Pour des onglets (« tabs », leur identifiant) : la variable qui dit l'onglet montré, s'ils en lient une.
+    std::map<std::string, std::string> paged;
+    // Pour une barre de menus (« menu ») : la commande de texte qui reçoit le nom de l'article choisi, si elle en lie une.
+    std::map<std::string, std::string> picked;
     std::vector<std::string> errors;     // ce qui empêche de construire le programme
     std::vector<std::string> warnings;
 };
@@ -196,8 +232,8 @@ struct IhmKey {
 bool ihmKey(const std::string& id, IhmKey& out);
 
 // Un élément d'une IHM, pour ce nœud : sa sorte dans la table — sa forme, ou son décor — et ses réglages tels qu'ils
-// sont écrits (l'élément d'une face-avant, PanelItem::data ; celui d'une vue, ViewItem::data). Le décor d'une face-avant,
-// un texte ou un cadre, n'a qu'un réglage, son texte : sa sorte est ici celle du cadre de la table (« frame »).
+// sont écrits (l'élément d'une face-avant, PanelItem::data ; celui d'une vue, ViewItem::data). Le décor d'une face-avant a
+// sa sorte de la table — « frame », « panel », « tabs » — ; un texte est ici un « label ».
 struct IhmElement {
     std::string kind;
     Json data;

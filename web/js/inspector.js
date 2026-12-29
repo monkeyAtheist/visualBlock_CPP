@@ -1154,7 +1154,7 @@ const IHM_AIMED = {
   var: 'Tous les éléments qui montrent cette variable : sur la face-avant de ce VI, et sur la vue web s\'il est le VI principal.',
   global: 'Tous les éléments qui montrent cette variable globale, sur une face-avant comme sur la vue web.',
   element: 'L\'élément de la vue web qui a cet ID : celui de sa fiche, dans « Vue web ».',
-  decor: 'Le texte ou le cadre de la face-avant de ce VI qui a cet ID : celui de sa fiche.',
+  decor: 'Le texte, le cadre, le panneau ou les onglets de la face-avant de ce VI qui ont cet ID : celui de leur fiche.',
 };
 function ihmPropSheet(doc, node) {
   const { said } = ihmPropDef(node, doc);

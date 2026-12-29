@@ -5093,6 +5093,20 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     const std::string exe = face && !window ? faceFile(iface) : executableName(project);
     const bool ownArguments = readsOwnArguments(project, analysis, viName);
     const auto bound = [&](const Terminal& t) { return face && face->bound.count(t.id) > 0; };
+    // Les noms de main() à elle (« page », « ihm », « code »…). Une entrée ou une sortie du VI qui en porte un le garde :
+    // c'est celui de main() qui prend un numéro.
+    const auto own = [&](const std::string& name) {
+        const auto taken = [&](const std::string& id) {
+            for (const std::vector<Terminal>* side : {&iface.inputs, &iface.outputs})
+                for (const Terminal& t : *side)
+                    if (t.ident == id) return true;
+            return false;
+        };
+        std::string id = name;
+        for (int k = 2; taken(id); ++k) id = name + std::to_string(k);
+        return id;
+    };
+    const std::string panel = own("kPanel");   // la face-avant du VI, à côté de main()
 
     const bool view = window && !face->view.empty();
     const bool desktop = view && face->desktop;
@@ -5145,7 +5159,7 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : les fichiers de la vue web, filaire.js et vue.json\n}\n\n";
         } else {
             s += "namespace flrt {\nconst fl::panel::Asset* ihm_page(std::size_t& count);   // fl_ihm_page.cpp : la page de l'IHM, la même pour tous les programmes\n}\n\n";
-            s += "namespace {\n// La face-avant du VI principal, telle que la page la lit (panel.json) ; un zéro la termine.\nconst unsigned char kPanel[] = {" +
+            s += "namespace {\n// La face-avant du VI principal, telle que la page la lit (panel.json) ; un zéro la termine.\nconst unsigned char " + panel + "[] = {" +
                  byteList(face->panelJson) + "\n0};\n}  // namespace\n\n";
         }
     }
@@ -5290,34 +5304,36 @@ static GeneratedFile mainFile(const Project& project, const ProjectAnalysis& ana
     }
     if (window) {
         s += "\n    // La fenêtre du programme : sa page, compilée dans le programme. Le diagramme part quand elle s'est ouverte.\n";
-        s += "    std::size_t pageCount = 0;\n";
-        s += "    const fl::panel::Asset* page = flrt::ihm_page(pageCount);\n";
-        s += "    std::vector<fl::panel::Asset> assets(page, page + pageCount);\n";
-        if (!view) s += "    assets.push_back({\"panel.json\", \"application/json; charset=utf-8\", kPanel, sizeof kPanel - 1});\n";
-        s += "    fl::panel::Ihm ihm;\n";
-        s += "    ihm.app = " + cppStringLiteral(face->app) + ";\n";
-        s += "    ihm.width = " + std::to_string(face->width) + ";\n";
-        s += "    ihm.height = " + std::to_string(face->height) + ";\n";
-        if (face->closeAtEnd) s += "    ihm.closeAtEnd = true;   // la fenêtre se ferme quand le diagramme a fini\n";
-        if (face->start == 1) s += "    ihm.start = 1;   // la fenêtre s'ouvre agrandie\n";
-        if (face->start == 2) s += "    ihm.start = 2;   // la fenêtre s'ouvre en plein écran, sans barre de titre ni croix\n";
-        if (!face->stop.empty()) s += "    ihm.stop = " + cppStringLiteral(face->stop) + ";   // la commande que la fermeture de la fenêtre met à vrai\n";
-        s += "    ihm.assets = assets.data();\n";
-        s += "    ihm.assetCount = assets.size();\n";
-        s += "    if (!flrt::panel_window(ihm)) return 3;   // la fenêtre ne s'est pas ouverte : c'est dit, et le programme finit\n";
+        const std::string page = own("page"), count = own("pageCount"), assets = own("assets"), ihm = own("ihm"), error = own("error");
+        s += "    std::size_t " + count + " = 0;\n";
+        s += "    const fl::panel::Asset* " + page + " = flrt::ihm_page(" + count + ");\n";
+        s += "    std::vector<fl::panel::Asset> " + assets + "(" + page + ", " + page + " + " + count + ");\n";
+        if (!view) s += "    " + assets + ".push_back({\"panel.json\", \"application/json; charset=utf-8\", " + panel + ", sizeof " + panel + " - 1});\n";
+        s += "    fl::panel::Ihm " + ihm + ";\n";
+        s += "    " + ihm + ".app = " + cppStringLiteral(face->app) + ";\n";
+        s += "    " + ihm + ".width = " + std::to_string(face->width) + ";\n";
+        s += "    " + ihm + ".height = " + std::to_string(face->height) + ";\n";
+        if (face->closeAtEnd) s += "    " + ihm + ".closeAtEnd = true;   // la fenêtre se ferme quand le diagramme a fini\n";
+        if (face->start == 1) s += "    " + ihm + ".start = 1;   // la fenêtre s'ouvre agrandie\n";
+        if (face->start == 2) s += "    " + ihm + ".start = 2;   // la fenêtre s'ouvre en plein écran, sans barre de titre ni croix\n";
+        if (!face->stop.empty()) s += "    " + ihm + ".stop = " + cppStringLiteral(face->stop) + ";   // la commande que la fermeture de la fenêtre met à vrai\n";
+        s += "    " + ihm + ".assets = " + assets + ".data();\n";
+        s += "    " + ihm + ".assetCount = " + assets + ".size();\n";
+        s += "    if (!flrt::panel_window(" + ihm + ")) return 3;   // la fenêtre ne s'est pas ouverte : c'est dit, et le programme finit\n";
         s += "    try {\n        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
         s += "    } catch (...) {\n";
         s += "        // Une erreur que rien n'a attrapée : la fenêtre la montre, et reste ouverte tant qu'on ne l'a pas fermée.\n";
-        s += "        const std::string error = flrt::uncaught_text();\n";
-        s += "        return flrt::panel_close(flrt::uncaught_error(), error);\n";
+        s += "        const std::string " + error + " = flrt::uncaught_text();\n";
+        s += "        return flrt::panel_close(flrt::uncaught_error(), " + error + ");\n";
         s += "    }\n";
     } else if (face) {
+        const std::string code = own("code");
         s += "\n    flrt::panel_start();   // le serveur local de la face-avant : l'éditeur y lit les indicateurs et y règle les commandes\n";
         s += "    try {\n        flp::" + iface.funcName + "(" + join(callArgs, ", ") + ");\n";
         s += "    } catch (...) {\n";
-        s += "        const int code = flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
-        s += "        flrt::panel_finish(code);\n";
-        s += "        return code;\n";
+        s += "        const int " + code + " = flrt::uncaught_error();   // une erreur que rien n'a attrapée : son message, puis un code de sortie non nul\n";
+        s += "        flrt::panel_finish(" + code + ");\n";
+        s += "        return " + code + ";\n";
         s += "    }\n";
         s += "    flrt::panel_finish(0);   // la face-avant sait que le VI a fini, et lit ses dernières valeurs\n";
     } else {

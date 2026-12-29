@@ -11,7 +11,7 @@
 
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail } from './plot.js';
-import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, settle, liveItem } from './sheet.js';
+import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard, liveItem } from './sheet.js';
 import { openBox, programBox } from './dialogbox.js';
 
 const token = new URLSearchParams(location.search).get('t') || '';
@@ -39,6 +39,7 @@ const statusEl = document.getElementById('ihm-status');
 let els = new Map();      // les éléments dessinés, que la fenêtre montre
 let drawn = new Map();    // tous ceux de la feuille, dans l'ordre du dessin : ceux-là, et ceux qui sont hors de sa zone
 let zoneBox = null;       // la zone de la feuille que la fenêtre montre : { x, y, w, h }
+let leave = null;         // de quoi quitter ce qui n'est plus montré, ou qu'on grise : il rend ce qu'il tenait (keepKeyboard)
 let title = 'Programme';
 let ended = false;        // le diagramme a fini
 let leaving = false;      // la fenêtre se ferme
@@ -69,25 +70,29 @@ function placeZone() {
 
 // Ce qui est tout entier hors de la zone reste pour le labo : la fenêtre ne le dessine pas, et la touche Tab n'y va pas.
 // Un élément que le diagramme déplace ou retaille (le nœud « Propriétés », format 47) peut y entrer, ou en sortir : il
-// est alors remis dans la feuille, à son rang, ou retiré. keys : les éléments à revoir ; rien : tous. refresh(élément) :
-// rhabille un élément qu'on remet, de ce qu'il a manqué tant qu'il n'était pas montré.
+// est alors remis dans la feuille, à son rang, ou retiré. Ce qui est posé dans un panneau, dans des onglets, suit son
+// conteneur : sa place se compte de lui, et il est dans la fenêtre s'il y est — coupé à son bord, comme partout.
+// keys : les éléments à revoir ; rien : tous. refresh(élément) : rhabille un élément qu'on remet, de ce qu'il a manqué
+// tant qu'il n'était pas montré.
 function cull(keys = null, refresh = null) {
   if (!zoneBox) return;
   const z = zoneBox;
   const order = [...drawn.keys()];
   for (const key of keys || order) {
     const e = drawn.get(key);
-    if (!e) continue;
+    if (!e || e.box.parentElement?.closest('.face-item')) continue;
     const was = e.box.isConnected;
     if (!was) {
       // Remis à son rang, le temps au moins de le mesurer : devant le premier de ceux qui le suivent et qu'on montre.
-      const next = order.slice(order.indexOf(key) + 1).map((k) => drawn.get(k)).find((x) => x.box.isConnected);
+      const next = order.slice(order.indexOf(key) + 1).map((k) => drawn.get(k)).find((x) => x.box.parentNode === sheet);
       sheet.insertBefore(e.box, next ? next.box : null);
-      refresh?.(e);
+      for (const x of drawn.values()) {
+        if (e.box.contains(x.box)) refresh?.(x);   // lui, et ce qu'il contient
+      }
     }
     const r = rectOf(e.box);
     if (r.x < z.x + z.w && r.y < z.y + z.h && r.x + r.w > z.x && r.y + r.h > z.y) continue;
-    if (was) settle(e.box);
+    if (was) leave?.(e.box);
     e.box.remove();
   }
   els = new Map([...drawn].filter(([, e]) => e.box.isConnected));
@@ -190,6 +195,7 @@ function end(st) {
   for (const e of drawn.values()) {
     if (e.it.control) e.box.inert = true;
   }
+  holdTabs(drawn, false);   // le diagramme ne tient plus les barres d'onglets : on passe de l'un à l'autre pour lire ses résultats
   if (st.error) showError(st.error);
   else if (!st.closing) say(st.code === 0 ? 'Programme terminé' : `Programme terminé (code ${st.code})`, st.code !== 0);
 }
@@ -208,10 +214,13 @@ async function start() {
   // dressed : le diagramme vient d'écrire un réglage à ces éléments (le nœud « Propriétés ») ; l'un d'eux a pu entrer
   // dans la zone, ou en sortir. Celui qui y entre n'a rien reçu tant qu'il n'était pas montré : il est rhabillé.
   const ctx = {
-    fields, post: (wire) => request('/set', wire), els: () => els, items: () => items,
+    fields, post: (wire) => request('/set', wire), els: () => els, drawn: () => drawn, items: () => items,
     dressed: (keys) => cull(keys, (e) => e.redress(liveItem(live, items.find((it) => it.key === e.it.key) || e.it))),
   };
   let online = false;   // le programme a répondu : un réglage lui part aussitôt
+  // Un onglet qu'on quitte, un élément que le diagramme grise rend le clavier, et Tab repart du début de ce que la
+  // fenêtre montre.
+  leave = keepKeyboard();
   els = fillSheet(sheet, items, {
     live, fields, editing: false, idle: true,
     onInput: (it, message) => {
@@ -219,9 +228,12 @@ async function start() {
       noteInput(live, it, message);
       if (online) sendInput(live, it, message, ctx);
     },
+    leave,
   });
   drawn = new Map(els);
   showZone(panel.zone, panel.start, panel.fit);
+  // Le diagramme tourne : lui seul change l'onglet de ceux dont la variable est un indicateur.
+  holdTabs(drawn, true);
 
   // Les graphes déroulants : le programme garde chaque écriture de leurs indicateurs, et la page le lui demande en arrivant.
   const traced = tracedOf(items, fields);

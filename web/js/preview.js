@@ -209,6 +209,10 @@ async function start(page) {
   const known = new Map(ctx.variables(page).map((v) => [v.id, v]));
   const ranges = ctx.ranges(page);
   const screens = Array.isArray(res.vue.screens) ? res.vue.screens.length : 0;
+  // Les variables qui disent l'onglet montré par des onglets, chacune avec le nombre de ses onglets (une vue dessinée :
+  // une page écrite à la main dit ses onglets elle-même, et l'aperçu ne les connaît pas).
+  const paged = new Map((Array.isArray(res.vue.items) ? res.vue.items : []).filter((it) => it && it.kind === 'tabs' && typeof it.var === 'string' && Array.isArray(it.pages))
+    .map((it) => [it.var, it.pages.length]));
   const program = newProgram(res.vue, {
     initial: (v) => {
       const type = known.get(v.id)?.type || v.type;
@@ -218,8 +222,9 @@ async function start(page) {
         return undefined;
       }
     },
-    // La variable qui dit l'écran montré, si elle varie, parcourt les écrans : un rang, de 0 au dernier.
-    range: (v) => (v.id === res.vue.screen && screens > 0 ? [0, screens - 1] : ranges.get(v.id)),
+    // La variable qui dit l'écran montré, si elle varie, parcourt les écrans : un rang, de 0 au dernier. Celle qui dit
+    // l'onglet montré, ses onglets.
+    range: (v) => (v.id === res.vue.screen && screens > 0 ? [0, screens - 1] : paged.get(v.id) > 0 ? [0, paged.get(v.id) - 1] : ranges.get(v.id)),
   });
   const frame = h('iframe', { class: 'vp-frame', title: 'Aperçu de la vue', dataset: { key: 'vp-frame' } });
   frame.setAttribute('sandbox', SANDBOX);
@@ -232,10 +237,10 @@ async function start(page) {
   };
   live = now;
   for (const v of program.variables()) now.rows.set(v.id, rowOf(now, v, known.get(v.id), fields));
-  // Ce qui varie tout seul, d'office : les indicateurs, sauf celui qui dit l'écran montré — la fenêtre en changerait sans
-  // cesse ; sa case « varie » reste là pour le voir faire.
-  now.steady = typeof res.vue.screen === 'string' ? res.vue.screen : '';
-  for (const v of program.variables()) if (!v.control && animating && v.id !== now.steady) vary(now, v.id, true);
+  // Ce qui varie tout seul, d'office : les indicateurs, sauf ceux qui disent l'écran ou l'onglet montré — la fenêtre en
+  // changerait sans cesse ; leur case « varie » reste là pour le voir faire.
+  now.steady = new Set([typeof res.vue.screen === 'string' ? res.vue.screen : '', ...paged.keys()]);
+  for (const v of program.variables()) if (!v.control && animating && !now.steady.has(v.id)) vary(now, v.id, true);
   program.listen((e) => {
     const row = e.id ? now.rows.get(e.id) : null;
     if (row?.handle) row.handle.set(fromWire(row.type, program.read(e.id), fields), false);
@@ -350,7 +355,7 @@ export function buildPreview(context) {
     onchange: (e) => {
       animating = e.target.checked;
       if (!live) return;
-      for (const v of live.program.variables()) if (!v.control && v.id !== live.steady) vary(live, v.id, animating);
+      for (const v of live.program.variables()) if (!v.control && !live.steady.has(v.id)) vary(live, v.id, animating);
     },
   });
   const rows = h('div', {});

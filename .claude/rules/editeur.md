@@ -40,6 +40,22 @@ paths:
   `tests/editeur.test.mjs` l'essaie sous Node. La couleur d'un élément est un nom de `COLORS` (`scale.js`), que les
   variables de chaque thème teignent, ou un code écrit par l'utilisateur (`#c00000`), posé en style sur l'élément : la
   feuille, elle, n'écrit toujours aucune couleur. Les essais à l'écran : `tests/test_ui_elements.py`.
+- **L'état et l'apparence d'un élément** (`dimmed`, `invisible` ; `font`, `size`, `bold`, `italic`, `ink`, `labelInk`,
+  `fill`, `border`, `borderWidth`, `radius` ; `docs/architecture.md` § 4 et § 9, « L'état et l'apparence d'un élément ») :
+  la table dit quelle forme prend quel réglage ; `lookOf` (`scale.js`) en fait une classe par réglage (`fl-…`) et une
+  variable (`--fl-…`) ; `applyLook` (`elements.js`) les pose sur la boîte de l'élément et retire ce qui n'est plus dit ;
+  `style.css` les dessine (« L'apparence et l'état réglés d'un élément ») ; `lookFields` (`elementfields.js`) les règle
+  dans les deux fiches et dans celle de plusieurs éléments choisis. **`applyLook` se rappelle** : à la naissance de
+  l'élément, puis avec ses réglages du moment — on ne pose pas l'apparence d'une autre façon, et on ne rend pas la main
+  à un corps qu'un autre a rendu inerte (le bloc de HTML d'un canevas). Un réglage de plus, ou une forme de plus qui en
+  prend : la table, `lookOf`, la feuille de style, la fiche, l'aide — et `tests/test_ui_apparence.py`, qui dessine
+  chaque forme avec chaque réglage, refuse que la feuille de style et la table diffèrent.
+- **Le canevas d'une vue recopie `style.css` et `vue.css` règle par règle**, telles que le navigateur les récrit
+  (`sheetsOfPage`, `designer.js`). Dans une règle que le canevas dessine, **un raccourci écrit avec une variable
+  (`font: 700 24px var(--font)`, `border: solid var(--tc)`) ne se fait pas suivre d'une de ses propriétés longues**
+  (`font-variant-numeric`, `border-width`) : le navigateur ne sait pas récrire ce mélange, et le canevas perd le
+  raccourci. Écrire les propriétés longues, ou mettre la suite dans une seconde règle.
+  `tests/test_ui_vue_dessinee.py` le refuse (`test_le_canevas_a_toutes_les_regles_de_la_fenetre`).
 - **Le nœud « Propriétés » d'un élément** (`ihmprops.js` ; format 47 des VI ; `docs/architecture.md` § 9) : ses lignes
   sont les réglages de la table. Un réglage de plus y devient une propriété sans rien écrire : lui donner
   `"live": false` s'il est fixé quand la fenêtre se dessine, et un type que `WIRE` (`ihmprops.js`) et `ihmKey`
@@ -80,8 +96,8 @@ paths:
   qu'elle envoie se vérifie — sa source, son adresse, sa clé — avant d'être lu. Ce qui lui est refusé se dit dans le
   journal du volet, pas dans une boîte. Les essais : `tests/test_ui_vue_apercu.py`, `tests/test_vue_apercu.py`.
 - **Une page reprise à la main** (`viewpage.js`) garde les éléments de l'outil : une boîte par élément, que `vue.js`
-  habille (`data-filaire`). Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des
-  deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
+  habille (`data-filaire`). La boîte d'un décor y porte son état et son apparence, écrits comme `applyLook` les pose.
+  Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
   `tests/test_ui_vue_reprise.py`, `tests/test_vue_reprise.py`.
 - **Les écrans d'une vue** (`screens`, `screen` ; `docs/architecture.md` § 4, « Vue à écrans », et § 6, « Les écrans d'une
   vue ») : `viewsheet.js` dessine tout et ne cache rien — il écrit sur chaque boîte son écran (`data-ecran`) et, sur une
@@ -92,6 +108,47 @@ paths:
   qui ne désigne aucun écran — sont écrites au § 6 : un autre dessin de la même vue les suit, et on ne les change pas
   sans le dire. Une clé d'écran de plus se dit dans le cœur (`src/view.cpp`), dans `viewsheet.js`, dans `viewpage.js` et
   dans l'aide. Les essais : `tests/test_ui_vue_ecrans.py`, `tests/test_vue_ecrans.py`.
+- **Un panneau, des onglets** (`panel`, `tabs` ; `in`, `page`, `pages`, `side` ; `docs/architecture.md` § 4, « Panneau,
+  onglets », et § 6, « Un panneau, des onglets ») : le modèle reste une liste plate, où chaque élément dit ce qui le
+  contient. `holdersOf` (`sheet.js`, réexporté) dit ce qui contient quoi, sous les règles du cœur (`readHolders`,
+  `src/view.cpp`) : on ne relit pas `in` à la main. La boîte d'un élément contenu est dans l'intérieur de son conteneur
+  (`.fd-hold`), et sa place dans le modèle se compte du coin de cet intérieur : sur le canevas, `placeOf` donne sa place
+  sur la feuille et `originOf` le coin d'où elle se compte — un geste qui compare des places passe par eux, pas par
+  `rectOf` seul. Ce qui se fait d'un conteneur se fait de ce qu'il contient (`withContents`, `outermost`) : déplacer,
+  copier, supprimer, changer d'écran. Un conteneur change sans que son contenu soit redessiné : `dressHolder`, jamais un
+  `replaceChildren` sur sa boîte. Dans une page reprise, un conteneur est une boîte qui contient celles de ses éléments,
+  chacune avec son `data-onglet` (`boxHtml`, `viewpage.js` ; `dressView`). **Les mesures de l'intérieur sont un accord
+  avec la fenêtre de bureau** : on ne les change pas sans le dire, et `tests/test_ui_vue_conteneurs.py` les mesure. Les
+  règles de la page — un contenu à la fois, ce qui est caché vit encore, la variable de l'onglet — sont écrites au § 6.
+  Un conteneur de plus : la table (`decors`), `holds`, `holderNode` et `holdFor` (`sheet.js`), la feuille de style,
+  `holdsItems` dans le cœur, `viewpage.js`, l'aide. Les essais : `tests/test_ui_vue_conteneurs.py`,
+  `tests/test_vue_conteneurs.py`.
+  **Sur une face-avant** (format 48 des VI ; § 4 et § 6, « Un panneau, des onglets sur la face-avant ») : le même
+  dessin, descendu dans `sheet.js` pour que la page d'un programme n'ait pas un module de plus. `in` y est
+  l'identifiant du décor, et la variable de l'onglet montré s'appelle `pageVar` — `var` y fait d'un élément celui d'une
+  variable. `faceHolders` dit ce qui contient quoi par les clés de la feuille ; la géométrie est celle du designer
+  (`placeOn`, `originOn`, `innerOn`, `holderUnder`, `withHeld`, `outermostOf`, dans `sheet.js`). Ce qu'un onglet cache
+  ne se choisit pas (`unseen`, `face.js`). Trois lectures disent la même chose et changent ensemble :
+  `settlePanelHolders` (`src/model.cpp`), `settleHolders` (`doc.js`), `holdersOf`. Le menu de la feuille est écrit en
+  entier dans trois essais (`tests/test_ui_face_avant.py`, `tests/test_ui_globales_ihm.py`,
+  `tests/test_ui_graphes.py`) : une ligne de plus les fait avancer. Les essais : `tests/test_ui_face_conteneurs.py`,
+  `tests/test_face_conteneurs.py`.
+- **Une barre de menus** (`menu` ; `menus`, `dock`, `var` ; `docs/architecture.md` § 4, « Barre de menus », et § 6,
+  « Une barre de menus ») : un élément comme un autre, dont le modèle garde la place et la taille ; **c'est le designer
+  qui la colle à son bord**. Tout geste du designer change le modèle par `changeView` (`designer.js`), jamais par celui
+  de `store.js`, importé sous le nom de `changeModel` : c'est là qu'une barre collée est remise à son bord après chaque
+  geste — sauf celle que le geste a lui-même déplacée ou rallongée, qui est décollée. Un geste de plus n'a donc rien à
+  faire pour elle ; et un geste qui ne change rien n'écrit rien : la place n'est écrite que là où elle change. La
+  géométrie du collage est dans `sheet.js` (`dockedRect`, `isDocked`, `eachBarRoom`, `roomBeside`, `menuThickness`),
+  sans rien de la page : plusieurs barres collées au même endroit se partagent les bords dans l'ordre du dessin. Une
+  entrée se désigne par son rang (« 1 », « 1.0 » ; `page.menus`), et la fiche en règle une à la fois. Le canevas déroule
+  ce menu dans la boîte de la barre (`unfoldIn`) ; dans la fenêtre du programme, `wireMenu` le déroule dans la couche du
+  dessus (l'API Popover). **Tant qu'une barre est seule choisie, sa liste déroulée est devant ce qu'elle couvre** : un
+  essai clique un autre élément ailleurs que sous elle. L'article choisi arrive par un réglage ordinaire (`startMenus`,
+  `vue.js`) : chaque choix en est un, même deux fois le même — rien ne les filtre. Un nom ne sert qu'une fois dans une
+  barre : `readMenus` (`src/view.cpp`) et la fiche disent la même règle. **Les mesures de la barre et de ses listes sont
+  un accord avec la fenêtre de bureau** : on ne les change pas sans le dire, et `tests/test_ui_vue_menus.py` les mesure.
+  Les essais : `tests/test_ui_vue_menus.py`, `tests/test_vue_menus.py`.
 - **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
   réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
   `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et
@@ -108,8 +165,8 @@ paths:
   ramène pas chacun à la grille, ce qui déferait un centrage. Les essais : `tests/editeur.test.mjs`,
   `tests/test_ui_face_avant.py`, `tests/test_ui_vue_dessinee.py`.
 - `simulation.js`, `viewgeom.js` (aligner, répartir, la même taille, l'ordre de lecture) et `scale.js` (l'échelle d'un
-  élément gradué) n'importent rien ; `viewpage.js` ne prend à `scale.js` que la couleur d'un texte ; aucun ne touche à
-  la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
+  élément gradué ; ce que posent l'état et l'apparence d'un élément) n'importent rien ; `viewpage.js` ne prend à
+  `scale.js` que la couleur d'un texte et l'apparence d'un décor (`colorOf`, `lookOf`) ; aucun ne touche à la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
   fichier, une clé, une ligne de code — se met entre accents graves.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.

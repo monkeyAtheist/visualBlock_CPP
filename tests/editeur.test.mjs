@@ -3,8 +3,9 @@
 // des macros et du code (web/js/macrocheck.js) ; les langages d'une vue web — sa feuille de style, son script, sa
 // page — (web/js/weblang.js) ; ce que l'onglet « Vue web » calcule sans la page : le programme simulé de l'aperçu
 // (web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin —
-// aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; et l'échelle d'un élément gradué — ses bornes, ses graduations,
-// ses zones de couleur, l'arc d'un cadran — (web/js/scale.js).
+// aligner, répartir, donner la même taille, l'ordre de lecture, les lignes des menus — (web/js/viewgeom.js) ; l'échelle d'un élément gradué — ses bornes, ses graduations,
+// ses zones de couleur, l'arc d'un cadran — et l'apparence réglée d'un élément — sa police, l'encre qui se lit sur son
+// fond, les classes et les variables qu'elle pose — (web/js/scale.js).
 //
 //     node tests/editeur.test.mjs     (lancé par tests/test_editeur.py)
 import assert from 'node:assert/strict';
@@ -530,7 +531,7 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
     { id: 'seul', item: {}, x: 0, y: 0, w: 170, h: 40, loose: true, said: { kind: 'bar', role: 'indicator' } },
   ]);
   const ligne = (id) => html.split('\n').find((l) => l.includes(`<div id="${id}"`));
-  assert.equal(ligne('titre'), '  <div id="titre" class="face-item vue-item decor decor-label" style="left: 20px; top: 14px">'
+  assert.equal(ligne('titre'), '  <div id="titre" class="face-item vue-item decor decor-label fl-size fl-regular" style="left: 20px; top: 14px; --fl-size: 20px">'
     + '<div class="fd fd-text" style="font-size: 20px; font-weight: 400; text-align: center; color: #c00">A &lt; B &amp; "C"</div></div>');
   assert.equal(ligne('cadre'), '  <div id="cadre" class="face-item vue-item decor decor-frame sized" style="left: 10px; top: 40px; width: 250px; height: 360px">'
     + '<div class="fd fd-frame"><span class="fd-title">Mesures</span></div></div>');
@@ -543,6 +544,23 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.ok(ligne('logo').endsWith('<img class="fd fd-image" src="un &quot;logo&quot;.png" alt="L\'atelier" draggable="false"></div>'));
   assert.ok(ligne('vide').endsWith('<div class="fd fd-image fd-empty">Image</div></div>'));
   assert.ok(ligne('bloc').endsWith('style="left: 260px; top: 250px; width: 220px; height: 60px"><div class="fd fd-html"><p id="mot">Bonjour <b>vous</b></p></div></div>'));
+  // L'état et l'apparence d'un décor : ses classes et ses variables sur sa boîte, comme sur une vue dessinée ; grisé ou
+  // invisible, son corps est inerte.
+  const regle = (decor, item) => pageOf([{ id: 'd', decor, item, x: 0, y: 0, w: 0, h: 0 }]).split('\n').find((l) => l.includes('<div id="d"'));
+  assert.equal(regle('frame', { text: 'Zone', fill: '#fff3b0', border: 'red', borderWidth: 2, radius: 8, dimmed: true }),
+    '  <div id="d" class="face-item vue-item decor decor-frame fl-dimmed fl-fill fl-on-light fl-edge fl-edge-w fl-round" '
+    + 'style="left: 0px; top: 0px; --fl-fill: #fff3b0; --fl-edge: var(--err); --fl-edge-w: 2px; --fl-round: 8px"><div class="fd fd-frame" inert><span class="fd-title">Zone</span></div></div>');
+  assert.equal(regle('label', { text: 'x', size: 20, bold: false, italic: true, font: 'Segoe UI', invisible: true }),
+    '  <div id="d" class="face-item vue-item decor decor-label fl-invisible fl-font fl-size fl-regular fl-italic" style="left: 0px; top: 0px; --fl-font: &quot;Segoe UI&quot;, var(--font); --fl-size: 20px">'
+    + '<div class="fd fd-text" style="font-size: 20px; font-weight: 400" inert>x</div></div>');
+  assert.ok(regle('goto', { to: '+1', dimmed: true }).includes('data-vers="+1" inert>') && regle('image', { src: 'a.png', invisible: true }).endsWith('draggable="false" inert></div>'));
+  assert.ok(regle('nav', { invisible: true }).includes('aria-label="Écrans" inert>') && regle('html', { dimmed: true }).includes('<div class="fd fd-html" inert>'));
+  // Ce qui n'est pas un réglage n'entre pas dans la page : une police qui n'est pas un nom, une couleur qui n'en est pas une.
+  assert.equal(regle('frame', { font: 'x; } body { display: none', fill: 'url(x)', border: 'red; color: blue', radius: 'x', borderWidth: -1 }),
+    '  <div id="d" class="face-item vue-item decor decor-frame" style="left: 0px; top: 0px"><div class="fd fd-frame"></div></div>');
+  // La boîte d'un élément lié ne porte rien : ce qu'il a réglé est dans ce qu'elle dit, et le module le pose en le dessinant.
+  assert.equal(pageOf([{ id: 'e', item: {}, x: 0, y: 0, w: 0, h: 0, said: saidOf({ id: 'e', kind: 'field', var: 'v1', x: 0, y: 0, dimmed: true, fill: 'red' }, { variable: 'gain' }) }])
+    .split('\n').find((l) => l.includes('<div id="e"')), '  <div id="e" class="face-item vue-item" style="left: 0px; top: 0px" data-filaire=\'{"kind":"field","var":"gain","dimmed":true,"fill":"red"}\'></div>');
   // Ce que dit un élément est du JSON entre apostrophes : celles du texte, « & » et « < » y sont écrits autrement.
   assert.equal(ligne('consigne'), '  <div id="consigne" class="face-item vue-item" style="left: 40px; top: 160px; width: 210px" '
     + 'data-filaire=\'{"kind":"slider","var":"l&#39;été &lt;1&gt;","min":0,"max":10,"unit":"V","tab":2}\'></div>');
@@ -595,6 +613,44 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(sansEcrans.includes('plusieurs écrans'), false);
   assert.ok(sansEcrans.includes('<div class="fd fd-nav" role="navigation" aria-label="Écrans"><span class="fd-nav-none">Barre d\'écrans</span></div>'));
   assert.ok(sansEcrans.includes('<button type="button" class="fd fd-goto" data-vers="mesures">Écran</button>'));
+  // Un panneau, des onglets : une boîte qui dit ce qu'elle est, et les boîtes de ce qu'ils contiennent écrites dans la
+  // leur, une par ligne, en retrait ; dans des onglets, chacune dit le sien (data-onglet). Ni ce qui le contient ni son
+  // onglet ne sont redits dans ce que montre une boîte, et l'apparence d'un conteneur est dite dans data-filaire, pas
+  // écrite sur sa boîte. L'en-tête de la page l'explique.
+  const classeur = { id: 'vues', kind: 'tabs', x: 220, y: 40, w: 270, h: 300, var: 'v1', pages: [{ id: 'mesures', title: 'Mesures' }, { id: 'reglages' }], side: 'left', fill: 'blue' };
+  const membre = { id: 'recu', kind: 'field', var: 'v8', in: 'vues', page: 'mesures', x: 12, y: 12, w: 120 };
+  assert.deepEqual(saidOf(classeur, { variable: 'écran' }), { kind: 'tabs', var: 'écran', pages: classeur.pages, side: 'left', fill: 'blue' });
+  assert.deepEqual(saidOf(membre, { variable: 'reçu' }), { kind: 'field', var: 'reçu' });
+  const aConteneurs = pageOf([
+    {
+      id: 'vues', decor: 'tabs', item: classeur, x: 220, y: 40, w: 270, h: 300, said: saidOf(classeur, { variable: 'écran' }), inside: [
+        { id: 'recu', item: membre, page: 'mesures', x: 12, y: 12, w: 120, h: 0, said: saidOf(membre, { variable: 'reçu' }) },
+        { id: 'note', decor: 'label', item: { text: 'Note' }, page: 'reglages', x: 10, y: 10, w: 0, h: 0 },
+        {
+          id: 'dedans', decor: 'panel', item: { text: 'Dedans' }, page: 'reglages', x: 10, y: 40, w: 240, h: 120, said: { kind: 'panel', text: 'Dedans' },
+          inside: [{ id: 'vu', item: {}, x: 10, y: 10, w: 200, h: 0, said: { kind: 'text', var: 'vu' } }],
+        },
+      ],
+    },
+    { id: 'vide', decor: 'panel', item: {}, x: 0, y: 0, w: 240, h: 160, said: { kind: 'panel' }, inside: [] },
+  ]);
+  const ecrites = aConteneurs.split('\n');
+  const debut = ecrites.findIndex((l) => l.includes('<div id="vues"'));
+  assert.deepEqual(ecrites.slice(debut, debut + 8), [
+    '  <div id="vues" class="face-item vue-item decor decor-tabs sized" style="left: 220px; top: 40px; width: 270px; height: 300px" '
+      + 'data-filaire=\'{"kind":"tabs","var":"écran","pages":[{"id":"mesures","title":"Mesures"},{"id":"reglages"}],"side":"left","fill":"blue"}\'>',
+    '    <div id="recu" class="face-item vue-item" style="left: 12px; top: 12px; width: 120px" data-onglet="mesures" data-filaire=\'{"kind":"field","var":"reçu"}\'></div>',
+    '    <div id="note" class="face-item vue-item decor decor-label" style="left: 10px; top: 10px" data-onglet="reglages"><div class="fd fd-text">Note</div></div>',
+    '    <div id="dedans" class="face-item vue-item decor decor-panel sized" style="left: 10px; top: 40px; width: 240px; height: 120px" data-onglet="reglages" '
+      + 'data-filaire=\'{"kind":"panel","text":"Dedans"}\'>',
+    '      <div id="vu" class="face-item vue-item" style="left: 10px; top: 10px; width: 200px" data-filaire=\'{"kind":"text","var":"vu"}\'></div>',
+    '    </div>',
+    '  </div>',
+    '  <div id="vide" class="face-item vue-item decor decor-panel sized" style="left: 0px; top: 0px; width: 240px; height: 160px" data-filaire=\'{"kind":"panel"}\'></div>',
+  ]);
+  for (const texte of ['Un panneau, des onglets sont une boîte qui dit ce qu\'elle est', 'data-onglet', '« filaire-onglet »']) assert.ok(aConteneurs.includes(texte), texte);
+  assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aConteneurs), false, 'un commentaire ne contient pas « -- »');
+  assert.equal(aEcrans.includes('Un panneau, des onglets'), false);
 }
 
 // --- La géométrie d'un dessin : une vue web, une face-avant ----------------------------------------------
@@ -655,6 +711,9 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(grisees({ count: 1 }).length, 10);                                                     // un seul, sans fenêtre : rien à faire
   assert.deepEqual(lignes({ count: 1, framed: true }, 'fb').filter((l) => !l.endsWith('|grisée') && l !== '-'),
     ['fb-align-center|Centrer en X dans la fenêtre', 'fb-align-middle|Centrer en Y dans la fenêtre']);
+  // Un élément seul, posé dans un panneau ou des onglets : il s'y centre, et la ligne le dit.
+  assert.deepEqual(lignes({ count: 1, framed: true, held: true }, 'vc').filter((l) => !l.endsWith('|grisée') && l !== '-'),
+    ['vc-align-center|Centrer en X dans son conteneur', 'vc-align-middle|Centrer en Y dans son conteneur']);
   const groupes = arrangeGroups({ count: 3 }, gestes, 'vw');
   assert.deepEqual([groupes.sides.length, groupes.spreads.length, groupes.sizes.length], [6, 2, 2]);
   for (const l of [groupes.sides[1], groupes.sides[5], groupes.spreads[1], groupes.sizes[0], groupes.sizes[1]]) l.action();
@@ -755,4 +814,56 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.ok(Math.abs(partAt(100, 100, ...pointAt(100, 100, 40, angleOf(0.3))) - 0.3) < 1e-9);        // l'aller et le retour
 }
 
-console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, contrôles`);
+// --- L'apparence et l'état réglés d'un élément ----------------------------------------------------------
+// scale.js dit ce que les réglages d'un élément posent sur sa boîte : une classe par réglage, sa valeur dans une
+// variable ; rien pour ce qui n'est pas un réglage. La feuille de style fait le reste (tests/test_ui_apparence.py).
+{
+  const { lookOf, fontOf, lightOf, LOOK_CLASSES, LOOK_VARS, FONTS, FAMILIES, COLORS } = await import('../web/js/scale.js');
+  // Une police : un des trois noms qui ne désignent aucun fichier, ou des noms de polices du PC, la première qu'il a ;
+  // celle de la fenêtre la remplace là où elle manque. Une famille de CSS s'écrit sans guillemets.
+  assert.deepEqual(Object.keys(FONTS), ['sans', 'serif', 'mono']);
+  assert.deepEqual(['sans', 'serif', 'mono'].map(fontOf), ['var(--font)', 'Georgia, "Times New Roman", Times, serif', 'var(--mono)']);
+  assert.equal(fontOf('Segoe UI'), '"Segoe UI", var(--font)');
+  assert.equal(fontOf(' Consolas ,  "Courier New", monospace '), '"Consolas", "Courier New", monospace, var(--font)');
+  assert.equal(fontOf("'Trebuchet MS'"), '"Trebuchet MS", var(--font)');
+  assert.equal(fontOf('Système-2 d.x_y'), '"Système-2 d.x_y", var(--font)');
+  assert.ok(FAMILIES.includes('monospace') && fontOf('MONOSPACE') === 'monospace, var(--font)');
+  // Ce qui est écrit là entre dans une feuille de style : rien qui puisse en sortir.
+  for (const refusee of ['', '   ', ',', 'a"b', 'x; color: red', 'x) url(y', 'a\\b', '-x', 'x'.repeat(65), '<b>', 'var(--font)', 12, null, undefined, ['Arial']]) assert.equal(fontOf(refusee), '', String(refusee));
+  // La clarté d'une couleur écrite : sa luminance relative, de 0 à 1.
+  assert.deepEqual([lightOf('#000'), lightOf('#ffffff'), lightOf('#FFF')], [0, 1, 1]);
+  assert.ok(Math.abs(lightOf('#808080') - 0.2159) < 1e-4 && Math.abs(lightOf('#c00') - 0.1283) < 1e-4);
+  // Sans réglage, rien ; et rien pour ce qui n'est pas un objet.
+  for (const rien of [{}, null, undefined, 'x', 12, { dimmed: 'oui', invisible: 1, bold: 'x', italic: 0, size: 'x', ink: 'rouge', labelInk: 12, fill: '#12', border: '', borderWidth: 'x', radius: null, font: 7 }]) {
+    assert.deepEqual(lookOf(rien), { classes: [], vars: {}, off: false });
+  }
+  // L'état : grisé, invisible ; l'un ou l'autre, l'élément ne se règle pas.
+  assert.deepEqual(lookOf({ dimmed: true }), { classes: ['fl-dimmed'], vars: {}, off: true });
+  assert.deepEqual(lookOf({ invisible: true }), { classes: ['fl-invisible'], vars: {}, off: true });
+  assert.deepEqual(lookOf({ dimmed: false, invisible: false }), { classes: [], vars: {}, off: false });
+  // Les lettres. « Gras » se dit dans les deux sens : une forme aux lettres grasses d'office les perd à « faux ».
+  assert.deepEqual(lookOf({ font: 'mono', size: 18, bold: true, italic: true, ink: 'blue', labelInk: '#c00' }), {
+    classes: ['fl-font', 'fl-size', 'fl-bold', 'fl-italic', 'fl-ink', 'fl-label-ink'], off: false,
+    vars: { '--fl-font': 'var(--mono)', '--fl-size': '18px', '--fl-ink': COLORS.blue, '--fl-label-ink': '#c00' } });
+  assert.deepEqual(lookOf({ bold: false }).classes, ['fl-regular']);
+  // Une taille, une épaisseur, un arrondi : des entiers dans leurs bornes ; hors d'elles, le réglage est ignoré.
+  assert.deepEqual([5, 6, 17.6, '24', 400, 401].map((size) => lookOf({ size }).vars['--fl-size'] ?? null), [null, '6px', '18px', '24px', '400px', null]);
+  assert.deepEqual([-1, 0, 20, 21].map((borderWidth) => lookOf({ borderWidth }).vars['--fl-edge-w'] ?? null), [null, '0px', '20px', null]);
+  assert.deepEqual([-1, 0, 100, 101].map((radius) => lookOf({ radius }).vars['--fl-round'] ?? null), [null, '0px', '100px', null]);
+  // Le fond et la bordure.
+  assert.deepEqual(lookOf({ fill: '#fff3b0', border: 'red', borderWidth: 2, radius: 8 }), {
+    classes: ['fl-fill', 'fl-on-light', 'fl-edge', 'fl-edge-w', 'fl-round'], off: false, vars: { '--fl-fill': '#fff3b0', '--fl-edge': COLORS.red, '--fl-edge-w': '2px', '--fl-round': '8px' } });
+  // Sur un fond réglé, sans couleur de lettres, l'encre qui s'y lit : sombre sur un fond clair, claire sur un fond
+  // sombre — la bascule est là où l'une se lit mieux que l'autre —, et sur une couleur nommée celle des couleurs.
+  const encre = (fill, ink) => lookOf({ fill, ink }).classes.filter((c) => c.startsWith('fl-on-'));
+  assert.deepEqual(['#ffffff', '#fff3b0', '#808080', '#767676', '#101820', '#000', 'green', 'amber'].map((fill) => encre(fill)),
+    [['fl-on-light'], ['fl-on-light'], ['fl-on-light'], ['fl-on-dark'], ['fl-on-dark'], ['fl-on-dark'], ['fl-on-tint'], ['fl-on-tint']]);
+  assert.deepEqual([encre('#fff3b0', 'red'), encre('green', '#000'), encre('#000', 'rouge')], [[], [], ['fl-on-dark']]);   // une encre réglée l'emporte ; une qui n'en est pas une, non
+  // Tout ce que lookOf peut poser est dans les deux listes : qui pose une apparence retire ce qu'elle ne dit plus.
+  const tout = [lookOf({ dimmed: true, invisible: true, font: 'serif', size: 12, bold: true, italic: true, ink: 'red', labelInk: 'red', fill: 'red', border: 'red', borderWidth: 1, radius: 1 }),
+    lookOf({ bold: false, fill: '#fff' }), lookOf({ fill: '#000' }), lookOf({ fill: 'green' })];
+  assert.deepEqual([...new Set(tout.flatMap((l) => l.classes))].sort(), [...LOOK_CLASSES].sort());
+  assert.deepEqual([...new Set(tout.flatMap((l) => Object.keys(l.vars)))].sort(), [...LOOK_VARS].sort());
+}
+
+console.log(`éditeur : découpage, ${cases.length} expansions${compared ? ` (comparées à g++ -E)` : ' (g++ absent : non comparées)'}, ${decoupes} textes de vue, le programme simulé, la page reprise, la géométrie d'un dessin, les échelles, l'apparence d'un élément, contrôles`);

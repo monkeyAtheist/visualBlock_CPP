@@ -16,6 +16,10 @@
 //
 // Depuis la 0.60, un indicateur peut être un graphe (elements.js, graph.js). Un graphe déroulant montre chaque écriture
 // de sa variable : le programme les garde toutes (« traced »), et les rend avec son état (« trails »).
+//
+// Après la 0.62 (format 48 des VI), deux décors contiennent d'autres éléments : le panneau et les onglets (« Un panneau,
+// des onglets », plus bas). On y dépose un élément à la souris, on l'en sort de même ; il se déplace, se grise, se cache
+// et se supprime avec eux.
 
 import { h, put, snap, clamp } from './util.js';
 import {
@@ -27,13 +31,15 @@ import { programBox } from './dialogbox.js';
 import { field, textInput, select, arrangeButtons } from './fields.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
   currentOf as sheetCurrent, moreChoices as sheetChoices, moreOf as sheetMore, tracedOf as sheetTraced,
+  holds, pagesOf, pageIn, sideOf, holdersOf, faceHolders, saysPage, holdTabs, shownPage, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf, HOLD_DEPTH,
 } from './sheet.js';
-import { IHM_ZONE, IHM_MIN, IHM_MAX } from './doc.js';
+import { IHM_ZONE, IHM_MIN, IHM_MAX, panelKey, isItemName } from './doc.js';
+import { decorChoice } from './ihmprops.js';
 import { variablePath } from './paths.js';
 import { pickPath, BROWSE_TIPS } from './pathpick.js';
 import { splitType, isEnum, isFloatBase, defaultValue, isImage, isSound, typeLabel, isIntBase } from './types.js';
@@ -129,6 +135,202 @@ export function faceRefusal(doc) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Un panneau, des onglets (format 48) : les décors qui contiennent d'autres éléments
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Comme dans une vue web (designer.js), dont la feuille a le même dessin (sheet.js). Un élément — celui d'une variable,
+// un décor — dit ce qui le contient (« in » : l'identifiant du panneau, des onglets) et, dans des onglets, son onglet
+// (« page ») ; sa place se compte du coin de leur intérieur. Ce qui se fait d'un conteneur se fait de ce qu'il contient :
+// le déplacer, le supprimer. D'onglets, la feuille montre un contenu à la fois : ce qui est sur un autre onglet ne se
+// choisit pas tant qu'on ne le voit pas.
+
+// Ce qui contient quoi sur cette face-avant : clé d'un élément -> clé de son conteneur (les règles : holdersOf).
+const insideOf = (doc) => faceHolders(faceItems(doc));
+// Sur la feuille, ce qu'elle sait dire de ses boîtes (sheet.js) : la place d'une balise, où qu'elle soit posée ; le coin
+// d'où se compte la place d'une boîte — celui de la feuille, ou celui de l'intérieur de son conteneur — ; l'intérieur
+// qu'un conteneur montre ({ key, page, hold, x, y, w, h }) ; le conteneur que vise un point de la fenêtre du navigateur.
+const placeOf = (node) => placeOn(sheet, node);
+const originOf = (box) => originOn(sheet, box);
+const innerOf = (box) => innerOn(sheet, els, box);
+const holderAt = (clientX, clientY, skip) => holderUnder(sheet, els, clientX, clientY, skip);
+// Ce qui est posé sur un onglet qu'on ne voit pas : dessiné, mais caché.
+const unseen = (e) => !!e.box.closest('.fd-hold[hidden]');
+
+// Ce que dit un geste refusé parce qu'il mettrait un conteneur trop profond.
+const TOO_DEEP = `Un élément a ${HOLD_DEPTH} conteneurs au plus autour de lui, l'un dans l'autre : rien n'a changé.`;
+
+// Pose des éléments ailleurs, d'un seul geste. moves : [{ key, x, y, into, page }] — la place de chacun, comptée d'où il
+// est posé ; into : la clé du conteneur où il va (page : son onglet), '' pour la feuille, rien s'il reste où il est.
+// Refusé, et rien ne change, si l'un d'eux aurait alors trop de conteneurs autour de lui. Rend vrai si c'est fait.
+function rehome(doc, moves) {
+  if (!moves.length) return false;
+  const to = new Map(moves.filter((m) => m.into !== undefined).map((m) => [m.key, m.into]));
+  const items = faceItems(doc).filter((it) => !it.hidden);
+  const kinds = new Map(items.map((it) => [it.key, it.decor || '']));
+  const said = (it) => (to.has(it.key) ? to.get(it.key) : typeof it.item?.in === 'string' && it.item.in ? 'd:' + it.item.in : '');
+  const wanted = items.map((it) => ({ id: it.key, kind: it.decor || '', in: said(it) || undefined }));
+  const fits = holdersOf(wanted);
+  if (wanted.some((x) => x.in && holds(kinds.get(x.in)) && fits.get(x.id) !== x.in)) {
+    toast(TOO_DEEP, 'error');
+    return false;
+  }
+  doc.change(() => {
+    for (const m of moves) {
+      const patch = { x: Math.max(0, Math.round(m.x)), y: Math.max(0, Math.round(m.y)) };
+      if (m.into !== undefined) Object.assign(patch, { in: m.into ? m.into.slice(2) : null, page: m.into && m.page ? m.page : null });
+      doc.setPanelItem(m.key, patch);
+    }
+  });
+  return true;
+}
+
+// Met un élément dans un conteneur, ou sur la feuille (target vide), depuis sa fiche : à la même place sur la feuille si
+// le conteneur s'y voit et qu'elle tombe dans son intérieur ; sinon près de son coin.
+function moveInto(doc, key, target) {
+  const el = els.get(key);
+  const to = target ? els.get(target) : null;
+  if (!el || (target && !to)) return;
+  const inner = to && !unseen(to) ? innerOf(to.box) : null;
+  const at = placeOf(el.box);
+  let place = { x: 2 * GRID, y: 2 * GRID };
+  if (!target) place = { x: at.x, y: at.y };
+  else if (inner && at.x >= inner.x && at.y >= inner.y && at.x < inner.x + inner.w - GRID && at.y < inner.y + inner.h - GRID) place = { x: at.x - inner.x, y: at.y - inner.y };
+  if (!rehome(doc, [{ key, into: target, page: to?.it.decor === 'tabs' ? shownPage(to.box) : '', ...place }])) emit('selection');   // refusé : la fiche redit où il est
+}
+
+// Sort des éléments de leur conteneur : chacun va là où son conteneur est posé — dans le conteneur d'au-dessus, ou sur la
+// feuille —, sans bouger sur la feuille.
+function moveOut(doc, keys) {
+  const inside = insideOf(doc);
+  rehome(doc, outermostOf(inside, keys).filter((k) => els.has(k) && els.has(inside.get(k))).map((k) => {
+    const holder = els.get(inside.get(k));
+    const up = els.get(inside.get(holder.it.key));
+    const at = placeOf(els.get(k).box);
+    const base = originOf(holder.box);
+    return { key: k, into: up ? up.it.key : '', page: up?.it.decor === 'tabs' ? pageIn(holder.it.item, up.it.item) : '', x: at.x - base.x, y: at.y - base.y };
+  }));
+}
+
+// --- Les onglets d'un décor « onglets » ---
+//
+// Des onglets disent leur liste (« pages » : un nom et un titre chacun), dans l'ordre : le premier est celui qu'on voit
+// au départ. Chaque élément posé dedans dit le sien (« page ») ; sans le dire, il est sur le premier. Le nom d'un onglet
+// est celui qu'une variable de texte dit au diagramme.
+
+// Au plus, comme le cœur et l'éditeur d'une vue.
+const PAGES_MAX = 100;
+
+// Le nom d'un onglet neuf : « onglet3 » pour le troisième, ou le premier nom libre après lui.
+function freeTab(item) {
+  const taken = new Set(pagesOf(item).map((p) => p.id));
+  for (let k = taken.size + 1; ; k++) {
+    if (!taken.has('onglet' + k)) return 'onglet' + k;
+  }
+}
+
+// Montre le contenu d'un onglet sur la feuille qu'on dispose ; ce qui était choisi et ne s'y voit plus ne l'est plus.
+function showTab(doc, key, id) {
+  const e = els.get(key);
+  if (!e?.tabs || shownPage(e.box) === id) return;
+  e.tabs.show(id, false);
+  paintSelection();
+  emit('selection');   // la fiche dit l'onglet qu'on voit
+}
+
+// Ajoute un onglet, après les autres, et le montre.
+function addTab(doc, key) {
+  const now = doc.panelItem(key);
+  if (now?.kind !== 'tabs') return;
+  if (pagesOf(now).length >= PAGES_MAX) {
+    toast(`Des onglets en ont ${PAGES_MAX} au plus.`, 'error');
+    return;
+  }
+  doc.change(() => {
+    const item = doc.panelItem(key);
+    const id = freeTab(item);
+    item.pages = [...pagesOf(item), { id, title: `Onglet ${id.slice(6)}` }];
+    doc.facePages.set(key, id);
+  });
+}
+
+// Change le titre d'un onglet, ou son nom ({ id, title }) : ce qui est posé sur lui le suit. Un nom qui ne convient pas
+// est refusé, et dit pourquoi.
+function editTab(doc, key, id, patch) {
+  const now = doc.panelItem(key);
+  const pages = now?.kind === 'tabs' ? pagesOf(now) : [];
+  if (!pages.some((p) => p.id === id)) return;
+  const name = 'id' in patch ? String(patch.id).trim() : id;
+  const problem = !isItemName(name) ? 'Un nom d\'onglet : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».'
+    : name !== id && pages.some((p) => p.id === name) ? `Un autre onglet porte déjà le nom « ${name} ».` : '';
+  if (problem) {
+    toast(problem, 'error');
+    emit('selection');   // le champ reprend le nom de l'onglet
+    return;
+  }
+  doc.change(() => {
+    const item = doc.panelItem(key);
+    const list = pagesOf(item);
+    const p = list.find((x) => x.id === id);
+    if ('title' in patch) {
+      if (String(patch.title).trim()) p.title = String(patch.title).trim();
+      else delete p.title;
+    }
+    if (name !== id) {
+      p.id = name;
+      for (const other of doc.panel) {
+        if (other.in === item.id && other.page === id) other.page = name;
+      }
+      if (doc.facePages.get(key) === id) doc.facePages.set(key, name);
+    }
+    item.pages = list;
+  });
+}
+
+// Déplace un onglet dans la liste. Ce qui ne disait pas son onglet était sur le premier : il le dit, pour y rester quand
+// le premier change.
+function moveTab(doc, key, id, by) {
+  const now = doc.panelItem(key);
+  const k = now?.kind === 'tabs' ? pagesOf(now).findIndex((p) => p.id === id) : -1;
+  if (k < 0 || k + by < 0 || k + by >= pagesOf(now).length) return;
+  doc.change(() => {
+    const item = doc.panelItem(key);
+    const list = pagesOf(item);
+    for (const other of doc.panel) {
+      if (other.in === item.id && !list.some((p) => p.id === other.page)) other.page = list[0].id;
+    }
+    list.splice(k + by, 0, ...list.splice(k, 1));
+    item.pages = list;
+  });
+}
+
+// Retire un onglet, et ce qui est posé sur lui. Le dernier ne se retire pas : des onglets en ont au moins un. Le geste
+// s'annule.
+function removeTab(doc, key, id) {
+  const now = doc.panelItem(key);
+  const pages = now?.kind === 'tabs' ? pagesOf(now) : [];
+  const k = pages.findIndex((p) => p.id === id);
+  if (k < 0 || pages.length < 2) return;
+  const items = faceItems(doc);
+  const inside = faceHolders(items);
+  const on = items.filter((it) => inside.get(it.key) === key && pageIn(it.item, now) === id).map((it) => it.key);
+  let gone = 0;
+  doc.change(() => {
+    const out = discard(doc, on);
+    gone = out.length;
+    // Une entrée, une sortie retirée avec son onglet n'y reviendra pas : elle se remettra à sa place d'office.
+    for (const other of doc.panel) {
+      if (out.includes(panelKey(other)) && other.hidden) for (const q of ['in', 'page', 'x', 'y']) delete other[q];
+    }
+    const item = doc.panelItem(key);
+    item.pages = pages.filter((p) => p.id !== id);
+    doc.facePages.set(key, item.pages[Math.min(k, item.pages.length - 1)].id);
+    doc.faceSel = new Set([...doc.faceSel].filter((chosen) => !out.includes(chosen)));
+  });
+  emit('selection');
+  if (gone) toast(`L'onglet est retiré, avec ${gone > 1 ? `ses ${gone} éléments` : 'son élément'}. Ctrl+Z le rend.`, 'info', 6000);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // La vue
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -170,6 +372,9 @@ export function render(force = false) {
   build(items);
 }
 
+// Le VI part ou tourne, lancé d'ici.
+const turning = (doc) => doc.faceRun.state === 'building' || doc.faceRun.state === 'running';
+
 function build(items) {
   const doc = shownDoc;
   const editing = doc.faceMode === 'edit';
@@ -187,6 +392,8 @@ function build(items) {
       return null;
     }),
   });
+  // Tant que le VI tourne, lui seul change l'onglet de ceux dont la variable est un indicateur.
+  holdTabs(els, turning(doc));
   if (!els.size) {
     sheet.append(h('div', { class: 'face-empty' },
       h('p', {}, 'Ce VI n\'a ni entrée ni sortie à montrer.'),
@@ -329,6 +536,12 @@ function ihmSheet(rootEl, doc) {
 
 function paintSelection() {
   const doc = shownDoc;
+  // Ce qu'un onglet ne montre plus n'est plus choisi : on ne déplace ni ne supprime ce qu'on ne voit pas.
+  const hidden = [...doc.faceSel].filter((key) => els.has(key) && unseen(els.get(key)));
+  if (hidden.length) {
+    for (const key of hidden) doc.faceSel.delete(key);
+    emit('selection');
+  }
   for (const [key, e] of els) e.box.classList.toggle('selected', doc.faceMode === 'edit' && doc.faceSel.has(key));
   // « Aligner… », dans la barre, suit ce qui est choisi.
   const align = document.getElementById('face-align');
@@ -382,7 +595,8 @@ function renderBar() {
     // Ranger les éléments choisis : en « Modifier » seulement, où ils se choisissent.
     ...(doc.faceMode === 'edit' ? [button({
       id: 'face-align', disabled: arrangeable(doc) ? null : true,
-      title: 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille' + (frameOf(doc) ? ' ; un seul se centre dans la fenêtre du programme' : ''),
+      title: 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans le panneau, les onglets où il est posé'
+        + (frameOf(doc) ? ', ou dans la fenêtre du programme' : ''),
       onclick: (e) => {
         const r = e.currentTarget.getBoundingClientRect();
         showMenu(r.left, r.bottom + 2, arrangeItems(chosenCount(doc), arranging(doc), 'fb'));
@@ -603,6 +817,7 @@ function finish(doc, state, code) {
   if (watching === doc) watching = null;
   if (shownDoc === doc) {
     renderBar();
+    holdTabs(els, false);   // il ne tient plus les barres d'onglets
     // Ce que cette exécution n'a pas écrit reste montré, estompé.
     for (const e of els.values()) {
       if (e.handle && !e.it.control) e.handle.set(currentOf(doc, e.it), !doc.faceFresh.has(e.it.v.id));
@@ -642,6 +857,12 @@ function onJob() {
 // Disposer : choisir, déplacer, redimensionner
 // ------------------------------------------------------------------------------------------------------------------
 
+// Un point de la fenêtre du navigateur, sur la feuille.
+function sheetPoint(e) {
+  const r = sheet.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
 function onSheetDown(e) {
   const doc = mine();
   if (!doc || doc.faceMode !== 'edit' || e.button !== 0) return;
@@ -651,8 +872,11 @@ function onSheetDown(e) {
     return;
   }
   const box = e.target.closest('.face-item');
-  if (!box) {
-    bandSelect(doc, e);
+  // Le fond de la feuille, et l'intérieur d'un conteneur, qui en est un aussi : on y trace un cadre de sélection. Un
+  // conteneur se déplace par son bord, sa barre de titre ou sa barre d'onglets, comme tout élément.
+  const inner = box && !e.target.closest('.face-grip, .fd-tab') ? innerAt(box, sheetPoint(e)) : null;
+  if (!box || inner) {
+    bandSelect(doc, e, inner);
     return;
   }
   e.preventDefault();
@@ -667,63 +891,112 @@ function onSheetDown(e) {
   paintSelection();
   emit('selection');
   const grip = e.target.closest('.face-grip')?.dataset.grip;
-  const moved = [...doc.faceSel].map((k) => els.get(k)).filter(Boolean).map((el) => ({ el, ...rectOf(el.box) }));
+  // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, la feuille montre son contenu.
+  const tab = grip ? null : e.target.closest('.fd-tab[data-onglet]');
+  // Ce qu'on déplace : ce qui est choisi, hors ce qu'un conteneur choisi contient déjà — cela le suit. Chacun avec sa
+  // place sur la feuille, le coin d'où sa place se compte, et ce qui le contient.
+  const inside = insideOf(doc);
+  const moved = grip ? [] : chosenEls(doc).map((el) => {
+    const holder = els.get(inside.get(el.it.key));
+    return { el, ...placeOf(el.box), origin: originOf(el.box), from: holder ? holder.it.key : '', page: holder?.it.decor === 'tabs' ? pageIn(el.it.item, holder.it.item) : '' };
+  });
+  // Celui qu'on tient : l'élément pressé, ou le conteneur choisi qui le contient.
+  const held = moved.find((m) => m.el.box.contains(box));
+  const skip = (b) => moved.some((m) => m.el.box.contains(b));
   const start = { x: e.clientX, y: e.clientY };
-  const own = { ...rectOf(box) };
+  // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
+  const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
+  let aim = null;   // le conteneur visé, pendant qu'on déplace
+  const aimAt = (to) => {
+    if (aim?.key === to?.key) return;
+    if (aim) els.get(aim.key)?.box.classList.remove('face-into');
+    aim = to;
+    if (aim) els.get(aim.key)?.box.classList.add('face-into');
+  };
   const move = (ev) => {
     const dx = snap(ev.clientX - start.x, GRID);
     const dy = snap(ev.clientY - start.y, GRID);
     if (!dx && !dy && !changed) return;
-    changed = true;
     if (grip) {
+      changed = true;
       box.style.width = Math.max(60, own.w + dx) + 'px';
       if (grip === 'se') {
         box.style.height = Math.max(40, own.h + dy) + 'px';
         box.classList.add('sized');
       }
-    } else {
-      // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
-      // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
-      const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
-      for (const m of moved) {
-        m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
-        m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
-      }
+      return;
     }
+    if (!changed) {
+      // Ce qu'on déplace quitte son conteneur le temps du geste : il se voit partout sur la feuille, d'où qu'il vienne.
+      for (const m of moved) sheet.append(m.el.box);
+    }
+    changed = true;
+    // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
+    // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
+    const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
+    for (const m of moved) {
+      m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
+      m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
+    }
+    aimAt(holderAt(ev.clientX, ev.clientY, skip));
   };
-  const up = () => {
+  const up = (ev) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
-    if (!changed) return;
-    doc.change(() => {
-      if (grip) {
-        const r = rectOf(box);
+    if (!changed) {
+      if (tab) showTab(doc, key, tab.dataset.onglet);
+      return;
+    }
+    if (grip) {
+      doc.change(() => {
+        const r = rectOf(box);   // comptée d'où il est posé : la feuille, ou l'intérieur de son conteneur
         doc.setPanelItem(key, { x: snap(r.x, GRID), y: snap(r.y, GRID), w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
-      } else {
-        for (const m of moved) {
-          const r = rectOf(m.el.box);
-          doc.setPanelItem(m.el.it.key, { x: r.x, y: r.y });
-        }
-      }
-    });
+      });
+      return;
+    }
+    // Où l'on lâche : sur un panneau, sur des onglets — ce qu'on tient y entre —, ou sur la feuille — il en sort. Tout
+    // ce qu'on déplace avec lui le suit ; s'il reste où il était posé, chacun reste où il l'était.
+    const into = holderAt(ev.clientX, ev.clientY, skip);
+    aimAt(null);
+    const to = into ? into.key : '';
+    const rehomed = !!held && (to !== held.from || (into ? into.page : '') !== held.page);
+    const base = into || { x: 0, y: 0 };
+    // Dans son nouveau conteneur, ce qu'on tient vient sur la grille ; le reste garde sa place par rapport à lui.
+    const at = held ? rectOf(held.el.box) : null;
+    const fix = rehomed ? { x: snap(at.x - base.x, GRID) - (at.x - base.x), y: snap(at.y - base.y, GRID) - (at.y - base.y) } : { x: 0, y: 0 };
+    drawn = '';   // ce que le geste a laissé sur les boîtes est redessiné d'après le document
+    const done = rehome(doc, moved.map((m) => {
+      const r = rectOf(m.el.box);   // sur la feuille : la boîte y est posée le temps du geste
+      return rehomed ? { key: m.el.it.key, into: to, page: into ? into.page : '', x: r.x - base.x + fix.x, y: r.y - base.y + fix.y }
+        : { key: m.el.it.key, x: r.x - m.origin.x, y: r.y - m.origin.y };
+    }));
+    if (!done) render();   // refusé : chacun retrouve sa place
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
 }
 
-// Le fond de la feuille : un cadre de sélection, qui prend ce qu'il touche — avec Maj ou Ctrl, en plus de ce qui est
-// déjà choisi. Un simple clic ne choisit plus rien. Comme sur le canevas d'une vue web (designer.js).
-function bandSelect(doc, e) {
-  const point = (ev) => {
-    const r = sheet.getBoundingClientRect();
-    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
-  };
-  const from = point(e);
+// À cette distance du bord de son intérieur, un conteneur se prend encore par son bord.
+const EDGE = 8;
+// L'intérieur d'un conteneur, si ce point de la feuille y est, loin de son bord : là, un geste trace un cadre de
+// sélection ; ailleurs sur le conteneur, il le déplace.
+function innerAt(box, at) {
+  const inner = innerOf(box);
+  return inner && at.x >= inner.x + EDGE && at.x <= inner.x + inner.w - EDGE && at.y >= inner.y + EDGE && at.y <= inner.y + inner.h - EDGE ? inner : null;
+}
+
+// Un cadre de sélection, tracé sur le fond de la feuille ou dans l'intérieur d'un conteneur (within) : il prend ce qu'il
+// touche parmi ce qui y est posé — un conteneur se prend d'un bloc, avec ce qu'il contient —, et, avec Maj ou Ctrl,
+// l'ajoute à ce qui est déjà choisi. Un simple clic ne choisit plus rien sur le fond ; dans un conteneur, il le choisit.
+// Comme sur le canevas d'une vue web (designer.js).
+function bandSelect(doc, e, within = null) {
+  const parent = within ? within.hold : sheet;
+  const from = sheetPoint(e);
   const band = h('div', { class: 'face-band' });
-  let drawn = false;
+  let traced = false;
   const reach = (ev) => {
-    const to = point(ev);
+    const to = sheetPoint(ev);
     return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
   };
   const choose = (keys) => {
@@ -733,25 +1006,36 @@ function bandSelect(doc, e) {
   };
   const move = (ev) => {
     const r = reach(ev);
-    if (!drawn && r.w < 4 && r.h < 4) return;
-    if (!drawn) sheet.append(band);
-    drawn = true;
+    if (!traced && r.w < 4 && r.h < 4) return;
+    if (!traced) sheet.append(band);
+    traced = true;
     Object.assign(band.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
   };
   const up = (ev) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     band.remove();
-    if (!drawn) {
-      if (doc.faceSel.size) choose([]);
+    const more = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!traced) {
+      if (!within) {
+        if (doc.faceSel.size) choose([]);
+      } else if (more) {
+        const next = new Set(doc.faceSel);
+        if (next.has(within.key)) next.delete(within.key);
+        else next.add(within.key);
+        choose(next);
+      } else {
+        choose([within.key]);
+      }
       return;
     }
     const r = reach(ev);
     const hit = [...els].filter(([, el]) => {
-      const b = rectOf(el.box);
+      if (el.box.parentNode !== parent) return false;
+      const b = placeOf(el.box);
       return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
     }).map(([key]) => key);
-    choose(e.shiftKey || e.ctrlKey || e.metaKey ? [...new Set([...doc.faceSel, ...hit])] : hit);
+    choose(more ? [...new Set([...doc.faceSel, ...hit])] : hit);
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
@@ -766,14 +1050,27 @@ function bandSelect(doc, e) {
 // place écrite : la feuille le range en colonne, autour de ceux qui en ont une (sheet.js). Ranger écrit donc, avec ce
 // qu'il change, la place de tous ceux qui n'en avaient pas — choisis ou non : sans cela la colonne se referait autour
 // des éléments rangés, et le geste déplacerait ce qu'on n'a pas choisi.
+// Ce qu'on range est ce qui est choisi, hors ce qu'un conteneur choisi contient déjà : cela le suit. Les places se
+// comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la feuille —, et
+// s'écrivent comptées du coin de ce qui le contient.
 
 // La hauteur d'un élément se règle quand il a sa poignée de coin (sheet.js) : un graphe, un cadran, un cadre.
 const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
-const chosenEls = (doc) => [...doc.faceSel].map((k) => els.get(k)).filter(Boolean);
+const chosenEls = (doc) => outermostOf(insideOf(doc), [...doc.faceSel]).map((k) => els.get(k)).filter((e) => e && !unseen(e));
 // La fenêtre où un élément seul se centre : la zone que montre la fenêtre du programme, si cette face-avant est son IHM.
 const frameOf = (doc) => (ihmOn(doc) ? doc.ihm.zone : null);
-// Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, et s'il y a une fenêtre où centrer.
-const chosenCount = (doc) => ({ count: chosenEls(doc).length, tall: chosenEls(doc).filter(takesHeight).length, framed: !!frameOf(doc) });
+// Le conteneur d'un élément choisi seul : il se centre dans son intérieur, plutôt que dans la fenêtre.
+const holdOf = (doc) => {
+  const chosen = chosenEls(doc);
+  return chosen.length === 1 && chosen[0].box.parentNode !== sheet ? chosen[0].box.parentNode : null;
+};
+// Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, s'il y a où en centrer un seul, et si
+// c'est dans son conteneur.
+const chosenCount = (doc) => {
+  const chosen = chosenEls(doc);
+  const held = !!holdOf(doc);
+  return { count: chosen.length, tall: chosen.filter(takesHeight).length, framed: held || !!frameOf(doc), held };
+};
 
 // Écrit ce qu'un calcul rend — [[clé, valeur], …], patch(valeur) disant ce que la valeur règle —, et la place où ils
 // sont de ceux que la feuille rangeait d'office. En une fois : une seule annulation.
@@ -786,18 +1083,20 @@ function arrange(doc, changes, patch) {
       const auto = e.box.classList.contains('auto');
       if (!auto && !said.has(key)) continue;
       const r = rectOf(e.box);
-      doc.setPanelItem(key, { ...(auto ? { x: r.x, y: r.y } : {}), ...(said.has(key) ? patch(said.get(key)) : {}) });
+      doc.setPanelItem(key, { ...(auto ? { x: r.x, y: r.y } : {}), ...(said.has(key) ? patch(said.get(key), originOf(e.box)) : {}) });
     }
   });
 }
 
-const rectsOf = (doc, only = () => true) => chosenEls(doc).filter(only).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+// Ce qui est choisi, chacun à sa place sur la feuille.
+const rectsOf = (doc, only = () => true) => chosenEls(doc).filter(only).map((e) => ({ key: e.it.key, ...placeOf(e.box) }));
 
-// Ce que les menus font de ces gestes : aligner sur un repère, répartir, donner la largeur du plus large ou la hauteur
-// du plus haut.
+// Ce que les menus font de ces gestes : aligner sur un repère — un seul élément se centre dans son conteneur, sinon dans
+// la fenêtre du programme —, répartir, donner la largeur du plus large ou la hauteur du plus haut. patch(valeur, coin) :
+// le coin d'où se compte la place de l'élément.
 const arranging = (doc) => ({
-  align: (side) => arrange(doc, aligned(rectsOf(doc), side, frameOf(doc)), (place) => ({ [axisOf(side)]: place })),
-  spread: (way) => arrange(doc, spread(rectsOf(doc), way), (place) => ({ [way === 'v' ? 'y' : 'x']: Math.max(0, place) })),
+  align: (side) => arrange(doc, aligned(rectsOf(doc), side, holdOf(doc) ? placeOf(holdOf(doc)) : frameOf(doc)), (place, from) => ({ [axisOf(side)]: Math.max(0, place - from[axisOf(side)]) })),
+  spread: (way) => arrange(doc, spread(rectsOf(doc), way), (place, from) => ({ [way === 'v' ? 'y' : 'x']: Math.max(0, place - from[way === 'v' ? 'y' : 'x']) })),
   size: (dim) => arrange(doc, sized(rectsOf(doc, dim === 'h' ? takesHeight : undefined), dim), (size) => ({ [dim]: size })),
 });
 
@@ -823,6 +1122,10 @@ export function faceEdit() {
   };
 }
 
+// Ce qui remet un élément à sa place d'office : il oublie sa place, sa taille, et ce qui le contenait — la feuille le range
+// en colonne, avec ceux qu'on n'a jamais déplacés.
+const OFFICE = { x: null, y: null, w: null, h: null, in: null, page: null };
+
 function onContext(e) {
   const doc = mine();
   if (!doc) return;
@@ -845,6 +1148,12 @@ function onContext(e) {
   }
   const styles = it.decor ? [] : stylesFor(it.type, it.control, fieldsOf(doc));
   const graph = el.handle?.graph;
+  // Ce qui est choisi dans un conteneur : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
+  const inside = insideOf(doc);
+  const held = editing ? chosenEls(doc).map((x) => x.it.key).filter((k) => inside.has(k)) : [];
+  const holders = new Set(held.map((k) => inside.get(k)));
+  const holder = holders.size === 1 ? els.get([...holders][0])?.it : null;
+  const tabs = holder?.decor === 'tabs' ? pagesOf(holder.item) : [];
   showMenu(e.clientX, e.clientY, [
     ...(graph ? [
       { label: 'Échelle automatique', disabled: !graph.zoomed(), action: () => graph.auto() },
@@ -867,9 +1176,22 @@ function onContext(e) {
     }))] : []),
     '-',
     editing ? { label: 'Aligner', disabled: !arrangeable(doc), items: arrangeItems(chosenCount(doc), arranging(doc), 'fc') } : null,
+    editing && it.decor === 'tabs' ? { key: 'fc-tab-add', label: 'Ajouter un onglet', action: () => addTab(doc, key) } : null,
+    held.length ? { key: 'fc-out', label: holder ? `Sortir de « ${holder.item.name} »` : 'Sortir de leur conteneur', action: () => moveOut(doc, held) } : null,
+    tabs.length > 1 ? {
+      label: 'Mettre sur l\'onglet',
+      items: tabs.map((p) => ({
+        label: p.title || p.id, checked: held.every((k) => pageIn(els.get(k).it.item, holder.item) === p.id),
+        action: () => {
+          doc.facePages.set(holder.key, p.id);   // la feuille les suit sur leur onglet : ils restent choisis
+          drawn = '';
+          patchItems(doc, held.map((k) => [k, { page: p.id }]));
+        },
+      })),
+    } : null,
     it.decor || !shownOnDiagram(doc, it) ? null : { label: 'Montrer sur le diagramme', action: () => showOnDiagram(doc, it.v.id) },
     it.decor || it.v.scope !== 'global' ? null : { label: 'Ouvrir les variables globales', action: () => openGlobals(doc.project) },
-    it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => doc.change(() => doc.setPanelItem(key, { x: null, y: null, w: null, h: null })) } : null,
+    it.item && Number.isFinite(it.item.x) && !it.decor ? { label: 'Remettre à sa place d\'office', action: () => doc.change(() => doc.setPanelItem(key, OFFICE)) } : null,
     { label: it.decor ? 'Supprimer' : 'Retirer de la face-avant', danger: true, action: () => removeItems(doc, [key]) },
   ]);
 }
@@ -912,6 +1234,15 @@ async function addGraph(doc, style, place, signal = false) {
   }
 }
 
+// Un panneau, des onglets de plus : posé derrière ce qui est là, et choisi — on y dépose ensuite ce qu'il doit contenir.
+function addHolder(doc, patch, kind) {
+  doc.faceMode = 'edit';
+  doc.change(() => {
+    doc.faceSel = new Set(['d:' + doc.addPanelDecor(kind, patch).id]);
+  });
+  emit('selection');
+}
+
 function sheetMenu(doc, x, y) {
   const at = sheet.getBoundingClientRect();
   const place = { x: snap(Math.max(0, x - at.left), GRID), y: snap(Math.max(0, y - at.top), GRID) };
@@ -928,6 +1259,8 @@ function sheetMenu(doc, x, y) {
   showMenu(x, y, [
     { label: 'Ajouter un texte', action: () => add(() => doc.addPanelDecor('text', { ...place, text: 'Texte' })) },
     { label: 'Ajouter un cadre', action: () => add(() => doc.addPanelDecor('frame', { ...place, w: 240, h: 160, text: 'Cadre' })) },
+    { label: 'Ajouter un panneau', action: () => addHolder(doc, { ...place, w: 240, h: 160, text: 'Panneau' }, 'panel') },
+    { label: 'Ajouter des onglets', action: () => addHolder(doc, { ...place, w: 320, h: 200, pages: [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }] }, 'tabs') },
     '-',
     { label: 'Ajouter un graphe déroulant', hint: 'un nombre à chaque tour', action: () => addGraph(doc, 'chart', place) },
     { label: 'Ajouter un graphe', hint: 'un tableau', action: () => addGraph(doc, 'graph', place) },
@@ -947,26 +1280,44 @@ function sheetMenu(doc, x, y) {
     { label: 'Tout remettre en place', disabled: !doc.panel.some((it) => (it.var || it.global) && Number.isFinite(it.x)), action: () => doc.change(() => {
       for (const it of doc.panel) {
         if (!it.var && !it.global) continue;
-        for (const k of ['x', 'y', 'w', 'h']) delete it[k];
+        for (const k of Object.keys(OFFICE)) delete it[k];
       }
       doc.panel = doc.panel.filter((it) => !it.var || Object.keys(it).length > 1);
     }) },
   ]);
 }
 
-// Retire des éléments : une entrée, une sortie n'est plus montrée (elle se remet par le menu de la feuille) ; une variable
-// locale, une variable globale et un décor quittent la face-avant.
+// Retire des éléments, et ce qu'ils contiennent. À appeler dans change() ; rend les clés de tout ce qui est parti.
+// Une entrée, une sortie n'est plus montrée (elle se remet par le menu de la feuille) ; une variable locale, une variable
+// globale et un décor quittent la face-avant.
+function discard(doc, keys) {
+  const items = faceItems(doc);
+  const gone = [...withHeld(faceHolders(items), keys)];
+  for (const key of gone) {
+    const it = items.find((x) => x.key === key);
+    if (!it) continue;
+    if (it.decor || it.v.scope === 'local' || it.v.scope === 'global') doc.dropPanelItem(key);
+    else doc.setPanelItem(key, { hidden: true });
+  }
+  // Ce qui se disait dans un conteneur parti n'est plus dans rien : une entrée, une sortie retirée avec lui se remettra à
+  // sa place d'office.
+  const left = new Set(doc.panel.filter((it) => !it.var && !it.global).map((it) => it.id));
+  for (const it of doc.panel) {
+    if (typeof it.in === 'string' && !left.has(it.in)) for (const k of ['in', 'page', 'x', 'y']) delete it[k];
+  }
+  return gone;
+}
+
+// Retire des éléments : supprimer un panneau, des onglets retire ce qui est posé dedans, et le dit.
 function removeItems(doc, keys) {
+  const asked = new Set(keys);
+  let more = 0;
   doc.change(() => {
-    for (const key of keys) {
-      const it = faceItems(doc).find((x) => x.key === key);
-      if (!it) continue;
-      if (it.decor || it.v.scope === 'local' || it.v.scope === 'global') doc.dropPanelItem(key);
-      else doc.setPanelItem(key, { hidden: true });
-    }
+    more = discard(doc, keys).filter((key) => !asked.has(key)).length;
   });
   doc.faceSel.clear();
   emit('selection');
+  if (more) toast(`${more > 1 ? `Les ${more} éléments posés dedans sont retirés` : 'L\'élément posé dedans est retiré'} aussi. Ctrl+Z rend le tout.`, 'info', 6000);
 }
 
 // Ce VI accède-t-il à la variable de l'élément ? Une globale posée ici peut n'être lue et écrite que par d'autres VI.
@@ -986,9 +1337,12 @@ function showOnDiagram(doc, varId) {
   emit('selection');
 }
 
-// Choisit tous les éléments de la feuille.
+// « Tout choisir » : ce qui est posé au même endroit que ce qui est choisi — dans le même conteneur, sur l'onglet qu'on
+// y voit — ; sans cela, ce qui est posé sur la feuille. Ce qu'un conteneur contient le suit sans être choisi avec lui.
 function chooseAll(doc) {
-  doc.faceSel = new Set(els.keys());
+  const parents = new Set([...doc.faceSel].map((k) => els.get(k)?.box.parentNode).filter(Boolean));
+  const parent = parents.size === 1 ? [...parents][0] : sheet;
+  doc.faceSel = new Set([...els].filter(([, e]) => e.box.parentNode === parent).map(([key]) => key));
   paintSelection();
   emit('selection');
 }
@@ -1017,8 +1371,9 @@ export function faceKey(e) {
     const dx = e.key === 'ArrowLeft' ? -GRID : e.key === 'ArrowRight' ? GRID : 0;
     const dy = e.key === 'ArrowUp' ? -GRID : e.key === 'ArrowDown' ? GRID : 0;
     // Le coin de ce qui est choisi vient sur la grille, puis avance d'un pas ; chacun le suit du même pas : ce qu'on a
-    // rangé au pixel reste rangé. Un élément seul vient sur la grille, comme avant.
-    const rects = rectsOf(doc);
+    // rangé au pixel reste rangé. Un élément seul vient sur la grille, comme avant. Les places sont comptées d'où chacun
+    // est posé : dans un conteneur, la grille est celle de son intérieur.
+    const rects = chosenEls(doc).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
     if (!rects.length) return true;
     const [sx, sy] = stepOnGrid({ x: Math.min(...rects.map((r) => r.x)), y: Math.min(...rects.map((r) => r.y)) }, dx, dy, GRID);
     doc.change(() => {
@@ -1050,10 +1405,12 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
     h('p', { class: 'insp-hint', 'data-key': 'face-count' }, chosen.length > 1 ? `${chosen.length} éléments choisis : les flèches les déplacent, Suppr les retire.`
       : `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}.`),
     ...(chosen.length > 1 ? arrangeButtons(arrangeGroups(chosenCount(doc), arranging(doc), 'fa')) : []),
+    // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
+    ...(chosen.length > 1 ? lookFields(chosen, { write: (patches) => patchItems(doc, patches), prefix: 'fa', again: () => emit('selection') }) : []),
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
     less.length ? h('p', { class: 'insp-hint', 'data-key': 'face-less' },
       `Sans élément : ${less.map((v) => `« ${v.name} » (${typeLabel(typeOf(doc, v))})`).join(', ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null,
-    doc.faceMode === 'edit' ? h('p', { class: 'insp-hint' }, 'Choisissez un élément pour le régler ; un clic droit sur la feuille ajoute un texte, un cadre, une variable locale.')
+    doc.faceMode === 'edit' ? h('p', { class: 'insp-hint' }, 'Choisissez un élément pour le régler ; un clic droit sur la feuille ajoute un texte, un cadre, un panneau, des onglets, une variable locale.')
       : h('p', { class: 'insp-hint' }, '« Modifier » dispose et règle les éléments. « Exécuter ce VI » le lance seul, avec les valeurs de ses commandes.'));
   if (isMain(doc) && chosen.length === 0) ihmSheet(rootEl, doc);
 }
@@ -1100,9 +1457,93 @@ function graphSheet(rootEl, doc, it, { set, text, number }) {
       h('span', {}, o.v.name)))));
 }
 
+// Règle plusieurs éléments d'un seul geste, qui s'annule d'un coup. patches : [[clé, retouche]].
+function patchItems(doc, patches) {
+  doc.change(() => {
+    for (const [key, patch] of patches) doc.setPanelItem(key, patch);
+  });
+}
+
+const DECOR_NAMES = { text: 'Texte', frame: 'Cadre', panel: 'Panneau', tabs: 'Onglets' };
+
+// Où est posé un élément, dans sa fiche : ce qui le contient (« Dans ») et, dans des onglets, son onglet. Rien tant que
+// la face-avant n'a ni panneau ni onglets où le mettre.
+function holderFields(doc, it) {
+  const items = faceItems(doc).filter((x) => !x.hidden);
+  const inside = faceHolders(items);
+  const own = withHeld(inside, [it.key]);   // lui, et ce qu'il contient : il n'y entre pas
+  const holders = items.filter((x) => holds(x.decor) && !own.has(x.key));
+  if (!holders.length) return [];
+  const holder = items.find((x) => x.key === inside.get(it.key)) || null;
+  const pages = holder?.decor === 'tabs' ? pagesOf(holder.item) : [];
+  return [
+    field('Dans', select('fa-in', holder ? holder.key : '', [['', 'La feuille'], ...holders.map((x) => [x.key, decorChoice(x.item)])], (v) => moveInto(doc, it.key, v)),
+      'Le panneau ou les onglets qui le contiennent : il se déplace, se grise et se cache avec eux, et sa place se compte du bord de leur intérieur. On l\'y dépose aussi à la souris.'),
+    pages.length > 1 ? field('Onglet', select('fa-page', pageIn(it.item, holder.item), pages.map((p) => [p.id, p.title || p.id]), (v) => {
+      doc.facePages.set(holder.key, v);   // la feuille le suit sur son onglet
+      drawn = '';
+      patchItems(doc, [[it.key, { page: v }]]);
+    }), 'Celui des onglets de son conteneur où il se voit.') : null,
+  ];
+}
+
+// Des onglets, dans leur fiche : celui qu'on voit sur la feuille — son titre, son nom, sa place dans la liste —, de quoi
+// en ajouter et en retirer ; où est leur barre ; et la variable qui dit l'onglet montré, par laquelle le diagramme le
+// sait ou le choisit.
+function tabsFields(doc, it, set) {
+  const key = it.key;
+  const pages = pagesOf(it.item);
+  const box = els.get(key)?.box;
+  const current = (box && shownPage(box)) || pages[0]?.id || '';
+  const k = pages.findIndex((p) => p.id === current);
+  const items = faceItems(doc);
+  const inside = faceHolders(items);
+  const here = withHeld(inside, items.filter((x) => inside.get(x.key) === key && pageIn(x.item, it.item) === current).map((x) => x.key)).size;
+  // Les variables qui peuvent dire un onglet : celles que la face-avant montre — entrées, sorties, locales et globales
+  // posées —, un nombre ou un texte.
+  const fit = items.filter((x) => !x.decor && saysPage(x.type));
+  const said = typeof it.item.pageVar === 'string' ? it.item.pageVar : '';
+  const bound = fit.find((x) => x.v.id === said) || null;
+  const choices = [['', '(aucune)'], ...fit.map((x) => [x.v.id, `${x.v.name} — ${typeLabel(x.type)}, ${x.control ? 'commande' : 'indicateur'}`])];
+  if (said && !bound) choices.push([said, `« ${said} » (${items.some((x) => !x.decor && x.v.id === said) ? 'ni un nombre ni un texte' : 'absente de cette face-avant'})`]);
+  const told = !bound ? 'Une variable que cette face-avant montre : un nombre — le rang de l\'onglet, à partir de 0 — ou un texte — son nom. '
+    + 'Une commande : la face-avant la règle à chaque changement d\'onglet, et le diagramme change d\'onglet en l\'écrivant. Un indicateur : seul le diagramme choisit l\'onglet.'
+    : (bound.type === 'string' ? `Elle vaut le nom de l'onglet montré : « ${current} » pour celui-ci. ` : `Elle vaut le rang de l'onglet montré, à partir de 0 : ${Math.max(0, k)} pour celui-ci. `)
+      + (bound.control ? 'Une commande : la face-avant la règle à chaque changement d\'onglet, et le diagramme change d\'onglet en l\'écrivant.'
+        : 'Un indicateur : seul le diagramme choisit l\'onglet. Tant qu\'il tourne, la barre d\'onglets ne se clique pas.')
+      + ' Une valeur qui ne désigne aucun onglet les laisse où ils sont.';
+  return [
+    h('p', { class: 'insp-hint', 'data-key': 'fa-pages-count' },
+      `${pages.length} onglet${pages.length > 1 ? 's' : ''}. Celui-ci a ${here} élément${here > 1 ? 's' : ''} : un élément y entre quand on le lâche dedans. `
+      + 'Un clic sur un onglet, sur la feuille, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
+    k < 0 ? null : field('Onglet montré', select('fa-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(doc, key, v)),
+      'Celui dont la feuille montre le contenu. Le premier de la liste est celui qu\'on voit au départ.'),
+    k < 0 ? null : field('Titre de l\'onglet', textInput('fa-pages-title', pages[k].title ?? '', (v) => editTab(doc, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
+    k < 0 ? null : field('Nom de l\'onglet', textInput('fa-pages-id', current, (v) => editTab(doc, key, current, { id: v })), 'Une variable de texte le dit au diagramme par ce nom.'),
+    h('div', { class: 'insp-actions' },
+      h('button', { type: 'button', 'data-key': 'fa-pages-add', onclick: () => addTab(doc, key) }, 'Ajouter'),
+      h('button', { type: 'button', 'data-key': 'fa-pages-first', disabled: k <= 0 ? true : null, title: 'Déplacer cet onglet vers le début de la liste', onclick: () => moveTab(doc, key, current, -1) }, 'Vers le début'),
+      h('button', {
+        type: 'button', 'data-key': 'fa-pages-last', disabled: k < 0 || k === pages.length - 1 ? true : null, title: 'Déplacer cet onglet vers la fin de la liste',
+        onclick: () => moveTab(doc, key, current, 1),
+      }, 'Vers la fin'),
+      h('button', {
+        type: 'button', class: 'danger', 'data-key': 'fa-pages-del', disabled: pages.length < 2 ? true : null, onclick: () => removeTab(doc, key, current),
+        title: pages.length < 2 ? 'Des onglets en ont au moins un' : 'Retirer cet onglet, et ce qui est posé sur lui',
+      }, 'Supprimer')),
+    field('Barre d\'onglets', select('fa-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
+      (v) => set({ side: v === 'top' ? null : v })), 'Où sont les onglets. Cachée : seule la variable liée change alors l\'onglet montré.'),
+    field('Variable de l\'onglet montré', select('fa-pages-var', bound ? bound.v.id : said, choices, (v) => set({ pageVar: v })), told),
+  ];
+}
+
 function elementSheet(rootEl, doc, it, titleLine) {
   const key = it.key;
   const set = (patch) => doc.change(() => doc.setPanelItem(key, patch));
+  const again = () => emit('selection');
+  // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
+  // fiche montre déjà plus haut.
+  const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(doc, patches), prefix: 'fa', again, skip });
   const text = (k, label, hint, multi = false) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => set({ [k]: v.trim() }), multi), hint);
   const number = (k, label, hint) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -1115,10 +1556,17 @@ function elementSheet(rootEl, doc, it, titleLine) {
       emit('selection');   // refusé, ou entouré d'espaces : le champ reprend son ID
     };
     put(rootEl,
-      titleLine(it.decor === 'frame' ? 'Cadre' : 'Texte', 'faceavant', 'la face-avant'),
+      titleLine(DECOR_NAMES[it.decor] || 'Décor', 'faceavant', 'la face-avant'),
       h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
       field('ID', textInput('fa-id', it.props.name ?? '', rename), 'Ce qui le désigne sur le diagramme : un nœud « Propriétés » le vise par son ID. Il ne se voit pas dans la fenêtre.'),
-      text('text', it.decor === 'frame' ? 'Titre' : 'Texte', 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
+      it.decor === 'tabs' ? null : text('text', it.decor === 'text' ? 'Texte' : 'Titre',
+        it.decor === 'panel' ? 'Écrit dans sa barre, en haut ; vide : le panneau n\'a pas de barre.' : 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
+      it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
+      it.decor === 'tabs' ? tabsFields(doc, it, set) : null,
+      it.decor === 'panel' ? h('p', { class: 'insp-hint', 'data-key': 'fa-panel-hint' },
+        'Un élément y entre quand on le lâche dedans, et en sort quand on le lâche sur la feuille. Le panneau se déplace par son bord ou sa barre.') : null,
+      holderFields(doc, it),
+      look(it.decor === 'text' ? ['size', 'bold'] : []),
       h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
     return;
   }
@@ -1173,7 +1621,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
   // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère (elementfields.js).
-  if (!plot) put(rootEl, extraFields(it, { set, prefix: 'fa', again: () => emit('selection') }));
+  if (!plot) put(rootEl, extraFields(it, { set, prefix: 'fa', again }));
   if (plot) graphSheet(rootEl, doc, it, { set, text, number });
   if (it.type === 'string') put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
     (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
@@ -1188,9 +1636,11 @@ function elementSheet(rootEl, doc, it, titleLine) {
     global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent.'
       : 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
   }
+  put(rootEl, holderFields(doc, it));
+  put(rootEl, look());
   put(rootEl, h('div', { class: 'insp-actions' },
     shownOnDiagram(doc, it) ? h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme') : null,
     global ? h('button', { type: 'button', 'data-key': 'fa-globals', onclick: () => openGlobals(doc.project) }, 'Variables globales') : null,
-    it.item && Number.isFinite(it.item.x) ? h('button', { type: 'button', onclick: () => set({ x: null, y: null, w: null, h: null }) }, 'Remettre à sa place') : null,
+    it.item && Number.isFinite(it.item.x) ? h('button', { type: 'button', onclick: () => set(OFFICE) }, 'Remettre à sa place') : null,
     h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Retirer de la face-avant')));
 }

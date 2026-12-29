@@ -1,0 +1,138 @@
+{
+  "format": 42,
+  "description": "Un compteur que pilotent deux barres de menus, dessinées dans l'onglet « Vue web » (sous le projet) : celle du haut, couchée, avec ses menus « Fichier », « Compteur » et « Aide » ; celle de gauche, debout, dont le menu se déroule vers la droite. Chaque article choisi écrit son nom dans la variable « choix » : le diagramme le lit, agit — « plus », « moins », « zero », « quitter » —, puis vide la variable pour attendre le choix suivant. « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "choix", "type": "string", "scope": "local", "default": ""},
+    {"id": "v2", "name": "compteur", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v3", "name": "dernier choix", "type": "string", "scope": "out", "default": ""},
+    {"id": "v4", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "choix reçus", "type": "i32", "scope": "out", "default": 0}
+  ],
+  "panel": {"items": [
+    {"var": "v2", "x": 40, "y": 40},
+    {"var": "v3", "x": 40, "y": 110, "w": 240},
+    {"var": "v5", "x": 40, "y": 180},
+    {"var": "v4", "x": 40, "y": 260, "style": "button", "action": "latch-release", "text": "Arrêter"}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : deux barres de menus, collées en haut et à gauche de la fenêtre. Leur variable est « choix », un texte : chaque article choisi y écrit son nom. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 100, "w": 980, "h": 860, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "À chaque tour, le diagramme lit « choix » une seule fois : le nom de l'article que la fenêtre y a écrit, ou rien. Chaque comparaison décide d'un cas."}},
+            {"id": "b1", "type": "var", "x": 40, "y": 90, "props": {"var": "v1", "access": "read"}},
+            {"id": "b2", "type": "const.string", "x": 40, "y": 150, "props": {"value": "plus"}},
+            {"id": "b3", "type": "cmp.eq", "x": 240, "y": 100},
+            {"id": "b4", "type": "case", "x": 400, "y": 70, "w": 430, "h": 100, "props": {"shown": 0}, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "p1", "type": "var", "x": 30, "y": 40, "props": {"var": "v2", "access": "read"}},
+                  {"id": "p2", "type": "num.inc", "x": 180, "y": 36},
+                  {"id": "p3", "type": "var", "x": 280, "y": 40, "props": {"var": "v2", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w1", "from": ["p1", "out"], "to": ["p2", "x"]},
+                  {"id": "w2", "from": ["p2", "out"], "to": ["p3", "in"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b5", "type": "const.string", "x": 40, "y": 280, "props": {"value": "moins"}},
+            {"id": "b6", "type": "cmp.eq", "x": 240, "y": 230},
+            {"id": "b7", "type": "case", "x": 400, "y": 200, "w": 430, "h": 100, "props": {"shown": 0}, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "m1", "type": "var", "x": 30, "y": 40, "props": {"var": "v2", "access": "read"}},
+                  {"id": "m2", "type": "num.dec", "x": 180, "y": 36},
+                  {"id": "m3", "type": "var", "x": 280, "y": 40, "props": {"var": "v2", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w3", "from": ["m1", "out"], "to": ["m2", "x"]},
+                  {"id": "w4", "from": ["m2", "out"], "to": ["m3", "in"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b8", "type": "const.string", "x": 40, "y": 410, "props": {"value": "zero"}},
+            {"id": "b9", "type": "cmp.eq", "x": 240, "y": 360},
+            {"id": "b10", "type": "case", "x": 400, "y": 330, "w": 430, "h": 100, "props": {"shown": 0}, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "z1", "type": "const.i32", "x": 60, "y": 40, "props": {"value": 0}},
+                  {"id": "z2", "type": "var", "x": 280, "y": 40, "props": {"var": "v2", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w5", "from": ["z1", "out"], "to": ["z2", "in"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b11", "type": "const.string", "x": 40, "y": 760, "props": {"value": "quitter"}},
+            {"id": "b12", "type": "cmp.eq", "x": 240, "y": 710},
+            {"id": "b13", "type": "const.string", "x": 40, "y": 590, "props": {"value": ""}},
+            {"id": "b14", "type": "cmp.ne", "x": 240, "y": 540},
+            {"id": "b15", "type": "case", "x": 400, "y": 500, "w": 520, "h": 170, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 80}], "frames": [
+              {
+                "nodes": [
+                  {"id": "r0", "type": "comment", "x": 20, "y": 12, "props": {"text": "Un article est arrivé : le montrer, le compter, puis vider « choix » pour attendre le suivant."}},
+                  {"id": "r1", "type": "var", "x": 60, "y": 70, "props": {"var": "v3", "access": "write"}},
+                  {"id": "r2", "type": "var", "x": 220, "y": 70, "props": {"var": "v5", "access": "read"}},
+                  {"id": "r3", "type": "num.inc", "x": 350, "y": 66},
+                  {"id": "r4", "type": "var", "x": 420, "y": 110, "props": {"var": "v5", "access": "write"}},
+                  {"id": "r5", "type": "const.string", "x": 60, "y": 126, "props": {"value": ""}},
+                  {"id": "r6", "type": "var", "x": 220, "y": 130, "props": {"var": "v1", "access": "write"}}
+                ],
+                "wires": [
+                  {"id": "w6", "from": ["b15", "t1"], "to": ["r1", "in"]},
+                  {"id": "w7", "from": ["r2", "out"], "to": ["r3", "x"]},
+                  {"id": "w8", "from": ["r3", "out"], "to": ["r4", "in"]},
+                  {"id": "w9", "from": ["r5", "out"], "to": ["r6", "in"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b16", "type": "var", "x": 240, "y": 800, "props": {"var": "v4", "access": "read"}},
+            {"id": "b17", "type": "bool.or", "x": 400, "y": 730},
+            {"id": "b18", "type": "const.i32", "x": 700, "y": 730, "props": {"value": 20}},
+            {"id": "b19", "type": "time.wait", "x": 820, "y": 720}
+          ],
+          "wires": [
+            {"id": "w10", "from": ["b1", "out"], "to": ["b3", "x"]},
+            {"id": "w11", "from": ["b2", "out"], "to": ["b3", "y"]},
+            {"id": "w12", "from": ["b3", "out"], "to": ["b4", "sel"]},
+            {"id": "w13", "from": ["b1", "out"], "to": ["b6", "x"]},
+            {"id": "w14", "from": ["b5", "out"], "to": ["b6", "y"]},
+            {"id": "w15", "from": ["b6", "out"], "to": ["b7", "sel"]},
+            {"id": "w16", "from": ["b1", "out"], "to": ["b9", "x"]},
+            {"id": "w17", "from": ["b8", "out"], "to": ["b9", "y"]},
+            {"id": "w18", "from": ["b9", "out"], "to": ["b10", "sel"]},
+            {"id": "w19", "from": ["b1", "out"], "to": ["b14", "x"]},
+            {"id": "w20", "from": ["b13", "out"], "to": ["b14", "y"]},
+            {"id": "w21", "from": ["b14", "out"], "to": ["b15", "sel"]},
+            {"id": "w22", "from": ["b1", "out"], "to": ["b15", "t1"]},
+            {"id": "w23", "from": ["b1", "out"], "to": ["b12", "x"]},
+            {"id": "w24", "from": ["b11", "out"], "to": ["b12", "y"]},
+            {"id": "w25", "from": ["b12", "out"], "to": ["b17", "x"]},
+            {"id": "w26", "from": ["b16", "out"], "to": ["b17", "y"]},
+            {"id": "w27", "from": ["b17", "out"], "to": ["n1", "stop"]},
+            {"id": "w28", "from": ["b18", "out"], "to": ["b19", "ms"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

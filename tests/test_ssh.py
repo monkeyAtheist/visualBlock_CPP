@@ -439,7 +439,7 @@ def test_format_24(tmp_path):
             assert json.load(f)["format"] < 22
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 48, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 47 : le nœud « Propriétés » de l'IHM
+        json.dump({"format": 49, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 48 : un panneau, des onglets sur la face-avant
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

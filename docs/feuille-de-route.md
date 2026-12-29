@@ -134,7 +134,7 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
 
 | | Lot | État |
 | --- | --- | --- |
-| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` le 29, sans numéro de version encore** (`DemoEvenements`) |
+| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, dans `main` depuis le 29, sans numéro de version encore** (`DemoEvenements`) |
 | 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée ; puis, sur ses retours du même jour, un ID pour chaque élément, un nœud réduit à celui de sa cible, une croix par ligne | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** (`DemoProprietes`) ; ses retours, **faits le même jour, sur une branche** |
 | 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur agit sur un élément ; les événements propres à un élément — clic, double clic, touche, focus, souris — ; le nœud « Méthode » | à faire |
 | 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
@@ -154,13 +154,12 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
   13 h 24, un ID par élément, des libellés courts, une croix par ligne et un bloc plus petit, dont l'aspect dise s'il
   vise une variable ou un décor : fait (décisions 190 à 199). Une propriété est la clé d'un réglage dans la table des
   éléments (`resources/ihm.elements.json`, lot 5.1) : un réglage nouveau du designer devient une propriété sans travail
-  de plus. Une constante câblée sur un choix ou une couleur propose ses valeurs (demande du 11 décembre). Il en reste, à
-  poser par celui des lots qui sera fusionné le second : « grisé » (`dimmed`) et « invisible », qui arrivent dans la
-  table avec l'apparence des éléments (lot 5.3) — la page appelle alors `applyLook` sur l'élément qu'elle vient de
-  redessiner, et le décor « texte » d'une face-avant prend les réglages de son étiquette — ; les conteneurs du lot 5.4,
-  où un élément est dans la fenêtre si son panneau ou son onglet y est. La fenêtre de bureau (SDL) lit les réglages
-  écrits depuis que les deux lots sont réunis (29 décembre, décision 303). Et, s'il les demande : les réglages de la
-  fenêtre elle-même (son titre, sa taille), ceux qui sont des listes (les zones de couleur), une page écrite à la main.
+  de plus. Une constante câblée sur un choix ou une couleur propose ses valeurs (demande du 11 décembre). Depuis que
+  les lots 5.3 à 5.5 y sont réunis (29 décembre, décisions 167 à 169), « Grisé », « Invisible » et toute l'apparence
+  s'écrivent de même, un panneau, des onglets et une barre de menus aussi, sans toucher à ce qu'ils contiennent. La
+  fenêtre de bureau (SDL) lit les réglages écrits (décision 303) ; ceux qu'elle ne dessine pas encore sont un
+  avertissement sur le nœud. Il en reste, s'il les demande : les réglages de la fenêtre elle-même (son titre, sa
+  taille), ceux qui sont des listes (les zones de couleur, les menus d'une barre), une page écrite à la main.
 - 4.3, les VI de rappel : dans la fiche d'un élément, un champ « Au changement » reçoit un VI du projet (la clé `on` du
   modèle, réservée à cela) ; ce VI reçoit la source, la valeur, l'ancienne valeur et l'instant par des entrées reconnues
   à leur nom. Trois blocs font tourner l'ensemble, d'après ceux de CVI : « Exécuter l'IHM » (`RunUserInterface`),
@@ -169,9 +168,10 @@ ou des VI de rappel ; elle a été retirée avant sa réponse, et le nœud est p
   élément demandent à chaque page de les annoncer, IHM par IHM. Le nœud « Méthode » — donner le focus à un champ,
   effacer un graphe, fermer la fenêtre, la mettre au premier plan — demande un canal d'ordres vers la fenêtre, sur le
   modèle des boîtes de dialogue.
-- 4.4, la suite : à mesure que le lot 5 apporte des contrôles — onglets, tableur, arbre, menus —, leurs propriétés et
-  leurs événements (onglet changé, cellule changée, ligne choisie, article de menu choisi) ; la fenêtre de bureau à
-  parité ; les références d'éléments, qui servent à écrire un sous-VI valable pour plusieurs éléments.
+- 4.4, la suite : à mesure que le lot 5 apporte des contrôles — tableur, arbre —, leurs propriétés et leurs événements
+  (cellule changée, ligne choisie). Les onglets, les panneaux et les menus ont déjà les leurs : leurs réglages par le
+  nœud « Propriétés » ; l'onglet changé et l'article choisi par leur variable, en « valeur changée ». La fenêtre de
+  bureau à parité ; les références d'éléments, qui servent à écrire un sous-VI valable pour plusieurs éléments.
 
 **Où.** Fait pour 4.1 : le runtime (`resources/panel_events.h`, `fl_events.h` ; `panel_transport.cpp`, où `/set` passe
 par `userAssign`), le nœud `event` du cœur (`src/model.cpp`, `analysis.cpp`, `codegen.cpp`), `web/js/structures.js`, le
@@ -183,12 +183,11 @@ les pages `sheet.js`, `viewsheet.js`, `ihm.js`, `vue.js`, `face.js` ; le format 
 
 **À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui, et du nœud
 « Propriétés » dans son nouvel aspect. Si l'ordre lui allait — le nœud « Propriétés » avant les VI de rappel : il ne l'a
-pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages
-de la fiche — la valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur
-hors bornes doit être une erreur plutôt qu'une valeur ramenée. Pour les VI de rappel : quels événements d'un élément
-d'abord, et si un même VI peut servir
-plusieurs éléments. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur
-ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui
+pas choisi. Pour le nœud « Propriétés » : s'il lui faut des propriétés qui ne sont pas des réglages de la fiche — la
+valeur écrite avec son événement, le focus, le titre ou la taille de la fenêtre — et si une valeur hors bornes doit être
+une erreur plutôt qu'une valeur ramenée. Pour les VI de rappel : quels événements d'un élément d'abord, et si un même VI
+peut servir plusieurs éléments. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre
+de navigateur ne le permet pas, une fenêtre de bureau le pourrait. Et ce que les lots 4.1 et 4.2 ont choisi sans lui
 (`docs/face-avant.md`, décisions 117 à 136, puis 170 à 189 et 194 à 199).
 
 ### Lot 5 — les éléments avancés et les graphes
@@ -203,10 +202,10 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | | Lot | État |
 | --- | --- | --- |
 | 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, dans `main` le soir même, sans numéro de version encore** (`DemoTableauDeBord`) |
-| 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
-| 5.3 | L'apparence et l'état de chaque élément : police, couleurs, bordure ; grisé, invisible | à faire |
-| 5.4 | Des onglets à contenu, et plusieurs panneaux dans une vue, à la façon de CVI | à faire |
-| 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
+| 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, dans `main` depuis le 29, sans numéro de version encore** |
+| 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau ne les dessine pas encore, et en avertit |
+| 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), dans `main` le même jour, sans numéro de version encore** ; une fenêtre de bureau ne les dessine pas encore, et refuse une vue qui en a |
+| 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), dans `main` le même jour, sans numéro de version encore** ; la face-avant d'un VI suit ; une fenêtre de bureau ne la dessine pas encore, et refuse une vue qui en a une |
 | 5.6 | Un tableur et un arbre | à faire |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
@@ -215,15 +214,30 @@ part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propri
 bureau (SDL).
 
 **Contenu.**
-- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1). Restent les onglets à contenu (lot 5.4 ; la
-  vue web a ses écrans et sa barre d'écrans depuis le 27 décembre : lot 6), la table (un tableau de clusters réglé case
+- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau et les onglets aussi, dans
+  une vue web et sur la face-avant (lot 5.4, le 29 décembre). Restent la table (un tableau de clusters réglé case
   par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de tabulation sur la
   face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition, eux, y sont depuis
   le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons
   radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une glissière, une échelle
   logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant le lot 5.2 : la plus
   petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe dans la fenêtre,
-  aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger.
+  aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger. Et en faisant
+  le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le souligné ; le style du
+  trait d'une bordure ; une taille et une graisse pour le libellé ; une apparence par état (une couleur à vrai, une autre
+  à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments. Et en faisant le lot 5.4 : un panneau que
+  celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les deux réponses de la carte
+  du 29 décembre qu'il n'a pas choisies — ; un conteneur dont le contenu défile ; un élément sur plusieurs onglets ; un
+  onglet grisé ou caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on ajoute ou qu'on réordonne
+  pendant l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu. Et,
+  pour la face-avant : un élément ajouté droit dans un conteneur depuis le menu de la feuille ; copier ou dupliquer un
+  conteneur ; une variable locale qui dit l'onglet sans être posée ; un exemple qui montre une face-avant à conteneurs.
+  Et en faisant le lot 5.5 : un article qui agit comme un bouton, avec sa propre variable, pour tous ou au choix de
+  chacun — les deux réponses de la carte du 29 décembre, 8 h 23, qu'il n'a pas choisies — ; des sous-menus ; une case
+  cochée, une icône, un raccourci, une lettre soulignée dans un menu ; un menu au clic droit sur un élément ; un article
+  que le diagramme grise, cache ou renomme pendant l'exécution ; une barre de menus qui pousse les autres éléments au
+  lieu de les couvrir, et qui suit la fenêtre du programme quand on l'agrandit ; une fonction de `filaire` qui choisit
+  un article.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -236,13 +250,49 @@ de `vue.ihm.json` où elle arrive), puis se dessine dans `web/js/elements.js` ; 
 `web/js/elementfields.js`, qui sert les deux fiches ; `tests/test_elements.py` tient la table et le dessin d'accord.
 Ranger : les calculs et les lignes des menus sont dans `web/js/viewgeom.js`, que l'éditeur d'une vue (`designer.js`) et
 la face-avant (`face.js`) appellent ; un geste de plus s'y ajoute une fois, et paraît aux quatre endroits des deux.
+L'apparence et l'état : un réglage de plus se déclare dans la table (sa clé, et les formes qui le prennent), se calcule
+dans `web/js/scale.js` (`lookOf` : une classe, une variable), se dessine dans `web/style.css` (« L'apparence et l'état
+réglés d'un élément ») et se règle dans `web/js/elementfields.js` (`lookFields`, pour les deux fiches et pour celle de
+plusieurs éléments) ; `tests/test_ui_apparence.py` dessine chaque forme avec chaque réglage et compare à la table.
+`applyLook` (`web/js/elements.js`) pose le tout sur un élément et se rappelle : c'est ce que le lot 4 appellera pour
+changer un réglage depuis le diagramme.
+Un conteneur : ses deux décors et ses clés sont dans la table (`panel`, `tabs` ; `in`, `page`, `pages`, `side`) ; il se
+dessine dans `web/js/sheet.js` (`holderNode`, `holdFor`, `dressHolder`, que `web/js/viewsheet.js` réexporte ; `drawView`
+pour une vue, `fillSheet` pour une face-avant) et `web/style.css` (« Un panneau, des onglets ») ; il vit dans
+`web/js/vue.js` (`startTabs`) pour une vue, dans `web/js/sheet.js` (`wireTabs`, `holdTabs`) pour une face-avant ; il se
+lit dans `src/view.cpp` (`readHolders`) et, pour une face-avant, dans `src/model.cpp` (`settlePanelHolders` : le format
+48 des VI) ; ses gestes sont dans `web/js/designer.js` et dans `web/js/face.js`. Quatre suites le tiennent, mesures de
+l'intérieur comprises (`docs/architecture.md` § 4, « Panneau, onglets ») : `tests/test_vue_conteneurs.py`,
+`tests/test_ui_vue_conteneurs.py`, `tests/test_face_conteneurs.py`, `tests/test_ui_face_conteneurs.py`. Sur une
+face-avant, la variable de l'onglet montré est `pageVar`, et non `var` (§ 4, « Un panneau, des onglets sur la
+face-avant »).
+Une barre de menus, dans une vue web : son décor et ses clés sont dans la table (`menu` ; `menus`, `dock`) ; elle se
+dessine dans `web/js/sheet.js` (`menuNode`, `unfoldIn` ; `wireMenu` la fait vivre : dérouler, le clavier, l'article
+choisi) et `web/style.css` (« Une barre de menus ») ; `web/js/vue.js` (`startMenus`) règle sa variable et mène aux
+écrans. La géométrie du collage est là aussi (`dockedRect`, `isDocked`, `eachBarRoom`, `menuThickness`), sans rien de la
+page ; c'est `web/js/designer.js` qui colle : tout geste y passe par `changeView`, qui remet à son bord chaque barre
+collée que le geste n'a pas lui-même déplacée. Elle se lit dans `src/view.cpp` (`readMenus` ; `viewLinks` pour sa
+variable). Deux suites la tiennent, mesures comprises (`docs/architecture.md` § 4, « Barre de menus ») :
+`tests/test_vue_menus.py`, `tests/test_ui_vue_menus.py`. La face-avant d'un VI ne l'a pas encore : le format 49 des VI
+lui est gardé.
 
-**À lui demander.** L'ordre des lots 5.3 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
-de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : ce qu'il attend de CVI — des panneaux
-rangés dans la fenêtre, qu'on montre et qu'on cache, ou des fenêtres à part. Pour la barre de menus : ce que fait un
-article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que les lots 5.1 et 5.2 ont choisi
+**À lui demander.** Pour le tableur et l'arbre : quelles données ils montrent — un tableau
+de clusters, un tableau à deux dimensions, un dictionnaire. Les deux cartes du 29 décembre ont leur réponse, donnée le
+même jour à 10 h 36 et 10 h 37 : un panneau est une zone fixe, un article de menu écrit son nom dans une variable de
+texte — ce qui était fait. Et ce que les lots 5.1 et 5.2 ont choisi
 sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
-la même, et l'élément seul qui se centre dans la fenêtre.
+la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5.3 a choisi (décisions 147 à 166) : « style »
+lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce
+qui lui était annoncé. Et ce que le lot 5.4 a choisi (décisions 220 à 245) : un élément sur un seul onglet ; rien ne
+défile dans un conteneur, et ce qui dépasse est coupé ; un conteneur neuf arrive derrière ce qui est dessiné ; l'ordre
+de tabulation réglé onglet par onglet ; « classeur », le nom donné à des onglets. Et, pour la face-avant (décisions 250
+à 268) : la variable de l'onglet montré se prend parmi celles que la face-avant montre ; supprimer un conteneur retire
+de la face-avant ses entrées et ses sorties, qui se remettent par le menu ; un conteneur passe derrière les éléments
+de la feuille.
+Et ce que le lot 5.5 a choisi (décisions 269 à 290, hors la 270, qui est sa réponse) : la variable de l'article choisi,
+que la boucle de l'exemple vide après l'avoir lue ; une barre qui couvre ce qui est sous elle, et que l'éditeur colle à
+son bord ; plusieurs barres collées qui se partagent les bords dans l'ordre du dessin ; pas de sous-menus ; la vue web
+d'abord, la face-avant ensuite.
 
 ### Lot 6 — la vue web
 

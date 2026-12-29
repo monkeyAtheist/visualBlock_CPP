@@ -6,7 +6,7 @@ de l'utilisateur (perso.css, perso.js) ; la fenêtre à sa taille ou à l'échel
 n'attrape, le programme qui s'en va ; l'exemple DemoVueDessinee. Dans l'éditeur : l'onglet « Vue web » — sa palette, son
 canevas, sa fiche —, poser, lier, déplacer, redimensionner, choisir, copier, aligner, annuler, enregistrer ; la fiche d'un
 élément et celle de la fenêtre ; le décor ; la vue dessinée et la page écrite à la main ; l'onglet « Erreurs », qui parle
-de la vue avant qu'elle soit enregistrée ; F5 ; l'aide.
+de la vue avant qu'elle soit enregistrée ; F5 ; le canevas, qui a toutes les règles de style de la fenêtre ; l'aide.
 
 Ce que le cœur lit, vérifie et génère d'une vue dessinée est dans tests/test_vue_dessinee.py ; la page écrite à la main,
 filaire.js et « IHM du programme », dans tests/test_ui_vue_web.py.
@@ -487,7 +487,7 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["big", "indicator", "Grand afficheur"], ["bar", "indicator", "Barre"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"],
            ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"], ["list", "indicator", "Liste"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
-           ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
+           ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
 
 
 def ouvre_la_vue(page, nom):
@@ -596,7 +596,7 @@ def test_l_onglet_de_la_vue_web(atelier):
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Écrans"]
+    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
     assert page.locator('.vd-side [data-key="vd-no-globals"]').inner_text() == "Le projet n'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales »."
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "1"], ["tours", "tours", "1"],
@@ -807,8 +807,8 @@ def test_deplacer_redimensionner_choisir(atelier):
     expect(fiche(page, "vi-kind")).to_have_value("bar")
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
-        "Ajouter un texte", "Ajouter un cadre", "Ajouter une image…", "Ajouter un bloc de HTML", "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal",
-        "Créer une variable…", "Ordre de tabulation"]
+        "Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets", "Ajouter une barre de menus", "Ajouter une image…", "Ajouter un bloc de HTML",
+        "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal", "Créer une variable…", "Ordre de tabulation"]
     page.locator(".menu > .menu-item", has_text="Ajouter un cadre").click()
     expect(fiche(page, "vi-id")).to_have_value("cadre1")
     assert canevas(page)["places"]["cadre1"] == [380, 400, 240, 160]                        # sous le pointeur, au milieu de sa largeur
@@ -932,11 +932,16 @@ def test_le_menu_edition_agit_sur_la_vue(atelier):
 
 
 def fiche_refaite(page, geste):
-    """Fait un geste qui change le modèle, et attend que la fiche ait été reconstruite : elle l'est de façon différée, et
-    une case cochée avant cela le serait dans la fiche d'avant."""
+    """Fait un geste qui change le modèle, et attend que la fiche ait été reconstruite d'après lui : elle l'est de façon
+    différée (un minuteur sans délai : schedule, inspector.js), et une case cochée avant cela le serait dans la fiche
+    d'avant. La marque dit que la fiche a été refaite, pas que ce geste l'a fait refaire : elle l'est aussi quand
+    revient la vérification du geste d'avant, près de deux cents millisecondes après lui, et un geste long — un élément
+    qu'on tire — la voit alors refaite avant d'avoir rien changé. D'où le minuteur de la fin, posé dans la page après le
+    geste, sans délai lui non plus : il passe après celui que le geste a fait poser à la fiche."""
     page.evaluate("() => { document.querySelector('#inspector').firstElementChild.dataset.ancienne = '1'; }")
     geste()
     expect(page.locator("#inspector > [data-ancienne]")).to_have_count(0)
+    page.evaluate("() => new Promise((fait) => setTimeout(fait, 0))")
 
 
 def barre_inactive(page):
@@ -1185,19 +1190,22 @@ def test_le_decor_de_la_vue(atelier, tmp_path):
     vu = canevas(page)
     assert vu["places"]["libelle1"][:2] == [20, 180] and (vu["titre"], vu["sorte"]) == ("Texte", "Décor de la vue")
     assert fiche_lue(page, "vi-text", "vi-size", "vi-bold", "vi-align", "vi-color", "vi-var", "vi-kind") == ["Texte", "", "", "", "", None, None]
-    assert [choix_de(page, cle) for cle in ("vi-bold", "vi-align")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"]]
+    assert [choix_de(page, cle) for cle in ("vi-bold", "vi-align", "vi-color")] == [["Gras", "Normal"], ["À gauche", "Centré", "À droite"],
+                                                                                    ["Celle de la fenêtre", "Vert", "Rouge", "Orange", "Bleu", "Autre…"]]
     regle(page, "vi-text", "Mesures\ndu banc")
     regle(page, "vi-size", "22")
     regle(page, "vi-bold", "0")
     regle(page, "vi-align", "center")
-    regle(page, "vi-color", "#c00")
+    regle(page, "vi-color", "#")                                        # « Autre… » : une couleur qu'on écrit
+    expect(fiche(page, "vi-color-hex")).to_have_value("#808080")
+    regle(page, "vi-color-hex", "#c00")
     regle(page, "vi-w", "200")
     expect(pose(page, "libelle1")).to_have_css("width", "200px")
     assert pose(page, "libelle1").locator(".fd-text").evaluate("(e) => [e.textContent, e.style.fontSize, e.style.fontWeight, e.style.textAlign, e.style.color]") == [
         "Mesures\ndu banc", "22px", "400", "center", "rgb(204, 0, 0)"]
-    regle(page, "vi-color", "rouge")
+    regle(page, "vi-color-hex", "rouge")
     expect(page.locator(".toast")).to_have_text("Une couleur s'écrit « #c00000 », ou « #c00 ».")
-    expect(fiche(page, "vi-color")).to_have_value("#c00")
+    expect(fiche(page, "vi-color-hex")).to_have_value("#c00")
     # Un cadre, et son titre.
     page.locator('.vd-pal[data-kind="frame"]').click()
     expect(fiche(page, "vi-id")).to_have_value("cadre1")
@@ -1495,8 +1503,8 @@ def test_centrer_et_donner_la_meme_taille(atelier):
 
 def rangs(page):
     """Les pastilles de l'ordre de tabulation, sur le canevas : {nom: rang, ou « · » pour un élément qui n'en a pas}."""
-    return page.evaluate("""() => Object.fromEntries([...%s.querySelectorAll('.vd-sheet .vue-item')].filter((b) => b.querySelector('.vd-rank'))
-        .map((b) => [b.dataset.key, b.querySelector('.vd-rank').textContent]))""" % ARBRE)
+    return page.evaluate("""() => Object.fromEntries([...%s.querySelectorAll('.vd-sheet .vue-item')].filter((b) => b.querySelector(':scope > .vd-rank'))
+        .map((b) => [b.dataset.key, b.querySelector(':scope > .vd-rank').textContent]))""" % ARBRE)
 
 
 def rangs_du_modele(d):
@@ -1867,6 +1875,48 @@ def test_le_modele_change_ailleurs(atelier_qui_refuse):
     ouvre_la_vue(page, "Compteur")
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(5)
     assert not canevas(page)["modifie"] and len(sur_le_disque(d)["items"]) == 5
+
+
+# Les règles de style.css et de vue.css que leur copie dans l'arbre du canevas ne rend pas entières, et qui peuvent le
+# rester : celles de l'écran de l'éditeur — la palette de l'onglet, la bibliothèque, un type, l'hôte de l'arbre —, que le
+# canevas ne dessine jamais.
+HORS_DU_CANEVAS = {".lib-fn", ".type-card", ".vs-check::before", ".vs-tank::before", ".vs-thermo::before", ".vs-goto::before", ".vd-page"}
+COPIE = """() => { const arbre = %s, perdues = [];
+  ['style.css', 'vue.css'].forEach((nom, i) => {
+    const de = [...document.styleSheets].find((x) => x.href && new URL(x.href).pathname.endsWith('/' + nom));
+    const va = (regles, copies, ou) => {
+      if (regles.length !== copies.length) { perdues.push([nom, ou, ['le nombre de règles']]); return; }
+      [...regles].forEach((r, k) => { const c = copies[k];
+        if (r.style) { const la = new Set(c.style ? [...c.style] : []);
+          const manque = [...r.style].filter((p) => !la.has(p) || c.style.getPropertyValue(p) !== r.style.getPropertyValue(p) || c.style.getPropertyPriority(p) !== r.style.getPropertyPriority(p));
+          if (manque.length) perdues.push([nom, r.selectorText || r.keyText || '', manque]); }
+        if (r.cssRules?.length) va(r.cssRules, c.cssRules || [], r.selectorText || r.conditionText || r.name || ''); }); };
+    if (!de) perdues.push([nom, '', ['la feuille']]); else va(de.cssRules, arbre.adoptedStyleSheets[i].cssRules, ''); });
+  const lu = (noeud, faux) => { const c = getComputedStyle(noeud, faux); return faux ? [c.borderTopWidth, c.borderRightWidth, c.borderBottomWidth, c.borderLeftWidth, c.borderRightStyle]
+                                                                                    : [c.fontSize, c.fontWeight, c.fontVariantNumeric]; };
+  return { perdues, regles: ['style.css', 'vue.css'].map((nom, i) => arbre.adoptedStyleSheets[i].cssRules.length),
+           la: arbre.querySelector('.lib-fn, .type-card, [class*="vs-"], .vd-page') !== null,
+           cadran: lu(arbre.querySelector('[data-key=cadran] .fe-dial-value')), coche: lu(arbre.querySelector('[data-key=coche] .fe-check'), '::after') }; }""" % ARBRE
+
+
+def test_le_canevas_a_toutes_les_regles_de_la_fenetre(atelier):
+    """Le canevas dessine la vue avec les feuilles de la fenêtre du programme, recopiées dans son arbre règle par règle,
+    telles que le navigateur les récrit. Or il ne sait pas récrire un raccourci écrit avec une variable (« font »,
+    « border ») dont la même règle redit un morceau : il le perd, et l'élément se dessine sur le canevas autrement que dans
+    la fenêtre — un cadran y écrivait sa valeur en petit, une case cochée y perdait sa coche (0.62). Aucune règle de
+    style.css ni de vue.css ne perd donc une déclaration à la copie, hors celles de l'écran de l'éditeur, que le canevas ne
+    dessine pas ; et le cadran et la case s'y dessinent comme dans la fenêtre."""
+    srv, page, _ = atelier
+    modele = {"format": 4, "window": {"w": 640, "h": 480}, "items": [{"id": "cadran", "kind": "gauge", "var": "mesure", "x": 20, "y": 20},
+                                                                      {"id": "coche", "kind": "check", "var": "marche", "x": 300, "y": 20}]}
+    dessine_dans(srv, page, modele, vis={"Main": ([], [], [var("mesure", "mesure", "f64", "out", 0), var("marche", "marche", "bool", "in", True)])})
+    expect(pose(page, "coche").locator(".fe.on")).to_have_count(1)
+    lu = page.evaluate(COPIE)
+    assert min(lu["regles"]) > 100, lu["regles"]                                                     # les deux feuilles sont là, entières
+    assert [r for r in lu["perdues"] if r[1] not in HORS_DU_CANEVAS] == [], lu["perdues"]
+    assert not lu["la"]                                                                              # et rien de l'écran de l'éditeur n'est dans le canevas
+    assert lu["cadran"] == ["24px", "700", "tabular-nums"]
+    assert lu["coche"] == ["0px", "3px", "3px", "0px", "solid"]
 
 
 def test_l_exemple_dans_l_editeur(atelier):

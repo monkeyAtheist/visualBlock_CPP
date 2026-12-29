@@ -7,7 +7,7 @@ import { toast, askConfirm } from './dialogs.js';
 import { on, emit } from './events.js';
 import { Doc, aimedAt, setGlobalsProvider } from './doc.js';
 import { shapeOf } from './plot.js';
-import { namesGlobal, screensOf } from './viewsheet.js';
+import { namesGlobal, screensOf, holdersOf } from './viewsheet.js';
 import {
   defaultValue, BASE_TYPES, ITEM_TYPES, splitType, isTypeName, hasItem, setNamedTypes, typeAbbr, cppType, isCluster, isGenericType,
 } from './types.js';
@@ -137,6 +137,8 @@ export class ViewPage {
     this.version = 0;
     this.goto = null;
     this.screen = '';      // l'écran que le canevas montre, pour une vue qui en a plusieurs ; '' : le premier
+    this.pages = new Map();   // pour des onglets (leur nom), celui dont le canevas montre le contenu ; rien : le premier
+    this.menus = new Map();   // pour une barre de menus (son nom), l'entrée que sa fiche règle (« 1 », « 1.0 ») ; rien : la première
     this.unsaved = false;
     this.pane = 'draw';
     this.texts = new Map();
@@ -607,9 +609,15 @@ function screenTouched(before, after) {
   if (fresh) return fresh;
   const items = (m) => new Map((Array.isArray(m?.items) ? m.items : []).filter((it) => it && typeof it.id === 'string').map((it) => [it.id, it]));
   const [a, b] = [items(before), items(after)];
-  const where = (it) => (now.includes(it.screen) ? it.screen : '');
-  for (const [id, it] of b) if (JSON.stringify(a.get(id)) !== JSON.stringify(it)) return where(it);
-  for (const [id, it] of a) if (!b.has(id)) return where(it);
+  // Ce qui est posé dans un panneau ou dans des onglets est sur l'écran de ce qui le contient, tout en haut.
+  const where = (m, map, it) => {
+    const inside = holdersOf(Array.isArray(m?.items) ? m.items : []);
+    let at = it;
+    for (let k = inside.get(at.id); k !== undefined && map.has(k); k = inside.get(at.id)) at = map.get(k);
+    return now.includes(at.screen) ? at.screen : '';
+  };
+  for (const [id, it] of b) if (JSON.stringify(a.get(id)) !== JSON.stringify(it)) return where(after, b, it);
+  for (const [id, it] of a) if (!b.has(id)) return where(before, a, it);
   return '';
 }
 

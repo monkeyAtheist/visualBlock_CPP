@@ -16,7 +16,7 @@
 import { h, s, put } from './util.js';
 import { createGraph } from './graph.js';
 import { plotStyles, seriesOf } from './plot.js';
-import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, angleOf, pointAt, arcPath, partAt } from './scale.js';
+import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, angleOf, pointAt, arcPath, partAt, lookOf, LOOK_CLASSES, LOOK_VARS } from './scale.js';
 import {
   splitType, isIntBase, isFloatBase, isEnum, enumValues, isCluster, isDict, isImage, isSound, isEditable, isMultiline, valueText,
   parseValue, defaultValue, intText, typeClass, isObject, isReference, isSession, isGenericType, isConcrete, valueHint, makeType, complexText,
@@ -195,6 +195,54 @@ export function createElement(spec, env) {
     get: made.get,
     graph: made.graph || null,
   };
+}
+
+// --- L'apparence et l'état réglés d'un élément --------------------------------------------------------------------------
+
+// Pose sur la boîte d'un élément — « .face-item », ou celle d'une page écrite à la main — ce que ses réglages disent de
+// son état (« dimmed », « invisible ») et de son apparence (police, lettres, fond, bordure : lookOf, scale.js), et en
+// retire ce qu'ils ne disent plus. On l'appelle à la naissance de l'élément (fillSheet, drawView, dressView), puis autant
+// qu'on veut, avec ses réglages du moment : quand le diagramme en change un, quand on a redessiné son corps.
+// editing : la feuille est celle d'un éditeur — un élément grisé ou invisible y reste à portée, pour qu'on le règle, et
+// la feuille de style y montre l'invisible, pâli.
+// Grisé ou invisible, c'est le corps de l'élément (« .fe », « .fd ») qui devient inerte — ni souris, ni clavier — et non
+// sa boîte : celle-ci, la page la rend inerte de son côté quand le diagramme a fini (vue.js). Sa valeur reste tenue à jour.
+// Et l'on ne rend la main qu'à un corps qu'on a rendu inerte ici : le bloc de HTML d'un canevas l'est d'office
+// (designer.js), et le reste quoi qu'on règle.
+const looks = new WeakMap();   // boîte -> ce qu'on y a posé, pour dire à un graphe que ses couleurs ont changé
+const stilled = new WeakSet(); // les corps rendus inertes ici
+
+export function applyLook(box, props, { editing = false } = {}) {
+  const look = lookOf(props);
+  for (const cls of LOOK_CLASSES) box.classList.toggle(cls, look.classes.includes(cls));
+  for (const name of LOOK_VARS) {
+    if (name in look.vars) box.style.setProperty(name, look.vars[name]);
+    else box.style.removeProperty(name);
+  }
+  const body = [...box.children].find((node) => node.classList.contains('fe') || node.classList.contains('fd'));
+  if (body && look.off && !editing) {
+    if (!body.inert) stilled.add(body);
+    body.inert = true;
+  } else if (body && stilled.delete(body)) body.inert = false;
+  // Un graphe lit ses couleurs et sa police une fois, sur lui-même : il les relit quand elles changent.
+  const said = JSON.stringify(look.vars);
+  if (looks.has(box) && looks.get(box) !== said) {
+    for (const graph of box.querySelectorAll('.fg')) graph.dispatchEvent(new Event('fl-theme'));
+  }
+  looks.set(box, said);
+  return look;
+}
+
+// Ce qu'un texte de décor règle sur ses lettres mêmes — leur taille, leur graisse, leur alignement, leur couleur
+// (« size », « bold », « align », « color ») —, sur une face-avant comme dans une vue.
+export function styleLabel(node, item) {
+  const size = Math.round(Number(item.size));
+  if (size >= 6 && size <= 400) node.style.fontSize = size + 'px';
+  if (item.bold === false) node.style.fontWeight = '400';
+  if (['left', 'center', 'right'].includes(item.align)) node.style.textAlign = item.align;
+  // Sa couleur : un des noms que chaque thème teint à sa façon, ou un code écrit.
+  if (colorOf(item.color)) node.style.color = colorOf(item.color);
+  return node;
 }
 
 // --- Graphe (0.60) ---------------------------------------------------------------------------------------------------

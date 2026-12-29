@@ -164,6 +164,55 @@ def test_ce_qu_une_fenetre_de_bureau_ne_montre_pas(atelier):  # noqa: F811
     assert fiche(page, "vi-desktop").count() == 0
 
 
+def test_ce_que_la_fenetre_de_bureau_ne_dessine_pas_encore(atelier):  # noqa: F811
+    """Un panneau et sa glissière, une barre de menus, des lettres et un état réglés : la fenêtre du navigateur les dessine,
+    et la fiche de la vue n'en dit rien. Avec une fenêtre de bureau, elle dit deux choses de plus, en avertissement : les
+    éléments avec lesquels le projet ne se compile pas, et ceux qu'elle montre sans leur état ni leur apparence. L'onglet
+    « Erreurs » dit de même, une ligne par élément. Au-delà de six éléments, la fiche en dit le nombre. Retirer le panneau et
+    la barre lève les erreurs ; annuler les rend ; revenir à la fenêtre du navigateur lève tout."""
+    srv, page, _ = atelier
+    dessine_dans(srv, page, {**VUE, "format": 6, "items": [
+        {"id": "titre", "kind": "label", "x": 20, "y": 40, "text": "Banc", "size": 18, "bold": True},
+        {"id": "boite", "kind": "panel", "x": 20, "y": 80, "w": 280, "h": 160, "text": "Réglages"},
+        {"id": "gain", "kind": "slider", "var": "gain", "in": "boite", "x": 10, "y": 10, "size": 16},
+        {"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 640, "h": 30, "dock": "top", "menus": [{"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir", "title": "Ouvrir"}]}]},
+        {"id": "arret", "kind": "button", "var": "arrêter", "x": 20, "y": 260, "text": "Arrêter", "dimmed": True}]})
+    notes = ("vw-desktop-later", "vw-desktop-look")
+    assert [fiche(page, cle).count() for cle in notes] == [0, 0] and erreurs_dites(page) == []
+    regle(page, "vw-kind", "desktop")
+    expect(fiche(page, "vw-desktop")).to_have_text(NOTE + "Cette vue n'en a pas.")
+    expect(fiche(page, "vw-desktop-later")).to_have_text("Elle ne dessine pas encore les panneaux, les onglets ni les barres de menus : avec « boite », « menus », le projet ne se compile pas. "
+                                                         "Choisissez la fenêtre du navigateur, ou retirez ces éléments.")
+    expect(fiche(page, "vw-desktop-look")).to_have_text("Elle ne dessine pas encore l'état ni l'apparence d'un élément (« Grisé », « Police », « Couleur du fond »…) : elle montre sans ces "
+                                                        "réglages « gain », « arret ».")
+    assert all("warn" in fiche(page, cle).get_attribute("class") for cle in notes)
+    expect(page.locator(".diag")).to_have_count(4)
+    vue_ = "La vue web « principale » : "
+    refus = " : la fenêtre de bureau ne dessine pas encore les panneaux, les onglets ni les barres de menus. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cet élément."
+    laisse = " : la fenêtre de bureau ne dessine pas encore son réglage "
+    dites = sorted(erreurs_dites(page))
+    assert dites == sorted([["erreur", vue_ + "« boite », un panneau" + refus], ["erreur", vue_ + "« menus », une barre de menus" + refus],
+                            ["avertissement", vue_ + "« gain », une glissière" + laisse + "« Taille des lettres ». Elle montre l'élément sans lui."],
+                            ["avertissement", vue_ + "« arret », un bouton" + laisse + "« Grisé ». Elle montre l'élément sans lui."]]), dites
+    # Retirer la barre, puis le panneau, qui emporte sa glissière.
+    for cle in ("menus", "boite"):
+        choisit(page, cle)
+        page.keyboard.press("Delete")
+        expect(page.locator(f'.vd-sheet .vue-item[data-key="{cle}"]')).to_have_count(0)
+    expect(fiche(page, "vw-desktop-later")).to_have_count(0)
+    expect(fiche(page, "vw-desktop-look")).to_contain_text("elle montre sans ces réglages « arret ».")
+    expect(page.locator(".diag")).to_have_count(1)
+    page.keyboard.press("Control+z")
+    expect(fiche(page, "vw-desktop-later")).to_contain_text("avec « boite », le projet ne se compile pas. Choisissez la fenêtre du navigateur, ou retirez cet élément.")
+    regle(page, "vw-kind", "")
+    expect(page.locator(".diag")).to_have_count(0)
+    assert [fiche(page, cle).count() for cle in ("vw-desktop",) + notes] == [0, 0, 0]
+    # Huit éléments réglés : les six premiers sont nommés.
+    dessine_dans(srv, page, {**VUE, "window": {**VUE["window"], "kind": "desktop"}, "items": [
+        {"id": f"t{k}", "kind": "label", "x": 20, "y": 10 + 30 * k, "text": "Texte", "italic": True} for k in range(8)]})
+    expect(fiche(page, "vw-desktop-look")).to_contain_text("« t0 », « t1 », « t2 », « t3 », « t4 », « t5 » et 2 autres.")
+
+
 A_LA_MAIN = {"format": 1, "page": "index.html", "window": {"w": 640, "h": 480, "kind": "desktop", "closable": False}}
 PAGE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>Banc</title></head>
@@ -242,7 +291,8 @@ def test_f5_ouvre_la_fenetre_de_bureau(browser, poste, ecran, tmp_path, monkeypa
 
 def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
     """Le sujet « Vue web » de l'aide dit ce qu'est une fenêtre de bureau, où on la choisit, ce qu'elle ne montre pas,
-    qu'elle dessine les cadrans et les interrupteurs comme la page, ses réglages, son icône, et comment elle se compile."""
+    qu'elle dessine les cadrans et les interrupteurs comme la page, ce qu'elle ne dessine pas encore, ses réglages, son
+    icône, et comment elle se compile."""
     srv, page, _ = atelier
     dessine_dans(srv, page, VUE)
     page.locator('#inspector .insp-title-line .help-q[data-help="vueweb"]').click()
@@ -253,6 +303,7 @@ def test_l_aide_parle_de_la_fenetre_de_bureau(atelier):  # noqa: F811
                   "Ce qu'une fenêtre de bureau ne montre pas", "un cadre vide tient leur place", "elle lit les PNG, les BMP et les JPEG",
                   "Les cadrans et les interrupteurs dans une fenêtre de bureau", "elle dessine toutes les formes du designer comme la page les dessine",
                   "une barre ou une glissière debout, les graduations, le repère, les zones de couleur", "l'onglet « Erreurs » le dirait alors, élément par élément",
+                  "Ce qu'une fenêtre de bureau ne dessine pas encore", "une vue qui en a ne se compile pas avec elle", "la fenêtre de bureau montre l'élément sans ces réglages",
                   "Les réglages d'une fenêtre de bureau",
                   "« Croix de la fenêtre » : inactive tant que le diagramme tourne", "la fenêtre reste où elle s'ouvre (sous Windows)", "favicon.ico", "Compiler une fenêtre de bureau",
                   "avec MinGW-w64 (g++ ou clang++) ; pas avec MSVC", "SDL3 et Dear ImGui", "<programme>.licences.txt", "« kind » : « desktop » pour une fenêtre de bureau",

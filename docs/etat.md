@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 47 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 48 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 49 (`examples/`) |
+| Exemples | 51 (`examples/`) |
 | Sujets de l'aide | 52 (`web/js/help.js`) |
-| Cœur C++ | 51 fichiers, 38 000 lignes (`src/`, hors `embedded_assets.cpp`) |
+| Cœur C++ | 51 fichiers, 39 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 61 fichiers, 48 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 68 fichiers, 38 000 lignes (`web/js/` : 66 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 196 suites pytest, un peu plus de 2 500 essais, 112 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 68 fichiers, 41 000 lignes (`web/js/` : 66 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 203 suites pytest, un peu plus de 2 700 essais, 119 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -100,6 +100,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   programme, et par lui sous Windows le 29 décembre, avec g++ 16.1.0 : « Très bien ça fonctionne ». Repris le même jour
   sur ses retours : un ID par élément, un nœud réduit à celui de sa cible sous un onglet de couleur, une croix par
   ligne ; cela n'a encore tourné que sous Linux, dans Chromium. Jamais avec MSVC.
+- **L'état et l'apparence des éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : griser un
+  élément, le rendre invisible ; régler la police, la taille, la graisse, l'italique et la couleur de ses lettres, la
+  couleur de son libellé, son fond, sa bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web
+  comme sur la face-avant d'un VI. C'est le troisième lot de la demande du 28 décembre. Essayé sous Linux dans
+  Chromium ; ni dans Edge, ni sous un vrai Windows, où sont les polices qu'on y nommera.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -514,8 +519,8 @@ Demandé le 28 décembre à 20 h 26 (temps universel), avec deux images — « J
 d'enrichir nos IHM avec des dials, des barre graphes, des tab ou l'on a des onglets du contenus, un tableurs, des tree,
 differents types de switch etc... ». Son message, bien plus large, est en entier dans `docs/face-avant.md`, avec les six
 lots qui lui ont été annoncés à 20 h 34 et ce qui a été tranché sans lui (décisions 84 à 98). Ceci est le premier de ces
-lots : ce que montre son image. Le deuxième, ranger, a sa section juste après celle-ci ; les quatre autres —
-l'apparence et l'état, les onglets à contenu et les panneaux, la barre de menus, le tableur et l'arbre — sont dans
+lots : ce que montre son image. Le deuxième, ranger, et le troisième, l'apparence et l'état, ont leur section après
+celle-ci ; les trois autres — les onglets à contenu et les panneaux, la barre de menus, le tableur et l'arbre — sont dans
 `docs/feuille-de-route.md` (lot 5). Fait sur une branche, sans changer le numéro de version, et dans `main` depuis le
 28 décembre à 23 h 11 (temps universel) : il l'a fusionné douze minutes après l'ouverture de la pull request, sans rien
 écrire :
@@ -627,7 +632,8 @@ La fin de sa demande du 28 décembre à 20 h 26 (temps universel) — « Il faud
 ranger les items sur les vues de l'IHM comme un aligner en X une selection d'item etc... » —, et le deuxième des six
 lots qui lui ont été annoncés. Le lot lui a été dit à 23 h 13, sitôt le premier fusionné, avec deux choix à corriger ;
 il n'y a pas répondu avant la livraison (`docs/face-avant.md`, où son message et l'annonce sont en entier, et les
-décisions 137 à 146). Fait dans la nuit du 28 au 29 décembre, sur une branche, sans changer le numéro de version :
+décisions 137 à 146). Fait dans la nuit du 28 au 29 décembre, sans changer le numéro de version, et dans `main` depuis
+le 29 à 11 h 05 (temps universel) :
 - **six repères pour aligner**, où une vue web en avait quatre : les bords gauche, droit, haut et bas de ce qui entoure
   les éléments choisis, et ses deux axes — « Centrer en X » les range l'un sous l'autre, leurs centres sur une même
   verticale ; « Centrer en Y », côte à côte ;
@@ -721,8 +727,8 @@ Demandé le 28 décembre à 20 h 26 (temps universel), dans le message qui deman
 récupérer les events dans une boucle event à la façon d'un labview (à étudier). » L'étude lui a été remise le soir même,
 avec une carte — « Choisir comment le diagramme reçoit les événements de l'IHM » — ; il y a choisi, à 20 h 45 : « Les
 deux, la structure d'abord ». `docs/face-avant.md` garde ses mots, la carte et ce qui a été tranché
-(décisions 115 à 136). Ceci est la structure : le lot 4.1 de `docs/feuille-de-route.md`. Fait sur une branche, sans
-changer le numéro de version, et dans `main` depuis le 29 décembre à 11 h 24 (temps universel) :
+(décisions 115 à 136). Ceci est la structure : le lot 4.1 de `docs/feuille-de-route.md`. Fait sans changer le numéro de
+version, et dans `main` depuis le 29 décembre à 11 h 24 (temps universel) :
 - **une structure de plus**, la structure d'événements : d'un à 64 cadres, chacun traitant un ou plusieurs événements.
   Elle attend, exécute le cadre de l'événement arrivé, une fois, et le diagramme continue ; dans une boucle While, un
   événement par tour, et le programme ne consomme rien en attendant ;
@@ -864,12 +870,12 @@ le lot ». Ses mots, la carte, ce qui lui a été annoncé à 18 h 06 et ce qui 
 - **un exemple**, `DemoVueBureau` — le banc de mesure de `DemoVueDessinee` dans une fenêtre de bureau, avec son icône —, et
   l'aide (« Vue web »).
 
-**Un défaut plus ancien que ce lot, trouvé en l'écrivant, et pas corrigé.** Dans un programme à fenêtre de navigateur —
-l'IHM de la face-avant comme la vue web —, une entrée ou une sortie du VI principal nommée « page », « assets », « ihm » ou
-« pageCount » empêche `main.cpp` de se compiler (« conflicting declaration ») : le `main` généré déclare ces noms pour lui
-(`src/codegen.cpp`), et `filaire check` ne dit rien. Le `main` d'une fenêtre de bureau n'a aucune variable à lui, et un
-essai le tient (`test_des_variables_aux_noms_du_programme`) ; celui de la fenêtre du navigateur est resté tel quel, hors du
-lot : à corriger à part.
+**Un défaut plus ancien que ce lot, trouvé en l'écrivant**, et corrigé depuis avec les lots 3 à 5 du designer (plus bas).
+Dans un programme à fenêtre de navigateur — l'IHM de la face-avant comme la vue web —, une entrée ou une sortie du VI
+principal nommée « page », « assets », « ihm » ou « pageCount » empêchait `main.cpp` de se compiler (« conflicting
+declaration ») : le `main` généré déclarait ces noms pour lui (`src/codegen.cpp`), et `filaire check` ne disait rien. Le
+`main` d'une fenêtre de bureau n'a aucune variable à lui, et un essai le tient
+(`test_des_variables_aux_noms_du_programme`).
 
 Vérifié, sur l'arbre repris de `main` : sous Linux (g++ 13.3, clang++ 18.1), `tests/test_vue_bureau.py` (38 essais) — le
 cœur : le réglage lu, vérifié, récrit, ce que l'outil génère et ce qu'il demande au compilateur, ce qui empêche de
@@ -976,7 +982,9 @@ ni la sélection du texte d'un indicateur. Sans aucune des polices qu'elle cherc
 n'a pas le caractère « … » : un texte coupé y finit par trois points, et un grand nombre y est vite trop large. Ce n'est
 pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne valent que sous Windows. L'icône n'est pas
 dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à l'écran, de tailles limites. L'aperçu
-d'une telle vue reste joué dans un navigateur. Le reste est au § 11 de `docs/architecture.md`.
+d'une telle vue reste joué dans un navigateur. Elle ne dessine pas encore ce que les lots 3 à 5 du designer ont apporté
+le 29 décembre (plus bas) : l'état et l'apparence d'un élément, qu'un avertissement nomme ; les panneaux, les onglets et
+les barres de menus, que l'outil refuse dans une vue de bureau. Le reste est au § 11 de `docs/architecture.md`.
 **Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
 annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
 seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
@@ -1089,15 +1097,15 @@ c'est fait en réunissant les deux lots (plus bas). Sur les ressources embarqué
 seules les suites du nœud ont tourné, après la passe et sur la même copie : `tests/test_embedded.py`,
 `tests/test_proprietes.py` et `tests/test_ui_proprietes.py`, 4, 14 et 24 essais, qui passent. La passe entière sur ces
 ressources et la chaîne complète (`tools/verifier.sh`) n'ont pas été lancées.
-**Limites.** Les propriétés sont les réglages des fiches d'aujourd'hui : « grisé » et « invisible », que le diagramme
-voudra écrire les premiers, arrivent avec le lot d'apparence, mené à part. Les réglages qui sont des listes — les zones
-de couleur, « Tracer aussi » — ne se lisent ni ne s'écrivent. Une lecture rend ce que le programme sait — le réglage
-de la fiche, puis ce que le diagramme a écrit —, non ce que la fenêtre montre : la largeur d'un élément laissé à sa
-taille d'office se lit −1, pas ses pixels. Un réglage écrit ne s'enregistre nulle part : le programme repart de la
-fiche à chaque lancement, et « En continu » à chaque exécution. Une page web écrite à la main n'applique aucun
-réglage, et l'aperçu d'une vue sans compiler ne joue pas le diagramme. Un nœud qui vise une variable ou un décor d'un
-VI appelé comme un sous-VI ne règle rien dans le programme, où cette face-avant ne se voit pas : l'outil le signale à
-l'analyse, pas à l'exécution. Pas de réglage de la fenêtre elle-même — son titre, sa taille. Pas de nœud « Méthode »,
+**Limites.** Les propriétés sont les réglages des fiches — « Grisé », « Invisible » et l'apparence depuis que les lots 3
+à 5 sont réunis avec ce nœud (plus bas). Les réglages qui sont des listes — les zones de couleur, « Tracer aussi », les
+onglets, les menus — ne se lisent ni ne s'écrivent. Une lecture rend ce que le programme sait — le réglage de la fiche,
+puis ce que le diagramme a écrit —, non ce que la fenêtre montre : la largeur d'un élément laissé à sa taille d'office
+se lit −1, pas ses pixels. Un réglage écrit ne s'enregistre nulle part : le programme repart de la fiche à chaque
+lancement, et « En continu » à chaque exécution. Une page web écrite à la main n'applique aucun réglage, et l'aperçu
+d'une vue sans compiler ne joue pas le diagramme. Un nœud qui vise une variable ou un décor d'un VI appelé comme un
+sous-VI ne règle rien dans le programme, où cette face-avant ne se voit pas : l'outil le signale à l'analyse, pas à
+l'exécution. Pas de réglage de la fenêtre elle-même — son titre, sa taille. Pas de nœud « Méthode »,
 ni de référence à un élément qu'on passerait d'un VI à l'autre. La fenêtre de bureau (SDL) lit les réglages écrits
 depuis que les deux lots sont réunis ; aucun exemple ne le montre encore. L'outil d'avant ce lot dit trop récent un VI
 qui a un nœud « Propriétés », plutôt que de l'ouvrir sans lui.
@@ -1128,6 +1136,438 @@ chargée, l'écran virtuel s'arrêtait parfois au démarrage — l'essai fermait
 écrit (16 départs ratés sur 40 ; aucun sur 40 depuis) — ; et deux fenêtres étaient comparées jusqu'au compte des tours
 de leur diagramme. Les autres suites n'ont pas été rejouées sur l'arbre réuni, et la chaîne complète n'a pas été lancée.
 
+## Après la 0.62, pas encore dans une version : l'état et l'apparence des éléments d'une IHM
+
+Une parenthèse de sa demande du 28 décembre à 20 h 26 (temps universel) — « Il faudrait également pouvoir parametres les
+différents controles (polices, style, bordures, couleurs, dimmed, invisible etc...) » —, et le troisième des six lots
+qui lui ont été annoncés. Le lot lui a été dit le 29 décembre à 1 h 23, sitôt le deuxième remis, avec trois choix à
+corriger ; il n'y a pas répondu avant la livraison (`docs/face-avant.md`, où son message et l'annonce sont en entier, et
+les décisions 147 à 166). Fait le 29 décembre, sans changer le numéro de version, et remis avec les deux suivants :
+- **deux états** pour tout élément, lié à une variable ou de décor : « Grisé » — pâli, sans couleur, hors d'atteinte de
+  la souris et du clavier, sa valeur toujours tenue à jour — et « Invisible » — la fenêtre du programme ne le montre
+  pas, sa place reste vide, il reçoit toujours sa valeur ; l'éditeur le montre très pâle, dans un pointillé, pour qu'on
+  le reprenne ;
+- **l'apparence** : la police des lettres, leur taille, « Gras », « Italique », leur couleur ; la couleur du libellé ;
+  la couleur du fond ; la couleur de la bordure, son épaisseur, l'arrondi de ses coins. Elle porte sur le corps de
+  l'élément — la case d'un champ, la face d'un bouton ; le libellé prend la police, et a sa couleur à lui ;
+- **chaque forme a ceux de ces réglages qui lui conviennent**, et c'est la table des éléments qui le dit
+  (`resources/ihm.elements.json`) : un cadran n'a pas de fond, un interrupteur pas d'épaisseur de bordure, un bloc de
+  HTML n'a que l'état. La fiche ne montre que ce que la forme prend, et un essai dessine chaque forme avec chaque
+  réglage pour tenir la feuille de style d'accord avec la table ;
+- **une police se nomme** : celle de la forme, trois qui ne nomment aucun fichier (sans empattements, à empattements, à
+  chasse fixe), ou le nom d'une police du PC — plusieurs, séparés par des virgules. Le programme n'emporte aucun fichier
+  de police : là où elle manque, l'élément garde celle de la fenêtre, et la fiche le dit pour le PC où l'on dessine ;
+- **une couleur est un nom ou un code**, comme la couleur du premier lot, avec la palette du navigateur à côté du
+  code. **Sur un fond réglé, sans couleur des lettres, les lettres prennent d'elles-mêmes l'encre qui s'y lit** —
+  sombre sur un fond clair, claire sur un fond sombre : un élément réglé dans le thème clair reste lisible dans le
+  sombre ;
+- **dans les deux fiches, sous deux titres, « État » et « Apparence »** : celle d'un élément de l'onglet « Vue web » et
+  celle d'un élément de face-avant en « Modifier ». **La fiche de plusieurs éléments choisis les règle ensemble** : ce
+  que toutes leurs formes prennent ; « (différents) » quand ils n'ont pas la même valeur ; un geste, une annulation ;
+- **le texte et le cadre d'une face-avant se règlent**, eux qui n'avaient que leur texte : un texte y prend la taille,
+  la graisse, l'alignement et la couleur qu'il a dans une vue, et la couleur d'un texte se choisit maintenant par son
+  nom des deux côtés ;
+- **un seul chemin** : la table dit qui prend quoi ; `lookOf` (`web/js/scale.js`) en fait une classe par réglage et une
+  variable ; `applyLook` (`web/js/elements.js`) les pose sur l'élément, à sa naissance puis autant qu'on veut — c'est
+  par là que le nœud « Propriétés » grise ou cache un élément pendant l'exécution (« ces trois lots, réunis », plus
+  bas) ; la feuille de style les dessine, sans écrire aucune couleur. Une page reprise à la main garde l'état et
+  l'apparence ;
+- **le modèle ne change pas de format** : dix clés de plus sur un élément, et deux qu'un texte avait déjà — la taille
+  et la graisse de ses lettres —, ouvertes aux autres formes ; l'outil d'avant garde ces clés, et dessine l'élément
+  sans elles. Ni le cœur (`src/`), ni le C++ du runtime, ni le format des VI, ni celui d'une vue ne bougent ; pas
+  d'exemple de plus ; une suite de plus, `tests/test_ui_apparence.py` : 47 exemples, 192 suites. L'aide
+  (« Face-avant », « Vue web ») et le mode d'emploi (`README.md`, « L'état et l'apparence d'un élément ») le disent ;
+- **un défaut du canevas, vu en faisant ce lot, est corrigé** : dans l'onglet « Vue web », une case cochée n'avait pas
+  sa coche depuis que le canevas porte les règles de style de la fenêtre (27 décembre), et un cadran y écrivait sa
+  valeur en 13 pixels au lieu de 24 depuis le premier lot (« Ce que le travail a appris », plus bas). La fenêtre du
+  programme ne l'a jamais eu.
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium) : le dessin a d'abord été regardé, sur les captures de scripts
+jetables : une planche de toutes les formes et des décors, d'office puis réglés, en clair et en sombre ; l'onglet
+« Vue web », la fiche d'un élément (en clair) puis celle de plusieurs éléments choisis (en clair et en sombre) ; une
+face-avant en « Utiliser » (en clair) puis en « Modifier » (en clair et en sombre). C'est là que des libellés, clairs
+sur un cadre au fond clair, ne se lisaient plus dans le thème sombre : d'où « Couleur du libellé », que l'annonce
+n'avait pas.
+Un essai a ensuite dessiné chaque forme et chaque décor de la table avec chaque réglage — 28 formes et décors, 12
+réglages, 336 cas — et comparé ce qu'il peint à ce que la table en dit : six écarts à sa première passe, entre la
+table et la feuille de style — le fond d'un voyant et celui d'un cadran, la couleur des lettres d'un grand afficheur,
+la police d'un bloc de HTML, entre autres —, tous accordés. L'un d'eux, un cadran que « Gras » ne changeait pas, a mené
+au défaut du canevas dit plus haut. Cet essai est devenu le premier de la suite du lot.
+Les suites existantes que le lot touche ont été rejouées dans l'arbre. L'une a trouvé un défaut du lot : le bloc de
+HTML d'un canevas, que l'éditeur tient inerte, ne l'était plus — `applyLook` rendait la main à un corps qu'elle n'avait
+pas rendu inerte. Corrigé, avec ses vérifications dans la suite du lot. Trois essais écrivaient en entier ce que le
+lot change — les champs de la fiche d'un cadran, la couleur d'un texte, la boîte d'un texte dans une page reprise — :
+ils ont été avancés.
+Puis une passe sur une copie figée de l'arbre de 2 h 45 (temps universel), de vingt-six suites : les essais sous Node
+(`tests/test_editeur.py`), la table (`tests/test_elements.py`), la suite du lot (`tests/test_ui_apparence.py`) ; les
+quinze suites de l'éditeur qui dessinent une face-avant, une vue ou leurs fiches (`test_ui_elements.py`,
+`test_ui_vue_dessinee.py`, `test_ui_face_avant.py`, `test_ui_vue_reprise.py`, `test_ui_vue_apercu.py`,
+`test_ui_vue_ecrans.py`, `test_ui_vue_style.py`, `test_ui_vue_web.py`, `test_ui_interface.py`, `test_ui_structures.py`,
+`test_ui_graphes.py`, `test_ui_globales_ihm.py`, `test_ui_chemins.py`, `test_ui_ihm.py`, `test_ui.py`) ; et huit suites
+du cœur, qui lit la table et écrit `panel.json` et `vue.json` (`test_vue_dessinee.py`, `test_face_avant.py`,
+`test_vue_ecrans.py`, `test_vue_reprise.py`, `test_vue_apercu.py`, `test_vue_web.py`, `test_ihm.py`,
+`test_globales_ihm.py`). 346 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun n'échoue ; vingt
+minutes.
+L'arbre livré ne diffère de la copie figée que par la documentation, l'embarquement, et une vérification de plus dans
+l'essai de la police, rejoué trois fois : une police que la machine a (JetBrains Mono), que la case nomme en premier
+et avec laquelle le navigateur écrit bien. Sur lui :
+`tests/test_embedded.py` et `tests/test_editeur.py` (5 essais) ; la suite du lot et celle de la table, rejouées sur
+les ressources embarquées (`FILAIRE_DEV=0`, 20 essais) ; `tools/controles.sh`, sans remarque — zéro avertissement avec
+g++ et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox. **Aucune police de Windows** : la machine des essais n'a ni
+`Segoe UI` ni `Consolas` — une police nommée y a été essayée avec une des siennes, une police absente avec un nom
+inventé. La palette de couleurs du navigateur n'a pas été ouverte à la souris : l'essai lui donne sa valeur. Rien au
+doigt, sur un écran tactile. Les 64 autres suites de l'éditeur et les autres suites du cœur n'ont pas été rejouées : le
+lot ne touche ni au cœur ni au C++ du runtime. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Rien, sur la fiche, ne lie ces réglages à une valeur : griser un élément d'après un autre se fait dans le
+diagramme, avec le nœud « Propriétés », arrivé depuis. Une police se nomme, et le programme n'en emporte pas le
+fichier ; la fiche ne sait dire qu'une police manque que pour le PC où l'on dessine. Pas de souligné, pas de style de
+trait pour une bordure, ni ombre ni dégradé. Le libellé n'a que la police et sa couleur : ni taille ni graisse à lui.
+Un réglage resté sur un élément dont on a changé la forme, et que la forme nouvelle ne prend pas, reste dans le modèle
+sans effet. L'encre prise d'office ne vaut que pour ce qui est écrit sur le fond réglé : le texte à côté d'un
+interrupteur, la valeur à côté d'une barre gardent l'encre de la fenêtre. La fenêtre de bureau lit les mêmes clés et ne
+les dessine pas encore : l'outil en avertit (« ces trois lots, réunis avec ce que `main` avait reçu », plus bas).
+**Choisi sans lui, et modifiable** : les décisions 147 à 166 de `docs/face-avant.md`. Les trois qui lui ont été dites
+à 1 h 23 : « style » lu comme gras et italique ; une police nommée, sans fichier emporté ; des réglages qui portent sur
+le corps de l'élément. Et celles qu'il n'a pas vues : le libellé a sa couleur, au-delà de l'annonce ; les lettres
+choisissent leur encre sur un fond réglé ; chaque forme n'a que certains réglages ; le texte et le cadre d'une
+face-avant se règlent ; la couleur d'un texte se choisit par son nom.
+
+## Après la 0.62, pas encore dans une version : un panneau et des onglets dans une vue web
+
+Deux phrases de sa demande du 28 décembre à 20 h 26 (temps universel) — « des tab ou l'on a des onglets du contenus »,
+et « on pourrait également mettre plusieurs panels dans une vue aussi à la façon d'un labwindows/CVI » —, et le
+quatrième des six lots qui lui ont été annoncés. La question qui change ce qu'on construit lui a été posée par une carte
+le 29 décembre à 3 h 27 — ce qu'est un panneau : une zone fixe, une zone que l'on déplace, une fenêtre à part —, et le
+lot annoncé à 3 h 28. Il n'avait répondu ni à l'une ni à l'autre quand la vue web a été faite (`docs/face-avant.md`, où
+la carte et l'annonce sont en entier, et les décisions 220 à 245) ; **il a répondu à la carte à 10 h 36 : une zone
+fixe**, ce qui était fait. Fait le 29 décembre, sans changer le numéro de version, **pour la vue web ; la face-avant
+d'un VI a suivi le même jour** (section suivante) :
+- **deux éléments qui en contiennent d'autres**, sous « Conteneurs » dans la palette : le **panneau** — un rectangle,
+  son cadre, sa barre de titre s'il a un titre ; c'est la zone fixe, la réponse qu'il a choisie sur la carte — et les
+  **onglets**, qui montrent un de leurs contenus à la fois, le premier au départ ;
+- **on y pose à la souris** : un élément lâché sur un conteneur y entre — sur l'onglet que le canevas montre —, lâché
+  sur le fond en sort ; « Dans » et « Onglet », dans sa fiche, « Sortir de… » et « Mettre sur l'onglet », au clic droit,
+  font de même. Sa place se compte du coin de l'intérieur de son conteneur, qui le coupe à son bord : rien n'y défile ;
+- **ce qui se fait d'un conteneur se fait de ce qu'il contient** : le déplacer, le griser, le cacher, le copier, le
+  dupliquer, le supprimer, le mettre sur un écran. Un conteneur se pose dans un autre, huit au plus l'un dans l'autre ;
+- **des onglets se règlent dans leur fiche** : en ajouter, les nommer, les déplacer, en supprimer un avec ce qui est
+  posé dessus ; leur barre en haut, en bas, à gauche, à droite, ou cachée ;
+- **une variable peut dire l'onglet montré**, comme pour l'écran montré : un nombre, son rang ; un texte, son nom ; une
+  commande, que la fenêtre règle et que le diagramme écrit ; un indicateur, par lequel seul le diagramme choisit ;
+- **un onglet caché vit encore** : ses éléments gardent leur valeur et la reçoivent, un graphe déroulant ses points ; un
+  onglet qu'on quitte relâche ce qu'on y tenait. La touche Tab suit le dessin — la barre d'onglets, puis le contenu
+  montré —, et l'ordre de tabulation se règle onglet par onglet ;
+- **ranger en tient compte** : on aligne des éléments de conteneurs différents, chacun restant dans le sien ; un élément
+  seul se centre dans son conteneur, et la ligne du menu le dit ;
+- **l'état et l'apparence du troisième lot valent pour un conteneur** : ses lettres, son fond, sa bordure, « Grisé »,
+  « Invisible » — et rien d'autre n'en passe à ce qu'il contient ;
+- **« Reprendre la page à la main » et « Aperçu » connaissent les conteneurs** : dans la page écrite, un conteneur est
+  une boîte qui contient celles de ses éléments ; l'aperçu change d'onglet comme le programme ;
+- **le modèle** : le format 5 de `vue.ihm.json`, pour une vue qui a un conteneur et pour elle seule. Il reste une liste
+  plate, où un élément dit ce qui le contient (`in`) et son onglet (`page`). **Les mesures de l'intérieur d'un conteneur
+  sont écrites** (`docs/architecture.md`, § 4, « Panneau, onglets ») : elles ont été convenues avec la fenêtre de
+  bureau, qui lit le même modèle ; les règles de la page le sont aussi (§ 6) ;
+- **le cœur** (`src/view.cpp`) lit et contrôle ce qui contient quoi, et écarte en le disant ce qui ne tient pas — un
+  conteneur inconnu, une boucle, un onglet inconnu. Ni le C++ du runtime ni le format des VI ne bougent ;
+- **un exemple de plus, `DemoVueOnglets`** — le banc de mesure rangé dans un panneau et des onglets — et deux suites de
+  plus, `tests/test_vue_conteneurs.py` (17 essais) et `tests/test_ui_vue_conteneurs.py` (25) : 48 exemples, 194 suites.
+  L'aide (« Vue web ») et le mode d'emploi (`README.md`, « Un panneau, des onglets ») le disent, avec une capture
+  (`docs/vue-onglets.png`).
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium) : le dessin a d'abord été regardé, sur les captures de scripts
+jetables : une planche de panneaux et d'onglets — avec et sans titre, la barre d'onglets en haut, à gauche et en bas, un
+panneau dans un onglet ; d'office puis réglés —, en clair et en sombre ; l'onglet « Vue web » pendant les gestes — des
+onglets choisis, un élément tiré au-dessus d'un panneau puis lâché dedans, un cadre de sélection tracé dans le panneau —
+(en clair), puis la vue et les fiches d'un panneau et d'onglets, en clair et en sombre ; l'aperçu (en sombre) ; la
+fenêtre de l'exemple sur ses deux onglets (elle reste claire).
+Les mesures de l'intérieur d'un conteneur, convenues avant d'être dessinées, sont lues par un essai sur quinze réglages
+— le titre, la taille des lettres, la bordure, la place de la barre d'onglets — et comparées au pixel à ce qui est écrit
+(`MESURES`, `tests/test_ui_vue_conteneurs.py`).
+Les suites existantes que le lot touche ont été rejouées dans l'arbre, en trois passes. La première a montré ce que le
+lot fait avancer ailleurs : quatre essais qui écrivent une vue au format d'après, la palette de l'onglet « Vue web »
+écrite en entier, l'essai qui dessine chaque forme avec chaque réglage. La deuxième, une faute du lot : une règle de sa
+feuille de style écrivait un raccourci avec `var()` puis une de ses propriétés longues, ce que le canevas perd — le
+garde-fou posé avec le troisième lot l'a refusée (`test_le_canevas_a_toutes_les_regles_de_la_fenetre`) ; récrite. La
+troisième — les sept suites de la vue web dans l'éditeur, 107 essais — est passée entière.
+Puis une passe sur une copie figée de l'arbre de 5 h 17 (temps universel), outil ré-embarqué, de 91 suites, l'une après
+l'autre : les 81 de l'éditeur (`tests/test_ui*.py`) — un exemple de plus entre dans l'arborescence de chacune —, et dix
+du cœur, de la table et de l'outil (`test_api.py`, `test_embedded.py`, `test_editeur.py`, `test_elements.py`,
+`test_vue_conteneurs.py`, `test_vue_dessinee.py`, `test_vue_ecrans.py`, `test_vue_web.py`, `test_vue_reprise.py`,
+`test_vue_apercu.py`). 696 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun n'échoue ; 45
+minutes.
+L'arbre livré ne diffère de la copie figée que par la documentation, l'embarquement, et une retouche faite pendant la
+passe : un élément seul posé dans un conteneur s'y centrait, mais la ligne du menu disait encore « dans la fenêtre » ;
+elle dit « Centrer en X dans son conteneur », l'aide et l'infobulle de « Aligner… » le disent, avec un essai sous Node
+et une vérification dans la suite du lot. Sur lui : `tests/test_editeur.py` et `tests/test_embedded.py` (5 essais) ; les
+essais de rangement d'une vue et d'une face-avant (4 essais) ; `tests/test_ui_vue_dessinee.py` en entier (25 essais) ;
+les deux suites du lot et celle de la table, rejouées sur les ressources embarquées (`FILAIRE_DEV=0`, 54 essais) ;
+`tools/controles.sh`, sans remarque — zéro avertissement avec g++ et clang++, les branches Windows contre le faux
+Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. La fenêtre de bureau ne
+dessine pas encore ces éléments, et refuse une vue qui en a (« ces trois lots, réunis avec ce que `main` avait reçu »,
+plus bas). Les suites du cœur que le lot ne touche pas n'ont pas été rejouées. La chaîne complète (`tools/verifier.sh`)
+n'a pas été lancée.
+**Limites.** La face-avant d'un VI a ces éléments depuis (section suivante) ; pour une vue web : un panneau est une zone
+fixe : celui qui se sert du programme ne le déplace ni ne le replie, et il ne s'ouvre pas dans sa propre fenêtre — les
+deux réponses de la carte qu'il n'a pas choisies. Rien ne défile dans un conteneur. Un élément est sur un seul onglet ;
+un onglet ne se grise ni ne se cache à lui seul, n'a pas d'icône, et des onglets ne se ferment, ne s'ajoutent ni ne se
+réordonnent pendant l'exécution. `filaire` n'a pas de fonction qui change l'onglet : un script le fait par la variable
+des onglets. Un conteneur ne prend pas de lui-même la taille de son contenu. Sur un fond réglé sombre, les libellés de
+ce qu'un conteneur contient gardent l'encre de la fenêtre. Dans l'aperçu d'une page écrite à la main, la variable de
+l'onglet montré varie avec les autres. Une vue qui a un conteneur ne s'ouvre pas dans l'outil d'avant.
+**Choisi sans lui, et modifiable** : les décisions 220 à 245 de `docs/face-avant.md`. Celle que la carte lui demande :
+le panneau est une zone fixe. Celles qui lui ont été dites à 3 h 28 : des onglets qu'on pose dans la vue, leur barre en
+haut, en bas, sur un côté ou cachée, une variable qui dit l'onglet montré ; la vue web d'abord ; supprimer un panneau
+supprime ce qu'il contient. Et celles qu'il n'a pas vues : un élément est sur un seul onglet ; ce qui dépasse est coupé,
+et rien ne défile ; un conteneur neuf arrive derrière ce qui est dessiné ; huit conteneurs au plus l'un dans l'autre ;
+l'ordre de tabulation réglé onglet par onglet ; « classeur », le nom donné à des onglets.
+
+## Après la 0.62, pas encore dans une version : un panneau et des onglets sur la face-avant d'un VI
+
+La seconde partie du quatrième lot. Sa demande du 28 décembre la veut — « l'idéal serait que tous cela soit sur les
+differents types d'IHM » —, l'annonce du 29 décembre à 3 h 28 (temps universel) la plaçait — « La vue web d'abord, la
+face-avant ensuite » —, et le message de 6 h 17 l'a dite commencée : « Je passe à la face-avant. » Il n'avait répondu ni
+à la carte ni à ces messages quand elle a été faite (`docs/face-avant.md`, décisions 250 à 268). Fait le 29 décembre,
+sans changer le numéro de version :
+- **les deux conteneurs d'une vue, sur la face-avant** : un panneau et des onglets, au même dessin et aux mêmes mesures.
+  En « Modifier », un clic droit sur la feuille les ajoute (« Ajouter un panneau », « Ajouter des onglets ») ; ils
+  arrivent derrière ce qui est là, et passent derrière les éléments de la feuille, comme un cadre ;
+- **on y pose à la souris, comme dans l'onglet « Vue web »** : un élément lâché sur un conteneur y entre — sur l'onglet
+  qu'on voit —, lâché sur la feuille en sort ; « Dans » et « Onglet », dans sa fiche, « Sortir du panneau… » et « Mettre
+  sur l'onglet », au clic droit, font de même. Tout élément s'y pose : celui d'une entrée, d'une sortie, d'une variable
+  locale ou globale posée, un texte, un cadre, un autre conteneur — huit au plus l'un dans l'autre ;
+- **ce qui se fait d'un conteneur se fait de ce qu'il contient** : le déplacer, le griser, le cacher, le supprimer.
+  Supprimer un conteneur retire ce qu'il contient, et le dit : un décor est supprimé, une locale ou une globale quitte
+  la face-avant, une entrée ou une sortie en est retirée et se remet par le menu de la feuille. Une seule annulation
+  rend le tout ;
+- **des onglets se règlent dans leur fiche** : en ajouter, les nommer, les déplacer, en supprimer un avec ce qui est
+  posé dessus ; leur barre en haut, en bas, à gauche, à droite, ou cachée ;
+- **une variable peut dire l'onglet montré** (« Variable de l'onglet montré ») : une de celles que la face-avant montre,
+  un nombre — le rang, à partir de 0 — ou un texte — le nom. Une commande : un clic sur un onglet la règle, et la
+  régler, à la main ou par le diagramme, change d'onglet. Un indicateur : seul le diagramme choisit, et la barre ne se
+  clique pas tant qu'il tourne. Une valeur qui ne dit aucun onglet les laisse où ils sont ; une variable qui ne convient
+  plus n'arrête rien, et la fiche la nomme avec sa raison ;
+- **« Modifier » et « Utiliser » montrent le même onglet**, et ce que le diagramme a choisi pendant que la feuille
+  n'était pas à l'écran s'y retrouve. Ce qu'un onglet cache ne se choisit pas : on ne déplace ni ne supprime ce qu'on ne
+  voit pas ;
+- **ranger et les flèches en tiennent compte**, comme dans une vue : chacun reste dans son conteneur, un élément seul se
+  centre dans le sien ; « Remettre à sa place d'office » sort un élément de son conteneur ;
+- **dans la fenêtre du programme**, quand cette face-avant est son IHM : un conteneur de la zone vient avec tout ce
+  qu'il contient ; hors de la zone, ni lui ni rien de ce qu'il contient n'y est. Un onglet qu'on quitte rend le
+  clavier ;
+- **le modèle** : le format 48 des VI, pour un VI qui a un conteneur et pour lui seul — `in`, `page`, `pages`, `side`,
+  `pageVar` (`docs/architecture.md`, § 4, « Un panneau, des onglets sur la face-avant »). Le format 46 est celui de la
+  structure d'événements, le 47 celui du nœud « Propriétés ». Le cœur (`src/model.cpp`) écarte sans un mot ce qui ne
+  tient pas ; le C++ du runtime ne bouge pas, et la page d'un programme n'a pas un module de plus ;
+- **le dessin est commun** : ce qui dessinait les conteneurs d'une vue (`web/js/viewsheet.js`) est descendu dans
+  `web/js/sheet.js`, que la face-avant et sa fenêtre ont déjà ; l'éditeur d'une vue et celui d'une face-avant ont les
+  mêmes fonctions pour dire où est une boîte et quel conteneur un point vise ;
+- **deux suites de plus**, `tests/test_face_conteneurs.py` (4 essais) et `tests/test_ui_face_conteneurs.py` (15) : 196
+  suites. Ni exemple ni sujet d'aide de plus : l'aide (« Face-avant », « IHM du programme ») et le mode d'emploi
+  (`README.md`, « Un panneau, des onglets », dans « Face-avant ») le disent, avec une capture (`docs/face-onglets.png`).
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium) : le dessin a d'abord été regardé, sur les captures de scripts
+jetables : une face-avant à panneau et à onglets en « Utiliser », sur un autre onglet, puis en « Modifier » ; les gestes
+— des éléments déposés dans un panneau et dans des onglets, la fiche d'onglets — ; enfin la scène de la capture du mode
+d'emploi, en clair et en sombre, sans une erreur dans la console du navigateur.
+Les quinze essais de l'éditeur ont été écrits et joués un par un ; la suite a passé trois fois de suite à treize essais,
+puis à quinze. Les douze essais qui écrivent un VI « au format à venir » (49) ont été joués seuls : ils passent.
+Puis une passe sur une copie figée de l'arbre de 7 h 17 (temps universel), outil ré-embarqué, de 100 suites, l'une après
+l'autre : les 82 de l'éditeur (`tests/test_ui*.py`) et dix-huit du cœur, de la table et de l'outil
+(`test_face_conteneurs.py`, `test_embedded.py`, `test_api.py`, `test_editeur.py`, `test_elements.py`,
+`test_face_avant.py`, `test_ihm.py`, `test_globales_ihm.py`, `test_graphes.py`, `test_graphes_editeur.py`,
+`test_variables.py`, `test_fenetre.py`, `test_vue_conteneurs.py`, `test_vue_dessinee.py`, `test_vue_ecrans.py`,
+`test_vue_web.py`, `test_vue_reprise.py`, `test_vue_apercu.py`). 800 essais passent, un est sauté (il lui faut un écran
+et `openbox`), trois échouent ; 53 minutes.
+Les trois échecs disaient la même chose : trois essais d'avant le lot écrivent en entier le menu de la feuille
+(`tests/test_ui_face_avant.py`, `tests/test_ui_globales_ihm.py`, `tests/test_ui_graphes.py`), qui a deux lignes de plus,
+« Ajouter un panneau » et « Ajouter des onglets ». Avancés, et rejoués seuls dans l'arbre : ils passent.
+L'arbre livré ne diffère de la copie figée que par ces trois attentes, la documentation, la capture, et sa scène dans
+`tests/apercu.py` — jouée à part, par un script qui la reproduit : elle retire son projet « Atelier » et rend le projet
+actif, pour que les captures qui suivent ne changent pas. Sur lui : `tools/controles.sh`, sans remarque — zéro
+avertissement avec g++ et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous
+Node, MinGW ; les deux suites du lot, celle de la table et `tests/test_embedded.py` sur les ressources embarquées
+(`FILAIRE_DEV=0`, 35 essais).
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. La fenêtre de bureau ne
+dessine pas ces éléments, et une face-avant n'y va pas. Les suites du cœur que le lot ne touche pas n'ont pas été
+rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Celles d'une vue web, section précédente : un panneau est une zone fixe, rien ne défile dans un conteneur,
+un élément est sur un seul onglet. Et, sur une face-avant : la variable de l'onglet montré se prend parmi celles que la
+face-avant montre — une variable locale qui n'y est pas posée ne le dit pas — ; un conteneur passe derrière les éléments
+de la feuille, qu'il ne couvre donc pas ; le clic droit dans un conteneur ouvre son menu, pas celui de la feuille : un
+élément se pose sur la feuille, puis se dépose ; un conteneur ne se copie ni ne se duplique ; l'ordre de tabulation ne
+se règle pas ; le nœud « Propriétés » ne lit ni n'écrit l'onglet montré : sa variable le fait. Aucun exemple ne montre
+encore une face-avant à conteneurs. Un VI qui a un conteneur ne s'ouvre pas dans l'outil d'avant.
+Trouvé en écrivant les essais, et laissé : dans le programme d'une IHM, une variable dont l'identifiant écrit à la main
+est celui d'une locale du `main.cpp` généré (`page`) ne se compile pas ; l'éditeur, qui numérote ses identifiants (`v1`,
+`v2`), n'en donne jamais de tel.
+**Choisi sans lui, et modifiable** : les décisions 250 à 268 de `docs/face-avant.md`. Ce qui pèse le plus : la variable
+de l'onglet montré, prise parmi celles que la face-avant montre, et nommée `pageVar` dans le fichier ; pour un
+indicateur, la barre d'onglets qui ne se clique pas tant que le diagramme tourne ; supprimer un conteneur, qui retire de
+la face-avant ses entrées et ses sorties au lieu de les sortir du conteneur ; un conteneur derrière les éléments de la
+feuille ; pas d'exemple de plus.
+
+## Après la 0.62, pas encore dans une version : une barre de menus dans une vue web
+
+Une phrase de sa demande du 28 décembre à 20 h 26 (temps universel) — « il faudrait également pouvoir mettre un
+menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...) » —, et le cinquième des six lots qui lui ont été
+annoncés. La question qui change ce qu'on construit lui a été posée par une carte le 29 décembre à 8 h 23 — ce que fait
+un article : écrire son nom dans une variable, agir comme un bouton, ou l'un ou l'autre au choix —, et le lot annoncé
+dans la même minute. Il n'avait répondu ni à l'une ni à l'autre quand la vue web a été faite (`docs/face-avant.md`, où
+la carte et l'annonce sont en entier, et les décisions 269 à 290) ; **il a répondu à la carte à 10 h 37, pendant qu'elle
+se vérifiait : écrire son nom dans une variable**, ce qui était fait. Fait le 29 décembre, sans changer le numéro de
+version, **pour la vue web ; la face-avant d'un VI suit** :
+- **un élément de plus, la barre de menus**, sous « Décor » dans la palette, et au clic droit sur le fond : des menus,
+  leurs articles, des séparateurs. Deux niveaux, sans sous-menus ; un menu sans article est lui-même un article ; deux
+  cents lignes au plus par barre ;
+- **elle se colle à un bord** (« Bord », dans sa fiche) : en haut, en bas, à gauche ou à droite de la fenêtre — ou de
+  l'intérieur du panneau, des onglets où elle est posée. Couchée en haut et en bas, debout sur un côté, ses menus
+  déroulés vers l'intérieur. C'est l'éditeur qui la colle et l'y garde — quand la fenêtre ou le conteneur change de
+  taille, quand une autre barre arrive, quand ses lettres grandissent — ; le modèle n'en garde que la place et la
+  taille. Plusieurs barres collées se partagent les bords dans l'ordre du dessin. Déplacée ou rallongée à la main, elle
+  n'est plus collée : sa fiche le dit, et offre de la recoller ;
+- **sa fiche règle une entrée à la fois** — un menu, un article, un séparateur : son titre, son nom, « Grisé », « Mène
+  à » ; en ajouter, les déplacer, en supprimer. Le canevas déroule le menu qu'on règle, et un clic sur un titre ou sur
+  une ligne, sur le canevas, le choisit ;
+- **un article choisi écrit son nom dans une variable de texte**, la « variable de l'article choisi » de sa barre :
+  c'est la première réponse de la carte, celle qu'il a choisie. Une commande, que le diagramme lit, puis vide pour
+  attendre le choix suivant, ou que reçoit une structure d'événements ; deux barres peuvent régler la même ;
+- **un article peut mener à un écran**, dans une vue qui en a plusieurs, comme un bouton d'écran : il ne se choisit pas
+  quand il ne mène nulle part, et il est marqué sur l'écran qu'on voit ;
+- **dans la fenêtre du programme**, un menu se déroule d'un clic, par-dessus tout ce que la fenêtre montre — la couche
+  du dessus du navigateur, l'API Popover —, se retourne près d'un bord, et se parcourt au clavier : Tab s'arrête sur
+  chaque titre ; les flèches, Entrée, Espace, Échap font ce qu'ils font dans une barre de menus de bureau (`menubar`,
+  WAI-ARIA) ;
+- **l'état et l'apparence du troisième lot valent pour une barre** : ses lettres, son fond, son trait, « Grisé »,
+  « Invisible » ; ses menus déroulés les prennent avec elle ;
+- **« Reprendre la page à la main » et « Aperçu » connaissent la barre** : dans la page écrite, c'est une boîte qui dit
+  ses menus ; l'aperçu la joue comme le programme ; le script de la vue reçoit chaque choix (l'événement
+  `filaire-menu`) ;
+- **le modèle** : le format 6 de `vue.ihm.json`, pour une vue qui a une barre de menus et pour elle seule (`menus`,
+  `dock`, `var`). **Les mesures de la barre et de ses menus sont écrites** (`docs/architecture.md`, § 4, « Barre de
+  menus »), pour la fenêtre de bureau, qui lit le même modèle ; les règles de la page le sont aussi (§ 6) ;
+- **le cœur** (`src/view.cpp`) lit les menus et écarte en le disant ce qui ne tient pas — une entrée sans nom ou mal
+  nommée, un nom déjà pris dans sa barre, un sous-menu, un article qui mène à un écran inconnu. Il refuse une variable
+  de l'article choisi qui n'est pas une commande de texte, et une barre de plus de deux cents lignes. Ni le C++ du
+  runtime ni le format des VI ne bougent : l'article choisi arrive par le chemin d'un réglage ordinaire ;
+- **un exemple de plus, `DemoVueMenus`** — un compteur que pilotent deux barres de menus, en haut et à gauche — et deux
+  suites de plus, `tests/test_vue_menus.py` (21 essais) et `tests/test_ui_vue_menus.py` (20) : 49 exemples, 198 suites.
+  L'aide (« Vue web ») et le mode d'emploi (`README.md`, « Une barre de menus ») le disent, avec une capture
+  (`docs/vue-menus.png`) ;
+- **corrigé au passage, un oubli du troisième lot** : enfoncé, un bouton dont le fond est réglé prend pour fond la
+  couleur de son type, et ses lettres gardaient l'encre choisie pour son fond réglé. Elles prennent celle qui s'écrit
+  sur les couleurs (`--on-color`, `web/style.css`), et un essai le tient (`tests/test_ui_apparence.py`).
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium) : le dessin a d'abord été regardé, sur les captures de scripts
+jetables : la fenêtre de l'exemple, sa barre du haut puis sa barre de côté, un menu déroulé ; le canevas de l'onglet
+« Vue web », la barre choisie et son menu déroulé, en clair et en sombre ; le diagramme de l'exemple ; puis la capture
+du mode d'emploi, dans l'éditeur clair et dans l'éditeur sombre (le canevas y reste clair : la vue de l'exemple ne
+demande pas de thème).
+Les mesures de la barre et de ses menus, écrites pour la fenêtre de bureau, sont lues au pixel par la suite du lot : la
+largeur d'un titre, la place et la taille d'une liste déroulée aux quatre bords, dans la fenêtre du programme et sur le
+canevas (`tests/test_ui_vue_menus.py`).
+En cours de route, les suites que le lot touche ont été rejouées dans l'arbre. Elles ont montré ce qu'un exemple de plus
+fait avancer ailleurs — les listes d'exemples de `tests/test_api.py` et de `tests/test_ui_projets.py`, et la hauteur de
+l'arborescence, dite plus bas —, et une faute du lot : un geste qui ne changeait rien récrivait pourtant la place d'une
+barre collée — l'ordre de ses clés changeait dans le modèle — et comptait parmi les gestes qu'on annule ; la place n'est
+plus écrite que là où elle change.
+Puis une passe sur une copie figée de l'arbre de 10 h 18 (temps universel), outil ré-embarqué, de 102 suites, l'une
+après l'autre : les 83 de l'éditeur (`tests/test_ui*.py`) — un exemple de plus entre dans l'arborescence de chacune —,
+et dix-neuf du cœur, de la table et de l'outil (`test_vue_menus.py`, `test_embedded.py`, `test_api.py`,
+`test_editeur.py`, `test_elements.py`, `test_vue_conteneurs.py`, `test_vue_dessinee.py`, `test_vue_ecrans.py`,
+`test_vue_web.py`, `test_vue_reprise.py`, `test_vue_apercu.py`, `test_face_conteneurs.py`, `test_face_avant.py`,
+`test_ihm.py`, `test_globales_ihm.py`, `test_graphes.py`, `test_graphes_editeur.py`, `test_variables.py`,
+`test_fenetre.py`). 843 essais passent, un est sauté (il lui faut un écran et `openbox`), un échoue ; une heure.
+L'échec : `test_coller_la_barre_a_un_bord`, de la suite du lot, qui passait jusque-là. Une barre collée en bas d'un
+panneau, glissée là où elle est, doit se décoller ; la fiche lue juste après la disait encore collée. Rejoué en boucle,
+les gestes et les dessins de la page datés : 4 échecs sur 30, et chaque fois le modèle avait bien changé — c'est l'essai
+qui lisait la fiche d'avant le geste (« Ce que le travail a appris », « Une marque qui s'en va »). L'attente de l'essai
+est corrigée, pas l'éditeur : aucun échec sur 30 ensuite, et les trois suites qui s'en servent, rejouées en entier dans
+l'arbre, passent (`tests/test_ui_vue_menus.py`, `tests/test_ui_vue_conteneurs.py`, `tests/test_ui_vue_dessinee.py`, 70
+essais).
+L'arbre livré ne diffère de la copie figée que par la documentation, la capture et sa scène (`tests/apercu.py`), et
+cette attente. Sur lui aussi : les deux suites du lot, celle de la table et `tests/test_embedded.py`, rejouées sur les
+ressources embarquées (`FILAIRE_DEV=0`, 57 essais) ; `tools/controles.sh`, sans remarque — zéro avertissement avec g++
+et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. Un navigateur sans l'API
+Popover n'a été joué qu'en retirant ses deux méthodes à Chromium (`test_sans_l_api_popover`). La fenêtre de bureau ne
+dessine pas la barre, et refuse une vue qui en a une. Les suites du cœur que le lot ne touche pas n'ont pas été
+rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Dans une vue web seulement : la face-avant d'un VI n'a pas encore de barre de menus. Deux niveaux, sans
+sous-menus ; deux cents lignes au plus par barre. Un article écrit son nom dans la variable de sa barre : il n'agit pas
+comme un bouton, et n'a ni case cochée, ni icône, ni raccourci, ni lettre soulignée. Un diagramme qui relit la variable
+à chaque tour la vide après l'avoir lue : un choix arrivé entre les deux — quelques microsecondes — serait perdu ; une
+structure d'événements les reçoit tous. Rien ne grise, ne cache ni ne renomme un article pendant l'exécution. Une barre
+couvre ce qui est sous elle, sans pousser les autres éléments ; c'est l'éditeur qui la colle à son bord : dans la
+fenêtre du programme, elle garde la place que le dessin lui donne. Sur le canevas, et dans un navigateur sans l'API
+Popover, le menu déroulé d'une barre posée dans un panneau ou des onglets est coupé au bord de celui-ci. Une vue qui a
+une barre de menus ne s'ouvre pas dans l'outil d'avant.
+**Choisi sans lui, et modifiable** : les décisions 269 à 290 de `docs/face-avant.md`, hors la 270, qui est sa réponse à
+la carte. Ce qui pèse le plus : la boucle de l'exemple vide la variable de l'article choisi après l'avoir lue ; deux
+barres peuvent régler la même ; la barre est un élément posé dans la fenêtre, qui couvre ce qui est sous elle, et que
+l'éditeur colle à son bord ; plusieurs barres collées se partagent les bords dans l'ordre du dessin ; pas de
+sous-menus ; la vue web d'abord, la face-avant d'un VI ensuite.
+
+## Après la 0.62, pas encore dans une version : ces trois lots, réunis avec ce que `main` avait reçu
+
+L'état et l'apparence, le panneau et les onglets, la barre de menus ont été écrits l'un sur l'autre, à partir du
+deuxième lot, pendant que sa pull request attendait. Elle est dans `main` depuis le 29 décembre à 11 h 05 (temps
+universel), et la structure d'événements depuis 11 h 24 : leurs quatre commits ont été reportés un par un sur ce `main`
+(8a9009e), pour être remis ensemble. La fenêtre de bureau y est arrivée à 12 h 33, puis le nœud « Propriétés » à
+13 h 08, pendant que l'arbre se rejouait : `main` (ae12a38) a été repris par une fusion, qui garde les deux côtés. Les
+lots réunis : 51 exemples, 203 suites dont 86 de l'éditeur, 52 sujets d'aide, le format 48 des VI, le format 6 des vues.
+Leur pull request (la 18) est dans `main` depuis 14 h 49.
+- **Ce qui se recoupait** : les documents, les comptes et les listes d'exemples ; dans le code, les formats 46 et 48
+  (`src/model.cpp`, `src/model.h`) et une ligne de l'aide, où les deux côtés restent. Le code de chaque commit a été
+  comparé à celui d'avant le report : il n'y a que cela de différent ;
+- **ce qui se rencontre** : un article choisi dans une barre de menus, un onglet qu'on montre règlent une variable ; une
+  structure d'événements qui l'écoute les reçoit donc, un par un, sans que rien n'ait été écrit pour cela. Un essai le
+  tient (`test_chaque_choix_est_un_evenement`, `tests/test_vue_menus.py`), et l'aide, la fiche d'une barre et le mode
+  d'emploi le disent. `DemoVueMenus` garde sa boucle, qui relit la variable et la vide ;
+- **la fenêtre de bureau ne dessine pas encore ces trois lots, et le dit** : elle lit le même modèle, et le designer
+  vient d'y apprendre ce qu'elle ne sait pas montrer. Le raccord part avec la fusion. Une vue de bureau qui a un
+  panneau, des onglets ou une barre de menus ne se compile pas : l'onglet « Erreurs » nomme chacun de ces éléments et dit
+  quoi faire — un cadre à leur place montrerait une autre vue que celle qui est dessinée. L'état et l'apparence d'un
+  élément sont un avertissement, réglage par réglage : elle montre l'élément sans eux. La fiche de la vue dit l'un et
+  l'autre dès que l'on choisit « De bureau », et l'aide a sa ligne. Les y dessiner est la suite, d'après les mesures que
+  `docs/architecture.md` garde ;
+- **le nœud « Propriétés » règle ce que ces lots ajoutent à la fiche** : « Grisé », « Invisible », les lettres, le fond,
+  la bordure, le titre d'un panneau, la barre des onglets sont des propriétés de plus, sans une ligne dans le nœud. Ce
+  qu'il a fallu écrire est dans les pages (`web/js/sheet.js`, `web/js/viewsheet.js`) : un élément que le diagramme grise
+  ou cache pendant qu'on s'en sert rend ce qu'on y tenait, et ne reprend pas le clavier ; un panneau, des onglets, une
+  barre de menus sont refaits autour de ce qu'ils contiennent, qui n'en sait rien. « Dans », « Onglet » et le bord d'une
+  barre de menus se lisent sans s'écrire. Et, dans une vue de bureau, un réglage écrit que sa fenêtre ne dessine pas
+  encore est un avertissement sur le nœud (`docs/face-avant.md`, décisions 167 à 169). Huit essais de plus le tiennent :
+  sept dans `tests/test_ui_proprietes.py`, un dans `tests/test_vue_bureau.py` ;
+- **un défaut de la 0.61, trouvé par l'essai des événements et corrigé** : un programme à IHM ne se compilait pas quand
+  son VI principal avait une entrée ou une sortie nommée « page », « ihm », « assets » ou « pageCount » : `main()` se
+  donne des variables de ces noms, et les déclare à côté de celles du VI. « page » est pourtant le nom qui vient pour
+  l'onglet montré. `main()` prend maintenant un numéro pour les siennes quand le VI a pris le nom (`own`, dans `mainFile`,
+  `src/codegen.cpp`) ; de même pour « error » et « code », qui se compilaient avec un avertissement. Un essai le tient,
+  pour les trois sortes de programme (`test_des_variables_au_nom_de_celles_de_main`, `tests/test_ihm.py`).
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium). Avant la fenêtre de bureau, 117 suites rejouées sur une copie figée,
+les 84 de l'éditeur et 33 du cœur et du runtime — 1 100 essais passent, un est sauté (il lui fallait `xvfb-run` et
+`openbox`), aucun échec. Le C++ généré des 47 exemples de ce `main`, par son outil et par celui-ci, 911 fichiers
+comparés : seule la page de la fenêtre (`fl_ihm_page.cpp`) change, dans les six programmes qui en ont une.
+Puis, la fenêtre de bureau et le nœud « Propriétés » repris, une dernière passe sur une autre copie figée : 122 suites,
+les 86 de l'éditeur et 36 du cœur et du runtime — 1 241 essais passent, deux échouent, dits plus bas. Les suites de ces
+lots, rejouées sur les ressources embarquées : 12 suites, 181 essais, qui passent. `tools/controles.sh` : sans remarque.
+Le C++ généré des 49 exemples de ce `main`, par son outil et par celui-ci, 959 fichiers comparés : seule la page de la
+fenêtre change, dans les sept programmes qui en ont une.
+**Pas vérifié** : ce que disent les sections qui précèdent — Edge, un vrai Windows, MSVC, Firefox. Deux essais de la
+fenêtre de bureau échouent sur la machine de cette passe, sur `main` comme ici, aux mêmes valeurs :
+`test_les_cadrans_et_les_niveaux` (un pixel de la colonne du thermomètre) et `test_les_grands_nombres_sont_en_gras` (le
+compte des points d'un nombre en gras), dans `tests/test_vue_bureau.py`. Ces lots ne touchent pas à ce qu'ils mesurent :
+ces deux essais comptent des points à l'unité près, et un poste sans carte graphique les pose un peu autrement. Leur
+correction est venue avec le lot qui suit. Les autres suites n'ont pas été rejouées, et la chaîne complète
+(`tools/verifier.sh`) n'a pas été lancée.
+
 ## Après la 0.62, pas encore dans une version : ses retours sur le nœud « Propriétés »
 
 Demandé le 29 décembre à 13 h 24 (temps universel), un quart d'heure après l'entrée du nœud dans `main`, quand il l'a
@@ -1137,9 +1577,10 @@ au nœud, différent pour une variable et pour un décor, qui dispense du mot «
 par une carte à trois dessins ; il a choisi « A. Un onglet à la couleur » à 13 h 32. `docs/face-avant.md` garde son
 message, la carte et ce qui a été tranché (décisions 190 à 199). Fait sur une branche, sans changer le numéro de
 version, ni le format des fichiers :
-- **un ID par élément** : un texte, un cadre d'une face-avant en ont un, toujours — « Texte1 », « Cadre1 » d'office, qui
-  se change en tête de leur fiche. Celui d'une commande ou d'un indicateur est le nom de sa variable, et le changer la
-  renomme ; celui d'un élément d'une vue web était déjà son nom, et le champ s'appelle « ID » lui aussi ;
+- **un ID par élément** : un texte, un cadre, un panneau, des onglets d'une face-avant en ont un, toujours — « Texte1 »,
+  « Cadre1 », « Panneau1 », « Onglets1 » d'office, qui se change en tête de leur fiche. Celui d'une commande ou d'un
+  indicateur est le nom de sa variable, et le changer la renomme ; celui d'un élément d'une vue web était déjà son nom,
+  et le champ s'appelle « ID » lui aussi ;
 - **un ID changé n'oblige à rien reprendre** : un décor est visé par un numéro interne qui ne change pas ; quand c'est
   un élément d'une vue web, les nœuds qui le visent suivent dans tous les VI du projet, les VI fermés s'ouvrant pour
   cela, et Ctrl+Z dans la vue les ramène ;
@@ -1166,8 +1607,15 @@ emportent a changé, et la description de la face-avant de trois d'entre eux por
 ces retours, comme il en a un chez lui, ouvert par cet outil : le texte y a pris l'ID « Texte1 », le nœud qui le règle
 aussi, et son fichier n'a pas changé d'un octet.
 
+**Réuni avec les lots 3 à 5.** Ils sont entrés dans `main` (c0108ad) pendant que ces retours se vérifiaient. `main` a été
+repris par une fusion, qui garde les deux côtés dans les seize fichiers que l'un et l'autre changeaient. Le raccord : un
+panneau et des onglets prennent leur ID comme un texte et un cadre ; le nœud qui les vise a leur pictogramme, et celui
+qui vise une barre de menus le sien ; « Dans » et « Sortir de » nomment un conteneur par son ID ; une seule règle de nom
+vaut, dans l'éditeur, pour un élément, un écran, un onglet et un article de menu (`isItemName`, `web/js/doc.js`). Les
+essais des panneaux, des onglets et de l'apparence, qui écrivaient des décors sans ID, le donnent. @REUNION@
+
 **Pas vérifié** : Edge ; son Windows, pour ce qui a changé ; MSVC ; Firefox. Le bloc, les fiches et les menus n'ont été
-vus que dans Chromium, sous Linux, dans les deux thèmes. La passe complète des 196 suites et la chaîne complète
+vus que dans Chromium, sous Linux, dans les deux thèmes. La passe complète des 203 suites et la chaîne complète
 (`tools/verifier.sh`, cinq heures) n'ont pas été lancées sur cet état.
 **Limites.** Un ID changé dans une vue web n'entraîne ni `perso.css` ni `perso.js`, qui le nomment dans leur texte. Un
 modèle de vue changé hors de l'éditeur — à la main, par git — n'entraîne pas les nœuds : l'analyse signale ceux dont la
@@ -1307,6 +1755,11 @@ un vrai Windows, ni avant ni après.
   de la vue web (27 décembre, par carte) ; l'étape 3 — « CSS et JS édités dans Filaire, thèmes » — « vient ensuite ».
 - Le thème d'une vue web : clair, sombre, ou comme le système, réglé dans la fiche de la vue, ses couleurs ajustées dans
   `perso.css` par quelques variables (27 décembre, 18 h 03, par carte). Ni autres jeux de couleurs, ni éditeur de thème.
+- Un panneau, dans une vue, à la façon de LabWindows/CVI : une zone fixe qui contient ses éléments, son titre et son
+  cadre, et qui reste où on l'a dessinée pendant l'exécution (29 décembre, 10 h 36, par carte). Ni panneau que l'on
+  déplace ou replie, ni panneau dans sa propre fenêtre.
+- Un article d'une barre de menus écrit son nom dans la variable de texte de sa barre, que le diagramme lit (29
+  décembre, 10 h 37, par carte). Ni article qui agit comme un bouton, ni choix article par article.
 - Plusieurs vues : « on peut commencer par plusieurs ecrans dans une même fenetre et je verrais ensujite à l'usage »
   (27 décembre, 18 h 18). On passe d'un écran à l'autre par une barre d'écrans et des boutons d'écran que l'on pose, et
   une variable du diagramme peut dire l'écran montré (18 h 36, par carte) ; pas de barre d'onglets mise d'office.
@@ -1397,8 +1850,34 @@ un vrai Windows, ni avant ni après.
   faite de sa phrase ni de l'ordre — ce nœud avant les VI de rappel. Ce qui a été choisi sans lui, à lui dire
   (`docs/face-avant.md`, décisions 170 à 189) ; ce qui pèse le plus : les propriétés sont les réglages de la fiche, sans
   « Valeur » ; pas de référence de contrôle ; un réglage absent se lit −1 ou « pas un nombre » ; un réglage écrit ne
-  revient pas dans la fiche. Et ce qu'il peut demander en plus : les réglages de la fenêtre elle-même, les zones de
-  couleur, une page écrite à la main.
+  revient pas dans la fiche. Depuis que les lots 3 à 5 y sont réunis, griser ou cacher un élément depuis le diagramme,
+  pendant qu'on s'en sert : à essayer de même. Et ce qu'il peut demander en plus : les réglages de la fenêtre elle-même,
+  les zones de couleur, un article de menu grisé pendant l'exécution, une page écrite à la main.
+- **L'état et l'apparence des éléments** (29 décembre), troisième lot de la même demande, annoncé à 1 h 23 et fait sans
+  sa réponse. À essayer chez lui, dans Edge : « État » et « Apparence » dans la fiche d'un élément, sur une face-avant
+  en « Modifier » et dans l'onglet « Vue web » ; une police de son PC (`Segoe UI`, `Consolas`), que rien n'a pu essayer
+  ici ; un élément grisé dans la fenêtre d'un programme. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`,
+  décisions 147 à 166) ; ce qui pèse le plus : « style » lu comme gras et italique ; une police se nomme, le programme
+  n'en emporte pas ; le libellé a reçu sa couleur, au-delà de ce qui lui était annoncé ; sur un fond réglé, les
+  lettres choisissent leur encre.
+- **Un panneau et des onglets** (29 décembre), quatrième lot de la même demande, annoncé à 3 h 28 et fait pour la vue
+  web sans sa réponse. Il a répondu à la carte de 3 h 27 le même jour, à 10 h 36 : un panneau est une zone fixe, ce
+  qui est fait. À essayer chez lui avec
+  `DemoVueOnglets`, dans Edge : changer d'onglet, lâcher un élément dans un panneau, le sortir, régler la barre
+  d'onglets sur un côté. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 220 à 245) ; ce qui
+  pèse le plus : un élément est sur un seul onglet ; rien ne défile dans un conteneur, ce qui dépasse est coupé ;
+  supprimer un conteneur supprime ce qu'il contient. Fait aussi, le même jour, pour la face-avant d'un VI
+  (décisions 250 à 268) : à essayer chez lui en posant un panneau et des onglets sur une face-avant — clic droit sur
+  la feuille, en « Modifier » —, puis dans la fenêtre d'un programme dont elle est l'IHM. Ce qui y pèse le plus : la
+  variable de l'onglet montré se prend parmi celles que la face-avant montre ; supprimer un conteneur retire de la
+  face-avant ses entrées et ses sorties ; un conteneur passe derrière les éléments de la feuille.
+- **Une barre de menus** (29 décembre), cinquième lot de la même demande, annoncé à 8 h 23 et fait pour la vue web sans
+  sa réponse. Il a répondu à la carte de 8 h 23 le même jour, à 10 h 37 : un article écrit son nom dans une variable de
+  texte, ce qui est fait. À essayer chez lui avec `DemoVueMenus`, dans Edge : dérouler un menu à la souris et au
+  clavier, choisir un article, coller la barre à un autre bord dans l'onglet « Vue web ». Ce qui a été choisi sans lui,
+  à lui dire (`docs/face-avant.md`, décisions 269 à 290) ; ce qui pèse le plus : la variable de l'article choisi, que la
+  boucle de l'exemple vide après l'avoir lue ; une barre qui couvre ce qui est sous elle ; pas de sous-menus. La
+  face-avant d'un VI n'a pas encore de barre de menus.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -1447,6 +1926,17 @@ un vrai Windows, ni avant ni après.
   mesuré : l'ancien geste, rejoué 150 fois sur `main`, n'y a pas échoué, et deux échecs en 229 lancements d'un côté
   contre aucun en 150 de l'autre ne tranchent pas — il aurait fallu quelques centaines de lancements de plus de chaque
   côté, pour un geste d'essai qui ne sert plus.
+- **Le canevas d'une vue dessine avec une copie des feuilles de style, et une copie peut perdre.** Il recopie
+  `style.css` et `vue.css` règle par règle, telles que le navigateur les récrit (`sheetsOfPage`, `designer.js`). Or un
+  raccourci écrit avec une variable — `font: 700 24px var(--font)` — suivi, dans la même règle, d'une de ses
+  propriétés longues ne se récrit pas : la copie le perd. Une case cochée n'avait ainsi pas sa coche sur le canevas
+  depuis qu'il recopie ces règles (27 décembre), et un cadran y écrivait sa valeur en 13 pixels, pour 24 dans la
+  fenêtre, depuis le premier lot des éléments de plus : aucun essai ne comparait ce que le canevas peint à ce que
+  peint la fenêtre. C'est l'essai du troisième lot, qui dessine chaque forme avec chaque réglage sur le canevas, qui
+  l'a montré : « Gras » ne changeait rien à un cadran déjà maigre. Les deux règles sont récrites, et un essai compare
+  maintenant chaque règle à sa copie (`tests/test_ui_vue_dessinee.py`,
+  `test_le_canevas_a_toutes_les_regles_de_la_fenetre`). Ce qu'un essai dessine forme par forme, il le trouve aussi là
+  où on ne cherchait pas.
 - **`node --check` ne voit pas les fautes des modules de l'éditeur** (il a laissé passer un `let` en double) : c'est
   ESLint qui tranche (`tools/eslint.config.mjs`).
 - **Les branches Windows se compilent ici contre un faux Windows** (`tests/winstub`) : cela attrape les fautes de
@@ -1455,22 +1945,41 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Quatorze suites écrivent un VI « au format à venir » (48 aujourd'hui) :
+  pas reste lisible par la version d'avant. Quatorze suites écrivent un VI « au format à venir » (49 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 82
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 86
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
-  échouer aucune. `DemoEvenements` et `DemoVueBureau`, chacun le 47e sur sa branche, non plus. `DemoProprietes`, le 48e
-  sur la sienne, a fait échouer de nouveau celle qui compte sur la hauteur de l'arborescence (`tests/test_ui_projets.py`,
-  dont la limite est redescendue). Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la
-  liste des exemples en entier : ils sont à avancer avec elle.
+  échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
+  la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
+  (`tests/test_ui_projets.py`, de 500 à 600 px). Trois essais de `tests/test_api.py` et un de
+  `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à avancer avec elle.
+- **Git réunit sans un mot deux changements identiques.** Deux lots écrits à part font chacun passer un compte de 46 à
+  47 : une fois réunis, il en faut 48, et git laisse 47 sans signaler de conflit. Au report des lots 3 à 5 sur `main`,
+  des comptes d'exemples étaient faux ainsi dans deux essais et dans ce document. Après une réunion, chercher aussi les
+  comptes (`grep`) : `tests/test_api.py`, `tests/test_ui_projets.py`, les chiffres de ce document, `CLAUDE.md`, et les
+  quatorze essais qui écrivent le format à venir.
 - **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
   `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (52
   aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
   l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
+- **Monter le format d'une vue touche des essais qui écrivent le format à venir.** Quatre essais écrivent une vue « au
+  format d'après » pour voir l'outil la refuser (`tests/test_vue_dessinee.py`, deux fois ; `tests/test_vue_ecrans.py` ;
+  `tests/test_vue_web.py`) : ils avancent avec `kViewFormat`. Un décor de plus entre aussi dans ce que d'autres suites
+  écrivent en entier : la palette et le menu du fond (`tests/test_ui_vue_dessinee.py`, `tests/test_ui_globales_ihm.py`),
+  et l'essai qui dessine chaque forme avec chaque réglage (`GARNI`, `tests/test_ui_apparence.py`). De même une ligne
+  de plus au menu de la feuille d'une face-avant : trois essais l'écrivent en entier (`tests/test_ui_face_avant.py`,
+  `tests/test_ui_globales_ihm.py`, `tests/test_ui_graphes.py`), et c'est la passe de l'éditeur qui les a montrés.
+- **Dans un conteneur, une place a deux mesures.** Celle du modèle se compte du coin de l'intérieur du conteneur ; celle
+  qu'on voit, du coin de la feuille. Deux fautes du lot en venaient, vues en écrivant ses essais : un conteneur qu'on
+  tirait par un de ses éléments choisis, et des places attendues calculées à la main dans un essai. Sur le canevas, un
+  geste lit la place vue (`placeOf`) et écrit la place du modèle (`originOf`) ; dans un essai, la place d'un élément
+  caché — sur un onglet qu'on ne voit pas — est nulle : on montre son onglet avant de la lire.
+- **Une clé de fiche se cherche avant de se prendre.** Les champs des onglets s'appelaient d'abord `vi-tab-…`, quand
+  `vi-tab` est déjà le rang de tabulation : les deux se confondaient. Ils s'appellent `vi-pages-…`.
 - **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le
   programme emporte pour une face-avant (`kIhmPage`, `src/codegen.cpp`) et pour une vue dessinée (`kDrawnPage`,
   `src/view.cpp`), et à quatre suites qui les énumèrent : `tests/test_ihm.py`, `tests/test_vue_dessinee.py`,
@@ -1500,6 +2009,18 @@ un vrai Windows, ni avant ni après.
   pas encore chargée. Rejoué en boucle avec les événements de la page, l'essai a montré un défaut de l'éditeur plutôt
   qu'une attente à ajouter — un journal qui survivait à sa page. Ce qu'un essai attend doit être dit par ce qu'il vient
   de provoquer, et par rien d'autre.
+- **Une marque qui s'en va ne dit pas ce qui l'a ôtée.** Pour attendre la fiche après un geste, `fiche_refaite`
+  (`tests/test_ui_vue_dessinee.py`) la marque, fait le geste, et attend que la marque parte : la fiche a été refaite.
+  Dans la passe de la barre de menus, un essai a lu une fois, juste après, la fiche d'avant le geste : une barre glissée
+  dans son panneau, que la fiche disait encore collée. Rejoué en boucle, les gestes et les dessins de la page datés, il
+  a échoué 4 fois sur 30, et montré chaque fois la fiche refaite *pendant* le geste — par la vérification du geste
+  d'avant, qui revient près de deux cents millisecondes après lui, quand un élément qu'on tire en prend cent cinquante.
+  La marque partie, plus rien n'attendait la fiche de ce geste-ci, que le navigateur a refaite de 7 à 19 millisecondes
+  après lui : assez pour que l'essai lise avant. Provoqué exprès — le geste arrêté à mi-chemin jusqu'au retour de la
+  vérification —, la fiche a été lue périmée 8 fois sur 12 ; le modèle, lui, avait changé chaque fois : l'éditeur
+  n'était pas en cause. L'attente fait maintenant suivre la marque d'un minuteur de la page, posé après le geste et sans
+  délai, qui passe après celui que le geste a fait poser à la fiche : aucun échec sur 30, ni sur 12 provoqués. Une
+  attente qui se fie à un signe doit savoir tout ce qui le donne.
 - **L'échelle simulée d'un contexte de Playwright n'atteint pas une page d'un autre processus.** À
   `device_scale_factor=2`, la page de l'aperçu, isolée, se dessine à mi-taille dans son cadre, et un clic à ses
   coordonnées la manque : c'est l'émulation, pas l'éditeur — un navigateur lancé pour de bon à l'échelle deux

@@ -11,12 +11,14 @@
 // (commande réglée -> version de l'état du programme qui la connaît ; Infinity : pas encore), faceSeq (commande -> rang de
 // son dernier réglage envoyé), faceLate (commande -> dernier état écarté en attendant la réponse à son réglage),
 // faceTrails (indicateur -> sa trace), faceTraced (indicateur -> longueur de sa trace), faceViews (élément -> ce que son
-// graphe garde d'un dessin au suivant), faceProps (élément -> les réglages que le diagramme lui a écrits, format 47).
+// graphe garde d'un dessin au suivant), facePages (des onglets -> l'onglet qu'ils montrent), faceProps (élément -> les
+// réglages que le diagramme lui a écrits, format 47).
 
 import { h, snap } from './util.js';
-import { createElement, onPanel, styleOf, defaultSize, clusterDefault } from './elements.js';
+import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
 import { plotStyles, newTrail, feedTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
+import { lookOf } from './scale.js';
 
 export const GRID = 10;
 export const LEFT = 40;       // la colonne des commandes
@@ -27,7 +29,7 @@ export const GAP = 18;
 export function newLive() {
   return {
     faceNow: new Map(), faceSeen: new Map(), faceFresh: new Set(), faceLatched: new Set(), faceMine: new Map(), faceSeq: new Map(), faceLate: new Map(),
-    faceTrails: new Map(), faceTraced: {}, faceViews: new Map(), faceProps: new Map(),
+    faceTrails: new Map(), faceTraced: {}, faceViews: new Map(), facePages: new Map(), faceProps: new Map(),
   };
 }
 
@@ -107,6 +109,555 @@ export function currentOf(live, it, fields) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Un panneau, des onglets : les décors qui contiennent d'autres éléments
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). Le panneau (« panel »)
+// est un rectangle avec son titre ; les onglets (« tabs », « pages » : [{ id, title }]) montrent un de leurs contenus à
+// la fois. Un élément dit ce qui le contient (« in ») et, dans des onglets, l'onglet où il est (« page » ; sans rien
+// dire, le premier). Sa place (« x », « y ») se compte alors du coin de l'intérieur de ce qui le contient ; sa boîte est
+// dans celle de son conteneur, qui la coupe à son bord, et il se grise et se cache avec lui.
+
+export const holds = (kind) => kind === 'panel' || kind === 'tabs';
+
+// Les onglets d'un élément « tabs » : ceux qui ont un nom, une fois chacun, dans l'ordre — le premier est celui qu'on
+// voit au départ.
+export function pagesOf(item) {
+  const seen = new Set();
+  return (Array.isArray(item?.pages) ? item.pages : []).filter((p) => {
+    if (!p || typeof p.id !== 'string' || !p.id || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+}
+// L'onglet où est un élément posé dans des onglets : celui qu'il dit, s'ils l'ont ; sinon le premier. '' : ils n'en ont
+// aucun, et tout ce qu'ils contiennent est sur leur seul contenu.
+export function pageIn(item, holder) {
+  const pages = pagesOf(holder);
+  return (pages.find((p) => p.id === item?.page) || pages[0])?.id || '';
+}
+// Où est la barre d'onglets : en haut (d'office), en bas, à gauche, à droite, ou cachée (« none »).
+export const SIDES = ['top', 'bottom', 'left', 'right', 'none'];
+export const sideOf = (item) => (SIDES.includes(item?.side) ? item.side : 'top');
+
+// Un conteneur peut en contenir un autre, jusqu'à cette profondeur : un élément a huit conteneurs au plus autour de lui.
+export const HOLD_DEPTH = 8;
+
+// Ce qui contient chaque élément : nom de l'élément -> nom de son conteneur. Un élément qui ne dit rien (« in »), qui
+// nomme un élément qu'on n'a pas, ou qui n'est ni un panneau ni des onglets, est dans la fenêtre. Deux règles gardent
+// un arbre, quoi que dise le modèle, et le cœur a les mêmes (src/view.cpp) : dans l'ordre de la liste, l'élément qui
+// fermerait une boucle (a dans b, b dans a) reste dans la fenêtre ; puis, de la fenêtre vers le fond, celui qui aurait
+// plus de huit conteneurs autour de lui y revient, avec ce qu'il contient.
+export function holdersOf(items) {
+  const byId = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    if (item && typeof item === 'object' && typeof item.id === 'string' && item.id && !byId.has(item.id)) byId.set(item.id, item);
+  }
+  const inside = new Map();
+  for (const [id, item] of byId) {
+    const to = item.in;
+    if (typeof to !== 'string' || !holds(byId.get(to)?.kind)) continue;
+    let k = to;
+    while (k !== undefined && k !== id) k = inside.get(k);
+    if (k === undefined) inside.set(id, to);
+  }
+  const depth = new Map();
+  for (const start of [...inside.keys()]) {
+    const chain = [];
+    let k = start;
+    while (inside.has(k) && !depth.has(k)) {
+      chain.push(k);
+      k = inside.get(k);
+    }
+    let d = depth.get(k) || 0;
+    for (const id of chain.reverse()) {
+      d += 1;
+      if (d > HOLD_DEPTH) {
+        inside.delete(id);
+        d = 0;
+      }
+      depth.set(id, d);
+    }
+  }
+  return inside;
+}
+// Les conteneurs d'un élément, du plus proche au plus lointain (inside : ce que rend holdersOf).
+export function holdChain(inside, id) {
+  const chain = [];
+  for (let k = inside.get(id); k !== undefined; k = inside.get(k)) chain.push(k);
+  return chain;
+}
+// Ces éléments, et tout ce qu'ils contiennent, à toute profondeur.
+export function withHeld(inside, keys) {
+  const top = new Set(keys);
+  const all = new Set(keys);
+  for (const id of inside.keys()) {
+    if (holdChain(inside, id).some((k) => top.has(k))) all.add(id);
+  }
+  return all;
+}
+// Parmi ces éléments, ceux qu'aucun autre de la liste ne contient : ce qui est posé dans un conteneur choisi le suit.
+export function outermostOf(inside, keys) {
+  const all = new Set(keys);
+  return [...all].filter((id) => !holdChain(inside, id).some((k) => all.has(k)));
+}
+
+// Le titre d'un panneau, quand il en a un : une barre, en haut.
+const panelTitle = (item) => (item.text ? h('div', { class: 'fd-panel-title' }, String(item.text)) : null);
+// Ce que porte le bouton d'un onglet : son titre, à défaut son nom.
+const pageTitle = (p) => (typeof p.title === 'string' && p.title ? p.title : p.id);
+
+// Le corps d'un panneau ou d'onglets (kind), d'après leur élément du modèle. Un panneau : son titre, puis ce qu'il contient
+// (« fd-hold » : c'est là que se posent les boîtes de ses éléments). Des onglets : la barre, un bouton par onglet
+// (data-onglet), et un contenu par onglet (data-page), dont un seul se voit — wanted, s'ils l'ont ; sinon le premier.
+export function holderNode(kind, item, wanted = '') {
+  if (kind === 'panel') return h('div', { class: 'fd fd-panel' }, panelTitle(item), h('div', { class: 'fd-hold' }));
+  const pages = pagesOf(item);
+  const shown = (pages.find((p) => p.id === wanted) || pages[0])?.id || '';
+  return h('div', { class: 'fd fd-tabs at-' + sideOf(item) },
+    h('div', { class: 'fd-tabs-strip', role: 'tablist' }, pages.length ? pages.map((p) => h('button', {
+      type: 'button', class: 'fd-tab' + (p.id === shown ? ' on' : ''), role: 'tab', 'aria-selected': p.id === shown ? 'true' : 'false', dataset: { onglet: p.id },
+    }, pageTitle(p))) : h('span', { class: 'fd-tabs-none' }, 'Onglets')),
+    h('div', { class: 'fd-tabs-body' }, (pages.length ? pages : [{ id: '' }]).map((p) => h('div', {
+      class: 'fd-hold', role: pages.length ? 'tabpanel' : null, hidden: p.id !== shown, dataset: { page: p.id },
+    }))));
+}
+
+// Où se posent, dans la boîte d'un conteneur, les boîtes de ce qu'il contient : le contenu d'un panneau ; ceux d'onglets,
+// un par onglet (data-page), dans l'ordre.
+const holdNodes = (box) => [...box.querySelectorAll(':scope > .fd-panel > .fd-hold, :scope > .fd-tabs > .fd-tabs-body > .fd-hold')];
+// Celui où va cet élément (member), d'après ce que dit son conteneur (holder, un élément du modèle).
+export function holdFor(box, holder, member) {
+  const nodes = holdNodes(box);
+  return (holder.kind === 'tabs' ? nodes.find((n) => n.dataset.page === pageIn(member, holder)) : nodes[0]) || null;
+}
+
+// Les boutons de la barre d'onglets d'une boîte, et ses contenus : { tabs, holds }, dans l'ordre des onglets.
+export const pageNodes = (box) => ({ tabs: [...box.querySelectorAll(':scope > .fd-tabs > .fd-tabs-strip > .fd-tab')], holds: holdNodes(box) });
+// L'onglet que montre la boîte d'onglets ('' : elle n'en a pas).
+export const shownPage = (box) => holdNodes(box).find((n) => !n.hidden)?.dataset.page || '';
+// Montre un onglet : son contenu se voit, les autres sont cachés, et son bouton est marqué. Rend le contenu qui vient
+// d'être caché et celui qui vient d'être montré ({ left, came } ; rien si la boîte n'a pas cet onglet, ou le montre déjà).
+export function showPage(box, id) {
+  const { tabs, holds: nodes } = pageNodes(box);
+  const came = nodes.find((n) => n.dataset.page === id);
+  if (!came || !came.hidden) return null;
+  const left = nodes.find((n) => !n.hidden) || null;
+  for (const n of nodes) n.hidden = n !== came;
+  for (const tab of tabs) {
+    const here = tab.dataset.onglet === id;
+    tab.classList.toggle('on', here);
+    tab.setAttribute('aria-selected', here ? 'true' : 'false');
+  }
+  return { left, came };
+}
+
+// Refait ce qu'un conteneur dessine de lui-même — le titre d'un panneau, la barre d'onglets, son état et son apparence —
+// sans toucher à ce qu'il contient. box : sa boîte ; item : l'élément du modèle, tel qu'il est à présent ; o : comme pour
+// drawView (editing).
+export function dressHolder(box, item, o = {}) {
+  const body = box.querySelector(':scope > .fd-panel, :scope > .fd-tabs');
+  if (body?.classList.contains('fd-panel')) {
+    const had = body.querySelector(':scope > .fd-panel-title');
+    const title = panelTitle(item);
+    if (had && title) had.replaceWith(title);
+    else if (title) body.prepend(title);
+    else had?.remove();
+  } else if (body) {
+    for (const side of SIDES) body.classList.toggle('at-' + side, side === sideOf(item));
+    const pages = pagesOf(item);
+    for (const tab of pageNodes(box).tabs) {
+      const p = pages.find((x) => x.id === tab.dataset.onglet);
+      if (p) tab.textContent = pageTitle(p);
+    }
+  }
+  applyLook(box, item, { editing: !!o.editing });
+}
+
+// L'intérieur d'un panneau ou d'onglets, d'après leur élément du modèle : { x, y, w, h } — son coin, compté du coin de
+// leur boîte, et sa taille. Ce sont les mesures de la feuille de style (« Un panneau, des onglets », style.css), que le
+// modèle fixe : une bordure de 1 px, ou celle qu'on règle ; la barre de titre d'un panneau, 28 px, ou la taille de ses
+// lettres plus 14 ; la barre d'onglets, 30 px en haut ou en bas — ou la taille des lettres plus 16 —, 120 px sur un côté.
+// Pour qui range sans attendre le dessin (une barre de menus collée à un bord : dockedRect).
+export function innerBox(item) {
+  const tabs = item?.kind === 'tabs';
+  const w = item?.w > 0 ? item.w : tabs ? 320 : 240;
+  const tall = item?.h > 0 ? item.h : tabs ? 200 : 160;
+  const look = lookOf(item).vars;
+  const b = '--fl-edge-w' in look ? parseInt(look['--fl-edge-w'], 10) : 1;
+  const letters = '--fl-size' in look ? parseInt(look['--fl-size'], 10) : 0;
+  const box = (x, y, across, down) => ({ x, y, w: Math.max(0, across), h: Math.max(0, down) });
+  if (!tabs) {
+    const title = item?.text ? Math.max(28, letters ? letters + 14 : 0) : 0;
+    return box(b, b + title, w - 2 * b, tall - 2 * b - title);
+  }
+  const side = sideOf(item);
+  if (side === 'left' || side === 'right') return box(b + (side === 'left' ? 120 : 0), b, w - 120 - 2 * b, tall - 2 * b);
+  const strip = side === 'none' ? 0 : Math.max(30, letters ? letters + 16 : 0);
+  return box(b, b + (side === 'top' ? strip : 0), w - 2 * b, tall - strip - 2 * b);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Une barre de menus
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). La barre (« menu ») est
+// un décor posé comme un autre, que l'éditeur colle à un bord (« dock » : en haut d'office, en bas, à gauche, à droite) :
+// couchée en haut ou en bas, debout sur un côté, et ses menus se déroulent vers l'intérieur. Elle dit ses menus
+// (« menus » : [{ id, title, dimmed, to, items }]) et chaque menu ses articles (« items » : [{ id, title, dimmed, to }],
+// ou { sep: true }, un séparateur) ; un menu sans article en est un lui-même : on le clique. Chaque nom ne sert qu'une
+// fois dans la barre. Choisir un article dit son nom : à la variable que la barre lie, une commande de texte, et à la
+// page (l'événement « filaire-menu »). « to », dans une vue qui a des écrans, mène en plus à l'un d'eux.
+
+export const DOCKS = ['top', 'bottom', 'left', 'right'];
+export const dockOf = (item) => (DOCKS.includes(item?.dock) ? item.dock : 'top');
+// Couchée (en haut, en bas), ou debout (sur un côté) ?
+export const lyingDock = (dock) => dock === 'top' || dock === 'bottom';
+// Au plus, comme le cœur (kMaxMenuLines, src/view.cpp) : les menus d'une barre, leurs articles et leurs séparateurs.
+export const MENU_LINES = 200;
+
+// Les menus d'une barre : ceux qui ont un nom, et leurs articles — ceux qui ont un nom, et les séparateurs —, dans
+// l'ordre. Un nom déjà pris dans la barre, par un menu ou par un article, écarte celui qui le reprend.
+export function menusOf(item) {
+  const seen = new Set();
+  const named = (x) => {
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !x.id || seen.has(x.id)) return false;
+    seen.add(x.id);
+    return true;
+  };
+  const out = [];
+  for (const menu of Array.isArray(item?.menus) ? item.menus : []) {
+    if (!named(menu)) continue;
+    const items = [];
+    for (const a of Array.isArray(menu.items) ? menu.items : []) {
+      if (a && typeof a === 'object' && a.sep === true) items.push({ sep: true });
+      else if (named(a)) items.push(a);
+    }
+    out.push({ ...menu, items });
+  }
+  return out;
+}
+// Un menu se déroule-t-il ? Il lui faut un article ; sinon c'en est un lui-même.
+export const unfolds = (menu) => Array.isArray(menu?.items) && menu.items.some((a) => !a.sep);
+// Ce qu'on lit sur un menu, sur un article : son titre, à défaut son nom.
+export const menuTitle = (x) => (typeof x?.title === 'string' && x.title ? x.title : x?.id || '');
+
+// L'épaisseur d'office d'une barre : sa hauteur quand elle est couchée — 30 px, ou la taille de ses lettres plus 16 —,
+// sa largeur quand elle est debout.
+export function menuThickness(item, dock = dockOf(item)) {
+  if (!lyingDock(dock)) return 160;
+  const look = lookOf(item).vars;
+  return Math.max(30, '--fl-size' in look ? parseInt(look['--fl-size'], 10) + 16 : 0);
+}
+// La place d'une barre collée à son bord, dans sa pièce (room : { x, y, w, h } — la fenêtre, ou l'intérieur d'un
+// conteneur, ou ce qu'il en reste : eachBarRoom ; x et y, comptés du coin de ce qui la tient, valent 0 sans rien dire) :
+// toute la longueur du bord, et son épaisseur — celle qu'elle a, sinon celle d'office.
+export function dockedRect(item, room) {
+  const dock = dockOf(item);
+  const left = Number(room.x) || 0;
+  const top = Number(room.y) || 0;
+  if (lyingDock(dock)) {
+    const thick = item.h > 0 ? item.h : menuThickness(item, dock);
+    return { x: left, y: dock === 'top' ? top : top + Math.max(0, room.h - thick), w: room.w, h: thick };
+  }
+  const thick = item.w > 0 ? item.w : menuThickness(item, dock);
+  return { x: dock === 'left' ? left : left + Math.max(0, room.w - thick), y: top, w: thick, h: room.h };
+}
+// Est-elle à cette place ?
+export const isDocked = (item, room) => {
+  const r = dockedRect(item, room);
+  return (Number(item.x) || 0) === r.x && (Number(item.y) || 0) === r.y && item.w === r.w && item.h === r.h;
+};
+// Ce qui reste d'une pièce à côté d'une barre collée, là où elle est : ce qui est au-delà de son bord tourné vers
+// l'intérieur.
+export function roomBeside(room, bar) {
+  const dock = dockOf(bar);
+  const x = Number(bar.x) || 0;
+  const y = Number(bar.y) || 0;
+  let left = Number(room.x) || 0;
+  let top = Number(room.y) || 0;
+  let right = left + room.w;
+  let bottom = top + room.h;
+  if (dock === 'top') top = Math.max(top, y + (bar.h > 0 ? bar.h : 0));
+  else if (dock === 'bottom') bottom = Math.min(bottom, y);
+  else if (dock === 'left') left = Math.max(left, x + (bar.w > 0 ? bar.w : 0));
+  else right = Math.min(right, x);
+  return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+}
+// Plusieurs barres collées au même endroit se rangent dans l'ordre où elles sont dessinées : la première prend tout son
+// bord, chacune des suivantes ce qui reste une fois collées les barres d'avant elle qu'on voit en même temps qu'elle —
+// une barre debout posée après la barre du haut commence sous elle. bars : les barres, dans l'ordre ; whole(bar) : ce
+// qui la tient, entier ({ w, h }) ; together(a, b) : se voient-elles ensemble, au même endroit ? visit(bar, room) reçoit
+// chaque barre avec sa pièce, la range s'il y a lieu, et dit si elle y est collée.
+export function eachBarRoom(bars, whole, together, visit) {
+  const docked = [];
+  for (const bar of bars) {
+    const all = whole(bar);
+    let room = { x: 0, y: 0, w: all.w, h: all.h };
+    for (const prev of docked) {
+      if (together(prev, bar)) room = roomBeside(room, prev);
+    }
+    if (visit(bar, room)) docked.push(bar);
+  }
+}
+
+// Ce que dit la balise d'un article : son nom (data-article) et, s'il mène à un écran, lequel (data-vers) — la page y
+// mène comme pour un bouton d'écran, et le grise de même quand il ne mène nulle part (startScreens, vue.js). Un article
+// grisé ne mène nulle part.
+const articleData = (a) => (typeof a.to === 'string' && a.to && a.dimmed !== true ? { article: a.id, vers: a.to } : { article: a.id });
+
+// Le corps d'une barre de menus, d'après son élément du modèle : ses titres, côte à côte ou l'un sous l'autre, puis une
+// liste par menu qui se déroule (data-menu), cachée tant qu'on ne l'ouvre pas (wireMenu).
+export function menuNode(item) {
+  const menus = menusOf(item);
+  const dock = dockOf(item);
+  const bar = h('div', { class: 'fd fd-menu at-' + dock, role: 'menubar', 'aria-label': 'Menus', 'aria-orientation': lyingDock(dock) ? 'horizontal' : 'vertical' });
+  if (!menus.length) {
+    bar.append(h('span', { class: 'fd-menu-none' }, 'Barre de menus'));
+    return bar;
+  }
+  for (const menu of menus) {
+    const list = unfolds(menu);
+    bar.append(h('button', {
+      type: 'button', class: 'fd-menu-title' + (list ? ' unfolds' : ''), role: 'menuitem', disabled: menu.dimmed === true ? true : null,
+      'aria-haspopup': list ? 'menu' : null, 'aria-expanded': list ? 'false' : null, dataset: list ? { menu: menu.id } : articleData(menu),
+    }, h('span', { class: 'fd-menu-text' }, menuTitle(menu))));
+  }
+  for (const menu of menus.filter(unfolds)) {
+    bar.append(h('div', { class: 'fd-menu-list', role: 'menu', 'aria-label': menuTitle(menu), popover: 'manual', dataset: { menu: menu.id } }, menu.items.map((a) => (a.sep
+      ? h('div', { class: 'fd-menu-sep', role: 'separator' })
+      : h('button', { type: 'button', class: 'fd-menu-item', role: 'menuitem', tabindex: '-1', disabled: a.dimmed === true ? true : null, dataset: articleData(a) }, menuTitle(a))))));
+  }
+  return bar;
+}
+
+// La place d'une liste déroulée dans la boîte de sa barre (« inline »), comptée du coin de la barre : contre son titre,
+// vers l'intérieur.
+function placeInside(dock, title, list) {
+  const across = dock === 'left' ? title.offsetLeft + title.offsetWidth : dock === 'right' ? title.offsetLeft - list.offsetWidth : title.offsetLeft;
+  const down = dock === 'top' ? title.offsetTop + title.offsetHeight : dock === 'bottom' ? title.offsetTop - list.offsetHeight : title.offsetTop;
+  list.style.left = across + 'px';
+  list.style.top = down + 'px';
+}
+
+// Sur le canevas d'un éditeur, où une barre ne vit pas : déroule dans sa boîte le menu de rang « rank » — aucun, pour un
+// rang qu'elle n'a pas — et y marque ce qu'on règle (« picked ») : la ligne de rang « line » de ce menu — un article, un
+// séparateur —, ou son titre (line < 0).
+export function unfoldIn(box, item, rank = -1, line = -1) {
+  const bar = box.querySelector(':scope > .fd-menu');
+  if (!bar) return;
+  const dock = dockOf(item);
+  const titles = [...bar.querySelectorAll(':scope > .fd-menu-title')];
+  const shown = titles[rank] || null;
+  titles.forEach((title) => {
+    title.classList.toggle('open', title === shown && !!title.dataset.menu);
+    title.classList.toggle('picked', title === shown && line < 0);
+  });
+  for (const list of bar.querySelectorAll(':scope > .fd-menu-list')) {
+    const on = !!shown && shown.dataset.menu === list.dataset.menu;
+    list.classList.add('inline');
+    list.classList.toggle('open', on);
+    [...list.children].forEach((node, k) => node.classList.toggle('picked', on && k === line));
+    if (on) placeInside(dock, shown, list);
+  }
+  // Déroulée dans la boîte de sa barre, la liste passerait sous ce qui est posé après elle : la boîte monte (« unfolded »).
+  box.classList.toggle('unfolded', !!shown?.dataset.menu);
+}
+
+// Les barres vivantes de la page : un clic ailleurs, la fenêtre qui change de taille ou qui perd la main, la page qui
+// défile referment leur menu. Une barre qui n'est plus dans la page est oubliée.
+const wired = new Set();
+let watching = false;
+function watchMenus() {
+  if (watching) return;
+  watching = true;
+  const each = (f) => {
+    for (const menu of [...wired]) {
+      if (menu.bar.isConnected) f(menu);
+      else wired.delete(menu);
+    }
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const path = e.composedPath();
+    each((menu) => {
+      if (!path.includes(menu.bar)) menu.close();
+    });
+  }, true);
+  document.addEventListener('scroll', (e) => each((menu) => {
+    if (!(e.target instanceof Node && menu.bar.contains(e.target))) menu.close();
+  }), true);
+  window.addEventListener('resize', () => each((menu) => menu.close()));
+  window.addEventListener('blur', () => each((menu) => menu.close()));
+}
+
+// Fait vivre une barre de menus dessinée. box : sa boîte ; item : son élément du modèle ; pick(article, nœud) : un
+// article vient d'être choisi — son nom, et sa balise. Un clic sur un titre déroule son menu, un autre le referme ; tant
+// qu'un menu est déroulé, passer la souris sur un autre titre déroule le sien. La liste se déroule vers l'intérieur,
+// au-dessus de tout — dans la couche du dessus du navigateur (l'API Popover), qu'aucun conteneur ne coupe — et reste
+// dans la fenêtre. Au clavier : les flèches le long de la barre passent d'un titre à l'autre, celle qui pointe vers
+// l'intérieur déroule, Haut et Bas parcourent les articles, Entrée ou Espace choisit, Échap referme, Tab aussi.
+// Rend { bar, close() }, ou rien si la boîte n'est pas celle d'une barre.
+export function wireMenu(box, item, pick) {
+  const bar = box.querySelector(':scope > .fd-menu');
+  if (!bar) return null;
+  const dock = dockOf(item);
+  const lying = lyingDock(dock);
+  // Sans l'API Popover (un navigateur d'avant 2024), la liste se déroule dans la boîte de la barre.
+  const layered = typeof bar.showPopover === 'function';
+  const titles = () => [...bar.querySelectorAll(':scope > .fd-menu-title:not(:disabled)')];
+  const lists = () => [...bar.querySelectorAll(':scope > .fd-menu-list')];
+  const listOf = (title) => (title?.dataset.menu ? lists().find((l) => l.dataset.menu === title.dataset.menu) : null) || null;
+  const articles = (list) => [...list.querySelectorAll(':scope > .fd-menu-item:not(:disabled)')];
+  for (const list of layered ? [] : lists()) list.classList.add('inline');
+  let open = null;   // le titre du menu déroulé
+
+  // Où se déroule la liste : contre son titre, vers l'intérieur ; retournée si elle sortait de la fenêtre, puis ramenée
+  // à son bord. Une page mise à l'échelle (une zone agrandie ou réduite) met la liste à la même échelle.
+  const place = (title, list) => {
+    if (!layered) {
+      placeInside(dock, title, list);
+      return;
+    }
+    const r = title.getBoundingClientRect();
+    // L'échelle se lit sur la barre, dont la taille est celle, entière, de son élément : la largeur d'un titre est
+    // celle de son texte, qui ne tombe pas sur un pixel.
+    const k = bar.offsetWidth > 0 ? bar.getBoundingClientRect().width / bar.offsetWidth : 1;
+    list.style.transform = Math.abs(k - 1) > 0.005 ? `scale(${Number(k.toFixed(4))})` : '';
+    const w = list.offsetWidth * k;
+    const tall = list.offsetHeight * k;
+    const wide = window.innerWidth;
+    const high = window.innerHeight;
+    let x = dock === 'left' ? r.right : dock === 'right' ? r.left - w : r.left;
+    let y = dock === 'top' ? r.bottom : dock === 'bottom' ? r.top - tall : r.top;
+    if (dock === 'top' && y + tall > high && r.top - tall >= 0) y = r.top - tall;
+    else if (dock === 'bottom' && y < 0 && r.bottom + tall <= high) y = r.bottom;
+    else if (dock === 'left' && x + w > wide && r.left - w >= 0) x = r.left - w;
+    else if (dock === 'right' && x < 0 && r.right + w <= wide) x = r.right;
+    list.style.left = Math.round(Math.max(0, Math.min(x, wide - w))) + 'px';
+    list.style.top = Math.round(Math.max(0, Math.min(y, high - tall))) + 'px';
+  };
+  const close = () => {
+    if (!open) return;
+    const list = listOf(open);
+    open.setAttribute('aria-expanded', 'false');
+    open.classList.remove('open');
+    open = null;
+    box.classList.remove('unfolded');
+    if (!list) return;
+    list.classList.remove('open');
+    if (layered && list.matches(':popover-open')) list.hidePopover();
+  };
+  // Déroule le menu d'un titre. focus : 'first' ou 'last', l'article qui prend le clavier ; rien : le titre le garde.
+  const show = (title, focus = '') => {
+    const list = listOf(title);
+    if (!list || title.disabled) {
+      // Un titre sans liste, un article lui-même : ce qui était déroulé se referme, et il prend le clavier.
+      close();
+      if (!title.disabled) title.focus({ preventScroll: true });
+      return;
+    }
+    if (open !== title) {
+      close();
+      open = title;
+      title.setAttribute('aria-expanded', 'true');
+      title.classList.add('open');
+      list.classList.add('open');
+      if (layered && list.isConnected) list.showPopover();
+      else box.classList.add('unfolded');   // dans la boîte de la barre : devant ce qui est posé après elle
+      place(title, list);
+    }
+    const all = articles(list);
+    const node = focus === 'first' ? all[0] : focus === 'last' ? all[all.length - 1] : null;
+    (node || title).focus({ preventScroll: true });
+  };
+  const stepFrom = (nodes, node, by) => (nodes.length ? nodes[(nodes.indexOf(node) + by + nodes.length) % nodes.length] : null);
+
+  bar.addEventListener('click', (e) => {
+    const node = e.target instanceof Element ? e.target.closest('.fd-menu-title, .fd-menu-item') : null;
+    if (!node || node.disabled || !bar.contains(node)) return;
+    if (node.classList.contains('fd-menu-title') && node.dataset.menu) {
+      // Au clavier (Entrée, Espace), le premier article prend le clavier ; à la souris, le titre le garde.
+      if (open === node) close();
+      else show(node, e.detail === 0 ? 'first' : '');
+      return;
+    }
+    // Un article — d'une liste, ou un menu qui n'en a pas : le menu se referme, et son titre reprend le clavier.
+    const title = open;
+    close();
+    if (title && node.classList.contains('fd-menu-item')) title.focus({ preventScroll: true });
+    pick(node.dataset.article, node);
+  });
+  // Un menu déroulé, la souris sur un autre titre : le sien se déroule — ou tout se referme, s'il n'a pas d'article.
+  bar.addEventListener('pointerover', (e) => {
+    if (!open || e.pointerType === 'touch') return;
+    const title = e.target instanceof Element ? e.target.closest('.fd-menu-title') : null;
+    if (title && title !== open && !title.disabled && bar.contains(title)) show(title);
+  });
+  bar.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Tab passe à ce qui suit, comme partout : le menu déroulé se referme d'abord.
+    if (e.key === 'Tab') {
+      close();
+      return;
+    }
+    const node = e.target instanceof Element ? e.target.closest('.fd-menu-title, .fd-menu-item') : null;
+    if (!node || !bar.contains(node)) return;
+    const [before, after] = lying ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const into = { top: 'ArrowDown', bottom: 'ArrowUp', left: 'ArrowRight', right: 'ArrowLeft' }[dock];
+    const back = { top: 'ArrowUp', bottom: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[dock];
+    let done = true;
+    if (node.classList.contains('fd-menu-title')) {
+      if (e.key === before || e.key === after) {
+        // D'un titre à l'autre ; un menu était déroulé : celui du titre où l'on arrive l'est à son tour.
+        const to = stepFrom(titles(), node, e.key === after ? 1 : -1);
+        if (open && to) show(to);
+        else to?.focus({ preventScroll: true });
+      } else if (e.key === into && node.dataset.menu) show(node, dock === 'bottom' ? 'last' : 'first');
+      else if (e.key === 'Escape' && open) close();
+      else if (e.key === 'Home') titles()[0]?.focus({ preventScroll: true });
+      else if (e.key === 'End') titles().pop()?.focus({ preventScroll: true });
+      else done = false;
+    } else {
+      const list = node.closest('.fd-menu-list');
+      const all = articles(list);
+      const title = open;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') stepFrom(all, node, e.key === 'ArrowDown' ? 1 : -1)?.focus({ preventScroll: true });
+      else if (e.key === 'Home') all[0]?.focus({ preventScroll: true });
+      else if (e.key === 'End') all[all.length - 1]?.focus({ preventScroll: true });
+      else if (e.key === 'Escape' || (!lying && e.key === back)) {
+        close();
+        title?.focus({ preventScroll: true });
+      } else if (lying && (e.key === before || e.key === after) && title) {
+        // Sur une barre couchée, Gauche et Droite passent au menu voisin, déroulé lui aussi.
+        const to = stepFrom(titles(), title, e.key === after ? 1 : -1);
+        if (to) show(to, 'first');
+      } else done = false;
+    }
+    if (done) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  // Le clavier quitte la barre pour autre chose : son menu se referme. Il n'est allé nulle part — un clic dans la liste
+  // sur un séparateur, sur un article grisé — : le menu reste déroulé, et son titre reprend le clavier.
+  bar.addEventListener('focusout', (e) => {
+    if (!open) return;
+    if (e.relatedTarget instanceof Node) {
+      if (!bar.contains(e.relatedTarget)) close();
+      return;
+    }
+    const title = open;
+    queueMicrotask(() => {
+      if (open === title && !bar.contains(document.activeElement)) title.focus({ preventScroll: true });
+    });
+  });
+  const menu = { bar, close };
+  wired.add(menu);
+  watchMenus();
+  return menu;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // Les éléments d'une face-avant
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -145,6 +696,34 @@ export function sheetItems(variables, panel, typeOf, fields, globals = []) {
     if (!item.var && !item.global) list.push({ key: itemKey(item), decor: item.kind, item, props: item });
   }
   return list;
+}
+
+// --- Un panneau, des onglets sur une face-avant (format 48) ---
+
+// Ce qui contient chaque élément d'une face-avant : sa clé -> celle de son conteneur. Un élément dit le sien par
+// l'identifiant d'un décor (« in ») ; les règles sont celles d'une vue (holdersOf). list : ses éléments (sheetItems) ; un
+// élément retiré de la face-avant n'est dans rien.
+export function faceHolders(list) {
+  return holdersOf(list.filter((it) => !it.hidden).map((it) => ({ id: it.key, kind: it.decor || '', in: typeof it.item?.in === 'string' && it.item.in ? 'd:' + it.item.in : undefined })));
+}
+
+// Une variable dit-elle un onglet ? Un nombre — son rang, à partir de 0 — ou un texte — son nom —, pas un tableau.
+export function saysPage(type) {
+  const { base, rank } = splitType(type);
+  return rank === 0 && (type === 'string' || isIntBase(base) || isFloatBase(base));
+}
+// L'onglet que dit une valeur, parmi ceux-là ; '' : aucun — un rang hors de la liste, un nom inconnu.
+export function pageSaid(pages, type, value) {
+  if (type === 'string') return pages.some((p) => p.id === value) ? value : '';
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isInteger(n) ? pages[n]?.id || '' : '';
+}
+// L'élément de la variable qui dit l'onglet montré (« pageVar » des onglets) : une variable du VI, ou une variable globale
+// posée sur cette face-avant, qui est un nombre ou un texte — même retirée de la feuille, elle vit. Rien : ils ne
+// changent qu'au clic.
+export function pageTeller(it, list) {
+  const id = typeof it.item?.pageVar === 'string' ? it.item.pageVar : '';
+  return (id && list.find((x) => !x.decor && x.v.id === id && saysPage(x.type))) || null;
 }
 
 // --- Graphes (0.60) ---
@@ -249,18 +828,182 @@ export function refocus(node, rank) {
   if (rank >= 0) focusStops(node)[rank]?.focus({ preventScroll: true });
 }
 
+// --- Pour qui dispose une feuille (face.js, designer.js) : où est une boîte, quel conteneur un point vise ---
+
+// La place d'une balise sur la feuille (sheet), en pixels du modèle, où qu'elle soit posée : pour une boîte de la feuille,
+// c'est sa place (rectOf) ; pour ce qui est dans un conteneur, sa place sur la feuille.
+export function placeOn(sheet, node) {
+  let x = node.offsetLeft;
+  let y = node.offsetTop;
+  for (let p = node.offsetParent; p && p !== sheet; p = p.offsetParent) {
+    x += p.offsetLeft + p.clientLeft;
+    y += p.offsetTop + p.clientTop;
+  }
+  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
+}
+// Le coin de ce dans quoi une boîte est posée : celui de la feuille, (0, 0), ou celui de l'intérieur de son conteneur.
+// La place d'un élément dans le modèle se compte de là.
+export function originOn(sheet, box) {
+  const p = box.offsetParent;
+  if (!p || p === sheet) return { x: 0, y: 0 };
+  const r = placeOn(sheet, p);
+  return { x: r.x + p.clientLeft, y: r.y + p.clientTop };
+}
+// L'intérieur qu'un conteneur montre — celui d'un panneau, celui de l'onglet qu'on voit —, où se posent les boîtes de ce
+// qu'il contient : { key, page, hold, x, y, w, h } — sa clé, cet onglet ('' pour un panneau), la balise, et sa place sur
+// la feuille. Rien : la boîte n'est pas celle d'un conteneur. els : la table des éléments dessinés.
+export function innerOn(sheet, els, box) {
+  const el = els.get(box.dataset.key);
+  if (!el || el.box !== box || !holds(el.it.decor)) return null;
+  const hold = holdNodes(box).find((n) => !n.hidden);
+  return hold ? { key: el.it.key, page: hold.dataset.page || '', hold, ...placeOn(sheet, hold) } : null;
+}
+// Le conteneur que vise un point de la fenêtre du navigateur : celui du dessus, parmi ceux de la feuille — hors ceux
+// qu'on écarte (skip : ce qu'on déplace, et ce qu'il contient). Rien : le point vise la feuille.
+export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
+  for (const node of sheet.getRootNode().elementsFromPoint(clientX, clientY)) {
+    const box = node.closest?.('.face-item');
+    if (!box || !sheet.contains(box) || skip(box)) continue;
+    const inner = innerOn(sheet, els, box);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+// La taille d'office d'un décor : celle d'un cadre, d'un panneau, d'onglets ; un texte prend celle de ses lettres.
+const decorSize = (kind) => (kind === 'frame' || kind === 'panel' ? { w: 240, h: 160 } : kind === 'tabs' ? { w: 320, h: 200 } : { w: 0, h: 0 });
+
+// Ce qui va être caché, ou grisé, rend ce qu'il tenait (settle). Rend vrai si le clavier y était.
+function letGo(node) {
+  const had = node.contains(document.activeElement);
+  settle(node);
+  return had;
+}
+
+// Un écran qui s'en va, un onglet qu'on quitte, dans la fenêtre d'un programme : ce qui y était tenu est rendu (letGo),
+// et le clavier n'est alors donné à rien : la touche Tab qui suit prend le premier élément de ce que la fenêtre montre
+// dans l'ordre de tabulation (Maj+Tab, le dernier). Rend leave(nœud), à appeler sur ce qui va être caché. À n'appeler
+// qu'une fois, et dans la page d'un programme : elle écoute le clavier de tout le document.
+export function keepKeyboard() {
+  let lost = false;               // ce qui avait le clavier est parti, et rien ne l'a repris depuis
+  const leave = (node) => {
+    if (letGo(node)) lost = true;
+  };
+  // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au
+  // plus grand, puis le reste dans l'ordre de la page.
+  const tabStops = () => {
+    const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
+      .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
+    return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
+  };
+  // Sans cela, chaque navigateur repartirait d'où il l'entend — de la place, dans la page, de ce qui vient d'être caché.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !lost || e.ctrlKey || e.altKey || e.metaKey) return;
+    lost = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const stops = tabStops();
+    const node = e.shiftKey ? stops[stops.length - 1] : stops[0];
+    if (!node) return;
+    e.preventDefault();
+    node.focus();
+  });
+  document.addEventListener('focusin', () => { lost = false; });
+  document.addEventListener('pointerdown', () => { lost = false; }, true);
+  return leave;
+}
+
+// La feuille n'est pas montrée : l'onglet que disent ces valeurs est retenu pour quand elle le sera (live.facePages).
+function notePages(live, items, said) {
+  for (const it of live.facePages ? items : []) {
+    if (it.decor !== 'tabs' || it.hidden) continue;
+    const told = pageTeller(it, items);
+    const id = told && said.has(told.v.id) ? pageSaid(pagesOf(it.item), told.type, said.get(told.v.id)) : '';
+    if (id) live.facePages.set(it.key, id);
+  }
+}
+
+// Des onglets suivent leur variable : une valeur qui dit un de leurs onglets le montre ; une autre les laisse où ils
+// sont. said : variable -> ce qu'elle vaut à présent.
+function followPages(els, said) {
+  for (const e of els.values()) {
+    const told = e.tabs?.told;
+    if (!told || !said.has(told.v.id)) continue;
+    const id = pageSaid(pagesOf(e.it.item), told.type, said.get(told.v.id));
+    if (id) e.tabs.show(id, false);
+  }
+}
+
+// Fait vivre des onglets dessinés : e.tabs = { told (l'élément de leur variable, ou rien), show(onglet, tell), paint() }.
+// Sur une feuille qui sert, un clic sur leur barre change d'onglet ; sur une feuille qu'on dispose, c'est l'éditeur qui
+// le fait (face.js), par show.
+function wireTabs(e, els, items, o) {
+  const pages = pagesOf(e.it.item);
+  const told = pageTeller(e.it, items);
+  const tabs = {
+    told,
+    held: false,   // le diagramme tient la barre : leur variable est un indicateur, et il tourne (holdTabs)
+    paint() {
+      for (const tab of pageNodes(e.box).tabs) tab.disabled = tabs.held && !tab.classList.contains('on');
+    },
+    // Montre un onglet. tell : c'est la feuille qui en change — elle le dit au diagramme, par la commande que les onglets
+    // lient à l'onglet montré, et l'élément de cette commande le montre aussi.
+    show(id, tell) {
+      const moved = showPage(e.box, id);
+      if (moved) {
+        o.live.facePages?.set(e.it.key, id);
+        if (moved.left) (o.leave || letGo)(moved.left);
+        // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
+        for (const g of moved.came.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
+        tabs.paint();
+      }
+      if (!tell || !told?.control || !pages.some((p) => p.id === id)) return;
+      const value = told.type === 'string' ? id : pages.findIndex((p) => p.id === id);
+      o.onInput(told, { value });
+      els.get(told.key)?.handle?.set(value, false);
+    },
+  };
+  e.tabs = tabs;
+  if (o.editing || !pages.length) return;
+  e.box.querySelector(':scope > .fd-tabs > .fd-tabs-strip')?.addEventListener('click', (ev) => {
+    const tab = ev.target instanceof Element ? ev.target.closest('.fd-tab[data-onglet]') : null;
+    if (tab && !tab.disabled) tabs.show(tab.dataset.onglet, true);
+  });
+  // Au départ, une commande de texte qui ne dit aucun onglet (elle est vide) reçoit celui qu'ils montrent.
+  if (told?.control && told.type === 'string' && currentOf(o.live, told, o.fields) === '') tabs.show(shownPage(e.box), true);
+}
+
+// Les barres d'onglets que le diagramme tient : celles dont la variable est un indicateur ne se cliquent pas tant qu'il
+// tourne (running) — lui seul choisit alors l'onglet. À rappeler quand il part et quand il finit.
+export function holdTabs(els, running) {
+  for (const e of els.values()) {
+    if (!e.tabs) continue;
+    e.tabs.held = !!running && !!e.tabs.told && !e.tabs.told.control;
+    e.tabs.paint();
+  }
+}
+
 // Le corps d'un élément — celui d'un décor, ou un élément de face-avant — et de quoi le régler (handle ; rien pour un
-// décor). list : les éléments de la feuille, tels qu'elle les montre.
-function bodyOf(it, list, o) {
+// décor). list : les éléments de la feuille, tels qu'elle les montre ; els : la table de ceux qu'elle dessine.
+function bodyOf(it, list, o, els) {
+  if (holds(it.decor)) {
+    const told = o.editing ? null : pageTeller(it, list);
+    const said = told ? pageSaid(pagesOf(it.item), told.type, currentOf(o.live, told, o.fields)) : '';
+    const was = o.live.facePages?.get(it.key) || '';
+    return { node: holderNode(it.decor, it.item, told?.control ? said || was : was || said), handle: null };
+  }
   if (it.decor) {
     // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
     const text = it.item.text || (it.decor === 'frame' || (it.written && 'text' in it.written) ? '' : 'Texte');
-    return { node: h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, text) : text), handle: null };
+    const node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, text) : text);
+    return { node: it.decor === 'text' ? styleLabel(node, it.item) : node, handle: null };
   }
   const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
   const handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null, global: it.v.scope === 'global' }, {
     fields: o.fields,
-    onInput: (message) => o.onInput(it, message),
+    onInput: (message) => {
+      o.onInput(it, message);
+      if ('value' in message) followPages(els, new Map([[it.v.id, message.value]]));   // des onglets suivent peut-être cette commande
+    },
     browse: o.browse ? (value) => o.browse(it, value) : null,
     more: () => moreOf(it, list, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
     trails: () => trailsOf(o.live, it, list, o.fields),
@@ -275,7 +1018,7 @@ const sourcesOf = (it, handle, list, o) => (handle?.graph ? [it.v.id, ...moreOf(
 
 // Donne à la boîte d'un élément sa taille : celle de ses réglages, sinon sa taille d'office, qu'elle rend.
 function sizeBox(box, it) {
-  const size = it.decor ? { w: it.decor === 'frame' ? 240 : 0, h: it.decor === 'frame' ? 160 : 0 } : defaultSize(it.type, it.control, it.style, it.props);
+  const size = it.decor ? decorSize(it.decor) : defaultSize(it.type, it.control, it.style, it.props);
   const w = it.item?.w > 0 ? it.item.w : size.w;
   const tall = it.item?.h > 0 ? it.item.h : size.h;
   box.style.width = w ? w + 'px' : '';
@@ -292,52 +1035,83 @@ function placeBox(box, it) {
 
 // Rhabille un élément déjà dessiné, d'après d'autres réglages — ceux que le diagramme vient de lui écrire : son corps
 // est refait par le chemin de sa naissance, et sa boîte, qui reste, reprend sa taille, et sa place si elle est réglée.
-// Ce qui tient à la boîte — ses poignées, le choix qu'on en a fait, sa place d'office — n'en sait rien.
-function redress(e, it, list, o) {
+// Un panneau, des onglets gardent leur corps, où est posé ce qu'ils contiennent : leur titre, leur barre, leur apparence
+// sont refaits autour (dressHolder), et ce qu'ils contiennent n'en sait rien. Un élément que le diagramme grise ou cache
+// pendant qu'on s'en sert finit le geste comme s'il perdait le clavier, et ne le retrouve pas.
+// Ce qui tient à la boîte — ses poignées, le choix qu'on en a fait, sa place d'office — n'en sait rien non plus.
+function redress(e, it, list, o, els) {
   const at = list.indexOf(e.it);
   if (at >= 0) list[at] = it;
-  const old = e.box.firstElementChild;
-  const focused = old ? settle(old) : -1;
-  const { node, handle } = bodyOf(it, list, o);
-  if (old) old.replaceWith(node);
-  else e.box.prepend(node);
+  const off = lookOf(it.props).off;
+  if (off) (o.leave || letGo)(e.box);
+  e.it = it;
   sizeBox(e.box, it);
   placeBox(e.box, it);
-  e.it = it;
+  if (holds(it.decor)) {
+    dressHolder(e.box, it.item, { editing: !!o.editing });
+    return;
+  }
+  const old = e.box.firstElementChild;
+  const focused = old && !off ? settle(old) : -1;
+  const { node, handle } = bodyOf(it, list, o, els);
+  if (old) old.replaceWith(node);
+  else e.box.prepend(node);
   e.handle = handle;
   e.sources = sourcesOf(it, handle, list, o);
+  applyLook(e.box, it.props, { editing: !!o.editing });
   refocus(node, focused);
 }
 
 // Dessine les éléments sur la feuille, et les place. o : { live, fields, editing (leurs poignées), idle (rien ne tourne :
-// un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée) } ; et, dans l'éditeur
-// seulement, pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
+// un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée), leave(nœud) (de quoi quitter
+// ce qu'on cache ou ce qu'on grise : keepKeyboard, dans la fenêtre d'un programme) } ; et, dans l'éditeur seulement,
+// pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
 // Une feuille qu'on dispose montre les réglages de la fiche ; sinon, par-dessus, ceux que le diagramme a écrits.
-// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, redress(élément) (le rhabille) }.
+// Ce qui est posé dans un panneau ou dans des onglets est dessiné dans leur boîte, à sa place comptée de leur intérieur.
+// D'onglets, un seul contenu se voit. Sur une feuille qui sert : celui que dit leur commande, si elle en dit un ; sinon
+// celui qu'ils montraient (live.facePages, où la feuille note chaque changement) ; sinon celui que dit leur indicateur ;
+// sinon le premier. Sur une feuille qu'on dispose : celui qu'ils montraient, sinon le premier.
+// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs),
+// redress(élément) (le rhabille) }.
 export function fillSheet(sheet, items, o) {
   const els = new Map();
   sheet.replaceChildren();
   const list = o.editing ? [...items] : items.map((it) => liveItem(o.live, it));
   const autos = { true: [], false: [] };
+  const inside = faceHolders(list);
+  const made = [];
   for (const it of list) {
     if (it.hidden) continue;
-    const { node, handle } = bodyOf(it, list, o);
+    const { node, handle } = bodyOf(it, list, o, els);
     const box = h('div', { class: 'face-item' + (it.decor ? ' decor decor-' + it.decor : ''), dataset: { key: it.key } }, node);
     const size = sizeBox(box, it);
+    applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
+    // L'onglet qu'on voit est retenu : la feuille le remontre quand elle se redessine, en changeant de mode aussi.
+    if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
       if (size.h || it.decor === 'frame') box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
     }
-    sheet.append(box);
+    made.push([it, box]);
     const e = { handle, it, box, sources: sourcesOf(it, handle, list, o) };
-    e.redress = (next) => redress(e, next, list, o);
+    e.redress = (next) => redress(e, next, list, o, els);
     els.set(it.key, e);
+  }
+  // Chacun à sa place : sur la feuille, ou dans le contenu de ce qui le tient — où sa place se compte de l'intérieur.
+  for (const [it, box] of made) {
+    const holder = els.get(inside.get(it.key));
+    const hold = holder ? holdFor(holder.box, holder.it.item, it.item) : null;
+    (hold || sheet).append(box);
     const placed = it.item && Number.isFinite(it.item.x) && Number.isFinite(it.item.y);
-    if (placed) placeBox(box, it);
+    if (hold) Object.assign(box.style, { left: '0px', top: '0px' });   // sans place, au coin de l'intérieur
+    if (placed || hold) placeBox(box, it);
     else autos[String(!!it.control)].push(box);
   }
+  for (const e of els.values()) {
+    if (e.it.decor === 'tabs') wireTabs(e, els, list, o);
+  }
   // Les éléments sans place : en colonne, les commandes à gauche et les indicateurs à droite, sous ceux qui y sont déjà.
-  const taken = [...els.values()].filter((e) => e.box.style.left).map((e) => rectOf(e.box));
+  const taken = [...els.values()].filter((e) => e.box.parentNode === sheet && e.box.style.left).map((e) => rectOf(e.box));
   for (const control of [true, false]) {
     let y = TOP;
     const x = control ? LEFT : RIGHT;
@@ -364,13 +1138,15 @@ export function fillSheet(sheet, items, o) {
   return els;
 }
 
-// Ce que les éléments dessinés occupent de la feuille : { left, top, right, bottom } ; des zéros s'il n'y en a pas.
+// Ce que les éléments dessinés occupent de la feuille : { left, top, right, bottom } ; des zéros s'il n'y en a pas. Ce qui
+// est posé dans un conteneur ne compte pas : il est dans sa boîte, et sa place se compte d'elle.
 export function extentOf(els) {
   let left = Infinity;
   let top = Infinity;
   let right = 0;
   let bottom = 0;
   for (const e of els.values()) {
+    if (e.box.parentElement?.closest('.face-item')) continue;
     const r = rectOf(e.box);
     left = Math.min(left, r.x);
     top = Math.min(top, r.y);
@@ -387,8 +1163,9 @@ export function extentOf(els) {
 // ctx : ce qui dépend de qui montre la feuille — { fields, post(demande) (envoie un réglage au programme, et rend une
 // promesse de sa réponse : { ok, version, error, idle }), els() (la table des éléments si cette feuille est montrée, sinon
 // null), items() (les éléments du VI) } ; et, pour les réglages que le diagramme écrit, editing() (on dispose la feuille :
-// elle garde les réglages de la fiche) et dressed(clés) (le diagramme vient d'écrire un réglage à ces éléments : ceux
-// qui sont montrés sont rhabillés), si qui la montre en a.
+// elle garde les réglages de la fiche), dressed(clés) (le diagramme vient d'écrire un réglage à ces éléments : ceux qui
+// sont montrés sont rhabillés) et drawn() (tous les éléments de la feuille, ceux qu'elle ne montre pas aussi), si qui la
+// montre en a.
 
 // Une commande vient d'être réglée sur la feuille. Tant que le programme n'a pas dit avoir pris ce réglage, ce qu'il rend
 // de cette commande est plus ancien que lui : la feuille garde le sien (applyState).
@@ -441,6 +1218,7 @@ export function applyState(live, values, version, trails, ctx) {
   const byId = new Map(items.filter((it) => !it.decor).map((it) => [it.v.id, it]));
   const shown = ctx.els();
   const changed = new Set();
+  const said = new Map();   // ce que valent à présent les variables que cet état a changées
   const dressed = new Set();
   for (const [id, wire] of Object.entries(values)) {
     const it = byId.get(id);
@@ -463,9 +1241,13 @@ export function applyState(live, values, version, trails, ctx) {
       live.faceFresh.add(id);
     }
     changed.add(id);
+    said.set(id, value);
     const e = shown ? shown.get(it.key) : null;
     if (e?.handle && !e.sources) e.handle.set(value, false);
   }
+  // Des onglets suivent leur variable — ceux qui sont hors de la zone de la fenêtre aussi : ils peuvent y entrer.
+  if (shown && said.size) followPages(ctx.drawn?.() || shown, said);
+  else if (said.size) notePages(live, items, said);
   if (dressed.size) ctx.dressed?.([...dressed]);
   for (const [id, part] of Object.entries(trails && typeof trails === 'object' ? trails : {})) {
     if (!part || !Array.isArray(part.p)) continue;

@@ -1,0 +1,130 @@
+{
+  "format": 42,
+  "description": "Un banc de mesure dont la fenêtre range ses éléments dans un panneau et des onglets, dessinés dans l'onglet « Vue web » (sous le projet) : le panneau « Réglages » garde la consigne et la tolérance sous les yeux, les onglets « Mesures » et « Relevés » se partagent le reste de la fenêtre. La fenêtre écrit le nom de l'onglet qu'elle montre dans l'entrée « onglet », et le diagramme ne mesure que sur l'onglet « Mesures ». « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 5},
+    {"id": "v2", "name": "tolérance", "type": "f64", "scope": "in", "default": 0.1},
+    {"id": "v3", "name": "relever", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "onglet", "type": "string", "scope": "in", "default": ""},
+    {"id": "v6", "name": "tension", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v7", "name": "dans la tolérance", "type": "bool", "scope": "out", "default": false},
+    {"id": "v8", "name": "relevés", "type": "f64[]", "scope": "out", "default": []},
+    {"id": "v9", "name": "mesure en cours", "type": "bool", "scope": "out", "default": false},
+    {"id": "v10", "name": "nombre de relevés", "type": "i32", "scope": "out", "default": 0},
+    {"id": "v11", "name": "évolution", "type": "f64", "scope": "local", "default": 0},
+    {"id": "v12", "name": "tours", "type": "i32", "scope": "local", "default": 0}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "name": "Cadre1", "x": 20, "y": 20, "w": 250, "h": 400, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "name": "Cadre2", "x": 290, "y": 20, "w": 500, "h": 400, "text": "Mesures"},
+    {"var": "v5", "x": 40, "y": 50, "w": 210},
+    {"var": "v1", "x": 40, "y": 120, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"var": "v2", "x": 40, "y": 190, "min": 0, "max": 1, "unit": "V", "digits": 2},
+    {"var": "v3", "x": 40, "y": 280, "style": "button", "action": "latch-release", "text": "Relever"},
+    {"var": "v4", "x": 40, "y": 350, "style": "button", "action": "latch-release", "text": "Arrêter"},
+    {"var": "v6", "x": 310, "y": 50, "digits": 3, "unit": "V"},
+    {"var": "v7", "x": 480, "y": 50, "color": "green", "onText": "oui", "offText": "non"},
+    {"var": "v11", "x": 310, "y": 130, "w": 310, "h": 270, "style": "chart", "label": "tension au fil des mesures", "yLabel": "tension (V)", "history": 300},
+    {"var": "v8", "x": 640, "y": 50, "w": 130, "h": 350, "style": "list", "digits": 3},
+    {"var": "v9", "x": 40, "y": 450, "color": "green", "onText": "oui", "offText": "non"},
+    {"var": "v10", "x": 220, "y": 450},
+    {"var": "v12", "x": 400, "y": 450}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : un panneau, et des onglets qui montrent un contenu à la fois. La fenêtre écrit le nom de l'onglet montré dans l'entrée « onglet » : « mesures » ou « releves ». F5 lance le programme dans sa fenêtre."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 90, "w": 1400, "h": 660, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "À chaque tour, le diagramme lit « onglet », le nom de l'onglet que la fenêtre montre : il ne mesure que sur l'onglet « Mesures »."}},
+            {"id": "b1", "type": "var", "x": 40, "y": 250, "props": {"var": "v5", "access": "read"}},
+            {"id": "b2", "type": "const.string", "x": 40, "y": 310, "props": {"value": "mesures"}},
+            {"id": "b3", "type": "cmp.eq", "x": 200, "y": 262},
+            {"id": "b4", "type": "case", "x": 330, "y": 60, "w": 1010, "h": 450, "props": {"shown": 0}, "tunnels": [], "frames": [
+              {
+                "nodes": [
+                  {"id": "m0", "type": "comment", "x": 20, "y": 12, "props": {"text": "La fenêtre montre « Mesures » : une tension simulée autour de la consigne ; le voyant dit si elle tient dans la tolérance."}},
+                  {"id": "m1", "type": "num.random", "x": 30, "y": 70},
+                  {"id": "m2", "type": "const.f64", "x": 30, "y": 130, "props": {"value": 0.5}},
+                  {"id": "m3", "type": "num.sub", "x": 160, "y": 80},
+                  {"id": "m4", "type": "const.f64", "x": 160, "y": 150, "props": {"value": 0.3}},
+                  {"id": "m5", "type": "num.mul", "x": 270, "y": 90},
+                  {"id": "m6", "type": "var", "x": 160, "y": 210, "props": {"var": "v1", "access": "read"}},
+                  {"id": "m7", "type": "num.add", "x": 390, "y": 110},
+                  {"id": "m8", "type": "var", "x": 550, "y": 60, "props": {"var": "v6", "access": "write"}},
+                  {"id": "m9", "type": "var", "x": 550, "y": 110, "props": {"var": "v11", "access": "write"}},
+                  {"id": "m10", "type": "num.abs", "x": 550, "y": 170},
+                  {"id": "m11", "type": "var", "x": 550, "y": 230, "props": {"var": "v2", "access": "read"}},
+                  {"id": "m12", "type": "cmp.le", "x": 690, "y": 180},
+                  {"id": "m13", "type": "var", "x": 810, "y": 184, "props": {"var": "v7", "access": "write"}},
+                  {"id": "m14", "type": "var", "x": 100, "y": 350, "props": {"var": "v3", "access": "read"}},
+                  {"id": "m15", "type": "case", "x": 240, "y": 280, "w": 470, "h": 150, "props": {"shown": 0}, "tunnels": [{"id": "t1", "kind": "in", "y": 100}], "frames": [
+                    {
+                      "nodes": [
+                        {"id": "r1", "type": "var", "x": 40, "y": 40, "props": {"var": "v8", "access": "read"}},
+                        {"id": "r2", "type": "arr.append", "x": 180, "y": 40},
+                        {"id": "r3", "type": "var", "x": 340, "y": 54, "props": {"var": "v8", "access": "write"}}
+                      ],
+                      "wires": [
+                        {"id": "w1", "from": ["r1", "out"], "to": ["r2", "a"]},
+                        {"id": "w2", "from": ["m15", "t1"], "to": ["r2", "x"]},
+                        {"id": "w3", "from": ["r2", "out"], "to": ["r3", "in"]}
+                      ]
+                    },
+                    {
+                      "nodes": [],
+                      "wires": []
+                    }
+                  ]}
+                ],
+                "wires": [
+                  {"id": "w4", "from": ["m1", "out"], "to": ["m3", "x"]},
+                  {"id": "w5", "from": ["m2", "out"], "to": ["m3", "y"]},
+                  {"id": "w6", "from": ["m3", "out"], "to": ["m5", "x"]},
+                  {"id": "w7", "from": ["m4", "out"], "to": ["m5", "y"]},
+                  {"id": "w8", "from": ["m5", "out"], "to": ["m7", "x"]},
+                  {"id": "w9", "from": ["m6", "out"], "to": ["m7", "y"]},
+                  {"id": "w10", "from": ["m7", "out"], "to": ["m8", "in"]},
+                  {"id": "w11", "from": ["m7", "out"], "to": ["m9", "in"]},
+                  {"id": "w12", "from": ["m5", "out"], "to": ["m10", "x"]},
+                  {"id": "w13", "from": ["m10", "out"], "to": ["m12", "x"]},
+                  {"id": "w14", "from": ["m11", "out"], "to": ["m12", "y"]},
+                  {"id": "w15", "from": ["m12", "out"], "to": ["m13", "in"]},
+                  {"id": "w16", "from": ["m14", "out"], "to": ["m15", "sel"]},
+                  {"id": "w17", "from": ["m7", "out"], "to": ["m15", "t1"]}
+                ]
+              },
+              {
+                "nodes": [],
+                "wires": []
+              }
+            ]},
+            {"id": "b5", "type": "var", "x": 330, "y": 544, "props": {"var": "v9", "access": "write"}},
+            {"id": "b6", "type": "var", "x": 600, "y": 544, "props": {"var": "v8", "access": "read"}},
+            {"id": "b7", "type": "arr.size", "x": 740, "y": 540},
+            {"id": "b8", "type": "var", "x": 880, "y": 544, "props": {"var": "v10", "access": "write"}},
+            {"id": "b9", "type": "num.inc", "x": 60, "y": 596},
+            {"id": "b10", "type": "var", "x": 150, "y": 600, "props": {"var": "v12", "access": "write"}},
+            {"id": "b11", "type": "const.i32", "x": 1100, "y": 550, "props": {"value": 100}},
+            {"id": "b12", "type": "time.wait", "x": 1220, "y": 540},
+            {"id": "b13", "type": "var", "x": 1180, "y": 604, "props": {"var": "v4", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w18", "from": ["b1", "out"], "to": ["b3", "x"]},
+            {"id": "w19", "from": ["b2", "out"], "to": ["b3", "y"]},
+            {"id": "w20", "from": ["b3", "out"], "to": ["b4", "sel"]},
+            {"id": "w21", "from": ["b3", "out"], "to": ["b5", "in"]},
+            {"id": "w22", "from": ["b6", "out"], "to": ["b7", "a"]},
+            {"id": "w23", "from": ["b7", "out"], "to": ["b8", "in"]},
+            {"id": "w24", "from": ["n1", "i"], "to": ["b9", "x"]},
+            {"id": "w25", "from": ["b9", "out"], "to": ["b10", "in"]},
+            {"id": "w26", "from": ["b11", "out"], "to": ["b12", "ms"]},
+            {"id": "w27", "from": ["b13", "out"], "to": ["n1", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}
