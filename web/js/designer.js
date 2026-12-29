@@ -2842,8 +2842,9 @@ export function renderViewInspector(rootEl, page, titleLine) {
 }
 
 // Les formes que la fenêtre de bureau ne dessine pas encore, l'envers de la liste du cœur (kDesktopKinds, src/view.cpp) :
-// un champ de texte tient leur place.
-const DESKTOP_LATER = { table: 'tableur', tree: 'arbre' };
+// un champ de texte tient leur place. Aucune aujourd'hui ; une forme nouvelle s'y dit par son nom ({ table: 'tableur' })
+// jusqu'à ce que cette fenêtre l'apprenne.
+const DESKTOP_LATER = {};
 
 // Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur, et ces formes. La
 // vérification du projet le dit aussi (checkDesktop, src/view.cpp).

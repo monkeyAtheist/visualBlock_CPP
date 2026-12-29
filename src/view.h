@@ -93,8 +93,7 @@
 // de textes, un chemin par branche (« more » : ["branches"] ; « sep » : ce qui les sépare, « / » d'office).
 //
 // Les mesures de l'intérieur d'un conteneur, d'une barre de menus, d'un tableur et d'un arbre sont dans
-// docs/architecture.md (§ 4). La page d'un navigateur les suit ; une fenêtre de bureau aussi, sauf pour un tableur et un
-// arbre, qu'elle ne dessine pas encore (checkDesktop, view.cpp).
+// docs/architecture.md (§ 4). La page d'un navigateur et une fenêtre de bureau les suivent.
 //
 // La fenêtre d'une vue dessinée est celle d'un navigateur (Edge ou Chrome, sans barre d'adresse), ou une fenêtre de
 // bureau (« window.kind » : « desktop ») : le programme la crée et la dessine alors lui-même, avec SDL3 et Dear ImGui,

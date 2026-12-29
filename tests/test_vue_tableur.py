@@ -275,14 +275,14 @@ def test_d_ou_viennent_les_branches(tmp_path):
 
 
 def test_dans_une_fenetre_de_bureau(tmp_path):
-    """La fenêtre de bureau ne dessine pas encore ces deux formes : l'outil le dit, élément par élément, le projet se
-    construit, et la fenêtre reçoit de quoi montrer un texte à la place."""
-    d = tableurs(tmp_path, window={"kind": "desktop"})
-    code, erreurs, dits = verifie(d)
-    assert (code, erreurs) == (0, [])
-    assert dits == [f"{LA_VUE} : « {e['id']} », {'un tableur' if e['kind'] == 'table' else 'un arbre'} : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa place un champ de texte."
-                    for e in ELEMENTS if e["kind"] != "button"]
-    assert cli("gen", d)[0] == 0 and {x.get("fallback") for x in vue_json(d)["items"] if x["kind"] != "button"} == {"text"}
+    """La fenêtre de bureau dessine ces deux formes comme la page : l'outil n'a rien à en dire, et lui donne les mêmes
+    réglages — les colonnes d'un tableur, les branches d'un arbre —, sans forme pour les remplacer. Ce qu'elle en fait :
+    tests/test_vue_bureau_tableur.py."""
+    elements = [{**e, "cols": [{"id": "val", "title": "Mesure", "w": 90}, {"id": "or", "hidden": True}], "stripes": True} if e["id"] == "voies" else e for e in ELEMENTS]
+    bureau, page = tableurs(tmp_path, elements, window={"kind": "desktop"}), tableurs(tmp_path / "page", elements)
+    for d in (bureau, page):
+        assert verifie(d) == (0, [], []) and cli("gen", d)[0] == 0
+    assert vue_json(bureau)["items"] == vue_json(page)["items"] and not any("fallback" in x for x in vue_json(bureau)["items"])
 
 
 # --- le programme ----------------------------------------------------------------------------------------------------------
@@ -345,11 +345,8 @@ def test_chaque_reglage_est_un_evenement(tmp_path, lance):
     assert i.au_revoir() == (200, OUI) and i.sortie() == 0
 
 
-def test_ils_ont_un_vi_de_rappel(tmp_path, lance):
-    """Un tableur, un arbre nomment un VI de rappel comme toute commande : il est appelé une fois par réglage. Sa « valeur »
-    est celle de la variable, entière — ici un tableau de clusters, dont il compte les lignes et celles d'avant —, ou ce
-    qu'en écrirait « Afficher » s'il la prend en texte : un même VI sert un tableau à deux dimensions, un dictionnaire et un
-    arbre, qui dit le nom de la branche. Leurs variables n'ont pas à être lues par le diagramme. La vue reste au format 8."""
+def a_rappels(root, **fenetre):
+    """Un projet dont trois tableurs et un arbre ont leur VI de rappel ; en face, ce que ces VI écrivent."""
     notes = [{"id": f"g{k}", "name": nom, "type": sorte} for k, (nom, sorte) in enumerate((("combien", "i32"), ("avant", "i32"), ("qui", "string"), ("dit", "string"), ("gestes", "i32")), 1)]
     compter = ([rd("rv", "valeur", 40, 40), node("n", "arr.size", 160, 40), wr("wn", "g1", 260, 44), rd("ra", "avant", 40, 100), node("m", "arr.size", 160, 100), wr("wm", "g2", 260, 104)],
                [wire(1, ("rv", "out"), ("n", "a")), wire(2, ("n", "out"), ("wn", "in")), wire(3, ("ra", "out"), ("m", "a")), wire(4, ("m", "out"), ("wm", "in"))],
@@ -362,8 +359,17 @@ def test_ils_ont_un_vi_de_rappel(tmp_path, lance):
                 {"id": "s", "kind": "table", "var": "seuils", "role": "control", "x": 330, "y": 0, "on": "Dire"},
                 {"id": "a", "kind": "tree", "var": "branche", "role": "control", "x": 330, "y": 200, "nodes": ARBRE, "on": "Dire"}, {"id": "arret", "kind": "button", "var": "stop", "x": 0, "y": 400, "on": "Quitter"},
                 *({"id": f"vu{k}", "kind": "text" if k in (3, 4) else "field", "var": f"g{k}", "x": 600, "y": 40 * k} for k in range(1, 6))]
-    d = globales(projet(tmp_path, {"Main": execute([], commandes)[:3], "Compter": compter, "Dire": dire, "Quitter": quitter()}, types=TYPES), notes)
-    vue(d, modele(elements, window={"stop": ""}), {})
+    d = globales(projet(root, {"Main": execute([], commandes)[:3], "Compter": compter, "Dire": dire, "Quitter": quitter()}, types=TYPES), notes)
+    return vue(d, modele(elements, window={"stop": "", **fenetre}), {})
+
+
+def test_ils_ont_un_vi_de_rappel(tmp_path, lance):
+    """Un tableur, un arbre nomment un VI de rappel comme toute commande : il est appelé une fois par réglage. Sa « valeur »
+    est celle de la variable, entière — ici un tableau de clusters, dont il compte les lignes et celles d'avant —, ou ce
+    qu'en écrirait « Afficher » s'il la prend en texte : un même VI sert un tableau à deux dimensions, un dictionnaire et un
+    arbre, qui dit le nom de la branche. Leurs variables n'ont pas à être lues par le diagramme. La vue reste au format 8.
+    La fenêtre de bureau les appelle de même : tests/test_vue_bureau_tableur.py."""
+    d = a_rappels(tmp_path)
     assert verifie(d) == (0, [], [])
     with Server(workspace=str(tmp_path)) as srv:
         lu = srv.get("/api/view?project=P")[1]

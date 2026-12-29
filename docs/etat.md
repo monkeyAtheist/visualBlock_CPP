@@ -22,10 +22,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Exemples | 53 (`examples/`) |
 | Sujets de l'aide | 53 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 39 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 61 fichiers, 51 000 lignes (`resources/`) |
+| Runtime des programmes | 61 fichiers, 54 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 73 fichiers, 44 000 lignes (`web/js/` : 71 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 211 suites pytest, un peu plus de 2 900 essais, 128 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 212 suites pytest, un peu plus de 2 900 essais, 130 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -69,10 +69,10 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   s'ouvre, au choix, dans la fenêtre d'un navigateur ou dans une fenêtre de bureau, que le programme crée et dessine
   lui-même avec SDL3 et Dear ImGui — ni navigateur, ni page, ni serveur local. Le même designer, le même modèle, les mêmes
   variables ; quatre réglages de fenêtre de plus (croix inactive, taille fixe, fenêtre qui reste où elle s'ouvre, premier
-  plan) et l'icône de la fenêtre (`DemoVueBureau`). Elle dessine tous les éléments du designer, sauf le tableur et
-  l'arbre, que remplace encore un champ de texte ; l'état et l'apparence qu'on leur règle, les panneaux, les onglets et la
-  barre de menus. Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée sous Linux, sur un écran virtuel,
-  et sous Wine ; ni sous un vrai Windows, ni avec le MinGW de l'utilisateur ; MSVC est refusé.
+  plan) et l'icône de la fenêtre (`DemoVueBureau`). Elle dessine tous les éléments du designer — les panneaux, les
+  onglets, la barre de menus, le tableur et l'arbre compris — et l'état et l'apparence qu'on leur règle ; pas un bloc de
+  HTML. Les deux bibliothèques sont dans `tiers/`, à côté de l'outil. Essayée sous Linux, sur un écran virtuel, et sous
+  Wine ; ni sous un vrai Windows, ni avec le MinGW de l'utilisateur ; MSVC est refusé.
 - **Les variables globales sur une IHM** (après la 0.62.0, pas encore dans une version livrée) : une variable globale du
   projet se pose sur la face-avant d'un VI ou se lie à la vue web, en commande ou en indicateur ; la fenêtre la règle et la
   montre, tous les VI du projet la lisent et l'écrivent (`DemoGlobalesIHM`). Essayées sous Linux dans Chromium, et sous
@@ -113,9 +113,9 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   vrai Windows.
 - **Un tableur et un arbre** (après la 0.62.0, pas encore dans une version livrée) : un tableau de clusters, un tableau à
   deux dimensions, une matrice, un dictionnaire montrés en lignes et en colonnes, et réglés case par case ; un texte
-  choisi parmi des branches rangées les unes dans les autres — dans une vue web (`DemoVueTableur`) comme sur la
-  face-avant d'un VI. C'est le sixième et dernier lot de la demande du 28 décembre. Essayés sous Linux dans Chromium ;
-  ni dans Edge, ni sous un vrai Windows, et la fenêtre de bureau ne les dessine pas encore.
+  choisi parmi des branches rangées les unes dans les autres — dans une vue web (`DemoVueTableur`), dans une fenêtre de
+  bureau et sur la face-avant d'un VI. C'est le sixième et dernier lot de la demande du 28 décembre. Essayés sous Linux
+  dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **Les VI de rappel** (après la 0.62.0, pas encore dans une version livrée) : une commande de l'IHM, une barre de menus
   ou des onglets nomment un VI du projet, que le programme appelle à chaque geste de l'utilisateur ; trois blocs
   exécutent l'IHM, « Exécuter l'IHM », « Traiter les événements », « Quitter l'IHM » (`DemoRappels`). Ils valent pour la
@@ -1027,6 +1027,45 @@ exemples est celui de `main`, à l'octet près : seul change le runtime de la fe
 `DemoVueBureau`. Les autres suites n'ont pas été rejouées, et la chaîne complète (`tools/verifier.sh`) n'a pas été
 lancée.
 
+**Le même jour, une fois la PR 22 fusionnée (19 h 08, temps universel) : le tableur et l'arbre.** Ce que le designer
+venait d'apprendre à poser, la fenêtre de bureau le dessine et le joue : les cases et leur saisie, les lignes et les
+colonnes qu'on ajoute, retire et déplace, la largeur tirée, copier et coller ; les branches, leur chevron, les touches,
+les lettres qui mènent à l'une d'elles. Les règles de la page (`web/js/table.js`, `web/js/tree.js`) y sont écrites en
+C++ sous les mêmes noms, et deux essais font calculer les mêmes cas aux deux. S'y ajoutent, pour toute la fenêtre : des
+bulles d'aide, le temps du double clic réglé dans Windows, le doigt qui fait défiler, le cerne du clavier à la première
+touche. Trois choses des premiers lots corrigées en passant : ce qu'on collait dans un champ y perdait ses tabulations ;
+un Ctrl+C tapé d'un trait — Ctrl lâché dans l'image même où C s'enfonce — se perdait ; une longue liste de menu suivait
+le clavier au ras de son bord. L'outil n'avertit plus d'aucune forme, sauf du bloc de HTML. Pas d'exemple de plus :
+`DemoVueTableur` s'ouvre dans une fenêtre de bureau en changeant un réglage (`docs/vue-bureau-tableur.png`).
+`docs/face-avant.md`, décisions 314 à 319.
+
+Vérifié, sous Linux. Dans Chromium et dans la fenêtre, côte à côte : deux cent cinquante gestes environ, identiques à
+chaque pas ; les colonnes et vingt-cinq textes collés, calculés des deux côtés. Avant la réunion qui suit, joué sur une
+copie figée : `tests/test_vue_bureau_tableur.py` (29 essais passent), puis la même suite avec le rendu logiciel de SDL,
+comme sur un poste sans carte graphique — trois essais y lisaient des couleurs au ton et au point près ; ils laissent
+maintenant la marge que les autres laissaient, et passent des deux façons — ; `tests/test_vue_bureau.py` (76 essais
+passent : 73 d'un coup, les trois autres corrigés et rejoués, puis, le Ctrl+C d'un trait corrigé, ceux qui jouent de
+vrais événements) ; quarante-cinq suites voisines, vingt-trois de l'éditeur et vingt-deux du cœur et du runtime (725
+essais passent ; l'un attendait l'ancienne phrase de l'aide, et l'a suivie) ; sous Wine, avec MinGW-w64 croisé et
+`-Werror`, les deux essais de la fenêtre de bureau, dont le nouveau, qui tape dans un tableur, y colle, et choisit dans
+un arbre ; `tests/test_embedded.py` ; `tools/controles.sh` : sans remarque ; le runtime de la fenêtre compilé seul par
+g++ 13.3, clang++ 18.1 et MinGW-w64 avec `-Wconversion -Werror`. Copier et coller essayés avec LibreOffice Calc 24.2 en
+français, par le presse-papiers du système, dans les deux sens, virgules et milliers compris. Un tableau de mille lignes
+et mille colonnes : onze millièmes de seconde par image, sur cette machine. Le C++ généré pour les 52 exemples est celui
+de `main`, à l'octet près (1 034 fichiers) : seul change le runtime de la fenêtre, copié dans le programme de
+`DemoVueBureau`.
+
+**Réuni avec les VI de rappel**, entrés dans `main` à 20 h 52 (temps universel) pendant la dernière vérification : une
+case, une ligne, une branche réglées dans la fenêtre de bureau appellent le VI de rappel de leur élément, comme dans une
+page, sans une ligne de code de plus ; un trentième essai le tient, sur le projet de `tests/test_vue_tableur.py`.
+Rejoués sur l'arbre réuni, figé lui aussi : `tests/test_vue_bureau_tableur.py` (30 essais passent), seize essais de
+`tests/test_vue_bureau.py` — ce que l'outil génère, les événements, les réglages et les VI de rappel, de vrais
+événements — ; treize suites, six de l'éditeur et sept du cœur et du runtime (245 essais passent, aucun échec) ; sous
+Wine, les deux essais de la fenêtre de bureau ; `tools/controles.sh` : sans remarque. Le C++ généré pour les 53 exemples
+est celui de `main`, à l'octet près (1 070 fichiers) : seul change le runtime de la fenêtre, copié dans le programme de
+`DemoVueBureau`. Les autres suites n'ont pas été rejouées, et la chaîne complète (`tools/verifier.sh`) n'a pas été
+lancée.
+
 **Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
 que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
 logiciel) ; un vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue
@@ -1049,7 +1088,9 @@ de menus y sont, à ceci près : la largeur d'un texte s'écarte d'un ou deux po
 qu'on est en train d'écrire, un texte de plusieurs lignes qu'on règle ne sont ni penchés ni épaissis faute d'italique ou
 de gras dans leur police ; un nombre en gras dans Cascadia Mono est épaissi, et non tiré de la police ; la liste ouverte
 d'une liste déroulante garde les couleurs de la fenêtre ; un élément grisé hors d'un fond uni est pâli partie par
-partie ; la liste d'un menu ne déborde pas de la fenêtre du programme. Le reste est au § 11 de `docs/architecture.md`.
+partie ; la liste d'un menu ne déborde pas de la fenêtre du programme. Du tableur et de l'arbre : des barres de
+défilement plus fines de quatre pixels, qui laissent d'autant plus de place aux colonnes ; un texte coupé une lettre
+plus tôt ou plus tard. Le reste est au § 11 de `docs/architecture.md`.
 **Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
 annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
 seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
@@ -1790,8 +1831,8 @@ face-avant d'un VI, et dans `main` depuis 19 h 08 (la pull request 22) :
   clusters, qui n'avait pas de saisie, se règle par un tableur ;
 - **le modèle** : le format 8 de `vue.ihm.json`, pour une vue qui a l'un ou l'autre et pour elle seule — le 7 est celui
   des VI de rappel. Le format des VI ne monte pas. **Leurs mesures sont écrites** (`docs/architecture.md`, § 4,
-  « Tableur et arbre »), pour la fenêtre de bureau, qui les dessinera ; d'ici là elle montre un champ de texte à leur
-  place, et l'outil le dit, élément par élément ;
+  « Tableur et arbre »), et la fenêtre de bureau les dessine d'après elles depuis le même jour (plus haut, « Le tableur
+  et l'arbre ») ;
 - **trois modules de plus** : `web/js/table.js` et `web/js/tree.js`, que la page d'un programme emporte ;
   `web/js/treeedit.js`, ce que les deux éditeurs font d'une branche. Le cœur (`src/view.cpp`) lit les branches, écarte en
   le disant ce qui ne tient pas, et lie la variable qui les donne. Le C++ du runtime ne bouge pas ;
@@ -1810,9 +1851,11 @@ charge, 7 fois sur 60, et la valeur arrive toujours, en moins d'un dixième de s
 51 exemples d'avant, 1 007 fichiers, par l'outil de `main` et par celui-ci : le même, à la page embarquée près. La
 fenêtre de l'exemple, le canevas et la fiche regardés dans les deux thèmes.
 
-**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile ; copier et coller avec un vrai
-tableur du bureau, dont le texte échangé suit la forme. Les 83 autres suites, celles du cœur et du runtime que le lot ne
-touche pas, n'ont pas été rejouées ; la chaîne complète, `tools/verifier.sh`, non plus.
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile ; copier et coller avec Excel.
+Avec LibreOffice Calc 24.2 en français, sous Linux, cela a été essayé après la livraison, dans les deux sens et par le
+vrai presse-papiers : les textes, les nombres à virgule, les milliers s'y retrouvent ; Calc remplace lui-même un saut de
+ligne par une espace. Les 83 autres suites, celles du cœur et du runtime que le lot ne touche pas, n'ont pas été
+rejouées ; la chaîne complète, `tools/verifier.sh`, non plus.
 **Limites.** Un tableur montre une variable : ni formule, ni tri, ni filtre, ni couleur par case. Un tableau de clusters
 commence vide, un VI n'en gardant pas de valeur initiale : le diagramme écrit ses premières lignes. Un cluster dans une
 case s'y lit sans s'y régler ; un tableau de trois dimensions ou plus n'a pas de tableur. Rien ne s'annule dans la fenêtre
@@ -2089,15 +2132,17 @@ un vrai Windows, ni avant ni après.
   `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un écran à 125 ou 150 % ; la croix
   inactive, la taille fixe, « Reste où elle s'ouvre » ; le bouton rotatif tourné à la souris, les grands nombres en
   gras ; la fenêtre tirée et agrandie pendant que le programme tourne ; `DemoVueOnglets` et `DemoVueMenus` réglés de
-  même — un menu laissé pour une autre fenêtre, une barre à gauche ou en bas, au doigt s'il a un écran tactile — ; une
-  police de Windows qu'un élément nomme, un italique, un gras, un élément grisé. Quatre choix annoncés le 28 décembre à
-  18 h 06, restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML
-  propres à la fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui :
-  `docs/face-avant.md`, décisions 105 à 114, 200 à 210 pour les cadrans, 211 à 219, 300 et 301 pour l'état et
-  l'apparence, 304 à 313 pour les panneaux, les onglets et les menus — dont la barre dessinée par la fenêtre, et non
-  demandée à Windows. Et le défaut trouvé dans le `main` d'un programme à fenêtre de navigateur (plus haut), à corriger
-  s'il le veut. Depuis le 29, ce qu'on fait dans une fenêtre de bureau arrive aux structures d'événements
-  (décision 302), et ce qu'un nœud « Propriétés » écrit s'y voit (décision 303) : aucun exemple ne le montre encore.
+  même — un menu laissé pour une autre fenêtre, une barre à gauche ou en bas, au doigt s'il a un écran tactile — ;
+  `DemoVueTableur` réglé de même — taper dans les cases, copier des cases vers son tableur du bureau et en rapporter,
+  avec la virgule de son Windows — ; une police de Windows qu'un élément nomme, un italique, un gras, un élément grisé.
+  Quatre choix annoncés le 28 décembre à 18 h 06, restés sans réponse : la police du poste, MinGW seulement,
+  `perso.css`, `perso.js` et les blocs de HTML propres à la fenêtre du navigateur, le dossier `tiers/` à côté de
+  l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`, décisions 105 à 114, 200 à 210 pour les cadrans, 211 à
+  219, 300 et 301 pour l'état et l'apparence, 304 à 313 pour les panneaux, les onglets et les menus — dont la barre
+  dessinée par la fenêtre, et non demandée à Windows —, 314 à 319 pour le tableur et l'arbre. Et le défaut trouvé dans
+  le `main` d'un programme à fenêtre de navigateur (plus haut), à corriger s'il le veut. Depuis le 29, ce qu'on fait
+  dans une fenêtre de bureau arrive aux structures d'événements (décision 302), et ce qu'un nœud « Propriétés » écrit
+  s'y voit (décision 303) : aucun exemple ne le montre encore.
 - **Les VI de rappel** (29 décembre), la seconde des deux façons qu'il a choisies, annoncés à 9 h 33 et faits sans sa
   réponse. À essayer chez lui avec `DemoRappels`, dans Edge : tourner « consigne », presser « Marche », « Arrêt »,
   « Quitter », fermer la fenêtre par sa croix ; et dans l'éditeur, « Au changement » et « Nouveau VI de rappel… ». Ce

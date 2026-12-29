@@ -94,6 +94,9 @@ d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quant
 arbre, après la 0.62).
 docs/vue-tableur.png : l'onglet « Vue web » du même exemple : dans la fenêtre du canevas, le tarif choisi, sa colonne « Prix (€) »
 cernée ; sa fiche, sur ses colonnes ; et, dans la palette, « Tableur » et « Arbre » (un tableur, un arbre, après la 0.62).
+docs/vue-bureau-tableur.png : le même devis, au même instant que docs/tableur.png, dans une fenêtre de bureau : une copie de
+l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (le tableur et l'arbre dans
+la fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
 docs/face-onglets.png : la face-avant d'un projet écrit pour la capture, « Atelier », en mode « Modifier », après une exécution :
 le panneau « Réglages » et ses commandes, des onglets qui montrent « Mesures » et sa courbe ; les onglets choisis, leur fiche —
 l'onglet montré, son titre, son nom, la place de la barre, la variable de l'onglet montré (un panneau, des onglets sur la
@@ -1330,6 +1333,37 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-tableur.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
+    # Le même devis dans une fenêtre de bureau (après la 0.62) : une copie de l'exemple, hors du workspace, dont la fenêtre est
+    # réglée « de bureau » — rien d'autre n'y change. Le programme la dessine lui-même et joue les gestes de la capture de sa
+    # page : l'article choisi et ajouté, sa quantité tapée, celle de la ligne d'avant rouverte. Deux pixels par point.
+    if not (shutil.which("xvfb-run") and shutil.which("openbox") and SDL):
+        print("capture sautée : docs/vue-bureau-tableur.png — il y faut xvfb, openbox et la SDL3 du poste (tools/construire-sdl.sh)")
+    else:
+        dossier = "/tmp/filaire/devis-bureau"
+        projet = os.path.join(dossier, "DemoVueTableur")
+        if os.path.isdir(projet):
+            shutil.rmtree(projet)
+        shutil.copytree(os.path.join(ROOT, "examples", "DemoVueTableur"), projet)
+        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+            modele = json.load(f)
+        modele["window"]["kind"] = "desktop"
+        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+            json.dump(modele, f, ensure_ascii=False, indent=2)
+        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, projet], capture_output=True, text=True, timeout=900)
+        assert compile_.returncode == 0, compile_.stdout + compile_.stderr
+        with open(os.path.join(dossier, "scenario.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join([
+                "voir:catalogue~Relais", "voir:devis~Vis M4", "clic:catalogue/7", "clic:ajouter", "voir:devis~Relais", "clic:devis/2/1", "taper:5", "touche:Entrée",
+                "voir:montants~32.00", "double:devis/1/1", "survol:#fenetre@0.99,0.99", "attendre:300",
+                "capture:" + os.path.join(dossier, "fenetre.bmp"),
+                "touche:Échap", "clic:arreter"]) + "\n")                                                  # la boucle finit, et la fenêtre se ferme
+        joue = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24", "bash", "-c", 'openbox >/dev/null 2>&1 & sleep 0.7; "$@"', "_",
+                               os.path.join(projet, "build", "bin", "DemoVueTableur")], capture_output=True, text=True, timeout=180,
+                              env=dict(os.environ, FILAIRE_BUREAU_SCRIPT="@" + os.path.join(dossier, "scenario.txt"), FILAIRE_BUREAU_ECHELLE="2"))
+        assert joue.returncode == 0 and "scénario" not in joue.stderr, joue.stderr
+        out = os.path.join(ROOT, "docs", "vue-bureau-tableur.png")
+        png_d_un_bmp(os.path.join(dossier, "fenetre.bmp"), out)
+        print("capture écrite :", out)
     # Un panneau, des onglets sur une face-avant (après la 0.62, format 48) : un projet écrit pour la capture, « Atelier ». Le VI
     # tourne un instant — la consigne montée d'une marche, que la courbe suit —, puis s'arrête ; en « Modifier », un clic sur
     # l'onglet « Mesures » choisit les onglets : leur fiche dit l'onglet montré, son titre, son nom, la place de leur barre et

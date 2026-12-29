@@ -142,7 +142,7 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
 // (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
-                                     "select", "text", "list", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto", "panel", "tabs", "menu"};
+                                     "select", "text", "list", "table", "tree", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto", "panel", "tabs", "menu"};
 
 bool desktopDraws(const std::string& kind)
 {

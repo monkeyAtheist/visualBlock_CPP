@@ -5,8 +5,8 @@
 //   1. le registre des emplacements (ce que panel_transport.h déclare), sans serveur : la fenêtre lit et règle les
 //      valeurs dans le même processus, sous leur verrou ;
 //   2. la vue : le modèle vue.json, dessiné élément par élément comme le fait la page web (web/js/elements.js,
-//      viewsheet.js, graph.js, plot.js, vue.js), aux mêmes places, aux mêmes tailles et aux mêmes couleurs
-//      (web/style.css, web/vue.css) ;
+//      table.js, tree.js, viewsheet.js, graph.js, plot.js, vue.js), aux mêmes places, aux mêmes tailles et aux mêmes
+//      couleurs (web/style.css, web/vue.css) ;
 //   3. la fenêtre : SDL3 l'ouvre et donne les événements, Dear ImGui dessine et tient la saisie de texte.
 //
 // Ce que la fenêtre de bureau ne fait pas, et que la fenêtre du navigateur fait : la feuille de style et le script de
@@ -26,7 +26,8 @@
 // « #<élément>.<réglage> » : la fenêtre le pose par-dessus les réglages du modèle et refait l'élément par le chemin de
 // sa naissance (noteProp, plus bas), comme la page (web/js/sheet.js, web/js/vue.js). L'état et l'apparence s'écrivent
 // de même : un élément que le diagramme grise ou cache pendant un geste le finit comme s'il perdait le clavier — la
-// saisie en cours d'un champ est prise, ce qu'on tenait est relâché, une liste dépliée se replie sans rien choisir.
+// saisie en cours d'un champ, d'une case de tableur est prise, ce qu'on tenait est relâché, une liste dépliée se replie
+// sans rien choisir.
 //
 // Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
 // l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
@@ -35,8 +36,9 @@
 // FILAIRE_BUREAU_ECHELLE, FILAIRE_BUREAU_THEME, FILAIRE_BUREAU_POLICE, FILAIRE_BUREAU_POLICE_GRAS et
 // FILAIRE_BUREAU_POLICE_FIXE (un fichier de police ; « aucune » : la police incluse de Dear ImGui, celle d'un poste qui
 // n'a aucune des polices cherchées), FILAIRE_BUREAU_POLICES (un dossier de polices de plus, lu avant ceux du poste quand
-// un élément nomme la sienne), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour finir quand on ferme la
-// fenêtre), comme la fenêtre web.
+// un élément nomme la sienne), FILAIRE_BUREAU_VIRGULE (« 1 » : l'ordinateur écrit ses nombres avec une virgule, pour ce
+// qu'un tableur copie ; « 0 » : avec un point), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour finir quand on
+// ferme la fenêtre), comme la fenêtre web.
 
 #include "desktop_transport.h"
 
@@ -50,6 +52,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <iterator>
+#include <locale>
 #include <map>
 #include <mutex>
 #include <set>
@@ -454,6 +458,28 @@ bool onPanel(const Types& types, const std::string& type)
     return isRealBase(s.base) || s.base == "bool" || s.base == "string" || s.base == "c64" || s.base == "mat" || s.base == "image" || s.base == "sound";
 }
 
+// Comment les valeurs d'un type se rangent dans un tableur (web/js/table.js, tableKind) : un tableau de clusters, un champ
+// par colonne ; un tableau de valeurs simples, une seule colonne ; un tableau à deux dimensions ou une matrice, une rangée
+// par ligne ; un dictionnaire, une clé par ligne. None : ce type n'a pas de tableur.
+enum class TableKind { None, Records, List, Grid, Dict };
+
+TableKind tableKind(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    if (type == "mat" || s.rank == 2) return TableKind::Grid;
+    if (s.base == "dict" && s.rank == 0) return TableKind::Dict;
+    if (s.rank != 1) return TableKind::None;
+    return isClusterBase(types, s.base) ? TableKind::Records : TableKind::List;
+}
+
+// Le type d'une de ses lignes : un élément du tableau, une rangée, la valeur d'une clé.
+std::string lineTypeOf(const std::string& type)
+{
+    if (type == "mat") return "f64[]";
+    const Split s = splitType(type);
+    return s.base == "dict" ? s.item : makeType(s.base, s.rank - 1);
+}
+
 // --- Ce qu'un type permet de tracer (web/js/plot.js) -----------------------------------------------------------------
 
 struct PlotShape {
@@ -561,12 +587,10 @@ std::vector<std::string> stylesFor(const Types& types, const std::string& type, 
     else if (isScalarCluster(types, type)) {
         out = {"group"};
         out.insert(out.end(), plots.begin(), plots.end());
-    } else if (type == "string") out = {"text"};
-    else if (s.rank == 1 && s.base != "dict" && !control) {
-        out = {"list", "text"};
-        out.insert(out.end(), plots.begin(), plots.end());
-    } else {
-        out = {"text"};
+    } else if (type == "string") out = {"text", "tree"};
+    else {
+        out = s.rank == 1 && s.base != "dict" && !control ? std::vector<std::string>{"list", "text"} : std::vector<std::string>{"text"};
+        if (tableKind(types, type) != TableKind::None) out.push_back("table");
         out.insert(out.end(), plots.begin(), plots.end());
     }
     return out;
@@ -726,7 +750,7 @@ bool coversItems(const std::string& kind) { return holdsItems(kind) || kind == "
 bool isFormKind(const std::string& kind)
 {
     static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
-                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"};
+                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big", "table", "tree"};
     for (const char* form : kForms)
         if (kind == form) return true;
     return false;
@@ -743,7 +767,7 @@ bool sampleOf(const std::string& kind, std::string& type, bool& control)
     } kSamples[] = {{"button", "bool", true}, {"switch", "bool", true}, {"check", "bool", true}, {"led", "bool", false}, {"field", "f64", true}, {"slider", "f64", true},
                     {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false},
                     {"rocker", "bool", true}, {"toggle", "bool", true}, {"lit", "bool", true}, {"knob", "f64", true}, {"gauge", "f64", false}, {"tank", "f64", false},
-                    {"thermo", "f64", false}, {"big", "f64", false}};
+                    {"thermo", "f64", false}, {"big", "f64", false}, {"table", "f64[][]", true}, {"tree", "string", true}};
     for (const auto& sample : kSamples) {
         if (kind != sample.kind) continue;
         type = sample.type;
@@ -765,7 +789,7 @@ std::string formName(const std::string& kind, bool control)
     } kNames[] = {{"button", "Bouton"}, {"switch", "Interrupteur"}, {"check", "Case à cocher"}, {"led", "Voyant"}, {"slider", "Glissière"}, {"bar", "Barre"}, {"select", "Liste déroulante"},
                   {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"},
                   {"rocker", "Interrupteur à bascule"}, {"toggle", "Interrupteur à levier"}, {"lit", "Bouton lumineux"}, {"knob", "Bouton rotatif"}, {"gauge", "Cadran"},
-                  {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}};
+                  {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}, {"table", "Tableur"}, {"tree", "Arbre"}};
     for (const auto& entry : kNames)
         if (kind == entry.kind) return entry.name;
     return kind;
@@ -800,6 +824,12 @@ void defaultSize(const Types& types, Item& it)
     } else if (isPlot(it.style)) {
         w = it.style == "xy" ? 300.0f : 380.0f;
         h = it.style == "xy" ? 300.0f : 230.0f;
+    } else if (it.style == "table") {
+        w = 320;
+        h = 180;
+    } else if (it.style == "tree") {
+        w = 220;
+        h = 200;
     } else {
         const std::string& type = it.v->type;
         if (type == "bool") w = it.style == "button" ? 120.0f : 150.0f;
@@ -1213,7 +1243,7 @@ constexpr ImU32 rgb(unsigned hex, unsigned alpha = 255)
 }
 
 struct Palette {
-    ImU32 ink, ink2, slate, slate2, paper, panel, panel2, line, line2, hi, err, surface, pop, onInk, onColor, ledOff, ledAmber, invalid, selection;
+    ImU32 ink, ink2, slate, slate2, paper, panel, panel2, line, line2, hi, err, surface, pop, onInk, onColor, ledOff, ledAmber, invalid, errText, selection;
     ImU32 plotBg, plotGrid, plotZero, backdrop, edge;
     ImU32 tF64, tI32, tBool, tString, tC64, tMat, tImage, tSound, tDict, tCluster, tEnum, tOther;
     ImU32 curves[8];   // les courbes d'un graphe, dans cet ordre, jamais recyclées (plot.js, COLORS)
@@ -1222,7 +1252,7 @@ struct Palette {
 
 const Palette kLight = {
     rgb(0x18222e), rgb(0x33404f), rgb(0x566373), rgb(0x8a94a0), rgb(0xfcfdfe), rgb(0xeef1f4), rgb(0xe2e7ec), rgb(0xc6cdd6), rgb(0xdbe0e6), rgb(0xffd23f), rgb(0xcf2b2b),
-    rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xe4e9ee), rgb(0xe0a010), rgb(0xfff3f3), rgb(0x2160c4, 61),
+    rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xffffff), rgb(0xe4e9ee), rgb(0xe0a010), rgb(0xfff3f3), rgb(0x9c1f1f), rgb(0x2160c4, 61),
     rgb(0xffffff), rgb(0xe6eaee), rgb(0xaab3bd), rgb(0x18222e, 89), rgb(0x8a94a3),
     rgb(0xe07a10), rgb(0x2160c4), rgb(0x2b9a48), rgb(0xc83a96), rgb(0x6a4cc2), rgb(0xa4470d), rgb(0x1f7f9e), rgb(0xb25050), rgb(0x8b5e3c), rgb(0x8f4a63), rgb(0x96780a), rgb(0x8a94a0),
     {rgb(0x257de0), rgb(0xf47230), rgb(0x00b894), rgb(0xf2a600), rgb(0xee7fac), rgb(0x008a17), rgb(0x6a4ce2), rgb(0xec4647)},
@@ -1231,7 +1261,7 @@ const Palette kLight = {
 
 const Palette kDark = {
     rgb(0xe6eaef), rgb(0xcbd2d9), rgb(0xa2acb7), rgb(0x77818d), rgb(0x151a20), rgb(0x1c2229), rgb(0x252c34), rgb(0x424b56), rgb(0x313941), rgb(0xffd23f), rgb(0xfe6b68),
-    rgb(0x2c343d), rgb(0x1f262d), rgb(0x101419), rgb(0x101419), rgb(0x3b434d), rgb(0xf0b429), rgb(0x472021), rgb(0x6ea5fd, 87),
+    rgb(0x2c343d), rgb(0x1f262d), rgb(0x101419), rgb(0x101419), rgb(0x3b434d), rgb(0xf0b429), rgb(0x472021), rgb(0xfe6b68), rgb(0x6ea5fd, 87),
     rgb(0x11151b), rgb(0x2b3138), rgb(0x5b646f), rgb(0x000000, 140), rgb(0x6b7681),
     rgb(0xfe912f), rgb(0x6ea5fd), rgb(0x41ca63), rgb(0xff6dc7), rgb(0xa692ff), rgb(0xf77f40), rgb(0x45b7df), rgb(0xfa7d7b), rgb(0xd2986c), rgb(0xdf85a4), rgb(0xcca627), rgb(0xa5b1c0),
     {rgb(0x338ced), rgb(0xe76624), rgb(0x00a888), rgb(0xd28e05), rgb(0xe24d8b), rgb(0x0aac23), rgb(0x9887ef), rgb(0xeb6263)},
@@ -1764,7 +1794,7 @@ struct FontBook {
     std::vector<std::vector<std::string>> families;   // par rang : les noms cherchés, dans l'ordre
     std::map<std::string, int> ranks;                 // « georgia,times new roman,times,serif » : son rang
     std::map<long, Face> faces;
-    std::map<const ImFont*, Face> talls;              // une face, dans les lignes d'un texte de plusieurs lignes
+    std::map<std::pair<const ImFont*, int>, Face> talls;   // une face, dans des lignes de cette hauteur, en millièmes de son corps
     std::string fallback;                             // le fichier de la police de la fenêtre : ses caractères complètent ceux d'une police nommée
 };
 FontBook fontBook;
@@ -1888,13 +1918,15 @@ Face faceOf(int family, int weight, bool italic)
 
 Face tallFace(const Face& of, float line);
 
-// Une face dans les lignes d'un texte de plusieurs lignes (tallFace), gardée.
-Face tallOf(const Face& of)
+// Une face dans les lignes d'un texte de plusieurs lignes (tallFace), gardée. line : leur hauteur, pour un corps de 1 —
+// celle d'une page (line-height: 1.35), ou celle que veut une case de tableur.
+Face tallOf(const Face& of, float line = 1.35f)
 {
     FontBook& book = fontBook;
-    const auto found = book.talls.find(of.font);
-    Face face = found != book.talls.end() ? found->second : tallFace(of, 1.35f);
-    if (found == book.talls.end()) book.talls[of.font] = face;
+    const std::pair<const ImFont*, int> key{of.font, static_cast<int>(line * 1000 + 0.5f)};
+    const auto found = book.talls.find(key);
+    Face face = found != book.talls.end() ? found->second : tallFace(of, line);
+    if (found == book.talls.end()) book.talls[key] = face;
     face.family = of.family;
     face.weight = of.weight;
     face.italic = of.italic;
@@ -2189,11 +2221,12 @@ std::string fitted(const Ctx& g, const Face& f, float css, const std::string& s,
 {
     if (width <= 0 || textWidth(g, f, css, s) <= width + 0.05f) return s;
     const char* dots = dotsOf(f);
-    std::string cut = s;
-    while (!cut.empty()) {
-        dropLast(cut);
-        if (textWidth(g, f, css, cut + dots) <= width) break;
-    }
+    // Ce qui tient de lui sans ses points ; il en reste à retirer de quoi les poser.
+    const char* end = s.c_str() + s.size();
+    f.font->CalcTextSizeA(g.size(f, css), (std::max)(1.0f, (width + 0.05f) * g.k), 0.0f, s.c_str(), end, &end);
+    std::string cut(s.c_str(), end);
+    if (cut.size() == s.size()) dropLast(cut);
+    while (!cut.empty() && textWidth(g, f, css, cut + dots) > width) dropLast(cut);
     return cut + dots;
 }
 
@@ -2265,14 +2298,20 @@ std::vector<std::string> wrapped(const Ctx& g, const Face& f, float css, const s
     return lines;
 }
 
-// Le cerne de ce qui a le clavier (outline: 2px solid var(--hi)), à « offset » pixels de sa boîte.
-void focusRing(const Ctx& g, float x, float y, float w, float h, float offset = 1)
+// Le cerne de ce qui a le clavier (outline: 2px solid var(--hi)), à « offset » pixels de sa boîte. Il suit l'arrondi qu'on
+// règle à l'élément (rounded) ; le cerne d'une de ses parties, que cet arrondi ne touche pas, a des coins droits.
+void focusRing(const Ctx& g, float x, float y, float w, float h, float offset = 1, bool rounded = true)
 {
     const float t = g.T(2);
     const float d = g.T(offset) + t;
     const ImVec2 a{g.X(x) - d, g.Y(y) - d};
     const ImVec2 b{g.X(x + w) + d, g.Y(y + h) + d};
     const ImU32 c = col(g.c->hi);
+    if (rounded && g.look.round > 0) {
+        const float least = (std::min)(g.X(x + w) - g.X(x), g.Y(y + h) - g.Y(y)) / 2;
+        g.dl->AddRect(a, b, c, (std::min)(g.look.round * g.k, least) + d, t);
+        return;
+    }
     g.dl->AddRectFilled(a, {b.x, a.y + t}, c);
     g.dl->AddRectFilled({a.x, b.y - t}, b, c);
     g.dl->AddRectFilled({a.x, a.y + t}, {a.x + t, b.y - t}, c);
@@ -2736,6 +2775,19 @@ bool parseFloat(const std::string& text, double& out)
         out = word[0] == '-' ? -HUGE_VAL : HUGE_VAL;
         return true;
     }
+    if (word.size() > 2 && word[0] == '0' && std::strchr("xXbBoO", word[1])) {
+        // 0x1F, 0b101, 0o17 : sans signe, comme Number.
+        const int base = word[1] == 'x' || word[1] == 'X' ? 16 : word[1] == 'b' || word[1] == 'B' ? 2 : 8;
+        double n = 0;
+        for (std::size_t k = 2; k < word.size(); ++k) {
+            const char c = word[k];
+            const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : base;
+            if (digit >= base) return false;
+            n = n * base + digit;
+        }
+        out = n;
+        return true;
+    }
     const std::size_t end = numberEnd(word, at);
     if (end == at || end != word.size()) return false;
     out = decimalOf(word);
@@ -3006,21 +3058,21 @@ std::string shownText(const Types& types, const std::string& type, const JsonVal
     if (!isEditable(types, type)) {
         if (s.rank == 0) return std::string();
         const std::size_t count = value && value->kind == JsonKind::Array ? value->items.size() : 0;
-        return "tableau de " + std::to_string(count) + " éléments";
+        return "tableau de " + std::to_string(count) + (count > 1 ? " éléments" : " élément");
     }
     return valueText(types, type, value, intBase);
 }
 
 // Une valeur sur une ligne, pour la liste d'un tableau : un cluster par le nom de ses champs, une énumération par le nom
-// de sa valeur (elements.js, lineText).
-std::string lineText(const Types& types, const std::string& type, const JsonValue* x, const JsonValue* props, const std::string& intBase)
+// de sa valeur (elements.js, lineText). most : ce qu'on en montrera au plus, en octets — un tableau n'est pas écrit au-delà.
+std::string lineText(const Types& types, const std::string& type, const JsonValue* x, const JsonValue* props, const std::string& intBase, std::size_t most = std::string::npos)
 {
     const Split s = splitType(type);
     if (s.base == "dict") return isEditable(types, type) ? replaced(valueText(types, type, x, std::string()), '\n', " ; ") : std::string("dictionnaire");
     if (s.rank > 0) {
         std::string out = "[";
         if (x && x->kind == JsonKind::Array) {
-            for (std::size_t k = 0; k < x->items.size(); ++k) out += (k ? ", " : "") + lineText(types, makeType(s.base, s.rank - 1), &x->items[k], props, intBase);
+            for (std::size_t k = 0; k < x->items.size() && out.size() <= most; ++k) out += (k ? ", " : "") + lineText(types, makeType(s.base, s.rank - 1), &x->items[k], props, intBase, most);
         }
         return out + "]";
     }
@@ -3509,6 +3561,7 @@ struct Trail {
 struct Shown {
     JsonValue value;            // la dernière valeur lue ; avant, sa valeur de départ
     bool has = false;           // le programme l'a dite
+    unsigned turn = 0;          // … tant de fois : qui en tire quelque chose de long ne le refait que si elle change
     Trail trail;
 };
 
@@ -3570,6 +3623,80 @@ struct Paged {
     std::string value;          // ce qu'elle valait à la dernière lecture
 };
 
+// Ce qu'un tableur garde d'une image à la suivante (web/js/table.js) : la case choisie, la saisie en cours, ce que la souris
+// tire, les largeurs qu'elle a données, son défilement.
+struct TableView {
+    std::map<std::string, double> widths;   // les largeurs tirées à la souris, par identifiant de colonne
+    // La case choisie, et l'autre coin de ce qu'on a choisi avec elle ; whole : 1, des lignes entières ; 2, des colonnes entières.
+    std::ptrdiff_t r = -1;
+    std::ptrdiff_t c = 0;
+    std::ptrdiff_t r2 = -1;
+    std::ptrdiff_t c2 = 0;
+    int whole = 0;
+    // La saisie posée sur une case : sa ligne — dans un dictionnaire, celle de sa clé —, sa colonne par son identifiant.
+    bool editing = false;
+    std::ptrdiff_t er = 0;
+    std::string ekey;
+    std::string ecol;
+    std::string before;                     // ce que la case disait quand on l'a ouverte
+    std::string text;                       // ce qu'on y écrit
+    bool quick = false;                     // on a commencé à taper sur la case : les flèches valident
+    bool fresh = false;                     // elle s'ouvre : Dear ImGui lui donne le clavier à sa première image
+    bool newline = false;                   // Alt+Entrée vient d'y demander une ligne de plus
+    std::string refusal;                    // pourquoi la case ne prend pas ce qui y est écrit
+    bool list = false;                      // celle d'une énumération : une liste dépliée
+    int row = 0;                            // … et la ligne que le clavier y désigne
+    // Ce que la souris tient : une case, des lignes, des colonnes qu'on choisit en glissant, le bord d'une colonne ; un bouton.
+    // Pan : un doigt, qui fait défiler.
+    enum class Drag { None, Cell, Row, Column, Edge, Pan };
+    Drag drag = Drag::None;
+    std::string dragColumn;                 // … le bord de cette colonne
+    float dragX = 0;                        // … pris là
+    double dragW = 0;                       // … quand elle avait cette largeur
+    int armed = 0;                          // … le bouton (TableFrame::On), sa ligne, sa colonne
+    std::ptrdiff_t armedR = -1;
+    std::ptrdiff_t armedC = -1;
+    std::string edge;                       // la colonne dont le bord vient d'être pris : le reprendre aussitôt lui rend sa largeur
+    double edgeAt = 0;
+    std::string note;                       // ce qu'un collage a laissé de côté, dit un moment
+    double noteUntil = 0;
+    float sx = 0;                           // son défilement, en pixels de la fenêtre
+    float sy = 0;
+    float k = 0;                            // … à cette échelle
+    bool atEnd = true;                      // sa dernière ligne était en vue
+    std::size_t lines = 0;                  // … et elle en avait tant
+    bool focused = false;                   // il avait le clavier
+    // Pour les essais : ses colonnes, en JSON ; les lignes dessinées, de la première à la dernière.
+    std::string told;
+    std::pair<std::ptrdiff_t, std::ptrdiff_t> drawn{0, -1};
+};
+
+// Une branche d'un arbre (web/js/tree.js) : le nom que le diagramme en lit, ce qu'on en montre, et ses propres branches.
+struct Branch {
+    std::string id;
+    std::string title;
+    bool open = false;                      // ouverte au départ
+    bool dimmed = false;                    // elle ne se choisit pas
+    std::vector<Branch> items;
+};
+
+// Ce qu'un arbre garde d'une image à la suivante.
+struct TreeView {
+    std::vector<Branch> branches;
+    std::string from;                       // d'où elles viennent : on ne les relit que si cela change
+    std::map<std::string, bool> turned;     // les branches qu'on a ouvertes ou refermées
+    std::string at;                         // la branche que désigne le clavier ; vide : aucune
+    std::string revealed;                   // la valeur jusqu'à laquelle il s'est ouvert
+    std::string armed;                      // la branche que la souris tient
+    bool armedMark = false;                 // … par son repère, qui l'ouvre et la referme
+    bool panned = false;                    // un doigt le fait défiler
+    float sx = 0;                           // son défilement, en pixels de la fenêtre
+    float sy = 0;
+    float k = 0;                            // … à cette échelle
+    bool focused = false;                   // il avait le clavier
+    std::string told;                       // pour les essais : ses lignes, en JSON
+};
+
 struct State {
     Vue vue;
     std::map<std::string, Shown> shown;     // la dernière valeur lue de chaque variable, par identifiant
@@ -3580,6 +3707,8 @@ struct State {
     int frames = 3;                         // les images encore à dessiner avant d'attendre un événement
     std::map<std::string, Part> parts;      // par clé : « consigne », « reglages/f2 »
     std::map<std::string, PlotView> plots;
+    std::map<std::string, TableView> tables;
+    std::map<std::string, TreeView> trees;
     std::map<std::string, Texture> images;  // les images de la vue, par nom de fichier
     const Desktop* desktop = nullptr;       // d'où elles viennent, et à qui les donner : pour en refaire une sans couleur
     SDL_Renderer* renderer = nullptr;
@@ -3597,6 +3726,8 @@ struct State {
     int iconW = 0;                          // l'icône donnée à la fenêtre
     int iconH = 0;
     long long drawn = 0;                    // les images dessinées
+    bool watched = false;                   // un essai joue la fenêtre : elle dit aussi où est chaque case d'un tableur, et tout ce qu'il montre
+    Clock::time_point redrawAt{};           // quand redessiner, si rien n'arrive d'ici là (redrawIn)
     // Le clavier.
     std::string focus;                      // l'arrêt qui l'a
     bool focusVisible = false;              // c'est le clavier qui l'y a mené : son cerne se dessine
@@ -3604,6 +3735,14 @@ struct State {
     std::string focusAsk;                   // le champ de saisie qui doit le prendre à sa prochaine image
     std::string focusAsked;                 // … à qui Dear ImGui le donne, une image ou deux plus tard
     int focusWait = 0;
+    std::string entry;                      // la saisie ouverte dans une case de tableur : la touche Tab y est au tableur
+    std::string letters;                    // ce qu'on vient de taper dans une liste, dans un arbre : une ligne s'y cherche par ses premières lettres
+    double lettersAt = 0;                   // … quand
+    std::string hint;                       // ce que le pointeur désignait à l'image d'avant et qui a une bulle (hint, plus bas)
+    std::string hintNow;                    // … et à cette image
+    double hintSince = 0;                   // … depuis quand le pointeur y est posé
+    ImVec2 hintAt{0, 0};                    // … et où
+    std::string hintQuiet;                  // ce qu'on vient de cliquer : sa bulle ne revient que si le pointeur le quitte
     std::vector<Stop> stops;                // les arrêts de cette image, dans l'ordre du dessin
     std::vector<Stop> order;                // ceux de l'image d'avant, dans l'ordre de la touche Tab
     bool popup = false;                     // une liste déroulante était dépliée à l'image d'avant : le clavier est à elle
@@ -3644,6 +3783,13 @@ struct State {
     bool statusError = false;
     bool statusSaid = false;                // la fin du diagramme y a été dite
 };
+
+// Demande une image dans tant de secondes, si rien n'en fait dessiner une d'ici là.
+void redrawIn(State& st, double seconds)
+{
+    const Clock::time_point at = Clock::now() + std::chrono::milliseconds(static_cast<long long>((std::max)(0.0, seconds) * 1000) + 1);
+    if (st.redrawAt == Clock::time_point{} || at < st.redrawAt) st.redrawAt = at;
+}
 
 void feed(Trail& trail, std::uint64_t at, const std::vector<Sample>& samples)
 {
@@ -3741,6 +3887,7 @@ bool pull(State& st)
             Shown& s = st.shown[entry.first];
             s.value = std::move(value);
             s.has = true;
+            ++s.turn;
         } catch (const flrt::JsonFault&) {
             // une valeur qui ne se lit pas garde la précédente
         }
@@ -3816,6 +3963,26 @@ void focusTo(State& st, const Stop& stop)
     st.frames = 3;
 }
 
+// Le pointeur est un doigt sur l'écran : il ne survole rien, et glisse pour faire défiler.
+bool touched() { return ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen; }
+
+// Une touche vient d'être frappée, sans Ctrl ni Alt : comme dans une page (:focus-visible), le cerne de ce qui a le clavier
+// se montre alors, même si c'est la souris qui l'y a mené.
+bool keyed()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.KeyCtrl || io.KeyAlt || io.KeySuper) return false;
+    const ImVector<ImGuiInputEvent>& events = ImGui::GetCurrentContext()->InputEventsTrail;
+    return std::any_of(events.begin(), events.end(), [](const ImGuiInputEvent& e) { return e.Type == ImGuiInputEventType_Key && e.Key.Down && ImGui::IsKeyboardKey(e.Key.Key); });
+}
+
+// Une touche enfoncée que Dear ImGui n'a pas encore lue : il la lira à l'image suivante.
+bool keyWaits()
+{
+    const ImVector<ImGuiInputEvent>& events = ImGui::GetCurrentContext()->InputEventsQueue;
+    return std::any_of(events.begin(), events.end(), [](const ImGuiInputEvent& e) { return e.Type == ImGuiInputEventType_Key && e.Key.Down && ImGui::IsKeyboardKey(e.Key.Key) && !ImGui::IsLRModKey(e.Key.Key); });
+}
+
 // La touche Tab, avant de dessiner : ce qui a un rang d'abord, du plus petit au plus grand, puis le reste dans l'ordre
 // du dessin ; après le dernier, le premier. Sans rien qui ait le clavier, Tab prend le premier arrêt, Maj+Tab le dernier.
 void tabbing(State& st)
@@ -3829,6 +3996,8 @@ void tabbing(State& st)
         if (stop.rank <= 0) st.order.push_back(stop);
     st.stops.clear();
     if (!st.focus.empty()) st.menuLeft.clear();
+    if (!st.focus.empty() && !st.dialogShown && keyed()) st.focusVisible = true;
+    if (!st.entry.empty() && st.focus == st.entry) return;   // elle valide la saisie, et passe à la case d'à côté
     const ImGuiIO& io = ImGui::GetIO();
     if (st.dialogShown || st.order.empty()) return;   // une liste dépliée se replie sur Tab, et le clavier passe au suivant
     if (!ImGui::IsKeyPressed(ImGuiKey_Tab, true) || io.KeyCtrl || io.KeyAlt || io.KeySuper) return;
@@ -3926,6 +4095,7 @@ struct EditHooks {
     std::string* text = nullptr;
     // ↑ ou ↓ dans un champ de nombre : un pas de plus, de moins. Rend le texte à montrer ; faux : rien ne change.
     std::function<bool(int direction, std::string& shown)> nudge;
+    bool newline = false;   // Alt+Entrée, dans une case de tableur : une fin de ligne à la place de ce qui y est choisi
 };
 
 int editCallback(ImGuiInputTextCallbackData* data)
@@ -3942,8 +4112,53 @@ int editCallback(ImGuiInputTextCallbackData* data)
             data->InsertChars(0, shown.c_str(), shown.c_str() + shown.size());
             data->SelectAll();
         }
+    } else if (data->EventFlag == ImGuiInputTextFlags_CallbackAlways && hooks->newline) {
+        hooks->newline = false;
+        const int from = (std::min)(data->SelectionStart, data->SelectionEnd);
+        const int to = (std::max)(data->SelectionStart, data->SelectionEnd);
+        if (to > from) {
+            data->DeleteChars(from, to - from);
+            data->CursorPos = from;
+            data->ClearSelection();
+        }
+        data->InsertChars(data->CursorPos, "\n");
     }
     return 0;
+}
+
+// Un texte collé garde ses tabulations — des cases copiées d'un tableur —, comme dans la page. Dear ImGui ne les laisse
+// entrer que dans un champ qui prend aussi la touche Tab, qui mène ici au suivant : on ne le lui dit qu'à l'image où l'on colle.
+ImGuiInputTextFlags pastedTabs()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool pasted = (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V)) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Insert));
+    return pasted ? ImGuiInputTextFlags_AllowTabInput : ImGuiInputTextFlags_None;
+}
+
+// Les couleurs et les mesures d'un champ de Dear ImGui dans une boîte dessinée ici : sans fond ni trait à lui, son texte à
+// (padX, padY) de la boîte, en pixels de la fenêtre.
+void pushEditStyle(const Ctx& g, float padX, float padY, ImU32 ink)
+{
+    const float round = roundOf(g);   // dans une boîte aux coins arrondis, sa barre de défilement n'a pas de fond et s'arrondit
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padX, padY));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, round * g.k);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, ink);
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, g.c->selection);
+    ImGui::PushStyleColor(ImGuiCol_InputTextCursor, ink);
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, round > 0 ? IM_COL32(0, 0, 0, 0) : col(g.written().line2));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, col(g.c->slate2));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, col(g.c->slate));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, col(g.c->ink2));
+}
+
+void popEditStyle()
+{
+    ImGui::PopStyleColor(8);
+    ImGui::PopStyleVar(5);
 }
 
 struct Edit {
@@ -3997,27 +4212,15 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
     const bool written = !lines && (face.slant > 0 || face.thick > 0) && ImGui::GetActiveID() != ImGui::GetID(id.c_str());
     ImGui::PushFont(face.font, size);
     const float padTop = lines ? std::floor(padY * g.k + 0.5f) : (std::max)(0.0f, textTop(face, size, a.y, b.y - a.y) - a.y);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::floor(padX * g.k + 0.5f), padTop));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-    const float round = roundOf(g);   // dans une boîte aux coins arrondis, sa barre de défilement n'a pas de fond et s'arrondit
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, round * g.k);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_Text, written ? IM_COL32(0, 0, 0, 0) : col(ink));
-    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, g.c->selection);
-    ImGui::PushStyleColor(ImGuiCol_InputTextCursor, col(ink));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, round > 0 ? IM_COL32(0, 0, 0, 0) : col(g.written().line2));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, col(g.c->slate2));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, col(g.c->slate));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, col(g.c->ink2));
+    pushEditStyle(g, std::floor(padX * g.k + 0.5f), padTop, col(ink));
+    if (written) ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
     ImGui::SetCursorScreenPos(a);
     EditHooks hooks;
     hooks.text = &buffer;
     hooks.nudge = nudge;
     ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue;
     if (readOnly) flags |= ImGuiInputTextFlags_ReadOnly;
-    else flags |= ImGuiInputTextFlags_CallbackResize;
+    else flags |= ImGuiInputTextFlags_CallbackResize | pastedTabs();
     if (!lines && !readOnly) flags |= ImGuiInputTextFlags_AutoSelectAll;
     if (nudge) flags |= ImGuiInputTextFlags_CallbackHistory;
     Edit e;
@@ -4047,8 +4250,8 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
     // Échap rend au champ son texte d'avant la saisie et le quitte : rien n'est alors à prendre.
     e.escaped = !readOnly && ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
     e.left = !readOnly && live && ImGui::IsItemDeactivatedAfterEdit() && !e.entered && !e.escaped;
-    ImGui::PopStyleColor(8);
-    ImGui::PopStyleVar(5);
+    if (written) ImGui::PopStyleColor();
+    popEditStyle();
     ImGui::PopFont();
     if (readOnly) return e;
     if (live) st.stops.push_back({key, rank, true});
@@ -4102,6 +4305,8 @@ const struct {
     {"tank", "labelInk font size bold italic ink fill border"},
     {"thermo", "labelInk font size bold italic ink fill border"},
     {"big", "labelInk size font bold italic fill border borderWidth radius"},
+    {"table", "labelInk font size bold italic ink fill border borderWidth radius"},
+    {"tree", "labelInk font size bold italic ink fill border borderWidth radius"},
     {"label", "size bold font italic fill border borderWidth radius"},
     {"frame", "font size bold italic ink fill border borderWidth radius"},
     {"image", "border borderWidth radius"},
@@ -5313,6 +5518,232 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
 
 // --- Énumération : une liste déroulante, ou le nom de sa valeur ------------------------------------------------------
 
+// Ce qu'on tape, quand le clavier est à une liste, à un arbre, à un tableur, qui n'ont pas de champ de saisie : la fenêtre
+// le demande au système comme pour un champ, dont le texte s'écrirait en at, sur une ligne de cette hauteur. Pas pour un
+// doigt sur l'écran : le clavier du système s'y ouvrirait.
+void wantLetters(ImVec2 at, float height)
+{
+    if (touched()) return;
+    ImGuiPlatformImeData& ime = ImGui::GetCurrentContext()->PlatformImeData;
+    ime.WantVisible = ime.WantTextInput = true;
+    ime.InputPos = at;
+    ime.InputLineHeight = height;
+    ime.ViewportId = ImGui::GetMainViewport()->ID;
+}
+
+// Un texte sans ses accents ni ses majuscules, pour y chercher ce qu'on tape. Du latin, du grec et du cyrillique ; le reste
+// d'Unicode y passe tel quel : c'est la seule approximation.
+std::string plainText(const std::string& s)
+{
+    // Les lettres de U+00C0 à U+00FF, puis de U+0100 à U+017F, sans leur accent ; un point : celle-là n'en a pas à perdre.
+    static const char kLatin[] = "aaaaaa.ceeeeiiii.nooooo..uuuuy..aaaaaa.ceeeeiiii.nooooo..uuuuy.y"
+                                 "aaaaaaccccccccdd..eeeeeeeeeegggggggghh..iiiiiiiii...jjkk.llllll."
+                                 "...nnnnnn...oooooo..rrrrrrsssssssstttt..uuuuuuuuuuuuwwyyyzzzzzz.";
+    std::string out;
+    for (std::size_t k = 0; k < s.size();) {
+        const std::size_t n = charBytes(s, k);
+        const unsigned char lead = static_cast<unsigned char>(s[k]);
+        if (n == 1) out += lead >= 'A' && lead <= 'Z' ? static_cast<char>(lead + ('a' - 'A')) : s[k];
+        else if (n == 2) {
+            unsigned cp = ((lead & 0x1Fu) << 6) | (static_cast<unsigned char>(s[k + 1]) & 0x3Fu);
+            if (cp >= 0x300 && cp < 0x370) {
+                k += n;   // un accent posé sur la lettre d'avant
+                continue;
+            }
+            const char bare = cp >= 0xC0 && cp < 0xC0 + sizeof kLatin - 1 ? kLatin[cp - 0xC0] : '.';
+            if (bare != '.') out += bare;
+            else {
+                if ((cp >= 0xC6 && cp <= 0xDE && cp != 0xD7) || (cp >= 0x391 && cp <= 0x3A9) || (cp >= 0x410 && cp <= 0x42F)) cp += 0x20;
+                else if (cp >= 0x400 && cp <= 0x40F) cp += 0x50;
+                else if (cp == 0x110 || cp == 0x126 || cp == 0x132 || cp == 0x13F || cp == 0x141 || cp == 0x14A || cp == 0x152 || cp == 0x166) ++cp;
+                out += static_cast<char>(0xC0u | (cp >> 6));
+                out += static_cast<char>(0x80u | (cp & 0x3Fu));
+            }
+        } else out.append(s, k, n);
+        k += n;
+    }
+    return out;
+}
+
+// Des lettres tapées dans une liste, dans un arbre, mènent à la ligne qui commence par elles : la première à partir de
+// celle qu'on a, en rond. La même lettre, redite, va à la suivante ; au-delà de 0,7 s de silence, une lettre commence une
+// autre recherche. title(k) : ce que dit la ligne k ; go(k) : on y va. Une espace n'en est une que dans une recherche ; but :
+// un signe qui n'en est jamais une, parce qu'il fait autre chose.
+constexpr double kTyping = 0.7;
+bool typing(const State& st) { return !st.letters.empty() && ImGui::GetTime() - st.lettersAt <= kTyping; }
+
+template <class Title, class Go>
+void typeAhead(State& st, std::ptrdiff_t count, std::ptrdiff_t at, const Title& title, const Go& go, ImWchar but = 0)
+{
+    for (const ImWchar typed : ImGui::GetIO().InputQueueCharacters) {
+        if (count <= 0 || typed < 32 || typed == 127 || typed == but || (typed == ' ' && !typing(st))) continue;
+        char one[5] = {};
+        ImTextCharToUtf8(one, typed);
+        st.letters = typing(st) && st.letters != one ? st.letters + one : std::string(one);
+        st.lettersAt = ImGui::GetTime();
+        const std::string wanted = plainText(st.letters);
+        const std::ptrdiff_t from = (std::max)(std::ptrdiff_t{0}, st.letters == one ? at + 1 : at);
+        for (std::ptrdiff_t k = 0; k < count; ++k) {
+            const std::ptrdiff_t line = (from + k) % count;
+            if (plainText(title(line)).compare(0, wanted.size(), wanted) != 0) continue;
+            go(line);
+            at = line;
+            break;
+        }
+    }
+}
+
+// La liste dépliée d'une énumération, sous sa boîte (at, en pixels de la fenêtre), ou au-dessus s'il n'y a pas la place.
+// C'est une fenêtre à part, qui garde les couleurs de la fenêtre — pas celles qu'on règle à l'élément — et la police de
+// l'élément. width : sa largeur ; row : la ligne que le clavier y désigne ; opening : elle s'ouvre à cette image. Entrée,
+// Espace, un clic choisissent une ligne ; Tab en dit une aussi, et c'est à l'appelant de voir si c'est la choisir ; Échap et
+// un clic ailleurs la replient. Des lettres mènent à la valeur qui commence par elles.
+struct Dropped {
+    bool open = true;                // elle est encore dépliée
+    int chosen = -1;                 // la ligne choisie
+    ImGuiKey key = ImGuiKey_None;    // … ou repliée, par cette touche ; aucune : par la souris
+};
+
+Dropped dropList(const Ctx& g, State& st, const std::string& key, const ImVec4& at, float width, const std::vector<TypeValue>& values, int& row, bool opening)
+{
+    Dropped out;
+    const Palette& pal = g.window();
+    const std::string popup = "##choix/" + key;
+    const int count = static_cast<int>(values.size());
+    if (opening) {
+        ImGui::OpenPopup(popup.c_str());
+        st.letters.clear();
+    }
+    const float rowH = std::floor(24 * g.k + 0.5f);
+    const float border = g.T(1);
+    const float height = rowH * static_cast<float>((std::min)(count, 10)) + 2 * border;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    float top = at.w;
+    if (top + height > screen.y && at.y - height >= 0) top = at.y - height;
+    ImGui::SetNextWindowPos({(std::max)(0.0f, (std::min)(at.x, screen.x - width)), top});
+    ImGui::SetNextWindowSize({width, height});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(border, border));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, border);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, pal.pop);
+    ImGui::PushStyleColor(ImGuiCol_Border, pal.ink);
+    if (ImGui::BeginPopup(popup.c_str(), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
+        st.popupNow = true;
+        wantLetters({at.x, at.y}, at.w - at.y);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float size = g.size(g.mono, 13);
+        // La touche qui vient de la déplier n'y choisit rien.
+        const auto pressed = [&](ImGuiKey k, bool again = false) { return !opening && ImGui::IsKeyPressed(k, again); };
+        const int before = row;
+        if (pressed(ImGuiKey_DownArrow, true)) ++row;
+        if (pressed(ImGuiKey_UpArrow, true)) --row;
+        if (pressed(ImGuiKey_PageDown, true)) row += 9;
+        if (pressed(ImGuiKey_PageUp, true)) row -= 9;
+        if (pressed(ImGuiKey_Home)) row = 0;
+        if (pressed(ImGuiKey_End)) row = count - 1;
+        row = (std::max)(0, (std::min)(row, count - 1));
+        for (const ImGuiKey k : {ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Tab, ImGuiKey_Space}) {
+            if (!pressed(k) || (k == ImGuiKey_Space && typing(st))) continue;
+            out.chosen = row;
+            out.key = k;
+        }
+        typeAhead(st, count, row, [&](std::ptrdiff_t k) { return values[static_cast<std::size_t>(k)].name; }, [&](std::ptrdiff_t k) { row = static_cast<int>(k); });
+        // La ligne désignée reste en vue.
+        if (opening || row != before) {
+            const float seen = ImGui::GetWindowSize().y - 2 * border;
+            const float y0 = rowH * static_cast<float>(row);
+            if (y0 < ImGui::GetScrollY()) ImGui::SetScrollY(y0);
+            else if (y0 + rowH > ImGui::GetScrollY() + seen) ImGui::SetScrollY(y0 + rowH - seen);
+            st.frames = 3;
+        }
+        for (int k = 0; k < count; ++k) {
+            const ImVec2 a = ImGui::GetCursorScreenPos();
+            const float rowW = ImGui::GetContentRegionAvail().x;
+            ImGui::PushID(k);
+            if (ImGui::InvisibleButton("##ligne", {rowW, rowH})) out.chosen = k;
+            ImGui::PopID();
+            if (ImGui::IsItemHovered() && (ImGui::GetIO().MouseDelta.x != 0 || ImGui::GetIO().MouseDelta.y != 0)) row = k;
+            const bool marked = k == row;
+            if (marked) dl->AddRectFilled(a, {a.x + rowW, a.y + rowH}, pal.ink);
+            const std::string label = fitted(g, g.mono, 13, values[static_cast<std::size_t>(k)].name, (rowW - 18 * g.k) / g.k);
+            write(dl, g.mono, size, {std::floor(a.x + 8 * g.k), textTop(g.mono, size, a.y, rowH)}, marked ? pal.onInk : pal.ink, label.c_str());
+            st.zones[key + "/" + std::to_string(k)] = ImVec4(a.x, a.y, a.x + rowW, a.y + rowH);
+        }
+        if (pressed(ImGuiKey_Escape)) out.key = ImGuiKey_Escape;
+        // Grisée ou cachée par le diagramme pendant qu'elle est dépliée, elle se replie, et rien n'est choisi ; de même quand
+        // son écran s'en va.
+        if (g.ghost || g.leaving) out.chosen = -1;
+        if (g.ghost || g.leaving || out.chosen >= 0 || out.key == ImGuiKey_Escape) {
+            ImGui::CloseCurrentPopup();
+            out.open = false;
+        }
+        ImGui::EndPopup();
+    } else out.open = false;   // un clic ailleurs l'a repliée
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(7);
+    st.frames = (std::max)(st.frames, 1);
+    return out;
+}
+
+// Une bulle : ce que dit de plus ce que le pointeur désigne (l'attribut « title » d'une page), une demi-seconde après qu'il
+// s'y est posé ; un clic l'enlève (hintQuiet), un doigt n'en montre pas. on : ce qu'il désigne ; says : ce qu'elle dit,
+// 2 000 octets au plus.
+void hint(const Ctx& g, State& st, const std::string& on, const std::string& says)
+{
+    if (says.empty() || touched() || st.popup || st.popupNow || st.dialogShown) return;
+    st.hintNow = on;
+    const ImGuiIO& io = ImGui::GetIO();
+    const double now = ImGui::GetTime();
+    const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
+    if (st.hint != on || (moved && now < st.hintSince + 0.5)) {
+        st.hintSince = now;
+        st.hintAt = io.MousePos;
+    }
+    if (st.hintQuiet == on) return;
+    const double left = st.hintSince + 0.5 - now;
+    if (left > 0) {
+        redrawIn(st, left);
+        return;
+    }
+    std::string whole = says.substr(0, 2000);
+    while (!whole.empty() && whole.size() < says.size() && (static_cast<unsigned char>(says[whole.size()]) & 0xC0u) == 0x80u) whole.pop_back();
+    if (whole.size() < says.size()) whole += dotsOf(g.regular);
+    st.said["#bulle"] = whole;
+    const Palette& pal = g.window();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const std::vector<std::string> lines = wrapped(g, g.regular, 12, whole, (std::min)(420.0f, screen.x / g.k - 24));
+    const float size = g.size(g.regular, 12);
+    const float lineH = std::floor(normalLine(g.regular, 12) * g.k + 0.5f);
+    float w = 0;
+    for (const std::string& line : lines) w = (std::max)(w, textWidth(g, g.regular, 12, line) * g.k);
+    w = std::ceil(w + 16 * g.k);
+    const float h = lineH * static_cast<float>(lines.size()) + std::floor(8 * g.k);
+    // Sous le pointeur, ou au-dessus s'il n'y a pas la place ; elle ne le suit pas.
+    const ImVec2 mouse = st.hintAt;
+    const ImVec2 at{std::floor((std::max)(0.0f, (std::min)(mouse.x + 8 * g.k, screen.x - w))), std::floor(mouse.y + 20 * g.k + h <= screen.y ? mouse.y + 20 * g.k : (std::max)(0.0f, mouse.y - 8 * g.k - h))};
+    ImGui::SetNextWindowPos(at);
+    ImGui::SetNextWindowSize({w, h});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    if (ImGui::Begin("##bulle", nullptr, ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float t = g.T(1);
+        dl->AddRectFilled(at, {at.x + w, at.y + h}, pal.slate2);
+        dl->AddRectFilled({at.x + t, at.y + t}, {at.x + w - t, at.y + h - t}, pal.pop);
+        for (std::size_t k = 0; k < lines.size(); ++k)
+            write(dl, g.regular, size, {std::floor(at.x + 8 * g.k), textTop(g.regular, size, at.y + std::floor(4 * g.k) + lineH * static_cast<float>(k), lineH)}, pal.ink, lines[k].c_str(), lines[k].c_str() + lines[k].size());
+        st.zones["#bulle"] = ImVec4(at.x, at.y, at.x + w, at.y + h);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+}
+
 void bodyEnum(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
 {
     const Types& types = st.vue.types;
@@ -5350,7 +5781,6 @@ void bodyEnum(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         g.dl->AddTriangleFilled({cx - d, cy - d * 0.5f}, {cx + d, cy - d * 0.5f}, {cx, cy + d * 0.7f}, col(ink));
     }
     const Touch t = hotZone(g, st, s.key, x, top, w, b.h, s.tab);
-    const std::string popup = "##choix/" + s.key;
     bool opening = t.clicked && !t.byKey;
     if (t.focus && !st.dialogShown && !st.popup && !g.inert) {
         // Au clavier, repliée : les flèches passent à la valeur d'avant, à la suivante ; Espace et Entrée la déplient.
@@ -5361,74 +5791,14 @@ void bodyEnum(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) choose(static_cast<int>(values.size()) - 1);
     }
     if (opening && !values.empty()) {
-        ImGui::OpenPopup(popup.c_str());
         p.row = (std::max)(0, current);
         p.open = true;
-        st.frames = 3;
     }
     if (t.ring || p.open) focusRing(g, x, top, w, b.h);
     if (p.open) {
-        // La liste dépliée : sous la boîte, ou au-dessus s'il n'y a pas la place. C'est une fenêtre à part, qui garde les
-        // couleurs de la fenêtre — pas celles qu'on règle à l'élément — et la police de l'élément.
-        const Palette& pal = g.window();
-        const float row = std::floor(24 * g.k + 0.5f);
-        const float border = g.T(1);
-        const std::size_t shownRows = (std::min)(values.size(), std::size_t{10});
-        const float height = row * static_cast<float>(shownRows) + 2 * border;
-        const float width = g.X(x + w) - g.X(x);
-        float py = g.Y(top + b.h);
-        if (py + height > ImGui::GetIO().DisplaySize.y && g.Y(top) - height >= 0) py = g.Y(top) - height;
-        ImGui::SetNextWindowPos({g.X(x), py});
-        ImGui::SetNextWindowSize({width, height});
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(border, border));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, border);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(11 * g.k));
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, pal.pop);
-        ImGui::PushStyleColor(ImGuiCol_Border, pal.ink);
-        if (ImGui::BeginPopup(popup.c_str(), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
-            st.popupNow = true;
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            const float size = g.size(g.mono, 13);
-            int chosen = -1;
-            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) p.row = (std::min)(static_cast<int>(values.size()) - 1, p.row + 1);
-            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) p.row = (std::max)(0, p.row - 1);
-            if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false)) chosen = p.row;
-            for (std::size_t k = 0; k < values.size(); ++k) {
-                const ImVec2 a = ImGui::GetCursorScreenPos();
-                const float rowW = ImGui::GetContentRegionAvail().x;
-                ImGui::PushID(static_cast<int>(k));
-                if (ImGui::InvisibleButton("##ligne", {rowW, row})) chosen = static_cast<int>(k);
-                ImGui::PopID();
-                if (ImGui::IsItemHovered() && (ImGui::GetIO().MouseDelta.x != 0 || ImGui::GetIO().MouseDelta.y != 0)) p.row = static_cast<int>(k);
-                const bool marked = static_cast<int>(k) == p.row;
-                if (marked) dl->AddRectFilled(a, {a.x + rowW, a.y + row}, pal.ink);
-                const std::string label = fitted(g, g.mono, 13, values[k].name, (rowW - 18 * g.k) / g.k);
-                write(dl, g.mono, size, {std::floor(a.x + 8 * g.k), textTop(g.mono, size, a.y, row)}, marked ? pal.onInk : pal.ink, label.c_str());
-                st.zones[s.key + "/" + std::to_string(k)] = ImVec4(a.x, a.y, a.x + rowW, a.y + row);
-            }
-            if (g.ghost) {
-                // Grisée ou cachée par le diagramme pendant qu'elle est dépliée : elle se replie, et rien n'est choisi.
-                ImGui::CloseCurrentPopup();
-                p.open = false;
-            } else if (chosen >= 0) {
-                choose(chosen);
-                ImGui::CloseCurrentPopup();
-                p.open = false;
-            } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_Tab, false) || g.leaving) {
-                ImGui::CloseCurrentPopup();
-                p.open = false;
-            }
-            ImGui::EndPopup();
-        } else {
-            p.open = false;   // un clic ailleurs l'a repliée
-        }
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(7);
-        st.frames = (std::max)(st.frames, 1);
+        const Dropped drop = dropList(g, st, s.key, {g.X(x), g.Y(top), g.X(x + w), g.Y(top + b.h)}, g.X(x + w) - g.X(x), values, p.row, opening);
+        if (drop.chosen >= 0 && drop.key != ImGuiKey_Tab) choose(drop.chosen);
+        p.open = drop.open;
     }
     st.said[s.key] = name;
 }
@@ -5463,6 +5833,8 @@ float bodyNatural(const Types& types, const std::string& type, const std::string
     // changent la hauteur de sa case, de son bouton, de son nombre ; sans lui, ses mesures d'office.
     const auto boxed = [&](float ownBorder, BoxSort sort) { return g ? boxLook(*g, ownBorder, sort, lettered(*g, g->mono)).h : kBoxH; };
     if (isPlot(style)) return 180;
+    if (style == "table") return 180 - kBodyTop;
+    if (style == "tree") return 200 - kBodyTop;
     if (type == "bool") {
         // Un bouton a 32 px, et 3 px d'ombre dessous ; l'ombre d'un bouton lumineux déborde de sa boîte. Les autres ont la
         // hauteur de leur forme, ou celle de la ligne de leur état quand ses lettres sont plus hautes.
@@ -6465,15 +6837,18 @@ const JsonValue* valueOfVar(State& st, const Var& v)
     return defaultOf(st, v.type);
 }
 
-// Les indicateurs qu'un graphe trace avec le sien (« more », dans cet ordre) : ceux de la vue qui se tracent de la même
-// façon, nommés par leur identifiant, sinon par leur nom.
+// Ce qu'un élément montre avec sa variable (« more », dans cet ordre), nommé par son identifiant, sinon par son nom. Un
+// graphe : les indicateurs de la vue qui se tracent de la même façon. Un arbre : le tableau de textes qui donne ses
+// branches — un seul, une commande aussi.
 std::vector<const Var*> moreOf(const Vue& vue, const Item& it)
 {
     std::vector<const Var*> out;
     if (it.decor || it.loose || !it.v) return out;
     const JsonValue* more = member(it.props, "more");
     if (!more || more->kind != JsonKind::Array) return out;
+    const bool tree = it.style == "tree";
     const auto fits = [&](const Var& v) {
+        if (tree) return v.type == "string[]" && v.id != it.v->id;
         if (v.control || v.id == it.v->id || !onPanel(vue.types, v.type)) return false;
         const std::vector<std::string> styles = plotStyles(vue.types, v.type);
         return std::find(styles.begin(), styles.end(), it.style) != styles.end();
@@ -6486,6 +6861,7 @@ std::vector<const Var*> moreOf(const Vue& vue, const Item& it)
         for (const Var& v : vue.vars)
             if (!found && v.name == said.text && fits(v)) found = &v;
         if (found && std::find(out.begin(), out.end(), found) == out.end()) out.push_back(found);
+        if (tree && !out.empty()) break;
     }
     return out;
 }
@@ -6628,7 +7004,7 @@ void bodyPlot(const Ctx& g0, State& st, const Spec& s, const JsonValue* value, f
                 const float tw = textWidth(g, g.regular, 11.5f, key.name);
                 g.dl->AddRectFilled({g.X(tx), g.Y(ky + keyH / 2)}, {g.X(tx + tw), g.Y(ky + keyH / 2) + g.T(1)}, col(g.c->slate2));
             }
-            if (touch.ring) focusRing(g, kx, ky, key.w, keyH, 1);
+            if (touch.ring) focusRing(g, kx, ky, key.w, keyH, 1, false);
         }
         fy += legendH + 4;
         fh -= legendH + 4;
@@ -6722,7 +7098,7 @@ void bodyPlot(const Ctx& g0, State& st, const Spec& s, const JsonValue* value, f
         const Touch button = hotZone(g, st, s.key + "/auto", bx, by, bw, bh, s.tab);
         box(g, bx, by, bw, bh, button.hovered ? g.c->panel : g.c->surface, g.c->line, 1);
         text(g, g.regular, 11.5f, bh, bx, by, g.c->ink2, name, 1, bw);
-        if (button.ring) focusRing(g, bx, by, bw, bh, 1);
+        if (button.ring) focusRing(g, bx, by, bw, bh, 1, false);
         if (button.clicked || (button.pressed && button.byKey)) reset();
     }
     if (view.dragging) {
@@ -6849,6 +7225,2405 @@ void bodyPlot(const Ctx& g0, State& st, const Spec& s, const JsonValue* value, f
     st.said[s.key + "/lecture"] = head;
 }
 
+// --- Un tableur (web/js/table.js) : une valeur faite de plusieurs, montrée en lignes et en colonnes, une par case -----
+//
+// Il montre ce que les diagrammes produisent (tableKind) : un tableau de clusters, une ligne par élément et une colonne
+// par champ ; un tableau de valeurs simples, une seule colonne ; un tableau à deux dimensions, une matrice ; un
+// dictionnaire, sa clé d'abord. Deux parties, comme dans la page : ce que sont les colonnes et les lignes d'une valeur, la
+// même valeur une case ou une ligne changées, ce qui se copie et ce qui se colle ; puis, plus bas, ce qu'on en voit et ce
+// qu'on y fait (TableFrame). Une valeur n'est jamais changée en place : chaque réglage en rend une neuve, qui part entière.
+
+struct TableColumn {
+    enum class At { Field, Key, Self, Rank };
+    std::string id;                     // celui du champ, qui survit à un champ renommé ; « @ », les clés ; « 0 », la seule colonne ; d'une grille, son rang
+    std::string name;                   // le nom du champ, « Clé », « Valeur », un rang
+    std::string title;                  // celui que la fiche lui donne, sinon son nom
+    std::string type;
+    At at = At::Self;                   // d'où vient la case : un champ, la clé, la ligne même, un rang de la rangée
+    std::size_t rank = 0;
+    const TypeField* field = nullptr;
+    int w = -1;                         // sa largeur réglée, ou -1
+    JsonValue look;                     // ses décimales (« digits »), comme lineText les lit
+    bool hidden = false;
+};
+
+// Un entier réglé dans ses bornes, ou -1 (wholeIn).
+int wholeIn(const JsonValue* v, int low, int high)
+{
+    if (!v || v->kind != JsonKind::Number || !(v->number >= low && v->number <= high) || v->number != std::floor(v->number)) return -1;
+    return static_cast<int>(v->number);
+}
+
+// Ce que la fiche dit de chaque colonne (« cols » : [{ id, title, w, digits, hidden }]), sans ce qui n'en nomme aucune.
+std::vector<const JsonValue*> columnSettings(const JsonValue& props)
+{
+    std::vector<const JsonValue*> out;
+    const JsonValue* cols = member(props, "cols");
+    if (!cols || cols->kind != JsonKind::Array) return out;
+    for (const JsonValue& c : cols->items)
+        if (c.kind == JsonKind::Object && !textOf(c, "id").empty()) out.push_back(&c);
+    return out;
+}
+
+std::size_t longest(const JsonValue* rows)
+{
+    std::size_t n = 0;
+    if (!rows || rows->kind != JsonKind::Array) return n;
+    for (const JsonValue& row : rows->items)
+        if (row.kind == JsonKind::Array) n = (std::max)(n, row.items.size());
+    return n;
+}
+
+// Le nombre de colonnes d'une grille : la plus longue rangée, ou plus si la fiche en nomme davantage — une grille vide
+// montre celles qu'on lui a nommées. Un rang nommé a quatre chiffres au plus et reste sous mille : au-delà, il est mal écrit.
+std::size_t gridWidth(const JsonValue* value, const JsonValue& props)
+{
+    std::size_t n = longest(value);
+    for (const JsonValue* set : columnSettings(props)) {
+        const std::string id = textOf(*set, "id");
+        const bool digits = id.size() <= 4 && std::all_of(id.begin(), id.end(), [](char ch) { return ch >= '0' && ch <= '9'; }) && (id.size() == 1 || id[0] != '0');
+        if (digits && std::atoi(id.c_str()) < 1000) n = (std::max)(n, static_cast<std::size_t>(std::atoi(id.c_str())) + 1);
+    }
+    return n;
+}
+
+// Les colonnes d'une valeur, dans l'ordre où le tableur les montre, les cachées comprises. L'ordre de « cols » est celui des
+// colonnes, celles qu'il ne nomme pas après les autres ; dans une grille, une colonne reste à son rang.
+std::vector<TableColumn> columnsOf(const Types& types, const std::string& type, const JsonValue* value, const JsonValue& props)
+{
+    std::vector<TableColumn> own;
+    const TableKind kind = tableKind(types, type);
+    if (kind == TableKind::None) return own;
+    const std::string line = lineTypeOf(type);
+    const auto add = [&](const std::string& id, const std::string& name, const std::string& of, TableColumn::At at) -> TableColumn& {
+        TableColumn col;
+        col.id = id;
+        col.name = name;
+        col.type = of;
+        col.at = at;
+        own.push_back(col);
+        return own.back();
+    };
+    if (kind == TableKind::Dict) add("@", "Clé", splitType(type).key, TableColumn::At::Key);
+    if (kind == TableKind::Grid) {
+        const std::string cell = makeType(splitType(line).base, 0);
+        const std::size_t width = gridWidth(value, props);
+        own.reserve(width);
+        for (std::size_t k = 0; k < width; ++k) add(std::to_string(k), std::to_string(k), cell, TableColumn::At::Rank).rank = k;
+    } else if (isScalarCluster(types, line)) {
+        for (const TypeField& f : typeNamed(types, splitType(line).base)->fields)
+            if (onPanel(types, f.type)) add(f.id, f.name, f.type, TableColumn::At::Field).field = &f;
+    } else add("0", "Valeur", line, TableColumn::At::Self);
+    std::vector<const JsonValue*> said(own.size(), nullptr);
+    std::vector<std::size_t> order;
+    for (const JsonValue* set : columnSettings(props)) {
+        const std::string id = textOf(*set, "id");
+        auto found = std::find_if(own.begin(), own.end(), [&](const TableColumn& c) { return c.id == id; });
+        if (found == own.end()) found = std::find_if(own.begin(), own.end(), [&](const TableColumn& c) { return c.name == id; });
+        if (found == own.end()) continue;
+        const std::size_t k = static_cast<std::size_t>(found - own.begin());
+        if (!said[k] && kind != TableKind::Grid) order.push_back(k);
+        said[k] = set;
+    }
+    for (std::size_t k = 0; k < own.size(); ++k)
+        if (kind == TableKind::Grid || !said[k]) order.push_back(k);
+    const int digits = wholeIn(member(props, "digits"), 0, 12);
+    std::vector<TableColumn> out;
+    out.reserve(own.size());
+    for (const std::size_t k : order) {
+        TableColumn col = std::move(own[k]);
+        static const JsonValue kNothing;
+        const JsonValue& set = said[k] ? *said[k] : kNothing;
+        col.title = orElse(trimmed(textOf(set, "title")), col.name);
+        col.w = wholeIn(member(set, "w"), 20, 2000);
+        col.hidden = flagOf(set, "hidden", false);
+        const int own_digits = wholeIn(member(set, "digits"), 0, 12);
+        col.look.kind = JsonKind::Object;
+        if (own_digits >= 0 || digits >= 0) {
+            flrt::JsonMember m;
+            m.name = "digits";
+            m.value.kind = JsonKind::Number;
+            m.value.number = own_digits >= 0 ? own_digits : digits;
+            col.look.members.push_back(m);
+        }
+        out.push_back(std::move(col));
+    }
+    return out;
+}
+
+// Les lignes d'une valeur, dans l'ordre où le tableur les montre : les éléments du tableau ; d'un dictionnaire, ses entrées,
+// rangées comme le programme les range.
+struct TableRows {
+    bool dict = false;
+    const std::vector<JsonValue>* items = nullptr;
+    std::vector<const flrt::JsonMember*> entries;
+
+    void read(const std::string& type, const JsonValue* value)
+    {
+        const Split s = splitType(type);
+        dict = s.base == "dict";
+        items = value && value->kind == JsonKind::Array ? &value->items : nullptr;
+        entries.clear();
+        if (dict) entries = sortedEntries(s.key, value);
+    }
+    std::size_t size() const { return dict ? entries.size() : items ? items->size() : 0; }
+    const JsonValue& line(std::size_t r) const { return dict ? entries[r]->value : (*items)[r]; }
+    // Le rang d'une clé, ou -1.
+    std::ptrdiff_t rankOf(const std::string& key) const
+    {
+        for (std::size_t r = 0; r < entries.size(); ++r)
+            if (entries[r]->name == key) return static_cast<std::ptrdiff_t>(r);
+        return -1;
+    }
+};
+
+// Ce que vaut la case d'une ligne dans une colonne ; nul : la ligne n'en a pas — une rangée plus courte que les autres. Un
+// champ que la ligne ne dit pas a sa valeur de départ. key : de quoi porter une clé, le temps qu'on la lise.
+const JsonValue* cellOf(State& st, const TableRows& rows, std::size_t r, const TableColumn& col, JsonValue& key)
+{
+    if (r >= rows.size()) return nullptr;
+    if (col.at == TableColumn::At::Key) {
+        key.kind = JsonKind::String;
+        key.text = rows.entries[r]->name;
+        return &key;
+    }
+    const JsonValue& line = rows.line(r);
+    if (col.at == TableColumn::At::Self) return &line;
+    if (col.at == TableColumn::At::Rank) return line.kind == JsonKind::Array && col.rank < line.items.size() ? &line.items[col.rank] : nullptr;
+    return fieldValue(st, *col.field, &line);
+}
+
+// --- La même valeur, une case ou des lignes changées ---
+
+JsonValue blankOf(const Types& types, const std::string& type) { return jsonOf(defaultWire(types, type)); }
+
+// Une clé telle que le programme l'écrit : une chaîne, un entier en chiffres.
+std::string keySaid(const JsonValue& v) { return v.kind == JsonKind::String ? v.text : jsNumber(v.number); }
+
+// Une valeur dont on change des cases à la suite, recopiée une seule fois : une case, un collage, une sélection qu'on vide.
+// Une ligne s'y nomme par son rang, celle d'un dictionnaire par sa clé.
+struct TableChange {
+    const Types& types;
+    const std::string type;
+    const std::string line;                      // le type d'une ligne
+    const bool dict;
+    JsonValue v;
+    std::map<std::string, std::size_t> keys;     // d'un dictionnaire, où est chaque clé
+
+    TableChange(const Types& t, const std::string& whole, const JsonValue* value) : types(t), type(whole), line(lineTypeOf(whole)), dict(splitType(whole).base == "dict")
+    {
+        const JsonKind wanted = dict ? JsonKind::Object : JsonKind::Array;
+        if (value && value->kind == wanted) v = *value;
+        v.kind = wanted;
+        for (std::size_t k = 0; k < v.members.size(); ++k) keys[v.members[k].name] = k;
+    }
+
+    JsonValue* at(std::ptrdiff_t r) { return r >= 0 && r < static_cast<std::ptrdiff_t>(v.items.size()) ? &v.items[static_cast<std::size_t>(r)] : nullptr; }
+    JsonValue* at(const std::string& key)
+    {
+        const auto found = keys.find(key);
+        return found == keys.end() ? nullptr : &v.members[found->second].value;
+    }
+
+    // Une ligne neuve ; d'une grille, une rangée de cette largeur.
+    JsonValue blank(std::size_t width) const
+    {
+        if (tableKind(types, type) != TableKind::Grid) return blankOf(types, line);
+        JsonValue row;
+        row.kind = JsonKind::Array;
+        row.items.assign((std::max)(width, std::size_t{1}), blankOf(types, makeType(splitType(line).base, 0)));
+        return row;
+    }
+    JsonValue* add(std::size_t width)
+    {
+        v.items.push_back(blank(width));
+        return &v.items.back();
+    }
+    JsonValue* add(const std::string& key)
+    {
+        flrt::JsonMember m;
+        m.name = key;
+        m.value = blank(1);
+        keys[key] = v.members.size();
+        v.members.push_back(std::move(m));
+        return &v.members.back().value;
+    }
+
+    // La case d'une ligne vaut x : une rangée trop courte est complétée jusqu'à elle, un cluster de ses autres champs.
+    void put(JsonValue& row, const TableColumn& col, const JsonValue& x) const
+    {
+        if (col.at == TableColumn::At::Rank) {
+            if (row.kind != JsonKind::Array) row = JsonValue();
+            row.kind = JsonKind::Array;
+            if (row.items.size() <= col.rank) row.items.resize(col.rank + 1, blankOf(types, col.type));
+            row.items[col.rank] = x;
+        } else if (col.at == TableColumn::At::Field) {
+            if (row.kind != JsonKind::Object) row = JsonValue();
+            row.kind = JsonKind::Object;
+            for (const flrt::JsonMember& m : blankOf(types, line).members)
+                if (!member(row, m.name.c_str())) row.members.push_back(m);
+            for (flrt::JsonMember& m : row.members)
+                if (m.name == col.id) m.value = x;
+        } else row = x;
+    }
+
+    // Une matrice a toutes ses rangées de la même longueur : les plus courtes se complètent de zéros.
+    JsonValue made()
+    {
+        if (type == "mat") {
+            const std::size_t width = longest(&v);
+            JsonValue zero;
+            zero.kind = JsonKind::Number;
+            for (JsonValue& row : v.items) {
+                row.kind = JsonKind::Array;
+                row.items.resize(width, zero);
+            }
+        }
+        return std::move(v);
+    }
+};
+
+// Une clé qui ne sert pas encore : l'entier après le plus grand, ou « clé », « clé 2 », « clé 3 »… ; faux : il n'y en a plus.
+bool freeKey(const std::string& type, const JsonValue* value, std::string& out)
+{
+    const std::string of = splitType(type).key;
+    std::set<std::string> taken;
+    if (value && value->kind == JsonKind::Object)
+        for (const flrt::JsonMember& m : value->members) taken.insert(m.name);
+    IntKind kind;
+    if (intKind(of, kind)) {
+        const std::uint64_t most = maskOf(kind.isSigned ? kind.bits - 1 : kind.bits);
+        std::uint64_t next = 0;
+        for (const std::string& name : taken) {
+            JsonValue v;
+            v.kind = JsonKind::String;
+            v.text = name;
+            const Whole n = wholeOf(&v);
+            if ((!n.negative || n.magnitude == 0) && n.magnitude >= next) next = n.magnitude >= most ? most : n.magnitude + 1;
+        }
+        out = std::to_string(next);
+        return taken.count(out) == 0;
+    }
+    for (std::size_t k = 1;; ++k) {
+        out = k == 1 ? std::string("clé") : "clé " + std::to_string(k);
+        if (taken.count(out) == 0) return true;
+    }
+}
+
+// La même valeur, les lignes « from » à « to » comprises en moins.
+JsonValue withoutLines(const TableRows& rows, const JsonValue& value, std::ptrdiff_t from, std::ptrdiff_t to)
+{
+    JsonValue next = value;
+    if (rows.dict) {
+        std::set<std::string> gone;
+        for (std::ptrdiff_t r = from; r <= to; ++r) gone.insert(rows.entries[static_cast<std::size_t>(r)]->name);
+        next.members.erase(std::remove_if(next.members.begin(), next.members.end(), [&](const flrt::JsonMember& m) { return gone.count(m.name) > 0; }), next.members.end());
+    } else next.items.erase(next.items.begin() + from, next.items.begin() + to + 1);
+    return next;
+}
+
+// Une grille, n colonnes neuves insérées avant la colonne « at » ; sans aucune rangée, elle en a une.
+JsonValue withNewColumns(const Types& types, const std::string& type, const JsonValue* value, std::size_t at, std::size_t n)
+{
+    JsonValue next;
+    if (value && value->kind == JsonKind::Array) next = *value;
+    next.kind = JsonKind::Array;
+    if (next.items.empty()) next.items.resize(1);
+    const JsonValue blank = blankOf(types, makeType(splitType(lineTypeOf(type)).base, 0));
+    for (JsonValue& row : next.items) {
+        if (row.kind != JsonKind::Array) row = JsonValue();
+        row.kind = JsonKind::Array;
+        if (row.items.size() < at) row.items.resize(at, blank);
+        row.items.insert(row.items.begin() + static_cast<std::ptrdiff_t>(at), n, blank);
+    }
+    return next;
+}
+
+// Une grille sans ses colonnes « from » à « to » comprises.
+JsonValue withoutColumns(const JsonValue& value, std::size_t from, std::size_t to)
+{
+    JsonValue next = value;
+    for (JsonValue& row : next.items) {
+        const std::size_t end = (std::min)(row.items.size(), to + 1);
+        if (from < end) row.items.erase(row.items.begin() + static_cast<std::ptrdiff_t>(from), row.items.begin() + static_cast<std::ptrdiff_t>(end));
+    }
+    return next;
+}
+
+// --- Copier, coller : du texte, comme les tableurs l'échangent ---
+
+// Le texte des cases tel qu'Excel ou LibreOffice le mettent au presse-papiers : une tabulation entre deux cases, une fin de
+// ligne entre deux rangées. Une case qui en contient, ou qui commence par un guillemet, est entre guillemets, les siens
+// doublés.
+std::string cellsText(const std::vector<std::vector<std::string>>& rows)
+{
+    std::string out;
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        if (r) out += "\r\n";
+        for (std::size_t c = 0; c < rows[r].size(); ++c) {
+            const std::string& cell = rows[r][c];
+            if (c) out += '\t';
+            if (cell.find_first_of("\t\r\n") != std::string::npos || (!cell.empty() && cell[0] == '"')) out += '"' + replaced(cell, '"', "\"\"") + '"';
+            else out += cell;
+        }
+    }
+    return out;
+}
+
+// Les cases d'un tel texte. Un guillemet qui ne se referme pas est un caractère comme un autre ; la dernière fin de ligne ne
+// fait pas une rangée de plus.
+std::vector<std::vector<std::string>> parseCells(const std::string& text)
+{
+    std::string src;
+    for (std::size_t k = 0; k < text.size(); ++k) {
+        if (text[k] != '\r') src += text[k];
+        else if (k + 1 >= text.size() || text[k + 1] != '\n') src += '\n';
+    }
+    std::vector<std::vector<std::string>> rows(1);
+    std::size_t k = 0;
+    const auto ends = [&](std::size_t at) { return at >= src.size() || src[at] == '\t' || src[at] == '\n'; };
+    const auto cell = [&]() {
+        if (k < src.size() && src[k] == '"') {
+            std::string said;
+            for (std::size_t j = k + 1; j < src.size(); ++j) {
+                if (src[j] != '"') said += src[j];
+                else if (j + 1 < src.size() && src[j + 1] == '"') said += src[j++];
+                else {
+                    k = j + 1;
+                    while (!ends(k)) said += src[k++];
+                    return said;
+                }
+            }
+        }
+        const std::size_t from = k;
+        while (!ends(k)) ++k;
+        return src.substr(from, k - from);
+    };
+    for (;;) {
+        rows.back().push_back(cell());
+        if (k >= src.size()) break;
+        if (src[k++] == '\n') {
+            if (k >= src.size()) break;
+            rows.emplace_back();
+        }
+    }
+    return rows;
+}
+
+// Une case à copier : sa valeur entière, et non ce que la fiche en montre — un flottant garde toutes ses décimales. comma :
+// la virgule décimale de l'ordinateur, celle que le tableur d'à côté attend.
+std::string copyOf(const Types& types, const std::string& type, const JsonValue* x, bool comma)
+{
+    if (!x) return std::string();
+    if (isFloatBase(type)) {
+        const std::string n = jsNumber(numberOr(x, std::nan("")));
+        return comma ? replaced(n, '.', ",") : n;
+    }
+    if (type == "string") return x->kind == JsonKind::String ? x->text : std::string();
+    return isEditable(types, type) ? valueText(types, type, x, std::string()) : lineText(types, type, x, nullptr, std::string());
+}
+
+// Un texte sans ses blancs, ceux d'Unicode compris : un nombre peut avoir des espaces entre ses milliers, comme un tableur
+// les montre.
+std::string withoutBlanks(const std::string& text)
+{
+    std::string out;
+    for (std::size_t k = 0; k < text.size();) {
+        const std::size_t n = charBytes(text, k);
+        const std::string one = text.substr(k, n);
+        k += n;
+        static const char* const kBlanks[] = {" ", "\t", "\n", "\v", "\f", "\r", "\xC2\xA0", "\xE1\x9A\x80", "\xE2\x80\xA8", "\xE2\x80\xA9", "\xE2\x80\xAF", "\xE2\x81\x9F", "\xE3\x80\x80", "\xEF\xBB\xBF"};
+        const bool spacing = one.size() == 3 && one.compare(0, 2, "\xE2\x80") == 0 && static_cast<unsigned char>(one[2]) <= 0x8A;   // U+2000 à U+200A
+        if (!spacing && std::none_of(std::begin(kBlanks), std::end(kBlanks), [&](const char* blank) { return one == blank; })) out += one;
+    }
+    return out;
+}
+
+// Ce qu'un texte saisi ou collé vaut dans une case ; faux : il ne convient pas à son type.
+bool readCell(const Types& types, const std::string& type, const std::string& text, JsonValue& out)
+{
+    std::string wire;
+    if (!parseValue(types, type, isRealBase(type) ? withoutBlanks(text) : text, wire)) return false;
+    out = jsonOf(wire);
+    return true;
+}
+
+// Colle des cases (parseCells) dans une valeur, à partir de la ligne r et de la colonne c de celles qu'on voit (cols). grow :
+// on peut lui ajouter des lignes — et, à une grille, des colonnes.
+struct Pasted {
+    bool changed = false;
+    JsonValue value;
+    std::size_t rows = 0;        // ce que le collage a couvert
+    std::size_t cols = 0;
+    std::size_t wrong = 0;       // les cases qui n'ont pas pris ce qu'on y collait : elles gardent leur valeur
+    std::size_t more = 0;        // des lignes qui n'ont pas trouvé de place
+};
+Pasted pasteCells(const Types& types, const std::string& type, const JsonValue* value, std::size_t r, std::size_t c, const std::vector<std::vector<std::string>>& cells,
+                  std::vector<TableColumn> shown, bool grow, const JsonValue& props)
+{
+    Pasted out;
+    const TableKind kind = tableKind(types, type);
+    std::size_t wide = 0;
+    for (const auto& row : cells) wide = (std::max)(wide, row.size());
+    JsonValue wider;
+    if (kind == TableKind::Grid && grow && c + wide > shown.size()) {
+        const std::size_t had = gridWidth(value, props);
+        wider = withNewColumns(types, type, value, had, c + wide - shown.size());
+        value = &wider;
+        out.changed = true;
+        const std::vector<TableColumn> all = columnsOf(types, type, value, props);
+        shown.insert(shown.end(), all.begin() + static_cast<std::ptrdiff_t>((std::min)(had, all.size())), all.end());
+    }
+    TableRows rows;
+    rows.read(type, value);
+    std::ptrdiff_t keyAt = -1;   // parmi ce qu'on colle, la colonne des clés
+    for (std::size_t j = 0; j < wide && c + j < shown.size() && keyAt < 0; ++j)
+        if (shown[c + j].at == TableColumn::At::Key) keyAt = static_cast<std::ptrdiff_t>(j);
+    const std::size_t width = kind == TableKind::Grid ? gridWidth(value, props) : 1;
+    TableChange next(types, type, value);
+    for (std::size_t k = 0; k < cells.size(); ++k) {
+        const std::vector<std::string>& row = cells[k];
+        std::string key;
+        JsonValue* line = nullptr;
+        if (rows.dict) {
+            const bool known = keyAt < 0 && r + k < rows.size();
+            if (known) key = rows.entries[r + k]->name;
+            if (keyAt >= 0) {
+                // Un dictionnaire où l'on colle des clés : une clé qu'il a déjà reçoit les valeurs de sa ligne, une autre s'y ajoute.
+                JsonValue said;
+                if (!readCell(types, splitType(type).key, static_cast<std::size_t>(keyAt) < row.size() ? row[static_cast<std::size_t>(keyAt)] : std::string(), said)) {
+                    ++out.wrong;
+                    continue;
+                }
+                key = keySaid(said);
+            }
+            if (known || keyAt >= 0) line = next.at(key);
+        } else line = next.at(static_cast<std::ptrdiff_t>(r + k));
+        if (!line) {
+            if (!grow || (rows.dict && keyAt < 0)) {
+                ++out.more;
+                continue;
+            }
+            line = rows.dict ? next.add(key) : next.add(width);
+            out.changed = true;
+        }
+        ++out.rows;
+        for (std::size_t j = 0; j < row.size() && c + j < shown.size(); ++j) {
+            const TableColumn& col = shown[c + j];
+            out.cols = (std::max)(out.cols, j + 1);
+            if (static_cast<std::ptrdiff_t>(j) == keyAt) continue;
+            if (!isEditable(types, col.type)) {
+                if (!row[j].empty()) ++out.wrong;
+                continue;
+            }
+            JsonValue x;
+            if (readCell(types, col.type, row[j], x)) {
+                next.put(*line, col, x);
+                out.changed = true;
+            } else ++out.wrong;
+        }
+    }
+    if (out.changed) out.value = next.made();
+    return out;
+}
+
+// La virgule décimale de l'ordinateur : ce qu'un tableur ouvert à côté attend d'un nombre copié. FILAIRE_BUREAU_VIRGULE, pour
+// les essais : « 1 » ou « 0 ».
+bool commaHere()
+{
+    if (const char* said = std::getenv("FILAIRE_BUREAU_VIRGULE"); said && *said) return *said == '1';
+#if defined(_WIN32)
+    wchar_t mark[8] = {};
+    return GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, mark, 8) > 0 && mark[0] == L',';
+#else
+    try {
+        return std::use_facet<std::numpunct<char>>(std::locale("")).decimal_point() == ',';
+    } catch (const std::exception&) {
+        return false;   // la langue du poste n'est pas installée
+    }
+#endif
+}
+
+// --- Où se posent ses colonnes et ses lignes ---
+
+// La hauteur d'une ligne, en pixels du modèle, l'en-tête comprise : celle de ses lettres (« size »), et de quoi les entourer.
+float tableRow(const JsonValue& props)
+{
+    double size = 0;
+    if (!saidNumber(member(props, "size"), size) || !(size >= 6 && size <= 400)) size = 12.5;
+    return static_cast<float>((std::max)(24.0, jsRound(size * 1.35) + 7));
+}
+
+// La largeur d'office d'une colonne : de quoi lire une valeur de son type, et son titre — le nombre de ses caractères, comme
+// une page les compte (deux pour un caractère hors du premier plan d'Unicode).
+double columnWidth(const Types& types, const TableColumn& col)
+{
+    const Split s = splitType(col.type);
+    const double need = s.rank > 0 || s.base == "dict" || isClusterBase(types, s.base) ? 130 : s.base == "bool" ? 52 : isIntBase(s.base) ? 64 : isFloatBase(s.base) ? 78 : s.base == "string" ? 100 : 90;
+    std::size_t letters = 0;
+    for (std::size_t k = 0; k < col.title.size(); k += charBytes(col.title, k)) letters += charBytes(col.title, k) == 4 ? 2 : 1;
+    return (std::max)(need, (std::min)(220.0, jsRound(static_cast<double>(letters) * 7.4) + 18));
+}
+
+// La place de chaque colonne, en pixels entiers du modèle. room : la largeur à remplir — ce qui en reste se partage entre
+// les colonnes dont rien ne règle la largeur ; widths : celles qu'on a tirées à la souris (identifiant, pixels), qui passent
+// avant celles de la fiche.
+struct TablePlace {
+    double x = 0;
+    double w = 0;
+};
+std::vector<TablePlace> layoutOf(const Types& types, const std::vector<TableColumn>& cols, double room, const std::map<std::string, double>& widths, double& width)
+{
+    std::vector<TablePlace> at(cols.size());
+    std::vector<bool> set(cols.size(), false);
+    double sum = 0;
+    double left = 0;
+    for (std::size_t k = 0; k < cols.size(); ++k) {
+        const auto drawn = widths.find(cols[k].id);
+        set[k] = drawn != widths.end() || cols[k].w >= 0;
+        at[k].w = drawn != widths.end() ? drawn->second : cols[k].w >= 0 ? cols[k].w : columnWidth(types, cols[k]);
+        sum += at[k].w;
+        if (!set[k]) left += at[k].w;
+    }
+    double spare = (std::max)(0.0, std::floor(room) - sum);
+    width = 0;
+    for (std::size_t k = 0; k < cols.size(); ++k) {
+        if (!set[k] && left > 0) {
+            const double w = at[k].w;
+            const double more = jsRound(spare * w / left);   // la dernière prend ce que les arrondis ont laissé
+            spare -= more;
+            left -= w;
+            at[k].w += more;
+        }
+        at[k].x = width;
+        width += at[k].w;
+    }
+    return at;
+}
+
+// --- Ce qu'on en voit, ce qu'on y fait ---
+
+// Un rectangle de la fenêtre dans une boîte aux coins arrondis (a, b ; radius, en pixels de la fenêtre) : ce qui en dépasse
+// ne se dessine pas.
+void fillInside(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImVec2 p, ImVec2 q, ImU32 color)
+{
+    p = {(std::max)(p.x, a.x), (std::max)(p.y, a.y)};
+    q = {(std::min)(q.x, b.x), (std::min)(q.y, b.y)};
+    if (!(q.x > p.x && q.y > p.y) || !(color >> 24)) return;
+    const bool aside = q.x <= b.x - radius && p.x >= a.x + radius;
+    const bool between = p.y >= a.y + radius && q.y <= b.y - radius;
+    if (radius < 0.5f || aside || between) {
+        dl->AddRectFilled(p, q, color);
+        return;
+    }
+    // Il touche un coin : tranche par tranche, ce que l'arrondi laisse de chacune.
+    const auto indent = [&](float y) {
+        const float d = (std::max)((std::max)(a.y + radius - y, y - (b.y - radius)), 0.0f);
+        return radius - std::sqrt((std::max)(0.0f, radius * radius - d * d));
+    };
+    const float mid0 = (std::max)(p.y, (std::min)(q.y, a.y + std::ceil(radius)));
+    const float mid1 = (std::max)(mid0, (std::min)(q.y, b.y - std::ceil(radius)));
+    const auto slices = [&](float from, float to) {
+        for (float y = from; y < to; y += 1) {
+            const float in = indent(y + 0.5f);
+            dl->AddRectFilled({(std::max)(p.x, a.x + in), y}, {(std::min)(q.x, b.x - in), (std::min)(to, y + 1)}, color);
+        }
+    };
+    slices(p.y, mid0);
+    if (mid1 > mid0) dl->AddRectFilled({p.x, mid0}, {q.x, mid1}, color);
+    slices(mid1, q.y);
+}
+
+// L'intérieur d'une boîte [x, y, w, h] du modèle, son trait de bw pixels déduit : ses coins, en pixels de la fenêtre, et ce
+// qui reste de l'arrondi qu'on lui règle.
+struct Inside {
+    ImVec2 a, b;
+    float radius;
+};
+
+Inside insideOf(const Ctx& g, float x, float y, float w, float h, float bw)
+{
+    const float inset = bw > 0 ? g.T(bw) : 0.0f;
+    const ImVec2 a{g.X(x), g.Y(y)};
+    const ImVec2 b{g.X(x + w), g.Y(y + h)};
+    const float least = (std::min)(b.x - a.x, b.y - a.y) / 2;
+    return {{a.x + inset, a.y + inset}, {b.x - inset, b.y - inset}, (std::max)(0.0f, (std::min)(roundOf(g) * g.k, least) - inset)};
+}
+
+// Ce qu'une case attendait, quand elle ne prend pas ce qu'on y a saisi (table.js, refusal ; types.js, valueHint).
+std::string cellHint(const Types& types, const std::string& type)
+{
+    const Split s = splitType(type);
+    const bool named = isEnumBase(types, s.base);
+    if (type == "mat") return "Une rangée par ligne, toutes de même longueur ; dans une rangée, des valeurs séparées par un espace ou un point-virgule.";
+    if (s.base == "dict")
+        return "Une entrée par ligne : la clé, « = », puis la valeur (U_alim = 5). Une clé, une chaîne, qui contient « = » ou des espaces au bord s'écrit entre guillemets ; de même une valeur chaîne.";
+    if (s.rank > 1 && named) return "Une rangée par ligne ; dans une rangée, les noms des valeurs, séparés par un point-virgule.";
+    if (s.rank > 1) return "Une rangée par ligne ; dans une rangée, des valeurs séparées par un espace ou un point-virgule.";
+    if (s.rank == 1) {
+        if (named) return "Les noms des valeurs, séparés par un point-virgule.";
+        if (s.base == "string") return "Une chaîne par ligne.";
+        if (s.base == "bool") return "V ou F, séparés par un espace ou un point-virgule.";
+        if (s.base == "c64") return "Valeurs séparées par un espace ou un point-virgule, sans espace dans un complexe : 1+2i; -0,5i.";
+        return "Valeurs séparées par un espace ou un point-virgule.";
+    }
+    if (s.base == "bool") return "Vrai ou faux.";
+    return named ? "Une des valeurs de l'énumération." : "Un nombre.";
+}
+
+// Le tableur, le temps d'une image : ses colonnes, ses lignes, leur place, et ce que la souris et le clavier y font. Ce qui
+// dure d'une image à l'autre est dans TableView. Les fonctions qui suivent portent les noms qu'elles ont dans table.js.
+//
+// Une seule chose y prend le clavier, la grille entière : la touche Tab la passe d'un pas, les flèches y mènent d'une case à
+// l'autre. Une saisie se pose sur sa case et s'enlève quand on la valide ou qu'on l'abandonne ; ce que le programme écrit
+// pendant ce temps se montre autour, et la saisie vaut pour la valeur du moment où on la valide.
+struct TableFrame {
+    // Ce que le pointeur désigne.
+    enum class On { None, Cell, Check, Rank, Title, Edge, Corner, LineCross, ColumnCross, AddLine, AddColumn };
+    struct Hit {
+        On on = On::None;
+        std::ptrdiff_t r = -1;
+        std::ptrdiff_t c = -1;
+    };
+
+    const Ctx& g;
+    State& st;
+    const Spec& s;
+    const Sink& sink;
+    const Types& types;
+    const JsonValue& props;
+    TableView& t;
+    Part& p;
+    const JsonValue* value;
+    JsonValue own;                          // la valeur que la fenêtre vient de régler
+    const TableKind kind;
+    const bool live;                        // quelque chose l'atteint : ni grisé, ni caché, ni lié à rien, et le diagramme tourne
+    const bool grows;                       // des lignes s'ajoutent et se retirent
+    const bool numbered;                    // le rang des lignes devant ; un dictionnaire a ses clés
+    const bool titled;
+    const float rowH;                       // en pixels du modèle
+    const std::string key;                  // la clé de sa saisie, pour le clavier et les essais
+    std::vector<TableColumn> cols;          // les colonnes qu'on voit
+    TableRows rows;
+    std::vector<TablePlace> places;
+    double wide = 0;                        // la largeur de toutes les colonnes, en pixels du modèle
+    // L'intérieur, en pixels de la fenêtre : ses coins, ce qu'en laissent ses barres de défilement, et la hauteur ou la largeur
+    // de ce qui y reste en vue quand il défile.
+    ImVec2 a{0, 0};
+    ImVec2 b{0, 0};
+    float cw = 0;
+    float ch = 0;
+    float headPx = 0;
+    float numPx = 0;
+    float delPx = 0;
+    float footPx = 0;
+    float notePx = 0;
+    double tall = 0;                        // la hauteur de tout
+    bool barX = false;
+    bool barY = false;
+    float radius = 0;
+    bool scrolled = false;                  // t.sx, t.sy ont changé pendant cette image
+    std::vector<std::string> noted;         // la note, ligne par ligne
+    Face letters;                           // les polices d'une case, d'un titre, d'un bouton
+    Face titles;
+    Face buttons;
+    float css = 12.5f;
+
+    TableFrame(const Ctx& g_, State& st_, const Spec& s_, const JsonValue* value_, const Sink& sink_)
+        : g(g_), st(st_), s(s_), sink(sink_), types(st_.vue.types), props(*s_.props), t(st_.tables[s_.key]), p(st_.parts[s_.key]), value(value_), kind(tableKind(types, s_.type)),
+          live(!g_.inert && !g_.leaving), grows(s_.control && flagOf(props, "addRows", true)), numbered(kind != TableKind::Dict && flagOf(props, "rowNums", true)),
+          titled(flagOf(props, "head", true)), rowH(tableRow(props)), key(s_.key + "/saisie"), letters(lettered(g_, g_.mono)),
+          titles(g_.look.italic ? faceOf(g_.bold.family, 600, true) : g_.bold), buttons(lettered(g_, g_.regular)), css(sizedOr(g_, 12.5f))
+    {
+    }
+
+    std::ptrdiff_t lineCount() const { return static_cast<std::ptrdiff_t>(rows.size()); }
+    std::ptrdiff_t colCount() const { return static_cast<std::ptrdiff_t>(cols.size()); }
+    const TableColumn& colAt(std::ptrdiff_t c) const { return cols[static_cast<std::size_t>(c)]; }
+
+    // --- Où tout se pose ---
+
+    float px(double model) const { return static_cast<float>(std::floor(model * g.k + 0.5)); }
+    double rowTop(std::ptrdiff_t r) const { return std::floor(static_cast<double>(r) * rowH * g.k + 0.5); }
+    float colLeft(std::ptrdiff_t c) const { return px(places[static_cast<std::size_t>(c)].x); }
+    float colRight(std::ptrdiff_t c) const { return px(places[static_cast<std::size_t>(c)].x + places[static_cast<std::size_t>(c)].w); }
+
+    // Ce qu'il montre, d'après sa valeur. Ce qu'on avait choisi reste sur ce qui existe encore.
+    void refresh()
+    {
+        rows.read(s.type, value);
+        cols = columnsOf(types, s.type, value, props);
+        cols.erase(std::remove_if(cols.begin(), cols.end(), [](const TableColumn& c) { return c.hidden; }), cols.end());
+        t.r = (std::min)(t.r, lineCount() - 1);
+        t.r2 = (std::min)(t.r2, lineCount() - 1);
+        t.c = (std::max)(std::ptrdiff_t{0}, (std::min)(t.c, colCount() - 1));
+        t.c2 = (std::max)(std::ptrdiff_t{0}, (std::min)(t.c2, colCount() - 1));
+    }
+
+    const char* emptyNote() const
+    {
+        if (!cols.empty()) return rows.size() > 0 ? "" : kind == TableKind::Dict ? "dictionnaire vide" : "tableau vide";
+        return kind == TableKind::Grid ? "tableau vide" : "Aucune colonne à montrer.";
+    }
+
+    // Les places de tout, et ses barres de défilement : comme dans une page, celle qui paraît retire sa largeur au reste, et
+    // peut en appeler une autre.
+    void measure()
+    {
+        const float bar = std::floor(11 * g.k);
+        const std::size_t digits = std::to_string((std::max)(std::ptrdiff_t{0}, lineCount() - 1)).size();
+        const double numW = numbered ? (std::max)(32.0, static_cast<double>(digits) * 8 + 14) : 0;
+        const double delW = grows ? 24 : 0;
+        headPx = titled ? px(rowH) : 0;
+        numPx = px(numW);
+        delPx = px(delW);
+        footPx = grows || *emptyNote() ? px(rowH) : 0;
+        barX = barY = false;
+        for (int pass = 0; pass < 3; ++pass) {
+            cw = (std::max)(1.0f, b.x - a.x - (barY ? bar : 0));
+            ch = (std::max)(1.0f, b.y - a.y - (barX ? bar : 0));
+            places = layoutOf(types, cols, std::floor(cw / g.k + 0.001) - numW - delW, t.widths, wide);
+            noted.clear();
+            if (!t.note.empty()) noted = wrapped(g, g.regular, 12, t.note, (std::max)(20.0f, cw / g.k - 16));
+            notePx = noted.empty() ? 0 : px(6 + normalLine(g.regular, 12) * static_cast<float>(noted.size()));
+            tall = headPx + rowTop(lineCount()) + footPx + notePx;
+            const bool needX = barX || width() > cw;
+            const bool needY = barY || tall > ch;
+            if (needX == barX && needY == barY) break;
+            barX = needX;
+            barY = needY;
+        }
+        t.sx = (std::max)(0.0f, (std::min)(t.sx, width() - cw));
+        t.sy = (std::max)(0.0f, (std::min)(t.sy, static_cast<float>(tall) - ch));
+    }
+    float width() const { return numPx + px(wide) + delPx; }
+
+    void scrollTo(float sx, float sy)
+    {
+        sx = std::floor((std::max)(0.0f, (std::min)(sx, width() - cw)) + 0.5f);
+        sy = std::floor((std::max)(0.0f, (std::min)(sy, static_cast<float>(tall) - ch)) + 0.5f);
+        if (sx == t.sx && sy == t.sy) return;
+        t.sx = sx;
+        t.sy = sy;
+        scrolled = true;
+        st.frames = 3;
+    }
+
+    // Fait défiler jusqu'à ce qu'on voie une case.
+    void reveal(std::ptrdiff_t r, std::ptrdiff_t c)
+    {
+        if (c < 0 || c >= colCount()) return;
+        float sx = t.sx;
+        float sy = t.sy;
+        if (r >= 0 && r < lineCount()) {
+            const float top = static_cast<float>(rowTop(r));
+            const float bottom = static_cast<float>(rowTop(r + 1));
+            if (top < sy) sy = top;
+            else if (bottom > sy + ch - headPx) sy = bottom - (ch - headPx);
+        }
+        const float room = cw - numPx - delPx;
+        if (colLeft(c) < sx) sx = colLeft(c);
+        else if (colRight(c) > sx + room) sx = (std::min)(colLeft(c), colRight(c) - room);
+        scrollTo(sx, sy);
+    }
+
+    // --- Choisir ---
+
+    struct Range {
+        std::ptrdiff_t r1, r2, c1, c2;
+    };
+    Range range() const
+    {
+        Range at{(std::min)(t.r, t.r2), (std::max)(t.r, t.r2), (std::min)(t.c, t.c2), (std::max)(t.c, t.c2)};
+        if (t.whole == 1) {
+            at.c1 = 0;
+            at.c2 = colCount() - 1;
+        } else if (t.whole == 2) {
+            at.r1 = 0;
+            at.r2 = lineCount() - 1;
+        }
+        return at;
+    }
+
+    // Choisit une case ; extend : tout ce qui est entre celle qu'on avait et elle. whole : des lignes, des colonnes entières.
+    void pick(std::ptrdiff_t r, std::ptrdiff_t c, bool extend = false, int whole = 0)
+    {
+        if (rows.size() == 0 && whole != 2) return;
+        const std::ptrdiff_t row = (std::max)(std::ptrdiff_t{0}, (std::min)(r, lineCount() - 1));
+        const std::ptrdiff_t column = (std::max)(std::ptrdiff_t{0}, (std::min)(c, colCount() - 1));
+        if (!extend || t.r < 0 || t.whole != whole) {
+            t.r = row;
+            t.c = column;
+            t.whole = whole;
+        }
+        t.r2 = row;
+        t.c2 = column;
+        reveal(row, column);
+        st.frames = 3;
+    }
+
+    // … la case où mène une flèche : à côté de celle qu'on a, ou de l'autre coin de ce qu'on étend.
+    void step(std::ptrdiff_t dr, std::ptrdiff_t dc, bool extend) { pick((extend ? t.r2 : t.r) + dr, (extend ? t.c2 : t.c) + dc, extend); }
+
+    void selectAll()
+    {
+        if (rows.size() == 0) return;
+        t.r = t.c = 0;
+        t.r2 = lineCount() - 1;
+        t.c2 = (std::max)(std::ptrdiff_t{0}, colCount() - 1);
+        t.whole = 0;
+        st.frames = 3;
+    }
+
+    // --- Régler ---
+
+    // La fiche ne garde rien d'une valeur : c'est la valeur entière qui part, une case ou une ligne changées.
+    void say(JsonValue next)
+    {
+        own = std::move(next);
+        value = &own;
+        refresh();
+        measure();
+        sayTo(st, p, sink, dumped(own));
+    }
+
+    // Où est, à présent, la ligne de la saisie : son rang, ou celui de sa clé. -1 : elle n'est plus là.
+    std::ptrdiff_t rankNow() const { return kind == TableKind::Dict ? rows.rankOf(t.ekey) : t.er < lineCount() ? t.er : -1; }
+    std::ptrdiff_t columnNow() const
+    {
+        for (std::ptrdiff_t c = 0; c < colCount(); ++c)
+            if (colAt(c).id == t.ecol) return c;
+        return -1;
+    }
+
+    void stop()
+    {
+        if (!t.list) dropActive();
+        t.editing = t.fresh = t.newline = false;
+        t.refusal.clear();
+        if (st.entry == key) st.entry.clear();
+        if (st.focus == key) st.focus.clear();
+        st.frames = 3;
+    }
+
+    // La valeur, une case changée. Faux : elle ne peut pas le valoir — une clé de dictionnaire qui sert déjà.
+    bool withCell(std::ptrdiff_t r, const TableColumn& c, const JsonValue& x, JsonValue& next) const
+    {
+        TableChange change(types, s.type, value);
+        if (c.at == TableColumn::At::Key) {
+            const std::string& was = rows.entries[static_cast<std::size_t>(r)]->name;
+            const std::string name = keySaid(x);
+            if (name != was && change.at(name)) return false;
+            change.v.members[change.keys[was]].name = name;
+        } else {
+            JsonValue* line = rows.dict ? change.at(rows.entries[static_cast<std::size_t>(r)]->name) : change.at(r);
+            if (!line) return false;
+            change.put(*line, c, x);
+        }
+        next = change.made();
+        return true;
+    }
+
+    // Une valeur avec une ligne de plus, à ce rang ; d'un dictionnaire, avec une clé de plus. Rend le rang de cette ligne ; -1 :
+    // ce tableur garde ses lignes.
+    std::ptrdiff_t grown(const JsonValue* from, std::ptrdiff_t at, JsonValue& next) const
+    {
+        std::string name;
+        if (!grows || (kind == TableKind::Dict && !freeKey(s.type, from, name))) return -1;
+        TableChange change(types, s.type, from);
+        if (kind == TableKind::Dict) {
+            change.add(name);
+            next = change.made();
+            TableRows made;
+            made.read(s.type, &next);
+            return made.rankOf(name);
+        }
+        const std::ptrdiff_t last = static_cast<std::ptrdiff_t>(change.v.items.size());
+        const std::ptrdiff_t r = (std::max)(std::ptrdiff_t{0}, (std::min)(at, last));
+        change.v.items.insert(change.v.items.begin() + r, change.blank(gridWidth(from, props)));
+        next = change.made();
+        return r;
+    }
+
+    // Prend ce qu'on a saisi. Faux : cela ne convient pas, et la saisie reste, marquée, avec de quoi la corriger. more : le même
+    // geste ajoute une ligne au bout ; son rang y est rendu, ou -1. Le programme ne reçoit alors qu'une valeur.
+    bool commit(std::ptrdiff_t* more = nullptr)
+    {
+        const std::ptrdiff_t r = rankNow();
+        const std::ptrdiff_t c = columnNow();
+        JsonValue next;
+        bool changed = false;
+        if (r >= 0 && c >= 0 && (t.list || t.text != t.before)) {
+            JsonValue x;
+            bool ok = true;
+            if (t.list) {
+                const std::vector<TypeValue>& values = typeNamed(types, colAt(c).type)->values;
+                x = numberValue(values[static_cast<std::size_t>(t.row)].value);
+                JsonValue unused;
+                const JsonValue* was = cellOf(st, rows, static_cast<std::size_t>(r), colAt(c), unused);
+                changed = !was || numberOr(was, std::nan("")) != x.number;
+            } else {
+                ok = readCell(types, colAt(c).type, t.text, x);
+                changed = ok;
+            }
+            const bool taken = ok && changed && !withCell(r, colAt(c), x, next);
+            if (!ok || taken) {
+                t.refusal = taken ? std::string("Cette clé sert déjà.") : cellHint(types, colAt(c).type);
+                st.frames = 3;
+                return false;
+            }
+            if (changed && colAt(c).at == TableColumn::At::Key) {
+                TableRows made;
+                made.read(s.type, &next);
+                t.r = t.r2 = made.rankOf(keySaid(x));
+            }
+        }
+        stop();
+        if (more) {
+            JsonValue longer;
+            *more = grown(changed ? &next : value, lineCount(), longer);
+            if (*more >= 0) {
+                next = std::move(longer);
+                changed = true;
+            }
+        }
+        if (changed) say(std::move(next));
+        return true;
+    }
+
+    // Le clavier revient à la grille ; shown : c'est lui qui l'y a ramené, et son cerne se dessine.
+    void focusGrid(bool shown)
+    {
+        st.focus = s.key;
+        st.focusVisible = shown;
+        st.focusAsk.clear();
+        st.focusAsked.clear();
+        st.frames = 3;
+    }
+
+    // Ouvre une saisie sur une case. quick : on a commencé à taper, et ce qu'on tape remplace ce qu'elle vaut — les flèches
+    // valident alors, au lieu de se déplacer dans le texte. Un booléen change aussitôt.
+    bool open(std::ptrdiff_t r, std::ptrdiff_t c, bool quick = false)
+    {
+        if (!live || !s.control || t.editing || c < 0 || c >= colCount() || r < 0 || r >= lineCount() || !isEditable(types, colAt(c).type)) return false;
+        const TableColumn& column = colAt(c);
+        JsonValue unused;
+        const JsonValue* x = cellOf(st, rows, static_cast<std::size_t>(r), column, unused);
+        if (column.type == "bool") {
+            JsonValue turned;
+            turned.kind = JsonKind::Bool;
+            turned.boolean = !(x && truthy(x));
+            JsonValue next;
+            if (withCell(r, column, turned, next)) say(std::move(next));
+            return true;
+        }
+        const TypeDef* named = isScalarEnum(types, column.type) ? typeNamed(types, column.type) : nullptr;
+        if (named && named->values.empty()) return false;
+        reveal(r, c);
+        t.editing = t.fresh = true;
+        t.er = r;
+        t.ekey = rows.dict ? rows.entries[static_cast<std::size_t>(r)]->name : std::string();
+        t.ecol = column.id;
+        t.quick = quick;
+        t.refusal.clear();
+        t.list = named != nullptr;
+        t.row = 0;
+        if (named) {
+            const double now = numberOr(x, std::nan(""));
+            for (std::size_t k = 0; k < named->values.size(); ++k)
+                if (named->values[k].value == now) t.row = static_cast<int>(k);
+        } else {
+            t.before = !x ? std::string() : column.type == "string" ? (x->kind == JsonKind::String ? x->text : std::string()) : valueText(types, column.type, x, std::string());
+            t.text = quick ? std::string() : t.before;
+        }
+        dropActive();
+        focusGrid(true);
+        st.focus = st.entry = key;
+        return true;
+    }
+
+    // Les cases choisies reviennent à la valeur de départ de leur type ; une clé, une case qui ne se règle pas restent.
+    void clear()
+    {
+        const Range at = range();
+        if (!live || !s.control || at.r1 < 0) return;
+        TableChange change(types, s.type, value);
+        bool changed = false;
+        for (std::ptrdiff_t r = at.r1; r <= at.r2; ++r) {
+            JsonValue* line = rows.dict ? change.at(rows.entries[static_cast<std::size_t>(r)]->name) : change.at(r);
+            for (std::ptrdiff_t c = at.c1; line && c <= at.c2; ++c) {
+                JsonValue unused;
+                if (colAt(c).at == TableColumn::At::Key || !isEditable(types, colAt(c).type) || !cellOf(st, rows, static_cast<std::size_t>(r), colAt(c), unused)) continue;
+                change.put(*line, colAt(c), blankOf(types, colAt(c).type));
+                changed = true;
+            }
+        }
+        if (changed) say(change.made());
+    }
+
+    // Le repère va sur la ligne qu'on vient d'ajouter ; d'un dictionnaire, on saisit aussitôt le nom de la clé.
+    void land(std::ptrdiff_t r, std::ptrdiff_t c)
+    {
+        std::ptrdiff_t at = -1;
+        for (std::ptrdiff_t k = 0; k < colCount() && at < 0; ++k)
+            if (colAt(k).at == TableColumn::At::Key) at = k;
+        pick(r, at >= 0 ? at : c);
+        if (at >= 0) open(t.r, t.c);
+    }
+
+    void addLine(std::ptrdiff_t at, std::ptrdiff_t c)
+    {
+        JsonValue next;
+        const std::ptrdiff_t r = live ? grown(value, at, next) : -1;
+        if (r < 0) return;
+        say(std::move(next));
+        land(r, c);
+    }
+
+    void dropLines(std::ptrdiff_t from, std::ptrdiff_t to)
+    {
+        if (!live || !grows || from < 0 || to >= lineCount() || from > to) return;
+        say(withoutLines(rows, *value, from, to));
+        pick((std::min)(from, lineCount() - 1), t.c);
+    }
+
+    void dropColumns(std::ptrdiff_t from, std::ptrdiff_t to)
+    {
+        if (!live || !grows || kind != TableKind::Grid || from < 0 || to >= colCount() || from > to || !value || value->kind != JsonKind::Array) return;
+        say(withoutColumns(*value, colAt(from).rank, colAt(to).rank));
+        pick(t.r, (std::min)(from, colCount() - 1));
+    }
+
+    void addColumn()
+    {
+        if (!live || !grows || kind != TableKind::Grid) return;
+        say(withNewColumns(types, s.type, value, gridWidth(value, props), 1));
+        pick((std::max)(std::ptrdiff_t{0}, t.r), colCount() - 1);
+    }
+
+    // Les lignes choisies, d'un rang vers le haut ou vers le bas : elles restent choisies. Un dictionnaire est rangé par ses clés.
+    void moveLines(std::ptrdiff_t by)
+    {
+        const Range at = range();
+        if (!live || !grows || rows.dict || at.r1 < 0 || at.r1 + by < 0 || at.r2 + by >= lineCount()) return;
+        JsonValue next = *value;
+        const auto line = [&](std::ptrdiff_t r) { return next.items.begin() + r; };
+        if (by < 0) std::rotate(line(at.r1 - 1), line(at.r1), line(at.r2 + 1));
+        else std::rotate(line(at.r1), line(at.r2 + 1), line(at.r2 + 2));
+        t.r += by;
+        t.r2 += by;
+        say(std::move(next));
+        reveal(t.r, t.c);
+    }
+
+    // --- Copier, coller ---
+
+    void copy()
+    {
+        const Range at = range();
+        if (at.r1 < 0 || cols.empty()) return;
+        const bool comma = commaHere();
+        std::vector<std::vector<std::string>> said;
+        for (std::ptrdiff_t r = at.r1; r <= at.r2; ++r) {
+            said.emplace_back();
+            for (std::ptrdiff_t c = at.c1; c <= at.c2; ++c) {
+                JsonValue unused;
+                said.back().push_back(copyOf(types, colAt(c).type, cellOf(st, rows, static_cast<std::size_t>(r), colAt(c), unused), comma));
+            }
+        }
+        ImGui::SetClipboardText(cellsText(said).c_str());
+    }
+
+    void paste()
+    {
+        const char* text = live && s.control ? ImGui::GetClipboardText() : nullptr;
+        if (!text || !*text) return;
+        const Range at = range();
+        const std::ptrdiff_t r = (std::max)(std::ptrdiff_t{0}, at.r1);
+        const std::ptrdiff_t c = (std::max)(std::ptrdiff_t{0}, at.c1);
+        Pasted done = pasteCells(types, s.type, value, static_cast<std::size_t>(r), static_cast<std::size_t>(c), parseCells(text), cols, grows, props);
+        if (done.changed) say(std::move(done.value));
+        // Une clé collée peut avoir changé de rang : dans un dictionnaire, on ne choisit que là où l'on était.
+        if (kind != TableKind::Dict && done.rows > 0) {
+            pick(r, c);
+            pick(t.r + static_cast<std::ptrdiff_t>(done.rows) - 1, t.c + (std::max)(std::ptrdiff_t{1}, static_cast<std::ptrdiff_t>(done.cols)) - 1, true);
+        }
+        const auto plural = [](std::size_t n, const char* one) { return std::to_string(n) + " " + one + (n > 1 ? "s" : ""); };
+        std::string says;
+        if (done.wrong > 0) says = plural(done.wrong, "case") + (done.wrong > 1 ? " n'ont" : " n'a") + " pas pris ce qu'on y collait.";
+        if (done.more > 0) says += (says.empty() ? "" : " ") + plural(done.more, "ligne") + " de trop : ce tableau garde les siennes.";
+        t.note = says;
+        t.noteUntil = ImGui::GetTime() + 6;
+        measure();
+        st.frames = 3;
+    }
+
+    // --- Le clavier ---
+
+    // Dans une saisie : Entrée valide et descend, Tab valide et passe à droite, Échap abandonne ; Alt+Entrée fait une ligne de
+    // plus dans le texte. Au bout de la dernière ligne, Tab en ajoute une.
+    void leave(std::ptrdiff_t dr, std::ptrdiff_t dc)
+    {
+        std::ptrdiff_t made = -1;
+        if (!commit(t.c + dc >= colCount() && t.r + 1 >= lineCount() ? &made : nullptr)) return;
+        focusGrid(true);
+        if (made >= 0) land(made, 0);
+        else if (dc != 0 && t.c + dc >= colCount()) {
+            if (t.r + 1 < lineCount()) pick(t.r + 1, 0);
+        } else if (dc != 0 && t.c + dc < 0) {
+            if (t.r > 0) pick(t.r - 1, colCount() - 1);
+        } else pick(t.r + dr, t.c + dc);
+    }
+
+    void entryKeys()
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
+        const bool enter = pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter);
+        const std::ptrdiff_t c = columnNow();
+        const bool plain = t.quick && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt;
+        if (enter && io.KeyAlt) t.newline = c >= 0 && !isRealBase(colAt(c).type) && colAt(c).type != "c64";
+        else if (enter) leave(io.KeyShift ? -1 : 1, 0);
+        else if (pressed(ImGuiKey_Tab) && !io.KeyCtrl) leave(0, io.KeyShift ? -1 : 1);
+        else if (pressed(ImGuiKey_Escape)) {
+            stop();
+            focusGrid(true);
+        } else if (plain && pressed(ImGuiKey_UpArrow)) leave(-1, 0);
+        else if (plain && pressed(ImGuiKey_DownArrow)) leave(1, 0);
+        else if (plain && pressed(ImGuiKey_LeftArrow)) leave(0, -1);
+        else if (plain && pressed(ImGuiKey_RightArrow)) leave(0, 1);
+        // Ces touches sont à la grille : le champ de Dear ImGui, s'il reste, ne les voit pas.
+        for (const ImGuiKey k : {ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Tab, ImGuiKey_Escape}) ImGui::SetKeyOwner(k, ImGui::GetID("##grille"), ImGuiInputFlags_LockThisFrame);
+        if (t.editing && t.quick)
+            for (const ImGuiKey k : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow})
+                if (plain) ImGui::SetKeyOwner(k, ImGui::GetID("##grille"), ImGuiInputFlags_LockThisFrame);
+    }
+
+    void gridKeys()
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
+        const bool mod = (io.KeyCtrl && !io.KeyAlt) || io.KeySuper;    // AltGr, sous Windows, dit Ctrl et Alt
+        const bool shift = io.KeyShift;
+        const std::ptrdiff_t page = (std::max)(std::ptrdiff_t{1}, static_cast<std::ptrdiff_t>((ch - headPx) / (rowH * g.k)) - 1);
+        const std::ptrdiff_t last = lineCount() - 1;
+        const std::ptrdiff_t end = colCount() - 1;
+        const bool up = pressed(ImGuiKey_UpArrow);
+        const bool down = pressed(ImGuiKey_DownArrow);
+        const bool left = pressed(ImGuiKey_LeftArrow);
+        const bool right = pressed(ImGuiKey_RightArrow);
+        const bool pageUp = pressed(ImGuiKey_PageUp);
+        const bool pageDown = pressed(ImGuiKey_PageDown);
+        const bool home = pressed(ImGuiKey_Home);
+        const bool endKey = pressed(ImGuiKey_End);
+        const bool insert = pressed(ImGuiKey_Insert);
+        if (t.r < 0 && lineCount() > 0 && (up || down || left || right || home || endKey || pageUp || pageDown)) pick(0, 0);
+        else if (io.KeyAlt && !mod && (up || down)) moveLines(up ? -1 : 1);
+        else if (up) step(mod ? -lineCount() : -1, 0, shift);
+        else if (down) step(mod ? lineCount() : 1, 0, shift);
+        else if (left) step(0, mod ? -colCount() : -1, shift);
+        else if (right) step(0, mod ? colCount() : 1, shift);
+        else if (pageUp) step(-page, 0, shift);
+        else if (pageDown) step(page, 0, shift);
+        else if (home) pick(mod ? 0 : shift ? t.r2 : t.r, 0, shift);
+        else if (endKey) pick(mod ? last : shift ? t.r2 : t.r, end, shift);
+        else if (mod && pressed(ImGuiKey_A)) selectAll();
+        else if (mod && (pressed(ImGuiKey_C) || insert)) copy();
+        else if (mod && pressed(ImGuiKey_X)) {
+            copy();
+            clear();
+        } else if ((mod && pressed(ImGuiKey_V)) || (insert && shift)) paste();
+        else if (pressed(ImGuiKey_Escape) && (t.r != t.r2 || t.c != t.c2 || t.whole != 0)) pick(t.r, t.c);
+        else if (!s.control || !live) return;
+        else if (pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter) || pressed(ImGuiKey_F2)) open(t.r, t.c);
+        else if (!cols.empty() && colAt(t.c).type == "bool" && pressed(ImGuiKey_Space)) open(t.r, t.c);
+        else if (insert) addLine((std::max)(std::ptrdiff_t{0}, range().r1), t.c);
+        else if (pressed(ImGuiKey_Delete) && mod) {
+            const Range at = range();
+            if (t.whole == 2) dropColumns(at.c1, at.c2);
+            else dropLines(at.r1, at.r2);
+        } else if (pressed(ImGuiKey_Delete) || pressed(ImGuiKey_Backspace)) clear();
+        else if (!mod && !cols.empty() && colAt(t.c).type != "bool") {
+            // Taper remplace : la saisie s'ouvre vide, et Dear ImGui y écrit la touche. Une case à cocher n'a pas de texte.
+            for (const ImWchar typed : io.InputQueueCharacters)
+                if (typed >= 32 && typed != 127 && !t.editing) open(t.r, t.c, true);
+        }
+    }
+
+    // --- La souris ---
+
+    // Ce qui est sous le pointeur. Le bord droit d'un titre se tire ; sa croix, celle d'une ligne se cliquent.
+    Hit hitAt(ImVec2 mouse) const
+    {
+        Hit hit;
+        const float mx = mouse.x - a.x;
+        const float my = mouse.y - a.y;
+        const auto columnAt = [&](float x) {
+            for (std::ptrdiff_t c = 0; c < colCount(); ++c)
+                if (x >= colLeft(c) && x < colRight(c)) return c;
+            return std::ptrdiff_t{-1};
+        };
+        if (my < headPx) {
+            const bool wider = grows && kind == TableKind::Grid;
+            if (wider && mx >= cw - px(24)) hit.on = On::AddColumn;
+            else if (mx < numPx) hit.on = On::Corner;
+            else if (hit.c = columnAt(mx - numPx + t.sx); hit.c >= 0) {
+                const float x0 = numPx + colLeft(hit.c) - t.sx;
+                const float x1 = numPx + colRight(hit.c) - t.sx - g.T(1);
+                const bool toRight = sideOf(colAt(hit.c)) == 2;
+                const float cross = toRight ? x0 + px(4) : x1 - px(24);
+                if (mx >= x1 - px(7) && mx < x1) hit.on = On::Edge;
+                else if (wider && mx >= cross && mx < cross + px(18)) hit.on = On::ColumnCross;
+                else hit.on = On::Title;
+            }
+            return hit;
+        }
+        const double y = static_cast<double>(my) - headPx + t.sy;
+        if (y < rowTop(lineCount())) {
+            hit.r = (std::min)(lineCount() - 1, static_cast<std::ptrdiff_t>(y / (rowH * g.k)));
+            if (y < rowTop(hit.r)) --hit.r;
+            else if (y >= rowTop(hit.r + 1)) ++hit.r;
+            if (grows && mx >= cw - delPx) hit.on = On::LineCross;
+            else if (mx < numPx) hit.on = On::Rank;
+            else if (hit.c = columnAt(mx - numPx + t.sx); hit.c >= 0) hit.on = overCheck(hit, mouse) ? On::Check : On::Cell;
+            return hit;
+        }
+        if (grows && y < rowTop(lineCount()) + footPx && mx < addWidth()) hit.on = On::AddLine;
+        return hit;
+    }
+    float addWidth() const { return px(textWidth(g, buttons, css, addText()) + 16); }
+    const char* addText() const { return kind == TableKind::Dict ? "+ Clé" : "+ Ligne"; }
+
+    // La case à cocher d'un booléen : où elle se dessine dans sa case, et si le pointeur est dessus.
+    ImVec4 checkBox(std::ptrdiff_t r, std::ptrdiff_t c) const
+    {
+        const float side = px(14);
+        const float line = g.T(1);
+        const float x0 = a.x + numPx + colLeft(c) - t.sx;
+        const float x1 = a.x + numPx + colRight(c) - t.sx - line;
+        const float x = std::floor((x0 + x1 - side) / 2);
+        // Au milieu des minuscules de sa ligne (vertical-align: middle).
+        const float size = g.size(letters, css);
+        const float top = lineTop(r);
+        const float baseline = std::floor(top + ((rowH - 1) * g.k - size) / 2) + std::floor(letters.rise * size + 0.5f);
+        ImFontBaked* baked = letters.font->GetFontBaked(size);
+        const ImFontGlyph* glyph = baked->FindGlyph('x');
+        const float half = glyph ? (baked->Ascent - glyph->Y0) / 2 : 0.25f * size;
+        const float y = std::floor(baseline - half - side / 2 + 0.5f);
+        return {x, y, x + side, y + side};
+    }
+    float lineTop(std::ptrdiff_t r) const { return a.y + headPx + static_cast<float>(rowTop(r) - t.sy); }
+    bool overCheck(const Hit& hit, ImVec2 mouse) const
+    {
+        JsonValue unused;
+        if (colAt(hit.c).type != "bool" || !cellOf(st, rows, static_cast<std::size_t>(hit.r), colAt(hit.c), unused)) return false;
+        const ImVec4 at = checkBox(hit.r, hit.c);
+        return mouse.x >= at.x && mouse.x < at.z && mouse.y >= at.y && mouse.y < at.w;
+    }
+
+    void pressAt(const Hit& hit)
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        t.drag = TableView::Drag::None;
+        t.armed = 0;
+        switch (hit.on) {
+        case On::LineCross:
+        case On::ColumnCross:
+        case On::AddLine:
+        case On::AddColumn:
+            t.armed = static_cast<int>(hit.on);
+            break;
+        case On::Edge: {
+            const std::string& id = colAt(hit.c).id;
+            const double now = ImGui::GetTime();
+            if (t.edge == id && now - t.edgeAt < 0.5) {
+                t.edge.clear();
+                t.widths.erase(id);
+                measure();
+                break;
+            }
+            t.edge = id;
+            t.edgeAt = now;
+            t.drag = TableView::Drag::Edge;
+            t.dragColumn = id;
+            t.dragX = io.MousePos.x;
+            t.dragW = places[static_cast<std::size_t>(hit.c)].w;
+            break;
+        }
+        case On::Check:
+            t.armed = static_cast<int>(hit.on);
+            [[fallthrough]];
+        case On::Cell:
+            pick(hit.r, hit.c, io.KeyShift);
+            t.drag = TableView::Drag::Cell;
+            break;
+        case On::Rank:
+            pick(hit.r, 0, io.KeyShift, 1);
+            t.drag = TableView::Drag::Row;
+            break;
+        case On::Title:
+            pick(0, hit.c, io.KeyShift, 2);
+            t.drag = TableView::Drag::Column;
+            break;
+        case On::Corner:
+            selectAll();
+            break;
+        case On::None:
+            break;
+        }
+        t.armedR = hit.r;
+        t.armedC = hit.c;
+        // Le clavier arrive sur la grille : il y a une case choisie, la première si l'on n'en avait pas.
+        if (t.r < 0 && lineCount() > 0 && t.armed == 0) pick(0, 0);
+    }
+
+    void dragTo(ImVec2 mouse)
+    {
+        if (t.drag == TableView::Drag::Edge) {
+            t.edge.clear();
+            t.widths[t.dragColumn] = jsRound((std::min)(2000.0, (std::max)(24.0, t.dragW + static_cast<double>(mouse.x - t.dragX) / g.k)));
+            measure();
+            st.frames = 3;
+            return;
+        }
+        if (colCount() == 0) return;
+        // La case sous le pointeur, d'après les places : au-delà d'un bord, la grille défile d'elle-même jusqu'à elle.
+        const float x = mouse.x - a.x - numPx + t.sx;
+        const double y = static_cast<double>(mouse.y - a.y) - headPx + t.sy;
+        std::ptrdiff_t c = 0;
+        while (c + 1 < colCount() && x >= colRight(c)) ++c;
+        const std::ptrdiff_t r = (std::max)(std::ptrdiff_t{0}, (std::min)(static_cast<std::ptrdiff_t>(std::floor(y / (rowH * g.k))), lineCount() - 1));
+        const std::ptrdiff_t toR = t.drag == TableView::Drag::Column ? t.r2 : r;
+        const std::ptrdiff_t toC = t.drag == TableView::Drag::Row ? t.c2 : c;
+        if (toR != t.r2 || toC != t.c2) pick(toR, toC, true, t.whole);
+    }
+
+    void releaseAt(const Hit& hit)
+    {
+        const int armed = t.armed;
+        const bool panned = t.drag == TableView::Drag::Pan;
+        t.drag = TableView::Drag::None;
+        t.armed = 0;
+        if (panned) return;
+        if (armed != 0 && armed == static_cast<int>(hit.on) && hit.r == t.armedR && hit.c == t.armedC) {
+            if (hit.on == On::LineCross) dropLines(hit.r, hit.r);
+            else if (hit.on == On::ColumnCross) dropColumns(hit.c, hit.c);
+            else if (hit.on == On::AddLine) addLine(lineCount(), 0);
+            else if (hit.on == On::AddColumn) addColumn();
+            else if (hit.on == On::Check) open(hit.r, hit.c);
+            if (!t.editing && t.r < 0 && lineCount() > 0) pick(0, 0);
+        } else if (hit.on == On::Cell && ImGui::GetIO().MouseClickedLastCount[0] == 2) open(hit.r, hit.c);
+    }
+
+    // --- Le dessin ---
+
+    // Où se range ce qu'une colonne montre : les nombres à droite (2), une case à cocher au milieu (1), le reste à gauche ; son
+    // titre fait de même.
+    static int sideOf(const TableColumn& c) { return c.type == "bool" ? 1 : isRealBase(c.type) || c.type == "c64" ? 2 : 0; }
+
+    // Un texte dans sa case, à 6 px de ses bords, coupé par trois points.
+    void cellText(ImDrawList* dl, const Face& face, const std::string& said, float x0, float x1, float top, int side, ImU32 ink) const
+    {
+        if (said.empty() || x1 - x0 < 12 * g.k + 1) return;
+        const float size = g.size(face, css);
+        const std::string shown = fitted(g, face, css, said, (x1 - x0) / g.k - 12);
+        const float tw = side == 0 ? 0 : face.font->CalcTextSizeA(size, FLT_MAX, 0.0f, shown.c_str(), shown.c_str() + shown.size()).x;
+        const float at = side == 2 ? x1 - 6 * g.k - tw : side == 1 ? (x0 + x1 - tw) / 2 : x0 + 6 * g.k;
+        write(dl, face, size, {std::floor(at + 0.5f), textTop(face, size, top, (rowH - 1) * g.k)}, col(ink), shown.c_str(), shown.c_str() + shown.size());
+    }
+
+    // Ce qu'une case montre : sa valeur sur une ligne, les fins de ligne d'un texte écrites « ↵ ».
+    std::string shownIn(std::ptrdiff_t r, const TableColumn& c, std::size_t most) const
+    {
+        JsonValue unused;
+        const JsonValue* x = cellOf(st, rows, static_cast<std::size_t>(r), c, unused);
+        if (!x) return std::string();
+        std::string said = lineText(types, c.type, x, &c.look, s.base, most);
+        if (said.find('\n') == std::string::npos) return said;
+        std::string out;
+        for (const char one : said) {
+            if (one == '\n') {
+                if (!out.empty() && out.back() == '\r') out.pop_back();
+                out += letters.font->IsGlyphInFont(0x21B5) ? " ↵ " : " ¶ ";
+            } else out += one;
+        }
+        return out;
+    }
+
+    // Un signe au milieu d'une boîte de la fenêtre : une croix, un « + ».
+    void sign(ImDrawList* dl, const Face& face, const char* said, float x0, float x1, float top, float height, ImU32 ink) const
+    {
+        const float size = g.size(face, css);
+        const float tw = face.font->CalcTextSizeA(size, FLT_MAX, 0.0f, said).x;
+        write(dl, face, size, {std::floor((x0 + x1 - tw) / 2 + 0.5f), textTop(face, size, top, height)}, col(ink), said);
+    }
+
+    // Un rectangle de l'intérieur, sans ce que l'arrondi de ses coins en retire.
+    void fill(ImDrawList* dl, float x0, float y0, float x1, float y1, ImU32 color) const { fillInside(dl, a, b, radius, {x0, y0}, {x1, y1}, col(color)); }
+
+    // Pour les essais : où est une partie du tableur, et ce qu'on en voit.
+    void zone(const std::string& name, float x0, float y0, float x1, float y1) const
+    {
+        const ImVec4 z((std::max)(x0, a.x), (std::max)(y0, a.y), (std::min)(x1, a.x + cw), (std::min)(y1, a.y + ch));
+        if (st.watched && z.z > z.x && z.w > z.y) st.zones[s.key + "/" + name] = z;
+    }
+
+    // Les colonnes qu'on voit : de la première à la dernière.
+    std::pair<std::ptrdiff_t, std::ptrdiff_t> shownColumns() const
+    {
+        std::ptrdiff_t from = 0;
+        while (from < colCount() && colRight(from) <= t.sx) ++from;
+        std::ptrdiff_t to = from;
+        while (to < colCount() && colLeft(to) < t.sx + cw - numPx) ++to;
+        return {from, to};
+    }
+
+    // Les cases, le rang des lignes, les croix, et le pied. hot : ce que le pointeur désigne ; held : le tableur, ou sa saisie, a
+    // le clavier.
+    void drawCells(ImDrawList* dl, const Hit& hot, bool held) const
+    {
+        const Palette& on = g.written();
+        const ImU32 surface = g.c->surface;
+        const ImU32 thin = g.look.onFill ? on.line2 : mix(on.ink, surface, 0.14f);
+        const ImU32 odd = mix(on.ink, surface, 0.05f);
+        const ImU32 chosen = held ? g.c->selection : mix(on.ink, surface, 0.08f);
+        const bool striped = flagOf(props, "stripes", false);
+        const bool finger = touched();   // rien ne survole : les croix se voient toujours
+        const float line = g.T(1);
+        const float left = a.x + numPx - t.sx;
+        const float right = a.x + cw;
+        const float bottom = a.y + ch;
+        const Range at = range();
+        const auto seen = shownColumns();
+        const std::ptrdiff_t first = (std::max)(std::ptrdiff_t{0}, static_cast<std::ptrdiff_t>(t.sy / (rowH * g.k)) - 1);
+        std::ptrdiff_t last = first;
+        for (std::ptrdiff_t r = first; r < lineCount() && lineTop(r) < bottom; ++r, last = r) {
+            const float y0 = lineTop(r);
+            const float y1 = lineTop(r + 1);
+            if (y1 <= a.y + headPx) continue;
+            if (striped && r % 2 != 0) fill(dl, a.x, y0, right, y1 - line, odd);
+            for (std::ptrdiff_t c = seen.first; c < seen.second; ++c) {
+                const TableColumn& column = colAt(c);
+                const float x0 = left + colLeft(c);
+                const float x1 = left + colRight(c);
+                if (r >= at.r1 && r <= at.r2 && c >= at.c1 && c <= at.c2) fill(dl, x0, y0, x1, y1 - line, chosen);
+                fill(dl, x1 - line, y0, x1, y1 - line, thin);
+                if (column.type == "bool") drawCheck(dl, r, c);
+                else {
+                    const std::size_t most = static_cast<std::size_t>((x1 - x0) / g.k) + 64;   // au moins deux octets et demi par pixel : plus qu'une case n'en montre
+                    cellText(dl, letters, shownIn(r, column, most * 2), x0, x1 - line, y0, sideOf(column), s.control && !isEditable(types, column.type) ? on.slate : on.ink);
+                }
+                if (r == t.r && c == t.c) {
+                    const float w = held ? g.T(2) : line;
+                    const ImU32 ring = held ? on.ink : g.c->slate2;
+                    fill(dl, x0, y0, x1 - line, y0 + w, ring);
+                    fill(dl, x0, y1 - line - w, x1 - line, y1 - line, ring);
+                    fill(dl, x0, y0 + w, x0 + w, y1 - line - w, ring);
+                    fill(dl, x1 - line - w, y0 + w, x1 - line, y1 - line - w, ring);
+                }
+                zone(std::to_string(r) + "/" + std::to_string(c), (std::max)(x0, a.x + numPx), (std::max)(y0, a.y + headPx), x1 - line, y1 - line);
+            }
+            if (numbered) {
+                fill(dl, a.x, y0, a.x + numPx, y1 - line, mix(on.ink, surface, 0.06f));
+                fill(dl, a.x + numPx - line, y0, a.x + numPx, y1 - line, on.line);
+                cellText(dl, letters, std::to_string(r), a.x, a.x + numPx - line, y0, 2, on.slate);
+                zone("rang/" + std::to_string(r), a.x, (std::max)(y0, a.y + headPx), a.x + numPx, y1 - line);
+            }
+            if (grows) {
+                if (live && (finger || hot.r == r || (held && r == t.r))) {
+                    fill(dl, right - delPx, y0, right, y1 - line, striped && r % 2 != 0 ? odd : surface);
+                    sign(dl, buttons, "×", right - delPx, right, y0, y1 - line - y0, hot.on == On::LineCross && hot.r == r ? g.c->err : on.slate);
+                }
+                zone("retirer/" + std::to_string(r), right - delPx, (std::max)(y0, a.y + headPx), right, y1 - line);
+            }
+            fill(dl, a.x, y1 - line, right, y1, thin);
+        }
+        // Son pied, qui reste à gauche : de quoi ajouter une ligne ; ce qu'il dit quand il n'a rien à montrer.
+        const float foot = lineTop(lineCount());
+        float x = a.x;
+        if (footPx > 0 && foot < bottom) {
+            if (grows) {
+                const float size = g.size(buttons, css);
+                write(dl, buttons, size, {std::floor(x + 8 * g.k + 0.5f), textTop(buttons, size, foot, footPx)}, col(hot.on == On::AddLine ? on.ink : on.slate), addText());
+                zone("ajouter", x, foot, x + addWidth(), foot + footPx);
+                x += addWidth();
+            }
+            if (const char* none = emptyNote(); *none) {
+                // Sur la ligne de base du bouton, comme deux mots d'une même ligne.
+                const float size = g.size(buttons, 12);
+                const float base = std::floor(foot + (footPx - g.size(buttons, css)) / 2) + std::floor(buttons.rise * g.size(buttons, css) + 0.5f);
+                write(dl, buttons, size, {std::floor(x + 6 * g.k + 0.5f), base - buttons.font->GetFontBaked(size)->Ascent}, col(on.slate), none);
+            }
+        }
+        if (st.watched) t.drawn = {first, last - 1};
+    }
+
+    // Une case à cocher : son carré, et sa coche. Une rangée trop courte n'en a pas.
+    void drawCheck(ImDrawList* dl, std::ptrdiff_t r, std::ptrdiff_t c) const
+    {
+        JsonValue unused;
+        const JsonValue* x = cellOf(st, rows, static_cast<std::size_t>(r), colAt(c), unused);
+        if (!x) return;
+        const ImVec4 at = checkBox(r, c);
+        const float line = g.T(1);
+        // Son trait à côté de son fond, pas dessous : il se verrait au travers quand le programme a fini, à demi effacé.
+        fill(dl, at.x, at.y, at.z, at.y + line, g.c->tBool);
+        fill(dl, at.x, at.w - line, at.z, at.w, g.c->tBool);
+        fill(dl, at.x, at.y + line, at.x + line, at.w - line, g.c->tBool);
+        fill(dl, at.z - line, at.y + line, at.z, at.w - line, g.c->tBool);
+        fill(dl, at.x + line, at.y + line, at.z - line, at.w - line, g.c->surface);
+        if (!truthy(x)) return;
+        const float k = (at.z - at.x) / 14;
+        const ImVec2 points[3] = {{at.x + 10.74f * k, at.y + 3.38f * k}, {at.x + 5.09f * k, at.y + 9.04f * k}, {at.x + 2.26f * k, at.y + 6.21f * k}};
+        dl->AddPolyline(points, 3, col(g.c->tBool), 2 * k);
+    }
+
+    // Les titres des colonnes, qui restent en vue ; la note d'un collage, au bas de ce qu'on voit.
+    void drawHead(ImDrawList* dl, const Hit& hot, bool held, ImU32 tc) const
+    {
+        const Palette& on = g.written();
+        const float line = g.T(1);
+        const float right = a.x + cw;
+        if (titled) {
+            const ImU32 surface = g.c->surface;
+            const ImU32 thin = g.look.onFill ? on.line2 : mix(on.ink, surface, 0.14f);
+            const ImU32 tint = mix(tc, surface, 0.13f);
+            const float y0 = a.y;
+            const float y1 = a.y + headPx - line;
+            const bool wider = grows && kind == TableKind::Grid;
+            const Range at = range();
+            const auto seen = shownColumns();
+            fill(dl, a.x, y0, right, y1, tint);
+            for (std::ptrdiff_t c = seen.first; c < seen.second; ++c) {
+                const TableColumn& column = colAt(c);
+                const float x0 = a.x + numPx - t.sx + colLeft(c);
+                const float x1 = a.x + numPx - t.sx + colRight(c);
+                const std::string rank = std::to_string(c);
+                if (t.whole == 2 && c >= at.c1 && c <= at.c2) fill(dl, x0, y0, x1, y1, held ? g.c->selection : mix(on.ink, surface, 0.08f));
+                fill(dl, x1 - line, y0, x1, y1, thin);
+                cellText(dl, titles, column.title, x0, x1 - line, y0, sideOf(column), on.ink);
+                zone("titre/" + rank, (std::max)(x0, a.x + numPx), y0, x1 - line - px(7), y1);
+                zone("bord/" + rank, (std::max)(x1 - line - px(7), a.x + numPx), y0, x1 - line, y1);
+                if (!wider) continue;
+                const float cross = sideOf(column) == 2 ? x0 + px(4) : x1 - line - px(24);
+                if (live && hot.c == c && (hot.on == On::Title || hot.on == On::Edge || hot.on == On::ColumnCross)) {
+                    fill(dl, cross, y0, cross + px(18), y1, tint);
+                    sign(dl, titles, "×", cross, cross + px(18), y0, y1 - y0, hot.on == On::ColumnCross ? g.c->err : on.slate);
+                }
+                zone("retirer-colonne/" + rank, (std::max)(cross, a.x + numPx), y0, cross + px(18), y1);
+            }
+            if (numbered) {
+                fill(dl, a.x, y0, a.x + numPx, y1, tint);
+                zone("coin", a.x, y0, a.x + numPx, y1);
+            }
+            if (wider) {
+                fill(dl, right - px(24), y0, right, y1, tint);
+                sign(dl, titles, "+", right - px(24), right, y0, y1 - y0, hot.on == On::AddColumn ? on.ink : on.slate);
+                zone("ajouter-colonne", right - px(24), y0, right, y1);
+            }
+            fill(dl, a.x, y1, right, y1 + line, tc);
+        }
+        if (noted.empty()) return;
+        const float y0 = noteTop();
+        float w = 0;
+        for (const std::string& said : noted) w = (std::max)(w, textWidth(g, g.regular, 12, said) * g.k);
+        fill(dl, a.x, y0, (std::min)(right, a.x + std::ceil(w + 16 * g.k)), y0 + notePx, on.ink);
+        const float size = g.size(g.regular, 12);
+        const float lineH = normalLine(g.regular, 12) * g.k;
+        for (std::size_t k = 0; k < noted.size(); ++k)
+            write(dl, g.regular, size, {std::floor(a.x + 8 * g.k + 0.5f), textTop(g.regular, size, y0 + 3 * g.k + lineH * static_cast<float>(k), lineH)}, col(on.onInk), noted[k].c_str());
+        zone("note", a.x, y0, a.x + w + 16 * g.k, y0 + notePx);
+    }
+    // Où commence cette note : après le pied, ou au bas de ce qu'on voit.
+    float noteTop() const { return notePx > 0 ? (std::min)(lineTop(lineCount()) + footPx, a.y + ch - notePx) : a.y + ch; }
+
+    // --- La saisie d'une case ---
+
+    // Sa boîte (x0, y0, x1, y1, en pixels de la fenêtre) : une ombre, son fond, le cerne de ce qui a le clavier.
+    void drawEntry(ImDrawList* dl, const ImVec4& at) const
+    {
+        const bool wrong = !t.refusal.empty();
+        // Une ombre de 10 px, 3 px plus bas, au quart de sa couleur : elle s'éteint de deux pixels en deux pixels.
+        const ImU32 shade = g.c->dark ? rgb(0x000000) : rgb(0x18222e);
+        static constexpr ImU32 kFades[] = {2, 3, 5, 7, 9};
+        float d = 10 * g.k;
+        for (const ImU32 part : kFades) {
+            dl->AddRectFilled({at.x - d, at.y - d + 3 * g.k}, {at.z + d, at.w + d + 3 * g.k}, col((shade & 0x00FFFFFFu) | (part << 24)), d);
+            d -= 2 * g.k;
+        }
+        dl->AddRectFilled({at.x, at.y}, {at.z, at.w}, col(wrong ? g.c->invalid : g.c->surface));
+        const float one = g.T(1);
+        dl->AddRect({at.x - one, at.y - one}, {at.z + one, at.w + one}, col(wrong ? g.c->err : g.c->hi), 0, g.T(2));
+    }
+
+    // Où elle se pose, pour cette taille : sur sa case, le coin en haut à gauche gardé ; ce qui sortirait de la vue la ramène,
+    // tant que sa case y est.
+    ImVec4 entryBox(std::ptrdiff_t r, std::ptrdiff_t c, float w, float h) const
+    {
+        const float x0 = a.x + numPx - t.sx + colLeft(c);
+        const float cellW = colRight(c) - colLeft(c);
+        const float y0 = lineTop(r);
+        const float cellH = lineTop(r + 1) - y0;
+        w = (std::max)(cellW, (std::min)(w, cw));
+        h = (std::max)(cellH, (std::min)(h, noteTop() - a.y - headPx));
+        const float dx = (std::max)(0.0f, (std::min)(x0 + w - a.x - cw, w - cellW));
+        const float dy = (std::max)(0.0f, (std::min)(y0 + h - noteTop(), h - cellH));
+        return {x0 - dx, y0 - dy, x0 - dx + w, y0 - dy + h};
+    }
+
+    // La saisie d'un texte, d'un nombre : le champ de Dear ImGui, sur la case, qui grandit avec ce qu'on y écrit.
+    void entryText(ImDrawList* dl, std::ptrdiff_t r, std::ptrdiff_t c)
+    {
+        const TableColumn& column = colAt(c);
+        const bool single = isRealBase(column.type) || column.type == "c64";
+        const Face own_ = single ? letters : tallOf(letters, (rowH - 1) / css);
+        const float size = g.size(own_, css);
+        const ImGuiIO& io = ImGui::GetIO();
+        // Ce que le champ dira à la fin de cette image, avec ce qu'on vient de taper : sa boîte en a déjà la place, et il n'a pas
+        // à défiler.
+        std::string soon = t.text;
+        for (const ImWchar typed : io.InputQueueCharacters)
+            if (typed >= 32 && typed != 127) appendUtf8(soon, typed);
+        if (t.newline) soon += '\n';
+        const ImVec2 said = own_.font->CalcTextSizeA(size, FLT_MAX, 0.0f, soon.c_str(), soon.c_str() + soon.size());
+        const float lines = 1 + static_cast<float>(std::count(soon.begin(), soon.end(), '\n'));
+        const float pad = std::floor(6 * g.k + 0.5f);
+        const float w = std::ceil(said.x) + 2 * pad;
+        const ImVec4 at = entryBox(r, c, (std::min)(w, 420 * g.k), (std::min)(single ? 0.0f : lines * size, 170 * g.k));
+        const ImU32 ink = t.refusal.empty() ? g.written().ink : g.c->errText;
+        ImGui::PushClipRect({a.x, a.y + headPx}, {a.x + cw, noteTop()}, true);
+        dl->ChannelsSetCurrent(1);
+        drawEntry(dl, at);
+        dl->ChannelsSetCurrent(2);
+        const char* const name = "##saisie";
+        const ImGuiID id = ImGui::GetID(name);
+        if (t.fresh) ImGui::GetCurrentContext()->InputTextReactivateId = id;   // Dear ImGui lui donne le clavier à cette image même
+        ImGuiInputTextState* state = ImGui::GetInputTextState(id);
+        if (state && w <= at.z - at.x) state->Scroll.x = 0;
+        ImGui::PushFont(own_.font, size);
+        // Un nombre est à droite, comme dans sa case.
+        const float padX = sideOf(column) == 2 ? (std::max)(pad, at.z - at.x - w + pad) : pad;
+        const float padY = single ? (std::max)(0.0f, textTop(own_, size, at.y, (rowH - 1) * g.k) - at.y) : 0.0f;
+        pushEditStyle(g, padX, padY, col(ink));
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 1.0f);   // il défile sans barre
+        for (const ImGuiCol part : {ImGuiCol_ScrollbarBg, ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive}) ImGui::PushStyleColor(part, IM_COL32(0, 0, 0, 0));
+        ImGui::SetCursorScreenPos({at.x, at.y});
+        EditHooks hooks;
+        hooks.text = &t.text;
+        hooks.newline = t.newline;
+        ImGuiInputTextFlags flags = ImGuiInputTextFlags_CallbackResize | pastedTabs() | (t.newline ? ImGuiInputTextFlags_CallbackAlways : 0) | (single ? ImGuiInputTextFlags_AutoSelectAll : 0);
+        const std::string was = t.text;
+        if (single) {
+            ImGui::SetNextItemWidth(at.z - at.x);
+            ImGui::InputText(name, t.text.data(), t.text.capacity() + 1, flags, editCallback, &hooks);
+        } else ImGui::InputTextMultiline(name, t.text.data(), t.text.capacity() + 1, {at.z - at.x, at.w - at.y}, flags, editCallback, &hooks);
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar();
+        popEditStyle();
+        ImGui::PopFont();
+        ImGui::PopClipRect();
+        over = over || ImGui::IsItemHovered();
+        st.zones[key] = at;
+        if (t.fresh) {
+            // Tout son texte est choisi : ce qu'on tape le remplace.
+            state = ImGui::GetInputTextState(id);
+            if (!single && !t.quick && state) state->SelectAll();
+            t.fresh = false;
+            st.frames = 3;
+        }
+        t.newline = false;
+        if (t.text != was) {
+            t.refusal.clear();
+            st.frames = 3;
+        }
+        // On a cliqué ailleurs : ce qui convient est pris, le reste abandonné.
+        if (ImGui::GetActiveID() != id && !commit()) stop();
+    }
+
+    // Celle d'une énumération : sa valeur, et la liste de toutes, dépliée dessous.
+    void entryList(ImDrawList* dl, std::ptrdiff_t r, std::ptrdiff_t c)
+    {
+        const std::vector<TypeValue>& values = typeNamed(types, colAt(c).type)->values;
+        const Palette& on = g.written();
+        const ImVec4 at = entryBox(r, c, 0, 0);
+        ImGui::PushClipRect({a.x, a.y + headPx}, {a.x + cw, noteTop()}, true);
+        dl->ChannelsSetCurrent(1);
+        drawEntry(dl, at);
+        t.text = values[static_cast<std::size_t>(t.row)].name;
+        cellText(dl, letters, t.text, at.x + px(4), at.z - px(16), at.y, 0, on.ink);
+        const float d = 4 * g.k;
+        const ImVec2 tip{at.z - 11 * g.k, (at.y + at.w) / 2};
+        dl->AddTriangleFilled({tip.x - d, tip.y - d * 0.5f}, {tip.x + d, tip.y - d * 0.5f}, {tip.x, tip.y + d * 0.7f}, col(on.ink));
+        ImGui::PopClipRect();
+        st.zones[key] = at;
+        float widest = 0;
+        for (const TypeValue& v : values) widest = (std::max)(widest, textWidth(g, g.mono, 13, v.name));
+        const float listW = (std::max)(at.z - at.x, std::ceil((std::min)(420.0f, widest + 20 + (values.size() > 10 ? 11.0f : 0.0f)) * g.k));
+        const Dropped drop = dropList(g, st, s.key + "/choix", at, listW, values, t.row, t.fresh);
+        t.fresh = false;
+        const bool back = ImGui::GetIO().KeyShift;
+        if (drop.chosen >= 0) {
+            t.row = drop.chosen;
+            if (drop.key == ImGuiKey_Enter || drop.key == ImGuiKey_KeypadEnter) leave(back ? -1 : 1, 0);
+            else if (drop.key == ImGuiKey_Tab) leave(0, back ? -1 : 1);
+            else {
+                commit();
+                focusGrid(drop.key != ImGuiKey_None);
+            }
+        } else if (!drop.open) {
+            stop();
+            focusGrid(drop.key != ImGuiKey_None);
+        }
+    }
+
+    // --- Une image ---
+
+    bool over = false;                      // le pointeur est sur la saisie
+
+    // Dans la boîte [x, y, w, h] du modèle : ce que le clavier y fait, la saisie, ce que la souris y fait, puis le dessin.
+    void run(float x, float y, float w, float h)
+    {
+        const ImU32 tc = typeColor(*g.c, types, s.type);
+        const float bw = edgeWidth(g, s.control ? 2.0f : 1.0f);
+        box(g, x, y, w, h, g.c->surface, p.refusal.empty() ? edgeOf(g, tc) : g.c->err, bw, roundOf(g));
+        const Inside in = insideOf(g, x, y, w, h, bw);
+        a = in.a;
+        b = in.b;
+        radius = in.radius;
+        refresh();
+        const bool first = t.k <= 0;
+        if (!first && t.k != g.k) {
+            t.sx *= g.k / t.k;
+            t.sy *= g.k / t.k;
+        }
+        t.k = g.k;
+        const bool drawable = b.x - a.x >= 4 && b.y - a.y >= 4;
+        // Le diagramme a fini, l'écran s'en va, l'élément vient d'être grisé ou caché : ce qu'on saisissait est pris, sauf au bout
+        // du programme, qui ne lit plus rien. La ligne ou la colonne de la saisie n'est plus là : elle est abandonnée.
+        if (t.editing && (!live || !drawable) && (st.ended || !commit())) stop();
+        if (t.editing && (rankNow() < 0 || columnNow() < 0)) {
+            const bool held = st.focus == key;
+            stop();
+            if (held) focusGrid(true);
+        } else if (t.editing) t.er = rankNow();
+        if (!live && (st.focus == s.key || st.focus == key)) st.focus.clear();
+        if (!drawable) return;
+        st.zones[s.key] = ImVec4(a.x, a.y, b.x, b.y);
+        const double now = ImGui::GetTime();
+        if (!t.note.empty() && now >= t.noteUntil) t.note.clear();
+        if (!t.note.empty()) redrawIn(st, t.noteUntil - now);
+        measure();
+        // La dernière ligne reste en vue quand le programme en ajoute (« follow »), tant qu'on n'a pas fait défiler vers le haut.
+        if (!first && !t.editing && t.atEnd && t.lines != rows.size() && flagOf(props, "follow", false)) scrollTo(t.sx, static_cast<float>(tall));
+
+        if (live) st.stops.push_back({s.key, s.tab, false});
+        // Le clavier arrive sur la grille : il y a une case choisie, la première si l'on n'en avait pas.
+        if (live && st.focus == s.key && !t.focused && t.r < 0 && t.armed == 0) pick(0, 0);
+        if (live && !st.dialogShown && !st.popup) {
+            if (t.editing && !t.list && st.focus == key) entryKeys();
+            else if (!t.editing && st.focus == s.key) {
+                if (s.control && t.r >= 0 && t.r < lineCount() && !cols.empty()) wantLetters({a.x + numPx - t.sx + colLeft(t.c), lineTop(t.r)}, rowH * g.k);
+                gridKeys();
+            }
+        }
+
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+        pushScrollStyle(g);
+        ImGui::SetNextWindowContentSize({width(), static_cast<float>(tall)});
+        if (scrolled) ImGui::SetNextWindowScroll({t.sx, t.sy});
+        scrolled = false;
+        ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | (live ? 0 : ImGuiWindowFlags_NoInputs) | (barX || barY ? 0 : ImGuiWindowFlags_NoScrollbar);
+        if (barX) flags |= ImGuiWindowFlags_AlwaysHorizontalScrollbar;
+        if (barY) flags |= ImGuiWindowFlags_AlwaysVerticalScrollbar;
+        if (ImGui::BeginChild(("##tableur/" + s.key).c_str(), {b.x - a.x, b.y - a.y}, ImGuiChildFlags_None, flags)) {
+            if (ImGui::IsWindowAppearing()) scrolled = true;   // il se montre, ou se remontre : son défilement est celui qu'il avait
+            else {
+                t.sx = ImGui::GetScrollX();
+                t.sy = ImGui::GetScrollY();
+            }
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            // Les cases au fond ; la saisie, son fond puis son texte ; les titres et la note par-dessus.
+            dl->ChannelsSplit(4);
+            if (t.editing) {
+                st.entry = key;
+                if (t.list) entryList(dl, rankNow(), columnNow());
+                else entryText(dl, rankNow(), columnNow());
+            }
+            const Hit hot = pointer();
+            const bool held = live && (st.focus == s.key || (t.editing && st.focus == key));
+            dl->ChannelsSetCurrent(0);
+            drawCells(dl, hot, held);
+            dl->ChannelsSetCurrent(3);
+            drawHead(dl, hot, held, tc);
+            dl->ChannelsMerge();
+            hints(hot);
+            if (scrolled) {
+                ImGui::SetScrollX(t.sx);
+                ImGui::SetScrollY(t.sy);
+                st.frames = (std::max)(st.frames, 2);
+            }
+        }
+        ImGui::EndChild();
+        popScrollStyle();
+        ImGui::PopStyleColor(1);
+        ImGui::PopStyleVar(2);
+        if (st.focus == s.key && st.focusVisible) focusRing(g, x, y, w, h, 2);
+        t.atEnd = t.sy + ch >= static_cast<float>(tall) - rowH * g.k / 2;
+        t.lines = rows.size();
+        t.focused = st.focus == s.key;
+        p.invalid = t.editing && !t.refusal.empty();
+        if (st.watched) tell();
+    }
+
+    // La souris, sur ce que la saisie n'a pas pris. Rend ce qu'elle désigne.
+    Hit pointer()
+    {
+        ImGui::SetCursorScreenPos(a);
+        ImGui::InvisibleButton("##grille", {cw, ch});
+        if (!live) {
+            t.drag = TableView::Drag::None;
+            t.armed = 0;
+            return Hit();
+        }
+        const ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsItemActivated()) {
+            // Un clic lui donne le clavier sans cerne ; celui qu'elle avait déjà reste, sauf si l'on clique un de ses boutons.
+            const Hit hit = hitAt(io.MousePos);
+            const bool button = hit.on == On::LineCross || hit.on == On::ColumnCross || hit.on == On::AddLine || hit.on == On::AddColumn;
+            st.clickTaken = true;
+            st.hintQuiet = named(hit);
+            focusGrid(!button && st.focus == s.key && st.focusVisible);
+            pressAt(hit);
+        } else if (ImGui::IsItemActive() && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
+            if (touched() && t.drag != TableView::Drag::Edge && ImGui::IsMouseDragging(0, 8 * g.k)) {
+                t.drag = TableView::Drag::Pan;
+                t.armed = 0;
+            }
+            if (t.drag == TableView::Drag::Pan) scrollTo(t.sx - io.MouseDelta.x, t.sy - io.MouseDelta.y);
+            else if (t.drag != TableView::Drag::None) dragTo(io.MousePos);
+        }
+        if (ImGui::IsItemDeactivated()) releaseAt(ImGui::IsItemHovered() ? hitAt(io.MousePos) : Hit());
+        if (t.drag == TableView::Drag::Edge) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        const bool on = ImGui::IsItemHovered() && (!ImGui::IsItemActive() || t.armed != 0);
+        const Hit hot = on ? hitAt(io.MousePos) : Hit();
+        if (hot.on == On::Edge) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        if (hot.on == On::LineCross || hot.on == On::ColumnCross || hot.on == On::AddLine || hot.on == On::AddColumn) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        return hot;
+    }
+
+    // Ce que dit de plus ce que le pointeur désigne : un texte coupé, en entier ; ce que fait un bouton ; pourquoi une saisie ne
+    // convient pas.
+    std::string named(const Hit& hit) const { return s.key + "/" + std::to_string(static_cast<int>(hit.on)) + "/" + std::to_string(hit.r) + "/" + std::to_string(hit.c); }
+    void hints(const Hit& hot)
+    {
+        const std::string on = named(hot);
+        if (over && t.editing && !t.refusal.empty()) hint(g, st, key, t.refusal);
+        else if (hot.on == On::LineCross) hint(g, st, on, "Retirer cette ligne");
+        else if (hot.on == On::ColumnCross) hint(g, st, on, "Retirer cette colonne");
+        else if (hot.on == On::AddLine) hint(g, st, on, "Ajouter une ligne à la fin");
+        else if (hot.on == On::AddColumn) hint(g, st, on, "Ajouter une colonne à droite");
+        else if (hot.on == On::Edge) hint(g, st, on, "Faire glisser pour changer la largeur ; double-clic : celle d'office");
+        else if (hot.on == On::Cell || hot.on == On::Title) {
+            const TableColumn& column = colAt(hot.c);
+            const bool title = hot.on == On::Title;
+            const std::string whole = title ? column.title : column.type == "bool" ? std::string() : shownIn(hot.r, column, 4000);
+            const float room = (colRight(hot.c) - colLeft(hot.c) - g.T(1)) / g.k - 12;
+            if (textWidth(g, title ? titles : letters, css, whole) > room + 0.05f) hint(g, st, on, whole);
+        }
+    }
+
+    // Pour les essais : ce qu'il montre — ses cases, une tabulation entre deux, 500 lignes au plus —, et où sont ses colonnes.
+    void tell()
+    {
+        std::string said;
+        for (std::ptrdiff_t r = 0; r < (std::min)(lineCount(), std::ptrdiff_t{500}); ++r) {
+            if (r > 0) said += '\n';
+            for (std::ptrdiff_t c = 0; c < colCount(); ++c) said += (c > 0 ? "\t" : "") + shownIn(r, colAt(c), 4000);
+        }
+        if (rows.size() == 0 || cols.empty()) said = emptyNote();
+        st.said[s.key] = said;
+        t.told = "[";
+        for (std::ptrdiff_t c = 0; c < colCount(); ++c) {
+            const TablePlace& at = places[static_cast<std::size_t>(c)];
+            t.told += (c > 0 ? "," : "") + ("{\"id\":" + flrt::json_quoted(colAt(c).id)) + ",\"title\":" + flrt::json_quoted(colAt(c).title) + ",\"x\":" + jsNumber(at.x) + ",\"w\":" + jsNumber(at.w) + "}";
+        }
+        t.told += "]";
+    }
+};
+
+// Ce qu'un essai lit d'un tableur : ce qu'on y a choisi, ses colonnes, son défilement, les lignes dessinées, sa saisie, sa note.
+std::string tableState(const TableView& t)
+{
+    const auto n = [](auto v) { return std::to_string(v); };
+    std::string out = "{\"at\":[" + n(t.r) + "," + n(t.c) + "],\"to\":[" + n(t.r2) + "," + n(t.c2) + "],\"whole\":" + n(t.whole) + ",\"cols\":" + (t.told.empty() ? std::string("[]") : t.told);
+    out += ",\"scroll\":[" + jsNumber(std::floor(t.sx)) + "," + jsNumber(std::floor(t.sy)) + "],\"rows\":[" + n(t.drawn.first) + "," + n(t.drawn.second) + "],\"entry\":";
+    if (t.editing) {
+        out += "{\"row\":" + n(t.er) + ",\"col\":" + flrt::json_quoted(t.ecol) + ",\"list\":" + (t.list ? "true" : "false") + ",\"text\":" + flrt::json_quoted(std::string(t.text.c_str())) +
+               ",\"line\":" + n(t.row) + ",\"refusal\":" + flrt::json_quoted(t.refusal) + "}";
+    } else out += "null";
+    return out + ",\"note\":" + flrt::json_quoted(t.note) + "}";
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// L'arbre (web/js/tree.js) : des branches, chacune avec les siennes, qu'on ouvre et qu'on referme, et dont une est choisie
+// ----------------------------------------------------------------------------------------------------------------------
+
+// Les branches dessinées d'un arbre (« nodes ») : celles qui ont un nom, chacun une fois — la première venue, en lisant de
+// haut en bas —, sur huit étages au plus. Ce qu'on lit d'une branche : son titre, à défaut son nom.
+std::vector<Branch> branchesOf(const JsonValue* nodes, std::set<std::string>& seen, int depth = 1)
+{
+    std::vector<Branch> out;
+    if (!nodes || nodes->kind != JsonKind::Array) return out;
+    for (const JsonValue& node : nodes->items) {
+        const std::string id = textOf(node, "id");
+        if (id.empty() || !seen.insert(id).second) continue;
+        Branch b;
+        b.id = id;
+        b.title = orElse(trimmed(textOf(node, "title")), id);
+        b.open = flagOf(node, "open", false);
+        b.dimmed = flagOf(node, "dimmed", false);
+        if (depth < 8) b.items = branchesOf(member(node, "items"), seen, depth + 1);
+        out.push_back(std::move(b));
+    }
+    return out;
+}
+
+// Les branches que donne en marche un tableau de textes : chacun est le chemin d'une branche, ses morceaux séparés par sep,
+// sans les blancs qui les entourent — « Moteur/Vitesse » est la branche « Vitesse » de la branche « Moteur ». Le nom d'une
+// branche est son texte tel quel ; celle qu'aucun texte ne nomme et qui en contient une a son chemin pour nom. L'ordre est
+// celui du tableau, un texte redit ne compte qu'une fois ; un chemin de plus de 64 morceaux garde sa fin dans le dernier.
+std::vector<Branch> branchesFrom(const JsonValue* texts, const std::string& sep)
+{
+    // À plat d'abord : le rang de ce qui la contient (0, le haut de l'arbre), celui de chacune de ses branches.
+    struct Said {
+        Branch b;
+        bool named = false;
+        std::vector<std::size_t> items;
+    };
+    std::vector<Said> all(1);
+    std::map<std::pair<std::size_t, std::string>, std::size_t> known;
+    static const std::vector<JsonValue> kNone;
+    for (const JsonValue& said : texts && texts->kind == JsonKind::Array ? texts->items : kNone) {
+        if (said.kind != JsonKind::String) continue;
+        std::vector<std::string> parts;
+        for (std::size_t from = 0; from <= said.text.size();) {
+            const std::size_t to = (std::min)(said.text.find(sep, from), said.text.size());
+            const std::string part = trimmed(said.text.substr(from, to - from));
+            if (!part.empty()) parts.push_back(part);
+            from = to + sep.size();
+        }
+        while (parts.size() > 64) {
+            // Plus loin que 64 morceaux, ce n'est plus un chemin : la fin reste entière.
+            std::string end = parts[63];
+            for (std::size_t k = 64; k < parts.size(); ++k) end += sep + parts[k];
+            parts.resize(63);
+            parts.push_back(end);
+        }
+        std::size_t parent = 0;
+        std::string path;
+        for (std::size_t k = 0; k < parts.size(); ++k) {
+            path += (k ? sep : std::string()) + parts[k];
+            const auto made = known.emplace(std::make_pair(parent, parts[k]), all.size());
+            if (made.second) {
+                Said b;
+                b.b.id = path;
+                b.b.title = parts[k];
+                all[parent].items.push_back(all.size());
+                all.push_back(std::move(b));
+            }
+            parent = made.first->second;
+        }
+        if (parent != 0 && !all[parent].named) {
+            all[parent].named = true;
+            all[parent].b.id = said.text;
+        }
+    }
+    // Une branche vient toujours après celle qui la contient : de la dernière à la première, chacune a déjà les siennes.
+    for (std::size_t k = all.size(); k-- > 0;)
+        for (const std::size_t item : all[k].items) all[k].b.items.push_back(std::move(all[item].b));
+    return std::move(all.front().b.items);
+}
+
+// Le chemin d'une branche depuis le haut de l'arbre, elle comprise. Faux : aucune ne porte ce nom.
+bool chainTo(const std::vector<Branch>& branches, const std::string& id, std::vector<const Branch*>& chain)
+{
+    for (const Branch& b : branches) {
+        chain.push_back(&b);
+        if (b.id == id || chainTo(b.items, id, chain)) return true;
+        chain.pop_back();
+    }
+    return false;
+}
+
+// Une ligne qu'on en voit : ses branches du haut, et celles de chaque branche ouverte.
+struct TreeLine {
+    const Branch* b;
+    int level;                       // son étage, à partir de 1
+    std::ptrdiff_t parent;           // le rang de la ligne qui la contient ; -1 : aucune
+    bool open;
+};
+
+template <class IsOpen>
+void shownLines(const std::vector<Branch>& branches, const IsOpen& isOpen, int level, std::ptrdiff_t parent, std::vector<TreeLine>& out)
+{
+    for (const Branch& b : branches) {
+        const bool open = !b.items.empty() && isOpen(b);
+        out.push_back({&b, level, parent, open});
+        if (open) shownLines(b.items, isOpen, level + 1, static_cast<std::ptrdiff_t>(out.size()) - 1, out);
+    }
+}
+
+// Il montre un texte : le nom de la branche choisie. Une commande : on la choisit, et le diagramme en lit le nom ; un
+// indicateur : c'est le diagramme qui la nomme, et l'arbre s'ouvre jusqu'à elle — on ne fait qu'y ouvrir et refermer des
+// branches. Une seule chose y prend le clavier, l'arbre entier ; une de ses lignes y a le repère du clavier, et dans une
+// commande y mener le repère choisit sa branche, sauf une branche grisée.
+void bodyTree(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
+{
+    const JsonValue& props = *s.props;
+    TreeView& t = st.trees[s.key];
+    Part& p = st.parts[s.key];
+    const bool live = !g.inert && !g.leaving;
+    const float bw = edgeWidth(g, s.control ? 2.0f : 1.0f);
+    const ImU32 tc = typeColor(*g.c, st.vue.types, s.type);
+    box(g, x, y, w, h, g.c->surface, p.refusal.empty() ? edgeOf(g, tc) : g.c->err, bw, roundOf(g));
+    const Inside in = insideOf(g, x, y, w, h, bw);
+    const ImVec2 a = in.a;
+    const ImVec2 b = in.b;
+    if (!live && st.focus == s.key) st.focus.clear();
+
+    // --- Ses branches, les lignes qu'on en voit ---
+
+    const std::vector<const Var*> more = s.item ? moreOf(st.vue, *s.item) : std::vector<const Var*>();
+    const std::string sep = orElse(textOf(props, "sep"), "/");
+    const std::string from = more.empty() ? std::string("nodes") : more.front()->id + "\n" + std::to_string(st.shown[more.front()->id].turn) + "\n" + sep;
+    if (t.from != from) {
+        std::set<std::string> seen;
+        t.branches = more.empty() ? branchesOf(member(props, "nodes"), seen) : branchesFrom(valueOfVar(st, *more.front()), sep);
+        t.from = from;
+    }
+    std::string chosen = value && value->kind == JsonKind::String ? value->text : std::string();
+    const bool unfolded = flagOf(props, "unfolded", false);
+    const auto isOpen = [&](const Branch& branch) {
+        const auto found = t.turned.find(branch.id);
+        return found != t.turned.end() ? found->second : unfolded || branch.open;
+    };
+    std::vector<TreeLine> lines;
+    const auto unfold = [&] {
+        lines.clear();
+        shownLines(t.branches, isOpen, 1, -1, lines);
+    };
+    const auto count = [&] { return static_cast<std::ptrdiff_t>(lines.size()); };
+    const auto lineAt = [&](std::ptrdiff_t k) -> const TreeLine& { return lines[static_cast<std::size_t>(k)]; };
+    const auto lineOf = [&](const std::string& id) {
+        for (std::ptrdiff_t k = 0; k < count(); ++k)
+            if (lineAt(k).b->id == id) return k;
+        return std::ptrdiff_t{-1};
+    };
+    // La branche que nomme la valeur devient visible : l'arbre s'ouvre jusqu'à elle, une fois par valeur — on peut ensuite la
+    // refermer. Tant qu'aucune ne porte ce nom, il l'attend : ses branches peuvent venir plus tard.
+    bool found = false;
+    if (chosen != t.revealed) {
+        std::vector<const Branch*> chain;
+        t.revealed.clear();
+        if (!chosen.empty() && chainTo(t.branches, chosen, chain)) {
+            t.revealed = t.at = chosen;
+            for (std::size_t k = 0; k + 1 < chain.size(); ++k)
+                if (!isOpen(*chain[k])) t.turned[chain[k]->id] = true;
+            found = true;
+        }
+    }
+    unfold();
+    if (lineOf(t.at) < 0) t.at = lineOf(chosen) < 0 ? std::string() : chosen;   // sa branche n'est plus là
+    if (b.x - a.x < 4 || b.y - a.y < 4) return;
+    st.zones[s.key] = ImVec4(a.x, a.y, b.x, b.y);
+
+    // --- Où tout se pose ---
+
+    const Face face = lettered(g, g.regular);
+    const float css = sizedOr(g, 13);
+    const double rowH = tableRow(props) * g.k;                                       // celle d'un tableur
+    const auto top = [&](std::ptrdiff_t k) { return static_cast<float>(std::floor(static_cast<double>(k) * rowH + 0.5)); };
+    const auto markX = [&](std::ptrdiff_t k) { return static_cast<float>(4 + 16 * (lineAt(k).level - 1)) * g.k; };
+    const auto widthOf = [&](std::ptrdiff_t k) { return markX(k) + (16 + textWidth(g, face, css, lineAt(k).b->title) + 8) * g.k; };
+    const bool first = t.k <= 0;
+    if (!first && t.k != g.k) {
+        t.sx *= g.k / t.k;
+        t.sy *= g.k / t.k;
+    }
+    t.k = g.k;
+    float cw = b.x - a.x;
+    float ch = b.y - a.y;
+    float wide = 0;
+    float tall = 0;
+    bool barX = false;
+    bool barY = false;
+    const float noteH = std::floor((4 + normalLine(face, 12)) * g.k + 0.5f);
+    // Ses barres de défilement ; sa largeur est celle de la plus longue des lignes qu'il dessine.
+    const auto measure = [&] {
+        const float bar = std::floor(11 * g.k);
+        barX = barY = false;
+        tall = lines.empty() ? noteH : top(count());
+        for (int pass = 0; pass < 3; ++pass) {
+            cw = (std::max)(1.0f, b.x - a.x - (barY ? bar : 0));
+            ch = (std::max)(1.0f, b.y - a.y - (barX ? bar : 0));
+            const float sy = (std::max)(0.0f, (std::min)(t.sy, tall - ch));
+            wide = 0;
+            const std::ptrdiff_t last = (std::min)(count() - 1, static_cast<std::ptrdiff_t>(std::ceil((sy + ch) / rowH)) + 1);
+            for (std::ptrdiff_t k = (std::max)(std::ptrdiff_t{0}, static_cast<std::ptrdiff_t>(sy / rowH) - 2); k <= last; ++k) wide = (std::max)(wide, std::ceil(widthOf(k)));
+            const bool needX = barX || wide > cw;
+            const bool needY = barY || tall > ch;
+            if (needX == barX && needY == barY) break;
+            barX = needX;
+            barY = needY;
+        }
+        t.sx = (std::max)(0.0f, (std::min)(t.sx, wide - cw));
+        t.sy = (std::max)(0.0f, (std::min)(t.sy, tall - ch));
+    };
+    measure();
+    bool scrolled = false;
+    const auto show = [&](std::ptrdiff_t k) {
+        if (k < 0 || k >= count()) return;
+        float to = t.sy;
+        if (top(k) < to) to = top(k);
+        else if (top(k + 1) > to + ch) to = top(k + 1) - ch;
+        to = (std::max)(0.0f, (std::min)(to, tall - ch));
+        if (to == t.sy) return;
+        t.sy = to;
+        scrolled = true;
+        st.frames = 3;
+        measure();
+    };
+    if (found || first) show(lineOf(chosen));
+
+    // --- Ce qu'on y fait ---
+
+    // Choisit la branche d'une ligne : le repère y va, et une commande la prend, sauf grisée.
+    const auto choose = [&](std::ptrdiff_t k) {
+        if (k < 0 || k >= count()) return;
+        const Branch& branch = *lineAt(k).b;
+        t.at = branch.id;
+        show(k);
+        st.frames = 3;
+        if (!s.control || !live || branch.dimmed || branch.id == chosen) return;
+        chosen = t.revealed = branch.id;
+        sayTo(st, p, sink, flrt::json_quoted(chosen));
+    };
+    // Ouvre ou referme la branche d'une ligne. Le repère était dans ce qu'on referme : il vient sur elle.
+    const auto turn = [&](std::ptrdiff_t k, bool open) {
+        if (k < 0 || k >= count() || lineAt(k).b->items.empty() || lineAt(k).open == open) return;
+        const Branch& branch = *lineAt(k).b;
+        t.turned[branch.id] = open;
+        std::vector<const Branch*> chain;
+        if (!open && chainTo(branch.items, t.at, chain)) t.at = branch.id;
+        unfold();
+        measure();
+        st.frames = 3;
+    };
+
+    if (live) st.stops.push_back({s.key, s.tab, false});
+    // Le clavier arrive sur l'arbre : le repère est sur la branche choisie, si on la voit, sinon sur la première.
+    const auto arrive = [&] {
+        if (lineOf(t.at) < 0 && count() > 0) t.at = lineAt((std::max)(std::ptrdiff_t{0}, lineOf(chosen))).b->id;
+    };
+    if (live && st.focus == s.key && !t.focused) arrive();
+    if (live && st.focus == s.key && !st.dialogShown && !st.popup) {
+        wantLetters(a, static_cast<float>(rowH));
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
+        const auto go = [&](std::ptrdiff_t k) { choose((std::max)(std::ptrdiff_t{0}, (std::min)(k, count() - 1))); };
+        const std::ptrdiff_t at = lineOf(t.at);
+        const std::ptrdiff_t page = (std::max)(std::ptrdiff_t{1}, static_cast<std::ptrdiff_t>(ch / rowH) - 1);
+        const bool mod = (io.KeyCtrl && !io.KeyAlt) || io.KeySuper || (io.KeyAlt && !io.KeyCtrl);
+        if (count() == 0) {
+            // il n'a rien à montrer
+        } else if (pressed(ImGuiKey_Home)) go(0);
+        else if (pressed(ImGuiKey_End)) go(count() - 1);
+        else if (mod) {
+            // Avec Ctrl ou Alt, les autres touches ne sont pas à lui.
+        } else if (pressed(ImGuiKey_DownArrow)) go(at + 1);
+        else if (pressed(ImGuiKey_UpArrow)) go(at < 0 ? 0 : at - 1);
+        else if (pressed(ImGuiKey_PageDown)) go(at + page);
+        else if (pressed(ImGuiKey_PageUp)) go(at - page);
+        else if (pressed(ImGuiKey_RightArrow)) {
+            if (at < 0) go(0);
+            else if (!lineAt(at).b->items.empty() && !lineAt(at).open) turn(at, true);
+            else if (lineAt(at).open) go(at + 1);
+        } else if (pressed(ImGuiKey_LeftArrow)) {
+            if (at >= 0 && lineAt(at).open) turn(at, false);
+            else if (at >= 0 && lineAt(at).parent >= 0) go(lineAt(at).parent);
+        } else if (pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter) || (pressed(ImGuiKey_Space) && !typing(st))) go(at);
+        else {
+            if (std::find(io.InputQueueCharacters.begin(), io.InputQueueCharacters.end(), static_cast<ImWchar>('*')) != io.InputQueueCharacters.end()) {
+                // Toutes ses voisines, ouvertes.
+                const std::ptrdiff_t parent = at >= 0 ? lineAt(at).parent : -1;
+                for (const TreeLine& line : lines)
+                    if (line.parent == parent && !line.b->items.empty()) t.turned[line.b->id] = true;
+                unfold();
+                measure();
+                st.frames = 3;
+            }
+            // Des lettres : la branche dont le titre commence par elles.
+            typeAhead(st, count(), at, [&](std::ptrdiff_t k) { return lineAt(k).b->title; }, choose, '*');
+        }
+    }
+
+    // --- Une image ---
+
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+    pushScrollStyle(g);
+    ImGui::SetNextWindowContentSize({(std::max)(wide, cw), tall});
+    if (scrolled) ImGui::SetNextWindowScroll({t.sx, t.sy});
+    scrolled = false;
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | (live ? 0 : ImGuiWindowFlags_NoInputs) | (barX || barY ? 0 : ImGuiWindowFlags_NoScrollbar);
+    if (barX) flags |= ImGuiWindowFlags_AlwaysHorizontalScrollbar;
+    if (barY) flags |= ImGuiWindowFlags_AlwaysVerticalScrollbar;
+    if (ImGui::BeginChild(("##arbre/" + s.key).c_str(), {b.x - a.x, b.y - a.y}, ImGuiChildFlags_None, flags)) {
+        if (ImGui::IsWindowAppearing()) scrolled = true;   // il se montre, ou se remontre : son défilement est celui qu'il avait
+        else {
+            t.sx = ImGui::GetScrollX();
+            t.sy = ImGui::GetScrollY();
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        // La ligne sous le pointeur, et s'il est sur le repère qui l'ouvre.
+        const auto under = [&](bool& mark) {
+            const std::ptrdiff_t k = static_cast<std::ptrdiff_t>(std::floor((mouse.y - a.y + t.sy) / rowH));
+            mark = false;
+            if (k < 0 || k >= count()) return std::ptrdiff_t{-1};
+            const float mx = mouse.x - a.x + t.sx - markX(k);
+            const float my = mouse.y - a.y + t.sy - top(k) - static_cast<float>(rowH / 2);
+            mark = !lineAt(k).b->items.empty() && mx >= 0 && mx < 16 * g.k && std::abs(my) <= 8 * g.k;
+            return k;
+        };
+        ImGui::SetCursorScreenPos(a);
+        ImGui::InvisibleButton("##branches", {cw, ch});
+        std::ptrdiff_t hot = -1;
+        bool mark = false;
+        if (live) {
+            if (ImGui::IsItemActivated()) {
+                st.clickTaken = true;
+                if (st.focus != s.key) arrive();
+                st.focusVisible = st.focus == s.key && st.focusVisible;
+                st.focus = s.key;
+                st.focusAsk.clear();
+                st.focusAsked.clear();
+                const std::ptrdiff_t k = under(mark);
+                st.hintQuiet = s.key + "/" + std::to_string(k);
+                t.armed = k >= 0 ? lineAt(k).b->id : std::string();
+                t.armedMark = mark;
+                t.panned = false;
+                st.frames = 3;
+            } else if (ImGui::IsItemActive() && touched()) {
+                // Un doigt qui glisse fait défiler, et ne choisit rien.
+                const ImVec2 moved = ImGui::GetIO().MouseDelta;
+                t.panned = t.panned || ImGui::IsMouseDragging(0, 8 * g.k);
+                if (t.panned && (moved.x != 0 || moved.y != 0)) {
+                    t.armed.clear();
+                    t.sx = (std::max)(0.0f, (std::min)(t.sx - moved.x, wide - cw));
+                    t.sy = (std::max)(0.0f, (std::min)(t.sy - moved.y, tall - ch));
+                    scrolled = true;
+                    st.frames = 3;
+                }
+            }
+            if (ImGui::IsItemDeactivated()) {
+                const std::ptrdiff_t k = ImGui::IsItemHovered() ? under(mark) : -1;
+                if (k >= 0 && !t.armed.empty() && lineAt(k).b->id == t.armed) {
+                    const bool twice = ImGui::GetIO().MouseClickedLastCount[0] == 2;
+                    if (mark && t.armedMark) turn(k, !lineAt(k).open);
+                    else {
+                        choose(k);
+                        if (twice && !mark) turn(k, !lineAt(k).open);
+                    }
+                }
+                t.armed.clear();
+            }
+            if (ImGui::IsItemHovered()) hot = under(mark);
+            if (hot >= 0 && (mark || (s.control && !lineAt(hot).b->dimmed))) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        const Palette& on = g.written();
+        const float size = g.size(face, css);
+        const bool held = live && st.focus == s.key && st.focusVisible;
+        const std::ptrdiff_t from0 = (std::max)(std::ptrdiff_t{0}, static_cast<std::ptrdiff_t>(t.sy / rowH) - 1);
+        for (std::ptrdiff_t k = from0; k < count() && a.y + top(k) - t.sy < b.y; ++k) {
+            const TreeLine& line = lineAt(k);
+            const float y0 = a.y + top(k) - t.sy;
+            const float y1 = a.y + top(k + 1) - t.sy;
+            const float right = a.x + cw;
+            if (line.b->id == chosen) fillInside(dl, a, b, in.radius, {a.x, y0}, {right, y1}, col(mix(tc, g.c->surface, 0.24f)));
+            else if (k == hot) fillInside(dl, a, b, in.radius, {a.x, y0}, {right, y1}, col(mix(on.ink, g.c->surface, 0.06f)));
+            const float mx = a.x - t.sx + markX(k);
+            if (!line.b->items.empty()) {
+                // Deux traits de 7 px, tournés vers la droite ; ouverte, vers le bas.
+                const float at = std::floor(y0 + (y1 - y0) / 2 - 8 * g.k + 0.5f);
+                const ImVec2 mid = line.open ? ImVec2(7.5f, 5.5f) : ImVec2(6.5f, 7.5f);
+                const float turned = line.open ? 0.70710678f : -0.70710678f;
+                ImVec2 points[3] = {{2.5f, -3.5f}, {2.5f, 2.5f}, {-3.5f, 2.5f}};
+                for (ImVec2& q : points) q = {mx + (mid.x + 0.70710678f * q.x - turned * q.y) * g.k, at + (mid.y + turned * q.x + 0.70710678f * q.y) * g.k};
+                dl->AddPolyline(points, 3, col(on.slate), 2 * g.k);
+            }
+            write(dl, face, size, {std::floor(mx + 16 * g.k + 0.5f), textTop(face, size, y0, y1 - y0)}, col(line.b->dimmed ? g.c->slate2 : on.ink), line.b->title.c_str(), line.b->title.c_str() + line.b->title.size());
+            if (held && line.b->id == t.at) {
+                const float d = g.T(2);
+                const float end = a.x - t.sx + (std::max)(cw, std::ceil(widthOf(k)));
+                const float start = a.x - t.sx;
+                fillInside(dl, a, b, in.radius, {start, y0}, {end, y0 + d}, col(on.ink));
+                fillInside(dl, a, b, in.radius, {start, y1 - d}, {end, y1}, col(on.ink));
+                fillInside(dl, a, b, in.radius, {start, y0 + d}, {start + d, y1 - d}, col(on.ink));
+                fillInside(dl, a, b, in.radius, {end - d, y0 + d}, {end, y1 - d}, col(on.ink));
+            }
+            if (st.watched) {
+                const auto zone = [&](const std::string& name, ImVec4 z) {
+                    z = {(std::max)(z.x, a.x), (std::max)(z.y, a.y), (std::min)(z.z, right), (std::min)(z.w, a.y + ch)};
+                    if (z.z > z.x && z.w > z.y) st.zones[s.key + "/" + name] = z;
+                };
+                const std::string rank = std::to_string(k);
+                zone(rank, {mx + 16 * g.k, y0, (std::min)(right, a.x - t.sx + widthOf(k)), y1});
+                if (!line.b->items.empty()) zone(rank + "/repere", {mx, (y0 + y1) / 2 - 8 * g.k, mx + 16 * g.k, (y0 + y1) / 2 + 8 * g.k});
+            }
+        }
+        if (lines.empty()) {
+            const float noted = g.size(face, 12);
+            write(dl, face, noted, {std::floor(a.x + 6 * g.k + 0.5f), textTop(face, noted, a.y + 2 * g.k, noteH - 4 * g.k)}, col(on.slate), "aucune branche");
+        }
+        // Une ligne plus étroite que son titre le dit en entier au passage de la souris.
+        if (hot >= 0 && a.x - t.sx + widthOf(hot) - 8 * g.k > a.x + cw + 0.5f) hint(g, st, s.key + "/" + std::to_string(hot), lineAt(hot).b->title);
+        if (scrolled) {
+            ImGui::SetScrollX(t.sx);
+            ImGui::SetScrollY(t.sy);
+            st.frames = (std::max)(st.frames, 2);
+        }
+    }
+    ImGui::EndChild();
+    popScrollStyle();
+    ImGui::PopStyleColor(1);
+    ImGui::PopStyleVar(2);
+    if (st.focus == s.key && st.focusVisible) focusRing(g, x, y, w, h, 2);
+    t.focused = st.focus == s.key;
+    if (!st.watched) return;
+    // Pour les essais : ce qu'on lit de ses lignes, 500 au plus.
+    std::string said;
+    t.told = "[";
+    for (std::ptrdiff_t k = 0; k < (std::min)(count(), std::ptrdiff_t{500}); ++k) {
+        const TreeLine& line = lineAt(k);
+        said += (k > 0 ? "\n" : "") + std::string(static_cast<std::size_t>(line.level - 1) * 2, ' ') + line.b->title;
+        t.told += (k > 0 ? "," : "") + ("{\"id\":" + flrt::json_quoted(line.b->id)) + ",\"level\":" + std::to_string(line.level) + ",\"open\":" + (line.b->items.empty() ? "null" : line.open ? "true" : "false") + "}";
+    }
+    t.told += "]";
+    st.said[s.key] = lines.empty() ? "aucune branche" : said;
+}
+
+// Ce qu'un essai lit d'un arbre : la branche que désigne le clavier, ses lignes, son défilement.
+std::string treeState(const TreeView& t)
+{
+    return "{\"at\":" + flrt::json_quoted(t.at) + ",\"lines\":" + (t.told.empty() ? std::string("[]") : t.told) + ",\"scroll\":[" + jsNumber(std::floor(t.sx)) + "," + jsNumber(std::floor(t.sy)) + "]}";
+}
+
 // --- L'élément : son libellé, son corps -------------------------------------------------------------------------------
 
 // Dessine un élément dans la boîte [x, y, w, h] du modèle ; h nul : il prend la hauteur de son contenu. Rend sa hauteur.
@@ -6862,6 +9637,8 @@ float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     const float natural = bodyNatural(types, s.type, s.style, s.control, props, depth, &g);
     const auto body = [&](float bx, float by, float bw, float bh) {
         if (isPlot(s.style)) bodyPlot(g, st, s, value, bx, by, bw, bh);
+        else if (s.style == "table") TableFrame(g, st, s, value, sink).run(bx, by, bw, bh);
+        else if (s.style == "tree") bodyTree(g, st, s, value, sink, bx, by, bw, bh);
         else if (s.type == "bool") bodyBool(g, st, s, value, sink, bx, by, bw, bh);
         else if (isNumberType(s.type)) bodyNumber(g, st, s, value, sink, bx, by, bw, bh);
         else if (isScalarEnum(types, s.type)) bodyEnum(g, st, s, value, sink, bx, by, bw, bh);
@@ -7606,7 +10383,7 @@ void drawTabs(const Ctx& g, State& st, const Item& it, const ImVec4& r, const Ho
         const ImU32 ink = on ? g.c->onInk : disabled ? g.c->slate2 : g.look.inked ? g.look.ink : inkOn(g, g.c->ink);
         const std::string shown = fitted(g, face, css, page.title, room);
         text(g, face, css, tab.h - top - bottom, x + left + 14, y + top, ink, shown, shown == page.title ? 1 : 0, room);
-        if (t.ring) focusRing(g, x + 5, y + 5, tab.w - 10, tab.h - 10);   // en dedans, de 2 à 4 px de son bord
+        if (t.ring) focusRing(g, x + 5, y + 5, tab.w - 10, tab.h - 10, 1, false);   // en dedans, de 2 à 4 px de son bord
         st.said[key] = page.title + (on ? " (montré)" : disabled ? " (éteint)" : "");
         if ((t.clicked || (t.pressed && t.byKey)) && p.open) showPage(st, rank, tab.rank, true);
     }
@@ -7750,7 +10527,13 @@ const MenuLine* drawUnrolled(const Ctx& g, State& st, const Item& it, const ImVe
             const bool keyed = st.focus == key;
             if (hovered || (keyed && st.focusVisible)) in.dl->AddRectFilled(a, b, col(mix(c.ink, c.list, 0.14f)));
             text(in, here ? strong : face, css, row, 14, at, off ? mix(c.ink, c.list, kDimmed) : c.ink, fitted(g, here ? strong : face, css, line.title, room - 28));
-            if (keyed && st.menuReveal) ImGui::ScrollToRect(window, ImRect(a, b), ImGuiScrollFlags_KeepVisibleEdgeY);
+            if (keyed && st.menuReveal) {
+                // L'article où passe le clavier vient en vue ; au bout de la liste, sa marge avec lui, comme dans la page.
+                const float above = (at - 4) * g.k;
+                const float below = (at + row + 4) * g.k - (H - 2 * border);
+                if (ImGui::GetScrollY() > above) ImGui::SetScrollY(above);
+                else if (ImGui::GetScrollY() < below) ImGui::SetScrollY(below);
+            }
             st.zones[key] = ImVec4(a.x, a.y, b.x, b.y);
             st.said[key] = line.title + (here ? " (montré)" : off ? " (éteint)" : "");
             if (clicked && !off) chosen = &line;
@@ -7837,7 +10620,7 @@ void drawMenu(const Ctx& g, State& st, const Item& it, const ImVec4& r)
         // La souris est sur lui, un de ses boutons fût-il tenu ailleurs. Un doigt, lui, ne survole rien.
         if (!off && !g.ghost && !g.inert && !g.leaving && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
             st.menuOverNow = key;
-            if (st.menuOver != key && ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen) entered = at.rank;
+            if (st.menuOver != key && !touched()) entered = at.rank;
         }
     }
     // La souris vient d'entrer sur un autre titre pendant qu'un menu est déroulé.
@@ -8415,7 +11198,7 @@ void drawDialog(Ctx g, State& st)
             if (st.dialogFocus) ImGui::SetKeyboardFocusHere();
             EditHooks hooks;
             hooks.text = &st.dialogText;
-            if (ImGui::InputText("##saisie", st.dialogText.data(), st.dialogText.capacity() + 1, ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll, editCallback, &hooks))
+            if (ImGui::InputText("##saisie", st.dialogText.data(), st.dialogText.capacity() + 1, ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll | pastedTabs(), editCallback, &hooks))
                 chosen = 0;
             const bool active = ImGui::IsItemActive();
             st.dialogTyping = active;
@@ -8777,11 +11560,13 @@ void alert(const std::string& title, const std::string& message)
 // étapes séparées par « ; » dans la variable :
 //   attendre:<ms>            laisse passer ce temps — la fenêtre ne dessine alors que ce qui change
 //   voir:<quoi>=<texte>      attend que <quoi> soit ce texte (« ~ » au lieu de « = » : le contienne), dix secondes au plus
-//   clic:<cible>   double:<cible>   appuyer:<cible>   survol:<cible>   lacher   toucher:<cible> (du doigt)
+//   clic:<cible>   double:<cible>   appuyer:<cible>   survol:<cible>   lacher ; du doigt, toucher:<cible>   poser:<cible> ;
+//                            « Maj+ » devant la cible d'un clic : la touche Majuscule tenue
+//   glisser:<x>,<y>          déplace le pointeur, ou le doigt posé, de tant de pixels
 //   molette:<crans>          la molette, là où est le pointeur ; un nombre positif mène vers le bas
 //   taper:<texte>            des caractères, comme le clavier les donne
-//   touche:<nom>             Entrée, Échap, Tab, Espace, Haut, Bas, Gauche, Droite, Début, Fin, PagePréc, PageSuiv, Suppr,
-//                            Retour, une lettre, un chiffre ; « Maj+ », « Ctrl+ », « Alt+ » devant
+//   touche:<nom>             Entrée, Échap, Tab, Espace, Haut, Bas, Gauche, Droite, Début, Fin, PagePréc, PageSuiv, Inser,
+//                            Suppr, Retour, F2, une lettre, un chiffre ; « Maj+ », « Ctrl+ », « Alt+ » devant
 //   taille:<l>x<h>           la fenêtre prend cette taille
 //   exposer                  le système demande de la redessiner, comme il le fait pendant qu'on tire son bord
 //   systeme:<geste>          sous Windows, un message du système : « deplacer » (son menu), « titre » (sa barre de titre)
@@ -8959,6 +11744,19 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
         out += (first ? "" : ",") + quoted(entry.first) + ":" + entry.second;
         first = false;
     }
+    // Ce qu'un tableur et un arbre ont de choisi, d'ouvert, et leur défilement.
+    out += "},\"tables\":{";
+    first = true;
+    for (const auto& entry : st.tables) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + tableState(entry.second);
+        first = false;
+    }
+    out += "},\"trees\":{";
+    first = true;
+    for (const auto& entry : st.trees) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + treeState(entry.second);
+        first = false;
+    }
     out += "},\"dots\":" + quoted(st.dots) + ",\"faces\":" + (st.faces.empty() ? std::string("{}") : st.faces) + ",\"zones\":{";
     first = true;
     for (const auto& entry : st.zones) {
@@ -9036,7 +11834,7 @@ ImGuiKey keyNamed(const std::string& name)
     } kKeys[] = {{"Entrée", ImGuiKey_Enter},   {"Entree", ImGuiKey_Enter},     {"Échap", ImGuiKey_Escape},     {"Echap", ImGuiKey_Escape},      {"Tab", ImGuiKey_Tab},
                  {"Espace", ImGuiKey_Space},             {"Haut", ImGuiKey_UpArrow},     {"Bas", ImGuiKey_DownArrow},              {"Gauche", ImGuiKey_LeftArrow},  {"Droite", ImGuiKey_RightArrow},
                  {"Début", ImGuiKey_Home},     {"Debut", ImGuiKey_Home},       {"Fin", ImGuiKey_End},                    {"PagePréc", ImGuiKey_PageUp}, {"PagePrec", ImGuiKey_PageUp},
-                 {"PageSuiv", ImGuiKey_PageDown},        {"Suppr", ImGuiKey_Delete},     {"Retour", ImGuiKey_Backspace}};
+                 {"PageSuiv", ImGuiKey_PageDown},        {"Suppr", ImGuiKey_Delete},     {"Retour", ImGuiKey_Backspace},           {"Inser", ImGuiKey_Insert},      {"F2", ImGuiKey_F2}};
     for (const auto& entry : kKeys)
         if (name == entry.name) return entry.key;
     if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z') return static_cast<ImGuiKey>(ImGuiKey_A + (name[0] - 'A'));
@@ -9091,13 +11889,32 @@ bool playScript(Script& s, State& st, SDL_Window* window)
         else if (!patient()) missed("vu : " + seen);
         return false;
     }
-    if (verb == "clic" || verb == "double" || verb == "appuyer" || verb == "survol" || verb == "toucher") {
-        io.AddMouseSourceEvent(verb == "toucher" ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse);
+    if (verb == "glisser") {
+        float dx = 0;
+        float dy = 0;
+        if (std::sscanf(arg.c_str(), "%f,%f", &dx, &dy) != 2) {
+            missed("un déplacement s'écrit 40,-12");
+            return false;
+        }
+        // En quatre pas, comme une main : ce qui suit le pointeur le voit passer.
+        s.pointer = {s.pointer.x + dx / 4, s.pointer.y + dy / 4};
+        io.AddMousePosEvent(s.pointer.x, s.pointer.y);
+        if (++s.phase == 4) next(60);
+        else pause(20);
+        return true;
+    }
+    if (verb == "clic" || verb == "double" || verb == "appuyer" || verb == "survol" || verb == "toucher" || verb == "poser") {
+        const bool shift = arg.rfind("Maj+", 0) == 0;
+        io.AddMouseSourceEvent(verb == "toucher" || verb == "poser" ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse);
         if (s.phase == 0) {
             ImVec2 p;
-            if (!pointAt(st, arg, p)) {
+            if (!pointAt(st, shift ? arg.substr(4) : arg, p)) {
                 if (!patient()) missed("la zone n'est pas dessinée");
                 return false;
+            }
+            if (shift) {
+                io.AddKeyEvent(ImGuiMod_Shift, true);
+                io.AddKeyEvent(ImGuiKey_LeftShift, true);
             }
             s.drives = true;
             s.pointed = true;
@@ -9112,7 +11929,7 @@ bool playScript(Script& s, State& st, SDL_Window* window)
             }
         } else if (s.phase == 1 || s.phase == 3) {
             button(true);
-            if (verb == "appuyer") {
+            if (verb == "appuyer" || verb == "poser") {
                 next(60);
             } else {
                 ++s.phase;
@@ -9124,6 +11941,10 @@ bool playScript(Script& s, State& st, SDL_Window* window)
                 s.phase = 3;
                 pause(60);
             } else {
+                if (shift) {
+                    io.AddKeyEvent(ImGuiKey_LeftShift, false);
+                    io.AddKeyEvent(ImGuiMod_Shift, false);
+                }
                 next(80);
             }
         }
@@ -9371,6 +12192,13 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     io.IniFilename = nullptr;   // aucun fichier à côté du programme
     io.LogFilename = nullptr;
     io.ConfigInputTextEnterKeepActive = true;   // Entrée prend la saisie, et le champ garde le clavier
+    // Un double clic : le temps que l'utilisateur a réglé dans Windows, une demi-seconde ailleurs, comme dans une page.
+#if defined(_WIN32)
+    io.MouseDoubleClickTime = (std::max)(0.1f, static_cast<float>(GetDoubleClickTime()) / 1000.0f);
+#else
+    io.MouseDoubleClickTime = 0.5f;
+#endif
+    io.MouseSingleClickDelay = io.MouseDoubleClickTime + 0.05f;
     ImGui::StyleColorsLight();
     ImGui::GetStyle().DisabledAlpha = 1.0f;                              // ce qui ne se règle plus est estompé ici, avec tout son dessin
     ImGui::GetStyle().Colors[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);   // le cerne du clavier est dessiné ici, avec l'élément
@@ -9427,6 +12255,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     long long stopMs = 10000;
     if (const char* ms = std::getenv("FILAIRE_IHM_STOP_MS"); ms && *ms) stopMs = (std::max)(0LL, std::atoll(ms));
     Script script = readScript();
+    st.watched = script.active();
     const std::uint32_t wakeType = SDL_RegisterEvents(1);
     r.wakeEvent = wakeType;
     r.listening = wakeType != 0;
@@ -9493,6 +12322,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         ImGui_ImplSDL3_NewFrame();
         // Le pointeur d'un scénario, redit après ce que SDL sait de celui du poste : c'est lui qui compte.
         if (script.active() && script.drives && script.pointed) io.AddMousePosEvent(script.pointer.x, script.pointer.y);
+        io.MouseDoubleClickMaxDist = (touched() ? 24.0f : 6.0f) * (std::max)(1.0f, display);   // un doigt ne retombe pas au même point
         ImGui::NewFrame();
         st.popup = st.popupNow;
         st.popupNow = false;
@@ -9500,7 +12330,9 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         st.said.clear();
         st.scales.clear();
         st.zones.clear();
+        st.redrawAt = Clock::time_point{};
         tabbing(st);
+        st.entry.clear();
         menuKeys(st);
         const Palette& c = palette();
         g.c = &c;
@@ -9560,6 +12392,10 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         flat.o = {0, 0};
         if (st.dialogShown) drawDialog(flat, st);
         drawStatus(flat, st);
+        // Ce qu'on a cliqué se tait jusqu'à ce que le pointeur en parte.
+        if (!ImGui::IsMouseDown(0) && !ImGui::IsMouseReleased(0) && st.hintNow != st.hintQuiet) st.hintQuiet.clear();
+        st.hint = st.hintNow;
+        st.hintNow.clear();
         // Un clic à côté de tout : le clavier n'est plus à rien.
         if (ImGui::IsMouseClicked(0) && !st.clickTaken && !st.dialogShown && !st.popup && !st.popupNow) {
             st.focus.clear();
@@ -9617,6 +12453,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         busy = was;
     };
 
+    SDL_Keymod held = SDL_KMOD_NONE;   // Ctrl, Maj, Alt et la touche Windows, comme le dernier événement du clavier les a dits
     const auto handle = [&](const SDL_Event& event) {
         if (wakeType != 0 && event.type == wakeType) return;   // une valeur a changé : il suffisait de se réveiller
         switch (event.type) {
@@ -9637,6 +12474,13 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         default:
             break;
         }
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+            // Une touche se lit avec Ctrl, Maj et Alt tels qu'on les tenait en l'enfonçant. Dear ImGui les lit tels qu'ils sont à la fin
+            // de l'image : un Ctrl+C tapé d'un trait, dont on lâche Ctrl aussitôt, s'y perdrait. L'image se fait donc avant.
+            const auto now = static_cast<SDL_Keymod>(event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI));
+            for (int n = 0; n < 8 && now != held && keyWaits(); ++n) live.redraw();
+            held = now;
+        }
         ImGui_ImplSDL3_ProcessEvent(&event);
         if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) closeMenu(st);
         if (event.type == SDL_EVENT_QUIT) closing = true;   // le système arrête le programme : la croix n'y est pour rien
@@ -9655,8 +12499,9 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         } else {
             if (io.WantTextInput) wait = (std::min)(wait, 100LL);   // le curseur de saisie clignote
             // … arrondi par excès : une attente de zéro avant l'heure ferait tourner la boucle à vide.
-            if (script.active())
-                wait = (std::min)(wait, (std::max)(0LL, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(script.due - Clock::now() + std::chrono::microseconds(999)).count())));
+            const auto until = [](Clock::time_point t) { return (std::max)(0LL, static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(t - Clock::now() + std::chrono::microseconds(999)).count())); };
+            if (script.active()) wait = (std::min)(wait, until(script.due));
+            if (st.redrawAt != Clock::time_point{}) wait = (std::min)(wait, until(st.redrawAt));
         }
         SDL_Event event;
         busy = false;
@@ -9707,6 +12552,10 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
             continue;
         }
         if (shown && playScript(script, st, window)) st.frames = (std::max)(st.frames, 3);
+        if (st.redrawAt != Clock::time_point{} && Clock::now() >= st.redrawAt) {
+            st.redrawAt = Clock::time_point{};
+            st.frames = (std::max)(st.frames, 1);
+        }
         if (msSince(lastFrame) < kFrameMs) continue;
         // Rien à redessiner : on attend. Un champ qui a le clavier fait clignoter son curseur : une image à chaque bascule
         // suffit. Le rythme est celui de Dear ImGui : après un geste, 0,3 s de sursis, puis 0,8 s montré et 0,4 s caché.

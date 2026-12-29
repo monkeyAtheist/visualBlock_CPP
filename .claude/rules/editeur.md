@@ -178,8 +178,9 @@ paths:
   une branche à la fois (`columnFields`, `treeFields`, `elementfields.js` ; les gestes d'une branche dans
   `treeedit.js`) ; un clic dans l'élément seul choisi la désigne (`partAt`), et la feuille la cerne (`markParts`). La
   variable qui donne les branches (`more`) se lie avec l'arbre : `viewLinks` (`src/view.cpp`), `moreOf` (`sheet.js`).
-  **Les mesures sont un accord avec la fenêtre de bureau**, qui les dessinera : on ne les change pas sans le dire. Les
-  essais : `tests/test_ui_vue_tableur.py`, `tests/test_ui_vue_arbre.py`, `tests/test_vue_tableur.py`.
+  **Les mesures et les règles sont un accord avec la fenêtre de bureau**, qui les a en C++ sous les mêmes noms
+  (`resources/desktop_transport.cpp`) : qui change les unes change les autres, et `tests/test_vue_bureau_tableur.py`
+  compare. Les essais : `tests/test_ui_vue_tableur.py`, `tests/test_ui_vue_arbre.py`, `tests/test_vue_tableur.py`.
 - **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
   réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
   `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et

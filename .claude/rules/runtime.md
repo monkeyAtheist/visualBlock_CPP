@@ -36,7 +36,10 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   `col` — c'est `col` qui grise un élément et tait un élément invisible — et écrit par `text` ou `write`, jamais par
   `AddText` : `write` penche ou épaissit une police faute d'italique ou de gras. Un décor qui contient d'autres éléments
   se dit dans `holdsItems`, un décor que la souris ne traverse pas dans `coversItems`. Les gestes d'une barre de menus
-  sont ceux de `wireMenu` (`web/js/sheet.js`), ceux des onglets ceux des écrans : qui change l'un rejoue l'autre.
+  sont ceux de `wireMenu` (`web/js/sheet.js`), ceux des onglets ceux des écrans, ceux d'un tableur et d'un arbre ceux de
+  `table.js` et de `tree.js`, dont les calculs sont ici sous les mêmes noms : qui change l'un change l'autre, et le
+  rejoue. Une forme qui prend des lettres sans avoir de champ les demande par `wantLetters` ; une bulle d'aide se montre
+  par `hint`.
 - **Dans ce runtime, le fil du diagramme ne pousse jamais d'événement** (`SDL_PushEvent`) : il l'ajoute (`wake`,
   `SDL_PeepEvents`). Pousser appelle, sous le verrou de SDL, ceux qui regardent les événements — la fenêtre redessine
   depuis là quand on la tire, en lisant chaque valeur sous son verrou —, et qui réveille tient déjà le verrou d'une
