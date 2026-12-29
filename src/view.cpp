@@ -124,13 +124,13 @@ const Json& kindLine(const std::string& kind)
 // Le format de vue.ihm.json où cette sorte d'élément arrive : une version d'avant l'écarterait en lisant.
 int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2); }
 
-// Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : les formes et les
-// décors d'avant le format 4, sauf le bloc de HTML. Une forme que le designer apprend manque ici tant que ce runtime ne la
-// dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer (« fallback »), sinon
-// la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit (checkDesktop).
-// tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
-const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
-                                     "label", "frame", "image", "nav", "goto"};
+// Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : aujourd'hui toutes
+// les formes et tous les décors du designer, sauf le bloc de HTML. Une forme que le designer apprend manque ici tant que
+// ce runtime ne la dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer
+// (« fallback »), sinon la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit
+// (checkDesktop). tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
+const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "rocker", "toggle", "lit", "field", "slider", "knob", "bar", "gauge", "tank", "thermo", "big",
+                                     "select", "text", "list", "group", "chart", "graph", "xy", "label", "frame", "image", "nav", "goto"};
 
 bool desktopDraws(const std::string& kind)
 {
@@ -167,20 +167,15 @@ void standInDefaults(const std::string& kind, const std::string& other, Json& it
 }
 
 // Les réglages qu'un élément se donne et que la fenêtre de bureau ne dessine pas encore, pour une forme qu'elle dessine :
-// ceux des éléments gradués, arrivés après elle — une barre ou une glissière debout ; la couleur d'une barre, ses
-// graduations, son repère, ses zones de couleur, sa valeur qu'on n'écrit pas. Leurs clés, dans l'ordre de la table.
+// leurs clés, dans l'ordre de la table. Aucun aujourd'hui — elle dessine ceux des éléments gradués, qu'elle a d'abord
+// laissés : une barre ou une glissière debout, la couleur d'une barre, ses graduations, son repère, ses zones de couleur, sa
+// valeur qu'on n'écrit pas. Un réglage que le designer apprend et qu'elle ne dessine pas encore se dit ici, comme une forme
+// manque à kDesktopKinds : la vérification en avertit alors (checkDesktop).
 std::vector<std::string> desktopSkips(const std::string& kind, const Json& data)
 {
-    std::vector<std::string> keys;
-    if (kind != "bar" && kind != "slider") return keys;
-    if (data["dir"].asString() == "v") keys.push_back("dir");
-    if (kind != "bar") return keys;
-    if (!data["color"].asString().empty()) keys.push_back("color");
-    if (data["readout"].isBool() && !data["readout"].asBool()) keys.push_back("readout");
-    if (data["scale"].asBool()) keys.push_back("scale");   // une barre n'a de graduations que si on les demande
-    if (!data["zones"].items().empty()) keys.push_back("zones");
-    if (data["mark"].isNumber()) keys.push_back("mark");
-    return keys;
+    (void)kind;
+    (void)data;
+    return {};
 }
 
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un

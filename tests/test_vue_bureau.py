@@ -11,7 +11,9 @@ Puis le programme lui-même, sur un écran qui n'existe pas (Xvfb, tenu par open
 runtime lit (FILAIRE_BUREAU_SCRIPT : un geste par ligne, des attentes, des relevés de l'état de la fenêtre en JSON) — chaque
 sorte d'élément et de valeur, les écrans, le clavier, les boîtes de dialogue, la fin du diagramme, la fermeture, les options
 de la fenêtre, les thèmes, l'échelle ; et par de vrais événements (xdotool) pour ce qu'un scénario ne prouve pas ; la
-fenêtre redessinée hors de sa boucle pendant que le diagramme écrit. Enfin l'exemple DemoVueBureau.
+fenêtre redessinée hors de sa boucle pendant que le diagramme écrit. Les cadrans, les barres et les interrupteurs du
+28 décembre : leurs échelles, comparées à celles que web/js/scale.js calcule sous Node, leur dessin là où un pixel est sûr,
+leurs gestes, leurs polices. Enfin l'exemple DemoTableauDeBord réglé « de bureau », et l'exemple DemoVueBureau.
 
 Il faut SDL3 compilée pour ce poste, un écran virtuel et son gestionnaire de fenêtres ; sans eux, les essais qui compilent
 ou lancent un programme sont sautés :
@@ -25,6 +27,7 @@ Ce que ces essais ne voient pas : un vrai Windows, sa carte graphique (Direct3D 
 """
 import importlib.util
 import json
+import math
 import os
 import platform
 import re
@@ -2241,7 +2244,7 @@ def test_executer_depuis_l_editeur(poste, ecran, tmp_path, monkeypatch):
         assert fenetres() == [], "la fenêtre du programme arrêté est restée à l'écran"
 
 
-# --- ce que le designer apprendra ---------------------------------------------------------------------------------------------
+# --- ce que le designer apprend ---------------------------------------------------------------------------------------------
 
 def formes_du_designer():
     """Ce que le designer pose — la table des éléments (resources/ihm.elements.json) —, ce que l'outil dit que la fenêtre de
@@ -2255,34 +2258,14 @@ def formes_du_designer():
     return table, dites, dessinees
 
 
-def remplacee_par(table, forme):
-    """Ce que la fenêtre de bureau montre à la place d'une forme qu'elle ne dessine pas : la forme que la table nomme
-    (« fallback »), et son nom comme la palette le dit — un champ qu'on ne règle pas est un afficheur."""
-    autre = table["forms"][forme]["fallback"]
-    roles = {role for classe in table["fits"].values() for role in ("control", "indicator") if any(f == forme for f, _ in classe.get(role, []))}
-    regle = roles != {"indicator"}
-    noms = {"field": "un champ" if regle else "un afficheur", "text": "un champ de texte" if regle else "un afficheur de texte"}
-    return autre, noms.get(autre) or table["forms"][autre]["a"]
-
-
-def variable_du_compteur(table, forme):
-    """Une variable du compteur d'essai (test_face_avant.boucle) à laquelle cette forme convient, ou None : il a des
-    nombres qu'on règle et qu'on lit, et un booléen qu'on règle."""
-    for classe, role, variable in (("number", "control", "gain"), ("number", "indicator", "produit"), ("bool", "control", "arreter")):
-        if any(f == forme for f, _ in table["fits"][classe].get(role, [])):
-            return variable
-    return None
-
-
-def test_les_formes_que_la_fenetre_de_bureau_dessine(tmp_path):
-    """Le designer apprend des formes que la fenêtre de bureau ne dessine pas encore : huit d'un coup le 28 décembre, les
-    cadrans et les interrupteurs. Trois listes s'accordent : la table des éléments, ce que l'outil dit que la fenêtre de
-    bureau dessine, et ce que son runtime dessine en effet. Une forme de la table que le runtime ne dessine pas n'est pas
-    une faute : il suffit qu'elle manque à kDesktopKinds (src/view.cpp). La vérification dit alors, à qui la pose dans une
-    vue de bureau, la forme que la fenêtre montre à sa place — celle que la table nomme (« fallback ») —, et vue.json la
-    porte à la fenêtre, élément par élément, avec les réglages d'office qui ne sont pas ceux de la remplaçante : un bouton
-    lumineux commute à l'appui, quand un bouton s'armerait. La fenêtre du navigateur dessine tout : rien ne s'y dit, rien
-    ne s'y ajoute. Pour apprendre une forme à la fenêtre de bureau : docs/architecture.md, « La fenêtre de bureau »."""
+def test_les_formes_que_la_fenetre_de_bureau_dessine():
+    """Trois listes s'accordent : la table des éléments du designer, ce que l'outil dit que la fenêtre de bureau dessine, et
+    ce que son runtime dessine en effet. Aujourd'hui la fenêtre dessine tout ce que le designer pose, sauf le bloc de HTML —
+    les huit formes du 28 décembre, les cadrans et les interrupteurs, y comprises. Une forme que le designer apprendra et
+    que le runtime ne dessine pas encore n'est pas une faute : il suffit qu'elle manque à kDesktopKinds (src/view.cpp) et
+    qu'elle nomme dans la table une forme que la fenêtre dessine (« fallback ») — la fenêtre la montre alors à sa place, et
+    l'outil le dit (test_une_forme_que_le_designer_apprend_avant_la_fenetre). Pour apprendre une forme à la fenêtre de
+    bureau : docs/architecture.md, « La fenêtre de bureau »."""
     table, dites, dessinees = formes_du_designer()
     formes, decors = list(table["forms"]), list(table["decors"])
     assert len(formes) >= 22 and len(decors) >= 6 and len(set(dites)) == len(dites)
@@ -2290,65 +2273,57 @@ def test_les_formes_que_la_fenetre_de_bureau_dessine(tmp_path):
     assert sorted(dites) == sorted(set(dessinees) - {"html"}), "kDesktopKinds (src/view.cpp) et isFormKind / isDecorKind (resources/desktop_transport.cpp) ne disent pas la même chose"
     assert set(dites) <= set(formes + decors), "kDesktopKinds nomme une forme que le designer n'a pas"
     assert set(decors) - set(dites) == {"html"}, "un décor que la fenêtre de bureau ne dessine pas n'a rien pour le remplacer"
+    assert {"rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"} <= set(dites)
     # Chaque forme qui manque à la fenêtre de bureau en nomme une qu'elle dessine.
-    manquent = sorted(set(formes) - set(dites))
-    for forme in manquent:
+    for forme in sorted(set(formes) - set(dites)):
         assert table["forms"][forme].get("fallback") in dites, f"« {forme} » ne nomme pas une forme que la fenêtre de bureau dessine (« fallback », resources/ihm.elements.json)"
-    if not manquent:
-        return
-    # Dans une vue de bureau : la vérification le dit, élément par élément, et vue.json porte la remplaçante.
-    elements = [{"id": f"e{k}", "kind": forme, "x": 10 + 220 * (k % 4), "y": 10 + 200 * (k // 4)} for k, forme in enumerate(manquent)]
-    for e in elements:
-        if variable := variable_du_compteur(table, e["kind"]):
-            e["var"] = variable
-    d = dessine(tmp_path, elements, format=4, window={"w": 900, "h": 620, "kind": "desktop"})
-    code, erreurs, avertissements = verifie(d)
-    assert code == 0 and erreurs == []
-    for e in elements:
-        attendu = f"{VUE} : « {e['id']} », {table['forms'][e['kind']]['a']} : la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa place {remplacee_par(table, e['kind'])[1]}."
-        assert attendu in avertissements, (attendu, avertissements)
-    assert cli("gen", d)[0] == 0
+
+
+def test_une_forme_que_le_designer_apprend_avant_la_fenetre(tmp_path):
+    """Le designer apprendra des formes avant la fenêtre de bureau, comme il l'a fait le 28 décembre. La table est ici celle
+    d'une copie des ressources de l'outil (« --dev »), qui a quatre formes de plus : un compteur, que remplace un cadran ; une
+    horloge, que remplace ce compteur — et donc, de proche en proche, un cadran ; un poussoir, que remplace un bouton ; une
+    molette, que rien ne remplace. Dans une vue de bureau, la vérification dit pour chacune ce que la fenêtre montre à sa
+    place, sous le nom que la palette lui donne, et vue.json le porte à la fenêtre (« fallback »), avec les réglages
+    d'office qui ne sont pas ceux de la remplaçante : le poussoir commute à l'appui, quand un bouton s'armerait. La fenêtre
+    du navigateur dessine tout : rien ne s'y dit, rien ne s'y ajoute."""
+    autre = tmp_path / "autre-filaire"
+    shutil.copytree(os.path.join(ROOT, "resources"), autre / "resources")
+    os.symlink(os.path.join(ROOT, "web"), autre / "web")
+    table = json.loads(lit(ROOT, "resources", "ihm.elements.json"))
+    table["forms"].update({
+        "compteur": {"name": "Compteur", "a": "un compteur", "since": 4, "fallback": "gauge", "size": [200, 172], "keys": list(table["forms"]["gauge"]["keys"])},
+        "horloge": {"name": "Horloge", "a": "une horloge", "since": 4, "fallback": "compteur", "size": [200, 172], "keys": ["label", "hideLabel"]},
+        "poussoir": {"name": "Poussoir", "a": "un poussoir", "since": 4, "fallback": "button", "size": [150, 0], "keys": ["text", "action"]},
+        "molette": {"name": "Molette", "a": "une molette", "since": 4, "size": [150, 0], "keys": ["label", "hideLabel", "min", "max"]}})
+    table["fits"]["number"]["indicator"] += [["compteur", "Compteur"], ["horloge", "Horloge"]]
+    table["fits"]["number"]["control"].append(["molette", "Molette"])
+    table["fits"]["bool"]["control"].append(["poussoir", "Poussoir"])
+    (autre / "resources" / "ihm.elements.json").write_text(json.dumps(table, ensure_ascii=False), encoding="utf-8")
+
+    def avec_la_table(commande, d):
+        r = subprocess.run([BINARY, commande, "--dev", str(autre), d], capture_output=True, text=True, timeout=120)
+        return r.returncode, [x[len("avertissement : "):] for x in (r.stdout + r.stderr).splitlines() if x.startswith("avertissement : ")], r.stdout + r.stderr
+
+    elements = [{"id": "c", "kind": "compteur", "var": "produit", "x": 10, "y": 10, "max": 50}, {"id": "h", "kind": "horloge", "var": "tours", "x": 230, "y": 10},
+                {"id": "p", "kind": "poussoir", "var": "arreter", "x": 450, "y": 10, "text": "Fin"}, {"id": "m", "kind": "molette", "var": "gain", "x": 450, "y": 80},
+                {"id": "g", "kind": "gauge", "var": "produit", "x": 10, "y": 200}]
+    d = dessine(tmp_path, elements, format=4, window={"w": 700, "h": 400, "kind": "desktop"})
+    code, avertissements, sortie = avec_la_table("check", d)
+    assert code == 0 and "erreur : " not in sortie, sortie
+    debut = "la fenêtre de bureau ne dessine pas encore cette forme. Elle montre à sa place "
+    assert avertissements == [f"{VUE} : « c », un compteur : {debut}un cadran.", f"{VUE} : « h », une horloge : {debut}un cadran.", f"{VUE} : « p », un poussoir : {debut}un bouton.",
+                              f"{VUE} : « m », une molette : {debut}la forme d'office de sa variable ; sans variable, un cadre vide."], avertissements
+    assert avec_la_table("gen", d)[0] == 0
     portes = {x["id"]: x for x in vue_json(d)["items"]}
-    for e in elements:
-        assert (portes[e["id"]]["kind"], portes[e["id"]]["fallback"]) == (e["kind"], remplacee_par(table, e["kind"])[0]), portes[e["id"]]
-    # Celles du 28 décembre, tant qu'elles manquent : ce qui les remplace, nommé comme dans la palette, et l'action d'office
-    # d'un bouton lumineux, qui n'est pas celle d'un bouton.
-    dits = {e["kind"]: next(x for x in avertissements if f"« {e['id']} »" in x).rsplit("à sa place ", 1)[1] for e in elements}
-    for forme, nom in (("gauge", "une barre."), ("tank", "une barre."), ("big", "un afficheur."), ("knob", "une glissière."), ("toggle", "un interrupteur."), ("lit", "un bouton.")):
-        assert dits.get(forme, nom) == nom, (forme, dits)
-    for e in elements:
-        if e["kind"] == "lit":
-            assert portes[e["id"]]["action"] == "switch-press"
+    assert {i: (x["kind"], x.get("fallback")) for i, x in portes.items()} == {"c": ("compteur", "gauge"), "h": ("horloge", "gauge"), "p": ("poussoir", "button"), "m": ("molette", None),
+                                                                             "g": ("gauge", None)}
+    assert portes["p"]["action"] == "switch-press" and portes["c"]["max"] == 50 and "action" not in portes["c"]
     # La fenêtre du navigateur : ni avertissement, ni rien de plus dans vue.json.
-    web = dessine(tmp_path, elements, nom="Web", format=4, window={"w": 900, "h": 620})
-    assert not any("fenêtre de bureau" in x for x in verifie(web)[2]) and cli("gen", web)[0] == 0
+    web = dessine(tmp_path, elements, nom="Web", format=4, window={"w": 700, "h": 400})
+    code, avertissements, sortie = avec_la_table("check", web)
+    assert code == 0 and not any("fenêtre de bureau" in x for x in avertissements) and avec_la_table("gen", web)[0] == 0, sortie
     assert all("fallback" not in x and "action" not in x for x in vue_json(web)["items"])
-
-
-def test_les_reglages_que_la_fenetre_de_bureau_ne_dessine_pas_encore(tmp_path):
-    """Une barre et une glissière ont appris des réglages après la fenêtre de bureau : debout, une couleur, des
-    graduations, un repère, des zones de couleur, la valeur qu'on n'écrit pas. Elle dessine ces formes sans eux, et la
-    vérification le dit, élément par élément, par le nom que la fiche leur donne. Rien ne se dit de ce qu'elle dessine —
-    une barre et une glissière couchées, la couleur d'un texte — ni d'un réglage laissé à sa valeur d'office ; et rien
-    dans la fenêtre du navigateur."""
-    elements = [
-        {"id": "niveau", "kind": "bar", "var": "tours", "x": 20, "y": 20, "dir": "v", "color": "amber", "readout": False, "scale": True, "ticks": 5,
-         "zones": [{"from": 80, "color": "red"}], "mark": 50},
-        {"id": "debout", "kind": "slider", "var": "gain", "x": 140, "y": 20, "dir": "v"},
-        {"id": "seuil", "kind": "bar", "var": "produit", "x": 260, "y": 20, "mark": 8},
-        {"id": "simple", "kind": "bar", "var": "produit", "x": 260, "y": 80, "dir": "h", "readout": True, "scale": False, "ticks": 4, "zones": []},
-        {"id": "couchee", "kind": "slider", "var": "pas", "x": 260, "y": 140},
-        {"id": "titre", "kind": "label", "x": 20, "y": 220, "text": "Niveau", "color": "red"},
-    ]
-    d = dessine(tmp_path, elements, window={"w": 500, "h": 300, "kind": "desktop"})
-    code, erreurs, avertissements = verifie(d)
-    assert code == 0 and erreurs == []
-    assert avertissements == [
-        f"{VUE} : « niveau », une barre : la fenêtre de bureau ne dessine pas encore ses réglages « Sens », « Couleur », « Valeur en chiffres », « Graduations », "
-        "« Zones de couleur » et « Repère ». Elle la montre sans eux.",
-        f"{VUE} : « debout », une glissière : la fenêtre de bureau ne dessine pas encore son réglage « Sens ». Elle la montre sans lui.",
-        f"{VUE} : « seuil », une barre : la fenêtre de bureau ne dessine pas encore son réglage « Repère ». Elle la montre sans lui."]
-    assert verifie(dessine(tmp_path, elements, nom="Web", window={"w": 500, "h": 300})) == (0, [], [])
 
 
 @a_l_ecran
@@ -2359,28 +2334,30 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     pour un nombre qu'on lit, un bouton ou un voyant pour un booléen — et elle se règle. Liée à rien, elle prend encore
     le dessin de celle qui la remplace ; si elle n'en nomme pas, ou décor inconnu, elle garde sa place : un cadre en
     tirets, qui dit ce qu'elle est. Des réglages inconnus sont ignorés. (L'outil écrit « fallback » pour chaque forme
-    que cette fenêtre ne dessine pas : test_les_formes_que_la_fenetre_de_bureau_dessine ; ici, la vue est écrite à la
-    main, pour ce qu'il n'écrit pas.)"""
+    que cette fenêtre ne dessine pas : test_une_forme_que_le_designer_apprend_avant_la_fenetre ; ici, la vue est écrite
+    à la main, pour ce qu'il n'écrit pas.)"""
     modele = json.loads(json.dumps(tout.vue))
     modele["items"] = [x for x in modele["items"] if x["id"] in ("barre", "arreter")] + [
-        {"id": "molette", "kind": "knob", "var": "a_entier", "screen": "bools", "x": 40, "y": 120, "zones": [{"from": 5, "color": "amber"}], "ticks": 4, "min": 0, "max": 20},
-        {"id": "cadran", "kind": "gauge", "var": "s_entier", "screen": "bools", "x": 240, "y": 120, "mark": 12, "dir": "v"},
-        {"id": "reservoir", "kind": "tank", "fallback": "bar", "var": "s_entier", "screen": "bools", "x": 440, "y": 120, "max": 20},
-        {"id": "thermo", "kind": "thermo", "fallback": "select", "var": "s_entier", "screen": "bools", "x": 640, "y": 120},
-        {"id": "levier", "kind": "toggle", "fallback": "switch", "var": "a_marche", "screen": "bools", "x": 40, "y": 200},
-        {"id": "pousse", "kind": "rocker", "var": "a_top", "screen": "bools", "x": 440, "y": 200},
-        {"id": "lampe", "kind": "lit", "var": "s_marche", "screen": "bools", "x": 240, "y": 200, "shape": "square"},
-        {"id": "libre", "kind": "gauge", "screen": "bools", "x": 40, "y": 280, "label": "Régime"},
-        {"id": "cuve", "kind": "tank", "fallback": "bar", "screen": "bools", "x": 640, "y": 280, "label": "Cuve"},
+        {"id": "molette", "kind": "roue", "var": "a_entier", "screen": "bools", "x": 40, "y": 120, "zones": [{"from": 5, "color": "amber"}], "ticks": 4, "min": 0, "max": 20},
+        {"id": "aiguille", "kind": "compteur", "var": "s_entier", "screen": "bools", "x": 240, "y": 120, "mark": 12, "dir": "v"},
+        {"id": "citerne", "kind": "silo", "fallback": "bar", "var": "s_entier", "screen": "bools", "x": 440, "y": 120, "max": 20},
+        {"id": "sonde", "kind": "pyrometre", "fallback": "select", "var": "s_entier", "screen": "bools", "x": 640, "y": 120},
+        {"id": "levier", "kind": "manette", "fallback": "switch", "var": "a_marche", "screen": "bools", "x": 40, "y": 200},
+        {"id": "pousse", "kind": "culbuteur", "var": "a_top", "screen": "bools", "x": 440, "y": 200},
+        {"id": "lampe", "kind": "temoin", "var": "s_marche", "screen": "bools", "x": 240, "y": 200, "shape": "square"},
+        {"id": "tachy", "kind": "tachymetre", "fallback": "gauge", "var": "s_entier", "screen": "bools", "x": 640, "y": 200, "max": 20},
+        {"id": "libre", "kind": "compteur", "screen": "bools", "x": 40, "y": 280, "label": "Régime"},
+        {"id": "cuve", "kind": "silo", "fallback": "bar", "screen": "bools", "x": 640, "y": 400, "label": "Cuve"},
         {"id": "menus", "kind": "menubar", "screen": "bools", "x": 240, "y": 280, "w": 300, "h": 30, "items": ["Fichier", "Aide"]},
     ]
     p = joue(ecran, tmp_path, tout.exe, """
-        voir:cadran=7
+        voir:aiguille=7
         etat:depart
         clic:molette/plus
-        voir:cadran=8
-        voir:reservoir=8
-        voir:thermo=8
+        voir:aiguille=8
+        voir:citerne=8
+        voir:sonde=8
+        voir:tachy=8
         clic:levier
         voir:lampe=vrai
         voir:levier=vrai
@@ -2394,84 +2371,838 @@ def test_une_forme_que_la_fenetre_ne_connait_pas(tout, ecran, tmp_path):
     # Les formes prises, reconnues à leur hauteur : un champ et ses deux pas, un afficheur, une barre (16 px sous son
     # libellé), un afficheur encore (une liste de choix ne convient pas à un nombre), un interrupteur (22 px), un bouton.
     assert "molette/moins" in etat["zones"] and "molette/plus" in etat["zones"]
-    hauteurs = {nom: etat["items"][nom]["rect"][3] for nom in ("molette", "cadran", "reservoir", "thermo", "levier", "pousse")}
-    assert hauteurs == {"molette": 47.8, "cadran": 47.8, "reservoir": 35.8, "thermo": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
-    formes = {nom: etat["items"][nom]["form"] for nom in ("molette", "cadran", "reservoir", "thermo", "levier", "pousse", "lampe", "libre", "menus")}
-    assert formes == {"molette": "field", "cadran": "field", "reservoir": "bar", "thermo": "field", "levier": "switch", "pousse": "button", "lampe": "led", "libre": "gauge",
-                      "menus": "menubar"}, formes
+    hauteurs = {nom: etat["items"][nom]["rect"][3] for nom in ("molette", "aiguille", "citerne", "sonde", "levier", "pousse")}
+    assert hauteurs == {"molette": 47.8, "aiguille": 47.8, "citerne": 35.8, "sonde": 47.8, "levier": 41.8, "pousse": 35}, hauteurs
+    formes = {nom: etat["items"][nom]["form"] for nom in ("molette", "aiguille", "citerne", "sonde", "levier", "pousse", "lampe", "tachy", "libre", "menus")}
+    assert formes == {"molette": "field", "aiguille": "field", "citerne": "bar", "sonde": "field", "levier": "switch", "pousse": "button", "lampe": "led", "tachy": "gauge",
+                      "libre": "compteur", "menus": "menubar"}, formes
+    # Une forme que la fenêtre a apprise depuis peut en remplacer une autre : un cadran, à sa taille d'office, gradué.
+    assert etat["items"]["tachy"]["rect"] == [640, 200, 200, 172] and etat["scales"]["tachy"]["texts"] == ["0", "5", "10", "15", "20"]
     # Liée à rien, la forme inconnue qui nomme sa remplaçante en prend le dessin : une barre, à zéro, de sa taille d'office.
-    assert etat["items"]["cuve"] == {"rect": [640, 280, 200, 35.8], "form": "bar"} and etat["said"]["cuve"] == "0"
+    assert etat["items"]["cuve"] == {"rect": [640, 400, 200, 35.8], "form": "bar"} and etat["said"]["cuve"] == "0"
+
+
+# --- les cadrans, les niveaux, les interrupteurs ------------------------------------------------------------------------------
+#
+# Les huit formes du 28 décembre — un cadran, un réservoir, un thermomètre, un grand afficheur, un bouton rotatif, un
+# interrupteur à bascule, un interrupteur à levier, un bouton lumineux — et ce qu'une barre et une glissière ont appris avec
+# elles : debout, une couleur, des graduations, un repère, des zones de couleur, la valeur qu'on n'écrit pas. La page fait
+# foi (web/js/elements.js, web/js/scale.js, web/style.css) : ce que la fenêtre calcule d'une échelle est comparé à ce que
+# scale.js en calcule, sous Node ; ce qu'elle dessine, aux mesures de la feuille de style, là où un pixel est sûr.
+
+LIBELLE = 19.8                    # la ligne du nom d'un élément et ce qui la sépare de son corps (.fe-label, .fe)
+CADRAN = (200, 152, 100, 96)      # le dessin d'un cadran : sa largeur, sa hauteur, son centre (elements.js, DIAL)
+BOUTON = (150, 132, 75, 70)       # celui d'un bouton rotatif (KNOB)
+ENTIERES = ("s_entier", "s_octet", "a_entier", "tours")
+
+
+def vue_de(tout, elements):
+    """La vue du programme « Tout », récrite sans le recompiler : sa barre d'écrans, son bouton d'arrêt, et ces éléments
+    sur son premier écran."""
+    modele = json.loads(json.dumps(tout.vue))
+    modele["items"] = [x for x in modele["items"] if x["id"] in ("barre", "arreter")] + [dict(e, screen="bools") for e in elements]
+    return modele
+
+
+def themes_de_l_editeur():
+    """Les couleurs écrites des deux thèmes de l'éditeur, le clair puis le sombre : {nom: (rouge, vert, bleu)}."""
+    return [{nom: couleur_css(valeur)[:3] for nom, valeur in palette.items() if re.fullmatch(r"#[0-9a-f]{3,6}", valeur.strip(), re.I)} for palette in palettes_de_l_editeur()]
+
+
+def couleur_dite(theme, texte):
+    """Ce qu'une page donne pour couleur à ce qu'un réglage nomme (« var(--err) », « #0a7 »), dans ce thème : « #rrggbb »."""
+    m = re.fullmatch(r"var\(--([\w-]+)\)", texte)
+    return "#%02x%02x%02x" % (theme[m.group(1)] if m else couleur_css(texte)[:3])
+
+
+def melange(a, b, part):
+    """color-mix(in srgb, a part, b), comme la fenêtre le calcule."""
+    return tuple(int(x * part + y * (1 - part) + 0.5) for x, y in zip(a, b))
+
+
+def proche(a, b, ecart=1):
+    return all(abs(x - y) <= ecart for x, y in zip(a, b))
+
+
+def bandes(image, de, a, x=None, y=None):
+    """Les couleurs d'une ligne (y) ou d'une colonne (x) de l'image, de « de » à « a » exclu, plage par plage :
+    [(couleur, longueur)]."""
+    rendu = []
+    for k in range(de, a):
+        c = image.pixel(k, y) if x is None else image.pixel(x, k)
+        if rendu and rendu[-1][0] == c:
+            rendu[-1][1] += 1
+        else:
+            rendu.append([c, 1])
+    return [(c, n) for c, n in rendu]
+
+
+def compte(image, boite, couleur, ecart=0):
+    """Combien de pixels de la boîte [x, y, largeur, hauteur] ont cette couleur — exactement, ou à cet écart près par
+    composante : un texte fin est lissé, et peu de ses pixels ont sa couleur pleine."""
+    x, y, largeur, hauteur = (int(v) for v in boite)
+    return sum(proche(image.pixel(i, j), couleur, ecart) for j in range(y, y + hauteur) for i in range(x, x + largeur))
+
+
+def corps(e):
+    """La boîte du corps d'un élément qui porte son nom au-dessus de lui : [x, y, largeur, hauteur], en pixels de la vue."""
+    return (e["x"], e["y"] + LIBELLE, e["w"], e["h"] - LIBELLE)
+
+
+def centre_du_dessin(boite, dessin):
+    """Le centre d'un cadran ou d'un bouton rotatif dans la boîte de son corps, et l'échelle de son dessin : il y tient à la
+    plus grande échelle qui garde ses proportions, au milieu."""
+    x, y, largeur, hauteur = boite
+    l, h, cx, cy = dessin
+    k = min(largeur / l, hauteur / h)
+    return x + largeur / 2 + (cx - l / 2) * k, y + hauteur / 2 + (cy - h / 2) * k, k
+
+
+def point_du_dessin(e, dessin, degres, rayon):
+    """Le pixel de la fenêtre où tombe, dans le dessin d'un élément, le point à cet angle (0 vers le haut, dans le sens des
+    aiguilles d'une montre) et à cette distance de son centre, comptée dans les mesures du dessin."""
+    cx, cy, k = centre_du_dessin(corps(e), dessin)
+    a = math.radians(degres - 90)
+    return math.floor(cx + rayon * k * math.cos(a)), math.floor(cy + rayon * k * math.sin(a))
+
+
+def autour(e, degres, rayon, dessin=BOUTON):
+    """« identifiant@fx,fy » : où cliquer dans la zone d'un bouton rotatif pour toucher ce point de son dessin. La zone est
+    la boîte de son corps, arrondie aux pixels comme la fenêtre l'arrondit."""
+    x, y, largeur, hauteur = corps(e)
+    x0, y0, x1, y1 = (math.floor(v + 0.5) for v in (x, y, x + largeur, y + hauteur))
+    px, py = point_du_dessin(e, dessin, degres, rayon)
+    return f"{e['id']}@{(px + 0.5 - x0) / (x1 - x0):.4f},{(py + 0.5 - y0) / (y1 - y0):.4f}"
+
+
+def echelles_de_la_page(cas):
+    """Ce que la page calcule de l'échelle de chaque élément (web/js/scale.js, web/js/elements.js), demandé à Node : ses
+    bornes, ses graduations — les petits traits là où la page en trace : sur un cadran, et debout — et ce qu'elles
+    écrivent, ses zones de couleur, son repère, la part que sa valeur atteint et la couleur qu'elle y prend — celle de la
+    zone où elle tombe pour ce qui se remplit, celle de l'élément pour une aiguille. cas :
+    {identifiant: {"style", "props", "integer", "value"}}."""
+    script = """
+import { rangeOf, ticksOf, tickText, zonesOf, zoneAt, partOf, numberOf, colorOf } from './web/js/scale.js';
+import { scaleShown, isUpright } from './web/js/elements.js';
+const out = {};
+for (const [id, c] of Object.entries(JSON.parse(process.argv[1]))) {
+  const range = rangeOf(c.props);
+  const scaled = scaleShown(c.style, c.props) && !range.flat;
+  const ticks = scaled ? ticksOf(range, Math.round(Number(c.props.ticks)) || 0, c.integer) : { major: [], minor: [], step: 0 };
+  const zones = zonesOf(c.props, range);
+  const mark = numberOf(c.props.mark);
+  out[id] = {
+    from: range.from, to: range.to, flat: range.flat, scaled, major: ticks.major,
+    minor: c.style === 'gauge' || isUpright(c.style, c.props) ? ticks.minor : [],
+    texts: ticks.major.map((v) => tickText(v, ticks.step)),
+    zones: zones.map((z) => [z.from, z.to, z.color]),
+    mark: mark !== null && !range.flat && mark >= range.from && mark <= range.to ? mark : null,
+    part: partOf(range, c.value),
+    color: (c.style === 'gauge' || c.style === 'knob' ? '' : zoneAt(zones, c.value)) || colorOf(c.props.color),
+  };
+}
+console.log(JSON.stringify(out));
+"""
+    r = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(cas)], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+# Des échelles : (forme, variable du programme « Tout », réglages). « écho taux » vaut 40, « écho réel » 2,5, « écho entier »
+# 7, « écho octet » 200 ; « taux » et « entier », qu'on règle, 40 et 7.
+VALEURS = {"s_pct": 40, "s_reel": 2.5, "s_entier": 7, "s_octet": 200, "a_pct": 40, "a_entier": 7}
+ECHELLES = [
+    ("bar", "s_pct", {"scale": True}),
+    ("bar", "s_pct", {"scale": True, "min": -50, "max": 50}),
+    ("bar", "s_pct", {"scale": True, "max": 55, "ticks": 4}),
+    ("bar", "s_reel", {"scale": True, "max": 1}),
+    ("bar", "s_reel", {"scale": True, "min": 0.1, "max": 0.7}),
+    ("bar", "s_reel", {"scale": True, "min": -0.001, "max": 0.001}),
+    ("bar", "s_reel", {"scale": True, "min": -3, "max": 3, "ticks": 7}),
+    ("bar", "s_pct", {"scale": True, "max": 1000000}),
+    ("bar", "s_pct", {"scale": True, "min": 37, "max": 91}),
+    ("bar", "s_entier", {"scale": True, "max": 3}),
+    ("bar", "s_entier", {"scale": True, "max": 7}),
+    ("bar", "s_entier", {"scale": True, "max": 23}),
+    ("bar", "s_entier", {"scale": True, "min": 1, "max": 6}),
+    ("bar", "s_entier", {"scale": True, "min": 0.5, "max": 3.5}),
+    ("bar", "s_entier", {"scale": True, "min": -8, "max": 8}),
+    ("bar", "s_octet", {"scale": True, "max": 255}),
+    ("bar", "s_octet", {"scale": True, "max": 250}),
+    ("bar", "s_pct", {"scale": True, "min": 10, "max": 10}),
+    ("bar", "s_pct", {"scale": True, "min": 20, "max": 10, "zones": [{"from": 12, "color": "red"}], "mark": 15}),
+    ("bar", "s_pct", {"scale": True, "min": 150}),
+    ("bar", "s_pct", {"scale": True, "min": "5", "max": " 25.5 "}),
+    ("bar", "s_pct", {"scale": True, "min": "", "max": "cent"}),
+    ("bar", "s_pct", {"scale": True, "ticks": 50}),
+    ("bar", "s_pct", {"scale": True, "ticks": 51}),
+    ("bar", "s_pct", {"scale": True, "ticks": 2.4}),
+    ("bar", "s_pct", {"scale": True, "ticks": 2.5}),
+    ("bar", "s_pct", {"scale": True, "ticks": "3"}),
+    ("bar", "s_pct", {"scale": True, "ticks": -1}),
+    ("bar", "s_pct", {"ticks": 5}),
+    ("bar", "s_pct", {"scale": True, "zones": [{"from": 80, "color": "red"}], "mark": 40}),
+    ("bar", "s_pct", {"scale": True, "zones": [{"from": 60, "color": "blue"}, {"from": 20, "color": "#0a7"}, {"from": 20, "color": "amber"}, {"from": 200, "color": "red"},
+                                               {"from": "x", "color": "red"}, {"from": 10, "color": "rose"}, 7, {"color": "green"}], "mark": "50"}),
+    ("bar", "s_pct", {"scale": True, "min": 30, "zones": [{"from": -10, "color": "green"}, {"from": 35, "color": "#C00000"}], "mark": 30}),
+    ("bar", "s_pct", {"scale": True, "mark": 101, "color": "amber"}),
+    ("bar", "s_pct", {"scale": True, "mark": 100, "zones": [{"from": 100, "color": "red"}], "color": "#123456"}),
+    ("bar", "s_pct", {"dir": "v", "scale": True, "color": "vert"}),
+    ("gauge", "s_pct", {}),
+    ("gauge", "s_entier", {"max": 20, "zones": [{"from": 15, "color": "amber"}, {"from": 5, "color": "green"}], "mark": 12}),
+    ("gauge", "s_pct", {"scale": False, "color": "blue"}),
+    ("tank", "s_reel", {"max": 10}),
+    ("tank", "s_reel", {"max": 10, "scale": False, "mark": 2.5}),
+    ("thermo", "s_entier", {"min": -20, "max": 40, "zones": [{"from": 0, "color": "blue"}, {"from": 30, "color": "red"}]}),
+    ("knob", "a_pct", {"max": 100, "step": 10}),
+    ("knob", "a_entier", {"max": 20, "ticks": 4, "color": "red"}),
+]
 
 
 @a_l_ecran
-def test_un_programme_aux_formes_d_apres_elle(poste, ecran, tmp_path):
-    """Un programme que l'outil compile, et dont la vue de bureau a des formes arrivées après elle : la fenêtre montre pour
-    chacune celle que la table nomme, et elle se règle — un bouton rotatif par une glissière, un interrupteur à levier
-    par un interrupteur, un bouton lumineux par un bouton, qui commute à l'appui comme le bouton lumineux le ferait ; un
-    cadran et un réservoir par une barre, un grand afficheur par un afficheur. Ce que le designer a appris à des formes
-    qu'elle dessine déjà et qui tient en une couleur ou un contour, elle le dessine : un voyant carré, un voyant de la
-    couleur qu'on lui écrit, un texte d'une des quatre couleurs qui ont un nom, que chaque thème teint à sa façon."""
+def test_les_echelles_sont_celles_de_la_page(tout, ecran, tmp_path):
+    """L'échelle d'un élément gradué est celle que la page calcule, pour les mêmes réglages : ses bornes — celles qu'on
+    règle, écrites en nombre ou en texte ; de 0 à 100 sans elles ; rien à mesurer quand le haut n'est pas au-dessus du
+    bas —, le nombre de ses divisions quand on ne le dit pas (un pas rond, des graduations qui en sont des multiples, et
+    entières pour une variable entière tant que l'échelle s'y prête), ses petits traits, ce que chaque graduation écrit, ses
+    zones de couleur rangées et bornées, son repère s'il est dans l'échelle, la part que la valeur atteint et la couleur
+    qu'elle y prend. Une quarantaine d'échelles, dans les deux thèmes : la fenêtre dit ce qu'elle a calculé, Node ce que
+    scale.js calcule."""
+    if not shutil.which("node"):
+        pytest.skip("node n'est pas installé")
+    elements = [{"id": f"e{k}", "kind": forme, "var": variable, "x": 10 + 110 * (k % 8), "y": 90 + 75 * (k // 8), "w": 100, **reglages} for k, (forme, variable, reglages) in enumerate(ECHELLES)]
+    page = echelles_de_la_page({f"e{k}": {"style": forme, "props": reglages, "integer": variable in ENTIERES, "value": VALEURS[variable]} for k, (forme, variable, reglages) in enumerate(ECHELLES)})
+    # Ce qu'on en sait d'avance, pour quelques-unes : la page ne s'est pas trompée de question.
+    assert page["e1"]["texts"] == ["-50", "-25", "0", "25", "50"] and page["e2"]["texts"] == ["0", "13.8", "27.5", "41.3", "55"] and page["e9"]["major"] == [0, 1, 2, 3]
+    assert page["e17"]["flat"] and page["e18"]["flat"] and page["e18"]["zones"] == [] and page["e19"]["to"] == 250 and (page["e20"]["from"], page["e20"]["to"]) == (5, 25.5)
+    assert page["e30"]["zones"] == [[20, 60, "var(--led-amber)"], [60, 100, "var(--t-i32)"]] and page["e30"]["mark"] == 50 and not page["e28"]["scaled"] and page["e35"]["scaled"]
+    for theme, env in zip(themes_de_l_editeur(), ({}, {"FILAIRE_BUREAU_THEME": "dark"})):
+        p = joue(ecran, tmp_path / ("sombre" if env else "clair"), tout.exe, "voir:e0=40\nvoir:e9=7\nattendre:100\netat:echelles\nfermer", env=env, vue=vue_de(tout, elements))
+        assert p.code == 0, p.erreurs
+        vues = p.etat("echelles")["scales"]
+        assert sorted(vues) == sorted(page)
+        for k, (forme, variable, reglages) in enumerate(ECHELLES):
+            attendu = dict(page[f"e{k}"])
+            attendu["zones"] = [[de, a, couleur_dite(theme, c)] for de, a, c in attendu["zones"]]
+            attendu["color"] = couleur_dite(theme, attendu["color"] or ("var(--t-i32)" if variable in ENTIERES else "var(--t-f64)"))
+            vu = {nom: valeur for nom, valeur in vues[f"e{k}"].items() if nom != "hidden"}
+            assert vu == attendu, (k, forme, variable, reglages, vu, attendu)
+
+
+@a_l_ecran
+def test_les_graduations_qui_se_chevauchent(tout, ecran, tmp_path):
+    """De deux graduations écrites qui se chevaucheraient — il faut trois pixels entre elles —, la seconde s'efface ; la
+    première et la dernière de l'échelle restent toujours, et une graduation ne reste que si elle tient aussi à distance
+    de la dernière. Debout, une graduation écrite a la hauteur de ses chiffres, 10,5 px : sur 128,2 px partagés en vingt,
+    il en reste une sur trois, et rien entre la quinzième et la dernière. Couchée, sa largeur est celle de son texte : une
+    échelle serrée en efface, une échelle large n'en efface aucune, et une échelle qui n'en a que deux les garde."""
     elements = [
-        {"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Formes d'après elle", "size": 20, "color": "blue"},
-        {"id": "molette", "kind": "knob", "var": "a_pct", "x": 20, "y": 60, "w": 200, "min": 0, "max": 100, "step": 10},
-        {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 260, "y": 60, "w": 200, "max": 100, "zones": [{"from": 80, "color": "red"}]},
-        {"id": "cuve", "kind": "tank", "var": "s_reel", "x": 500, "y": 60, "w": 160, "min": 0, "max": 10},
-        {"id": "chiffres", "kind": "big", "var": "s_entier", "x": 20, "y": 140, "w": 160},
-        {"id": "levier", "kind": "toggle", "var": "a_marche", "x": 260, "y": 140},
-        {"id": "lumineux", "kind": "lit", "var": "a_option", "x": 500, "y": 140, "text": "Option"},
-        {"id": "carre", "kind": "led", "var": "s_marche", "x": 20, "y": 220, "shape": "square", "color": "#c00000"},
-        {"id": "rond", "kind": "led", "var": "s_marche", "x": 260, "y": 220, "color": "#0a7"},
-        {"id": "arreter", "kind": "button", "var": "arreter", "x": 500, "y": 220, "w": 120, "text": "Arrêter"},
+        {"id": "debout", "kind": "bar", "var": "s_pct", "x": 40, "y": 100, "dir": "v", "scale": True, "ticks": 20},
+        {"id": "serree", "kind": "bar", "var": "s_pct", "x": 200, "y": 100, "w": 200, "scale": True, "ticks": 20},
+        {"id": "large", "kind": "bar", "var": "s_pct", "x": 200, "y": 200, "w": 600, "scale": True, "ticks": 2},
+        {"id": "deux", "kind": "bar", "var": "s_pct", "x": 200, "y": 300, "w": 30, "scale": True, "ticks": 1, "readout": False},
+        {"id": "reservoir", "kind": "tank", "var": "s_pct", "x": 440, "y": 300, "h": 76, "ticks": 10},
     ]
-    modele = {"format": 4, "window": {"title": "Formes", "w": 700, "h": 300, "stop": "arreter", "kind": "desktop"}, "items": elements}
-    d = vue(projet(str(tmp_path), {"Main": diagramme_de_tout()}, types=TYPES, nom="Formes"), modele, {})
-    code, erreurs, avertissements = verifie(d)
-    assert code == 0 and erreurs == [] and len(avertissements) == 6 and all("ne dessine pas encore cette forme" in x for x in avertissements), avertissements
+    p = joue(ecran, tmp_path, tout.exe, "voir:debout=40\nattendre:100\netat:vu\nfermer", vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    etat = p.etat("vu")
+    effacees = {nom: etat["scales"][nom]["hidden"] for nom in ("debout", "serree", "large", "deux", "reservoir")}
+    assert etat["items"]["debout"]["rect"] == [40, 100, 80, 180] and len(etat["scales"]["debout"]["texts"]) == 21
+    assert effacees["debout"] == [1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 18, 19], effacees
+    assert effacees["large"] == [] and effacees["deux"] == [] and etat["scales"]["deux"]["texts"] == ["0", "100"]
+    assert len(effacees["serree"]) >= 10 and 0 not in effacees["serree"] and 20 not in effacees["serree"], effacees
+    # Un réservoir bas : 76 px, dont 24,2 pour ses dix divisions — la cinquième n'est à 13,5 px d'aucun des deux bouts, qui
+    # restent seuls.
+    assert effacees["reservoir"] == list(range(1, 10)), effacees
+
+
+@a_l_ecran
+def test_les_cadrans_et_les_niveaux(tout, ecran, tmp_path):
+    """Ce que la fenêtre dessine d'un cadran, d'un réservoir, d'un thermomètre, d'une barre debout, d'une barre graduée et
+    d'un grand afficheur, là où un pixel est sûr, dans les deux thèmes. Chacun a la taille d'office de la page. Le cadran :
+    son arc de la couleur de son type, sa zone de la couleur qu'elle nomme, son aiguille à l'angle de sa valeur, son moyeu,
+    son repère. Le réservoir : ouvert en haut, un trait de 2 px, rempli par le bas à la part de sa valeur. Le
+    thermomètre : son tube et sa boule, de la couleur qu'on lui écrit. La barre debout : remplie par le bas, de la couleur
+    qu'on lui nomme, son repère en travers, qui la dépasse de 3 px. La barre graduée : remplie de la couleur de la zone où
+    tombe sa valeur, son repère, un trait par division dessous, et pas de nombre à côté quand on n'en veut pas. Le grand
+    afficheur : ses chiffres de la couleur qu'on lui nomme."""
+    elements = [
+        {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 20, "y": 100, "max": 100, "unit": "%", "zones": [{"from": 80, "color": "amber"}], "mark": 60},
+        {"id": "cuve", "kind": "tank", "var": "s_reel", "x": 240, "y": 100, "max": 10, "unit": "V"},
+        {"id": "thermo", "kind": "thermo", "var": "s_entier", "x": 370, "y": 100, "max": 20, "color": "#c00000"},
+        {"id": "debout", "kind": "bar", "var": "s_pct", "x": 480, "y": 100, "dir": "v", "color": "amber", "mark": 40},
+        {"id": "chiffres", "kind": "big", "var": "s_entier", "x": 580, "y": 100, "unit": "tr/min", "color": "blue"},
+        {"id": "graduee", "kind": "bar", "var": "s_pct", "x": 580, "y": 200, "w": 300, "scale": True, "ticks": 4, "readout": False, "zones": [{"from": 30, "color": "#0a7"}], "mark": 75},
+        {"id": "petits", "kind": "big", "var": "s_reel", "x": 580, "y": 300, "w": 120, "size": 18, "digits": 2, "hideLabel": True},
+    ]
+    scenario = "voir:cadran=40 %\nvoir:chiffres=7 tr/min\nattendre:150\netat:vu\ncapture:vu\nfermer"
+    for nom, c, env in zip(("clair", "sombre"), themes_de_l_editeur(), ({}, {"FILAIRE_BUREAU_THEME": "dark"})):
+        p = joue(ecran, tmp_path / nom, tout.exe, scenario, env=env, vue=vue_de(tout, elements))
+        assert p.code == 0, p.erreurs
+        etat, image = p.etat("vu"), p.image("vu")
+        assert etat["scale"] == 1 and etat["origin"] == [0, 0]
+        # La taille de chacun : celle que la page lui donne d'office ; un grand afficheur a la hauteur de ses chiffres.
+        boites = {e["id"]: etat["items"][e["id"]]["rect"] for e in elements}
+        assert boites == {"cadran": [20, 100, 200, 172], "cuve": [240, 100, 110, 190], "thermo": [370, 100, 90, 200], "debout": [480, 100, 80, 180], "chiffres": [580, 100, 180, 63.8],
+                          "graduee": [580, 200, 300, 50.8], "petits": [580, 300, 120, 19.8]}, boites
+        assert {e["id"]: etat["items"][e["id"]]["form"] for e in elements} == {"cadran": "gauge", "cuve": "tank", "thermo": "thermo", "debout": "bar", "chiffres": "big", "graduee": "bar",
+                                                                               "petits": "big"}
+        dits = {e["id"]: etat["said"][e["id"]] for e in elements}
+        assert dits == {"cadran": "40 %", "cuve": "2.5 V", "thermo": "7", "debout": "40", "chiffres": "7 tr/min", "graduee": "40", "petits": "2.50"}, dits
+
+        # Le cadran. Son centre est à (120 ; 215,9), son arc à 86 px, épais de 9 : en haut, la couleur de son type ; à 96°,
+        # dans sa zone ; l'aiguille pointe à -24° (40 sur 100), et rien n'est à +24° ; le moyeu est clair ; le repère, à
+        # 60, est le seul trait rouge.
+        cadran = dict(elements[0], w=200, h=172)
+        assert image.pixel(*point_du_dessin(cadran, CADRAN, 0, 86)) == c["t-f64"] and image.pixel(*point_du_dessin(cadran, CADRAN, 96, 86)) == c["led-amber"]
+        assert image.pixel(*point_du_dessin(cadran, CADRAN, -24, 14)) == c["t-f64"] and image.pixel(*point_du_dessin(cadran, CADRAN, 24, 14)) == c["paper"]
+        assert image.pixel(120, 216) == c["surface"] and compte(image, boites["cadran"], c["err"]) >= 8
+        # Ses chiffres, en gras, à l'encre ; son unité, petite, de la couleur de son type.
+        assert compte(image, (90, 230, 60, 24), c["ink"]) > 30 and compte(image, (105, 256, 30, 14), c["t-f64"], 80) > 6 and compte(image, (105, 256, 30, 14), c["ink"], 60) == 0
+
+        # Le réservoir : 6 px de marge, 102 px vides, 34 remplis (le quart de ses 136 px), son fond de 2 px, 6 px de marge ;
+        # son bord droit, 2 px.
+        assert bandes(image, 120, 270, x=330) == [(c["paper"], 6), (c["surface"], 102), (c["t-f64"], 36), (c["paper"], 6)]
+        assert [image.pixel(x, 200) for x in (347, 348, 349, 350)] == [c["surface"], c["t-f64"], c["t-f64"], c["paper"]]
+        assert image.pixel(330, 126) == c["surface"]                                    # ouvert en haut : pas de trait
+
+        # Le thermomètre, de la couleur écrite : sa boule (24 px), au-dessus son tube. Le long de son axe, sous l'arrondi du
+        # haut : 82 px vides, puis plein jusqu'au bas de la boule — 63 px, dont le premier, sur l'arrondi de ce qui le
+        # remplit, est lissé.
+        rouge = (0xC0, 0, 0)
+        boule = [(k, n) for k, (couleur, n) in enumerate(bandes(image, 370, 460, y=262)) if couleur == rouge]
+        assert len(boule) == 1 and 21 <= boule[0][1] <= 24, boule
+        axe = 370 + sum(n for _, n in bandes(image, 370, 460, y=262)[:boule[0][0]]) + boule[0][1] // 2
+        colonne = bandes(image, 128, 273, x=axe)
+        assert colonne[0] == (c["surface"], 82) and colonne[-1][0] == rouge and colonne[-1][1] >= 62 and sum(n for _, n in colonne[1:]) == 63, colonne
+        assert all(proche(couleur, rouge, 40) for couleur, _ in colonne[1:]) and proche(image.pixel(axe, 126), rouge, 40) and image.pixel(axe, 124) == c["paper"], colonne
+        assert compte(image, boites["thermo"], rouge) > 700
+
+        # La barre debout : 14 px de large au milieu de ses 80 ; son trait, 82 px vides, son repère (2 px), puis pleine
+        # jusqu'en bas — 55 px sur 138 ; le repère la dépasse de 3 px de chaque côté.
+        assert bandes(image, 120, 260, x=520) == [(c["led-amber"], 1), (c["surface"], 82), (c["err"], 2), (c["led-amber"], 55)]
+        assert bandes(image, 505, 535, y=203) == [(c["paper"], 6), (c["err"], 18), (c["paper"], 6)]
+        assert bandes(image, 505, 535, y=150) == [(c["paper"], 8), (c["led-amber"], 1), (c["surface"], 12), (c["led-amber"], 1), (c["paper"], 8)]
+
+        # La barre graduée : son trait, 119 px de la couleur de sa zone, le vide, son repère, le vide, son trait ; un trait
+        # par division dessous, tous les 75 px — le dernier au ras de la barre.
+        vert = (0x00, 0xAA, 0x77)
+        assert bandes(image, 580, 880, y=226) == [(c["t-f64"], 1), (vert, 119), (c["surface"], 104), (c["err"], 2), (c["surface"], 73), (c["t-f64"], 1)]
+        assert bandes(image, 575, 885, y=237) == [(c["paper"], 5), (c["slate"], 1), (c["paper"], 74), (c["slate"], 1), (c["paper"], 74), (c["slate"], 1), (c["paper"], 74), (c["slate"], 1),
+                                                  (c["paper"], 74), (c["slate"], 1), (c["paper"], 4)]
+        assert [image.pixel(804, y) == c["err"] for y in (217, 218, 235, 236)] == [False, True, True, False]
+
+        # Le grand afficheur : ses chiffres, de la couleur nommée — celle du thème.
+        assert compte(image, boites["chiffres"], c["t-i32"]) > 60 and compte(image, boites["chiffres"], c["t-f64"]) == 0
+        assert compte(image, boites["petits"], c["t-f64"]) > 10
+
+
+def bouton_rotatif(e):
+    """Un bouton rotatif à sa taille d'office, pour les mesures d'un essai."""
+    return {"w": 150, "h": 150, **e}
+
+
+@a_l_ecran
+def test_le_bouton_rotatif(tout, ecran, tmp_path):
+    """Un bouton rotatif se règle comme dans la page. Un clic sur son échelle le mène là : en haut, au milieu de ses
+    bornes ; il s'arrête au pas le plus proche. Rien ne se passe dans l'ouverture du bas, trop près de son centre, ni
+    hors de son dessin. On le tourne en tirant autour de son centre, et la valeur est prise à chaque pas ; on ne saute pas
+    d'un bout de l'échelle à l'autre par l'ouverture. Au clavier : les flèches d'un pas, Page précédente et Page suivante
+    de dix, Début et Fin aux bornes. Avec « à la validation », rien n'est pris tant qu'on le tient : la valeur part au
+    relâchement, une fois — et à chaque touche. Sans pas, une variable entière va d'unité en unité, un flottant par
+    deux-centièmes de l'échelle, comptés en décimal. Son corps se teinte quand on le tient ; son arc se colore jusqu'à la
+    valeur, de la couleur de son type, par-dessus ses zones."""
+    molette = bouton_rotatif({"id": "molette", "kind": "knob", "var": "a_pct", "x": 40, "y": 100, "max": 100, "step": 10, "unit": "%"})
+    lente = bouton_rotatif({"id": "lente", "kind": "knob", "var": "a_reel", "x": 240, "y": 100, "min": 0, "max": 10, "when": "commit", "digits": 2})
+    crans = {"id": "crans", "kind": "knob", "var": "a_entier", "x": 440, "y": 100, "w": 300, "h": 280, "max": 20, "zones": [{"from": 15, "color": "red"}], "mark": 10}
+    elements = [molette, lente, crans,
+                {"id": "v_pct", "kind": "gauge", "var": "s_pct", "x": 40, "y": 300},
+                {"id": "v_reel", "kind": "field", "var": "s_reel", "x": 240, "y": 300, "digits": 2},
+                {"id": "v_entier", "kind": "big", "var": "s_entier", "x": 240, "y": 380}]
+    p = joue(ecran, tmp_path, tout.exe, f"""
+        voir:molette=40 %
+        voir:v_entier=7
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:{autour(molette, 0, 46)}
+        voir:v_pct=50
+        clic:{autour(molette, 96, 46)}
+        voir:v_pct=90
+        clic:{autour(molette, 180, 46)}
+        clic:{autour(molette, 0, 2)}
+        clic:{autour(molette, 90, 72)}
+        attendre:150
+        voir:v_pct=90
+        appuyer:{autour(molette, -96, 46)}
+        voir:v_pct=10
+        survol:{autour(molette, -48, 46)}
+        voir:v_pct=30
+        survol:{autour(molette, 110, 46)}
+        attendre:150
+        voir:v_pct=30
+        survol:{autour(molette, 24, 30)}
+        voir:v_pct=60
+        attendre:150
+        etat:tenue
+        capture:tenue
+        lacher
+        voir:#clavier=molette
+        touche:Droite
+        voir:v_pct=70
+        touche:Haut
+        voir:v_pct=80
+        touche:Gauche
+        voir:v_pct=70
+        touche:Bas
+        voir:v_pct=60
+        touche:PagePréc
+        voir:v_pct=100
+        touche:PageSuiv
+        voir:v_pct=0
+        touche:Fin
+        voir:v_pct=100
+        touche:Début
+        voir:v_pct=0
+        appuyer:{autour(lente, 0, 46)}
+        voir:lente~.
+        attendre:200
+        etat:lente
+        voir:v_reel=2.50
+        lacher
+        voir:v_reel=5.00
+        etat:lachee
+        appuyer:{autour(lente, 0, 46)}
+        attendre:150
+        lacher
+        touche:Début
+        voir:v_reel=0.00
+        touche:Droite
+        voir:v_reel=0.05
+        touche:Droite
+        voir:v_reel=0.10
+        touche:Droite
+        voir:v_reel=0.15
+        touche:PagePréc
+        voir:v_reel=0.65
+        clic:{autour(crans, 48, 46)}
+        voir:v_entier=14
+        touche:Haut
+        voir:v_entier=15
+        attendre:150
+        etat:zone
+        touche:Fin
+        voir:v_entier=20
+        touche:Droite
+        attendre:150
+        fermer
+    """, vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    depart, tenue, lente_tenue, lachee, zone = (p.etat(nom) for nom in ("depart", "tenue", "lente", "lachee", "zone"))
+    # Ce qui a été réglé, dans l'ordre : chaque pas de la molette ; le bouton lent une fois, au relâchement — rien quand on
+    # le relâche où il était — ; puis ses touches, et le bouton à crans.
+    lu = float(lachee["said"]["v_reel"])
+    assert 4.9 <= lu <= 5.1 and round(lu * 20) == pytest.approx(lu * 20), lu
+    assert p.reglages == ["taux = 50", "taux = 90", "taux = 10", "taux = 30", "taux = 60", "taux = 70", "taux = 80", "taux = 70", "taux = 60", "taux = 100", "taux = 0", "taux = 100",
+                          "taux = 0", f"réel = {lu:g}", "réel = 0", "réel = 0.05", "réel = 0.1", "réel = 0.15", "réel = 0.65", "entier = 14", "entier = 15", "entier = 20",
+                          "arrêter = true"], p.reglages
+    assert depart["said"]["molette"] == "40 %" and depart["said"]["lente"] == "2.50" and depart["said"]["crans"] == "7"
+    assert depart["items"]["molette"] == {"rect": [40, 100, 150, 150], "form": "knob"} and depart["zones"]["molette"] == [40, 120, 190, 250]
+    assert "molette" in depart["stops"] and "molette/plus" not in depart["zones"]
+    # Tenu, le bouton lent montre où on l'a mené, et l'afficheur d'en face n'a encore rien reçu.
+    assert lente_tenue["said"]["lente"] == f"{lu:.2f}" and lente_tenue["said"]["v_reel"] == "2.50" and lente_tenue["scales"]["lente"]["part"] == pytest.approx(lu / 10)
+    # L'échelle du bouton à crans : sa zone, son repère ; l'arc qu'il a parcouru garde la couleur de son type, même à 15,
+    # dans la zone.
+    rouge, entier = ("#%02x%02x%02x" % themes_de_l_editeur()[0][nom] for nom in ("err", "t-i32"))
+    assert zone["scales"]["crans"]["zones"] == [[15, 20, rouge]] and zone["scales"]["crans"]["mark"] == 10 and zone["scales"]["crans"]["color"] == entier
+    assert zone["scales"]["crans"]["part"] == 0.75 and depart["scales"]["crans"]["color"] == entier and depart["scales"]["crans"]["texts"] == ["0", "5", "10", "15", "20"]
+    # Son dessin : le corps, très clair, puis plus soutenu quand on le tient ; l'arc, de la couleur de son type jusqu'à la
+    # valeur (40 au départ, 60 quand on le tient), gris au-delà.
+    c = themes_de_l_editeur()[0]
+    image, prise = p.image("depart"), p.image("tenue")
+    cx, cy, _ = centre_du_dessin(corps(molette), BOUTON)
+    assert proche(image.pixel(int(cx), int(cy)), melange(c["t-f64"], c["surface"], 0.09)) and proche(prise.pixel(int(cx), int(cy)), melange(c["t-f64"], c["surface"], 0.22))
+    assert [image.pixel(*point_du_dessin(molette, BOUTON, a, 46)) for a in (-72, 0, 72)] == [c["t-f64"], c["line"], c["line"]]
+    assert [prise.pixel(*point_du_dessin(molette, BOUTON, a, 46)) for a in (-72, 0, 72)] == [c["t-f64"], c["t-f64"], c["line"]]
+
+
+@a_l_ecran
+def test_la_glissiere_debout(tout, ecran, tmp_path):
+    """Une glissière debout (« dir » : « v ») monte : son bas est le minimum, sa valeur est écrite dessous. Sa piste a
+    28 px de large au milieu de l'élément, et toute la hauteur que sa valeur lui laisse. Un clic la mène là, au pas le plus
+    proche ; on la tire, et hors de sa piste elle s'arrête à sa borne. Au clavier, elle fait ce que fait la glissière d'une
+    page — mesuré dans Chromium 159 — : les flèches vers le haut et vers la droite l'augmentent d'un pas, celles vers
+    le bas et vers la gauche le diminuent, Page préc. et Page suiv. d'un dixième de son étendue, Début et Fin la mènent à
+    ses bornes. Sa piste est pleine sous son bouton, de la couleur de son type, et vide au-dessus. Un nombre plus large que
+    l'élément passe à la ligne avant son unité, comme dans la page, et la piste lui laisse ses deux lignes."""
+    debout = {"id": "debout", "kind": "slider", "var": "a_pct", "x": 40, "y": 100, "dir": "v", "max": 100, "step": 10}
+    etroite = {"id": "etroite", "kind": "slider", "var": "a_reel", "x": 300, "y": 100, "w": 44, "dir": "v", "min": 0, "max": 10, "digits": 2, "unit": "volts"}
+    elements = [debout, etroite, {"id": "v_pct", "kind": "field", "var": "s_pct", "x": 200, "y": 100}]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:debout=40
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:debout@0.5,0.5
+        voir:v_pct=50
+        clic:debout@0.5,0.06
+        voir:v_pct=100
+        clic:debout@0.5,0.25
+        voir:v_pct=80
+        clic:debout@0.5,0.9
+        voir:v_pct=0
+        appuyer:debout@0.5,0.75
+        voir:v_pct=20
+        survol:debout@0.5,0.4
+        voir:v_pct=60
+        survol:debout@3,-0.5
+        voir:v_pct=100
+        lacher
+        voir:#clavier=debout
+        touche:Bas
+        voir:v_pct=90
+        touche:Gauche
+        voir:v_pct=80
+        touche:Haut
+        voir:v_pct=90
+        touche:Droite
+        voir:v_pct=100
+        touche:PageSuiv
+        voir:v_pct=90
+        touche:Début
+        voir:v_pct=0
+        touche:PagePréc
+        voir:v_pct=10
+        touche:Fin
+        voir:v_pct=100
+        attendre:150
+        fermer
+    """, vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    assert p.reglages == ["taux = 50", "taux = 100", "taux = 80", "taux = 0", "taux = 20", "taux = 60", "taux = 100", "taux = 90", "taux = 80", "taux = 90", "taux = 100", "taux = 90", "taux = 0", "taux = 10", "taux = 100", "arrêter = true"], p.reglages
+    etat, image = p.etat("depart"), p.image("depart")
+    assert etat["items"]["debout"] == {"rect": [40, 100, 80, 180], "form": "slider"} and etat["zones"]["debout"] == [66, 120, 94, 260]
+    assert etat["said"]["debout"] == "40" and "debout" in etat["stops"]
+    # À 40, son bouton est à 202 px : la piste, 8 px de large, est pleine dessous et vide au-dessus ; le bouton, 16 px, la
+    # dépasse. Le reste de la piste est sombre sous une couleur claire, comme dans un navigateur.
+    c = themes_de_l_editeur()[0]
+    reste = (0x3B,) * 3 if c["t-f64"][1] > 0x70 else (0xEF,) * 3
+    assert [image.pixel(80, y) for y in (150, 202, 240)] == [reste, c["t-f64"], c["t-f64"]]
+    assert [image.pixel(86, y) for y in (150, 202, 240)] == [c["paper"], c["t-f64"], c["paper"]]
+    # Sa valeur, dessous : de l'encre, au milieu de l'élément — des chiffres fins, dont aucun point n'est tout à fait noir.
+    assert compte(image, (60, 264, 40, 16), c["ink"], 60) > 6 and compte(image, (40, 120, 26, 140), c["ink"], 60) == 0
+    # L'étroite, 44 px : « 2.50 volts » n'y tient pas sur une ligne. Son unité est dessous, et sa piste finit 16 px plus haut.
+    assert etat["said"]["etroite"] == "2.50 volts" and etat["zones"]["etroite"] == [308, 120, 336, 244], (etat["said"]["etroite"], etat["zones"]["etroite"])
+    assert compte(image, (300, 248, 44, 16), c["ink"], 60) > 6 and compte(image, (300, 264, 44, 16), c["ink"], 60) > 6
+
+
+@a_l_ecran
+def test_les_interrupteurs_et_le_bouton_lumineux(tout, ecran, tmp_path):
+    """Un interrupteur à bascule, un interrupteur à levier et un bouton lumineux se règlent d'un clic, ou au clavier par
+    Espace et Entrée : ils commutent à l'appui, et un bouton lumineux aussi, là où un bouton s'armerait — sauf si on lui
+    règle une autre action. La bascule a deux moitiés, « O » et « I » : celle de son état est pleine, grise ou de la
+    couleur de son type. Le levier pointe vers le bas, et vers le haut quand la valeur est vraie. Le bouton lumineux porte
+    son nom, sans libellé au-dessus de lui ; allumé, il reste enfoncé et clair, sa lampe de la couleur qu'on lui nomme."""
+    elements = [
+        {"id": "bascule", "kind": "rocker", "var": "a_marche", "x": 40, "y": 100, "onText": "en marche", "offText": "à l'arrêt"},
+        {"id": "levier", "kind": "toggle", "var": "a_option", "x": 240, "y": 100},
+        {"id": "lumineux", "kind": "lit", "var": "a_tenu", "x": 440, "y": 100, "text": "Pompe", "color": "amber"},
+        {"id": "arme", "kind": "lit", "var": "a_top", "x": 640, "y": 100, "w": 120, "action": "latch-release"},
+        {"id": "v_marche", "kind": "led", "var": "s_marche", "x": 40, "y": 200},
+        {"id": "v_option", "kind": "led", "var": "s_option", "x": 240, "y": 200},
+        {"id": "v_tenu", "kind": "led", "var": "s_tenu", "x": 440, "y": 200},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:bascule=à l'arrêt
+        voir:levier=vrai
+        voir:lumineux=Pompe (éteint)
+        voir:arme=impulsion (éteint)
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:bascule
+        voir:v_marche=vrai
+        voir:bascule=en marche
+        clic:levier
+        voir:v_option=faux
+        voir:levier=faux
+        clic:lumineux
+        voir:v_tenu=vrai
+        voir:lumineux=Pompe (allumé)
+        attendre:150
+        etat:allume
+        capture:allume
+        touche:Espace
+        voir:v_tenu=faux
+        touche:Maj+Tab
+        voir:#clavier=levier
+        touche:Entrée
+        voir:v_option=vrai
+        touche:Maj+Tab
+        voir:#clavier=bascule
+        touche:Espace
+        voir:v_marche=faux
+        clic:arme
+        attendre:150
+        fermer
+    """, vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    assert p.reglages == ["marche = true", "option = false", "maintien = true", "maintien = false", "option = true", "marche = false", "impulsion = true (armé)", "arrêter = true"], p.reglages
+    depart, allume = p.etat("depart"), p.etat("allume")
+    # Leur taille : 28 et 46 px sous leur nom ; un bouton lumineux, ses 32 px, sans nom au-dessus de lui.
+    assert {nom: depart["items"][nom] for nom in ("bascule", "levier", "lumineux", "arme")} == {
+        "bascule": {"rect": [40, 100, 150, 47.8], "form": "rocker"}, "levier": {"rect": [240, 100, 150, 65.8], "form": "toggle"},
+        "lumineux": {"rect": [440, 100, 150, 32], "form": "lit"}, "arme": {"rect": [640, 100, 120, 32], "form": "lit"}}
+    assert depart["zones"]["bascule"] == [40, 120, 98, 148] and depart["zones"]["levier"] == [240, 120, 266, 166]
+    assert [x for x in depart["stops"] if x in ("bascule", "levier", "lumineux", "arme")] == ["bascule", "levier", "lumineux", "arme"]
+    c = themes_de_l_editeur()[0]
+    avant, apres = p.image("depart"), p.image("allume")
+    teinte = melange(c["t-bool"], c["surface"], 0.22)
+    # La bascule : à l'arrêt, sa moitié « O » est grise, un trait la sépare de l'autre ; en marche, sa moitié « I » est pleine.
+    assert [avant.pixel(x, 124) for x in (44, 68, 69, 72)] == [c["panel-2"], c["t-bool"], c["t-bool"], c["surface"]]
+    assert [apres.pixel(x, 124) for x in (44, 68, 69, 72)] == [c["surface"], c["t-bool"], c["t-bool"], c["t-bool"]]
+    # Le levier : vrai au départ, sa boule est en haut, de la couleur de son type, sur un boîtier teinté ; puis en bas, grise.
+    assert avant.pixel(253, 129) == c["t-bool"] and proche(avant.pixel(253, 157), teinte) and avant.pixel(253, 143) == c["t-bool"]
+    assert apres.pixel(253, 129) == c["surface"] and apres.pixel(253, 157) == c["slate-2"] and apres.pixel(253, 143) == c["slate-2"]
+    # Le bouton lumineux : clair, son ombre dessous, sa lampe éteinte ; allumé, enfoncé de 3 px, toujours clair, sa lampe
+    # orange.
+    clair = melange(c["t-bool"], c["surface"], 0.09)
+    assert proche(avant.pixel(444, 104), clair) and avant.pixel(444, 133) == c["t-bool"] and avant.pixel(444, 100) == c["t-bool"]
+    assert apres.pixel(444, 101) == c["paper"] and proche(apres.pixel(444, 107), clair) and apres.pixel(444, 103) == c["t-bool"]
+    lampe = [n for couleur, n in bandes(avant, 440, 590, y=116) if couleur == c["led-off"]]
+    allumee = [n for couleur, n in bandes(apres, 440, 590, y=119) if couleur == c["led-amber"]]
+    assert len(lampe) == 1 and 9 <= lampe[0] <= 12 and len(allumee) == 1 and 9 <= allumee[0] <= 12, (lampe, allumee)
+    assert compte(apres, (440, 100, 150, 35), c["led-off"]) == 0 and allume["said"]["lumineux"] == "Pompe (allumé)"
+
+
+@a_l_ecran
+def test_un_programme_a_cadrans(poste, ecran, tmp_path):
+    """Un programme que l'outil compile, et dont la vue de bureau a les formes du 28 décembre et les réglages qu'une barre
+    et une glissière ont appris avec elles : la vérification n'en dit plus rien, vue.json ne nomme plus de remplaçante, et
+    la fenêtre les dessine — un bouton rotatif, un cadran, un réservoir, un thermomètre, un grand afficheur, une bascule, un
+    levier, un bouton lumineux, qui commute à l'appui ; une barre debout, graduée, colorée, à repère ; une glissière
+    debout. Ce que le designer a appris en même temps à des formes plus anciennes y est aussi : un voyant carré, un voyant
+    de la couleur qu'on lui écrit, un texte d'une des quatre couleurs qui ont un nom, que chaque thème teint à sa façon."""
+    molette = bouton_rotatif({"id": "molette", "kind": "knob", "var": "a_pct", "x": 20, "y": 50, "min": 0, "max": 100, "step": 10})
+    elements = [
+        {"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Cadrans et niveaux", "size": 20, "color": "blue"},
+        molette,
+        {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 190, "y": 50, "max": 100, "zones": [{"from": 80, "color": "red"}]},
+        {"id": "cuve", "kind": "tank", "var": "s_reel", "x": 410, "y": 50, "min": 0, "max": 10},
+        {"id": "thermo", "kind": "thermo", "var": "s_entier", "x": 540, "y": 50, "max": 20},
+        {"id": "niveau", "kind": "bar", "var": "tours", "x": 650, "y": 50, "dir": "v", "color": "amber", "readout": False, "scale": True, "ticks": 5, "max": 100000,
+         "zones": [{"from": 80000, "color": "red"}], "mark": 50000},
+        {"id": "debout", "kind": "slider", "var": "a_reel", "x": 750, "y": 50, "dir": "v", "min": 0, "max": 10},
+        {"id": "chiffres", "kind": "big", "var": "s_entier", "x": 20, "y": 260, "w": 160},
+        {"id": "bascule", "kind": "rocker", "var": "a_marche", "x": 200, "y": 260},
+        {"id": "levier", "kind": "toggle", "var": "a_tenu", "x": 370, "y": 260},
+        {"id": "lumineux", "kind": "lit", "var": "a_option", "x": 540, "y": 270, "text": "Option"},
+        {"id": "carre", "kind": "led", "var": "s_marche", "x": 20, "y": 340, "shape": "square", "color": "#c00000"},
+        {"id": "seuil", "kind": "bar", "var": "s_pct", "x": 200, "y": 340, "mark": 8},
+        {"id": "rond", "kind": "led", "var": "s_marche", "x": 430, "y": 340, "color": "#0a7"},
+        {"id": "arreter", "kind": "button", "var": "arreter", "x": 700, "y": 340, "w": 120, "text": "Arrêter"},
+    ]
+    modele = {"format": 4, "window": {"title": "Cadrans", "w": 860, "h": 400, "stop": "arreter", "kind": "desktop"}, "items": elements}
+    d = vue(projet(str(tmp_path), {"Main": diagramme_de_tout()}, types=TYPES, nom="Cadrans"), modele, {})
+    assert verifie(d) == (0, [], [])
     exe = construit(poste, d)
-    script = """
+    assert all("fallback" not in x and "action" not in x for x in vue_json(d)["items"])
+    # La même vue dans la fenêtre du navigateur : rien ne s'y dit non plus.
+    assert verifie(vue(projet(str(tmp_path / "web"), {"Main": diagramme_de_tout()}, types=TYPES, nom="CadransWeb"), {**modele, "window": {"w": 860, "h": 400}}, {})) == (0, [], [])
+    script = f"""
         voir:chiffres=7
         voir:cadran=40
         voir:cuve=2.5
         voir:carre=faux
+        voir:lumineux=Option (allumé)
         attendre:150
         etat:depart
         capture:depart
-        clic:levier
+        clic:bascule
         voir:carre=vrai
         voir:rond=vrai
         attendre:150
         capture:marche
         clic:lumineux
-        attendre:150
-        clic:molette@0.5,0.5
+        voir:lumineux=Option (éteint)
+        clic:levier
+        voir:levier=vrai
+        clic:{autour(molette, 0, 46)}
         voir:cadran=50
+        clic:debout@0.5,0.06
+        voir:cuve=10
         fermer
     """
     p = joue(ecran, tmp_path / "clair", exe, script)
-    assert p.code == 0 and p.reglages == ["marche = true", "option = false", "taux = 50", "arrêter = true"], (p.reglages, p.erreurs)
+    assert p.code == 0 and p.reglages == ["marche = true", "option = false", "maintien = true", "taux = 50", "réel = 10", "arrêter = true"], (p.reglages, p.erreurs)
     etat, depart, marche = p.etat("depart"), p.image("depart"), p.image("marche")
-    assert {nom: etat["items"][nom]["form"] for nom in ("molette", "cadran", "cuve", "chiffres", "levier", "lumineux", "carre", "titre")} == {
-        "molette": "slider", "cadran": "bar", "cuve": "bar", "chiffres": "field", "levier": "switch", "lumineux": "button", "carre": "led", "titre": "label"}
-    clair, sombre = ({nom: couleur_css(valeur)[:3] for nom, valeur in palette.items() if re.fullmatch(r"#[0-9a-f]{3,6}", valeur.strip(), re.I)} for palette in palettes_de_l_editeur())
-
-    def compte(image, element, couleur):
-        x, y, largeur, hauteur = (int(v) for v in etat["items"][element]["rect"])
-        return sum(image.pixel(i, j) == couleur for j in range(y, y + hauteur) for i in range(x, x + largeur))
-
+    assert {nom: x["form"] for nom, x in etat["items"].items()} == {"titre": "label", "molette": "knob", "cadran": "gauge", "cuve": "tank", "thermo": "thermo", "niveau": "bar",
+                                                                    "debout": "slider", "chiffres": "big", "bascule": "rocker", "levier": "toggle", "lumineux": "lit", "carre": "led",
+                                                                    "seuil": "bar", "rond": "led", "arreter": "button"}
+    assert etat["scales"]["niveau"]["texts"] == ["0", "20000", "40000", "60000", "80000", "100000"] and etat["scales"]["niveau"]["mark"] == 50000 and etat["scales"]["seuil"]["mark"] == 8
+    assert sorted(etat["scales"]) == ["cadran", "cuve", "molette", "niveau", "seuil", "thermo"]
+    clair, sombre = themes_de_l_editeur()
     # Le voyant carré : vingt pixels de côté, un trait d'encre, un anneau de trois pixels du fond, et douze pixels de côté
     # éteints, puis de la couleur écrite. Le voyant rond, à la sienne : « #0a7 » se lit « #00aa77 ».
-    assert compte(depart, "carre", clair["led-off"]) == 144 and compte(marche, "carre", clair["led-off"]) == 0
-    x, y, largeur, hauteur = (int(v) for v in etat["items"]["carre"]["rect"])
+    carre = etat["items"]["carre"]["rect"]
+    assert compte(depart, carre, clair["led-off"]) == 144 and compte(marche, carre, clair["led-off"]) == 0
+    x, y, largeur, hauteur = (int(v) for v in carre)
     rouges = [(i, j) for j in range(y, y + hauteur) for i in range(x, x + largeur) if marche.pixel(i, j) == (0xC0, 0, 0)]
     gauche, haut = min(i for i, _ in rouges), min(j for _, j in rouges)
     assert len(rouges) == 144 and (max(i for i, _ in rouges), max(j for _, j in rouges)) == (gauche + 11, haut + 11)
     coins = [(gauche - 4, haut - 4), (gauche + 15, haut - 4), (gauche - 4, haut + 15), (gauche + 15, haut + 15)]
     assert [marche.pixel(i, j) for i, j in coins] == [clair["ink"]] * 4 and marche.pixel(gauche - 2, haut - 2) == clair["surface"]
-    assert compte(depart, "rond", clair["led-off"]) > 60 and compte(marche, "rond", (0x00, 0xAA, 0x77)) > 60 and compte(marche, "rond", clair["led-off"]) == 0
+    rond = etat["items"]["rond"]["rect"]
+    assert compte(depart, rond, clair["led-off"]) > 60 and compte(marche, rond, (0x00, 0xAA, 0x77)) > 60 and compte(marche, rond, clair["led-off"]) == 0
     # Le titre : le bleu du thème, clair puis sombre.
-    assert compte(depart, "titre", clair["t-i32"]) > 40 and compte(depart, "titre", clair["ink"]) == 0
+    titre = etat["items"]["titre"]["rect"]
+    assert compte(depart, titre, clair["t-i32"]) > 40 and compte(depart, titre, clair["ink"]) == 0
     nuit = joue(ecran, tmp_path / "sombre", exe, "voir:chiffres=7\nattendre:150\netat:depart\ncapture:depart\nfermer", env={"FILAIRE_BUREAU_THEME": "dark"})
-    assert nuit.code == 0 and compte(nuit.image("depart"), "titre", sombre["t-i32"]) > 40 and compte(nuit.image("depart"), "titre", clair["t-i32"]) == 0
+    assert nuit.code == 0 and compte(nuit.image("depart"), titre, sombre["t-i32"]) > 40 and compte(nuit.image("depart"), titre, clair["t-i32"]) == 0
+
+
+TABLEAU = os.path.join(ROOT, "examples", "DemoTableauDeBord")
+
+
+def tableau_de_bureau(dossier):
+    """DemoTableauDeBord, copié dans ce dossier, sa fenêtre réglée « de bureau » — rien d'autre n'y change. Rend le projet."""
+    d = os.path.join(str(dossier), "DemoTableauDeBord")
+    shutil.copytree(TABLEAU, d)
+    modele = json.loads(lit(d, "ihm", "principale", "vue.ihm.json"))
+    modele["window"]["kind"] = "desktop"
+    with open(os.path.join(d, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+        json.dump(modele, f, ensure_ascii=False, indent=2)
+    return d
+
+
+@a_l_ecran
+def test_le_tableau_de_bord_dans_une_fenetre_de_bureau(poste, ecran, tmp_path):
+    """DemoTableauDeBord, l'exemple des cadrans, dont on règle la fenêtre « de bureau » sans rien y changer d'autre. Le
+    projet se vérifie sans une remarque et se compile ; sa fenêtre, sombre comme la vue le demande, dessine chacune de ses
+    formes : le cadran, les grands afficheurs, la barre à seuil, le réservoir, le bouton rotatif, le bouton lumineux, la
+    bascule, le voyant carré. Le programme y vit comme dans un navigateur : le régime rejoint la consigne ; à fond — Fin,
+    au clavier, sur le bouton rotatif —, la température passe le seuil et le voyant s'allume ; le ventilateur la fait
+    retomber ; le moteur coupé ralentit ; « Faire le plein » remplit le réservoir ; « Arrêter » finit la boucle, et la
+    fenêtre se ferme avec le programme."""
+    d = tableau_de_bureau(tmp_path)
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    v = vue_json(d)
+    assert (v["title"], v["w"], v["h"], v["theme"], v["stop"], v["desktop"], v["drawn"], v["own"]) == ("Tableau de bord", 1000, 520, "dark", "v5", True, True, [])
+    assert all("fallback" not in x for x in v["items"])
+    p = joue(ecran, tmp_path / "joue", exe, """
+        voir:regime=30.0 RPS
+        voir:surchauffe=non
+        attendre:150
+        etat:croisiere
+        capture:croisiere
+        touche:Tab
+        voir:#clavier=consigne
+        touche:Fin
+        voir:consigne=55.0 RPS
+        voir:surchauffe=oui
+        etat:chaud
+        clic:ventilateur
+        voir:ventilateur=tourne
+        voir:surchauffe=non
+        clic:marche
+        voir:marche=Marche (éteint)
+        voir:regime=0.0 RPS
+        etat:coupe
+        clic:plein
+        voir:niveau=100 %
+        clic:arreter
+    """)
+    assert p.code == 0 and p.manques == [], p.erreurs
+    assert p.reglages == ["consigne = 55", "ventilateur = true", "marche = false", "plein = true (armé)", "arrêter = true (armé)"], p.reglages
+    croisiere, chaud, coupe = (p.etat(nom) for nom in ("croisiere", "chaud", "coupe"))
+    assert (croisiere["title"], croisiere["window"]["w"], croisiere["window"]["h"], croisiere["scale"]) == ("Tableau de bord", 1000, 520, 1)
+    assert {nom: x["form"] for nom, x in croisiere["items"].items()} == {
+        "titre": "label", "carte1": "frame", "regime": "gauge", "carte2": "frame", "vitesse": "big", "carte3": "frame", "temperature": "big", "seuil": "bar", "carte4": "frame",
+        "niveau": "tank", "carte5": "frame", "consigne": "knob", "marche": "lit", "plein": "button", "ventilateur": "rocker", "surchauffe": "led", "arreter": "button"}
+    # Chacun à la place et à la taille que la vue lui donne : un libellé caché ne prend pas de place.
+    assert [croisiere["items"][nom]["rect"] for nom in ("regime", "niveau", "consigne", "seuil")] == [[40, 80, 240, 230], [840, 80, 110, 230], [40, 360, 150, 130], [550, 240, 230, 31]]
+    dit = croisiere["said"]
+    nombre = lambda texte, unite: float(re.fullmatch(r"(-?[\d.]+)" + re.escape(unite), texte).group(1))
+    assert (dit["consigne"], dit["marche"], dit["ventilateur"], dit["surchauffe"]) == ("30.0 RPS", "Marche (allumé)", "à l'arrêt", "non")
+    assert abs(nombre(dit["vitesse"], " m/s") - 30 * 0.478) <= 0.11 and 20 < nombre(dit["temperature"], " °C") < 95 and 90 < nombre(dit["niveau"], " %") <= 100
+    # Les échelles : la zone rouge du cadran, le seuil de la barre et ses deux graduations, les deux zones du réservoir.
+    _, sombre = themes_de_l_editeur()
+    rouge, bleu, vert, orange = ("#%02x%02x%02x" % sombre[nom] for nom in ("err", "t-i32", "t-bool", "led-amber"))
+    echelles = croisiere["scales"]
+    assert sorted(echelles) == ["consigne", "niveau", "regime", "seuil"]
+    assert (echelles["regime"]["from"], echelles["regime"]["to"], echelles["regime"]["zones"], echelles["regime"]["color"]) == (0, 55, [[45, 55, rouge]], vert)
+    assert (echelles["seuil"]["texts"], echelles["seuil"]["mark"], echelles["seuil"]["zones"], echelles["seuil"]["color"]) == (["0", "120"], 95, [[95, 120, rouge]], orange)
+    assert (echelles["niveau"]["zones"], echelles["niveau"]["color"]) == ([[0, 20, rouge], [20, 100, bleu]], bleu)
+    assert echelles["regime"]["part"] == pytest.approx(30 / 55, abs=0.002) and echelles["consigne"]["part"] == pytest.approx(30 / 55)
+    # À fond : la température a passé le seuil, la barre a pris la couleur de sa zone.
+    assert nombre(chaud["said"]["temperature"], " °C") > 95 and chaud["scales"]["seuil"]["color"] == rouge and chaud["said"]["consigne"] == "55.0 RPS"
+    assert coupe["said"]["marche"] == "Marche (éteint)" and nombre(coupe["said"]["niveau"], " %") < 100
+    # La vue est sombre : son fond, le cadran de la couleur qu'on lui nomme — le vert du thème sombre —, et pas un pixel
+    # des couleurs du thème clair là où elles diffèrent.
+    image = p.image("croisiere")
+    clair = themes_de_l_editeur()[0]
+    assert image.pixel(5, 5) == sombre["paper"] and clair["paper"] != sombre["paper"]
+    assert compte(image, (40, 80, 240, 230), sombre["t-bool"]) > 400 and compte(image, (40, 80, 240, 230), sombre["err"]) > 100
+    assert compte(image, (0, 0, 1000, 520), clair["paper"]) == 0
+
+
+# Les polices que la fenêtre cherche sous Linux, dans l'ordre (resources/desktop_transport.cpp) : la demi-grasse des libellés,
+# puis la grasse des grands nombres.
+DEMI_GRASSES = ["/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+GRASSES = ["/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+
+
+@a_l_ecran
+def test_les_grands_nombres_sont_en_gras(tout, ecran, tmp_path):
+    """Le nombre d'un grand afficheur et celui d'un cadran sont en gras dans la page (font-weight : 700), plus gras que les
+    libellés (600) : la fenêtre charge pour eux la police grasse du poste, à côté de la demi-grasse. Sans elle — ou quand
+    un essai impose la demi-grasse —, la demi-grasse en tient lieu : les libellés ne changent pas d'un point, les grands
+    nombres maigrissent."""
+    elements = [{"id": "grand", "kind": "big", "var": "s_pct", "x": 40, "y": 100, "w": 200},
+                {"id": "cadran", "kind": "gauge", "var": "s_pct", "x": 300, "y": 100, "max": 100}]
+    scenario = "voir:grand=40\nattendre:150\netat:vu\ncapture:vu\nfermer"
+    demi = next((p for p in DEMI_GRASSES if os.path.exists(p)), None)
+    grasse = next((p for p in GRASSES if os.path.exists(p)), None)
+    libre = joue(ecran, tmp_path / "libre", tout.exe, scenario, vue=vue_de(tout, elements))
+    assert libre.code == 0, libre.erreurs
+    faces = libre.etat("vu")["faces"]
+    assert faces["bold"] == os.path.basename(demi or "") and faces["heavy"] == os.path.basename(grasse or demi or ""), faces
+    if not demi or not grasse or demi == grasse:
+        pytest.skip("ce poste n'a pas une police grasse et une demi-grasse à distinguer")
+    imposee = joue(ecran, tmp_path / "imposee", tout.exe, scenario, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICE_GRAS": demi})
+    assert imposee.code == 0, imposee.erreurs
+    assert imposee.etat("vu")["faces"] == dict(faces, heavy=faces["bold"]), imposee.etat("vu")["faces"]
+    papier = themes_de_l_editeur()[0]["paper"]
+    grasses, maigres = libre.image("vu"), imposee.image("vu")
+
+    def points(image, boite):
+        return [(x, y, image.pixel(x, y)) for x in range(boite[0], boite[0] + boite[2]) for y in range(boite[1], boite[1] + boite[3]) if image.pixel(x, y) != papier]
+
+    # Les deux libellés, demi-gras des deux côtés : les mêmes points. Le nombre du grand afficheur, sous son libellé, et celui
+    # du cadran, sous son centre : plus d'encre en gras.
+    for libelle in ((40, 100, 200, 17), (300, 100, 200, 17)):
+        assert points(grasses, libelle) == points(maigres, libelle) and len(points(grasses, libelle)) > 20, libelle
+    for nombre in ((40, 120, 200, 44), (370, 228, 60, 28)):
+        assert len(points(grasses, nombre)) > 1.03 * len(points(maigres, nombre)) > 100, (nombre, len(points(grasses, nombre)), len(points(maigres, nombre)))
+
+
+@a_l_ecran
+def test_un_texte_coupe_sans_police_du_systeme(tout, ecran, tmp_path):
+    """Un texte trop long pour sa place est coupé, trois points à la fin : le caractère « … » — ou trois points, là où la
+    police ne l'a pas. C'est le cas de la police incluse de Dear ImGui, que la fenêtre prend sur un poste qui n'a aucune de
+    celles qu'elle cherche (« aucune », dans les variables d'environnement qui nomment une police, pour l'essayer ici) :
+    « … » s'y dessinerait « ? ». La vue s'y joue comme ailleurs."""
+    sans = {"FILAIRE_BUREAU_POLICE": "aucune", "FILAIRE_BUREAU_POLICE_GRAS": "aucune", "FILAIRE_BUREAU_POLICE_FIXE": "aucune"}
+    scenario = "voir:v_entier=7\nclic:marche\nvoir:v_marche=en marche\nattendre:100\netat:vu\nfermer"
+    avec = joue(ecran, tmp_path / "avec", tout.exe, scenario)
+    seule = joue(ecran, tmp_path / "sans", tout.exe, scenario, env=sans)
+    assert avec.code == 0 and seule.code == 0, (avec.erreurs, seule.erreurs)
+    assert seule.etat("vu")["dots"] == "..." and seule.etat("vu")["said"] == avec.etat("vu")["said"] and seule.reglages == avec.reglages == ["marche = true", "arrêter = true"]
+    assert seule.etat("vu")["faces"] == {"regular": "", "bold": "", "heavy": "", "mono": ""}, seule.etat("vu")["faces"]
+    if avec.etat("vu")["dots"] != "…":
+        pytest.skip("ce poste n'a aucune des polices que la fenêtre cherche : elle y prend déjà la police incluse")
 
 
 @avec_sdl

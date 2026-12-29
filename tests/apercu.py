@@ -85,6 +85,9 @@ même fenêtre, après la 0.62).
 docs/tableau-de-bord.png : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue sombre : le cadran du régime,
 l'aiguille au bord de sa zone rouge, la vitesse et la température en grands chiffres, la barre à seuil, le réservoir, le
 bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le voyant carré (après la 0.62).
+docs/tableau-de-bord-bureau.png : le même tableau de bord, au même instant, dans une fenêtre de bureau : une copie de
+l'exemple dont la fenêtre est réglée « de bureau », que le programme dessine lui-même, sans navigateur (les cadrans dans la
+fenêtre de bureau, après la 0.62). Sautée sans écran virtuel ou sans la SDL3 du poste, comme docs/vue-bureau.png.
 docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran sur
 les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
@@ -105,6 +108,7 @@ portent leur marque, le projet choisi (après la 0.62).
 
 Usage : python3 tests/apercu.py (sans le Chromium de Playwright : FILAIRE_CHROMIUM=<chrome>, comme pour les essais)
 """
+import json
 import math
 import os
 import re
@@ -116,7 +120,7 @@ import zlib
 
 from playwright.sync_api import sync_playwright
 
-from harness import ROOT, Server, chromium_des_essais
+from harness import BINARY, DEV_ARGS, ROOT, Server, chromium_des_essais
 from test_core import make_project, node, wire
 from test_ui import center, new_project, pin, place, unfold
 from test_ui_structures import at, drag, set_value, spot
@@ -1210,6 +1214,39 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     finally:
         if programme.poll() is None:
             programme.kill()
+    # Le même tableau de bord dans une fenêtre de bureau (après la 0.62) : une copie de l'exemple, hors du workspace, dont la
+    # fenêtre est réglée « de bureau » — rien d'autre n'y change. Le programme la dessine lui-même, sans navigateur, et joue
+    # le scénario de la capture d'avant : la consigne tournée à 45 au clavier — Tab mène au bouton rotatif, Page précédente
+    # ajoute dix pas —, l'aiguille au bord de la zone rouge ; un clic à côté de tout retire le trait du clavier. Deux pixels
+    # par point, sur un écran assez grand pour une fenêtre de 2000 × 1040.
+    if not (shutil.which("xvfb-run") and shutil.which("openbox") and SDL):
+        print("capture sautée : docs/tableau-de-bord-bureau.png — il y faut xvfb, openbox et la SDL3 du poste (tools/construire-sdl.sh)")
+    else:
+        dossier = "/tmp/filaire/tableau-bureau"
+        projet = os.path.join(dossier, "DemoTableauDeBord")
+        if os.path.isdir(projet):
+            shutil.rmtree(projet)
+        shutil.copytree(os.path.join(ROOT, "examples", "DemoTableauDeBord"), projet)
+        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), encoding="utf-8") as f:
+            modele = json.load(f)
+        modele["window"]["kind"] = "desktop"
+        with open(os.path.join(projet, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+            json.dump(modele, f, ensure_ascii=False, indent=2)
+        compile_ = subprocess.run([BINARY, "build", *DEV_ARGS, projet], capture_output=True, text=True, timeout=900)
+        assert compile_.returncode == 0, compile_.stdout + compile_.stderr
+        with open(os.path.join(dossier, "scenario.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join([
+                "voir:regime=30.0 RPS", "touche:Tab", "voir:#clavier=consigne", "touche:PagePréc", "touche:PagePréc", "touche:PagePréc",
+                "voir:consigne=45.0 RPS", "voir:regime=45.0 RPS", "clic:#fenetre@0.99,0.99", "attendre:300",
+                "capture:" + os.path.join(dossier, "fenetre.bmp"),
+                "clic:arreter"]) + "\n")                                                                   # la boucle finit, et la fenêtre se ferme
+        joue = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 2560x1600x24", "bash", "-c", 'openbox >/dev/null 2>&1 & sleep 0.7; "$@"', "_",
+                               os.path.join(projet, "build", "bin", "DemoTableauDeBord")], capture_output=True, text=True, timeout=180,
+                              env=dict(os.environ, FILAIRE_BUREAU_SCRIPT="@" + os.path.join(dossier, "scenario.txt"), FILAIRE_BUREAU_ECHELLE="2"))
+        assert joue.returncode == 0 and "scénario" not in joue.stderr, joue.stderr
+        out = os.path.join(ROOT, "docs", "tableau-de-bord-bureau.png")
+        png_d_un_bmp(os.path.join(dossier, "fenetre.bmp"), out)
+        print("capture écrite :", out)
     # Leur fiche : l'onglet « Vue web » de DemoTableauDeBord, le cadran « regime » choisi — la palette et ses formes, la vue
     # sombre sur le canevas, et la fiche du cadran, descendue jusqu'aux réglages de son échelle : la couleur, la valeur en
     # chiffres, les graduations, les divisions, le repère, les zones de couleur. La fenêtre de la capture est plus large de

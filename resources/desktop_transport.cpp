@@ -21,8 +21,9 @@
 // FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images), FILAIRE_BUREAU_VUE (un fichier vue.json lu à la place
 // de celui du programme), FILAIRE_BUREAU_ICONE (un fichier d'icône lu à la place de celui de la vue),
 // FILAIRE_BUREAU_ECHELLE, FILAIRE_BUREAU_THEME, FILAIRE_BUREAU_POLICE, FILAIRE_BUREAU_POLICE_GRAS et
-// FILAIRE_BUREAU_POLICE_FIXE (un fichier de police), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour finir
-// quand on ferme la fenêtre), comme la fenêtre web.
+// FILAIRE_BUREAU_POLICE_FIXE (un fichier de police ; « aucune » : la police incluse de Dear ImGui, celle d'un poste qui
+// n'a aucune des polices cherchées), et FILAIRE_IHM_STOP_MS (ce qu'on laisse au diagramme pour finir quand on ferme la
+// fenêtre), comme la fenêtre web.
 
 #include "desktop_transport.h"
 
@@ -538,9 +539,9 @@ std::vector<std::string> stylesFor(const Types& types, const std::string& type, 
     std::vector<std::string> out;
     const std::vector<std::string> plots = control ? std::vector<std::string>() : plotStyles(types, type);
     const Split s = splitType(type);
-    if (type == "bool") out = control ? std::vector<std::string>{"button", "switch", "check"} : std::vector<std::string>{"led", "check"};
+    if (type == "bool") out = control ? std::vector<std::string>{"button", "switch", "check", "rocker", "toggle", "lit"} : std::vector<std::string>{"led", "check"};
     else if (isNumberType(type)) {
-        out = control ? std::vector<std::string>{"field", "slider"} : std::vector<std::string>{"field", "bar"};
+        out = control ? std::vector<std::string>{"field", "slider", "knob"} : std::vector<std::string>{"field", "bar", "gauge", "tank", "thermo", "big"};
         out.insert(out.end(), plots.begin(), plots.end());
     } else if (isScalarEnum(types, type)) out = {control ? "select" : "field"};
     else if (isScalarCluster(types, type)) {
@@ -561,6 +562,30 @@ std::string styleOf(const Types& types, const std::string& type, bool control, c
 {
     const std::vector<std::string> styles = stylesFor(types, type, control);
     return std::find(styles.begin(), styles.end(), wanted) != styles.end() ? wanted : styles.front();
+}
+
+// Un bouton porte son nom : il n'a pas de libellé au-dessus de lui (elements.js, isKey).
+bool isKey(const std::string& style) { return style == "button" || style == "lit"; }
+
+// Une barre, une glissière sont couchées, ou debout (« dir » : « v ») ; un réservoir, un thermomètre sont toujours debout
+// (elements.js, isUpright).
+bool isUpright(const std::string& style, const JsonValue& props)
+{
+    return style == "tank" || style == "thermo" || ((style == "bar" || style == "slider") && textOf(props, "dir") == "v");
+}
+
+// Les formes qui ont une échelle la montrent graduée d'office (« scale »), sauf une barre, qui ne l'est que si on le
+// demande (elements.js, hasScale et scaleShown).
+bool scaleShown(const std::string& style, const JsonValue& props)
+{
+    if (style != "bar" && style != "gauge" && style != "tank" && style != "thermo" && style != "knob") return false;
+    return flagOf(props, "scale", style != "bar");
+}
+
+// Les formes qui prennent la couleur qu'on leur règle (« color ») à la place de celle de leur type (elements.js, isTinted).
+bool isTinted(const std::string& style)
+{
+    return style == "bar" || style == "gauge" || style == "tank" || style == "thermo" || style == "knob" || style == "big";
 }
 
 // --- La vue ----------------------------------------------------------------------------------------------------------
@@ -645,7 +670,8 @@ bool isDecorKind(const std::string& kind)
 
 bool isFormKind(const std::string& kind)
 {
-    static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy"};
+    static const char* const kForms[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
+                                         "rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"};
     for (const char* form : kForms)
         if (kind == form) return true;
     return false;
@@ -660,7 +686,9 @@ bool sampleOf(const std::string& kind, std::string& type, bool& control)
         const char* type;
         bool control;
     } kSamples[] = {{"button", "bool", true}, {"switch", "bool", true}, {"check", "bool", true}, {"led", "bool", false}, {"field", "f64", true}, {"slider", "f64", true},
-                    {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false}};
+                    {"bar", "f64", false},    {"text", "string", false}, {"list", "f64[]", false}, {"chart", "f64", false}, {"graph", "f64[]", false}, {"xy", "c64[]", false},
+                    {"rocker", "bool", true}, {"toggle", "bool", true}, {"lit", "bool", true}, {"knob", "f64", true}, {"gauge", "f64", false}, {"tank", "f64", false},
+                    {"thermo", "f64", false}, {"big", "f64", false}};
     for (const auto& sample : kSamples) {
         if (kind != sample.kind) continue;
         type = sample.type;
@@ -680,7 +708,9 @@ std::string formName(const std::string& kind, bool control)
         const char* kind;
         const char* name;
     } kNames[] = {{"button", "Bouton"}, {"switch", "Interrupteur"}, {"check", "Case à cocher"}, {"led", "Voyant"}, {"slider", "Glissière"}, {"bar", "Barre"}, {"select", "Liste déroulante"},
-                  {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"}};
+                  {"list", "Liste"},    {"group", "Groupe"},        {"chart", "Graphe déroulant"}, {"graph", "Graphe"}, {"xy", "Graphe XY"},
+                  {"rocker", "Interrupteur à bascule"}, {"toggle", "Interrupteur à levier"}, {"lit", "Bouton lumineux"}, {"knob", "Bouton rotatif"}, {"gauge", "Cadran"},
+                  {"tank", "Réservoir"}, {"thermo", "Thermomètre"}, {"big", "Grand afficheur"}};
     for (const auto& entry : kNames)
         if (kind == entry.kind) return entry.name;
     return kind;
@@ -715,8 +745,24 @@ void defaultSize(const Types& types, Item& it)
     } else {
         const std::string& type = it.v->type;
         if (type == "bool") w = it.style == "button" ? 120.0f : 150.0f;
-        else if (isNumberType(type)) w = it.style == "slider" || it.style == "bar" ? 200.0f : 150.0f;
-        else if (isScalarEnum(types, type)) w = 170;
+        else if (isNumberType(type)) {
+            // Un cadran, un bouton rotatif, un réservoir, un thermomètre ont leur taille ; ce qui est debout, la sienne.
+            static const struct {
+                const char* style;
+                float w;
+                float h;
+            } kSizes[] = {{"gauge", 200, 172}, {"knob", 150, 150}, {"tank", 110, 190}, {"thermo", 90, 200}, {"big", 180, 0}};
+            w = it.style == "slider" || it.style == "bar" ? 200.0f : 150.0f;
+            if (isUpright(it.style, it.props)) {
+                w = 80;
+                h = 180;
+            }
+            for (const auto& size : kSizes) {
+                if (it.style != size.style) continue;
+                w = size.w;
+                h = size.h;
+            }
+        } else if (isScalarEnum(types, type)) w = 170;
         else if (isScalarCluster(types, type)) w = 230;
         else if (type == "string") {
             const bool tall = numberOf(it.props, "lines", 1) > 1;
@@ -1030,18 +1076,15 @@ bool readable(const std::string& path)
     return f != nullptr;
 }
 
-// La première police de la liste qui se trouve sur le poste ; la police d'ImGui (vectorielle, incluse) si aucune n'y est.
+// La première police de la liste qui se trouve sur le poste, dans out ; faux, et out intact, si aucune n'y est.
 // extras : des polices dont les caractères s'ajoutent aux siens (des symboles qu'elle n'a pas), si elles s'y trouvent.
-Face loadFace(const char* forced, const std::vector<std::string>& candidates, const std::vector<std::string>& extras)
+bool faceFrom(const std::vector<std::string>& paths, const std::vector<std::string>& extras, Face& out)
 {
     ImGuiIO& io = ImGui::GetIO();
-    Face face;
-    std::vector<std::string> paths;
-    if (const char* wanted = std::getenv(forced); wanted && *wanted) paths.push_back(wanted);
-    paths.insert(paths.end(), candidates.begin(), candidates.end());
     for (const std::string& path : paths) {
         if (!readable(path)) continue;
         if (ImFont* font = io.Fonts->AddFontFromFileTTF(path.c_str())) {
+            Face face;
             face.font = font;
             face.path = path;
             fontMetrics(path, face);
@@ -1051,10 +1094,25 @@ Face loadFace(const char* forced, const std::vector<std::string>& candidates, co
                 merged.MergeMode = true;   // dans la police qui vient d'être ajoutée
                 io.Fonts->AddFontFromFileTTF(extra.c_str(), 0.0f, &merged);
             }
-            return face;
+            out = face;
+            return true;
         }
     }
-    face.font = io.Fonts->AddFontDefaultVector();
+    return false;
+}
+
+// La police que dit cette variable d'environnement, sinon la première de la liste que le poste a, sinon celle d'ImGui.
+// « aucune », dans la variable : celle d'ImGui, sans chercher.
+Face loadFace(const char* forced, const std::vector<std::string>& candidates, const std::vector<std::string>& extras)
+{
+    Face face;
+    std::vector<std::string> paths;
+    const char* wanted = std::getenv(forced);
+    const bool none = wanted && std::string(wanted) == "aucune";   // un essai veut la police incluse
+    if (wanted && *wanted) paths.push_back(wanted);
+    paths.insert(paths.end(), candidates.begin(), candidates.end());
+    if (none) paths.clear();
+    if (!faceFrom(paths, extras, face)) face.font = ImGui::GetIO().Fonts->AddFontDefaultVector();
     return face;
 }
 
@@ -1103,7 +1161,8 @@ struct Ctx {
     ImVec2 o{0, 0};         // le coin de la zone
     const Palette* c = nullptr;
     Face regular;
-    Face bold;
+    Face bold;              // la demi-grasse (600) : un libellé, un bouton, un titre
+    Face heavy;             // la grasse (700) : le nombre d'un grand afficheur, celui d'un cadran
     Face mono;
     Face tall;              // la police à chasse fixe, dans les lignes d'un texte de plusieurs lignes
     bool inert = false;     // le diagramme a fini : plus rien ne se règle
@@ -1190,16 +1249,21 @@ std::size_t charBytes(const std::string& s, std::size_t at)
     return (std::min)(n, s.size() - at);
 }
 
+// Ce qui finit un texte coupé : le caractère « … » ; trois points pour une police qui ne l'a pas — la police incluse de
+// Dear ImGui, sur un poste qui n'a aucune de celles qu'on cherche —, où il se dessinerait « ? ».
+const char* dotsOf(const Face& f) { return f.font->IsGlyphInFont(0x2026) ? "…" : "..."; }
+
 // Le texte coupé à cette largeur, trois points à la fin (text-overflow: ellipsis).
 std::string fitted(const Ctx& g, const Face& f, float css, const std::string& s, float width)
 {
     if (width <= 0 || textWidth(g, f, css, s) <= width) return s;
+    const char* dots = dotsOf(f);
     std::string cut = s;
     while (!cut.empty()) {
         dropLast(cut);
-        if (textWidth(g, f, css, cut + "…") <= width) break;
+        if (textWidth(g, f, css, cut + dots) <= width) break;
     }
-    return cut + "…";
+    return cut + dots;
 }
 
 // Un texte d'une ligne, dans une boîte de ligne de hauteur « line » (0 : celle de la police) ; align : 0 à gauche, 1 au
@@ -1267,6 +1331,100 @@ void focusRing(const Ctx& g, float x, float y, float w, float h, float offset = 
     g.dl->AddRectFilled({a.x, b.y - t}, b, c);
     g.dl->AddRectFilled({a.x, a.y + t}, {a.x + t, b.y - t}, c);
     g.dl->AddRectFilled({b.x - t, a.y + t}, {b.x, b.y - t}, c);
+}
+
+// --- Ce que la page dessine en SVG — un cadran, un bouton rotatif — : des arcs, des traits obliques, des textes posés sur
+// leur ligne de base. Rien n'y suit les pixels de la fenêtre : tout y est lissé. --------------------------------------
+
+constexpr double kPi = 3.14159265358979323846;
+
+// Un point du modèle, dans la fenêtre, sans l'arrondir.
+ImVec2 spot(const Ctx& g, float x, float y) { return {g.o.x + x * g.k, g.o.y + y * g.k}; }
+
+// Le bout arrondi d'un trait (stroke-linecap: round) : un demi-disque autour de ce point de la fenêtre, tourné vers cet
+// angle — en radians, comme Dear ImGui les compte : 0 vers la droite, π/2 vers le bas. Il prolonge le trait sans le
+// recouvrir : sur une commande estompée, le bout ne se voit pas plus que le reste.
+void roundCap(const Ctx& g, ImVec2 at, float radius, float towards, ImU32 color)
+{
+    g.dl->PathArcTo(at, radius, towards - IM_PI / 2, towards + IM_PI / 2, (std::max)(6, static_cast<int>(radius * 2)));
+    g.dl->PathFillConvex(col(color));
+}
+
+// Un trait d'un point du modèle à un autre, de cette épaisseur ; round : ses bouts sont arrondis.
+void stroke(const Ctx& g, float x0, float y0, float x1, float y1, float width, ImU32 color, bool round = false)
+{
+    ImVec2 a = spot(g, x0, y0);
+    ImVec2 b = spot(g, x1, y1);
+    const float t = (std::max)(1.0f, width * g.k);
+    const float dx = b.x - a.x;
+    const float dy = b.y - a.y;
+    const float length = std::sqrt(dx * dx + dy * dy);
+    if (length <= 0) return;
+    const bool thin = t < 3;   // un trait fin : ses bouts arrondis le prolongent d'une demi-épaisseur, sans qu'on voie leur rondeur
+    if (round && thin) {
+        const float more = t / 2 / length;
+        a = {a.x - dx * more, a.y - dy * more};
+        b = {b.x + dx * more, b.y + dy * more};
+    }
+    g.dl->PathLineTo(a);
+    g.dl->PathLineTo(b);
+    g.dl->PathStroke(col(color), t);
+    if (!round || thin) return;
+    const float towards = std::atan2(dy, dx);
+    roundCap(g, b, t / 2, towards, color);
+    roundCap(g, a, t / 2, towards + IM_PI, color);
+}
+
+// Un arc de cercle autour d'un point du modèle, d'un angle à l'autre dans le sens des aiguilles d'une montre — en degrés,
+// 0 vers le haut, comme la page les compte (web/js/scale.js) —, d'un trait de cette épaisseur ; round : ses bouts sont
+// arrondis.
+void arc(const Ctx& g, float cx, float cy, float r, double from, double to, float width, ImU32 color, bool round = false)
+{
+    if (!(to > from) || r <= 0) return;
+    const ImVec2 c = spot(g, cx, cy);
+    const float radius = r * g.k;
+    const float t = (std::max)(1.0f, width * g.k);
+    const float a0 = static_cast<float>((from - 90) * kPi / 180);
+    const float a1 = static_cast<float>((to - 90) * kPi / 180);
+    g.dl->PathArcTo(c, radius, a0, a1, (std::max)(2, static_cast<int>(std::ceil((a1 - a0) * radius / 2.5f))));
+    g.dl->PathStroke(col(color), t);
+    if (!round) return;
+    roundCap(g, {c.x + radius * std::cos(a1), c.y + radius * std::sin(a1)}, t / 2, a1 + IM_PI / 2, color);
+    roundCap(g, {c.x + radius * std::cos(a0), c.y + radius * std::sin(a0)}, t / 2, a0 - IM_PI / 2, color);
+}
+
+// Un disque, autour d'un point du modèle.
+void disc(const Ctx& g, float cx, float cy, float r, ImU32 color)
+{
+    const float radius = r * g.k;
+    g.dl->AddCircleFilled(spot(g, cx, cy), radius, col(color), (std::max)(12, static_cast<int>(radius * 2.5f)));
+}
+
+// La ligne de base d'un texte de ce corps, centré dans une ligne de hauteur « line » dont le haut est à « top », en pixels
+// du modèle : où elle tombe dans la fenêtre, sur un pixel entier (comme textTop).
+float baselineIn(const Ctx& g, const Face& f, float css, float top, float line)
+{
+    const float size = g.size(f, css);
+    return std::floor(g.o.y + top * g.k + (line * g.k - size) / 2) + std::floor(f.rise * size + 0.5f);
+}
+
+// La ligne de base d'un texte d'un dessin, donnée en pixels du modèle : où elle tombe dans la fenêtre, sur un pixel entier.
+// central : la hauteur donnée est celle du milieu de ses lettres (dominant-baseline: central), non de leur ligne de base.
+float baselineAt(const Ctx& g, const Face& f, float css, float y, bool central = false)
+{
+    const float lift = central ? (f.rise - 0.5f) * g.size(f, css) : 0.0f;
+    return std::floor(g.o.y + y * g.k + lift + 0.5f);
+}
+
+// Un texte posé sur sa ligne de base, donnée en pixels de la fenêtre ; anchor : 0, il commence en x ; 1, il y est centré ;
+// 2, il y finit (text-anchor).
+void textOn(const Ctx& g, const Face& f, float css, float x, float baseline, ImU32 color, const std::string& s, int anchor = 0)
+{
+    if (s.empty()) return;
+    const float size = g.size(f, css);
+    const float tw = anchor == 0 ? 0.0f : f.font->CalcTextSizeA(size, FLT_MAX, 0.0f, s.c_str(), s.c_str() + s.size()).x;
+    const float px = g.o.x + x * g.k - (anchor == 1 ? tw / 2 : anchor == 2 ? tw : 0.0f);
+    g.dl->AddText(f.font, size, {std::floor(px + 0.5f), baseline - f.font->GetFontBaked(size)->Ascent}, col(color), s.c_str(), s.c_str() + s.size());
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -2135,6 +2293,229 @@ JsonValue jsonOf(const std::string& text)
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
+// L'échelle d'un élément gradué : une barre, un réservoir, un thermomètre, un cadran, un bouton rotatif (web/js/scale.js)
+// ----------------------------------------------------------------------------------------------------------------------
+//
+// Ses bornes, ses graduations, ses zones de couleur, la place d'une valeur le long d'une barre ou sur l'arc d'un cadran :
+// les calculs de la page, repris un à un. Là où scale.js change, ceci change avec lui : tests/test_vue_bureau.py demande à
+// scale.js, sous Node, ce que la fenêtre doit trouver.
+
+// Math.round : à l'entier le plus proche, une moitié vers le haut (-2,5 donne -2).
+double jsRound(double x)
+{
+    const double below = std::floor(x);
+    return x - below >= 0.5 ? below + 1 : below;
+}
+
+// Number(v.toPrecision(12)) : un pas se compte en décimal — 51 pas de 0,05 font 2,55, pas 2,5500000000000003.
+double twelveDigits(double v)
+{
+    if (!std::isfinite(v)) return v;
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "%.12g", v);
+    return std::strtod(buf, nullptr);
+}
+
+// Un nombre réglé dans une fiche, ou rien (numberOf) : un nombre fini, ou un texte qui en écrit un. Faux pour une clé
+// absente ou vide, un texte qui n'est pas un nombre, un nombre qui n'est pas fini ; « out » garde alors ce qu'il valait.
+bool saidNumber(const JsonValue* v, double& out)
+{
+    if (!v) return false;
+    double n = 0;
+    if (v->kind == JsonKind::Number) n = v->number;
+    else if (v->kind == JsonKind::String) {
+        const std::string word = trimmed(v->text);
+        std::size_t at = 0;
+        if (at < word.size() && (word[at] == '+' || word[at] == '-')) ++at;
+        const std::size_t end = numberEnd(word, at);
+        if (end == at || end != word.size() || word.find(',') != std::string::npos) return false;
+        n = std::strtod(word.c_str(), nullptr);
+    } else return false;
+    if (!std::isfinite(n)) return false;
+    out = n;
+    return true;
+}
+
+// Les bornes d'une échelle : celles qu'on a réglées (« min », « max ») ; sans bas, 0 ; sans haut, 100 — ou 100 de plus que
+// le bas, quand il est au-dessus. flat : le haut n'est pas au-dessus du bas, et rien ne s'y mesure.
+struct Range {
+    double from = 0;
+    double to = 100;
+    bool flat = false;
+};
+
+Range rangeOf(const JsonValue& props)
+{
+    Range r;
+    saidNumber(member(props, "min"), r.from);
+    r.to = r.from < 100 ? 100 : r.from + 100;
+    saidNumber(member(props, "max"), r.to);
+    r.flat = !(r.to > r.from);
+    return r;
+}
+
+// La part de l'échelle qu'une valeur atteint, de 0 à 1 ; 0 pour ce qui n'est pas un nombre.
+double partOf(const Range& r, double n)
+{
+    if (r.flat || !std::isfinite(n)) return 0;
+    return (std::min)(1.0, (std::max)(0.0, (n - r.from) / (r.to - r.from)));
+}
+
+// Une valeur ramenée dans les bornes, et à un pas compté depuis le bas ; entière, pour une variable entière.
+double stepped(const Range& r, double value, double step, bool integer)
+{
+    const auto bound = [&](double v) { return (std::min)(r.to, (std::max)(r.from, v)); };
+    double v = bound(std::isnan(value) ? 0 : value);
+    if (step > 0) v = bound(r.from + jsRound((v - r.from) / step) * step);
+    return integer ? jsRound(v) : twelveDigits(v);
+}
+
+// Un pas « rond » : 1, 2, 2,5 ou 5 fois une puissance de dix.
+bool roundStep(double step)
+{
+    if (!(step > 0) || !std::isfinite(step)) return false;
+    double m = step / std::pow(10.0, std::floor(std::log10(step)));
+    if (m >= 9.999999) m /= 10;
+    else if (m < 1) m *= 10;
+    for (const double x : {1.0, 2.0, 2.5, 5.0})
+        if (std::fabs(m - x) < 1e-9) return true;
+    return false;
+}
+
+bool nearWhole(double x) { return std::fabs(x - jsRound(x)) < 1e-9; }
+
+// Le nombre de divisions d'une échelle quand on ne le dit pas : parmi 5, 4, 6, 3 et 2, la première qui donne un pas rond
+// et des graduations qui en sont des multiples ; à défaut la première qui donne un pas rond ; à défaut 4. integer : les
+// valeurs sont entières, et un pas l'est aussi tant que l'échelle s'y prête ; faute de pas rond, une division par unité
+// jusqu'à dix unités, sinon la première qui tombe sur des entiers (divisionsOf).
+int divisionsOf(const Range& r, bool integer)
+{
+    const double span = r.to - r.from;
+    static const int kTries[] = {5, 4, 6, 3, 2};
+    const bool whole = integer && nearWhole(r.from) && nearWhole(span);
+    const auto fits = [&](int n) { return roundStep(span / n) && (!whole || nearWhole(span / n)); };
+    for (const int n : kTries)
+        if (fits(n) && nearWhole(r.from / (span / n))) return n;
+    for (const int n : kTries)
+        if (fits(n)) return n;
+    if (whole) {
+        if (span <= 10) return static_cast<int>(jsRound(span));
+        for (const int n : kTries)
+            if (nearWhole(span / n)) return n;
+    }
+    return 4;
+}
+
+// En combien de parts de petits traits partagent un pas : 5, 4 ou 2, la première qui donne un pas rond — et entier, pour
+// des valeurs entières. À défaut 5 ; aucun petit trait entre des entiers qui se suivent.
+int subdivisions(double step, bool integer)
+{
+    for (const int parts : {5, 4, 2})
+        if (roundStep(step / parts) && (!integer || nearWhole(step / parts))) return parts;
+    return integer ? 1 : 5;
+}
+
+// Les graduations d'une échelle : les valeurs des grands traits, les deux bouts compris ; celles des petits traits ; l'écart
+// entre deux grands traits. Une échelle plate n'en a pas.
+struct Marks {
+    std::vector<double> major;
+    std::vector<double> minor;
+    double step = 0;
+};
+
+// count : le nombre de divisions voulu, de 1 à 50 ; autre chose : au mieux (ticksOf).
+Marks marksOf(const Range& r, double count, bool integer)
+{
+    Marks t;
+    if (r.flat) return t;
+    const int n = count == std::floor(count) && count >= 1 && count <= 50 ? static_cast<int>(count) : divisionsOf(r, integer);
+    if (n < 1) {
+        // Une étendue d'un milliardième sur une variable entière : la page n'y trace que le haut.
+        t.major.push_back(r.to);
+        t.step = HUGE_VAL;
+        return t;
+    }
+    t.step = (r.to - r.from) / n;
+    for (int k = 0; k <= n; ++k) t.major.push_back(k == n ? r.to : r.from + k * t.step);
+    const int parts = subdivisions(t.step, integer);
+    for (int k = 0; k < n; ++k)
+        for (int j = 1; j < parts; ++j) t.minor.push_back(r.from + (k + static_cast<double>(j) / parts) * t.step);
+    return t;
+}
+
+// Le nombre de divisions qu'un élément demande (« ticks ») : Math.round(Number(ticks)), ou 0.
+double saidDivisions(const JsonValue& props)
+{
+    double n = 0;
+    return saidNumber(member(props, "ticks"), n) ? jsRound(n) : 0;
+}
+
+// Une graduation écrite : avec trois chiffres significatifs du pas, sans zéro de trop — 0, 13.8, 27.5, 41.3, 55 (tickText).
+std::string markText(double value, double step)
+{
+    if (!std::isfinite(value)) return std::string();
+    const int size = std::fabs(step) > 0 && std::isfinite(step) ? static_cast<int>(std::floor(std::log10(std::fabs(step)))) : 0;
+    std::string text = fixedText(value, (std::min)(12, (std::max)(0, 2 - size)));
+    if (text.find('.') != std::string::npos) {
+        while (!text.empty() && text.back() == '0') text.pop_back();
+        if (!text.empty() && text.back() == '.') text.pop_back();
+    }
+    return text == "-0" ? std::string("0") : text;
+}
+
+// Les zones de couleur d'une échelle (« zones » : [{ from, color }]) : chacune commence à « from » et va jusqu'à la
+// suivante, la dernière jusqu'en haut ; sous la première, l'élément garde sa couleur. Rangées et bornées à l'échelle ; ce
+// qui est mal écrit, vide ou hors de l'échelle est écarté ; de deux zones qui commencent au même endroit, la dernière
+// écrite l'emporte (zonesOf).
+struct Zone {
+    double from = 0;
+    double to = 0;
+    ImU32 color = 0;
+};
+
+std::vector<Zone> zonesOf(const Palette& c, const JsonValue& props, const Range& r)
+{
+    std::vector<Zone> out;
+    const JsonValue* said = member(props, "zones");
+    if (r.flat || !said || said->kind != JsonKind::Array) return out;
+    std::vector<Zone> list;
+    for (const JsonValue& z : said->items) {
+        if (z.kind != JsonKind::Object) continue;
+        Zone zone;
+        const JsonValue* color = member(z, "color");
+        if (!saidNumber(member(z, "from"), zone.from) || !color || color->kind != JsonKind::String || !saidColor(c, color->text, zone.color)) continue;
+        if (zone.from < r.to) list.push_back(zone);
+    }
+    std::stable_sort(list.begin(), list.end(), [](const Zone& a, const Zone& b) { return a.from < b.from; });
+    for (std::size_t k = 0; k < list.size(); ++k) {
+        const double from = (std::max)(r.from, list[k].from);
+        const double to = k + 1 < list.size() ? (std::min)(r.to, (std::max)(from, list[k + 1].from)) : r.to;
+        if (to > from) out.push_back({from, to, list[k].color});
+    }
+    return out;
+}
+
+// La couleur d'une valeur d'après les zones de son échelle : celle de la zone où elle tombe ; faux s'il n'y en a pas, et
+// « color » garde ce qu'il valait (zoneAt).
+bool zoneAt(const std::vector<Zone>& zones, double n, ImU32& color)
+{
+    bool found = false;
+    if (!std::isfinite(n)) return false;
+    for (const Zone& z : zones) {
+        if (n < z.from) continue;
+        color = z.color;
+        found = true;
+    }
+    return found;
+}
+
+// L'arc d'un cadran s'ouvre vers le bas : il tourne de 240°, de -120° à +120° autour du haut, dans le sens des aiguilles
+// d'une montre. L'angle d'une part de l'échelle, en degrés : 0 vers le haut (angleOf).
+constexpr double kSweep = 240;
+
+double angleOf(double part) { return (part - 0.5) * kSweep; }
+
+// ----------------------------------------------------------------------------------------------------------------------
 // L'état de la fenêtre
 // ----------------------------------------------------------------------------------------------------------------------
 
@@ -2162,8 +2543,9 @@ struct Part {
     bool down = false;          // un bouton tenu
     bool byKey = false;         // … par le clavier
     bool on = false;            // ce qu'un booléen montre
-    double number = 0;          // ce qu'une glissière montre pendant qu'on la tire
+    double number = 0;          // ce qu'une glissière, un bouton rotatif montrent pendant qu'on les tire
     bool dragging = false;
+    double before = 0;          // … et ce qu'un bouton rotatif valait quand on l'a pris
     bool open = false;          // une liste déroulante dépliée
     int row = 0;                // … et la ligne que le clavier y désigne
     float scroll = 0;           // ce qu'une liste doit défiler à sa prochaine image
@@ -2212,6 +2594,9 @@ struct State {
     std::map<std::string, Texture> images;  // les images de la vue, par nom de fichier
     std::map<std::string, JsonValue> defaults;   // la valeur de départ d'un type, lue une fois
     std::map<std::string, std::string> said;   // ce que chaque élément montre, pour les essais
+    std::map<std::string, std::string> scales; // ce que chaque élément gradué montre de son échelle, en JSON, pour eux aussi
+    std::string dots;                       // ce qui finit un texte coupé : « … », ou trois points
+    std::string faces;                      // les fichiers des quatre polices, en JSON, pour eux encore
     std::map<std::string, ImVec4> zones;    // où se trouve chaque partie qui se règle : là où les essais cliquent
     std::map<std::string, ImVec4> rects;    // la boîte de chaque élément dessiné, en pixels du modèle : x, y, largeur, hauteur
     float zoneK = 1;                        // l'échelle de la zone à la dernière image, et son coin
@@ -2616,7 +3001,8 @@ Edit editBox(const Ctx& g, State& st, const std::string& key, int rank, float x,
 constexpr float kLabelLine = 16.8f;   // .fe-label : 12 px, interligne 1,4
 constexpr float kBodyTop = 19.8f;     // le libellé, puis 3 px
 constexpr float kBoxH = 28;           // .fe-box
-constexpr float kBarH = 16;           // une barre : la ligne de son nombre (13 px à chasse fixe), plus haute que ses 14 px
+constexpr float kBarH = 16;           // une barre : la ligne de son nombre (13 px à chasse fixe), plus haute que ses 14 px ; celle que
+                                      // Cascadia Mono lui donne dans une page — 15 px avec DejaVu Sans Mono
 constexpr float kAreaH = 63;          // un champ de plusieurs lignes sans hauteur réglée : trois lignes
 constexpr float kListH = 92;          // une liste sans hauteur réglée (dans un groupe) : cinq lignes
 
@@ -2695,6 +3081,23 @@ void readout(const Ctx& g, State& st, const Spec& s, float x, float top, float w
 
 // --- Booléen : un bouton, un interrupteur, une case, un voyant --------------------------------------------------------
 
+// Le levier d'un interrupteur à levier, d'une seule pièce : son axe (un disque de 10 px), sa tige (6 px de large) et, 14 px
+// plus loin, sa boule (14 px) — vers le bas, ou vers le haut. Le contour est suivi dans le sens des aiguilles d'une montre :
+// le tour de l'axe d'un bord de la tige à l'autre, puis celui de la boule.
+void lever(const Ctx& g, float cx, float cy, bool up, ImU32 color)
+{
+    const float a = std::atan2(4.0f, 3.0f);                // où la tige quitte l'axe : à 3 px du milieu, sur un cercle de 5
+    const float b = std::atan2(std::sqrt(40.0f), 3.0f);    // où elle rejoint la boule : à 3 px du milieu, sur un cercle de 7
+    if (up) {
+        g.dl->PathArcTo(spot(g, cx, cy), 5 * g.k, -a, IM_PI + a, 18);
+        g.dl->PathArcTo(spot(g, cx, cy - 14), 7 * g.k, IM_PI - b, 2 * IM_PI + b, 24);
+    } else {
+        g.dl->PathArcTo(spot(g, cx, cy), 5 * g.k, IM_PI - a, 2 * IM_PI + a, 18);
+        g.dl->PathArcTo(spot(g, cx, cy + 14), 7 * g.k, -b, IM_PI + b, 24);
+    }
+    g.dl->PathFillConcave(col(color));
+}
+
 // L'action mécanique d'un booléen : celle qu'on a réglée, sinon celle de sa forme — un bouton s'arme au relâchement, les
 // autres commutent à l'appui. Sur une variable globale, que plusieurs tâches lisent, armer devient commuter au même
 // instant (elements.js, actionOf).
@@ -2746,18 +3149,37 @@ void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         return t;
     };
 
-    if (s.style == "button") {
-        // Le bouton porte son nom ; enfoncé, il descend de ses 3 px d'ombre et prend la couleur de son type.
-        const float top = y + (std::max)(0.0f, (h - 35) / 2);
+    if (s.style == "button" || s.style == "lit") {
+        // Le bouton porte son nom ; enfoncé, il descend de ses 3 px d'ombre et prend la couleur de son type. Un bouton
+        // lumineux porte en plus une lampe, qui dit sa valeur : vrai, il reste enfoncé, mais clair, sa lampe allumée de la
+        // couleur qu'il se donne (« color »), celle de son type sinon. Rien ne garde sa place à l'ombre d'un bouton
+        // lumineux : elle dépasse sous lui, comme dans la page.
+        const bool lamp = s.style == "lit";
+        const float top = y + (std::max)(0.0f, (h - (lamp ? 32.0f : 35.0f)) / 2);
         const Touch t = behave(x, top, w, 35);
         const bool sunk = p.on || (p.down && (p.byKey || t.hovered));
+        const bool full = sunk && !(lamp && p.on);   // plein de sa couleur : enfoncé — sauf le bouton lumineux allumé
         const float dy = sunk ? 3.0f : 0.0f;
         if (!sunk) box(g, x, top + 32, w, 3, tc, 0, 0);   // son ombre : les 3 px qui dépassent dessous
-        box(g, x, top + dy, w, 32, sunk ? tc : mix(tc, g.c->surface, 0.09f), tc, 2);
-        const std::string name = textOf(*s.props, "text", s.name);
-        text(g, g.bold, 13, 32, x + 12, top + dy, sunk ? g.c->onColor : g.c->ink, fitted(g, g.bold, 13, name, w - 24), 1, w - 24);
+        box(g, x, top + dy, w, 32, full ? tc : mix(tc, g.c->surface, 0.09f), tc, 2);
+        const std::string name = orElse(textOf(*s.props, "text"), s.name);
+        const ImU32 ink = full ? g.c->onColor : g.c->ink;
+        if (lamp) {
+            // La lampe (14 px), 8 px, puis le nom : ensemble, au milieu de ce que laissent le trait et ses 12 px de marge.
+            const float room = (std::max)(0.0f, w - 28);
+            const std::string shown = fitted(g, g.bold, 13, name, (std::max)(0.0f, room - 22));
+            const float start = x + 14 + (room - 22 - textWidth(g, g.bold, 13, shown)) / 2;
+            ImU32 glow = tc;
+            saidColor(*g.c, textOf(*s.props, "color"), glow);
+            const ImVec2 centre = spot(g, start + 7, top + dy + 16);
+            const float edge = g.T(1);
+            g.dl->AddCircleFilled(centre, 7 * g.k - edge, col(p.on ? glow : g.c->ledOff), 28);
+            g.dl->AddCircle(centre, 7 * g.k - edge / 2, col(g.c->ink), 28, edge);
+            text(g, g.bold, 13, 32, start + 22, top + dy, ink, shown);
+        } else text(g, g.bold, 13, 32, x + 12, top + dy, ink, fitted(g, g.bold, 13, name, w - 24), 1, w - 24);
         if (t.ring) focusRing(g, x, top + dy, w, 32, 2);
-        st.said[s.key] = name;
+        // Ce qu'un essai en lit : son nom ; et, pour un bouton lumineux, sa lampe.
+        st.said[s.key] = lamp ? name + (p.on ? " (allumé)" : " (éteint)") : name;
         return;
     }
     const std::string state = p.on ? textOf(*s.props, "onText", "vrai") : textOf(*s.props, "offText", "faux");
@@ -2770,6 +3192,32 @@ void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
         if (t.ring) focusRing(g, x, top, 46, 22, 2);
         stateX += 46 + 6;
         text(g, g.regular, 12.5f, 22, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 52));
+    } else if (s.style == "rocker") {
+        // Un interrupteur à bascule : deux moitiés de 26 px, « O » et « I », qu'un trait sépare ; celle de son état est
+        // pleine — grise pour « O », de la couleur de son type pour « I ».
+        const float top = y + (std::max)(0.0f, (h - 28) / 2);
+        const Touch t = behave(x, top, 58, 28);
+        box(g, x, top, 58, 28, g.c->surface, tc, 2);
+        if (p.on) box(g, x + 28, top + 2, 28, 24, tc, 0, 0);
+        else {
+            box(g, x + 2, top + 2, 26, 24, g.c->panel2, 0, 0);
+            box(g, x + 28, top + 2, 2, 24, tc, 0, 0);
+        }
+        text(g, g.bold, 12, 24, x + 2, top + 2, p.on ? g.c->slate : g.c->ink, "O", 1, 26);
+        text(g, g.bold, 12, 24, x + 30, top + 2, p.on ? g.c->onColor : g.c->slate, "I", 1, 26);
+        if (t.ring) focusRing(g, x, top, 58, 28, 2);
+        stateX += 58 + 6;
+        text(g, g.regular, 12.5f, 28, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 64));
+    } else if (s.style == "toggle") {
+        // Un interrupteur à levier : le levier pointe vers le bas, et vers le haut quand la valeur est vraie ; il prend alors
+        // la couleur de son type, et son boîtier s'en teinte.
+        const float top = y + (std::max)(0.0f, (h - 46) / 2);
+        const Touch t = behave(x, top, 26, 46);
+        box(g, x, top, 26, 46, p.on ? mix(tc, g.c->surface, 0.22f) : g.c->surface, tc, 2);
+        lever(g, x + 13, top + 23, p.on, p.on ? tc : g.c->slate2);
+        if (t.ring) focusRing(g, x, top, 26, 46, 2);
+        stateX += 26 + 6;
+        text(g, g.regular, 12.5f, 46, stateX, top, g.c->ink2, fitted(g, g.regular, 12.5f, state, w - 32));
     } else if (s.style == "check") {
         const float top = y + (std::max)(0.0f, (h - 22) / 2);
         const Touch t = behave(x, top, 22, 22);
@@ -2803,13 +3251,442 @@ void bodyBool(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
     st.said[s.key] = state;
 }
 
-// --- Nombre : un champ et ses deux pas, une glissière, une barre, un afficheur ---------------------------------------
+// --- Nombre : un champ et ses deux pas, une glissière, une barre, un réservoir, un thermomètre, un cadran, un bouton
+// rotatif, un grand afficheur ------------------------------------------------------------------------------------------
+
+// Une couleur, comme une feuille de style l'écrit : « #c00000 ».
+std::string colorText(ImU32 c)
+{
+    char buf[8];
+    std::snprintf(buf, sizeof buf, "#%02x%02x%02x", static_cast<unsigned>(c & 0xFFu), static_cast<unsigned>((c >> 8) & 0xFFu), static_cast<unsigned>((c >> 16) & 0xFFu));
+    return buf;
+}
+
+// Ce qu'un élément gradué montre de son échelle, pour les essais (« scales », dans l'état que la fenêtre écrit) : ses
+// bornes ; ses graduations et ce qu'elles écrivent — celles qui s'effacent, par leur rang — ; ses zones de couleur ; son
+// repère ; la part que sa valeur atteint, et la couleur qu'elle y prend.
+std::string scaleSeen(const Range& r, bool scaled, const Marks& marks, const std::vector<std::string>& texts, const std::vector<bool>& hidden, const std::vector<Zone>& zones, bool marked,
+                      double mark, double part, ImU32 color)
+{
+    const auto list = [](const std::vector<double>& values) {
+        std::string out = "[";
+        for (std::size_t k = 0; k < values.size(); ++k) out += (k ? "," : "") + flrt::shortest_text(values[k]);
+        return out + "]";
+    };
+    std::string out = "{\"from\":" + flrt::shortest_text(r.from) + ",\"to\":" + flrt::shortest_text(r.to) + ",\"flat\":" + (r.flat ? "true" : "false") + ",\"scaled\":" + (scaled ? "true" : "false");
+    out += ",\"major\":" + list(marks.major) + ",\"minor\":" + list(marks.minor) + ",\"texts\":[";
+    for (std::size_t k = 0; k < texts.size(); ++k) out += (k ? "," : "") + flrt::json_quoted(texts[k]);
+    out += "],\"hidden\":[";
+    bool first = true;
+    for (std::size_t k = 0; k < hidden.size(); ++k) {
+        if (!hidden[k]) continue;
+        out += (first ? "" : ",") + std::to_string(k);
+        first = false;
+    }
+    out += "],\"zones\":[";
+    for (std::size_t k = 0; k < zones.size(); ++k)
+        out += (k ? ",[" : "[") + flrt::shortest_text(zones[k].from) + "," + flrt::shortest_text(zones[k].to) + "," + flrt::json_quoted(colorText(zones[k].color)) + "]";
+    out += "],\"mark\":" + (marked ? flrt::shortest_text(mark) : std::string("null")) + ",\"part\":" + flrt::shortest_text(part) + ",\"color\":" + flrt::json_quoted(colorText(color)) + "}";
+    return out;
+}
+
+// De deux graduations écrites qui se chevaucheraient, la seconde s'efface — sauf la première et la dernière de l'échelle,
+// qui restent toujours (elements.js, thinLabels). spans : où chacune commence et finit le long de l'échelle, en pixels du
+// modèle ; il en faut trois pixels entre deux voisines.
+std::vector<bool> thinned(const std::vector<std::pair<float, float>>& spans)
+{
+    std::vector<bool> hidden(spans.size(), false);
+    if (spans.size() < 3) return hidden;
+    const auto apart = [](const std::pair<float, float>& a, const std::pair<float, float>& b) { return a.second + 3 <= b.first || b.second + 3 <= a.first; };
+    const std::pair<float, float> last = spans.back();
+    std::pair<float, float> kept = spans.front();
+    for (std::size_t k = 1; k + 1 < spans.size(); ++k) {
+        if (apart(kept, spans[k]) && apart(spans[k], last)) kept = spans[k];
+        else hidden[k] = true;
+    }
+    return hidden;
+}
+
+// Une forme arrondie en haut, droite en bas, en pixels de la fenêtre : le tube d'un thermomètre, ce qui le remplit. Plus
+// basse que son arrondi, elle le réduit à sa hauteur, comme une page le fait.
+void roundedTop(const Ctx& g, float left, float top, float right, float bottom, ImU32 color)
+{
+    if (bottom <= top || right <= left) return;
+    const float r = (std::min)((right - left) / 2, bottom - top);
+    g.dl->PathArcTo({left + r, top + r}, r, IM_PI, IM_PI * 1.5f, 8);
+    g.dl->PathArcTo({right - r, top + r}, r, IM_PI * 1.5f, IM_PI * 2, 8);
+    g.dl->PathLineTo({right, bottom});
+    g.dl->PathLineTo({left, bottom});
+    g.dl->PathFillConvex(col(color));
+}
+
+// Une barre, un réservoir, un thermomètre : une valeur le long d'une échelle (elements.js, levelElement). Couchée et sans
+// graduation, une barre reste ce qu'elle a toujours été : la barre, puis sa valeur. Graduée, son échelle est dessous.
+// Le nombre d'un élément debout, écrit dessous, au milieu : ses lignes. Comme dans la page, plus large que l'élément il passe
+// à la ligne à ses espaces — avant son unité —, et la piste lui laisse ces lignes ; un mot plus large que l'élément le
+// dépasse des deux côtés.
+std::vector<std::string> readLines(const Ctx& g, const std::string& shown, float w)
+{
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t at = 0;
+    while (at < shown.size()) {
+        std::size_t end = shown.find(' ', at);
+        if (end == std::string::npos) end = shown.size();
+        if (end > at) {
+            const std::string word = shown.substr(at, end - at);
+            const std::string longer = line.empty() ? word : line + " " + word;
+            if (line.empty() || textWidth(g, g.mono, 13, longer) <= w) line = longer;
+            else {
+                lines.push_back(line);
+                line = word;
+            }
+        }
+        at = end + 1;
+    }
+    lines.push_back(line);   // une ligne au moins : la place du nombre est gardée
+    return lines;
+}
+
+// Debout, la valeur est dessous, les graduations à gauche ; un réservoir est large et ouvert en haut, un thermomètre a un
+// tube et sa boule. Ce qui est rempli prend la couleur de la zone où tombe la valeur.
+void bodyLevel(const Ctx& g, State& st, const Spec& s, const JsonValue* value, float x, float y, float w, float h, ImU32 tc)
+{
+    const JsonValue& props = *s.props;
+    const Range range = rangeOf(props);
+    const bool upright = isUpright(s.style, props);
+    const std::vector<Zone> zones = zonesOf(*g.c, props, range);
+    const double now = numberOr(value, 0);
+    const double part = partOf(range, now);
+    const float filled = static_cast<float>(part);
+    ImU32 fill = tc;
+    zoneAt(zones, now, fill);
+    const bool digits = flagOf(props, "readout", true);
+    const std::string shown = shownText(st.vue.types, s.type, value, &props, s.base) + unitSuffix(props);
+    const bool scaled = scaleShown(s.style, props) && !range.flat;
+    Marks marks;
+    std::vector<std::string> texts;
+    if (scaled) {
+        marks = marksOf(range, saidDivisions(props), !isFloatBase(splitType(s.type).base));
+        for (const double v : marks.major) texts.push_back(markText(v, marks.step));
+    }
+    double mark = 0;
+    const bool marked = saidNumber(member(props, "mark"), mark) && !range.flat && mark >= range.from && mark <= range.to;
+    const float markAt = static_cast<float>(partOf(range, mark));
+    std::vector<bool> hidden(texts.size(), false);
+    const ImU32 slate = g.c->slate;
+    const float one = g.T(1);
+    st.said[s.key] = shown;
+
+    if (!upright) {
+        marks.minor.clear();                         // couchée, une échelle n'a que ses grands traits
+        const float rowH = scaled ? 31.0f : kBarH;   // la barre et son échelle, 14 et 17 px ; sinon la ligne de son nombre
+        const float top = y + (std::max)(0.0f, (h - rowH) / 2);
+        const float readW = digits ? (std::max)(textWidth(g, g.mono, 13, "000000"), textWidth(g, g.mono, 13, shown)) : 0.0f;
+        const float trackW = digits ? (std::max)(20.0f, w - 6 - readW) : w;
+        const float barTop = scaled ? top : top + rowH / 2 - 7;
+        box(g, x, barTop, trackW, 14, g.c->surface, tc, 1);
+        g.dl->AddRectFilled({g.X(x) + one, g.Y(barTop) + one}, {g.X(x + 1 + (trackW - 2) * filled), g.Y(barTop + 14) - one}, col(fill));
+        // Le repère : un trait en travers de la barre, qui la dépasse de 2 px.
+        if (marked) box(g, x + (trackW - 2) * markAt, barTop - 2, 2, 18, g.c->err, 0, 0);
+        if (scaled) {
+            // Un trait par division, et sa valeur dessous : la première part du bord, la dernière y finit, les autres sont
+            // au milieu de leur trait.
+            const float below = barTop + 14;
+            std::vector<float> lefts;
+            std::vector<std::pair<float, float>> spans;
+            for (std::size_t k = 0; k < marks.major.size(); ++k) {
+                const float at = x + trackW * static_cast<float>(partOf(range, marks.major[k]));
+                const float tw = textWidth(g, g.mono, 10.5f, texts[k]);
+                const float left = k == 0 ? at : k + 1 == marks.major.size() ? at - tw : at - tw / 2;
+                lefts.push_back(left);
+                spans.emplace_back(left, left + tw);
+                const float tick = g.X(at - 0.5f);
+                g.dl->AddRectFilled({tick, g.Y(below + 1)}, {tick + one, g.Y(below + 5)}, col(slate));
+            }
+            hidden = thinned(spans);
+            for (std::size_t k = 0; k < texts.size(); ++k)
+                if (!hidden[k]) text(g, g.mono, 10.5f, 10.5f, lefts[k], below + 6, slate, texts[k]);
+        }
+        if (digits) text(g, g.mono, 13, rowH, x + trackW + 6, top, g.c->ink, shown, 2, readW);
+        st.scales[s.key] = scaleSeen(range, scaled, marks, texts, hidden, zones, marked, mark, part, fill);
+        return;
+    }
+
+    // Debout : la piste prend la hauteur que la valeur, dessous, lui laisse ; graduée, elle garde 6 px en haut et en bas,
+    // pour ses nombres. L'échelle a la largeur de sa plus longue graduation ; elle et la colonne sont au milieu.
+    const bool tank = s.style == "tank";
+    const bool thermo = s.style == "thermo";
+    const std::vector<std::string> lines = digits ? readLines(g, shown, w) : std::vector<std::string>();
+    const float readH = static_cast<float>(lines.size()) * kBarH;
+    const float trackH = (std::max)(1.0f, h - (digits ? readH + 4 : 0.0f));
+    const float pad = scaled ? 6.0f : 0.0f;
+    const float top = y + pad;
+    const float tall = (std::max)(1.0f, trackH - 2 * pad);
+    float scaleW = 0;
+    if (scaled) {
+        std::size_t longest = 1;
+        for (const std::string& t : texts) longest = (std::max)(longest, t.size());
+        scaleW = (static_cast<float>(longest) + 1.5f) * textWidth(g, g.mono, 10.5f, "0");
+    }
+    const float side = scaled ? scaleW + 3 : 0.0f;
+    const float columnW = tank ? (std::max)(0.0f, w - side) : thermo ? 24.0f : 14.0f;
+    const float start = x + (w - side - columnW) / 2;
+    const float columnX = start + side;
+    // La hauteur le long de laquelle la valeur monte : celle du tube, pour un thermomètre, que sa boule raccourcit de 20 px.
+    const float span = thermo ? (std::max)(1.0f, tall - 20) : tall;
+    if (scaled) {
+        const auto level = [&](double v) { return top + span - span * static_cast<float>(partOf(range, v)); };
+        const float edge = start + scaleW;
+        for (const double v : marks.minor) {
+            const float tick = g.Y(level(v) - 0.5f);
+            g.dl->AddRectFilled({g.X(edge - 3), tick}, {g.X(edge), tick + one}, col(g.c->slate2));
+        }
+        std::vector<std::pair<float, float>> spans;
+        for (const double v : marks.major) spans.emplace_back(level(v) - 5.25f, level(v) + 5.25f);
+        hidden = thinned(spans);
+        for (std::size_t k = 0; k < marks.major.size(); ++k) {
+            const float at = level(marks.major[k]);
+            const float tick = g.Y(at - 0.5f);
+            g.dl->AddRectFilled({g.X(edge - 5), tick}, {g.X(edge), tick + one}, col(slate));
+            if (!hidden[k]) text(g, g.mono, 10.5f, 10.5f, start, at - 5.25f, slate, texts[k], 2, scaleW - 8);
+        }
+    }
+    if (thermo) {
+        // Un tube de 10 px, arrondi en haut, ouvert en bas sur sa boule de 24 px, qui le recouvre de 4 px.
+        const float tubeX = columnX + 7;
+        const float left = g.X(tubeX);
+        const float right = g.X(tubeX + 10);
+        const float head = g.Y(top);
+        const float foot = g.Y(top + span);
+        roundedTop(g, left, head, right, foot, tc);
+        roundedTop(g, left + one, head + one, right - one, foot, g.c->surface);
+        roundedTop(g, left + one, foot - std::floor((foot - head - one) * filled + 0.5f), right - one, foot, fill);
+        if (marked) box(g, tubeX - 2, top + span - (span - 1) * markAt - 1, 14, 2, g.c->err, 0, 0);
+        disc(g, columnX + 12, top + tall - 12, 12, fill);
+    } else {
+        // Une barre : 14 px, un trait d'un pixel. Un réservoir : toute la largeur, un trait de 2 px, ouvert en haut.
+        const float edge = tank ? 2.0f : 1.0f;
+        const float left = g.X(columnX);
+        const float right = g.X(columnX + columnW);
+        const float head = g.Y(top);
+        const float foot = g.Y(top + tall);
+        const float t = g.T(edge);
+        const float roof = tank ? 0.0f : t;
+        g.dl->AddRectFilled({left, head}, {right, foot}, col(g.c->surface));
+        g.dl->AddRectFilled({left + t, foot - t - std::floor((foot - head - t - roof) * filled + 0.5f)}, {right - t, foot - t}, col(fill));
+        g.dl->AddRectFilled({left, head}, {left + t, foot}, col(tc));
+        g.dl->AddRectFilled({right - t, head}, {right, foot}, col(tc));
+        g.dl->AddRectFilled({left + t, foot - t}, {right - t, foot}, col(tc));
+        if (!tank) g.dl->AddRectFilled({left + t, head}, {right - t, head + t}, col(tc));
+        // Le repère dépasse de 3 px, de chaque côté, ce que le trait entoure.
+        if (marked) box(g, columnX + edge - 3, top + tall - edge - (tall - edge - (tank ? 0.0f : edge)) * markAt - 1, columnW - 2 * edge + 6, 2, g.c->err, 0, 0);
+    }
+    for (std::size_t k = 0; k < lines.size(); ++k) text(g, g.mono, 13, kBarH, x, y + h - readH + static_cast<float>(k) * kBarH, g.c->ink, lines[k], 1, w);
+    st.scales[s.key] = scaleSeen(range, scaled, marks, texts, hidden, zones, marked, mark, part, fill);
+}
+
+// Les mesures d'un cadran et d'un bouton rotatif dans leur dessin, qui prend la taille de l'élément en gardant ses
+// proportions : sa largeur et sa hauteur, son centre, le rayon de son arc et l'épaisseur de son trait (elements.js, DIAL et
+// KNOB).
+struct Dial {
+    float w;
+    float h;
+    float cx;
+    float cy;
+    float r;
+    float band;
+};
+constexpr Dial kGauge = {200, 152, 100, 96, 86, 9};
+constexpr Dial kKnob = {150, 132, 75, 70, 46, 3.5f};
+
+// Un cadran, un bouton rotatif : une valeur sur un arc de 240°, ouvert vers le bas (elements.js, gaugeElement et
+// knobElement). L'arc d'un cadran a la couleur de l'élément, et celles de ses zones ; son aiguille dit la valeur, écrite au
+// centre. L'arc d'un bouton rotatif est gris, et se colore jusqu'à la valeur ; on le tourne en tirant autour de son
+// centre, ou d'un clic sur son échelle ; au clavier, les flèches ajoutent ou retirent un pas, Page précédente et Page
+// suivante dix, Début et Fin vont aux bornes.
+void bodyDial(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h, ImU32 tc)
+{
+    const JsonValue& props = *s.props;
+    const bool knob = s.style == "knob";
+    const Dial& geo = knob ? kKnob : kGauge;
+    const Range range = rangeOf(props);
+    IntKind kind;
+    const bool whole = intKind(splitType(s.type).base, kind);
+    Part& p = st.parts[s.key];
+    const double now = numberOr(value, 0);
+    if (!p.dragging) p.number = now;
+    // Le dessin, à la plus grande échelle qui tient dans le corps, en son milieu.
+    const float ks = (std::max)(0.01f, (std::min)(w / geo.w, h / geo.h));
+    const float cx = x + (w - geo.w * ks) / 2 + geo.cx * ks;
+    const float cy = y + (h - geo.h * ks) / 2 + geo.cy * ks;
+    const float r = geo.r * ks;
+    const float band = geo.band * ks;
+    // Le point de l'arc, ou d'un cercle de ce rayon, à cet angle (pointAt).
+    const auto around = [&](float radius, double deg) {
+        const double a = (deg - 90) * kPi / 180;
+        return ImVec2(cx + radius * static_cast<float>(std::cos(a)), cy + radius * static_cast<float>(std::sin(a)));
+    };
+    const auto spoke = [&](double at, float r0, float r1, float width, ImU32 color) {
+        const ImVec2 a = around(r0 * ks, angleOf(at));
+        const ImVec2 b = around(r1 * ks, angleOf(at));
+        stroke(g, a.x, a.y, b.x, b.y, width * ks, color, true);
+    };
+
+    Touch t;
+    if (knob && s.control) {
+        t = hotZone(g, st, s.key, x, y, w, h, s.tab);
+        double said = 0;
+        const double fine = saidNumber(member(props, "step"), said) && said > 0 ? said : whole ? 1 : (range.to - range.from) / 200;
+        const bool commit = textOf(props, "when") == "commit";
+        const auto wireOf = [&](double n) { return whole ? wholeWire(clampWhole(kind, n)) : floatWire(n); };
+        // Pendant qu'on tourne, la valeur se lit ; elle est prise à chaque pas, sauf si on ne la veut qu'au relâchement. Au
+        // clavier (typed), elle est toujours prise.
+        const auto turn = [&](double wanted, bool typed) {
+            const double next = stepped(range, wanted, fine, whole);
+            if (next == p.number) return;
+            p.number = next;
+            if (typed || !commit) sayTo(st, p, sink, wireOf(next));
+            st.frames = 3;
+        };
+        // Où est le pointeur autour du centre du bouton, dans les mesures du dessin : sa distance au centre, son angle (0 vers
+        // le haut) et la part de l'échelle qu'il désigne — dans l'ouverture du bas, le bout le plus proche (partAt).
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const ImVec2 centre = spot(g, cx, cy);
+        const double unit = static_cast<double>(ks * g.k);
+        const double away = std::hypot((mouse.x - centre.x) / unit, (mouse.y - centre.y) / unit);
+        const double deg = std::atan2(static_cast<double>(mouse.x - centre.x), static_cast<double>(centre.y - mouse.y)) * 180 / kPi;
+        const double pointed = (std::min)(1.0, (std::max)(0.0, deg / kSweep + 0.5));
+        if (t.pressed && !t.byKey) {
+            // Trop près du centre, l'angle ne dit rien ; hors du cadran ou dans son ouverture, on ne le prend pas.
+            if (away >= 5 && away <= geo.r + 24 && std::fabs(deg) <= 140) {
+                p.dragging = true;
+                p.before = p.number;
+                turn(range.from + pointed * (range.to - range.from), false);
+            }
+        } else if (p.dragging && t.held) {
+            // Par l'ouverture du bas, on ne saute pas d'un bout de l'échelle à l'autre.
+            if (away >= 5 && std::fabs(pointed - partOf(range, p.number)) <= 0.5) turn(range.from + pointed * (range.to - range.from), false);
+        }
+        if (p.dragging && !t.held) {
+            // Relâché — ou le diagramme a fini, ou son écran s'en va.
+            p.dragging = false;
+            if (commit && p.number != p.before) sayTo(st, p, sink, wireOf(p.number));
+            st.frames = 3;
+        }
+        if (t.focus && !st.dialogShown && !st.popup && !g.inert) {
+            double steps = 0;
+            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_RightArrow)) steps = 1;
+            else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) steps = -1;
+            else if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) steps = 10;
+            else if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) steps = -10;
+            if (steps != 0) turn((std::isnan(p.number) ? 0 : p.number) + steps * fine, true);
+            else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) turn(range.from, true);
+            else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) turn(range.to, true);
+        }
+    } else p.dragging = false;
+
+    const double shownNumber = knob ? p.number : now;
+    const double part = partOf(range, shownNumber);
+    const std::vector<Zone> zones = zonesOf(*g.c, props, range);
+    // L'arc entier d'abord, puis chaque zone par-dessus ; une zone qui touche un bout de l'arc lui donne sa couleur,
+    // arrondi compris.
+    arc(g, cx, cy, r, angleOf(0), angleOf(1), band, knob ? g.c->line : tc, true);
+    for (const Zone& z : zones) {
+        const double ends[2] = {partOf(range, z.from), partOf(range, z.to)};
+        arc(g, cx, cy, r, angleOf(ends[0]), angleOf(ends[1]), band, z.color);
+        for (const double end : ends) {
+            if (end > 0 && end < 1) continue;
+            const ImVec2 at = around(r, angleOf(end));
+            disc(g, at.x, at.y, band / 2, z.color);
+        }
+    }
+    if (knob && part > 0) arc(g, cx, cy, r, angleOf(0), angleOf(part), band, tc, true);
+    // Les graduations : celles d'un cadran sont dans l'arc, de petits traits entre les grands ; celles d'un bouton rotatif
+    // sont dehors, et un nombre s'y écarte de l'arc — il s'écrit vers la gauche à gauche, vers la droite à droite.
+    const bool scaled = scaleShown(s.style, props) && !range.flat;
+    Marks marks;
+    std::vector<std::string> texts;
+    if (scaled) {
+        marks = marksOf(range, saidDivisions(props), whole);
+        if (knob) marks.minor.clear();               // un bouton rotatif n'a que ses grands traits
+        for (const double v : marks.minor) spoke(partOf(range, v), geo.r - 9, geo.r - 13, 1, g.c->slate2);
+        for (const double v : marks.major) {
+            const double deg = angleOf(partOf(range, v));
+            const ImVec2 at = around((knob ? geo.r + 14 : geo.r - 30) * ks, deg);
+            const double lean = std::sin(deg * kPi / 180);
+            const int anchor = !knob || std::fabs(lean) < 0.3 ? 1 : lean < 0 ? 2 : 0;
+            texts.push_back(markText(v, marks.step));
+            if (knob) spoke(partOf(range, v), geo.r + 3, geo.r + 7, 1.6f, g.c->ink2);
+            else spoke(partOf(range, v), geo.r - 9, geo.r - 18, 1.6f, g.c->ink2);
+            textOn(g, g.regular, 10 * ks, at.x, baselineAt(g, g.regular, 10 * ks, at.y, true), g.c->slate, texts.back(), anchor);
+        }
+    }
+    // Le repère : un trait en travers de l'arc.
+    double mark = 0;
+    const bool marked = saidNumber(member(props, "mark"), mark) && !range.flat && mark >= range.from && mark <= range.to;
+    if (marked) spoke(partOf(range, mark), geo.r - geo.band / 2 - 3, geo.r + geo.band / 2 + 3, 2.5f, g.c->err);
+
+    const bool digits = flagOf(props, "readout", true);
+    const JsonValue moving = numberValue(whole ? std::round(p.number) : p.number);
+    const std::string shown = shownText(st.vue.types, s.type, knob && p.dragging ? &moving : value, &props, s.base);
+    const double turned = angleOf(part) * kPi / 180;
+    const float sine = static_cast<float>(std::sin(turned));
+    const float cosine = static_cast<float>(std::cos(turned));
+    if (knob) {
+        // Son corps : un disque de la couleur de son type, très claire — un peu moins quand on le tient —, cerclé de 2 px ;
+        // son index, un trait de 4 px ; sa valeur dessous, avec son unité.
+        const float edge = 2 * ks * g.k;
+        const ImVec2 centre = spot(g, cx, cy);
+        g.dl->AddCircleFilled(centre, 35 * ks * g.k - edge / 2, col(mix(tc, g.c->surface, p.dragging ? 0.22f : 0.09f)));
+        g.dl->AddCircle(centre, 35 * ks * g.k, col(tc), 0, edge);
+        stroke(g, cx + 15 * ks * sine, cy - 15 * ks * cosine, cx + 28 * ks * sine, cy - 28 * ks * cosine, 4 * ks, tc, true);
+        if (digits) textOn(g, g.mono, 13 * ks, cx, baselineAt(g, g.mono, 13 * ks, cy + 51 * ks), g.c->ink, shown + unitSuffix(props), 1);
+        if (t.ring) focusRing(g, x, y, w, h, 2);
+    } else {
+        // Son aiguille : un triangle de 6,8 px de base, dont la pointe s'arrête à 36 px de l'arc ; son moyeu, par-dessus ;
+        // sa valeur en gras sous le centre, et son unité, de la couleur de l'élément.
+        const float reach = (geo.r - 36) * ks;
+        const float half = 3.4f * ks;
+        g.dl->AddTriangleFilled(spot(g, cx - half * cosine, cy - half * sine), spot(g, cx + reach * sine, cy - reach * cosine), spot(g, cx + half * cosine, cy + half * sine), col(tc));
+        disc(g, cx, cy, 8 * ks, tc);
+        disc(g, cx, cy, 5 * ks, g.c->surface);
+        if (digits) {
+            const std::string unit = textOf(props, "unit");
+            textOn(g, g.heavy, 24 * ks, cx, baselineAt(g, g.heavy, 24 * ks, cy + 36 * ks), g.c->ink, shown, 1);
+            if (!unit.empty()) textOn(g, g.regular, 11.5f * ks, cx, baselineAt(g, g.regular, 11.5f * ks, cy + 51 * ks), tc, unit, 1);
+        }
+    }
+    st.said[s.key] = shown + unitSuffix(props);
+    // Une aiguille, l'arc qu'un bouton rotatif a parcouru gardent la couleur de l'élément : ses zones ne colorent que l'arc.
+    st.scales[s.key] = scaleSeen(range, scaled, marks, texts, std::vector<bool>(texts.size(), false), zones, marked, mark, part, tc);
+}
+
+// La taille des chiffres d'un grand afficheur (« size ») : de 6 à 400 px ; 40 d'office.
+float bigSize(const JsonValue& props)
+{
+    double said = 0;
+    if (!saidNumber(member(props, "size"), said)) return 40;
+    const double size = jsRound(said);
+    return size >= 6 && size <= 400 ? static_cast<float>(size) : 40.0f;
+}
 
 void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, const Sink& sink, float x, float y, float w, float h)
 {
     const Types& types = st.vue.types;
     const JsonValue& props = *s.props;
-    const ImU32 tc = typeColor(*g.c, types, s.type);
+    // Sa couleur : celle de son type ; celle qu'on lui règle (« color ») la remplace, pour tout ce qu'il dessine, sur les
+    // formes qui la prennent.
+    ImU32 tc = typeColor(*g.c, types, s.type);
+    if (isTinted(s.style)) saidColor(*g.c, textOf(props, "color"), tc);
+    if (s.style == "gauge" || s.style == "knob") {
+        bodyDial(g, st, s, value, sink, x, y, w, h, tc);
+        return;
+    }
+    if (s.style == "bar" || s.style == "tank" || s.style == "thermo") {
+        bodyLevel(g, st, s, value, x, y, w, h, tc);
+        return;
+    }
     Part& p = st.parts[s.key];
     IntKind kind;
     const bool whole = intKind(splitType(s.type).base, kind);
@@ -2819,8 +3696,7 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
     const double hi = numberOf(props, "max", 0);
     const double step = numberOf(props, "step", 0) > 0 ? numberOf(props, "step", 1) : 1;
     const double now = numberOr(value, 0);
-    const float rowH = s.style == "bar" ? kBarH : kBoxH;
-    const float top = y + (std::max)(0.0f, (h - rowH) / 2);
+    const float top = y + (std::max)(0.0f, (h - kBoxH) / 2);
     const auto bound = [&](double n) {
         if (hasHi) n = (std::min)(hi, n);
         if (hasLo) n = (std::max)(lo, n);
@@ -2829,79 +3705,107 @@ void bodyNumber(const Ctx& g, State& st, const Spec& s, const JsonValue* value, 
     const auto wireOf = [&](double n) { return whole ? wholeWire(clampWhole(kind, n)) : floatWire(n); };
     const auto shownOf = [&](const JsonValue* v) { return shownText(types, s.type, v, &props, s.base) + unitSuffix(props); };
 
-    if (s.style == "slider" || s.style == "bar") {
+    if (s.style == "big") {
+        // Un grand afficheur : la valeur en grands chiffres gras, de la couleur de l'élément ; son unité à côté, grise, aux
+        // deux cinquièmes de sa taille, sur la même ligne de base ; le tout au milieu. Une valeur trop longue est coupée.
+        const float size = bigSize(props);
+        const float line = size * 1.1f;
+        const std::string unit = textOf(props, "unit");
+        const float unitW = unit.empty() ? 0.0f : 0.18f * size + textWidth(g, g.regular, 0.4f * size, unit);
+        const std::string digits = fitted(g, g.heavy, size, shownText(types, s.type, value, &props, s.base), (std::max)(1.0f, w - unitW));
+        const float digitsW = textWidth(g, g.heavy, size, digits);
+        const float start = x + (w - digitsW - unitW) / 2;
+        const float baseline = baselineIn(g, g.heavy, size, y + (std::max)(0.0f, (h - line) / 2), line);
+        textOn(g, g.heavy, size, start, baseline, tc, digits);
+        if (!unit.empty()) textOn(g, g.regular, 0.4f * size, start + digitsW + 0.18f * size, baseline, g.c->slate, unit);
+        st.said[s.key] = shownOf(value);
+        return;
+    }
+
+    if (s.style == "slider") {
+        // La glissière d'un navigateur : une piste de 8 px, pleine jusqu'au bouton, un bouton rond de 16 px ; sa valeur à
+        // droite. Debout (« dir » : « v »), elle monte — son bas est le minimum —, et sa valeur est dessous.
+        const bool upright = isUpright(s.style, props);
         const double from = hasLo ? lo : 0;
         const double to = hasHi ? hi : (from < 100 ? 100 : from + 100);
         if (!p.dragging) p.number = now;
         const JsonValue moving = numberValue(whole ? std::round(p.number) : p.number);
         const std::string shown = shownOf(p.dragging ? &moving : value);
         const float readW = (std::max)(textWidth(g, g.mono, 13, "000000"), textWidth(g, g.mono, 13, shown));
-        const float trackW = (std::max)(20.0f, w - 6 - readW);
-        const double part = to > from && std::isfinite(p.number) ? (std::min)(1.0, (std::max)(0.0, (p.number - from) / (to - from))) : 0;
-        if (s.style == "slider") {
-            // La glissière d'un navigateur : une piste de 8 px, pleine jusqu'au bouton, un bouton rond de 16 px.
-            const float cy = top + kBoxH / 2;
-            const float x0 = x + 2;
-            const float x1 = x + trackW - 2;
-            const float knob = x + 8 + (trackW - 16) * static_cast<float>(part);
-            const bool pale = ((tc >> 8) & 0xFFu) > 0x70u;   // une couleur claire : le reste de la piste est sombre, comme dans Chromium
-            const ImU32 rest = pale ? rgb(0x3b3b3b) : rgb(0xefefef);
-            const float r = 4 * g.k;
-            g.dl->AddRectFilled({g.X(x0), g.Y(cy - 4)}, {g.X(x1), g.Y(cy + 4)}, col(rgb(0x858585)), r);
-            g.dl->AddRectFilled({g.X(x0) + g.T(1), g.Y(cy - 4) + g.T(1)}, {g.X(x1) - g.T(1), g.Y(cy + 4) - g.T(1)}, col(rest), r);
-            g.dl->AddRectFilled({g.X(x0) + g.T(1), g.Y(cy - 4) + g.T(1)}, {g.X(knob), g.Y(cy + 4) - g.T(1)}, col(tc), r);
+        const float part = static_cast<float>(to > from && std::isfinite(p.number) ? (std::min)(1.0, (std::max)(0.0, (p.number - from) / (to - from))) : 0);
+        // Sa piste : le long de la largeur, ou de la hauteur ; 28 px en travers. Debout, elle laisse au nombre ses lignes.
+        const std::vector<std::string> lines = upright ? readLines(g, shown, w) : std::vector<std::string>();
+        const float readH = static_cast<float>(lines.size()) * kBarH;
+        const float length = upright ? (std::max)(20.0f, h - readH - 4) : (std::max)(20.0f, w - 6 - readW);
+        const float left = upright ? x + (w - kBoxH) / 2 : x;
+        const float head = upright ? y : top;
+        const bool pale = ((tc >> 8) & 0xFFu) > 0x70u;   // une couleur claire : le reste de la piste est sombre, comme dans Chromium
+        const ImU32 rest = pale ? rgb(0x3b3b3b) : rgb(0xefefef);
+        const float r = 4 * g.k;
+        const float one = g.T(1);
+        if (upright) {
+            const float cx = left + kBoxH / 2;
+            const float knob = head + length - 8 - (length - 16) * part;
+            g.dl->AddRectFilled({g.X(cx - 4), g.Y(head + 2)}, {g.X(cx + 4), g.Y(head + length - 2)}, col(rgb(0x858585)), r);
+            g.dl->AddRectFilled({g.X(cx - 4) + one, g.Y(head + 2) + one}, {g.X(cx + 4) - one, g.Y(head + length - 2) - one}, col(rest), r);
+            g.dl->AddRectFilled({g.X(cx - 4) + one, g.Y(knob)}, {g.X(cx + 4) - one, g.Y(head + length - 2) - one}, col(tc), r);
+            g.dl->AddCircleFilled({g.o.x + cx * g.k, g.o.y + knob * g.k}, 8 * g.k, col(tc), 32);
+        } else {
+            const float cy = head + kBoxH / 2;
+            const float knob = left + 8 + (length - 16) * part;
+            g.dl->AddRectFilled({g.X(left + 2), g.Y(cy - 4)}, {g.X(left + length - 2), g.Y(cy + 4)}, col(rgb(0x858585)), r);
+            g.dl->AddRectFilled({g.X(left + 2) + one, g.Y(cy - 4) + one}, {g.X(left + length - 2) - one, g.Y(cy + 4) - one}, col(rest), r);
+            g.dl->AddRectFilled({g.X(left + 2) + one, g.Y(cy - 4) + one}, {g.X(knob), g.Y(cy + 4) - one}, col(tc), r);
             g.dl->AddCircleFilled({g.o.x + knob * g.k, g.o.y + cy * g.k}, 8 * g.k, col(tc), 32);
-            const Touch t = hotZone(g, st, s.key, x, top, trackW, kBoxH, s.tab);
-            const bool commit = textOf(props, "when") == "commit";
-            // Le pas : celui de l'élément ; pour un flottant qui n'en dit rien, un deux-centième de l'étendue.
-            const double q = !whole && !hasNumber(props, "step") ? (to - from) / 200 : step;
-            const auto snapped = [&](double n) {
-                n = from + std::round((n - from) / q) * q;
-                if (!whole && std::isfinite(n)) {
-                    // Le pas se compte en décimal, comme le fait un navigateur : 51 pas de 0,05 font 2,55, pas 2,5500000000000003.
-                    char buf[40];
-                    std::snprintf(buf, sizeof buf, "%.12g", n);
-                    n = std::strtod(buf, nullptr);
-                }
-                return (std::min)(to, (std::max)(from, whole ? std::round(n) : n));
-            };
-            if (t.held) {
-                const double frac = (std::min)(1.0, (std::max)(0.0, static_cast<double>((ImGui::GetIO().MousePos.x - (g.o.x + (x + 8) * g.k)) / ((trackW - 16) * g.k))));
-                const double n = snapped(from + frac * (to - from));
-                p.dragging = true;
-                if (n != p.number) {
-                    p.number = n;
-                    if (!commit) sayTo(st, p, sink, wireOf(n));
-                    st.frames = 3;
-                }
-            } else if (p.dragging) {
-                p.dragging = false;
-                if (commit) sayTo(st, p, sink, wireOf(p.number));
+        }
+        const Touch t = upright ? hotZone(g, st, s.key, left, head, kBoxH, length, s.tab) : hotZone(g, st, s.key, left, head, length, kBoxH, s.tab);
+        const bool commit = textOf(props, "when") == "commit";
+        // Le pas : celui de l'élément ; pour un flottant qui n'en dit rien, un deux-centième de l'étendue.
+        const double q = !whole && !hasNumber(props, "step") ? (to - from) / 200 : step;
+        const auto snapped = [&](double n) {
+            n = from + std::round((n - from) / q) * q;
+            if (!whole) n = twelveDigits(n);   // le pas se compte en décimal, comme le fait un navigateur
+            return (std::min)(to, (std::max)(from, whole ? std::round(n) : n));
+        };
+        if (t.held) {
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const float along = upright ? (g.o.y + (head + length - 8) * g.k - mouse.y) : (mouse.x - (g.o.x + (left + 8) * g.k));
+            const double frac = (std::min)(1.0, (std::max)(0.0, static_cast<double>(along / ((length - 16) * g.k))));
+            const double n = snapped(from + frac * (to - from));
+            p.dragging = true;
+            if (n != p.number) {
+                p.number = n;
+                if (!commit) sayTo(st, p, sink, wireOf(n));
                 st.frames = 3;
             }
-            if (t.focus && !t.held && !st.dialogShown && !st.popup && !g.inert) {
-                // Au clavier : les flèches d'un pas, les pages de dix, Début et Fin aux bornes.
-                double moved = p.number;
-                const double big = (std::max)(q, (to - from) / 10);
-                if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow)) moved += q;
-                else if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow)) moved -= q;
-                else if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) moved += big;
-                else if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) moved -= big;
-                else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) moved = from;
-                else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) moved = to;
-                moved = snapped(std::isfinite(moved) ? moved : from);
-                if (moved != p.number) {
-                    p.number = moved;
-                    sayTo(st, p, sink, wireOf(moved));
-                }
-            }
-            if (t.ring) focusRing(g, x, top + 4, trackW, kBoxH - 8, 2);
-        } else {
-            const float cy = top + rowH / 2;
-            box(g, x, cy - 7, trackW, 14, g.c->surface, tc, 1);
-            g.dl->AddRectFilled({g.X(x) + g.T(1), g.Y(cy - 7) + g.T(1)}, {g.X(x + 1 + (trackW - 2) * static_cast<float>(part)), g.Y(cy + 7) - g.T(1)}, col(tc));
+        } else if (p.dragging) {
+            p.dragging = false;
+            if (commit) sayTo(st, p, sink, wireOf(p.number));
+            st.frames = 3;
         }
-        text(g, g.mono, 13, rowH, x + trackW + 6, top, g.c->ink, shown, 2, readW);
+        if (t.focus && !t.held && !st.dialogShown && !st.popup && !g.inert) {
+            // Au clavier : les flèches d'un pas, les pages de dix, Début et Fin aux bornes.
+            double moved = p.number;
+            const double big = (std::max)(q, (to - from) / 10);
+            if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow)) moved += q;
+            else if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow)) moved -= q;
+            else if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) moved += big;
+            else if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) moved -= big;
+            else if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) moved = from;
+            else if (ImGui::IsKeyPressed(ImGuiKey_End, false)) moved = to;
+            moved = snapped(std::isfinite(moved) ? moved : from);
+            if (moved != p.number) {
+                p.number = moved;
+                sayTo(st, p, sink, wireOf(moved));
+            }
+        }
+        if (upright) {
+            if (t.ring) focusRing(g, left + 4, head, kBoxH - 8, length, 2);
+            for (std::size_t k = 0; k < lines.size(); ++k) text(g, g.mono, 13, kBarH, x, y + h - readH + static_cast<float>(k) * kBarH, g.c->ink, lines[k], 1, w);
+        } else {
+            if (t.ring) focusRing(g, left, head + 4, length, kBoxH - 8, 2);
+            text(g, g.mono, 13, kBoxH, left + length + 6, head, g.c->ink, shown, 2, readW);
+        }
         st.said[s.key] = shown;
         return;
     }
@@ -3130,8 +4034,25 @@ float compactHeight(const Types& types, const std::string& type, bool control, i
 float bodyNatural(const Types& types, const std::string& type, const std::string& style, bool control, const JsonValue& props, int depth = 0)
 {
     if (isPlot(style)) return 180;
-    if (type == "bool") return style == "button" ? 35.0f : style == "led" ? 20.0f : 22.0f;
-    if (isNumberType(type) || isScalarEnum(types, type)) return style == "bar" ? kBarH : kBoxH;
+    if (type == "bool") {
+        // Un bouton a 32 px, et 3 px d'ombre dessous ; l'ombre d'un bouton lumineux déborde de sa boîte.
+        static const struct { const char* style; float h; } kBools[] = {{"button", 35}, {"lit", 32}, {"rocker", 28}, {"toggle", 46}, {"led", 20}};
+        for (const auto& b : kBools)
+            if (style == b.style) return b.h;
+        return 22;
+    }
+    if (isNumberType(type)) {
+        // Un cadran et un bouton rotatif ont la hauteur de leur dessin ; ce qui est debout, celle que sa taille d'office lui
+        // laisse sous son nom ; un grand afficheur, celle de ses chiffres ; une barre graduée, celle de la barre et de son
+        // échelle.
+        if (style == "gauge") return kGauge.h;
+        if (style == "knob") return kKnob.h;
+        if (style == "big") return bigSize(props) * 1.1f;
+        if (isUpright(style, props)) return (style == "tank" ? 190.0f : style == "thermo" ? 200.0f : 180.0f) - kBodyTop;
+        if (style == "bar") return scaleShown(style, props) && !rangeOf(props).flat ? 31.0f : kBarH;
+        return kBoxH;
+    }
+    if (isScalarEnum(types, type)) return kBoxH;
     if (isScalarCluster(types, type)) {
         const TypeDef* named = typeNamed(types, splitType(type).base);
         float inside = 0;
@@ -3292,7 +4213,9 @@ void bodyList(const Ctx& g, State& st, const Spec& s, const JsonValue* value, fl
         }
         if (!note.empty()) {
             const float y0 = o.y + rowH * static_cast<float>(shown);
-            dl->AddText(g.mono.font, noteSize, {std::floor(o.x + 6 * g.k), textTop(g.mono, noteSize, y0 + 2 * g.k, noteSize)}, col(g.c->slate), note.c_str());
+            // Ses trois points, comme ceux d'un texte coupé : ceux que sa police sait dessiner.
+            const std::string drawn = items.size() > shown ? dotsOf(g.mono) + note.substr(std::string("…").size()) : note;
+            dl->AddText(g.mono.font, noteSize, {std::floor(o.x + 6 * g.k), textTop(g.mono, noteSize, y0 + 2 * g.k, noteSize)}, col(g.c->slate), drawn.c_str());
         }
         ImGui::Dummy({contentW, contentH});
         if (!g.inert) {
@@ -4470,7 +5393,7 @@ float element(const Ctx& g, State& st, const Spec& s, const JsonValue* value, co
 {
     const Types& types = st.vue.types;
     const JsonValue& props = *s.props;
-    const bool button = s.style == "button";   // le bouton porte son nom
+    const bool button = isKey(s.style);   // un bouton, un bouton lumineux : il porte son nom
     const bool labelled = !flagOf(props, "hideLabel", false) && !button;
     const std::string name = orElse(textOf(props, "label"), s.name);
     const float natural = bodyNatural(types, s.type, s.style, s.control, props, depth);
@@ -4704,7 +5627,7 @@ ImVec4 itemRect(const Ctx& g, const State& st, const Item& it)
     if (!it.decor) {
         if (it.v->type.empty()) h = kBodyTop + 28.8f;
         else if (h <= 0) {
-            const bool labelled = !flagOf(it.props, "hideLabel", false) && it.style != "button";
+            const bool labelled = !flagOf(it.props, "hideLabel", false) && !isKey(it.style);
             h = (labelled ? kBodyTop : 0.0f) + bodyNatural(st.vue.types, it.v->type, it.style, it.v->control, it.props);
         }
     } else if (it.kind == "label") {
@@ -5528,7 +6451,14 @@ void writeState(const State& st, SDL_Window* window, const Script& script, const
         out += (first ? "" : ",") + quoted(entry.first) + ":" + quoted(entry.second);
         first = false;
     }
-    out += "},\"zones\":{";
+    // Ce que chaque élément gradué montre de son échelle : ses bornes, ses graduations, ses zones, son repère.
+    out += "},\"scales\":{";
+    first = true;
+    for (const auto& entry : st.scales) {
+        out += (first ? "" : ",") + quoted(entry.first) + ":" + entry.second;
+        first = false;
+    }
+    out += "},\"dots\":" + quoted(st.dots) + ",\"faces\":" + (st.faces.empty() ? std::string("{}") : st.faces) + ",\"zones\":{";
     first = true;
     for (const auto& entry : st.zones) {
         out += (first ? "" : ",") + quoted(entry.first) + ":" + rect(entry.second);
@@ -5941,9 +6871,23 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
                       fontPaths({"seguisb.ttf", "segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
                                 {"/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
                       fontPaths({"seguisym.ttf"}, {}));
+    // La grasse de la page (font-weight 700) : la première que le poste a ; à défaut, ou quand la demi-grasse est imposée,
+    // la demi-grasse en tient lieu.
+    g.heavy = g.bold;
+    if (const char* said = std::getenv("FILAIRE_BUREAU_POLICE_GRAS"); !(said && *said))
+        faceFrom(fontPaths({"segoeuib.ttf", "tahomabd.ttf", "arialbd.ttf"},
+                           {"/usr/share/fonts/opentype/inter/Inter-Bold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"}),
+                 fontPaths({"seguisym.ttf"}, {}), g.heavy);
     g.mono = loadFace("FILAIRE_BUREAU_POLICE_FIXE",
                       fontPaths({"CascadiaMono.ttf", "consola.ttf", "cour.ttf"}, {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"}), {});
     g.tall = tallFace(g.mono, 1.35f);   // .fe-area : line-height 1,35
+    st.dots = dotsOf(g.regular);
+    // Le fichier de chaque police, sans son dossier ; rien pour celle d'ImGui.
+    const auto fileOf = [](const Face& face) {
+        const std::size_t cut = face.path.find_last_of("/\\");
+        return flrt::json_quoted(cut == std::string::npos ? face.path : face.path.substr(cut + 1));
+    };
+    st.faces = "{\"regular\":" + fileOf(g.regular) + ",\"bold\":" + fileOf(g.bold) + ",\"heavy\":" + fileOf(g.heavy) + ",\"mono\":" + fileOf(g.mono) + "}";
 
     const char* themeSaid = std::getenv("FILAIRE_BUREAU_THEME");
     const std::string theme = themeSaid && *themeSaid ? themeSaid : vue.theme;
@@ -6030,6 +6974,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         st.popupNow = false;
         st.clickTaken = false;
         st.said.clear();
+        st.scales.clear();
         st.zones.clear();
         tabbing(st);
         const Palette& c = palette();
