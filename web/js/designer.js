@@ -40,7 +40,7 @@ import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields, plainOnDesktop } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
 import {
@@ -3040,8 +3040,8 @@ export function renderViewInspector(rootEl, page, titleLine) {
       }, 'Reprendre la page à la main…')));
 }
 
-// Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur ; et ce qu'elle ne dessine
-// pas encore. La vérification du projet le dit aussi (checkDesktop, src/view.cpp).
+// Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur. La vérification du
+// projet le dit aussi (checkDesktop, src/view.cpp).
 function desktopNote(page, list) {
   if (handWritten(page)) {
     return h('p', { class: 'insp-hint warn', 'data-key': 'vw-desktop' },
@@ -3057,22 +3057,10 @@ function desktopNote(page, list) {
     blocks ? (blocks > 1 ? `${blocks} blocs HTML` : 'un bloc HTML') : null,
     ...[...new Set(images)].map((src) => `l'image ${src}`),
   ].filter(Boolean);
-  // Des éléments, par leur nom : les six premiers, puis combien d'autres.
-  const named = (some) => some.slice(0, 6).map((it) => `« ${it.key} »`).join(', ') + (some.length > 6 ? ` et ${some.length - 6} autre${some.length > 7 ? 's' : ''}` : '');
-  // Ce qu'elle ne dessine pas encore : une vue qui en a ne se compile pas ; un élément y perd son état et son apparence.
-  const later = list.filter((it) => holds(it.decor) || it.decor === 'menu');
-  const plain = list.filter((it) => !later.includes(it) && plainOnDesktop(it));
-  return [
-    h('p', { class: 'insp-hint' + (lost.length ? ' warn' : ''), 'data-key': 'vw-desktop' },
-      'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
-      + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG. '
-      + (lost.length ? `Dans cette vue : ${lost.join(', ')}.` : 'Cette vue n\'en a pas.')),
-    later.length ? h('p', { class: 'insp-hint warn', 'data-key': 'vw-desktop-later' },
-      `Elle ne dessine pas encore les panneaux, les onglets ni les barres de menus : avec ${named(later)}, le projet ne se compile pas. Choisissez la fenêtre du navigateur, ou `
-      + `retirez ${later.length > 1 ? 'ces éléments' : 'cet élément'}.`) : null,
-    plain.length ? h('p', { class: 'insp-hint warn', 'data-key': 'vw-desktop-look' },
-      `Elle ne dessine pas encore l'état ni l'apparence d'un élément (« Grisé », « Police », « Couleur du fond »…) : elle montre sans ces réglages ${named(plain)}.`) : null,
-  ];
+  return h('p', { class: 'insp-hint' + (lost.length ? ' warn' : ''), 'data-key': 'vw-desktop' },
+    'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
+    + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG. '
+    + (lost.length ? `Dans cette vue : ${lost.join(', ')}.` : 'Cette vue n\'en a pas.'));
 }
 
 // L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans. Ce qui est posé dans un

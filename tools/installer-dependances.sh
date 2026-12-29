@@ -59,7 +59,7 @@ export DEBIAN_FRONTEND=noninteractive
 etape "liste des paquets" apt-get update -q
 etape "compilateurs et outils" apt-get install -y -q g++ clang cmake make python3 python3-pip nodejs npm zip unzip
 etape "facultatif : écran virtuel, FFmpeg, D-Bus, OpenSSL" apt-get install -y -q xvfb openbox xdotool x11-utils ffmpeg dbus openssl
-etape "facultatif : les en-têtes de X11, pour construire SDL3 (tools/construire-sdl.sh)" apt-get install -y -q curl libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev
+etape "facultatif : les en-têtes de X11, pour construire SDL3 (tools/construire-sdl.sh)" apt-get install -y -q curl libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev
 if [ "$MODE" = "--windows" ]; then
   etape "MinGW-w64 et Wine" apt-get install -y -q g++-mingw-w64-x86-64-posix wine64
 fi
