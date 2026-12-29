@@ -22,14 +22,20 @@ ou lancent un programme sont sautés :
     apt-get install xvfb openbox xdotool x11-utils
     python3 -m pytest tests/test_vue_bureau.py
 
+Là où SDL ne trouve pas d'OpenGL, il dessine sans la carte graphique (« SDL_RENDER_DRIVER=software » le demande, pour
+l'essayer ailleurs) : un trait arrondi y tombe un demi-point plus tôt, une transparence s'y arrondit autrement. Un essai qui
+lit des points laisse donc un point de marge au bord d'un trait, et deux tons à une transparence.
+
 Sous Windows, par Wine : tests/test_windows.py (l'outil de Windows compile un programme à fenêtre de bureau, qui s'exécute).
 Ce que ces essais ne voient pas : un vrai Windows, sa carte graphique (Direct3D 11), ses polices, un écran à haute densité.
 """
+import ast
 import importlib.util
 import json
 import math
 import os
 import platform
+import random
 import re
 import select
 import shutil
@@ -52,6 +58,7 @@ from test_face_avant import TYPES, boucle, genere, projet
 from test_globales_ihm import globales
 from test_ihm import demandes, dialogues, erreur
 from test_variables import const, rd, var, wr
+from test_vue_conteneurs import tenus
 from test_vue_dessinee import FICHIERS, MODELE, dessine
 from test_vue_web import POINT_PNG, compteur, fichiers_de, lit, verifie, vue, vue_json
 
@@ -274,88 +281,32 @@ def test_ce_qui_ne_vit_que_dans_un_navigateur(tmp_path):
     assert code != 0 and "ne s'y montre pas" in out and not os.path.exists(os.path.join(page, "build", "bin"))
 
 
-def test_ce_que_la_fenetre_de_bureau_refuse_encore(tmp_path):
-    """Un panneau, des onglets, une barre de menus : le designer les a appris avant la fenêtre de bureau. Un cadre à la place
-    d'un conteneur mettrait ses éléments ailleurs — leur place se compte de son intérieur —, et à la place d'une barre de
-    menus il laisserait le programme sans ses commandes. La vérification refuse donc une telle vue, en nommant chacun de ces
-    éléments et en disant quoi faire ; ce qu'ils contiennent ne se redit pas. Dans la fenêtre du navigateur, la même vue se
-    vérifie sans remarque ; et la fenêtre de bureau l'accepte, une fois ces éléments retirés."""
-    elements = [{"id": "cadre", "kind": "frame", "x": 10, "y": 300, "w": 200, "h": 60, "text": "Essai"},
+def test_tout_ce_que_pose_le_designer_se_verifie_sans_remarque(tmp_path):
+    """Ce que le designer pose et ce qu'il règle, la fenêtre de bureau le dessine : une vue qui a un panneau, des onglets, une
+    barre de menus, des éléments grisés, invisibles, dont les lettres, le fond, la bordure sont réglés, se vérifie avec elle
+    comme avec la fenêtre du navigateur, sans une remarque ; et un nœud « Propriétés » qui écrit ces réglages aussi, par la
+    variable, par le nom de l'élément, pour une variable globale."""
+    elements = [{"id": "cadre", "kind": "frame", "x": 10, "y": 300, "w": 200, "h": 60, "text": "Essai", "fill": "#eef2f6"},
                 {"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 640, "h": 30, "dock": "top", "menus": [{"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir", "title": "Ouvrir"}]}]},
-                {"id": "boite", "kind": "panel", "x": 10, "y": 40, "w": 300, "h": 200, "text": "Réglages"},
-                {"id": "gain", "kind": "slider", "var": "gain", "in": "boite", "x": 10, "y": 10},
+                {"id": "boite", "kind": "panel", "x": 10, "y": 40, "w": 300, "h": 200, "text": "Réglages", "border": "blue"},
+                {"id": "gain", "kind": "slider", "var": "gain", "in": "boite", "x": 10, "y": 10, "dimmed": True},
                 {"id": "onglets", "kind": "tabs", "x": 330, "y": 40, "w": 300, "h": 200, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]},
-                {"id": "produit", "kind": "bar", "var": "produit", "in": "onglets", "page": "deux", "x": 10, "y": 10}]
-    refus = (" : la fenêtre de bureau ne dessine pas encore les panneaux, les onglets ni les barres de menus. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cet "
-             "élément.")
-    d = dessine(tmp_path, elements, format=6, window={"w": 640, "h": 400, "kind": "desktop"})
-    code, erreurs, avertissements = verifie(d)
-    assert code != 0 and sorted(erreurs) == [f"{VUE} : « boite », un panneau{refus}", f"{VUE} : « menus », une barre de menus{refus}", f"{VUE} : « onglets », des onglets{refus}"], erreurs
-    assert avertissements == [], avertissements
-    code, out = cli("build", d)
-    assert code != 0 and "ne dessine pas encore les panneaux" in out and not os.path.exists(os.path.join(d, "build", "bin"))
-    web = dessine(tmp_path, elements, nom="Web", format=6, window={"w": 640, "h": 400})
-    assert verifie(web) == (0, [], [])
-    libres = [{k: v for k, v in e.items() if k not in ("in", "page")} for e in elements if e["kind"] not in ("menu", "panel", "tabs")]
-    assert verifie(dessine(tmp_path, libres, nom="Libres", window={"w": 640, "h": 400, "kind": "desktop"})) == (0, [], [])
-
-
-def test_l_etat_et_l_apparence_que_la_fenetre_de_bureau_laisse(tmp_path):
-    """Un élément grisé ou invisible, ses lettres, son fond, sa bordure : réglages que le designer a appris avant la fenêtre
-    de bureau. Elle dessine l'élément sans eux, et l'onglet « Erreurs » le dit en avertissement, sous les noms de la fiche et
-    dans leur ordre ; rien n'empêche de compiler. Ce qu'elle dessine depuis toujours ne se dit pas — la taille et la graisse
-    d'un texte, la taille d'un grand afficheur, la couleur d'un voyant —, ni un réglage qui ne change rien. Dans la fenêtre du
-    navigateur, rien de tout cela ne se dit."""
-    elements = [{"id": "titre", "kind": "label", "x": 10, "y": 10, "text": "Banc", "size": 22, "bold": True, "color": "red"},
-                {"id": "sous", "kind": "label", "x": 10, "y": 50, "text": "Essai", "size": 14, "italic": True, "font": "Georgia"},
-                {"id": "gros", "kind": "big", "var": "produit", "x": 10, "y": 90, "size": 40, "color": "amber"},
-                {"id": "gain", "kind": "slider", "var": "gain", "x": 10, "y": 180, "dimmed": True},
-                {"id": "fin", "kind": "button", "var": "arreter", "x": 10, "y": 240, "dimmed": False, "invisible": False},
-                {"id": "tours", "kind": "field", "var": "tours", "x": 300, "y": 10, "radius": 0, "fill": "#eef2f6", "borderWidth": 2, "border": "blue", "labelInk": "green", "size": 18, "bold": True,
+                {"id": "produit", "kind": "bar", "var": "produit", "in": "onglets", "page": "deux", "x": 10, "y": 10},
+                {"id": "sous", "kind": "label", "x": 220, "y": 300, "text": "Essai", "size": 14, "italic": True, "font": "Georgia"},
+                {"id": "tours", "kind": "field", "var": "tours", "x": 330, "y": 300, "radius": 0, "fill": "#eef2f6", "borderWidth": 2, "border": "blue", "labelInk": "green", "size": 18, "bold": True,
                  "ink": "red", "invisible": True}]
-    fenetre = {"w": 640, "h": 400, "kind": "desktop"}
-    d = dessine(tmp_path, elements, format=5, window=fenetre)
-    code, erreurs, avertissements = verifie(d)
-    laisse = " : la fenêtre de bureau ne dessine pas encore "
-    assert code == 0 and erreurs == [], erreurs
-    assert avertissements == [
-        f"{VUE} : « sous », un texte{laisse}ses réglages « Italique » et « Police ». Elle montre l'élément sans eux.",
-        f"{VUE} : « gain », une glissière{laisse}son réglage « Grisé ». Elle montre l'élément sans lui.",
-        f"{VUE} : « tours », un champ{laisse}ses réglages « Invisible », « Couleur du libellé », « Taille des lettres », « Gras », « Couleur des lettres », « Couleur du fond », "
-        "« Couleur de la bordure », « Épaisseur de la bordure » et « Arrondi ». Elle montre l'élément sans eux."], avertissements
-    assert verifie(dessine(tmp_path, elements, nom="Web", format=5, window={"w": 640, "h": 400})) == (0, [], [])
-
-
-def test_les_reglages_que_le_diagramme_ecrit_et_que_la_fenetre_de_bureau_laisse(tmp_path):
-    """Le nœud « Propriétés » écrit un réglage que la fenêtre de bureau ne dessine pas encore : l'élément n'y change pas, et
-    l'onglet « Erreurs » le dit sur le nœud, une fois par ligne — par la variable, par le nom de l'élément, pour une variable
-    globale. Ce qu'elle dessine ne se dit pas — un maximum, la taille des lettres d'un texte —, ni un réglage qu'on ne fait
-    que lire. Dans la fenêtre du navigateur, rien de tout cela ne se dit."""
+    for nom, fenetre in (("Bureau", {"kind": "desktop"}), ("Web", {})):
+        assert verifie(dessine(tmp_path, elements, nom=nom, format=6, window={"w": 640, "h": 400, **fenetre})) == (0, [], []), nom
     noeuds, fils, variables, _ = boucle()
     noeuds = noeuds + [const("oui", "bool", True, 700, 20), const("dix", "f64", 10, 700, 60), const("vingt", "i32", 20, 700, 100),
                        prop("PG", 860, 20, ["=dimmed", "=max", "invisible"], {"var": "gain"}), prop("PT", 860, 140, ["=size", "=italic"], {"element": "titre"}),
-                       prop("PN", 860, 240, ["=invisible"], {"global": "g1"})]
+                       prop("PN", 860, 240, ["=invisible"], {"global": "g1"}), prop("PB", 860, 320, ["=dimmed", "=text"], {"element": "boite"}), const("mot", "string", "Réglages", 700, 320)]
     fils = fils + [wire(901, ("oui", "out"), ("PG", "=dimmed")), wire(902, ("dix", "out"), ("PG", "=max")), wire(903, ("vingt", "out"), ("PT", "=size")),
-                   wire(904, ("oui", "out"), ("PT", "=italic")), wire(905, ("oui", "out"), ("PN", "=invisible"))]
-    elements = [{"id": "titre", "kind": "label", "x": 10, "y": 10, "text": "Banc", "size": 22}, {"id": "gain", "kind": "slider", "var": "gain", "x": 10, "y": 60},
-                {"id": "niveau", "kind": "tank", "var": "g1", "x": 300, "y": 10}]
-
-    def projet_a(nom, **fenetre):
-        d = vue(projet(tmp_path, {"Main": (noeuds, fils, variables)}, nom=nom), {"format": 4, "items": elements, "window": {"w": 640, "h": 400, **fenetre}}, {})
-        return globales(d, [{"id": "g1", "name": "niveau", "type": "f64", "default": 1}])
-
-    def dits(d):
-        code, out = cli("check", d)
-        assert code == 0, out
-        return re.findall(r"^avertissement \[Main / (\w+)\] : (.*)$", out, re.M) + re.findall(r"^avertissement : (.*)$", out, re.M)
-
-    ecarte = " : la fenêtre de bureau de la vue ne dessine pas encore ce réglage "
-    laisse = ", et ce que cette ligne écrit n'y change rien. Choisissez la fenêtre du navigateur dans la fiche de la vue, ou retirez cette ligne."
-    assert dits(projet_a("Bureau", kind="desktop")) == [
-        ("PG", f"« Grisé »{ecarte}de « gain »{laisse}"),
-        ("PT", f"« Italique »{ecarte}de l'élément « titre »{laisse}"),
-        ("PN", f"« Invisible »{ecarte}de la variable globale « niveau »{laisse}")]
-    assert dits(projet_a("Web")) == []
+                   wire(904, ("oui", "out"), ("PT", "=italic")), wire(905, ("oui", "out"), ("PN", "=invisible")), wire(906, ("oui", "out"), ("PB", "=dimmed")), wire(907, ("mot", "out"), ("PB", "=text"))]
+    poses = [{"id": "titre", "kind": "label", "x": 10, "y": 10, "text": "Banc", "size": 22}, {"id": "boite", "kind": "panel", "x": 10, "y": 60, "w": 240, "h": 160, "text": "Commandes"},
+             {"id": "gain", "kind": "slider", "var": "gain", "in": "boite", "x": 10, "y": 10}, {"id": "niveau", "kind": "tank", "var": "g1", "x": 300, "y": 10}]
+    d = vue(projet(tmp_path, {"Main": (noeuds, fils, variables)}, nom="Ecrits"), {"format": 5, "items": poses, "window": {"w": 640, "h": 400, "kind": "desktop"}}, {})
+    assert cli("check", globales(d, [{"id": "g1", "name": "niveau", "type": "f64", "default": 1}])) == (0, "Projet « Ecrits » : 1 VI, aucune erreur.\n")
 
 
 def test_sans_ihm_et_un_vi_seul(tmp_path):
@@ -2072,6 +2023,186 @@ def test_un_reglage_que_le_diagramme_ecrit(poste, ecran, tmp_path):
     assert re.search(r"^tours = \d+$", p.sortie, re.M) and "jauge = 0\n" in p.sortie, p.sortie
 
 
+# --- les propriétés : l'état et l'apparence que le diagramme écrit -------------------------------------------------------------
+
+def diagramme_des_etats(dossier):
+    """Le VI d'essai de l'état et de l'apparence écrits. À chaque tour, des nœuds « Propriétés » écrivent : « grisé », aux
+    éléments de la variable « consigne », d'après « griser » ; « invisible », au voyant, d'après « cacher » ; la couleur
+    (« encre ») et la taille (« corps ») des lettres du titre, et la même couleur au fond du cadre ; « grisé », au champ
+    « place », dès que le fichier « saisie.json » existe dans le dossier et tant que « rendre » est faux ; « invisible », à
+    la liste « choix », dès que « depliee.json » y existe. Ces deux fichiers sont des relevés du scénario : c'est lui qui
+    dit au diagramme quand griser, sans un geste dans la fenêtre, qui prendrait le clavier au champ. « écho » recopie
+    « place »."""
+    dedans = [
+        rd("rg", "griser", 20, 20), prop("PG", 200, 20, ["=dimmed"], {"var": "consigne"}),
+        rd("rc", "cacher", 20, 90), prop("PC", 200, 90, ["=invisible"], {"element": "voyant"}),
+        rd("re", "encre", 20, 160), rd("rz", "corps", 20, 220), prop("PT", 200, 160, ["=color", "=size"], {"element": "titre"}),
+        prop("PF", 200, 250, ["=fill"], {"element": "cadre"}),
+        const("f1", "string", os.path.join(str(dossier), "saisie.json"), 20, 320), node("x1", "file.exists", 160, 320), rd("rr", "rendre", 20, 380),
+        node("n1", "bool.not", 160, 380), node("a1", "bool.and", 300, 340), prop("PP", 420, 340, ["=dimmed"], {"element": "place"}),
+        const("f2", "string", os.path.join(str(dossier), "depliee.json"), 20, 440), node("x2", "file.exists", 160, 440),
+        prop("PL", 420, 440, ["=invisible"], {"element": "choix"}),
+        rd("rp", "place", 600, 20), wr("we", "echo", 700, 20), wr("wv", "vu", 700, 90),
+    ]
+    fils = [wire(1, ("rg", "out"), ("PG", "=dimmed")), wire(2, ("rc", "out"), ("PC", "=invisible")), wire(3, ("re", "out"), ("PT", "=color")),
+            wire(4, ("rz", "out"), ("PT", "=size")), wire(5, ("re", "out"), ("PF", "=fill")), wire(6, ("f1", "out"), ("x1", "p")), wire(7, ("x1", "file"), ("a1", "x")),
+            wire(8, ("rr", "out"), ("n1", "x")), wire(9, ("n1", "out"), ("a1", "y")), wire(10, ("a1", "out"), ("PP", "=dimmed")), wire(11, ("f2", "out"), ("x2", "p")),
+            wire(12, ("x2", "file"), ("PL", "=invisible")), wire(13, ("rp", "out"), ("we", "in")), wire(14, ("rg", "out"), ("wv", "in"))]
+    variables = [var("griser", "griser", "bool", "in", False), var("cacher", "cacher", "bool", "in", False), var("rendre", "rendre", "bool", "in", False),
+                 var("consigne", "consigne", "f64", "in", 2), var("encre", "encre", "string", "in", ""), var("corps", "corps", "i32", "in", -1),
+                 var("place", "place", "i32", "in", 40), var("choix", "choix", "Couleur", "in", "v2"), var("stop", "stop", "bool", "in", False),
+                 var("echo", "écho", "i32", "out", 0), var("vu", "vu", "bool", "out", False), var("tours", "tours", "i32", "out", 0)]
+    return [tourne_des_proprietes(dedans, fils)], [], variables
+
+
+def elements_des_etats():
+    """Sa vue : de quoi commander ce que le diagramme écrit, et ce qu'il règle."""
+    return [{"id": "titre", "kind": "label", "x": 20, "y": 10, "text": "Banc"},
+            {"id": "griser", "kind": "switch", "var": "griser", "x": 20, "y": 60},
+            {"id": "cacher", "kind": "switch", "var": "cacher", "x": 180, "y": 60},
+            {"id": "rendre", "kind": "switch", "var": "rendre", "x": 340, "y": 60},
+            {"id": "curseur", "kind": "slider", "var": "consigne", "x": 20, "y": 130, "w": 200, "min": 0, "max": 10},
+            {"id": "valeur", "kind": "field", "var": "consigne", "x": 240, "y": 130, "w": 110},
+            {"id": "voyant", "kind": "led", "var": "vu", "x": 400, "y": 130},
+            {"id": "temoin", "kind": "check", "var": "vu", "x": 500, "y": 60},
+            {"id": "encre", "kind": "text", "var": "encre", "x": 20, "y": 200, "w": 150},
+            {"id": "corps", "kind": "field", "var": "corps", "x": 190, "y": 200, "w": 110},
+            {"id": "place", "kind": "field", "var": "place", "x": 20, "y": 270, "w": 110},
+            {"id": "echo", "kind": "field", "var": "echo", "x": 20, "y": 340, "w": 110},
+            {"id": "choix", "kind": "select", "var": "choix", "x": 160, "y": 270, "w": 140},
+            {"id": "cadre", "kind": "frame", "x": 340, "y": 200, "w": 270, "h": 190, "text": "Cadre"}]
+
+
+@a_l_ecran
+def test_l_etat_et_l_apparence_que_le_diagramme_ecrit(poste, ecran, tmp_path):
+    """Le nœud « Propriétés » écrit aussi l'état et l'apparence d'un élément, et la fenêtre de bureau les suit pendant que
+    le programme tourne. Grisés par leur variable, une glissière et un champ pâlissent, ne se règlent plus, et la touche
+    Tab ne s'y arrête plus ; le grisé levé, ils se règlent de nouveau. Caché par son nom, un voyant ne se dessine plus et
+    garde sa place. La couleur et la taille des lettres d'un texte, le fond d'un cadre : écrits, puis retirés.
+
+    Un élément que le diagramme grise ou cache pendant un geste le finit comme s'il perdait le clavier. Un champ où l'on
+    écrivait perd le clavier, et sa saisie est prise — comme dans la page ; plus rien ne l'atteint ensuite, et le grisé
+    levé ne lui rend pas le clavier. Une liste dépliée se replie, sans rien choisir."""
+    dossier = tmp_path / "etats"
+    d = vue(projet(str(tmp_path), {"Main": diagramme_des_etats(dossier)}, types=TYPES, nom="Etats"),
+            {"format": 2, "window": {"title": "Etats", "w": 640, "h": 420, "kind": "desktop", "stop": "stop"}, "items": elements_des_etats()}, {})
+    exe = construit(poste, d)
+    p = joue(ecran, dossier, exe, """
+        voir:valeur=2
+        voir:echo=40
+        etat:avant
+        capture:avant
+        clic:griser
+        voir:temoin=vrai
+        attendre:150
+        etat:grise
+        capture:grise
+        clic:curseur@0.9,0.5
+        clic:valeur
+        taper:7
+        attendre:150
+        clic:griser
+        voir:temoin=faux
+        attendre:150
+        clic:valeur
+        taper:7
+        touche:Entrée
+        voir:valeur=7
+        clic:cacher
+        attendre:150
+        etat:cache
+        capture:cache
+        clic:cacher
+        attendre:150
+        clic:encre
+        taper:#c02020
+        touche:Entrée
+        clic:corps
+        taper:30
+        touche:Entrée
+        attendre:150
+        etat:colore
+        capture:colore
+        clic:encre
+        touche:Suppr
+        touche:Entrée
+        clic:corps
+        taper:-1
+        touche:Entrée
+        attendre:150
+        etat:incolore
+        capture:incolore
+        clic:place
+        taper:45
+        etat:saisie
+        voir:echo=45
+        attendre:100
+        etat:pris
+        capture:pris
+        taper:7
+        touche:Entrée
+        clic:place
+        taper:8
+        touche:Entrée
+        attendre:150
+        clic:rendre
+        attendre:200
+        etat:rendu
+        clic:place
+        taper:12
+        touche:Entrée
+        voir:echo=12
+        clic:choix
+        touche:Bas
+        attendre:100
+        etat:depliee
+        attendre:250
+        touche:Entrée
+        attendre:150
+        etat:repliee
+        capture:repliee
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    # Tout ce que la fenêtre a réglé, dans l'ordre. Rien pendant que la glissière et le champ de « consigne » étaient
+    # grisés ; la saisie du champ « place », prise à l'instant où le diagramme l'a grisé, et rien de ce qu'on y a tapé
+    # ensuite ; rien dans la liste.
+    assert p.reglages == ["griser = true", "griser = false", "consigne = 7", "cacher = true", "cacher = false", 'encre = "#c02020"', "corps = 30", 'encre = ""',
+                          "corps = -1", "place = 45", "rendre = true", "place = 12", "stop = true"], p.reglages
+    avant, grise, cache, colore, incolore, saisie, pris, rendu, depliee, repliee = (
+        p.etat(nom) for nom in ("avant", "grise", "cache", "colore", "incolore", "saisie", "pris", "rendu", "depliee", "repliee"))
+    c = themes_de_l_editeur()[0]
+    papier, rouge = c["paper"], (0xc0, 0x20, 0x20)
+    plat, absent = {"dimmed": True, "invisible": False, "flat": True}, {"dimmed": False, "invisible": True, "flat": False}
+    # Grisés par leur variable : les deux éléments qui la montrent, et eux seuls ; la touche Tab ne s'y arrête plus.
+    assert avant["looks"] == {} and grise["looks"] == {"curseur": plat, "valeur": plat}, (avant["looks"], grise["looks"])
+    assert avant["written"]["valeur"] == {"dimmed": False} and grise["written"]["curseur"] == grise["written"]["valeur"] == {"dimmed": True}, grise["written"]
+    assert {"curseur", "valeur"} <= set(avant["stops"]) and not {"curseur", "valeur"} & set(grise["stops"]) and "place" in grise["stops"], grise["stops"]
+    assert p.image("avant").pixel(240, 164) == c["t-f64"] and proche(p.image("grise").pixel(240, 164), grisee(c["t-f64"], papier))
+    # Caché par son nom : le voyant ne dessine plus rien, et garde sa place.
+    boite = [int(v) for v in avant["items"]["voyant"]["rect"]]
+    assert cache["looks"] == {"voyant": absent} and cache["items"]["voyant"] == avant["items"]["voyant"], (cache["looks"], cache["items"]["voyant"])
+    assert compte(p.image("avant"), boite, papier) < boite[2] * boite[3] == compte(p.image("cache"), boite, papier)
+    # La couleur et la taille des lettres du titre, le fond du cadre : écrits, puis retirés.
+    assert colore["written"]["titre"] == {"color": "#c02020", "size": 30} and colore["written"]["cadre"] == {"fill": "#c02020"}, colore["written"]
+    assert incolore["written"]["titre"] == {"color": None, "size": None} and incolore["written"]["cadre"] == {"fill": None}, incolore["written"]
+    assert avant["items"]["titre"]["rect"][3] == 19.6 and colore["items"]["titre"]["rect"][3] == 42 and incolore["items"]["titre"] == avant["items"]["titre"], colore["items"]
+    titre = [int(v) for v in colore["items"]["titre"]["rect"]]
+    assert [compte(p.image(nom), (20, 10, titre[2] + 1, 42), rouge) > 150 for nom in ("avant", "colore", "incolore")] == [False, True, False]
+    assert [p.image(nom).pixel(475, 300) for nom in ("avant", "colore", "incolore")] == [papier, rouge, papier]
+    # Grisé pendant qu'on y écrit : le champ avait le clavier et « 45 » en cours ; il perd le clavier, sa saisie est prise.
+    assert saisie["focus"] == "place" and (saisie["said"]["place"], saisie["said"]["echo"]) == ("45", "40") and saisie["looks"] == {}, (saisie["focus"], saisie["said"])
+    assert pris["focus"] == "" and pris["looks"] == {"place": plat} and (pris["said"]["place"], pris["said"]["echo"]) == ("45", "45"), (pris["focus"], pris["looks"], pris["said"])
+    assert "place" in saisie["stops"] and "place" not in pris["stops"], pris["stops"]
+    assert p.image("avant").pixel(20, 304) == c["t-i32"] and proche(p.image("pris").pixel(20, 304), grisee(c["t-i32"], papier))
+    # Le grisé levé : rien de ce qu'on a tapé entre-temps n'y est, et le clavier ne lui est pas revenu de lui-même.
+    assert rendu["looks"] == {} and rendu["focus"] == "rendre" and rendu["said"]["place"] == "45" and "place" in rendu["stops"], (rendu["looks"], rendu["focus"], rendu["said"])
+    # Cachée pendant que sa liste est dépliée : la liste se replie, rien n'est choisi, et le clavier n'est plus à personne.
+    rangs = lambda etat: sorted(z for z in etat["zones"] if z.startswith("choix/"))
+    assert depliee["focus"] == "choix" and rangs(depliee) == ["choix/0", "choix/1", "choix/2"], (depliee["focus"], rangs(depliee))
+    assert repliee["looks"] == {"choix": absent} and rangs(repliee) == [] and repliee["focus"] == "" and repliee["said"]["choix"] == "Vert", (repliee["looks"], rangs(repliee))
+    assert compte(p.image("avant"), (160, 270, 140, 130), papier) < 140 * 130 == compte(p.image("repliee"), (160, 270, 140, 130), papier)   # ni elle, ni sa liste
+    assert re.search(r"^tours = \d+$", p.sortie, re.M) and "écho = 12\n" in p.sortie, p.sortie
 # --- la fenêtre : sa taille, ses options, son thème, de vrais événements ---------------------------------------------------------
 
 @a_l_ecran
@@ -2523,23 +2654,19 @@ def formes_du_designer():
 
 def test_les_formes_que_la_fenetre_de_bureau_dessine():
     """Trois listes s'accordent : la table des éléments du designer, ce que l'outil dit que la fenêtre de bureau dessine, et
-    ce que son runtime dessine en effet. Aujourd'hui la fenêtre dessine toutes les formes du designer — les huit du 28
-    décembre, les cadrans et les interrupteurs, y comprises — et ses décors, sauf le bloc de HTML et les trois du 29
-    décembre, le panneau, les onglets et la barre de menus, qu'une vue de bureau ne peut pas encore avoir. Une forme que le
-    designer apprendra et que le runtime ne dessine pas encore n'est pas une faute : il suffit qu'elle manque à
-    kDesktopKinds (src/view.cpp) et qu'elle nomme dans la table une forme que la fenêtre dessine (« fallback ») — la fenêtre
-    la montre alors à sa place, et l'outil le dit (test_une_forme_que_le_designer_apprend_avant_la_fenetre). Pour apprendre
-    une forme à la fenêtre de bureau : docs/architecture.md, « La fenêtre de bureau »."""
+    ce que son runtime dessine en effet. Aujourd'hui la fenêtre dessine tout ce que le designer pose, sauf le bloc de HTML —
+    les huit formes du 28 décembre, les cadrans et les interrupteurs, y comprises. Une forme que le designer apprendra et
+    que le runtime ne dessine pas encore n'est pas une faute : il suffit qu'elle manque à kDesktopKinds (src/view.cpp) et
+    qu'elle nomme dans la table une forme que la fenêtre dessine (« fallback ») — la fenêtre la montre alors à sa place, et
+    l'outil le dit (test_une_forme_que_le_designer_apprend_avant_la_fenetre). Pour apprendre une forme à la fenêtre de
+    bureau : docs/architecture.md, « La fenêtre de bureau »."""
     table, dites, dessinees = formes_du_designer()
     formes, decors = list(table["forms"]), list(table["decors"])
     assert len(formes) >= 22 and len(decors) >= 6 and len(set(dites)) == len(dites)
     # Ce que l'outil annonce est ce que le runtime dessine — le bloc de HTML à part, qu'il laisse vide et que l'outil dit.
     assert sorted(dites) == sorted(set(dessinees) - {"html"}), "kDesktopKinds (src/view.cpp) et isFormKind / isDecorKind (resources/desktop_transport.cpp) ne disent pas la même chose"
     assert set(dites) <= set(formes + decors), "kDesktopKinds nomme une forme que le designer n'a pas"
-    # Un décor qui manque à la fenêtre de bureau : le bloc de HTML, dont un cadre vide tient la place ; ou un décor qui nomme
-    # celui qui le remplacerait, et que la vérification refuse (test_ce_que_la_fenetre_de_bureau_refuse_encore).
-    assert set(decors) - set(dites) == {"html", "panel", "tabs", "menu"}
-    assert all(table["decors"][decor]["fallback"] in dites for decor in ("panel", "tabs", "menu"))
+    assert set(decors) - set(dites) == {"html"}, "un décor que la fenêtre de bureau ne dessine pas n'a rien pour le remplacer"
     assert {"rocker", "toggle", "lit", "knob", "gauge", "tank", "thermo", "big"} <= set(dites)
     # Chaque forme qui manque à la fenêtre de bureau en nomme une qu'elle dessine.
     for forme in sorted(set(formes) - set(dites)):
@@ -3483,7 +3610,1729 @@ def test_un_texte_coupe_sans_police_du_systeme(tout, ecran, tmp_path):
         pytest.skip("ce poste n'a aucune des polices que la fenêtre cherche : elle y prend déjà la police incluse")
 
 
+# ----------------------------------------------------------------------------------------------------------------------
+# L'état et l'apparence réglés d'un élément : ce que le designer règle (grisé, invisible, lettres, fond, bordure), dessiné
+# par la fenêtre de bureau comme par la page
+# ----------------------------------------------------------------------------------------------------------------------
+
+APPARENCE = ["font", "size", "bold", "italic", "ink", "labelInk", "fill", "border", "borderWidth", "radius"]
+
+
+def test_les_reglages_d_apparence_que_la_fenetre_lit():
+    """La page pose les réglages d'apparence d'un élément sur sa boîte, et sa feuille de style ne touche que les parties
+    que sa forme a. La fenêtre de bureau n'a pas de feuille de style : son runtime porte la liste de ce que chaque forme et
+    chaque décor prennent (kLookKeys, resources/desktop_transport.cpp), et ne lit rien d'autre. Cette liste est celle de
+    la table des éléments (resources/ihm.elements.json, « keys ») : qui donne un réglage d'apparence à une forme le lui
+    donne des deux côtés. Une forme que la fenêtre ne dessine pas encore (elle manque à kDesktopKinds, src/view.cpp) n'y
+    est pas : elle est montrée par celle qui la remplace, avec ce que celle-là prend. Les bornes, les seuils et les
+    couleurs que le runtime recopie sont ceux de la page."""
+    table = json.loads(lit(ROOT, "resources", "ihm.elements.json"))
+    runtime, feuille, echelle = lit(ROOT, "resources", "desktop_transport.cpp"), lit(ROOT, "web", "style.css"), lit(ROOT, "web", "js", "scale.js")
+    lues = dict(re.findall(r'\{"([\w-]+)", "([\w ]+)"\}', re.search(r"\} kLookKeys\[\] = \{(.*?)\n\};", runtime, re.S).group(1)))
+    dessinees = re.findall(r'"([\w-]+)"', re.search(r"kDesktopKinds\[\] = \{(.*?)\};", lit(ROOT, "src", "view.cpp"), re.S).group(1))
+    dites = {nom: " ".join(k for k in forme["keys"] if k in APPARENCE) for sorte in ("forms", "decors") for nom, forme in table[sorte].items() if nom in dessinees}
+    assert lues == {nom: cles for nom, cles in dites.items() if cles}, "kLookKeys (resources/desktop_transport.cpp) et « keys » (resources/ihm.elements.json) ne disent pas la même chose"
+    assert len(lues) == 30 and "html" not in lues and {"dimmed", "invisible"} <= set(table["common"])
+    # Les bornes des nombres.
+    for cle in ("size", "borderWidth", "radius"):
+        assert f'wholeSaid(props, "{cle}", {table["keys"][cle]["min"]}, {table["keys"][cle]["max"]}, ' in runtime, cle
+    # Le grisé : son opacité. Un fond clair ou sombre : le seuil de sa clarté. La moitié éteinte d'une bascule à fond réglé.
+    assert ".fl-dimmed > .fe, .fl-dimmed > .fd { opacity: 0.45; filter: grayscale(1); }" in feuille and "constexpr float kDimmed = 0.45f;" in runtime
+    assert "lightOf(fill) > 0.19 ? 'fl-on-light' : 'fl-on-dark'" in echelle and "lightOf(look.fill) > 0.19 ? 1 : 2" in runtime
+    assert "background: color-mix(in srgb, var(--ink) 14%, var(--surface));" in feuille and "mix(on.ink, g.c->surface, 0.14f)" in runtime
+    # L'encre qui se lit sur un fond réglé : celle du thème clair sur un fond clair, celle du thème sombre sur un fond
+    # sombre — dans les deux thèmes —, et leurs grilles ; sur une couleur nommée, la grille du thème.
+    clair, sombre = palettes_de_l_editeur()
+    for palette in (clair, sombre):
+        assert [palette[v] for v in ("ink-on-light", "ink-2-on-light", "slate-on-light")] == [clair[v] for v in ("ink", "ink-2", "slate")]
+        assert [palette[v] for v in ("ink-on-dark", "ink-2-on-dark", "slate-on-dark")] == [sombre[v] for v in ("ink", "ink-2", "slate")]
+        assert (palette["grid-on-light"], palette["grid-on-dark"]) == (clair["grid-on-light"], clair["grid-on-dark"])
+
+    def ecrite(couleur):
+        m = re.fullmatch(r"rgba\((\d+), (\d+), (\d+), ([\d.]+)\)", couleur.strip())
+        return "rgb(0x%02x%02x%02x, %d)" % (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(float(m.group(4)) * 255 + 0.5))
+
+    assert f"dark ? {ecrite(clair['grid-on-dark'])} : {ecrite(clair['grid-on-light'])};" in runtime
+    assert f"body.dark ? {ecrite(sombre['grid-on-color'])} : {ecrite(clair['grid-on-color'])};" in runtime
+
+
+def nomme(theme, nom):
+    """La couleur qu'un réglage nomme (« green », « red », « amber », « blue »), dans ce thème : celle d'un type, de l'erreur,
+    d'un voyant — les mêmes que la page (web/js/scale.js, COLORS)."""
+    return theme[{"green": "t-bool", "red": "err", "amber": "led-amber", "blue": "t-i32"}[nom]]
+
+
+@a_l_ecran
+def test_l_apparence_d_un_element(tout, ecran, tmp_path):
+    """Ce qu'on règle à un élément dans le designer — la taille de ses lettres, le gras, l'italique, leur couleur, celle de
+    son libellé, son fond, sa bordure (couleur, épaisseur), l'arrondi de ses coins — se voit dans la fenêtre de bureau
+    comme dans la page. Sa boîte grandit avec ses lettres et son trait : un champ est haut de max(28, 1,3 × taille + 6 +
+    2 × épaisseur), une touche de max(32, 1,8 × taille + 2 × épaisseur). Sur un fond réglé, sans couleur de lettres, ce
+    qui s'y écrit prend l'encre qui s'y lit : la sombre sur un fond clair, la claire sur un fond sombre, celle des couleurs
+    sur une couleur nommée. Un bouton enfoncé garde la couleur de son type, et son nom celle qui s'écrit sur les couleurs.
+    Ce qui est mal écrit est sans effet : l'élément se dessine comme s'il ne réglait rien."""
+    regle = {"fill": "#fff3b0", "border": "red", "borderWidth": 3, "radius": 10, "size": 20, "bold": True, "italic": True, "ink": "#c00000", "labelInk": "blue"}
+    elements = [
+        {"id": "nu", "kind": "field", "var": "s_entier", "x": 40, "y": 100, "w": 150},
+        {"id": "regle", "kind": "field", "var": "s_entier", "x": 240, "y": 100, "w": 150, **regle},
+        {"id": "sombre", "kind": "field", "var": "s_entier", "x": 440, "y": 100, "w": 150, "fill": "#203040", "size": 20, "bold": True},
+        {"id": "teinte", "kind": "field", "var": "s_entier", "x": 640, "y": 100, "w": 150, "fill": "green", "borderWidth": 0, "size": 20, "bold": True},
+        {"id": "mal", "kind": "field", "var": "s_entier", "x": 40, "y": 200, "w": 150, "fill": "jaune", "border": "#12", "borderWidth": 21, "radius": 101, "size": 5, "bold": "oui",
+         "italic": 1, "ink": "rgb(1, 2, 3)", "labelInk": "", "font": 3, "dimmed": "true", "invisible": 1},
+        {"id": "touche", "kind": "button", "var": "a_top", "x": 240, "y": 200, "w": 150, "fill": "#fff3b0", "border": "blue", "radius": 12, "size": 20},
+        {"id": "trace", "kind": "graph", "var": "s_serie", "x": 440, "y": 200, "w": 300, "h": 180, "fill": "#203040", "border": "amber", "borderWidth": 4, "radius": 12},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, "voir:regle=7\nvoir:trace~Graphe\nattendre:200\netat:vu\ncapture:vu\nappuyer:touche\nattendre:150\ncapture:tenue\nlacher\nfermer",
+             vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    vu, image = p.etat("vu"), p.image("vu")
+    clair, sombre = themes_de_l_editeur()
+    # Leurs boîtes : le champ réglé a grandi de dix pixels (1,3 × 20 + 6 + 2 × 3 = 38, au lieu de 28), la touche de huit
+    # (1,8 × 20 + 2 × 2 = 40, au lieu de 32, et les 3 px de son ombre).
+    assert {nom: vu["items"][nom]["rect"] for nom in ("nu", "regle", "mal", "touche")} == {"nu": [40, 100, 150, 47.8], "regle": [240, 100, 150, 57.8], "mal": [40, 200, 150, 47.8],
+                                                                                    "touche": [240, 200, 150, 43]}
+    # Ce qui est mal écrit est sans effet : le même dessin, pixel pour pixel.
+    assert all(image.pixel(40 + i, 100 + j) == image.pixel(40 + i, 200 + j) for i in range(150) for j in range(48)) and "mal" not in vu["looks"]
+    # Le champ réglé : son trait rouge de 3 px, son fond, ses coins arrondis (le coin de sa boîte est au fond de la fenêtre),
+    # ses lettres de la couleur réglée, son libellé bleu.
+    papier, fond, rouge = clair["paper"], (0xff, 0xf3, 0xb0), nomme(clair, "red")
+    assert [image.pixel(x, 139) for x in (239, 240, 242, 243, 246)] == [papier, rouge, rouge, fond, fond] and image.pixel(315, 120) == rouge and image.pixel(315, 123) == fond
+    assert image.pixel(240, 120) == papier and image.pixel(389, 157) == papier and image.pixel(389, 139) == rouge
+    assert compte(image, (250, 123, 100, 32), (0xc0, 0, 0), 30) > 20 and compte(image, (40, 120, 150, 28), (0xc0, 0, 0), 30) == 0
+    assert compte(image, (240, 100, 150, 17), nomme(clair, "blue"), 40) > 10 and compte(image, (40, 100, 150, 17), nomme(clair, "blue"), 40) == 0
+    # Sur un fond sombre, l'encre claire du thème sombre ; sur une couleur nommée, celle qui s'écrit sur les couleurs — et
+    # pas de trait, quand son épaisseur est nulle.
+    assert image.pixel(445, 134) == (0x20, 0x30, 0x40) and compte(image, (440, 120, 150, 34), sombre["ink"], 30) > 20 and sombre["ink"] != clair["ink"]
+    assert image.pixel(640, 134) == image.pixel(645, 134) == nomme(clair, "green") and compte(image, (640, 120, 150, 32), clair["on-color"], 30) > 20
+    # La touche : son fond, son trait bleu, ses coins arrondis, son ombre de la couleur de son trait.
+    assert image.pixel(240, 200) == papier and image.pixel(240, 220) == nomme(clair, "blue") and image.pixel(246, 220) == fond and image.pixel(315, 241) == nomme(clair, "blue")
+    # Relâchée, son nom est écrit dans l'encre qui se lit sur son fond. Enfoncée, elle descend de 3 px, prend la couleur
+    # de son type, et son nom celle qui s'écrit sur les couleurs, comme une touche sans fond réglé : ni le fond ni son
+    # encre ne la suivent là.
+    tenue = p.image("tenue")
+    assert compte(image, (250, 206, 130, 28), clair["ink"], 30) > 20 and compte(image, (250, 206, 130, 28), clair["on-color"], 30) == 0
+    assert tenue.pixel(260, 238) == nomme(clair, "green") and tenue.pixel(260, 201) == papier
+    assert compte(tenue, (250, 209, 130, 28), clair["on-color"], 30) > 20 and compte(tenue, (250, 209, 130, 28), clair["ink"], 30) == 0
+    # Le graphe : son fond, son trait orange de 4 px, ses coins arrondis.
+    assert [image.pixel(x, 300) for x in (438, 440, 442, 444, 448)] == [papier, nomme(clair, "amber"), nomme(clair, "amber"), (0x20, 0x30, 0x40), (0x20, 0x30, 0x40)]
+    assert image.pixel(440, 220) == papier
+    # Dans le thème sombre : une couleur nommée est celle du thème, et ce qui s'écrit dessus aussi ; un fond clair écrit
+    # garde l'encre sombre du thème clair.
+    nuit = [{"id": "pale", "kind": "field", "var": "s_entier", "x": 40, "y": 100, "w": 150, "fill": "#fff3b0", "size": 20, "bold": True},
+            {"id": "teinte", "kind": "field", "var": "s_entier", "x": 240, "y": 100, "w": 150, "fill": "green", "borderWidth": 0, "size": 20, "bold": True}]
+    p = joue(ecran, tmp_path / "sombre", tout.exe, "voir:pale=7\nattendre:200\ncapture:vu\nfermer", vue=dict(vue_de(tout, nuit), theme="dark"))
+    assert p.code == 0, p.erreurs
+    image = p.image("vu")
+    assert image.pixel(30, 134) == sombre["paper"] and image.pixel(45, 134) == fond and compte(image, (41, 121, 148, 32), clair["ink"], 30) > 20
+    assert image.pixel(240, 134) == image.pixel(245, 134) == nomme(sombre, "green") != nomme(clair, "green") and compte(image, (240, 120, 150, 32), sombre["on-color"], 30) > 20
+
+
+def sans_couleur(couleur):
+    """Une couleur sans couleur, comme la donne « filter: grayscale(1) » : le gris de sa clarté."""
+    gris = int(0.2126 * couleur[0] + 0.7152 * couleur[1] + 0.0722 * couleur[2] + 0.5)
+    return (gris, gris, gris)
+
+
+def grisee(couleur, dessous):
+    """Ce qu'on voit d'une couleur d'un élément grisé posé sur un fond uni : sans couleur, à 45 % d'opacité."""
+    return melange(sans_couleur(couleur), dessous, 0.45)
+
+
+@a_l_ecran
+def test_un_element_grise_un_element_invisible(tout, ecran, tmp_path):
+    """Un élément grisé (« dimmed ») est pâli et sans couleur — 45 % d'opacité, comme dans la page —, et rien ne l'atteint :
+    ni un clic, ni la touche Tab. Sa valeur reste tenue à jour. Posé sur le fond de la fenêtre ou dans un cadre au fond
+    réglé, ses couleurs sont calculées à plat sur ce fond, exactes ; posé sur autre chose — une image, un autre élément —,
+    il est pâli par l'opacité. Une image grisée est sans couleur elle aussi. Un élément invisible (« invisible ») ne
+    dessine rien, garde sa place, et rien ne l'atteint non plus ; sa variable est lue quand même."""
+    elements = [
+        {"id": "regle", "kind": "field", "var": "a_entier", "x": 40, "y": 100, "w": 150},
+        {"id": "echo", "kind": "field", "var": "s_entier", "x": 240, "y": 100, "w": 150, "dimmed": True},
+        {"id": "grise", "kind": "switch", "var": "a_marche", "x": 440, "y": 100, "dimmed": True},
+        {"id": "cache", "kind": "switch", "var": "a_option", "x": 640, "y": 100, "invisible": True},
+        {"id": "v_marche", "kind": "led", "var": "s_marche", "x": 440, "y": 200},
+        {"id": "v_option", "kind": "led", "var": "s_option", "x": 640, "y": 200},
+        {"id": "logo", "kind": "image", "src": "logo.png", "x": 40, "y": 200, "w": 40, "h": 40, "dimmed": True},
+        {"id": "net", "kind": "image", "src": "logo.png", "x": 40, "y": 300, "w": 120, "h": 60},
+        {"id": "dessus", "kind": "field", "var": "s_entier", "x": 50, "y": 300, "w": 100, "dimmed": True},
+        {"id": "fond", "kind": "frame", "x": 230, "y": 280, "w": 200, "h": 100, "fill": "#fff3b0"},
+        {"id": "pose", "kind": "field", "var": "s_entier", "x": 250, "y": 300, "w": 150, "dimmed": True},
+        {"id": "ailleurs", "kind": "goto", "to": "textes", "x": 640, "y": 300, "dimmed": True},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:regle=7
+        voir:echo=7
+        attendre:200
+        etat:depart
+        capture:depart
+        clic:grise
+        attendre:150
+        clic:cache
+        attendre:150
+        clic:ailleurs
+        attendre:150
+        voir:#ecran=bools
+        clic:regle
+        taper:9
+        touche:Entrée
+        voir:echo=9
+        voir:pose=9
+        attendre:200
+        etat:apres
+        fermer
+    """, vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    # Les trois clics n'ont rien réglé : ni l'interrupteur grisé, ni l'interrupteur invisible, ni le bouton d'écran grisé.
+    assert p.reglages == ["entier = 9", "arrêter = true"], p.reglages
+    depart, apres, image = p.etat("depart"), p.etat("apres"), p.image("depart")
+    c = themes_de_l_editeur()[0]
+    papier = c["paper"]
+    # Ce que la fenêtre en dit : grisé à plat sur le fond de la fenêtre et sur celui d'un cadre, par l'opacité sur une image ;
+    # une image grisée l'est toujours par l'opacité.
+    assert depart["looks"] == {"echo": {"dimmed": True, "invisible": False, "flat": True}, "grise": {"dimmed": True, "invisible": False, "flat": True},
+                               "cache": {"dimmed": False, "invisible": True, "flat": False}, "logo": {"dimmed": True, "invisible": False, "flat": False},
+                               "dessus": {"dimmed": True, "invisible": False, "flat": False}, "pose": {"dimmed": True, "invisible": False, "flat": True},
+                               "ailleurs": {"dimmed": True, "invisible": False, "flat": True}}, depart["looks"]
+    # Ni clic, ni clavier : la touche Tab ne s'arrête qu'à ce qui n'est ni grisé ni invisible.
+    assert [x for x in depart["stops"] if x.split("/")[0] in ("regle", "echo", "grise", "cache", "ailleurs")] == ["regle"], depart["stops"]
+    assert {"grise", "cache", "ailleurs"} <= set(depart["zones"])   # leur place est connue : les trois clics du scénario y sont tombés
+    # Leur valeur est tenue à jour, et l'invisible garde sa place.
+    assert (depart["said"]["echo"], apres["said"]["echo"], apres["said"]["pose"], apres["said"]["grise"], apres["said"]["cache"]) == ("7", "9", "9", "faux", "vrai")
+    assert depart["items"]["cache"] == {"rect": [640, 100, 150, 41.8], "form": "switch"} and compte(image, (640, 100, 150, 42), papier) == 150 * 42
+    # Le champ grisé, sur le fond de la fenêtre : son trait et son fond sans couleur, pâlis — exactement ce qu'une page montre.
+    assert proche(image.pixel(240, 134), grisee(c["t-i32"], papier)) and proche(image.pixel(245, 124), grisee(c["surface"], papier))
+    assert image.pixel(240, 134) != image.pixel(40, 134) == melange(c["t-i32"], c["surface"], 1.0)
+    # Dans le cadre au fond réglé : pâli sur ce fond-là.
+    jaune = (0xff, 0xf3, 0xb0)
+    assert image.pixel(235, 290) == jaune and proche(image.pixel(250, 334), grisee(c["t-i32"], jaune)) and proche(image.pixel(255, 324), grisee(c["surface"], jaune))
+    # L'image grisée : le gris de son rouge, à 45 % sur le fond de la fenêtre ; l'autre garde sa couleur.
+    assert proche(image.pixel(60, 220), grisee((255, 0, 0), papier), 2) and image.pixel(100, 355) == (255, 0, 0)
+    # Le champ grisé posé sur une image (elle garde ses proportions : un carré de 60 px au milieu de sa boîte) : pâli par
+    # l'opacité, l'image se voit au travers.
+    r, v, b = image.pixel(120, 334)
+    assert r > v + 40 and r > b + 40, (r, v, b)
+
+
+@a_l_ecran
+def test_l_apparence_des_decors(tout, ecran, tmp_path):
+    """Les décors d'une vue se règlent aussi. Un texte à qui on règle un fond ou une bordure a une boîte : 3 px au-dessus
+    et au-dessous de ses lignes, 8 px de chaque côté, et son trait ; sur un fond réglé il prend l'encre qui s'y lit, sauf
+    s'il règle la sienne (« color »). Un cadre prend un fond, un trait, des coins arrondis, et les lettres de son titre —
+    qui reste à cheval sur son bord, sur le fond de la fenêtre, plus haut quand ses lettres grandissent. Une image prend
+    une bordure, en dedans de sa boîte, et des coins arrondis. Un bouton d'écran et les onglets de la barre d'écrans
+    prennent un fond, un trait, des coins arrondis, des lettres ; sur un fond réglé, leur trait prend comme leurs lettres
+    l'encre qui s'y lit ; l'onglet de l'écran montré garde son fond d'encre, et prend la couleur du trait."""
+    elements = [
+        {"id": "simple", "kind": "label", "text": "Un texte", "x": 40, "y": 100},
+        {"id": "texte", "kind": "label", "text": "Un texte", "x": 240, "y": 100, "fill": "#fff3b0", "border": "red", "borderWidth": 2, "radius": 8},
+        {"id": "sombre", "kind": "label", "text": "Un texte", "x": 440, "y": 100, "fill": "#203040", "size": 20},
+        {"id": "sienne", "kind": "label", "text": "Un texte", "x": 640, "y": 100, "fill": "#203040", "size": 20, "color": "amber"},
+        {"id": "cadre", "kind": "frame", "text": "Cadre", "x": 40, "y": 180, "w": 150, "h": 70, "fill": "#fff3b0", "border": "blue", "borderWidth": 3, "radius": 12, "ink": "red", "size": 20},
+        {"id": "logo", "kind": "image", "src": "logo.png", "x": 240, "y": 180, "w": 60, "h": 60, "border": "blue", "borderWidth": 4, "radius": 30},
+        {"id": "saut", "kind": "goto", "to": "textes", "x": 440, "y": 180, "fill": "green", "radius": 15},
+        {"id": "epais", "kind": "goto", "to": "textes", "x": 640, "y": 180, "w": 150, "h": 40, "border": "red", "borderWidth": 4, "ink": "blue", "size": 16},
+        {"id": "onglets", "kind": "nav", "x": 40, "y": 300, "w": 600, "fill": "#fff3b0", "border": "red", "borderWidth": 3, "radius": 10},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, "voir:texte=Un texte\nvoir:saut=Textes et choix\nattendre:200\netat:vu\ncapture:vu\nclic:epais\nvoir:#ecran=textes\nfermer", vue=vue_de(tout, elements))
+    assert p.code == 0, p.erreurs
+    vu, image = p.etat("vu"), p.image("vu")
+    clair, sombre = themes_de_l_editeur()
+    papier, jaune, nuit = clair["paper"], (0xff, 0xf3, 0xb0), (0x20, 0x30, 0x40)
+    rouge, bleu, vert, orange = (nomme(clair, nom) for nom in ("red", "blue", "green", "amber"))
+    boite = {nom: vu["items"][nom]["rect"] for nom in vu["items"]}
+    # Le texte : sa ligne de 19,6 px (14 px × 1,4) ; avec un fond et un trait de 2 px, 10 px de plus en hauteur, 20 en largeur.
+    assert boite["simple"][3] == 19.6 and boite["texte"][3] == 29.6 and boite["texte"][2] == pytest.approx(boite["simple"][2] + 20, abs=0.02)
+    assert boite["sombre"][3] == 34 and boite["sombre"][2] == boite["sienne"][2] > 16
+    assert [image.pixel(x, 114) for x in (239, 240, 241, 242, 246)] == [papier, rouge, rouge, jaune, jaune] and image.pixel(240, 100) == papier
+    assert compte(image, (240, 100, 100, 30), clair["ink"], 30) > 20
+    # Sur un fond sombre, sans trait : l'encre claire ; celle qu'il se règle passe devant.
+    large = int(boite["sombre"][2])
+    assert image.pixel(440, 117) == image.pixel(441, 101) == nuit and compte(image, (440, 100, large, 34), sombre["ink"], 30) > 20 and compte(image, (440, 100, large, 34), orange, 30) == 0
+    assert compte(image, (640, 100, large, 34), orange, 30) > 20 and compte(image, (640, 100, large, 34), sombre["ink"], 30) == 0
+    # Le cadre : son trait bleu de 3 px, son fond, ses coins ; son titre rouge de 20 px, sur le fond de la fenêtre, à
+    # 0,72 × 20 px au-dessus de son bord.
+    assert [image.pixel(x, 215) for x in (39, 40, 42, 43, 60)] == [papier, bleu, bleu, jaune, jaune] and image.pixel(40, 180) == papier and image.pixel(115, 249) == bleu
+    assert image.pixel(52, 170) == papier and image.pixel(52, 190) == papier and image.pixel(52, 195) == jaune and image.pixel(48, 181) == bleu
+    assert compte(image, (50, 166, 100, 28), rouge, 30) > 30 and vu["said"]["cadre"] == "Cadre"
+    # L'image : son trait bleu de 4 px en dedans de sa boîte, ronde.
+    assert [image.pixel(x, 210) for x in (238, 240, 242, 244, 270)] == [papier, bleu, bleu, (255, 0, 0), (255, 0, 0)] and image.pixel(242, 182) == papier and image.pixel(270, 237) == bleu
+    # Le bouton d'écran sur une couleur nommée : ses lettres et son trait prennent ce qui s'écrit sur les couleurs.
+    assert boite["saut"][3] == 30 and image.pixel(440, 195) == clair["on-color"] and image.pixel(446, 195) == vert and image.pixel(440, 180) == papier
+    assert compte(image, (440, 180, int(boite["saut"][2]), 30), clair["on-color"], 30) > 40
+    # L'autre : son trait rouge de 4 px, ses lettres bleues de 16 px ; il mène toujours à son écran.
+    assert [image.pixel(x, 200) for x in (639, 640, 643, 644)] == [papier, rouge, rouge, clair["surface"]] and compte(image, (644, 184, 142, 32), bleu, 30) > 30
+    # La barre d'écrans : l'onglet montré garde son fond d'encre et prend le trait rouge ; les autres, le fond réglé.
+    montre, autre = vu["zones"]["onglets/bools"], vu["zones"]["onglets/textes"]
+    assert boite["onglets"] == [40, 300, 600, 30] and (montre[0], montre[1], montre[3]) == (40, 300, 330) and autre[0] > montre[2]
+    assert [image.pixel(x, 315) for x in (39, 40, 42, 43, 46)] == [papier, rouge, rouge, clair["ink"], clair["ink"]] and image.pixel(40, 300) == papier
+    assert [image.pixel(autre[0] + k, 315) for k in (0, 2, 3, 6)] == [rouge, rouge, jaune, jaune]
+
+
+GRANDES = {"size": 22}
+EPAISSES = {"size": 20, "borderWidth": 4}
+# Des éléments sans hauteur réglée, et celle que la page leur donne (mesurée sous Chromium le 29 décembre) : sous son
+# libellé (19,8 px) quand il en a un, le corps suit la ligne de ses lettres et l'épaisseur de son trait.
+TAILLES = [
+    ("field", "a_entier", {}, 47.8),              # la case d'une commande : 28 px
+    ("field", "a_entier", GRANDES, 58.4),         # 1,3 × 22 + 6 + 2 × 2
+    ("field", "s_entier", EPAISSES, 59.8),        # 1,3 × 20 + 6 + 2 × 4
+    ("text", "a_mot", GRANDES, 58.4),
+    ("text", "s_mot", EPAISSES, 59.8),
+    ("select", "s_couleur", EPAISSES, 59.8),      # un choix affiché : une case, comme un texte
+    ("button", "a_top", {}, 35),                  # ses 32 px, et les 3 px de son ombre
+    ("button", "a_top", GRANDES, 46.6),           # 1,8 × 22 + 2 × 2, et son ombre
+    ("lit", "a_tenu", EPAISSES, 44),              # 1,8 × 20 + 2 × 4, sans ombre
+    ("switch", "a_marche", GRANDES, 50.6),        # la ligne de son état, 1,4 × 22, plus haute que lui
+    ("check", "a_option", GRANDES, 50.6),
+    ("rocker", "a_marche", GRANDES, 50.6),
+    ("led", "s_option", GRANDES, 50.6),
+    ("big", "s_reel", GRANDES, 44),               # 1,1 × 22
+    ("big", "s_reel", {"size": 30, "borderWidth": 3, "fill": "#fff3b0"}, 62.8),   # 1,1 × 30, et 2 px de marge et son trait, dessus et dessous
+    ("label", None, {"text": "Un texte", **GRANDES}, 30.8),                       # 1,4 × 22
+    ("label", None, {"text": "Un texte", "size": 20, "borderWidth": 4, "fill": "#fff3b0"}, 42),   # 1,4 × 20 + 2 × (3 + 4)
+    ("goto", None, {"to": "textes", **GRANDES}, 32.8),                            # 1,4 × 22 + 2 × 1
+    ("goto", None, {"to": "textes", **EPAISSES}, 36),                             # 1,4 × 20 + 2 × 4
+]
+# Ceux dont la hauteur suit la ligne normale de leur police à chasse fixe — ici DejaVu Sans Mono, 25 px pour des lettres de
+# 22 px, 24 pour 20 : une liste déroulante (cette ligne et deux pixels à elle, entre ses marges et son trait), la valeur
+# écrite à côté d'une barre.
+FIXE = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+TAILLES_FIXES = [("select", "a_couleur", GRANDES, 56.8), ("slider", "a_pct", GRANDES, 47.8), ("bar", "s_pct", GRANDES, 44.8), ("bar", "s_pct", EPAISSES, 43.8)]
+
+
+@a_l_ecran
+def test_la_taille_d_un_element_suit_ses_lettres(tout, ecran, tmp_path):
+    """Un élément dont on ne règle pas la hauteur prend celle de son dessin. Quand on lui règle des lettres plus grandes ou
+    un trait plus épais, sa boîte grandit comme dans la page : la case d'un champ, une touche, la ligne de l'état d'un
+    interrupteur, un grand afficheur, un texte, un bouton d'écran. Les hauteurs attendues sont celles que la page donne à
+    ces mêmes éléments ; la fenêtre les donne au dixième de pixel."""
+    def pose(tailles):
+        return [{"id": f"e{k}", "kind": sorte, "x": 20 + 220 * (k % 4), "y": 90 + 75 * (k // 4), **({"var": var} if var else {}), **reglages} for k, (sorte, var, reglages, _) in enumerate(tailles)]
+
+    def hauteurs(passe, tailles):
+        return {f"e{k}": passe.etat("vu")["items"][f"e{k}"]["rect"][3] for k in range(len(tailles))}
+
+    scenario = "voir:e0=7\nattendre:150\netat:vu\nfermer"
+    p = joue(ecran, tmp_path / "lettres", tout.exe, scenario, vue=vue_de(tout, pose(TAILLES)))
+    assert p.code == 0, p.erreurs
+    assert hauteurs(p, TAILLES) == {f"e{k}": haut for k, (_, _, _, haut) in enumerate(TAILLES)}
+    if not os.path.exists(FIXE):
+        pytest.skip("ce poste n'a pas DejaVu Sans Mono : les hauteurs qui suivent la ligne de la police à chasse fixe ne sont pas comparées")
+    p = joue(ecran, tmp_path / "fixe", tout.exe, "voir:e1=40\nattendre:150\netat:vu\nfermer", vue=vue_de(tout, pose(TAILLES_FIXES)), env={"FILAIRE_BUREAU_POLICE_FIXE": FIXE})
+    assert p.code == 0, p.erreurs
+    assert hauteurs(p, TAILLES_FIXES) == {f"e{k}": haut for k, (_, _, _, haut) in enumerate(TAILLES_FIXES)}
+
+
+REGULIERES = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/opentype/inter/Inter-Regular.otf"]
+
+
+def police_renommee(source, cible, famille, graisse=None):
+    """Une copie d'un fichier de police sous un autre nom de famille : sa table « name » récrite — la famille (nom 1) et
+    le style « Regular » (nom 2), pour Windows, en UTF-16 —, sa graisse changée dans sa table « OS/2 » si on en dit une ;
+    le reste tel quel. Les sommes de contrôle ne sont pas refaites : ni la fenêtre ni Dear ImGui ne les lisent."""
+    with open(source, "rb") as f:
+        d = f.read()
+    nombre, = struct.unpack_from(">H", d, 4)
+    noms = [(1, famille.encode("utf-16-be")), (2, "Regular".encode("utf-16-be"))]
+    table, place = struct.pack(">HHH", 0, len(noms), 6 + 12 * len(noms)), 0
+    for numero, texte in noms:
+        table += struct.pack(">HHHHHH", 3, 1, 0x409, numero, len(texte), place)
+        place += len(texte)
+    table += b"".join(texte for _, texte in noms)
+    entrees, corps, debut = b"", b"", 12 + 16 * nombre
+    for k in range(nombre):
+        nom, somme, ou, longueur = struct.unpack_from(">4sIII", d, 12 + 16 * k)
+        donnees = table if nom == b"name" else d[ou:ou + longueur]
+        if nom == b"OS/2" and graisse:
+            donnees = donnees[:4] + struct.pack(">H", graisse) + donnees[6:]
+        entrees += struct.pack(">4sIII", nom, somme, debut + len(corps), len(donnees))
+        corps += donnees + b"\0" * (-len(donnees) % 4)
+    with open(cible, "wb") as f:
+        f.write(d[:12] + entrees + corps)
+
+
+def polices_d_essai(dossier):
+    """Deux familles qui n'existent sur aucun poste, dans ce dossier : « Essai Seule », d'une seule face, et « Essai
+    Complète », une face normale et une grasse. Faux sur un poste qui n'a aucune police à copier."""
+    source = next((p for p in REGULIERES if os.path.exists(p)), None)
+    if not source:
+        return False
+    os.makedirs(dossier, exist_ok=True)
+    police_renommee(source, os.path.join(dossier, "seule.ttf"), "Essai Seule")
+    police_renommee(source, os.path.join(dossier, "maigre.ttf"), "Essai Complète")
+    police_renommee(source, os.path.join(dossier, "grasse.ttf"), "Essai Complète", graisse=700)
+    return True
+
+
+@a_l_ecran
+def test_la_police_qu_un_element_nomme(tout, ecran, tmp_path):
+    """Un élément peut nommer sa police (« font ») : « sans », celle de la fenêtre ; « mono », sa police à chasse fixe ;
+    « serif » ; ou des noms de polices du PC, séparés par des virgules — la première que le poste a, comme dans une page.
+    La fenêtre la cherche dans les dossiers de polices du poste, par le nom de famille que chaque fichier porte, sans
+    regarder la casse, et prend la face qui va à la graisse et à la pente demandées ; faute de face penchée ou grasse,
+    elle penche ou épaissit celle qu'elle a, comme le fait une page. Une police que le poste n'a pas laisse à l'élément
+    celle de la fenêtre ; ce qui ne peut pas être un nom est sans effet. Dans un champ de saisie aussi, tant qu'on n'y
+    écrit pas, la police est penchée ou épaissie faute de mieux. FILAIRE_BUREAU_POLICES nomme un dossier de plus, lu
+    d'abord : ici deux familles qui n'existent nulle part ailleurs, copies renommées d'une police du poste, dans un
+    dossier au nom accentué."""
+    polices = str(tmp_path / "polices d'été")
+    if not polices_d_essai(polices):
+        pytest.skip("ce poste n'a aucune des polices dont l'essai fait ses copies")
+    elements = [
+        {"id": "seule", "kind": "label", "text": "Texte", "x": 40, "y": 100, "size": 24, "font": "Essai Seule", "bold": False},
+        {"id": "penchee", "kind": "label", "text": "Texte", "x": 240, "y": 100, "size": 24, "font": "essai seule", "bold": False, "italic": True},
+        {"id": "epaissie", "kind": "label", "text": "Texte", "x": 440, "y": 100, "size": 24, "font": "Inconnue de tous, 'Essai Seule', serif"},
+        {"id": "refusee", "kind": "label", "text": "Texte", "x": 640, "y": 100, "size": 24, "font": "url(x)"},
+        {"id": "complete", "kind": "field", "var": "s_entier", "x": 40, "y": 180, "w": 150, "font": "Essai Complète", "bold": True},
+        {"id": "absente", "kind": "field", "var": "s_entier", "x": 240, "y": 180, "w": 150, "font": "Inconnue de tous"},
+        {"id": "fixe", "kind": "label", "text": "Texte", "x": 440, "y": 180, "font": "mono", "bold": False},
+        {"id": "sienne", "kind": "field", "var": "s_entier", "x": 640, "y": 180, "w": 150, "font": "sans"},
+        {"id": "empattee", "kind": "label", "text": "Texte", "x": 40, "y": 260, "font": "serif", "bold": False},
+        {"id": "saisie", "kind": "field", "var": "a_entier", "x": 240, "y": 260, "w": 150, "size": 24, "font": "Essai Seule"},
+        {"id": "saisie_penchee", "kind": "field", "var": "a_entier", "x": 440, "y": 260, "w": 150, "size": 24, "font": "Essai Seule", "italic": True},
+        {"id": "saisie_grasse", "kind": "field", "var": "a_entier", "x": 640, "y": 260, "w": 150, "size": 24, "font": "Essai Seule", "bold": True},
+    ]
+    p = joue(ecran, tmp_path / "joue", tout.exe, """
+        voir:complete=7
+        attendre:200
+        etat:vu
+        capture:vu
+        clic:saisie_penchee
+        taper:12
+        touche:Entrée
+        voir:complete=12
+        voir:saisie_grasse=12
+        fermer
+    """, vue=vue_de(tout, elements), env={"FILAIRE_BUREAU_POLICES": polices})
+    assert p.code == 0 and p.reglages == ["entier = 12", "arrêter = true"], (p.erreurs, p.reglages)
+    vu, image = p.etat("vu"), p.image("vu")
+    faces = vu["faces"]
+
+    def polices_de(nom):
+        return tuple(vu["looks"][nom][k] for k in ("sans", "mono", "title"))
+
+    # La famille d'une seule face : elle, puis penchée faute d'italique, épaissie faute de gras — un texte est gras d'office.
+    assert polices_de("seule") == ("seule.ttf", "seule.ttf", "seule.ttf")
+    assert polices_de("penchee") == ("seule.ttf (penchée)",) * 3
+    assert polices_de("epaissie") == ("seule.ttf", "seule.ttf", "seule.ttf (épaissie)")
+    # La famille de deux faces : le gras demandé prend sa face grasse.
+    assert polices_de("complete") == ("grasse.ttf",) * 3
+    # Une police que le poste n'a pas, « sans », « mono » : celles de la fenêtre ; ce qui n'est pas un nom n'est pas lu.
+    assert polices_de("absente") == (faces["regular"], faces["regular"], faces["bold"]) == polices_de("sienne")
+    assert polices_de("fixe") == (faces["mono"],) * 3 and "refusee" not in vu["looks"]
+    assert all(polices_de("empattee")) and len(set(polices_de("empattee"))) == 1
+    # Ce qui est dessiné : la même police droite et penchée ne posent pas leur encre aux mêmes points ; épaissie, elle en
+    # pose davantage.
+    papier = themes_de_l_editeur()[0]["paper"]
+
+    def encre(nom):
+        x, y, largeur, hauteur = (int(v) for v in vu["items"][nom]["rect"])
+        return {(i, j) for i in range(largeur + 12) for j in range(hauteur) if image.pixel(x + i, y + j) != papier}
+
+    droite, penchee, epaissie = encre("seule"), encre("penchee"), encre("epaissie")
+    assert len(droite) > 150 and droite != penchee and 0.8 * len(droite) < len(penchee) < 1.25 * len(droite) and len(epaissie) > 1.1 * len(droite), (len(droite), len(penchee), len(epaissie))
+    # Penchées, les lettres avancent d'autant plus qu'elles montent : leur haut est plus décalé que leur bas.
+    def milieu(points, de, a):
+        colonnes = [i for i, j in points if de <= j < a]
+        return sum(colonnes) / len(colonnes)
+
+    assert milieu(penchee, 6, 14) - milieu(droite, 6, 14) > milieu(penchee, 20, 27) - milieu(droite, 20, 27) + 1, [milieu(e, a, b) for e in (droite, penchee) for a, b in ((6, 14), (20, 27))]
+    # Dans un champ de saisie aussi, tant qu'on n'y écrit pas : le même chiffre, droit, penché, épaissi. C'est Dear ImGui
+    # qui tient la saisie, et il écrirait ces lettres telles qu'est leur fichier : la fenêtre les écrit elle-même.
+    def chiffre(nom):
+        x, y, largeur, hauteur = (int(v) for v in vu["items"][nom]["rect"])
+        fond = image.pixel(x + 100, y + 40)   # la case, loin de son chiffre
+        return {(i, j) for i in range(4, 100) for j in range(24, hauteur - 4) if image.pixel(x + i, y + j) != fond}
+
+    droit, penche, gras = chiffre("saisie"), chiffre("saisie_penchee"), chiffre("saisie_grasse")
+    assert len(droit) > 40 and droit != penche and 0.8 * len(droit) < len(penche) < 1.25 * len(droit) and len(gras) > 1.1 * len(droit), (len(droit), len(penche), len(gras))
+    assert polices_de("saisie_penchee")[1] == "seule.ttf (penchée)" and polices_de("saisie_grasse")[1] == "seule.ttf (épaissie)"
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Un panneau, des onglets : ce qu'ils contiennent, coupé à leur bord, et l'onglet qu'on voit, comme dans la page
+# ----------------------------------------------------------------------------------------------------------------------
+
+def mesures_de_la_page():
+    """Les réglages d'un conteneur de 300 × 200 que l'essai de la page mesure, et l'intérieur qu'il y attend (MESURES,
+    tests/test_ui_vue_conteneurs.py) : lus dans sa source, car cette suite-là demande un navigateur."""
+    arbre = ast.parse(lit(ROOT, "tests", "test_ui_vue_conteneurs.py"))
+    return next(ast.literal_eval(n.value) for n in arbre.body if isinstance(n, ast.Assign) and n.targets[0].id == "MESURES")
+
+
+def vue_seule(tout, elements, **reglages):
+    """La vue du programme « Tout », récrite sans le recompiler : ces éléments et rien d'autre, sans écrans."""
+    return {**json.loads(json.dumps(tout.vue)), "items": elements, "screens": [], **reglages}
+
+
+def panneau(ident, x, y, w, h, **reglages):
+    return {"id": ident, "kind": "panel", "x": x, "y": y, "w": w, "h": h, **reglages}
+
+
+def onglets(ident, x, y, w, h, *pages, **reglages):
+    """Des onglets : le nom de chacun, et son titre, le même avec une majuscule."""
+    return {"id": ident, "kind": "tabs", "x": x, "y": y, "w": w, "h": h, "pages": [{"id": p, "title": p.capitalize()} for p in pages], **reglages}
+
+
+@a_l_ecran
+def test_les_conteneurs_ont_les_mesures_de_la_page(tout, ecran, tmp_path):
+    """L'intérieur d'un panneau, d'onglets — le rectangle où se pose ce qu'ils contiennent — a dans la fenêtre de bureau les
+    mesures qu'il a dans la page, pour chacune des façons de le régler que l'essai de la page mesure : la même liste, lue
+    chez lui. Ce qui y est posé se compte depuis son coin et est coupé à son bord, au pixel près : un cadre plus grand que
+    lui, posé hors de son coin, en colore chaque pixel et pas un de plus. Dans une fenêtre plus petite que la vue, où tout
+    est réduit, ce qui dépasse ne mord pas sur la bordure."""
+    couvre = (0xE8, 0xD0, 0xF0)
+    cas = mesures_de_la_page()
+    assert len(cas) >= 15 and {m[0]["kind"] for m in cas} == {"panel", "tabs"} and {m[0].get("side") for m in cas} >= {None, "top", "bottom", "left", "right", "none"}
+    for debut in range(0, len(cas), 8):
+        tranche = cas[debut:debut + 8]
+        elements = []
+        for k, (reglages, _) in enumerate(tranche):
+            elements.append({"id": f"c{k}", "x": 10 + 310 * (k % 4), "y": 10 + 210 * (k // 4), "w": 300, "h": 200, **reglages,
+                             **({"pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]} if reglages["kind"] == "tabs" else {})})
+            elements.append({"id": f"m{k}", "kind": "frame", "in": f"c{k}", "x": -40, "y": -30, "w": 400, "h": 300, "fill": "#e8d0f0", "borderWidth": 0})
+        p = joue(ecran, tmp_path / str(debut), tout.exe, "attendre:250\netat:vu\ncapture:vu\ntaille:900x310\nattendre:250\netat:petite\ncapture:petite\nfermer",
+                 vue=vue_seule(tout, elements, w=1250, h=430))
+        assert p.code == 0, p.erreurs
+        vu, image, petite, reduite = p.etat("vu"), p.image("vu"), p.etat("petite"), p.image("petite")
+        assert vu["scale"] == 1 and petite["scale"] == 0.72 and petite["items"] == vu["items"]
+        for k, (reglages, (gauche, haut, largeur, hauteur)) in enumerate(tranche):
+            x, y = 10 + 310 * (k % 4), 10 + 210 * (k // 4)
+            assert vu["items"][f"c{k}"]["hold"] == [x + gauche, y + haut, largeur, hauteur], (reglages, vu["items"][f"c{k}"])
+            assert vu["items"][f"m{k}"] == {"rect": [x + gauche - 40, y + haut - 30, 400, 300], "form": "frame", "in": f"c{k}", "page": 0}
+            # Chaque pixel de l'intérieur, et pas un autre de la boîte, ni autour d'elle.
+            assert compte(image, (x + gauche, y + haut, largeur, hauteur), couvre) == largeur * hauteur == compte(image, (x - 5, y - 5, 310, 210), couvre), reglages
+            # Réduite : le trait du dessous, celui de droite sont entiers, sauf du côté d'une barre d'onglets.
+            if reglages.get("borderWidth", 1) and reglages.get("side") not in ("bottom", "right"):
+                bas, droite = math.floor((y + 200) * 0.72 + 0.5) - 1, math.floor((x + 300) * 0.72 + 0.5) - 1
+                milieu = int((x + gauche + largeur / 2) * 0.72), int((y + haut + hauteur / 2) * 0.72)
+                encre = themes_de_l_editeur()[0]["ink"]
+                assert [reduite.pixel(milieu[0], bas), reduite.pixel(droite, milieu[1]), reduite.pixel(*milieu)] == [encre, encre, couvre], reglages
+
+
+@a_l_ecran
+def test_ce_qui_contient_quoi_est_la_regle_de_la_page(tout, ecran, tmp_path):
+    """Ce qui contient un élément (« in ») se comprend comme dans la page et l'éditeur, quoi que dise le modèle : un nom qui
+    n'est pas celui d'un conteneur, une boucle, plus de huit conteneurs l'un dans l'autre ramènent un élément sur la
+    fenêtre. Joué des deux côtés : la fenêtre dit ce qui contient chaque élément, Node ce que holdersOf
+    (web/js/viewsheet.js) en comprend — des cas écrits, puis des vues tirées au hasard. L'onglet qu'un élément dit
+    (« page ») est celui-là ; celui qu'aucun onglet ne porte, le premier."""
+    if not shutil.which("node"):
+        pytest.skip("node n'est pas installé")
+    boite = lambda nom, dans=None: {"id": nom, "kind": "panel", "x": 2, "y": 2, "w": 100, "h": 100, **({"in": dans} if dans else {})}  # noqa: E731
+    texte = lambda nom, dans=None: {"id": nom, "kind": "label", "x": 4, "y": 4, "text": nom, **({"in": dans} if dans else {})}  # noqa: E731
+    cas = [
+        [texte("a", "p"), boite("p"), texte("b", "nulle"), texte("c", "b"), boite("q", "p"), texte("d", "q")],
+        [boite("p", "p"), boite("q", "r"), boite("r", "q"), boite("s", "u"), boite("t", "s"), boite("u", "t"), texte("a", "s"), texte("b", "q")],
+        [boite(f"p{k}", f"p{k - 1}" if k else None) for k in range(12)] + [texte("a", "p11"), texte("b", "p7"), texte("c", "p8")],
+        [boite(f"p{k}", f"p{k + 1}") for k in range(20)] + [boite("p20"), texte("a", "p0")],
+    ]
+    des = random.Random(20261229)
+    for _ in range(6):
+        noms = [f"e{k}" for k in range(24)]
+        cas.append([(boite if des.random() < 0.7 else texte)(nom, des.choice([*noms, "nulle"]) if des.random() < 0.9 else None) for nom in noms])
+    # Un seul lancement pour tous : les noms de chaque cas sont les siens.
+    elements = [{**e, "id": f"v{n}{e['id']}", **({"in": f"v{n}{e['in']}"} if "in" in e else {})} for n, liste in enumerate(cas) for e in liste]
+    elements += [onglets("t", 300, 20, 300, 200, "un", "deux", "trois"), {**texte("tu", "t"), "page": "deux"}, {**texte("tn", "t"), "page": "nulle"}, texte("tr", "t"), {**texte("tt", "t"), "page": "trois"}]
+    p = joue(ecran, tmp_path, tout.exe, "attendre:200\netat:un\nclic:t/deux\nvoir:t=deux\nattendre:50\netat:deux\nfermer", vue=vue_seule(tout, elements))
+    assert p.code == 0, p.erreurs
+    vu = p.etat("un")["items"]
+    assert {nom: e["in"] for nom, e in vu.items() if "in" in e and nom[0] == "v"} == {nom: dans for nom, dans in tenus(elements).items() if nom[0] == "v"}
+    assert {e["id"] for e in elements} - set(vu) == {"tu", "tt"}
+    assert vu["tn"]["page"] == vu["tr"]["page"] == 0 and p.etat("deux")["items"]["tu"]["page"] == 1 and "tn" not in p.etat("deux")["items"]
+
+
+@a_l_ecran
+def test_ce_que_dessinent_un_panneau_et_des_onglets(tout, ecran, tmp_path):
+    """Un panneau, des onglets, aux couleurs de la page, dans les deux thèmes. Un panneau : sa bordure d'un pixel, la barre de
+    son titre en dedans, le filet qui la ferme, son fond. Avec un fond réglé, la barre est ce fond mêlé de 10 % d'encre ; la
+    bordure et les lettres réglées, les coins arrondis. Des onglets : celui qu'on voit a le fond de l'encre, les autres
+    celui d'un bouton, et leur trait s'arrête au corps, qu'ils touchent ; leur barre peut être de chaque côté. Ce qui est
+    posé dedans l'est sur leur fond : un cadre y écrit son titre, un élément grisé y est pâli à plat. Trop d'onglets pour
+    la place : ils se serrent, et leurs titres se coupent."""
+    jaune = (0xFF, 0xF3, 0xB0)
+    elements = [
+        panneau("p", 40, 40, 200, 120, text="Panneau"),
+        {"id": "cadre", "kind": "frame", "in": "p", "x": 10, "y": 20, "w": 80, "h": 50, "text": "Cadre"},
+        {"id": "grise", "kind": "field", "var": "s_entier", "in": "p", "x": 100, "y": 20, "w": 80, "dimmed": True},
+        panneau("r", 280, 40, 200, 120, text="Réglé", fill="#fff3b0", border="red", borderWidth=3, radius=12, size=20, ink="blue"),
+        panneau("nu", 520, 40, 200, 120),
+        onglets("haut", 40, 200, 300, 100, "un", "deux", "trois"),
+        onglets("gauche", 380, 200, 300, 100, "un", "deux", side="left"),
+        onglets("bas", 40, 340, 300, 100, "un", "deux", side="bottom", fill="#fff3b0", border="red", borderWidth=3, radius=10),
+        onglets("droite", 380, 340, 300, 100, "un", "deux", side="right"),
+        onglets("cache", 720, 200, 140, 100, "un", "deux", side="none"),
+        onglets("serre", 720, 340, 140, 100, "premier", "deuxieme", "troisieme"),
+        onglets("vide", 40, 480, 200, 80),
+    ]
+    for theme, nom in zip(themes_de_l_editeur(), ("clair", "dark")):
+        p = joue(ecran, tmp_path / nom, tout.exe, "voir:grise=7\nattendre:150\netat:vu\ncapture:vu\ntouche:Tab\ntouche:Tab\nattendre:100\netat:cerne\ncapture:cerne\nfermer",
+                 vue=vue_seule(tout, elements, **({} if nom == "clair" else {"theme": nom})))
+        assert p.code == 0, p.erreurs
+        vu, image, cerne = p.etat("vu"), p.image("vu"), p.image("cerne")
+        papier, encre, fond, barre, surface, rouge = theme["paper"], theme["ink"], theme["panel"], theme["panel-2"], theme["surface"], nomme(theme, "red")
+        # Le panneau, de haut en bas : son trait, la barre de son titre (28 px, son filet compris), son fond, son trait.
+        assert bandes(image, 39, 161, x=235) == [(papier, 1), (encre, 1), (barre, 27), (encre, 1), (fond, 90), (encre, 1), (papier, 1)]
+        assert compte(image, (50, 42, 100, 26), encre, 30) > 40 and vu["said"]["p"] == "Panneau"
+        # Sans titre : son trait et son fond.
+        assert bandes(image, 39, 161, x=620) == [(papier, 1), (encre, 1), (fond, 118), (encre, 1), (papier, 1)]
+        # Réglé : une barre de 34 px (20 + 14) au fond mêlé d'encre, sous un trait de 3 px, et ses coins.
+        assert bandes(image, 39, 161, x=440) == [(papier, 1), (rouge, 3), (melange(encre, jaune, 0.10), 33), (rouge, 1), (jaune, 80), (rouge, 3), (papier, 1)]
+        assert image.pixel(280, 40) == image.pixel(479, 159) == papier and compte(image, (290, 44, 120, 32), nomme(theme, "blue"), 30) > 40
+        # Ce qui est posé dans un panneau l'est sur son fond : le titre d'un cadre, un champ grisé.
+        titre = vu["items"]["cadre"]["rect"]
+        assert image.pixel(int(titre[0]) + 12, int(titre[1])) == fond and compte(image, (int(titre[0]) + 8, int(titre[1]) - 8, 50, 16), papier) == 0
+        x, y = (int(v) for v in vu["items"]["grise"]["rect"][:2])
+        assert proche(image.pixel(x, y + 34), grisee(theme["t-i32"], fond)) and proche(image.pixel(x + 5, y + 24), grisee(surface, fond))
+        # Les onglets, en haut : leur barre de 30 px sur le trait du corps ; celui qu'on voit, au fond de l'encre.
+        zones = {k: [int(v) for v in z] for k, z in vu["zones"].items()}
+        un, deux, trois = zones["haut/un"], zones["haut/deux"], zones["haut/trois"]
+        assert un[:2] == [40, 200] and un[3] == deux[3] == 230 and deux[0] == un[2] + 4 and trois[0] == deux[2] + 4
+        assert bandes(image, 199, 300, x=deux[0] + 3) == [(papier, 1), (encre, 1), (surface, 29), (encre, 1), (fond, 68), (encre, 1)]
+        assert bandes(image, 199, 232, x=un[0] + 3) == [(papier, 1), (encre, 31), (fond, 1)]
+        assert bandes(image, deux[0] - 1, deux[2] + 1, y=203) == [(papier, 1), (encre, 1), (surface, deux[2] - deux[0] - 2), (encre, 1), (papier, 1)]
+        assert compte(image, (un[0], 200, un[2] - un[0], 30), theme["on-ink"], 30) > 5 and [vu["said"][f"haut/{o}"] for o in ("un", "deux", "trois")] == ["Un (montré)", "Deux", "Trois"]
+        # À gauche : une barre de 120 px, les onglets l'un sous l'autre, ouverts sur le corps.
+        assert zones["gauche/un"] == [380, 200, 500, 230] and zones["gauche/deux"] == [380, 234, 500, 264]
+        assert bandes(image, 379, 681, y=238) == [(papier, 1), (encre, 1), (surface, 119), (encre, 1), (fond, 178), (encre, 1), (papier, 1)]
+        assert bandes(image, 379, 681, y=290) == [(papier, 121), (encre, 1), (fond, 178), (encre, 1), (papier, 1)]
+        # À droite, la même barre de l'autre côté ; en bas, réglée : le fond, le trait, les coins du dehors.
+        assert zones["droite/deux"] == [560, 374, 680, 404] and bandes(image, 379, 681, y=378) == [(papier, 1), (encre, 1), (fond, 178), (encre, 1), (surface, 119), (encre, 1), (papier, 1)]
+        a, b = zones["bas/un"], zones["bas/deux"]
+        assert a[1] == 410 and a[3] == 440 and image.pixel(b[0] + 14, 412) == jaune and image.pixel(b[0], 411) == rouge and image.pixel(b[0], 439) == papier == image.pixel(b[2] - 1, 439)
+        assert bandes(image, 339, 412, x=200) == [(papier, 1), (rouge, 3), (jaune, 64), (rouge, 3), (papier, 2)]
+        # Cachée, la barre n'a ni place ni bouton ; trop serrée, elle tient dans sa boîte.
+        assert vu["items"]["cache"]["hold"] == [721, 201, 138, 98] and not any(z.startswith("cache/") for z in zones)
+        serres = [zones[f"serre/{o}"] for o in ("premier", "deuxieme", "troisieme")]
+        assert serres[0][0] == 720 and abs(serres[2][2] - 860) <= 1 and all(s[0] == e[2] + 4 for e, s in zip(serres, serres[1:]))
+        # Sans aucun onglet : un seul contenu, et une note à la place de la barre.
+        assert vu["items"]["vide"]["hold"] == [41, 511, 198, 48] and image.pixel(41, 520) == fond and compte(image, (41, 481, 70, 29), theme["slate"], 60) > 20
+        # Le clavier : l'onglet qui l'a est cerné de 2 px, à 2 px de son bord, en dedans.
+        assert p.etat("cerne")["focus"] == "haut/deux" and p.etat("cerne")["focusVisible"] is True
+        assert bandes(cerne, 199, 206, x=deux[0] + 9) == [(papier, 1), (encre, 1), (surface, 1), (theme["hi"], 2), (surface, 2)]
+
+
+@a_l_ecran
+def test_changer_d_onglet(tout, ecran, tmp_path):
+    """Un seul contenu se voit à la fois, le premier au départ. Un clic, Entrée ou Espace sur un onglet le montre ; la touche
+    Tab passe par les onglets, puis par ce que montre celui qu'on voit, et par rien d'autre. Leur variable le dit au
+    diagramme : une commande de texte prend son nom, une commande numérique son rang ; écrite d'ailleurs, elle change
+    l'onglet, et une valeur qui n'en désigne aucun laisse celui qu'on voit. Au départ, une commande qui n'en désigne aucun
+    prend le premier. Avec un indicateur, le diagramme choisit seul : les autres onglets sont éteints, et se rallument
+    quand il a fini. Ce qu'on ne voit pas vit encore : sa variable est lue, et il se retrouve tel quel."""
+    elements = [
+        onglets("t", 10, 10, 300, 200, "un", "deux", "trois", var="a_mot"),
+        {"id": "entier", "kind": "field", "var": "a_entier", "in": "t", "page": "un", "x": 10, "y": 10, "w": 120},
+        {"id": "marche", "kind": "switch", "var": "a_marche", "in": "t", "page": "deux", "x": 10, "y": 10},
+        {"id": "recu", "kind": "field", "var": "s_entier", "in": "t", "page": "deux", "x": 10, "y": 80, "w": 120},
+        {"id": "taux", "kind": "slider", "var": "a_pct", "in": "t", "page": "trois", "x": 10, "y": 10, "w": 200, "max": 100},
+        {"id": "mot", "kind": "field", "var": "a_mot", "x": 340, "y": 10}, {"id": "echo", "kind": "field", "var": "s_mot", "x": 340, "y": 80},
+        onglets("n", 10, 250, 300, 100, "un", "deux", "trois", var="a_octet"), {"id": "octet", "kind": "field", "var": "a_octet", "x": 340, "y": 250, "w": 120},
+        {"id": "rang", "kind": "field", "var": "s_octet", "x": 340, "y": 320, "w": 120},
+        onglets("i", 10, 390, 300, 100, "un", "deux", "trois", var="s_mot"),
+        {"id": "fin", "kind": "button", "var": "arreter", "x": 700, "y": 500, "w": 120, "text": "Arrêter"},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:echo=un
+        voir:rang=0
+        attendre:80
+        etat:depart
+        clic:t/deux
+        voir:echo=deux
+        attendre:80
+        etat:clic
+        touche:Tab
+        touche:Entrée
+        voir:echo=trois
+        attendre:80
+        etat:entree
+        touche:Tab
+        attendre:50
+        etat:dedans
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Maj+Tab
+        touche:Espace
+        voir:echo=un
+        clic:entier
+        touche:Ctrl+A
+        taper:41
+        touche:Entrée
+        clic:mot
+        touche:Ctrl+A
+        taper:deux
+        touche:Entrée
+        voir:t=deux
+        voir:recu=41
+        voir:i=deux
+        attendre:80
+        etat:ecrit
+        clic:mot
+        touche:Ctrl+A
+        taper:ailleurs
+        touche:Entrée
+        voir:echo=ailleurs
+        attendre:80
+        etat:ailleurs
+        clic:i/trois
+        clic:n/trois
+        voir:rang=2
+        clic:octet
+        touche:Ctrl+A
+        taper:1
+        touche:Entrée
+        voir:n=deux
+        attendre:80
+        etat:rang
+        clic:fin
+        voir:#fin=1
+        attendre:80
+        etat:fini
+        clic:i/trois
+        voir:i=trois
+        etat:libre
+        fermer
+    """, vue=vue_seule(tout, elements))
+    assert p.code == 0, p.erreurs
+    # Au départ, la vue dit elle-même ses deux commandes : « été » et 200 ne désignent aucun onglet.
+    assert sorted(p.reglages[:2]) == ["mot = \"un\"", "octet = 0"]
+    assert p.reglages[2:] == ["mot = \"deux\"", "mot = \"trois\"", "mot = \"un\"", "entier = 41", "mot = \"deux\"", "mot = \"ailleurs\"", "octet = 2", "octet = 1", "arrêter = true (armé)"]
+    etats = {nom: p.etat(nom) for nom in ("depart", "clic", "entree", "dedans", "ecrit", "ailleurs", "rang", "fini", "libre")}
+    vus = lambda nom: sorted({"entier", "marche", "recu", "taux"} & set(etats[nom]["items"]))  # noqa: E731
+    arrets = lambda nom, *de: [a for a in etats[nom]["stops"] if a.split("/")[0] in de]  # noqa: E731
+    assert vus("depart") == ["entier"] and etats["depart"]["said"]["t"] == "un" and arrets("depart", "t", "entier", "marche", "taux") == ["t/un", "t/deux", "t/trois", "entier"]
+    assert vus("clic") == ["marche", "recu"] and (etats["clic"]["focus"], etats["clic"]["focusVisible"]) == ("t/deux", False)
+    assert arrets("clic", "t", "entier", "marche", "taux") == ["t/un", "t/deux", "t/trois", "marche"] and etats["clic"]["said"]["recu"] == "7"
+    assert vus("entree") == ["taux"] and (etats["entree"]["focus"], etats["entree"]["focusVisible"]) == ("t/trois", True) and etats["dedans"]["focus"] == "taux"
+    assert vus("ecrit") == vus("ailleurs") == ["marche", "recu"] and etats["ailleurs"]["said"]["t"] == "deux"
+    assert (etats["depart"]["said"]["n"], etats["rang"]["said"]["n"]) == ("un", "deux")
+    # L'indicateur : le diagramme choisit, les autres sont éteints et hors du clavier ; le clic n'y change rien. À la fin, ils
+    # s'ouvrent.
+    eteints = lambda nom: [etats[nom]["said"][f"i/{o}"] for o in ("un", "deux", "trois")]  # noqa: E731
+    assert eteints("depart") == ["Un (montré)", "Deux (éteint)", "Trois (éteint)"] and arrets("depart", "i") == ["i/un"]
+    assert eteints("ecrit") == eteints("rang") == ["Un (éteint)", "Deux (montré)", "Trois (éteint)"] and arrets("rang", "i") == ["i/deux"]
+    assert eteints("fini") == ["Un", "Deux (montré)", "Trois"] and arrets("fini", "i") == ["i/un", "i/deux", "i/trois"] and etats["libre"]["said"]["i"] == "trois"
+
+
+@a_l_ecran
+def test_quitter_un_onglet(tout, ecran, tmp_path):
+    """Un onglet qu'on quitte laisse ce qu'on y faisait comme si on l'avait fini : la saisie en cours est prise, ce qu'on
+    tire est lâché là où il est, la liste dépliée se replie, le clavier n'est plus à rien d'invisible. Que l'on ait cliqué un
+    autre onglet, ou que la variable de l'onglet ait changé — ici, par l'élément même qu'on règle. Au retour, tout est
+    comme on l'a laissé, l'onglet montré dans des onglets aussi."""
+    elements = [
+        onglets("t", 10, 10, 400, 260, "un", "deux", "trois", var="a_entier"),
+        {"id": "rang", "kind": "slider", "var": "a_entier", "in": "t", "page": "un", "x": 10, "y": 10, "w": 200, "min": 0, "max": 4},
+        {"id": "reel", "kind": "field", "var": "a_reel", "in": "t", "page": "un", "x": 230, "y": 10, "w": 120},
+        {"id": "choix", "kind": "select", "var": "a_couleur", "in": "t", "page": "un", "x": 230, "y": 80, "w": 120},
+        onglets("d", 10, 80, 200, 120, "a", "b", **{"in": "t", "page": "un"}),
+        {"id": "numero", "kind": "field", "var": "a_entier", "in": "t", "page": "deux", "x": 10, "y": 10, "w": 120},
+        {"id": "ecrit", "kind": "field", "var": "s_entier", "x": 450, "y": 10, "w": 120}, {"id": "recu", "kind": "field", "var": "s_reel", "x": 450, "y": 80, "w": 120},
+        {"id": "teinte", "kind": "field", "var": "s_couleur", "x": 450, "y": 150, "w": 120},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:ecrit=0
+        clic:d/b
+        voir:d=b
+        clic:reel
+        touche:Ctrl+A
+        taper:7.25
+        etat:saisie
+        clic:t/trois
+        voir:recu=7.25
+        attendre:80
+        etat:quitte
+        clic:t/un
+        voir:t=un
+        attendre:80
+        etat:retour
+        clic:choix
+        attendre:80
+        etat:deplie
+        touche:Échap
+        appuyer:rang@0.02,0.5
+        voir:ecrit=0
+        survol:rang@0.26,0.5
+        voir:t=deux
+        attendre:80
+        survol:#fenetre@0.2,0.5
+        attendre:120
+        etat:tire
+        lacher
+        attendre:80
+        etat:lache
+        clic:numero
+        touche:Ctrl+A
+        taper:0
+        touche:Entrée
+        voir:t=un
+        attendre:80
+        etat:chasse
+        fermer
+    """, vue=vue_seule(tout, elements))
+    assert p.code == 0, p.erreurs
+    e = {nom: p.etat(nom) for nom in ("saisie", "quitte", "retour", "deplie", "tire", "lache", "chasse")}
+    # La saisie : pas encore envoyée, puis prise en quittant ; le clavier est à l'onglet cliqué.
+    assert e["saisie"]["said"]["recu"] == "2.5" and "reel = 7.25" not in p.reglages and "réel = 7.25" in p.reglages
+    assert e["quitte"]["focus"] == "t/trois" and not {"reel", "rang", "choix", "d"} & set(e["quitte"]["items"])
+    # Au retour : la saisie, et l'onglet « b » des onglets du dedans.
+    assert e["retour"]["said"]["reel"] == "7.25" and e["retour"]["said"]["d"] == "b" and e["deplie"]["focus"] == "choix"
+    # La glissière tirée jusqu'à 1 a montré l'onglet « deux », où elle n'est pas : elle est lâchée, et la souris qui continue
+    # ne règle plus rien.
+    assert e["tire"]["said"]["ecrit"] == e["lache"]["said"]["ecrit"] == "1" and "rang" not in e["tire"]["items"] and e["tire"]["focus"] == ""
+    # L'élément qui chasse son propre onglet, au clavier : le clavier n'est plus à rien.
+    assert e["chasse"]["focus"] == "" and "numero" not in e["chasse"]["items"] and e["chasse"]["said"]["t"] == "un"
+    assert [r for r in p.reglages if r.startswith("entier")] == ["entier = 0", "entier = 2", "entier = 0", "entier = 1", "entier = 0"], p.reglages
+
+
+@a_l_ecran
+def test_ce_qu_un_conteneur_couvre_et_coupe(tout, ecran, tmp_path):
+    """Un conteneur est posé sur ce qui le précède dans la vue, et le couvre : ce qui est dessous ne se voit pas, et ne
+    s'atteint pas à travers lui — ni un clic, ni la molette ; ce qui en sort de l'autre côté, oui. C'est vrai aussi d'une
+    liste, d'un texte de plusieurs lignes, que Dear ImGui dessine dans une fenêtre à eux : ils restent sous le panneau. Ce
+    qui dépasse d'un conteneur est coupé, pour la souris comme pour l'œil. Une liste dépliée, elle, sort du sien."""
+    lignes = "taper:une ligne assez longue pour passer dessous\n" + "".join(f"touche:Entrée\ntaper:{k} — une ligne assez longue pour passer dessous\n" for k in range(12))
+    elements = [
+        {"id": "dessous", "kind": "button", "var": "a_marche", "x": 30, "y": 40, "w": 160, "h": 60, "text": "Dessous", "action": "switch-press"},
+        {"id": "liste", "kind": "list", "var": "a_mots", "x": 30, "y": 200, "w": 300, "h": 140},
+        {"id": "notes", "kind": "text", "var": "a_notes", "x": 30, "y": 370, "w": 300, "h": 120, "lines": 5},
+        panneau("c", 120, 10, 200, 160, text="Couvre"),
+        {"id": "depasse", "kind": "button", "var": "a_option", "in": "c", "x": 120, "y": 60, "w": 160, "text": "Dépasse", "action": "switch-press"},
+        panneau("d", 180, 220, 100, 250),
+        {"id": "choix", "kind": "select", "var": "a_couleur", "in": "d", "x": 8, "y": 206, "w": 84, "hideLabel": True},
+        {"id": "sm", "kind": "led", "var": "s_marche", "x": 450, "y": 20}, {"id": "so", "kind": "led", "var": "s_option", "x": 450, "y": 100},
+        {"id": "sc", "kind": "field", "var": "s_couleur", "x": 450, "y": 180}, {"id": "nombre", "kind": "field", "var": "a_entier", "x": 450, "y": 260},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, f"""
+        voir:so=vrai
+        clic:dessous@0.25,0.5
+        voir:sm=vrai
+        clic:dessous@0.8,0.5
+        attendre:150
+        etat:couvert
+        clic:depasse@0.1,0.5
+        voir:so=faux
+        clic:depasse@0.8,0.5
+        attendre:150
+        etat:coupe
+        clic:liste@0.1,0.5
+        touche:Ctrl+A
+        {lignes}clic:notes@0.1,0.5
+        touche:Ctrl+A
+        {lignes}clic:nombre
+        attendre:200
+        capture:avant
+        survol:liste@0.7,0.5
+        attendre:60
+        molette:-3
+        attendre:150
+        survol:notes@0.7,0.5
+        attendre:60
+        molette:-3
+        attendre:150
+        capture:couverts
+        survol:liste@0.2,0.5
+        attendre:60
+        molette:-3
+        attendre:150
+        survol:notes@0.95,0.5
+        attendre:60
+        molette:-3
+        attendre:150
+        capture:defiles
+        clic:choix
+        attendre:150
+        capture:deplie
+        touche:Haut
+        touche:Entrée
+        voir:sc~Rouge
+        fermer
+    """, vue=vue_seule(tout, elements))
+    assert p.code == 0, p.erreurs
+    assert [r for r in p.reglages if r.split(" ")[0] in ("marche", "option", "couleur")] == ["marche = true", "option = false", "couleur = 0"], p.reglages
+    assert (p.etat("couvert")["said"]["sm"], p.etat("couvert")["focus"]) == ("vrai", "") and (p.etat("coupe")["said"]["so"], p.etat("coupe")["focus"]) == ("faux", "")
+    c = themes_de_l_editeur()[0]
+    avant, couverts, defiles, deplie = (p.image(nom) for nom in ("avant", "couverts", "defiles", "deplie"))
+    # Sous le panneau, rien des lignes de la liste ni du texte : son fond, son trait. De chaque côté, elles se voient.
+    dedans = (181, 221, 98, 180)
+    assert compte(avant, dedans, c["panel"]) == 98 * 180 and [avant.pixel(x, 300) for x in (179, 180, 181, 278, 279)] != [c["panel"]] * 5 and avant.pixel(180, 300) == avant.pixel(279, 300) == c["ink"]
+    gauche, droite = (40, 222, 130, 110), (282, 222, 30, 110)
+    texte = lambda image, boite: [image.pixel(i, j) for j in range(boite[1], boite[1] + boite[3]) for i in range(boite[0], boite[0] + boite[2])]  # noqa: E731
+    assert compte(avant, gauche, c["ink"], 40) > 100 and compte(avant, droite, c["ink"], 40) > 20
+    # La molette au-dessus du panneau ne fait rien défiler de ce qu'il couvre ; à côté, si.
+    bas = (40, 392, 130, 90)
+    assert texte(couverts, gauche) == texte(avant, gauche) and texte(couverts, bas) == texte(avant, bas)
+    assert texte(defiles, gauche) != texte(avant, gauche) and texte(defiles, bas) != texte(avant, bas)
+    # La liste dépliée passe par-dessus le bord du panneau où elle est.
+    x0, _, x1, y1 = (int(v) for v in p.etat("coupe")["zones"]["choix"])
+    assert y1 < 470 and compte(deplie, (x0 + 2, 471, x1 - x0 - 4, 20), c["paper"]) == 0 and compte(avant, (x0 + 2, 471, x1 - x0 - 4, 1), c["paper"]) == 0
+
+
+@a_l_ecran
+def test_un_conteneur_grise_ou_invisible(tout, ecran, tmp_path):
+    """Un conteneur grisé l'est avec tout ce qu'il contient, et ce qui s'y règle aussi « grisé » n'est pas pâli deux fois ;
+    invisible, il ne se voit pas, ni rien de ce qu'il contient. Dans les deux cas, rien de ce qui est dedans ne s'atteint, ni
+    au clic ni au clavier — un onglet non plus —, et ce qui est dessous s'atteint à travers lui. Ses variables sont lues
+    quand même."""
+    elements = [
+        {"id": "b1", "kind": "button", "var": "a_marche", "x": 30, "y": 330, "w": 160, "text": "Dessous", "action": "switch-press"},
+        panneau("sur", 20, 300, 220, 100, dimmed=True), {"id": "dessus", "kind": "label", "in": "sur", "x": 10, "y": 60, "text": "Par-dessus"},
+        panneau("g", 20, 10, 220, 260, text="Grisé", dimmed=True),
+        {"id": "entier", "kind": "field", "var": "a_entier", "in": "g", "x": 10, "y": 50, "w": 90},
+        {"id": "double", "kind": "field", "var": "a_entier", "in": "g", "x": 110, "y": 50, "w": 90, "dimmed": True},
+        onglets("go", 10, 110, 190, 100, "un", "deux", **{"in": "g"}),
+        {"id": "temoin", "kind": "field", "var": "s_entier", "in": "go", "page": "un", "x": 8, "y": 6, "w": 90},
+        {"id": "b2", "kind": "button", "var": "a_tenu", "x": 330, "y": 30, "w": 160, "text": "Dessous", "action": "switch-press"},
+        onglets("i", 320, 10, 220, 260, "un", "deux", var="a_mot", invisible=True),
+        {"id": "option", "kind": "switch", "var": "a_option", "in": "i", "page": "un", "x": 10, "y": 80},
+        {"id": "sm", "kind": "led", "var": "s_marche", "x": 600, "y": 20}, {"id": "st", "kind": "led", "var": "s_tenu", "x": 600, "y": 100}, {"id": "so", "kind": "led", "var": "s_option", "x": 600, "y": 180},
+        {"id": "regle", "kind": "field", "var": "a_entier", "x": 600, "y": 260, "w": 120},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        voir:temoin=7
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:b1
+        voir:sm=vrai
+        clic:b2
+        voir:st=vrai
+        clic:entier
+        clic:go/deux
+        clic:i/deux
+        clic:option
+        attendre:150
+        clic:regle
+        touche:Ctrl+A
+        taper:12
+        touche:Entrée
+        voir:temoin=12
+        etat:apres
+        fermer
+    """, vue=vue_seule(tout, elements))
+    assert p.code == 0, p.erreurs
+    assert p.reglages == ["mot = \"un\"", "marche = true", "maintien = true", "entier = 12", "arrêter = true"], p.reglages
+    depart, apres, image = p.etat("depart"), p.etat("apres"), p.image("depart")
+    assert depart["stops"] == ["b1", "b2", "regle"] and {"entier", "go/deux", "i/deux", "option"} <= set(depart["zones"])
+    assert (apres["said"]["go"], apres["said"]["i"], apres["said"]["option"], apres["said"]["double"]) == ("un", "un", "vrai", "12")
+    # Grisé à plat sur le fond de la fenêtre : la surface du panneau, sans couleur et pâlie, et ce qui est dedans pareil.
+    c = themes_de_l_editeur()[0]
+    papier = c["paper"]
+    assert depart["looks"]["g"] == {"dimmed": True, "invisible": False, "flat": True} and depart["looks"]["sur"]["flat"] is False   # posé sur un bouton : par l'opacité
+    assert proche(image.pixel(120, 60), grisee(c["panel"], papier)) and proche(image.pixel(20, 150), grisee(c["ink"], papier))
+    x, y = (int(v) for v in depart["items"]["entier"]["rect"][:2])
+    assert proche(image.pixel(x, y + 34), grisee(c["t-i32"], papier)) and image.pixel(x, y + 34) == image.pixel(x + 100, y + 34) and image.pixel(x + 4, y + 40) == image.pixel(x + 104, y + 40)
+    # Invisible : de lui et de ce qu'il contient, rien ; le bouton qui est dessous, entier.
+    assert compte(image, (321, 75, 218, 195), papier) == 218 * 195 and image.pixel(330, 45) == nomme(c, "green")
+    # Le bouton sous le panneau grisé se voit au travers.
+    assert image.pixel(30, 345) != papier and image.pixel(30, 345) != nomme(c, "green")
+
+
+@a_l_ecran
+def test_un_texte_libre_se_replie_au_bord(tout, ecran, tmp_path):
+    """Un texte dont on ne règle pas la largeur a celle de son texte, et se replie au bord de ce qui le porte, comme dans la
+    page : celui de la fenêtre, celui du panneau où il est. Avec une largeur réglée, c'est elle qui le replie, et il
+    dépasse."""
+    phrase = "Un texte assez long pour ne pas tenir dans la place qui reste à sa droite"
+    elements = [
+        {"id": "court", "kind": "label", "x": 20, "y": 20, "text": "Court\nsur deux lignes"},
+        {"id": "bord", "kind": "label", "x": 700, "y": 20, "text": phrase},
+        panneau("p", 20, 100, 220, 300),
+        {"id": "dedans", "kind": "label", "in": "p", "x": 60, "y": 10, "text": phrase},
+        {"id": "boite", "kind": "label", "in": "p", "x": 60, "y": 130, "text": phrase, "fill": "#fff3b0"},
+        {"id": "large", "kind": "label", "in": "p", "x": 60, "y": 250, "w": 400, "text": phrase},
+    ]
+    p = joue(ecran, tmp_path, tout.exe, "attendre:150\netat:vu\nfermer", vue=vue_seule(tout, elements))
+    assert p.code == 0, p.erreurs
+    boites = {nom: e["rect"] for nom, e in p.etat("vu")["items"].items()}
+    assert boites["bord"][2] == 200 and boites["bord"][3] in (58.8, 78.4), boites["bord"]              # de x = 700 au bord de la vue, large de 900
+    assert boites["dedans"][2] == 158 and boites["dedans"][3] in (78.4, 98) and boites["boite"][2] == 158 and boites["boite"][3] > boites["dedans"][3]
+    assert boites["court"][3] == 39.2 and boites["court"][2] < 120 and boites["large"][2] == 400
+
+
+def onglets_de_bureau(dossier):
+    """DemoVueOnglets, copié dans ce dossier, sa fenêtre réglée « de bureau » — rien d'autre n'y change. Rend le projet."""
+    d = os.path.join(str(dossier), "DemoVueOnglets")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoVueOnglets"), d)
+    modele = json.loads(lit(d, "ihm", "principale", "vue.ihm.json"))
+    modele["window"]["kind"] = "desktop"
+    with open(os.path.join(d, "ihm", "principale", "vue.ihm.json"), "w", encoding="utf-8") as f:
+        json.dump(modele, f, ensure_ascii=False, indent=2)
+    return d
+
+
+@a_l_ecran
+def test_l_exemple_a_onglets_dans_une_fenetre_de_bureau(poste, ecran, tmp_path):
+    """DemoVueOnglets, l'exemple des conteneurs, dont on règle la fenêtre « de bureau » sans rien y changer d'autre. Le projet
+    se vérifie sans une remarque et se compile. Sa fenêtre s'ouvre avec son panneau « Réglages » et ses onglets sur
+    « Mesures » ; elle dit son onglet au diagramme, qui mesure aussitôt : la tension suit la consigne, que l'on règle dans
+    le panneau ; « Relever » ajoute un relevé. Sur « Relevés », la liste et leur nombre ; le banc ne mesure plus. Revenir à
+    « Mesures » reprend, et « Arrêter » ferme la fenêtre avec le programme."""
+    d = onglets_de_bureau(tmp_path)
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    v = vue_json(d)
+    assert v["desktop"] is True and [(x["id"], x.get("in"), x.get("page")) for x in v["items"]][3:7] == [
+        ("tolerance", "reglages", None), ("note", "reglages", None), ("classeur", None, None), ("tension", "classeur", "mesures")]
+    assert all("fallback" not in x for x in v["items"])
+    p = joue(ecran, tmp_path / "joue", exe, """
+        voir:classeur=mesures
+        voir:encours=oui
+        voir:tours~3
+        etat:depart
+        clic:consigne@0.8,0.5
+        voir:consigne~8
+        attendre:400
+        etat:regle
+        clic:relever
+        attendre:300
+        clic:classeur/releves
+        voir:nombre=1
+        voir:encours=non
+        attendre:200
+        etat:releves
+        attendre:500
+        etat:arretee
+        clic:classeur/mesures
+        voir:encours=oui
+        clic:arreter
+    """)
+    assert p.code == 0, p.erreurs
+    depart, regle, releves, arretee = (p.etat(nom) for nom in ("depart", "regle", "releves", "arretee"))
+    volts = lambda etat, nom: float(re.fullmatch(r"(-?[\d.]+) V", etat["said"][nom]).group(1))  # noqa: E731
+    assert abs(volts(depart, "tension") - volts(depart, "consigne")) <= 0.1501 and abs(volts(regle, "tension") - volts(regle, "consigne")) <= 0.1501 and volts(regle, "consigne") > 7.5
+    assert {"tension", "voyant", "courbe", "relever"} <= set(depart["items"]) and not {"liste", "nombre"} & set(depart["items"])
+    assert {"liste", "nombre", "consigne"} <= set(releves["items"]) and "tension" not in releves["items"] and int(arretee["said"]["tours"]) > int(releves["said"]["tours"])
+    assert depart["items"]["reglages"]["hold"] == [21, 89, 248, 340] and depart["items"]["classeur"]["hold"] == [291, 91, 508, 338]
+    assert [r.split(" = ")[0] for r in p.reglages if not r.startswith("consigne")] == ["onglet", "relever", "onglet", "onglet", "arrêter"], p.reglages
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Une barre de menus : ses titres, la liste qui s'en déroule, la souris, le clavier, et l'article choisi, comme dans la page
+# ----------------------------------------------------------------------------------------------------------------------
+
+def menu(ident, titre, *lignes, **reglages):
+    """Un menu : son nom, son titre, ses lignes. Une ligne est le nom d'un article — son titre est le même, avec une
+    majuscule ; un « ! » à la fin le grise —, « - » pour un séparateur, ou l'article écrit en entier."""
+    ecrites = [ligne if isinstance(ligne, dict) else {"sep": True} if ligne == "-" else
+               {"id": ligne.rstrip("!"), "title": ligne.rstrip("!").capitalize(), **({"dimmed": True} if ligne.endswith("!") else {})} for ligne in lignes]
+    return {"id": ident, "title": titre, **({"items": ecrites} if ecrites else {}), **reglages}
+
+
+def barre_de_menus(ident, x, y, w, h, menus, **reglages):
+    return {"id": ident, "kind": "menu", "x": x, "y": y, **({"w": w} if w else {}), **({"h": h} if h else {}), "menus": menus, **reglages}
+
+
+MENUS = [menu("fichier", "Fichier", "ouvrir", "enregistrer!", "-", "quitter"), menu("edition", "Édition", "couper", "copier", "coller"),
+         menu("grise", "Grisé", "jamais", dimmed=True), menu("aide", "Aide"), menu("vue", "Vue", "zoom")]
+AUX_BORDS = [barre_de_menus("haut", 0, 0, 900, 30, MENUS, var="a_mot"), barre_de_menus("bas", 0, 570, 900, 30, MENUS, var="a_mot", dock="bottom"),
+             barre_de_menus("gauche", 0, 30, 160, 540, MENUS, var="a_mot", dock="left"), barre_de_menus("droite", 740, 30, 160, 540, MENUS, var="a_mot", dock="right")]
+TITRES = ("fichier", "edition", "grise", "aide", "vue")
+
+
+def menu_et_clavier(etat):
+    """D'un relevé : le titre du menu déroulé, ou rien ; ce qui a le clavier, et si cela se voit."""
+    return etat["menu"] and etat["menu"]["title"], etat["focus"], etat["focusVisible"]
+
+
+@a_l_ecran
+def test_ce_que_dessine_une_barre_de_menus(tout, ecran, tmp_path):
+    """Une barre de menus, aux mesures et aux couleurs de la page (docs/architecture.md, § 4 ; tests/test_ui_vue_menus.py), dans
+    les deux thèmes. Couchée : 30 px, dont un trait du côté de l'intérieur ; ses titres se suivent sans vide, larges de leur
+    texte et de 12 px de chaque côté. Debout : 160 px, trait compris, des titres de 30 px, et un chevron pour ceux qui se
+    déroulent. La liste d'un menu, contre son titre : bordure et marges comprises, 28 px par article, 9 par séparateur, 160
+    de large au moins, et son ombre. Ce qu'on règle — les lettres, le fond, le trait, les coins — vaut pour la barre et pour
+    ses listes. Sans menu, la barre le dit."""
+    jaune = (0xFF, 0xF3, 0xB0)
+    elements = [*AUX_BORDS, {"id": "mesure", "kind": "label", "x": 300, "y": 400, "text": "Fichier", "size": 13, "bold": False},
+                barre_de_menus("regle", 180, 60, 300, 0, MENUS, size=20, fill="#fff3b0", border="red", borderWidth=4, radius=10, ink="blue"),
+                barre_de_menus("debout", 520, 60, 200, 200, MENUS, dock="left", size=20), barre_de_menus("vide", 180, 300, 200, 30, []),
+                barre_de_menus("serre", 180, 340, 150, 30, [menu(f"m{k}", "Un menu au titre long") for k in range(4)])]
+    for theme, nom in zip(themes_de_l_editeur(), ("clair", "dark")):
+        p = joue(ecran, tmp_path / nom, tout.exe, """
+            attendre:200
+            etat:repos
+            capture:repos
+            clic:haut/fichier
+            survol:haut/ouvrir
+            attendre:150
+            etat:haut
+            capture:haut
+            clic:bas/fichier
+            attendre:100
+            etat:bas
+            clic:gauche/fichier
+            attendre:100
+            etat:gauche
+            clic:droite/fichier
+            attendre:100
+            etat:droite
+            clic:regle/fichier
+            survol:#fenetre@0.5,0.7
+            attendre:150
+            etat:regle
+            capture:regle
+            clic:regle/fichier
+            clic:debout/edition
+            attendre:100
+            etat:debout
+            fermer
+        """, vue=vue_seule(tout, elements, **({} if nom == "clair" else {"theme": nom})))
+        assert p.code == 0, p.erreurs
+        repos, image = p.etat("repos"), p.image("repos")
+        papier, encre, barre, surface = theme["paper"], theme["ink"], theme["panel-2"], theme["surface"]
+        zones = {k: [round(v) for v in z] for k, z in repos["zones"].items()}
+        # Couchées, debout : le fond, le trait du côté de l'intérieur.
+        assert bandes(image, 0, 40, x=600) == [(barre, 29), (encre, 1), (papier, 10)] and bandes(image, 560, 600, x=600) == [(papier, 10), (encre, 1), (barre, 29)]
+        assert bandes(image, 0, 170, y=450) == [(barre, 159), (encre, 1), (papier, 10)] and bandes(image, 730, 900, y=450) == [(papier, 10), (encre, 1), (barre, 159)]
+        # Leurs titres, et les lettres de chacun : 13 px, 12 de chaque côté ; un titre grisé est pâli.
+        rang = [zones[f"haut/{t}"] for t in TITRES]
+        assert rang[0][:2] == [0, 0] and all(z[3] == 29 for z in rang) and all(b[0] == a[2] for a, b in zip(rang, rang[1:]))
+        assert abs(rang[0][2] - (repos["items"]["mesure"]["rect"][2] + 24)) <= 1 and [zones[f"bas/{t}"][1::2] for t in TITRES] == [[571, 600]] * 5
+        assert [zones[f"gauche/{t}"] for t in TITRES] == [[0, 30 + 30 * k, 159, 60 + 30 * k] for k in range(5)]
+        assert [zones[f"droite/{t}"] for t in TITRES] == [[741, 30 + 30 * k, 900, 60 + 30 * k] for k in range(5)]
+        lettres = lambda im, zone, couleur, ecart=30: compte(im, (zone[0], zone[1], zone[2] - zone[0], zone[3] - zone[1]), couleur, ecart)  # noqa: E731
+        assert lettres(image, rang[0], encre) > 20 and lettres(image, rang[2], encre) == 0 and lettres(image, rang[2], melange(encre, barre, 0.45)) > 10
+        # Le chevron d'un menu qui se déroule : au bout de sa ligne à gauche, devant son titre à droite ; « Aide » n'en a pas.
+        assert [lettres(image, (136, z[1], 150, z[3]), encre, 90) > 0 for z in (zones[f"gauche/{t}"] for t in TITRES)] == [True, True, False, False, True]
+        assert [lettres(image, (753, z[1], 766, z[3]), encre, 90) > 0 for z in (zones[f"droite/{t}"] for t in TITRES)] == [True, True, False, False, True]
+        assert repos["menu"] is None and {repos["said"][b] for b in ("haut", "bas", "gauche", "droite")} == {""} and repos["said"]["haut/grise"] == "Grisé (éteint)"
+        # Trop de titres pour la barre : ils se serrent, chacun à la mesure du sien. Sans menu : une note.
+        serres = [repos["zones"][f"serre/m{k}"] for k in range(4)]
+        assert abs(serres[3][2] - 330) <= 1 and max(z[2] - z[0] for z in serres) - min(z[2] - z[0] for z in serres) <= 1
+        assert compte(image, (180, 300, 200, 30), theme["slate"], 60) > 20 and image.pixel(370, 310) == barre
+        # La liste, sous le titre — au fond de l'encre —, par-dessus le trait : bordure, marge, deux articles, le séparateur,
+        # un article, marge, bordure ; et son ombre.
+        vu, image = p.etat("haut"), p.image("haut")
+        assert vu["menu"] == {"title": "haut/fichier", "list": [0, 29, 160, 132]} and vu["said"]["haut"] == "fichier" and vu["said"]["haut/fichier"] == "Fichier (déroulé)"
+        assert image.pixel(rang[0][0] + 4, 4) == encre and lettres(image, rang[0], barre) > 20 and image.pixel(rang[1][0] + 4, 4) == barre
+        survole, trait, ombre = melange(encre, surface, 0.14), melange(encre, surface, 0.30), (24, 34, 46) if nom == "clair" else (0, 0, 0)
+        lignes = bandes(image, 29, 136, x=150)
+        assert lignes[:-2] == [(encre, 1), (surface, 4), (survole, 28), (surface, 32), (trait, 1), (surface, 36), (encre, 1)] and lignes[-2][1] == 3 and proche(lignes[-2][0], melange(ombre, barre, 0.18)), lignes
+        cote = bandes(image, 160, 170, y=100)
+        assert cote[1:] == [(papier, 7)] and proche(cote[0][0], melange(ombre, papier, 0.18)) and image.pixel(161, 30) == papier, cote
+        articles = {a: [round(v) for v in vu["zones"][f"haut/{a}"]] for a in ("ouvrir", "enregistrer", "quitter")}
+        assert articles == {"ouvrir": [1, 34, 159, 62], "enregistrer": [1, 62, 159, 90], "quitter": [1, 99, 159, 127]}
+        assert lettres(image, articles["quitter"], encre) > 20 and lettres(image, articles["enregistrer"], encre) == 0 and vu["said"]["haut/enregistrer"] == "Enregistrer (éteint)"
+        # Vers l'intérieur, à chaque bord : au-dessus du titre en bas, à côté de lui sur les côtés, par-dessus le trait.
+        assert [p.etat(b)["menu"]["list"] for b in ("bas", "gauche", "droite")] == [[0, 468, 160, 571], [159, 30, 319, 133], [581, 30, 741, 133]]
+        # Réglée : des lettres de 20 px, donc 36 px de barre et 34 par article ; un trait de 4 px ; les coins ; le même fond
+        # et les mêmes lettres pour la liste, bordée d'un pixel.
+        vu, image, rouge, bleu = p.etat("regle"), p.image("regle"), nomme(theme, "red"), nomme(theme, "blue")
+        assert vu["items"]["regle"]["rect"] == [180, 60, 300, 36] and vu["menu"]["list"] == [180, 92, 340, 213]
+        assert [image.pixel(400, 59), image.pixel(400, 96), image.pixel(479, 60), image.pixel(479, 95)] == [papier] * 4 and image.pixel(180, 60) == bleu   # les coins ; le titre déroulé, lui, est carré
+        assert all(proche(image.pixel(400, y), couleur) for couleur, rangees in ((jaune, (60, 91)), (rouge, (92, 95))) for y in rangees)
+        assert all(proche(image.pixel(320, y), couleur) for couleur, rangees in ((rouge, (92, 212)), (jaune, (93, 164, 166, 211)), (melange(bleu, jaune, 0.30), (169,))) for y in rangees)
+        assert lettres(image, [round(v) for v in vu["zones"]["regle/quitter"]], bleu) > 30
+        debout = {t: [round(v) for v in p.etat("debout")["zones"][f"debout/{t}"]] for t in ("edition", "couper")}
+        assert debout == {"edition": [520, 96, 719, 132], "couper": [720, 101, 878, 135]}
+
+
+@a_l_ecran
+def test_la_liste_d_un_menu_reste_dans_la_fenetre(tout, ecran, tmp_path):
+    """La liste d'un menu passe devant tout, et tient dans la fenêtre : aucun panneau ne la coupe, une liste ou un texte à
+    plusieurs lignes ne la traverse pas, et ce qu'elle couvre ne voit pas la souris. Là où elle sortirait, elle se retourne de
+    l'autre côté du titre ; à défaut, elle est ramenée au bord. Plus haute que les neuf dixièmes de la fenêtre, elle
+    défile : à la molette, et d'elle-même jusqu'à l'article où passe le clavier. À une autre échelle, elle suit celle de la
+    vue."""
+    longue = [menu("court", "Court", "un", "deux"), menu("long", "Long", *(f"a{k}" for k in range(30)))]
+    elements = [
+        {"id": "marche", "kind": "button", "var": "a_marche", "x": 500, "y": 60, "w": 160, "h": 60, "text": "Dessous", "action": "switch-press"},
+        {"id": "mots", "kind": "list", "var": "a_mots", "x": 20, "y": 60, "w": 120, "h": 160}, {"id": "notes", "kind": "text", "var": "a_notes", "x": 150, "y": 60, "w": 200, "h": 160},
+        panneau("p", 10, 20, 320, 34), barre_de_menus("dedans", 0, 0, 318, 30, [menu("m", "Dedans", "x1", "x2", "x3", "x4")], **{"in": "p"}),
+        barre_de_menus("bord", 700, 20, 200, 30, [menu("n", "Un titre assez long", "y1"), menu("o", "Bord", {"id": "y2", "title": "Un article large de plus de deux cents pixels"})]),
+        barre_de_menus("pied", 400, 540, 200, 30, [menu("q", "Pied", "z1", "z2", "z3")]), barre_de_menus("tete", 400, 200, 100, 30, longue, dock="bottom"),
+        barre_de_menus("est", 780, 300, 120, 100, [menu("r", "Est", "w1")], dock="left"), barre_de_menus("ouest", 0, 300, 120, 100, [menu("s", "Ouest", "v1")], dock="right"),
+        barre_de_menus("longue", 500, 20, 150, 30, longue),
+    ]
+    p = joue(ecran, tmp_path, tout.exe, """
+        attendre:200
+        clic:dedans/m
+        attendre:100
+        etat:dedans
+        capture:dedans
+        clic:dedans/x3
+        clic:longue/court
+        clic:longue/deux
+        attendre:100
+        etat:couvert
+        clic:bord/o
+        attendre:100
+        etat:bord
+        clic:pied/q
+        attendre:100
+        etat:pied
+        clic:tete/long
+        attendre:100
+        etat:tete
+        clic:est/r
+        attendre:100
+        etat:est
+        clic:ouest/s
+        attendre:100
+        etat:ouest
+        clic:longue/long
+        survol:longue/a5
+        attendre:100
+        etat:longue
+        molette:3
+        attendre:150
+        etat:molette
+        touche:Bas
+        touche:Haut
+        attendre:150
+        etat:fond
+        touche:Début
+        attendre:150
+        etat:debut
+        touche:Échap
+        taille:450x300
+        attendre:250
+        clic:bord/o
+        attendre:100
+        etat:petite
+        taille:1080x720
+        attendre:250
+        clic:pied/q
+        attendre:100
+        etat:grande
+        fermer
+    """, vue=vue_seule(tout, elements))
+    assert p.code == 0 and p.reglages == ["arrêter = true"], p.erreurs    # le bouton sous « Deux » n'a rien vu
+    listes = {nom: p.etat(nom)["menu"]["list"] for nom in ("dedans", "bord", "pied", "tete", "est", "ouest", "longue", "petite", "grande")}
+    # Dans un panneau de 34 px de haut : la liste en sort, entière, devant la liste et le texte.
+    vu, image, theme = p.etat("dedans"), p.image("dedans"), themes_de_l_editeur()[0]
+    assert vu["items"]["p"]["hold"] == [11, 21, 318, 32] and listes["dedans"] == [11, 50, 171, 172]
+    assert bandes(image, 50, 172, x=165) == [(theme["ink"], 1), (theme["surface"], 120), (theme["ink"], 1)]
+    assert p.etat("couvert")["menu"] is None and p.etat("couvert")["focus"] == "longue/court"
+    # Au bord droit : ramenée dedans. Au pied : retournée au-dessus. Une barre du bas qui est en haut : sa longue liste ne tient ni
+    # au-dessus ni en dessous, elle est ramenée. Sur les côtés : retournée.
+    assert listes["bord"][2] == 900 and listes["bord"][1] == 49 and 560 < listes["bord"][0] < 640
+    assert listes["pied"][1:] == [446, listes["pied"][0] + 160, 540] and listes["pied"][0] == 400 and listes["tete"][1::2] == [0, 540]
+    assert listes["est"] == [620, 300, 780, 338] and listes["ouest"] == [120, 300, 280, 338]
+    # Trente articles : 540 px, les neuf dixièmes de 600. La molette ; le clavier la ramène à l'article où il passe.
+    haut = lambda etat, cle: p.etat(etat)["zones"][cle][1]  # noqa: E731
+    assert listes["longue"][3] - listes["longue"][1] == 540 and haut("longue", "longue/a0") == listes["longue"][1] + 5 and haut("molette", "longue/a0") < haut("longue", "longue/a0") - 40
+    fond, debut = p.etat("fond"), p.etat("debut")
+    assert fond["focus"] == "longue/a29" and fond["zones"]["longue/a29"][3] <= listes["longue"][3] and debut["focus"] == "longue/a0" and debut["zones"]["longue/a0"][1] >= listes["longue"][1]
+    # À la moitié, à une fois et un cinquième.
+    petite, grande = p.etat("petite"), p.etat("grande")
+    assert petite["scale"] == 0.5 and listes["petite"][2] == 450 and listes["petite"][3] - listes["petite"][1] == 20 and grande["scale"] == 1.2
+    assert listes["grande"] == [480, 535, 672, 648] and 33 <= grande["zones"]["pied/z2"][3] - grande["zones"]["pied/z2"][1] <= 34
+
+
+@a_l_ecran
+def test_un_menu_a_la_souris(tout, ecran, tmp_path):
+    """Un clic sur un titre déroule son menu, un autre le referme ; un menu déroulé, passer sur un autre titre déroule le sien
+    — un titre grisé n'y change rien, un titre sans article referme tout. Choisir un article referme son menu, rend le
+    clavier à son titre, et donne son nom à la variable de la barre, à chaque fois : deux fois le même, deux réglages. Un
+    article grisé, un séparateur, le reste de la barre ne choisissent rien : le menu reste, et son titre reprend le clavier.
+    Un appui ailleurs le referme, et va aussi à ce qu'il vise. Du doigt, rien ne survole : le menu qu'on touche se déroule,
+    et ne se referme pas aussitôt."""
+    p = joue(ecran, tmp_path, tout.exe, """
+        clic:haut/fichier
+        attendre:80
+        etat:ouvert
+        survol:haut/edition
+        attendre:80
+        etat:voisin
+        survol:haut/grise
+        attendre:80
+        etat:grise
+        survol:haut/aide
+        attendre:80
+        etat:aide
+        clic:haut/fichier
+        clic:haut/fichier
+        attendre:80
+        etat:referme
+        clic:haut/fichier
+        clic:haut/enregistrer
+        attendre:80
+        etat:eteint
+        touche:Bas
+        clic:haut/enregistrer@0.5,1.1
+        attendre:80
+        etat:separateur
+        touche:Bas
+        clic:#fenetre@0.7,0.02
+        attendre:80
+        etat:reste
+        appuyer:haut/ouvrir
+        survol:haut/quitter
+        lacher
+        attendre:80
+        etat:glisse
+        clic:haut/quitter
+        attendre:80
+        etat:choisi
+        clic:haut/fichier
+        clic:haut/quitter
+        clic:haut/aide
+        voir:mot=aide
+        clic:haut/edition
+        clic:option
+        voir:oui=faux
+        etat:ailleurs
+        clic:haut/edition
+        clic:#fenetre@0.5,0.7
+        attendre:80
+        etat:nulle
+        toucher:haut/fichier
+        attendre:80
+        toucher:haut/edition
+        attendre:80
+        etat:doigt
+        toucher:haut/copier
+        voir:mot=copier
+        etat:touche
+        fermer
+    """, vue=vue_seule(tout, [barre_de_menus("haut", 0, 0, 900, 30, MENUS, var="a_mot"), {"id": "mot", "kind": "text", "var": "s_mot", "x": 300, "y": 100},
+                              {"id": "option", "kind": "switch", "var": "a_option", "x": 300, "y": 200}, {"id": "oui", "kind": "led", "var": "s_option", "x": 300, "y": 300}]))
+    assert p.code == 0 and p.reglages == [f'mot = "{m}"' for m in ("quitter", "quitter", "aide")] + ["option = false"] + ['mot = "copier"', "arrêter = true"], p.reglages
+    vu = lambda nom: menu_et_clavier(p.etat(nom))  # noqa: E731
+    assert [vu(nom) for nom in ("ouvert", "voisin", "grise", "aide", "referme")] == [
+        ("haut/fichier", "haut/fichier", False), ("haut/edition", "haut/edition", False), ("haut/edition", "haut/edition", False), (None, "haut/aide", False), (None, "haut/fichier", False)]
+    assert [vu(nom) for nom in ("eteint", "separateur", "reste")] == [("haut/fichier", "haut/fichier", False)] * 3
+    assert vu("glisse") == ("haut/fichier", "haut/ouvrir", False) and vu("choisi") == (None, "haut/fichier", False)
+    assert vu("ailleurs") == (None, "option", False) and vu("nulle") == (None, "", False)
+    assert vu("doigt") == ("haut/edition", "haut/edition", False) and vu("touche") == (None, "haut/edition", False)
+
+
+# Les touches, une à une, à chaque bord : le titre du menu déroulé après chacune, et ce qui a le clavier. Jouées dans la page
+# aussi, où elles donnent la même suite.
+TOUCHES = {
+    "haut": [("Droite", "", "edition"), ("Droite", "", "aide"), ("Droite", "", "vue"), ("Droite", "", "fichier"), ("Gauche", "", "vue"), ("Début", "", "fichier"), ("Haut", "", "fichier"),
+             ("Bas", "fichier", "ouvrir"), ("Bas", "fichier", "quitter"), ("Bas", "fichier", "ouvrir"), ("Haut", "fichier", "quitter"), ("Début", "fichier", "ouvrir"), ("Fin", "fichier", "quitter"),
+             ("Droite", "edition", "couper"), ("Droite", "", "aide"), ("Fin", "", "vue"), ("Entrée", "vue", "zoom"), ("Gauche", "", "aide"), ("Gauche", "", "edition"), ("Espace", "edition", "couper"),
+             ("Échap", "", "edition"), ("Bas", "edition", "couper"), ("Bas", "edition", "copier"), ("Entrée", "", "edition")],
+    "gauche": [("Bas", "", "edition"), ("Bas", "", "aide"), ("Haut", "", "edition"), ("Gauche", "", "edition"), ("Droite", "edition", "couper"), ("Droite", "edition", "couper"), ("Haut", "edition", "coller"),
+               ("Gauche", "", "edition"), ("Entrée", "edition", "couper"), ("Échap", "", "edition"), ("Fin", "", "vue"), ("Bas", "", "fichier"), ("Droite", "fichier", "ouvrir"), ("Fin", "fichier", "quitter"), ("Espace", "", "fichier")],
+    "droite": [("Bas", "", "edition"), ("Droite", "", "edition"), ("Gauche", "edition", "couper"), ("Bas", "edition", "copier"), ("Droite", "", "edition"), ("Bas", "", "aide"), ("Gauche", "", "aide"), ("Entrée", "", "aide")],
+    "bas": [("Bas", "", "fichier"), ("Haut", "fichier", "quitter"), ("Bas", "fichier", "ouvrir"), ("Gauche", "vue", "zoom"), ("Droite", "fichier", "ouvrir"), ("Échap", "", "fichier")],
+}
+
+
+@a_l_ecran
+def test_un_menu_au_clavier(tout, ecran, tmp_path):
+    """Chaque titre est un arrêt de la touche Tab, au rang de sa barre. Le long de la barre, les flèches passent d'un titre à
+    l'autre, en rond et sans s'arrêter à celui qui est grisé ; celle qui pointe vers l'intérieur déroule le menu — sur son
+    dernier article, pour une barre du bas. Haut et Bas parcourent les articles, sans les séparateurs ni ce qui est grisé ;
+    Début et Fin vont aux bouts ; Gauche et Droite, sur une barre couchée, passent au menu voisin. Entrée et Espace
+    choisissent, ou déroulent, ou referment ; Échap referme et rend le clavier au titre. Tab referme, puis passe à ce qui
+    suit la barre. Une touche tenue avec Ctrl n'est pas pour elle."""
+    scenario = "attendre:150\n"
+    for barre, touches in TOUCHES.items():
+        scenario += f"clic:avant_{barre}\ntouche:Tab\nvoir:#clavier={barre}/fichier\n"
+        for k, (touche, _, _) in enumerate(touches):
+            scenario += f"touche:{touche}\nattendre:60\netat:{barre}{k}\n"
+    scenario += """
+        clic:avant_haut
+        touche:Tab
+        touche:Ctrl+Bas
+        attendre:60
+        etat:ctrl
+        touche:Bas
+        touche:Bas
+        touche:Tab
+        attendre:60
+        etat:tab
+        touche:Maj+Tab
+        attendre:60
+        etat:majtab
+        touche:Bas
+        touche:Maj+Tab
+        attendre:60
+        etat:remonte
+        touche:Début
+        touche:Entrée
+        touche:Maj+Tab
+        attendre:60
+        etat:dernier
+        fermer
+    """
+    champs = [{"id": f"avant_{b}", "kind": "check", "var": "a_option", "x": 300, "y": 100 + 60 * k, "tab": 2 * k + 1} for k, b in enumerate(TOUCHES)]
+    p = joue(ecran, tmp_path, tout.exe, scenario, vue=vue_seule(tout, [{**e, "tab": 2 * list(TOUCHES).index(e["id"]) + 2} for e in AUX_BORDS] + champs), delai=120)
+    assert p.code == 0, p.erreurs
+    for barre, touches in TOUCHES.items():
+        for k, (touche, deroule, clavier) in enumerate(touches):
+            assert menu_et_clavier(p.etat(f"{barre}{k}")) == (f"{barre}/{deroule}" if deroule else None, f"{barre}/{clavier}", True), (barre, k, touche)
+    assert [r for r in p.reglages if r.startswith("mot")] == ['mot = "copier"', 'mot = "quitter"', 'mot = "aide"'], p.reglages
+    assert p.etat("ctrl")["menu"] is None and p.etat("ctrl")["focus"] == "haut/fichier"
+    assert [s for s in p.etat("ctrl")["stops"] if s.startswith("haut/")] == [f"haut/{t}" for t in TITRES if t != "grise"]
+    # D'un article, Tab va à ce qui suit la barre ; Maj+Tab, au dernier de ses titres. D'un titre, à ce qui est de part et d'autre.
+    assert [menu_et_clavier(p.etat(nom)) for nom in ("tab", "majtab", "remonte", "dernier")] == [(None, "avant_gauche", True)] + [(None, "haut/vue", True)] * 3
+
+
+@a_l_ecran
+def test_un_menu_mene_a_un_ecran(tout, ecran, tmp_path):
+    """Un article, un titre sans article mènent à un écran (« to ») comme un bouton d'écran, et disent aussi leur nom à la
+    variable : un écran par son nom, le suivant, le précédent. Celui de l'écran qu'on voit est marqué — un titre au fond de
+    l'encre, un article en gras — ; il est grisé s'il ne mène nulle part, ou tant qu'un indicateur choisit seul l'écran. Ce
+    qui disparaît avec son écran quand on le quitte — la barre, un bouton d'écran — rend le clavier."""
+    ecrans = [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}, {"id": "trois", "title": "Trois"}]
+    aller = [menu("aller", "Aller", {"id": "a1", "title": "Au premier", "to": "un"}, {"id": "a2", "title": "Au deuxième", "to": "deux"}, {"id": "perdu", "title": "Nulle part", "to": "quatre"},
+                  {"id": "avant", "title": "Précédent", "to": "-1"}, {"id": "apres", "title": "Suivant", "to": "+1"}, "libre"), menu("t3", "Trois", to="trois")]
+    elements = [barre_de_menus("m", 0, 0, 900, 30, aller, var="a_mot"), barre_de_menus("ici", 200, 100, 160, 100, [menu("retour", "Retour", {"id": "r1", "title": "Au premier", "to": "un"})], dock="left", screen="trois"),
+                {"id": "vers", "kind": "goto", "to": "deux", "x": 20, "y": 100, "w": 120, "screen": "un"}]
+    p = joue(ecran, tmp_path / "libre", tout.exe, """
+        clic:m/aller
+        attendre:80
+        etat:depart
+        capture:depart
+        clic:m/a2
+        voir:#ecran=deux
+        clic:m/aller
+        clic:m/apres
+        voir:#ecran=trois
+        attendre:80
+        etat:trois
+        capture:trois
+        clic:m/aller
+        attendre:80
+        etat:bout
+        clic:ici/retour
+        clic:ici/r1
+        voir:#ecran=un
+        attendre:80
+        etat:partie
+        touche:Entrée
+        clic:vers
+        voir:#ecran=deux
+        attendre:80
+        etat:bouton
+        fermer
+    """, vue=vue_seule(tout, elements, screens=ecrans))
+    assert p.code == 0 and p.reglages == ['mot = "a2"', 'mot = "apres"', "arrêter = true"], p.erreurs
+    dits = lambda etat: {k.split("/")[1]: v for k, v in p.etat(etat)["said"].items() if k.startswith("m/")}  # noqa: E731
+    assert dits("depart") == {"aller": "Aller (déroulé)", "t3": "Trois", "a1": "Au premier (montré)", "a2": "Au deuxième", "perdu": "Nulle part (éteint)", "avant": "Précédent (éteint)", "apres": "Suivant", "libre": "Libre"}
+    assert dits("trois") == {"aller": "Aller", "t3": "Trois (montré)"} and {**dits("bout"), "aller": ""} == {
+        "aller": "", "t3": "Trois (montré)", "a1": "Au premier", "a2": "Au deuxième", "perdu": "Nulle part (éteint)", "avant": "Précédent", "apres": "Suivant (éteint)", "libre": "Libre"}
+    encre, x = themes_de_l_editeur()[0]["ink"], round(p.etat("trois")["zones"]["m/t3"][0]) + 4
+    assert p.image("trois").pixel(x, 4) == encre != p.image("depart").pixel(x, 4)
+    gras = [compte(p.image("depart"), (z[0], z[1], z[2] - z[0], z[3] - z[1]), encre, 60) for z in ([round(v) for v in p.etat("depart")["zones"][f"m/{a}"]] for a in ("a1", "a2"))]
+    assert gras[0] > gras[1] * 0.95, gras   # « Au premier », en gras, n'a pas moins d'encre que « Au deuxième », plus long
+    assert p.etat("partie")["focus"] == "" == p.etat("bouton")["focus"] and p.etat("partie")["menu"] is None and p.etat("partie")["screen"] == "un"
+
+    # Un indicateur choisit l'écran : ce qui mène ailleurs est grisé, ce qui n'y mène pas se choisit encore.
+    p = joue(ecran, tmp_path / "indicateur", tout.exe, "clic:m/aller\nattendre:80\netat:vu\nclic:m/a1\nattendre:80\nclic:m/aller\nclic:m/libre\nattendre:80\netat:reste\nfermer",
+             vue=vue_seule(tout, elements, screens=ecrans, screen="s_entier"))
+    assert p.code == 0 and p.reglages == ['mot = "a1"', 'mot = "libre"', "arrêter = true"] and p.etat("vu")["screen"] == p.etat("reste")["screen"], p.erreurs
+
+
+@a_l_ecran
+def test_ce_qui_referme_un_menu(tout, ecran, tmp_path):
+    """Une barre grisée ne s'atteint pas : ni sa souris, ni son clavier, et ce qui est dessous s'atteint à travers elle ; une
+    barre invisible de même, qui ne se voit pas ; ce que couvre une barre ordinaire ne s'atteint pas. La fenêtre qui change
+    de taille, la vue qui défile referment un menu ; un article qui avait le clavier s'en va avec sa liste : le clavier n'est
+    plus à rien, et Tab repart de sa barre. Le diagramme fini, les menus se déroulent encore, et mènent aux écrans ; plus rien
+    n'est réglé. Les noms pris deux fois dans une barre, les menus sans nom sont écartés, comme dans la page."""
+    dessous = lambda ident, var_, y: {"id": ident, "kind": "button", "var": var_, "x": 420, "y": y, "w": 120, "h": 50, "text": "Dessous", "action": "switch-press"}  # noqa: E731
+    elements = [
+        dessous("b1", "a_marche", 100), barre_de_menus("grisee", 400, 110, 300, 30, MENUS, var="a_mot", dimmed=True), dessous("b2", "a_tenu", 200), barre_de_menus("cachee", 400, 210, 300, 30, MENUS, var="a_mot", invisible=True),
+        dessous("b3", "a_option", 300), barre_de_menus("devant", 400, 310, 300, 30, MENUS, var="a_mot"),
+        barre_de_menus("ordre", 0, 400, 400, 30, [menu("m", "Premier", "x", "x", "m", "y"), menu("m", "Le même"), menu("x", "Pris"), {"title": "Sans nom"}, "rien", menu("n", "", {"id": "z"}, {"title": "Sans nom"})]),
+        {"id": "arreter", "kind": "button", "var": "arreter", "x": 40, "y": 100, "w": 120}, barre_de_menus("m", 0, 0, 900, 30, [menu("un", "Un", "premier"), menu("aller", "Aller", {"id": "a2", "title": "Deux", "to": "deux"})], var="a_mot")]
+    ecrans = [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]
+    p = joue(ecran, tmp_path / "gestes", tout.exe, """
+        attendre:150
+        etat:depart
+        capture:depart
+        clic:b1
+        clic:b2
+        clic:devant/aide
+        attendre:80
+        etat:atteints
+        clic:m/un
+        attendre:80
+        taille:880x590
+        attendre:250
+        etat:taille
+        clic:m/un
+        touche:Bas
+        attendre:80
+        etat:article
+        taille:900x600
+        attendre:250
+        etat:parti
+        touche:Maj+Tab
+        attendre:80
+        etat:repart
+        clic:ordre/m
+        attendre:80
+        etat:ordre
+        clic:arreter
+        voir:#fin=1
+        clic:m/un
+        attendre:80
+        etat:fini
+        clic:m/premier
+        clic:m/aller
+        clic:m/a2
+        voir:#ecran=deux
+        fermer
+    """, vue=vue_seule(tout, elements, screens=ecrans))
+    assert p.code == 0 and p.reglages == ["marche = true", "maintien = true", 'mot = "aide"', "arrêter = true (armé)"], p.reglages
+    depart, image = p.etat("depart"), p.image("depart")
+    assert not [s for s in depart["stops"] if s.startswith(("grisee/", "cachee/"))] and [s for s in depart["stops"] if s.startswith("devant/")] == [f"devant/{t}" for t in TITRES if t != "grise"]
+    c = themes_de_l_editeur()[0]
+    assert proche(image.pixel(650, 120), grisee(c["panel-2"], c["paper"]), 2) and image.pixel(650, 220) == c["paper"] and image.pixel(650, 320) == c["panel-2"]
+    assert p.etat("atteints")["focus"] == "devant/aide"
+    assert [menu_et_clavier(p.etat(nom))[:2] for nom in ("taille", "article", "parti", "repart")] == [(None, "m/un"), ("m/un", "m/premier"), (None, ""), (None, "m/aller")]
+    ordre = p.etat("ordre")
+    assert {k: v for k, v in ordre["said"].items() if k.startswith("ordre/")} == {"ordre/m": "Premier (déroulé)", "ordre/x": "X", "ordre/y": "Y", "ordre/n": "n"} and ordre["menu"]["list"][3] - ordre["menu"]["list"][1] == round(66 * ordre["scale"])
+    assert p.etat("fini")["ended"] is True and p.etat("fini")["menu"]["title"] == "m/un"
+
+    # La vue défile (à sa taille, dans une fenêtre plus petite) : la liste ne reste pas où elle était.
+    p = joue(ecran, tmp_path / "defile", tout.exe, "taille:500x300\nattendre:250\nclic:m/un\nattendre:80\netat:avant\nsurvol:#fenetre@0.5,0.8\nmolette:3\nattendre:200\netat:apres\nfermer",
+             vue=vue_seule(tout, elements, fit="fixed"))
+    assert p.code == 0 and p.etat("avant")["menu"]["title"] == "m/un" and p.etat("apres")["menu"] is None and p.etat("apres")["origin"] != p.etat("avant")["origin"], p.erreurs
+
+
+@avec_xdotool
+def test_un_menu_et_de_vrais_evenements(tout, ecran, tmp_path):
+    """La souris et le clavier du système (xdotool) : un clic déroule un menu, un autre choisit un article. Une autre fenêtre
+    qui prend la main referme le menu déroulé, comme dans la page : le titre garde le clavier, un article qui disparaît avec
+    sa liste ne le garde pas. La fenêtre revenue devant, rien ne se rouvre seul."""
+    elements = [barre_de_menus("m", 0, 0, 900, 30, [menu("un", "Un", "premier", "second"), menu("deux", "Deux", "autre")], var="a_mot")]
+    vue_ = vue_seule(tout, elements)
+    lance = Lance(ecran, tmp_path / "vrai", tout.exe, """
+        voir:m/un=Un
+        attendre:300
+        etat:pret
+        voir:m/un~déroulé
+        attendre:100
+        etat:deroule
+        voir:#clavier=m/un
+        voir:m/un=Un
+        etat:choisi
+        voir:m/un~déroulé
+        etat:encore
+        voir:m/un=Un
+        attendre:100
+        etat:perdu
+        voir:m/deux~déroulé
+        voir:#clavier=m/autre
+        etat:article
+        voir:m/deux=Deux
+        attendre:100
+        etat:perdue
+        attendre:30000
+    """, vue=vue_)
+    autres = []
+
+    def passe_derriere(nom):
+        """Une autre fenêtre s'ouvre, et prend la main."""
+        autres.append(Lance(ecran, tmp_path / nom, tout.exe, "voir:m/un=Un\nattendre:100\netat:la\nattendre:30000", vue=vue_))
+        autres[-1].etat("la")
+
+    try:
+        pret = lance.etat("pret")
+        fenetre = lance.fenetre("Tout")
+        lance.clic(fenetre, pret, "m/un")
+        lance.clic(fenetre, lance.etat("deroule"), "m/premier")
+        choisi = lance.etat("choisi")
+        lance.clic(fenetre, pret, "m/un")
+        encore = lance.etat("encore")
+        passe_derriere("autre")
+        perdu = lance.etat("perdu")
+        lance.x("windowactivate", "--sync", fenetre)
+        lance.x("key", "Right")
+        lance.x("key", "Down")
+        article = lance.etat("article")
+        passe_derriere("encore une autre")
+        perdue = lance.etat("perdue")
+        for x in autres:
+            x.tue()
+        lance.x("windowactivate", "--sync", fenetre)
+        lance.x("key", "alt+F4")
+        p = lance.finit(30)
+    finally:
+        for x in (lance, *autres):
+            x.tue()
+    assert p.code == 0 and p.reglages == ['mot = "premier"', "arrêter = true"], p.reglages
+    assert [menu_et_clavier(e)[:2] for e in (choisi, encore, perdu, article, perdue)] == [(None, "m/un"), ("m/un", "m/un"), (None, "m/un"), ("m/deux", "m/autre"), (None, "")]
+
+
+def menus_de_bureau(dossier):
+    """DemoVueMenus, copié dans ce dossier, sa fenêtre réglée « de bureau » — rien d'autre n'y change. Rend le projet."""
+    d = os.path.join(str(dossier), "DemoVueMenus")
+    shutil.copytree(os.path.join(ROOT, "examples", "DemoVueMenus"), d)
+    fenetre_de(d, kind="desktop")
+    return d
+
+
+@a_l_ecran
+def test_l_exemple_a_menus_dans_une_fenetre_de_bureau(poste, ecran, tmp_path):
+    """DemoVueMenus, l'exemple des barres de menus, dont on règle la fenêtre « de bureau » sans rien y changer d'autre. Le projet
+    se vérifie sans une remarque et se compile. Ses deux barres règlent la même variable, que le diagramme lit puis vide :
+    « Ajouter 1 », « Retirer 1 », « Remettre à zéro » font ce qu'ils disent, d'un menu déroulé comme d'un titre cliqué, à la
+    souris comme au clavier ; l'article grisé n'y peut rien ; « Quitter » finit le programme et ferme la fenêtre."""
+    d = menus_de_bureau(tmp_path)
+    assert verifie(d) == (0, [], [])
+    exe = construit(poste, d)
+    v = vue_json(d)
+    assert v["desktop"] is True and [(x["id"], x["kind"]) for x in v["items"]][:2] == [("menus", "menu"), ("cote", "menu")] and all("fallback" not in x for x in v["items"])
+    p = joue(ecran, tmp_path / "joue", exe, """
+        voir:valeur=0
+        attendre:150
+        capture:depart
+        clic:menus/compteur
+        clic:menus/plus
+        voir:valeur=1
+        voir:dernier=plus
+        clic:cote/plus
+        voir:valeur=2
+        clic:cote/plus
+        voir:valeur=3
+        clic:cote/moins
+        voir:valeur=2
+        etat:compte
+        clic:menus/fichier
+        clic:menus/enregistrer
+        attendre:200
+        etat:grise
+        touche:Droite
+        touche:Bas
+        touche:Fin
+        touche:Entrée
+        voir:valeur=0
+        voir:dernier=zero
+        clic:cote/autres
+        attendre:100
+        etat:autres
+        clic:cote/quitter
+    """)
+    assert p.code == 0 and p.reglages == [f'choix = "{c}"' for c in ("plus", "plus", "plus", "moins", "zero", "quitter")], p.reglages
+    compte_, grise, autres = p.etat("compte"), p.etat("grise"), p.etat("autres")
+    assert compte_["said"]["recus"] == "4" == grise["said"]["recus"] and grise["menu"]["title"] == "menus/fichier" and autres["menu"] == {"title": "cote/autres", "list": [159, 90, 319, 165]}
+
+
 @avec_sdl
+def diagramme_des_conteneurs(dossier):
+    """À chaque tour, des nœuds « Propriétés » écrivent « invisible » au panneau « boite », dès que le fichier « saisie.json »
+    existe dans le dossier et tant que « r1 » est faux ; « grisé » à la barre « menus », de même avec « deroule.json » et
+    « r2 » ; « invisible » aux onglets « classeur », avec « tenu.json » et « r3 » ; et, au panneau encore, son titre (« titre »)
+    et sa place (« gauche »). Ces fichiers sont des relevés du scénario : lui seul dit quand, sans un geste de plus dans la
+    fenêtre. « écho » recopie « mot », et « dit » recopie « tenir »."""
+    dedans, fils = [], []
+    for k, (fichier, cible, cle) in enumerate((("saisie.json", "boite", "=invisible"), ("deroule.json", "menus", "=dimmed"), ("tenu.json", "classeur", "=invisible")), 1):
+        y = 20 + 110 * k
+        dedans += [const(f"f{k}", "string", os.path.join(str(dossier), fichier), 20, y), node(f"x{k}", "file.exists", 160, y), rd(f"rr{k}", f"r{k}", 20, y + 50),
+                   node(f"n{k}", "bool.not", 160, y + 50), node(f"a{k}", "bool.and", 300, y + 20), prop(f"P{k}", 420, y + 20, [cle], {"element": cible})]
+        fils += [wire(10 * k + 1, (f"f{k}", "out"), (f"x{k}", "p")), wire(10 * k + 2, (f"x{k}", "file"), (f"a{k}", "x")), wire(10 * k + 3, (f"rr{k}", "out"), (f"n{k}", "x")),
+                 wire(10 * k + 4, (f"n{k}", "out"), (f"a{k}", "y")), wire(10 * k + 5, (f"a{k}", "out"), (f"P{k}", cle))]
+    dedans += [rd("rt", "titre", 20, 20), rd("rg", "gauche", 20, 70), prop("PT", 200, 20, ["=text", "=x"], {"element": "boite"}), rd("rm", "mot", 560, 20), wr("we", "echo", 680, 20),
+               rd("rh", "tenir", 560, 90), wr("wd", "dit", 680, 90)]
+    fils += [wire(60, ("rt", "out"), ("PT", "=text")), wire(61, ("rg", "out"), ("PT", "=x")), wire(62, ("rm", "out"), ("we", "in")), wire(63, ("rh", "out"), ("wd", "in"))]
+    variables = [var(f"r{k}", f"r{k}", "bool", "in", False) for k in (1, 2, 3)] + [
+        var("titre", "titre", "string", "in", "Panneau"), var("gauche", "gauche", "i32", "in", 20), var("mot", "mot", "string", "in", "abc"), var("tenir", "tenir", "bool", "in", False),
+        var("choix", "choix", "string", "in", ""), var("stop", "stop", "bool", "in", False), var("echo", "écho", "string", "out", ""), var("dit", "dit", "bool", "out", False),
+        var("tours", "tours", "i32", "out", 0)]
+    return [tourne_des_proprietes(dedans, fils)], [], variables
+
+
+def elements_des_conteneurs():
+    """Sa vue : une barre de menus, un panneau où l'on écrit, des onglets où l'on tient un bouton, et de quoi les commander."""
+    return [{"id": "menus", "kind": "menu", "var": "choix", "x": 0, "y": 0, "w": 640, "h": 30, "menus": [
+                {"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir", "title": "Ouvrir"}, {"id": "quitter", "title": "Quitter"}]}, {"id": "aide", "title": "Aide"}]},
+            {"id": "boite", "kind": "panel", "x": 20, "y": 50, "w": 240, "h": 120, "text": "Panneau"},
+            {"id": "mot", "kind": "text", "in": "boite", "var": "mot", "x": 10, "y": 10, "w": 160},
+            {"id": "classeur", "kind": "tabs", "x": 380, "y": 50, "w": 240, "h": 120, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]},
+            {"id": "tenir", "kind": "button", "in": "classeur", "page": "un", "var": "tenir", "x": 10, "y": 10, "w": 120, "action": "switch-hold"},
+            *({"id": f"r{k}", "kind": "switch", "var": f"r{k}", "x": 20 + 130 * k, "y": 190} for k in (1, 2, 3)),
+            {"id": "titre", "kind": "text", "var": "titre", "x": 20, "y": 260, "w": 160}, {"id": "gauche", "kind": "field", "var": "gauche", "x": 200, "y": 260, "w": 100},
+            {"id": "echo", "kind": "text", "var": "echo", "x": 320, "y": 260, "w": 140}, {"id": "dit", "kind": "led", "var": "dit", "x": 500, "y": 260}]
+
+
+@a_l_ecran
+def test_un_conteneur_que_le_diagramme_regle(poste, ecran, tmp_path):
+    """Le nœud « Propriétés » règle aussi un panneau, des onglets, une barre de menus, et ce qu'ils tiennent les suit. Un
+    élément que le diagramme cache avec son panneau pendant qu'on y écrit finit comme s'il perdait le clavier : sa saisie est
+    prise ; le panneau revenu, le clavier n'y est pas. Une barre grisée pendant qu'un de ses menus est déroulé le referme sans
+    rien choisir, et ne se déroule plus ; rallumée, elle sert de nouveau. Un bouton qu'on tient dans des onglets que le
+    diagramme cache est relâché. Un titre, une place écrits au panneau : il se redessine, et emporte ce qu'il contient."""
+    dossier = tmp_path / "regles"
+    d = vue(projet(str(tmp_path), {"Main": diagramme_des_conteneurs(dossier)}, nom="Regles"),
+            {"format": 6, "window": {"title": "Règles", "w": 640, "h": 340, "kind": "desktop", "stop": "stop"}, "items": elements_des_conteneurs()}, {})
+    exe = construit(poste, d)
+    p = joue(ecran, dossier, exe, """
+        voir:echo=abc
+        attendre:100
+        etat:avant
+        capture:avant
+        clic:mot
+        touche:Ctrl+A
+        taper:xyz
+        etat:saisie
+        voir:echo=xyz
+        attendre:100
+        etat:cache
+        capture:cache
+        taper:w
+        touche:Entrée
+        clic:r1
+        attendre:150
+        etat:rendu
+        clic:menus/fichier
+        touche:Bas
+        attendre:80
+        etat:deroule
+        attendre:300
+        etat:grise
+        touche:Entrée
+        clic:menus/aide
+        attendre:80
+        etat:eteinte
+        clic:r2
+        attendre:150
+        clic:menus/aide
+        attendre:80
+        appuyer:tenir
+        voir:dit=vrai
+        etat:tenu
+        voir:dit=faux
+        attendre:80
+        etat:lache
+        lacher
+        clic:classeur/deux
+        clic:r3
+        attendre:150
+        etat:revenu
+        clic:titre
+        touche:Ctrl+A
+        touche:Suppr
+        touche:Entrée
+        clic:gauche
+        touche:Ctrl+A
+        taper:80
+        touche:Entrée
+        attendre:200
+        etat:place
+        capture:place
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    # Ce que la fenêtre a réglé : la saisie prise quand le panneau s'en va, le bouton relâché quand les onglets s'en vont ;
+    # rien de ce qui a été tapé ou cliqué sur ce qui était caché ou grisé.
+    assert p.reglages == ['mot = "xyz"', "r1 = true", "r2 = true", 'choix = "aide"', "tenir = true", "tenir = false", "r3 = true", 'titre = ""', "gauche = 80", "stop = true"], p.reglages
+    barre, onglets, reste = ["menus/fichier", "menus/aide"], ["classeur/un", "classeur/deux", "tenir"], ["r1", "r2", "r3", "titre", "gauche"]
+    e = {nom: p.etat(nom) for nom in ("avant", "saisie", "cache", "rendu", "deroule", "grise", "eteinte", "tenu", "lache", "revenu", "place")}
+    tous = barre + ["mot"] + onglets + reste
+    assert {nom: x["stops"] for nom, x in e.items()} == {nom: {"cache": barre + onglets + reste, "grise": ["mot"] + onglets + reste, "eteinte": ["mot"] + onglets + reste,
+                                                             "lache": barre + ["mot"] + reste}.get(nom, tous) for nom in e}
+    assert [(x["focus"], x["menu"] and x["menu"]["title"]) for x in e.values()] == [
+        ("", None), ("mot", None), ("", None), ("r1", None), ("menus/ouvrir", "menus/fichier"), ("", None), ("", None), ("tenir", None), ("", None), ("r3", None), ("gauche", None)]
+    etats = {nom: {cle: (x["dimmed"], x["invisible"]) for cle, x in releve["looks"].items()} for nom, releve in e.items()}
+    assert {nom: x for nom, x in etats.items() if x} == {"cache": {"boite": (False, True)}, "grise": {"menus": (True, False)}, "eteinte": {"menus": (True, False)}, "lache": {"classeur": (False, True)}}
+    # Le panneau caché ne se dessine plus, ni ce qu'il contient. Son titre retiré, sa place écrite : l'intérieur prend la
+    # hauteur du titre, et le champ y est posé comme avant.
+    papier = themes_de_l_editeur()[0]["paper"]
+    assert compte(p.image("cache"), (20, 50, 240, 120), papier) == 240 * 120 and compte(p.image("avant"), (20, 50, 240, 120), papier) == 0
+    assert (e["avant"]["said"]["boite"], e["avant"]["items"]["boite"], e["avant"]["items"]["mot"]["rect"][:2]) == ("Panneau", {"rect": [20, 50, 240, 120], "form": "panel", "hold": [21, 79, 238, 90]}, [31, 89])
+    assert (e["place"]["said"].get("boite", ""), e["place"]["items"]["boite"], e["place"]["items"]["mot"]["rect"][:2]) == ("", {"rect": [80, 50, 240, 120], "form": "panel", "hold": [81, 51, 238, 118]}, [91, 61])
+
+
 def test_des_variables_aux_noms_du_programme(poste, tmp_path):
     """La fonction principale d'un programme à fenêtre de bureau ne déclare rien d'autre que les variables du VI : elles
     peuvent porter les noms dont le runtime se sert — « page », « assets », « ihm », « desktop », « app »… Le programme se

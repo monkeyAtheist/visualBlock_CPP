@@ -1768,6 +1768,7 @@ def test_l_aspect_d_un_noeud_qui_vise_un_conteneur(app):  # noqa: F811
     assert {nid: (peint(page, nid)["ecrit"], *signe(page, nid)) for nid in "KO"} == {
         "K": (["Panneau1", "Texte"], "panel", "decor"), "O": (["Onglets1", "Barre d'onglets"], "tabs", "decor")}
     titre(page, "K").click()
+    expect(page.locator("#inspector .insp-kind")).to_have_text("Décor « Panneau1 »")
     assert choix(page, "ihmprop-target") == ["Texte1 : Mesure", "Cadre1 : un cadre", "Panneau1 : Réglages", "Panneau2 : un panneau", "Onglets1 : Mesures, total"]
     inspector(page, "ihmprop-target").select_option("d5")
     expect(titre(page, "K")).to_have_text("Onglets1")

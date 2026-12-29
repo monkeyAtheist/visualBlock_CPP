@@ -30,7 +30,13 @@ g++ 13 à 16, clang++, MSVC. Ils doivent passer partout, sans avertissement.
   les deux. Elle dessine la vue d'après `vue.json`, aux mesures et aux couleurs de la page, recopiées (`web/vue.css`,
   `web/style.css` ; `kLight`, `kDark`) : une forme, une clé ou une couleur de plus se dit des deux côtés, et
   `tests/test_vue_bureau.py` compare. La fenêtre vit sur le premier fil, le diagramme dans un fil que l'on joint. Le
-  pilote de ses essais (`FILAIRE_BUREAU_SCRIPT`) est dans ce fichier : un geste nouveau y a son verbe.
+  pilote de ses essais (`FILAIRE_BUREAU_SCRIPT`) est dans ce fichier : un geste nouveau y a son verbe. Ce qu'une forme
+  prend de l'apparence d'un élément (`font`, `fill`, `border`…) se dit aussi dans `kLookKeys`, d'après ses `keys` de la
+  table ; elle dessine par `fillOf`, `edgeOf`, `edgeWidth`, `roundOf`, `sizedOr` et `lettered`, passe chaque couleur par
+  `col` — c'est `col` qui grise un élément et tait un élément invisible — et écrit par `text` ou `write`, jamais par
+  `AddText` : `write` penche ou épaissit une police faute d'italique ou de gras. Un décor qui contient d'autres éléments
+  se dit dans `holdsItems`, un décor que la souris ne traverse pas dans `coversItems`. Les gestes d'une barre de menus
+  sont ceux de `wireMenu` (`web/js/sheet.js`), ceux des onglets ceux des écrans : qui change l'un rejoue l'autre.
 - **Dans ce runtime, le fil du diagramme ne pousse jamais d'événement** (`SDL_PushEvent`) : il l'ajoute (`wake`,
   `SDL_PeepEvents`). Pousser appelle, sous le verrou de SDL, ceux qui regardent les événements — la fenêtre redessine
   depuis là quand on la tire, en lisant chaque valeur sous son verrou —, et qui réveille tient déjà le verrou d'une

@@ -43,6 +43,8 @@ le 29 décembre, et dans `main` ce jour-là à 13 h 08 ; il l'a essayé aussitô
 | Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 5 |
 | Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 5 |
 | Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 14 h 49, avec les lots 3 et 4 |
+| La fenêtre de bureau : l'état et l'apparence qu'on règle à un élément — grisé, invisible, police, taille, gras, italique, couleurs, fond, bordure, arrondi —, dessinés comme dans la page, que la fiche les dise ou que le diagramme les écrive | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 (temps universel), avec la ligne suivante |
+| La fenêtre de bureau : les panneaux, les onglets et la barre de menus, à la souris, au doigt et au clavier, comme dans la page | après la 0.62.0, sans numéro encore | 29 décembre ; dans `main` à 15 h 37 |
 | Un ID par élément, le nœud « Propriétés » réduit à celui de sa cible sous un onglet de couleur, une croix par ligne : ses retours sur ce nœud | après la 0.62.0, sans numéro encore | 29 décembre |
 
 ## Ce qu'il a écrit
@@ -561,6 +563,9 @@ ouverture, sans rien écrire. Ses retours sur le nœud « Propriétés », faits
 gardant les deux côtés : le panneau et les onglets d'une face-avant y prennent leur ID, comme un texte et un cadre
 (décision 190).
 
+**29 décembre, 15 h 37 (temps universel)** — il fusionne la suite de la fenêtre de bureau (la pull request 19), sans
+rien écrire. Ses retours reprennent ce `main` de même.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -644,8 +649,8 @@ gardant les deux côtés : le panneau et les onglets d'une face-avant y prennent
 - De la fenêtre de bureau, ce que le lot du 28 décembre laisse : la compiler avec MSVC ; ce qui ne vit que dans un
   navigateur (la feuille de style et le script de la vue, les blocs de HTML) ; l'icône dans le fichier de l'exécutable.
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les huit formes du
-  premier lot y sont dessinées ; l'apparence et l'état d'un élément, les panneaux, les onglets et la barre de menus ne
-  le sont pas encore — l'outil le dit, élément par élément —, et viennent ensuite.
+  premier lot y sont dessinées, puis l'état et l'apparence d'un élément, les panneaux, les onglets et la barre de menus
+  (29 décembre) ; ce que les lots suivants ajouteront au modèle reste à y dessiner à mesure.
 - De sa demande du 28 décembre : la barre de menus sur la face-avant d'un VI — le cinquième lot ne l'a encore donnée
   qu'à la vue web, comme annoncé — ; un tableur et un arbre. Ce sont la fin du lot 5 et le lot 6 annoncés ce jour-là,
   dans un ordre qui n'est pas le sien. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
@@ -1284,7 +1289,8 @@ en le faisant, sans lui, et dit à la livraison :
      le dessinant.
 164. **La fenêtre de bureau** lit les mêmes clés dans le même modèle : à elle de les dessiner, ou d'avertir de celles
      qu'elle laisse. Depuis qu'elle et ce lot sont réunis (29 décembre), elle montre l'élément sans ces réglages, et
-     l'onglet « Erreurs » les nomme en avertissement, élément par élément ; les y dessiner est une suite.
+     l'onglet « Erreurs » les nomme en avertissement, élément par élément ; les y dessiner est une suite — faite le même
+     jour (décisions 211 à 219, 300 et 301) : l'outil n'en avertit plus.
 165. **Un défaut du canevas, vu en faisant ce lot, est corrigé** : dans l'onglet « Vue web », une case cochée n'avait
      pas sa coche depuis que le canevas porte les règles de style de la fenêtre (27 décembre), et un cadran y écrivait
      sa valeur en petit (13 pixels au lieu de 24) depuis le premier lot. Le canevas recopie ces règles telles que le
@@ -1317,7 +1323,8 @@ vivent ensemble, sans lui, et dit à la livraison :
      l'écrit (décision 228).
 169. **Dans une fenêtre de bureau, un réglage écrit qu'elle ne dessine pas encore est un avertissement sur le nœud** —
      « Grisé », « Invisible », les lettres, le fond, la bordure (décision 164) — : sans lui, le diagramme grisait un
-     bouton que la fenêtre laissait se presser, et rien ne le disait. L'avertissement tombe de lui-même avec le dessin.
+     bouton que la fenêtre laissait se presser, et rien ne le disait. L'avertissement tombe de lui-même avec le dessin :
+     c'est fait, le même jour (décision 211).
 
 Le nœud « Propriétés », le 29 décembre. Les décisions 147 à 169 sont celles d'un autre lot — l'apparence et l'état des
 éléments — et de leur réunion. Rien n'est tranché avec lui dans ce lot : sa demande dit quoi, pas comment, et il n'a
@@ -1486,6 +1493,91 @@ part : personne ne renumérote.
     la fenêtre tirée deux secondes se figeait trois fois sur huit ; corrigée, vingt fois de suite sans se figer.
     L'exécutable d'essai donné le 29 décembre à 2 h 06 (temps universel) avait le défaut : refait.
 
+L'état et l'apparence d'un élément dans la fenêtre de bureau, le 29 décembre — la suite que la pull request de cette
+fenêtre annonçait, et la même demande du 28 décembre à 20 h 26 : « l'idéal serait que tous cela soit sur les differents
+types d'IHM ». Ce que le designer apprenait à régler cette nuit-là (décisions 147 à 166), la fenêtre de bureau le
+dessine. Annoncé le 29 décembre à 6 h 22 (temps universel) : « Je prépare la suite pour la fenêtre de bureau : elle
+dessinera, comme la page, les réglages d'apparence que le designer vient de construire (police, taille, gras, italique,
+couleurs, fond, bordure, arrondi, grisé, invisible). Une police nommée sera cherchée parmi celles du PC ; absente, la
+fenêtre prend celle de la forme. Rien n'est poussé : la PR 16 ne bouge pas, ce lot attendra derrière elle. Dites-le-moi
+si vous voulez un autre ordre. » Pas de réponse avant la fin du lot. Tranché en le faisant, sans lui, et dit à la
+livraison. Les numéros 220 à 299 sont ceux d'autres lots : la suite de celui-ci reprend à 300.
+
+211. **La fenêtre de bureau dessine l'état et l'apparence qu'on règle à un élément** : grisé, invisible ; la police de
+    ses lettres, leur taille, le gras, l'italique, leur couleur, celle de son libellé ; son fond, sa bordure,
+    l'épaisseur et l'arrondi de celle-ci — sur chacun des trente formes et décors qui en prennent, pour ce que la table
+    des éléments dit que chacun prend. L'outil n'avertit de rien et `desktopSkips` ne nomme rien : aucun de ces réglages
+    n'est laissé à la page seule.
+212. **La page fait foi, partie par partie.** La feuille de style ne donne pas un réglage à l'élément entier : le fond
+    d'un champ est celui de sa case, celui d'un graphe celui de son tracé aussi, la bordure d'un bouton rotatif le trait
+    de son bouton ; un réservoir ne prend d'une bordure que la couleur ; le libellé ne prend que la police, et sa
+    couleur à lui. Le runtime suit `web/style.css` (« L'apparence et l'état réglés d'un élément ») règle par règle, et
+    lit les réglages comme `lookOf` de `web/js/scale.js` : les mêmes bornes, les mêmes noms de couleurs, et ce qui est
+    mal écrit sans effet. Ce que chaque forme prend est recopié de la table (`kLookKeys`) ; un essai tient les deux
+    d'accord, avec les bornes, l'opacité d'un élément grisé et le seuil de l'encre. La fenêtre a été comparée à la page
+    côte à côte, dans les deux thèmes, sur sept vues d'essai qui règlent chaque forme de plusieurs façons : cent
+    soixante-dix-neuf éléments.
+213. **Un élément grandit avec ses lettres et sa bordure, comme dans la page.** Sans taille ni épaisseur réglée, rien ne
+    change : une case de 28 px, un bouton de 32. Avec l'une ou l'autre, la case est haute de max(28, 1,3 × taille + 6 +
+    deux fois sa bordure) — 1 px d'office pour un indicateur, 2 pour une commande —, un bouton de max(32, 1,8 × taille +
+    deux fois sa bordure), un bouton d'écran et un onglet de la barre d'écrans de max(30, 1,4 × taille + deux fois leur
+    bordure) ; une liste déroulante, la ligne d'une liste et celle d'une légende suivent la ligne normale de leur
+    police, que la fenêtre lit dans le fichier de la police. Ces hauteurs ont été mesurées dans Chromium sur vingt-huit
+    éléments sans hauteur réglée, puis dans la fenêtre : les mêmes, à moins d'un dixième de pixel ; un essai en garde
+    vingt-trois. La largeur d'un bouton d'écran ou d'un texte suit celle de ses lettres, que chaque moteur mesure à sa
+    façon (décision 219).
+214. **Sur un fond qu'on règle, les lettres prennent l'encre qui s'y lit**, comme dans la page : sur une couleur nommée,
+    celle qui s'écrit sur les couleurs ; sinon sombre si la luminance relative du fond dépasse 0,19, claire sinon — dans
+    les deux thèmes ; une couleur de lettres réglée l'emporte. La page redéfinit son encre sur la case, le bouton, la
+    liste, le corps d'un groupe, un texte, un bouton d'écran, un onglet de la barre d'écrans : ce qui y est tracé à
+    l'encre la suit — la bordure d'office d'un texte ou d'un bouton d'écran, la grille d'un graphe. La fenêtre fait de
+    même. Un oubli de la page, vu en comparant : un bouton enfoncé dont le fond est réglé y écrivait son nom dans cette
+    encre-là, sur la couleur de son type. Le lot du designer, prévenu, l'a corrigé : enfoncé, un bouton écrit son nom
+    dans la couleur qui s'écrit sur les couleurs, comme sans fond réglé, dans la page et dans la fenêtre.
+215. **Grisé : pâli, sans couleur, hors d'atteinte, sa valeur tenue à jour.** La page met l'élément entier à 45 %
+    d'opacité et sans couleur (`opacity: 0.45 ; filter: grayscale(1)`). Dear ImGui n'a pas de calque : la fenêtre
+    calcule la couleur qu'on verrait — chaque couleur passée en gris, puis mêlée à 45 % au fond qui est dessous. C'est
+    exact quand ce fond est uni : le papier de la fenêtre, l'intérieur d'un cadre ou d'un texte à fond réglé. Ailleurs —
+    sur une image, à cheval sur deux fonds — elle pâlit partie par partie, et deux parties qui se recouvrent laissent
+    voir celle du dessous. Une image grisée est redessinée sans couleur, depuis une copie faite une fois. Ni la souris
+    ni Tab n'atteignent un élément grisé.
+216. **Invisible : rien n'est dessiné, la place reste** — ni l'élément ni son libellé. Sa variable est lue quand même :
+    un graphe déroulant garde ses points, et l'élément que le diagramme rend visible montre la valeur du moment. Ni la
+    souris ni Tab ne l'atteignent.
+217. **Une police qu'on nomme est cherchée parmi celles du PC, par son nom de famille.** Une page laisse le navigateur
+    la trouver ; la fenêtre, qui lit ses polices dans leurs fichiers, fait l'index de celles du poste la première fois
+    qu'un élément demande une face qu'elle n'a pas chargée — une police nommée, un italique, un gras à chasse fixe. Pas
+    avant : une vue qui ne règle rien de cela démarre comme avant. Sous Windows, deux dossiers : `%WINDIR%\Fonts`, et
+    `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, où vont les polices qu'on installe pour soi. Chaque fichier — `.ttf`,
+    `.otf`, et les collections `.ttc`, `.otc` — dit sa famille, sa graisse et sa pente dans ses tables ; la face est
+    choisie comme une page la choisit : la largeur normale, puis la pente, puis la graisse la plus proche. « À
+    empattements » vaut Georgia, puis Times New Roman, comme dans la page. Les caractères qu'une police n'a pas viennent
+    de celle de la fenêtre. Une police que le PC n'a pas : la suivante de la liste, et pour finir celle de la fenêtre —
+    ce que le message annonçait. Le programme n'emporte toujours aucune police (décision 101).
+218. **Faute d'italique ou de gras dans une police, la fenêtre la penche ou l'épaissit**, comme un navigateur : penchée
+    de 0,2 px par pixel de hauteur, épaissie par une seconde écriture décalée de 4,5 % du corps, d'un pixel au moins. Le
+    relevé du pilote dit la face prise, et si elle est « (penchée) », « (épaissie) ». Deux cas où elle ne l'est pas :
+    pendant qu'on écrit dans un champ, et dans un champ de texte de plusieurs lignes qu'on règle — la saisie est celle
+    de Dear ImGui, qui écrit une police telle qu'est son fichier. Hors de la saisie, la fenêtre écrit elle-même le texte
+    d'un champ d'une ligne, à la même place au pixel près : trouvé en relisant le lot, un champ en italique y restait
+    droit. Une police variable — Cascadia Mono, celle des nombres sous Windows 11, d'après ce qu'elle publie — n'a qu'un
+    fichier pour toutes ses graisses : la page en tire le vrai gras, la fenêtre l'épaissit. Calculé, pas vu sous
+    Windows.
+219. **Ce qui s'écarte encore de la page, et qui se voit** : la largeur d'un texte, d'un ou deux pour cent — Dear ImGui
+    arrondit le corps d'une police au pixel entier, une page non —, et avec elle celle d'un bouton d'écran, qui suit son
+    titre ; la liste ouverte d'une liste déroulante, qui garde les couleurs de la fenêtre ; une image aux coins arrondis
+    qui ne remplit pas tout à fait sa boîte, dont la page rogne ce qui dépasse de l'arrondi et la fenêtre non ; les
+    barres de défilement d'une liste ou d'un texte, que la fenêtre montre dès que le contenu dépasse ; un élément grisé
+    hors d'un fond uni (décision 215) ; un texte en cours de saisie (décision 218).
+300. **Deux défauts du premier lot, trouvés en comparant, et corrigés** : un texte coupé juste après une lettre
+    accentuée perdait cette lettre aussi — « Boolée » s'y coupait « Bool… » où la page écrit « Boolé… » ; un titre
+    coupé, dans la barre d'écrans ou sur un bouton d'écran, était centré quand la page le range à gauche.
+301. **Les dossiers de polices de Windows sont joués sous Wine, pas ses polices.** L'essai de Windows pose trois polices
+    d'essai — dans `C:\windows\Fonts`, dans le dossier des polices de l'utilisateur, dans un dossier au nom accentué que
+    nomme `FILAIRE_BUREAU_POLICES` — et lit dans le relevé du pilote que la fenêtre a pris chacune, penchée et épaissie
+    quand il le faut. Les chemins passent par SDL, en UTF-8. Ce que cela ne dit pas : Segoe UI, Georgia, Consolas, leurs
+    mesures, et le temps de lire les dossiers de polices d'un vrai PC.
+
 Des éléments de plus pour une IHM, quatrième lot : un panneau et des onglets, dans une vue web, le 29 décembre. Ses
 mots : « des tab ou l'on a des onglets du contenus », et « pour ce qui est des fenetres sur une page on a un système qui
 est interessant pour faire plusieurs pages mais je me disait que l'on pourrait également mettre plusieurs panels dans
@@ -1587,7 +1679,8 @@ pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
 243. **La fenêtre de bureau** lit le même modèle : le format et les mesures ont été convenus avec ce travail avant
      d'écrire le lot. Tant qu'elle ne dessine pas un panneau ou des onglets, une vue de bureau qui en a ne se compile
      pas, plutôt que d'être montrée fausse : c'est posé depuis que les deux travaux sont réunis (29 décembre), et la
-     fiche de la vue le dit dès que l'on choisit « De bureau ». De même pour une barre de menus (cinquième lot).
+     fiche de la vue le dit dès que l'on choisit « De bureau ». De même pour une barre de menus (cinquième lot). Elle
+     les dessine depuis, le même jour (décision 305) : rien n'est plus refusé.
 244. **La face-avant d'un VI vient ensuite** — annoncé à 3 h 28 : « La vue web d'abord, la face-avant ensuite ». Elle a
      son propre éditeur et son propre modèle, dans le fichier du VI, dont le format montera.
 245. **Ce que le lot ne fait pas** : le panneau qu'on déplace ou qu'on replie pendant l'exécution, et le panneau dans sa
@@ -1780,8 +1873,8 @@ pris par la fenêtre de bureau, menée à part) :
 
 La fenêtre de bureau et la structure d'événements, réunies le 29 décembre : la première a repris `main` après la
 seconde, et le raccord des deux est parti avec cette fusion. Tranché en le faisant, sans lui, d'après ce que fait la
-fenêtre d'un navigateur. Les numéros 211 à 219 et 291 à 301 sont gardés pour des travaux qui ne sont pas encore dans
-`main` : personne ne renumérote.
+fenêtre d'un navigateur. Les numéros 291 à 299 sont gardés pour un travail qui n'est pas encore dans `main` ; 211 à 219,
+300 et 301 sont plus haut, avec les cadrans de cette fenêtre : personne ne renumérote.
 
 302. **Dans une fenêtre de bureau, tout ce que l'utilisateur règle est un événement, comme dans la page** — l'écran
     qu'il choisit aussi, par la variable de l'écran montré —, et fermer la fenêtre presse la commande d'arrêt, dont
@@ -1794,6 +1887,55 @@ sur le même `main` ; la 16 y est entrée la première, et le raccord part avec 
 303. **Un réglage que le diagramme écrit refait l'élément dans la fenêtre de bureau sans rien valider ni relâcher** :
     une saisie en cours s'y poursuit, là où la page la valide avant de refaire l'élément. Un réglage retiré rend à
     l'élément son réglage d'office, comme dans la page, et non celui de sa fiche.
+304. **Un élément que le diagramme grise ou cache pendant un geste le finit comme s'il perdait le clavier** : la saisie
+    en cours d'un champ est prise, ce qu'on tenait est relâché, une liste dépliée se replie sans rien choisir, un menu
+    déroulé se referme. Le grisé levé ne lui rend pas le clavier. Un panneau, des onglets font de même pour tout ce
+    qu'ils tiennent ; déplacés par le diagramme, ils emportent leur contenu.
+
+Les panneaux, les onglets et la barre de menus dans la fenêtre de bureau, le 29 décembre — la même demande du
+28 décembre à 20 h 26 : « l'on pourrait également mettre plusieurs panels dans une vue aussi à la façon d'un
+labwindows/CVI et il faudrait également pouvoir mettre un menuBar(et pouvoir choisir de le mettre en haut, sur le coté
+etc...). l'idéal serait que tous cela soit sur les differents types d'IHM ». Ce que le designer a appris à poser
+(décisions 220 à 245, et 269 à 290), la fenêtre de bureau le dessine. Annoncé le 29 décembre à 12 h 46 (temps
+universel) : « Je continue avec les panneaux et les onglets dans cette fenêtre. » Tranché en le faisant, sans lui, et
+dit à la livraison.
+
+305. **La fenêtre de bureau dessine les panneaux, les onglets et la barre de menus**, avec le même designer, le même
+    format et les mêmes variables que la page. Il ne reste à la fenêtre du navigateur que ce qui ne vit que dans un
+    navigateur (décision 103), et l'outil n'avertit plus que de cela.
+306. **La page fait foi, pour les gestes comme pour les mesures.** Les boîtes — un conteneur, son intérieur, chaque
+    onglet, chaque titre, chaque liste — ont été relevées dans Chromium et dans la fenêtre, sur les quatre bords, avec
+    des lettres et des bordures réglées, dans les deux thèmes, fenêtre agrandie ou réduite. Puis les mêmes suites de
+    gestes ont été jouées des deux côtés : cent cinquante touches et deux cent quarante-huit gestes de souris sur les
+    menus, vingt-huit entre écrans et menus, vingt et un entre onglets et panneaux. À chaque pas, ce qui est ouvert, ce
+    qui a le clavier et ce que la variable a reçu sont les mêmes, sauf ce que dit la décision 313.
+307. **Un conteneur se dessine avec ce qu'il tient, à son rang, et coupe ce qui en dépasse.** Ce qu'il couvre ne
+    s'atteint pas à travers lui, ni d'un clic, ni de la molette ; une barre de menus de même. Grisés ou invisibles, ils
+    laissent tout passer, comme dans la page.
+308. **Une liste, un texte de plusieurs lignes passent sous ce qui les couvre.** Dear ImGui les dessine après tout le
+    reste : un élément posé sur eux passait dessous, une limite dite au premier lot. La fenêtre reprend leur dessin à
+    leur rang.
+309. **Changer d'onglet, c'est changer d'écran** : ce qu'on écrivait est pris, ce qu'on tenait est relâché, le clavier
+    n'est plus à rien. Un défaut du premier lot, trouvé en comparant et corrigé : un bouton d'écran qui s'en allait avec
+    son écran gardait le clavier, et l'avait encore au retour.
+310. **La barre de menus est dessinée par la fenêtre, pas demandée à Windows.** Un menu de Windows ne se pose qu'en
+    haut, hors de la vue, sans les lettres ni les couleurs qu'on règle ; la barre du designer se colle à n'importe quel
+    bord, à plusieurs, ou se pose dans un panneau. Ses listes restent dans la fenêtre du programme : trop longue, une
+    liste défile.
+311. **Un menu se referme de lui-même** quand la fenêtre perd la main ou change de taille, quand la vue défile, quand
+    une boîte de dialogue s'ouvre, quand la barre se grise, se cache ou s'en va avec son écran. Le clavier qui était à
+    l'un de ses articles n'est plus à rien, et Tab repart de la barre : ce qu'un navigateur fait d'un élément qui
+    disparaît.
+312. **Un doigt ne survole rien.** À la souris, un menu déroulé, passer sur un autre titre déroule le sien ; au doigt,
+    c'est l'appui qui le fait. Joué par le pilote des essais, pas sur un écran tactile.
+313. **Ce qui s'écarte encore de la page** : la largeur d'un titre, d'un article, d'un onglet, qui suit celle de ses
+    lettres (décision 219) — six pixels au plus, sur un long article ; au dernier arrêt de la vue, Tab revient au
+    premier, quand une page passe la main au navigateur ; une liste trop longue occupe neuf dixièmes de la hauteur de la
+    fenêtre quelle que soit l'échelle de la vue, quand la page multiplie cette limite par l'échelle et laisse la liste
+    sortir de la fenêtre au-delà de 1,1 ; dans une telle liste, la fenêtre fait défiler jusqu'à l'article où passe le
+    clavier, quand la page le laisse hors de vue ; avec des lettres de plus de 35 px, un article garde la hauteur écrite
+    plus haut (la taille plus 14), quand celui de la page grandit avec sa ligne. Ces trois derniers, vus en comparant,
+    ont été dits au lot du designer.
 
 ## Le principe
 
@@ -1919,12 +2061,21 @@ sur le même `main` ; la 16 y est entrée la première, et le raccord part avec 
   `DemoTableauDeBord`, « Fenêtre » réglée « De bureau » : le bouton rotatif tourné à la souris, la police grasse des
   grands nombres (Segoe UI Bold), la ligne du nombre sous un réservoir, que seul un calcul donne pour Windows (décision
   209). Ce qui a été choisi sans lui : pas d'exemple de plus (décision 207).
+- L'état et l'apparence d'un élément dans la fenêtre de bureau (décisions 211 à 219, 300 et 301), à lui montrer sur ses
+  deux PC : une vue où des éléments nomment une police de Windows — Georgia, Consolas, une police qu'il a installée pour
+  lui —, règlent un italique, un gras, une taille ; un élément grisé, sur le fond de la fenêtre et sur une image ; la
+  même vue dans Edge, à côté. Rien de cela n'a été vu avec les polices de Windows. Ce qui a été choisi sans lui : la
+  police cherchée par son nom de famille dans les dossiers de polices de Windows, penchée ou épaissie faute de mieux
+  (décisions 217 et 218) ; ce qui s'écarte encore de la page, et qu'il peut vouloir autrement (décision 219).
+- Les panneaux, les onglets et la barre de menus dans la fenêtre de bureau (décisions 305 à 313), à lui montrer sur ses
+  deux PC : `DemoVueOnglets` et `DemoVueMenus`, « Fenêtre » réglée sur « De bureau » ; un menu déroulé qu'on laisse pour
+  une autre fenêtre ; une barre à gauche, à droite, en bas. S'il a un écran tactile, les menus au doigt. Ce qui a été
+  choisi sans lui : la barre dessinée par la fenêtre et non par Windows (décision 310).
 - Sa demande du 28 décembre à 20 h 26, pour la fenêtre de bureau : les contrôles, l'apparence, les panneaux et la barre
-  de menus que d'autres lots ajoutent au modèle de la vue y sont à dessiner. Les huit premières formes le sont depuis le
-  29 décembre (décisions 200 à 210). Viennent ensuite l'apparence et l'état d'un élément — grisé, invisible, police,
-  couleurs, bordure —, que la fenêtre laisse en le disant, puis les panneaux, les onglets à contenu et la barre de menus,
-  qu'une vue de bureau ne peut pas encore avoir (décisions 113, 164, 206 et 243). Les événements et le nœud
-  « Propriétés » y sont branchés (décisions 302 et 303).
+  de menus que d'autres lots ajoutent au modèle de la vue y sont dessinés depuis le 29 décembre (décisions 200 à 219,
+  300, 301 et 305 à 313) ; les événements et le nœud « Propriétés » y sont branchés (décisions 302 à 304). Une forme ou
+  un réglage que le designer apprendrait avant elle est dit par l'outil (décisions 113 et 206). Viendront à mesure ce
+  que les lots suivants ajoutent : le tableur et l'arbre, les VI de rappel, les événements d'un élément.
 - Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
   montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
   (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,

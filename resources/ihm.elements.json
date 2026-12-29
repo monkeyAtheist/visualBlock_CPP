@@ -118,9 +118,9 @@
     "html":   { "name": "Bloc HTML", "a": "un bloc de HTML", "since": 2, "size": [240, 120], "keys": ["html"] },
     "nav":    { "name": "Barre d'écrans", "a": "une barre d'écrans", "since": 3, "keys": ["dir", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "keys": ["to", "text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "fallback": "frame", "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "fallback": "frame", "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "fallback": "frame", "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
+    "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
   },
 
   "fits": {

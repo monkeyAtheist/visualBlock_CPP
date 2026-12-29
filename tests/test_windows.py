@@ -51,8 +51,8 @@ from test_face_avant import attend_etat, boucle, projet
 from test_ihm import IHM, MESSAGE, QUESTION, SAISIE, ZONE, avec_ihm, compteur, dialogues
 from test_variables import const, show
 from test_vue_apercu import a_l_adresse
-from test_vue_bureau import (OBJETS, bitmap_d_icone, bureau, diagramme_des_reglages, ecran, elements_des_gestes,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
-                             elements_des_reglages, fichier_ico, fichiers_generes, quartiers)
+from test_vue_bureau import (OBJETS, REGULIERES, bitmap_d_icone, bureau, diagramme_des_reglages, ecran,  # noqa: F401 (ecran : l'écran virtuel, pris par son nom)
+                             elements_des_gestes, elements_des_reglages, fichier_ico, fichiers_generes, police_renommee, quartiers)
 from test_vue_dessinee import FICHIERS as FICHIERS_DESSINES
 from test_vue_dessinee import MODELE as MODELE_DESSINE
 from test_vue_dessinee import PAGE_DESSINEE, brut
@@ -558,6 +558,10 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     événement pour les structures d'événements du diagramme, comme sous Linux ; un réglage que le diagramme écrit par un
     nœud « Propriétés » s'y voit.
 
+    Les polices : un élément qui nomme la sienne (« font ») la reçoit des dossiers de polices de Windows — celui du
+    système, %WINDIR%\\Fonts, et celui que l'utilisateur garnit, %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts — et du dossier
+    que FILAIRE_BUREAU_POLICES ajoute, au nom accentué quand le poste des essais sait le dire à Wine.
+
     Avec la vraie souris, dans un bureau virtuel de Wine — la barre de titre y est celle de Windows : tirer la barre de
     titre déplace une fenêtre ordinaire, et sa croix ferme le programme ; une fenêtre qui ne se déplace pas (« movable » :
     false) reste où elle est, et sa croix inactive (« closable » : false) ne ferme rien tant que le diagramme tourne."""
@@ -608,11 +612,11 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     # Le programme, sur l'écran virtuel. Un scénario joue ses gestes (FILAIRE_BUREAU_SCRIPT, tests/test_vue_bureau.py).
     decrite = vue_json(str(tmp_path / "l" / "Bureau"))
 
-    def joue(nom, scenario, programme=exe, args=("--gain=3",), **reglages):
+    def joue(nom, scenario, programme=exe, args=("--gain=3",), milieu=None, **reglages):
         dossier = tmp_path / nom
         dossier.mkdir()
         (dossier / "scenario.txt").write_text(scenario, encoding="utf-8")
-        plus = {**ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt", "FILAIRE_BUREAU_TRACE": "1"}
+        plus = {**ecran, "FILAIRE_BUREAU_SCRIPT": "@scenario.txt", "FILAIRE_BUREAU_TRACE": "1", **(milieu or {})}
         if reglages:
             (dossier / "vue.json").write_text(json.dumps(dict(decrite, **reglages), ensure_ascii=False), encoding="utf-8")
             plus["FILAIRE_BUREAU_VUE"] = "vue.json"
@@ -641,6 +645,22 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     assert (b["window"]["x"], b["window"]["y"], b["ended"]) == (a["window"]["x"], a["window"]["y"], False)
     assert (fin["ended"], fin["window"]["win32"]["closeGreyed"], fin["window"]["win32"]["moveInMenu"]) == (True, False, False)
 
+    # Une autre vue pour le même programme : un panneau, des onglets, une barre de menus (tests/test_vue_bureau.py en joue le
+    # reste). L'intérieur du panneau, un onglet changé d'un clic, un menu déroulé dont un article mène à l'autre écran.
+    de = {e["id"]: e for e in decrite["items"]}
+    conteneurs = [{"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 500, "h": 30, "menus": [{"id": "aller", "title": "Aller", "items": [{"id": "suite", "title": "Suite", "to": "deux"}]}]},
+                  {"id": "boite", "kind": "panel", "screen": "un", "x": 10, "y": 40, "w": 230, "h": 120, "text": "Réglages"}, dict(de["gain"], **{"in": "boite"}, x=10, y=10),
+                  {"id": "classeur", "kind": "tabs", "screen": "un", "x": 250, "y": 40, "w": 240, "h": 120, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]},
+                  dict(de["produit"], **{"in": "classeur", "page": "deux"}, x=10, y=10), dict(de["arret"], x=20, y=180)]
+    code, sortie, reglages, erreurs, dossier = joue("conteneurs", "voir:gain=3\nattendre:200\netat:a.json\nclic:classeur/deux\nvoir:produit~6\nclic:menus/aller\nattendre:150\netat:deroule.json\n"
+                                                   "touche:Bas\ntouche:Entrée\nvoir:#ecran=deux\netat:b.json\nclic:arret\nvoir:#fin=1\nfermer",
+                                                   items=conteneurs, screens=[{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}])
+    assert code == 0 and reglages == ["arrêter = true (armé)"] and "scénario" not in erreurs, (sortie, erreurs)
+    a, deroule, b = releve(dossier, "a"), releve(dossier, "deroule"), releve(dossier, "b")
+    assert (a["items"]["boite"]["hold"], a["items"]["gain"]["rect"][:2], a["items"]["classeur"]["hold"]) == ([11, 69, 228, 90], [21, 79], [251, 71, 238, 88]) and "produit" not in a["items"]
+    assert deroule["menu"] == {"title": "menus/aller", "list": [0, 29, 160, 67]} and "produit" in deroule["items"]
+    assert (b["screen"], b["menu"], sorted(b["items"])) == ("deux", None, ["arret", "menus"])
+
     # Ce qu'on fait dans la fenêtre arrive aux structures d'événements du diagramme (tests/test_vue_bureau.py,
     # test_les_gestes_sont_des_evenements_pour_le_diagramme : le même projet) : un bouton armé, qui retombe après son
     # cadre ; un nombre saisi, avec sa valeur d'avant ; la fenêtre fermée, qui presse la commande d'arrêt.
@@ -662,6 +682,31 @@ def test_une_fenetre_de_bureau(tmp_path, outil, ecran):
     ecrit = releve(dossier, "ecrit")
     assert code == 0 and reglages == ["écrire = true", "stop = true"] and "scénario" not in erreurs, (sortie, erreurs)
     assert ecrit["scales"]["cadran"]["to"] == ecrit["scales"]["barre"]["to"] == 50 and ecrit["written"]["titre"] == {"text": "Tension"} and ecrit["items"]["cadre"]["rect"][0] == 120, ecrit
+
+    # Les polices du poste. Trois familles qui n'existent nulle part, copies renommées d'une police d'ici : une dans le
+    # dossier du système, une dans celui de l'utilisateur, une dans le dossier ajouté. Wine ne lit un nom accentué dans un
+    # chemin de Linux que sous des paramètres régionaux en UTF-8 : le dossier ajouté n'a son accent que si ce poste en a.
+    source = next((x for x in REGULIERES if os.path.exists(x)), None)
+    if source:
+        regions = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.lower().split() if shutil.which("locale") else []
+        accent = "c.utf8" in regions or "c.utf-8" in regions
+        ajoute = tmp_path / ("polices d'été" if accent else "polices")
+        systeme = os.path.join(env["WINEPREFIX"], "drive_c", "windows", "Fonts")
+        perso = os.path.join(os.path.dirname(os.path.dirname(cache[0])), "Microsoft", "Windows", "Fonts")
+        for d in (str(ajoute), systeme, perso):
+            os.makedirs(d, exist_ok=True)
+        ajoutee = "ajoutée.ttf" if accent else "ajoutee.ttf"
+        police_renommee(source, os.path.join(systeme, "essai-systeme.ttf"), "Essai Système")
+        police_renommee(source, os.path.join(perso, "essai-perso.ttf"), "Essai Perso")
+        police_renommee(source, str(ajoute / ajoutee), "Essai Ajoutée")
+        nommees = {"titre": {"font": "Essai Système", "italic": True}, "produit": {"font": "essai perso"}, "seuil": {"font": "Inconnue de tous, 'Essai Ajoutée'"}}
+        code, sortie, reglages, erreurs, dossier = joue("polices", "voir:gain=3\nattendre:200\netat:a.json\nfermer",
+                                                       milieu={"FILAIRE_BUREAU_POLICES": windows(str(ajoute)), **({"LC_ALL": "C.UTF-8"} if accent else {})},
+                                                       items=[dict(e, **nommees.get(e["id"], {})) for e in decrite["items"]])
+        assert code == 0 and "scénario" not in erreurs, (sortie, erreurs)
+        vues = {nom: releve(dossier, "a")["looks"][nom] for nom in nommees}
+        # Le titre, gras d'office et penché : la seule face de sa famille, épaissie et penchée faute de mieux.
+        assert vues["titre"]["title"] == "essai-systeme.ttf (penchée) (épaissie)" and vues["produit"]["sans"] == "essai-perso.ttf" and vues["seuil"]["sans"] == ajoutee, vues
 
     # La vraie souris, dans un bureau virtuel de Wine : le scénario ne fait qu'attendre et relever. Le programme y est
     # lancé par explorer.exe, qui ne lui donne pas de sortie : on lit ses relevés.
