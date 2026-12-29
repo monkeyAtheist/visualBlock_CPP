@@ -653,9 +653,12 @@ Deux passes ont tourné sur une copie figée de l'arbre, chacune de seize suites
 `test_ui.py`) — 189 essais.
 La première, sur l'arbre de 23 h 37 : 185 essais passent, un est sauté (il lui faut un écran et `openbox`), trois
 échouent. Deux écrivaient en entier le menu d'un élément seul et les entrées actives du menu « Édition », que le lot
-change : ils ont été avancés. Le troisième, dans l'aperçu d'une vue, n'avait rien du lot : une touche F5 de l'essai qui
-ne rendait pas la main, la page pourtant rechargée — rejoué en boucle jusqu'à le faire revenir, compris, et corrigé
-dans l'essai (« Ce que le travail a appris », plus bas).
+change : ils ont été avancés. Le troisième, dans l'aperçu d'une vue, n'était pas un défaut de l'éditeur : une touche F5
+de l'essai qui ne rendait pas la main, la page pourtant rechargée — rejoué en boucle jusqu'à le faire revenir, compris,
+et corrigé dans l'essai (« Ce que le travail a appris », plus bas). Qu'il ait existé avant le lot n'est pas établi :
+l'ancien geste, rejoué 150 fois sur `main`, n'y a pas échoué, et deux échecs en 229 lancements avec le lot contre aucun
+en 150 sans lui ne tranchent pas. La page de l'aperçu ne charge aucun des modules que le lot change ; de la feuille de
+style qu'elle partage avec l'éditeur, le lot n'ajoute que cinq lignes, pour la fiche et le cadre de sélection.
 Le lot a été relu pendant ce temps, et un défaut en est sorti : déplacer ensemble des éléments qu'on venait de centrer
 ramenait chacun à la grille, et défaisait le centrage de quelques pixels. Corrigé des deux côtés, avec ses contrôles
 sous Node et dans les deux essais du lot — joués aussi sur le code d'avant la correction, où ils échouent là.
@@ -914,7 +917,10 @@ donne sous un vrai Windows.
   relâchement part vers une page qui s'en va, et c'est très probablement sa réponse que Playwright attendait en vain —
   le journal du protocole ne l'a pas montré : avec lui, 150 rejouées sans échec. L'essai tient maintenant la touche
   (`keyboard.down`), attend la page, puis relâche : 220 rejouées sans échec (`tests/test_ui_vue_apercu.py`,
-  `test_le_clavier_dans_la_page_de_l_apercu`). Ni l'aperçu ni le lot n'étaient en cause.
+  `test_le_clavier_dans_la_page_de_l_apercu`). L'aperçu n'était pas en cause. Le lot, sans doute pas, mais ce n'est pas
+  mesuré : l'ancien geste, rejoué 150 fois sur `main`, n'y a pas échoué, et deux échecs en 229 lancements d'un côté
+  contre aucun en 150 de l'autre ne tranchent pas — il aurait fallu quelques centaines de lancements de plus de chaque
+  côté, pour un geste d'essai qui ne sert plus.
 - **`node --check` ne voit pas les fautes des modules de l'éditeur** (il a laissé passer un `let` en double) : c'est
   ESLint qui tranche (`tools/eslint.config.mjs`).
 - **Les branches Windows se compilent ici contre un faux Windows** (`tests/winstub`) : cela attrape les fautes de
