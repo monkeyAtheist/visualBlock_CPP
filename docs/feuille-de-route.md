@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; structure d'événements ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -119,21 +119,65 @@ ait tranché (`docs/etat.md`).
 **Où.** `resources/fl_dialog.h`, `resources/panel_transport.cpp` (les boîtes passent par l'état : `dialog`, `/answer`),
 `web/js/dialogbox.js`, `resources/core.blocks.json`.
 
-### Lot 4 — les nœuds de propriété et la structure d'événements
+### Lot 4 — les événements de l'IHM, les nœuds de propriétés et de méthodes
+
+**Demandé le 28 décembre à 20 h 26 (temps universel)**, dans le message qui demande d'enrichir les IHM (lot 5) : « Il
+serait bien également de pouvoir associer une fonction de callback (un VI) au déclenchement d'un action sur le controle
+et / ou récupérer les events dans une boucle event à la façon d'un labview (à étudier). Il faudrait également pouvoir
+Récupérer / mettre à jour les paramètres des différents elements de l'IHM avec l'équivalent d'un noeud de propriétés /
+invoke nodes. » — le tout « sur les differents types d'IHM ». L'étude lui a été remise le soir même, avec une carte ; il
+y a choisi, à 20 h 45 : **« Les deux, la structure d'abord »** — la structure d'événements à la façon de LabVIEW, puis
+les VI de rappel à la façon de LabWindows/CVI, sur la même file d'événements. `docs/face-avant.md` garde ses mots, la
+carte et ses quatre réponses. **Il n'a choisi que cela** : la place du nœud « Propriétés » entre les deux, et le reste
+de l'ordre, sont une proposition.
+
+| | Lot | État |
+| --- | --- | --- |
+| 4.1 | La structure d'événements (le « lot B » de l'étude) : la file d'événements du programme, et trois événements — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté seul, la fenêtre du programme et une vue web | **fait le 28 décembre, sur une branche, sans numéro de version encore** (`DemoEvenements`) |
+| 4.2 | Le nœud « Propriétés » (« lot A ») : lire et écrire, pendant que le programme tourne, les réglages d'un élément de la face-avant ou d'une vue dessinée | à faire |
+| 4.3 | Les VI de rappel (« lot C ») : un VI du projet appelé quand l'utilisateur agit sur un élément ; les événements propres à un élément — clic, double clic, touche, focus, souris — ; le nœud « Méthode » | à faire |
+| 4.4 | La suite (« lot D ») : les propriétés et les événements des contrôles nouveaux du lot 5 à mesure qu'ils arrivent, la fenêtre de bureau à parité, les références d'éléments | à faire |
 
 **Contenu.**
-- Le nœud de propriété : un bloc qui lit et écrit ce qu'un élément de la face-avant a de réglable
-  (visible, actif, étiquette, couleur, bornes ; pour un graphe, ses échelles). Une propriété qui ne prend
-  que quelques valeurs les propose à la constante câblée, comme l'entrée d'un bloc déclare ses `values`
-  (demande du 11 décembre).
-- La structure d'événements : un cadre par événement (valeur changée, clic, délai écoulé, fenêtre qu'on ferme),
-  à la manière de LabVIEW, dans une boucle. Aujourd'hui, une boucle qui relit ses commandes à chaque tour en tient lieu.
+- 4.1, fait : le mode d'emploi est dans `README.md` (« Attendre ce que fait l'utilisateur : la structure
+  d'événements »), la façon dans `docs/architecture.md` (§ 4, § 5, § 6, § 8 « Les événements de l'IHM », § 9), ce qui a
+  été tranché dans `docs/face-avant.md` (décisions 115 à 136). Le raccord de la fenêtre de bureau (SDL), faite à part —
+  trois appels, `windowOpen()`, `userAssign()` et `windowClosing()`, avec leur essai —, a été posé le 29 décembre, quand
+  elle a repris `main` (décision 302). Il en reste : un avertissement pour une commande écoutée que le programme ne
+  montre sur aucune IHM.
+- 4.2, le nœud « Propriétés » : un bloc qui nomme un élément de l'IHM — le champ « Nom » de sa fiche dans une vue
+  dessinée, le nom du contrôle sur une face-avant — et liste des propriétés, chacune lue ou écrite, de haut en bas,
+  comme dans LabVIEW. Le nom d'une propriété est la clé du réglage dans le modèle : `resources/ihm.elements.json`
+  (lot 5.1) dit pour chaque forme ses réglages, leur type et leurs valeurs permises, si bien qu'un réglage nouveau du
+  designer devient une propriété sans travail de plus. Premières propriétés proposées : estompé (`dimmed`), invisible
+  (`invisible`), libellé, texte, couleur, bornes et pas, unité, décimales, échelles d'un graphe, position et taille. Une
+  propriété qui ne prend que quelques valeurs les propose à la constante câblée, comme l'entrée d'un bloc déclare ses
+  `values` (demande du 11 décembre). Une propriété dont le diagramme se sert devient une variable de plus de l'IHM, et
+  voyage par le chemin des valeurs : pas de protocole nouveau.
+- 4.3, les VI de rappel : dans la fiche d'un élément, un champ « Au changement » reçoit un VI du projet (la clé `on` du
+  modèle, réservée à cela) ; ce VI reçoit la source, la valeur, l'ancienne valeur et l'instant par des entrées reconnues
+  à leur nom. Trois blocs font tourner l'ensemble, d'après ceux de CVI : « Exécuter l'IHM » (`RunUserInterface`),
+  « Traiter les événements » (`ProcessSystemEvents`), « Quitter l'IHM » (`QuitUserInterface`). Les VI de rappel
+  s'exécutent dans le fil du diagramme, quand il rend la main à l'IHM : pas de concurrence nouvelle. Les événements d'un
+  élément demandent à chaque page de les annoncer, IHM par IHM. Le nœud « Méthode » — donner le focus à un champ,
+  effacer un graphe, fermer la fenêtre, la mettre au premier plan — demande un canal d'ordres vers la fenêtre, sur le
+  modèle des boîtes de dialogue.
+- 4.4, la suite : à mesure que le lot 5 apporte des contrôles — onglets, tableur, arbre, menus —, leurs propriétés et
+  leurs événements (onglet changé, cellule changée, ligne choisie, article de menu choisi) ; la fenêtre de bureau à
+  parité ; les références d'éléments, qui servent à écrire un sous-VI valable pour plusieurs éléments.
 
-**Où.** Le runtime de la face-avant (`resources/fl_panel.h`, `panel_transport.cpp` : `/set` devient aussi une file
-d'événements) ; une structure de plus dans `src/model.cpp`, `analysis.cpp`, `codegen.cpp` (prendre modèle sur
-la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.js`. Un format de plus.
+**Où.** Fait pour 4.1 : le runtime (`resources/panel_events.h`, `fl_events.h` ; `panel_transport.cpp`, où `/set` passe
+par `userAssign`), le nœud `event` du cœur (`src/model.cpp`, `analysis.cpp`, `codegen.cpp`), `web/js/structures.js`, le
+format 46 des VI. Pour 4.2 : la table des éléments et `elementTableText()` (`src/view.cpp`), `resources/fl_panel.h`, et
+pour modèle les nœuds « Propriété » des classes (0.19, 0.42) ; un format de plus. Pour 4.3 : la même file
+(`fl::panel::EventPort`), qui a alors un second lecteur ; `web/js/viewsheet.js` et `sheet.js` pour le champ de la fiche.
 
-**À lui demander.** Quels événements d'abord ; si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme.
+**À lui demander.** Ce qu'il dit de la structure d'événements, une fois `DemoEvenements` essayé chez lui. Si l'ordre lui
+va — le nœud « Propriétés », puis les VI de rappel — ou s'il veut l'inverse. Pour le nœud « Propriétés » : quelles
+propriétés d'abord. Pour les VI de rappel : quels événements d'un élément d'abord, et si un même VI peut servir
+plusieurs éléments. Si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme : une fenêtre de navigateur
+ne le permet pas, une fenêtre de bureau le pourrait. Et ce que le lot 4.1 a choisi sans lui (`docs/face-avant.md`,
+décisions 117 à 136).
 
 ### Lot 5 — les éléments avancés et les graphes
 
@@ -307,14 +351,15 @@ dans le fichier de l'exécutable (`windres`) ; une fenêtre sans barre de titre,
 limites ; le menu d'un graphe ; SDL3 livrée compilée pour Linux et pour un MinGW sur ARM64. Et ce qu'il a demandé le
 28 décembre à 20 h 26 pour toutes les IHM — « l'idéal serait que tous cela soit sur les differents types d'IHM » — : les
 contrôles de plus, l'apparence de chaque élément, les panneaux, la barre de menus, que d'autres lots ajoutent au modèle,
-sont à dessiner dans cette fenêtre à mesure qu'ils arrivent, et les événements du diagramme à y brancher
-(`docs/architecture.md` § 8, « Apprendre une forme à la fenêtre de bureau »). **Fait le 29 décembre : les huit formes du
-lot 5.1** — cadran, réservoir, thermomètre, grand afficheur, bouton rotatif, interrupteurs à bascule et à levier, bouton
-lumineux — et les réglages d'une barre et d'une glissière (debout, couleur, graduations, repère, zones). **Ensuite, dans
-cet ordre** : l'apparence et l'état d'un élément (lot 5.3 : grisé, invisible, police, couleurs, bordure), dès que ce lot
-est dans `main` ; puis les onglets à contenu et les panneaux (lot 5.4), dont le format est convenu avec leur lot ; le
-raccord des événements du diagramme, par celui des deux lots qui arrive le second. D'ici là, la fenêtre montre une forme
-qu'elle ne connaît pas par celle que la table des éléments nomme pour la remplacer, et l'outil le dit.
+sont à dessiner dans cette fenêtre à mesure qu'ils arrivent (`docs/architecture.md` § 8, « Apprendre une forme à la
+fenêtre de bureau »). **Fait le 29 décembre : les huit formes du lot 5.1** — cadran, réservoir, thermomètre, grand
+afficheur, bouton rotatif, interrupteurs à bascule et à levier, bouton lumineux — et les réglages d'une barre et d'une
+glissière (debout, couleur, graduations, repère, zones). **Fait le même jour, en reprenant `main` après la structure
+d'événements : le raccord des événements du diagramme** (lot 4.1) — ce qu'on règle dans la fenêtre, et sa fermeture,
+arrivent aux structures qui les attendent. **Ensuite, dans cet ordre** : l'apparence et l'état d'un élément (lot 5.3 :
+grisé, invisible, police, couleurs, bordure), dès que ce lot est dans `main` ; puis les onglets à contenu et les
+panneaux (lot 5.4), dont le format est convenu avec leur lot. D'ici là, la fenêtre montre une forme qu'elle ne connaît
+pas par celle que la table des éléments nomme pour la remplacer, et l'outil le dit.
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;

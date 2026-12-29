@@ -541,7 +541,7 @@ def test_format_21(tmp_path):
             assert saved["format"] == wanted and saved["variables"][0]["type"] == typ, (typ, saved)
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 46, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 45 : une variable globale posée sur la face-avant
+        json.dump({"format": 47, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 46 : la structure d'événements
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

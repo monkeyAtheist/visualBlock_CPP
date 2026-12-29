@@ -1,0 +1,641 @@
+"""Les événements de l'IHM, au plus près (après la 0.62) : ce que resources/panel_events.h et resources/fl_events.h font des gestes
+de l'utilisateur, par le banc tests/banc_evenements.cpp, un petit programme fait comme le code généré d'un VI dont le
+diagramme est une boucle autour d'une structure d'événements. Les essais jouent la page.
+
+Ce que le diagramme reçoit : une valeur réglée par la page, avec celle d'avant et l'instant du geste ; dans l'ordre, sans
+perte ; rien pour ce qu'il écrit lui-même, ni pour les valeurs de départ ; un bouton armé qui retombe quand son cadre a
+fini ; « ne garder que le dernier » ; la file pleine ; deux structures ; la fermeture de la fenêtre, avec ou sans
+commande d'arrêt ; le délai ; un programme sans fenêtre ; une tâche priée de s'arrêter. Puis des fautes posées dans les
+sources, que ces essais doivent voir, et le tout sous ASan et UBSan.
+
+    python3 -m pytest tests/test_evenements_transport.py
+"""
+import http.client
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import time
+
+import pytest
+
+from harness import ROOT
+from test_ihm_transport import ASAN, Ihm, VITE, WARNINGS
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RESOURCES = os.path.join(ROOT, "resources")
+BANC = os.path.join(HERE, "banc_evenements.cpp")
+TRANSPORT = os.path.join(RESOURCES, "panel_transport.cpp")
+JETON = "0123456789abcdef0123456789abcdef"
+
+
+def compile_(d, name, *flags, racine=RESOURCES):
+    """Le banc, compilé avec le runtime du dossier « racine » : celui du dépôt, ou une copie où une faute est posée."""
+    exe = os.path.join(str(d), name)
+    sources = [os.path.join(racine, x) for x in ("panel_transport.cpp", "link_transport.cpp", "ihm_transport.cpp")]
+    r = subprocess.run(["g++", "-std=c++17", *flags, "-I", racine, "-o", exe, BANC, *sources, "-pthread"], capture_output=True, text=True, timeout=900)
+    assert r.returncode == 0, r.stderr[:4000]
+    return exe
+
+
+@pytest.fixture(scope="module")
+def banc(tmp_path_factory):
+    return compile_(tmp_path_factory.mktemp("banc_evenements"), "banc_evenements", "-O1", *WARNINGS)
+
+
+@pytest.fixture(scope="module")
+def banc_asan(tmp_path_factory):
+    return compile_(tmp_path_factory.mktemp("banc_evenements_asan"), "banc_evenements_asan", *ASAN)
+
+
+class Page(Ihm):
+    """Le banc lancé, la page que l'essai joue, et les événements que le diagramme dit avoir pris."""
+
+    def evenements(self, prefixe="ev "):
+        return [ligne for ligne in list(self.sorties) if ligne.startswith(prefixe)]
+
+    def attend_evenements(self, combien, delai=15, prefixe="ev "):
+        """Les « combien » premiers événements pris, sans leur instant."""
+        limite = time.time() + delai
+        while time.time() < limite:
+            pris = self.evenements(prefixe)
+            if len(pris) >= combien:
+                return [sans_instant(ligne) for ligne in pris[:combien]]
+            assert self.p.poll() is None or len(self.evenements(prefixe)) >= combien, (self.p.returncode, self.sorties, self.erreurs)
+            time.sleep(0.002)
+        raise AssertionError(("pas à temps", self.sorties, self.erreurs))
+
+    def arme(self, ident, tenu=False):
+        """Un bouton armé que l'on presse."""
+        corps = {"id": ident, "value": True, "latch": True}
+        if tenu:
+            corps["held"] = True
+        return self.demande("POST", f"/set?t={self.jeton}", corps)
+
+
+def sans_instant(ligne):
+    """« ev 0 marche vrai faux 1234 » sans son instant ; ce qui suit l'instant (« lu:vrai ») reste."""
+    return re.sub(r" -?\d+( lu:\w+)?$", r"\1", ligne) if ligne.startswith("ev ") else ligne
+
+
+def instant(ligne):
+    return int(re.search(r" (-?\d+)(?: lu:\w+)?$", ligne).group(1))
+
+
+@pytest.fixture
+def lance(banc):
+    """Lance le banc ; ce qui tourne encore à la fin de l'essai est arrêté."""
+    lances = []
+
+    def lanceur(*args, exe=None, **k):
+        lances.append(Page(exe or banc, *args, **k))
+        return lances[-1]
+
+    yield lanceur
+    for i in lances:
+        i.tue()
+
+
+OK = (200, {"ok": True})
+
+
+def regle(i, ident, valeur):
+    code, reponse = i.regle(ident, valeur)
+    assert code == 200 and reponse["ok"] is True, (code, reponse)
+
+
+def arrete(i, code=0):
+    """Presse « stop » : le diagramme sort de sa boucle ; la page s'en va, et le programme finit."""
+    regle(i, "v4", True)
+    i.attend(lambda p: p.fini)
+    i.au_revoir()
+    assert i.sortie() == code, (i.sorties, i.erreurs)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# « Valeur changée »
+# ----------------------------------------------------------------------------------------------------------------------
+
+def verifie_valeurs(lance):
+    i = lance(env=VITE)
+    regle(i, "v1", True)
+    regle(i, "v2", 2.5)
+    regle(i, "v3", "Ada")
+    regle(i, "g1", 3)
+    regle(i, "v1", False)
+    assert i.attend_evenements(5) == ["ev 0 marche vrai faux", "ev 1 consigne 2.5 1.5", "ev 2 nom «Ada» «»", "ev 2 mode 3 0", "ev 0 marche faux vrai"]
+    # L'indicateur que le diagramme écrit dans chaque cadre arrive à la page, comme toute valeur.
+    i.attend(lambda p: p.valeurs.get("v5") == 5)
+    arrete(i)
+    assert i.sorties[0] == "banc : départ" and i.sorties[-2:] == ["banc : fin", "perdus 0"]
+
+
+def test_une_valeur_reglee_par_la_page_est_un_evenement(lance):
+    """Chaque valeur que la page règle arrive au diagramme comme un événement « valeur changée », dans le cadre de sa
+    commande, avec son nom, sa valeur et celle d'avant, relues dans le type de la commande : un booléen, un nombre, un
+    texte, et une variable globale du projet."""
+    verifie_valeurs(lance)
+
+
+def test_un_indicateur_ne_se_regle_pas_et_ne_fait_pas_d_evenement(lance):
+    """La page ne règle pas un indicateur : la demande est refusée comme avant, et rien n'arrive au diagramme."""
+    i = lance(env=VITE)
+    code, reponse = i.regle("v5", 9)
+    assert code == 200 and reponse["ok"] is False and "indicateur" in reponse["error"]
+    regle(i, "v2", 0.5)
+    assert i.attend_evenements(1) == ["ev 1 consigne 0.5 1.5"]
+    arrete(i)
+
+
+def test_une_valeur_refusee_ne_fait_pas_d_evenement(lance):
+    """Une valeur qui ne convient pas à la commande (un texte pour un nombre) est refusée, la commande garde la sienne, et
+    aucun événement ne part."""
+    i = lance(env=VITE)
+    code, reponse = i.regle("v2", "beaucoup")
+    assert code == 200 and reponse["ok"] is False
+    regle(i, "v2", 4)
+    assert i.attend_evenements(1) == ["ev 1 consigne 4 1.5"]
+    arrete(i)
+
+
+def verifie_ordre(lance, combien=300):
+    i = lance(env=VITE)
+    for k in range(combien):
+        regle(i, "v2", k)
+        if k % 7 == 0:
+            regle(i, "v3", f"n{k}")
+    attendus, avant, nom = [], "1.5", ""
+    for k in range(combien):
+        attendus.append(f"ev 1 consigne {k} {avant}")
+        avant = str(k)
+        if k % 7 == 0:
+            attendus.append(f"ev 2 nom «n{k}» «{nom}»")
+            nom = f"n{k}"
+    assert i.attend_evenements(len(attendus), delai=60) == attendus
+    arrete(i)
+    assert i.sorties[-1] == "perdus 0"
+
+
+def test_l_ordre_est_garde_et_rien_n_est_perdu(lance):
+    """Trois cents réglages à la suite, de deux commandes : le diagramme les reçoit tous, dans l'ordre où la page les a
+    faits, et chacun porte en valeur d'avant la valeur du précédent."""
+    verifie_ordre(lance)
+
+
+def test_le_delai_d_un_geste_jusqu_au_diagramme(lance, tmp_path):
+    """Mesure : le temps entre le départ d'un réglage et l'instant où le diagramme dit l'avoir pris — la requête, la
+    file, le cadre, la sortie du banc. Sur cette machine, quelques millisecondes ; la fourchette de l'essai est large
+    (une demi-seconde en médiane), il n'est là que pour voir un ordre de grandeur changer."""
+    i = lance(env=VITE)
+    durees = []
+    for k in range(60):
+        debut = time.perf_counter()
+        regle(i, "v2", k + 10)
+        i.attend_evenements(k + 1)
+        durees.append((time.perf_counter() - debut) * 1000)
+    arrete(i)
+    mediane = statistics.median(durees)
+    print(f"\ndélai d'un geste jusqu'au diagramme : médiane {mediane:.1f} ms, maximum {max(durees):.1f} ms, sur {len(durees)} réglages")
+    assert mediane < 500, durees
+
+
+def verifie_ecriture_du_diagramme(lance):
+    i = lance("--ecrit", env=VITE)
+    i.attend(lambda p: p.valeurs.get("v2") == 7.25)
+    regle(i, "v2", 1)
+    assert i.attend_evenements(1) == ["ev 1 consigne 1 7.25"]
+    arrete(i)
+    assert len(i.evenements()) == 2          # celui de « consigne », puis celui de « stop » : rien pour l'écriture du diagramme
+
+
+def test_ce_que_le_diagramme_ecrit_n_est_pas_un_evenement(lance):
+    """Le diagramme écrit lui-même une commande : la page le voit, mais aucun événement ne part — seuls les gestes de
+    l'utilisateur en font. L'événement suivant porte bien cette valeur comme valeur d'avant."""
+    verifie_ecriture_du_diagramme(lance)
+
+
+class Labo:
+    """Le banc lancé comme un VI exécuté depuis sa face-avant : l'éditeur lui donne un dossier, des valeurs de départ et un
+    jeton, et le règle par son serveur local."""
+
+    def __init__(self, exe, d, *args, values=None):
+        self.dir = str(d)
+        os.makedirs(self.dir, exist_ok=True)
+        with open(os.path.join(self.dir, "init.json"), "w", encoding="utf-8") as f:
+            json.dump({"token": JETON, "values": values or {}, "latched": []}, f)
+        self.p = subprocess.Popen([exe, "--filaire-face=" + self.dir, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL)
+        self.port = 0
+        limite = time.time() + 20
+        while time.time() < limite and self.p.poll() is None and not self.port:
+            try:
+                with open(os.path.join(self.dir, "port"), encoding="utf-8") as f:
+                    self.port = int(f.read().strip() or 0)
+            except (OSError, ValueError):
+                time.sleep(0.005)
+        assert self.port, "le banc n'a pas ouvert son serveur"
+
+    def regle(self, ident, valeur):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", f"/set?t={JETON}", body=json.dumps({"id": ident, "value": valeur}))
+        r = c.getresponse()
+        reponse = json.loads(r.read().decode("utf-8"))
+        c.close()
+        assert r.status == 200 and reponse["ok"] is True, (r.status, reponse)
+
+    def fin(self, delai=20):
+        sortie, erreur = self.p.communicate(timeout=delai)
+        return self.p.returncode, sortie.splitlines(), erreur
+
+    def tue(self):
+        if self.p.poll() is None:
+            self.p.kill()
+            self.p.wait(10)
+
+
+def verifie_labo(banc, tmp_path):
+    e = Labo(banc, tmp_path / "face", values={"v2": 3.5, "v1": True})
+    try:
+        e.regle("v2", 4)
+        e.regle("v4", True)
+        code, lignes, erreur = e.fin()
+    finally:
+        e.tue()
+    assert code == 0, (lignes, erreur)
+    assert [sans_instant(x) for x in lignes] == ["banc : départ", "ev 1 consigne 4 3.5", "ev 0 stop vrai faux", "banc : fin", "perdus 0"]
+
+
+def test_depuis_la_face_avant_de_l_editeur(banc, tmp_path):
+    """Un VI exécuté depuis sa face-avant reçoit les mêmes événements quand l'éditeur règle ses commandes. Les valeurs de
+    départ qu'il lui donne (init.json) n'en sont pas : le premier événement de « consigne » porte la valeur de départ comme
+    valeur d'avant, et « marche », donnée vraie au départ, n'en fait aucun."""
+    verifie_labo(banc, tmp_path)
+
+
+def test_l_instant_est_celui_du_geste(lance):
+    """L'instant d'un événement est celui du geste, pas celui où le diagramme le prend : deux réglages faits coup sur coup,
+    pendant que le cadre du premier dure une demi-seconde, portent des instants proches (moins de 300 ms d'écart, pour un
+    cadre de 500 ms), et lisibles sur le compteur du programme (ils croissent)."""
+    i = lance("--lent=500", env=VITE)
+    regle(i, "v2", 1)
+    regle(i, "v2", 2)
+    i.attend_evenements(2)
+    premier, second = (instant(x) for x in i.evenements()[:2])
+    assert 0 <= premier <= second < premier + 300, (premier, second)
+    arrete(i)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Le bouton armé
+# ----------------------------------------------------------------------------------------------------------------------
+
+def verifie_bouton_arme(lance):
+    i = lance("--lent=600", env=VITE)
+    assert i.arme("v1")[1]["ok"] is True
+    assert i.attend_evenements(1) == ["ev 0 marche vrai faux"]
+    # Pendant que son cadre dure, le bouton reste enfoncé ; quand ce cadre a fini, il retombe sans que le diagramme l'ait lu.
+    i.etat(since=0)
+    assert i.valeurs["v1"] is True
+    i.attend(lambda p: p.valeurs["v1"] is False, delai=10)
+    # Il se presse de nouveau, et refait un événement.
+    assert i.arme("v1")[1]["ok"] is True
+    assert i.attend_evenements(2)[1] == "ev 0 marche vrai faux"
+    i.attend(lambda p: p.valeurs["v1"] is False, delai=10)
+    arrete(i)
+
+
+def test_un_bouton_arme_retombe_quand_son_cadre_a_fini(lance):
+    """Un bouton armé pressé fait un événement, de valeur vraie. Il reste enfoncé tant que le cadre qui le traite dure,
+    et retombe quand ce cadre a fini, que le diagramme l'ait lu ou non : il n'a pas à poser la variable dans le cadre pour
+    cela."""
+    verifie_bouton_arme(lance)
+
+
+def test_un_bouton_arme_lu_dans_son_cadre_s_y_lit_vrai(lance):
+    """Le diagramme peut aussi lire le bouton dans son cadre, comme on y pose un terminal dans LabVIEW : il s'y lit vrai,
+    une fois, et retombe aussitôt."""
+    i = lance("--lire", env=VITE)
+    assert i.arme("v1")[1]["ok"] is True
+    assert i.attend_evenements(1) == ["ev 0 marche vrai faux lu:vrai"]
+    i.attend(lambda p: p.valeurs["v1"] is False, delai=10)
+    arrete(i)
+
+
+def test_un_bouton_tenu_retombe_quand_il_est_relache(lance):
+    """Un bouton armé « jusqu'au relâchement » : son événement est pris, son cadre finit, mais il ne retombe que relâché."""
+    i = lance(env=VITE)
+    assert i.arme("v1", tenu=True)[1]["ok"] is True
+    assert i.attend_evenements(1) == ["ev 0 marche vrai faux"]
+    regle(i, "v2", 9)                       # un autre cadre passe : le bouton est toujours tenu
+    i.attend_evenements(2)
+    i.etat(since=0)
+    assert i.valeurs["v1"] is True
+    assert i.demande("POST", f"/set?t={i.jeton}", {"id": "v1", "release": True})[1]["ok"] is True
+    i.attend(lambda p: p.valeurs["v1"] is False, delai=10)
+    assert len(i.evenements()) == 2          # le relâchement n'est pas un événement
+    arrete(i)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# La file
+# ----------------------------------------------------------------------------------------------------------------------
+
+def verifie_dernier(lance):
+    i = lance("--dernier", "--lent=800", env=VITE)
+    regle(i, "v2", 1)
+    i.attend_evenements(1)
+    for k in range(2, 11):                   # pendant que le cadre du premier dure
+        regle(i, "v2", k)
+    assert i.attend_evenements(2) == ["ev 1 consigne 1 1.5", "ev 1 consigne 10 1"]
+    arrete(i)
+    assert len(i.evenements()) == 3          # les deux de « consigne », et celui de « stop »
+
+
+def test_ne_garder_que_le_dernier(lance):
+    """Un cadre qui ne garde que le dernier : neuf réglages faits pendant que le diagramme est occupé ne laissent qu'un
+    événement, qui porte la dernière valeur, et en valeur d'avant celle qu'avait la commande avant le premier des neuf."""
+    verifie_dernier(lance)
+
+
+def test_sans_cette_option_chaque_reglage_compte(lance):
+    """Sans « ne garder que le dernier », les mêmes neuf réglages font neuf événements."""
+    i = lance("--lent=300", env=VITE)
+    for k in range(1, 11):
+        regle(i, "v2", k)
+    pris = i.attend_evenements(10, delai=30)
+    assert pris[0] == "ev 1 consigne 1 1.5" and pris[9] == "ev 1 consigne 10 9"
+    arrete(i)
+
+
+def verifie_file_pleine(lance):
+    i = lance("--file=5", "--lent=900", env=VITE)
+    regle(i, "v2", 0)
+    i.attend_evenements(1)
+    for k in range(1, 21):                   # pendant que le cadre du premier dure : la file n'en garde que cinq
+        regle(i, "v2", k)
+    assert i.attend_evenements(6, delai=30) == ["ev 1 consigne 0 1.5"] + [f"ev 1 consigne {k} {k - 1}" for k in range(16, 21)]
+    arrete(i)
+    assert i.sorties[-1] == "perdus 15"
+
+
+def test_une_file_pleine_efface_les_plus_anciens(lance):
+    """La file d'une structure est bornée : pleine, elle efface son plus ancien événement pour garder le nouveau, et les
+    compte. Vingt réglages pendant que le diagramme est occupé, pour une file de cinq : les cinq derniers restent."""
+    verifie_file_pleine(lance)
+
+
+def verifie_deux_structures(lance):
+    i = lance("--deux", env=VITE)
+    regle(i, "v1", True)
+    assert i.attend_evenements(1) == ["ev 0 marche vrai faux"]
+    assert i.attend_evenements(1, prefixe="ev2 ") == ["ev2 marche vrai"]
+    regle(i, "v2", 3)                        # la seconde structure n'attend pas « consigne »
+    i.attend_evenements(2)
+    arrete(i)
+    assert len(i.evenements("ev2 ")) == 1
+
+
+def test_deux_structures_recoivent_chacune_leur_exemplaire(lance):
+    """Deux structures qui attendent le même événement en reçoivent chacune un exemplaire ; ce qu'une seule attend ne va
+    qu'à elle."""
+    verifie_deux_structures(lance)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# La fenêtre qui se ferme, le délai, le programme sans fenêtre
+# ----------------------------------------------------------------------------------------------------------------------
+
+def verifie_fermeture(lance):
+    i = lance("--lent=200", env=VITE)        # chaque cadre dure : le diagramme a besoin du temps qu'on lui laisse
+    regle(i, "v2", 2)
+    i.attend_evenements(1)
+    assert i.au_revoir() == OK
+    # Aucune commande d'arrêt : c'est le cadre « fenêtre fermée » qui laisse au diagramme le temps de finir de lui-même.
+    assert i.sortie() == 0
+    assert [sans_instant(x) for x in i.sorties] == ["banc : départ", "ev 1 consigne 2 1.5", "ev 3 - fermée", "banc : fin", "perdus 0"]
+
+
+def test_fermer_la_fenetre_est_un_evenement(lance):
+    """L'utilisateur ferme la fenêtre : la structure reçoit « fenêtre fermée », après ce qui attendait déjà dans sa file, et
+    le diagramme finit de lui-même — sans commande d'arrêt, que la fenêtre aurait mise à vrai."""
+    verifie_fermeture(lance)
+
+
+def test_sans_cadre_fenetre_fermee_ni_commande_d_arret_le_programme_s_arrete_la(lance):
+    """Sans cadre « fenêtre fermée » ni commande d'arrêt, rien ne dit au diagramme que la fenêtre se ferme : le programme
+    s'arrête sur-le-champ, comme avant."""
+    i = lance("--sourd", env=VITE)
+    assert i.au_revoir() == OK
+    assert i.sortie() == 0
+    assert i.sorties == ["banc : départ"]
+
+
+def verifie_commande_d_arret(lance):
+    i = lance("--sourd", "--arret", env=VITE)
+    assert i.au_revoir() == OK
+    assert i.sortie() == 0
+    assert [sans_instant(x) for x in i.sorties] == ["banc : départ", "ev 0 stop vrai faux", "banc : fin", "perdus 0"]
+
+
+def test_la_commande_d_arret_que_la_fermeture_presse_fait_son_evenement(lance):
+    """La commande d'arrêt de l'IHM, que la fermeture de la fenêtre met à vrai, est pressée pour l'utilisateur : son
+    événement « valeur changée » part, et une boucle qui n'attend que lui finit."""
+    verifie_commande_d_arret(lance)
+
+
+def test_la_commande_d_arret_passe_avant_fenetre_fermee(lance):
+    """Avec une commande d'arrêt et un cadre « fenêtre fermée », le diagramme reçoit d'abord l'événement de la commande."""
+    i = lance("--arret", "--lent=100", env=VITE)
+    assert i.au_revoir() == OK
+    assert i.sortie() == 0
+    assert [sans_instant(x) for x in i.evenements()][:1] == ["ev 0 stop vrai faux"]
+
+
+def verifie_delai(lance):
+    i = lance("--delai=60", env=VITE)
+    i.attend_evenements(4)
+    regle(i, "v2", 5)
+    arrete(i)
+    lignes = i.evenements()
+    delais = [instant(x) for x in lignes if x.startswith("ev 4 - délai")]
+    assert len(delais) >= 4 and "ev 1 consigne 5 1.5" in [sans_instant(x) for x in lignes]
+    # Chaque « délai écoulé » vient au moins 60 ms après le précédent (une fourchette large vers le haut : la machine peut être chargée).
+    ecarts = [b - a for a, b in zip(delais, delais[1:4])]
+    assert all(55 <= e < 3000 for e in ecarts), ecarts
+
+
+def test_le_delai_ecoule(lance):
+    """Une structure qui a un délai exécute son cadre « délai écoulé » chaque fois que rien n'est venu à temps ; un événement
+    qui arrive est pris sans attendre la fin du délai."""
+    verifie_delai(lance)
+
+
+def test_un_programme_sans_fenetre(banc):
+    """Sans fenêtre, aucun événement ne viendra. La structure reçoit « fenêtre fermée » à sa première attente, si un cadre
+    la traite : une boucle qui tourne jusque-là finit d'elle-même. Sans ce cadre, une attente bornée dure son délai ;
+    une attente sans délai lève l'erreur −20, au lieu d'attendre pour toujours."""
+    r = subprocess.run([banc, "--sans-fenetre"], capture_output=True, text=True, timeout=30)
+    assert (r.returncode, [sans_instant(x) for x in r.stdout.splitlines()]) == (0, ["banc : départ", "ev 3 - fermée", "banc : fin", "perdus 0"])
+    r = subprocess.run([banc, "--sans-fenetre", "--sourd", "--delai=30", "--tours=0"], capture_output=True, text=True, timeout=30)
+    assert (r.returncode, [sans_instant(x) for x in r.stdout.splitlines()]) == (0, ["banc : départ", "ev 4 - délai", "banc : fin", "perdus 0"])
+    r = subprocess.run([banc, "--sans-fenetre", "--sourd"], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1
+    assert "Erreur -20 : cette structure d'événements attend sans délai, et le programme n'a pas de fenêtre" in r.stderr
+    assert "(banc, structure d'événements)" in r.stderr
+
+
+def verifie_tache(lance):
+    i = lance("--tache=800", env=VITE)
+    regle(i, "v2", 8)                        # la tâche a pris son événement et fini : elle n'en attend qu'un
+    i.attend(lambda p: p.fini)
+    i.au_revoir()
+    assert i.sortie() == 0
+    assert [sans_instant(x) for x in i.sorties] == ["banc : départ", "ev 1 consigne 8 1.5", "banc : la tâche a fini", "banc : fin", "perdus 0"]
+    # Sans événement : l'arrêt demandé coupe l'attente sans délai, et c'est le cadre « délai écoulé » qui s'exécute.
+    i = lance("--tache=300", env=VITE)
+    i.attend(lambda p: p.fini, delai=6)
+    i.au_revoir()
+    assert i.sortie() == 0
+    assert [sans_instant(x) for x in i.sorties] == ["banc : départ", "ev 4 - délai", "banc : la tâche a fini", "banc : fin", "perdus 0"]
+
+
+def test_dans_une_tache_l_arret_demande_coupe_l_attente(lance):
+    """Une structure d'événements dans une tâche qui a un jeton d'arrêt : son attente sans délai tourne court quand l'arrêt
+    est demandé, comme celles des files d'attente, et le cadre « délai écoulé » s'exécute."""
+    verifie_tache(lance)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Les fautes posées, les sanitizers
+# ----------------------------------------------------------------------------------------------------------------------
+
+EVENEMENTS = os.path.join(RESOURCES, "panel_events.h")
+RUNTIME = os.path.join(RESOURCES, "fl_events.h")
+PANNEAU = os.path.join(RESOURCES, "fl_panel.h")
+
+FAUTES = [
+    ("la page règle sans événement", TRANSPORT, "if (!userAssign(*slot, *value, flag(\"latch\"), flag(\"held\"), error)) return failure(error);",
+     "if (!slot->assign(*value, flag(\"latch\"), flag(\"held\"), error)) return failure(error);", verifie_valeurs),
+    ("la fermeture n'est pas dite aux structures", TRANSPORT, "        if (windowClosing()) pressed = true;\n", "", verifie_fermeture),
+    ("la fermeture dite ne laisse pas de temps au diagramme", TRANSPORT, "        if (windowClosing()) pressed = true;\n", "        windowClosing();\n", verifie_fermeture),
+    ("la commande d'arrêt est pressée sans événement", TRANSPORT, "pressed = userAssign(*slot, \"true\", false, false, ignored);",
+     "pressed = slot->assign(\"true\", false, false, ignored);", verifie_commande_d_arret),
+    ("la fenêtre ne s'annonce pas", TRANSPORT, "    windowOpen();   // la fenêtre est là : ses gestes sont des événements (panel_events.h)\n", "", verifie_valeurs),
+    ("les valeurs de départ sont des événements", TRANSPORT, "if (!slot.assign(found->second, !slot.everyone && r.latched.count(slot.id) > 0, false, error))",
+     "if (!userAssign(slot, found->second, !slot.everyone && r.latched.count(slot.id) > 0, false, error))", "labo"),
+    ("la face-avant de l'éditeur ne s'annonce pas", TRANSPORT,
+     "    windowOpen();   // la face-avant de l'éditeur règle des commandes : ses gestes sont des événements (panel_events.h)\n", "", "labo"),
+    ("la valeur d'avant n'est pas lue", EVENEMENTS, "        if (!slot.snapshot(0, before, ignored)) before.clear();\n", "        (void)ignored;\n", verifie_valeurs),
+    ("l'événement part même si la valeur est refusée", EVENEMENTS, "    if (!slot.assign(json, latch, held, error)) return false;\n    if (heard) {",
+     "    const bool taken = slot.assign(json, latch, held, error);\n    if (heard) {", "refus"),
+    ("une file pleine grandit", EVENEMENTS, "        if (queue_.size() >= capacity_) {\n", "        if (false) {\n", verifie_file_pleine),
+    ("une file pleine efface le plus récent", EVENEMENTS, "            queue_.pop_front();\n            ++lost_;\n", "            ++lost_;\n            return;\n", verifie_file_pleine),
+    ("« ne garder que le dernier » n'est pas suivi", EVENEMENTS, "            if (w.last) {\n", "            if (false) {\n", verifie_dernier),
+    ("le dernier gardé prend aussi sa valeur d'avant", EVENEMENTS, "                    e.value = value;\n                    e.at = at;\n",
+     "                    e.value = value;\n                    e.before = before;\n                    e.at = at;\n", verifie_dernier),
+    ("une structure prend ce qu'une autre attend", EVENEMENTS, "            if (w.kind != kEventValue || w.id != slot.id) continue;\n            if (w.last) {",
+     "            if (w.kind != kEventValue) continue;\n            if (w.last) {", verifie_deux_structures),
+    ("« fenêtre fermée » passe devant ce qui attend", EVENEMENTS, "        e.frame = closing->frame;\n        e.at = at;\n        push(std::move(e));\n",
+     "        e.frame = closing->frame;\n        e.at = at;\n        queue_.clear();\n        push(std::move(e));\n", "fermeture occupée"),
+    ("le bouton armé ne retombe pas", RUNTIME, "        if (event_.slot) event_.slot->taken();\n", "        (void)event_;\n", verifie_bouton_arme),
+    ("la commande n'apprend pas que son événement est traité", PANNEAU, "        if constexpr (std::is_same_v<T, bool>) (void)static_cast<bool>(*this);\n", "", verifie_bouton_arme),
+    ("l'instant est celui où l'événement est pris", RUNTIME, "static_cast<long long>(tick_ms()) - (age > 0 ? age : 0)", "static_cast<long long>(tick_ms())", "instant"),
+    ("l'arrêt demandé ne coupe pas l'attente", RUNTIME, "            if (watched && (slice < 0 || slice > 20)) slice = 20;\n", "", verifie_tache),
+    ("le délai n'est pas attendu", RUNTIME, "steady::now() + std::chrono::milliseconds(timeout_ms > 0 ? timeout_ms : 0);", "steady::now();", verifie_delai),
+]
+
+
+def verifie_refus(lance):
+    i = lance(env=VITE)
+    assert i.regle("v2", "beaucoup")[1]["ok"] is False
+    regle(i, "v2", 4)
+    assert i.attend_evenements(1) == ["ev 1 consigne 4 1.5"]
+    arrete(i)
+    assert len(i.evenements()) == 2
+
+
+def verifie_fermeture_occupee(lance):
+    i = lance("--lent=600", env=VITE)
+    regle(i, "v2", 1)
+    i.attend_evenements(1)
+    regle(i, "v2", 2)                        # attend dans la file pendant que le cadre du premier dure
+    assert i.au_revoir() == OK
+    assert i.sortie() == 0
+    assert [sans_instant(x) for x in i.evenements()] == ["ev 1 consigne 1 1.5", "ev 1 consigne 2 1", "ev 3 - fermée"]
+
+
+def verifie_instant(lance):
+    i = lance("--lent=500", env=VITE)
+    regle(i, "v2", 1)
+    regle(i, "v2", 2)
+    i.attend_evenements(2)
+    premier, second = (instant(x) for x in i.evenements()[:2])
+    assert 0 <= premier <= second < premier + 300, (premier, second)
+    arrete(i)
+
+
+def test_fermer_la_fenetre_passe_apres_ce_qui_attend(lance):
+    """« Fenêtre fermée » prend sa place dans la file : un événement arrivé avant elle, que le diagramme occupé n'a pas
+    encore pris, est traité d'abord."""
+    verifie_fermeture_occupee(lance)
+
+
+@pytest.mark.parametrize("nom,fichier,ancre,remplace,verification", FAUTES, ids=[f[0] for f in FAUTES])
+def test_les_essais_voient_les_fautes(tmp_path, lance, nom, fichier, ancre, remplace, verification):
+    """Chaque faute change un texte d'une source, qui s'y trouve exactement une fois ; la vérification nommée doit la voir."""
+    with open(fichier, encoding="utf-8") as f:
+        source = f.read()
+    assert source.count(ancre) == 1, (nom, source.count(ancre))
+    # Une copie du runtime, où le fichier fautif remplace le bon : un en-tête en inclut un autre du même dossier, et
+    # c'est la copie entière qu'il faut pour que tous prennent le fautif.
+    d = tmp_path / "src"
+    d.mkdir()
+    for fichier_du_runtime in os.listdir(RESOURCES):
+        if fichier_du_runtime.endswith((".h", ".cpp")):
+            shutil.copyfile(os.path.join(RESOURCES, fichier_du_runtime), d / fichier_du_runtime)
+    (d / os.path.basename(fichier)).write_text(source.replace(ancre, remplace), encoding="utf-8")
+    mutant = compile_(tmp_path, "mutant", "-O0", racine=str(d))
+
+    def lanceur(*args, **k):
+        return lance(*args, exe=mutant, **k)
+
+    with pytest.raises((AssertionError, OSError, ValueError, KeyError, pytest.fail.Exception)):
+        if verification == "labo":
+            verifie_labo(mutant, tmp_path)
+        elif verification == "refus":
+            verifie_refus(lanceur)
+        elif verification == "fermeture occupée":
+            verifie_fermeture_occupee(lanceur)
+        elif verification == "instant":
+            verifie_instant(lanceur)
+        else:
+            verification(lanceur)
+
+
+def test_sous_asan_et_ubsan(banc_asan, tmp_path):
+    """Les mêmes scénarios, le banc compilé avec ASan et UBSan : aucune erreur de mémoire ni comportement indéfini, dans
+    la file comme dans les fils du serveur qui la remplissent."""
+    lances = []
+
+    def lanceur(*args, **k):
+        lances.append(Page(banc_asan, *args, **k))
+        return lances[-1]
+
+    try:
+        verifie_valeurs(lanceur)
+        verifie_ordre(lanceur, combien=80)
+        verifie_bouton_arme(lanceur)
+        verifie_dernier(lanceur)
+        verifie_file_pleine(lanceur)
+        verifie_deux_structures(lanceur)
+        verifie_fermeture(lanceur)
+        verifie_commande_d_arret(lanceur)
+        verifie_fermeture_occupee(lanceur)
+        verifie_tache(lanceur)
+        verifie_labo(banc_asan, tmp_path)
+    finally:
+        for i in lances:
+            i.tue()
+    for i in lances:
+        assert not [x for x in i.erreurs if "Sanitizer" in x or "runtime error" in x], i.erreurs

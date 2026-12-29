@@ -45,6 +45,7 @@ import pytest
 from harness import BINARY, DEV_ARGS, ROOT, Server
 from test_arrays import strict
 from test_core import cli, node, wire
+from test_evenements import ecoute
 from test_face_avant import TYPES, boucle, genere, projet
 from test_ihm import demandes, dialogues, erreur
 from test_variables import const, rd, var, wr
@@ -112,9 +113,9 @@ def fichiers_generes(d):
 
 # Ce que l'outil génère pour le compteur d'essai, selon sa fenêtre : celle d'un navigateur, puis celle de bureau.
 RUNTIME = ["fl_algebra.h", "fl_analysis.h", "fl_bytes.h", "fl_files.h", "fl_http.h", "fl_json.h", "fl_panel.h", "fl_runtime.h", "fl_signal.h", "fl_sync.h", "fl_text.h"]
-GEN_WEB = sorted(["CMakeLists.txt", "main.cpp", "face_Main.cpp", "face_Main.h", "fl_ihm_page.cpp", "panel_transport.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp",
+GEN_WEB = sorted(["CMakeLists.txt", "main.cpp", "face_Main.cpp", "face_Main.h", "fl_ihm_page.cpp", "panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp",
                   "link_transport.h", "link_transport.cpp", "fl_link.h", *RUNTIME])
-GEN_BUREAU = sorted(["CMakeLists.txt", "main.cpp", "face_Main.cpp", "face_Main.h", "fl_ihm_page.cpp", "panel_transport.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp",
+GEN_BUREAU = sorted(["CMakeLists.txt", "main.cpp", "face_Main.cpp", "face_Main.h", "fl_ihm_page.cpp", "panel_transport.h", "panel_events.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp",
                      *RUNTIME])
 IMAGES = ["image_transport.h", "image_codecs.cpp"]
 
@@ -1807,6 +1808,65 @@ def test_fermer_la_fenetre(tout, poste, ecran, tmp_path):
     sans_ecran = {cle: valeur for cle, valeur in os.environ.items() if cle not in ("DISPLAY", "WAYLAND_DISPLAY")}
     r = subprocess.run([tout.exe], capture_output=True, text=True, timeout=30, env=sans_ecran)
     assert r.returncode == 3 and r.stdout == "" and r.stderr.startswith("Tout : La fenêtre du programme ne s'ouvre pas : "), r.stderr
+
+
+# --- les événements : ce que l'utilisateur fait dans la fenêtre arrive aux structures d'événements -----------------------------
+
+def elements_des_gestes(stop=True):
+    """La vue du VI d'essai des événements (tests/test_evenements.py, ecoute) : ses commandes, et en face ce que ses cadres
+    ont noté. « témoin » montre la même variable que le bouton « marche » : ce qu'elle vaut."""
+    return [{"id": "marche", "kind": "button", "var": "marche", "x": 20, "y": 20, "w": 150, "text": "Marche"},
+            {"id": "temoin", "kind": "check", "var": "marche", "x": 20, "y": 215},
+            {"id": "consigne", "kind": "field", "var": "consigne", "x": 20, "y": 80},
+            *([{"id": "stop", "kind": "button", "var": "stop", "x": 20, "y": 170, "w": 150, "text": "Stop"}] if stop else []),
+            {"id": "dernier", "kind": "text", "var": "dernier", "x": 200, "y": 20, "w": 200},
+            {"id": "etat", "kind": "led", "var": "etat", "x": 200, "y": 80},
+            {"id": "vu", "kind": "field", "var": "vu", "x": 200, "y": 130, "digits": 1},
+            {"id": "avant", "kind": "field", "var": "avant", "x": 310, "y": 130, "digits": 1},
+            {"id": "tours", "kind": "field", "var": "tours", "x": 200, "y": 190},
+            {"id": "fin", "kind": "text", "var": "fin", "x": 310, "y": 190, "w": 100}]
+
+
+@a_l_ecran
+def test_les_gestes_sont_des_evenements_pour_le_diagramme(poste, ecran, tmp_path):
+    """Une structure d'événements (format 46 des VI) reçoit ce que l'utilisateur fait dans la fenêtre de bureau, comme
+    elle le reçoit de la page d'un navigateur. Tant que rien ne se passe, son cadre « délai écoulé » compte ses tours.
+    Un bouton pressé exécute le cadre qui l'écoute, qui lit le nom de la commande et sa valeur ; armé, il reste enfoncé
+    le temps de ce cadre, puis retombe sans que le diagramme l'ait lu. Un nombre saisi arrive avec sa valeur d'avant.
+    Fermer la fenêtre presse la commande d'arrêt, et cela aussi est un événement : son cadre finit la boucle, le
+    diagramme écrit ses sorties et le programme rend 0. Sans commande d'arrêt, la structure qui attend « fenêtre fermée »
+    la reçoit, et le diagramme a de même le temps de finir de lui-même — au lieu que le programme s'arrête là."""
+    _, exe = programme_de(poste, tmp_path, "Gestes", ecoute(), elements_des_gestes(), stop="stop")
+    p = joue(ecran, tmp_path / "gestes", exe, """
+        voir:fin=pas finie
+        attendre:700
+        etat:veille
+        clic:marche
+        voir:dernier=marche
+        voir:etat=vrai
+        voir:temoin=faux
+        clic:consigne
+        taper:2.5
+        touche:Entrée
+        voir:vu=2.5
+        voir:avant=1.5
+        etat:regle
+        fermer
+    """)
+    assert p.code == 0, p.erreurs
+    assert p.reglages == ["marche = true (armé)", "consigne = 2.5", "stop = true"], p.reglages
+    veille, regle = p.etat("veille"), p.etat("regle")
+    assert int(veille["said"]["tours"]) >= 2 and veille["said"]["dernier"] == "" and veille["said"]["vu"] == "0.0", veille["said"]
+    assert regle["said"]["fin"] == "pas finie" and regle["ended"] is False, regle["said"]
+    for ligne in ("dernier = marche\n", "état = true\n", "vu = 2.5\n", "avant = 1.5\n", "fin = stop\n"):
+        assert ligne in p.sortie, p.sortie
+    assert p.duree < 8, p.duree
+
+    # Sans commande d'arrêt : « fenêtre fermée » suffit au diagramme pour finir de lui-même, et il écrit ses sorties.
+    _, sourd = programme_de(poste, tmp_path, "Fermee", ecoute(stop=False), elements_des_gestes(stop=False))
+    p = joue(ecran, tmp_path / "fermee", sourd, "voir:fin=pas finie\nattendre:300\nfermer")
+    assert p.code == 0 and p.reglages == [], (p.reglages, p.erreurs)
+    assert "fin = \n" in p.sortie and re.search(r"^tours = \d+$", p.sortie, re.M) and p.duree < 8, (p.sortie, p.duree)
 
 
 # --- la fenêtre : sa taille, ses options, son thème, de vrais événements ---------------------------------------------------------

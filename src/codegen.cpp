@@ -929,6 +929,11 @@ public:
                              Base::Camera, Base::Video, Base::Ble})
             if (usesBase(va_, b)) includes_.insert(std::string("\"") + runtimeHeader(b) + "\"");
         survey(vi_.diagram);
+        // Les commandes qu'une structure d'événements écoute (format 46) : une variable locale posée en commande existe
+        // alors dans la fonction, même si rien d'autre ne la lit.
+        forEachNode(vi_.diagram, [&](const Node& n) {
+            for (const std::string& heard : eventVars(n)) listened_.insert(heard);
+        });
         // Aide à la vérification : FILAIRE_LECTURES=copie fait prendre une copie à chaque lecture de
         // variable. Le programme doit se comporter de même avec et sans (voir changesWhileUsed).
         const char* reads = std::getenv("FILAIRE_LECTURES");
@@ -955,7 +960,8 @@ public:
         // Variables locales : déclarées en tête, avec leur valeur initiale.
         for (const std::string& id : va_.locals) {
             const VarInfo& v = va_.vars.at(id);
-            if (v.liveReads + v.liveWrites == 0) continue;   // aucun accès câblé : rien ne s'en sert
+            // Aucun accès câblé : rien ne s'en sert — sauf une commande qu'une structure d'événements écoute (format 46).
+            if (v.liveReads + v.liveWrites == 0 && !(listened_.count(id) && live(v) && controlOf(v))) continue;
             if (fresh_) line("// Variables locales");
             if (live(v)) {
                 // Posée sur la face-avant (0.59) : une commande ou un indicateur, qui s'y inscrit le temps de la fonction.
@@ -2210,6 +2216,10 @@ private:
                 emitSpecialize(info);
                 return;
 
+            case NodeKind::Event:
+                emitEvents(info);
+                return;
+
             case NodeKind::Task:
                 emitTask(info);
                 return;
@@ -2421,6 +2431,7 @@ private:
             case NodeKind::Task: return "la tâche";
             case NodeKind::Exclusive: return "la section exclusive";
             case NodeKind::Specialize: return "la spécialisation";
+            case NodeKind::Event: return "la structure d'événements";
             default: break;
         }
         return "la structure";
@@ -3943,6 +3954,130 @@ private:
         fresh_ = false;
     }
 
+    // Structure d'événements (format 46). Sa file est déclarée une fois, à côté de la fonction du VI : inscrite avant main,
+    // elle reçoit ce que fait l'utilisateur même entre deux passages. À chaque passage, la structure y prend l'événement
+    // suivant, le temps du cadre qui le traite.
+    //
+    //   namespace {
+    //   flrt::EventPort evenements_n12({
+    //       {0, flrt::kEventValue, "v1", false},   // « marche » : valeur changée
+    //       {1, flrt::kEventClosed, "", false}     // fenêtre fermée
+    //   });
+    //   }
+    //   …
+    //   {
+    //       const flrt::EventTaken evenement_n12(evenements_n12, 100, 2, "VI « Main », bloc n12");
+    //       switch (evenement_n12.frame()) {
+    //           case 0: {   // « marche » : valeur changée
+    //               const bool valeur_n12 = flrt::event_value<bool>(evenement_n12.value());
+    //               …
+    //               break;
+    //           }
+    //           case 2: break;   // délai écoulé : rien à faire
+    //           default: break;
+    //       }
+    //   }
+    //
+    // Une commande qui n'en est pas une dans ce programme — une variable que son IHM ne règle pas, ou toute variable d'un
+    // VI appelé comme un sous-VI — n'est pas dans la file : son événement ne viendrait jamais, et son cadre reste là, sans
+    // rien pour l'exécuter.
+    void emitEvents(const NodeInfo& info)
+    {
+        const Node& n = *info.node;
+        includes_.insert("\"fl_events.h\"");
+        heading("Structure d'événements", n);
+        bindInputs(info);
+        const std::vector<Register> outputs = declareOutputs(info);
+
+        // Ce que ses cadres attendent ; et, par cadre, si l'une de ses commandes en est une ici.
+        const std::string port = reserve("evenements_" + n.id);
+        std::vector<std::pair<std::string, std::string>> wishes;   // la ligne, son commentaire
+        std::vector<char> heard(n.frames.size(), 0);
+        std::vector<std::string> labels(n.frames.size());
+        for (std::size_t f = 0; f < n.frames.size() && f < info.events.size(); ++f) {
+            std::vector<std::string> values, others;
+            for (const EventWish& w : info.events[f]) {
+                if (w.kind == kEventClosed) {
+                    wishes.push_back({"{" + std::to_string(f) + ", flrt::kEventClosed, \"\", false}", "fenêtre fermée"});
+                    others.push_back("fenêtre fermée");
+                } else if (w.kind == kEventTimeout) {
+                    others.push_back("délai écoulé");
+                } else if (const auto found = va_.vars.find(w.var); found != va_.vars.end()) {
+                    const VarInfo& v = found->second;
+                    values.push_back("« " + commentText(v.name) + " »");
+                    if (!live(v) || !controlOf(v)) continue;
+                    heard[f] = 1;
+                    if (v.scope == "global") usesGlobals_ = true;   // fl_globals.h, et fl_panel.h avec lui
+                    wishes.push_back({"{" + std::to_string(f) + ", flrt::kEventValue, " + cppStringLiteral(v.id) + ", " + (w.last ? "true" : "false") + "}",
+                                      "« " + commentText(v.name) + " » : valeur changée" + (w.last ? ", le dernier seulement" : "")});
+                }
+            }
+            std::vector<std::string> parts;
+            if (!values.empty()) parts.push_back(join(values, ", ") + " : valeur changée");
+            for (const std::string& o : others) parts.push_back(o);
+            labels[f] = parts.empty() ? std::string("aucun événement") : join(parts, " ; ");
+        }
+        std::string& f = functions_;
+        f += "// La file de la structure d'événements [" + n.id + "] : ce que ses cadres attendent. Inscrite avant main, elle reçoit ce que\n";
+        f += "// fait l'utilisateur même entre deux passages.\n";
+        if (wishes.empty()) {
+            f += "flrt::EventPort " + port + "({});   // aucune de ses commandes n'est sur l'IHM de ce programme\n\n";
+        } else {
+            std::size_t width = 0;
+            for (std::size_t k = 0; k < wishes.size(); ++k) width = (std::max)(width, wishes[k].first.size() + (k + 1 < wishes.size() ? 1 : 0));
+            f += "flrt::EventPort " + port + "({\n";
+            for (std::size_t k = 0; k < wishes.size(); ++k) {
+                const std::string text = wishes[k].first + (k + 1 < wishes.size() ? "," : "");
+                f += "    " + text + std::string(width - text.size(), ' ') + "   // " + wishes[k].second + "\n";
+            }
+            f += "});\n\n";
+        }
+
+        // Le délai : des millisecondes ; non câblé, la structure attend sans délai.
+        const auto timeout = info.in.find(kPinTimeout);
+        const std::string delay = timeout != info.in.end() && timeout->second.connected ? unparenthesized(valueOf(timeout->second)) : std::string("-1");
+        open("{");
+        const std::string taken = newVar("evenement_" + n.id);
+        line("const flrt::EventTaken " + taken + "(" + port + ", " + delay + ", " + std::to_string(info.timeoutFrame) + ", " +
+             cppStringLiteral(placeName() + ", bloc " + n.id) + ");");
+        open("switch (" + taken + ".frame()) {");
+        for (std::size_t k = 0; k < n.frames.size(); ++k) {
+            const std::size_t start = body_.size();
+            const bool wasFresh = fresh_;
+            open("case " + std::to_string(k) + ": {   // " + labels[k]);
+            // Ce que le cadre lit de son événement.
+            vars_[n.id + ":" + kPinEventSource] = taken + ".source()";
+            vars_[n.id + ":" + kPinEventTime] = taken + ".time()";
+            const Type type = k < info.eventValue.size() ? info.eventValue[k] : Type::Unknown;
+            for (const char* pin : {kPinEventValue, kPinEventBefore}) {
+                vars_.erase(n.id + ":" + pin);
+                if (k >= info.innerReads.size() || !info.innerReads[k].count(pin) || !isConcrete(type)) continue;
+                const bool before = pin == std::string(kPinEventBefore);
+                const std::string var = newVar((before ? "avant_" : "valeur_") + n.id);
+                // Un cadre dont aucune commande n'est sur l'IHM de ce programme ne s'exécute pas : sa valeur n'est là que
+                // pour que son code compile, sans rien demander à la face-avant.
+                if (heard[k]) line("const " + cppType(type) + " " + var + " = flrt::event_value<" + cppType(type) + ">(" + taken + (before ? ".before()" : ".value()") + ");");
+                else line("const " + cppType(type) + " " + var + "{};   // aucune commande de ce cadre n'est sur l'IHM de ce programme");
+                vars_[n.id + ":" + pin] = var;
+            }
+            const std::size_t declared = body_.size();
+            emitFrame(info, k, outputs);
+            if (body_.size() == declared) {
+                // Rien à exécuter : une ligne, qui dit quand même ce que le cadre attend.
+                body_.erase(start);
+                --depth_;
+                fresh_ = wasFresh;
+                line("case " + std::to_string(k) + ": break;   // " + labels[k] + " : rien à faire");
+                continue;
+            }
+            line("break;");
+            close("}");
+        }
+        line("default: break;");
+        close("}");
+        close("}");
+    }
+
     // Condition sur un entier ou une chaîne : un cas par valeur ou groupe de valeurs, et un cas par défaut.
     void emitCases(const NodeInfo& info)
     {
@@ -4036,6 +4171,7 @@ private:
     bool usesGlobals_ = false;                  // le VI lit ou écrit une variable globale
     bool alwaysCopy_ = false;                   // chaque lecture de variable prend une copie (vérification)
     std::map<std::string, bool> face_;          // exécuté depuis sa face-avant (0.59) : ses variables posées ; vrai : une commande
+    std::set<std::string> listened_;            // les variables qu'une structure d'événements du VI écoute (format 46)
     const GlobalsPanel* panel_ = nullptr;       // les variables globales que l'IHM du programme montre ; nul : aucune
     // Ce VI se sert des globales, et fl_globals.h inclut fl_panel.h : son source prend les définitions de la face-avant.
     bool panelGlobals() const { return usesGlobals_ && panel_ && panel_->live; }
@@ -4155,16 +4291,17 @@ std::string cmakeLists(const Project& project, const GeneratedProject& gen)
     s += "# FL_DEBUG : ce que les structures de désactivation réservent au mode Débogage.\n";
     s += "target_compile_definitions(" + gen.exeName + " PRIVATE $<$<CONFIG:Debug>:FL_DEBUG>)\n";
     const bool desktop = !gen.desktop.empty();
-    if (usesTasks(project) || gen.video || gen.sound || gen.panel || desktop) {
+    if (usesTasks(project) || gen.video || gen.sound || gen.panel || gen.events || desktop) {
         // Les tâches (0.29) : la bibliothèque des fils d'exécution du système (-pthread, ou rien sous Windows). Une caméra
         // (0.51) a aussi son fil, qui reçoit ses images ; le son (0.52), le sien, qui joue sans qu'on l'attende ; l'IHM et
         // les boîtes de dialogue (0.61), celui du serveur de la fenêtre ; une fenêtre de bureau garde le premier fil, et le
-        // diagramme a le sien.
+        // diagramme a le sien. Une structure d'événements (format 46 des VI) attend sous un verrou, même sans fenêtre.
         s += usesTasks(project) ? "# Les tâches du projet s'exécutent dans des fils à elles.\n"
              : gen.video        ? "# La caméra reçoit ses images dans un fil à elle.\n"
              : gen.sound        ? "# Le son joué sans attendre a son fil à lui.\n"
              : desktop          ? "# La fenêtre de bureau garde le premier fil : le diagramme s'exécute dans le sien.\n"
-                                : "# La fenêtre du programme est servie par un fil à elle.\n";
+             : gen.panel        ? "# La fenêtre du programme est servie par un fil à elle.\n"
+                                : "# Les structures d'événements attendent sous un verrou.\n";
         s += "find_package(Threads REQUIRED)\n";
         s += "target_link_libraries(" + gen.exeName + " PRIVATE Threads::Threads)\n";
     }
@@ -5695,7 +5832,8 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         // boîtes de dialogue (ce que panel_transport.h déclare) dans le programme même, et dessine la fenêtre avec Dear ImGui
         // sur SDL3. Ni serveur local, ni navigateur à chercher, ni liaisons : rien de panel_transport.cpp ni
         // d'ihm_transport.cpp. La compilation prend les deux bibliothèques dans le dossier « tiers » de Filaire (tiers.h).
-        if (!bring({"panel_transport.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp"})) return false;
+        // panel_events.h : comme la fenêtre servie, elle annonce ce que l'utilisateur y fait (format 46 des VI).
+        if (!bring({"panel_transport.h", "panel_events.h", "fl_desktop.h", "desktop_transport.h", "desktop_transport.cpp"})) return false;
         out.sources.push_back("desktop_transport.cpp");
         out.desktop.push_back("desktop_transport.cpp");
         // Ses images et son icône se décodent par les codecs de l'image (0.50), sans le reste : ni capture, ni visionneuse.
@@ -5705,12 +5843,21 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         }
         out.panel = false;   // aucun serveur
     } else if (out.panel || dialogs) {
-        if (!bring({"panel_transport.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp"})) return false;
+        // panel_events.h : ce que l'utilisateur fait dans la fenêtre laisse un événement (format 46 des VI), que le
+        // transport annonce, qu'une structure l'attende ou non.
+        if (!bring({"panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp"})) return false;
         out.sources.push_back("panel_transport.cpp");
         out.sources.push_back("ihm_transport.cpp");
         out.panel = true;   // son fil : -pthread
         out.links = true;
     }
+    // Les événements de l'IHM (format 46 des VI) : un fichier qui inclut fl_events.h — une structure d'événements — amène la
+    // file d'événements (panel_events.h, tout en en-tête) et ce qu'elle sait d'une commande (panel_transport.h). Un
+    // programme sans fenêtre n'amène rien de plus : ses structures apprennent, en attendant, qu'aucune fenêtre n'est là.
+    // Une fenêtre de bureau les a déjà amenés, plus haut.
+    out.events = includes("fl_events.h");
+    if (out.events && !bring({"fl_events.h"})) return false;
+    if (out.events && !out.panel && !desktop && !bring({"panel_transport.h", "panel_events.h"})) return false;
     // Les liaisons (0.35), de même : un fichier qui inclut fl_link.h amène link_transport.cpp.
     for (const GeneratedFile& f : out.files) out.links = out.links || f.content.find("#include \"fl_link.h\"") != std::string::npos;
     if (out.links) {
@@ -5734,7 +5881,7 @@ bool generateProject(const Project& project, const ProjectAnalysis& analysis, Ge
         if (out.system || out.panel || out.image) windows.push_back("-luser32");
         if (out.system || out.panel) windows.push_back("-ladvapi32");
         if (out.panel || out.image) windows.push_back("-lshell32");
-        if (usesTasks(project) || out.video || out.sound || out.panel) other.push_back("-pthread");
+        if (usesTasks(project) || out.video || out.sound || out.panel || out.events) other.push_back("-pthread");
         if (out.instruments || out.web || out.dll || out.sound) other.push_back("-ldl");
         if (!bring({"fl_export.h"})) return false;
         out.files.push_back(libraryHeader(project, analysis, join(windows, " "), join(other, " ")));

@@ -189,9 +189,9 @@ def test_fichiers_generes(tmp_path):
     code, out = cli("gen", d)
     assert code == 0, out
     fichiers = set(os.listdir(os.path.join(d, "build", "gen")))
-    assert {"main.cpp", "face_Main.h", "face_Main.cpp", "fl_ihm_page.cpp", "fl_panel.h", "panel_transport.h", "panel_transport.cpp", "ihm_transport.h", "ihm_transport.cpp",
-            "link_transport.h", "link_transport.cpp", "fl_link.h", "fl_runtime.h", "CMakeLists.txt"} <= fichiers
-    assert not {"vi_Main.cpp", "vi_Main.h", "face_Main_main.cpp", "fl_dialog.h"} & fichiers, fichiers
+    assert {"main.cpp", "face_Main.h", "face_Main.cpp", "fl_ihm_page.cpp", "fl_panel.h", "panel_transport.h", "panel_events.h", "panel_transport.cpp", "ihm_transport.h",
+            "ihm_transport.cpp", "link_transport.h", "link_transport.cpp", "fl_link.h", "fl_runtime.h", "CMakeLists.txt"} <= fichiers
+    assert not {"vi_Main.cpp", "vi_Main.h", "face_Main_main.cpp", "fl_dialog.h", "fl_events.h"} & fichiers, fichiers
     principal = genere(d, "main.cpp")
     assert principal.startswith("// Généré par Filaire ") and "point d'entrée du projet « Compteur » : exécute le VI principal « Main », dont la face-avant est l'IHM du programme." in principal
     for ligne in ('#include "face_Main.h"\n', '#pragma comment(linker, "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup")\n',

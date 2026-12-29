@@ -147,13 +147,15 @@ enum class NodeKind {
     Task,                          // tâche, un fil d'exécution à elle (0.29)
     Exclusive,                     // section exclusive, sous le verrou des variables partagées (0.33)
     CallSite, ArgText,             // « Lieu de l'appel », « Texte de l'argument » (0.55)
-    Specialize                     // structure de spécialisation, un cadre par sorte de type T (0.57)
+    Specialize,                    // structure de spécialisation, un cadre par sorte de type T (0.57)
+    Event                          // structure d'événements, un cadre par événement de l'IHM (format 46)
 };
 
 inline bool isStructure(NodeKind k)
 {
     return k == NodeKind::While || k == NodeKind::For || k == NodeKind::Case || k == NodeKind::Sequence || k == NodeKind::Disable ||
-           k == NodeKind::Timed || k == NodeKind::Try || k == NodeKind::Task || k == NodeKind::Exclusive || k == NodeKind::Specialize;
+           k == NodeKind::Timed || k == NodeKind::Try || k == NodeKind::Task || k == NodeKind::Exclusive || k == NodeKind::Specialize ||
+           k == NodeKind::Event;
 }
 
 // Boucle : elle seule porte des registres à décalage et des tunnels indexés.
@@ -161,6 +163,13 @@ inline bool isLoop(NodeKind k)
 {
     return k == NodeKind::While || k == NodeKind::For || k == NodeKind::Timed;
 }
+
+// Un événement que traite un cadre d'une structure d'événements (format 46), tel que l'analyse l'a retenu.
+struct EventWish {
+    std::string kind;   // kEventValue, kEventClosed ou kEventTimeout
+    std::string var;    // « valeur changée » : l'identifiant de la commande, une variable du VI ou une globale du projet
+    bool last = false;  // ne garder que le dernier
+};
 
 // Ce sur quoi une condition aiguille : un booléen (deux cas, Vrai puis Faux), ou les valeurs d'un
 // entier ou d'une chaîne, avec un cas par défaut ; ou les noms d'une énumération du projet (0.39), où le cas
@@ -207,6 +216,12 @@ struct NodeInfo {
     // l'analyse du VI lui-même, T inconnu, ou si aucun cadre n'accepte T.
     int chosen = -1;
     CaseKind caseKind = CaseKind::Bool;     // pour Case
+    // Structure d'événements (format 46). Par cadre : les événements qu'il traite, sans ceux que l'analyse refuse ; et
+    // le type de la valeur d'un « valeur changée » dans ce cadre — celui de ses commandes si elles ont toutes le même,
+    // Unknown sinon : la valeur ne s'y lit pas. Le cadre « délai écoulé » : −1 si la structure n'en a pas.
+    std::vector<std::vector<EventWish>> events;
+    std::vector<Type> eventValue;
+    int timeoutFrame = -1;
     bool catches = false;                   // pour Try : le cadre « En cas d'erreur » a un contenu, il attrape l'erreur
     // Boucle : ses registres qui travaillent sur une variable (0.20), registre -> variable. Un tel
     // registre lit la variable au début de chaque tour et y écrit à la fin ; il n'a pas de copie.

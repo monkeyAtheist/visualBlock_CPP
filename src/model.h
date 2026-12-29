@@ -53,6 +53,14 @@ extern const char* const kNodeExclusive;   // "exclusive" : section exclusive, s
 // Structure de spécialisation (0.57) : dans un VI générique, un cadre par sorte de type ; chaque instance du VI garde le premier
 // cadre dont les types (« values ») conviennent à son T, ou le cadre par défaut (« default »).
 extern const char* const kNodeSpecialize;  // "specialize"
+// Structure d'événements (format 46) : un cadre par événement de l'IHM — « valeur changée » d'une commande, « fenêtre
+// fermée », « délai écoulé ». Elle attend le prochain événement que ses cadres traitent, et exécute le cadre qui le
+// traite. Chaque cadre dit les siens (« values », voir Diagram).
+extern const char* const kNodeEvent;       // "event"
+// Les événements d'un cadre : la clé « event » de chacun, et ce qu'elle vaut.
+extern const char* const kEventValue;      // "value"   : la commande « var » a été réglée dans la fenêtre ; « last » : ne garder que le dernier
+extern const char* const kEventClosed;     // "closed"  : l'utilisateur ferme la fenêtre
+extern const char* const kEventTimeout;    // "timeout" : rien n'est venu dans le délai de la structure
 extern const char* const kNodeProp;        // "prop"      : propriétés d'une valeur (props.class, props.items), 0.19
 extern const char* const kNodeMethod;      // "method"    : méthode d'une valeur (props.class, props.method), 0.19
 // Arguments de l'entrée et de la sortie répétables du VI (0.22) : leur nombre, la valeur suivante, et
@@ -160,6 +168,13 @@ extern const char* const kPinRethrow;        // "rethrow" : vrai à la fin du ca
 extern const char* const kPinToken;          // "token"   : jeton d'arrêt qu'elle prend ; non câblée, celui de qui la lance
 // Section exclusive, sur son bord gauche (0.33) :
 extern const char* const kPinLock;           // "lock"    : verrou ou sémaphore qu'elle tient ; non câblée, celui des variables partagées
+// Structure d'événements (format 46), sur son bord gauche :
+extern const char* const kPinTimeout;        // "timeout" : le délai de l'attente, en millisecondes ; non câblée, elle attend sans délai
+// et dans chaque cadre, ce que le cadre apprend de l'événement :
+extern const char* const kPinEventSource;    // "source"  : le nom de la commande réglée ; vide pour un autre événement
+extern const char* const kPinEventValue;     // "value"   : sa valeur
+extern const char* const kPinEventBefore;    // "before"  : celle qu'elle avait juste avant
+extern const char* const kPinEventTime;      // "time"    : l'instant du geste, en millisecondes, sur le compteur de « Compteur (ms) »
 bool isReservedPin(const std::string& id);
 
 // Passage d'une donnée à travers le bord d'une structure.
@@ -200,6 +215,9 @@ int parallelWorkers(const Node& n);
 bool readsOnly(const Node& n);
 // Le nom d'une tâche (props.name, 0.34), sans espaces autour ; vide si elle n'en a pas.
 std::string taskName(const Node& n);
+// Les commandes qu'écoute une structure d'événements (format 46) : la variable de chaque « valeur changée » de ses cadres,
+// dans l'ordre des cadres, chacune une fois. Vide pour un autre nœud.
+std::vector<std::string> eventVars(const Node& n);
 
 struct Node {
     std::string id;     // unique dans tout le VI, structures comprises
@@ -242,6 +260,9 @@ struct Wire {
 //   w        : sa largeur, pour une séquence présentée à plat (ses cadres sont des bandes côte à côte) ;
 //   values   : pour une condition sur un entier ou une chaîne, les valeurs du sélecteur qui mènent à
 //              ce cas ; nul pour une condition sur un booléen (deux cadres, Vrai puis Faux) ;
+//              pour une structure de spécialisation, les types que le cadre accepte ;
+//              pour une structure d'événements, les événements que le cadre traite, un objet chacun :
+//              {"event": "value", "var": "v1", "last": true}, {"event": "closed"}, {"event": "timeout"} ;
 //   isDefault: ce cas est celui des valeurs qu'aucun autre ne nomme.
 struct Diagram {
     std::vector<Node> nodes;
@@ -478,6 +499,7 @@ struct Vi {
     bool hasPanel() const { return !panel.empty(); }   // face-avant où un élément est posé ou réglé (0.59)
     // hasIhm(), plus haut : réglages de l'IHM du programme (0.61)
     bool hasPanelGlobals() const;   // variable globale du projet posée sur la face-avant
+    bool hasEvents() const;         // structure d'événements (format 46)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

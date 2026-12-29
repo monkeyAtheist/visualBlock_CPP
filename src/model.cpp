@@ -98,6 +98,10 @@ const char* const kNodeTry = "try";
 const char* const kNodeTask = "task";
 const char* const kNodeExclusive = "exclusive";
 const char* const kNodeSpecialize = "specialize";
+const char* const kNodeEvent = "event";
+const char* const kEventValue = "value";
+const char* const kEventClosed = "closed";
+const char* const kEventTimeout = "timeout";
 const char* const kDisableOn = "on";
 const char* const kDisableOff = "off";
 const char* const kDisableDebug = "debug";
@@ -116,8 +120,13 @@ const char* const kPinErrorMessage = "message";
 const char* const kPinRethrow = "rethrow";
 const char* const kPinToken = "token";
 const char* const kPinLock = "lock";
+const char* const kPinTimeout = "timeout";
+const char* const kPinEventSource = "source";
+const char* const kPinEventValue = "value";
+const char* const kPinEventBefore = "before";
+const char* const kPinEventTime = "time";
 
-const int kViFormat = 45;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 46;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -171,7 +180,9 @@ namespace {
 //   44 : la fenêtre de l'IHM au démarrage, agrandie ou en plein écran, et son contenu mis à l'échelle (« start », « fit »
 //        de « ihm », 0.62) ;
 //   45 : variable globale du projet posée sur la face-avant (« global » d'un élément de « panel »), en commande ou en
-//        indicateur ; elle peut être la commande d'arrêt de l'IHM (« stop » de « ihm »).
+//        indicateur ; elle peut être la commande d'arrêt de l'IHM (« stop » de « ihm ») ;
+//   46 : structure d'événements (« event »), ses cadres et leurs événements (« values » : « value » d'une commande,
+//        « closed », « timeout »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
 // L'IHM du programme (0.61) : les bornes de ce qu'un VI en enregistre.
@@ -196,7 +207,8 @@ const double kMinCodeH = 80;
 bool isStructureType(const std::string& type)
 {
     return type == kNodeWhile || type == kNodeFor || type == kNodeCase || type == kNodeSequence || type == kNodeDisable ||
-           type == kNodeTimed || type == kNodeTry || type == kNodeTask || type == kNodeExclusive || type == kNodeSpecialize;
+           type == kNodeTimed || type == kNodeTry || type == kNodeTask || type == kNodeExclusive || type == kNodeSpecialize ||
+           type == kNodeEvent;
 }
 
 bool isLoopType(const std::string& type)
@@ -207,7 +219,8 @@ bool isLoopType(const std::string& type)
 bool isReservedPin(const std::string& id)
 {
     for (const char* pin : {kPinIndex, kPinCount, kPinStop, kPinSelector, kPinPeriod, kPinTurns, kPinReset, kPinElapsed, kPinLate,
-                            kPinErrorCode, kPinErrorMessage, kPinRethrow, kPinToken, kPinLock})
+                            kPinErrorCode, kPinErrorMessage, kPinRethrow, kPinToken, kPinLock, kPinTimeout, kPinEventSource, kPinEventValue,
+                            kPinEventBefore, kPinEventTime})
         if (id == pin) return true;
     return false;
 }
@@ -221,7 +234,7 @@ std::size_t minFrames(const std::string& type)
 
 std::size_t maxFrames(const std::string& type)
 {
-    if (type == kNodeCase || type == kNodeSequence || type == kNodeSpecialize) return kMaxFrames;
+    if (type == kNodeCase || type == kNodeSequence || type == kNodeSpecialize || type == kNodeEvent) return kMaxFrames;
     return minFrames(type);
 }
 
@@ -229,6 +242,19 @@ std::string disableState(const Node& n)
 {
     const std::string state = n.props["state"].asString();
     return state == kDisableOn || state == kDisableDebug || state == kDisableMacro ? state : std::string(kDisableOff);
+}
+
+std::vector<std::string> eventVars(const Node& n)
+{
+    std::vector<std::string> vars;
+    if (n.type != kNodeEvent) return vars;
+    for (const Diagram& frame : n.frames) {
+        for (const Json& e : frame.values.items()) {
+            const std::string var = e["event"].asString() == kEventValue ? e["var"].asString() : std::string();
+            if (!var.empty() && std::find(vars.begin(), vars.end(), var) == vars.end()) vars.push_back(var);
+        }
+    }
+    return vars;
 }
 
 bool continuesWhileTrue(const Node& n)
@@ -400,10 +426,38 @@ struct Reader {
             Diagram& frame = n.frames[k];
             if (!diagram(fj, frame, depth + 1)) return false;
             frame.w = std::max(0.0, fj["w"].asNumber(0));
-            if (fj["values"].isArray()) frame.values = fj["values"];
-            frame.isDefault = fj["default"].asBool(false);
+            if (n.type == kNodeEvent) frame.values = eventValues(fj["values"]);
+            else if (fj["values"].isArray()) frame.values = fj["values"];
+            frame.isDefault = n.type != kNodeEvent && fj["default"].asBool(false);
         }
         return true;
+    }
+
+    // Les événements que traite un cadre d'une structure d'événements (format 46), un objet chacun : « value », avec la
+    // commande qu'il concerne (« var ») et « last » s'il ne faut garder que le dernier ; « closed » ; « timeout ». Ce que
+    // cette version ne connaît pas est écarté, comme un événement dit deux fois dans le cadre.
+    static Json eventValues(const Json& values)
+    {
+        Json out = Json::array();
+        std::set<std::string> seen;
+        for (const Json& v : values.items()) {
+            if (!v.isObject()) continue;
+            const std::string kind = v["event"].asString();
+            Json e = Json::object();
+            e.set("event", kind);
+            std::string key = kind;
+            if (kind == kEventValue) {
+                const std::string var = v["var"].isString() ? v["var"].asString() : std::string();
+                if (var.empty()) continue;
+                e.set("var", var);
+                if (v["last"].asBool(false)) e.set("last", true);
+                key += "\n" + var;
+            } else if (kind != kEventClosed && kind != kEventTimeout) {
+                continue;
+            }
+            if (seen.insert(key).second) out.push(e);
+        }
+        return out;
     }
 };
 
@@ -1169,8 +1223,17 @@ bool Vi::hasPanelGlobals() const
     return false;
 }
 
+// Ce que le format 46 apporte aux VI : la structure d'événements. Une version antérieure ne la connaîtrait pas.
+bool Vi::hasEvents() const
+{
+    bool found = false;
+    forEachNode(diagram, [&](const Node& n) { found = found || n.type == kNodeEvent; });
+    return found;
+}
+
 int Vi::format() const
 {
+    if (hasEvents()) return 46;
     if (hasPanelGlobals()) return 45;
     if (hasIhm() && (ihm["start"].isString() || ihm["fit"].isString())) return 44;
     if (hasIhm()) return 43;

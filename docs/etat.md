@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 45 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 46 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
-| Exemples | 47 (`examples/`) |
-| Sujets de l'aide | 50 (`web/js/help.js`) |
+| Exemples | 48 (`examples/`) |
+| Sujets de l'aide | 51 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 37 000 lignes (`src/`, hors `embedded_assets.cpp`) |
-| Runtime des programmes | 59 fichiers, 47 000 lignes (`resources/`) |
+| Runtime des programmes | 61 fichiers, 48 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
 | Éditeur | 67 fichiers, 37 000 lignes (`web/js/` : 65 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 190 suites pytest, un peu plus de 2 000 essais, 105 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 193 suites pytest, un peu plus de 2 000 essais, 108 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -86,6 +86,12 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   ou la même hauteur ; un élément seul se centre dans la fenêtre. Dans une vue web comme sur la face-avant d'un VI, qui
   n'avait rien pour ranger, et qui y gagne le cadre de sélection tracé à la souris. C'est le deuxième lot de la demande
   du 28 décembre. Essayé sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
+- **La structure d'événements** (après la 0.62.0, pas encore dans une version livrée) : le diagramme attend ce que
+  l'utilisateur fait dans la fenêtre, au lieu de relire ses commandes à chaque tour — une structure à cadres, celle de
+  LabVIEW : la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé (`DemoEvenements`). Elle vaut
+  pour la face-avant d'un VI exécuté seul, pour la fenêtre du programme et pour une vue web. C'est la première des deux
+  façons de recevoir les événements de l'IHM qu'il a choisies le 28 décembre ; les VI de rappel suivent. Essayée sous
+  Linux dans Chromium, et sous Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -700,6 +706,114 @@ vues : la hauteur ne s'égalise que là où elle se règle ; ranger sur une face
 droit choisit l'élément ; une place rangée est au pixel, et un groupe qu'on déplace suit d'un seul pas l'élément
 qu'on tire — ce qui change un geste d'avant le lot.
 
+## Après la 0.62, pas encore dans une version : la structure d'événements
+
+Demandé le 28 décembre à 20 h 26 (temps universel), dans le message qui demande d'enrichir les IHM — « Il serait bien
+également de pouvoir associer une fonction de callback (un VI) au déclenchement d'un action sur le controle et / ou
+récupérer les events dans une boucle event à la façon d'un labview (à étudier). » L'étude lui a été remise le soir même,
+avec une carte — « Choisir comment le diagramme reçoit les événements de l'IHM » — ; il y a choisi, à 20 h 45 : « Les
+deux, la structure d'abord ». `docs/face-avant.md` garde ses mots, la carte et ce qui a été tranché
+(décisions 115 à 136). Ceci est la structure : le lot 4.1 de `docs/feuille-de-route.md`. Fait sur une branche, sans
+changer le numéro de version :
+- **une structure de plus**, la structure d'événements : d'un à 64 cadres, chacun traitant un ou plusieurs événements.
+  Elle attend, exécute le cadre de l'événement arrivé, une fois, et le diagramme continue ; dans une boucle While, un
+  événement par tour, et le programme ne consomme rien en attendant ;
+- **trois événements** : la valeur d'une commande a changé — une entrée du VI, une variable locale, une variable globale
+  que l'IHM donne à régler — ; la fenêtre se ferme ; le délai câblé sur la structure est écoulé. Seuls les gestes de
+  l'utilisateur en font : ni ce que le diagramme écrit, ni les valeurs de départ ;
+- **dans chaque cadre**, quatre bornes — le nom de la commande réglée, sa valeur, celle qu'elle avait avant le geste,
+  l'instant du geste — et, par événement, « Le dernier changement seulement », pour une glissière que l'on fait courir ;
+- **dans le runtime**, une file par structure (`panel_events.h`, `fl_events.h`) : le programme fabrique l'événement là
+  où la fenêtre écrit une valeur. Aucune page n'a changé : la face-avant d'un VI exécuté seul, la fenêtre du programme
+  et une vue web, dessinée ou écrite à la main, font leurs événements sans une ligne de plus. Un bouton armé reste
+  enfoncé le temps du cadre qui traite son événement ;
+- **dans le cœur** : le nœud `event` ; le format 46 des VI, pour le VI qui a une structure et pour lui seul ; ce que
+  l'analyse refuse et signale ; le C++ généré — une file déclarée à côté de la fonction du VI, inscrite avant `main`, et
+  un `switch` par structure. Le code généré pour les programmes sans structure n'a pas bougé d'un octet ;
+- **dans l'éditeur** : la structure parmi les autres, sa légende et ses flèches, les événements d'un cadre cochés dans
+  sa fiche ou choisis par un menu, les bornes et leur type, une variable écoutée comptée parmi ses accès ; le sujet
+  « Structure d'événements » de l'aide, le cinquante et unième ;
+- **un exemple**, `DemoEvenements` : un compteur dont le diagramme ne relit pas ses commandes — « Ajouter », une
+  glissière pour le pas, « Remettre à zéro », « Quitter », et un voyant « veille » que le délai écoulé fait clignoter.
+
+Vérifié : sous Linux (g++ 13.3, clang++ 18.1), le runtime, par un banc fait comme le code généré d'un VI, les essais
+jouant la page (`tests/test_evenements_transport.py`, 44 essais) — une valeur réglée par la page fait un événement, pas
+ce que le diagramme écrit lui-même, ni une valeur refusée, ni un indicateur ; l'ordre gardé, rien de perdu ; l'instant
+du geste ; un bouton armé qui retombe à la fin de son cadre, ou dès qu'il y est lu, un bouton tenu qui attend d'être
+relâché ; « le dernier changement seulement » ; une file pleine ; deux structures, chacune son exemplaire ; la fenêtre
+fermée, avec et sans commande d'arrêt ; le délai ; un programme sans fenêtre ; une tâche priée de s'arrêter ; les gestes
+venus de la face-avant de l'éditeur ; vingt fautes posées dans les sources, que ces essais voient toutes ; le tout sous
+ASan et UBSan — ; le cœur (`tests/test_evenements.py`, 14 essais) — le modèle et le format 46, ce que l'analyse refuse
+et signale, le code généré, puis des programmes compilés et exécutés : les gestes sur la face-avant d'un VI exécuté
+seul, dans la fenêtre du programme et dans une vue web, un programme sans fenêtre, chaque type de commande, une globale
+écoutée dans un sous-VI, une variable locale posée en commande, le délai et les tunnels, l'exemple — ; dans Chromium,
+l'éditeur (`tests/test_ui_evenements.py`, 9 essais) — l'exemple ouvert puis exécuté depuis sa face-avant, une structure
+posée et ses événements cochés, un événement qui change de cadre, le choix par un menu, les bornes d'un cadre et leur
+type, une variable écoutée qui tient au VI, un cadre qui écoute ce qui n'est plus une commande, le copier-coller, une
+structure qui ne devient pas un sous-VI — ; sous Wine avec MinGW-w64 croisé, le programme de l'exemple compilé pour
+Windows : ses gestes, « Quitter », la fenêtre fermée pendant l'attente, et le même en programme de console
+(`tests/test_windows.py`, un essai de plus : 17).
+Deux passes ont tourné sur l'arbre lui-même, tenu immobile, une fois `main` repris avec les cadrans de la pull
+request 13 (4354a02) et les ressources ré-embarquées. D'abord 39 suites du cœur, du runtime et de Windows — les
+événements, l'IHM et la face-avant avec leurs serveurs, leurs deux transports, la fenêtre, les globales sur une IHM, la
+vue (dessinée, ses écrans, sa page écrite à la main, son aperçu, sa reprise), la table des éléments, les graphes, la
+console, les structures, les variables, la spécialisation, les VI génériques, les formes variadiques, le cœur,
+l'application, l'API, les sources, l'éditeur sous Node, l'embarquement, Windows sous Wine, et les onze autres suites qui
+écrivent un VI « au format à venir » : 721 essais passent, aucun n'est sauté, aucun n'échoue. Puis les 80 suites de
+l'éditeur, puisque la liste des exemples, l'aide et les structures changent sous elles. À leur premier passage, deux
+d'entre elles ont échoué sur un compte que le lot devait avancer et qu'il avait oublié : `tests/test_ui_globales_ihm.py`
+et `tests/test_ui_heritage.py` comptent les sujets de l'aide, 51 avec « Structure d'événements »
+(`tests/test_ui_face_avant.py`, qui les compte aussi, avait été avancé). Le compte avancé dans ces deux essais, les deux
+suites ont été rejouées : 12 essais passent, aucun n'échoue. Les 80 suites de l'éditeur, avec ce second passage : 494
+essais passent, aucun n'est sauté, aucun n'échoue. En tout, 119 suites : 1 215 essais passent, aucun n'est sauté, aucun
+n'échoue. Rien d'autre n'a été retouché après les passes : la capture de l'exemple a été reprise entre les deux, et la
+documentation posée après.
+`tools/controles.sh`, sur l'arbre réuni, avant les passes : sans remarque — zéro avertissement avec g++ et clang++, les
+branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW. Rien de ce qu'il lit n'a
+changé depuis.
+Le code des autres programmes n'a pas bougé : pour les 46 exemples de `main` (4354a02, après les cadrans de la pull
+request 13), générés par l'outil de `main` et par celui du lot, tels que le projet les dit puis avec `--sans-ihm`, 1 727
+fichiers comparés ; seuls diffèrent des fichiers du runtime que le programme emporte — `fl_panel.h`, `panel_transport.h`
+et `.cpp`, changés, et `panel_events.h`, nouveau —, dans les six programmes à fenêtre et dans les trois qui gardent le
+transport sans elle ; aucun fichier généré d'après un diagramme n'a changé d'un octet.
+La structure, sa fiche, ses menus et son sujet d'aide ont été regardés dans les deux thèmes, et la fenêtre de l'exemple.
+Mesuré sur la machine des essais : 0,6 ms en médiane d'un réglage de la page jusqu'au cadre qui le traite. Une capture
+s'ajoute, `docs/evenements.png` : elle vient de son bloc de `tests/apercu.py`, joué seul.
+Le 29 décembre, `main` a été repris une seconde fois, avec « Ranger les éléments » de la pull request 14 (d961b99),
+fusionnée avant celle-ci. Les deux lots se rencontraient dans trois documents (`README.md`, `docs/etat.md`,
+`docs/face-avant.md`), réunis à la main en gardant les deux côtés, et dans le fichier embarqué, refait ; git a réuni
+seul `web/js/face.js`, `web/js/help.js`, `tests/test_ui_face_avant.py`, `docs/architecture.md` et
+`docs/feuille-de-route.md`. Sur l'arbre réuni, l'outil recompilé et les ressources ré-embarquées : ESLint, sans
+remarque, et onze suites, celles que cette réunion touche — l'embarquement, l'éditeur sous Node, l'API, et dans Chromium
+la face-avant, la structure d'événements, les globales sur une IHM, l'héritage, la vue dessinée, son aperçu, les graphes
+et les projets : 139 essais passent, aucun n'est sauté, aucun n'échoue. Ni `tools/controles.sh` ni les autres suites
+n'ont été rejoués après cette seconde réunion : elle ne change rien au cœur ni au runtime.
+
+**Pas vérifié** : Edge ; un vrai Windows ; MSVC ; Firefox. La structure, sa fiche et la fenêtre de l'exemple n'ont été
+vues que dans Chromium, sous Linux ; sous Wine, le programme de l'exemple a tourné sans navigateur, l'essai jouant sa
+page par ses requêtes. La fenêtre de bureau (SDL), faite à part : ses trois appels n'étaient pas posés, et rien n'y
+avait tourné — ils l'ont été le 29 décembre, quand elle a repris `main` (« la fenêtre de bureau d'une vue dessinée »,
+plus bas). Les 72 suites que ni le lot ni la réunion avec `main` ne touchent n'ont pas été rejouées. La chaîne complète
+(`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Trois événements seulement : pas ceux d'un élément (clic, touche, focus), ni les VI de rappel, ni les nœuds
+de propriétés et de méthodes — la suite de sa demande. Fermer la fenêtre ne se refuse pas : pas d'événement « filtre ».
+Pas de structure d'événements dans un VI générique, ni dans un VI à forme variadique. Une commande écoutée qui n'est sur
+aucune IHM du programme — une entrée d'un VI appelé comme un sous-VI, une variable locale que la fenêtre ne montre pas —
+ne fait jamais d'événement, et l'outil ne le signale pas. Une file garde 4 096 événements, et efface le plus ancien
+au-delà, sans le dire au diagramme. La valeur et la valeur d'avant ne se lisent que dans un cadre dont les commandes ont
+toutes le même type. Sur une variable globale, un bouton commute au lieu de s'armer : son événement vient à chaque clic,
+la valeur tantôt vraie, tantôt fausse. Un VI appelé de deux tâches à la fois n'a qu'une file pour sa structure : chaque
+événement va à l'un des deux appels. La fenêtre de bureau (SDL), faite à part, annonce ses gestes depuis le 29 décembre,
+ses trois appels posés quand elle a repris `main`, la seconde des deux. L'outil d'avant ce lot dit trop récent un VI qui
+a une structure d'événements, plutôt que de l'ouvrir sans elle.
+**Choisi sans lui, et modifiable** : il a choisi les deux façons de recevoir les événements, et leur ordre ; tout le
+reste est proposé par l'étude, qu'il n'a pas commentée — il a répondu à la carte quarante-six secondes après elle —, ou
+tranché en faisant le lot : les décisions 117 à 136 de `docs/face-avant.md`. Ce qui pèse le plus : la structure faite
+avant le nœud « Propriétés » ; trois événements pour commencer ; seuls les gestes font un événement, pas ce que le
+diagramme écrit ; la fermeture ne se refuse pas ; un bouton armé retombe à la fin de son cadre, et non dès son événement
+pris, comme le disait l'étude ; un tunnel de sortie prend la valeur d'office de son type dans un cadre qui ne le câble
+pas ; sans fenêtre, « fenêtre fermée » arrive une fois.
+
 ## Après la 0.62, pas encore dans une version : la fenêtre de bureau d'une vue dessinée
 
 Demandé le 27 décembre à 18 h 18 (temps universel) — « mes attentes sont de pouvoir faire une IHM aussi simplement et
@@ -816,6 +930,26 @@ de bord-là, tiré deux secondes par sa barre de titre à la vraie souris sous W
 deux exécutables sont ceux donnés à l'utilisateur pour essayer sans compiler. Les autres suites n'ont pas été rejouées :
 hors du runtime de la fenêtre et de ses essais, le lot ne change que deux listes de `src/view.cpp`, un sujet de l'aide
 et l'outil des captures (`tests/apercu.py`). La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+
+**Le 29 décembre encore, `main` repris, et les événements branchés.** Ranger les éléments (pull request 14) et la
+structure d'événements (pull request 15) sont arrivées dans `main` à 11 h 05 et à 11 h 24 (temps universel) ; cette
+branche les a reprises par deux fusions, en gardant les deux côtés. Avec la seconde part le raccord des deux lots : la
+fenêtre de bureau annonce aux structures d'événements ce qu'on y règle, et sa fermeture, et le programme emporte
+`panel_events.h` — réunis sans cela, les deux lots cassaient la fenêtre de bureau d'un programme à structure
+d'événements. `docs/face-avant.md`, décision 302 ; `docs/architecture.md` § 8 et § 12. Les lots réunis : 48 exemples,
+193 suites dont 81 de l'éditeur, 51 sujets d'aide, le format 46 des VI.
+
+Vérifié sur l'arbre réuni, ses ressources ré-embarquées, joué sur une copie figée : `tests/test_vue_bureau.py` en entier
+(49 essais passent) ; les suites du cœur et du runtime que les deux lots touchent — la structure d'événements et son
+transport, l'IHM du programme, la face-avant, les globales sur une IHM, la vue dessinée, ses écrans, `test_fenetre`,
+`test_api` — (205 essais passent) ; celles de l'éditeur — la fenêtre de bureau, la structure d'événements, la
+face-avant, les projets, l'héritage, les globales sur une IHM, la vue dessinée, ses écrans, `test_editeur` — (92 essais
+passent) ; aucun n'est sauté ; sous Wine, avec MinGW-w64 croisé, `test_une_fenetre_de_bureau`, qui joue désormais aussi
+une structure d'événements derrière sa fenêtre, et l'essai de la structure d'événements ; `tests/test_embedded.py` ;
+`tools/controles.sh` : sans remarque ; le runtime de la fenêtre compilé seul par g++ 13.3 et clang++ 18.1 avec
+`-Wconversion -Werror`. Le C++ généré pour les 47 exemples de `main` est le même, à l'octet près, par l'outil de `main`
+et par celui de cette branche (911 fichiers). Après la première des deux fusions, dix suites de l'éditeur (118 essais
+passent). Les autres suites n'ont pas été rejouées sur l'arbre réuni, et la chaîne complète n'a pas été lancée.
 
 **Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
 que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
@@ -975,6 +1109,9 @@ un vrai Windows, ni avant ni après.
 - Une IHM de bureau SDL : il l'attend « aussi simplement et efficacement que l'IHM web mais sans dépendre d'un
   webviewer », « une vraie application de bureau », et y accepte les bibliothèques tierces (27 décembre, 18 h 18). Faite
   avec Dear ImGui sur SDL3, sur le même modèle de vue : sa carte du 28 décembre à 17 h 59, « Oui, faire le lot ».
+- Les événements de l'IHM arrivent au diagramme des deux façons, « Les deux, la structure d'abord » : une structure
+  d'événements à la façon de LabVIEW, puis des VI de rappel à la façon de LabWindows/CVI, sur la même file (28 décembre,
+  20 h 45, par carte). Il n'a rien dit du reste : ni des premiers événements, ni de la place du nœud « Propriétés ».
 - L'interface de l'éditeur : une barre de menus, une barre d'outils à pictogrammes sans leur nom, une barre d'état, un
   thème sombre, une fenêtre de paramètres (26 décembre, par carte, sur captures : `docs/interface.md`).
 - La fenêtre de l'IHM : Edge ou Chrome en mode application (23 h 24). Une fenêtre à nous : faite le 28 décembre pour une
@@ -1028,6 +1165,14 @@ un vrai Windows, ni avant ni après.
   choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 137 à 146) ; ce qui pèse le plus : « Même largeur » et
   « Même hauteur » prennent la plus grande taille ; sur une face-avant, ranger fixe la place de tous les éléments ;
   plusieurs éléments déplacés ensemble gardent leurs écarts, au lieu de revenir chacun à la grille.
+- **La structure d'événements** (28 décembre), faite sur son choix par carte, sans autre message de lui. À essayer chez
+  lui avec `DemoEvenements`, dans Edge : « Ajouter » pressé vite plusieurs fois, la glissière, la fenêtre fermée par sa
+  croix ; et la structure dans l'éditeur. À lui demander : si l'ordre de la suite lui va — le nœud « Propriétés », puis
+  les VI de rappel —, et si la fermeture de la fenêtre doit pouvoir être refusée par le diagramme. Ce qui a été choisi
+  sans lui, à lui dire (`docs/face-avant.md`, décisions 117 à 136) ; ce qui pèse le plus : seuls les gestes de
+  l'utilisateur font un événement, pas ce que le diagramme écrit ; un bouton armé retombe à la fin de son cadre ; la
+  valeur d'un événement ne se lit que dans un cadre dont les commandes ont toutes le même type ; une commande écoutée
+  que le programme ne montre sur aucune IHM ne fait pas d'événement, et rien ne le signale encore.
 - **La fenêtre de bureau** (28 et 29 décembre) : à essayer chez lui avec `DemoVueBureau`, et avec `DemoTableauDeBord` en
   réglant « Fenêtre » sur « De bureau », sur ses deux PC — la première compilation avec son MinGW et le dossier
   `tiers/`, plus longue que les suivantes ; la fenêtre, son icône, sa police, un écran à 125 ou 150 % ; la croix
@@ -1036,7 +1181,8 @@ un vrai Windows, ni avant ni après.
   restés sans réponse : la police du poste, MinGW seulement, `perso.css`, `perso.js` et les blocs de HTML propres à la
   fenêtre du navigateur, le dossier `tiers/` à côté de l'outil. Ce qui a été tranché sans lui : `docs/face-avant.md`,
   décisions 105 à 114, et 200 à 210 pour les cadrans. Et le défaut trouvé dans le `main` d'un programme à fenêtre de
-  navigateur (plus haut), à corriger s'il le veut.
+  navigateur (plus haut), à corriger s'il le veut. Depuis le 29, ce qu'on fait dans une fenêtre de bureau arrive aux
+  structures d'événements (décision 302) : aucun exemple ne le montre encore.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -1093,16 +1239,21 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Onze suites écrivent un VI « au format à venir » (46 aujourd'hui) :
-  elles sont à avancer avec `kViFormat`.
+  pas reste lisible par la version d'avant. Treize suites écrivent un VI « au format à venir » (47 aujourd'hui) :
+  elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
-- **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait échouer
-  deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la hauteur de
-  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 80 aujourd'hui) :
-  47 minutes ici, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait échouer aucune. Trois essais de
+- **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
+  échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 81
+  aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
+  échouer aucune. `DemoEvenements` et `DemoVueBureau`, chacun le 47e sur sa branche, non plus. Trois essais de
   `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à avancer
   avec elle.
+- **Un sujet d'aide de plus est compté par trois essais.** `tests/test_ui_face_avant.py`,
+  `tests/test_ui_globales_ihm.py` et `tests/test_ui_heritage.py` écrivent le nombre de sujets de l'aide (51
+  aujourd'hui). « Structure d'événements », le 51e, en a fait échouer deux que son lot avait oubliés : c'est la passe de
+  l'éditeur qui les a montrés. Avant d'ajouter un sujet, chercher `help-topic` dans `tests/`.
 - **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le
   programme emporte pour une face-avant (`kIhmPage`, `src/codegen.cpp`) et pour une vue dessinée (`kDrawnPage`,
   `src/view.cpp`), et à quatre suites qui les énumèrent : `tests/test_ihm.py`, `tests/test_vue_dessinee.py`,
@@ -1145,6 +1296,13 @@ un vrai Windows, ni avant ni après.
   l'intervalle est étroit, et presque tous règlent ou écrivent la variable qu'ils attendent, ce qui la fait arriver. Le
   mécanisme connu, un essai le provoque à coup sûr — un emplacement du banc tient le verrou pendant qu'une variable naît —
   au lieu d'attendre la chance ; et une faute posée dans la source vérifie qu'il le voit.
+- **Trois lots menés à la fois se rencontrent dans les listes écrites en entier, et dans les numéros.** Le 28 décembre,
+  les cadrans, la fenêtre de bureau et la structure d'événements ont chacun ajouté un exemple, des suites et des
+  décisions à `docs/face-avant.md`. Les numéros des décisions ont été partagés d'avance entre les trois — 84 à 98,
+  99 à 114, à partir de 115 —, ce qui laisse un trou tant que les trois ne sont pas fusionnés, et aucune décision à
+  renuméroter. Les listes — celle des exemples dans `tests/test_api.py` et `tests/test_ui_projets.py`, les comptes de
+  `CLAUDE.md` et de ce document — sont refaites par celui qui fusionne après un autre : il reprend `main`, garde les
+  deux côtés, et rejoue ce que la réunion touche.
 - **Un essai qui échoue une fois sur dix dit peut-être vrai : on l'arrête sur l'échec, et on lit les piles.** L'essai de
   Windows qui tire la fenêtre de bureau a échoué une fois sur trois lancements, puis passé. Rejoué en boucle sans rien y
   changer, il a échoué de nouveau ; son geste seul, rejoué à part, figeait le programme une fois sur douze. Sur un

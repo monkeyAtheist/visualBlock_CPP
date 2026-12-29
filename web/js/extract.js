@@ -217,6 +217,13 @@ export function planExtraction(doc, ids, tools) {
   if (hasSpecialize(nodes)) {
     return { error: 'La sélection contient une spécialisation : elle choisit son cadre selon le type T de ce VI générique, que le sous-VI n\'aurait pas.' };
   }
+  // Une structure d'événements (format 46) écoute des commandes de ce VI : dans un sous-VI, ses variables en seraient
+  // d'autres, que l'IHM ne règle pas. Une variable globale, elle, s'écoute de partout.
+  const listensHere = (list) => list.some((n) => (n.type === 'event' && n.frames.some((f) => (f.values || []).some((e) => e.event === 'value' && doc.variable(e.var))))
+    || (n.frames || []).some((f) => listensHere(f.nodes || [])));
+  if (listensHere(nodes)) {
+    return { error: 'La sélection contient une structure d\'événements qui écoute une variable de ce VI : dans un sous-VI, elle n\'entendrait plus cette commande. Une variable globale, elle, s\'écoute de partout.' };
+  }
 
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const n of nodes) {

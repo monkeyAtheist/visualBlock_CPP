@@ -16,6 +16,11 @@
 // (« tab »), les flèches règlent une glissière ou une liste déroulante au lieu de changer d'élément, et un écran qui
 // s'en va rend le clavier à personne — comme dans la page.
 //
+// Ce que l'utilisateur règle dans la fenêtre, et sa fermeture, sont aussi des événements pour le diagramme (les
+// structures d'événements, format 46 des VI) : la fenêtre les annonce par les trois appels de panel_events.h, comme le
+// serveur de la page — windowOpen avant le départ du diagramme, userAssign pour chaque réglage (assign, plus bas),
+// windowClosing quand on la ferme.
+//
 // Pour les essais, des variables d'environnement : FILAIRE_BUREAU_SCRIPT (des gestes joués sans souris ni clavier, et
 // l'état de la fenêtre écrit dans un fichier), FILAIRE_BUREAU_TRACE (chaque réglage, sur la sortie d'erreur),
 // FILAIRE_BUREAU_CHRONO (la première image, le nombre d'images), FILAIRE_BUREAU_VUE (un fichier vue.json lu à la place
@@ -55,6 +60,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #include "fl_json.h"
+#include "panel_events.h"
 #include "panel_transport.h"
 
 #if defined(_WIN32)
@@ -2733,7 +2739,9 @@ bool pull(State& st)
     return true;
 }
 
-// Règle une commande. Faux, et pourquoi, si le programme la refuse.
+// Règle une commande. Faux, et pourquoi, si le programme la refuse. Tout ce que la fenêtre règle passe ici, et rien
+// d'autre : c'est un geste de l'utilisateur — la valeur, et son événement pour les structures d'événements qui
+// l'attendent (userAssign, panel_events.h ; le verrou de leurs files se prend après celui du registre, jamais avant).
 bool assign(const std::string& id, const std::string& json, bool latch, bool held, std::string& refusal)
 {
     Registry& r = registry();
@@ -2741,7 +2749,7 @@ bool assign(const std::string& id, const std::string& json, bool latch, bool hel
     for (Slot* slot : r.slots) {
         if (slot->id != id || !slot->control) continue;
         refusal.clear();
-        const bool ok = slot->assign(json, latch && !slot->everyone, held, refusal);
+        const bool ok = userAssign(*slot, json, latch && !slot->everyone, held, refusal);
         // Pour les essais : chaque réglage que la fenêtre fait, et l'instant.
         static const bool traced = std::getenv("FILAIRE_BUREAU_TRACE") != nullptr;
         if (traced) {
@@ -6911,6 +6919,7 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
     r.listening = wakeType != 0;
     r.open = true;
     r.origin = Clock::now();   // l'instant zéro des traces : le départ du diagramme
+    windowOpen();              // la fenêtre est là : ses gestes sont des événements (panel_events.h)
 
     // Le diagramme, dans un fil à lui : SDL veut la fenêtre sur le premier. Il est joint avant que la fonction rende la
     // main, sauf si la fenêtre fermée l'a attendu en vain.
@@ -7150,12 +7159,15 @@ int runDesktop(const Desktop& desktop, const std::function<int(std::string& erro
         if (closing) {
             if (r.done) break;
             if (deadline == Clock::time_point{}) {
-                // La commande d'arrêt, s'il y en a une, passe à vrai : le diagramme a dix secondes pour finir de lui-même.
+                // La commande d'arrêt, s'il y en a une, passe à vrai — comme si l'utilisateur l'avait pressée : son
+                // événement part aussi —, et les structures d'événements qui attendent « fenêtre fermée » la reçoivent :
+                // le diagramme a dix secondes pour finir de lui-même. Sans l'une ni l'autre, le programme finit là.
                 SDL_HideWindow(window);
                 r.windowGone = true;   // une boîte de dialogue en attente rend la main, sans réponse
                 bump(r);
                 std::string refusal;
-                const bool pressed = !vue.stop.empty() && assign(vue.stop, "true", false, false, refusal);
+                bool pressed = !vue.stop.empty() && assign(vue.stop, "true", false, false, refusal);
+                if (windowClosing()) pressed = true;
                 deadline = Clock::now() + std::chrono::milliseconds(pressed ? stopMs : 0);
             }
             if (Clock::now() >= deadline) {
