@@ -2,8 +2,9 @@
 (web/js/preproc.js), dont les expansions sont comparées à celles de g++ -E, et les contrôles des
 macros et du code (web/js/macrocheck.js). Le travail est fait par tests/editeur.test.mjs, sous Node, qui essaie aussi
 ce que l'onglet « Vue web » calcule sans la page : ses langages (web/js/weblang.js), le programme simulé de l'aperçu
-(web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin
-(web/js/viewgeom.js) ; et l'échelle d'un élément gradué, que la page d'un programme calcule aussi (web/js/scale.js).
+(web/js/simulation.js), la page d'une vue reprise à la main (web/js/viewpage.js), la géométrie d'un dessin — aligner,
+répartir, donner la même taille, ce qu'une face-avant fait aussi — (web/js/viewgeom.js) ; et l'échelle d'un élément
+gradué, que la page d'un programme calcule aussi (web/js/scale.js).
 
     python3 -m pytest tests/test_editeur.py
 """

@@ -137,8 +137,8 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 
 | | Lot | État |
 | --- | --- | --- |
-| 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, sur une branche, sans numéro de version encore** (`DemoTableauDeBord`) |
-| 5.2 | Ranger : centrer en X et en Y, même largeur, même hauteur ; et tout le rangement — aligner, répartir — sur la face-avant, qui n'en a rien | à faire |
+| 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, dans `main` le soir même, sans numéro de version encore** (`DemoTableauDeBord`) |
+| 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
 | 5.3 | L'apparence et l'état de chaque élément : police, couleurs, bordure ; grisé, invisible | à faire |
 | 5.4 | Des onglets à contenu, et plusieurs panneaux dans une vue, à la façon de CVI | à faire |
 | 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
@@ -152,11 +152,13 @@ bureau (SDL).
 **Contenu.**
 - Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1). Restent les onglets à contenu (lot 5.4 ; la
   vue web a ses écrans et sa barre d'écrans depuis le 27 décembre : lot 6), la table (un tableau de clusters réglé case
-  par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'alignement, la répartition et
-  l'ordre de tabulation sur la face-avant (lot 5.2 ; la vue web les a depuis le 27 décembre : lot 6, étape 3). Notés en
-  faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons radio, un sélecteur à
-  crans), un interrupteur debout, des graduations le long d'une glissière, une échelle logarithmique, deux aiguilles
-  sur un cadran, la virgule pour écrire les nombres.
+  par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de tabulation sur la
+  face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition, eux, y sont depuis
+  le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons
+  radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une glissière, une échelle
+  logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant le lot 5.2 : la plus
+  petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe dans la fenêtre,
+  aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -167,12 +169,15 @@ programme) ; `resources/fl_panel.h` pour ce qui passe de nouveau entre programme
 d'abord dans la table (`resources/ihm.elements.json` : son nom, ses réglages, les types auxquels elle convient, le format
 de `vue.ihm.json` où elle arrive), puis se dessine dans `web/js/elements.js` ; ses réglages de plus vont dans
 `web/js/elementfields.js`, qui sert les deux fiches ; `tests/test_elements.py` tient la table et le dessin d'accord.
+Ranger : les calculs et les lignes des menus sont dans `web/js/viewgeom.js`, que l'éditeur d'une vue (`designer.js`) et
+la face-avant (`face.js`) appellent ; un geste de plus s'y ajoute une fois, et paraît aux quatre endroits des deux.
 
-**À lui demander.** L'ordre des lots 5.2 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
+**À lui demander.** L'ordre des lots 5.3 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
 de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : ce qu'il attend de CVI — des panneaux
 rangés dans la fenêtre, qu'on montre et qu'on cache, ou des fenêtres à part. Pour la barre de menus : ce que fait un
-article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que le lot 5.1 a choisi sans lui
-(`docs/face-avant.md`, décisions 84 à 98).
+article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que les lots 5.1 et 5.2 ont choisi
+sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
+la même, et l'élément seul qui se centre dans la fenêtre.
 
 ### Lot 6 — la vue web
 

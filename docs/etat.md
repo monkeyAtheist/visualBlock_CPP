@@ -73,6 +73,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   lumineux ; une barre et une glissière debout, un voyant carré ; des graduations, des zones de couleur, un repère, une
   couleur — sur la face-avant d'un VI comme dans une vue web (`DemoTableauDeBord`). C'est le premier lot d'une demande du
   28 décembre, qui en compte six. Essayés sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
+- **Ranger les éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : aligner les éléments choisis
+  sur six repères — les quatre bords et les deux axes de ce qui les entoure —, les répartir, leur donner la même largeur
+  ou la même hauteur ; un élément seul se centre dans la fenêtre. Dans une vue web comme sur la face-avant d'un VI, qui
+  n'avait rien pour ranger, et qui y gagne le cadre de sélection tracé à la souris. C'est le deuxième lot de la demande
+  du 28 décembre. Essayé sous Linux dans Chromium ; ni dans Edge, ni sous un vrai Windows.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -487,9 +492,11 @@ Demandé le 28 décembre à 20 h 26 (temps universel), avec deux images — « J
 d'enrichir nos IHM avec des dials, des barre graphes, des tab ou l'on a des onglets du contenus, un tableurs, des tree,
 differents types de switch etc... ». Son message, bien plus large, est en entier dans `docs/face-avant.md`, avec les six
 lots qui lui ont été annoncés à 20 h 34 et ce qui a été tranché sans lui (décisions 84 à 98). Ceci est le premier de ces
-lots : ce que montre son image. Les cinq autres — ranger, l'apparence et l'état, les onglets à contenu et les panneaux,
-la barre de menus, le tableur et l'arbre — sont dans `docs/feuille-de-route.md` (lot 5). Fait sur une branche, sans
-changer le numéro de version :
+lots : ce que montre son image. Le deuxième, ranger, a sa section juste après celle-ci ; les quatre autres —
+l'apparence et l'état, les onglets à contenu et les panneaux, la barre de menus, le tableur et l'arbre — sont dans
+`docs/feuille-de-route.md` (lot 5). Fait sur une branche, sans changer le numéro de version, et dans `main` depuis le
+28 décembre à 23 h 11 (temps universel) : il l'a fusionné douze minutes après l'ouverture de la pull request, sans rien
+écrire :
 - **huit formes de plus**, pour la face-avant d'un VI comme pour une vue web. Pour l'indicateur d'un nombre : un
   **cadran** à aiguille — un arc de 240°, ouvert vers le bas, sa valeur et son unité au centre —, un **réservoir**, un
   **thermomètre**, un **grand afficheur** — la valeur en grands chiffres, son unité à côté. Pour sa commande : un
@@ -591,6 +598,96 @@ pour un cadran, un champ pour un bouton rotatif, un bouton pour un interrupteur 
 commencer, retirée pour ne pas l'attendre. Les décisions 84 à 98 de `docs/face-avant.md` ; ce qui pèse le plus : l'ordre
 des lots ; les formes retenues et leur dessin, d'après son image ; le point des nombres ; une barre qui change de
 couleur d'un coup à son seuil ; une barre d'avant qui reste sans graduations tant qu'on ne les demande pas.
+
+## Après la 0.62, pas encore dans une version : ranger les éléments d'une IHM
+
+La fin de sa demande du 28 décembre à 20 h 26 (temps universel) — « Il faudrait également avoir différentes action pour
+ranger les items sur les vues de l'IHM comme un aligner en X une selection d'item etc... » —, et le deuxième des six
+lots qui lui ont été annoncés. Le lot lui a été dit à 23 h 13, sitôt le premier fusionné, avec deux choix à corriger ;
+il n'y a pas répondu avant la livraison (`docs/face-avant.md`, où son message et l'annonce sont en entier, et les
+décisions 137 à 146). Fait dans la nuit du 28 au 29 décembre, sur une branche, sans changer le numéro de version :
+- **six repères pour aligner**, où une vue web en avait quatre : les bords gauche, droit, haut et bas de ce qui entoure
+  les éléments choisis, et ses deux axes — « Centrer en X » les range l'un sous l'autre, leurs centres sur une même
+  verticale ; « Centrer en Y », côte à côte ;
+- **« Même largeur », « Même hauteur »** : la plus grande des tailles choisies — LabVIEW offre aussi la plus petite,
+  et une taille écrite ; ce lot n'a que la plus grande. La hauteur, pour ceux-là seuls dont elle se règle — un graphe,
+  un cadran, un réservoir, une liste, un cadre —, un champ ou un bouton gardant la leur ;
+- **un élément seul se centre dans la fenêtre** : celle de la vue web ; sur une face-avant, la zone que montre la fenêtre
+  du programme, quand cette face-avant est son IHM — sinon elle n'a pas de fenêtre, et un élément seul n'a rien à quoi
+  se ranger ;
+- **la face-avant d'un VI range ses éléments**, ce qu'elle ne savait pas faire : aligner, répartir, donner la même
+  taille, en mode « Modifier ». Elle y gagne le **cadre de sélection** tracé sur le fond de la feuille — avec Maj, il
+  ajoute au choix ; un simple clic sur le fond ne choisit plus rien —, et le clic droit sur un élément le choisit.
+  Ranger y fixe la place de tous les éléments que la feuille rangeait d'office, choisis ou non : sans cela ses colonnes
+  se refaisaient autour des éléments rangés, et ce qu'on n'avait pas choisi bougeait (vu en l'essayant : un indicateur
+  sautait de 210 pixels). « Tout remettre en place », au clic droit sur la feuille, les rend à leurs colonnes ;
+- **ce qu'on a rangé le reste quand on le déplace** : à la souris, l'élément qu'on tire vient sur la grille, et les
+  autres le suivent du même pas ; aux flèches, sur une face-avant, c'est le coin de ce qui est choisi qui y vient.
+  Jusqu'ici un déplacement ramenait chaque élément à la grille de son côté : sans effet tant que tous y étaient, cela
+  défaisait de quelques pixels un centrage, ou une répartition, que la vue web avait depuis le 27 décembre. Vu en
+  relisant le lot, après sa première passe d'essais, et changé des deux côtés (`stepOnGrid`, `web/js/viewgeom.js`) ;
+- **aux quatre mêmes endroits des deux côtés, sous les mêmes noms** : « Aligner… » dans la barre, « Aligner » au clic
+  droit, les boutons « Ranger » de la fiche de plusieurs éléments, et « Aligner », « Répartir », « Même taille » au menu
+  « Édition » — qui, sur une face-avant en « Modifier », sait aussi tout sélectionner et supprimer la sélection. Une
+  ligne est grisée quand elle n'aurait rien à faire ; un geste qui ne change rien n'ajoute pas de pas à « Annuler » ;
+- **un seul calcul** (`web/js/viewgeom.js` : `aligned`, `sized`, `spread`) et une seule liste des lignes de menu
+  (`arrangeGroups`), pour l'éditeur d'une vue et pour la face-avant ;
+- **le modèle ne change pas** : des `x`, `y`, `w`, `h`, que l'outil d'avant lit. Ni le cœur (`src/`), ni le runtime
+  (`resources/`), ni le format des VI, ni celui d'une vue ne bougent ; pas d'exemple ni de suite de plus : 46 exemples,
+  188 suites. L'aide (« Face-avant », « Vue web ») et le mode d'emploi (`README.md`, « Ranger les éléments ») le
+  disent.
+
+**Vérifié** (dans la nuit du 28 au 29 décembre, sous Linux, Chromium) : chaque geste a d'abord été joué à la main dans
+l'éditeur, par des scripts jetables, sans erreur dans la console de la page — sur une face-avant : le cadre de
+sélection, Maj, le clic sur le fond ; « Aligner… » et ses dix lignes ; aligner à droite, centrer, annuler et rétablir
+d'un coup ; les boutons de la fiche ; le clic droit qui choisit ; répartir ; le menu « Édition » ; la même hauteur sur
+un bouton rotatif, un cadran et un réservoir, la même largeur sur tous ; un bouton centré dans une zone de 540 × 420
+posée à 20, 10 (il vient à 230, 203) ; dans une vue : un élément centré dans une fenêtre de 640 × 480 (à 260, 223),
+deux annulations qui rendent l'onglet non modifié, centrer, même largeur, même hauteur sur des cadres, le modèle
+enregistré. Les deux éditeurs ont été regardés dans le thème clair et dans le thème sombre.
+Deux passes ont tourné sur une copie figée de l'arbre, chacune de seize suites : les essais sous Node
+(`tests/test_editeur.py`) et les quinze suites de l'éditeur qui dessinent une face-avant, une vue ou leurs menus
+(`test_ui_face_avant.py`, `test_ui_vue_dessinee.py`, `test_ui_vue_apercu.py`, `test_ui_vue_ecrans.py`,
+`test_ui_vue_style.py`, `test_ui_vue_reprise.py`, `test_ui_vue_web.py`, `test_ui_interface.py`, `test_ui_structures.py`,
+`test_ui_elements.py`, `test_ui_graphes.py`, `test_ui_globales_ihm.py`, `test_ui_chemins.py`, `test_ui_ihm.py`,
+`test_ui.py`) — 189 essais.
+La première, sur l'arbre de 23 h 37 : 185 essais passent, un est sauté (il lui faut un écran et `openbox`), trois
+échouent. Deux écrivaient en entier le menu d'un élément seul et les entrées actives du menu « Édition », que le lot
+change : ils ont été avancés. Le troisième, dans l'aperçu d'une vue, n'avait rien du lot : une touche F5 de l'essai qui
+ne rendait pas la main, la page pourtant rechargée — rejoué en boucle jusqu'à le faire revenir, compris, et corrigé
+dans l'essai (« Ce que le travail a appris », plus bas).
+Le lot a été relu pendant ce temps, et un défaut en est sorti : déplacer ensemble des éléments qu'on venait de centrer
+ramenait chacun à la grille, et défaisait le centrage de quelques pixels. Corrigé des deux côtés, avec ses contrôles
+sous Node et dans les deux essais du lot — joués aussi sur le code d'avant la correction, où ils échouent là.
+La seconde passe, sur l'arbre de 0 h 21, après cette correction : 187 essais passent, un est sauté, un échoue —
+`test_graphe_deroulant`, qui lisait le nombre de points d'un graphe à deux traces une image trop tôt (49 au lieu de
+60). Pour savoir si le lot y était pour quelque chose, l'instant où « Terminé » s'écrit et celui du dernier dessin du
+graphe ont été mesurés seize fois sur l'arbre du lot et seize fois sur `main` : la même fenêtre des deux côtés, de 1,5
+à 17 millisecondes, et la même lecture trop prompte (une fois sur seize avec le lot, deux fois sans lui). L'essai
+attend maintenant ce qu'il lit, à quatre endroits : rejoué trente fois sans échec, là où il échouait trois fois sur
+vingt-deux, puis sa suite en entier, 12 essais.
+L'arbre livré ne diffère de la seconde copie figée que par cet essai, l'embarquement et la documentation. Sur lui :
+`tests/test_embedded.py` et `tests/test_editeur.py` (5 essais) ; les deux essais du lot rejoués sur les ressources
+embarquées (`FILAIRE_DEV=0`) ; `tools/controles.sh`, sans remarque — zéro avertissement avec g++ et clang++, les
+branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox. Ranger n'a été vu que dans Chromium, sous Linux, à la souris : pas
+au doigt, sur un écran tactile. Les 64 autres suites de l'éditeur et celles du cœur n'ont pas été rejouées : le lot ne
+touche ni au cœur, ni au runtime, ni aux exemples. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** « Même largeur » et « Même hauteur » prennent la plus grande des tailles choisies : ni la plus petite, ni
+une taille écrite, que LabVIEW propose aussi. Plusieurs éléments s'alignent entre eux : ils ne se centrent pas ensemble
+dans la fenêtre, et ne s'alignent pas sur un de ses bords. Une place rangée est au pixel, pas à la grille de 10 : après
+« Centrer en X », un élément peut être à 65 ; déplacé seul, il revient sur la grille, et déplacé avec les autres il
+garde son écart. Sur une face-avant, ranger fixe la place de tous les éléments, et un élément seul ne se centre que si
+la face-avant est l'IHM du programme. Pas de raccourci au clavier pour ranger. Après un bouton « Ranger » de la fiche, le
+clavier est dans la fiche : Échap et les flèches ne vont à la feuille qu'après un clic sur elle — c'était déjà ainsi
+pour tout bouton d'une fiche. L'ordre de tabulation, qu'une vue web règle, n'existe pas sur une face-avant : ce n'est
+pas de ce lot. La fenêtre de bureau, faite à part, lit les mêmes places : il n'y a rien à y faire pour ce lot.
+**Choisi sans lui, et modifiable** : les décisions 137 à 146 de `docs/face-avant.md`. Les deux qui lui ont été dites à
+23 h 13 : « Même largeur » prend la plus grande ; un élément seul se centre dans la fenêtre. Et celles qu'il n'a pas
+vues : la hauteur ne s'égalise que là où elle se règle ; ranger sur une face-avant fixe toutes les places ; le clic
+droit choisit l'élément ; une place rangée est au pixel, et un groupe qu'on déplace suit d'un seul pas l'élément
+qu'on tire — ce qui change un geste d'avant le lot.
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -767,6 +864,12 @@ donne sous un vrai Windows.
   image écrit une virgule ; une barre prend d'un coup la couleur de la zone où est sa valeur ; un cadran ne se règle pas,
   c'est le bouton rotatif qui règle. Et avant les lots suivants : ce qu'il attend d'un panneau « à la façon d'un
   labwindows/CVI », ce que fait une entrée de la barre de menus, et quelles données montrent le tableur et l'arbre.
+- **Ranger les éléments** (nuit du 28 au 29 décembre), deuxième lot de la même demande, annoncé à 23 h 13 et fait sans
+  sa réponse. À essayer chez lui, dans Edge : sur une face-avant en « Modifier », le cadre de sélection et « Aligner… » ;
+  dans l'onglet « Vue web », « Centrer en X », « Même largeur », un élément seul centré dans la fenêtre. Ce qui a été
+  choisi sans lui, à lui dire (`docs/face-avant.md`, décisions 137 à 146) ; ce qui pèse le plus : « Même largeur » et
+  « Même hauteur » prennent la plus grande taille ; sur une face-avant, ranger fixe la place de tous les éléments ;
+  plusieurs éléments déplacés ensemble gardent leurs écarts, au lieu de revenir chacun à la grille.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -793,11 +896,25 @@ donne sous un vrai Windows.
   (et une seconde fois quand l'analyse du VI revient) ; un graphe se dessine à l'image suivante. Les rares échecs
   isolés des suites `test_ui_*` sont souvent des lectures trop promptes — pas toujours : celui de la complétion,
   pris pour tel à la 0.61, était un vrai défaut de l'éditeur (0.62). Avant d'ajouter une attente, rejouer l'essai
-  en boucle avec le journal des événements de la page, et comprendre.
+  en boucle avec le journal des événements de la page, et comprendre. Et attendre *ce* qu'on lit, pas ce que la page
+  disait déjà : après une exécution, `test_graphe_deroulant` attendait « deux traces », que le graphe montrait depuis
+  le début, puis lisait son nombre de points — or « Terminé » s'écrit une image avant le dernier dessin du graphe, et
+  il en lisait 49 au lieu de 60, trois fois sur vingt-deux (lot « ranger » ; mesuré de même sur `main` : la fenêtre va
+  jusqu'à 17 millisecondes). Quand un échec de ce genre paraît venir d'un changement, mesurer la fenêtre avec et sans
+  lui tranche plus vite que de compter des échecs rares.
 - **Un échec vu une seule fois se fait revenir avant d'être classé.** Celui des boîtes de dialogue sous Wine (0.62) ne
   revenait pas en rejouant l'essai ; il est revenu une fois sur vingt-cinq dès que la machine a été chargée, et une copie
   instrumentée du runtime a montré un fil créé qui ne partait jamais : un défaut de la bibliothèque de fils de MinGW-w64.
   « C'est Wine » se prouve comme le reste.
+- **Une touche qui recharge une page se tient jusqu'à son retour.** `press("F5")` dans la page de l'aperçu d'une vue
+  n'a pas rendu la main, une fois, dans une passe du lot « ranger » : trente secondes, et l'essai échouait. Rejoué
+  seul, il passait douze fois sur douze, et sa suite six fois sur six ; soixante fois de suite dans un même navigateur,
+  il est revenu une fois — et le journal de l'aperçu montrait alors la page rechargée et présentée de nouveau : le
+  geste avait fait son effet, c'est la touche de l'essai qui attendait. La page se recharge dès l'appui ; le
+  relâchement part vers une page qui s'en va, et c'est très probablement sa réponse que Playwright attendait en vain —
+  le journal du protocole ne l'a pas montré : avec lui, 150 rejouées sans échec. L'essai tient maintenant la touche
+  (`keyboard.down`), attend la page, puis relâche : 220 rejouées sans échec (`tests/test_ui_vue_apercu.py`,
+  `test_le_clavier_dans_la_page_de_l_apercu`). Ni l'aperçu ni le lot n'étaient en cause.
 - **`node --check` ne voit pas les fautes des modules de l'éditeur** (il a laissé passer un `let` en double) : c'est
   ESLint qui tranche (`tools/eslint.config.mjs`).
 - **Les branches Windows se compilent ici contre un faux Windows** (`tests/winstub`) : cela attrape les fautes de

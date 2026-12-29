@@ -145,3 +145,10 @@ et la barre de menus comme la barre d'état sont des modules à part.
   « Affichage », le sous-onglet « Aperçu » avec les autres ; à « Exécution », « Aperçu de la vue web, sans compiler ».
   Dans la fenêtre d'aide, une ligne met en chasse fixe ce qui est entre accents graves, comme le faisait déjà un
   paragraphe : vingt-huit lignes, dans quatre sujets, montraient l'accent lui-même.
+- **Ce que « ranger les éléments » met aux menus** (nuit du 28 au 29 décembre ; le deuxième lot de sa demande du
+  28 décembre : `docs/face-avant.md`, décisions 137 à 146). À « Édition », sur l'onglet « Vue web » : « Même taille »,
+  après « Aligner » et « Répartir », et « Aligner » s'y ouvre dès qu'un élément est choisi — seul, il se centre dans la
+  fenêtre. Et, pour la première fois, le menu agit sur la face-avant d'un VI qu'on dispose (« Modifier ») : « Tout
+  sélectionner » et « Supprimer la sélection », que ses touches faisaient déjà, et « Aligner », « Répartir », « Même
+  taille », au bas du menu (`faceEdit`, `face.js`). Un sous-menu est grisé quand aucune de ses lignes n'aurait rien à
+  faire. Pas de raccourci au clavier pour ranger. Choisi sans lui.

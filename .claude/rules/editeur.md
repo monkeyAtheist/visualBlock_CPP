@@ -78,9 +78,18 @@ paths:
   qui ne désigne aucun écran — sont écrites au § 6 : un autre dessin de la même vue les suit, et on ne les change pas
   sans le dire. Une clé d'écran de plus se dit dans le cœur (`src/view.cpp`), dans `viewsheet.js`, dans `viewpage.js` et
   dans l'aide. Les essais : `tests/test_ui_vue_ecrans.py`, `tests/test_vue_ecrans.py`.
-- `simulation.js`, `viewgeom.js` (répartir, l'ordre de lecture) et `scale.js` (l'échelle d'un élément gradué)
-  n'importent rien ; `viewpage.js` ne prend à `scale.js` que la couleur d'un texte ; aucun ne touche à la page :
-  `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
+- Ranger les éléments choisis — les aligner, les répartir, leur donner la même taille — se calcule dans `viewgeom.js`,
+  pour l'éditeur d'une vue (`designer.js`) comme pour la face-avant d'un VI (`face.js`). `arrangeGroups` y fait aussi les
+  lignes des menus : la barre, le clic droit, la fiche (`arrangeButtons`, `fields.js`) et le menu « Édition »
+  (`arrangeMenus`, `menubar.js`) viennent d'elles, sous les mêmes noms — un geste de plus s'y ajoute une fois. Sur une
+  face-avant, `arrange` écrit avec le geste la place de tous les éléments que la feuille rangeait d'office (`.auto`),
+  choisis ou non : sans cela `fillSheet` refait ses colonnes autour d'eux, et ce qu'on n'a pas choisi bouge. Une place
+  rangée est au pixel : un geste qui déplace plusieurs éléments leur donne à tous le même pas (`stepOnGrid`), et ne
+  ramène pas chacun à la grille, ce qui déferait un centrage. Les essais : `tests/editeur.test.mjs`,
+  `tests/test_ui_face_avant.py`, `tests/test_ui_vue_dessinee.py`.
+- `simulation.js`, `viewgeom.js` (aligner, répartir, la même taille, l'ordre de lecture) et `scale.js` (l'échelle d'un
+  élément gradué) n'importent rien ; `viewpage.js` ne prend à `scale.js` que la couleur d'un texte ; aucun ne touche à
+  la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
   fichier, une clé, une ligne de code — se met entre accents graves.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.
