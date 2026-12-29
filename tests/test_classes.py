@@ -559,7 +559,7 @@ def test_format_28(tmp_path):
     assert lit("classes/Compteur/incrementer.vi.json")["format"] == 28
     assert lit("classes/Compteur/Constructeur.vi.json")["role"] == "constructor"
     with open(os.path.join(d, "Autre.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 49, "diagram": {"nodes": [], "wires": []}}, f)   # 48 : un panneau, des onglets sur la face-avant
+        json.dump({"format": 50, "diagram": {"nodes": [], "wires": []}}, f)   # 49 : une barre de menus sur la face-avant
     code, out = cli("check", d)
     assert "Autre.vi.json : format de VI plus récent que cette version de l'outil" in out, out
 

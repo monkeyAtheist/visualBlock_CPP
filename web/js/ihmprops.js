@@ -186,9 +186,10 @@ function ihmTargetSaid(node, doc) {
 }
 
 // Un décor dans une liste : son ID, puis ce qui y est écrit, pour le reconnaître (« Texte1 : Dans la plage », « Onglets1 :
-// Mesures, Réglages ») ; à défaut, ce qu'il est, dans les mots de la table.
+// Mesures, Réglages », « Menu1 : Fichier, Aide ») ; à défaut, ce qu'il est, dans les mots de la table.
 export function decorChoice(it) {
-  const written = it.kind === 'tabs' ? (it.pages || []).map((p) => p.title || p.id).join(', ') : String(it.text ?? '');
+  const titles = it.kind === 'tabs' ? it.pages : it.kind === 'menu' ? it.menus : null;
+  const written = titles ? titles.map((p) => p.title || p.id).join(', ') : String(it.text ?? '');
   const text = written.replace(/\s+/g, ' ').trim();
   return `${decorName(it)} : ${text ? (text.length > 32 ? text.slice(0, 31) + '…' : text) : table?.decors?.[decorKind(it)]?.a}`;
 }

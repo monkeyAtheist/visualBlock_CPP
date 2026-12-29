@@ -126,8 +126,8 @@ ECRIT_ECRANS = [({"element": "barre"}, {"dir": "choix"}), ({"element": "suite"},
 
 # Des éléments qui en contiennent d'autres (format 48 des VI, 5 d'une vue), le même banc deux fois. « reglages », un
 # panneau, tient un champ et un bouton ; « feuillets », des onglets posés hors de la fenêtre, tiennent un cadran et un
-# compteur. Sur la face-avant, les commandes du diagramme d'essai sont hors de la zone : les essais les règlent sans passer
-# par la fenêtre. La vue a de plus une barre de menus, dont les articles sont des couleurs : « couleur » reçoit leur nom.
+# compteur. Une barre de menus a pour articles des couleurs : « couleur » reçoit leur nom. Sur la face-avant, les commandes
+# du diagramme d'essai sont hors de la zone : les essais les règlent sans passer par la fenêtre.
 DEDANS = [{"id": "seuil", "var": "seuil", "in": "reglages", "x": 20, "y": 10, "w": 140},
           {"id": "tenir", "var": "tenu", "action": "switch-hold", "text": "Tenir", "in": "reglages", "x": 20, "y": 80},
           {"id": "cadran", "var": "jauge", "in": "feuillets", "page": "un", "x": 10, "y": 10},
@@ -135,22 +135,23 @@ DEDANS = [{"id": "seuil", "var": "seuil", "in": "reglages", "x": 20, "y": 10, "w
 CONTENEURS = [{"id": "reglages", "kind": "panel", "x": 20, "y": 40, "w": 280, "h": 220, "text": "Réglages"},
               {"id": "feuillets", "kind": "tabs", "x": 900, "y": 40, "w": 300, "h": 260, "pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}]}]
 FORMES = {"seuil": "field", "tenu": "button", "jauge": "gauge", "dehors": "field"}
+MENUS = {"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 640, "h": 30,
+         "menus": [{"id": "fond", "title": "Fond", "items": [{"id": "blue", "title": "Bleu"}, {"sep": True}, {"id": "green", "title": "Vert"}]}]}
 FACE_CONTENEURS = CONTENEURS + [{**{k: v for k, v in e.items() if k != "id"}, "style": FORMES[e["var"]]} for e in DEDANS] + [
-    {"var": "tours", "x": 20, "y": 300}, {"var": "stop", "x": 20, "y": 400}] + [
+    {**MENUS, "menuVar": "couleur"}, {"var": "tours", "x": 20, "y": 300}, {"var": "stop", "x": 20, "y": 400}] + [
     {"var": v["var"], "x": 1400, "y": 40 + 60 * k} for k, v in enumerate(LIEES)]
 VUE_CONTENEURS = {"format": 6, "window": {"title": "Des panneaux", "w": 640, "h": 480, "stop": "stop"}, "vars": LIEES,
                   "items": CONTENEURS + [{**e, "kind": FORMES[e["var"]]} for e in DEDANS] + [
-                      {"id": "menus", "kind": "menu", "x": 0, "y": 0, "w": 640, "h": 30, "var": "couleur",
-                       "menus": [{"id": "fond", "title": "Fond", "items": [{"id": "blue", "title": "Bleu"}, {"sep": True}, {"id": "green", "title": "Vert"}]}]},
-                      {"id": "tours", "kind": "field", "var": "tours", "x": 20, "y": 300, "w": 120},
+                      {**MENUS, "var": "couleur"}, {"id": "tours", "kind": "field", "var": "tours", "x": 20, "y": 300, "w": 120},
                       {"id": "arret", "kind": "button", "var": "stop", "x": 20, "y": 400, "text": "Arrêter"}]}
 
 
-def ecrit_conteneurs(sorte, barre=()):
+def ecrit_conteneurs(sorte):
     """Ce que le diagramme écrit : au panneau son titre, son fond, sa largeur, et s'il est grisé ; aux onglets leur place et
-    le côté de leur barre ; au bouton posé dans le panneau, son texte."""
+    le côté de leur barre ; au bouton posé dans le panneau, son texte ; à la barre de menus la taille de ses lettres, et si
+    elle est grisée."""
     return [({sorte: "reglages"}, {"text": "texte", "fill": "couleur", "w": "large", "dimmed": "drapeau"}), ({sorte: "feuillets"}, {"x": "gauche", "side": "choix"}),
-            ({"var": "tenu"}, {"text": "texte"}), *barre]
+            ({"var": "tenu"}, {"text": "texte"}), ({sorte: "menus"}, {"dimmed": "drapeau", "size": "entier"})]
 
 
 class Programmes:
@@ -167,7 +168,7 @@ class Programmes:
                 d = avec_ihm(projet(self.racine, {"Main": pilote(ecritures, elements)}, nom=nom), {"on": True, "title": "Banc des propriétés", "zone": zone, "stop": "stop"})
             else:
                 ecritures, modele = {"Vue": (ECRIT_VUE, VUE), "Ecrans": (ECRIT_ECRANS, ECRANS),
-                                     "VueConteneurs": (ecrit_conteneurs("element", [({"element": "menus"}, {"dimmed": "drapeau", "size": "entier"})]), VUE_CONTENEURS)}[nom]
+                                     "VueConteneurs": (ecrit_conteneurs("element"), VUE_CONTENEURS)}[nom]
                 d = vue(projet(self.racine, {"Main": pilote(ecritures)}, nom=nom), modele, {})
             code, out = cli("check", d)
             assert code == 0 and "avertissement" not in out, out[-3000:]
@@ -701,13 +702,12 @@ def test_un_conteneur_entre_dans_la_fenetre_avec_ce_qu_il_contient(panneaux):
     expect(boite("cadran").locator(".fe-dial-value")).to_have_text("10")
 
 
-def test_une_barre_de_menus_reglee_vit_encore(programmes, fenetre):
+def test_une_barre_de_menus_reglee_vit_encore(panneaux):
     """Le diagramme change la taille des lettres d'une barre de menus : ses menus se déroulent toujours, et l'article choisi
     dit son nom à la variable. Il la grise pendant qu'un menu est déroulé : le menu se referme sans rien choisir. Rendue,
     elle se sert comme avant."""
-    i, page = fenetre(programmes["VueConteneurs"], 640, 480)
-    expect(element(page, "tours").locator("output")).not_to_have_text("0")
-    barre = element(page, "menus")
+    i, page, boite = panneaux
+    barre = boite("menus")
     ok(i.regle("entier", 22))
     ok(i.regle("ecrire", True))
     expect(barre.locator(".fd-menu-title")).to_have_css("font-size", "22px")
@@ -1745,10 +1745,13 @@ def test_l_aspect_du_noeud(app):  # noqa: F811
     page.locator("#palette-search").fill("")
 
 
-# Sur la face-avant : un panneau titré, un autre qui ne l'est pas, des onglets dont le second n'a pas de titre. Dans une vue
-# web : un panneau, des onglets, une barre de menus, une image, un bloc de HTML.
+# Sur la face-avant : un panneau titré, un autre qui ne l'est pas, des onglets dont le second n'a pas de titre, une barre de
+# menus, une autre qui n'en a pas encore. Dans une vue web : un panneau, des onglets, une barre de menus, une image, un bloc
+# de HTML.
 DECORS_VISES = [{"id": "d3", "kind": "panel", "x": 580, "y": 10, "w": 200, "h": 120, "text": "Réglages"}, {"id": "d4", "kind": "panel", "x": 580, "y": 150, "w": 200, "h": 100},
-              {"id": "d5", "kind": "tabs", "x": 580, "y": 270, "w": 240, "h": 120, "pages": [{"id": "un", "title": "Mesures"}, {"id": "total"}]}]
+              {"id": "d5", "kind": "tabs", "x": 580, "y": 270, "w": 240, "h": 120, "pages": [{"id": "un", "title": "Mesures"}, {"id": "total"}]},
+              {"id": "d6", "kind": "menu", "x": 580, "y": 410, "w": 240, "h": 30, "menus": [{"id": "fichier", "title": "Fichier", "items": [{"id": "ouvrir"}]}, {"id": "aide"}]},
+              {"id": "d7", "kind": "menu", "x": 580, "y": 460, "w": 240, "h": 30}]
 VUE_VISEE = {"window": {"w": 700, "h": 480}, "items": [
     {"id": "commandes", "kind": "panel", "x": 20, "y": 40, "w": 200, "h": 120, "text": "Commandes"},
     {"id": "vues", "kind": "tabs", "x": 240, "y": 40, "w": 300, "h": 200, "pages": [{"id": "a", "title": "A"}]},
@@ -1757,25 +1760,26 @@ VUE_VISEE = {"window": {"w": 700, "h": 480}, "items": [
 
 
 def test_l_aspect_d_un_noeud_qui_vise_un_conteneur(app):  # noqa: F811
-    """Un panneau, des onglets d'une face-avant ont leur ID d'office — « Panneau1 », « Onglets1 » —, que le nœud qui les vise
-    écrit, et leur pictogramme ; la liste de ce qu'on vise les fait reconnaître à leur titre, à ceux de leurs onglets, à
-    défaut à ce qu'ils sont. Ceux d'une vue web, et sa barre de menus, ont les mêmes pictogrammes. Aucun ne se confond avec
-    un autre, et tous tiennent dans l'onglet."""
+    """Un panneau, des onglets, une barre de menus d'une face-avant ont leur ID d'office — « Panneau1 », « Onglets1 »,
+    « Menu1 » —, que le nœud qui les vise écrit, et leur pictogramme ; la liste de ce qu'on vise les fait reconnaître à
+    leur titre, à ceux de leurs onglets ou de leurs menus, à défaut à ce qu'ils sont. Ceux d'une vue web ont les mêmes
+    pictogrammes. Aucun ne se confond avec un autre, et tous tiennent dans l'onglet."""
     srv, page = app
     labo(srv, page, [prop("K", 300, 240, ["text"], {"decor": "d3"}), prop("O", 300, 300, ["side"], {"decor": "d5"}), prop("T", 300, 360, ["text"], {"decor": "d1"}),
-                     prop("C", 480, 240, ["text"], {"decor": "d2"})], face_=LABO_FACE + DECORS_VISES)
+                     prop("C", 480, 240, ["text"], {"decor": "d2"}), prop("M", 480, 300, ["dock"], {"decor": "d6"})], face_=LABO_FACE + DECORS_VISES)
     expect(titre(page, "O")).to_have_text("Onglets1")
-    assert {nid: (peint(page, nid)["ecrit"], *signe(page, nid)) for nid in "KO"} == {
-        "K": (["Panneau1", "Texte"], "panel", "decor"), "O": (["Onglets1", "Barre d'onglets"], "tabs", "decor")}
+    assert {nid: (peint(page, nid)["ecrit"], *signe(page, nid)) for nid in "KOM"} == {
+        "K": (["Panneau1", "Texte"], "panel", "decor"), "O": (["Onglets1", "Barre d'onglets"], "tabs", "decor"), "M": (["Menu1", "Bord"], "menu", "decor")}
     titre(page, "K").click()
     expect(page.locator("#inspector .insp-kind")).to_have_text("Décor « Panneau1 »")
-    assert choix(page, "ihmprop-target") == ["Texte1 : Mesure", "Cadre1 : un cadre", "Panneau1 : Réglages", "Panneau2 : un panneau", "Onglets1 : Mesures, total"]
+    assert choix(page, "ihmprop-target") == ["Texte1 : Mesure", "Cadre1 : un cadre", "Panneau1 : Réglages", "Panneau2 : un panneau", "Onglets1 : Mesures, total",
+                                                "Menu1 : Fichier, aide", "Menu2 : une barre de menus"]
     inspector(page, "ihmprop-target").select_option("d5")
     expect(titre(page, "K")).to_have_text("Onglets1")
     inspector(page, "ihmprop-target").select_option("d4")
     expect(titre(page, "K")).to_have_text("Panneau2")
     expect_no_error(page)
-    traces = {signe(page, nid)[0]: peint(page, nid) for nid in "KOTC"}
+    traces = {signe(page, nid)[0]: peint(page, nid) for nid in "KOTCM"}
     # Dans une vue web : par leur ID, celui de leur fiche.
     visent = [prop(nid, 300, 240 + 60 * k, ["=dimmed"], {"element": ident}) for k, (nid, ident) in enumerate((("K", "commandes"), ("O", "vues"), ("M", "barre"), ("I", "logo"), ("H", "bloc")))]
     labo(srv, page, visent, modele=VUE_VISEE, nom="Fenetre")
@@ -1783,7 +1787,7 @@ def test_l_aspect_d_un_noeud_qui_vise_un_conteneur(app):  # noqa: F811
     idle(page)
     assert {nid: signe(page, nid) for nid in "KOMIH"} == {"K": ("panel", "decor"), "O": ("tabs", "decor"), "M": ("menu", "decor"), "I": ("image", "decor"), "H": ("html", "decor")}
     vus = {signe(page, nid)[0]: peint(page, nid) for nid in "KOMIH"}
-    assert all(vus[nom]["trace"] == traces[nom]["trace"] for nom in ("panel", "tabs"))
+    assert all(vus[nom]["trace"] == traces[nom]["trace"] for nom in ("panel", "tabs", "menu"))
     traces.update(vus)
     assert len({vu["trace"] for vu in traces.values()}) == len(traces) == 7, traces
     for nom, vu in traces.items():

@@ -151,6 +151,14 @@ paths:
   La fenêtre de bureau rejoue ses gestes un à un (`resources/desktop_transport.cpp` : `unroll`, `menuKeys`, `pickLine`,
   `closeMenu`, d'après `wireMenu`) : qui en change un change l'autre, et rejoue `tests/test_vue_bureau.py`. Les essais :
   `tests/test_ui_vue_menus.py`, `tests/test_vue_menus.py`.
+  **Sur une face-avant** (format 49 des VI ; § 4 et § 6, « Une barre de menus sur la face-avant ») : la même barre. Ce
+  que les deux éditeurs en font est dans `menuedit.js`, à qui `designer.js` et `face.js` disent ce qui leur est propre
+  (`menuHost`) : un réglage de plus s'y ajoute une fois. Tout geste de la face-avant passe par `changeFace` (`face.js`),
+  jamais par `doc.change` : une barre collée y est remise à son bord, et la variable qu'aucune barre, qu'aucun onglet ne
+  nomme plus s'en va si elle n'était là que pour eux. La variable de l'article s'appelle `menuVar`, une commande de
+  texte, montrée ou non (`articleTeller`, `sheet.js`). Une pièce peut n'être rien : la feuille d'un VI qui n'est pas
+  l'IHM du programme n'a pas de bord. Deux lectures disent la même règle et changent ensemble : `panelMenus`
+  (`src/model.cpp`), `settledMenus` (`doc.js`). Les essais : `tests/test_ui_face_menus.py`, `tests/test_face_menus.py`.
 - **La fenêtre de bureau d'une vue** (`window.kind` ; `desktop(page)`, `designer.js` ; `docs/architecture.md` § 9) est un
   réglage de la fiche de la vue, pas un autre onglet : le même canevas, la même palette. Ce qu'elle ne montre pas —
   `perso.css`, `perso.js`, un bloc de HTML, certaines images — se dit dans la fiche (`desktopNote`) et dans « Style » et

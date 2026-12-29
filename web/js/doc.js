@@ -31,7 +31,7 @@ import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
 import { DIRECTIVES } from './macrolist.js';
-import { holdersOf } from './sheet.js';
+import { holdersOf, dockOf, MENU_LINES } from './sheet.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur ; null tant que le projet n'est pas connu.
@@ -72,19 +72,62 @@ function normalizeVariable(v) {
 // Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
 // Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), celui d'une variable globale
 // du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame » ; « panel », « tabs », format
-// 48 ; « name », l'ID que l'utilisateur voit et règle). Sa place, sa taille et ses réglages s'écrivent tels quels ; ce
-// qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le cœur (model.cpp).
-const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs'];
+// 48 ; « menu », format 49 ; « name », l'ID que l'utilisateur voit et règle). Sa place, sa taille et ses réglages
+// s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le cœur
+// (model.cpp).
+const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs', 'menu'];
 const PAGES_MAX = 100;                                  // des onglets en ont cent au plus
 const BAR_SIDES = ['bottom', 'left', 'right', 'none'];  // la barre d'onglets ; en haut, d'office, ne s'écrit pas
+
+// Les menus d'une barre de menus sur une face-avant (format 49), comme le cœur les lit (panelMenus, model.cpp) : un
+// menu dit son nom, son titre, s'il est grisé, et ses articles, qui disent de même les leurs, ou { sep: true }. Un nom
+// qui ne convient pas ou qui sert déjà dans la barre, une ligne de trop sont écartés.
+function settledMenus(said) {
+  const names = new Set();
+  let lines = 0;
+  const entry = (x) => {
+    const id = x && typeof x.id === 'string' ? x.id : '';
+    if (lines >= MENU_LINES || !isItemName(id) || names.has(id)) return null;
+    names.add(id);
+    lines++;
+    return { id, ...(typeof x.title === 'string' && x.title ? { title: x.title } : {}), ...(x.dimmed === true ? { dimmed: true } : {}) };
+  };
+  const menus = [];
+  for (const m of Array.isArray(said) ? said : []) {
+    const menu = entry(m);
+    if (!menu) continue;
+    const rows = [];
+    for (const a of Array.isArray(m.items) ? m.items : []) {
+      if (a?.sep === true) {
+        if (lines >= MENU_LINES) break;
+        lines++;
+        rows.push({ sep: true });
+      } else {
+        const article = entry(a);
+        if (article) rows.push(article);
+      }
+    }
+    menus.push(rows.length ? { ...menu, items: rows } : menu);
+  }
+  return menus;
+}
 
 // Un panneau, des onglets sur une face-avant (format 48), comme le cœur les lit (model.cpp). Des onglets : leurs
 // « pages » — chacune un nom qui convient, une fois, cent au plus —, le côté de leur barre (« side »), la variable de
 // l'onglet montré (« pageVar »). Un élément : ce qui le contient (« in », l'identifiant d'un panneau ou d'onglets de
 // cette face-avant — ni lui-même, ni une boucle, ni plus de huit l'un dans l'autre : holdersOf) et, dans des onglets,
 // son onglet (« page », un des leurs). Ce qui ne tient pas est écarté.
+// Et une barre de menus (format 49) : ses « menus », le bord où elle se colle (« dock » ; en haut, d'office, ne s'écrit
+// pas), la variable qui reçoit le nom de l'article choisi (« menuVar »).
 function settleHolders(items) {
   for (const item of items) {
+    if (!item.var && !item.global && item.kind === 'menu') {
+      const menus = settledMenus(item.menus);
+      if (menus.length) item.menus = menus;
+      else delete item.menus;
+      if (dockOf(item) === 'top') delete item.dock;
+      if (typeof item.menuVar !== 'string' || !item.menuVar) delete item.menuVar;
+    }
     if (item.var || item.global || item.kind !== 'tabs') continue;
     const seen = new Set();
     const pages = [];
@@ -419,10 +462,9 @@ export class Doc {
     this.ihm = normalizeIhm(data?.panel?.ihm);
     // Sa commande d'arrêt : une variable du VI, ou une globale posée sur la face-avant.
     if (this.ihm?.stop && !this.variables.some((v) => v.id === this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
-    // De même la variable de l'onglet montré, que des onglets de la face-avant nomment (format 48).
-    for (const it of this.panel) {
-      if (it.pageVar && !this.variables.some((v) => v.id === it.pageVar) && !this.panel.some((x) => x.global === it.pageVar)) delete it.pageVar;
-    }
+    // De même la variable de l'onglet montré, celle de l'article choisi, que des onglets, une barre de menus de la
+    // face-avant nomment (formats 48 et 49).
+    this.dropStrayTellers((id) => this.variables.some((v) => v.id === id));
     // Ce que la vue en garde, et qui ne s'enregistre pas : la face montrée (le diagramme, ou la face-avant), le mode
     // (« use » : on s'en sert ; « edit » : on la dispose), les éléments choisis, les valeurs réglées et les valeurs lues.
     this.face = false;
@@ -445,6 +487,7 @@ export class Doc {
     this.facePages = new Map();   // des onglets -> l'onglet qu'ils montrent, sur la feuille qu'on dispose comme sur celle qui sert
     // Format 47 : élément -> les réglages que le diagramme lui a écrits pendant la dernière exécution (le nœud « Propriétés »)
     this.faceProps = new Map();
+    this.faceMenus = new Map();   // une barre de menus -> l'entrée que sa fiche règle, sur la feuille qu'on dispose (menuedit.js)
     this.faceRun = { state: 'idle' };
     this.faceDialog = null;      // la boîte de dialogue que le VI exécuté attend qu'on referme (0.61)
     this.faceAnswered = 0;       // la dernière à laquelle on a répondu
@@ -1195,9 +1238,16 @@ export class Doc {
     if (this.panel.length) this.panel = this.panel.filter(kept);
     // La commande d'arrêt de l'IHM (0.61) aussi.
     if (this.ihm?.stop && !used.has(this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
-    // Et la variable de l'onglet montré, que des onglets de la face-avant nomment (format 48).
+    // Et celle de l'onglet montré, celle de l'article choisi (formats 48 et 49).
+    this.dropStrayTellers((id) => used.has(id));
+  }
+
+  // Des onglets, une barre de menus de la face-avant oublient la variable qu'ils nomment quand elle n'est plus là : ni
+  // une du VI (has(identifiant)), ni une globale posée sur la face-avant.
+  dropStrayTellers(has) {
     for (const it of this.panel) {
-      if (it.pageVar && !used.has(it.pageVar) && !this.panel.some((x) => x.global === it.pageVar)) delete it.pageVar;
+      const key = it.var || it.global ? '' : { tabs: 'pageVar', menu: 'menuVar' }[it.kind];
+      if (key && it[key] && !has(it[key]) && !this.panel.some((x) => x.global === it[key])) delete it[key];
     }
   }
 
@@ -1225,8 +1275,8 @@ export class Doc {
     return item;
   }
 
-  // Un décor de plus : un texte, un cadre, un panneau, des onglets. « id », que rien ne montre, est ce que visent les nœuds ;
-  // « name » est l'ID que l'utilisateur voit, le nom de sa sorte et le premier numéro libre.
+  // Un décor de plus : un texte, un cadre, un panneau, des onglets, une barre de menus. « id », que rien ne montre, est ce
+  // que visent les nœuds ; « name » est l'ID que l'utilisateur voit, le nom de sa sorte et le premier numéro libre.
   addPanelDecor(kind, patch) {
     const free = (stem, taken) => {
       let k = 1;

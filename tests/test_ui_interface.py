@@ -837,6 +837,34 @@ def test_les_graphes_prennent_le_theme(app):  # noqa: F811
     page.wait_for_function(f"({FOND_DU_TRACE})() === '255,255,255'")
 
 
+# Les boutons d'une fiche, tels qu'ils se voient : leur texte, leur fond, leur bord, leur encre. Et ces mêmes couleurs, telles
+# que le thème les dit.
+BOUTONS = """() => { const dit = (n) => { const c = getComputedStyle(n); return [c.backgroundColor, c.borderTopColor, c.color]; };
+    const essai = document.createElement('span');
+    document.body.append(essai);
+    const theme = (encre) => { essai.style.cssText = `background: var(--surface); border: 1px solid var(--line); color: var(${encre})`; return dit(essai); };
+    const vu = { ordinaire: theme('--ink'), danger: theme('--err'),
+                 boutons: [...document.querySelectorAll('#inspector .insp-actions > button:enabled')].map((b) => [b.textContent, b.classList.contains('danger'), dit(b)]) };
+    essai.remove();
+    return vu; }"""
+
+
+def test_les_boutons_d_une_fiche_suivent_le_theme(app):  # noqa: F811
+    """Les boutons de la fiche d'un élément d'IHM sont ceux du reste de l'éditeur, dans les deux thèmes : le navigateur leur
+    donnait les siens, gris clair sous une encre claire dans le thème sombre. Celui qui retire garde son encre."""
+    srv, page = app
+    open_vi(page, "Banc", project="DemoFaceAvant")
+    page.locator("#btn-face").click()
+    page.locator("#face-edit").click()
+    page.locator(".face-sheet .face-item:not(.decor)").first.click(position={"x": 4, "y": 4})
+    expect(page.locator("#inspector .insp-actions > button.danger")).to_have_text("Retirer de la face-avant")
+    for theme in ("light", "dark"):
+        expect(page.locator("html")).to_have_attribute("data-theme", theme)
+        vu = page.evaluate(BOUTONS)
+        assert len(vu["boutons"]) >= 2 and all(couleurs == vu["danger" if danger else "ordinaire"] for _, danger, couleurs in vu["boutons"]), (theme, vu)
+        page.locator("#sb-theme").click()
+
+
 # --- rien ne déborde --------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("taille", VIEWPORTS, ids=lambda s: f"{s[0]}x{s[1]}")

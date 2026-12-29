@@ -278,7 +278,7 @@ export function dressHolder(box, item, o = {}) {
 // leur boîte, et sa taille. Ce sont les mesures de la feuille de style (« Un panneau, des onglets », style.css), que le
 // modèle fixe : une bordure de 1 px, ou celle qu'on règle ; la barre de titre d'un panneau, 28 px, ou la taille de ses
 // lettres plus 14 ; la barre d'onglets, 30 px en haut ou en bas — ou la taille des lettres plus 16 —, 120 px sur un côté.
-// Pour qui range sans attendre le dessin (une barre de menus collée à un bord : dockedRect).
+// Pour qui range sans attendre le dessin (une barre de menus collée à un bord : innerRoom).
 export function innerBox(item) {
   const tabs = item?.kind === 'tabs';
   const w = item?.w > 0 ? item.w : tabs ? 320 : 240;
@@ -296,18 +296,22 @@ export function innerBox(item) {
   const strip = side === 'none' ? 0 : Math.max(30, letters ? letters + 16 : 0);
   return box(b, b + (side === 'top' ? strip : 0), w - 2 * b, tall - strip - 2 * b);
 }
+// La pièce qu'il donne aux barres de menus qu'il tient (eachBarRoom) : cette taille, comptée de son propre coin, comme la
+// place de tout ce qu'on y pose.
+export const innerRoom = (item) => ({ ...innerBox(item), x: 0, y: 0 });
 
 // ------------------------------------------------------------------------------------------------------------------
 // Une barre de menus
 // ------------------------------------------------------------------------------------------------------------------
 //
-// Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). La barre (« menu ») est
-// un décor posé comme un autre, que l'éditeur colle à un bord (« dock » : en haut d'office, en bas, à gauche, à droite) :
-// couchée en haut ou en bas, debout sur un côté, et ses menus se déroulent vers l'intérieur. Elle dit ses menus
-// (« menus » : [{ id, title, dimmed, to, items }]) et chaque menu ses articles (« items » : [{ id, title, dimmed, to }],
-// ou { sep: true }, un séparateur) ; un menu sans article en est un lui-même : on le clique. Chaque nom ne sert qu'une
-// fois dans la barre. Choisir un article dit son nom : à la variable que la barre lie, une commande de texte, et à la
-// page (l'événement « filaire-menu »). « to », dans une vue qui a des écrans, mène en plus à l'un d'eux.
+// Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). La barre (« menu »)
+// est un décor posé comme un autre, que l'éditeur colle à un bord (« dock » : en haut d'office, en bas, à gauche, à
+// droite) : couchée en haut ou en bas, debout sur un côté, et ses menus se déroulent vers l'intérieur. Elle dit ses
+// menus (« menus » : [{ id, title, dimmed, to, items }]) et chaque menu ses articles (« items » : [{ id, title, dimmed,
+// to }], ou { sep: true }, un séparateur) ; un menu sans article en est un lui-même : on le clique. Chaque nom ne sert
+// qu'une fois dans la barre. Choisir un article dit son nom : à la variable que la barre lie, une commande de texte
+// (« var » dans une vue, « menuVar » sur une face-avant), et à la page d'une vue (l'événement « filaire-menu »).
+// « to », dans une vue qui a des écrans, mène en plus à l'un d'eux.
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
 export const dockOf = (item) => (DOCKS.includes(item?.dock) ? item.dock : 'top');
@@ -315,6 +319,8 @@ export const dockOf = (item) => (DOCKS.includes(item?.dock) ? item.dock : 'top')
 export const lyingDock = (dock) => dock === 'top' || dock === 'bottom';
 // Au plus, comme le cœur (kMaxMenuLines, src/view.cpp) : les menus d'une barre, leurs articles et leurs séparateurs.
 export const MENU_LINES = 200;
+// La marge d'une liste déroulée, en haut et en bas (.fd-menu-list, web/style.css).
+const MENU_PAD = 4;
 
 // Les menus d'une barre : ceux qui ont un nom, et leurs articles — ceux qui ont un nom, et les séparateurs —, dans
 // l'ordre. Un nom déjà pris dans la barre, par un menu ou par un article, écarte celui qui le reprend.
@@ -387,14 +393,15 @@ export function roomBeside(room, bar) {
 // Plusieurs barres collées au même endroit se rangent dans l'ordre où elles sont dessinées : la première prend tout son
 // bord, chacune des suivantes ce qui reste une fois collées les barres d'avant elle qu'on voit en même temps qu'elle —
 // une barre debout posée après la barre du haut commence sous elle. bars : les barres, dans l'ordre ; whole(bar) : ce
-// qui la tient, entier ({ w, h }) ; together(a, b) : se voient-elles ensemble, au même endroit ? visit(bar, room) reçoit
-// chaque barre avec sa pièce, la range s'il y a lieu, et dit si elle y est collée.
+// qui la tient, entier ({ x, y, w, h } ; x et y valent 0 sans rien dire), ou rien, là où elle n'a pas de bord où se
+// coller — une face-avant qui n'est pas l'IHM du programme ; together(a, b) : se voient-elles ensemble, au même
+// endroit ? visit(bar, room) reçoit chaque barre avec sa pièce, la range s'il y a lieu, et dit si elle y est collée.
 export function eachBarRoom(bars, whole, together, visit) {
   const docked = [];
   for (const bar of bars) {
     const all = whole(bar);
-    let room = { x: 0, y: 0, w: all.w, h: all.h };
-    for (const prev of docked) {
+    let room = all ? { x: Number(all.x) || 0, y: Number(all.y) || 0, w: all.w, h: all.h } : null;
+    for (const prev of room ? docked : []) {
       if (together(prev, bar)) room = roomBeside(room, prev);
     }
     if (visit(bar, room)) docked.push(bar);
@@ -511,17 +518,31 @@ export function wireMenu(box, item, pick) {
   for (const list of layered ? [] : lists()) list.classList.add('inline');
   let open = null;   // le titre du menu déroulé
 
+  // Donne le clavier à un titre ou à un article, sans que la page défile. Dans une liste plus haute que la fenêtre,
+  // l'article vient en vue ; au bout de la liste, sa marge avec lui.
+  const reach = (node) => {
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    const list = node.closest('.fd-menu-list');
+    if (!list) return;
+    const above = node.offsetTop - MENU_PAD;
+    const below = node.offsetTop + node.offsetHeight + MENU_PAD - list.clientHeight;
+    if (list.scrollTop > above) list.scrollTop = above;
+    else if (list.scrollTop < below) list.scrollTop = below;
+  };
   // Où se déroule la liste : contre son titre, vers l'intérieur ; retournée si elle sortait de la fenêtre, puis ramenée
-  // à son bord. Une page mise à l'échelle (une zone agrandie ou réduite) met la liste à la même échelle.
+  // à son bord. Une page mise à l'échelle (une zone agrandie ou réduite) met la liste à la même échelle ; ce qui la
+  // borne à la fenêtre — neuf dixièmes de sa largeur, de sa hauteur — en tient compte (« --m-scale », web/style.css).
   const place = (title, list) => {
+    // L'échelle se lit sur la barre, dont la taille est celle, entière, de son élément : la largeur d'un titre est
+    // celle de son texte, qui ne tombe pas sur un pixel.
+    const k = bar.offsetWidth > 0 ? bar.getBoundingClientRect().width / bar.offsetWidth : 1;
+    list.style.setProperty('--m-scale', String(Number(k.toFixed(4))));
     if (!layered) {
       placeInside(dock, title, list);
       return;
     }
     const r = title.getBoundingClientRect();
-    // L'échelle se lit sur la barre, dont la taille est celle, entière, de son élément : la largeur d'un titre est
-    // celle de son texte, qui ne tombe pas sur un pixel.
-    const k = bar.offsetWidth > 0 ? bar.getBoundingClientRect().width / bar.offsetWidth : 1;
     list.style.transform = Math.abs(k - 1) > 0.005 ? `scale(${Number(k.toFixed(4))})` : '';
     const w = list.offsetWidth * k;
     const tall = list.offsetHeight * k;
@@ -553,7 +574,7 @@ export function wireMenu(box, item, pick) {
     if (!list || title.disabled) {
       // Un titre sans liste, un article lui-même : ce qui était déroulé se referme, et il prend le clavier.
       close();
-      if (!title.disabled) title.focus({ preventScroll: true });
+      if (!title.disabled) reach(title);
       return;
     }
     if (open !== title) {
@@ -565,10 +586,11 @@ export function wireMenu(box, item, pick) {
       if (layered && list.isConnected) list.showPopover();
       else box.classList.add('unfolded');   // dans la boîte de la barre : devant ce qui est posé après elle
       place(title, list);
+      list.scrollTop = 0;   // une longue liste se déroule de son début, où qu'on l'ait laissée
     }
     const all = articles(list);
     const node = focus === 'first' ? all[0] : focus === 'last' ? all[all.length - 1] : null;
-    (node || title).focus({ preventScroll: true });
+    reach(node || title);
   };
   const stepFrom = (nodes, node, by) => (nodes.length ? nodes[(nodes.indexOf(node) + by + nodes.length) % nodes.length] : null);
 
@@ -584,7 +606,7 @@ export function wireMenu(box, item, pick) {
     // Un article — d'une liste, ou un menu qui n'en a pas : le menu se referme, et son titre reprend le clavier.
     const title = open;
     close();
-    if (title && node.classList.contains('fd-menu-item')) title.focus({ preventScroll: true });
+    if (title && node.classList.contains('fd-menu-item')) reach(title);
     pick(node.dataset.article, node);
   });
   // Un menu déroulé, la souris sur un autre titre : le sien se déroule — ou tout se referme, s'il n'a pas d'article.
@@ -611,22 +633,22 @@ export function wireMenu(box, item, pick) {
         // D'un titre à l'autre ; un menu était déroulé : celui du titre où l'on arrive l'est à son tour.
         const to = stepFrom(titles(), node, e.key === after ? 1 : -1);
         if (open && to) show(to);
-        else to?.focus({ preventScroll: true });
+        else reach(to);
       } else if (e.key === into && node.dataset.menu) show(node, dock === 'bottom' ? 'last' : 'first');
       else if (e.key === 'Escape' && open) close();
-      else if (e.key === 'Home') titles()[0]?.focus({ preventScroll: true });
-      else if (e.key === 'End') titles().pop()?.focus({ preventScroll: true });
+      else if (e.key === 'Home') reach(titles()[0]);
+      else if (e.key === 'End') reach(titles().pop());
       else done = false;
     } else {
       const list = node.closest('.fd-menu-list');
       const all = articles(list);
       const title = open;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') stepFrom(all, node, e.key === 'ArrowDown' ? 1 : -1)?.focus({ preventScroll: true });
-      else if (e.key === 'Home') all[0]?.focus({ preventScroll: true });
-      else if (e.key === 'End') all[all.length - 1]?.focus({ preventScroll: true });
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') reach(stepFrom(all, node, e.key === 'ArrowDown' ? 1 : -1));
+      else if (e.key === 'Home') reach(all[0]);
+      else if (e.key === 'End') reach(all[all.length - 1]);
       else if (e.key === 'Escape' || (!lying && e.key === back)) {
         close();
-        title?.focus({ preventScroll: true });
+        reach(title);
       } else if (lying && (e.key === before || e.key === after) && title) {
         // Sur une barre couchée, Gauche et Droite passent au menu voisin, déroulé lui aussi.
         const to = stepFrom(titles(), title, e.key === after ? 1 : -1);
@@ -639,16 +661,18 @@ export function wireMenu(box, item, pick) {
     }
   });
   // Le clavier quitte la barre pour autre chose : son menu se referme. Il n'est allé nulle part — un clic dans la liste
-  // sur un séparateur, sur un article grisé — : le menu reste déroulé, et son titre reprend le clavier.
+  // sur un séparateur, sur un article grisé —, ou à ce qui entoure la barre, la feuille de l'éditeur, qui le prend alors :
+  // le menu reste déroulé, et son titre reprend le clavier.
   bar.addEventListener('focusout', (e) => {
-    if (!open) return;
-    if (e.relatedTarget instanceof Node) {
-      if (!bar.contains(e.relatedTarget)) close();
+    const to = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+    if (!open || (to && bar.contains(to))) return;
+    if (to && !to.contains(bar)) {
+      close();
       return;
     }
     const title = open;
     queueMicrotask(() => {
-      if (open === title && !bar.contains(document.activeElement)) title.focus({ preventScroll: true });
+      if (open === title && !bar.contains(document.activeElement)) reach(title);
     });
   });
   const menu = { bar, close };
@@ -724,6 +748,13 @@ export function pageSaid(pages, type, value) {
 export function pageTeller(it, list) {
   const id = typeof it.item?.pageVar === 'string' ? it.item.pageVar : '';
   return (id && list.find((x) => !x.decor && x.v.id === id && saysPage(x.type))) || null;
+}
+// L'élément de la variable qui reçoit le nom de l'article choisi (« menuVar » d'une barre de menus) : une commande de
+// texte du VI, ou une variable globale posée en commande sur cette face-avant — même retirée de la feuille, elle vit.
+// Rien : la barre ne règle rien.
+export function articleTeller(it, list) {
+  const id = typeof it.item?.menuVar === 'string' ? it.item.menuVar : '';
+  return (id && list.find((x) => !x.decor && x.control && x.type === 'string' && x.v.id === id)) || null;
 }
 
 // --- Graphes (0.60) ---
@@ -870,8 +901,9 @@ export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
   return null;
 }
 
-// La taille d'office d'un décor : celle d'un cadre, d'un panneau, d'onglets ; un texte prend celle de ses lettres.
-const decorSize = (kind) => (kind === 'frame' || kind === 'panel' ? { w: 240, h: 160 } : kind === 'tabs' ? { w: 320, h: 200 } : { w: 0, h: 0 });
+// La taille d'office d'un décor ; un texte prend celle de ses lettres.
+const DECOR_SIZES = { frame: { w: 240, h: 160 }, panel: { w: 240, h: 160 }, tabs: { w: 320, h: 200 }, menu: { w: 320, h: 30 } };
+const decorSize = (kind) => DECOR_SIZES[kind] || { w: 0, h: 0 };
 
 // Ce qui va être caché, ou grisé, rend ce qu'il tenait (settle). Rend vrai si le clavier y était.
 function letGo(node) {
@@ -991,6 +1023,7 @@ function bodyOf(it, list, o, els) {
     const was = o.live.facePages?.get(it.key) || '';
     return { node: holderNode(it.decor, it.item, told?.control ? said || was : was || said), handle: null };
   }
+  if (it.decor === 'menu') return { node: menuNode(it.item), handle: null };
   if (it.decor) {
     // Un texte sans rien garde de quoi le voir et le saisir ; celui que le diagramme a écrit se montre tel quel, même vide.
     const text = it.item.text || (it.decor === 'frame' || (it.written && 'text' in it.written) ? '' : 'Texte');
@@ -1036,18 +1069,22 @@ function placeBox(box, it) {
 // Rhabille un élément déjà dessiné, d'après d'autres réglages — ceux que le diagramme vient de lui écrire : son corps
 // est refait par le chemin de sa naissance, et sa boîte, qui reste, reprend sa taille, et sa place si elle est réglée.
 // Un panneau, des onglets gardent leur corps, où est posé ce qu'ils contiennent : leur titre, leur barre, leur apparence
-// sont refaits autour (dressHolder), et ce qu'ils contiennent n'en sait rien. Un élément que le diagramme grise ou cache
-// pendant qu'on s'en sert finit le geste comme s'il perdait le clavier, et ne le retrouve pas.
+// sont refaits autour (dressHolder), et ce qu'ils contiennent n'en sait rien ; une barre de menus garde le sien, qui vit
+// (wireMenu). Un élément que le diagramme grise ou cache pendant qu'on s'en sert finit le geste comme s'il perdait le
+// clavier, et ne le retrouve pas ; un menu déroulé se referme, sans rien choisir.
 // Ce qui tient à la boîte — ses poignées, le choix qu'on en a fait, sa place d'office — n'en sait rien non plus.
 function redress(e, it, list, o, els) {
   const at = list.indexOf(e.it);
   if (at >= 0) list[at] = it;
   const off = lookOf(it.props).off;
-  if (off) (o.leave || letGo)(e.box);
+  if (off) {
+    e.menu?.close();
+    (o.leave || letGo)(e.box);
+  }
   e.it = it;
   sizeBox(e.box, it);
   placeBox(e.box, it);
-  if (holds(it.decor)) {
+  if (holds(it.decor) || it.decor === 'menu') {
     dressHolder(e.box, it.item, { editing: !!o.editing });
     return;
   }
@@ -1062,6 +1099,19 @@ function redress(e, it, list, o, els) {
   refocus(node, focused);
 }
 
+// Fait vivre une barre de menus dessinée : l'article qu'on choisit dit son nom à la commande de texte qu'elle lie.
+// C'est un réglage comme un autre, chaque fois, même deux fois de suite le même article ; l'élément de cette commande
+// le montre, et des onglets que dit la même variable montrent l'onglet de ce nom.
+function wireBar(e, els, items, o) {
+  const told = articleTeller(e.it, items);
+  e.menu = wireMenu(e.box, e.it.item, (article) => {
+    if (!told) return;
+    o.onInput(told, { value: article });
+    els.get(told.key)?.handle?.set(article, false);
+    followPages(els, new Map([[told.v.id, article]]));
+  });
+}
+
 // Dessine les éléments sur la feuille, et les place. o : { live, fields, editing (leurs poignées), idle (rien ne tourne :
 // un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée), leave(nœud) (de quoi quitter
 // ce qu'on cache ou ce qu'on grise : keepKeyboard, dans la fenêtre d'un programme) } ; et, dans l'éditeur seulement,
@@ -1071,8 +1121,10 @@ function redress(e, it, list, o, els) {
 // D'onglets, un seul contenu se voit. Sur une feuille qui sert : celui que dit leur commande, si elle en dit un ; sinon
 // celui qu'ils montraient (live.facePages, où la feuille note chaque changement) ; sinon celui que dit leur indicateur ;
 // sinon le premier. Sur une feuille qu'on dispose : celui qu'ils montraient, sinon le premier.
-// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs),
-// redress(élément) (le rhabille) }.
+// Une barre de menus vit sur une feuille qui sert ; sur une feuille qu'on dispose, c'est l'éditeur qui en déroule un
+// menu (unfoldIn).
+// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs), menu
+// (pour une barre de menus qui vit : wireMenu), redress(élément) (le rhabille) }.
 export function fillSheet(sheet, items, o) {
   const els = new Map();
   sheet.replaceChildren();
@@ -1109,6 +1161,7 @@ export function fillSheet(sheet, items, o) {
   }
   for (const e of els.values()) {
     if (e.it.decor === 'tabs') wireTabs(e, els, list, o);
+    else if (e.it.decor === 'menu' && !o.editing) wireBar(e, els, list, o);
   }
   // Les éléments sans place : en colonne, les commandes à gauche et les indicateurs à droite, sous ceux qui y sont déjà.
   const taken = [...els.values()].filter((e) => e.box.parentNode === sheet && e.box.style.left).map((e) => rectOf(e.box));

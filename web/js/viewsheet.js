@@ -54,7 +54,7 @@ export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
 // montré — est dans sheet.js ; qui dessine une vue le prend ici.
 export { holds, pagesOf, pageIn, SIDES, sideOf, HOLD_DEPTH, holdersOf, holdChain, pageNodes, shownPage, showPage, dressHolder } from './sheet.js';
 // Une barre de menus : de même — ses menus, son bord, sa place quand elle y est collée, ce qui la fait vivre.
-export { DOCKS, dockOf, lyingDock, MENU_LINES, menusOf, unfolds, menuTitle, menuThickness, dockedRect, isDocked, roomBeside, eachBarRoom, innerBox, wireMenu, unfoldIn } from './sheet.js';
+export { DOCKS, dockOf, lyingDock, MENU_LINES, menusOf, unfolds, menuTitle, menuThickness, dockedRect, isDocked, roomBeside, eachBarRoom, innerBox, innerRoom, wireMenu, unfoldIn } from './sheet.js';
 // Ce qui est d'office sur tous les écrans d'une vue : une barre d'écrans, une barre de menus.
 export const onEveryScreen = (kind) => kind === 'nav' || kind === 'menu';
 // Un décor qui lie une variable : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui reçoit le

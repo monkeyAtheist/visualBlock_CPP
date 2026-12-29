@@ -706,6 +706,7 @@ def test_decors_et_variables_locales(app):
     feuille.click(button="right", position={"x": 620, "y": 60})
     entrees = [t.split("\n")[0] for t in page.locator(".menu .menu-item").all_inner_texts()]      # les graphes (0.60) disent en dessous ce qu'ils tracent
     assert entrees == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets",       # un panneau, des onglets : format 48
+                       "Ajouter une barre de menus",                                                                    # format 49
                        "Ajouter un graphe déroulant", "Ajouter un graphe", "Ajouter un graphe de signal", "Ajouter un graphe XY",
                        "Poser « seuil » en indicateur", "Poser « seuil » en commande", "Poser « mémo » en indicateur", "Poser « mémo » en commande", "Tout remettre en place"], entrees
     page.get_by_role("menuitem", name="Poser « mémo » en indicateur").click()

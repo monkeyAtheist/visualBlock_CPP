@@ -132,6 +132,14 @@ def montre(page, nom, de="vues"):
     expect(onglet(page, nom, de)).to_have_class(re.compile(r"\bon\b"))
 
 
+def tour_suivant(page):
+    """Attend que le diagramme ait lu ce qu'on vient d'écrire, et fini le tour où il ne le savait pas encore : « reçu »
+    recopie « saisie » à chaque tour. La première copie peut venir de ce tour-là, qui a parfois encore à écrire ; la
+    seconde vient d'un tour commencé après lui."""
+    for valeur in (1.5, 2.5):
+        page.evaluate("(x) => filaire.ecrire('saisie', x).then(() => essai.attendre('reçu', x))", valeur)
+
+
 def au_clavier(page):
     """Ce qui a le clavier dans la fenêtre : la balise, l'élément où elle est, et son onglet si c'est un bouton de la barre."""
     return page.evaluate("(() => { const a = document.activeElement; return [a.tagName, a.closest('.vue-item')?.id ?? '', a.dataset?.onglet ?? '']; })()")
@@ -313,7 +321,9 @@ def test_une_commande_numerique_dit_l_onglet(programmes, fenetre):
     # Le diagramme choisit : il écrit « demande » dans « étage ».
     page.evaluate("filaire.ecrire('demande', 1).then(() => filaire.ecrire('forcer', true))")
     montre(page, "courbes")
-    assert page.evaluate("filaire.ecrire('forcer', false).then(() => essai.attendre('étage', 1))") == 1
+    page.evaluate("filaire.ecrire('forcer', false)")
+    tour_suivant(page)                # sans quoi un tour qui a lu « forcer » vrai écrirait encore 1, par-dessus le 7
+    assert page.evaluate("essai.attendre('étage', 1)") == 1
     page.evaluate("filaire.ecrire('étage', 7)")
     assert page.evaluate("essai.attendre('étage', 7)") == 7 and onglets_lus(page)["montre"] == ["courbes"]
 

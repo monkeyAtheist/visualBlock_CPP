@@ -17,15 +17,15 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | | |
 | --- | --- |
 | Version | 0.62.0 (`src/util.cpp`, `CMakeLists.txt`) |
-| Format des VI | 48 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
+| Format des VI | 49 (`kViFormat`, `src/model.cpp`, qui en garde l'histoire) |
 | Blocs du catalogue | 526 (`resources/core.blocks.json`) |
 | Exemples | 51 (`examples/`) |
 | Sujets de l'aide | 52 (`web/js/help.js`) |
 | Cœur C++ | 51 fichiers, 39 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 61 fichiers, 51 000 lignes (`resources/`) |
 | Bibliothèques tierces | SDL 3.4.22 et Dear ImGui 1.93.1 (`tiers/`), pour la fenêtre de bureau d'une vue et pour elle seule ; ni l'outil ni les autres programmes n'en dépendent |
-| Éditeur | 68 fichiers, 41 000 lignes (`web/js/` : 66 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 203 suites pytest, un peu plus de 2 700 essais, 121 000 lignes ; cinq essais node (`tests/`) |
+| Éditeur | 69 fichiers, 42 000 lignes (`web/js/` : 67 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
+| Essais | 205 suites pytest, un peu moins de 2 800 essais, 122 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -1468,7 +1468,7 @@ un article : écrire son nom dans une variable, agir comme un bouton, ou l'un ou
 dans la même minute. Il n'avait répondu ni à l'une ni à l'autre quand la vue web a été faite (`docs/face-avant.md`, où
 la carte et l'annonce sont en entier, et les décisions 269 à 290) ; **il a répondu à la carte à 10 h 37, pendant qu'elle
 se vérifiait : écrire son nom dans une variable**, ce qui était fait. Fait le 29 décembre, sans changer le numéro de
-version, **pour la vue web ; la face-avant d'un VI suit** :
+version, **pour la vue web ; la face-avant d'un VI a suivi** (plus bas) :
 - **un élément de plus, la barre de menus**, sous « Décor » dans la palette, et au clic droit sur le fond : des menus,
   leurs articles, des séparateurs. Deux niveaux, sans sous-menus ; un menu sans article est lui-même un article ; deux
   cents lignes au plus par barre ;
@@ -1546,9 +1546,9 @@ et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint, 
 Popover n'a été joué qu'en retirant ses deux méthodes à Chromium (`test_sans_l_api_popover`). La fenêtre de bureau la
 dessine depuis le même jour (« la fenêtre de bureau d'une vue dessinée », plus haut). Les suites du cœur que le lot ne
 touche pas n'ont pas été rejouées. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
-**Limites.** Dans une vue web seulement : la face-avant d'un VI n'a pas encore de barre de menus. Deux niveaux, sans
-sous-menus ; deux cents lignes au plus par barre. Un article écrit son nom dans la variable de sa barre : il n'agit pas
-comme un bouton, et n'a ni case cochée, ni icône, ni raccourci, ni lettre soulignée. Un diagramme qui relit la variable
+**Limites.** La face-avant d'un VI a sa barre depuis (plus bas) ; pour une vue web : deux niveaux, sans sous-menus ;
+deux cents lignes au plus par barre. Un article écrit son nom dans la variable de sa barre : il n'agit pas comme un
+bouton, et n'a ni case cochée, ni icône, ni raccourci, ni lettre soulignée. Un diagramme qui relit la variable
 à chaque tour la vide après l'avoir lue : un choix arrivé entre les deux — quelques microsecondes — serait perdu ; une
 structure d'événements les reçoit tous. Rien ne grise, ne cache ni ne renomme un article pendant l'exécution. Une barre
 couvre ce qui est sous elle, sans pousser les autres éléments ; c'est l'éditeur qui la colle à son bord : dans la
@@ -1682,6 +1682,69 @@ fichiers sans rien dire, et n'y montre pas l'ID.
 élément lié à une variable est le nom de cette variable, plutôt qu'un second nom ; la croix, demandée pour ce nœud, vaut
 pour tous les nœuds à lignes ; un VI fermé s'ouvre, modifié, quand un élément qu'il vise change d'ID ; la fiche d'une
 vue web dit « ID » et non plus « Nom ».
+
+## Après la 0.62, pas encore dans une version : une barre de menus sur la face-avant d'un VI
+
+La seconde partie du cinquième lot. Sa demande du 28 décembre la veut — « l'idéal serait que tous cela soit sur les
+differents types d'IHM » —, l'annonce du 29 décembre à 8 h 23 (temps universel) la plaçait — « La vue web et la
+face-avant d'abord » —, et sa réponse de 10 h 37 vaut pour elle : un article écrit son nom dans une variable. Faite le
+29 décembre, sans changer le numéro de version (`docs/face-avant.md`, décisions 291 à 299) :
+- **la même barre que dans une vue** : ses menus, leurs articles, leurs séparateurs, son bord, le clavier, son état et
+  son apparence, et la même fiche. En « Modifier », « Ajouter une barre de menus » est au clic droit sur la feuille ; la
+  barre choisie déroule le menu qu'on règle, et un clic sur un titre ou sur une ligne le désigne. En « Utiliser », elle
+  vit ;
+- **l'article choisi écrit son nom dans une commande de texte de la face-avant** (« Variable de l'article choisi ») :
+  une variable du VI, ou une variable globale. Cette commande n'a pas à se voir : une locale ou une globale qui n'est pas
+  sur la face-avant y vient sans se montrer quand on la choisit, et s'en va avec la dernière barre qui la nomme ;
+  « Remettre », au clic droit sur la feuille, la montre. « Créer sa variable » en fait une neuve, avec sa lecture sur le
+  diagramme. Une variable qui n'est pas une commande de texte n'arrête rien : la fiche dit pourquoi elle ne reçoit rien ;
+- **pendant que le VI tourne, chaque choix arrive au diagramme**, deux fois de suite le même aussi, et une structure
+  d'événements les reçoit un par un ; quand il ne tourne pas, le choix règle la commande pour l'exécution suivante ;
+- **des onglets que dit la même variable suivent l'article** : c'est ce qui tient lieu de « Mène à », une face-avant
+  n'ayant pas d'écrans ;
+- **elle se colle au bord de la fenêtre du programme** quand cette face-avant en est l'IHM — la zone que ses réglages lui
+  donnent —, et au bord de l'intérieur d'un panneau, d'onglets. Sur la feuille d'un VI qui n'est pas l'IHM du programme,
+  il n'y a pas de bord : la barre reste où on la pose, et sa fiche le dit. « Ajuster aux éléments » laisse leur place aux
+  barres collées ;
+- **le modèle** : le format 49 des VI, pour un VI dont la face-avant a une barre et pour lui seul — `menus`, `dock`,
+  `menuVar` (`docs/architecture.md`, § 4, « Une barre de menus sur la face-avant »). Le cœur (`src/model.cpp`) écarte sans
+  un mot ce qui ne tient pas ; le C++ du runtime ne bouge pas, et la page d'un programme n'a pas un module de plus ;
+- **ce que les deux éditeurs font d'une barre est écrit une fois** : l'onglet « Vue web » avait ces gestes et cette
+  fiche ; ils sont passés dans `web/js/menuedit.js`, dont la face-avant se sert aussi. Les suites de la vue web tiennent
+  ce déplacement ;
+- **son ID**, « Menu1 » d'office, comme tout décor depuis ses retours du 29 décembre (plus haut) : un nœud « Propriétés »
+  la vise par lui, et règle pendant l'exécution son état et son apparence ; ses menus la font reconnaître dans la liste
+  des cibles ;
+- **deux suites de plus**, `tests/test_face_menus.py` (7 essais) et `tests/test_ui_face_menus.py` (13) : 205 suites. Ni
+  exemple ni sujet d'aide de plus : l'aide (« Face-avant », « IHM du programme ») et le mode d'emploi (`README.md`, « Une
+  barre de menus », dans « Face-avant ») le disent, avec une capture (`docs/face-menus.png`) ;
+- **des défauts d'affichage d'avant ce lot, corrigés avec lui** : dans le thème sombre, les boutons de la fiche d'un
+  élément d'IHM gardaient le gris du navigateur, sous une encre claire — ils sont maintenant ceux du reste de l'éditeur,
+  dans les deux thèmes — ; un geste parti du centre d'un bouton rotatif, ou de son ouverture, choisissait le texte de
+  ses graduations ; et, dans la page d'une vue web comme ici, un menu plus haut que la fenêtre en sortait quand la vue
+  était agrandie, l'article où menait le clavier y restait hors de vue, et de très grandes lettres faisaient des
+  articles plus hauts que ne le dit le format (`docs/face-avant.md`, décision 313).
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium). Réunie avec ses retours sur le nœud « Propriétés », 121 suites
+jouées sur une copie figée, les 87 de l'éditeur et 34 du cœur et du runtime : 1 123 essais passent, un échoue, un essai
+neuf dont la scène posait un champ sur la barre où il cliquait ; la scène corrigée, il passe. `tools/controles.sh` :
+sans remarque. Les suites du lot et leurs voisines, rejouées sur les ressources embarquées : 13 suites, 173 essais, dont
+un, neuf lui aussi, écoutait la page trop tard et manquait son premier réglage ; corrigé, rejoué cinq fois, il passe. Le
+C++ généré des 51 exemples, 1 007 fichiers, par l'outil d'avant et par celui-ci : seule la page de la fenêtre change
+(`fl_ihm_page.cpp`, dans les neuf exemples dont l'outil dessine la fenêtre). La feuille et la fiche regardées dans les
+deux thèmes.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox ; rien au doigt, sur un écran tactile. Une face-avant ne va pas dans
+une fenêtre de bureau. Les 84 autres suites n'ont pas été rejouées, et la chaîne complète (`tools/verifier.sh`, cinq
+heures) n'a pas été lancée.
+**Limites.** Celles de la barre d'une vue web, dites plus haut : deux niveaux, deux cents lignes, un article qui écrit
+son nom et ne fait rien d'autre, une barre qui couvre ce qui est sous elle. Et, sur une face-avant : pas de bord où se
+coller sur la feuille d'un VI qui n'est pas l'IHM du programme ; une barre ne se copie ni ne se duplique ; elle vient
+après les autres éléments dans l'ordre de tabulation ; pas d'exemple. Un VI qui a une barre de menus ne s'ouvre pas dans
+l'outil d'avant.
+**Choisi sans lui, et modifiable** : les décisions 291 à 299 de `docs/face-avant.md`. Ce qui pèse le plus : la commande
+qui reçoit l'article n'a pas à se voir sur la feuille ; la barre ne se colle qu'à un bord de la fenêtre du programme ;
+des onglets qui suivent l'article, à la place de « Mène à ».
 
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
@@ -1935,8 +1998,11 @@ un vrai Windows, ni avant ni après.
   texte, ce qui est fait. À essayer chez lui avec `DemoVueMenus`, dans Edge : dérouler un menu à la souris et au
   clavier, choisir un article, coller la barre à un autre bord dans l'onglet « Vue web ». Ce qui a été choisi sans lui,
   à lui dire (`docs/face-avant.md`, décisions 269 à 290) ; ce qui pèse le plus : la variable de l'article choisi, que la
-  boucle de l'exemple vide après l'avoir lue ; une barre qui couvre ce qui est sous elle ; pas de sous-menus. La
-  face-avant d'un VI n'a pas encore de barre de menus.
+  boucle de l'exemple vide après l'avoir lue ; une barre qui couvre ce qui est sous elle ; pas de sous-menus. Faite
+  ensuite, le même jour, pour la face-avant d'un VI (décisions 291 à 299) : à essayer chez lui par « Ajouter une barre
+  de menus », au clic droit sur la feuille en « Modifier », puis dans la fenêtre d'un programme dont cette face-avant est
+  l'IHM. Ce qui y pèse le plus : la commande de texte qui reçoit l'article, et qui n'a pas à se voir ; une barre qui ne
+  se colle qu'à un bord de la fenêtre du programme, d'un panneau ou d'onglets.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -2004,13 +2070,13 @@ un vrai Windows, ni avant ni après.
 - **Ce qui ne s'essaie pas ici se dit.** Chaque livraison distingue ce qui est vérifié de ce qui ne l'est pas ;
   l'utilisateur essaie, et son retour vaut plus que nos passes.
 - **Le format d'un VI ne monte que si le VI se sert de la nouveauté** (`Vi::format()`) : un projet qui ne s'en sert
-  pas reste lisible par la version d'avant. Quatorze suites écrivent un VI « au format à venir » (49 aujourd'hui) :
+  pas reste lisible par la version d'avant. Quatorze suites écrivent un VI « au format à venir » (50 aujourd'hui) :
   elles sont à avancer avec `kViFormat` (`.claude/skills/format-vi/SKILL.md` les nomme).
 - **La fermeture d'une fenêtre de navigateur est un sujet à part entière** : quatre défauts trouvés en rejouant
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 86
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 87
   aujourd'hui) : 47 minutes ici pour 80 d'entre elles, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait
   échouer aucune ; `DemoEvenements`, `DemoVueBureau`, `DemoVueMenus` non plus ; `DemoVueOnglets` et `DemoProprietes`,
   la même, chacun sur sa branche : l'arborescence, plus haute d'une ligne, a passé la limite qu'un essai lui donnait
