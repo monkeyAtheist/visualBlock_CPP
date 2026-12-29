@@ -32,7 +32,7 @@ import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
 import {
@@ -274,13 +274,19 @@ function bindItem(page, key, varId) {
   });
 }
 
-function patchItem(page, key, patch) {
+const patchItem = (page, key, patch) => patchItems(page, [[key, patch]]);
+
+// Règle plusieurs éléments d'un seul geste, qui s'annule d'un coup. patches : [[nom de l'élément, retouche]] ; dans une
+// retouche, une valeur vide retire le réglage.
+function patchItems(page, patches) {
   changeView(page, (m) => {
-    const item = (m.items || []).find((x) => x.id === key);
-    if (!item) return;
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === null || v === undefined || v === '') delete item[k];
-      else item[k] = v;
+    for (const [key, patch] of patches) {
+      const item = (m.items || []).find((x) => x.id === key);
+      if (!item) continue;
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === null || v === undefined || v === '') delete item[k];
+        else item[k] = v;
+      }
     }
   });
 }
@@ -2130,7 +2136,9 @@ export function renderViewInspector(rootEl, page, titleLine) {
       h('p', { class: 'insp-hint', 'data-key': 'vw-count' }, `${chosen.length} éléments choisis : les flèches les déplacent (avec Maj, d'un pixel), Suppr les retire.`),
       ...arrangeButtons(arrangeGroups(chosenCount(page), arranging(page), 'vw')),
       h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', 'data-key': 'vw-remove', onclick: () => removeItems(page, [...page.sel]) }, 'Supprimer')),
-      screenField(page, chosen.map((it) => it.item), 'vw-screen-of'));
+      screenField(page, chosen.map((it) => it.item), 'vw-screen-of'),
+      // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
+      lookFields(chosen, { write: (patches) => patchItems(page, patches), prefix: 'vw', again: () => emit('selection') }));
     return;
   }
   const hand = handWritten(page);
@@ -2470,6 +2478,10 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     h('button', { type: 'button', class: 'danger', 'data-key': 'vi-del', onclick: () => removeItems(page, [key]) }, 'Supprimer'));
   // Son écran, dans une vue qui en a plusieurs.
   const where = screenField(page, [it.item], 'vi-screen');
+  const again = () => emit('selection');
+  // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
+  // fiche montre déjà plus haut.
+  const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(page, patches), prefix: 'vi', again, skip });
   if (it.decor) {
     put(rootEl,
       titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
@@ -2478,18 +2490,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     if (it.decor === 'label') {
       put(rootEl,
         text('text', 'Texte', 'Ce qui est écrit dans la fenêtre.', true),
-        number('size', 'Taille', 'La hauteur des lettres, en pixels ; vide : 14.'),
-        field('Graisse', select('vi-bold', it.props.bold === false ? '0' : '', [['', 'Gras'], ['0', 'Normal']], (v) => set({ bold: v === '0' ? false : null })), 'Un titre, ou un texte courant.'),
-        field('Alignement', select('vi-align', it.props.align || '', [['', 'À gauche'], ['center', 'Centré'], ['right', 'À droite']], (v) => set({ align: v })),
-          'Dans sa largeur, quand elle est réglée.'),
-        field('Couleur', textInput('vi-color', it.props.color ?? '', (v) => {
-          const c = v.trim();
-          if (c === '' || /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) set({ color: c });
-          else {
-            toast('Une couleur s\'écrit « #c00000 », ou « #c00 ».', 'error');
-            emit('selection');
-          }
-        }), 'Comme en CSS : #c00000 ; vide : celle du texte de la page.'));
+        labelFields(it.props, { set, prefix: 'vi', again }));
     } else if (it.decor === 'frame') {
       put(rootEl, text('text', 'Titre', 'Écrit sur le bord haut du cadre ; vide : un cadre sans titre.'));
     } else if (it.decor === 'image') {
@@ -2527,7 +2528,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         h('p', { class: 'insp-hint' }, 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais inerte : sans script, sans lien, sans rien charger d\'ailleurs. '
           + 'La fenêtre du programme le montre entier.'));
     }
-    put(rootEl, placeFields(page, it, set), actions);
+    put(rootEl, look(it.decor === 'label' ? ['size', 'bold'] : []), placeFields(page, it, set), actions);
     return;
   }
   const control = it.control;
@@ -2604,7 +2605,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
   // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère (elementfields.js).
-  if (type && !plot) put(rootEl, extraFields(it, { set, prefix: 'vi', again: () => emit('selection') }));
+  if (type && !plot) put(rootEl, extraFields(it, { set, prefix: 'vi', again }));
   if (plot && !it.loose) graphSheet(rootEl, page, it, vars, { set, text, number });
   if (type === 'string') {
     put(rootEl, field('Hauteur', select('vi-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
@@ -2614,7 +2615,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     put(rootEl, field('Prise en compte', select('vi-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
-  put(rootEl, placeFields(page, it, set), actions);
+  put(rootEl, look(), placeFields(page, it, set), actions);
 }
 
 // Le rôle d'un élément sans variable est le sien ; celui d'une variable locale vaut pour tous les éléments qui la

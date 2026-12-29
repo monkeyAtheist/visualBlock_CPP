@@ -40,6 +40,22 @@ paths:
   `tests/editeur.test.mjs` l'essaie sous Node. La couleur d'un élément est un nom de `COLORS` (`scale.js`), que les
   variables de chaque thème teignent, ou un code écrit par l'utilisateur (`#c00000`), posé en style sur l'élément : la
   feuille, elle, n'écrit toujours aucune couleur. Les essais à l'écran : `tests/test_ui_elements.py`.
+- **L'état et l'apparence d'un élément** (`dimmed`, `invisible` ; `font`, `size`, `bold`, `italic`, `ink`, `labelInk`,
+  `fill`, `border`, `borderWidth`, `radius` ; `docs/architecture.md` § 4 et § 9, « L'état et l'apparence d'un élément ») :
+  la table dit quelle forme prend quel réglage ; `lookOf` (`scale.js`) en fait une classe par réglage (`fl-…`) et une
+  variable (`--fl-…`) ; `applyLook` (`elements.js`) les pose sur la boîte de l'élément et retire ce qui n'est plus dit ;
+  `style.css` les dessine (« L'apparence et l'état réglés d'un élément ») ; `lookFields` (`elementfields.js`) les règle
+  dans les deux fiches et dans celle de plusieurs éléments choisis. **`applyLook` se rappelle** : à la naissance de
+  l'élément, puis avec ses réglages du moment — on ne pose pas l'apparence d'une autre façon, et on ne rend pas la main
+  à un corps qu'un autre a rendu inerte (le bloc de HTML d'un canevas). Un réglage de plus, ou une forme de plus qui en
+  prend : la table, `lookOf`, la feuille de style, la fiche, l'aide — et `tests/test_ui_apparence.py`, qui dessine
+  chaque forme avec chaque réglage, refuse que la feuille de style et la table diffèrent.
+- **Le canevas d'une vue recopie `style.css` et `vue.css` règle par règle**, telles que le navigateur les récrit
+  (`sheetsOfPage`, `designer.js`). Dans une règle que le canevas dessine, **un raccourci écrit avec une variable
+  (`font: 700 24px var(--font)`, `border: solid var(--tc)`) ne se fait pas suivre d'une de ses propriétés longues**
+  (`font-variant-numeric`, `border-width`) : le navigateur ne sait pas récrire ce mélange, et le canevas perd le
+  raccourci. Écrire les propriétés longues, ou mettre la suite dans une seconde règle.
+  `tests/test_ui_vue_dessinee.py` le refuse (`test_le_canevas_a_toutes_les_regles_de_la_fenetre`).
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :
@@ -66,8 +82,8 @@ paths:
   qu'elle envoie se vérifie — sa source, son adresse, sa clé — avant d'être lu. Ce qui lui est refusé se dit dans le
   journal du volet, pas dans une boîte. Les essais : `tests/test_ui_vue_apercu.py`, `tests/test_vue_apercu.py`.
 - **Une page reprise à la main** (`viewpage.js`) garde les éléments de l'outil : une boîte par élément, que `vue.js`
-  habille (`data-filaire`). Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des
-  deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
+  habille (`data-filaire`). La boîte d'un décor y porte son état et son apparence, écrits comme `applyLook` les pose.
+  Ce que `viewpage.js` écrit et ce que `vue.js` lit vont ensemble : une clé de plus se dit des deux côtés, et le cœur reconnaît la page au module qu'elle charge (`kKitModule`, `src/view.cpp`). Les essais :
   `tests/test_ui_vue_reprise.py`, `tests/test_vue_reprise.py`.
 - **Les écrans d'une vue** (`screens`, `screen` ; `docs/architecture.md` § 4, « Vue à écrans », et § 6, « Les écrans d'une
   vue ») : `viewsheet.js` dessine tout et ne cache rien — il écrit sur chaque boîte son écran (`data-ecran`) et, sur une
@@ -88,8 +104,8 @@ paths:
   ramène pas chacun à la grille, ce qui déferait un centrage. Les essais : `tests/editeur.test.mjs`,
   `tests/test_ui_face_avant.py`, `tests/test_ui_vue_dessinee.py`.
 - `simulation.js`, `viewgeom.js` (aligner, répartir, la même taille, l'ordre de lecture) et `scale.js` (l'échelle d'un
-  élément gradué) n'importent rien ; `viewpage.js` ne prend à `scale.js` que la couleur d'un texte ; aucun ne touche à
-  la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
+  élément gradué ; ce que posent l'état et l'apparence d'un élément) n'importent rien ; `viewpage.js` ne prend à
+  `scale.js` que la couleur d'un texte et l'apparence d'un décor (`colorOf`, `lookOf`) ; aucun ne touche à la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
   fichier, une clé, une ligne de code — se met entre accents graves.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.

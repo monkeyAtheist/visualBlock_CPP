@@ -8,9 +8,10 @@
 // filaire/js/vue.js qui les montre, les cache et en change. Une fois écrite, la page est à l'utilisateur.
 //
 // Ce module n'écrit que du texte : il ne connaît ni la page ni l'éditeur, et s'essaie sous Node (tests/editeur.test.mjs).
-// Il ne prend que la couleur d'un texte à scale.js, qui ne connaît rien non plus.
+// Il ne prend à scale.js, qui ne connaît rien non plus, que la couleur d'un texte et ce que posent l'état et l'apparence
+// d'un décor.
 
-import { colorOf } from './scale.js';
+import { colorOf, lookOf } from './scale.js';
 
 // Le module que la page charge pour garder les éléments de l'outil : c'est à son nom que le cœur reconnaît une telle page
 // (kKitModule, src/view.cpp), et lui donne ce module, ses feuilles de style, et les types du projet dans vue.json.
@@ -31,19 +32,21 @@ function gotoText(item, screens) {
 }
 
 // Le corps d'un décor, comme decorNode (viewsheet.js) le construit. html : celui d'un bloc de HTML, déjà prêt à écrire ;
-// screens : les écrans de la vue, [{ id, title }].
+// screens : les écrans de la vue, [{ id, title }]. Grisé ou invisible, il est inerte (« inert »), comme applyLook
+// (elements.js) le rend sur une vue dessinée : ni la souris ni le clavier ne l'atteignent.
 function decorHtml(decor, item, html, screens) {
-  if (decor === 'frame') return `<div class="fd fd-frame">${item.text ? `<span class="fd-title">${esc(item.text)}</span>` : ''}</div>`;
-  if (decor === 'goto') return `<button type="button" class="fd fd-goto" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}">${esc(gotoText(item, screens))}</button>`;
+  const off = lookOf(item).off ? ' inert' : '';
+  if (decor === 'frame') return `<div class="fd fd-frame"${off}>${item.text ? `<span class="fd-title">${esc(item.text)}</span>` : ''}</div>`;
+  if (decor === 'goto') return `<button type="button" class="fd fd-goto" data-vers="${attr(typeof item.to === 'string' ? item.to : '')}"${off}>${esc(gotoText(item, screens))}</button>`;
   if (decor === 'nav') {
     const tabs = screens.map((x) => `<button type="button" class="fd-nav-tab" data-vers="${attr(x.id)}">${esc(x.title || x.id)}</button>`).join('');
-    return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}" role="navigation" aria-label="Écrans">${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
+    return `<div class="fd fd-nav${item.dir === 'v' ? ' vertical' : ''}" role="navigation" aria-label="Écrans"${off}>${tabs || '<span class="fd-nav-none">Barre d\'écrans</span>'}</div>`;
   }
   if (decor === 'image') {
-    if (!item.src) return '<div class="fd fd-image fd-empty">Image</div>';
-    return `<img class="fd fd-image" src="${attr(item.src)}" alt="${attr(item.alt || '')}" draggable="false">`;
+    if (!item.src) return `<div class="fd fd-image fd-empty"${off}>Image</div>`;
+    return `<img class="fd fd-image" src="${attr(item.src)}" alt="${attr(item.alt || '')}" draggable="false"${off}>`;
   }
-  if (decor === 'html') return `<div class="fd fd-html">${html || ''}</div>`;
+  if (decor === 'html') return `<div class="fd fd-html"${off}>${html || ''}</div>`;
   const style = [];
   const size = Math.round(Number(item.size));
   if (size >= 6 && size <= 400) style.push(`font-size: ${size}px`);
@@ -51,7 +54,7 @@ function decorHtml(decor, item, html, screens) {
   if (['left', 'center', 'right'].includes(item.align)) style.push(`text-align: ${item.align}`);
   // Sa couleur : un des noms que chaque thème teint à sa façon, ou un code écrit — comme sur le canevas (decorNode).
   if (colorOf(item.color)) style.push(`color: ${colorOf(item.color)}`);
-  return `<div class="fd fd-text"${style.length ? ` style="${style.join('; ')}"` : ''}>${esc(item.text || 'Texte')}</div>`;
+  return `<div class="fd fd-text"${style.length ? ` style="${style.join('; ')}"` : ''}${off}>${esc(item.text || 'Texte')}</div>`;
 }
 
 // Ce qu'un élément du modèle garde pour lui : sa place et son écran sont écrits dans la page, sa variable et son rôle
@@ -84,8 +87,16 @@ function boxHtml(e, screens) {
   const style = [`left: ${Number(e.x) || 0}px`, `top: ${Number(e.y) || 0}px`];
   if (e.w > 0) style.push(`width: ${e.w}px`);
   if (e.h > 0) style.push(`height: ${e.h}px`);
+  // L'état et l'apparence réglés d'un décor, écrits comme applyLook (elements.js) les pose sur une vue dessinée : une
+  // classe par réglage (« fl-… »), sa valeur dans une variable (« --fl-… »), que la feuille de style de l'outil lit. La
+  // boîte d'un élément lié les dit dans data-filaire : le module les pose en le dessinant.
+  if (e.decor) {
+    const look = lookOf(e.item);
+    classes.push(...look.classes);
+    for (const [name, value] of Object.entries(look.vars)) style.push(`${name}: ${value}`);
+  }
   // Hors de la fenêtre, un élément n'était ni montré ni atteint par la touche Tab : il reste dans la page, caché.
-  const open = `<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${style.join('; ')}"${e.screen ? ` data-ecran="${attr(e.screen)}"` : ''}${e.outside ? ' hidden' : ''}`;
+  const open = `<div id="${attr(e.id)}" class="${classes.join(' ')}" style="${attr(style.join('; '))}"${e.screen ? ` data-ecran="${attr(e.screen)}"` : ''}${e.outside ? ' hidden' : ''}`;
   if (e.decor) return `${open}>${decorHtml(e.decor, e.item, e.html, screens)}</div>`;
   return `${open} data-filaire=${quoted(JSON.stringify(e.said))}></div>`;
 }

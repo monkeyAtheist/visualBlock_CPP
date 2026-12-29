@@ -3,15 +3,18 @@ tient — chaque forme, chaque décor, chaque réglage y est décrit — ; l'éd
 de chaque type, leur nom, leur taille d'office, leurs couleurs) ; le cœur la lit, la donne à l'éditeur, et dit quand elle
 ne se lit pas ; une vue qui se sert d'une forme arrivée au format 4 de vue.ihm.json est écrite à ce format, les autres
 gardent le leur ; les réglages d'une échelle (bornes, graduations, zones de couleur, repère) vont tels quels jusqu'à la
-page du programme ; une face-avant garde ces formes sans que le format des VI monte ; l'exemple DemoTableauDeBord.
+page du programme ; une face-avant garde ces formes sans que le format des VI monte ; l'état et l'apparence d'un
+élément — grisé, invisible, ses lettres, son fond, sa bordure — sont dans la table, l'éditeur pose ce qu'elle dit, et le
+cœur les garde sans qu'aucun format monte ; l'exemple DemoTableauDeBord.
 
-Ce que l'échelle calcule (web/js/scale.js) est essayé sous Node par tests/editeur.test.mjs ; les éléments à l'écran, dans
-la fenêtre d'un programme et dans l'éditeur, par tests/test_ui_elements.py.
+Ce que l'échelle et l'apparence calculent (web/js/scale.js) est essayé sous Node par tests/editeur.test.mjs ; les éléments
+à l'écran, dans la fenêtre d'un programme et dans l'éditeur, par tests/test_ui_elements.py et tests/test_ui_apparence.py.
 
     python3 -m pytest tests/test_elements.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -299,6 +302,112 @@ def test_les_formes_nouvelles_sur_une_face_avant(tmp_path):
     avec_ihm(d, {"on": True, "zone": {"x": 0, "y": 0, "w": 700, "h": 400}})
     assert cli("gen", d)[0] == 0
     assert panel_de(genere(d, "main.cpp"))["items"] == elements
+
+
+# --- l'état et l'apparence ----------------------------------------------------------------------------------------------------
+
+# Les réglages d'état et d'apparence d'un élément, dans l'ordre où sa fiche les montre.
+ETAT = ["dimmed", "invisible"]
+APPARENCE = ["font", "size", "bold", "italic", "ink", "labelInk", "fill", "border", "borderWidth", "radius"]
+
+
+def test_l_etat_et_l_apparence_dans_la_table():
+    """Tout élément, lié à une variable ou de décor, peut être grisé ou rendu invisible : « dimmed » et « invisible » sont
+    de ses clés communes, à faux d'office. Les réglages d'apparence sont décrits — leur type, leurs bornes — et chaque forme
+    dit ceux qu'elle prend : qui règle ses lettres règle leur police ; un libellé a sa couleur, pour toute forme qui en a un,
+    et pour elle seule ; une épaisseur de bordure ne va pas sans sa couleur ; ce qui écrit ses lettres de sa couleur — un
+    grand afficheur, un texte — n'a pas d'autre couleur de lettres ; un bloc de HTML n'a que son état. « Gras » est à faux
+    d'office, et les formes aux lettres grasses le disent à vrai : la fiche n'écrit pas ce qu'une forme vaut d'office."""
+    cles, formes, decors = TABLE["keys"], TABLE["forms"], TABLE["decors"]
+    assert TABLE["common"] == ["x", "y", "w", "h", "tab"] + ETAT
+    assert all(cles[c]["type"] == "bool" and cles[c]["default"] is False for c in ETAT + ["bold", "italic"])
+    assert {c: cles[c]["type"] for c in APPARENCE} == {"font": "string", "size": "int", "bold": "bool", "italic": "bool", "ink": "color", "labelInk": "color", "fill": "color",
+                                                       "border": "color", "borderWidth": "int", "radius": "int"}
+    assert {c: [cles[c]["min"], cles[c]["max"]] for c in ("size", "borderWidth", "radius")} == {"size": [6, 400], "borderWidth": [0, 20], "radius": [0, 100]}
+    for nom, ligne in {**formes, **decors}.items():
+        prises = set(ligne["keys"])
+        assert not prises & {"size", "bold", "italic", "ink"} or "font" in prises, nom
+        assert ("labelInk" in prises) == ("label" in prises), nom
+        assert "borderWidth" not in prises or "border" in prises, nom
+    assert not {"ink"} & set(formes["big"]["keys"]) and not {"ink"} & set(decors["label"]["keys"]) and {"color", "font"} <= set(formes["big"]["keys"]) & set(decors["label"]["keys"])
+    assert not set(decors["html"]["keys"]) & set(APPARENCE)
+    assert sorted(nom for nom, ligne in {**formes, **decors}.items() if ligne.get("defaults", {}).get("bold") is True) == ["big", "button", "frame", "gauge", "goto", "label", "lit", "nav"]
+    assert all(ligne.get("defaults", {}).get("bold", True) is True for ligne in {**formes, **decors}.values())
+    # Ce que chaque forme prend de l'apparence, dans l'ordre de la fiche. Les formes dont le dessin a ses mesures — un
+    # interrupteur, une case, un réservoir — n'ont pas d'épaisseur de bordure ; un cadran, un voyant, une glissière, pas de fond.
+    lettres, bord = ["font", "size", "bold", "italic", "ink", "labelInk"], ["fill", "border", "borderWidth", "radius"]
+    sans_libelle = [c for c in lettres if c != "labelInk"]
+    attendu = {
+        "button": sans_libelle + bord, "lit": sans_libelle + bord, "field": lettres + bord, "select": lettres + bord, "text": lettres + bord, "list": lettres + bord, "group": lettres + bord,
+        "bar": lettres + bord, "switch": lettres + ["fill", "border", "radius"], "check": lettres + ["fill", "border", "radius"], "rocker": lettres + ["fill", "border", "radius"],
+        "toggle": lettres + ["fill", "border", "radius"], "led": lettres, "slider": lettres, "tank": lettres + ["fill", "border"], "thermo": lettres + ["fill", "border"],
+        "knob": ["font", "bold", "italic", "ink", "labelInk", "fill", "border"], "gauge": ["font", "bold", "italic", "ink", "labelInk"],
+        "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
+        "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
+    }
+    assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
+
+
+def test_l_editeur_pose_l_apparence_que_dit_la_table():
+    """Ce que l'éditeur et la page d'un programme posent sur un élément (lookOf, web/js/scale.js) est ce que dit la table :
+    un réglage d'état ou d'apparence pose au moins une classe, aucun autre réglage n'en pose. La feuille de style a une
+    règle pour chaque classe, lit chaque variable, et n'en connaît pas d'autres."""
+    if not shutil.which("node"):
+        pytest.skip("node n'est pas installé")
+    script = """
+import { lookOf, LOOK_CLASSES, LOOK_VARS } from './web/js/scale.js';
+const essais = JSON.parse(process.argv[1]);
+console.log(JSON.stringify({ classes: LOOK_CLASSES, vars: LOOK_VARS, posent: Object.entries(essais).filter(([cle, valeurs]) => valeurs.some((v) => lookOf({ [cle]: v }).classes.length)).map(([cle]) => cle) }));
+"""
+    exemple = {"bool": [True, False], "int": [10], "number": [10], "string": ["serif"], "text": ["serif"], "color": ["red"], "list": [[{"from": 1, "color": "red"}]], "vars": [["a"]]}
+    essais = {nom: [v for v, _ in cle["values"]] if cle["type"] == "choice" else exemple[cle["type"]] for nom, cle in TABLE["keys"].items()}
+    r = subprocess.run(["node", "--input-type=module", "-e", script, json.dumps(essais)], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    editeur = json.loads(r.stdout)
+    assert editeur["posent"] == [c for c in TABLE["keys"] if c in ETAT + APPARENCE] and len(editeur["posent"]) == len(ETAT + APPARENCE)
+    feuille = ressource("web/style.css").decode("utf-8")
+    assert sorted(set(re.findall(r"\.(fl-[a-z-]+)", feuille))) == sorted(editeur["classes"])
+    assert sorted(set(re.findall(r"var\((--fl-[a-z-]+)\)", feuille))) == sorted(editeur["vars"]) == sorted(set(re.findall(r"--fl-[a-z-]+", feuille)))
+
+
+REGLES = {"dimmed": True, "font": "Segoe UI", "size": 18, "bold": True, "italic": True, "ink": "blue", "labelInk": "#102030", "fill": "#fff3b0", "border": "red", "borderWidth": 2, "radius": 6}
+# Des éléments de formes anciennes, tous réglés : un champ, un bouton, un texte, un cadre.
+REGLES_VUE = [
+    {"id": "champ", "kind": "field", "var": "c", "x": 20, "y": 20, **REGLES},
+    {"id": "bouton", "kind": "button", "var": "m", "x": 20, "y": 100, "text": "Marche", "bold": False, "fill": "green", "invisible": True},
+    {"id": "titre", "kind": "label", "x": 20, "y": 180, "text": "Moteur", "font": "serif", "italic": True, "fill": "#101820", "radius": 4, "dimmed": True},
+    {"id": "cadre", "kind": "frame", "x": 10, "y": 10, "w": 300, "h": 240, "text": "Zone", "ink": "blue", "border": "blue", "borderWidth": 2},
+]
+
+
+def test_l_outil_garde_l_etat_et_l_apparence(tmp_path):
+    """L'état et l'apparence d'un élément sont des réglages comme les autres : l'outil les écrit tels quels, le projet se
+    vérifie sans une remarque, et la page du programme les reçoit. Aucun format ne monte pour eux — une vue de formes
+    anciennes reste au format 2, un VI garde le sien — : un outil plus ancien les garde sans s'en servir."""
+    d = moteur(tmp_path / "ws", REGLES_VUE)
+    elements = [{"var": "c", "x": 20, "y": 20, **REGLES}, {"var": "m", "x": 20, "y": 100, "style": "button", "invisible": True, "fill": "green"},
+                {"id": "t1", "kind": "text", "x": 20, "y": 180, "text": "Moteur", "size": 20, "align": "center", "color": "red", "font": "mono", "dimmed": True},
+                {"id": "c1", "kind": "frame", "x": 10, "y": 10, "w": 300, "h": 240, "text": "Zone", "fill": "#fff3b0", "radius": 8}]
+    face = projet(tmp_path / "ws", {"Main": ([], [], VARIABLES, elements)}, nom="Face")
+    with Server(workspace=str(tmp_path / "ws")) as srv:
+        code, lue = srv.get("/api/view?project=Moteur")
+        assert code == 200 and lue["model"]["items"] == REGLES_VUE
+        code, res = srv.post("/api/view/save", {"project": "Moteur", "model": {"window": {"w": 700, "h": 560}, "items": REGLES_VUE}, "digest": lue["digest"]})
+        assert code == 200 and res["ok"] is True, res
+        code, vi = srv.get("/api/vi?project=Face&vi=Main")
+        assert code == 200 and srv.post("/api/vi/save", {"project": "Face", "vi": "Main", "data": vi})[0] == 200
+    assert json.loads(lit(d, "ihm", "principale", "vue.ihm.json")) == {"format": 2, "window": {"w": 700, "h": 560}, "items": REGLES_VUE}
+    assert '    {"id": "champ", "kind": "field", "var": "c", "x": 20, "y": 20, "dimmed": true, "font": "Segoe UI", "size": 18, "bold": true, "italic": true, "ink": "blue", ' \
+           '"labelInk": "#102030", "fill": "#fff3b0", "border": "red", "borderWidth": 2, "radius": 6},\n' in lit(d, "ihm", "principale", "vue.ihm.json")
+    assert verifie(d) == (0, [], [])
+    assert cli("gen", d)[0] == 0
+    assert vue_json(d)["items"] == REGLES_VUE
+    ecrit = json.loads(lit(face, "Main.vi.json"))
+    assert ecrit["panel"]["items"] == elements and ecrit["format"] < 43, ecrit["format"]
+    assert cli("check", face) == (0, "Projet « Face » : 1 VI, aucune erreur.\n")
+    avec_ihm(face, {"on": True, "zone": {"x": 0, "y": 0, "w": 700, "h": 400}})
+    assert cli("gen", face)[0] == 0
+    assert panel_de(genere(face, "main.cpp"))["items"] == elements
 
 
 # --- l'exemple --------------------------------------------------------------------------------------------------------------

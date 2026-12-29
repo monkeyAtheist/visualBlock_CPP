@@ -18,9 +18,8 @@
 // mène un onglet ou un bouton.
 
 import { h } from './util.js';
-import { createElement, onPanel, stylesFor, styleOf, defaultSize } from './elements.js';
+import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
-import { colorOf } from './scale.js';
 import { historyOf } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
@@ -193,13 +192,7 @@ function decorNode(it, o) {
     if (o.html) o.html(node, typeof item.html === 'string' ? item.html : '');
     return node;
   }
-  const node = h('div', { class: 'fd fd-text' }, item.text || 'Texte');
-  const size = Math.round(Number(item.size));
-  if (size >= 6 && size <= 400) node.style.fontSize = size + 'px';
-  if (item.bold === false) node.style.fontWeight = '400';
-  if (['left', 'center', 'right'].includes(item.align)) node.style.textAlign = item.align;
-  if (colorOf(item.color)) node.style.color = colorOf(item.color);
-  return node;
+  return styleLabel(h('div', { class: 'fd fd-text' }, item.text || 'Texte'), item);
 }
 
 // Le rang de tabulation d'un élément (« tab », un entier à partir de 1), ou 0 : il n'en a pas. La touche Tab passe d'abord
@@ -272,6 +265,7 @@ export function drawView(sheet, list, o) {
     }
     box.style.left = (Number(it.item.x) || 0) + 'px';
     box.style.top = (Number(it.item.y) || 0) + 'px';
+    applyLook(box, it.item, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
       if (size.h || it.decor) box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
@@ -292,6 +286,7 @@ export function dressView(pairs, o) {
   for (const [box, it] of pairs) {
     const { node, handle } = bodyOf(it, o);
     box.replaceChildren(node);
+    applyLook(box, it.item);
     rankBox(box, it.item);
     els.set(it.key, { it, box, handle, sources: sourcesOf(it, handle, o) });
   }

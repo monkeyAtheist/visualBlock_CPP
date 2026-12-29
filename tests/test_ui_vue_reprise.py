@@ -127,7 +127,7 @@ def test_reprendre_la_page_a_la_main(atelier):  # noqa: F811
     assert list(lues) == [e["id"] for e in PUPITRE["items"]]
     assert {nom: dit for nom, (_, _, dit) in lues.items() if dit is not None} == DITS
     assert [nom for nom, (_, cachee, _) in lues.items() if cachee] == ["loin"]
-    assert (lues["gain"][0], lues["titre"][0], lues["bloc"][0]) == ("left: 20px; top: 60px; width: 120px", "left: 20px; top: 8px", "left: 260px; top: 250px; width: 220px; height: 60px")
+    assert (lues["gain"][0], lues["titre"][0], lues["bloc"][0]) == ("left: 20px; top: 60px; width: 120px", "left: 20px; top: 8px; --fl-size: 20px", "left: 260px; top: 250px; width: 220px; height: 60px")
     for attendu in ('<title></title>', '<link rel="stylesheet" href="filaire/style.css">\n<link rel="stylesheet" href="filaire/vue.css">', '<div id="filaire-zone">\n<div class="face-sheet" id="filaire-feuille">',
                     '<script src="filaire.js" data-dessin></script>\n<script type="module" src="filaire/js/vue.js"></script>', '<div class="fd fd-html"><p id="mot">Bonjour <b>vous</b></p></div>',
                     '<img class="fd fd-image" src="point.png" alt="Un point" draggable="false">', '<span class="fd-title">Réglages</span>', "« Reprendre la page à la main »"):

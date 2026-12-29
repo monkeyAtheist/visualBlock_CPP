@@ -16,8 +16,9 @@ import { colorOf, MARKS, extent, niceRange, ticksOf, tickText, readText, thin, s
 // canevas de l'onglet « Vue web », qui a le thème de sa vue et non celui de l'éditeur. « dark » dit que ce lieu est sombre
 // (color-scheme, que pose le thème sombre) : les courbes y prennent leurs couleurs claires. CLAIR est ce qu'elles valent
 // dans le thème clair : c'est aussi ce que prend l'image qu'on exporte, faite pour un document, et ce qui vaut sans page
-// (les essais sous node).
-const CLAIR = { ink: '#18222e', ink2: '#33404f', slate: '#566373', grid: '#e6eaee', frame: '#c6cdd6', zero: '#aab3bd', paper: '#ffffff', dark: false };
+// (les essais sous node). « family » : la police du graphe, lue au même endroit — celle de la page, ou celle qu'on a
+// réglée à son élément (« font ») ; rien : celle de la page.
+const CLAIR = { ink: '#18222e', ink2: '#33404f', slate: '#566373', grid: '#e6eaee', frame: '#c6cdd6', zero: '#aab3bd', paper: '#ffffff', dark: false, family: '' };
 const VARIABLES = { ink: '--ink', ink2: '--ink-2', slate: '--slate', grid: '--plot-grid', frame: '--line', zero: '--plot-zero', paper: '--plot-bg' };
 let palettes = new WeakMap();
 
@@ -29,6 +30,7 @@ function colors(el) {
   const style = getComputedStyle(el);
   for (const [key, name] of Object.entries(VARIABLES)) palette[key] = style.getPropertyValue(name).trim() || CLAIR[key];
   palette.dark = style.colorScheme.trim() === 'dark';
+  palette.family = style.fontFamily || '';
   palettes.set(el, palette);
   return palette;
 }
@@ -46,11 +48,12 @@ const SCATTER_MAX = 20000;   // au-delà, un nuage de points n'est dessiné qu'e
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
-// La police de l'éditeur, lue une fois : le canevas écrit ses graduations avec elle.
+// La police du canevas, pour ses graduations : celle du graphe (own : « family », dans ses couleurs), sinon celle de la
+// page, lue une fois.
 let family = '';
-const font = (size, weight = '') => {
-  if (!family) family = (typeof document !== 'undefined' && getComputedStyle(document.body).fontFamily) || 'sans-serif';
-  return `${weight ? weight + ' ' : ''}${size}px ${family}`;
+const font = (size, weight = '', own = '') => {
+  if (!own && !family) family = (typeof document !== 'undefined' && getComputedStyle(document.body).fontFamily) || 'sans-serif';
+  return `${weight ? weight + ' ' : ''}${size}px ${own || family}`;
 };
 
 // Une marque de point, centrée, de rayon r.
@@ -98,7 +101,7 @@ const markSize = (n) => (n <= 40 ? 3.5 : n <= 400 ? 2.6 : n <= 4000 ? 1.8 : 1.2)
 // La géométrie : ce qu'on voit (les bornes des axes) et où (le cadre du tracé).
 // ------------------------------------------------------------------------------------------------------------------
 
-function layout(ctx, W, H, data, hidden, zoom) {
+function layout(ctx, W, H, data, hidden, zoom, own = '') {
   const { kind, props } = data;
   const shown = data.series.filter((s, k) => !hidden.has(k));
   const ext = extent(shown);
@@ -124,7 +127,7 @@ function layout(ctx, W, H, data, hidden, zoom) {
     xb += 0.5;
   }
   if (zoom) ({ xa, xb, ya, yb } = zoom);
-  ctx.font = font(11);
+  ctx.font = font(11, '', own);
   let yTicks = ticksOf(ya, yb, yCount);
   const widthOf = (ticks) => Math.max(0, ...ticks.ticks.map((v) => ctx.measureText(tickText(v, ticks.step, Math.max(Math.abs(ya), Math.abs(yb)))).width));
   let left = Math.ceil(widthOf(yTicks)) + 10 + (props.yLabel ? 15 : 0);
@@ -193,7 +196,7 @@ function paint(ctx, g, data, hidden, c = CLAIR) {
   ctx.strokeStyle = c.frame;
   ctx.strokeRect(Math.round(left) + 0.5, Math.round(top) + 0.5, Math.round(plotW) - 1, Math.round(plotH) - 1);
   // Les graduations et les noms des axes : de l'encre, jamais la couleur d'une courbe.
-  ctx.font = font(11);
+  ctx.font = font(11, '', c.family);
   ctx.fillStyle = c.slate;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
@@ -379,8 +382,9 @@ export function createGraph(state = {}) {
     if (W < 30 || H < 30) return;
     const ctx = fit(base, W, H);
     drawLegend();   // ses couleurs, lues une fois le graphe dans sa page
-    geom = layout(ctx, W, H, data, hidden, zoom);
-    scale = paint(ctx, geom, data, hidden, colors(root));
+    const c = colors(root);
+    geom = layout(ctx, W, H, data, hidden, zoom, c.family);
+    scale = paint(ctx, geom, data, hidden, c);
     const shown = data.series.filter((s, k) => !hidden.has(k));
     const points = shown.reduce((sum, s) => sum + s.y.length, 0);
     none.hidden = points > 0;

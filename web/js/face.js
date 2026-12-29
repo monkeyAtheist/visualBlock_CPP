@@ -27,7 +27,7 @@ import { programBox } from './dialogbox.js';
 import { field, textInput, select, arrangeButtons } from './fields.js';
 import { aligned, axisOf, sized, spread, stepOnGrid, arrangeGroups, arrangeItems } from './viewgeom.js';
 import { onPanel, stylesFor, ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
 import { isSignal, newTrail, startTrail } from './plot.js';
 import {
   GRID, sheetItems, fillSheet, rectOf, extentOf, toWire, isScalarCluster, noteInput, sendInput, flushInputs, applyState,
@@ -1030,6 +1030,8 @@ export function renderFaceInspector(rootEl, doc, titleLine) {
     h('p', { class: 'insp-hint', 'data-key': 'face-count' }, chosen.length > 1 ? `${chosen.length} éléments choisis : les flèches les déplacent, Suppr les retire.`
       : `${controls} commande${controls > 1 ? 's' : ''}, ${shown.length - controls} indicateur${shown.length - controls > 1 ? 's' : ''}.`),
     ...(chosen.length > 1 ? arrangeButtons(arrangeGroups(chosenCount(doc), arranging(doc), 'fa')) : []),
+    // Leur état et leur apparence, réglés ensemble : ce que toutes leurs formes ont en commun (elementfields.js).
+    ...(chosen.length > 1 ? lookFields(chosen, { write: (patches) => patchItems(doc, patches), prefix: 'fa', again: () => emit('selection') }) : []),
     refusal ? h('p', { class: 'insp-hint warn', 'data-key': 'face-refusal' }, refusal) : null,
     less.length ? h('p', { class: 'insp-hint', 'data-key': 'face-less' },
       `Sans élément : ${less.map((v) => `« ${v.name} » (${typeLabel(typeOf(doc, v))})`).join(', ')}. ${less.length > 1 ? 'Elles partent' : 'Elle part'} non créée${less.length > 1 ? 's' : ''} quand le VI s'exécute seul.`) : null,
@@ -1080,9 +1082,20 @@ function graphSheet(rootEl, doc, it, { set, text, number }) {
       h('span', {}, o.v.name)))));
 }
 
+// Règle plusieurs éléments d'un seul geste, qui s'annule d'un coup. patches : [[clé, retouche]].
+function patchItems(doc, patches) {
+  doc.change(() => {
+    for (const [key, patch] of patches) doc.setPanelItem(key, patch);
+  });
+}
+
 function elementSheet(rootEl, doc, it, titleLine) {
   const key = it.key;
   const set = (patch) => doc.change(() => doc.setPanelItem(key, patch));
+  const again = () => emit('selection');
+  // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
+  // fiche montre déjà plus haut.
+  const look = (skip = []) => lookFields([it], { write: (patches) => patchItems(doc, patches), prefix: 'fa', again, skip });
   const text = (k, label, hint, multi = false) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => set({ [k]: v.trim() }), multi), hint);
   const number = (k, label, hint) => field(label, textInput('fa-' + k, it.props[k] ?? '', (v) => {
     const n = Number(String(v).replace(',', '.'));
@@ -1093,6 +1106,8 @@ function elementSheet(rootEl, doc, it, titleLine) {
       titleLine(it.decor === 'frame' ? 'Cadre' : 'Texte', 'faceavant', 'la face-avant'),
       h('p', { class: 'insp-kind' }, 'Décor de la face-avant'),
       text('text', it.decor === 'frame' ? 'Titre' : 'Texte', 'Ce qui est écrit sur la face-avant.', it.decor === 'text'),
+      it.decor === 'text' ? labelFields(it.props, { set, prefix: 'fa', again }) : null,
+      look(it.decor === 'text' ? ['size', 'bold'] : []),
       h('div', { class: 'insp-actions' }, h('button', { type: 'button', class: 'danger', onclick: () => removeItems(doc, [key]) }, 'Supprimer')));
     return;
   }
@@ -1134,7 +1149,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
       isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
   // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère (elementfields.js).
-  if (!plot) put(rootEl, extraFields(it, { set, prefix: 'fa', again: () => emit('selection') }));
+  if (!plot) put(rootEl, extraFields(it, { set, prefix: 'fa', again }));
   if (plot) graphSheet(rootEl, doc, it, { set, text, number });
   if (it.type === 'string') put(rootEl, field('Hauteur', select('fa-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
     (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
@@ -1149,6 +1164,7 @@ function elementSheet(rootEl, doc, it, titleLine) {
     global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent.'
       : 'Un indicateur montre ce que le diagramme y écrit ; une commande se règle, et le diagramme la lit.'));
   }
+  put(rootEl, look());
   put(rootEl, h('div', { class: 'insp-actions' },
     shownOnDiagram(doc, it) ? h('button', { type: 'button', onclick: () => showOnDiagram(doc, it.v.id) }, 'Montrer sur le diagramme') : null,
     global ? h('button', { type: 'button', 'data-key': 'fa-globals', onclick: () => openGlobals(doc.project) }, 'Variables globales') : null,

@@ -3,9 +3,9 @@
 Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de la 0.62.0 (26 décembre), des deux premières
 étapes de la vue web, faites le même jour et toutes deux dans `main`, des variables globales sur une IHM (27 décembre,
 dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
-d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et des deux premiers lots des éléments de
-plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
-éléments (nuit du 28 au 29 décembre, sur une branche).
+d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et des trois premiers lots des éléments
+de plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
+éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
@@ -30,6 +30,7 @@ propriétés et de méthodes, qui la suivent.
 | Des éléments de plus pour une IHM, premier lot : le cadran, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux | après la 0.62.0, sans numéro encore | 28 décembre ; dans `main` le même soir à 23 h 11 (temps universel) |
 | Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre, sur une branche ; pas encore dans `main` |
 | La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre, sur une branche ; pas encore dans `main` |
+| Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -322,6 +323,30 @@ ouverture, sans la commenter. Le deuxième lui est annoncé à 23 h 13 :
 
 Il n'y a pas répondu avant la livraison du lot : ces deux choix, comme les autres, sont faits sans lui (décisions 137 à
 146).
+
+**29 décembre, 1 h 23 (temps universel)** — le deuxième lot lui a été remis six minutes plus tôt ; sa pull request
+attend qu'il la fusionne. Le troisième lui est annoncé :
+
+> Je commence le lot 3 : l'apparence et l'état des éléments, sur la face-avant comme sur la vue web.
+>
+> - **État** : « Grisé » (pâli, refuse la saisie, valeur tenue à jour) et « Invisible » (absent de la fenêtre ; pâle
+>   dans l'éditeur, pour rester réglable).
+> - **Lettres** : police, taille, gras, italique, couleur.
+> - **Fond et bordure** : couleur du fond ; couleur, épaisseur, arrondi de la bordure.
+> - Le tout se règle aussi sur plusieurs éléments choisis à la fois.
+>
+> Trois choix, à corriger si vous voulez autre chose :
+>
+> 1. Par « style », je comprends celui des lettres : gras, italique.
+> 2. Une police se choisit par son nom parmi celles du PC (Segoe UI, Consolas…) : le programme n'emporte pas de fichier
+>    de police.
+> 3. Ces réglages portent sur le corps de l'élément (la case d'un champ, la face d'un bouton). Son libellé ne prend que
+>    la police.
+>
+> Sa PR s'ouvrira après la fusion de la 14.
+
+Il n'y a pas répondu avant la livraison du lot : ces trois choix, comme les autres, sont faits sans lui (décisions 147 à
+166). Le troisième a été dépassé en faisant le lot : le libellé a aussi sa couleur (décision 152).
 
 ## Ses idées et la feuille de route
 
@@ -847,6 +872,95 @@ les événements) :
      l'alignement, mais il ne lui a pas été annoncé avec lui, et c'est un réglage de la fenêtre du programme plus
      qu'un rangement. Il reste à faire.
 
+Des éléments de plus pour une IHM, troisième lot : leur apparence et leur état, le 29 décembre. Sa demande tient en une
+parenthèse — « Il faudrait également pouvoir parametres les différents controles (polices, style, bordures, couleurs,
+dimmed, invisible etc...) ». Le lot lui a été annoncé à 1 h 23, avec trois choix à corriger ; il n'a pas répondu. Tranché
+en le faisant, sans lui, et dit à la livraison (les numéros 167 à 169 restent libres ; 170 et les suivants sont pris par
+un travail mené à part, les nœuds de propriétés) :
+
+147. **Deux états, « Grisé » et « Invisible »** — ses mots : « dimmed, invisible ». Tout élément les a, lié à une
+     variable ou de décor, sur une face-avant comme dans une vue ; faux d'office. Ce sont ceux qu'on règle sur un
+     contrôle de LabWindows/CVI (« dimmed », « visible ») et de LabVIEW (« Disabled and Grayed Out », « Visible »).
+148. **Grisé : pâli, sans couleur, et hors d'atteinte** — ni la souris ni le clavier ne l'atteignent, la touche Tab le
+     saute. **Sa valeur reste tenue à jour** : un indicateur grisé suit le programme, une commande grisée suit ce que
+     règle une autre commande de la même variable. Annoncé à 1 h 23.
+149. **Invisible : la fenêtre ne le montre pas, et sa place reste vide.** Il reçoit toujours sa valeur. Dans l'éditeur —
+     le canevas d'une vue, une face-avant en « Modifier » — il se voit, très pâle, dans un pointillé : on le choisit,
+     on le règle, on le rend visible. Ce n'est pas « Retirer de la face-avant », qui ôte l'élément de la feuille : un
+     élément invisible y reste, avec sa place et ses réglages. Annoncé à 1 h 23.
+150. **« Style » est lu comme celui des lettres** : gras, italique. Le style du trait d'une bordure — pointillé,
+     double — et un jeu d'apparences qu'on appliquerait d'un coup ne sont pas de ce lot. Annoncé à 1 h 23, comme un
+     choix à corriger.
+151. **Une police se choisit par son nom, et le programme n'emporte aucun fichier de police.** « Police » offre celle
+     de la forme, trois polices qui ne nomment aucun fichier — sans empattements (celle de la fenêtre), à empattements,
+     à chasse fixe —, et « Autre… » : le nom d'une police du PC (`Segoe UI`, `Consolas`), ou plusieurs, séparés par des
+     virgules : la première que le PC a. Là où elle manque, l'élément garde la police de la fenêtre ; la fiche le dit
+     pour le PC où l'on dessine, pas pour celui où le programme tournera. Annoncé à 1 h 23.
+152. **Les réglages portent sur le corps de l'élément** — la case d'un champ, la face d'un bouton, l'intérieur d'un
+     cadre. **Son libellé prend la police, et a sa couleur à lui**, « Couleur du libellé » (`labelInk`). L'annonce
+     disait « Son libellé ne prend que la police » : en regardant le lot dans le thème sombre, les libellés posés sur un
+     cadre dont on avait réglé le fond ne s'y lisaient plus — clairs sur un fond clair. LabWindows/CVI a de même une
+     couleur du libellé. C'est le seul point où le lot dépasse ce qui lui a été annoncé.
+153. **Les lettres** : leur police (`font`), leur taille en pixels (`size`, de 6 à 400), « Gras » (`bold`),
+     « Italique » (`italic`), leur couleur (`ink`). Une case, un bouton grandissent avec leurs lettres. « Gras » est la
+     graisse des lettres d'un bouton (600). Ce qui est gras d'office — un bouton, un texte, le titre d'un cadre, les
+     chiffres d'un grand afficheur et d'un cadran — dit « Oui », et se rend maigre ; la fiche n'écrit dans le modèle
+     que ce qui s'écarte de la forme.
+154. **Le fond et la bordure** : la couleur du fond (`fill`) ; la couleur de la bordure (`border`), son épaisseur en
+     pixels (`borderWidth`, de 0 à 20 ; 0 : sans bordure), l'arrondi de ses coins (`radius`, de 0 à 100). Un texte, une
+     image, un grand afficheur n'ont de bordure que si on leur en règle une.
+155. **Une couleur se choisit comme celle du premier lot** (décision 91) : un des quatre noms que chaque thème teint à
+     sa façon — vert, rouge, orange, bleu —, ou « Autre… », un code (`#c00000`) qui reste le même dans les deux thèmes.
+     À côté du code, la palette du navigateur, pour qui ne veut pas l'écrire ; elle vaut aussi pour la « Couleur » du
+     premier lot.
+156. **Sur un fond réglé, les lettres prennent d'elles-mêmes l'encre qui s'y lit**, quand on n'a pas réglé leur
+     couleur : sombre sur un fond clair, claire sur un fond sombre, et sur une couleur nommée celle qui s'écrit sur les
+     couleurs. Sans cela, un fond clair réglé dans le thème clair rendait l'élément illisible dans le thème sombre, où
+     les lettres sont claires. Une couleur des lettres réglée l'emporte.
+157. **Chaque forme a ceux de ces réglages qui lui conviennent**, et c'est la table des éléments qui dit lesquels
+     (décision 86). Un bouton, un champ, une liste, un groupe, une barre, un cadre les ont tous. Un interrupteur, une
+     case à cocher n'ont pas d'épaisseur de bordure : leur dessin en dépend. Un voyant, une glissière n'ont que les
+     lettres ; un cadran aussi, sans leur taille, qui suit la sienne ; un bouton rotatif de même, avec la couleur de
+     son fond et de sa bordure. Un réservoir, un thermomètre ont leur dessin, et ne prennent du fond et de la bordure
+     que la couleur. Un graphe a la police et la couleur de ce qu'il écrit, son fond, sa bordure — ni taille, ni gras,
+     ni italique. Un grand afficheur n'a pas d'autre couleur des lettres que sa « Couleur ». Une image n'a que la
+     bordure et l'arrondi ; un bloc de HTML, que l'état : son apparence est dans son HTML. La fiche ne montre que ce
+     que la forme prend ; un essai dessine chaque forme avec chaque réglage et compare à la table — ce qu'elle donne se
+     voit, ce qu'elle ne donne pas ne change rien.
+158. **« État » et « Apparence », deux titres de plus dans la fiche** de tout élément, dans l'onglet « Vue web » et sur
+     une face-avant. **La fiche de plusieurs éléments choisis les règle ensemble** : elle montre ce que toutes leurs
+     formes prennent ; un réglage qui n'a pas la même valeur partout dit « (différents) », et rien ne change tant qu'on
+     n'en choisit pas une ; un geste, une seule annulation. Annoncé à 1 h 23.
+159. **Le texte et le cadre d'une face-avant se règlent** : jusque-là ils n'avaient que leur texte. Un texte y prend la
+     taille, la graisse, l'alignement et la couleur qu'il a dans une vue ; tous deux, l'état et l'apparence.
+160. **La couleur d'un texte se choisit dans la même liste** : dans une vue, elle ne s'écrivait qu'en code ; elle est
+     maintenant une des couleurs qui ont un nom, ou « Autre… ». Un code déjà écrit reste ce qu'il est.
+161. **Le modèle garde son format** : ces réglages sont des clés de plus sur un élément, et un réglage nouveau sur une
+     forme ancienne ne monte pas le format (décisions 95 et 96). Ni celui des VI (45) ni celui de `vue.ihm.json` ne
+     bougent ; l'outil d'avant garde les clés, et dessine l'élément sans elles. La table des éléments les porte :
+     `dimmed` et `invisible` pour tous, les dix autres forme par forme.
+162. **Une seule fonction pose l'état et l'apparence, et se rappelle** (`applyLook`, `web/js/elements.js`) : à la
+     naissance de l'élément, puis autant qu'on veut, avec ses réglages du moment — ce qu'il faudra au diagramme pour en
+     changer un pendant l'exécution (les nœuds de propriétés, menés à part). Chaque réglage est une classe sur la boîte
+     de l'élément, et sa valeur une variable que la feuille de style lit : la feuille n'écrit toujours aucune couleur.
+163. **Une page reprise à la main garde l'état et l'apparence** : la boîte d'un décor porte ses classes et ses
+     variables ; un élément lié les dit avec ses autres réglages (`data-filaire`), et le module de l'outil les pose en
+     le dessinant.
+164. **La fenêtre de bureau**, menée à part, lit les mêmes clés dans le même modèle : à elle de les dessiner, ou
+     d'avertir de celles qu'elle laisse.
+165. **Un défaut du canevas, vu en faisant ce lot, est corrigé** : dans l'onglet « Vue web », une case cochée n'avait
+     pas sa coche depuis que le canevas porte les règles de style de la fenêtre (27 décembre), et un cadran y écrivait
+     sa valeur en petit (13 pixels au lieu de 24) depuis le premier lot. Le canevas recopie ces règles telles que le
+     navigateur les récrit, et celui-ci perd un raccourci écrit avec une variable quand la même règle en redit un
+     morceau. Les deux règles sont récrites, et un essai refuse maintenant qu'une règle dessinée par le canevas perde
+     quoi que ce soit à la copie. La fenêtre du programme n'a jamais eu ce défaut : elle charge les feuilles
+     elles-mêmes.
+166. **Ce que le lot ne fait pas** : le diagramme ne change pas encore ces réglages pendant l'exécution — ce sont les
+     nœuds de propriétés ; pas de fichier de police emporté par le programme ; pas de souligné ; pas de style de trait
+     pour une bordure ; ni ombre ni dégradé ; le libellé n'a ni taille ni graisse à lui ; pas d'apparence par état —
+     une couleur à vrai, une autre à faux — au-delà de ce que les formes ont déjà ; rien pour la fenêtre elle-même, que
+     son thème habille.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -891,7 +1005,16 @@ les événements) :
   qu'il peut demander : la plus petite largeur ou hauteur, une taille écrite pour tous ; centrer un groupe dans la
   fenêtre, aligner sur un bord de la fenêtre ; un vide choisi entre voisins, plutôt qu'égalisé ; des raccourcis au
   clavier ; l'ordre de tabulation sur une face-avant (décision 146).
-- La suite de sa demande du 28 décembre : les lots 3 à 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre,
+- L'apparence et l'état (décisions 147 à 166), à lui montrer sous son Windows et dans Edge : « État » et « Apparence »
+  dans la fiche d'un élément de l'onglet « Vue web » et d'une face-avant en « Modifier », la fiche de plusieurs éléments
+  choisis, une fenêtre de programme avec des éléments grisés ; rien de cela n'a été vu ailleurs que dans Chromium, et
+  les polices de son PC — `Segoe UI`, `Consolas` — n'ont pas pu y être essayées. Les trois choix qui lui ont été
+  annoncés le 29 décembre à 1 h 23, et qu'il n'a pas commentés : « style » lu comme gras et italique (décision 150), la
+  police par son nom, sans fichier emporté (décision 151), les réglages sur le corps de l'élément (décision 152) — où
+  le libellé a reçu, en plus, sa couleur. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : l'encre que
+  les lettres prennent d'elles-mêmes sur un fond réglé (décision 156) ; les réglages que chaque forme prend
+  (décision 157). Ce que le lot ne fait pas, et qu'il peut demander : la décision 166.
+- La suite de sa demande du 28 décembre : les lots 4 à 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre,
   lui demander d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :

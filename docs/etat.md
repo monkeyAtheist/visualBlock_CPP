@@ -24,7 +24,7 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
 | Cœur C++ | 49 fichiers, 37 000 lignes (`src/`, hors `embedded_assets.cpp`) |
 | Runtime des programmes | 58 fichiers, 41 000 lignes (`resources/`) |
 | Éditeur | 67 fichiers, 37 000 lignes (`web/js/` : 65 modules, et deux scripts ordinaires — `filaire.js`, que les programmes à vue web servent à leur page, et `previewbridge.js`, que l'aperçu d'une vue lui sert à sa place) |
-| Essais | 191 suites pytest, un peu plus de 2 000 essais, 102 000 lignes ; cinq essais node (`tests/`) |
+| Essais | 192 suites pytest, un peu plus de 2 000 essais, 102 000 lignes ; cinq essais node (`tests/`) |
 
 ## Ce qui est fait
 
@@ -84,6 +84,11 @@ qui le compile et l'essaie sous Windows, et à qui l'on s'adresse en français e
   pour la face-avant d'un VI exécuté seul, pour la fenêtre du programme et pour une vue web. C'est la première des deux
   façons de recevoir les événements de l'IHM qu'il a choisies le 28 décembre ; les VI de rappel suivent. Essayée sous
   Linux dans Chromium, et sous Wine pour le programme ; ni dans Edge, ni sous un vrai Windows, ni avec MSVC.
+- **L'état et l'apparence des éléments d'une IHM** (après la 0.62.0, pas encore dans une version livrée) : griser un
+  élément, le rendre invisible ; régler la police, la taille, la graisse, l'italique et la couleur de ses lettres, la
+  couleur de son libellé, son fond, sa bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web
+  comme sur la face-avant d'un VI. C'est le troisième lot de la demande du 28 décembre. Essayé sous Linux dans
+  Chromium ; ni dans Edge, ni sous un vrai Windows, où sont les polices qu'on y nommera.
 - **Le navigateur de fichiers** (après la 0.62.0, pas encore dans une version livrée) : une boîte dessinée par l'éditeur pour
   parcourir le disque — emplacements, fil d'Ariane, liste triée, clavier. Elle sert à importer un projet, à ouvrir ou créer
   un workspace, et à choisir le fichier ou le dossier qu'attend l'entrée d'un bloc : un petit dossier à droite de la constante,
@@ -498,8 +503,8 @@ Demandé le 28 décembre à 20 h 26 (temps universel), avec deux images — « J
 d'enrichir nos IHM avec des dials, des barre graphes, des tab ou l'on a des onglets du contenus, un tableurs, des tree,
 differents types de switch etc... ». Son message, bien plus large, est en entier dans `docs/face-avant.md`, avec les six
 lots qui lui ont été annoncés à 20 h 34 et ce qui a été tranché sans lui (décisions 84 à 98). Ceci est le premier de ces
-lots : ce que montre son image. Le deuxième, ranger, a sa section juste après celle-ci ; les quatre autres —
-l'apparence et l'état, les onglets à contenu et les panneaux, la barre de menus, le tableur et l'arbre — sont dans
+lots : ce que montre son image. Le deuxième, ranger, et le troisième, l'apparence et l'état, ont leur section après
+celle-ci ; les trois autres — les onglets à contenu et les panneaux, la barre de menus, le tableur et l'arbre — sont dans
 `docs/feuille-de-route.md` (lot 5). Fait sur une branche, sans changer le numéro de version, et dans `main` depuis le
 28 décembre à 23 h 11 (temps universel) : il l'a fusionné douze minutes après l'ouverture de la pull request, sans rien
 écrire :
@@ -805,6 +810,103 @@ diagramme écrit ; la fermeture ne se refuse pas ; un bouton armé retombe à la
 pris, comme le disait l'étude ; un tunnel de sortie prend la valeur d'office de son type dans un cadre qui ne le câble
 pas ; sans fenêtre, « fenêtre fermée » arrive une fois.
 
+## Après la 0.62, pas encore dans une version : l'état et l'apparence des éléments d'une IHM
+
+Une parenthèse de sa demande du 28 décembre à 20 h 26 (temps universel) — « Il faudrait également pouvoir parametres les
+différents controles (polices, style, bordures, couleurs, dimmed, invisible etc...) » —, et le troisième des six lots
+qui lui ont été annoncés. Le lot lui a été dit le 29 décembre à 1 h 23, sitôt le deuxième remis, avec trois choix à
+corriger ; il n'y a pas répondu avant la livraison (`docs/face-avant.md`, où son message et l'annonce sont en entier, et
+les décisions 147 à 166). Fait le 29 décembre, sur une branche, sans changer le numéro de version :
+- **deux états** pour tout élément, lié à une variable ou de décor : « Grisé » — pâli, sans couleur, hors d'atteinte de
+  la souris et du clavier, sa valeur toujours tenue à jour — et « Invisible » — la fenêtre du programme ne le montre
+  pas, sa place reste vide, il reçoit toujours sa valeur ; l'éditeur le montre très pâle, dans un pointillé, pour qu'on
+  le reprenne ;
+- **l'apparence** : la police des lettres, leur taille, « Gras », « Italique », leur couleur ; la couleur du libellé ;
+  la couleur du fond ; la couleur de la bordure, son épaisseur, l'arrondi de ses coins. Elle porte sur le corps de
+  l'élément — la case d'un champ, la face d'un bouton ; le libellé prend la police, et a sa couleur à lui ;
+- **chaque forme a ceux de ces réglages qui lui conviennent**, et c'est la table des éléments qui le dit
+  (`resources/ihm.elements.json`) : un cadran n'a pas de fond, un interrupteur pas d'épaisseur de bordure, un bloc de
+  HTML n'a que l'état. La fiche ne montre que ce que la forme prend, et un essai dessine chaque forme avec chaque
+  réglage pour tenir la feuille de style d'accord avec la table ;
+- **une police se nomme** : celle de la forme, trois qui ne nomment aucun fichier (sans empattements, à empattements, à
+  chasse fixe), ou le nom d'une police du PC — plusieurs, séparés par des virgules. Le programme n'emporte aucun fichier
+  de police : là où elle manque, l'élément garde celle de la fenêtre, et la fiche le dit pour le PC où l'on dessine ;
+- **une couleur est un nom ou un code**, comme la couleur du premier lot, avec la palette du navigateur à côté du
+  code. **Sur un fond réglé, sans couleur des lettres, les lettres prennent d'elles-mêmes l'encre qui s'y lit** —
+  sombre sur un fond clair, claire sur un fond sombre : un élément réglé dans le thème clair reste lisible dans le
+  sombre ;
+- **dans les deux fiches, sous deux titres, « État » et « Apparence »** : celle d'un élément de l'onglet « Vue web » et
+  celle d'un élément de face-avant en « Modifier ». **La fiche de plusieurs éléments choisis les règle ensemble** : ce
+  que toutes leurs formes prennent ; « (différents) » quand ils n'ont pas la même valeur ; un geste, une annulation ;
+- **le texte et le cadre d'une face-avant se règlent**, eux qui n'avaient que leur texte : un texte y prend la taille,
+  la graisse, l'alignement et la couleur qu'il a dans une vue, et la couleur d'un texte se choisit maintenant par son
+  nom des deux côtés ;
+- **un seul chemin** : la table dit qui prend quoi ; `lookOf` (`web/js/scale.js`) en fait une classe par réglage et une
+  variable ; `applyLook` (`web/js/elements.js`) les pose sur l'élément, à sa naissance puis autant qu'on veut — c'est
+  ce qu'il faudra au diagramme pour griser ou cacher un élément pendant l'exécution, travail mené à part ; la feuille
+  de style les dessine, sans écrire aucune couleur. Une page reprise à la main garde l'état et l'apparence ;
+- **le modèle ne change pas de format** : dix clés de plus sur un élément, et deux qu'un texte avait déjà — la taille
+  et la graisse de ses lettres —, ouvertes aux autres formes ; l'outil d'avant garde ces clés, et dessine l'élément
+  sans elles. Ni le cœur (`src/`), ni le C++ du runtime, ni le format des VI, ni celui d'une vue ne bougent ; pas
+  d'exemple de plus ; une suite de plus, `tests/test_ui_apparence.py` : 47 exemples, 192 suites. L'aide
+  (« Face-avant », « Vue web ») et le mode d'emploi (`README.md`, « L'état et l'apparence d'un élément ») le disent ;
+- **un défaut du canevas, vu en faisant ce lot, est corrigé** : dans l'onglet « Vue web », une case cochée n'avait pas
+  sa coche depuis que le canevas porte les règles de style de la fenêtre (27 décembre), et un cadran y écrivait sa
+  valeur en 13 pixels au lieu de 24 depuis le premier lot (« Ce que le travail a appris », plus bas). La fenêtre du
+  programme ne l'a jamais eu.
+
+**Vérifié** (le 29 décembre, sous Linux, Chromium) : le dessin a d'abord été regardé, sur les captures de scripts
+jetables : une planche de toutes les formes et des décors, d'office puis réglés, en clair et en sombre ; l'onglet
+« Vue web », la fiche d'un élément (en clair) puis celle de plusieurs éléments choisis (en clair et en sombre) ; une
+face-avant en « Utiliser » (en clair) puis en « Modifier » (en clair et en sombre). C'est là que des libellés, clairs
+sur un cadre au fond clair, ne se lisaient plus dans le thème sombre : d'où « Couleur du libellé », que l'annonce
+n'avait pas.
+Un essai a ensuite dessiné chaque forme et chaque décor de la table avec chaque réglage — 28 formes et décors, 12
+réglages, 336 cas — et comparé ce qu'il peint à ce que la table en dit : six écarts à sa première passe, entre la
+table et la feuille de style — le fond d'un voyant et celui d'un cadran, la couleur des lettres d'un grand afficheur,
+la police d'un bloc de HTML, entre autres —, tous accordés. L'un d'eux, un cadran que « Gras » ne changeait pas, a mené
+au défaut du canevas dit plus haut. Cet essai est devenu le premier de la suite du lot.
+Les suites existantes que le lot touche ont été rejouées dans l'arbre. L'une a trouvé un défaut du lot : le bloc de
+HTML d'un canevas, que l'éditeur tient inerte, ne l'était plus — `applyLook` rendait la main à un corps qu'elle n'avait
+pas rendu inerte. Corrigé, avec ses vérifications dans la suite du lot. Trois essais écrivaient en entier ce que le
+lot change — les champs de la fiche d'un cadran, la couleur d'un texte, la boîte d'un texte dans une page reprise — :
+ils ont été avancés.
+Puis une passe sur une copie figée de l'arbre de 2 h 45 (temps universel), de vingt-six suites : les essais sous Node
+(`tests/test_editeur.py`), la table (`tests/test_elements.py`), la suite du lot (`tests/test_ui_apparence.py`) ; les
+quinze suites de l'éditeur qui dessinent une face-avant, une vue ou leurs fiches (`test_ui_elements.py`,
+`test_ui_vue_dessinee.py`, `test_ui_face_avant.py`, `test_ui_vue_reprise.py`, `test_ui_vue_apercu.py`,
+`test_ui_vue_ecrans.py`, `test_ui_vue_style.py`, `test_ui_vue_web.py`, `test_ui_interface.py`, `test_ui_structures.py`,
+`test_ui_graphes.py`, `test_ui_globales_ihm.py`, `test_ui_chemins.py`, `test_ui_ihm.py`, `test_ui.py`) ; et huit suites
+du cœur, qui lit la table et écrit `panel.json` et `vue.json` (`test_vue_dessinee.py`, `test_face_avant.py`,
+`test_vue_ecrans.py`, `test_vue_reprise.py`, `test_vue_apercu.py`, `test_vue_web.py`, `test_ihm.py`,
+`test_globales_ihm.py`). 346 essais passent, un est sauté (il lui faut un écran et `openbox`), aucun n'échoue ; vingt
+minutes.
+L'arbre livré ne diffère de la copie figée que par la documentation, l'embarquement, et une vérification de plus dans
+l'essai de la police, rejoué trois fois : une police que la machine a (JetBrains Mono), que la case nomme en premier
+et avec laquelle le navigateur écrit bien. Sur lui :
+`tests/test_embedded.py` et `tests/test_editeur.py` (5 essais) ; la suite du lot et celle de la table, rejouées sur
+les ressources embarquées (`FILAIRE_DEV=0`, 20 essais) ; `tools/controles.sh`, sans remarque — zéro avertissement avec
+g++ et clang++, les branches Windows contre le faux Windows, les en-têtes, ESLint, les essais sous Node, MinGW.
+
+**Pas vérifié** : Edge ; un vrai Windows ; Firefox. **Aucune police de Windows** : la machine des essais n'a ni
+`Segoe UI` ni `Consolas` — une police nommée y a été essayée avec une des siennes, une police absente avec un nom
+inventé. La palette de couleurs du navigateur n'a pas été ouverte à la souris : l'essai lui donne sa valeur. Rien au
+doigt, sur un écran tactile. Les 64 autres suites de l'éditeur et les autres suites du cœur n'ont pas été rejouées : le
+lot ne touche ni au cœur ni au C++ du runtime. La chaîne complète (`tools/verifier.sh`) n'a pas été lancée.
+**Limites.** Le diagramme ne change pas ces réglages pendant l'exécution : `applyLook` se rappelle, mais rien ne
+l'appelle encore depuis le programme. Une police se nomme, et le programme n'en emporte pas le fichier ; la fiche ne
+sait dire qu'une police manque que pour le PC où l'on dessine. Pas de souligné, pas de style de trait pour une
+bordure, ni ombre ni dégradé. Le libellé n'a que la police et sa couleur : ni taille ni graisse à lui. Un réglage
+resté sur un élément dont on a changé la forme, et que la forme nouvelle ne prend pas, reste dans le modèle sans
+effet. L'encre prise d'office ne vaut que pour ce qui est écrit sur le fond réglé : le texte à côté d'un interrupteur,
+la valeur à côté d'une barre gardent l'encre de la fenêtre. La fenêtre de bureau, faite à part, lit les mêmes clés :
+à elle de les dessiner, ou d'avertir de celles qu'elle laisse.
+**Choisi sans lui, et modifiable** : les décisions 147 à 166 de `docs/face-avant.md`. Les trois qui lui ont été dites
+à 1 h 23 : « style » lu comme gras et italique ; une police nommée, sans fichier emporté ; des réglages qui portent sur
+le corps de l'élément. Et celles qu'il n'a pas vues : le libellé a sa couleur, au-delà de l'annonce ; les lettres
+choisissent leur encre sur un fond réglé ; chaque forme n'a que certains réglages ; le texte et le cadre d'une
+face-avant se règlent ; la couleur d'un texte se choisit par son nom.
+
 ## Après la 0.62, pas encore dans une version : le navigateur de fichiers
 
 Demandé par l'utilisateur le 26 décembre 2026 (17 h 44 UTC), dans un message qui portait aussi d'autres demandes, suivies
@@ -997,6 +1099,13 @@ donne sous un vrai Windows.
   l'utilisateur font un événement, pas ce que le diagramme écrit ; un bouton armé retombe à la fin de son cadre ; la
   valeur d'un événement ne se lit que dans un cadre dont les commandes ont toutes le même type ; une commande écoutée
   que le programme ne montre sur aucune IHM ne fait pas d'événement, et rien ne le signale encore.
+- **L'état et l'apparence des éléments** (29 décembre), troisième lot de la même demande, annoncé à 1 h 23 et fait sans
+  sa réponse. À essayer chez lui, dans Edge : « État » et « Apparence » dans la fiche d'un élément, sur une face-avant
+  en « Modifier » et dans l'onglet « Vue web » ; une police de son PC (`Segoe UI`, `Consolas`), que rien n'a pu essayer
+  ici ; un élément grisé dans la fenêtre d'un programme. Ce qui a été choisi sans lui, à lui dire (`docs/face-avant.md`,
+  décisions 147 à 166) ; ce qui pèse le plus : « style » lu comme gras et italique ; une police se nomme, le programme
+  n'en emporte pas ; le libellé a reçu sa couleur, au-delà de ce qui lui était annoncé ; sur un fond réglé, les
+  lettres choisissent leur encre.
 - **Le premier essai de la vue web chez lui** : `DemoVueWeb`, `DemoVueDessinee` et l'onglet « Vue web », sous son Windows et
   dans Edge.
 - **Les variables globales sur une IHM** (27 décembre) : à essayer chez lui avec `DemoGlobalesIHM`. Deux règles prises sans
@@ -1045,6 +1154,17 @@ donne sous un vrai Windows.
   mesuré : l'ancien geste, rejoué 150 fois sur `main`, n'y a pas échoué, et deux échecs en 229 lancements d'un côté
   contre aucun en 150 de l'autre ne tranchent pas — il aurait fallu quelques centaines de lancements de plus de chaque
   côté, pour un geste d'essai qui ne sert plus.
+- **Le canevas d'une vue dessine avec une copie des feuilles de style, et une copie peut perdre.** Il recopie
+  `style.css` et `vue.css` règle par règle, telles que le navigateur les récrit (`sheetsOfPage`, `designer.js`). Or un
+  raccourci écrit avec une variable — `font: 700 24px var(--font)` — suivi, dans la même règle, d'une de ses
+  propriétés longues ne se récrit pas : la copie le perd. Une case cochée n'avait ainsi pas sa coche sur le canevas
+  depuis qu'il recopie ces règles (27 décembre), et un cadran y écrivait sa valeur en 13 pixels, pour 24 dans la
+  fenêtre, depuis le premier lot des éléments de plus : aucun essai ne comparait ce que le canevas peint à ce que
+  peint la fenêtre. C'est l'essai du troisième lot, qui dessine chaque forme avec chaque réglage sur le canevas, qui
+  l'a montré : « Gras » ne changeait rien à un cadran déjà maigre. Les deux règles sont récrites, et un essai compare
+  maintenant chaque règle à sa copie (`tests/test_ui_vue_dessinee.py`,
+  `test_le_canevas_a_toutes_les_regles_de_la_fenetre`). Ce qu'un essai dessine forme par forme, il le trouve aussi là
+  où on ne cherchait pas.
 - **`node --check` ne voit pas les fautes des modules de l'éditeur** (il a laissé passer un `let` en double) : c'est
   ESLint qui tranche (`tools/eslint.config.mjs`).
 - **Les branches Windows se compilent ici contre un faux Windows** (`tests/winstub`) : cela attrape les fautes de
@@ -1059,7 +1179,7 @@ donne sous un vrai Windows.
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait
   échouer deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la
-  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 80
+  hauteur de l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 81
   aujourd'hui) : 43 minutes ici, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait échouer aucune.
   `DemoEvenements`, le 47e, non plus. Trois essais de `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent
   la liste des exemples en entier : ils sont à avancer avec elle.

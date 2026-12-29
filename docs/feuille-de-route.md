@@ -183,7 +183,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | --- | --- | --- |
 | 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, dans `main` le soir même, sans numéro de version encore** (`DemoTableauDeBord`) |
 | 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
-| 5.3 | L'apparence et l'état de chaque élément : police, couleurs, bordure ; grisé, invisible | à faire |
+| 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, sur une branche, sans numéro de version encore** |
 | 5.4 | Des onglets à contenu, et plusieurs panneaux dans une vue, à la façon de CVI | à faire |
 | 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
 | 5.6 | Un tableur et un arbre | à faire |
@@ -202,7 +202,10 @@ bureau (SDL).
   radio, un sélecteur à crans), un interrupteur debout, des graduations le long d'une glissière, une échelle
   logarithmique, deux aiguilles sur un cadran, la virgule pour écrire les nombres. Et en faisant le lot 5.2 : la plus
   petite largeur ou hauteur, une taille écrite pour tous les éléments choisis ; centrer un groupe dans la fenêtre,
-  aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger.
+  aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger. Et en faisant
+  le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le souligné ; le style du
+  trait d'une bordure ; une taille et une graisse pour le libellé ; une apparence par état (une couleur à vrai, une autre
+  à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -215,13 +218,21 @@ de `vue.ihm.json` où elle arrive), puis se dessine dans `web/js/elements.js` ; 
 `web/js/elementfields.js`, qui sert les deux fiches ; `tests/test_elements.py` tient la table et le dessin d'accord.
 Ranger : les calculs et les lignes des menus sont dans `web/js/viewgeom.js`, que l'éditeur d'une vue (`designer.js`) et
 la face-avant (`face.js`) appellent ; un geste de plus s'y ajoute une fois, et paraît aux quatre endroits des deux.
+L'apparence et l'état : un réglage de plus se déclare dans la table (sa clé, et les formes qui le prennent), se calcule
+dans `web/js/scale.js` (`lookOf` : une classe, une variable), se dessine dans `web/style.css` (« L'apparence et l'état
+réglés d'un élément ») et se règle dans `web/js/elementfields.js` (`lookFields`, pour les deux fiches et pour celle de
+plusieurs éléments) ; `tests/test_ui_apparence.py` dessine chaque forme avec chaque réglage et compare à la table.
+`applyLook` (`web/js/elements.js`) pose le tout sur un élément et se rappelle : c'est ce que le lot 4 appellera pour
+changer un réglage depuis le diagramme.
 
-**À lui demander.** L'ordre des lots 5.3 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
+**À lui demander.** L'ordre des lots 5.4 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
 de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : ce qu'il attend de CVI — des panneaux
 rangés dans la fenêtre, qu'on montre et qu'on cache, ou des fenêtres à part. Pour la barre de menus : ce que fait un
 article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que les lots 5.1 et 5.2 ont choisi
 sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
-la même, et l'élément seul qui se centre dans la fenêtre.
+la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5.3 a choisi (décisions 147 à 166) : « style »
+lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce
+qui lui était annoncé.
 
 ### Lot 6 — la vue web
 

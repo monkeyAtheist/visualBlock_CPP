@@ -14,7 +14,7 @@
 // graphe garde d'un dessin au suivant).
 
 import { h, snap } from './util.js';
-import { createElement, onPanel, styleOf, defaultSize, clusterDefault } from './elements.js';
+import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
 import { plotStyles, newTrail, feedTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
 
@@ -203,6 +203,7 @@ export function fillSheet(sheet, items, o) {
     let handle = null;
     if (it.decor) {
       node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, it.item.text || '') : (it.item.text || 'Texte'));
+      if (it.decor === 'text') styleLabel(node, it.item);
     } else {
       const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
       handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null, global: it.v.scope === 'global' }, {
@@ -225,6 +226,7 @@ export function fillSheet(sheet, items, o) {
       box.style.height = tall + 'px';
       box.classList.add('sized');
     }
+    applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
       if (size.h || it.decor === 'frame') box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));

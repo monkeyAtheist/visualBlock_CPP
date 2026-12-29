@@ -1,6 +1,8 @@
 // elementfields.js — les réglages qu'une forme d'élément a en plus des autres : l'échelle d'un cadran, d'une barre, d'un
 // réservoir, d'un bouton rotatif — son sens, ses graduations, ses zones de couleur, son repère —, la couleur d'un élément,
-// le contour d'un voyant, la taille des chiffres d'un grand afficheur.
+// le contour d'un voyant.
+// Et ceux que tous les éléments ont : leur état (grisé, invisible) et leur apparence — la police, la taille, la graisse et
+// la couleur des lettres, le fond, la bordure —, pour un élément comme pour plusieurs éléments choisis (lookFields).
 //
 // Les deux fiches d'un élément s'en servent : celle d'un élément de face-avant (face.js) et celle d'un élément de vue
 // (designer.js). Ce qu'une forme règle, le nom d'un réglage, ce qu'il dit et ce qu'il vaut d'office viennent de la table
@@ -10,7 +12,7 @@ import { h, clamp } from './util.js';
 import { api } from './api.js';
 import { field, select, textInput } from './fields.js';
 import { toast } from './dialogs.js';
-import { rangeOf, numberOf, colorOf } from './scale.js';
+import { rangeOf, numberOf, colorOf, fontOf, FONTS, FAMILIES } from './scale.js';
 import { scaleShown } from './elements.js';
 
 let table = null;
@@ -32,17 +34,26 @@ export const formHas = (style, key) => !table?.forms?.[style] || (table.forms[st
 const defaultOf = (style, key) => table.forms[style]?.defaults?.[key] ?? table.keys[key]?.default;
 
 // Les réglages que ce module pose dans une fiche, dans l'ordre où elle les montre.
-const EXTRA = ['dir', 'color', 'shape', 'size', 'readout', 'scale', 'ticks', 'mark', 'zones'];
+const EXTRA = ['dir', 'color', 'shape', 'readout', 'scale', 'ticks', 'mark', 'zones'];
 
-// Le choix d'une couleur : celles qui ont un nom, ou « Autre… », qui ouvre un champ où l'écrire (« #c00000 »). first : le
-// nom de ce qu'on a sans rien choisir, ou rien si une couleur est due ; same : la couleur nommée qui est celle d'office
-// (le vert d'un voyant) — elle n'a pas deux lignes. onPick(couleur) : '' pour celle d'office.
-function colorControl(key, now, first, onPick, again, same = '') {
+// Ce que plusieurs éléments choisis n'ont pas en commun : la fiche le dit, et ne le change que si on choisit autre chose.
+const MIXED = '(différents)';
+
+// Une couleur écrite, sur six chiffres : ce que demande la palette du navigateur.
+const sixDigits = (c) => (c.length === 4 ? '#' + [...c.slice(1)].map((x) => x + x).join('') : c).toLowerCase();
+
+// Le choix d'une couleur : celles qui ont un nom, ou « Autre… », qui ouvre un champ où l'écrire (« #c00000 ») et, à côté,
+// la palette du navigateur. first : le nom de ce qu'on a sans rien choisir, ou rien si une couleur est due ; same : la
+// couleur nommée qui est celle d'office (le vert d'un voyant) — elle n'a pas deux lignes. onPick(couleur) : '' pour celle
+// d'office. mixed : plusieurs éléments sont choisis, et n'ont pas la même.
+function colorControl(key, now, first, onPick, again, same = '', mixed = false) {
   const named = table.colors.filter(([id]) => id !== same);
-  const shown = now === same ? '' : now;
+  const shown = mixed || now === same ? '' : now;
   const custom = !!shown && !named.some(([id]) => id === shown);
-  const choices = [...(first ? [['', first]] : []), ...named, ['#', 'Autre…']];
-  const pick = select(key, custom ? '#' : shown, choices, (v) => onPick(v === '#' ? '#808080' : v));
+  const choices = [...(mixed ? [['~', MIXED]] : []), ...(first ? [['', first]] : []), ...named, ['#', 'Autre…']];
+  const pick = select(key, mixed ? '~' : custom ? '#' : shown, choices, (v) => {
+    if (v !== '~') onPick(v === '#' ? '#808080' : v);
+  });
   if (!custom) return pick;
   return h('span', { class: 'insp-color' }, pick, textInput(key + '-hex', shown, (v) => {
     const c = v.trim();
@@ -51,6 +62,9 @@ function colorControl(key, now, first, onPick, again, same = '') {
       toast('Une couleur s\'écrit « #c00000 », ou « #c00 ».', 'error');
       again();
     }
+  }), h('input', {
+    type: 'color', class: 'insp-swatch', 'data-key': key + '-pick', value: sixDigits(shown), title: 'Choisir la couleur dans une palette', 'aria-label': 'Choisir la couleur dans une palette',
+    onchange: (e) => onPick(e.target.value),
   }));
 }
 
@@ -106,7 +120,6 @@ export function extraFields(it, { set, prefix, again }) {
       ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Vert', (c) => set({ color: c || null }), again, 'green')
       : colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Celle du type', (c) => set({ color: c || null }), again)),
     shape: () => select(`${prefix}-shape`, props.shape === 'square' ? 'square' : 'round', table.keys.shape.values, (v) => set({ shape: v === 'square' ? 'square' : null })),
-    size: () => numberControl(`${prefix}-size`, props.size, (n) => set({ size: n }), again, [table.keys.size.min, table.keys.size.max]),
     readout: () => yesNo('readout', props.readout !== false),
     scale: () => yesNo('scale', scaleShown(it.style, props)),
     ticks: () => (scaleShown(it.style, props) ? numberControl(`${prefix}-ticks`, props.ticks, (n) => set({ ticks: n || null }), again, [table.keys.ticks.min, table.keys.ticks.max]) : null),
@@ -117,4 +130,149 @@ export function extraFields(it, { set, prefix, again }) {
     const control = build[k]();
     return control ? field(table.keys[k].name, control, table.keys[k].hint) : null;
   });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// L'état et l'apparence : ce que tous les éléments règlent, un élément à la fois ou plusieurs ensemble
+// ------------------------------------------------------------------------------------------------------------------
+
+// Ces réglages, dans l'ordre où une fiche les montre.
+const STATE = ['dimmed', 'invisible'];
+const LOOK = ['font', 'size', 'bold', 'italic', 'ink', 'labelInk', 'fill', 'border', 'borderWidth', 'radius'];
+
+// La ligne de la table pour un élément : celle de sa forme, ou de son décor — le texte d'une face-avant (« text ») est le
+// décor « label » d'une vue.
+const lineOf = (it) => (it.decor ? table.decors?.[it.decor === 'text' ? 'label' : it.decor] : table.forms?.[it.style]) || null;
+
+// Ce qu'un réglage vaut d'office pour cette ligne : ce qu'elle dit, sinon ce que dit le réglage.
+const defaultIn = (line, key) => line.defaults?.[key] ?? table.keys[key]?.default;
+
+// Les polices du PC que le champ propose : celles de Windows, que la fenêtre du programme trouvera le plus souvent.
+const PC_FONTS = ['Arial', 'Bahnschrift', 'Calibri', 'Cambria', 'Candara', 'Cascadia Mono', 'Consolas', 'Constantia', 'Corbel', 'Courier New', 'Georgia', 'Impact',
+  'Lucida Console', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
+
+// Ce PC a-t-il cette police ? Un texte écrit avec elle n'a pas la largeur du même texte écrit avec ce qui la remplace —
+// devant deux remplaçantes qui ne se ressemblent pas, pour le cas où elle serait l'une d'elles.
+function hasFont(name) {
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return true;
+  const width = (family) => {
+    ctx.font = `72px ${family}`;
+    return ctx.measureText('mmmmmmmmmmlliIWW@01').width;
+  };
+  return ['monospace', 'serif'].some((base) => width(`"${name}", ${base}`) !== width(base));
+}
+
+// Les noms qu'une police réglée cite, sans ses guillemets.
+const fontNames = (said) => String(said).split(',').map((x) => x.trim().replace(/^(["'])(.*)\1$/, '$2').trim()).filter(Boolean);
+
+// Les réglages d'état et d'apparence, pour la fiche d'un élément ou celle de plusieurs éléments choisis.
+// list : les éléments — chacun { key, style ou decor, props } ; write(retouches) les règle tous d'un geste — retouches :
+// [[clé de l'élément, { réglage: valeur }]], une valeur à null retire le réglage ; prefix : le début du nom de chaque
+// champ ; again() redessine la fiche, quand une saisie est refusée ; skip : les réglages que la fiche montre déjà
+// ailleurs (la taille et la graisse d'un texte de décor).
+// Un réglage n'est montré que si toutes les formes choisies l'ont ; quand les éléments n'ont pas la même valeur, la fiche
+// dit « (différents) », et ne change rien tant qu'on n'en choisit pas une.
+export function lookFields(list, { write, prefix, again, skip = [] }) {
+  if (!table || !list.length) return [];
+  const lines = list.map(lineOf);
+  if (lines.some((line) => !line)) return [];
+  const has = (k) => !skip.includes(k) && (table.common.includes(k) || lines.every((line) => (line.keys || []).includes(k)));
+  const all = (patchOf) => write(list.map((it, n) => [it.key, patchOf(lines[n], it)]));
+  // Ce que les éléments ont en commun pour un réglage, ou MIXED.
+  const shared = (read) => {
+    const values = list.map((it, n) => read(it.props || {}, lines[n]));
+    return values.every((v) => v === values[0]) ? values[0] : MIXED;
+  };
+  const text = (k) => shared((props) => (typeof props[k] === 'string' ? props[k] : ''));
+  const yesNo = (k) => {
+    const now = shared((props, line) => (typeof props[k] === 'boolean' ? props[k] : defaultIn(line, k) === true));
+    return select(`${prefix}-${k}`, now === MIXED ? '' : now ? '1' : '0', [...(now === MIXED ? [['', MIXED]] : []), ['1', 'Oui'], ['0', 'Non']], (v) => {
+      // Ce qu'un élément vaut d'office ne s'écrit pas : il le vaut, et le vaudra si sa forme change d'avis.
+      if (v !== '') all((line) => ({ [k]: (v === '1') === (defaultIn(line, k) === true) ? null : v === '1' }));
+    });
+  };
+  const number = (k) => {
+    const now = shared((props) => (props[k] ?? '') === '' ? '' : String(props[k]));
+    const input = numberControl(`${prefix}-${k}`, now === MIXED ? '' : now, (n) => all(() => ({ [k]: n })), again, [table.keys[k].min, table.keys[k].max]);
+    if (now === MIXED) input.placeholder = MIXED;
+    return input;
+  };
+  const color = (k, first) => {
+    const now = text(k);
+    return colorControl(`${prefix}-${k}`, now === MIXED ? '' : now, first, (c) => all(() => ({ [k]: c || null })), again, '', now === MIXED);
+  };
+  // La police : celle de la forme, l'une des trois qui ne nomment aucun fichier, ou « Autre… », qui ouvre un champ où
+  // écrire le nom d'une police du PC.
+  const font = () => {
+    const now = text('font');
+    const mixed = now === MIXED;
+    const custom = !mixed && !!now && !Object.keys(FONTS).includes(now);
+    const choices = [...(mixed ? [['~', MIXED]] : []), ['', 'Celle de la forme'], ['sans', 'Sans empattements'], ['serif', 'À empattements'], ['mono', 'À chasse fixe'], ['#', 'Autre…']];
+    const pick = select(`${prefix}-font`, mixed ? '~' : custom ? '#' : now, choices, (v) => {
+      if (v !== '~') all(() => ({ font: v === '#' ? 'Arial' : v || null }));
+    });
+    if (!custom) return [field(table.keys.font.name, pick, table.keys.font.hint)];
+    const name = textInput(`${prefix}-font-name`, now, (v) => {
+      if (fontOf(v)) all(() => ({ font: fontNames(v).join(', ') }));
+      else {
+        toast('Une police se nomme par ses lettres : « Segoe UI », « Consolas ».', 'error');
+        again();
+      }
+    });
+    name.setAttribute('list', `${prefix}-font-list`);
+    // Une famille que CSS connaît sans guillemets (« serif », « monospace ») ne manque à aucun PC.
+    const known = fontNames(now).some((n) => FAMILIES.includes(n.toLowerCase()) || hasFont(n));
+    return [
+      field(table.keys.font.name, h('span', { class: 'insp-color' }, pick, name, h('datalist', { id: `${prefix}-font-list` }, PC_FONTS.map((n) => h('option', { value: n })))), table.keys.font.hint),
+      known ? null : h('p', { class: 'insp-hint warn', 'data-key': `${prefix}-font-missing` }, `Ce PC n'a pas de police « ${now} » : ici, l'élément garde celle de la fenêtre.`),
+    ];
+  };
+  const build = {
+    dimmed: () => yesNo('dimmed'),
+    invisible: () => yesNo('invisible'),
+    size: () => number('size'),
+    bold: () => yesNo('bold'),
+    italic: () => yesNo('italic'),
+    ink: () => color('ink', 'Celle de la fenêtre'),
+    labelInk: () => color('labelInk', 'Celle de la fenêtre'),
+    fill: () => color('fill', 'Celui de la forme'),
+    border: () => color('border', 'Celle de la forme'),
+    borderWidth: () => number('borderWidth'),
+    radius: () => number('radius'),
+  };
+  const rows = (keys) => keys.filter(has).flatMap((k) => (k === 'font' ? font() : [field(table.keys[k].name, build[k](), table.keys[k].hint)]));
+  const state = rows(STATE);
+  const look = rows(LOOK);
+  return [
+    state.length ? h('div', { class: 'insp-sub', 'data-key': `${prefix}-state` }, 'État') : null, ...state,
+    look.length ? h('div', { class: 'insp-sub', 'data-key': `${prefix}-look` }, 'Apparence') : null, ...look,
+  ].filter(Boolean);
+}
+
+// Ce qu'un texte de décor règle sur ses lettres mêmes : leur taille, leur graisse, leur alignement, leur couleur — sur
+// une face-avant comme dans une vue. props : ses réglages ; set(retouche) le règle. Sans la table, la couleur s'écrit.
+export function labelFields(props, { set, prefix, again }) {
+  const number = textInput(`${prefix}-size`, props.size ?? '', (v) => {
+    const n = Number(String(v).replace(',', '.'));
+    if (v.trim() === '') set({ size: null });
+    else if (Number.isFinite(n)) set({ size: n });
+    else again();   // pas un nombre : le champ reprend ce qu'il montrait
+  });
+  const written = () => textInput(`${prefix}-color`, props.color ?? '', (v) => {
+    const c = v.trim();
+    if (c === '' || (c.startsWith('#') && colorOf(c))) set({ color: c });
+    else {
+      toast('Une couleur s\'écrit « #c00000 », ou « #c00 ».', 'error');
+      again();
+    }
+  });
+  return [
+    field('Taille', number, 'La hauteur des lettres, en pixels ; vide : 14.'),
+    field('Graisse', select(`${prefix}-bold`, props.bold === false ? '0' : '', [['', 'Gras'], ['0', 'Normal']], (v) => set({ bold: v === '0' ? false : null })), 'Un titre, ou un texte courant.'),
+    field('Alignement', select(`${prefix}-align`, props.align || '', [['', 'À gauche'], ['center', 'Centré'], ['right', 'À droite']], (v) => set({ align: v })),
+      'Dans sa largeur, quand elle est réglée.'),
+    field('Couleur', table ? colorControl(`${prefix}-color`, typeof props.color === 'string' ? props.color : '', 'Celle de la fenêtre', (c) => set({ color: c || null }), again) : written(),
+      'La couleur des lettres : une de celles qui ont un nom, que chaque thème teint à sa façon, ou « Autre… », qui s\'écrit comme en CSS (#c00000).'),
+  ];
 }
