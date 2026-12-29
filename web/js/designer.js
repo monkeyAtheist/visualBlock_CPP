@@ -40,8 +40,9 @@ import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
 import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
-import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
+import { extraFields, formHas, lookFields, labelFields, partAt, showPart, keepPart, markParts } from './elementfields.js';
 import { idProblem, isItemName } from './doc.js';
+import { firstBranches, formStart } from './treeedit.js';
 import { keepDocked, shownEntryOf, showEntry, entryAt, addMenu, addArticle, firstMenus, saysArticle, entryFields, dockFields } from './menuedit.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
@@ -70,16 +71,16 @@ const DRAG = 'application/x-filaire-vue';
 const ZOOMS = [['0.5', '50 %'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %'], ['2', '200 %']];
 // Ce que la palette propose : [forme, rôle] ; un élément posé d'ici n'est lié à rien, et se lie ensuite.
 const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control'], ['rocker', 'control'], ['toggle', 'control'], ['check', 'control'], ['field', 'control'],
-  ['slider', 'control'], ['knob', 'control'], ['text', 'control']];
+  ['slider', 'control'], ['knob', 'control'], ['text', 'control'], ['tree', 'control'], ['table', 'control']];
 const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator'], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
-  ['text', 'indicator'], ['list', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
+  ['text', 'indicator'], ['tree', 'indicator'], ['list', 'indicator'], ['table', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Le début du nom d'un élément neuf : « bouton1 », « graphe2 »… C'est aussi son identifiant dans la page (« #bouton1 »).
 // Des onglets sont un « classeur » : « onglets » est déjà le nom d'une barre d'écrans.
 const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur', panel: 'panneau', tabs: 'classeur', menu: 'menus',
+  big: 'afficheur', panel: 'panneau', tabs: 'classeur', menu: 'menus', table: 'tableur', tree: 'arbre',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -359,6 +360,7 @@ function addItem(page, spec, at = null, into = null) {
       const control = spec.role === 'control';
       item = { id: freeName(m, spec.kind, control), kind: spec.kind };
       if (!isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
+      if (spec.kind === 'tree') item.nodes = firstBranches();
       if (spec.kind === 'label') item.text = 'Texte';
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
       if (spec.kind === 'panel') item.text = 'Panneau';
@@ -1134,6 +1136,7 @@ function renameItem(page, key, wanted) {
     page.pages.delete(key);
     if (page.menus.has(key)) page.menus.set(name, page.menus.get(key));
     page.menus.delete(key);
+    keepPart('vi', key, name);
     page.sel = new Set([...page.sel].map((k) => (k === key ? name : k)));
   });
 }
@@ -1279,10 +1282,7 @@ const menuHost = (page) => ({
   },
   change: (fn) => changeView(page, fn),
   room: (item) => roomOf(page.model, item),
-  again: () => {
-    paintSelection();
-    emit('selection');
-  },
+  again: showChosen,
 });
 
 // Lie une barre de menus à la variable qui recevra le nom de l'article choisi. Il la faut en commande : une variable
@@ -2263,6 +2263,8 @@ function paintSelection() {
     const now = shown.sel.size === 1 && shown.sel.has(key) && !shown.tabbing ? shownEntryOf(shown.menus, key, e.it.item) : null;
     unfoldIn(e.box, e.it.item, now ? now.menu : -1, now ? now.line : -1);
   }
+  // De même la colonne, la branche qu'on règle, d'un tableur ou d'un arbre choisi seul.
+  markParts('vi', els, shown.sel.size === 1 && !shown.tabbing ? [...shown.sel][0] : '');
   // La barre dit ce qui s'applique aux éléments choisis : il en faut un — seul, il se centre encore dans la fenêtre.
   for (const key of ['vd-front', 'vd-back', 'vd-align']) {
     const b = ui.bar.querySelector(`[data-key="${key}"]`);
@@ -2272,10 +2274,15 @@ function paintSelection() {
   if (save) save.disabled = !shown.dirty;
 }
 
-function choose(page, keys) {
-  page.sel = new Set(keys);
+// Redessine ce qui marque les éléments choisis, et leur fiche.
+function showChosen() {
   paintSelection();
   emit('selection');
+}
+
+function choose(page, keys) {
+  page.sel = new Set(keys);
+  showChosen();
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -2325,8 +2332,10 @@ function onDown(e) {
   // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, le canevas montre son contenu.
   const tab = grip ? null : target.closest('.fd-tab[data-onglet]');
   // L'entrée pressée, dans une barre de menus : relâchée sans avoir bougé, sa fiche la règle, et le canevas déroule
-  // son menu.
-  const entry = grip || e.shiftKey || e.ctrlKey || e.metaKey ? '' : entryAt(box, e.clientX, e.clientY);
+  // son menu. De même le titre d'une colonne dans un tableur, une branche dans un arbre.
+  const plain = !grip && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+  const entry = plain ? entryAt(box, e.clientX, e.clientY) : '';
+  const part = plain ? partAt(box, e.clientX, e.clientY) : '';
   // Ce qu'on déplace : ce qui est choisi, hors ce qu'un conteneur choisi contient déjà — cela le suit. Chacun avec sa
   // place sur la feuille, le coin d'où sa place se compte, et ce qui le contient.
   const inside = insideOf(page.model);
@@ -2382,6 +2391,10 @@ function onDown(e) {
     if (!changed) {
       if (tab) showTab(page, key, tab.dataset.onglet);
       else if (entry) showEntry(menuHost(page), key, entry);
+      else if (part) {
+        showPart('vi', key, part);
+        showChosen();
+      }
       return;
     }
     if (grip) {
@@ -2576,7 +2589,7 @@ function onContext(e) {
   const tabs = holder?.kind === 'tabs' ? pagesOf(holder) : [];
   showMenu(e.clientX, e.clientY, [
     ...(forms.length > 1 && keys.length === 1 ? [...forms.map(([id, name]) => ({
-      label: name, checked: it.style === id, action: () => patchItem(page, it.key, { kind: id, w: null, h: null }),
+      label: name, checked: it.style === id, action: () => patchItem(page, it.key, { kind: id, w: null, h: null, ...formStart(id, it.props) }),
     })), '-'] : []),
     { label: 'Dupliquer', hint: 'Ctrl+D', action: () => pasteItems(page, copied(page)) },
     { label: 'Copier', hint: 'Ctrl+C', action: () => { clip = clone(copied(page)); } },
@@ -2825,8 +2838,12 @@ export function renderViewInspector(rootEl, page, titleLine) {
       }, 'Reprendre la page à la main…')));
 }
 
-// Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur. La vérification du
-// projet le dit aussi (checkDesktop, src/view.cpp).
+// Les formes que la fenêtre de bureau ne dessine pas encore, l'envers de la liste du cœur (kDesktopKinds, src/view.cpp) :
+// un champ de texte tient leur place.
+const DESKTOP_LATER = { table: 'tableur', tree: 'arbre' };
+
+// Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur, et ces formes. La
+// vérification du projet le dit aussi (checkDesktop, src/view.cpp).
 function desktopNote(page, list) {
   if (handWritten(page)) {
     return h('p', { class: 'insp-hint warn', 'data-key': 'vw-desktop' },
@@ -2842,10 +2859,13 @@ function desktopNote(page, list) {
     blocks ? (blocks > 1 ? `${blocks} blocs HTML` : 'un bloc HTML') : null,
     ...[...new Set(images)].map((src) => `l'image ${src}`),
   ].filter(Boolean);
-  return h('p', { class: 'insp-hint' + (lost.length ? ' warn' : ''), 'data-key': 'vw-desktop' },
+  const later = Object.entries(DESKTOP_LATER).map(([kind, name]) => [list.filter((it) => it.style === kind).length, name]).filter(([n]) => n)
+    .map(([n, name]) => (n > 1 ? `${n} ${name}s` : `un ${name}`));
+  return h('p', { class: 'insp-hint' + (lost.length || later.length ? ' warn' : ''), 'data-key': 'vw-desktop' },
     'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
     + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG. '
-    + (lost.length ? `Dans cette vue : ${lost.join(', ')}.` : 'Cette vue n\'en a pas.'));
+    + (lost.length ? `Dans cette vue : ${lost.join(', ')}.` : 'Cette vue n\'en a pas.')
+    + (later.length ? ` Un champ de texte y remplace ce qu'elle ne dessine pas encore : ${later.join(', ')}.` : ''));
 }
 
 // L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans. Ce qui est posé dans un
@@ -3252,7 +3272,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   const forms = it.loose ? (control ? CONTROLS : INDICATORS).map(([kind]) => [kind, nameOf(kind, control)]) : formsFor(it.type, control, fields);
   const formNow = it.loose ? it.item.kind : it.style;
   if (forms.length > 1 || it.unfit) {
-    put(rootEl, field('Forme', select('vi-kind', formNow, forms.some(([id]) => id === formNow) ? forms : [...forms, [formNow, FORMS[formNow]]], (v) => set({ kind: v, w: null, h: null })),
+    put(rootEl, field('Forme', select('vi-kind', formNow, forms.some(([id]) => id === formNow) ? forms : [...forms, [formNow, FORMS[formNow]]], (v) => set({ kind: v, w: null, h: null, ...formStart(v, it.props) })),
       'Ce que l\'élément est dans la fenêtre.'));
   }
   // La forme du modèle ne convient pas à sa variable : il est dessiné sous la forme d'office, que la liste montre. La garder
@@ -3265,7 +3285,11 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       h('div', { class: 'insp-actions' },
         h('button', { type: 'button', 'data-key': 'vi-keep', onclick: () => set({ kind: it.style }) }, `Garder la forme « ${nameOf(it.style, control)} »`)));
   }
-  if (it.loose ? ['field', 'text', 'check'].includes(it.item.kind) : roleChosen(it.v)) {
+  if (desktop(page) && DESKTOP_LATER[formNow]) {
+    put(rootEl, h('p', { class: 'insp-hint warn', 'data-key': 'vi-desktop' },
+      `La fenêtre de bureau ne dessine pas encore un ${DESKTOP_LATER[formNow]} : un champ de texte y tiendra sa place.`));
+  }
+  if (it.loose ? ['field', 'text', 'check', 'tree', 'table'].includes(it.item.kind) : roleChosen(it.v)) {
     put(rootEl, field('Rôle', select('vi-role', control ? 'control' : 'indicator', [['indicator', 'Indicateur'], ['control', 'Commande']], (v) => setRole(page, it, v)),
       global ? 'Un indicateur montre ce que les VI du projet écrivent dans la globale ; une commande se règle dans la fenêtre, et les VI la lisent. Elle a le même rôle dans toute la vue.'
         : 'Un indicateur montre ce que le diagramme écrit ; une commande se règle, et le diagramme la lit. Une variable locale a le même rôle dans toute la vue.'));
@@ -3301,14 +3325,20 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       text('unit', 'Unité', 'Écrite après la valeur : V, ms, °C.'),
       isFloatBase(base) ? number('digits', 'Décimales', 'Le nombre de chiffres après la virgule ; vide : autant qu\'il en faut.') : null);
   }
-  // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère (elementfields.js).
-  if (type && !plot) put(rootEl, extraFields(it, { set, prefix: 'vi', again }));
+  // Ce que sa forme règle de plus : son sens, sa couleur, ses graduations, ses zones, son repère ; les colonnes d'un
+  // tableur, les branches d'un arbre (elementfields.js) — un arbre les a même sans variable.
+  if ((type || it.style === 'tree') && !plot) {
+    put(rootEl, extraFields(it, {
+      set, prefix: 'vi', again: showChosen, fields, value: it.v.default, sheet: 'Le canevas',
+      lists: it.style === 'tree' ? moreChoices(it, vars, fields).map((v) => [v.id, v.name]) : [], from: it.style === 'tree' ? moreOf(it, vars, fields)[0]?.id ?? '' : '',
+    }));
+  }
   if (plot && !it.loose) graphSheet(rootEl, page, it, vars, { set, text, number });
-  if (type === 'string') {
+  if (type === 'string' && formHas(it.style, 'lines')) {
     put(rootEl, field('Hauteur', select('vi-lines', it.props.lines > 1 ? '3' : '1', [['1', 'Une ligne'], ['3', 'Plusieurs lignes']],
       (v) => set({ lines: v === '3' ? 3 : null, h: null })), 'Un champ d\'une ligne, ou de plusieurs.'));
   }
-  if (control && type && type !== 'bool' && !(isEnum(type) && rank === 0) && !(isCluster(type) && rank === 0 && !isDict(type))) {
+  if (control && type && formHas(it.style, 'when') && type !== 'bool' && !(isEnum(type) && rank === 0) && !(isCluster(type) && rank === 0 && !isDict(type))) {
     put(rootEl, field('Prise en compte', select('vi-when', it.props.when || (it.style === 'slider' || it.style === 'knob' ? 'input' : 'commit'), WHENS, (v) => set({ when: v })),
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }

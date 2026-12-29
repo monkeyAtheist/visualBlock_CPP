@@ -2,7 +2,8 @@
 // Depuis la 0.60, un indicateur peut être un graphe : graphe déroulant, graphe, graphe XY (plot.js, graph.js).
 // Un nombre peut aussi se lire sur un cadran, une barre, un réservoir, un thermomètre, un grand afficheur, et se régler
 // d'un bouton rotatif ; un booléen, d'un interrupteur à bascule, à levier, d'un bouton lumineux (scale.js en calcule les
-// échelles : graduations, zones de couleur, angle d'une aiguille).
+// échelles : graduations, zones de couleur, angle d'une aiguille). Un tableau, un dictionnaire, d'un tableur : une valeur
+// par case (table.js) ; un texte, d'un arbre, dont il nomme la branche choisie (tree.js).
 //
 // Un élément montre une valeur et, pour une commande, la laisse régler. Il ne connaît ni le VI ni le programme : on
 // lui donne une valeur (set), il dit celles qu'on lui règle (env.onInput). Les valeurs sont celles que l'éditeur garde
@@ -19,8 +20,13 @@ import { plotStyles, seriesOf } from './plot.js';
 import { numberOf, rangeOf, partOf, stepped, ticksOf, tickText, colorOf, zonesOf, zoneAt, angleOf, pointAt, arcPath, partAt, lookOf, LOOK_CLASSES, LOOK_VARS } from './scale.js';
 import {
   splitType, isIntBase, isFloatBase, isEnum, enumValues, isCluster, isDict, isImage, isSound, isEditable, isMultiline, valueText,
-  parseValue, defaultValue, intText, typeClass, isObject, isReference, isSession, isGenericType, isConcrete, valueHint, makeType, complexText,
+  parseValue, defaultValue, intText, typeClass, valueHint, makeType, complexText, onPanel, clusterDefault,
 } from './types.js';
+import { createTable, tableKind } from './table.js';
+import { createTree } from './tree.js';
+
+// Ce qui va sur une face-avant, et la valeur de départ d'un cluster : dits par types.js, demandés d'ici.
+export { onPanel, clusterDefault };
 
 // L'action mécanique d'un bouton, comme dans LabVIEW : quand sa valeur change, et si elle revient d'elle-même.
 // Commutation : la valeur bascule, et reste. Armement : elle passe à vrai, et revient à faux quand le diagramme l'a lue.
@@ -48,12 +54,6 @@ export function actionOf(props, style, global = false) {
 // Quand une valeur saisie est prise : à chaque frappe, à chaque pas du glissement ; ou à la validation, au relâchement.
 export const WHENS = [['commit', 'À la validation'], ['input', 'Pendant la saisie']];
 
-// Ce qui va sur une face-avant : une valeur d'un type connu. Une référence, un objet, une session n'y ont pas d'élément.
-export function onPanel(type) {
-  if (!type || type === 'auto' || !isConcrete(type) || isGenericType(type)) return false;
-  return !isReference(type) && !isObject(type) && !isSession(type);
-}
-
 const isNumber = (type) => {
   const { base, rank } = splitType(type);
   return rank === 0 && (isIntBase(base) || isFloatBase(base));
@@ -80,9 +80,10 @@ export function stylesFor(type, control, fields) {
   }
   if (isScalarEnum(type)) return control ? [['select', 'Liste déroulante']] : [['field', 'Afficheur']];
   if (isScalarCluster(type)) return [['group', 'Groupe'], ...plots];
-  if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte']];
-  if (splitType(type).rank === 1 && !control) return [['list', 'Liste'], ['text', 'Texte'], ...plots];
-  return [['text', control ? 'Saisie' : 'Texte'], ...plots];
+  if (type === 'string') return [['text', control ? 'Champ de texte' : 'Afficheur de texte'], ['tree', 'Arbre']];
+  const table = tableKind(type) ? [['table', 'Tableur']] : [];
+  if (splitType(type).rank === 1 && !control) return [['list', 'Liste'], ['text', 'Texte'], ...table, ...plots];
+  return [['text', control ? 'Saisie' : 'Texte'], ...table, ...plots];
 }
 
 export const styleOf = (type, control, wanted, fields) => {
@@ -105,6 +106,8 @@ export const isTinted = (style) => ['bar', 'gauge', 'tank', 'thermo', 'knob', 'b
 // son contenu).
 export function defaultSize(type, control, style, props = {}) {
   if (isPlot(style)) return style === 'xy' ? { w: 300, h: 300 } : { w: 380, h: 230 };
+  if (style === 'table') return { w: 320, h: 180 };
+  if (style === 'tree') return { w: 220, h: 200 };
   if (isBool(type)) return { w: style === 'button' ? 120 : 150, h: 0 };
   if (isNumber(type)) {
     if (style === 'gauge') return { w: 200, h: 172 };
@@ -141,7 +144,10 @@ export function shownText(type, value, props = {}) {
   }
   if (rank === 0 && isIntBase(base)) return intText(value ?? 0, props.base || '', base);
   if (isScalarCluster(type)) return '';
-  if (!isEditable(type)) return rank ? `tableau de ${Array.isArray(value) ? value.length : 0} éléments` : '';
+  if (!isEditable(type)) {
+    const count = Array.isArray(value) ? value.length : 0;
+    return rank ? `tableau de ${count} élément${count > 1 ? 's' : ''}` : '';
+  }
   return valueText(type, plain(type, value), props.base || '');
 }
 
@@ -165,7 +171,10 @@ const unitSuffix = (props) => (props.unit ? ' ' + props.unit : '');
 // held } puis { release: true }. Un graphe (0.60) rend aussi « graph » (graph.js) ; env lui donne more() — les autres
 // indicateurs tracés avec lui, [{ name, type, value }] —, view — où il range son zoom et ses courbes cachées, pour les
 // retrouver quand on le reconstruit — et, déroulant, trails() : ses courbes, d'après ce que le programme a gardé de
-// chaque écriture.
+// chaque écriture. Un arbre prend de more() le tableau de textes qui donne ses branches, s'il en a un ; un tableur et un
+// arbre rangent dans view ce qu'on y voit. « follows » : il montre d'autres variables que la sienne (more), et se
+// redessine quand l'une d'elles change. « mark(id) », d'un tableur et d'un arbre : sur la feuille d'un éditeur, cerne la
+// colonne, la branche que règle sa fiche.
 // ------------------------------------------------------------------------------------------------------------------
 
 export function createElement(spec, env) {
@@ -183,7 +192,7 @@ export function createElement(spec, env) {
   if (isNumber(type) && isUpright(style, props)) root.classList.add('fe-upright', 'fe-tall');
   // Sa couleur, quand on la lui règle : elle remplace celle de son type, pour tout ce qu'il dessine.
   if (isNumber(type) && isTinted(style) && colorOf(props.color)) root.style.setProperty('--tc', colorOf(props.color));
-  const make = isPlot(style) ? graphElement
+  const make = isPlot(style) ? graphElement : style === 'table' ? tableElement : style === 'tree' ? createTree
     : isBool(type) ? boolElement : isNumber(type) ? numberElement : isScalarEnum(type) ? enumElement : isScalarCluster(type) ? clusterElement : textElement;
   const made = make({ ...spec, style, props }, env, body, root);
   return {
@@ -194,6 +203,8 @@ export function createElement(spec, env) {
     },
     get: made.get,
     graph: made.graph || null,
+    follows: !!(made.graph || made.follows),
+    mark: made.mark || null,
   };
 }
 
@@ -857,16 +868,6 @@ function enumElement(spec, env, body) {
 
 // --- Cluster : un groupe, un élément par champ -----------------------------------------------------------------------
 
-// La valeur de départ d'un cluster : celles de ses champs.
-export function clusterDefault(type, fieldsOf) {
-  const out = {};
-  for (const f of fieldsOf(splitType(type).base) || []) {
-    if (!onPanel(f.type)) continue;
-    out[f.id] = isScalarCluster(f.type) ? clusterDefault(f.type, fieldsOf) : (f.default ?? defaultValue(f.type));
-  }
-  return out;
-}
-
 function clusterElement(spec, env, body) {
   const { type, control } = spec;
   const fields = (env.fields(splitType(type).base) || []).filter((f) => onPanel(f.type));
@@ -908,6 +909,10 @@ function lineText(type, x, fields, props = {}) {
   if (type === 'string') return typeof x === 'string' ? x : shownText(type, x);
   return shownText(type, x, props);
 }
+
+// --- Tableur : une valeur par case (table.js) ---------------------------------------------------------------------------
+
+const tableElement = (spec, env, body, root) => createTable(spec, env, body, root, { lineText });
 
 // --- Tout le reste : un texte, saisi comme dans les propriétés d'une variable -----------------------------------------
 

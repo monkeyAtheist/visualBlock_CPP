@@ -21,6 +21,7 @@ import { on, overridesFor, reportError } from './store.js';
 import { api } from './api.js';
 import { createElement, stylesFor, onPanel, shownText } from './elements.js';
 import { toWire, fromWire, initialOf } from './sheet.js';
+import { isEditable } from './types.js';
 import { newProgram, answer } from './simulation.js';
 
 const TICK_MS = 50;      // l'horloge du programme simulé : vingt tours par seconde
@@ -84,8 +85,10 @@ function rowOf(now, v, known, fields) {
   const type = known?.type || v.type;
   const mine = !v.control;   // un indicateur du programme : c'est ici qu'on l'écrit
   if (!onPanel(type)) return { v, type, fields, handle: null, root: h('div', { class: 'vp-row' }, h('span', { class: 'vd-note' }, `${v.name} : ce type ne se montre pas ici.`)) };
-  // Un booléen qu'on règle ici commute : un bouton s'armerait, et rien ne le lirait.
-  const style = mine && type === 'bool' ? 'switch' : stylesFor(type, mine, fields)[0][0];
+  // Un booléen qu'on règle ici commute : un bouton s'armerait, et rien ne le lirait. Ce qui ne s'écrit pas dans un champ,
+  // comme un tableau de clusters, se règle dans un tableur.
+  const forms = stylesFor(type, mine, fields).map(([form]) => form);
+  const style = mine && type === 'bool' ? 'switch' : mine && !isEditable(type) && forms.includes('table') ? 'table' : forms[0];
   const handle = createElement({ type, control: mine, style, props: known?.base ? { base: known.base } : {}, name: v.name }, {
     fields, compact: true,
     onInput: (message) => {

@@ -89,6 +89,11 @@ docs/vue-menus.png : l'onglet « Vue web » de DemoVueMenus : dans la fenêtre d
 son menu « Compteur » déroulé, et la barre de gauche, debout ; la fiche de la barre — l'entrée qu'on règle, son titre, son nom,
 le bord, la variable de l'article choisi — et, dans la palette, « Barre de menus » sous « Décor » (une barre de menus, après la
 0.62).
+docs/tableur.png : la fenêtre du programme DemoVueTableur pendant qu'il tourne : le catalogue, un arbre, l'article qu'on vient
+d'ajouter choisi ; le devis, le tarif et les montants, trois tableurs, une quantité en cours de saisie ; le total (un tableur, un
+arbre, après la 0.62).
+docs/vue-tableur.png : l'onglet « Vue web » du même exemple : dans la fenêtre du canevas, le tarif choisi, sa colonne « Prix (€) »
+cernée ; sa fiche, sur ses colonnes ; et, dans la palette, « Tableur » et « Arbre » (un tableur, un arbre, après la 0.62).
 docs/face-onglets.png : la face-avant d'un projet écrit pour la capture, « Atelier », en mode « Modifier », après une exécution :
 le panneau « Réglages » et ses commandes, des onglets qui montrent « Mesures » et sa courbe ; les onglets choisis, leur fiche —
 l'onglet montré, son titre, son nom, la place de la barre, la variable de l'onglet montré (un panneau, des onglets sur la
@@ -1269,6 +1274,57 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-menus.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Un tableur et un arbre (après la 0.62) : la fenêtre du programme DemoVueTableur pendant qu'il tourne. Un article choisi
+    # dans le catalogue, « Ajouter au devis » en fait une ligne ; sa quantité, tapée dans sa case, est validée, et le montant
+    # suit ; puis celle de la ligne d'avant est rouverte, pour qu'on voie une saisie. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoVueTableur", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoVueTableur", "build", "bin", "DemoVueTableur" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 960, "height": 540}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator('#catalogue .fn-line[data-branch="Électricité/Relais"]').click()
+        fenetre.locator("#ajouter").get_by_role("button").click()
+        fenetre.locator('#devis .ft-row[data-r="2"] .ft-td[data-c="1"]').click()
+        fenetre.keyboard.type("5")
+        fenetre.keyboard.press("Enter")
+        fenetre.locator('#montants .ft-td[data-c="1"]', has_text="32.00").wait_for()
+        fenetre.locator('#devis .ft-row[data-r="1"] .ft-td[data-c="1"]').dblclick()
+        fenetre.mouse.move(950, 534)
+        fenetre.wait_for_timeout(300)
+        out = os.path.join(ROOT, "docs", "tableur.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.keyboard.press("Escape")
+        fenetre.locator("#arreter").get_by_role("button").click()                    # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+    # Leur fiche : l'onglet « Vue web » de DemoVueTableur, le tarif choisi, sa colonne « Prix (€) » réglée — le canevas en cerne
+    # le titre, la fiche dit son titre, sa largeur, ses décimales. La palette est amenée sur « Tableur » et « Arbre », parmi les
+    # commandes. La fenêtre de la capture est plus large de deux cents pixels que les autres : celle de la vue, 960 × 540, y
+    # tient entre la palette et la fiche. Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1860, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueTableur")
+    editeur.locator('.tree-row.view[data-project="DemoVueTableur"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="tarif"]').click(position={"x": 4, "y": 4})
+    editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'tarif'")
+    titre = editeur.locator('.vd-sheet .vue-item[data-key="tarif"] .ft-th[data-col="0"]').bounding_box()
+    editeur.mouse.click(titre["x"] + 8, titre["y"] + titre["height"] / 2)
+    editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-col\"]')?.value === '0'")
+    editeur.locator('.vd-side .vd-pal[data-kind="tree"]').first.evaluate("(n) => n.scrollIntoView({ block: 'center' })")
+    editeur.mouse.move(1000, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-tableur.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # Un panneau, des onglets sur une face-avant (après la 0.62, format 48) : un projet écrit pour la capture, « Atelier ». Le VI

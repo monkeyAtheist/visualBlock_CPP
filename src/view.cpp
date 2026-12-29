@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -19,11 +20,12 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 6 : une vue qui a une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui
-// se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des
-// éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ;
-// 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 6;
+// 8 : une vue qui a un tableur ou un arbre (« table », « tree ») ; 7 : pris d'avance, pour les VI de rappel d'un élément ;
+// 6 : une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui se sert d'une
+// forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des éléments) ; 3 : une
+// vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue dessinée, qui
+// a des éléments (« items ») ; 1 : une page écrite à la main.
+const int kViewFormat = 8;
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
@@ -44,6 +46,8 @@ const std::size_t kMaxViewScreens = 100;  // ses écrans
 const std::size_t kMaxViewPages = 100;    // les onglets d'un élément « tabs »
 const int kMaxHoldDepth = 8;              // les conteneurs autour d'un élément, l'un dans l'autre (HOLD_DEPTH, web/js/viewsheet.js)
 const std::size_t kMaxMenuLines = 200;    // les menus d'une barre de menus, leurs articles et leurs séparateurs (MENU_LINES, web/js/sheet.js)
+const std::size_t kMaxTreeLines = 500;    // les branches dessinées d'un arbre (TREE_LINES, web/js/tree.js)
+const int kMaxTreeDepth = 8;              // ses étages (TREE_DEPTH)
 const std::size_t kMaxViewHtml = 65536;   // les octets d'un bloc de HTML
 const int kMaxViewPlace = 100000;         // la place d'un élément, en pixels
 const int kMinItemSide = 10;              // ses côtés, quand il les dit
@@ -65,6 +69,8 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/viewsheet.js", "web/js/viewsheet.js", "text/javascript; charset=utf-8"},
     {"filaire/js/sheet.js", "web/js/sheet.js", "text/javascript; charset=utf-8"},
     {"filaire/js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/table.js", "web/js/table.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/tree.js", "web/js/tree.js", "text/javascript; charset=utf-8"},
     {"filaire/js/graph.js", "web/js/graph.js", "text/javascript; charset=utf-8"},
     {"filaire/js/plot.js", "web/js/plot.js", "text/javascript; charset=utf-8"},
     {"filaire/js/scale.js", "web/js/scale.js", "text/javascript; charset=utf-8"},
@@ -790,6 +796,66 @@ void readMenus(View& view, const std::string& model)
     }
 }
 
+// Les branches dessinées d'un arbre (format 8) : ce qu'on y comprend, dans l'ordre où elles sont écrites. Une branche dit
+// son nom (« id »), son titre (« title ») et ses propres branches (« items ») ; « dimmed » : grisée, elle ne se choisit
+// pas ; « open » : ouverte au départ. Un nom ne sert qu'une fois dans l'arbre : c'est lui que la variable de l'arbre reçoit
+// quand on la choisit. Une branche écartée l'est avec celles qu'elle contient. Les règles sont celles de la page
+// (branchesOf, web/js/tree.js).
+void readTrees(View& view, const std::string& model)
+{
+    for (ViewItem& item : view.items) {
+        if (item.kind != "tree") continue;
+        const std::string tree = model + " : l'arbre « " + item.id + " »";
+        std::set<std::string> names;
+        bool full = false;
+        const std::function<Json(const Json&, int)> read = [&](const Json& list, int level) {
+            Json out = Json::array();
+            for (const Json& bj : list.items()) {
+                const std::string id = bj["id"].asString();
+                if (!bj.isObject() || id.empty()) {
+                    view.remarks.push_back(tree + " : une branche ne dit pas son nom (« id »). Elle est ignorée, avec celles qu'elle contient.");
+                    continue;
+                }
+                if (!isItemName(id)) {
+                    view.remarks.push_back(tree + " : « " + id + " » ne convient pas au nom d'une branche (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                           "quarante au plus, sans commencer par « filaire »). Elle est ignorée, avec celles qu'elle contient.");
+                    continue;
+                }
+                if (names.count(id)) {
+                    view.remarks.push_back(tree + " : le nom « " + id + " » sert deux fois, et la variable de l'arbre ne les distinguerait pas. La seconde branche est ignorée, avec celles qu'elle contient.");
+                    continue;
+                }
+                if (names.size() >= kMaxTreeLines) {
+                    if (!full) view.problems.push_back(tree + " a plus de " + std::to_string(kMaxTreeLines) + " branches.");
+                    full = true;
+                    break;
+                }
+                names.insert(id);
+                Json branch = Json::object();
+                branch.set("id", Json(id));
+                if (const std::string title = titleOf(bj["title"]); !title.empty()) branch.set("title", Json(title));
+                if (bj["dimmed"].asBool()) branch.set("dimmed", Json(true));
+                if (bj["open"].asBool()) branch.set("open", Json(true));
+                if (bj["items"].size() > 0) {
+                    if (level < kMaxTreeDepth) {
+                        const Json items = read(bj["items"], level + 1);
+                        if (items.size() > 0) branch.set("items", items);
+                    } else {
+                        view.remarks.push_back(tree + " : la branche « " + id + " » est au dernier des " + std::to_string(kMaxTreeDepth) + " étages qu'un arbre peut avoir. Celles qu'elle contient sont ignorées.");
+                    }
+                }
+                out.push(branch);
+            }
+            return out;
+        };
+        const Json nodes = read(item.data["nodes"], 1);
+        if (nodes.size() > 0) item.data.set("nodes", nodes);
+        else item.data.remove("nodes");
+        if (nodes.size() == 0 && item.data["more"].size() == 0)
+            view.remarks.push_back(tree + " n'a aucune branche (« nodes »), et aucune variable ne les donne (« more ») : il ne montre rien.");
+    }
+}
+
 // Les éléments du modèle : ce qu'on y comprend, chacun sous un nom à lui. Ses clés connues d'abord, dans leur ordre ; ses
 // réglages ensuite, tels qu'ils sont écrits.
 void readItems(View& view, const Json& list, const std::string& model)
@@ -874,6 +940,7 @@ void readItems(View& view, const Json& list, const std::string& model)
     }
     readHolders(view, model);
     readMenus(view, model);
+    readTrees(view, model);
 }
 
 // Le modèle, lu dans la vue : la fenêtre, la page, les écrans, les éléments, les variables locales liées.
@@ -1162,6 +1229,10 @@ std::string viewText(const View& view)
 
 namespace {
 
+// Les valeurs d'un type se rangent-elles en lignes et en colonnes (tableKind, web/js/table.js) ? Celles d'un tableau à une
+// ou deux dimensions, d'une matrice, d'un dictionnaire.
+bool hasLines(Type t) { return isDict(t) || (t.base == Base::Matrix && t.rank == 0) || t.rank == 1 || t.rank == 2; }
+
 // Les graphes qui conviennent à un type, celui d'office en premier (plotStyles et shapeOf, web/js/plot.js). Un cluster se
 // trace d'après ses champs : un signal (un seul tableau de nombres, et un pas nommé « dt », « dx » ou « pas »), des
 // abscisses et des ordonnées (deux tableaux de nombres), un point (deux nombres).
@@ -1212,11 +1283,13 @@ std::vector<std::string> plotForms(Type t, const ProjectAnalysis& analysis)
 
 std::vector<std::string> viewForms(Type t, bool control, const ProjectAnalysis& analysis)
 {
-    // La ligne de la table pour ce type : ses formes selon le rôle, chacune [identifiant, nom] ; et si un indicateur de
-    // ce type peut être un graphe, quand ses valeurs se tracent.
+    // La ligne de la table pour ce type : ses formes selon le rôle, chacune [identifiant, nom] ; s'il peut être un
+    // tableur, quand ses valeurs se rangent en lignes ; et si un indicateur de ce type peut être un graphe, quand elles se
+    // tracent.
     const Json& fit = elementTable().json["fits"][fitClass(t, control)];
     std::vector<std::string> forms;
     for (const Json& line : fit[control ? "control" : "indicator"].items()) forms.push_back(line.at(0).asString());
+    if (fit["tables"].asBool() && hasLines(t)) forms.push_back("table");
     if (!control && fit["plots"].asBool())
         for (const std::string& plot : plotForms(t, analysis)) forms.push_back(plot);
     return forms;
@@ -1355,7 +1428,8 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
         }
     }
     // Ce qu'un graphe trace en plus de sa variable (« more ») : d'autres indicateurs, du VI principal ou parmi les globales,
-    // liés eux aussi. Les rôles sont connus : tous les éléments sont passés.
+    // liés eux aussi. D'un arbre : le tableau de textes qui donne ses branches, un chemin par branche — un seul, et une
+    // commande aussi. Les rôles sont connus : tous les éléments sont passés.
     if (view.drawn()) {
         for (const ViewItem& item : view.items) {
             const auto shown = links.shown.find(item.id);
@@ -1366,12 +1440,25 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
                 const std::string name = mj.asString();
                 std::string why;
                 const VarInfo* v = name.empty() ? nullptr : find(name, why);
+                const bool tree = item.kind == "tree";
                 if (!v) {
-                    if (!name.empty()) links.errors.push_back(said + " trace aussi « " + name + " » : " + why);
+                    if (!name.empty()) links.errors.push_back(said + (tree ? " prend ses branches de « " : " trace aussi « ") + name + " » : " + why);
                     continue;
                 }
                 const auto role = roles.find(v->id);
                 const bool control = chosen(*v) ? (role != roles.end() && role->second == "control") : v->scope != "out";
+                if (tree) {
+                    if (v->type.base != Base::String || v->type.rank != 1) {
+                        links.warnings.push_back(said + " prend ses branches de « " + v->name + " » (" + typeLabel(v->type) +
+                                                 ") : il faut un tableau de textes, un chemin par branche (« Moteur/Vitesse »). Ce réglage est ignoré.");
+                        continue;
+                    }
+                    if (!more.empty()) continue;
+                    if (chosen(*v) && role == roles.end()) roles[v->id] = "indicator";
+                    bind(*v, control);
+                    more.push_back(v->id);
+                    continue;
+                }
                 if (control || !onPanel(v->type) || v->id == shown->second) {
                     if (v->id != shown->second)
                         links.warnings.push_back(said + " trace aussi « " + v->name + " », qui n'est pas un indicateur : un graphe trace ce que le diagramme écrit. Cette courbe est ignorée.");

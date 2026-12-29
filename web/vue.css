@@ -149,6 +149,11 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
   background: linear-gradient(to top right, transparent 46%, var(--info) 47%, var(--info) 55%, transparent 56%); }
 .vs-xy::before { left: 3px; right: 3px; top: 4px; bottom: 4px; border-left: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
   background: radial-gradient(circle at 35% 60%, var(--info) 1.5px, transparent 2px), radial-gradient(circle at 60% 35%, var(--info) 1.5px, transparent 2px), radial-gradient(circle at 80% 65%, var(--info) 1.5px, transparent 2px); }
+/* Un tableur : sa ligne de titres, et ses cases. Un arbre : une branche, et les deux qu'elle contient. */
+.vs-table::before { inset: 2px 3px; border: 1px solid var(--slate);
+  background: linear-gradient(var(--slate) 3px, transparent 3px 7px, var(--slate) 7px 8px, transparent 8px), repeating-linear-gradient(to right, transparent 0 6px, var(--slate) 6px 7px); }
+.vs-tree::before { left: 4px; top: 3px; width: 11px; height: 2px; background: var(--ink); box-shadow: 6px 4px 0 var(--slate), 6px 8px 0 var(--slate); }
+.vs-tree::after { left: 6px; top: 5px; width: 1px; height: 7px; background: var(--slate); }
 .vs-label::before { content: 'T'; position: static; font-weight: 700; }
 .vs-frame::before { inset: 3px; border: 1px solid var(--ink); }
 .vs-image::before { inset: 3px; border: 1px solid var(--slate); background: linear-gradient(to top right, var(--line) 49%, transparent 51%); }

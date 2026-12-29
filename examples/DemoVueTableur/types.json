@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "types": [
+    {
+      "id": "t1", "kind": "cluster", "name": "Ligne", "description": "une ligne du devis",
+      "fields": [
+        {"id": "f1", "name": "article", "type": "string"},
+        {"id": "f2", "name": "quantité", "type": "i32", "default": 1},
+        {"id": "f3", "name": "prix", "type": "f64", "description": "le prix d'un article, en euros"}
+      ]
+    },
+    {
+      "id": "t2", "kind": "cluster", "name": "Montant", "description": "ce que coûte une ligne du devis",
+      "fields": [
+        {"id": "f1", "name": "article", "type": "string"},
+        {"id": "f2", "name": "montant", "type": "f64"}
+      ]
+    }
+  ]
+}
