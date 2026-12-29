@@ -135,8 +135,9 @@ def test_formes_selon_le_type(app):
     ecrit(srv, page, "Formes", {"Main": echos(types)}, types=[SIGNAL, POINT])
     face(page)
     modifier(page)
+    nombre = ["Afficheur", "Barre", "Cadran", "Réservoir", "Thermomètre", "Grand afficheur", "Graphe déroulant"]
     voulu = {
-        "s0": ["Afficheur", "Barre", "Graphe déroulant"], "s1": ["Afficheur", "Barre", "Graphe déroulant"],
+        "s0": nombre, "s1": nombre,
         "s2": ["Liste", "Texte", "Graphe"], "s3": ["Texte", "Graphe", "Graphe XY"], "s4": ["Texte", "Graphe", "Graphe XY"],
         "s5": ["Liste", "Texte", "Graphe XY", "Graphe"], "s6": ["Groupe", "Graphe"], "s7": ["Liste", "Texte", "Graphe"],
         "s8": ["Liste", "Texte", "Graphe XY"], "s9": [], "s10": ["Voyant", "Case"], "s11": ["Liste", "Texte"],
@@ -144,7 +145,7 @@ def test_formes_selon_le_type(app):
     for vid, attendu in voulu.items():
         assert formes(page, vid) == attendu, (vid, formes(page, vid))
     # Une commande : pas de graphe, quel que soit son type.
-    assert formes(page, "e0") == ["Champ", "Glissière"] and formes(page, "e2") == [] and formes(page, "e6") == []
+    assert formes(page, "e0") == ["Champ", "Glissière", "Bouton rotatif"] and formes(page, "e2") == [] and formes(page, "e6") == []
     # Choisir « Graphe » : l'élément devient un tracé, à sa taille d'office.
     item(page, "s2").scroll_into_view_if_needed()
     choisit(page, "s2")

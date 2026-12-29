@@ -1,0 +1,75 @@
+{
+  "format": 42,
+  "description": "Un tableau de bord : le régime d'un moteur simulé sur un cadran à aiguille, sa vitesse et sa température en grands chiffres, une barre à seuil, un réservoir, un bouton rotatif pour la consigne, un bouton lumineux et un interrupteur à bascule. La fenêtre du programme est une vue web dessinée dans l'onglet « Vue web » (sous le projet), au thème sombre ; la face-avant (Ctrl+E) montre les mêmes variables avec d'autres formes — un thermomètre, un interrupteur à levier. « Exécuter » (F5) lance le programme dans sa fenêtre.",
+  "variables": [
+    {"id": "v1", "name": "consigne", "type": "f64", "scope": "in", "default": 30},
+    {"id": "v2", "name": "marche", "type": "bool", "scope": "in", "default": true},
+    {"id": "v3", "name": "ventilateur", "type": "bool", "scope": "in", "default": false},
+    {"id": "v4", "name": "plein", "type": "bool", "scope": "in", "default": false},
+    {"id": "v5", "name": "arrêter", "type": "bool", "scope": "in", "default": false},
+    {"id": "v6", "name": "régime", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v7", "name": "vitesse", "type": "f64", "scope": "out", "default": 0},
+    {"id": "v8", "name": "température", "type": "f64", "scope": "out", "default": 20},
+    {"id": "v9", "name": "niveau", "type": "f64", "scope": "out", "default": 100},
+    {"id": "v10", "name": "surchauffe", "type": "bool", "scope": "out", "default": false}
+  ],
+  "panel": {"items": [
+    {"id": "d1", "kind": "frame", "x": 20, "y": 20, "w": 220, "h": 500, "text": "Commandes"},
+    {"id": "d2", "kind": "frame", "x": 260, "y": 20, "w": 580, "h": 500, "text": "Moteur"},
+    {"var": "v1", "x": 50, "y": 50, "style": "knob", "min": 0, "max": 55, "step": 0.5, "unit": "RPS", "digits": 1},
+    {"var": "v2", "x": 50, "y": 230, "style": "toggle", "onText": "en marche", "offText": "à l'arrêt"},
+    {"var": "v3", "x": 50, "y": 310, "style": "rocker", "onText": "tourne", "offText": "à l'arrêt"},
+    {"var": "v4", "x": 50, "y": 400, "style": "button", "action": "latch-release", "text": "Faire le plein"},
+    {"var": "v5", "x": 50, "y": 460, "style": "button", "action": "latch-release", "text": "Arrêter"},
+    {"var": "v6", "x": 280, "y": 50, "w": 250, "h": 220, "style": "gauge", "min": 0, "max": 55, "unit": "RPS", "digits": 1, "zones": [{"from": 45, "color": "red"}]},
+    {"var": "v7", "x": 560, "y": 60, "w": 240, "style": "big", "unit": "m/s", "digits": 1, "color": "blue"},
+    {"var": "v8", "x": 580, "y": 190, "h": 300, "style": "thermo", "min": 0, "max": 120, "unit": "°C", "digits": 1, "mark": 95, "zones": [{"from": 95, "color": "red"}]},
+    {"var": "v9", "x": 700, "y": 190, "h": 300, "style": "tank", "unit": "%", "digits": 0, "color": "blue", "zones": [{"from": 0, "color": "red"}, {"from": 20, "color": "blue"}]},
+    {"var": "v10", "x": 290, "y": 310, "color": "red", "shape": "square", "onText": "oui", "offText": "non"}
+  ]},
+  "diagram": {
+    "nodes": [
+      {"id": "n0", "type": "comment", "x": 40, "y": 16, "props": {"text": "L'IHM de ce programme est une vue web, dessinée dans l'onglet « Vue web » (sous le projet) : un cadran, de grands afficheurs, une barre à seuil, un réservoir, un bouton rotatif. La face-avant (Ctrl+E) montre les mêmes variables avec d'autres formes. F5 lance le programme dans sa fenêtre."}},
+      {"id": "n1", "type": "while", "x": 40, "y": 90, "w": 1180, "h": 560, "tunnels": [], "frames": [
+        {
+          "nodes": [
+            {"id": "b0", "type": "comment", "x": 30, "y": 14, "props": {"text": "Vingt fois par seconde : le moteur simulé avance d'un pas, à partir de ce que la fenêtre règle et de son état au tour d'avant."}},
+            {"id": "b1", "type": "var", "x": 40, "y": 80, "props": {"var": "v1", "access": "read"}},
+            {"id": "b2", "type": "var", "x": 40, "y": 130, "props": {"var": "v2", "access": "read"}},
+            {"id": "b3", "type": "var", "x": 40, "y": 180, "props": {"var": "v3", "access": "read"}},
+            {"id": "b4", "type": "var", "x": 40, "y": 230, "props": {"var": "v4", "access": "read"}},
+            {"id": "b5", "type": "var", "x": 40, "y": 280, "props": {"var": "v6", "access": "read"}},
+            {"id": "b6", "type": "var", "x": 40, "y": 330, "props": {"var": "v8", "access": "read"}},
+            {"id": "b7", "type": "var", "x": 40, "y": 380, "props": {"var": "v9", "access": "read"}},
+            {"id": "b8", "type": "code", "x": 250, "y": 70, "w": 620, "h": 370, "props": {"title": "Moteur simulé", "text": "// Le moteur suit sa consigne tant qu'il est en marche et qu'il reste du carburant ; sinon il ralentit seul.\nconst double cible = marche && niveau0 > 0 ? consigne : 0;\nregime = regime0 + (cible - regime0) * 0.08;\nvitesse = regime * 0.478;\n\n// La température monte avec le régime, moins vite quand le ventilateur tourne, et retombe vers 20 °C.\nconst double chaude = 20 + regime * (ventilateur ? 1.1 : 1.6);\ntemperature = temperature0 + (chaude - temperature0) * 0.03;\n\n// Le réservoir se vide d'autant plus vite que le moteur tourne ; « Faire le plein » le remplit.\nniveau = plein ? 100 : niveau0 - regime * 0.0015;\nif (niveau < 0) niveau = 0;\n\nalarme = temperature > 95;", "inputs": [{"id": "p1", "name": "consigne", "type": "f64"}, {"id": "p2", "name": "marche", "type": "bool"}, {"id": "p3", "name": "ventilateur", "type": "bool"}, {"id": "p4", "name": "plein", "type": "bool"}, {"id": "p5", "name": "regime0", "type": "f64"}, {"id": "p6", "name": "temperature0", "type": "f64"}, {"id": "p7", "name": "niveau0", "type": "f64"}], "outputs": [{"id": "p8", "name": "regime", "type": "f64"}, {"id": "p9", "name": "vitesse", "type": "f64"}, {"id": "p10", "name": "temperature", "type": "f64"}, {"id": "p11", "name": "niveau", "type": "f64"}, {"id": "p12", "name": "alarme", "type": "bool"}]}},
+            {"id": "b9", "type": "var", "x": 950, "y": 80, "props": {"var": "v6", "access": "write"}},
+            {"id": "b10", "type": "var", "x": 950, "y": 130, "props": {"var": "v7", "access": "write"}},
+            {"id": "b11", "type": "var", "x": 950, "y": 180, "props": {"var": "v8", "access": "write"}},
+            {"id": "b12", "type": "var", "x": 950, "y": 230, "props": {"var": "v9", "access": "write"}},
+            {"id": "b13", "type": "var", "x": 950, "y": 280, "props": {"var": "v10", "access": "write"}},
+            {"id": "b14", "type": "const.i32", "x": 250, "y": 480, "props": {"value": 50}},
+            {"id": "b15", "type": "time.wait", "x": 370, "y": 470},
+            {"id": "b16", "type": "var", "x": 950, "y": 490, "props": {"var": "v5", "access": "read"}}
+          ],
+          "wires": [
+            {"id": "w1", "from": ["b1", "out"], "to": ["b8", "p1"]},
+            {"id": "w2", "from": ["b2", "out"], "to": ["b8", "p2"]},
+            {"id": "w3", "from": ["b3", "out"], "to": ["b8", "p3"]},
+            {"id": "w4", "from": ["b4", "out"], "to": ["b8", "p4"]},
+            {"id": "w5", "from": ["b5", "out"], "to": ["b8", "p5"]},
+            {"id": "w6", "from": ["b6", "out"], "to": ["b8", "p6"]},
+            {"id": "w7", "from": ["b7", "out"], "to": ["b8", "p7"]},
+            {"id": "w8", "from": ["b8", "p8"], "to": ["b9", "in"]},
+            {"id": "w9", "from": ["b8", "p9"], "to": ["b10", "in"]},
+            {"id": "w10", "from": ["b8", "p10"], "to": ["b11", "in"]},
+            {"id": "w11", "from": ["b8", "p11"], "to": ["b12", "in"]},
+            {"id": "w12", "from": ["b8", "p12"], "to": ["b13", "in"]},
+            {"id": "w13", "from": ["b14", "out"], "to": ["b15", "ms"]},
+            {"id": "w14", "from": ["b16", "out"], "to": ["n1", "stop"]}
+          ]
+        }
+      ]}
+    ],
+    "wires": []
+  }
+}

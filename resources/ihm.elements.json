@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "about": "La table des éléments d'une IHM : les formes d'un élément lié à une variable, les décors, et les réglages (clés) de chacun. La même pour la face-avant d'un VI (« style » d'un élément de « panel »), pour une vue web dessinée et pour sa fenêtre de bureau (« kind » d'un élément de vue.ihm.json). Le cœur la lit (src/view.cpp) ; l'éditeur la reçoit par /api/elements ; ce qui dessine (web/js/elements.js, web/js/viewsheet.js) est tenu d'accord avec elle par tests/test_elements.py. « fits » dit les formes qui conviennent à une variable, celle d'office en premier, d'après la classe de son type : bool ; number (un entier, un flottant) ; enum, cluster, string (une valeur seule) ; list (un tableau à une dimension, en indicateur) ; other (tout le reste). « plots » : un indicateur de cette classe se trace aussi, quand son type le permet (chart, graph, xy). docs/architecture.md, § 4, « La table des éléments », dit le reste.",
+
+  "colors": [["green", "Vert"], ["red", "Rouge"], ["amber", "Orange"], ["blue", "Bleu"]],
+
+  "keys": {
+    "x":         { "name": "Gauche", "type": "int", "min": 0, "max": 100000, "hint": "Son bord gauche dans la fenêtre, en pixels." },
+    "y":         { "name": "Haut", "type": "int", "min": 0, "max": 100000, "hint": "Son bord haut." },
+    "w":         { "name": "Largeur", "type": "int", "min": 10, "max": 10000, "hint": "En pixels ; absente : sa largeur d'office (« size »)." },
+    "h":         { "name": "Hauteur", "type": "int", "min": 10, "max": 10000, "hint": "En pixels ; absente : sa hauteur d'office, ou celle de son contenu." },
+    "tab":       { "name": "Rang de tabulation", "type": "int", "min": 1, "max": 32767, "hint": "L'ordre où la touche Tab passe par les éléments ; absent : l'ordre du dessin." },
+
+    "label":     { "name": "Libellé", "type": "string", "hint": "Le nom montré au-dessus de l'élément ; vide : celui de la variable." },
+    "hideLabel": { "name": "Libellé caché", "type": "bool", "default": false, "hint": "Sans son libellé, l'élément ne montre que sa valeur." },
+    "text":      { "name": "Texte", "type": "string", "hint": "Ce qui est écrit sur un bouton, dans un texte, sur le bord d'un cadre." },
+    "onText":    { "name": "Texte à vrai", "type": "string", "default": "vrai", "hint": "Écrit à côté de l'élément quand la valeur est vraie." },
+    "offText":   { "name": "Texte à faux", "type": "string", "default": "faux", "hint": "Écrit quand elle est fausse." },
+    "action":    { "name": "Action mécanique", "type": "choice", "default": "switch-press", "hint": "Quand la valeur d'un bouton change, et si elle revient d'elle-même. Sur une variable globale, un armement devient la commutation du même instant.",
+                   "values": [["switch-press", "Commutation à l'appui"], ["switch-release", "Commutation au relâchement"], ["switch-hold", "Commutation jusqu'au relâchement"],
+                              ["latch-press", "Armement à l'appui"], ["latch-release", "Armement au relâchement"], ["latch-hold", "Armement jusqu'au relâchement"]] },
+    "color":     { "name": "Couleur", "type": "color", "hint": "La couleur principale de l'élément : un voyant allumé, le remplissage d'une barre, l'arc d'un cadran, les lettres d'un texte. Un des noms de « colors », ou « #c00000 » ; absente : celle du type de la variable (vert pour un voyant)." },
+    "shape":     { "name": "Contour", "type": "choice", "default": "round", "values": [["round", "Rond"], ["square", "Carré"]], "hint": "Le contour d'un voyant." },
+    "min":       { "name": "Minimum", "type": "number", "hint": "Le bas de l'échelle, ou la plus petite valeur qu'une commande accepte ; absent : 0 pour une échelle, sans borne pour un champ." },
+    "max":       { "name": "Maximum", "type": "number", "hint": "Le haut de l'échelle, ou la plus grande valeur qu'une commande accepte ; absent : 100 pour une échelle, sans borne pour un champ." },
+    "step":      { "name": "Pas", "type": "number", "above": 0, "default": 1, "hint": "Ce qu'ajoute ou retire une flèche, un cran." },
+    "unit":      { "name": "Unité", "type": "string", "hint": "Écrite après la valeur : V, ms, °C." },
+    "digits":    { "name": "Décimales", "type": "int", "min": 0, "max": 12, "hint": "Le nombre de chiffres après la virgule d'un flottant ; absent : autant qu'il en faut." },
+    "base":      { "name": "Base", "type": "choice", "default": "", "values": [["", "Décimale"], ["hex", "Hexadécimale"], ["bin", "Binaire"]], "hint": "Comment un entier s'écrit ; absente : comme le dit sa variable." },
+    "when":      { "name": "Prise en compte", "type": "choice", "default": "commit", "values": [["commit", "À la validation"], ["input", "Pendant la saisie"]], "hint": "Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas, ou à la validation (Entrée, le relâchement)." },
+    "lines":     { "name": "Lignes", "type": "int", "min": 1, "max": 3, "default": 1, "hint": "Un champ de texte d'une ligne (1), ou de plusieurs (3)." },
+    "dir":       { "name": "Sens", "type": "choice", "default": "h", "values": [["h", "Couché"], ["v", "Debout"]], "hint": "Une barre, une glissière couchées ou debout ; une barre d'écrans en ligne ou en colonne." },
+    "readout":   { "name": "Valeur en chiffres", "type": "bool", "default": true, "hint": "La valeur écrite à côté de la barre, sous le réservoir, au centre du cadran." },
+    "scale":     { "name": "Graduations", "type": "bool", "default": true, "hint": "Les traits de l'échelle, et leur valeur." },
+    "ticks":     { "name": "Divisions", "type": "int", "min": 0, "max": 50, "default": 0, "hint": "Le nombre de divisions de l'échelle ; 0 : au mieux, d'après ses bornes." },
+    "zones":     { "name": "Zones de couleur", "type": "list", "hint": "Chaque zone commence à sa valeur et va jusqu'à la suivante, la dernière jusqu'en haut de l'échelle ; sous la première, l'élément garde sa couleur. Un cadran colore son arc, une barre ce qu'elle remplit.",
+                   "of": { "from": { "name": "À partir de", "type": "number" }, "color": { "name": "Couleur", "type": "color" } } },
+    "mark":      { "name": "Repère", "type": "number", "hint": "Un trait en travers de l'échelle, à cette valeur : un seuil, une consigne. Absent : aucun." },
+    "size":      { "name": "Taille des lettres", "type": "int", "min": 6, "max": 400, "hint": "La hauteur des lettres, en pixels ; absente : 40 pour un grand afficheur, 14 pour un texte." },
+    "bold":      { "name": "Gras", "type": "bool", "default": true, "hint": "Un titre, ou un texte courant." },
+    "align":     { "name": "Alignement", "type": "choice", "default": "left", "values": [["left", "À gauche"], ["center", "Centré"], ["right", "À droite"]], "hint": "Dans sa largeur, quand elle est réglée." },
+
+    "xLabel":    { "name": "Nom de l'axe X", "type": "string", "hint": "Écrit sous l'axe : temps (s), fréquence (Hz)." },
+    "yLabel":    { "name": "Nom de l'axe Y", "type": "string", "hint": "Écrit le long de l'axe : tension (V)." },
+    "yMin":      { "name": "Y minimum", "type": "number", "hint": "Le bas de l'axe Y ; absent : automatique." },
+    "yMax":      { "name": "Y maximum", "type": "number", "hint": "Le haut de l'axe Y ; absent : automatique." },
+    "xMin":      { "name": "X minimum", "type": "number", "hint": "La gauche de l'axe X ; absent : automatique." },
+    "xMax":      { "name": "X maximum", "type": "number", "hint": "La droite de l'axe X ; absent : automatique." },
+    "x0":        { "name": "Origine de X", "type": "number", "default": 0, "hint": "L'abscisse du premier point d'un tableau." },
+    "dx":        { "name": "Pas de X", "type": "number", "default": 1, "hint": "L'écart entre deux points d'un tableau." },
+    "plot":      { "name": "Tracé", "type": "choice", "default": "line", "values": [["line", "Ligne"], ["points", "Points"], ["both", "Ligne et points"]], "hint": "Des points reliés par une ligne, ou chacun sa marque ; d'office des points pour des complexes sur un graphe XY." },
+    "history":   { "name": "Historique", "type": "int", "min": 16, "max": 65536, "default": 1024, "hint": "Le nombre de points qu'un graphe déroulant garde." },
+    "xMode":     { "name": "Axe X", "type": "choice", "default": "index", "values": [["index", "Numéro du point"], ["time", "Temps écoulé (s)"]], "hint": "Le rang de chaque écriture, ou l'instant où le diagramme l'a faite." },
+    "square":    { "name": "Repère orthonormé", "type": "bool", "default": false, "hint": "Une unité a la même longueur sur les deux axes : un cercle reste un cercle." },
+    "names":     { "name": "Noms des courbes", "type": "text", "hint": "Un par ligne, dans l'ordre des courbes ; une ligne vide garde le nom d'office." },
+    "more":      { "name": "Tracer aussi", "type": "vars", "hint": "Les autres indicateurs que ce graphe trace avec le sien." },
+
+    "src":       { "name": "Fichier", "type": "string", "hint": "Une image du dossier de la vue." },
+    "alt":       { "name": "Texte de remplacement", "type": "string", "hint": "Ce que lit un lecteur d'écran ; vide pour une image de décor." },
+    "html":      { "name": "HTML", "type": "text", "hint": "Posé tel quel dans la page d'une vue web." },
+    "to":        { "name": "Mène à", "type": "string", "hint": "Le nom d'un écran de la vue ; « +1 » : le suivant ; « -1 » : le précédent." }
+  },
+
+  "common": ["x", "y", "w", "h", "tab"],
+
+  "forms": {
+    "button": { "name": "Bouton", "a": "un bouton", "since": 2, "size": [120, 0], "keys": ["text", "action"], "defaults": { "action": "latch-release" } },
+    "switch": { "name": "Interrupteur", "a": "un interrupteur", "since": 2, "size": [150, 0], "keys": ["label", "hideLabel", "action", "onText", "offText"] },
+    "check":  { "name": "Case à cocher", "a": "une case à cocher", "since": 2, "size": [150, 0], "keys": ["label", "hideLabel", "action", "onText", "offText"] },
+    "led":    { "name": "Voyant", "a": "un voyant", "since": 2, "size": [150, 0], "keys": ["label", "hideLabel", "onText", "offText", "color", "shape"] },
+    "field":  { "name": "Champ", "a": "un champ", "since": 2, "size": [150, 0], "keys": ["label", "hideLabel", "min", "max", "step", "unit", "digits", "base", "when"] },
+    "slider": { "name": "Glissière", "a": "une glissière", "since": 2, "size": [200, 0], "upright": [80, 180], "keys": ["label", "hideLabel", "min", "max", "step", "unit", "digits", "when", "dir"], "defaults": { "when": "input" } },
+    "bar":    { "name": "Barre", "a": "une barre", "since": 2, "size": [200, 0], "upright": [80, 180], "keys": ["label", "hideLabel", "min", "max", "unit", "digits", "dir", "color", "readout", "scale", "ticks", "zones", "mark"], "defaults": { "scale": false } },
+    "select": { "name": "Liste déroulante", "a": "une liste déroulante", "since": 2, "size": [170, 0], "keys": ["label", "hideLabel"] },
+    "text":   { "name": "Texte", "a": "un texte", "since": 2, "size": [200, 0], "keys": ["label", "hideLabel", "lines", "base", "when"] },
+    "list":   { "name": "Liste", "a": "une liste", "since": 2, "size": [170, 150], "keys": ["label", "hideLabel", "digits", "base"] },
+    "group":  { "name": "Groupe", "a": "un groupe", "since": 2, "size": [230, 0], "keys": ["label", "hideLabel"] },
+    "chart":  { "name": "Graphe déroulant", "a": "un graphe déroulant", "since": 2, "size": [380, 230], "keys": ["label", "hideLabel", "unit", "xLabel", "yLabel", "yMin", "yMax", "plot", "history", "xMode", "names", "more"] },
+    "graph":  { "name": "Graphe", "a": "un graphe", "since": 2, "size": [380, 230], "keys": ["label", "hideLabel", "unit", "xLabel", "yLabel", "yMin", "yMax", "xMin", "xMax", "x0", "dx", "plot", "names", "more"] },
+    "xy":     { "name": "Graphe XY", "a": "un graphe XY", "since": 2, "size": [300, 300], "keys": ["label", "hideLabel", "unit", "xLabel", "yLabel", "yMin", "yMax", "xMin", "xMax", "plot", "square", "names", "more"] },
+
+    "rocker": { "name": "Interrupteur à bascule", "a": "un interrupteur à bascule", "since": 4, "fallback": "switch", "size": [150, 0], "keys": ["label", "hideLabel", "action", "onText", "offText"] },
+    "toggle": { "name": "Interrupteur à levier", "a": "un interrupteur à levier", "since": 4, "fallback": "switch", "size": [150, 0], "keys": ["label", "hideLabel", "action", "onText", "offText"] },
+    "lit":    { "name": "Bouton lumineux", "a": "un bouton lumineux", "since": 4, "fallback": "button", "size": [150, 0], "keys": ["text", "action", "color"] },
+    "knob":   { "name": "Bouton rotatif", "a": "un bouton rotatif", "since": 4, "fallback": "slider", "size": [150, 150], "keys": ["label", "hideLabel", "min", "max", "step", "unit", "digits", "when", "color", "readout", "scale", "ticks", "zones", "mark"], "defaults": { "when": "input" } },
+    "gauge":  { "name": "Cadran", "a": "un cadran", "since": 4, "fallback": "bar", "size": [200, 172], "keys": ["label", "hideLabel", "min", "max", "unit", "digits", "base", "color", "readout", "scale", "ticks", "zones", "mark"] },
+    "tank":   { "name": "Réservoir", "a": "un réservoir", "since": 4, "fallback": "bar", "size": [110, 190], "keys": ["label", "hideLabel", "min", "max", "unit", "digits", "color", "readout", "scale", "ticks", "zones", "mark"] },
+    "thermo": { "name": "Thermomètre", "a": "un thermomètre", "since": 4, "fallback": "bar", "size": [90, 200], "keys": ["label", "hideLabel", "min", "max", "unit", "digits", "color", "readout", "scale", "ticks", "zones", "mark"] },
+    "big":    { "name": "Grand afficheur", "a": "un grand afficheur", "since": 4, "fallback": "field", "size": [180, 0], "keys": ["label", "hideLabel", "unit", "digits", "base", "color", "size"] }
+  },
+
+  "decors": {
+    "label":  { "name": "Texte", "a": "un texte", "since": 2, "keys": ["text", "size", "bold", "align", "color"] },
+    "frame":  { "name": "Cadre", "a": "un cadre", "since": 2, "size": [240, 160], "keys": ["text"] },
+    "image":  { "name": "Image", "a": "une image", "since": 2, "keys": ["src", "alt"] },
+    "html":   { "name": "Bloc HTML", "a": "un bloc de HTML", "since": 2, "size": [240, 120], "keys": ["html"] },
+    "nav":    { "name": "Barre d'écrans", "a": "une barre d'écrans", "since": 3, "keys": ["dir"] },
+    "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "keys": ["to", "text"] }
+  },
+
+  "fits": {
+    "bool":    { "control": [["button", "Bouton"], ["switch", "Interrupteur"], ["check", "Case à cocher"], ["rocker", "Interrupteur à bascule"], ["toggle", "Interrupteur à levier"], ["lit", "Bouton lumineux"]],
+                 "indicator": [["led", "Voyant"], ["check", "Case"]], "plots": false },
+    "number":  { "control": [["field", "Champ"], ["slider", "Glissière"], ["knob", "Bouton rotatif"]],
+                 "indicator": [["field", "Afficheur"], ["bar", "Barre"], ["gauge", "Cadran"], ["tank", "Réservoir"], ["thermo", "Thermomètre"], ["big", "Grand afficheur"]], "plots": true },
+    "enum":    { "control": [["select", "Liste déroulante"]], "indicator": [["field", "Afficheur"]], "plots": false },
+    "cluster": { "control": [["group", "Groupe"]], "indicator": [["group", "Groupe"]], "plots": true },
+    "string":  { "control": [["text", "Champ de texte"]], "indicator": [["text", "Afficheur de texte"]], "plots": false },
+    "list":    { "indicator": [["list", "Liste"], ["text", "Texte"]], "plots": true },
+    "other":   { "control": [["text", "Saisie"]], "indicator": [["text", "Texte"]], "plots": true }
+  }
+}

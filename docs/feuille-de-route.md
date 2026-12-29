@@ -20,7 +20,7 @@ et ce qui prépare la suite avant ce qui en dépend.
 | 3 | Exécution parallèle | faite (0.29, 0.33, 0.34) | — |
 | 4 | Clusters, dictionnaires, types numériques, énumérations | presque (0.38 à 0.40, 0.56) | ensembles ; condition sur des intervalles |
 | 5 | Build avancé et bibliothèques | commencée (0.30, 0.35 à 0.37, 0.49, 0.53, 0.54, 0.58) | le build avancé lui-même : lot 7 |
-| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
+| 6 | Face-avant | en cours (0.59 à 0.62 ; vue web écrite à la main, dessinée, puis ses textes, son aperçu et sa page reprise ; variables globales sur une IHM ; écrans d'une vue ; cadrans, barres et interrupteurs ; fenêtre de bureau d'une vue dessinée) | lots 2 à 6 |
 | 7 | Classes | faite (0.41 à 0.47) | — |
 | 8 | Code textuel | commencée (0.10, 0.31, fichiers libres) | lot 8 |
 | 9 | Macros | faite (0.28, 0.31) | les macros dessinées : étude seulement (`docs/macros-dessinees.md`) |
@@ -137,18 +137,51 @@ la condition à plusieurs cas et sur la gestion d'erreur) ; `web/js/structures.j
 
 ### Lot 5 — les éléments avancés et les graphes
 
+**Demandé le 28 décembre à 20 h 26 (temps universel)** : « enrichir nos IHM avec des dials, des barre graphes, des tab ou
+l'on a des onglets du contenus, un tableurs, des tree, differents types de switch », régler chaque contrôle (« polices,
+style, bordures, couleurs, dimmed, invisible »), « plusieurs panels dans une vue » à la façon de LabWindows/CVI, un
+« menuBar » en haut ou sur un côté, des actions pour ranger les éléments — le tout « sur les differents types d'IHM ». Son
+message est cité en entier dans `docs/face-avant.md`. Six lots lui ont été annoncés le même jour, à 20 h 34. **Leur ordre
+est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayant été retirée pour ne pas l'attendre.
+
+| | Lot | État |
+| --- | --- | --- |
+| 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, sur une branche, sans numéro de version encore** (`DemoTableauDeBord`) |
+| 5.2 | Ranger : centrer en X et en Y, même largeur, même hauteur ; et tout le rangement — aligner, répartir — sur la face-avant, qui n'en a rien | à faire |
+| 5.3 | L'apparence et l'état de chaque élément : police, couleurs, bordure ; grisé, invisible | à faire |
+| 5.4 | Des onglets à contenu, et plusieurs panneaux dans une vue, à la façon de CVI | à faire |
+| 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
+| 5.6 | Un tableur et un arbre | à faire |
+
+Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
+une même table, `resources/ihm.elements.json` (`docs/architecture.md` § 4, « La table des éléments d'une IHM »). Menés à
+part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propriétés et de méthodes (lot 4), et la fenêtre de
+bureau (SDL).
+
 **Contenu.**
-- Éléments : jauge (cadran), réservoir ou thermomètre, onglets (la vue web a ses écrans et sa barre d'écrans depuis le
-  27 décembre : lot 6 ; restent ceux de la face-avant), table (un tableau de clusters réglé case par case),
-  image (le type image de la 0.50 montré pour de bon), son ; alignement et répartition, ordre de tabulation (la vue web
-  les a depuis le 27 décembre : lot 6, étape 3 ; restent ceux de la face-avant).
+- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1). Restent les onglets à contenu (lot 5.4 ; la
+  vue web a ses écrans et sa barre d'écrans depuis le 27 décembre : lot 6), la table (un tableau de clusters réglé case
+  par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'alignement, la répartition et
+  l'ordre de tabulation sur la face-avant (lot 5.2 ; la vue web les a depuis le 27 décembre : lot 6, étape 3). Notés en
+  faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons radio, un sélecteur à
+  crans), un interrupteur debout, des graduations le long d'une glissière, une échelle logarithmique, deux aiguilles
+  sur un cadran, la virgule pour écrire les nombres.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
   version encore**, avec celles de la vue web (lot 6, « Le lot à part des variables globales »).
 
-**Où.** `web/js/elements.js`, `sheet.js`, `graph.js`, `plot.js` (partagés entre l'éditeur et la page du programme) ;
-`resources/fl_panel.h` pour ce qui passe de nouveau entre programme et page.
+**Où.** `web/js/elements.js`, `sheet.js`, `graph.js`, `plot.js`, `scale.js` (partagés entre l'éditeur et la page du
+programme) ; `resources/fl_panel.h` pour ce qui passe de nouveau entre programme et page. Une forme de plus se déclare
+d'abord dans la table (`resources/ihm.elements.json` : son nom, ses réglages, les types auxquels elle convient, le format
+de `vue.ihm.json` où elle arrive), puis se dessine dans `web/js/elements.js` ; ses réglages de plus vont dans
+`web/js/elementfields.js`, qui sert les deux fiches ; `tests/test_elements.py` tient la table et le dessin d'accord.
+
+**À lui demander.** L'ordre des lots 5.2 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
+de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : ce qu'il attend de CVI — des panneaux
+rangés dans la fenêtre, qu'on montre et qu'on cache, ou des fenêtres à part. Pour la barre de menus : ce que fait un
+article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que le lot 5.1 a choisi sans lui
+(`docs/face-avant.md`, décisions 84 à 98).
 
 ### Lot 6 — la vue web
 

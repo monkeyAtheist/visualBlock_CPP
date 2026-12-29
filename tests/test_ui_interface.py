@@ -209,7 +209,7 @@ def test_la_fenetre_d_un_programme_reste_claire():
         ihm = f.read()
     assert "/style.css" in ihm and "data-theme" not in ihm and "theme.js" not in ihm
     # Les modules que la fenêtre du programme partage avec l'éditeur ne tirent pas le thème de l'éditeur avec eux.
-    for module in ("sheet.js", "elements.js", "graph.js", "plot.js", "dialogbox.js", "types.js", "util.js", "ihm.js"):
+    for module in ("sheet.js", "elements.js", "graph.js", "plot.js", "scale.js", "dialogbox.js", "types.js", "util.js", "ihm.js"):
         with open(os.path.join(ROOT, "web", "js", module), encoding="utf-8") as f:
             imports = re.findall(r"from '\./([\w-]+\.js)'", f.read())
         assert not {"theme.js", "store.js", "settings.js", "panels.js"} & set(imports), module

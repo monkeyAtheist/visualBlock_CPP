@@ -108,7 +108,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 3 (une vue à écrans)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 4 (un cadran, un réservoir…)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -123,17 +123,21 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments, 1 sinon).
+// décrit (4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments,
+// 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
-// « une glissière ».
+// « une glissière ». Elles sont dites dans la table des éléments, resources/ihm.elements.json.
 bool isViewForm(const std::string& kind);
 bool isViewDecor(const std::string& kind);
 std::string viewKindName(const std::string& kind);
-// Les formes qui conviennent à une variable de ce type, selon son rôle, celle d'office en premier : la table de l'éditeur
-// (stylesFor, web/js/elements.js ; plotStyles, web/js/plot.js), que tests/test_vue_dessinee.py compare à la sienne.
+// Les formes qui conviennent à une variable de ce type, selon son rôle, celle d'office en premier : celles de la table des
+// éléments (« fits »), puis les graphes que ses valeurs permettent. L'éditeur a les mêmes (stylesFor, web/js/elements.js ;
+// plotStyles, web/js/plot.js) : tests/test_vue_dessinee.py et tests/test_elements.py les tiennent d'accord.
 std::vector<std::string> viewForms(Type type, bool control, const ProjectAnalysis& analysis);
+// Le texte de la table des éléments, tel qu'il est écrit : l'éditeur le demande (/api/elements). Vide s'il manque.
+std::string elementTableText();
 
 // Les liaisons de la vue du projet avec son VI principal, et avec les variables globales du projet.
 struct ViewLinks {

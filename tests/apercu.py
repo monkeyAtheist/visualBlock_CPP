@@ -82,6 +82,11 @@ docs/vue-ecrans.png : l'onglet « Vue web » de DemoVueEcrans : les onglets de s
 canevas, l'écran « Mesures » dessiné avec ce qui est sur tous — la barre d'écrans, « Précédent », « Suivant » —, la section
 « Écrans » de la palette, et, dans la fiche de la vue, ses écrans et la variable de l'écran montré (plusieurs écrans dans une
 même fenêtre, après la 0.62).
+docs/tableau-de-bord.png : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue sombre : le cadran du régime,
+l'aiguille au bord de sa zone rouge, la vitesse et la température en grands chiffres, la barre à seuil, le réservoir, le
+bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le voyant carré (après la 0.62).
+docs/elements.png : l'onglet « Vue web » du même exemple, le cadran choisi : la palette et ses formes, la fiche du cadran sur
+les réglages de son échelle — couleur, graduations, divisions, repère, zones de couleur (après la 0.62).
 docs/vue-apercu.png : le même enfin, sur son sous-onglet « Aperçu » : la page de la vue jouée sans compiler, la consigne réglée
 à sa glissière et « Relever » cliqué ; à gauche le programme simulé, ses indicateurs qui varient, ses commandes, et le journal
 de la page (la vue web, troisième étape, après la 0.62).
@@ -1170,6 +1175,60 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-ecrans.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Les éléments d'un tableau de bord (après la 0.62) : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue
+    # sombre — le cadran du régime, ses graduations et sa zone rouge ; la vitesse et la température en grands chiffres ; la
+    # barre à seuil, son repère ; le réservoir ; et, sous eux, le bouton rotatif de la consigne, le bouton lumineux,
+    # l'interrupteur à bascule, le voyant carré. La consigne est tournée à 45 au clavier — Page précédente ajoute dix pas
+    # d'un demi — : l'aiguille arrive au bord de la zone rouge. Le moteur est simulé : la température et le niveau, qui
+    # dépendent de l'instant, ne sont pas tout à fait les mêmes d'une capture à l'autre. Deux pixels par point.
+    code, res = srv.post("/api/build", {"project": "DemoTableauDeBord", "run": False})
+    assert code == 200 and res.get("job"), res
+    job, _ = srv.wait_job(timeout=300)
+    assert job["ok"], job
+    programme = subprocess.Popen([os.path.join(workspace, "DemoTableauDeBord", "build", "bin", "DemoTableauDeBord" + (".exe" if os.name == "nt" else ""))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=dict(os.environ, FILAIRE_IHM_BROWSER="aucun"))
+    try:
+        adresse = re.match(r"IHM : (http://\S+)", programme.stderr.readline()).group(1)
+        fenetre = browser.new_context(viewport={"width": 1000, "height": 520}, device_scale_factor=2).new_page()
+        fenetre.goto(adresse)
+        fenetre.locator("#regime .fe-gauge").wait_for()
+        fenetre.locator("#consigne .fe-rotary").focus()
+        for _ in range(3):
+            fenetre.keyboard.press("PageUp")
+        fenetre.locator("#consigne .fe-dial-value", has_text="45.0 RPS").wait_for()
+        fenetre.locator("#regime .fe-dial-value", has_text="45.0").wait_for(timeout=60000)
+        fenetre.locator("#consigne .fe-rotary").evaluate("(n) => n.blur()")         # sans le trait du clavier autour du bouton
+        fenetre.mouse.move(990, 514)
+        fenetre.wait_for_timeout(150)
+        out = os.path.join(ROOT, "docs", "tableau-de-bord.png")
+        fenetre.screenshot(path=out)
+        print("capture écrite :", out)
+        fenetre.locator("#arreter button").click()                                   # la boucle finit, et la fenêtre se ferme
+        programme.wait(20)
+    finally:
+        if programme.poll() is None:
+            programme.kill()
+    # Leur fiche : l'onglet « Vue web » de DemoTableauDeBord, le cadran « regime » choisi — la palette et ses formes, la vue
+    # sombre sur le canevas, et la fiche du cadran, descendue jusqu'aux réglages de son échelle : la couleur, la valeur en
+    # chiffres, les graduations, les divisions, le repère, les zones de couleur. La fenêtre de la capture est plus large de
+    # deux cents pixels que les autres : celle de la vue, 1000 × 520, y tient entre la palette et la fiche.
+    editeur = browser.new_context(viewport=taille(1860, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoTableauDeBord")
+    editeur.locator('.tree-row.view[data-project="DemoTableauDeBord"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="regime"]').click(position={"x": 4, "y": 4})
+    editeur.wait_for_function("document.querySelector('#inspector [data-key=\"vi-id\"]')?.value === 'regime'")
+    # La palette, montée jusqu'à ses commandes ; la fiche, descendue jusqu'au bout.
+    for dedans, haut in ((editeur.locator(".vd-side .pal-sub", has_text="Commandes"), True), (editeur.locator('#inspector [data-key="vi-zone-add"]'), False)):
+        dedans.evaluate("""(n, haut) => { for (let s = n.parentElement; s; s = s.parentElement) {
+            if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) {
+                s.scrollTop = haut ? s.scrollTop + n.getBoundingClientRect().top - s.getBoundingClientRect().top : s.scrollHeight; return; } } }""", haut)
+    editeur.mouse.move(1000, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "elements.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # L'aperçu d'une vue : le sous-onglet « Aperçu » de DemoVueDessinee. À droite, la page de la vue, jouée sans compiler ; à

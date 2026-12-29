@@ -1257,6 +1257,12 @@ private:
             Json reserved = Json::array();
             for (const std::string& word : cppReservedWords()) reserved.push(Json(word));
             out.set("reserved", reserved);
+        } else if (get && path == "/api/elements") {
+            // La table des éléments d'une IHM, telle qu'elle est écrite : la fiche d'un élément y lit ses réglages.
+            const std::string text = elementTableText();
+            if (text.empty()) fail(500, "ressource interne manquante : ihm.elements.json");
+            res.body = text;
+            return;
         } else if (get && path == "/api/vi") {
             std::string text;
             if (!ws_.readVi(req.param("project"), req.param("vi"), text, err)) fail(404, err);

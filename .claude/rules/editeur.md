@@ -10,18 +10,36 @@ paths:
   modification passe par `doc.change(() => …)`, qui la rend annulable.
 - Les textes de l'interface sont en français, avec ses guillemets (« ») et ses espaces insécables là où il en faut.
   Chaque nouveauté a sa ligne dans l'aide (`help.js`).
-- `sheet.js`, `elements.js`, `graph.js`, `plot.js`, `dialogbox.js`, `types.js`, `util.js` sont aussi **la page d'un
-  programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent rien importer du reste de l'éditeur.
+- `sheet.js`, `elements.js`, `graph.js`, `plot.js`, `scale.js`, `dialogbox.js`, `types.js`, `util.js` sont aussi **la page
+  d'un programme à IHM** (`ihm.html`, `ihm.js`), compilée dans l'exe : ils ne doivent rien importer du reste de
+  l'éditeur. Un module de plus dans cette page se nomme dans les deux listes du cœur (`kIhmPage`, `src/codegen.cpp` ;
+  `kDrawnPage`, `src/view.cpp`) et dans les suites qui les énumèrent (`tests/test_ihm.py`, `tests/test_vue_dessinee.py`,
+  `tests/test_vue_apercu.py`, `tests/test_ui_interface.py`).
 - `filaire.js` n'est pas un module de l'éditeur : c'est le script que le programme d'un projet à vue web sert à sa page
   (un script ordinaire, sans `import` ni `export`). Ses fonctions (`lire`, `ecouter`, `ecrire`, `appuyer`, `suivre`…) sont
   ce qu'appellent les pages des utilisateurs : on en ajoute, on n'en renomme pas. Ses essais : `tests/test_ui_vue_web.py`.
 - `viewsheet.js` et `vue.js` sont **la page d'un programme à vue web dessinée** (`vue.html`, `vue.css`), avec les modules
   d'une face-avant cités plus haut : même règle, rien du reste de l'éditeur. `viewsheet.js` dessine aussi le canevas de
   l'onglet « Vue web » (`designer.js`) : ce que l'éditeur montre est ce que le programme montrera. Les formes qui
-  conviennent à une variable se disent deux fois — `stylesFor` (`elements.js`) et `viewForms` (`src/view.cpp`) — et
-  `tests/test_vue_dessinee.py` les tient d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
+  conviennent à une variable se disent deux fois — `stylesFor` (`elements.js`) et la table des éléments (« fits »,
+  `resources/ihm.elements.json`, que lit `viewForms`, `src/view.cpp`) — et `tests/test_vue_dessinee.py` et
+  `tests/test_elements.py` les tiennent d'accord. Les essais à l'écran : `tests/test_ui_vue_dessinee.py`.
   `vue.css` suit la règle des deux thèmes (aucune couleur écrite : `tests/test_vue_dessinee.py` le refuse). Une commande de
   l'onglet a son entrée au menu « Édition » par `designerEdit` (`designer.js`), que `menubar.js` appelle.
+- **Les éléments d'une IHM et leur table** (`resources/ihm.elements.json` ; `docs/architecture.md` § 4, « La table des
+  éléments d'une IHM ») : chaque forme et chaque décor y dit son nom, ses réglages (« keys »), ce qu'ils valent d'office,
+  sa taille, les types auxquels elle convient (« fits »), le format de `vue.ihm.json` où elle est arrivée (« since ») et
+  la forme qui la remplace là où on ne sait pas la dessiner (« fallback »). Le cœur la lit, et la sert à l'éditeur
+  (`GET /api/elements`) ; la fenêtre de bureau et les nœuds de propriétés la lisent aussi : on n'y renomme pas une clé.
+  **La page d'un programme ne la lit pas** : ce qu'elle doit savoir d'une forme est écrit dans `elements.js`
+  (`stylesFor`, `defaultSize`, `hasScale`, `isTinted`, `actionOf`) et dans `viewsheet.js` (`FORMS`, `DECORS`), et
+  `tests/test_elements.py` refuse que les deux diffèrent. Une forme de plus se dit donc dans la table, dans `elements.js`
+  (et son dessin), dans `viewsheet.js`, dans la palette (`designer.js`), dans `style.css` et dans l'aide. La fiche d'un élément prend ses réglages de plus dans la table (`elementfields.js` :
+  `formHas`, `extraFields`), pour la face-avant (`face.js`) comme pour une vue (`designer.js`). `scale.js` calcule une
+  échelle sans le DOM — bornes, graduations, zones de couleur, angle d'une aiguille — : il n'importe rien, et
+  `tests/editeur.test.mjs` l'essaie sous Node. La couleur d'un élément est un nom de `COLORS` (`scale.js`), que les
+  variables de chaque thème teignent, ou un code écrit par l'utilisateur (`#c00000`), posé en style sur l'élément : la
+  feuille, elle, n'écrit toujours aucune couleur. Les essais à l'écran : `tests/test_ui_elements.py`.
 - **Une variable globale sur une IHM** : sur une face-avant, son élément a la clé `g:<id>` (`itemKey`, `sheet.js` ;
   `"global"` dans le VI) ; dans une vue, elle se nomme comme une variable du VI principal, qui l'emporte à nom égal
   (`variableOf`, `viewsheet.js`). `spec.global` dit à `elements.js` qu'un bouton y commute (`actionOf`, `actionsFor`) :
@@ -66,8 +84,9 @@ paths:
   « Script », et le canevas ne l'applique pas ; l'outil le redit en avertissements (`checkDesktop`, `src/view.cpp`). Ce
   qui change le dessin du canevas entre dans sa signature, et ce qu'une vue de bureau ne peut pas faire s'éteint aussi
   au menu (`designerEdit`). Les essais : `tests/test_ui_vue_bureau.py`.
-- `simulation.js`, `viewpage.js` et `viewgeom.js` (répartir, l'ordre de lecture) n'importent rien et ne touchent pas à
-  la page : `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
+- `simulation.js`, `viewgeom.js` (répartir, l'ordre de lecture) et `scale.js` (l'échelle d'un élément gradué)
+  n'importent rien ; `viewpage.js` ne prend à `scale.js` que la couleur d'un texte ; aucun ne touche à la page :
+  `tests/editeur.test.mjs` les essaie sous Node. Ce qui se calcule sans le DOM va dans un module de ce genre.
 - Dans l'aide, une ligne (`rows`, `help.js`) passe par `rich`, comme un paragraphe : ce qui s'écrit tel quel — un nom de
   fichier, une clé, une ligne de code — se met entre accents graves.
 - `node --check` ne suffit pas : `eslint --no-config-lookup -c tools/eslint.config.mjs web/js/*.js` doit ne rien dire.

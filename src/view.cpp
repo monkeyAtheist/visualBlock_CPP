@@ -18,9 +18,12 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ; 2 : une vue
-// dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 3;
+// 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la
+// table des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav »,
+// « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
+const int kViewFormat = 4;
+// La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
+const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
 // 2026), et le programme les garde en mémoire.
 const std::uintmax_t kViewBytes = 8u * 1024u * 1024u;
@@ -59,6 +62,7 @@ const char* const kDrawnPage[][3] = {
     {"filaire/js/elements.js", "web/js/elements.js", "text/javascript; charset=utf-8"},
     {"filaire/js/graph.js", "web/js/graph.js", "text/javascript; charset=utf-8"},
     {"filaire/js/plot.js", "web/js/plot.js", "text/javascript; charset=utf-8"},
+    {"filaire/js/scale.js", "web/js/scale.js", "text/javascript; charset=utf-8"},
     {"filaire/js/types.js", "web/js/types.js", "text/javascript; charset=utf-8"},
     {"filaire/js/util.js", "web/js/util.js", "text/javascript; charset=utf-8"},
 };
@@ -79,27 +83,71 @@ const char* const kDesktopOffs[] = {"closable", "resizable", "movable"};
 // Les images qu'une fenêtre de bureau sait lire : celles que décode le runtime (image_codecs.cpp).
 const char* const kDesktopImages[] = {".png", ".bmp", ".jpg", ".jpeg"};
 
-// Les formes d'un élément lié — celles des éléments d'une face-avant (web/js/elements.js) — et les décors, avec leur nom.
-const std::pair<const char*, const char*> kForms[] = {
-    {"button", "un bouton"},      {"switch", "un interrupteur"},  {"check", "une case à cocher"}, {"led", "un voyant"},
-    {"field", "un champ"},        {"slider", "une glissière"},    {"bar", "une barre"},           {"select", "une liste déroulante"},
-    {"text", "un texte"},         {"list", "une liste"},          {"group", "un groupe"},         {"chart", "un graphe déroulant"},
-    {"graph", "un graphe"},       {"xy", "un graphe XY"},
+// Les formes d'un élément lié — celles des éléments d'une face-avant (web/js/elements.js) —, les décors, leur nom, les
+// formes qui conviennent à chaque type et le format de vue.ihm.json où chacun arrive : tout cela est dit une fois, dans la
+// table des éléments (resources/ihm.elements.json), que l'éditeur lit aussi. Elle est lue à la première demande ; ce qui
+// empêche de la lire est gardé, et une vue dessinée le dit (loadView).
+struct ElementTable {
+    Json json;
+    std::string problem;
 };
-// Les deux derniers mènent d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » :
-// le nom d'un écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
-const std::pair<const char*, const char*> kDecors[] = {
-    {"label", "un texte"}, {"frame", "un cadre"}, {"image", "une image"}, {"html", "un bloc de HTML"},
-    {"nav", "une barre d'écrans"}, {"goto", "un bouton d'écran"},
-};
-// Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : tout, sauf le bloc de
-// HTML. Une forme que le designer apprend manque ici tant que ce runtime ne la dessine pas : la fenêtre de bureau montre
-// à sa place la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit (checkDesktop).
-// tests/test_vue_bureau.py tient ces listes d'accord.
+
+const ElementTable& elementTable()
+{
+    static const ElementTable table = [] {
+        ElementTable t;
+        std::string text;
+        if (!loadResource(kElementTable, text)) {
+            t.problem = "ressource interne manquante : ihm.elements.json";
+            return t;
+        }
+        try {
+            t.json = Json::parse(text);
+        } catch (const JsonError& e) {
+            t.problem = std::string("ihm.elements.json : ") + e.what();
+        }
+        if (t.problem.empty() && !(t.json["forms"].isObject() && t.json["decors"].isObject() && t.json["fits"].isObject()))
+            t.problem = "ihm.elements.json : « forms », « decors » et « fits » sont attendus.";
+        return t;
+    }();
+    return table;
+}
+
+// La ligne d'une sorte d'élément dans la table — une forme, sinon un décor —, ou rien.
+const Json& kindLine(const std::string& kind)
+{
+    const Json& table = elementTable().json;
+    const Json& form = table["forms"][kind];
+    return form.isObject() ? form : table["decors"][kind];
+}
+
+// Le format de vue.ihm.json où cette sorte d'élément arrive : une version d'avant l'écarterait en lisant.
+int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2); }
+
+// Ce que la fenêtre de bureau dessine (resources/desktop_transport.cpp, isFormKind et isDecorKind) : les formes et les
+// décors d'avant le format 4, sauf le bloc de HTML. Une forme que le designer apprend manque ici tant que ce runtime ne la
+// dessine pas : la fenêtre de bureau montre à sa place la forme que la table nomme pour la remplacer (« fallback »), sinon
+// la forme d'office de sa variable — un cadre vide, sans variable —, et la vérification le dit (checkDesktop).
+// tests/test_vue_bureau.py tient d'accord cette liste, la table et le runtime.
 const char* const kDesktopKinds[] = {"button", "switch", "check", "led", "field", "slider", "bar", "select", "text", "list", "group", "chart", "graph", "xy",
                                      "label", "frame", "image", "nav", "goto"};
-// Ce qui mène d'un écran à l'autre : une vue qui en a prend le format 3, même sans écran.
+
+// Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
+// écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
+
+// La classe d'un type dans la table (« fits ») : ce qui décide des formes qui lui conviennent. Dans l'ordre où
+// l'éditeur les éprouve (stylesFor, web/js/elements.js).
+const char* fitClass(Type t, bool control)
+{
+    if (t == Type::Bool) return "bool";
+    if (isNumeric(t)) return "number";
+    if (t.base == Base::Enum && t.rank == 0) return "enum";
+    if (t.base == Base::Cluster && t.rank == 0) return "cluster";
+    if (t.base == Base::String && t.rank == 0) return "string";
+    if (t.rank == 1 && !control) return "list";
+    return "other";
+}
 
 // La forme sous laquelle un élément lié est dessiné, nommée comme dans la palette de l'éditeur : un champ qu'on ne règle
 // pas est un afficheur, un texte se saisit ou s'affiche.
@@ -377,21 +425,24 @@ bool isViewName(const std::string& name)
 
 bool isViewForm(const std::string& kind)
 {
-    return std::any_of(std::begin(kForms), std::end(kForms), [&](const auto& f) { return kind == f.first; });
+    return elementTable().json["forms"][kind].isObject();
 }
 
 bool isViewDecor(const std::string& kind)
 {
-    return std::any_of(std::begin(kDecors), std::end(kDecors), [&](const auto& d) { return kind == d.first; });
+    return elementTable().json["decors"][kind].isObject();
 }
 
 std::string viewKindName(const std::string& kind)
 {
-    for (const auto& f : kForms)
-        if (kind == f.first) return f.second;
-    for (const auto& d : kDecors)
-        if (kind == d.first) return d.second;
-    return "un élément";
+    return kindLine(kind)["a"].asString("un élément");
+}
+
+std::string elementTableText()
+{
+    std::string text;
+    loadResource(kElementTable, text);
+    return text;
 }
 
 bool isViewFilePath(const std::string& path)
@@ -735,6 +786,11 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
         view.problems.push_back(model + " : format plus récent que cette version de l'outil.");
         return view;
     }
+    // Sans la table des éléments, aucun élément ne se reconnaît : mieux vaut le dire que les écarter tous.
+    if (j["items"].isArray() && !elementTable().problem.empty()) {
+        view.problems.push_back(model + " : " + elementTable().problem);
+        return view;
+    }
     readModel(view, j, model);
     listFiles(view);
     if (view.drawn()) checkDrawn(view);
@@ -746,10 +802,12 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* g
 Json viewModel(const View& view)
 {
     Json j = Json::object();
-    // Le plus petit format qui le décrit : 3 pour ce qu'une version d'avant ne connaît pas — des écrans, ou de quoi passer
-    // de l'un à l'autre, qu'elle écarterait en lisant.
-    const bool screens = !view.screens.empty() || std::any_of(view.items.begin(), view.items.end(), [](const ViewItem& item) { return movesScreen(item.kind); });
-    j.set("format", Json(screens ? 3 : view.hasItems ? 2 : 1));
+    // Le plus petit format qui le décrit : celui où arrive ce qu'une version d'avant ne connaît pas, et qu'elle écarterait
+    // en lisant — des écrans, ou de quoi passer de l'un à l'autre (3), un cadran, un réservoir (4)…
+    int format = view.hasItems ? 2 : 1;
+    if (!view.screens.empty()) format = 3;
+    for (const ViewItem& item : view.items) format = (std::max)(format, kindSince(item.kind));
+    j.set("format", Json(format));
     j.set("window", view.window);
     if (!view.page.empty()) j.set("page", Json(view.page));
     if (!view.screens.empty()) {
@@ -847,29 +905,12 @@ std::vector<std::string> plotForms(Type t, const ProjectAnalysis& analysis)
 
 std::vector<std::string> viewForms(Type t, bool control, const ProjectAnalysis& analysis)
 {
+    // La ligne de la table pour ce type : ses formes selon le rôle, chacune [identifiant, nom] ; et si un indicateur de
+    // ce type peut être un graphe, quand ses valeurs se tracent.
+    const Json& fit = elementTable().json["fits"][fitClass(t, control)];
     std::vector<std::string> forms;
-    bool plots = !control;
-    if (t == Type::Bool) {
-        if (control) forms = {"button", "switch", "check"};
-        else forms = {"led", "check"};
-        plots = false;
-    } else if (isNumeric(t)) {
-        if (control) forms = {"field", "slider"};
-        else forms = {"field", "bar"};
-    } else if (t.base == Base::Enum && t.rank == 0) {
-        forms = {control ? "select" : "field"};
-        plots = false;
-    } else if (t.base == Base::Cluster && t.rank == 0) {
-        forms = {"group"};
-    } else if (t.base == Base::String && t.rank == 0) {
-        forms = {"text"};
-        plots = false;
-    } else if (t.rank == 1 && !control) {
-        forms = {"list", "text"};
-    } else {
-        forms = {"text"};
-    }
-    if (plots)
+    for (const Json& line : fit[control ? "control" : "indicator"].items()) forms.push_back(line.at(0).asString());
+    if (!control && fit["plots"].asBool())
         for (const std::string& plot : plotForms(t, analysis)) forms.push_back(plot);
     return forms;
 }
@@ -1001,7 +1042,7 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             // Sa forme ne convient plus à la variable (son type a changé, ou son rôle) : la page le dessine sous la forme
             // d'office, comme une face-avant, et on le dit.
             const std::vector<std::string> forms = viewForms(v->type, control, analysis);
-            if (std::find(forms.begin(), forms.end(), item.kind) == forms.end())
+            if (!forms.empty() && std::find(forms.begin(), forms.end(), item.kind) == forms.end())
                 links.warnings.push_back(said + " ne convient pas à « " + v->name + " » (" + typeLabel(v->type) + (control ? ", une commande" : ", un indicateur") +
                                          ") : il est dessiné comme " + drawnKindName(forms.front(), control) + ". Choisissez sa forme dans l'éditeur de la vue.");
         }
