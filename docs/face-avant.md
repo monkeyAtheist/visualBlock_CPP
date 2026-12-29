@@ -1087,8 +1087,8 @@ renumérote.
 - La suite de ce travail, chaque lot annoncé avant d'être écrit, avec ses questions : les VI de rappel — l'étude propose
   un champ « Au changement » dans la fiche d'un élément, des entrées reconnues à leur nom, et les blocs « Exécuter
   l'IHM », « Traiter les événements », « Quitter l'IHM » ; rien n'en est tranché avec lui au-delà de « les deux » — ; le
-  nœud « Propriétés », qui lira la table des éléments (décision 86) ; le raccord de la fenêtre de bureau, par trois
-  appels.
+  nœud « Propriétés », qui lira la table des éléments (décision 86). Le raccord de la fenêtre de bureau est fait
+  (décision 302).
 - Les éléments de plus pour une IHM (décisions 84 à 98), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoTableauDeBord` — le bouton rotatif tiré à la souris surtout —, la palette et la fiche de l'onglet « Vue web », la
   face-avant de son VI ; rien de cela n'a été vu ailleurs que dans Chromium. Ce qui a été choisi sans lui, et qu'il peut
