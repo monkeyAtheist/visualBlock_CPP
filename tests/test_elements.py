@@ -65,7 +65,7 @@ def test_la_table_se_tient():
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():
         assert set(ligne) <= {"name", "a", "since", "fallback", "size", "upright", "keys", "defaults"}, nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une") and ligne["since"] in (2, 3, 4), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5), nom
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
         for taille in ("size", "upright"):
@@ -82,7 +82,7 @@ def test_la_table_se_tient():
         assert ("values" in cle) == (cle["type"] == "choice") and ("of" in cle) == (cle["type"] == "list"), nom
         if cle["type"] == "choice":
             assert cle["default"] in [v for v, _ in cle["values"]] and all(texte for _, texte in cle["values"]), nom
-    assert set(cles["zones"]["of"]) == {"from", "color"}
+    assert set(cles["zones"]["of"]) == {"from", "color"} and set(cles["pages"]["of"]) == {"id", "title"}
     # Ce qui convient à quoi : des formes de la table, sans redite ; et chaque forme convient à quelque chose.
     assert list(TABLE["fits"]) == ["bool", "number", "enum", "cluster", "string", "list", "other"]
     conviennent = set(TRACES_FORMES)
@@ -319,7 +319,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
     grand afficheur, un texte — n'a pas d'autre couleur de lettres ; un bloc de HTML n'a que son état. « Gras » est à faux
     d'office, et les formes aux lettres grasses le disent à vrai : la fiche n'écrit pas ce qu'une forme vaut d'office."""
     cles, formes, decors = TABLE["keys"], TABLE["forms"], TABLE["decors"]
-    assert TABLE["common"] == ["x", "y", "w", "h", "tab"] + ETAT
+    assert TABLE["common"] == ["x", "y", "w", "h", "tab"] + ETAT + ["in", "page"]
     assert all(cles[c]["type"] == "bool" and cles[c]["default"] is False for c in ETAT + ["bold", "italic"])
     assert {c: cles[c]["type"] for c in APPARENCE} == {"font": "string", "size": "int", "bold": "bool", "italic": "bool", "ink": "color", "labelInk": "color", "fill": "color",
                                                        "border": "color", "borderWidth": "int", "radius": "int"}
@@ -331,7 +331,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         assert "borderWidth" not in prises or "border" in prises, nom
     assert not {"ink"} & set(formes["big"]["keys"]) and not {"ink"} & set(decors["label"]["keys"]) and {"color", "font"} <= set(formes["big"]["keys"]) & set(decors["label"]["keys"])
     assert not set(decors["html"]["keys"]) & set(APPARENCE)
-    assert sorted(nom for nom, ligne in {**formes, **decors}.items() if ligne.get("defaults", {}).get("bold") is True) == ["big", "button", "frame", "gauge", "goto", "label", "lit", "nav"]
+    assert sorted(nom for nom, ligne in {**formes, **decors}.items() if ligne.get("defaults", {}).get("bold") is True) == ["big", "button", "frame", "gauge", "goto", "label", "lit", "nav", "panel", "tabs"]
     assert all(ligne.get("defaults", {}).get("bold", True) is True for ligne in {**formes, **decors}.values())
     # Ce que chaque forme prend de l'apparence, dans l'ordre de la fiche. Les formes dont le dessin a ses mesures — un
     # interrupteur, une case, un réservoir — n'ont pas d'épaisseur de bordure ; un cadran, un voyant, une glissière, pas de fond.
@@ -344,8 +344,25 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "knob": ["font", "bold", "italic", "ink", "labelInk", "fill", "border"], "gauge": ["font", "bold", "italic", "ink", "labelInk"],
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
+        "panel": sans_libelle + bord, "tabs": sans_libelle + bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
+
+
+def test_les_conteneurs_dans_la_table():
+    """Un panneau et des onglets sont deux décors arrivés au format 5 de vue.ihm.json, avec leur taille d'office. Tout
+    élément peut dire ce qui le contient (« in ») et, dans des onglets, son onglet (« page ») : ce sont des clés communes.
+    Des onglets disent leur liste (« pages » : un nom et un titre par onglet) et la place de leur barre (« side » : en
+    haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre. L'un et l'autre prennent l'état et
+    l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée après eux."""
+    cles, decors = TABLE["keys"], TABLE["decors"]
+    assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 5} == {"panel": [5, [240, 160]], "tabs": [5, [320, 200]]}
+    assert all(ligne["since"] < 5 for ligne in TABLE["forms"].values())
+    assert [decors["panel"]["keys"][0], decors["tabs"]["keys"][:2]] == ["text", ["pages", "side"]] and decors["panel"]["keys"][1:] == decors["tabs"]["keys"][2:] == decors["frame"]["keys"][1:]
+    assert {c: cles[c]["type"] for c in ("in", "page", "pages", "side")} == {"in": "string", "page": "string", "pages": "list", "side": "choice"}
+    assert [v for v, _ in cles["side"]["values"]] == ["top", "bottom", "left", "right", "none"] and cles["side"]["default"] == "top"
+    assert {c for c, cle in cles.items() if c in decors["tabs"]["keys"] and c not in decors["frame"]["keys"]} == {"pages", "side"}
+    assert max(ligne["since"] for ligne in {**TABLE["forms"], **decors}.values()) == 5
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

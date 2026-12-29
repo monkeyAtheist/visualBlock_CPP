@@ -68,10 +68,16 @@
     "src":       { "name": "Fichier", "type": "string", "hint": "Une image du dossier de la vue." },
     "alt":       { "name": "Texte de remplacement", "type": "string", "hint": "Ce que lit un lecteur d'écran ; vide pour une image de décor." },
     "html":      { "name": "HTML", "type": "text", "hint": "Posé tel quel dans la page d'une vue web." },
-    "to":        { "name": "Mène à", "type": "string", "hint": "Le nom d'un écran de la vue ; « +1 » : le suivant ; « -1 » : le précédent." }
+    "to":        { "name": "Mène à", "type": "string", "hint": "Le nom d'un écran de la vue ; « +1 » : le suivant ; « -1 » : le précédent." },
+
+    "in":        { "name": "Dans", "type": "string", "hint": "Le panneau ou les onglets qui contiennent l'élément, par leur nom ; sa place se compte alors depuis le coin de leur intérieur." },
+    "page":      { "name": "Onglet", "type": "string", "hint": "L'onglet où est l'élément, par son nom, quand des onglets le contiennent ; absent : le premier." },
+    "pages":     { "name": "Onglets", "type": "list", "hint": "Les onglets, dans l'ordre : le premier est celui qu'on voit au départ.",
+                   "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" } } },
+    "side":      { "name": "Barre d'onglets", "type": "choice", "default": "top", "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"], ["none", "Cachée"]], "hint": "Le côté où sont les onglets ; cachée, seule la variable des onglets choisit celui qu'on voit." }
   },
 
-  "common": ["x", "y", "w", "h", "tab", "dimmed", "invisible"],
+  "common": ["x", "y", "w", "h", "tab", "dimmed", "invisible", "in", "page"],
 
   "forms": {
     "button": { "name": "Bouton", "a": "un bouton", "since": 2, "size": [120, 0], "keys": ["text", "action", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "action": "latch-release", "bold": true } },
@@ -105,7 +111,9 @@
     "image":  { "name": "Image", "a": "une image", "since": 2, "keys": ["src", "alt", "border", "borderWidth", "radius"] },
     "html":   { "name": "Bloc HTML", "a": "un bloc de HTML", "since": 2, "size": [240, 120], "keys": ["html"] },
     "nav":    { "name": "Barre d'écrans", "a": "une barre d'écrans", "since": 3, "keys": ["dir", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "keys": ["to", "text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } }
+    "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "keys": ["to", "text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } }
   },
 
   "fits": {

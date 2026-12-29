@@ -184,7 +184,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, dans `main` le soir même, sans numéro de version encore** (`DemoTableauDeBord`) |
 | 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, sur une branche, sans numéro de version encore** |
-| 5.4 | Des onglets à contenu, et plusieurs panneaux dans une vue, à la façon de CVI | à faire |
+| 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre pour la vue web, sur une branche, sans numéro de version encore** (`DemoVueOnglets`) ; à faire sur la face-avant d'un VI |
 | 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
 | 5.6 | Un tableur et un arbre | à faire |
 
@@ -194,8 +194,8 @@ part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propri
 bureau (SDL).
 
 **Contenu.**
-- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1). Restent les onglets à contenu (lot 5.4 ; la
-  vue web a ses écrans et sa barre d'écrans depuis le 27 décembre : lot 6), la table (un tableau de clusters réglé case
+- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1). Restent le panneau et les onglets sur la
+  face-avant (lot 5.4 ; la vue web les a depuis le 29 décembre : lot 6), la table (un tableau de clusters réglé case
   par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de tabulation sur la
   face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition, eux, y sont depuis
   le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons
@@ -205,7 +205,11 @@ bureau (SDL).
   aligner sur un bord de la fenêtre ; un vide choisi entre voisins ; des raccourcis au clavier pour ranger. Et en faisant
   le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le souligné ; le style du
   trait d'une bordure ; une taille et une graisse pour le libellé ; une apparence par état (une couleur à vrai, une autre
-  à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments.
+  à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments. Et en faisant le lot 5.4 : un panneau que
+  celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les deux autres réponses de la
+  carte du 29 décembre — ; un conteneur dont le contenu défile ; un élément sur plusieurs onglets ; un onglet grisé ou
+  caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on ajoute ou qu'on réordonne pendant
+  l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -224,15 +228,25 @@ réglés d'un élément ») et se règle dans `web/js/elementfields.js` (`lookFi
 plusieurs éléments) ; `tests/test_ui_apparence.py` dessine chaque forme avec chaque réglage et compare à la table.
 `applyLook` (`web/js/elements.js`) pose le tout sur un élément et se rappelle : c'est ce que le lot 4 appellera pour
 changer un réglage depuis le diagramme.
+Un conteneur : ses deux décors et ses clés sont dans la table (`panel`, `tabs` ; `in`, `page`, `pages`, `side`) ; il se
+dessine dans `web/js/viewsheet.js` (`decorNode`, `drawView`, `dressHolder`) et `web/style.css` (« Un panneau, des
+onglets »), vit dans `web/js/vue.js` (`startTabs`), se lit dans `src/view.cpp` (`readHolders`), et ses gestes sont dans
+`web/js/designer.js` ; `tests/test_vue_conteneurs.py` et `tests/test_ui_vue_conteneurs.py` le tiennent, mesures de
+l'intérieur comprises (`docs/architecture.md` § 4, « Panneau, onglets »). Pour la face-avant, qui reste à faire : le
+dessin est à partager avec `web/js/sheet.js`, sans module de plus dans la page d'un programme ; le modèle se lit dans le
+fichier du VI, dont le format monte (`.claude/skills/format-vi/SKILL.md`) ; les gestes vont dans `web/js/face.js`.
 
-**À lui demander.** L'ordre des lots 5.4 à 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
-de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : ce qu'il attend de CVI — des panneaux
-rangés dans la fenêtre, qu'on montre et qu'on cache, ou des fenêtres à part. Pour la barre de menus : ce que fait un
+**À lui demander.** L'ordre des lots 5.5 et 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
+de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : sa réponse à la carte du 29
+décembre, 3 h 27 — une zone fixe (ce qui est fait, faute de réponse), une zone que celui qui se sert du programme
+déplace et replie, ou une fenêtre à part. Pour la barre de menus : ce que fait un
 article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que les lots 5.1 et 5.2 ont choisi
 sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
 la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5.3 a choisi (décisions 147 à 166) : « style »
 lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce
-qui lui était annoncé.
+qui lui était annoncé. Et ce que le lot 5.4 a choisi (décisions 220 à 245) : un élément sur un seul onglet ; rien ne
+défile dans un conteneur, et ce qui dépasse est coupé ; un conteneur neuf arrive derrière ce qui est dessiné ; l'ordre
+de tabulation réglé onglet par onglet ; « classeur », le nom donné à des onglets.
 
 ### Lot 6 — la vue web
 

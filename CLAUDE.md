@@ -17,8 +17,8 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `src/` | le cœur, C++17 sans dépendance : modèle, analyse, génération du C++, compilation, serveur local |
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
-| `examples/` | 47 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 192 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `examples/` | 48 projets d'exemple, copiés dans tout workspace neuf |
+| `tests/` | 194 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |

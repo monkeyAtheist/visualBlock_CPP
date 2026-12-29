@@ -21,7 +21,7 @@ const char* const kViewName = "principale";
 // 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la
 // table des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav »,
 // « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 4;
+const int kViewFormat = 5;
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
@@ -39,6 +39,8 @@ const int kViewHeight = 480;
 const std::size_t kMaxViewVars = 500;
 const std::size_t kMaxViewItems = 2000;   // les éléments d'une vue dessinée
 const std::size_t kMaxViewScreens = 100;  // ses écrans
+const std::size_t kMaxViewPages = 100;    // les onglets d'un élément « tabs »
+const int kMaxHoldDepth = 8;              // les conteneurs autour d'un élément, l'un dans l'autre (HOLD_DEPTH, web/js/viewsheet.js)
 const std::size_t kMaxViewHtml = 65536;   // les octets d'un bloc de HTML
 const int kMaxViewPlace = 100000;         // la place d'un élément, en pixels
 const int kMinItemSide = 10;              // ses côtés, quand il les dit
@@ -494,11 +496,141 @@ bool hasScreen(const View& view, const std::string& id)
     return std::any_of(view.screens.begin(), view.screens.end(), [&](const ViewScreen& s) { return s.id == id; });
 }
 
+// Ce qui contient quoi (format 5). Deux décors contiennent d'autres éléments : le panneau (« panel ») et les onglets
+// (« tabs », « pages » : [{ id, title }]). Un élément dit ce qui le contient (« in », le nom d'un panneau ou d'onglets)
+// et, dans des onglets, l'onglet où il est (« page » ; sans rien dire, le premier) ; sa place se compte alors depuis le
+// coin de leur intérieur, et il est sur leur écran. Ce qui ne tient pas debout est écarté, et dit : l'élément revient
+// dans la fenêtre. Les deux règles qui gardent un arbre sont celles de l'éditeur et de la page (holdersOf,
+// web/js/viewsheet.js) : dans l'ordre de la liste, l'élément qui fermerait une boucle ; puis, de la fenêtre vers le fond,
+// celui qui aurait plus de huit conteneurs autour de lui.
+bool holdsItems(const std::string& kind) { return kind == "panel" || kind == "tabs"; }
+
+void readHolders(View& view, const std::string& model)
+{
+    std::map<std::string, std::size_t> at;
+    for (std::size_t k = 0; k < view.items.size(); ++k) at[view.items[k].id] = k;
+    const auto said = [&](const ViewItem& item) { return model + " : l'élément « " + item.id + " »"; };
+    // Les onglets de chaque « tabs » : ce qu'on y comprend, chacun sous un nom à lui, dans l'ordre où ils sont écrits — le
+    // premier est celui qu'on voit au départ.
+    for (ViewItem& item : view.items) {
+        if (item.kind != "tabs") continue;
+        const std::string tabs = model + " : les onglets « " + item.id + " »";
+        Json pages = Json::array();
+        std::set<std::string> names;
+        for (const Json& pj : item.data["pages"].items()) {
+            const std::string id = pj["id"].asString();
+            if (!pj.isObject() || id.empty()) {
+                view.remarks.push_back(tabs + " : une ligne de « pages » ne dit pas le nom de son onglet (« id »). Elle est ignorée.");
+                continue;
+            }
+            if (!isItemName(id)) {
+                view.remarks.push_back(tabs + " : « " + id + " » ne convient pas au nom d'un onglet (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                       "quarante au plus, sans commencer par « filaire »). L'onglet est ignoré.");
+                continue;
+            }
+            if (!names.insert(id).second) {
+                view.remarks.push_back(tabs + " : deux onglets portent le nom « " + id + " ». Le second est ignoré.");
+                continue;
+            }
+            if (pages.size() >= kMaxViewPages) {
+                view.problems.push_back(tabs + " ont plus de " + std::to_string(kMaxViewPages) + " onglets.");
+                break;
+            }
+            Json page = Json::object();
+            page.set("id", Json(id));
+            if (const std::string title = titleOf(pj["title"]); !title.empty()) page.set("title", Json(title));
+            pages.push(page);
+        }
+        if (pages.size() == 0) view.remarks.push_back(tabs + " n'ont aucun onglet (« pages ») : ce qu'ils contiennent est montré sans barre d'onglets.");
+        item.data.set("pages", pages);
+    }
+    // Qui est dans quoi : nom de l'élément -> nom de son conteneur.
+    std::map<std::string, std::string> inside;
+    const auto leave = [&](ViewItem& item) {
+        item.data.remove("in");
+        item.data.remove("page");
+    };
+    for (ViewItem& item : view.items) {
+        if (!item.data.has("in")) continue;
+        const std::string to = item.data["in"].asString();
+        const auto target = at.find(to);
+        if (to.empty() || target == at.end() || !holdsItems(view.items[target->second].kind)) {
+            view.remarks.push_back(said(item) + " se dit dans « " + to + " » (« in »), qui n'est ni un panneau ni des onglets de la vue. Il est posé dans la fenêtre.");
+            leave(item);
+            continue;
+        }
+        bool loop = false;
+        for (std::string k = to;;) {
+            if (k == item.id) {
+                loop = true;
+                break;
+            }
+            const auto up = inside.find(k);
+            if (up == inside.end()) break;
+            k = up->second;
+        }
+        if (loop) {
+            view.remarks.push_back(said(item) + " se dit dans « " + to + " », qui est déjà dans lui : l'un ne peut pas contenir l'autre. Il est posé dans la fenêtre.");
+            leave(item);
+            continue;
+        }
+        inside[item.id] = to;
+    }
+    std::map<std::string, int> depth;
+    for (const ViewItem& start : view.items) {
+        std::vector<std::string> chain;
+        std::string k = start.id;
+        while (inside.count(k) && !depth.count(k)) {
+            chain.push_back(k);
+            k = inside[k];
+        }
+        int d = depth.count(k) ? depth[k] : 0;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            ++d;
+            if (d > kMaxHoldDepth) {
+                ViewItem& deep = view.items[at[*it]];
+                view.remarks.push_back(said(deep) + " aurait plus de " + std::to_string(kMaxHoldDepth) + " conteneurs autour de lui, l'un dans l'autre. Il est posé dans la fenêtre, avec ce qu'il contient.");
+                leave(deep);
+                inside.erase(*it);
+                d = 0;
+            }
+            depth[*it] = d;
+        }
+    }
+    for (ViewItem& item : view.items) {
+        const auto in = inside.find(item.id);
+        if (in == inside.end()) {
+            if (item.data.has("page")) {
+                view.remarks.push_back(said(item) + " dit un onglet (« page ») sans être dans des onglets. Ce réglage est ignoré.");
+                item.data.remove("page");
+            }
+            continue;
+        }
+        const ViewItem& holder = view.items[at[in->second]];
+        if (item.data.has("page")) {
+            const std::string page = item.data["page"].asString();
+            const std::vector<Json>& pages = holder.data["pages"].items();
+            if (holder.kind != "tabs") {
+                view.remarks.push_back(said(item) + " dit un onglet (« page ») dans « " + holder.id + " », qui est un panneau. Ce réglage est ignoré.");
+                item.data.remove("page");
+            } else if (std::none_of(pages.begin(), pages.end(), [&](const Json& pj) { return pj["id"].asString() == page; })) {
+                view.remarks.push_back(said(item) + " est sur l'onglet « " + page + " », que les onglets « " + holder.id + " » n'ont pas. Il est montré sur le premier.");
+                item.data.remove("page");
+            }
+        }
+        // Il est sur l'écran de ce qui le contient, au bout de la chaîne : le sien n'a rien à dire.
+        std::string root = in->second;
+        while (inside.count(root)) root = inside[root];
+        item.screen = view.items[at[root]].screen;
+        item.data.remove("screen");
+    }
+}
+
 // Les éléments du modèle : ce qu'on y comprend, chacun sous un nom à lui. Ses clés connues d'abord, dans leur ordre ; ses
 // réglages ensuite, tels qu'ils sont écrits.
 void readItems(View& view, const Json& list, const std::string& model)
 {
-    static const char* const kHead[] = {"id", "kind", "screen", "var", "role", "x", "y", "w", "h"};
+    static const char* const kHead[] = {"id", "kind", "screen", "in", "page", "var", "role", "x", "y", "w", "h"};
     std::set<std::string> names;
     for (const Json& ij : list.items()) {
         const std::string kind = ij["kind"].asString();
@@ -536,7 +668,8 @@ void readItems(View& view, const Json& list, const std::string& model)
             view.problems.push_back(label(view) + " a plus de " + std::to_string(kMaxViewItems) + " éléments.");
             break;
         }
-        item.var = decor ? std::string() : ij["var"].asString();
+        // La variable qu'il montre ; un décor n'en a pas — sauf des onglets, dont une variable peut dire l'onglet montré.
+        item.var = decor && kind != "tabs" ? std::string() : ij["var"].asString();
         // L'écran où il est ; sans rien dire, il est sur tous. Un écran que la vue n'a pas : l'élément ne se verrait jamais,
         // et ne se retrouverait pas dans l'éditeur — il est montré sur tous, et on le dit.
         item.screen = ij["screen"].asString();
@@ -549,6 +682,9 @@ void readItems(View& view, const Json& list, const std::string& model)
         data.set("id", Json(item.id));
         data.set("kind", Json(kind));
         if (!item.screen.empty()) data.set("screen", Json(item.screen));
+        // Ce qui le contient et son onglet, tels qu'ils sont dits : readHolders les contrôle, une fois tous les éléments lus.
+        for (const char* key : {"in", "page"})
+            if (!ij[key].isNull()) data.set(key, ij[key]);
         if (!item.var.empty()) data.set("var", Json(item.var));
         if (!role.empty()) data.set("role", Json(role));
         data.set("x", Json(whole(ij["x"], 0, kMaxViewPlace, 0)));
@@ -571,6 +707,7 @@ void readItems(View& view, const Json& list, const std::string& model)
         names.insert(item.id);
         item.data.set("id", Json(item.id));
     }
+    readHolders(view, model);
 }
 
 // Le modèle, lu dans la vue : la fenêtre, la page, les écrans, les éléments, les variables locales liées.
@@ -1018,6 +1155,26 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             links.screen = v->id;
         }
     }
+    // L'onglet montré par des onglets (« tabs », « var ») : une variable le dit de même — un nombre, le rang de l'onglet à
+    // partir de 0, ou un texte, son nom —, avec les mêmes rôles.
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            if (item.kind != "tabs" || item.var.empty()) continue;
+            std::string why;
+            const VarInfo* v = find(item.var, why);
+            const std::string said = label(view) + " : l'onglet montré par « " + item.id + " » (« var » : « " + item.var + " »)";
+            if (!v) {
+                links.errors.push_back(said + " : " + why);
+            } else if (!(isNumeric(v->type) || v->type == Type::String)) {
+                links.errors.push_back(said + " : « " + v->name + " » (" + typeLabel(v->type) + ") ne dit pas un onglet. Il faut un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom.");
+            } else {
+                const auto role = roles.find(v->id);
+                const bool control = chosen(*v) ? (role != roles.end() && role->second == "control" && !v->constant) : v->scope != "out";
+                bind(*v, control);
+                links.paged[item.id] = v->id;
+            }
+        }
+    }
     // La commande d'arrêt : une commande booléenne parmi les variables liées.
     const std::string stop = view.window["stop"].asString();
     if (!stop.empty()) {
@@ -1081,7 +1238,8 @@ bool viewNames(const Project& project, const Variable& global)
     for (const ViewVar& vv : view.vars)
         if (names(vv.var)) return true;
     for (const ViewItem& item : view.items) {
-        if (isViewDecor(item.kind)) continue;
+        // Un décor ne nomme pas de variable — sauf des onglets, celle qui dit l'onglet montré.
+        if (isViewDecor(item.kind) && item.kind != "tabs") continue;
         if (names(item.var)) return true;
         if (item.data["more"].isArray())
             for (const Json& mj : item.data["more"].items())
@@ -1180,7 +1338,9 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
         for (const ViewItem& item : view.items) {
             Json ij = item.data;
             const auto shown = links.shown.find(item.id);
+            const auto paged = links.paged.find(item.id);
             if (shown != links.shown.end()) ij.set("var", Json(shown->second));
+            else if (paged != links.paged.end()) ij.set("var", Json(paged->second));   // la variable qui dit l'onglet montré
             else ij.remove("var");
             ij.remove("more");
             if (const auto more = links.more.find(item.id); more != links.more.end() && !more->second.empty()) {

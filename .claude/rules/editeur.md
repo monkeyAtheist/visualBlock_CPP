@@ -94,6 +94,20 @@ paths:
   qui ne désigne aucun écran — sont écrites au § 6 : un autre dessin de la même vue les suit, et on ne les change pas
   sans le dire. Une clé d'écran de plus se dit dans le cœur (`src/view.cpp`), dans `viewsheet.js`, dans `viewpage.js` et
   dans l'aide. Les essais : `tests/test_ui_vue_ecrans.py`, `tests/test_vue_ecrans.py`.
+- **Un panneau, des onglets** (`panel`, `tabs` ; `in`, `page`, `pages`, `side` ; `docs/architecture.md` § 4, « Panneau,
+  onglets », et § 6, « Un panneau, des onglets ») : le modèle reste une liste plate, où chaque élément dit ce qui le
+  contient. `holdersOf` (`viewsheet.js`) dit ce qui contient quoi, sous les règles du cœur (`readHolders`,
+  `src/view.cpp`) : on ne relit pas `in` à la main. La boîte d'un élément contenu est dans l'intérieur de son conteneur
+  (`.fd-hold`), et sa place dans le modèle se compte du coin de cet intérieur : sur le canevas, `placeOf` donne sa place
+  sur la feuille et `originOf` le coin d'où elle se compte — un geste qui compare des places passe par eux, pas par
+  `rectOf` seul. Ce qui se fait d'un conteneur se fait de ce qu'il contient (`withContents`, `outermost`) : déplacer,
+  copier, supprimer, changer d'écran. Un conteneur change sans que son contenu soit redessiné : `dressHolder`, jamais un
+  `replaceChildren` sur sa boîte. Dans une page reprise, un conteneur est une boîte qui contient celles de ses éléments,
+  chacune avec son `data-onglet` (`boxHtml`, `viewpage.js` ; `dressView`). **Les mesures de l'intérieur sont un accord
+  avec la fenêtre de bureau** : on ne les change pas sans le dire, et `tests/test_ui_vue_conteneurs.py` les mesure. Les
+  règles de la page — un contenu à la fois, ce qui est caché vit encore, la variable de l'onglet — sont écrites au § 6.
+  Un conteneur de plus : la table (`decors`), `holds`, `decorNode` et `holdFor`, la feuille de style, `holdsItems` dans
+  le cœur, `viewpage.js`, l'aide. Les essais : `tests/test_ui_vue_conteneurs.py`, `tests/test_vue_conteneurs.py`.
 - Ranger les éléments choisis — les aligner, les répartir, leur donner la même taille — se calcule dans `viewgeom.js`,
   pour l'éditeur d'une vue (`designer.js`) comme pour la face-avant d'un VI (`face.js`). `arrangeGroups` y fait aussi les
   lignes des menus : la barre, le clic droit, la fiche (`arrangeButtons`, `fields.js`) et le menu « Édition »

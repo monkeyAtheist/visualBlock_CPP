@@ -16,8 +16,11 @@
 // Une vue peut avoir plusieurs écrans : la fenêtre du programme en montre un à la fois. Le canevas en dessine un, avec
 // ce qui est sur tous ; leurs onglets sont au-dessus de la fenêtre, et « + » en ajoute un (« Les écrans », plus bas).
 //
+// Un panneau, des onglets contiennent d'autres éléments : on les y dépose, et ils se déplacent, se copient et se
+// suppriment avec eux. D'onglets, le canevas montre le contenu d'un seul : celui qu'on clique (« Les conteneurs »).
+//
 // Ce que la page garde d'un onglet à l'autre est dans son objet (store.js, ViewPage) : son modèle, ses éléments choisis,
-// son zoom, le sous-onglet montré, l'écran dessiné, ses textes.
+// son zoom, le sous-onglet montré, l'écran dessiné, l'onglet montré de chacun de ses éléments « onglets », ses textes.
 
 import { h, s, put, snap, clamp, clone, scopeGlyph } from './util.js';
 import {
@@ -37,7 +40,7 @@ import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
 import {
   FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
-  screenTo,
+  screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, pageNodes, HOLD_DEPTH,
 } from './viewsheet.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
@@ -63,11 +66,12 @@ const CONTROLS = [['button', 'control'], ['lit', 'control'], ['switch', 'control
 const INDICATORS = [['led', 'indicator'], ['field', 'indicator'], ['big', 'indicator'], ['bar', 'indicator'], ['gauge', 'indicator'], ['tank', 'indicator'], ['thermo', 'indicator'],
   ['text', 'indicator'], ['list', 'indicator'], ['chart', 'indicator'], ['graph', 'indicator'], ['xy', 'indicator']];
 // Le début du nom d'un élément neuf : « bouton1 », « graphe2 »… C'est aussi son identifiant dans la page (« #bouton1 »).
+// Des onglets sont un « classeur » : « onglets » est déjà le nom d'une barre d'écrans.
 const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur',
+  big: 'afficheur', panel: 'panneau', tabs: 'classeur',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -102,13 +106,141 @@ const screenOf = (page) => {
   const screens = screensOf(page.model);
   return screens.some((x) => x.id === page.screen) ? page.screen : screens[0]?.id || '';
 };
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les conteneurs
+// ------------------------------------------------------------------------------------------------------------------
+
+// Un panneau et des onglets contiennent d'autres éléments (viewsheet.js) : un élément dit ce qui le contient (« in ») et,
+// dans des onglets, son onglet (« page ») ; sa place se compte depuis le coin de leur intérieur. Ce qui se fait d'un
+// conteneur se fait de ce qu'il contient : le déplacer, le copier, le supprimer, le mettre sur un écran.
+
+// Les éléments d'un modèle par leur nom (le premier, si deux portaient le même).
+function namedItems(model) {
+  const byId = new Map();
+  for (const it of Array.isArray(model?.items) ? model.items : []) {
+    if (it && typeof it.id === 'string' && !byId.has(it.id)) byId.set(it.id, it);
+  }
+  return byId;
+}
+// Ce qui contient quoi dans un modèle : nom d'un élément -> nom de son conteneur, selon les règles du cœur (holdersOf).
+const insideOf = (model) => holdersOf(Array.isArray(model?.items) ? model.items : []);
+// Chaque élément qui dit son conteneur y est-il ? Non, quand l'y mettre fermerait une boucle, ou lui donnerait plus de
+// conteneurs autour de lui que le cœur n'en admet : le modèle garde alors ce qu'il était.
+function holdsAll(model) {
+  const byId = namedItems(model);
+  return [...byId.values()].filter((it) => typeof it.in === 'string' && holds(byId.get(it.in)?.kind)).length === insideOf(model).size;
+}
+
+// Ces éléments, et tout ce qu'ils contiennent, à toute profondeur.
+function withContents(model, keys) {
+  const inside = insideOf(model);
+  const top = new Set(keys);
+  const all = new Set(keys);
+  for (const id of inside.keys()) {
+    for (let k = inside.get(id); k !== undefined; k = inside.get(k)) {
+      if (top.has(k)) {
+        all.add(id);
+        break;
+      }
+    }
+  }
+  return all;
+}
+
+// Parmi ces éléments, ceux qu'aucun autre de la liste ne contient : ce qui est posé dans un conteneur choisi le suit.
+function outermost(model, keys) {
+  const inside = insideOf(model);
+  const all = new Set(keys);
+  return [...all].filter((id) => {
+    for (let k = inside.get(id); k !== undefined; k = inside.get(k)) {
+      if (all.has(k)) return false;
+    }
+    return true;
+  });
+}
+
+// L'onglet dont le canevas montre le contenu, pour des onglets : celui qu'on a cliqué, tant qu'ils l'ont ; sinon le premier.
+function shownPageOf(page, holder) {
+  const ids = pagesOf(holder).map((p) => p.id);
+  const said = page.pages.get(holder.id);
+  return ids.includes(said) ? said : ids[0] || '';
+}
+
+// Amène un élément sur le canevas : l'onglet de chaque « onglets » qui le contient, et l'écran de ce qui est tout en haut.
+function bringUp(page, id) {
+  const inside = insideOf(page.model);
+  const byId = namedItems(page.model);
+  let at = byId.get(id);
+  if (!at) return;
+  for (let k = inside.get(at.id); k !== undefined; k = inside.get(at.id)) {
+    const holder = byId.get(k);
+    if (holder.kind === 'tabs') page.pages.set(holder.id, pageIn(at, holder));
+    at = holder;
+  }
+  if (at.screen && at.screen !== screenOf(page) && screensOf(page.model).some((x) => x.id === at.screen)) page.screen = at.screen;
+}
+
+// La place d'une balise du canevas sur la feuille, en pixels du modèle, où qu'elle soit posée : pour une boîte de la
+// fenêtre, c'est sa place (rectOf) ; pour ce qui est dans un conteneur, sa place dans la fenêtre.
+function placeOf(node) {
+  let x = node.offsetLeft;
+  let y = node.offsetTop;
+  for (let p = node.offsetParent; p && p !== ui.sheet; p = p.offsetParent) {
+    x += p.offsetLeft + p.clientLeft;
+    y += p.offsetTop + p.clientTop;
+  }
+  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
+}
+// Le coin de ce dans quoi une boîte est posée : celui de la feuille, (0, 0), ou celui de l'intérieur de son conteneur.
+// La place d'un élément dans le modèle se compte de là.
+function originOf(box) {
+  const p = box.offsetParent;
+  if (!p || p === ui.sheet) return { x: 0, y: 0 };
+  const r = placeOf(p);
+  return { x: r.x + p.clientLeft, y: r.y + p.clientTop };
+}
+// L'intérieur qu'un conteneur montre sur le canevas — celui d'un panneau, celui de l'onglet montré —, où se posent les
+// boîtes de ce qu'il contient : { key, page, hold, x, y, w, h } — son nom, cet onglet ('' pour un panneau), la balise, et
+// sa place sur la feuille. Rien : la boîte n'est pas celle d'un conteneur.
+function innerOf(box) {
+  const el = els.get(box.dataset.key);
+  if (!el || el.box !== box || !holds(el.it.decor)) return null;
+  const hold = pageNodes(box).holds.find((n) => !n.hidden);
+  return hold ? { key: el.it.key, page: hold.dataset.page || '', hold, ...placeOf(hold) } : null;
+}
+// Le conteneur que vise un point de la fenêtre du navigateur : celui du dessus, parmi ceux du canevas — hors ceux qu'on
+// écarte (skip : ce qu'on déplace, et ce qu'il contient). Rien : le point vise la fenêtre.
+function holderAt(clientX, clientY, skip = () => false) {
+  for (const node of ui.sheet.getRootNode().elementsFromPoint(clientX, clientY)) {
+    const box = node.closest?.('.face-item');
+    if (!box || !ui.sheet.contains(box) || skip(box)) continue;
+    const inner = innerOf(box);
+    if (inner) return inner;
+  }
+  return null;
+}
+
 // Ce que le canevas montre : les éléments de cet écran, et ceux qui sont sur tous — ceux qui ne disent pas le leur, ou
-// qui en nomment un que la vue n'a pas (le cœur les montre partout, et le dit).
+// qui en nomment un que la vue n'a pas (le cœur les montre partout, et le dit). Ce qui est posé dans un panneau ou dans
+// des onglets est sur l'écran de ce qui le contient ; d'onglets, le canevas ne montre que le contenu d'un seul.
 function shownItems(page) {
+  const items = itemsOf(page);
   const screens = screensOf(page.model);
   const screen = screenOf(page);
-  if (!screen) return itemsOf(page);
-  return itemsOf(page).filter((it) => !it.screen || it.screen === screen || !screens.some((x) => x.id === it.screen));
+  const inside = insideOf(page.model);
+  if (!screen && !inside.size) return items;
+  const byId = namedItems(page.model);
+  const onScreen = (it) => !screen || !it.screen || it.screen === screen || !screens.some((x) => x.id === it.screen);
+  return items.filter((it) => {
+    let at = it;
+    for (let k = inside.get(at.id); k !== undefined; k = inside.get(at.id)) {
+      const holder = byId.get(k);
+      if (holder.kind === 'tabs' && pageIn(at, holder) !== shownPageOf(page, holder)) return false;
+      at = holder;
+    }
+    return onScreen(at);
+  });
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -186,7 +318,7 @@ function freePlace(page, size) {
   const win = windowOf(page);
   const w = size.w || 150;
   const tall = size.h || 52;
-  const taken = [...els.values()].map((e) => rectOf(e.box));
+  const taken = [...els.values()].filter((e) => e.box.parentNode === ui.sheet).map((e) => rectOf(e.box));
   const free = (x, y) => !taken.some((r) => x < r.x + r.w + GRID && x + w + GRID > r.x && y < r.y + r.h + GRID && y + tall + GRID > r.y);
   const search = (zone) => {
     const up = (v) => Math.max(2 * GRID, Math.ceil(v / GRID) * GRID);
@@ -202,10 +334,12 @@ function freePlace(page, size) {
 }
 
 // Pose un élément : une forme de la palette ({ kind, role }), ou une variable ({ var }), qui arrive sous la forme qui lui
-// convient. at : où ; à défaut, à une place libre. L'élément posé est choisi.
-function addItem(page, spec, at = null) {
+// convient. at : où, sur la feuille ; à défaut, à une place libre. into : le conteneur où il arrive (innerOf), s'il est
+// lâché sur un panneau ou sur des onglets. L'élément posé est choisi.
+function addItem(page, spec, at = null, into = null) {
   if (handWritten(page)) return;
   const fields = fieldsOf(page);
+  let refused = false;
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     let item;
@@ -227,6 +361,8 @@ function addItem(page, spec, at = null) {
       if (!isDecor(spec.kind)) item.role = control ? 'control' : 'indicator';
       if (spec.kind === 'label') item.text = 'Texte';
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
+      if (spec.kind === 'panel') item.text = 'Panneau';
+      if (spec.kind === 'tabs') item.pages = [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }];
       if (spec.kind === 'goto') {
         // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ».
         const list = screensOf(m);
@@ -234,17 +370,33 @@ function addItem(page, spec, at = null) {
       }
       probe = viewItems([{ ...item, x: 0, y: 0 }], [], fields)[0];
     }
-    // Sur l'écran qu'on dessine ; une barre d'écrans, elle, est d'office sur tous.
+    // Dans le conteneur visé, sur l'onglet qu'on y voit ; sinon sur l'écran qu'on dessine — une barre d'écrans, elle,
+    // est d'office sur tous.
     const screen = screenOf(page);
-    if (screen && item.kind !== 'nav') item.screen = screen;
+    if (into && at) {
+      item.in = into.key;
+      if (into.page) item.page = into.page;
+    } else if (screen && item.kind !== 'nav') item.screen = screen;
     const size = probe ? sizeOf(probe) : { w: 150, h: 0 };
-    const place = at ? { x: Math.max(0, snap(at.x - (size.w || 150) / 2, GRID)), y: Math.max(0, snap(at.y - 20, GRID)) } : freePlace(page, size);
+    const base = into && at ? into : { x: 0, y: 0 };
+    const place = at ? { x: Math.max(0, snap(at.x - base.x - (size.w || 150) / 2, GRID)), y: Math.max(0, snap(at.y - base.y - 20, GRID)) } : freePlace(page, size);
     item.x = place.x;
     item.y = place.y;
-    m.items.push(item);
+    // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
+    if (holds(item.kind)) m.items.unshift(item);
+    else m.items.push(item);
+    if (!holdsAll(m)) {
+      m.items = m.items.filter((x) => x !== item);
+      refused = true;
+      return;
+    }
     page.goto = item.id;   // choisi, et amené à l'écran s'il n'y est pas
   });
+  if (refused) toast(TOO_DEEP, 'error');
 }
+
+// Ce que dit un geste refusé parce qu'il mettrait un conteneur trop profond.
+const TOO_DEEP = `Un élément a ${HOLD_DEPTH} conteneurs au plus autour de lui, l'un dans l'autre : rien n'a changé.`;
 
 // Lie un élément à une variable : il prend, s'il le faut, la forme qui lui convient.
 function bindItem(page, key, varId) {
@@ -279,7 +431,7 @@ const patchItem = (page, key, patch) => patchItems(page, [[key, patch]]);
 // Règle plusieurs éléments d'un seul geste, qui s'annule d'un coup. patches : [[nom de l'élément, retouche]] ; dans une
 // retouche, une valeur vide retire le réglage.
 function patchItems(page, patches) {
-  changeView(page, (m) => {
+  return changeView(page, (m) => {
     for (const [key, patch] of patches) {
       const item = (m.items || []).find((x) => x.id === key);
       if (!item) continue;
@@ -291,40 +443,163 @@ function patchItems(page, patches) {
   });
 }
 
+// Retire des éléments, et ce qu'ils contiennent : supprimer un panneau supprime ce qui est posé dedans, et le dit.
 function removeItems(page, keys) {
-  const gone = new Set(keys);
-  changeView(page, (m) => {
+  const asked = new Set(keys);
+  let more = 0;
+  const done = changeView(page, (m) => {
+    const gone = withContents(m, keys);
+    more = [...gone].filter((id) => !asked.has(id)).length;
     m.items = (m.items || []).filter((it) => !gone.has(it.id));
     page.sel = new Set([...page.sel].filter((k) => !gone.has(k)));
   });
+  if (done && more) toast(`${more > 1 ? `Les ${more} éléments posés dedans sont retirés` : 'L\'élément posé dedans est retiré'} aussi. Ctrl+Z rend le tout.`, 'info', 6000);
 }
 
-// Recopie des éléments, décalés, sous des noms libres ; les copies sont choisies. Elles arrivent sur l'écran qu'on
-// dessine — sauf celle d'un élément qui est sur tous les écrans, qui le reste.
+// Recopie des éléments sous des noms libres. Une copie posée dans un conteneur recopié avec elle le suit, sous son
+// nouveau nom ; les autres (tops) disent encore ce que disait leur modèle. Rend { items, tops } : les copies, dans
+// l'ordre, et celles qui ne sont dans aucune autre.
+function copiesOf(m, sources, vars) {
+  const names = new Map();
+  const items = [];
+  for (const src of sources) {
+    const item = clone(src);
+    // Son nom dit ce qu'il est : un champ qui se règle est un « champ », celui qui se lit un « afficheur ».
+    const v = isDecor(item.kind) ? null : variableOf(vars, item.var);
+    item.id = freeName({ items: [...(m.items || []), ...items] }, item.kind, v ? v.role === 'control' : item.role === 'control');
+    names.set(src.id, item.id);
+    items.push(item);
+  }
+  const tops = [];
+  for (const item of items) {
+    if (names.has(item.in)) item.in = names.get(item.in);
+    else tops.push(item);
+  }
+  return { items, tops };
+}
+
+// Recopie des éléments, décalés, sous des noms libres ; les copies sont choisies. items : eux, et ce qu'ils
+// contiennent (copied). Une copie reste dans le conteneur de son modèle s'il est sur le canevas, sur l'onglet qu'on y
+// voit ; sinon elle arrive sur la fenêtre, sur l'écran qu'on dessine — sauf celle d'un élément qui est sur tous les
+// écrans, qui le reste.
 function pasteItems(page, items, shift = 2 * GRID) {
   if (!items.length || handWritten(page)) return;
   const vars = variablesOf(page);
   const screen = screenOf(page);
+  let refused = false;
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
-    const made = [];
-    for (const src of items) {
-      const item = clone(src);
-      if (!screen) delete item.screen;
-      else if (item.screen) item.screen = screen;
-      // Son nom dit ce qu'il est : un champ qui se règle est un « champ », celui qui se lit un « afficheur ».
-      const v = isDecor(item.kind) ? null : variableOf(vars, item.var);
-      item.id = freeName(m, item.kind, v ? v.role === 'control' : item.role === 'control');
+    const byId = namedItems(m);
+    const { items: made, tops } = copiesOf(m, items, vars);
+    for (const item of made) {
+      if (!tops.includes(item)) {
+        delete item.screen;   // dans une autre copie : il la suit
+        continue;
+      }
+      const was = typeof item.in === 'string';
+      const holder = was && els.has(item.in) ? byId.get(item.in) : null;
+      if (holder && holds(holder.kind)) {
+        delete item.screen;
+        if (holder.kind === 'tabs' && pagesOf(holder).length) item.page = shownPageOf(page, holder);
+        else delete item.page;
+      } else {
+        delete item.in;
+        delete item.page;
+        if (!screen) delete item.screen;
+        else if (item.screen || (was && item.kind !== 'nav')) item.screen = screen;
+      }
       item.x = (Number(item.x) || 0) + shift;
       item.y = (Number(item.y) || 0) + shift;
-      m.items.push(item);
-      made.push(item.id);
     }
-    page.sel = new Set(made);
+    const kept = m.items;
+    m.items = [...kept, ...made];
+    if (!holdsAll(m)) {
+      m.items = kept;
+      refused = true;
+      return;
+    }
+    page.sel = new Set(tops.map((item) => item.id));
   });
+  if (refused) toast(TOO_DEEP, 'error');
 }
 
 const chosenItems = (page) => itemsOf(page).filter((it) => page.sel.has(it.id));
+// Ce qu'on copie : les éléments choisis, et ce qu'ils contiennent — sur tous leurs onglets.
+function copied(page) {
+  const all = withContents(page.model, [...page.sel]);
+  return itemsOf(page).filter((it) => all.has(it.id));
+}
+
+// Pose des éléments ailleurs, d'un seul geste. moves : [{ key, x, y, into, page }] — la place de chacun, comptée d'où il
+// est posé ; into : le conteneur où il va (page : son onglet), '' pour la fenêtre, rien s'il reste où il est. Un élément
+// mis sur la fenêtre arrive sur l'écran qu'on dessine. Refusé, et rien ne change, si l'un d'eux aurait alors trop de
+// conteneurs autour de lui.
+function rehome(page, moves) {
+  if (!moves.length) return false;
+  const screen = screenOf(page);
+  let refused = false;
+  const done = changeView(page, (m) => {
+    const kept = clone(m.items || []);
+    for (const move of moves) {
+      const item = (m.items || []).find((x) => x.id === move.key);
+      if (!item) continue;
+      item.x = Math.max(0, Math.round(move.x));
+      item.y = Math.max(0, Math.round(move.y));
+      if (move.into === undefined) continue;
+      delete item.in;
+      delete item.page;
+      delete item.screen;
+      if (move.into) {
+        item.in = move.into;
+        if (move.page) item.page = move.page;
+      } else if (screen && item.kind !== 'nav') {
+        item.screen = screen;
+      }
+    }
+    if (!holdsAll(m)) {
+      m.items = kept;
+      refused = true;
+    }
+  });
+  if (refused) toast(TOO_DEEP, 'error');
+  return done;
+}
+
+// Met un élément dans un conteneur, ou sur la fenêtre (target vide), depuis sa fiche : à la même place sur le canevas si
+// le conteneur s'y voit et qu'elle tombe dans son intérieur ; sinon près de son coin. Le canevas le suit où il va.
+function moveInto(page, key, target) {
+  const el = els.get(key);
+  const to = target ? els.get(target) : null;
+  const holder = namedItems(page.model).get(target);
+  const inner = to ? innerOf(to.box) : null;
+  let place = { x: 2 * GRID, y: 2 * GRID };
+  if (el && (inner || !target)) {
+    const at = placeOf(el.box);
+    const win = windowOf(page);
+    const r = inner || { x: 0, y: 0, w: win.w, h: win.h };
+    if (at.x >= r.x && at.y >= r.y && at.x < r.x + r.w - GRID && at.y < r.y + r.h - GRID) place = { x: at.x - r.x, y: at.y - r.y };
+  }
+  const tab = inner ? inner.page : holder?.kind === 'tabs' ? shownPageOf(page, holder) : '';
+  page.goto = key;
+  if (!rehome(page, [{ key, into: target, page: tab, ...place }])) {
+    page.goto = null;
+    emit('selection');   // refusé, ou déjà là : la liste de la fiche redit où il est
+  }
+}
+
+// Sort des éléments de leur conteneur : chacun va là où son conteneur est posé — dans le conteneur d'au-dessus, ou sur la
+// fenêtre —, sans bouger sur le canevas.
+function moveOut(page, keys) {
+  const inside = insideOf(page.model);
+  const byId = namedItems(page.model);
+  rehome(page, outermost(page.model, keys).filter((k) => inside.has(k) && els.has(k) && els.has(inside.get(k))).map((k) => {
+    const holder = byId.get(inside.get(k));
+    const up = inside.get(holder.id) || '';
+    const at = placeOf(els.get(k).box);
+    const base = originOf(els.get(holder.id).box);
+    return { key: k, into: up, page: up && byId.get(up).kind === 'tabs' ? pageIn(holder, byId.get(up)) : '', x: at.x - base.x, y: at.y - base.y };
+  }));
+}
 
 // Devant (au-dessus des autres) ou derrière : le modèle se dessine dans l'ordre, le dernier dessus.
 function reorder(page, keys, front) {
@@ -340,32 +615,44 @@ function reorder(page, keys, front) {
 // le calcul rend, et rien quand il n'y a rien à bouger — pas de pas de plus dans « Annuler ».
 // La hauteur d'un élément se règle quand il a sa poignée de coin (viewsheet.js) : un graphe, un cadran, un décor ; pas un
 // champ ni un bouton, que « Même hauteur » laisse comme ils sont.
+// Ce qu'on range est ce qui est choisi, hors ce qu'un conteneur choisi contient déjà : cela le suit. Les places se
+// comparent sur la feuille, où que chacun soit posé — on aligne un élément d'un panneau sur un autre de la fenêtre —, et
+// s'écrivent comptées du coin de ce qui le contient.
 const takesHeight = (e) => !!e.box.querySelector(':scope > .face-grip.corner');
-const chosenEls = (page) => [...page.sel].map((k) => els.get(k)).filter(Boolean);
-const chosenRects = (page, only = () => true) => chosenEls(page).filter(only).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+const chosenEls = (page) => outermost(page.model, [...page.sel]).map((k) => els.get(k)).filter(Boolean);
+const chosenRects = (page, only = () => true) => chosenEls(page).filter(only).map((e) => ({ key: e.it.key, ...placeOf(e.box) }));
 // Ce qui est choisi, pour les menus : combien, combien dont la hauteur se règle, et la fenêtre où en centrer un seul.
-const chosenCount = (page) => ({ count: chosenEls(page).length, tall: chosenEls(page).filter(takesHeight).length, framed: true });
+const chosenCount = (page) => {
+  const chosen = chosenEls(page);
+  // Un seul élément se centre : dans la fenêtre, ou dans le panneau, les onglets où il est posé (align).
+  return { count: chosen.length, tall: chosen.filter(takesHeight).length, framed: true, held: chosen.length === 1 && chosen[0].box.parentNode !== ui.sheet };
+};
 
 function arrange(page, changes, write) {
   if (!changes.length) return;
+  const origins = new Map(chosenEls(page).map((e) => [e.it.key, originOf(e.box)]));
   changeView(page, (m) => {
     for (const [key, value] of changes) {
       const item = m.items.find((x) => x.id === key);
-      if (item) write(item, value);
+      if (item) write(item, value, origins.get(key) || { x: 0, y: 0 });
     }
   });
 }
 
-// Aligne les éléments choisis sur un repère : un bord ou l'axe de ce qui les entoure. Un seul se centre dans la fenêtre.
+// Aligne les éléments choisis sur un repère : un bord ou l'axe de ce qui les entoure. Un seul se centre dans ce qui le
+// contient : la fenêtre, ou l'intérieur de son conteneur.
 function align(page, side) {
   const win = windowOf(page);
-  arrange(page, aligned(chosenRects(page), side, { x: 0, y: 0, w: win.w, h: win.h }), (item, place) => { item[axisOf(side)] = place; });
+  const alone = chosenEls(page).length === 1 ? chosenEls(page)[0].box.parentNode : null;
+  const frame = alone && alone !== ui.sheet ? placeOf(alone) : { x: 0, y: 0, w: win.w, h: win.h };
+  arrange(page, aligned(chosenRects(page), side, frame), (item, place, from) => { item[axisOf(side)] = Math.max(0, place - from[axisOf(side)]); });
 }
 
 // Répartit les éléments choisis, trois au moins : les deux du bout restent où ils sont, les autres se rangent entre eux,
 // le même vide entre deux voisins.
 function distribute(page, way) {
-  arrange(page, spread(chosenRects(page), way), (item, place) => { item[way === 'v' ? 'y' : 'x'] = Math.max(0, place); });
+  const axis = way === 'v' ? 'y' : 'x';
+  arrange(page, spread(chosenRects(page), way), (item, place, from) => { item[axis] = Math.max(0, place - from[axis]); });
 }
 
 // Donne aux éléments choisis, deux au moins, la largeur du plus large, ou la hauteur du plus haut — à ceux dont la
@@ -422,8 +709,10 @@ function addScreen(page) {
     let list = screensOf(m);
     if (!list.length) {
       list = [{ id: 'ecran1', title: 'Écran 1' }];
+      // Ce qui est posé dans un conteneur ne dit pas d'écran : il est sur celui de son conteneur.
+      const inside = insideOf(m);
       for (const item of Array.isArray(m.items) ? m.items : []) {
-        if (item && typeof item === 'object' && item.kind !== 'nav') item.screen = 'ecran1';
+        if (item && typeof item === 'object' && item.kind !== 'nav' && !inside.has(item.id)) item.screen = 'ecran1';
       }
     }
     m.screens = list;
@@ -522,8 +811,8 @@ function moveScreen(page, id, by) {
   });
 }
 
-// Recopie un écran, juste après lui, avec ses éléments sous des noms libres, et y passe. Ce qui est sur tous les écrans
-// y est déjà.
+// Recopie un écran, juste après lui, avec ses éléments sous des noms libres — et ce qu'ils contiennent —, et y passe. Ce
+// qui est sur tous les écrans y est déjà.
 function duplicateScreen(page, id) {
   if (screensOf(page.model).length >= SCREENS_MAX) {
     toast(`Une vue a ${SCREENS_MAX} écrans au plus.`, 'error');
@@ -538,13 +827,10 @@ function duplicateScreen(page, id) {
     const copy = { id: freeScreen(m), title: `${list[k].title || list[k].id} (copie)` };
     list.splice(k + 1, 0, copy);
     if (!Array.isArray(m.items)) m.items = [];
-    for (const src of m.items.filter((it) => it && it.screen === id)) {
-      const item = clone(src);
-      const v = isDecor(item.kind) ? null : variableOf(vars, item.var);
-      item.id = freeName(m, item.kind, v ? v.role === 'control' : item.role === 'control');
-      item.screen = copy.id;
-      m.items.push(item);
-    }
+    const sources = withContents(m, m.items.filter((it) => it && it.screen === id).map((it) => it.id));
+    const made = copiesOf(m, m.items.filter((it) => it && sources.has(it.id)), vars);
+    for (const item of made.tops) item.screen = copy.id;
+    m.items.push(...made.items);
     page.screen = copy.id;
     page.sel = new Set();
     page.tabbing = null;
@@ -563,8 +849,9 @@ function removeScreen(page, id) {
     const rest = list.filter((x) => x.id !== id);
     const items = Array.isArray(m.items) ? m.items : [];
     if (rest.length) {
-      gone = items.filter((it) => it && it.screen === id).length;
-      m.items = items.filter((it) => !it || it.screen !== id);
+      const out = withContents(m, items.filter((it) => it && it.screen === id).map((it) => it.id));
+      gone = out.size;
+      m.items = items.filter((it) => !it || !out.has(it.id));
     }
     if (rest.length <= 1) {
       delete m.screens;
@@ -582,12 +869,14 @@ function removeScreen(page, id) {
   if (done && gone) toast(`L'écran est retiré, avec ${gone > 1 ? `ses ${gone} éléments` : 'son élément'}. Ctrl+Z le rend.`, 'info', 6000);
 }
 
-// Met des éléments sur un écran, ou sur tous (screen vide).
+// Met des éléments sur un écran, ou sur tous (screen vide). Ce qui est posé dans un conteneur est sur le sien : c'est le
+// conteneur qu'on change d'écran.
 function moveToScreen(page, keys, screen) {
   const moved = new Set(keys);
   changeView(page, (m) => {
+    const inside = insideOf(m);
     for (const item of m.items || []) {
-      if (!moved.has(item.id)) continue;
+      if (!moved.has(item.id) || inside.has(item.id)) continue;
       if (screen) item.screen = screen;
       else delete item.screen;
     }
@@ -639,11 +928,13 @@ function setScreenRole(page, v, role) {
 // ------------------------------------------------------------------------------------------------------------------
 
 // Ce qui prend le clavier dans la fenêtre : une commande, un bloc de HTML (ses liens, ses champs), une barre ou un
-// bouton d'écran. C'est à eux qu'un rang se donne (« tab ») ; la touche Tab passe par les rangs, du plus petit au plus
-// grand, puis par le reste, dans l'ordre du dessin (viewsheet.js, rankBox).
+// bouton d'écran, des onglets qui montrent leur barre. C'est à eux qu'un rang se donne (« tab ») ; la touche Tab passe
+// par les rangs, du plus petit au plus grand, puis par le reste, dans l'ordre du dessin (viewsheet.js, rankBox). Le rang
+// d'onglets est celui des boutons de leur barre ; ce qu'ils contiennent a le sien.
 // Dans une vue à plusieurs écrans, l'ordre se règle écran par écran, sur ce que le canevas montre : la fenêtre ne
 // parcourt que ce qu'elle montre, et ce qui est sur tous les écrans a partout le même rang.
-const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) : !!it.control);
+const stripped = (it) => it.decor === 'tabs' && sideOf(it.item) !== 'none' && pagesOf(it.item).length > 0;
+const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) || stripped(it) : !!it.control);
 const ranked = (page) => shownItems(page).some((item) => tabRank(item));
 
 // Donne leurs rangs à des éléments : ranks, nom -> rang (0 : plus de rang). others : ce que deviennent les autres, parmi
@@ -663,11 +954,14 @@ function setRanks(page, ranks, others = 'keep') {
 }
 
 // Numérote les commandes d'après leur place : de haut en bas, de gauche à droite, un cadre après l'autre (viewgeom.js).
-// Une barre et un bouton d'écran y ont leur rang, comme une commande.
+// Une barre et un bouton d'écran y ont leur rang, comme une commande ; des onglets aussi, à la place de leur barre. Un
+// panneau et des onglets réunissent ce qu'ils contiennent, comme un cadre ce qu'il entoure.
 function rankByPlace(page) {
   const drawnEls = [...els.values()];
-  const controls = drawnEls.filter((e) => (e.it.decor ? movesScreen(e.it.decor) : e.it.control)).map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
-  const frames = drawnEls.filter((e) => e.it.decor === 'frame').map((e) => ({ key: e.it.key, ...rectOf(e.box) }));
+  const strip = (e) => e.box.querySelector(':scope > .fd-tabs > .fd-tabs-strip');
+  const controls = drawnEls.filter((e) => (e.it.decor ? movesScreen(e.it.decor) || stripped(e.it) : e.it.control))
+    .map((e) => ({ key: e.it.key, ...placeOf(stripped(e.it) ? strip(e) : e.box) }));
+  const frames = drawnEls.filter((e) => e.it.decor === 'frame' || holds(e.it.decor)).map((e) => ({ key: e.it.key, ...placeOf(e.box) }));
   if (!controls.length) {
     toast('La vue n\'a pas de commande à numéroter : la touche Tab ne s\'arrête que sur ce qui se règle.', 'info');
     return;
@@ -782,7 +1076,8 @@ function addAll(page) {
   changeView(page, (m) => {
     if (!Array.isArray(m.items)) m.items = [];
     const seen = new Set(m.items.filter((it) => !isDecor(it.kind)).map((it) => variableOf(vars, it.var)?.id).filter(Boolean));
-    const bottom = (control) => Math.max(0, ...[...els.values()].map((e) => rectOf(e.box)).filter((r) => (r.x < win.w / 2) === control).map((r) => r.y + r.h));
+    const bottom = (control) => Math.max(0, ...[...els.values()].filter((e) => e.box.parentNode === ui.sheet).map((e) => rectOf(e.box))
+      .filter((r) => (r.x < win.w / 2) === control).map((r) => r.y + r.h));
     const next = { true: snap(bottom(true) + 2 * GRID, GRID), false: snap(bottom(false) + 2 * GRID, GRID) };
     const made = [];
     for (const v of vars) {
@@ -823,8 +1118,139 @@ function renameItem(page, key, wanted) {
     const item = (m.items || []).find((x) => x.id === key);
     if (!item) return;
     item.id = name;
+    // Ce qui est posé dedans le nomme (« in ») ; le canevas garde l'onglet qu'il en montrait.
+    for (const other of m.items) {
+      if (other.in === key) other.in = name;
+    }
+    if (page.pages.has(key)) page.pages.set(name, page.pages.get(key));
+    page.pages.delete(key);
     page.sel = new Set([...page.sel].map((k) => (k === key ? name : k)));
   });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les onglets d'un élément « onglets »
+// ------------------------------------------------------------------------------------------------------------------
+
+// Des onglets disent leur liste (« pages » : un nom et un titre chacun), dans l'ordre : le premier est celui que la
+// fenêtre montre au départ. Chaque élément posé dedans dit le sien (« page ») ; sans le dire, il est sur le premier. Le
+// nom d'un onglet est celui qu'une variable de texte dit au diagramme.
+
+// Au plus, comme le cœur (kMaxViewPages, src/view.cpp).
+const PAGES_MAX = 100;
+
+// Le nom d'un onglet neuf : « onglet3 » pour le troisième, ou le premier nom libre après lui.
+function freeTab(item) {
+  const taken = new Set(pagesOf(item).map((p) => p.id));
+  for (let k = taken.size + 1; ; k++) {
+    if (!taken.has('onglet' + k)) return 'onglet' + k;
+  }
+}
+
+// Montre le contenu d'un onglet sur le canevas ; ce qui était choisi et n'y est pas ne l'est plus (render).
+function showTab(page, key, id) {
+  const holder = namedItems(page.model).get(key);
+  if (!holder || !pagesOf(holder).some((p) => p.id === id) || shownPageOf(page, holder) === id) return;
+  page.pages.set(key, id);
+  render();
+  emit('selection');
+}
+
+// Ajoute un onglet, après les autres, et le montre.
+function addTab(page, key) {
+  const now = namedItems(page.model).get(key);
+  if (now?.kind !== 'tabs') return;
+  if (pagesOf(now).length >= PAGES_MAX) {
+    toast(`Des onglets en ont ${PAGES_MAX} au plus.`, 'error');
+    return;
+  }
+  changeView(page, (m) => {
+    const item = m.items.find((x) => x.id === key);
+    const list = pagesOf(item);
+    const id = freeTab(item);
+    if (list.length) stayFirst(m, key, id, list[0].id);
+    list.push({ id, title: `Onglet ${id.slice(6)}` });
+    item.pages = list;
+    page.pages.set(key, id);
+  });
+}
+
+// Un élément qui nommait un onglet que ses onglets n'avaient pas était sur le premier : quand un onglet prend ce nom, il
+// dit le premier, pour y rester.
+function stayFirst(m, key, name, first) {
+  for (const other of m.items) {
+    if (other.in === key && other.page === name) other.page = first;
+  }
+}
+
+// Change le titre d'un onglet, ou son nom ({ id, title }) : ce qui est posé sur lui le suit. Un nom qui ne convient pas
+// est refusé, et dit pourquoi (le cœur admet ceux d'un élément : src/view.cpp, isItemName).
+function editTab(page, key, id, patch) {
+  const now = namedItems(page.model).get(key);
+  const pages = now?.kind === 'tabs' ? pagesOf(now) : [];
+  if (!pages.some((p) => p.id === id)) return;
+  const name = 'id' in patch ? String(patch.id).trim() : id;
+  const problem = !NAME.test(name) || /^filaire/i.test(name) ? 'Un nom d\'onglet : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».'
+    : name !== id && pages.some((p) => p.id === name) ? `Un autre onglet porte déjà le nom « ${name} ».` : '';
+  if (problem) {
+    toast(problem, 'error');
+    emit('selection');   // le champ reprend le nom de l'onglet
+    return;
+  }
+  changeView(page, (m) => {
+    const item = m.items.find((x) => x.id === key);
+    const list = pagesOf(item);
+    const p = list.find((x) => x.id === id);
+    if ('title' in patch) {
+      if (String(patch.title).trim()) p.title = String(patch.title).trim();
+      else delete p.title;
+    }
+    if (name !== id) {
+      stayFirst(m, key, name, list[0].id);
+      p.id = name;
+      for (const other of m.items) {
+        if (other.in === key && other.page === id) other.page = name;
+      }
+      if (page.pages.get(key) === id) page.pages.set(key, name);
+    }
+    item.pages = list;
+  });
+}
+
+// Déplace un onglet dans la liste. Ce qui ne disait pas son onglet était sur le premier : il le dit, pour y rester quand
+// le premier change.
+function moveTab(page, key, id, by) {
+  changeView(page, (m) => {
+    const item = m.items.find((x) => x.id === key);
+    const list = item?.kind === 'tabs' ? pagesOf(item) : [];
+    const k = list.findIndex((p) => p.id === id);
+    if (k < 0 || k + by < 0 || k + by >= list.length) return;
+    for (const other of m.items) {
+      if (other.in === key && !list.some((p) => p.id === other.page)) other.page = list[0].id;
+    }
+    list.splice(k + by, 0, ...list.splice(k, 1));
+    item.pages = list;
+  });
+}
+
+// Retire un onglet, et ce qui est posé sur lui. Le dernier ne se retire pas : des onglets en ont au moins un. Le geste
+// s'annule.
+function removeTab(page, key, id) {
+  let gone = 0;
+  const done = changeView(page, (m) => {
+    const item = m.items.find((x) => x.id === key);
+    const list = item?.kind === 'tabs' ? pagesOf(item) : [];
+    const k = list.findIndex((p) => p.id === id);
+    if (k < 0 || list.length < 2) return;
+    const inside = insideOf(m);
+    const out = withContents(m, m.items.filter((x) => inside.get(x.id) === key && pageIn(x, item) === id).map((x) => x.id));
+    gone = out.size;
+    m.items = m.items.filter((x) => !out.has(x.id));
+    item.pages = list.filter((p) => p.id !== id);
+    page.pages.set(key, item.pages[Math.min(k, item.pages.length - 1)].id);
+    page.sel = new Set([...page.sel].filter((chosen) => !out.has(chosen)));
+  });
+  if (done && gone) toast(`L'onglet est retiré, avec ${gone > 1 ? `ses ${gone} éléments` : 'son élément'}. Ctrl+Z le rend.`, 'info', 6000);
 }
 
 function setWindow(page, patch) {
@@ -1498,8 +1924,8 @@ function render(force = false) {
   if (page.goto) {
     const aim = itemsOf(page).find((it) => it.id === page.goto);
     if (aim) {
-      // Il est sur un autre écran que celui qu'on dessine : le canevas y passe.
-      if (aim.screen && aim.screen !== screenOf(page) && screensOf(page.model).some((x) => x.id === aim.screen)) page.screen = aim.screen;
+      // Il est sur un autre écran que celui qu'on dessine, ou sur un onglet qu'on ne voit pas : le canevas y passe.
+      bringUp(page, aim.id);
       page.sel = new Set([page.goto]);
       target = page.goto;
     }
@@ -1547,7 +1973,7 @@ function renderBar() {
         () => addAll(page), hand),
       button('vd-front', 'Devant', 'Mettre les éléments choisis devant les autres', () => reorder(page, [...page.sel], true), hand || !count),
       button('vd-back', 'Derrière', 'Mettre les éléments choisis derrière les autres', () => reorder(page, [...page.sel], false), hand || !count),
-      button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans la fenêtre',
+      button('vd-align', 'Aligner…', 'Aligner les éléments choisis (deux au moins), les répartir (trois au moins), leur donner la même taille ; un seul se centre dans la fenêtre, ou dans ce qui le contient',
         (e) => alignMenu(page, e.currentTarget), hand || !count),
       h('button', {
         type: 'button', class: 'tb' + (page.tabbing ? ' on' : ''), dataset: { key: 'vd-tab-order' }, 'aria-pressed': page.tabbing ? 'true' : 'false', disabled: hand ? true : null,
@@ -1617,6 +2043,8 @@ function renderPalette() {
     image: 'Une image du dossier de la vue.', html: 'Un bloc de HTML, écrit à la main, à sa place dans la fenêtre.',
     nav: 'Une barre d\'écrans : un onglet par écran de la vue, qui y mène d\'un clic. Elle est d\'office sur tous les écrans.',
     goto: 'Un bouton d\'écran : il mène à un écran de la vue, au suivant ou au précédent.',
+    panel: 'Un panneau : une zone qui a son titre et son cadre, où l\'on dépose des éléments ; ils se déplacent, se grisent et se cachent avec lui.',
+    tabs: 'Des onglets : chacun a ses éléments, qu\'on y dépose ; la fenêtre montre le contenu d\'un onglet à la fois.',
   }[kind]);
   ui.side.classList.toggle('off', hand);
   ui.side.replaceChildren();
@@ -1642,7 +2070,9 @@ function renderPalette() {
       : h('p', { class: 'vd-note', dataset: { key: 'vd-no-globals' } }, 'Le projet n\'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales ».'),
     h('div', { class: 'pal-sub' }, 'Commandes'), CONTROLS.map(kindRow),
     h('div', { class: 'pal-sub' }, 'Indicateurs'), INDICATORS.map(kindRow),
-    h('div', { class: 'pal-sub' }, 'Décor'), Object.keys(DECORS).filter((kind) => !movesScreen(kind)).map(decorRow),
+    h('div', { class: 'pal-sub' }, 'Décor'), Object.keys(DECORS).filter((kind) => !movesScreen(kind) && !holds(kind)).map(decorRow),
+    // Ce qui contient d'autres éléments.
+    h('div', { class: 'pal-sub', dataset: { key: 'vd-pal-holders' } }, 'Conteneurs'), Object.keys(DECORS).filter(holds).map(decorRow),
     // Ce qui mène d'un écran à l'autre, dans la fenêtre du programme.
     h('div', { class: 'pal-sub', dataset: { key: 'vd-pal-screens' } }, 'Écrans'), Object.keys(DECORS).filter(movesScreen).map(decorRow));
 }
@@ -1658,7 +2088,7 @@ function renderCanvas(force) {
   const screens = screensOf(page.model);
   const screen = screenOf(page);
   const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types,
-    page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen]);
+    page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen, [...page.pages]]);
   const restyled = styleCanvas(page);
   if (!force && !restyled && signature === drawn) {
     paintSelection();
@@ -1696,6 +2126,7 @@ function renderCanvas(force) {
   // Chaque boîte porte le nom de son élément, comme dans la page du programme : la feuille de style de la vue le nomme.
   els = drawView(ui.sheet, list, {
     fields, variables: vars, editing: true, ids: true, screens, screen,
+    page: (key) => page.pages.get(key),
     value: (it) => initialOf(it.v, it.type, fields),
     image: () => '',
     html: (node, text) => blockHtml(page, node, text),
@@ -1808,40 +2239,11 @@ function onDown(e) {
     else toggleTabbing(page, false);
     return;
   }
-  if (!box) {
-    // Le fond : un cadre de sélection, qui prend ce qu'il touche ; un simple clic ne choisit plus rien.
-    const from = sheetPoint(e);
-    const band = h('div', { class: 'vd-band' });
-    let drawnBand = false;
-    const reach = (ev) => {
-      const to = sheetPoint(ev);
-      return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
-    };
-    const move = (ev) => {
-      const r = reach(ev);
-      if (!drawnBand && r.w < 4 && r.h < 4) return;
-      if (!drawnBand) ui.sheet.append(band);
-      drawnBand = true;
-      Object.assign(band.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
-    };
-    const up = (ev) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      band.remove();
-      if (!drawnBand) {
-        if (page.sel.size) choose(page, []);
-        return;
-      }
-      const r = reach(ev);
-      const hit = [...els].filter(([, el]) => {
-        const b = rectOf(el.box);
-        return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
-      }).map(([key]) => key);
-      choose(page, e.shiftKey ? [...new Set([...page.sel, ...hit])] : hit);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    e.preventDefault();
+  // Le fond de la fenêtre, et l'intérieur d'un conteneur, qui en est un aussi : on y trace un cadre de sélection. Un
+  // conteneur se déplace par son bord, sa barre de titre ou sa barre d'onglets, comme tout élément.
+  const inner = box && !target.closest('.face-grip, .fd-tab') ? innerAt(box, sheetPoint(e)) : null;
+  if (!box || inner) {
+    bandSelect(e, page, inner);
     return;
   }
   e.preventDefault();
@@ -1855,52 +2257,150 @@ function onDown(e) {
     choose(page, [key]);
   }
   const grip = target.closest('.face-grip')?.dataset.grip;
-  const moved = [...page.sel].map((k) => els.get(k)).filter(Boolean).map((el) => ({ el, ...rectOf(el.box) }));
+  // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, le canevas montre son contenu.
+  const tab = grip ? null : target.closest('.fd-tab[data-onglet]');
+  // Ce qu'on déplace : ce qui est choisi, hors ce qu'un conteneur choisi contient déjà — cela le suit. Chacun avec sa
+  // place sur la feuille, le coin d'où sa place se compte, et ce qui le contient.
+  const inside = insideOf(page.model);
+  const byId = namedItems(page.model);
+  const moved = grip ? [] : outermost(page.model, [...page.sel]).map((k) => els.get(k)).filter(Boolean).map((el) => {
+    const holder = byId.get(inside.get(el.it.key));
+    return { el, ...placeOf(el.box), origin: originOf(el.box), from: holder ? holder.id : '', page: holder?.kind === 'tabs' ? pageIn(el.it.item, holder) : '' };
+  });
+  // Celui qu'on tient : l'élément pressé, ou le conteneur choisi qui le contient.
+  const held = moved.find((m) => m.el.box.contains(box));
+  const skip = (b) => moved.some((m) => m.el.box.contains(b));
   const start = { x: e.clientX, y: e.clientY };
-  const own = { ...rectOf(box) };
+  // Ce qui vient sur la grille : ce qu'on tient — pris par un de ses éléments, un conteneur choisi est ce qui bouge.
+  const own = { ...rectOf(held ? held.el.box : box) };
   let changed = false;
+  let aim = null;   // le conteneur visé, pendant qu'on déplace
+  const aimAt = (inner2) => {
+    if (aim?.key === inner2?.key) return;
+    if (aim) els.get(aim.key)?.box.classList.remove('vd-into');
+    aim = inner2;
+    if (aim) els.get(aim.key)?.box.classList.add('vd-into');
+  };
   const move = (ev) => {
     const dx = snap((ev.clientX - start.x) / zoom, GRID);
     const dy = snap((ev.clientY - start.y) / zoom, GRID);
     if (!dx && !dy && !changed) return;
-    changed = true;
     if (grip) {
+      changed = true;
       box.style.width = Math.max(2 * GRID, own.w + dx) + 'px';
       if (grip === 'se') {
         box.style.height = Math.max(2 * GRID, own.h + dy) + 'px';
         box.classList.add('sized');
       }
-    } else {
-      // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
-      // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
-      const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
-      for (const m of moved) {
-        m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
-        m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
-      }
+      return;
     }
+    if (!changed) {
+      // Ce qu'on déplace quitte son conteneur le temps du geste : il se voit partout sur la fenêtre, d'où qu'il vienne.
+      for (const m of moved) ui.sheet.append(m.el.box);
+    }
+    changed = true;
+    // L'élément qu'on tire vient sur la grille ; les autres le suivent du même pas, sans y revenir chacun de son côté :
+    // ce qu'on a rangé au pixel — centré, réparti — reste rangé quand on le déplace.
+    const [sx, sy] = stepOnGrid(own, dx, dy, GRID);
+    for (const m of moved) {
+      m.el.box.style.left = Math.max(0, m.x + sx) + 'px';
+      m.el.box.style.top = Math.max(0, m.y + sy) + 'px';
+    }
+    aimAt(holderAt(ev.clientX, ev.clientY, skip));
   };
-  const up = () => {
+  const up = (ev) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
-    if (!changed) return;
-    changeView(page, (m) => {
-      const item = (k) => (m.items || []).find((x) => x.id === k);
-      if (grip) {
+    if (!changed) {
+      if (tab) showTab(page, key, tab.dataset.onglet);
+      return;
+    }
+    if (grip) {
+      changeView(page, (m) => {
         const r = rectOf(box);
-        Object.assign(item(key) || {}, { w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
-      } else {
-        for (const m2 of moved) {
-          const r = rectOf(m2.el.box);
-          Object.assign(item(m2.el.it.key) || {}, { x: r.x, y: r.y });
-        }
-      }
-    });
+        Object.assign((m.items || []).find((x) => x.id === key) || {}, { w: snap(r.w, GRID), ...(grip === 'se' ? { h: snap(r.h, GRID) } : {}) });
+      });
+    } else {
+      // Où l'on lâche : sur un panneau, sur des onglets — ce qu'on tient y entre —, ou sur la fenêtre — il en sort. Tout
+      // ce qu'on déplace avec lui le suit ; s'il reste où il était posé, chacun reste où il l'était.
+      const into = holderAt(ev.clientX, ev.clientY, skip);
+      aimAt(null);
+      const to = into ? into.key : '';
+      const rehomed = !!held && (to !== held.from || (into ? into.page : '') !== held.page);
+      const base = into || { x: 0, y: 0 };
+      // Dans son nouveau conteneur, ce qu'on tient vient sur la grille ; le reste garde sa place par rapport à lui.
+      const at = held ? rectOf(held.el.box) : null;
+      const fix = rehomed ? { x: snap(at.x - base.x, GRID) - (at.x - base.x), y: snap(at.y - base.y, GRID) - (at.y - base.y) } : { x: 0, y: 0 };
+      rehome(page, moved.map((m) => {
+        const r = rectOf(m.el.box);   // sur la feuille : la boîte y est posée le temps du geste
+        return rehomed ? { key: m.el.it.key, into: to, page: into ? into.page : '', x: r.x - base.x + fix.x, y: r.y - base.y + fix.y }
+          : { key: m.el.it.key, x: r.x - m.origin.x, y: r.y - m.origin.y };
+      }));
+    }
     drawn = '';   // ce que le geste a laissé sur les boîtes est redessiné d'après le modèle
     render();
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+}
+
+// À cette distance du bord de son intérieur, en pixels du modèle, un conteneur se prend encore par son bord.
+const EDGE = 8;
+// L'intérieur d'un conteneur, si ce point de la feuille y est, loin de son bord : là, un geste trace un cadre de
+// sélection ; ailleurs sur le conteneur, il le déplace.
+function innerAt(box, at) {
+  const inner = innerOf(box);
+  return inner && at.x >= inner.x + EDGE && at.x <= inner.x + inner.w - EDGE && at.y >= inner.y + EDGE && at.y <= inner.y + inner.h - EDGE ? inner : null;
+}
+
+// Un cadre de sélection, tracé sur le fond de la fenêtre ou dans l'intérieur d'un conteneur (within) : il prend ce qu'il
+// touche parmi ce qui y est posé — un conteneur se prend d'un bloc, avec ce qu'il contient. Un simple clic ne choisit
+// plus rien sur le fond ; dans un conteneur, il le choisit.
+function bandSelect(e, page, within) {
+  const parent = within ? within.hold : ui.sheet;
+  const from = sheetPoint(e);
+  const band = h('div', { class: 'vd-band' });
+  let drawnBand = false;
+  const reach = (ev) => {
+    const to = sheetPoint(ev);
+    return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
+  };
+  const move = (ev) => {
+    const r = reach(ev);
+    if (!drawnBand && r.w < 4 && r.h < 4) return;
+    if (!drawnBand) ui.sheet.append(band);
+    drawnBand = true;
+    Object.assign(band.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  };
+  const up = (ev) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    band.remove();
+    const more = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!drawnBand) {
+      if (!within) {
+        if (page.sel.size) choose(page, []);
+      } else if (more) {
+        const next = new Set(page.sel);
+        if (next.has(within.key)) next.delete(within.key);
+        else next.add(within.key);
+        choose(page, next);
+      } else {
+        choose(page, [within.key]);
+      }
+      return;
+    }
+    const r = reach(ev);
+    const hit = [...els].filter(([, el]) => {
+      if (el.box.parentNode !== parent) return false;
+      const b = placeOf(el.box);
+      return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y;
+    }).map(([key]) => key);
+    choose(page, e.shiftKey ? [...new Set([...page.sel, ...hit])] : hit);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  e.preventDefault();
 }
 
 // La poignée de la fenêtre : sa taille, au pas de la grille.
@@ -1951,7 +2451,8 @@ function onDrop(e) {
     choose(page, [over.it.key]);
     return;
   }
-  addItem(page, spec, sheetPoint(e));
+  // Lâché sur un panneau ou sur des onglets, il y entre.
+  addItem(page, spec, sheetPoint(e), holderAt(e.clientX, e.clientY));
 }
 
 function onContext(e) {
@@ -1971,11 +2472,13 @@ function onContext(e) {
     showMenu(e.clientX, e.clientY, [
       { label: 'Ajouter un texte', action: () => addItem(page, { kind: 'label' }, at) },
       { label: 'Ajouter un cadre', action: () => addItem(page, { kind: 'frame' }, at) },
+      { label: 'Ajouter un panneau', action: () => addItem(page, { kind: 'panel' }, at) },
+      { label: 'Ajouter des onglets', action: () => addItem(page, { kind: 'tabs' }, at) },
       { label: 'Ajouter une image…', action: () => importImage(page, null, at) },
       { label: 'Ajouter un bloc de HTML', action: () => addItem(page, { kind: 'html' }, at) },
       '-',
       { label: 'Coller', hint: 'Ctrl+V', disabled: !clip.length, action: () => pasteItems(page, clip) },
-      { label: 'Tout choisir', hint: 'Ctrl+A', disabled: !els.size, action: () => choose(page, [...els.keys()]) },
+      { label: 'Tout choisir', hint: 'Ctrl+A', disabled: !els.size, action: () => choose(page, allKeys(page)) },
       { label: 'Poser les entrées et les sorties du VI principal', action: () => addAll(page) },
       { label: 'Créer une variable…', action: () => newVariable(page) },
       '-',
@@ -1989,21 +2492,44 @@ function onContext(e) {
   if (!page.sel.has(it.key)) choose(page, [it.key]);
   const keys = [...page.sel];
   const forms = it.decor || it.loose ? [] : formsFor(it.type, it.control, fieldsOf(page));
-  // L'écran des éléments choisis, s'ils sont tous sur le même : '' pour « tous », rien s'ils diffèrent.
+  // L'écran des éléments choisis, s'ils sont tous sur le même : '' pour « tous », rien s'ils diffèrent. Ce qui est posé
+  // dans un conteneur est sur le sien, et ne se met pas ailleurs sans lui.
   const screens = screensOf(page.model);
-  const places = new Set(chosenItems(page).map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
+  const inside = insideOf(page.model);
+  const free = chosenItems(page).filter((item) => !inside.has(item.id));
+  const places = new Set(free.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
   const on = places.size === 1 ? [...places][0] : null;
+  // Ce qui est choisi dans un conteneur : de quoi l'en sortir ; et, dans des onglets, le mettre sur un autre.
+  const held = outermost(page.model, keys).filter((k) => inside.has(k));
+  const holders = new Set(held.map((k) => inside.get(k)));
+  const holder = holders.size === 1 ? namedItems(page.model).get([...holders][0]) : null;
+  const tabs = holder?.kind === 'tabs' ? pagesOf(holder) : [];
   showMenu(e.clientX, e.clientY, [
     ...(forms.length > 1 && keys.length === 1 ? [...forms.map(([id, name]) => ({
       label: name, checked: it.style === id, action: () => patchItem(page, it.key, { kind: id, w: null, h: null }),
     })), '-'] : []),
-    { label: 'Dupliquer', hint: 'Ctrl+D', action: () => pasteItems(page, chosenItems(page)) },
-    { label: 'Copier', hint: 'Ctrl+C', action: () => { clip = clone(chosenItems(page)); } },
+    { label: 'Dupliquer', hint: 'Ctrl+D', action: () => pasteItems(page, copied(page)) },
+    { label: 'Copier', hint: 'Ctrl+C', action: () => { clip = clone(copied(page)); } },
     { label: 'Mettre devant', action: () => reorder(page, keys, true) },
     { label: 'Mettre derrière', action: () => reorder(page, keys, false) },
     { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
-    screens.length ? {
+    it.decor === 'tabs' && keys.length === 1 ? { key: 'vc-tab-add', label: 'Ajouter un onglet', action: () => addTab(page, it.key) } : null,
+    held.length ? { key: 'vc-out', label: holder ? `Sortir de « ${holder.id} »` : 'Sortir de leur conteneur', action: () => moveOut(page, keys) } : null,
+    tabs.length > 1 ? {
+      label: 'Mettre sur l\'onglet',
+      items: tabs.map((p) => ({
+        label: p.title || p.id, checked: held.every((k) => pageIn(namedItems(page.model).get(k), holder) === p.id),
+        action: () => {
+          page.pages.set(holder.id, p.id);   // le canevas les suit sur leur onglet : ils restent choisis
+          if (!patchItems(page, held.map((k) => [k, { page: p.id }]))) {
+            render();
+            emit('selection');
+          }
+        },
+      })),
+    } : null,
+    screens.length && free.length ? {
       label: 'Mettre sur l\'écran',
       items: [{ label: 'Tous les écrans', checked: on === '', action: () => moveToScreen(page, keys, '') }, '-',
         ...screens.map((x) => ({ label: x.title || x.id, checked: on === x.id, action: () => moveToScreen(page, keys, x.id) }))],
@@ -2032,19 +2558,27 @@ export function designerEdit() {
     newVariable: () => newVariable(page),
     takeOver: () => takeOver(page),
     copy: () => {
-      clip = clone(chosenItems(page));
+      clip = clone(copied(page));
     },
     cut: () => {
-      clip = clone(chosenItems(page));
+      clip = clone(copied(page));
       if (page.sel.size) removeItems(page, [...page.sel]);
     },
     paste: () => pasteItems(page, clip),
-    duplicate: () => pasteItems(page, chosenItems(page)),
-    selectAll: () => choose(page, [...els.keys()]),
+    duplicate: () => pasteItems(page, copied(page)),
+    selectAll: () => choose(page, allKeys(page)),
     remove: () => {
       if (page.sel.size) removeItems(page, [...page.sel]);
     },
   };
+}
+
+// « Tout choisir » : ce qui est posé au même endroit que ce qui est choisi — dans le même conteneur, sur l'onglet qu'on
+// y voit — ; sans cela, ce qui est posé sur la fenêtre. Ce qu'un conteneur contient le suit sans être choisi avec lui.
+function allKeys(page) {
+  const parents = new Set([...page.sel].map((k) => els.get(k)?.box.parentNode).filter(Boolean));
+  const parent = parents.size === 1 ? [...parents][0] : ui.sheet;
+  return [...els].filter(([, el]) => el.box.parentNode === parent).map(([key]) => key);
 }
 
 // Les raccourcis de l'onglet : annuler et rétablir partout ; le reste, quand le clavier n'est pas dans un panneau.
@@ -2095,9 +2629,11 @@ export function designerKey(e) {
     const step = e.shiftKey ? 1 : GRID;
     const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
     const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    // Ce qu'un conteneur choisi contient le suit : il ne fait pas le pas une seconde fois.
+    const stepped = new Set(outermost(page.model, [...page.sel]));
     changeView(page, (m) => {
       for (const item of m.items || []) {
-        if (!page.sel.has(item.id)) continue;
+        if (!stepped.has(item.id)) continue;
         item.x = Math.max(0, (Number(item.x) || 0) + dx);
         item.y = Math.max(0, (Number(item.y) || 0) + dy);
       }
@@ -2195,10 +2731,13 @@ export function renderViewInspector(rootEl, page, titleLine) {
       }, 'Reprendre la page à la main…')));
 }
 
-// L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans.
-function screenField(page, items, key) {
+// L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans. Ce qui est posé dans un
+// conteneur est sur le sien : c'est dans la fiche du conteneur qu'il se choisit.
+function screenField(page, chosen, key) {
   const screens = screensOf(page.model);
-  if (!screens.length) return null;
+  const inside = insideOf(page.model);
+  const items = chosen.filter((item) => !inside.has(item.id));
+  if (!screens.length || !items.length) return null;
   const places = new Set(items.map((item) => (screens.some((x) => x.id === item.screen) ? item.screen : '')));
   const mixed = places.size > 1;
   return field('Écran', select(key, mixed ? '?' : [...places][0] ?? '', [...(mixed ? [['?', '(plusieurs)']] : []), ['', 'Tous les écrans'], ...screens.map((x) => [x.id, x.title || x.id])],
@@ -2224,8 +2763,10 @@ function screenFields(page, vars) {
   }
   const current = screenOf(page);
   const k = screens.findIndex((x) => x.id === current);
-  const own = itemsOf(page).filter((it) => it.screen === current).length;
-  const everywhere = itemsOf(page).filter((it) => !screens.some((x) => x.id === it.screen)).length;
+  // Ce qui est posé dans un conteneur compte avec lui.
+  const inside = insideOf(page.model);
+  const own = withContents(page.model, itemsOf(page).filter((it) => it.screen === current).map((it) => it.id)).size;
+  const everywhere = withContents(page.model, itemsOf(page).filter((it) => !inside.has(it.id) && !screens.some((x) => x.id === it.screen)).map((it) => it.id)).size;
   // La variable qui dit l'écran montré : un nombre ou un texte, parmi celles que la vue peut lier.
   const fit = vars.filter(saysScreen);
   const said = typeof page.model.window?.screen === 'string' ? page.model.window.screen : '';
@@ -2323,18 +2864,35 @@ function takenOver(page) {
   const win = windowOf(page);
   // Une variable se nomme par son nom, plus lisible que son identifiant, tant que ce nom ne désigne qu'elle.
   const said = (v) => (variableOf(vars, v.name) === v ? v.name : v.id);
-  const entries = [];
+  const all = [];
   const linked = [];
   let scripts = 0;
   const screens = screensOf(page.model);
+  const inside = insideOf(page.model);
+  const byId = namedItems(page.model);
   for (const it of viewItems(itemsOf(page), vars, fields)) {
     const size = sizeOf(it);
     const e = { id: it.key, item: it.item, x: Number(it.item.x) || 0, y: Number(it.item.y) || 0, w: it.item.w > 0 ? it.item.w : size.w, h: it.item.h > 0 ? it.item.h : size.h };
-    // Son écran, si la vue l'a : la page ne le montre que sur lui.
-    if (screens.some((x) => x.id === it.item.screen)) e.screen = it.item.screen;
-    // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas.
-    e.outside = e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0);
-    if (it.decor) {
+    const holder = byId.get(inside.get(it.key));
+    if (holder) {
+      // Dans un conteneur : il le suit — ni écran à lui, ni « hors de la fenêtre ». Dans des onglets, il dit le sien.
+      if (holder.kind === 'tabs' && pagesOf(holder).length) e.page = pageIn(it.item, holder);
+    } else {
+      // Son écran, si la vue l'a : la page ne le montre que sur lui.
+      if (screens.some((x) => x.id === it.item.screen)) e.screen = it.item.screen;
+      // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas.
+      e.outside = e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0);
+    }
+    if (holds(it.decor)) {
+      // Un panneau, des onglets : la page dit ce qu'ils sont, et le module les dessine autour de ce qu'ils contiennent.
+      // La variable qui dit l'onglet montré s'y nomme comme celle d'un élément ; un nom que rien ne porte reste écrit.
+      const told = it.decor === 'tabs' && typeof it.item.var === 'string' ? it.item.var : '';
+      const v = told ? variableOf(vars.filter(saysScreen), told) : null;
+      e.decor = it.decor;
+      e.said = saidOf(it.item, { variable: v ? said(v) : told });
+      e.inside = [];
+      if (v && !linked.includes(v)) linked.push(v);
+    } else if (it.decor) {
       e.decor = it.decor;
       if (it.decor === 'html') {
         const block = blockText(typeof it.item.html === 'string' ? it.item.html : '');
@@ -2349,9 +2907,13 @@ function takenOver(page) {
       e.said = saidOf(it.item, { variable: said(it.v), more: more.map(said) });
       for (const v of [it.v, ...more]) if (!linked.includes(v)) linked.push(v);
     }
-    entries.push(e);
+    all.push(e);
   }
-  return { html: pageOf(entries, screens), entries, scripts, linked: linked.filter((v) => v.scope === 'local' || isGlobal(v)) };
+  // Chacun dans ce qui le contient, dans l'ordre du dessin ; « entries » les garde tous, pour les compter.
+  const made = new Map(all.map((e) => [e.id, e]));
+  const tops = [];
+  for (const e of all) (made.get(inside.get(e.id))?.inside || tops).push(e);
+  return { html: pageOf(tops, screens), entries: all, scripts, linked: linked.filter((v) => v.scope === 'local' || isGlobal(v)) };
 }
 
 // Écrit la page de la vue d'après son dessin, une fois pour toutes, et la rend à l'utilisateur : la vue devient une vue
@@ -2447,8 +3009,11 @@ function placeFields(page, it, set) {
     else if (v.trim() !== '' && Number.isFinite(n)) set({ [k]: clamp(Math.round(n), low, k === 'x' || k === 'y' ? 100000 : 10000) });
     else emit('selection');
   }), hint);
+  const held = insideOf(page.model).get(it.key);
   return [
-    h('div', { class: 'insp-sides' }, whole('x', 'Gauche', 'Son bord gauche dans la fenêtre, en pixels.', 0, String(it.item.x ?? 0)), whole('y', 'Haut', 'Son bord haut.', 0, String(it.item.y ?? 0))),
+    h('div', { class: 'insp-sides' },
+      whole('x', 'Gauche', held ? `Son bord gauche, en pixels, compté du bord de l'intérieur de « ${held} ».` : 'Son bord gauche dans la fenêtre, en pixels.', 0, String(it.item.x ?? 0)),
+      whole('y', 'Haut', 'Son bord haut.', 0, String(it.item.y ?? 0))),
     h('div', { class: 'insp-sides' },
       whole('w', 'Largeur', `Vide : sa largeur d'office (${r.w} à présent).`, 10, it.item.w > 0 ? String(it.item.w) : '', true),
       whole('h', 'Hauteur', `Vide : celle de son contenu (${r.h} à présent).`, 10, it.item.h > 0 ? String(it.item.h) : '', true)),
@@ -2476,8 +3041,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
     h('button', { type: 'button', 'data-key': 'vi-front', onclick: () => reorder(page, [key], true) }, 'Devant'),
     h('button', { type: 'button', 'data-key': 'vi-back', onclick: () => reorder(page, [key], false) }, 'Derrière'),
     h('button', { type: 'button', class: 'danger', 'data-key': 'vi-del', onclick: () => removeItems(page, [key]) }, 'Supprimer'));
-  // Son écran, dans une vue qui en a plusieurs.
-  const where = screenField(page, [it.item], 'vi-screen');
+  // Son écran, dans une vue qui en a plusieurs ; ce qui le contient, dans une vue qui a des panneaux ou des onglets.
+  const where = [screenField(page, [it.item], 'vi-screen'), ...holderFields(page, it)];
   const again = () => emit('selection');
   // Son état et son apparence : grisé, invisible ; ses lettres, son fond, sa bordure (elementfields.js). skip : ce que la
   // fiche montre déjà plus haut.
@@ -2485,7 +3050,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   if (it.decor) {
     put(rootEl,
       titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
-      h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : 'Décor de la vue'),
+      h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : holds(it.decor) ? 'Contient des éléments' : 'Décor de la vue'),
       name, where);
     if (it.decor === 'label') {
       put(rootEl,
@@ -2493,6 +3058,14 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         labelFields(it.props, { set, prefix: 'vi', again }));
     } else if (it.decor === 'frame') {
       put(rootEl, text('text', 'Titre', 'Écrit sur le bord haut du cadre ; vide : un cadre sans titre.'));
+    } else if (it.decor === 'panel') {
+      const held = withContents(page.model, [key]).size - 1;
+      put(rootEl,
+        h('p', { class: 'insp-hint', 'data-key': 'vi-held' }, (held ? `Il contient ${held} élément${held > 1 ? 's' : ''}` : 'Il ne contient rien')
+          + ' : un élément y entre quand on le lâche dedans, et en sort quand on le lâche dehors. Il se déplace par son bord ou sa barre de titre ; dans son intérieur, on trace un cadre de sélection.'),
+        text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : un panneau sans barre de titre.'));
+    } else if (it.decor === 'tabs') {
+      put(rootEl, tabsFields(page, it, vars, set));
     } else if (it.decor === 'image') {
       const files = page.files.map((f) => f.path).filter((p) => IMAGES.test(p));
       const now = it.props.src || '';
@@ -2616,6 +3189,75 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       'Quand le programme reçoit la valeur : à chaque frappe ou à chaque pas du glissement, ou à la validation (Entrée, le relâchement).'));
   }
   put(rootEl, look(), placeFields(page, it, set), actions);
+}
+
+// Ce qui contient un élément, dans sa fiche : « Dans », parmi les panneaux et les onglets de la vue — rien, tant qu'elle
+// n'en a pas d'autre que lui — ; et, dans des onglets, son onglet.
+function holderFields(page, it) {
+  const byId = namedItems(page.model);
+  const own = withContents(page.model, [it.key]);   // lui, et ce qu'il contient : il n'y entre pas
+  const holders = [...byId.values()].filter((x) => holds(x.kind) && !own.has(x.id));
+  if (!holders.length) return [];
+  const holder = byId.get(insideOf(page.model).get(it.key));
+  const pages = holder?.kind === 'tabs' ? pagesOf(holder) : [];
+  return [
+    field('Dans', select('vi-in', holder ? holder.id : '', [['', 'La fenêtre'], ...holders.map((x) => [x.id, `${DECORS[x.kind]} « ${x.id} »`])], (v) => moveInto(page, it.key, v)),
+      'Le panneau ou les onglets qui le contiennent : il se déplace, se grise et se cache avec eux, et sa place se compte du bord de leur intérieur. On l\'y dépose aussi à la souris.'),
+    pages.length > 1 ? field('Onglet', select('vi-page', pageIn(it.item, holder), pages.map((p) => [p.id, p.title || p.id]), (v) => {
+      page.pages.set(holder.id, v);   // le canevas le suit sur son onglet
+      patchItem(page, it.key, { page: v });
+    }), `L'onglet de « ${holder.id} » où il se voit.`) : null,
+  ];
+}
+
+// Des onglets, dans leur fiche : celui dont le canevas montre le contenu — son titre, son nom, sa place dans la liste —,
+// de quoi en ajouter et en retirer ; où est leur barre ; et la variable qui dit l'onglet montré, par laquelle le
+// diagramme le sait ou le choisit — avec les règles de celle des écrans.
+function tabsFields(page, it, vars, set) {
+  const key = it.key;
+  const pages = pagesOf(it.item);
+  const current = shownPageOf(page, it.item);
+  const k = pages.findIndex((p) => p.id === current);
+  const inside = insideOf(page.model);
+  const here = withContents(page.model, itemsOf(page).filter((x) => inside.get(x.id) === key && pageIn(x, it.item) === current).map((x) => x.id)).size;
+  const fit = vars.filter(saysScreen);
+  const said = typeof it.item.var === 'string' ? it.item.var : '';
+  const bound = variableOf(fit, said);
+  const choices = [['', '(aucune)'], ...fit.map((v) => [v.id, `${v.name} — ${typeAbbr(v.type)}, ${scopeWord(v)}`])];
+  if (said && !bound) choices.push([said, `« ${said} » (${variableOf(vars, said) ? 'ni un nombre ni un texte' : 'absente du VI principal' + (hasGlobals(page) ? ' et des variables globales' : '')})`]);
+  const told = !bound ? 'Une variable du VI principal ou une variable globale : un nombre — le rang de l\'onglet, à partir de 0 — ou un texte — son nom. '
+    + 'Une commande : la fenêtre la règle à chaque changement d\'onglet, et le diagramme change d\'onglet en l\'écrivant. Un indicateur : seul le diagramme choisit l\'onglet.'
+    : (bound.type === 'string' ? `Elle vaut le nom de l'onglet montré : « ${current} » pour celui-ci. ` : `Elle vaut le rang de l'onglet montré, à partir de 0 : ${Math.max(0, k)} pour celui-ci. `)
+      + (bound.role === 'control' ? 'Une commande : la fenêtre la règle à chaque changement d\'onglet, et le diagramme change d\'onglet en l\'écrivant.'
+        : 'Un indicateur : seul le diagramme choisit l\'onglet. Tant qu\'il tourne, la barre d\'onglets ne se clique pas.')
+      + ' Une valeur qui ne désigne aucun onglet les laisse où ils sont.';
+  return [
+    h('p', { class: 'insp-hint', 'data-key': 'vi-pages-count' },
+      `${pages.length} onglet${pages.length > 1 ? 's' : ''}. Celui-ci a ${here} élément${here > 1 ? 's' : ''} : un élément y entre quand on le lâche dedans. `
+      + 'Un clic sur un onglet, sur le canevas, montre son contenu ; les onglets se déplacent par leur barre ou leur bord.'),
+    k < 0 ? null : field('Onglet dessiné', select('vi-pages', current, pages.map((p, n) => [p.id, `${n + 1}. ${p.title || p.id}`]), (v) => showTab(page, key, v)),
+      'Celui dont le canevas montre le contenu. Le premier de la liste est celui que la fenêtre du programme montre au départ.'),
+    k < 0 ? null : field('Titre de l\'onglet', textInput('vi-pages-title', pages[k].title ?? '', (v) => editTab(page, key, current, { title: v })), 'Écrit sur son onglet ; vide : son nom.'),
+    k < 0 ? null : field('Nom de l\'onglet', textInput('vi-pages-id', current, (v) => editTab(page, key, current, { id: v })),
+      'Une variable de texte le dit au diagramme par ce nom ; le script de la vue le reçoit à chaque changement (l\'événement « filaire-onglet »).'),
+    h('div', { class: 'insp-actions' },
+      h('button', { type: 'button', 'data-key': 'vi-pages-add', onclick: () => addTab(page, key) }, 'Ajouter'),
+      h('button', { type: 'button', 'data-key': 'vi-pages-first', disabled: k <= 0 ? true : null, title: 'Déplacer cet onglet vers le début de la liste', onclick: () => moveTab(page, key, current, -1) }, 'Vers le début'),
+      h('button', {
+        type: 'button', 'data-key': 'vi-pages-last', disabled: k < 0 || k === pages.length - 1 ? true : null, title: 'Déplacer cet onglet vers la fin de la liste',
+        onclick: () => moveTab(page, key, current, 1),
+      }, 'Vers la fin'),
+      h('button', {
+        type: 'button', class: 'danger', 'data-key': 'vi-pages-del', disabled: pages.length < 2 ? true : null, onclick: () => removeTab(page, key, current),
+        title: pages.length < 2 ? 'Des onglets en ont au moins un' : 'Retirer cet onglet, et ce qui est posé sur lui',
+      }, 'Supprimer')),
+    field('Barre d\'onglets', select('vi-side', sideOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite'], ['none', 'Cachée']],
+      (v) => set({ side: v === 'top' ? null : v })), 'Où sont les onglets. Cachée : seule la variable liée change alors l\'onglet montré.'),
+    field('Variable de l\'onglet montré', select('vi-pages-var', bound ? bound.id : said, choices, (v) => set({ var: v })), told),
+    bound && roleChosen(bound) ? field('Son rôle', select('vi-pages-role', bound.role === 'control' ? 'control' : 'indicator',
+      [['indicator', 'Indicateur : le diagramme choisit l\'onglet'], ['control', 'Commande : la fenêtre la règle']], (v) => setScreenRole(page, bound, v)),
+    isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
+  ];
 }
 
 // Le rôle d'un élément sans variable est le sien ; celui d'une variable locale vaut pour tous les éléments qui la

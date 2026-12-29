@@ -487,7 +487,7 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["big", "indicator", "Grand afficheur"], ["bar", "indicator", "Barre"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"],
            ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"], ["list", "indicator", "Liste"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
-           ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
+           ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
 
 
 def ouvre_la_vue(page, nom):
@@ -596,7 +596,7 @@ def test_l_onglet_de_la_vue_web(atelier):
     qu'on ne change rien, et recharger la page retrouve l'onglet."""
     srv, page, _ = atelier
     dessine_dans(srv, page, MODELE, FICHIERS)
-    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Écrans"]
+    assert page.locator(".vd-side .pal-sub").all_inner_texts() == ["Variables du VI principal", "Variables globales", "Commandes", "Indicateurs", "Décor", "Conteneurs", "Écrans"]
     assert page.locator('.vd-side [data-key="vd-no-globals"]').inner_text() == "Le projet n'a pas de variable globale à montrer : elles se déclarent dans sa page « Variables globales »."
     variables = page.locator(".vd-pal[data-var]").evaluate_all("(l) => l.map((e) => [e.dataset.var, e.querySelector('.pal-name').textContent, e.querySelector('.pal-count')?.textContent ?? ''])")
     assert variables == [["gain", "gain", "1"], ["arreter", "arrêter", "1"], ["pas", "pas", ""], ["total", "total", ""], ["produit", "produit", "1"], ["tours", "tours", "1"],
@@ -807,8 +807,8 @@ def test_deplacer_redimensionner_choisir(atelier):
     expect(fiche(page, "vi-kind")).to_have_value("bar")
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
-        "Ajouter un texte", "Ajouter un cadre", "Ajouter une image…", "Ajouter un bloc de HTML", "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal",
-        "Créer une variable…", "Ordre de tabulation"]
+        "Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets", "Ajouter une image…", "Ajouter un bloc de HTML", "Coller", "Tout choisir",
+        "Poser les entrées et les sorties du VI principal", "Créer une variable…", "Ordre de tabulation"]
     page.locator(".menu > .menu-item", has_text="Ajouter un cadre").click()
     expect(fiche(page, "vi-id")).to_have_value("cadre1")
     assert canevas(page)["places"]["cadre1"] == [380, 400, 240, 160]                        # sous le pointeur, au milieu de sa largeur
@@ -1494,8 +1494,8 @@ def test_centrer_et_donner_la_meme_taille(atelier):
 
 def rangs(page):
     """Les pastilles de l'ordre de tabulation, sur le canevas : {nom: rang, ou « · » pour un élément qui n'en a pas}."""
-    return page.evaluate("""() => Object.fromEntries([...%s.querySelectorAll('.vd-sheet .vue-item')].filter((b) => b.querySelector('.vd-rank'))
-        .map((b) => [b.dataset.key, b.querySelector('.vd-rank').textContent]))""" % ARBRE)
+    return page.evaluate("""() => Object.fromEntries([...%s.querySelectorAll('.vd-sheet .vue-item')].filter((b) => b.querySelector(':scope > .vd-rank'))
+        .map((b) => [b.dataset.key, b.querySelector(':scope > .vd-rank').textContent]))""" % ARBRE)
 
 
 def rangs_du_modele(d):

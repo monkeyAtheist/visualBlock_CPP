@@ -153,6 +153,10 @@ body.filaire-vue.ended .vue-item[inert] { opacity: 0.6; }
 .vs-frame::before { inset: 3px; border: 1px solid var(--ink); }
 .vs-image::before { inset: 3px; border: 1px solid var(--slate); background: linear-gradient(to top right, var(--line) 49%, transparent 51%); }
 .vs-html::before { content: '</>'; position: static; font: 700 9px var(--mono); }
+/* Ce qui contient : un panneau et sa barre de titre ; des onglets, le premier plein, au-dessus de leur contenu. */
+.vs-panel::before { inset: 2px; border-style: solid; border-color: var(--ink); border-width: 4px 1px 1px; }
+.vs-tabs::before { left: 2px; right: 2px; top: 6px; bottom: 2px; border: 1px solid var(--ink); }
+.vs-tabs::after { left: 2px; top: 2px; width: 5px; height: 4px; background: var(--ink); box-shadow: 6px 0 0 var(--slate-2); }
 /* Ce qui mène d'un écran à l'autre : trois onglets, le premier plein ; un bouton et sa flèche. */
 .vs-nav::before { left: 3px; top: 5px; width: 4px; height: 6px; background: var(--ink); box-shadow: 5px 0 0 var(--slate-2), 10px 0 0 var(--slate-2); }
 .vs-goto { box-shadow: 0 2px 0 var(--ink); }
@@ -194,6 +198,8 @@ body.filaire-vue:has(.vd-sheet), #filaire-zone:has(.vd-sheet) { overflow: visibl
 .vd-rank.none { background: var(--slate-2); }
 .vd-sheet .vue-item.unfit { outline: 1px dashed var(--warn); outline-offset: 4px; }
 .vd-sheet .vue-item.selected { outline: 2px solid var(--hi); outline-offset: 4px; }
+/* Le conteneur où entrerait ce qu'on déplace, tant qu'on le tient au-dessus. */
+.vd-sheet .vue-item.vd-into { outline: 2px dashed var(--hi); outline-offset: 1px; }
 .vd-sheet .vue-item > .fd-image, .vd-sheet .vue-item > .fd-html { pointer-events: none; }
 .vd-sheet .vue-item > .fd-html { min-height: 20px; overflow: hidden; }
 .vd-sheet .decor-html { outline: 1px dotted var(--line); outline-offset: 0; }

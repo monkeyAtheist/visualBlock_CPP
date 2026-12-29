@@ -5,7 +5,8 @@ Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de l
 dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
 d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et des trois premiers lots des éléments
 de plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
-éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche).
+éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche) — et
+du quatrième pour la vue web : un panneau, des onglets (29 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
@@ -31,6 +32,7 @@ propriétés et de méthodes, qui la suivent.
 | Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre, sur une branche ; pas encore dans `main` |
 | La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre, sur une branche ; pas encore dans `main` |
 | Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
+| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré. La face-avant d'un VI ne les a pas encore | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -348,6 +350,31 @@ attend qu'il la fusionne. Le troisième lui est annoncé :
 Il n'y a pas répondu avant la livraison du lot : ces trois choix, comme les autres, sont faits sans lui (décisions 147 à
 166). Le troisième a été dépassé en faisant le lot : le libellé a aussi sa couleur (décision 152).
 
+**29 décembre, 3 h 27 (temps universel)** — le troisième lot est fait, et attend derrière le deuxième, dont la pull
+request n'est pas encore fusionnée. Le quatrième commence par la question qui change ce qu'on construit — ce qu'est un
+« panel » à la façon de LabWindows/CVI. Une carte la lui pose, « Choisir ce qu'est un panneau dans une vue, à la façon
+de CVI », avec trois réponses :
+
+- « Zone fixe qui contient », conseillée : « Un rectangle avec ses éléments, son titre et son cadre : il se place, se
+  grise et se cache d'un bloc, et reste où on l'a dessiné pendant l'exécution. »
+- « Zone que l'utilisateur déplace » : « Le même, et celui qui se sert du programme peut le déplacer par son titre et le
+  replier pendant l'exécution. »
+- « Fenêtre à part » : « Chaque panneau s'ouvre dans sa propre fenêtre, à côté de la fenêtre principale du programme. »
+
+Le conseil était motivé ainsi : « C'est la base des deux autres, et la fenêtre de bureau peut le dessiner de même.
+Déplacer ou détacher un panneau peut venir ensuite. » Le lot lui est annoncé une minute plus tard, à 3 h 28 :
+
+> Le lot 4, en attendant votre choix sur la carte, je le prépare ainsi :
+> - **Onglets** : un élément qu'on pose dans la vue. Chaque onglet a ses éléments, qu'on y dépose à la souris. La barre
+>   d'onglets va en haut, en bas, sur un côté, ou se cache. Une variable peut dire l'onglet montré, comme pour les
+>   écrans.
+> - **Panneau** : la première option de la carte, sauf autre choix.
+> - La vue web d'abord, la face-avant ensuite. Supprimer un panneau supprime ce qu'il contient.
+
+Il n'a répondu ni à la carte ni à l'annonce avant que la vue web du lot soit faite : le panneau est la zone fixe
+conseillée, et ce choix, comme les autres, est fait sans lui (décisions 220 à 245). S'il choisit une autre réponse, elle
+l'emporte : les deux autres se bâtissent sur celle-ci.
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -387,6 +414,14 @@ Il n'y a pas répondu avant la livraison du lot : ces trois choix, comme les aut
   (28 décembre, sa demande de 20 h 26 et sa carte de 20 h 45) : la structure d'événements, « à la façon d'un labview » —
   la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé —, pour la face-avant d'un VI exécuté
   seul, la fenêtre du programme et une vue web. Sur une branche ; pas encore dans `main`.
+- Des éléments de plus pour une IHM, troisième lot (« pouvoir parametres les différents controles (polices, style,
+  bordures, couleurs, dimmed, invisible etc...) ») : l'état de chaque élément — grisé, invisible — et son apparence —
+  ses lettres, son fond, sa bordure —, dans une vue web et sur la face-avant d'un VI, pour un élément ou pour plusieurs
+  éléments choisis. Sur une branche ; pas encore dans `main`.
+- Des éléments de plus pour une IHM, quatrième lot, pour la vue web (« des tab ou l'on a des onglets du contenus »,
+  « plusieurs panels dans une vue aussi à la façon d'un labwindows/CVI ») : un panneau et des onglets, où l'on pose
+  d'autres éléments ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable du diagramme qui dit
+  l'onglet montré. Sur une branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
@@ -395,10 +430,10 @@ Il n'y a pas répondu avant la livraison du lot : ces trois choix, comme les aut
 - Une IHM SDL et son UI designer. Ses attentes sont dites (27 décembre, 18 h 18) : une IHM aussi simple et efficace à faire
   que la vue web, sans dépendre d'un « webviewer », une vraie application de bureau ; et il accepte les bibliothèques
   tierces dans ces programmes-là. Le travail est mené à part de ce document, sur le même modèle de vue.
-- De sa demande du 28 décembre : régler l'apparence et l'état de chaque élément (police, style, bordure, couleurs, grisé,
-  invisible) ; des onglets à contenu, et plusieurs panneaux dans une vue à la façon de LabWindows/CVI ; une barre de
-  menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont les lots 3 à 6 annoncés ce jour-là, dans un ordre qui
-  n'est pas le sien.
+- De sa demande du 28 décembre : le panneau et les onglets sur la face-avant d'un VI — le quatrième lot ne les a encore
+  donnés qu'à la vue web, comme annoncé — ; le panneau que l'on déplace ou que l'on détache pendant l'exécution, s'il le
+  choisit sur la carte du 29 décembre ; une barre de menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont la
+  fin du lot 4 et les lots 5 et 6 annoncés ce jour-là, dans un ordre qui n'est pas le sien.
   Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
   qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; les nœuds de propriétés
   et de méthodes pour les éléments d'une IHM.
@@ -961,6 +996,115 @@ un travail mené à part, les nœuds de propriétés) :
      une couleur à vrai, une autre à faux — au-delà de ce que les formes ont déjà ; rien pour la fenêtre elle-même, que
      son thème habille.
 
+Des éléments de plus pour une IHM, quatrième lot : un panneau et des onglets, dans une vue web, le 29 décembre. Ses
+mots : « des tab ou l'on a des onglets du contenus », et « pour ce qui est des fenetres sur une page on a un système qui
+est interessant pour faire plusieurs pages mais je me disait que l'on pourrait également mettre plusieurs panels dans
+une vue aussi à la façon d'un labwindows/CVI ». Le lot lui a été annoncé à 3 h 28, une carte posée une minute avant ; il
+n'a répondu ni à l'une ni à l'autre. Tranché en le faisant, sans lui, et dit à la livraison (les numéros 200 à 219 sont
+pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
+
+220. **Deux éléments qui en contiennent d'autres : le panneau et les onglets.** Ils se posent comme tout élément, depuis
+     la palette, sous « Conteneurs », et se règlent dans leur fiche. Ce sont deux décors de plus dans la table des
+     éléments (`panel`, `tabs` ; décision 86). Annoncé à 3 h 28.
+221. **Un panneau est une zone fixe qui contient** : la première réponse de la carte, conseillée, à laquelle il n'a pas
+     répondu. Un rectangle, son cadre et, s'il a un titre, sa barre de titre ; il reste où on l'a dessiné pendant
+     l'exécution. Le panneau que celui qui se sert du programme déplace et replie, et le panneau dans sa propre fenêtre,
+     ne sont pas faits : ils se bâtissent sur celui-ci, et sa réponse en décidera.
+222. **Des onglets montrent un contenu à la fois.** Ils ont une liste d'onglets, chacun avec un nom et un titre — le nom
+     est celui que disent le modèle, une variable et une page écrite à la main ; le titre est ce qu'on lit sur la barre,
+     à défaut le nom. Le premier de la liste est montré au départ. Leur barre se met en haut, en bas, à gauche, à
+     droite, ou se cache (`side`) : cachée, seule une variable change l'onglet. Annoncé à 3 h 28. Cent onglets au plus.
+223. **Un élément dit ce qui le contient** (`in`) **et, dans des onglets, le sien** (`page`). Le modèle reste une liste
+     d'éléments, un par ligne : un conteneur y est un élément comme un autre, et rien n'est emboîté dans le fichier. La
+     place d'un élément contenu se compte du coin de l'intérieur de son conteneur. Il est sur un seul onglet — pas de
+     « tous les onglets », à la différence des écrans (décision 73) : ce qui doit rester sous les yeux se pose à côté
+     des onglets. Sans onglet dit, ou avec un nom que les onglets n'ont pas, il est sur le premier. Les noms des
+     éléments restent uniques dans toute la vue.
+224. **Ce qui est contenu suit son conteneur** : il se déplace avec lui, se grise et se cache avec lui — en gardant ses
+     propres réglages « Grisé » et « Invisible » —, est sur son écran, et se dessine avec lui, à son rang dans le
+     dessin. Ce qui dépasse de l'intérieur est coupé, et rien n'y défile. Un élément que son conteneur, rétréci, ne
+     montre plus du tout reste dans la page, coupé : la touche Tab y passe encore, et agrandir le conteneur le retrouve.
+225. **L'intérieur a des mesures écrites**, pour que les trois IHM posent un élément au même endroit. Avec une bordure
+     de b pixels (1 d'office) : la barre de titre d'un panneau est haute de 28 pixels, ou de la taille de ses lettres
+     plus 14 si elle est plus grande, et n'existe que s'il a un titre ; la barre d'onglets est épaisse de 30 pixels en
+     haut ou en bas (la taille des lettres plus 16), large de 120 sur un côté. L'intérieur est ce qui reste, dans la
+     bordure. Un panneau neuf fait 240 × 160, des onglets 320 × 200. Le détail est dans `docs/architecture.md`, § 4 ; un
+     essai mesure l'intérieur pour chaque réglage.
+226. **Huit conteneurs au plus l'un dans l'autre**, et jamais l'un dans lui-même. Un panneau peut être dans un onglet,
+     des onglets dans un panneau ou dans un onglet. L'éditeur refuse le neuvième, avec un message ; le cœur, qui lirait
+     un modèle écrit à la main, pose dans la fenêtre ce qui dépasse, et le dit.
+227. **La barre d'onglets** : chaque onglet a la largeur de son titre, depuis le début de la barre ; ils rétrécissent
+     ensemble s'ils n'y tiennent pas. Sur un côté, ils sont l'un sous l'autre. L'onglet montré est marqué par ses
+     couleurs — l'encre en fond. Des onglets sans aucun onglet valide montrent un seul contenu, sans barre.
+228. **La variable de l'onglet montré** se choisit dans la fiche des onglets, comme celle de l'écran montré dans la
+     fiche de la vue (décisions 76 et 77), et se comporte de même : un nombre est le rang de l'onglet à partir de 0, un
+     texte son nom ; une commande, la fenêtre la règle à chaque changement — et, au départ, lui dit l'onglet qu'elle
+     montre si elle n'en désigne aucun —, et le diagramme change d'onglet en l'écrivant ; un indicateur, seul le
+     diagramme choisit, et la barre ne se clique pas tant qu'il tourne ; une valeur qui ne désigne aucun onglet les
+     laisse où ils sont. Une variable du VI principal ou une variable globale. Chaque élément « Onglets » a la sienne,
+     ou aucune. Annoncé à 3 h 28.
+229. **Un onglet qui s'en va** fait ce que fait un écran qui s'en va (décisions 75 et 78) : un bouton qu'on y tenait est
+     relâché, une saisie en cours est validée, ce qui y avait le clavier le rend ; ce qui est caché garde sa valeur et
+     continue de la recevoir — un graphe déroulant garde ses points, et les montre au retour.
+230. **La touche Tab suit le dessin** : la barre d'onglets, puis ce que montre leur contenu, à la place des onglets dans
+     l'ordre de la vue. Des onglets ont un rang de tabulation, celui de leur barre. Dans l'éditeur, l'ordre se règle
+     onglet par onglet, sur ce que le canevas montre, comme il se règle écran par écran.
+231. **On pose à la souris** : un élément lâché sur un conteneur y entre — sur l'onglet que le canevas montre —, lâché
+     sur le fond en sort ; c'est le conteneur du dessus, sous la souris, qui reçoit. Ce qu'on tire vient sur la grille
+     de ce qui le reçoit, et plusieurs éléments tirés ensemble suivent celui qu'on tient. « Dans » et « Onglet », dans
+     la fiche, « Sortir de » et « Mettre sur l'onglet », au clic droit, font de même sans la souris. Annoncé à 3 h 28
+     (« qu'on y dépose à la souris »).
+232. **L'intérieur d'un conteneur est un fond** : un clic le choisit, et un geste y trace un cadre de sélection, qui ne
+     prend que ses éléments. Il se déplace par son bord — huit pixels —, sa barre de titre ou sa barre d'onglets. Sur le
+     canevas, un clic sur un onglet montre son contenu et choisit les onglets.
+233. **Supprimer un conteneur supprime ce qu'il contient** — annoncé à 3 h 28 —, et Ctrl+Z le rend. Le copier, le
+     couper, le dupliquer prend de même son contenu. Supprimer un onglet supprime ce qui est posé dessus ; le dernier ne
+     se supprime pas. La copie d'un élément contenu reste dans le conteneur de son modèle.
+234. **Un conteneur neuf arrive derrière** ce qui est déjà dessiné, pour ne pas couvrir ce qu'on veut y poser ;
+     « Devant » et « Derrière » le rangent ensuite comme tout élément.
+235. **Les noms** : « Panneau » et « Onglets » dans la palette et les fiches. Un panneau neuf s'appelle `panneau1`, des
+     onglets `classeur1` — `onglets1` est déjà le nom que reçoit une barre d'écrans —, et leurs onglets `onglet1`,
+     `onglet2`.
+236. **L'apparence d'un conteneur** est celle du troisième lot — ses lettres, son fond, sa bordure, « Grisé »,
+     « Invisible » —, et rien n'en passe à ce qu'il contient, sinon d'être grisé ou caché avec lui. Un fond réglé teint
+     aussi la barre de titre, un peu plus sombre, et les onglets qui ne sont pas montrés. Sur un fond sombre réglé à la
+     main, les libellés des éléments posés dedans gardent l'encre de la fenêtre : leur « Couleur du libellé » (décision
+     152) est à régler avec.
+237. **Le format 5 de `vue.ihm.json`**, pour une vue qui a un panneau ou des onglets, et pour elle seule : un outil
+     d'avant écarterait le conteneur en gardant ses éléments, à une place qui n'est plus la leur. Dans le fichier,
+     « in » et « page » suivent le nom et la sorte de l'élément, avant sa variable : où il est se lit d'abord. Le format
+     des VI ne bouge pas : la face-avant n'a pas encore ces éléments.
+238. **Le cœur dit ce qu'il écarte** : un élément qui se dit dans ce qui n'est ni un panneau ni des onglets, ou dans ce
+     qui est déjà dans lui, est posé dans la fenêtre, avec une remarque ; un onglet inconnu vaut le premier ; un onglet
+     mal nommé ou en double est ignoré. Une variable qui ne peut pas dire un onglet — un booléen, une variable que le VI
+     n'a pas — est une erreur, et le programme ne se construit pas, comme pour l'écran montré.
+239. **Une page reprise à la main garde ses conteneurs** : « Reprendre la page à la main » y écrit un panneau, des
+     onglets comme une boîte qui dit ce qu'elle est (`data-filaire`, « kind » : « panel » ou « tabs »), et les boîtes de
+     ce qu'ils contiennent dans la leur ; dans des onglets, chacune dit le sien (`data-onglet`). Le module de l'outil
+     dessine le conteneur autour d'elles. La page apprend un changement d'onglet par l'événement `filaire-onglet`, sur
+     la boîte des onglets.
+240. **L'aperçu joue les conteneurs** : la page y change d'onglet comme dans le programme. Une variable de l'onglet
+     montré qui est un indicateur n'y varie pas toute seule, comme celle de l'écran (décision 82) : les onglets
+     changeraient sans cesse. Pour une page écrite à la main, l'aperçu ne sait pas quelle variable dit l'onglet : elle
+     varie avec les autres, et sa case « varie » l'arrête.
+241. **Ranger tient compte des conteneurs** (deuxième lot) : aligner, répartir et donner la même taille comparent les
+     places telles qu'on les voit dans la fenêtre, même entre des éléments de conteneurs différents, et chacun reste
+     dans le sien ; un élément seul, posé dans un conteneur, se centre dans celui-ci et non dans la fenêtre (décision
+     140) — la ligne du menu le dit : « Centrer en X dans son conteneur ».
+242. **Un conteneur est sur un écran avec ce qu'il contient** : un élément contenu n'a pas d'écran à lui. Mettre un
+     conteneur sur un autre écran, dupliquer ou supprimer son écran, emporte son contenu.
+243. **La fenêtre de bureau**, menée à part, lit le même modèle : le format et les mesures ont été convenus avec ce
+     travail avant d'écrire le lot. Tant qu'elle ne dessine pas un panneau ou des onglets, elle doit refuser une vue qui
+     en a plutôt que de la montrer fausse ; cela se pose quand les deux travaux se rejoignent dans `main`.
+244. **La face-avant d'un VI vient ensuite** — annoncé à 3 h 28 : « La vue web d'abord, la face-avant ensuite ». Elle a
+     son propre éditeur et son propre modèle, dans le fichier du VI, dont le format montera.
+245. **Ce que le lot ne fait pas** : le panneau qu'on déplace ou qu'on replie pendant l'exécution, et le panneau dans sa
+     propre fenêtre — les deux autres réponses de la carte — ; un conteneur dont le contenu défile ; un élément sur
+     plusieurs onglets ; des onglets que l'on ferme, que l'on réordonne ou que l'on ajoute pendant l'exécution ; une
+     icône sur un onglet ; un onglet grisé ou caché à lui seul ; une fonction de `filaire`, pour un script, qui change
+     l'onglet — sa variable le fait — ; un conteneur qui prend de lui-même la taille de son contenu ; et la face-avant,
+     qui attend.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -1014,8 +1158,20 @@ un travail mené à part, les nœuds de propriétés) :
   le libellé a reçu, en plus, sa couleur. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : l'encre que
   les lettres prennent d'elles-mêmes sur un fond réglé (décision 156) ; les réglages que chaque forme prend
   (décision 157). Ce que le lot ne fait pas, et qu'il peut demander : la décision 166.
-- La suite de sa demande du 28 décembre : les lots 4 à 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre,
-  lui demander d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
+- Le panneau et les onglets (décisions 220 à 245), à lui montrer sous son Windows et dans Edge : la fenêtre de
+  `DemoVueOnglets`, la section « Conteneurs » de la palette, un élément lâché dans un panneau, la fiche des onglets ;
+  rien de cela n'a été vu ailleurs que dans Chromium. **Sa réponse à la carte du 29 décembre, 3 h 27, est attendue** :
+  le panneau est la zone fixe conseillée (décision 221) ; s'il veut qu'on le déplace ou qu'il soit une fenêtre à part,
+  c'est un travail de plus, sur celui-ci. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un élément sur
+  un seul onglet, jamais sur tous (décision 223) ; ce qui dépasse coupé, sans défilement, et l'élément posé hors de
+  l'intérieur qui reste dans la page (décision 224) ; les mesures de l'intérieur (décision 225) ; la barre qui ne se
+  clique pas quand la variable de l'onglet est un indicateur (décision 228) ; l'ordre de tabulation réglé onglet par
+  onglet (décision 230) ; le conteneur neuf qui arrive derrière (décision 234) ; le nom `classeur1` (décision 235) ; les
+  libellés qui gardent l'encre de la fenêtre sur un fond réglé (décision 236). Ce que le lot ne fait pas, et qu'il peut
+  demander : la décision 245.
+- La suite de sa demande du 28 décembre : le panneau et les onglets sur la face-avant d'un VI (décision 244), puis les
+  lots 5 et 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander d'abord quelles données ils
+  montrent — un tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un

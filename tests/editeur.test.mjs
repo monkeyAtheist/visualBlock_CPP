@@ -613,6 +613,44 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(sansEcrans.includes('plusieurs écrans'), false);
   assert.ok(sansEcrans.includes('<div class="fd fd-nav" role="navigation" aria-label="Écrans"><span class="fd-nav-none">Barre d\'écrans</span></div>'));
   assert.ok(sansEcrans.includes('<button type="button" class="fd fd-goto" data-vers="mesures">Écran</button>'));
+  // Un panneau, des onglets : une boîte qui dit ce qu'elle est, et les boîtes de ce qu'ils contiennent écrites dans la
+  // leur, une par ligne, en retrait ; dans des onglets, chacune dit le sien (data-onglet). Ni ce qui le contient ni son
+  // onglet ne sont redits dans ce que montre une boîte, et l'apparence d'un conteneur est dite dans data-filaire, pas
+  // écrite sur sa boîte. L'en-tête de la page l'explique.
+  const classeur = { id: 'vues', kind: 'tabs', x: 220, y: 40, w: 270, h: 300, var: 'v1', pages: [{ id: 'mesures', title: 'Mesures' }, { id: 'reglages' }], side: 'left', fill: 'blue' };
+  const membre = { id: 'recu', kind: 'field', var: 'v8', in: 'vues', page: 'mesures', x: 12, y: 12, w: 120 };
+  assert.deepEqual(saidOf(classeur, { variable: 'écran' }), { kind: 'tabs', var: 'écran', pages: classeur.pages, side: 'left', fill: 'blue' });
+  assert.deepEqual(saidOf(membre, { variable: 'reçu' }), { kind: 'field', var: 'reçu' });
+  const aConteneurs = pageOf([
+    {
+      id: 'vues', decor: 'tabs', item: classeur, x: 220, y: 40, w: 270, h: 300, said: saidOf(classeur, { variable: 'écran' }), inside: [
+        { id: 'recu', item: membre, page: 'mesures', x: 12, y: 12, w: 120, h: 0, said: saidOf(membre, { variable: 'reçu' }) },
+        { id: 'note', decor: 'label', item: { text: 'Note' }, page: 'reglages', x: 10, y: 10, w: 0, h: 0 },
+        {
+          id: 'dedans', decor: 'panel', item: { text: 'Dedans' }, page: 'reglages', x: 10, y: 40, w: 240, h: 120, said: { kind: 'panel', text: 'Dedans' },
+          inside: [{ id: 'vu', item: {}, x: 10, y: 10, w: 200, h: 0, said: { kind: 'text', var: 'vu' } }],
+        },
+      ],
+    },
+    { id: 'vide', decor: 'panel', item: {}, x: 0, y: 0, w: 240, h: 160, said: { kind: 'panel' }, inside: [] },
+  ]);
+  const ecrites = aConteneurs.split('\n');
+  const debut = ecrites.findIndex((l) => l.includes('<div id="vues"'));
+  assert.deepEqual(ecrites.slice(debut, debut + 8), [
+    '  <div id="vues" class="face-item vue-item decor decor-tabs sized" style="left: 220px; top: 40px; width: 270px; height: 300px" '
+      + 'data-filaire=\'{"kind":"tabs","var":"écran","pages":[{"id":"mesures","title":"Mesures"},{"id":"reglages"}],"side":"left","fill":"blue"}\'>',
+    '    <div id="recu" class="face-item vue-item" style="left: 12px; top: 12px; width: 120px" data-onglet="mesures" data-filaire=\'{"kind":"field","var":"reçu"}\'></div>',
+    '    <div id="note" class="face-item vue-item decor decor-label" style="left: 10px; top: 10px" data-onglet="reglages"><div class="fd fd-text">Note</div></div>',
+    '    <div id="dedans" class="face-item vue-item decor decor-panel sized" style="left: 10px; top: 40px; width: 240px; height: 120px" data-onglet="reglages" '
+      + 'data-filaire=\'{"kind":"panel","text":"Dedans"}\'>',
+    '      <div id="vu" class="face-item vue-item" style="left: 10px; top: 10px; width: 200px" data-filaire=\'{"kind":"text","var":"vu"}\'></div>',
+    '    </div>',
+    '  </div>',
+    '  <div id="vide" class="face-item vue-item decor decor-panel sized" style="left: 0px; top: 0px; width: 240px; height: 160px" data-filaire=\'{"kind":"panel"}\'></div>',
+  ]);
+  for (const texte of ['Un panneau, des onglets sont une boîte qui dit ce qu\'elle est', 'data-onglet', '« filaire-onglet »']) assert.ok(aConteneurs.includes(texte), texte);
+  assert.equal(/<!--(?:(?!-->)[\s\S])*--(?!>)/.test(aConteneurs), false, 'un commentaire ne contient pas « -- »');
+  assert.equal(aEcrans.includes('Un panneau, des onglets'), false);
 }
 
 // --- La géométrie d'un dessin : une vue web, une face-avant ----------------------------------------------
@@ -673,6 +711,9 @@ assert.deepEqual(lues, ['a b.png', 'c"d', 'e f', 'g', 'i)']);
   assert.equal(grisees({ count: 1 }).length, 10);                                                     // un seul, sans fenêtre : rien à faire
   assert.deepEqual(lignes({ count: 1, framed: true }, 'fb').filter((l) => !l.endsWith('|grisée') && l !== '-'),
     ['fb-align-center|Centrer en X dans la fenêtre', 'fb-align-middle|Centrer en Y dans la fenêtre']);
+  // Un élément seul, posé dans un panneau ou des onglets : il s'y centre, et la ligne le dit.
+  assert.deepEqual(lignes({ count: 1, framed: true, held: true }, 'vc').filter((l) => !l.endsWith('|grisée') && l !== '-'),
+    ['vc-align-center|Centrer en X dans son conteneur', 'vc-align-middle|Centrer en Y dans son conteneur']);
   const groupes = arrangeGroups({ count: 3 }, gestes, 'vw');
   assert.deepEqual([groupes.sides.length, groupes.spreads.length, groupes.sizes.length], [6, 2, 2]);
   for (const l of [groupes.sides[1], groupes.sides[5], groupes.spreads[1], groupes.sizes[0], groupes.sizes[1]]) l.action();

@@ -577,7 +577,7 @@ def test_l_outil_lit_et_enregistre_la_vue(tmp_path):
         assert srv.post("/api/view/save", {"project": "Compteur", "model": modele, "digest": ""})[0] == 200 and os.path.exists(chemin)
         # Ce qui ne s'écrit pas.
         ecrit = lit(d, "ihm", "principale", "vue.ihm.json")
-        for mauvais in ([1, 2], "texte", None, {"format": 5, "items": []}):
+        for mauvais in ([1, 2], "texte", None, {"format": 6, "items": []}):
             code, refus = srv.post("/api/view/save", {"project": "Compteur", "model": mauvais, "digest": ""})
             assert code == 400 and refus["error"] == "Le modèle de la vue ne se lit pas.", mauvais
         assert lit(d, "ihm", "principale", "vue.ihm.json") == ecrit
@@ -737,7 +737,7 @@ def test_la_verification_d_une_vue_non_enregistree(tmp_path):
         assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": modele})[1]) == [
             ("error", VUE + " : l'élément « v » (un champ) montre « vitesse » : le VI principal « Main » n'a pas de variable « vitesse » (ni de ce nom, ni de cet identifiant)."),
             ("warning", VUE + " : l'élément « libre » (un interrupteur) n'est lié à aucune variable : il est dessiné, et ne fait rien.")]
-        assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": {"format": 5}})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
+        assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": {"format": 6}})[1]) == [("error", JSON_DU_MODELE + " : format plus récent que cette version de l'outil.")]
         for rien in ([1], "texte", None):                                       # pas un modèle : c'est le fichier qui est vérifié
             assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}, "view": rien})[1]) == []
         assert messages(srv.post("/api/check", {"project": "Compteur", "overrides": {}})[1]) == []          # le disque n'a pas changé

@@ -82,6 +82,9 @@ docs/vue-ecrans.png : l'onglet « Vue web » de DemoVueEcrans : les onglets de s
 canevas, l'écran « Mesures » dessiné avec ce qui est sur tous — la barre d'écrans, « Précédent », « Suivant » —, la section
 « Écrans » de la palette, et, dans la fiche de la vue, ses écrans et la variable de l'écran montré (plusieurs écrans dans une
 même fenêtre, après la 0.62).
+docs/vue-onglets.png : l'onglet « Vue web » de DemoVueOnglets : dans la fenêtre du canevas, le panneau « Réglages » et les
+onglets, « Mesures » dessiné ; les onglets choisis, leur fiche — leurs onglets, la place de leur barre, la variable de l'onglet
+montré — et la section « Conteneurs » de la palette (un panneau, des onglets, après la 0.62).
 docs/tableau-de-bord.png : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue sombre : le cadran du régime,
 l'aiguille au bord de sa zone rouge, la vitesse et la température en grands chiffres, la barre à seuil, le réservoir, le
 bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le voyant carré (après la 0.62).
@@ -1126,6 +1129,25 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-ecrans.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Un panneau, des onglets (après la 0.62) : l'onglet « Vue web » de DemoVueOnglets — dans la fenêtre du canevas, le panneau
+    # « Réglages » et les onglets, qui dessinent « Mesures ». Un clic sur cet onglet choisit les onglets : leur fiche dit leur
+    # liste, la place de leur barre et la variable de l'onglet montré. La palette est descendue jusqu'au bout : ses sections
+    # « Conteneurs » et « Écrans ». Deux pixels par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueOnglets")
+    editeur.locator('.tree-row.view[data-project="DemoVueOnglets"]').click()
+    editeur.locator('.vd-sheet .vue-item[data-key="courbe"]').wait_for()
+    editeur.locator('.vd-sheet .vue-item[data-key="classeur"] .fd-tab[data-onglet="mesures"]').click()
+    editeur.locator('#inspector [data-key="vi-pages-var"]').wait_for()
+    editeur.locator('.vd-side [data-key="vd-pal-holders"]').evaluate("""(n) => { for (let s = n.parentElement; s; s = s.parentElement) {
+        if (s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY)) { s.scrollTop = s.scrollHeight; return; } } }""")
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-onglets.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # Les éléments d'un tableau de bord (après la 0.62) : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue

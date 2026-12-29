@@ -50,6 +50,24 @@
 // l'écrire ; un indicateur : seul le diagramme change l'écran, et la barre ne se clique pas. Une valeur qui ne désigne
 // aucun écran — un rang hors de la liste, un nom inconnu — laisse la fenêtre sur l'écran qu'elle montre.
 //
+// Deux décors contiennent d'autres éléments, et font passer le modèle au format 5 : le panneau (« panel » ; « text » : son
+// titre) et les onglets (« tabs »), qui montrent un de leurs contenus à la fois :
+//
+//   {"id": "reglages", "kind": "panel", "x": 20, "y": 60, "w": 260, "h": 200, "text": "Réglages"},
+//   {"id": "gain", "kind": "field", "var": "v1", "in": "reglages", "x": 12, "y": 12},
+//   {"id": "vues", "kind": "tabs", "x": 300, "y": 60, "w": 420, "h": 300, "side": "top", "var": "onglet",
+//    "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "courbes", "title": "Courbes"}]},
+//   {"id": "courbe", "kind": "chart", "var": "v2", "in": "vues", "page": "courbes", "x": 10, "y": 10, "w": 390, "h": 240}
+//
+// Un élément dit ce qui le contient (« in », le nom d'un panneau ou d'onglets) et, dans des onglets, l'onglet où il est
+// (« page » ; sans rien dire, le premier). Sa place se compte alors depuis le coin de l'intérieur de son conteneur, qui le
+// coupe à son bord ; il est sur son écran, se grise et se cache avec lui, et se dessine avec lui, à son rang. Un
+// conteneur peut en contenir un autre, huit au plus l'un dans l'autre. La barre d'onglets est en haut, en bas, sur un
+// côté, ou cachée (« side » : « top », « bottom », « left », « right », « none »). Une variable peut dire l'onglet montré
+// (« var »), comme pour l'écran : un nombre, le rang de l'onglet à partir de 0, ou un texte, son nom ; une commande, la
+// fenêtre la règle quand on change d'onglet ; un indicateur, seul le diagramme en change. Les mesures de l'intérieur
+// d'un conteneur sont dans docs/architecture.md (§ 4) : la page d'un navigateur et la fenêtre de bureau les suivent.
+//
 // Une vue écrite à la main — le modèle nomme sa page (« page ») ; ses éléments, s'il en a, ne sont pas dessinés :
 //
 //   {
@@ -93,7 +111,7 @@ namespace fl {
 extern const char* const kIhmDir;         // "ihm" : les vues du projet, un dossier chacune
 extern const char* const kViewFile;       // "vue.ihm.json" : le modèle d'une vue
 extern const char* const kViewName;       // "principale" : la vue d'un projet qui choisit une vue web sans la nommer
-extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 4 (un cadran, un réservoir…)
+extern const int kViewFormat;             // le plus récent format de vue.ihm.json que cette version lit : 5 (un panneau, des onglets)
 extern const std::uintmax_t kViewBytes;   // ce que pèsent au plus les fichiers d'une vue : le programme les emporte
 
 // Un nom de vue : celui d'un dossier, que tous les systèmes acceptent ; des lettres sans accent, des chiffres, « - » et
@@ -108,8 +126,8 @@ View loadView(const fs::path& projectDir, const std::string& name, const Json* m
 // Le modèle d'une vue tel que l'outil l'a lu, pour l'éditeur visuel : { format, window, page, screens, items, vars }.
 Json viewModel(const View& view);
 // Le texte de vue.ihm.json pour ce modèle : ce que l'outil en connaît, un élément par ligne, au plus petit format qui le
-// décrit (4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi en changer, 2 s'il a des éléments,
-// 1 sinon).
+// décrit (5 s'il a un panneau ou des onglets, 4 s'il se sert d'une forme arrivée avec lui, 3 s'il a des écrans ou de quoi
+// en changer, 2 s'il a des éléments, 1 sinon).
 std::string viewText(const View& view);
 
 // Les sortes d'éléments d'une vue dessinée : les formes d'un élément lié, les décors. Et leur nom, avec son article :
@@ -134,6 +152,8 @@ struct ViewLinks {
     // graphe, ceux des autres indicateurs qu'il trace avec elle (« more »).
     std::map<std::string, std::string> shown;
     std::map<std::string, std::vector<std::string>> more;
+    // Pour des onglets (« tabs », leur identifiant) : la variable qui dit l'onglet montré, s'ils en lient une.
+    std::map<std::string, std::string> paged;
     std::vector<std::string> errors;     // ce qui empêche de construire le programme
     std::vector<std::string> warnings;
 };
