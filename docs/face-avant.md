@@ -287,10 +287,11 @@ contrôles » ; « Onglets à contenu et panneaux » ; « Tableur et arbre ». E
 pas l'attendre : l'ordre se change sans rien défaire, et le premier lot est parti sur le choix conseillé. **L'ordre n'est
 donc pas le sien** : s'il en demande un autre, on le suit.
 
-Pour la fenêtre de bureau, dont le lot se faisait quand ce message est arrivé : ce lot-là n'en fait rien. « l'idéal serait
-que tous cela soit sur les differents types d'IHM » veut dire que ce que les lots de cette demande ajoutent au modèle de
-la vue devra s'y dessiner aussi : ce qui a été prévu pour cela est la décision 113, et `docs/architecture.md` § 8, « La
-fenêtre de bureau », dit comment lui apprendre une forme.
+Pour la fenêtre de bureau, dont le lot se faisait quand ce message est arrivé : « l'idéal serait que tous cela soit sur les
+differents types d'IHM » veut dire que ce que les lots de cette demande ajoutent au modèle de la vue devra s'y dessiner
+aussi. Le premier de ces lots est arrivé dans `main` avant elle : elle montre ses huit formes par celles qui les
+remplacent, et l'outil le dit (décision 113) ; les dessiner est sa suite. `docs/architecture.md` § 8, « La fenêtre de
+bureau », dit comment lui apprendre une forme.
 
 ## Ses idées et la feuille de route
 
@@ -339,7 +340,9 @@ fenêtre de bureau », dit comment lui apprendre une forme.
 - De la fenêtre de bureau, ce que le lot du 28 décembre laisse : la compiler avec MSVC ; ce qui ne vit que dans un
   navigateur (la feuille de style et le script de la vue, les blocs de HTML) ; l'icône dans le fichier de l'exécutable.
   Et ce que son message du 28 décembre, à 20 h 26, demande pour « les differents types d'IHM » : les contrôles, les
-  apparences, les panneaux et les menus que d'autres lots ajoutent au modèle, à dessiner dans la fenêtre de bureau aussi.
+  apparences, les panneaux et les menus que d'autres lots ajoutent au modèle, à dessiner dans la fenêtre de bureau aussi
+  — d'abord les huit formes du premier de ces lots, cadrans et interrupteurs, et les réglages d'une barre graduée,
+  qu'elle montre aujourd'hui par leurs remplaçantes (décision 113).
 - De sa demande du 28 décembre : ranger les éléments (centrer, même largeur, même hauteur, et tout le rangement sur la
   face-avant) ; régler l'apparence et l'état de chaque élément (police, style, bordure, couleurs, grisé, invisible) ; des
   onglets à contenu, et plusieurs panneaux dans une vue à la façon de LabWindows/CVI ; une barre de menus, en haut ou sur
@@ -718,10 +721,11 @@ Tranché en le faisant, sans lui, et dit à la livraison :
 
 105. **La fenêtre de bureau montre la vue comme la page la montre** : chaque élément à sa place et à sa taille, aux
     couleurs de l'éditeur, dans le thème que la vue demande ; les mêmes gestes, à la souris et au clavier ; le même ordre
-    de tabulation ; les mêmes écrans (décisions 71 à 78) ; les mêmes boîtes de dialogue, dans la fenêtre ; la même fin
-    — « Programme terminé », l'erreur en rouge. Ce n'est pas la même image au pixel près : le texte est dessiné par
-    une autre bibliothèque, dans une autre police. Ce qu'elle ne fait pas, et que la page fait : le menu d'un graphe
-    (copier ses valeurs, exporter son image), sélectionner le texte d'un indicateur.
+    de tabulation ; les mêmes écrans (décisions 71 à 78) ; les mêmes boîtes de dialogue, dans la fenêtre ; la même
+    fin — « Programme terminé », l'erreur en rouge ; les mêmes nombres, jusque dans l'arrondi de leurs décimales
+    (2,5 sans décimale se lit « 3 » des deux côtés). Ce n'est pas la même image au pixel près : le texte est dessiné
+    par une autre bibliothèque, dans une autre police. Ce qu'elle ne fait pas, et que la page fait : le menu d'un
+    graphe (copier ses valeurs, exporter son image), sélectionner le texte d'un indicateur.
 106. **Quatre réglages de plus dans la fiche de la vue, pour une fenêtre de bureau** — sa demande du 25 décembre :
     « Croix de la fenêtre » (inactive tant que le diagramme tourne), « Taille de la fenêtre » (fixe), « Déplacement »
     (reste où elle s'ouvre), « Premier plan » (toujours devant les autres). Le modèle ne garde un réglage que s'il
@@ -750,11 +754,17 @@ Tranché en le faisant, sans lui, et dit à la livraison :
     compilateur —, les suivantes non. Le programme tient toujours en un exe, sans DLL à côté de lui ;
     l'outil pose près de lui la notice des deux licences (`<programme>.licences.txt`), qu'elles demandent de joindre
     quand on le donne à quelqu'un.
-113. **Une forme que la fenêtre de bureau ne connaît pas ne l'empêche pas de s'ouvrir** — convenu le 28 décembre avec le
-    lot qui ajoute des contrôles au designer, pour sa demande de 20 h 26. Liée à une variable, elle prend la forme que
-    l'élément nomme pour la remplacer (`fallback`) si elle convient à sa variable, sinon la forme d'office de son type ;
-    liée à rien, un cadre en tirets tient sa place. L'outil le dit en avertissement tant que le runtime ne la dessine
-    pas, et un essai tient d'accord ce que l'outil connaît, ce qu'il dit que la fenêtre dessine, et ce qu'elle dessine.
+113. **Une forme que la fenêtre de bureau ne dessine pas encore est montrée par celle qui la remplace** — convenu le
+    28 décembre avec le lot qui ajoute des contrôles au designer, pour sa demande de 20 h 26 (décision 97). Ses huit
+    premières formes sont arrivées dans `main` le soir même, avant cette fenêtre : elle montre une barre pour un cadran,
+    un réservoir, un thermomètre ; un afficheur pour un grand afficheur ; une glissière pour un bouton rotatif ; un
+    interrupteur pour un interrupteur à bascule ou à levier ; un bouton pour un bouton lumineux. La remplaçante se règle
+    comme la forme remplacée : un bouton lumineux y commute à l'appui, il ne s'arme pas. Une barre et une glissière y
+    restent couchées, une barre sans couleur à elle, graduations, repère ni zones ; un voyant carré, sa couleur écrite
+    et la couleur d'un texte y sont dessinés. L'outil dit tout cela en avertissements, élément par élément, tant que le
+    runtime ne dessine pas la forme ou le réglage ; le canevas et l'aperçu montrent la vue comme un navigateur. Un essai
+    tient d'accord la table des éléments, ce que l'outil dit que la fenêtre dessine, et ce qu'elle dessine. **Dessiner
+    ces huit formes et ces réglages dans la fenêtre de bureau est la suite de ce lot**, pas ce lot.
 114. **L'aperçu d'une vue à fenêtre de bureau reste joué dans un navigateur**, devant le programme simulé : il montre les
     mêmes éléments aux mêmes mesures, sans la feuille de style ni le script de la vue, que la fenêtre de bureau n'aura
     pas ; le canevas non plus ne les applique pas. « Exécuter » ouvre la vraie fenêtre. « Reprendre la page à la main »
@@ -805,8 +815,9 @@ Tranché en le faisant, sans lui, et dit à la livraison :
   navigateur (décision 114). Et ce que le lot laisse : MSVC ; une fenêtre sans barre de titre, sa position à l'écran,
   ses tailles minimale et maximale, que la feuille de route rangeait avec ces réglages et qu'il n'a pas demandées.
 - Sa demande du 28 décembre à 20 h 26, pour la fenêtre de bureau : les contrôles, l'apparence, les panneaux et la barre
-  de menus que d'autres lots ajoutent au modèle de la vue y seront à dessiner — elle montre d'ici là la forme d'office
-  de la variable, et l'outil le dit (décision 113) ; les événements et les nœuds de propriétés y seront à brancher.
+  de menus que d'autres lots ajoutent au modèle de la vue y sont à dessiner, à commencer par les huit formes déjà dans
+  `main` — elle montre d'ici là la forme qui les remplace, et l'outil le dit (décision 113) ; les événements et les
+  nœuds de propriétés y seront à brancher.
 - Les variables globales sur une IHM, à lui montrer et à reprendre s'il le demande : la suppression refusée d'une globale
   montrée (décision 46) ; l'avertissement, et non le refus, quand le diagramme écrit une globale que la fenêtre règle
   (décision 42). Une limite de cette première version : un nœud de code ou un fichier de `code/` qui nomme `flg::x` voit,

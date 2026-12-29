@@ -104,7 +104,9 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 - **La fenêtre de bureau d'une vue** (`resources/desktop_transport.cpp`) redessine ce que dessine la page d'une vue
   (`web/js/viewsheet.js`, `web/vue.css`) : une forme, une clé ou une couleur de plus se dit des deux côtés, et dans
   `kDesktopKinds` (`src/view.cpp`) quand la fenêtre la dessine ; `tests/test_vue_bureau.py` tient les listes et la palette
-  d'accord. La marche à suivre : `docs/architecture.md` § 8, « Apprendre une forme à la fenêtre de bureau ».
+  d'accord. D'ici là elle montre la forme que la table nomme (`fallback`, `resources/ihm.elements.json`), et l'outil
+  avertit ; un réglage qu'elle ne dessine pas encore sur une forme qu'elle dessine se dit dans `desktopSkips`.
+  La marche à suivre : `docs/architecture.md` § 8, « Apprendre une forme à la fenêtre de bureau ».
 - **Les essais de l'éditeur** (Playwright) : attendre ce qu'on lit (`expect(...)`), et lire en une fois ce qui va
   ensemble (`page.evaluate`) — la fiche est redessinée de façon différée, un graphe se dessine à l'image suivante.
 - **Les essais de fautes** (`FAUTES`, dans `tests/test_*_transport.py`) changent un texte de la source et attendent

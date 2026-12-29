@@ -612,10 +612,17 @@ request :
   « de bureau », le programme crée sa fenêtre et y dessine la vue lui-même, avec SDL3 et Dear ImGui : ni navigateur, ni
   page, ni serveur local. Le designer, le modèle, les variables et le diagramme ne changent pas ; ni le format du modèle, ni
   celui des VI (45) ne montent ;
-- **ce que le designer pose** : ses dix-neuf formes et décors — tous, sauf le bloc de HTML —, aux mesures et aux couleurs
-  de la page, dans les deux thèmes ; les écrans et la variable de l'écran montré ; l'ordre de tabulation et le clavier ; à sa taille ou à l'échelle de
-  la fenêtre ; agrandie, en plein écran ; les boîtes de dialogue du diagramme et les demandes de la console ; la fin du
-  diagramme et la fermeture de la fenêtre ; les variables globales ;
+- **ce que le designer pose** : les dix-neuf formes et décors qu'il avait quand le lot a commencé — tous, sauf le bloc de
+  HTML —, aux mesures et aux couleurs de la page, dans les deux thèmes ; les écrans et la variable de l'écran montré ;
+  l'ordre de tabulation et le clavier ; à sa taille ou à l'échelle de la fenêtre ; agrandie, en plein écran ; les boîtes
+  de dialogue du diagramme et les demandes de la console ; la fin du diagramme et la fermeture de la fenêtre ; les
+  variables globales ;
+- **les huit formes arrivées dans `main` le même soir** (les cadrans et les interrupteurs, plus haut) : pas encore
+  dessinées. La fenêtre montre pour chacune la forme que la table des éléments nomme — une barre, un afficheur, une
+  glissière, un interrupteur, un bouton —, que l'outil écrit dans `vue.json` et qui se règle comme la forme remplacée ;
+  une barre et une glissière y restent couchées, une barre sans couleur à elle, graduations, repère ni zones.
+  L'outil le dit en avertissements, élément par élément. Un voyant carré, sa couleur écrite et la couleur d'un texte y
+  sont dessinés. **Les dessiner est la suite de ce lot** ;
 - **les réglages de fenêtre demandés le 25 décembre** : la croix inactive tant que le diagramme tourne, la taille fixe, la
   fenêtre qui reste où elle s'ouvre (sous Windows seulement), toujours au premier plan ; et l'icône de la fenêtre,
   `favicon.ico` du dossier de la vue ;
@@ -644,30 +651,48 @@ l'IHM de la face-avant comme la vue web —, une entrée ou une sortie du VI pri
 essai le tient (`test_des_variables_aux_noms_du_programme`) ; celui de la fenêtre du navigateur est resté tel quel, hors du
 lot : à corriger à part.
 
-Vérifié, sur l'arbre d'avant la reprise de `main` — ce que donne l'arbre livré s'écrit ici à la livraison : sous Linux (g++
-13.3, clang++ 18.1), `tests/test_vue_bureau.py` (35 essais) — le cœur : le réglage lu, vérifié, récrit, ce que l'outil
-génère et ce qu'il demande au compilateur, ce qui empêche de compiler, le cache du poste ; puis la fenêtre sur un écran
-virtuel (Xvfb, openbox), par son pilote et par de vrais événements (`xdotool`) : chaque élément, les écrans, le clavier, les
-boîtes de dialogue, la fin et la fermeture, les réglages de la fenêtre, le thème, l'échelle, l'icône, « Exécuter » depuis
-l'éditeur, l'exemple — ; dans Chromium, `tests/test_ui_vue_bureau.py` (7 essais) : la fiche de la vue, les avertissements,
-l'aide, l'exemple ; sous Wine avec MinGW-w64 croisé, `tests/test_windows.py` (`test_une_fenetre_de_bureau`) : l'outil de
-Windows compile le programme avec les bibliothèques de `tiers/`, sa fenêtre s'ouvre, la croix inactive et « Reste où elle
-s'ouvre » tiennent devant de vrais messages de Windows. `tools/controles.sh` : sans remarque. À la main : l'exemple joué sur
-l'écran virtuel, compilé pour Windows sans avertissement, et lancé sans écran — le message, et le code 3 — sous Linux comme
-sous Wine.
+Vérifié, sur l'arbre repris de `main` : sous Linux (g++ 13.3, clang++ 18.1), `tests/test_vue_bureau.py` (38 essais) — le
+cœur : le réglage lu, vérifié, récrit, ce que l'outil génère et ce qu'il demande au compilateur, ce qui empêche de
+compiler, le cache du poste, les formes que la fenêtre ne dessine pas encore et ce que l'outil en dit ; puis la fenêtre
+sur un écran virtuel (Xvfb, openbox), par son pilote et par de vrais événements (`xdotool`) : chaque élément, les
+écrans, le clavier, les boîtes de dialogue, la fin et la fermeture, les réglages de la fenêtre, le thème, l'échelle,
+l'icône, « Exécuter » depuis l'éditeur, l'exemple, un programme aux huit formes d'après elle — ; dans Chromium,
+`tests/test_ui_vue_bureau.py` (7 essais) : la fiche de la vue, les avertissements, l'aide, l'exemple ; sous Wine avec
+MinGW-w64 croisé, `tests/test_windows.py` (17 essais, dont `test_une_fenetre_de_bureau`) : l'outil de Windows compile le
+programme avec les bibliothèques de `tiers/`, sa fenêtre s'ouvre, la croix inactive et « Reste où elle s'ouvre »
+tiennent devant de vrais messages de Windows. `tools/controles.sh` : sans remarque. Une passe de 99 suites sur une copie
+figée de cet arbre — les 80 de l'éditeur, puis celles des valeurs, des variables, de la vidéo, des vues, du web, du
+Wi-Fi et de Windows — : 964 essais passent, aucun n'est sauté, un échoue, `test_creer_une_bibliotheque_et_l_appeler`
+(`tests/test_ui_dll.py`), connu pour échouer parfois : rejoué douze fois sur cet arbre et douze fois sur `main` tel que
+la fusion l'a pris, il échoue deux fois de chaque côté, à la même ligne — la fonction glissée de l'arbre n'arrive pas
+sur le diagramme. Ce lot n'y change rien, et ne le corrige pas. Une retouche est venue après cette passe — un nombre
+exactement à mi-chemin, que la fenêtre arrondit désormais comme la page (`fixedText`) — : son essai, qui échoue sans
+elle, `tests/test_vue_bureau.py` en entier, `tests/test_embedded.py`, `test_une_fenetre_de_bureau` sous Wine,
+`tools/controles.sh` et la compilation par le g++ 16.1 ont été joués après elle. Avec un g++ 16.1 natif de Windows
+(WinLibs, UCRT) lancé sous Wine — la version de son compilateur, pas son installation — : le runtime de la fenêtre, Dear
+ImGui et le programme de `DemoVueBureau` compilés sans un avertissement (`-Wall -Wextra -Wpedantic -Wshadow`, et
+`-Wconversion` pour le runtime), liés à la SDL3 livrée ; ce programme joué sous Wine sur l'écran virtuel : le nom de
+l'opérateur, deux relevés, l'arrêt, le dernier message, ses sorties, le code 0. Avant la reprise de `main`, à la main :
+l'exemple lancé sans écran — le message, et le code 3 — sous Linux comme sous Wine ; et une première passe, arrêtée à sa
+45ᵉ suite sans un échec pour faire place à la fusion, qui ne compte pas pour l'arbre livré.
 
-**Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC, que
-l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu logiciel) ; un
-vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue qu'avec Inter et
-DejaVu ; un clavier à méthode de saisie ; Edge, pour le côté de l'éditeur. La chaîne complète (`tools/verifier.sh` : ASan,
-la passe « autonome ») n'a pas été lancée.
+**Pas vérifié** : un vrai Windows — ni son PC ARM64, où MinGW tourne par émulation, ni son PC Intel ; son MinGW ; MSVC,
+que l'outil refuse pour cette fenêtre ; Direct3D 11, que Wine n'ouvre pas ici (SDL y prend Direct3D 9 ou le rendu
+logiciel) ; un vrai écran à 125 ou 150 % ; les polices de Windows (Segoe UI, Cascadia Mono) — la fenêtre n'a été vue
+qu'avec Inter et DejaVu, et sous Wine, qui n'a aucune des polices qu'elle cherche, avec celle de Dear ImGui ; un clavier
+à méthode de saisie ; Edge, pour le côté de l'éditeur. Les 91 autres suites — le cœur, les transports — n'ont pas encore
+été rejouées sur l'arbre repris de `main` quand ceci s'écrit : leur résultat s'ajoute ici. La chaîne complète
+(`tools/verifier.sh` : ASan, la passe « autonome ») n'a pas été lancée.
 **Limites.** MinGW-w64 sur x86-64 seulement. Le dossier `tiers/` doit rester à côté de l'outil. Sous Linux, SDL3 se
-construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et le
-script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Ni le menu d'un graphe, ni la
-sélection du texte d'un indicateur. Ce n'est pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne
-valent que sous Windows. L'icône n'est pas dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à
-l'écran, de tailles limites. L'aperçu d'une telle vue reste joué dans un navigateur. Le reste est au § 11 de
-`docs/architecture.md`.
+construit d'abord (`tools/construire-sdl.sh`). Ce qui ne vit que dans un navigateur n'y est pas : la feuille de style et
+le script de la vue, les blocs de HTML, les images SVG, GIF et WebP, une page écrite à la main. Les cadrans et les
+interrupteurs du 28 décembre y sont montrés par la forme qui les remplace, une barre et une glissière y restent
+couchées, une barre sans graduations, repère ni zones ; le canevas et l'aperçu ne le montrent pas, l'onglet « Erreurs »
+le dit. Ni le menu d'un graphe, ni la sélection du texte d'un indicateur. Sans aucune des polices qu'elle cherche, elle
+prend celle de Dear ImGui, qui n'a pas le caractère « … » : un texte coupé y finit par « ? » — vu sous Wine, à corriger
+avec la suite. Ce n'est pas la page au pixel près. « Reste où elle s'ouvre » et la croix grisée ne valent que sous
+Windows. L'icône n'est pas dans le fichier de l'exécutable. Pas de fenêtre sans barre de titre, de place à l'écran, de
+tailles limites. L'aperçu d'une telle vue reste joué dans un navigateur. Le reste est au § 11 de `docs/architecture.md`.
 **Choisi sans lui, et modifiable** : les décisions 101 à 114 de `docs/face-avant.md` — les quatre premières lui ont été
 annoncées avant d'écrire, sans réponse. Ce qui pèse le plus : la police du poste plutôt qu'une police emportée ; MinGW
 seulement ; ce qui ne vit que dans un navigateur dit par un avertissement, pas imité ; le dossier `tiers/` à côté de
@@ -905,8 +930,8 @@ donne sous un vrai Windows.
   des fermetures en boucle (0.61). `docs/architecture.md`, § 8, « Le dernier mot d'une page ».
 - **Un exemple de plus entre dans l'arborescence de toutes les suites de l'éditeur.** `DemoGlobalesIHM` en a fait échouer
   deux qui ne le connaissent pas : l'une cherchait son projet par un morceau de nom, l'autre comptait sur la hauteur de
-  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 79 aujourd'hui) :
-  43 minutes ici, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait échouer aucune. Trois essais de
+  l'arborescence. Après avoir ajouté un exemple, jouer les suites de l'éditeur (`tests/test_ui*.py`, 80 aujourd'hui) :
+  47 minutes ici, l'une après l'autre. `DemoTableauDeBord`, le 46e, n'en a fait échouer aucune. Trois essais de
   `tests/test_api.py` et un de `tests/test_ui_projets.py` écrivent la liste des exemples en entier : ils sont à avancer
   avec elle.
 - **Un module de plus dans la page d'un programme est nommé à six endroits.** `scale.js` s'ajoute aux fichiers que le

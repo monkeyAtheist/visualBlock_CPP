@@ -297,11 +297,13 @@ sous-onglets de l'onglet « Vue web ») ; le canevas, qui montre le thème de la
 **Ce que la fenêtre de bureau laisse.** MSVC (une seconde SDL3 à livrer, et un plan de compilation pour `cl`) ; l'icône
 dans le fichier de l'exécutable (`windres`) ; une fenêtre sans barre de titre, sa position à l'écran, ses tailles
 limites ; le menu d'un graphe ; SDL3 livrée compilée pour Linux et pour un MinGW sur ARM64. Et ce qu'il a demandé le
-28 décembre à 20 h 26 pour toutes les IHM — « l'idéal serait que tous cela soit sur les differents types d'IHM » — : les contrôles de
-plus, l'apparence de chaque élément, les panneaux, la barre de menus, que d'autres lots ajoutent au modèle, restent à
-dessiner dans cette fenêtre, et les événements du diagramme à y brancher (`docs/architecture.md` § 8, « Apprendre une
-forme à la fenêtre de bureau »). En attendant, une forme qu'elle ne connaît pas prend la forme que l'élément nomme pour la
-remplacer, et l'outil le dit.
+28 décembre à 20 h 26 pour toutes les IHM — « l'idéal serait que tous cela soit sur les differents types d'IHM » — : les
+contrôles de plus, l'apparence de chaque élément, les panneaux, la barre de menus, que d'autres lots ajoutent au modèle,
+restent à dessiner dans cette fenêtre, et les événements du diagramme à y brancher (`docs/architecture.md` § 8,
+« Apprendre une forme à la fenêtre de bureau »). **D'abord les huit formes déjà dans `main`** — cadran, réservoir,
+thermomètre, grand afficheur, bouton rotatif, interrupteurs à bascule et à levier, bouton lumineux — et les réglages
+d'une barre et d'une glissière (debout, couleur, graduations, repère, zones) : en attendant, la fenêtre montre pour chacune
+la forme que la table des éléments nomme pour la remplacer, et l'outil le dit.
 
 **Où.** Le serveur du programme sert des fichiers (`fl_ihm_page.cpp`, `serveAsset`) et un état (`/state`, `/set`) : aucune
 des deux étapes n'y a rien changé. `src/view.cpp` lit la vue, la vérifie et écrit ses fichiers dans le programme ;
