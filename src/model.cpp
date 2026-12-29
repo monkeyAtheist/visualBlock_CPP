@@ -126,7 +126,7 @@ const char* const kPinEventValue = "value";
 const char* const kPinEventBefore = "before";
 const char* const kPinEventTime = "time";
 
-const int kViFormat = 46;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
+const int kViFormat = 48;   // le format des VI que cette version écrit ; leur histoire, juste après (déclaré dans model.h, 0.43)
 
 namespace {
 
@@ -182,9 +182,16 @@ namespace {
 //   45 : variable globale du projet posée sur la face-avant (« global » d'un élément de « panel »), en commande ou en
 //        indicateur ; elle peut être la commande d'arrêt de l'IHM (« stop » de « ihm ») ;
 //   46 : structure d'événements (« event »), ses cadres et leurs événements (« values » : « value » d'une commande,
-//        « closed », « timeout »).
+//        « closed », « timeout ») ;
+//   47 : le nœud « Propriétés » de l'IHM, construit à part ;
+//   48 : sur la face-avant, un panneau et des onglets (« kind » : « panel », « tabs » ; leurs « pages », « side »,
+//        « pageVar »), et ce qui est posé dedans (« in », « page » d'un élément de « panel »).
 // kViFormat, déclaré dans model.h, est défini hors de cet espace anonyme, juste avant lui.
 const std::size_t kMaxRoute = 31;    // cotes du tracé d'un fil : toujours en nombre impair
+// Un panneau, des onglets sur la face-avant (format 48) : les bornes de ce qu'un VI en enregistre, celles d'une vue
+// (view.cpp).
+const std::size_t kMaxPanelPages = 100;   // les onglets d'un décor « tabs »
+const int kMaxPanelDepth = 8;             // les conteneurs autour d'un élément, l'un dans l'autre
 // L'IHM du programme (0.61) : les bornes de ce qu'un VI en enregistre.
 const std::size_t kMaxIhmTitle = 200;   // les octets du titre de la fenêtre
 const int kMaxIhmEdge = 100000;         // le coin de la zone, en pixels de la feuille
@@ -612,6 +619,110 @@ void writeDiagram(std::string& s, const Diagram& d, int indent)
     s += d.wires.empty() ? "]\n" : "\n" + pad + "]\n";
 }
 
+// Le nom d'un onglet : celui d'un élément d'une vue (view.cpp) — une lettre, puis des lettres sans accent, des chiffres,
+// « - » et « _ », quarante au plus, sans commencer par « filaire ».
+bool isPageName(const std::string& id)
+{
+    const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
+    if (id.empty() || id.size() > 40 || !letter(id[0]) || startsWith(toLowerAscii(id), "filaire")) return false;
+    return std::all_of(id.begin(), id.end(), [&](char c) { return letter(c) || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
+}
+
+// Un décor qui contient d'autres éléments : un panneau, des onglets.
+bool holdsPanelItems(const PanelItem& item)
+{
+    if (item.id.empty()) return false;
+    const std::string kind = item.data["kind"].asString();
+    return kind == "panel" || kind == "tabs";
+}
+
+// Un panneau, des onglets sur la face-avant (format 48), tels que l'éditeur les lit aussi (settleHolders, web/js/doc.js).
+// Des onglets disent leurs « pages » ([{ id, title }] : un nom qui convient, une fois chacun, cent au plus), le côté de
+// leur barre (« side » : « bottom », « left », « right », « none » ; en haut, d'office, ne s'écrit pas) et la variable de
+// l'onglet montré (« pageVar » : l'identifiant d'une variable du VI, ou d'une variable globale posée sur sa face-avant —
+// variables, globals). Un élément dit ce qui le contient (« in » : l'identifiant d'un panneau ou d'onglets de cette
+// face-avant) et, dans des onglets, son onglet (« page », un des leurs ; sans rien dire, le premier). Ce qui ne tient pas
+// est écarté : l'élément est alors sur la feuille. Les deux règles qui gardent un arbre sont celles des vues
+// (readHolders, view.cpp) : dans l'ordre de la liste, l'élément qui fermerait une boucle ; puis, de la feuille vers le
+// fond, celui qui aurait plus de huit conteneurs autour de lui.
+void settlePanelHolders(std::vector<PanelItem>& panel, const std::set<std::string>& variables, const std::set<std::string>& globals)
+{
+    const auto keyOf = [](const PanelItem& item) { return !item.var.empty() ? "v\n" + item.var : !item.global.empty() ? "g\n" + item.global : "d\n" + item.id; };
+    std::map<std::string, std::size_t> holders;   // la clé d'un décor qui contient -> son rang dans la liste
+    for (std::size_t k = 0; k < panel.size(); ++k) {
+        PanelItem& item = panel[k];
+        if (!holdsPanelItems(item)) continue;
+        holders[keyOf(item)] = k;
+        if (item.data["kind"].asString() != "tabs") continue;
+        Json pages = Json::array();
+        std::set<std::string> names;
+        for (const Json& pj : item.data["pages"].items()) {
+            const std::string id = pj["id"].asString();
+            if (pages.size() >= kMaxPanelPages || !pj["id"].isString() || !isPageName(id) || !names.insert(id).second) continue;
+            Json page = Json::object();
+            page.set("id", Json(id));
+            if (pj["title"].isString() && !pj["title"].asString().empty()) page.set("title", pj["title"]);
+            pages.push(page);
+        }
+        if (pages.size() > 0) item.data.set("pages", pages);
+        else item.data.remove("pages");
+        const std::string side = item.data["side"].asString();
+        if (side != "bottom" && side != "left" && side != "right" && side != "none") item.data.remove("side");
+        const std::string teller = item.data["pageVar"].asString();
+        if (!item.data["pageVar"].isString() || (!variables.count(teller) && !globals.count(teller))) item.data.remove("pageVar");
+    }
+    // Qui est dans quoi : la clé d'un élément -> celle de son conteneur.
+    std::map<std::string, std::string> inside;
+    for (const PanelItem& item : panel) {
+        const std::string to = "d\n" + item.data["in"].asString();
+        if (!item.data["in"].isString() || !holders.count(to)) continue;
+        const std::string key = keyOf(item);
+        bool loop = false;
+        for (std::string k = to;;) {
+            if (k == key) {
+                loop = true;
+                break;
+            }
+            const auto up = inside.find(k);
+            if (up == inside.end()) break;
+            k = up->second;
+        }
+        if (!loop) inside[key] = to;
+    }
+    std::map<std::string, int> depth;
+    for (const PanelItem& start : panel) {
+        std::vector<std::string> chain;
+        std::string k = keyOf(start);
+        while (inside.count(k) && !depth.count(k)) {
+            chain.push_back(k);
+            k = inside[k];
+        }
+        int d = depth.count(k) ? depth[k] : 0;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            ++d;
+            if (d > kMaxPanelDepth) {
+                inside.erase(*it);
+                d = 0;
+            }
+            depth[*it] = d;
+        }
+    }
+    for (PanelItem& item : panel) {
+        const auto in = inside.find(keyOf(item));
+        if (in == inside.end()) {
+            item.data.remove("in");
+            item.data.remove("page");
+            continue;
+        }
+        if (!item.data.has("page")) continue;
+        const PanelItem& holder = panel[holders[in->second]];
+        const std::vector<Json>& pages = holder.data["pages"].items();
+        const std::string page = item.data["page"].asString();
+        if (holder.data["kind"].asString() != "tabs" || std::none_of(pages.begin(), pages.end(), [&](const Json& pj) { return pj["id"].asString() == page; }))
+            item.data.remove("page");
+    }
+}
+
 }  // namespace
 
 bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
@@ -687,6 +798,7 @@ bool Vi::fromJson(const Json& j, Vi& out, std::string& err)
         if (!item.global.empty()) placedGlobals.insert(item.global);
         out.panel.push_back(std::move(item));
     }
+    settlePanelHolders(out.panel, varIds, placedGlobals);   // un panneau, des onglets, ce qu'ils contiennent (format 48)
     // L'IHM du programme (0.61) : ce qu'on en connaît, et rien d'autre. Une zone se mesure en pixels entiers ; la commande
     // d'arrêt doit être une variable du VI, ou une variable globale posée sur sa face-avant (format 45).
     out.ihm = Json();
@@ -1231,8 +1343,19 @@ bool Vi::hasEvents() const
     return found;
 }
 
+// Ce que le format 48 apporte aux VI : sur la face-avant, un panneau ou des onglets, et un élément posé dedans. Une
+// version antérieure garderait le décor sans le dessiner, et poserait sur la feuille ce qu'il contenait, à une place
+// comptée de son intérieur.
+bool Vi::hasPanelHolders() const
+{
+    for (const PanelItem& item : panel)
+        if (holdsPanelItems(item) || item.data.has("in")) return true;
+    return false;
+}
+
 int Vi::format() const
 {
+    if (hasPanelHolders()) return 48;
     if (hasEvents()) return 46;
     if (hasPanelGlobals()) return 45;
     if (hasIhm() && (ihm["start"].isString() || ihm["fit"].isString())) return 44;

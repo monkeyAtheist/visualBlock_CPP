@@ -617,7 +617,7 @@ def test_format_22(tmp_path):
     assert code == 0, out
     # Un fichier d'une version à venir n'est pas lu.
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 47, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 46 : la structure d'événements
+        json.dump({"format": 49, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 48 : un panneau, des onglets sur la face-avant
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out
 

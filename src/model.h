@@ -377,6 +377,11 @@ bool isViKey(const std::string& key, std::string* why = nullptr);
 // écrit : le cœur les garde tels quels. D'une variable locale, il lit seulement le rôle (« role » : « control », une
 // commande ; sinon un indicateur).
 //
+// Deux décors contiennent d'autres éléments (format 48) : le panneau (« panel ») et les onglets (« tabs », leurs
+// « pages »). Un élément dit ce qui le contient (« in », l'identifiant du décor) et son onglet (« page ») ; le cœur
+// écarte ce qui ne tient pas — un conteneur inconnu, une boucle, plus de huit l'un dans l'autre — et laisse le dessin à
+// l'éditeur et à la page du programme.
+//
 // Une variable globale du projet s'y pose aussi (« global », son identifiant, format 45) : son rôle se lit de même, et
 // tous les VI du programme la lisent et l'écrivent alors à travers la face-avant (faceGlobals, codegen.h). Le VI ne sait
 // pas si elle existe encore : c'est l'analyse qui le dit.
@@ -500,6 +505,7 @@ struct Vi {
     // hasIhm(), plus haut : réglages de l'IHM du programme (0.61)
     bool hasPanelGlobals() const;   // variable globale du projet posée sur la face-avant
     bool hasEvents() const;         // structure d'événements (format 46)
+    bool hasPanelHolders() const;   // panneau ou onglets sur la face-avant, élément posé dedans (format 48)
     int format() const;           // plus ancien format de fichier capable de représenter ce VI
 };
 

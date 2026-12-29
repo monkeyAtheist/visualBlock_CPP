@@ -18,7 +18,7 @@ Avant un travail de fond, lire `docs/etat.md` (où en est le projet, ce qui a to
 | `web/` | l'éditeur : JavaScript en modules, SVG, sans framework ni étape de build ; et deux scripts ordinaires, `web/js/filaire.js`, que les programmes à vue web servent à leur page, et `web/js/previewbridge.js`, que l'aperçu d'une vue lui sert à sa place |
 | `resources/` | le runtime copié dans chaque programme généré (`fl_*.h`, `*_transport.cpp`), le catalogue des blocs et la table des éléments d'une IHM (`ihm.elements.json`) |
 | `examples/` | 48 projets d'exemple, copiés dans tout workspace neuf |
-| `tests/` | 194 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
+| `tests/` | 196 suites pytest, leurs bancs C++ (`banc_*.cpp`), leurs faux (`faux_*.py`, `winstub/`) |
 | `tools/` | vérifier et empaqueter une version (`tools/README.md`) |
 | `docs/` | l'architecture, l'état, la feuille de route, les vérifications, les captures du README |
 | `workspace/` | **les projets de l'utilisateur : n'y rien écraser, n'y rien supprimer** |
@@ -79,7 +79,7 @@ tools/verifier.sh                               # la chaîne complète : 5 h sur
 
 - **`resources/core.blocks.json`** (526 blocs) : remplacements exacts, jamais de `json.dump` — sa mise en page est faite
   à la main. De même pour les gros documents : `tools/patchlib.py` (un ancien texte présent exactement une fois).
-- **Le format des VI** (`kViFormat`, `src/model.cpp`, aujourd'hui 46) : un VI ne prend un format récent que s'il se sert
+- **Le format des VI** (`kViFormat`, `src/model.cpp`, aujourd'hui 48) : un VI ne prend un format récent que s'il se sert
   de la nouveauté (`Vi::format()`). Le monter : la procédure est dans `.claude/skills/format-vi/SKILL.md`.
 - **`README.md` et `docs/architecture.md`** ont un paragraphe par ligne, parfois de plusieurs milliers de caractères :
   y chercher avec `grep -n`, et lire un passage avec `fold -s -w 200 <fichier> | sed -n 'A,Bp'` ou `cut -c`.

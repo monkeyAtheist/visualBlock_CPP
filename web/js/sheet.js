@@ -11,7 +11,7 @@
 // (commande réglée -> version de l'état du programme qui la connaît ; Infinity : pas encore), faceSeq (commande -> rang de
 // son dernier réglage envoyé), faceLate (commande -> dernier état écarté en attendant la réponse à son réglage),
 // faceTrails (indicateur -> sa trace), faceTraced (indicateur -> longueur de sa trace), faceViews (élément -> ce que son
-// graphe garde d'un dessin au suivant).
+// graphe garde d'un dessin au suivant), facePages (des onglets -> l'onglet qu'ils montrent).
 
 import { h, snap } from './util.js';
 import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
@@ -27,7 +27,7 @@ export const GAP = 18;
 export function newLive() {
   return {
     faceNow: new Map(), faceSeen: new Map(), faceFresh: new Set(), faceLatched: new Set(), faceMine: new Map(), faceSeq: new Map(), faceLate: new Map(),
-    faceTrails: new Map(), faceTraced: {}, faceViews: new Map(),
+    faceTrails: new Map(), faceTraced: {}, faceViews: new Map(), facePages: new Map(),
   };
 }
 
@@ -107,6 +107,172 @@ export function currentOf(live, it, fields) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Un panneau, des onglets : les décors qui contiennent d'autres éléments
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). Le panneau (« panel »)
+// est un rectangle avec son titre ; les onglets (« tabs », « pages » : [{ id, title }]) montrent un de leurs contenus à
+// la fois. Un élément dit ce qui le contient (« in ») et, dans des onglets, l'onglet où il est (« page » ; sans rien
+// dire, le premier). Sa place (« x », « y ») se compte alors du coin de l'intérieur de ce qui le contient ; sa boîte est
+// dans celle de son conteneur, qui la coupe à son bord, et il se grise et se cache avec lui.
+
+export const holds = (kind) => kind === 'panel' || kind === 'tabs';
+
+// Les onglets d'un élément « tabs » : ceux qui ont un nom, une fois chacun, dans l'ordre — le premier est celui qu'on
+// voit au départ.
+export function pagesOf(item) {
+  const seen = new Set();
+  return (Array.isArray(item?.pages) ? item.pages : []).filter((p) => {
+    if (!p || typeof p.id !== 'string' || !p.id || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+}
+// L'onglet où est un élément posé dans des onglets : celui qu'il dit, s'ils l'ont ; sinon le premier. '' : ils n'en ont
+// aucun, et tout ce qu'ils contiennent est sur leur seul contenu.
+export function pageIn(item, holder) {
+  const pages = pagesOf(holder);
+  return (pages.find((p) => p.id === item?.page) || pages[0])?.id || '';
+}
+// Où est la barre d'onglets : en haut (d'office), en bas, à gauche, à droite, ou cachée (« none »).
+export const SIDES = ['top', 'bottom', 'left', 'right', 'none'];
+export const sideOf = (item) => (SIDES.includes(item?.side) ? item.side : 'top');
+
+// Un conteneur peut en contenir un autre, jusqu'à cette profondeur : un élément a huit conteneurs au plus autour de lui.
+export const HOLD_DEPTH = 8;
+
+// Ce qui contient chaque élément : nom de l'élément -> nom de son conteneur. Un élément qui ne dit rien (« in »), qui
+// nomme un élément qu'on n'a pas, ou qui n'est ni un panneau ni des onglets, est dans la fenêtre. Deux règles gardent
+// un arbre, quoi que dise le modèle, et le cœur a les mêmes (src/view.cpp) : dans l'ordre de la liste, l'élément qui
+// fermerait une boucle (a dans b, b dans a) reste dans la fenêtre ; puis, de la fenêtre vers le fond, celui qui aurait
+// plus de huit conteneurs autour de lui y revient, avec ce qu'il contient.
+export function holdersOf(items) {
+  const byId = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    if (item && typeof item === 'object' && typeof item.id === 'string' && item.id && !byId.has(item.id)) byId.set(item.id, item);
+  }
+  const inside = new Map();
+  for (const [id, item] of byId) {
+    const to = item.in;
+    if (typeof to !== 'string' || !holds(byId.get(to)?.kind)) continue;
+    let k = to;
+    while (k !== undefined && k !== id) k = inside.get(k);
+    if (k === undefined) inside.set(id, to);
+  }
+  const depth = new Map();
+  for (const start of [...inside.keys()]) {
+    const chain = [];
+    let k = start;
+    while (inside.has(k) && !depth.has(k)) {
+      chain.push(k);
+      k = inside.get(k);
+    }
+    let d = depth.get(k) || 0;
+    for (const id of chain.reverse()) {
+      d += 1;
+      if (d > HOLD_DEPTH) {
+        inside.delete(id);
+        d = 0;
+      }
+      depth.set(id, d);
+    }
+  }
+  return inside;
+}
+// Les conteneurs d'un élément, du plus proche au plus lointain (inside : ce que rend holdersOf).
+export function holdChain(inside, id) {
+  const chain = [];
+  for (let k = inside.get(id); k !== undefined; k = inside.get(k)) chain.push(k);
+  return chain;
+}
+// Ces éléments, et tout ce qu'ils contiennent, à toute profondeur.
+export function withHeld(inside, keys) {
+  const top = new Set(keys);
+  const all = new Set(keys);
+  for (const id of inside.keys()) {
+    if (holdChain(inside, id).some((k) => top.has(k))) all.add(id);
+  }
+  return all;
+}
+// Parmi ces éléments, ceux qu'aucun autre de la liste ne contient : ce qui est posé dans un conteneur choisi le suit.
+export function outermostOf(inside, keys) {
+  const all = new Set(keys);
+  return [...all].filter((id) => !holdChain(inside, id).some((k) => all.has(k)));
+}
+
+// Le titre d'un panneau, quand il en a un : une barre, en haut.
+const panelTitle = (item) => (item.text ? h('div', { class: 'fd-panel-title' }, String(item.text)) : null);
+// Ce que porte le bouton d'un onglet : son titre, à défaut son nom.
+const pageTitle = (p) => (typeof p.title === 'string' && p.title ? p.title : p.id);
+
+// Le corps d'un panneau ou d'onglets (kind), d'après leur élément du modèle. Un panneau : son titre, puis ce qu'il contient
+// (« fd-hold » : c'est là que se posent les boîtes de ses éléments). Des onglets : la barre, un bouton par onglet
+// (data-onglet), et un contenu par onglet (data-page), dont un seul se voit — wanted, s'ils l'ont ; sinon le premier.
+export function holderNode(kind, item, wanted = '') {
+  if (kind === 'panel') return h('div', { class: 'fd fd-panel' }, panelTitle(item), h('div', { class: 'fd-hold' }));
+  const pages = pagesOf(item);
+  const shown = (pages.find((p) => p.id === wanted) || pages[0])?.id || '';
+  return h('div', { class: 'fd fd-tabs at-' + sideOf(item) },
+    h('div', { class: 'fd-tabs-strip', role: 'tablist' }, pages.length ? pages.map((p) => h('button', {
+      type: 'button', class: 'fd-tab' + (p.id === shown ? ' on' : ''), role: 'tab', 'aria-selected': p.id === shown ? 'true' : 'false', dataset: { onglet: p.id },
+    }, pageTitle(p))) : h('span', { class: 'fd-tabs-none' }, 'Onglets')),
+    h('div', { class: 'fd-tabs-body' }, (pages.length ? pages : [{ id: '' }]).map((p) => h('div', {
+      class: 'fd-hold', role: pages.length ? 'tabpanel' : null, hidden: p.id !== shown, dataset: { page: p.id },
+    }))));
+}
+
+// Où se posent, dans la boîte d'un conteneur, les boîtes de ce qu'il contient : le contenu d'un panneau ; ceux d'onglets,
+// un par onglet (data-page), dans l'ordre.
+const holdNodes = (box) => [...box.querySelectorAll(':scope > .fd-panel > .fd-hold, :scope > .fd-tabs > .fd-tabs-body > .fd-hold')];
+// Celui où va cet élément (member), d'après ce que dit son conteneur (holder, un élément du modèle).
+export function holdFor(box, holder, member) {
+  const nodes = holdNodes(box);
+  return (holder.kind === 'tabs' ? nodes.find((n) => n.dataset.page === pageIn(member, holder)) : nodes[0]) || null;
+}
+
+// Les boutons de la barre d'onglets d'une boîte, et ses contenus : { tabs, holds }, dans l'ordre des onglets.
+export const pageNodes = (box) => ({ tabs: [...box.querySelectorAll(':scope > .fd-tabs > .fd-tabs-strip > .fd-tab')], holds: holdNodes(box) });
+// L'onglet que montre la boîte d'onglets ('' : elle n'en a pas).
+export const shownPage = (box) => holdNodes(box).find((n) => !n.hidden)?.dataset.page || '';
+// Montre un onglet : son contenu se voit, les autres sont cachés, et son bouton est marqué. Rend le contenu qui vient
+// d'être caché et celui qui vient d'être montré ({ left, came } ; rien si la boîte n'a pas cet onglet, ou le montre déjà).
+export function showPage(box, id) {
+  const { tabs, holds: nodes } = pageNodes(box);
+  const came = nodes.find((n) => n.dataset.page === id);
+  if (!came || !came.hidden) return null;
+  const left = nodes.find((n) => !n.hidden) || null;
+  for (const n of nodes) n.hidden = n !== came;
+  for (const tab of tabs) {
+    const here = tab.dataset.onglet === id;
+    tab.classList.toggle('on', here);
+    tab.setAttribute('aria-selected', here ? 'true' : 'false');
+  }
+  return { left, came };
+}
+
+// Refait ce qu'un conteneur dessine de lui-même — le titre d'un panneau, la barre d'onglets, son état et son apparence —
+// sans toucher à ce qu'il contient. box : sa boîte ; item : l'élément du modèle, tel qu'il est à présent ; o : comme pour
+// drawView (editing).
+export function dressHolder(box, item, o = {}) {
+  const body = box.querySelector(':scope > .fd-panel, :scope > .fd-tabs');
+  if (body?.classList.contains('fd-panel')) {
+    const had = body.querySelector(':scope > .fd-panel-title');
+    const title = panelTitle(item);
+    if (had && title) had.replaceWith(title);
+    else if (title) body.prepend(title);
+    else had?.remove();
+  } else if (body) {
+    for (const side of SIDES) body.classList.toggle('at-' + side, side === sideOf(item));
+    const pages = pagesOf(item);
+    for (const tab of pageNodes(box).tabs) {
+      const p = pages.find((x) => x.id === tab.dataset.onglet);
+      if (p) tab.textContent = pageTitle(p);
+    }
+  }
+  applyLook(box, item, { editing: !!o.editing });
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // Les éléments d'une face-avant
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -145,6 +311,34 @@ export function sheetItems(variables, panel, typeOf, fields, globals = []) {
     if (!item.var && !item.global) list.push({ key: itemKey(item), decor: item.kind, item, props: item });
   }
   return list;
+}
+
+// --- Un panneau, des onglets sur une face-avant (format 48) ---
+
+// Ce qui contient chaque élément d'une face-avant : sa clé -> celle de son conteneur. Un élément dit le sien par
+// l'identifiant d'un décor (« in ») ; les règles sont celles d'une vue (holdersOf). list : ses éléments (sheetItems) ; un
+// élément retiré de la face-avant n'est dans rien.
+export function faceHolders(list) {
+  return holdersOf(list.filter((it) => !it.hidden).map((it) => ({ id: it.key, kind: it.decor || '', in: typeof it.item?.in === 'string' && it.item.in ? 'd:' + it.item.in : undefined })));
+}
+
+// Une variable dit-elle un onglet ? Un nombre — son rang, à partir de 0 — ou un texte — son nom —, pas un tableau.
+export function saysPage(type) {
+  const { base, rank } = splitType(type);
+  return rank === 0 && (type === 'string' || isIntBase(base) || isFloatBase(base));
+}
+// L'onglet que dit une valeur, parmi ceux-là ; '' : aucun — un rang hors de la liste, un nom inconnu.
+export function pageSaid(pages, type, value) {
+  if (type === 'string') return pages.some((p) => p.id === value) ? value : '';
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isInteger(n) ? pages[n]?.id || '' : '';
+}
+// L'élément de la variable qui dit l'onglet montré (« pageVar » des onglets) : une variable du VI, ou une variable globale
+// posée sur cette face-avant, qui est un nombre ou un texte — même retirée de la feuille, elle vit. Rien : ils ne
+// changent qu'au clic.
+export function pageTeller(it, list) {
+  const id = typeof it.item?.pageVar === 'string' ? it.item.pageVar : '';
+  return (id && list.find((x) => !x.decor && x.v.id === id && saysPage(x.type))) || null;
 }
 
 // --- Graphes (0.60) ---
@@ -189,26 +383,197 @@ export function viewOf(live, key) {
 
 export const rectOf = (box) => ({ x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight });
 
+// --- Pour qui dispose une feuille (face.js, designer.js) : où est une boîte, quel conteneur un point vise ---
+
+// La place d'une balise sur la feuille (sheet), en pixels du modèle, où qu'elle soit posée : pour une boîte de la feuille,
+// c'est sa place (rectOf) ; pour ce qui est dans un conteneur, sa place sur la feuille.
+export function placeOn(sheet, node) {
+  let x = node.offsetLeft;
+  let y = node.offsetTop;
+  for (let p = node.offsetParent; p && p !== sheet; p = p.offsetParent) {
+    x += p.offsetLeft + p.clientLeft;
+    y += p.offsetTop + p.clientTop;
+  }
+  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
+}
+// Le coin de ce dans quoi une boîte est posée : celui de la feuille, (0, 0), ou celui de l'intérieur de son conteneur.
+// La place d'un élément dans le modèle se compte de là.
+export function originOn(sheet, box) {
+  const p = box.offsetParent;
+  if (!p || p === sheet) return { x: 0, y: 0 };
+  const r = placeOn(sheet, p);
+  return { x: r.x + p.clientLeft, y: r.y + p.clientTop };
+}
+// L'intérieur qu'un conteneur montre — celui d'un panneau, celui de l'onglet qu'on voit —, où se posent les boîtes de ce
+// qu'il contient : { key, page, hold, x, y, w, h } — sa clé, cet onglet ('' pour un panneau), la balise, et sa place sur
+// la feuille. Rien : la boîte n'est pas celle d'un conteneur. els : la table des éléments dessinés.
+export function innerOn(sheet, els, box) {
+  const el = els.get(box.dataset.key);
+  if (!el || el.box !== box || !holds(el.it.decor)) return null;
+  const hold = holdNodes(box).find((n) => !n.hidden);
+  return hold ? { key: el.it.key, page: hold.dataset.page || '', hold, ...placeOn(sheet, hold) } : null;
+}
+// Le conteneur que vise un point de la fenêtre du navigateur : celui du dessus, parmi ceux de la feuille — hors ceux
+// qu'on écarte (skip : ce qu'on déplace, et ce qu'il contient). Rien : le point vise la feuille.
+export function holderUnder(sheet, els, clientX, clientY, skip = () => false) {
+  for (const node of sheet.getRootNode().elementsFromPoint(clientX, clientY)) {
+    const box = node.closest?.('.face-item');
+    if (!box || !sheet.contains(box) || skip(box)) continue;
+    const inner = innerOn(sheet, els, box);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+// La taille d'office d'un décor : celle d'un cadre, d'un panneau, d'onglets ; un texte prend celle de ses lettres.
+const decorSize = (kind) => (kind === 'frame' || kind === 'panel' ? { w: 240, h: 160 } : kind === 'tabs' ? { w: 320, h: 200 } : { w: 0, h: 0 });
+
+// Ce qui va être caché rend ce qu'il tenait : un bouton qu'on y pressait est relâché, et ce qui y avait le clavier le
+// perd — une saisie en cours est validée, comme chaque fois qu'un champ perd le clavier. Rend vrai s'il l'avait.
+function letGo(node) {
+  for (const button of node.querySelectorAll('button')) button.dispatchEvent(new Event('pointercancel'));
+  if (!node.contains(document.activeElement)) return false;
+  document.activeElement.blur();
+  return true;
+}
+
+// Un écran qui s'en va, un onglet qu'on quitte, dans la fenêtre d'un programme : ce qui y était tenu est rendu (letGo),
+// et le clavier n'est alors donné à rien : la touche Tab qui suit prend le premier élément de ce que la fenêtre montre
+// dans l'ordre de tabulation (Maj+Tab, le dernier). Rend leave(nœud), à appeler sur ce qui va être caché. À n'appeler
+// qu'une fois, et dans la page d'un programme : elle écoute le clavier de tout le document.
+export function keepKeyboard() {
+  let lost = false;               // ce qui avait le clavier est parti, et rien ne l'a repris depuis
+  const leave = (node) => {
+    if (letGo(node)) lost = true;
+  };
+  // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au
+  // plus grand, puis le reste dans l'ordre de la page.
+  const tabStops = () => {
+    const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
+      .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
+    return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
+  };
+  // Sans cela, chaque navigateur repartirait d'où il l'entend — de la place, dans la page, de ce qui vient d'être caché.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !lost || e.ctrlKey || e.altKey || e.metaKey) return;
+    lost = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const stops = tabStops();
+    const node = e.shiftKey ? stops[stops.length - 1] : stops[0];
+    if (!node) return;
+    e.preventDefault();
+    node.focus();
+  });
+  document.addEventListener('focusin', () => { lost = false; });
+  document.addEventListener('pointerdown', () => { lost = false; }, true);
+  return leave;
+}
+
+// La feuille n'est pas montrée : l'onglet que disent ces valeurs est retenu pour quand elle le sera (live.facePages).
+function notePages(live, items, said) {
+  for (const it of live.facePages ? items : []) {
+    if (it.decor !== 'tabs' || it.hidden) continue;
+    const told = pageTeller(it, items);
+    const id = told && said.has(told.v.id) ? pageSaid(pagesOf(it.item), told.type, said.get(told.v.id)) : '';
+    if (id) live.facePages.set(it.key, id);
+  }
+}
+
+// Des onglets suivent leur variable : une valeur qui dit un de leurs onglets le montre ; une autre les laisse où ils
+// sont. said : variable -> ce qu'elle vaut à présent.
+function followPages(els, said) {
+  for (const e of els.values()) {
+    const told = e.tabs?.told;
+    if (!told || !said.has(told.v.id)) continue;
+    const id = pageSaid(pagesOf(e.it.item), told.type, said.get(told.v.id));
+    if (id) e.tabs.show(id, false);
+  }
+}
+
+// Fait vivre des onglets dessinés : e.tabs = { told (l'élément de leur variable, ou rien), show(onglet, tell), paint() }.
+// Sur une feuille qui sert, un clic sur leur barre change d'onglet ; sur une feuille qu'on dispose, c'est l'éditeur qui
+// le fait (face.js), par show.
+function wireTabs(e, els, items, o) {
+  const pages = pagesOf(e.it.item);
+  const told = pageTeller(e.it, items);
+  const tabs = {
+    told,
+    held: false,   // le diagramme tient la barre : leur variable est un indicateur, et il tourne (holdTabs)
+    paint() {
+      for (const tab of pageNodes(e.box).tabs) tab.disabled = tabs.held && !tab.classList.contains('on');
+    },
+    // Montre un onglet. tell : c'est la feuille qui en change — elle le dit au diagramme, par la commande que les onglets
+    // lient à l'onglet montré, et l'élément de cette commande le montre aussi.
+    show(id, tell) {
+      const moved = showPage(e.box, id);
+      if (moved) {
+        o.live.facePages?.set(e.it.key, id);
+        if (moved.left) (o.leave || letGo)(moved.left);
+        // Un graphe ne s'est pas dessiné tant qu'il était caché : il reprend ses pixels.
+        for (const g of moved.came.querySelectorAll('.fg')) g.dispatchEvent(new Event('fl-redraw'));
+        tabs.paint();
+      }
+      if (!tell || !told?.control || !pages.some((p) => p.id === id)) return;
+      const value = told.type === 'string' ? id : pages.findIndex((p) => p.id === id);
+      o.onInput(told, { value });
+      els.get(told.key)?.handle?.set(value, false);
+    },
+  };
+  e.tabs = tabs;
+  if (o.editing || !pages.length) return;
+  e.box.querySelector(':scope > .fd-tabs > .fd-tabs-strip')?.addEventListener('click', (ev) => {
+    const tab = ev.target instanceof Element ? ev.target.closest('.fd-tab[data-onglet]') : null;
+    if (tab && !tab.disabled) tabs.show(tab.dataset.onglet, true);
+  });
+  // Au départ, une commande de texte qui ne dit aucun onglet (elle est vide) reçoit celui qu'ils montrent.
+  if (told?.control && told.type === 'string' && currentOf(o.live, told, o.fields) === '') tabs.show(shownPage(e.box), true);
+}
+
+// Les barres d'onglets que le diagramme tient : celles dont la variable est un indicateur ne se cliquent pas tant qu'il
+// tourne (running) — lui seul choisit alors l'onglet. À rappeler quand il part et quand il finit.
+export function holdTabs(els, running) {
+  for (const e of els.values()) {
+    if (!e.tabs) continue;
+    e.tabs.held = !!running && !!e.tabs.told && !e.tabs.told.control;
+    e.tabs.paint();
+  }
+}
+
 // Dessine les éléments sur la feuille, et les place. o : { live, fields, editing (leurs poignées), idle (rien ne tourne :
-// un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée) } ; et, dans l'éditeur
-// seulement, pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
-// Rend la table des éléments dessinés : clé -> { handle, it, box, sources }.
+// un indicateur n'est pas estompé), onInput(it, message) (une commande vient d'être réglée), leave(nœud) (de quoi quitter
+// le contenu d'un onglet qu'on cache : keepKeyboard, dans la fenêtre d'un programme) } ; et, dans l'éditeur seulement,
+// pathOf(it) (ce qu'une commande attend d'un chemin du disque, ou rien) et browse(it, valeur) (le faire choisir).
+// Ce qui est posé dans un panneau ou dans des onglets est dessiné dans leur boîte, à sa place comptée de leur intérieur.
+// D'onglets, un seul contenu se voit. Sur une feuille qui sert : celui que dit leur commande, si elle en dit un ; sinon
+// celui qu'ils montraient (live.facePages, où la feuille note chaque changement) ; sinon celui que dit leur indicateur ;
+// sinon le premier. Sur une feuille qu'on dispose : celui qu'ils montraient, sinon le premier.
+// Rend la table des éléments dessinés : clé -> { handle, it, box, sources, tabs (pour des onglets : wireTabs) }.
 export function fillSheet(sheet, items, o) {
   const els = new Map();
   sheet.replaceChildren();
   const autos = { true: [], false: [] };
+  const inside = faceHolders(items);
+  const made = [];
   for (const it of items) {
     if (it.hidden) continue;
     let node;
     let handle = null;
-    if (it.decor) {
+    if (holds(it.decor)) {
+      const told = o.editing ? null : pageTeller(it, items);
+      const said = told ? pageSaid(pagesOf(it.item), told.type, currentOf(o.live, told, o.fields)) : '';
+      const was = o.live.facePages?.get(it.key) || '';
+      node = holderNode(it.decor, it.item, told?.control ? said || was : was || said);
+    } else if (it.decor) {
       node = h('div', { class: 'fd fd-' + it.decor }, it.decor === 'frame' ? h('span', { class: 'fd-title' }, it.item.text || '') : (it.item.text || 'Texte'));
       if (it.decor === 'text') styleLabel(node, it.item);
     } else {
       const base = it.v.base && !it.props.base ? { ...it.props, base: it.v.base } : it.props;
       handle = createElement({ type: it.type, control: it.control, style: it.style, props: base, name: it.v.name, path: o.pathOf?.(it) || null, global: it.v.scope === 'global' }, {
         fields: o.fields,
-        onInput: (message) => o.onInput(it, message),
+        onInput: (message) => {
+          o.onInput(it, message);
+          if ('value' in message) followPages(els, new Map([[it.v.id, message.value]]));   // des onglets suivent peut-être cette commande
+        },
         browse: o.browse ? (value) => o.browse(it, value) : null,
         more: () => moreOf(it, items, o.fields).map((x) => ({ name: x.props.label || x.v.name, type: x.type, value: currentOf(o.live, x, o.fields) })),
         trails: () => trailsOf(o.live, it, items, o.fields),
@@ -217,7 +582,7 @@ export function fillSheet(sheet, items, o) {
       node = handle.root;
       handle.set(currentOf(o.live, it, o.fields), !it.control && !o.live.faceFresh.has(it.v.id) && !o.idle);
     }
-    const size = it.decor ? { w: it.decor === 'frame' ? 240 : 0, h: it.decor === 'frame' ? 160 : 0 } : defaultSize(it.type, it.control, it.style, it.props);
+    const size = it.decor ? decorSize(it.decor) : defaultSize(it.type, it.control, it.style, it.props);
     const w = it.item?.w > 0 ? it.item.w : size.w;
     const tall = it.item?.h > 0 ? it.item.h : size.h;
     const box = h('div', { class: 'face-item' + (it.decor ? ' decor decor-' + it.decor : ''), dataset: { key: it.key } }, node);
@@ -227,23 +592,34 @@ export function fillSheet(sheet, items, o) {
       box.classList.add('sized');
     }
     applyLook(box, it.props, { editing: !!o.editing });   // son état et son apparence : grisé, invisible, lettres, fond, bordure
+    // L'onglet qu'on voit est retenu : la feuille le remontre quand elle se redessine, en changeant de mode aussi.
+    if (it.decor === 'tabs' && shownPage(box)) o.live.facePages?.set(it.key, shownPage(box));
     if (o.editing) {
       box.append(h('span', { class: 'face-grip', dataset: { grip: 'e' }, title: 'Faire glisser pour changer la largeur' }));
       if (size.h || it.decor === 'frame') box.append(h('span', { class: 'face-grip corner', dataset: { grip: 'se' }, title: 'Faire glisser pour changer la taille' }));
     }
-    sheet.append(box);
+    made.push([it, box]);
     // Un graphe suit sa variable et celles qu'il trace avec elle.
     els.set(it.key, { handle, it, box, sources: handle?.graph ? [it.v.id, ...moreOf(it, items, o.fields).map((x) => x.v.id)] : null });
+  }
+  // Chacun à sa place : sur la feuille, ou dans le contenu de ce qui le tient — où sa place se compte de l'intérieur.
+  for (const [it, box] of made) {
+    const holder = els.get(inside.get(it.key));
+    const hold = holder ? holdFor(holder.box, holder.it.item, it.item) : null;
+    (hold || sheet).append(box);
     const placed = it.item && Number.isFinite(it.item.x) && Number.isFinite(it.item.y);
-    if (placed) {
-      box.style.left = it.item.x + 'px';
-      box.style.top = it.item.y + 'px';
+    if (placed || hold) {
+      box.style.left = (placed ? it.item.x : 0) + 'px';
+      box.style.top = (placed ? it.item.y : 0) + 'px';
     } else {
       autos[String(!!it.control)].push(box);
     }
   }
+  for (const e of els.values()) {
+    if (e.it.decor === 'tabs') wireTabs(e, els, items, o);
+  }
   // Les éléments sans place : en colonne, les commandes à gauche et les indicateurs à droite, sous ceux qui y sont déjà.
-  const taken = [...els.values()].filter((e) => e.box.style.left).map((e) => rectOf(e.box));
+  const taken = [...els.values()].filter((e) => e.box.parentNode === sheet && e.box.style.left).map((e) => rectOf(e.box));
   for (const control of [true, false]) {
     let y = TOP;
     const x = control ? LEFT : RIGHT;
@@ -266,13 +642,15 @@ export function fillSheet(sheet, items, o) {
   return els;
 }
 
-// Ce que les éléments dessinés occupent de la feuille : { left, top, right, bottom } ; des zéros s'il n'y en a pas.
+// Ce que les éléments dessinés occupent de la feuille : { left, top, right, bottom } ; des zéros s'il n'y en a pas. Ce qui
+// est posé dans un conteneur ne compte pas : il est dans sa boîte, et sa place se compte d'elle.
 export function extentOf(els) {
   let left = Infinity;
   let top = Infinity;
   let right = 0;
   let bottom = 0;
   for (const e of els.values()) {
+    if (e.box.parentElement?.closest('.face-item')) continue;
     const r = rectOf(e.box);
     left = Math.min(left, r.x);
     top = Math.min(top, r.y);
@@ -337,9 +715,11 @@ export function flushInputs(live, ctx) {
 // Ce que l'état du programme (à sa version) dit de la face-avant. Une commande réglée depuis garde la valeur de la feuille.
 // trails : ce qu'il a gardé des écritures des indicateurs tracés depuis son état précédent. Rend les variables qui ont changé.
 export function applyState(live, values, version, trails, ctx) {
-  const byId = new Map(ctx.items().filter((it) => !it.decor).map((it) => [it.v.id, it]));
+  const items = ctx.items();
+  const byId = new Map(items.filter((it) => !it.decor).map((it) => [it.v.id, it]));
   const shown = ctx.els();
   const changed = new Set();
+  const said = new Map();   // ce que valent à présent les variables que cet état a changées
   for (const [id, wire] of Object.entries(values)) {
     const it = byId.get(id);
     if (!it) continue;
@@ -356,9 +736,13 @@ export function applyState(live, values, version, trails, ctx) {
       live.faceFresh.add(id);
     }
     changed.add(id);
+    said.set(id, value);
     const e = shown ? shown.get(it.key) : null;
     if (e?.handle && !e.sources) e.handle.set(value, false);
   }
+  // Des onglets suivent leur variable.
+  if (shown && said.size) followPages(shown, said);
+  else if (said.size) notePages(live, items, said);
   for (const [id, part] of Object.entries(trails && typeof trails === 'object' ? trails : {})) {
     if (!part || !Array.isArray(part.p)) continue;
     if (!live.faceTrails.has(id)) live.faceTrails.set(id, newTrail());

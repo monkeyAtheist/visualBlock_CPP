@@ -31,6 +31,7 @@ import { ROUTE_MAX } from './geometry.js';
 import { REPEAT_PROP, repeatOf, repeatedPinId } from './blocks.js';
 import { CODE_MIN_W, CODE_MIN_H, codePins, freePinId, renameInCode } from './code.js';
 import { DIRECTIVES } from './macrolist.js';
+import { holdersOf } from './sheet.js';
 
 // Variables globales d'un projet : [{ id, name, type, default, const, description }]. Fournies par l'état de l'éditeur
 // (voir store.js), qui les tient du serveur ; null tant que le projet n'est pas connu.
@@ -70,9 +71,44 @@ function normalizeVariable(v) {
 
 // Un fil : { id, from, to }, et route quand son tracé a été choisi à la main (voir geometry.js).
 // Un élément de la face-avant (0.59) : la commande ou l'indicateur d'une variable (« var »), celui d'une variable globale
-// du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame »). Sa place, sa taille et ses
-// réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var » l'emporte sur « global », comme dans le
-// cœur (model.cpp).
+// du projet (« global », format 45), ou un décor (« id », « kind » : « text », « frame » ; « panel », « tabs », format
+// 48). Sa place, sa taille et ses réglages s'écrivent tels quels ; ce qui n'est rien de cela est écarté. « var »
+// l'emporte sur « global », comme dans le cœur (model.cpp).
+const PANEL_DECORS = ['text', 'frame', 'panel', 'tabs'];
+const PAGE_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+const PAGES_MAX = 100;                                  // des onglets en ont cent au plus
+const BAR_SIDES = ['bottom', 'left', 'right', 'none'];  // la barre d'onglets ; en haut, d'office, ne s'écrit pas
+
+// Un panneau, des onglets sur une face-avant (format 48), comme le cœur les lit (model.cpp). Des onglets : leurs
+// « pages » — chacune un nom qui convient, une fois, cent au plus —, le côté de leur barre (« side »), la variable de
+// l'onglet montré (« pageVar »). Un élément : ce qui le contient (« in », l'identifiant d'un panneau ou d'onglets de
+// cette face-avant — ni lui-même, ni une boucle, ni plus de huit l'un dans l'autre : holdersOf) et, dans des onglets,
+// son onglet (« page », un des leurs). Ce qui ne tient pas est écarté.
+function settleHolders(items) {
+  for (const item of items) {
+    if (item.var || item.global || item.kind !== 'tabs') continue;
+    const seen = new Set();
+    const pages = [];
+    for (const p of Array.isArray(item.pages) ? item.pages : []) {
+      const id = p && typeof p.id === 'string' ? p.id : '';
+      if (pages.length >= PAGES_MAX || !PAGE_NAME.test(id) || /^filaire/i.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      pages.push(typeof p.title === 'string' && p.title ? { id, title: p.title } : { id });
+    }
+    if (pages.length) item.pages = pages;
+    else delete item.pages;
+    if (!BAR_SIDES.includes(item.side)) delete item.side;
+    if (typeof item.pageVar !== 'string' || !item.pageVar) delete item.pageVar;
+  }
+  const inside = holdersOf(items.map((it) => ({ id: panelKey(it), kind: it.var || it.global ? '' : it.kind, in: typeof it.in === 'string' && it.in ? 'd:' + it.in : undefined })));
+  const byKey = new Map(items.map((it) => [panelKey(it), it]));
+  for (const item of items) {
+    const holder = byKey.get(inside.get(panelKey(item)));
+    if (!holder && 'in' in item) delete item.in;
+    if ('page' in item && (holder?.kind !== 'tabs' || !(holder.pages || []).some((p) => p.id === item.page))) delete item.page;
+  }
+}
+
 function normalizePanel(panel) {
   const seen = new Set();
   const out = [];
@@ -80,7 +116,7 @@ function normalizePanel(panel) {
     if (!it || typeof it !== 'object') continue;
     const key = typeof it.var === 'string' && it.var ? 'v:' + it.var
       : typeof it.global === 'string' && it.global ? 'g:' + it.global
-        : typeof it.id === 'string' && it.id && (it.kind === 'text' || it.kind === 'frame') ? 'd:' + it.id : null;
+        : typeof it.id === 'string' && it.id && PANEL_DECORS.includes(it.kind) ? 'd:' + it.id : null;
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const item = { ...it };
@@ -90,6 +126,7 @@ function normalizePanel(panel) {
     }
     out.push(item);
   }
+  settleHolders(out);
   return out;
 }
 
@@ -346,6 +383,10 @@ export class Doc {
     this.ihm = normalizeIhm(data?.panel?.ihm);
     // Sa commande d'arrêt : une variable du VI, ou une globale posée sur la face-avant.
     if (this.ihm?.stop && !this.variables.some((v) => v.id === this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
+    // De même la variable de l'onglet montré, que des onglets de la face-avant nomment (format 48).
+    for (const it of this.panel) {
+      if (it.pageVar && !this.variables.some((v) => v.id === it.pageVar) && !this.panel.some((x) => x.global === it.pageVar)) delete it.pageVar;
+    }
     // Ce que la vue en garde, et qui ne s'enregistre pas : la face montrée (le diagramme, ou la face-avant), le mode
     // (« use » : on s'en sert ; « edit » : on la dispose), les éléments choisis, les valeurs réglées et les valeurs lues.
     this.face = false;
@@ -365,6 +406,7 @@ export class Doc {
     this.faceTrails = new Map();
     this.faceTraced = {};
     this.faceViews = new Map();   // élément -> ce que son graphe garde d'un dessin au suivant : son zoom, ses courbes cachées
+    this.facePages = new Map();   // des onglets -> l'onglet qu'ils montrent, sur la feuille qu'on dispose comme sur celle qui sert
     this.faceRun = { state: 'idle' };
     this.faceDialog = null;      // la boîte de dialogue que le VI exécuté attend qu'on referme (0.61)
     this.faceAnswered = 0;       // la dernière à laquelle on a répondu
@@ -1076,6 +1118,10 @@ export class Doc {
     if (this.panel.length) this.panel = this.panel.filter(kept);
     // La commande d'arrêt de l'IHM (0.61) aussi.
     if (this.ihm?.stop && !used.has(this.ihm.stop) && !this.panel.some((it) => it.global === this.ihm.stop)) delete this.ihm.stop;
+    // Et la variable de l'onglet montré, que des onglets de la face-avant nomment (format 48).
+    for (const it of this.panel) {
+      if (it.pageVar && !used.has(it.pageVar) && !this.panel.some((x) => x.global === it.pageVar)) delete it.pageVar;
+    }
   }
 
   // ------------------------------------------------------------------------------------------
@@ -1102,13 +1148,15 @@ export class Doc {
     return item;
   }
 
-  // Un décor de plus : un texte, un cadre.
+  // Un décor de plus : un texte, un cadre, un panneau, des onglets.
   addPanelDecor(kind, patch) {
     const taken = new Set(this.panel.map((it) => it.id).filter(Boolean));
     let id = 'd1';
     for (let k = 1; taken.has(id); k++) id = 'd' + k;
     const item = { id, kind, ...patch };
-    this.panel.push(item);
+    // Un conteneur arrive derrière ce qui est déjà là : il ne cache rien, et on y dépose ensuite ce qu'il doit contenir.
+    if (kind === 'panel' || kind === 'tabs') this.panel.unshift(item);
+    else this.panel.push(item);
     return item;
   }
 

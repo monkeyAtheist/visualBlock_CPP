@@ -11,7 +11,7 @@
 
 import { setNamedTypes } from './types.js';
 import { newTrail, startTrail } from './plot.js';
-import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf } from './sheet.js';
+import { sheetItems, fillSheet, rectOf, newLive, noteInput, sendInput, flushInputs, applyState, tracedOf, holdTabs, keepKeyboard } from './sheet.js';
 import { openBox, programBox } from './dialogbox.js';
 
 const token = new URLSearchParams(location.search).get('t') || '';
@@ -76,11 +76,17 @@ function showZone(zone, start, fit) {
   zoneEl.style.height = z.h + 'px';
   Object.assign(sheet.style, { left: -z.x + 'px', top: -z.y + 'px', minWidth: '0', minHeight: '0', width: z.x + z.w + 'px', height: z.y + z.h + 'px' });
   // Ce qui est tout entier hors de la zone reste pour le labo : la fenêtre ne le dessine pas, et la touche Tab n'y va pas.
+  // Ce qui est posé dans un panneau, dans des onglets, suit son conteneur : sa place se compte de lui, et il est dans la
+  // fenêtre s'il y est — coupé à son bord, comme partout.
   for (const [key, e] of [...els]) {
+    if (e.box.parentNode !== sheet) continue;
     const r = rectOf(e.box);
     if (r.x < z.x + z.w && r.y < z.y + z.h && r.x + r.w > z.x && r.y + r.h > z.y) continue;
     e.box.remove();
     els.delete(key);
+  }
+  for (const [key, e] of [...els]) {
+    if (!sheet.contains(e.box)) els.delete(key);
   }
   // La fenêtre à la taille de la zone, au pixel près : une fenêtre d'application se laisse redimensionner par sa page ;
   // un onglet ordinaire, non, et rien ne se passe.
@@ -167,6 +173,7 @@ function end(st) {
   for (const e of els.values()) {
     if (e.it.control) e.box.inert = true;
   }
+  holdTabs(els, false);   // le diagramme ne tient plus les barres d'onglets : on passe de l'un à l'autre pour lire ses résultats
   if (st.error) showError(st.error);
   else if (!st.closing) say(st.code === 0 ? 'Programme terminé' : `Programme terminé (code ${st.code})`, st.code !== 0);
 }
@@ -191,8 +198,11 @@ async function start() {
       noteInput(live, it, message);
       if (online) sendInput(live, it, message, ctx);
     },
+    leave: keepKeyboard(),   // un onglet qu'on quitte rend le clavier, et Tab repart du début de ce que la fenêtre montre
   });
   showZone(panel.zone, panel.start, panel.fit);
+  // Le diagramme tourne : lui seul change l'onglet de ceux dont la variable est un indicateur.
+  holdTabs(els, true);
 
   // Les graphes déroulants : le programme garde chaque écriture de leurs indicateurs, et la page le lui demande en arrivant.
   const traced = tracedOf(items, fields);

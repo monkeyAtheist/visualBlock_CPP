@@ -6,7 +6,7 @@ dans `main`), de la troisième étape de la vue web, en deux parties (27 décemb
 d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et des trois premiers lots des éléments
 de plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
 éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche) — et
-du quatrième pour la vue web : un panneau, des onglets (29 décembre, sur une branche).
+du quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
@@ -32,7 +32,8 @@ propriétés et de méthodes, qui la suivent.
 | Des éléments de plus pour une IHM, deuxième lot : ranger — aligner sur six repères, répartir, donner la même taille, dans une vue web et sur la face-avant ; le cadre de sélection de la face-avant | après la 0.62.0, sans numéro encore | nuit du 28 au 29 décembre, sur une branche ; pas encore dans `main` |
 | La structure d'événements : le diagramme attend ce que l'utilisateur fait dans la fenêtre — la valeur d'une commande a changé, la fenêtre se ferme, le délai est écoulé | après la 0.62.0, sans numéro encore | 28 décembre, sur une branche ; pas encore dans `main` |
 | Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
-| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré. La face-avant d'un VI ne les a pas encore | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
+| Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
+| Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -375,6 +376,17 @@ Il n'a répondu ni à la carte ni à l'annonce avant que la vue web du lot soit 
 conseillée, et ce choix, comme les autres, est fait sans lui (décisions 220 à 245). S'il choisit une autre réponse, elle
 l'emporte : les deux autres se bâtissent sur celle-ci.
 
+**29 décembre, 6 h 17 (temps universel)** — la vue web du quatrième lot est faite, et le lui dit :
+
+> La partie « vue web » du lot 4 est faite : un panneau et des onglets à contenu, où l'on dépose les éléments à la
+> souris. L'exemple « DemoVueOnglets » le montre. Vérifié sous Linux, dans Chromium : 91 suites, 696 essais, aucun
+> échec. Pas vérifié : Edge, un vrai Windows. Elle attend derrière la PR 14 et le lot 3. Sans réponse à la carte, le
+> panneau est une zone fixe. Je passe à la face-avant.
+
+La face-avant suit donc sans autre annonce : ce sont les mêmes éléments, les mêmes gestes et les mêmes règles que dans
+la vue web, que l'annonce de 3 h 28 décrivait. Il n'a répondu ni à la carte ni à ces messages avant qu'elle soit faite :
+ce qui lui est propre est tranché sans lui (décisions 250 à 268).
+
 ## Ses idées et la feuille de route
 
 **Ce qu'il a demandé, et qui est fait**
@@ -422,6 +434,10 @@ l'emporte : les deux autres se bâtissent sur celle-ci.
   « plusieurs panels dans une vue aussi à la façon d'un labwindows/CVI ») : un panneau et des onglets, où l'on pose
   d'autres éléments ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable du diagramme qui dit
   l'onglet montré. Sur une branche ; pas encore dans `main`.
+- Le même quatrième lot sur la face-avant d'un VI (« l'idéal serait que tous cela soit sur les differents types
+  d'IHM ») : un panneau et des onglets au clic droit sur la feuille, où l'on dépose les commandes, les indicateurs et
+  les décors ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme, quand la face-avant
+  est son IHM, les montre avec ce qu'ils contiennent. Sur une branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
@@ -430,10 +446,10 @@ l'emporte : les deux autres se bâtissent sur celle-ci.
 - Une IHM SDL et son UI designer. Ses attentes sont dites (27 décembre, 18 h 18) : une IHM aussi simple et efficace à faire
   que la vue web, sans dépendre d'un « webviewer », une vraie application de bureau ; et il accepte les bibliothèques
   tierces dans ces programmes-là. Le travail est mené à part de ce document, sur le même modèle de vue.
-- De sa demande du 28 décembre : le panneau et les onglets sur la face-avant d'un VI — le quatrième lot ne les a encore
-  donnés qu'à la vue web, comme annoncé — ; le panneau que l'on déplace ou que l'on détache pendant l'exécution, s'il le
-  choisit sur la carte du 29 décembre ; une barre de menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont la
-  fin du lot 4 et les lots 5 et 6 annoncés ce jour-là, dans un ordre qui n'est pas le sien.
+- De sa demande du 28 décembre : le panneau que l'on déplace ou que l'on détache pendant l'exécution, s'il le choisit
+  sur la carte du 29 décembre ; une barre de menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont les lots 5
+  et 6 annoncés ce jour-là, dans un ordre qui n'est pas le sien. Le panneau et les onglets dans la fenêtre de bureau
+  sont menés à part, sur le même modèle.
   Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
   qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; les nœuds de propriétés
   et de méthodes pour les éléments d'une IHM.
@@ -1105,6 +1121,75 @@ pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
      l'onglet — sa variable le fait — ; un conteneur qui prend de lui-même la taille de son contenu ; et la face-avant,
      qui attend.
 
+Des éléments de plus pour une IHM, quatrième lot, suite : le panneau et les onglets sur la face-avant d'un VI, le
+29 décembre. Ses mots, à la fin de sa demande du 28 : « l'idéal serait que tous cela soit sur les differents types
+d'IHM ». Annoncé avec la vue web (« La vue web d'abord, la face-avant ensuite »), et commencé à 6 h 17 sans autre
+question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui, et dit à la livraison (les numéros 246 à
+249 restent libres ; 269 à 279 aussi) :
+
+250. **La face-avant a les conteneurs de la vue web** : un panneau, des onglets — deux décors de plus, avec le texte et
+     le cadre. Ils se dessinent par le même code que dans une vue, ont les mêmes mesures (décision 225), la même barre
+     d'onglets (décision 227), les mêmes limites — huit l'un dans l'autre, cent onglets —, le même état et la même
+     apparence (décision 236). Ce qu'on a appris dans l'une sert dans l'autre.
+251. **Ils s'ajoutent au clic droit sur la feuille**, comme un texte ou un cadre : « Ajouter un panneau », « Ajouter des
+     onglets ». La face-avant n'a pas de palette. Un panneau arrive titré « Panneau », 240 × 160 ; des onglets, avec
+     « Onglet 1 » et « Onglet 2 », 320 × 200.
+252. **Le fichier du VI dit ce qui contient quoi** comme le fait une vue (décision 223) : un élément de `panel.items` —
+     celui d'une variable, d'une variable globale, un décor — nomme son conteneur par « in », l'identifiant du décor
+     (`d3`), et, dans des onglets, le sien par « page ». Sa place se compte du coin de l'intérieur.
+253. **La variable de l'onglet montré s'écrit « pageVar »**, et non « var » comme dans une vue : sur une face-avant,
+     « var » fait d'un élément celui d'une variable. Elle nomme une variable du VI, ou une variable globale posée sur
+     cette face-avant.
+254. **Seule une variable que la face-avant montre peut dire l'onglet** : une entrée, une sortie — même retirée de la
+     feuille, elle vit —, une variable locale ou globale qu'on y a posée. C'est par son élément que la valeur va et
+     vient entre la feuille et le diagramme ; une locale qui n'y est pas posée n'a pas ce chemin. Un nombre dit le rang
+     de l'onglet à partir de 0, un texte son nom, comme dans une vue (décision 228).
+255. **Commande ou indicateur, c'est le rôle de son élément** : une commande — un clic sur un onglet la règle, et la
+     régler change d'onglet — ; un indicateur — seul le diagramme choisit, et la barre ne se clique pas tant qu'il
+     tourne. Dans l'éditeur, un VI ne tourne pas toujours : avant « Exécuter ce VI » et après sa fin, la barre se
+     clique, pour qu'on voie chaque onglet. Une valeur qui ne désigne aucun onglet les laisse où ils sont ; au départ,
+     une commande de texte vide reçoit l'onglet montré.
+256. **L'onglet qu'on voit se garde** : « Modifier » montre l'onglet que « Utiliser » montrait, et l'inverse ; un
+     changement du modèle, une annulation ne ramènent pas au premier. Ce que le diagramme a choisi pendant qu'on
+     regardait le diagramme se retrouve en revenant à la face-avant.
+257. **Une variable d'onglet qui ne convient pas n'arrête rien**, à la différence d'une vue (décision 238) : la
+     face-avant est un banc d'essai, et son VI doit s'exécuter même quand elle est en chantier. Une variable qui n'est
+     ni un nombre ni un texte, ou que la face-avant ne montre pas, reste écrite ; la fiche la nomme et dit pourquoi, et
+     les onglets vont au clic. Une variable que le VI n'a pas est oubliée.
+258. **Le cœur écarte ce qui ne tient pas, sans rien dire** : un élément qui se dit dans ce qui n'est ni un panneau ni
+     des onglets, dans lui-même, ou sous plus de huit conteneurs, est posé sur la feuille ; un onglet inconnu vaut le
+     premier ; un onglet mal nommé ou en double est ignoré ; un côté inconnu vaut « en haut ». L'éditeur fait de même en
+     ouvrant le VI.
+259. **Le format 48 des VI**, pour un VI dont la face-avant a un panneau ou des onglets, et pour lui seul : un outil
+     d'avant écarterait le conteneur en gardant ses éléments, à une place qui n'est plus la leur. Le format 46 est celui
+     de la structure d'événements, le 47 celui du nœud « Propriétés », menés à part : le numéro a été convenu d'avance.
+260. **Les conteneurs sont derrière ce qui est posé sur la feuille**, comme un cadre : un élément qu'on tire par-dessus
+     reste visible, et se laisse reprendre. Un conteneur neuf arrive derrière les autres (décision 234).
+261. **Les gestes sont ceux de l'onglet « Vue web »** (décisions 231 et 232) : lâcher un élément sur un conteneur l'y
+     fait entrer, sur l'onglet qu'on voit ; le lâcher sur la feuille l'en sort ; le conteneur visé s'entoure pendant
+     qu'on tire. Un clic dans l'intérieur choisit le conteneur, un cadre qu'on y trace ne prend que ses éléments, son
+     bord et ses barres le déplacent. « Dans » et « Onglet », dans la fiche ; « Sortir de… » et « Mettre sur l'onglet »,
+     au clic droit. En « Modifier », un clic sur un onglet montre son contenu.
+262. **Supprimer un conteneur retire ce qu'il contient**, et le dit, comme annoncé pour la vue. Sur une face-avant, tout
+     ne se supprime pas : un décor est supprimé ; une variable locale ou globale quitte la face-avant ; une entrée, une
+     sortie en sont retirées, et se remettent par le clic droit sur la feuille, à leur place d'office. Ctrl+Z rend le
+     tout. Retirée seule, une entrée garde sa place dans son conteneur : « Remettre » la lui rend.
+263. **Ce qu'un onglet cache ne se choisit pas** : on ne déplace ni ne supprime ce qu'on ne voit pas. Changer d'onglet
+     retire de la sélection ce qui n'est plus montré ; « Tout sélectionner » prend les voisins de ce qui est choisi.
+264. **« Remettre à sa place d'office » sort un élément de son conteneur**, et « Tout remettre en place » chacun de ceux
+     des variables : la place d'office est sur la feuille. Un décor reste où on l'a mis.
+265. **Ranger et les flèches** suivent la décision 241 : les places se comparent telles qu'on les voit sur la feuille ;
+     un élément seul, posé dans un conteneur, s'y centre ; les flèches avancent d'un pas sur la grille de l'intérieur.
+266. **La fenêtre du programme prend un conteneur avec tout ce qu'il contient** : s'il est dans la zone, chaque élément
+     posé dedans vient avec lui ; s'il n'y est pas, aucun. Un élément contenu ne se juge pas à sa propre place, comptée
+     de l'intérieur. L'onglet qu'on quitte y rend le clavier, comme dans une vue (décision 229).
+267. **Ni exemple ni sujet d'aide de plus** : l'aide de la face-avant et celle de l'IHM du programme ont leurs lignes ;
+     `DemoVueOnglets` montre les mêmes conteneurs dans une vue.
+268. **Ce que le lot ne fait pas** : ce que la décision 245 écarte pour la vue ; ajouter un élément droit dans un
+     conteneur depuis un menu — il se pose sur la feuille, puis s'y dépose — ; copier ou dupliquer un conteneur, que la
+     face-avant ne sait faire d'aucun élément ; un ordre de tabulation réglé (décision 146) ; le nœud « Propriétés »,
+     mené à part, qui ne lit ni n'écrit encore l'onglet montré — sa variable le fait.
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -1169,9 +1254,15 @@ pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
   onglet (décision 230) ; le conteneur neuf qui arrive derrière (décision 234) ; le nom `classeur1` (décision 235) ; les
   libellés qui gardent l'encre de la fenêtre sur un fond réglé (décision 236). Ce que le lot ne fait pas, et qu'il peut
   demander : la décision 245.
-- La suite de sa demande du 28 décembre : le panneau et les onglets sur la face-avant d'un VI (décision 244), puis les
-  lots 5 et 6, chacun annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander d'abord quelles données ils
-  montrent — un tableau de clusters, un tableau à deux dimensions.
+- Le panneau et les onglets sur la face-avant (décisions 250 à 268), à lui montrer sous son Windows et dans Edge : le
+  clic droit sur la feuille, un élément lâché dans un panneau, la fiche des onglets, un VI qui tourne et change
+  d'onglet, la fenêtre d'un programme dont la face-avant en a ; rien de cela n'a été vu ailleurs que dans Chromium. Ce
+  qui a été choisi sans lui, et qu'il peut vouloir autrement : la variable de l'onglet prise parmi celles que la
+  face-avant montre (décision 254) ; une variable qui ne convient pas tolérée, là où une vue la refuse (décision 257) ;
+  les conteneurs derrière le reste (décision 260) ; l'entrée ou la sortie retirée, et non supprimée, avec son conteneur
+  (décision 262). Ce que le lot ne fait pas, et qu'il peut demander : la décision 268.
+- La suite de sa demande du 28 décembre : les lots 5 et 6, chacun annoncé avant d'être écrit. Pour le tableur et
+  l'arbre, lui demander d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un

@@ -33,14 +33,14 @@ import { showMenu, toast, askConfirm, askForm } from './dialogs.js';
 import { attachEditor, renderProblems, closeEditorPopups } from './editor.js';
 import { webLanguage, cssRehomed, cssLoads } from './weblang.js';
 import { helpButton } from './help.js';
-import { GRID, rectOf, initialOf } from './sheet.js';
+import { GRID, rectOf, initialOf, placeOn, originOn, innerOn, holderUnder, withHeld, outermostOf } from './sheet.js';
 import { ACTIONS, WHENS, isLatch, isPlot, isKey, hasScale, defaultPlot, onPanel, actionOf, actionsFor } from './elements.js';
 import { extraFields, formHas, lookFields, labelFields } from './elementfields.js';
 import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
 import {
   FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
-  screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, pageNodes, HOLD_DEPTH,
+  screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH,
 } from './viewsheet.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
@@ -133,32 +133,9 @@ function holdsAll(model) {
 }
 
 // Ces éléments, et tout ce qu'ils contiennent, à toute profondeur.
-function withContents(model, keys) {
-  const inside = insideOf(model);
-  const top = new Set(keys);
-  const all = new Set(keys);
-  for (const id of inside.keys()) {
-    for (let k = inside.get(id); k !== undefined; k = inside.get(k)) {
-      if (top.has(k)) {
-        all.add(id);
-        break;
-      }
-    }
-  }
-  return all;
-}
-
+const withContents = (model, keys) => withHeld(insideOf(model), keys);
 // Parmi ces éléments, ceux qu'aucun autre de la liste ne contient : ce qui est posé dans un conteneur choisi le suit.
-function outermost(model, keys) {
-  const inside = insideOf(model);
-  const all = new Set(keys);
-  return [...all].filter((id) => {
-    for (let k = inside.get(id); k !== undefined; k = inside.get(k)) {
-      if (all.has(k)) return false;
-    }
-    return true;
-  });
-}
+const outermost = (model, keys) => outermostOf(insideOf(model), keys);
 
 // L'onglet dont le canevas montre le contenu, pour des onglets : celui qu'on a cliqué, tant qu'ils l'ont ; sinon le premier.
 function shownPageOf(page, holder) {
@@ -181,45 +158,14 @@ function bringUp(page, id) {
   if (at.screen && at.screen !== screenOf(page) && screensOf(page.model).some((x) => x.id === at.screen)) page.screen = at.screen;
 }
 
-// La place d'une balise du canevas sur la feuille, en pixels du modèle, où qu'elle soit posée : pour une boîte de la
-// fenêtre, c'est sa place (rectOf) ; pour ce qui est dans un conteneur, sa place dans la fenêtre.
-function placeOf(node) {
-  let x = node.offsetLeft;
-  let y = node.offsetTop;
-  for (let p = node.offsetParent; p && p !== ui.sheet; p = p.offsetParent) {
-    x += p.offsetLeft + p.clientLeft;
-    y += p.offsetTop + p.clientTop;
-  }
-  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
-}
-// Le coin de ce dans quoi une boîte est posée : celui de la feuille, (0, 0), ou celui de l'intérieur de son conteneur.
-// La place d'un élément dans le modèle se compte de là.
-function originOf(box) {
-  const p = box.offsetParent;
-  if (!p || p === ui.sheet) return { x: 0, y: 0 };
-  const r = placeOf(p);
-  return { x: r.x + p.clientLeft, y: r.y + p.clientTop };
-}
-// L'intérieur qu'un conteneur montre sur le canevas — celui d'un panneau, celui de l'onglet montré —, où se posent les
-// boîtes de ce qu'il contient : { key, page, hold, x, y, w, h } — son nom, cet onglet ('' pour un panneau), la balise, et
-// sa place sur la feuille. Rien : la boîte n'est pas celle d'un conteneur.
-function innerOf(box) {
-  const el = els.get(box.dataset.key);
-  if (!el || el.box !== box || !holds(el.it.decor)) return null;
-  const hold = pageNodes(box).holds.find((n) => !n.hidden);
-  return hold ? { key: el.it.key, page: hold.dataset.page || '', hold, ...placeOf(hold) } : null;
-}
-// Le conteneur que vise un point de la fenêtre du navigateur : celui du dessus, parmi ceux du canevas — hors ceux qu'on
-// écarte (skip : ce qu'on déplace, et ce qu'il contient). Rien : le point vise la fenêtre.
-function holderAt(clientX, clientY, skip = () => false) {
-  for (const node of ui.sheet.getRootNode().elementsFromPoint(clientX, clientY)) {
-    const box = node.closest?.('.face-item');
-    if (!box || !ui.sheet.contains(box) || skip(box)) continue;
-    const inner = innerOf(box);
-    if (inner) return inner;
-  }
-  return null;
-}
+// Sur le canevas, ce que la feuille sait dire de ses boîtes (sheet.js, que la face-avant d'un VI partage) : la place
+// d'une balise sur la feuille, en pixels du modèle, où qu'elle soit posée ; le coin d'où se compte la place d'une boîte —
+// celui de la fenêtre, ou celui de l'intérieur de son conteneur — ; l'intérieur qu'un conteneur montre ({ key, page, hold,
+// x, y, w, h }) ; et le conteneur que vise un point de la fenêtre du navigateur — hors ceux qu'on écarte (skip).
+const placeOf = (node) => placeOn(ui.sheet, node);
+const originOf = (box) => originOn(ui.sheet, box);
+const innerOf = (box) => innerOn(ui.sheet, els, box);
+const holderAt = (clientX, clientY, skip) => holderUnder(ui.sheet, els, clientX, clientY, skip);
 
 // Ce que le canevas montre : les éléments de cet écran, et ceux qui sont sur tous — ceux qui ne disent pas le leur, ou
 // qui en nomment un que la vue n'a pas (le cœur les montre partout, et le dit). Ce qui est posé dans un panneau ou dans

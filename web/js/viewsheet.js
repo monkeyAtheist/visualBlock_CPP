@@ -28,7 +28,7 @@
 import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
-import { historyOf } from './sheet.js';
+import { historyOf, holds, holdersOf, holderNode, holdFor } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
@@ -44,76 +44,9 @@ export const DECORS = {
 };
 export const isDecor = (kind) => kind in DECORS;
 export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
-export const holds = (kind) => kind === 'panel' || kind === 'tabs';
-
-// Les onglets d'un élément « tabs » : ceux qui ont un nom, une fois chacun, dans l'ordre — le premier est celui qu'on
-// voit au départ.
-export function pagesOf(item) {
-  const seen = new Set();
-  return (Array.isArray(item?.pages) ? item.pages : []).filter((p) => {
-    if (!p || typeof p.id !== 'string' || !p.id || seen.has(p.id)) return false;
-    seen.add(p.id);
-    return true;
-  });
-}
-// L'onglet où est un élément posé dans des onglets : celui qu'il dit, s'ils l'ont ; sinon le premier. '' : ils n'en ont
-// aucun, et tout ce qu'ils contiennent est sur leur seul contenu.
-export function pageIn(item, holder) {
-  const pages = pagesOf(holder);
-  return (pages.find((p) => p.id === item?.page) || pages[0])?.id || '';
-}
-// Où est la barre d'onglets : en haut (d'office), en bas, à gauche, à droite, ou cachée (« none »).
-export const SIDES = ['top', 'bottom', 'left', 'right', 'none'];
-export const sideOf = (item) => (SIDES.includes(item?.side) ? item.side : 'top');
-
-// Un conteneur peut en contenir un autre, jusqu'à cette profondeur : un élément a huit conteneurs au plus autour de lui.
-export const HOLD_DEPTH = 8;
-
-// Ce qui contient chaque élément : nom de l'élément -> nom de son conteneur. Un élément qui ne dit rien (« in »), qui
-// nomme un élément qu'on n'a pas, ou qui n'est ni un panneau ni des onglets, est dans la fenêtre. Deux règles gardent
-// un arbre, quoi que dise le modèle, et le cœur a les mêmes (src/view.cpp) : dans l'ordre de la liste, l'élément qui
-// fermerait une boucle (a dans b, b dans a) reste dans la fenêtre ; puis, de la fenêtre vers le fond, celui qui aurait
-// plus de huit conteneurs autour de lui y revient, avec ce qu'il contient.
-export function holdersOf(items) {
-  const byId = new Map();
-  for (const item of Array.isArray(items) ? items : []) {
-    if (item && typeof item === 'object' && typeof item.id === 'string' && item.id && !byId.has(item.id)) byId.set(item.id, item);
-  }
-  const inside = new Map();
-  for (const [id, item] of byId) {
-    const to = item.in;
-    if (typeof to !== 'string' || !holds(byId.get(to)?.kind)) continue;
-    let k = to;
-    while (k !== undefined && k !== id) k = inside.get(k);
-    if (k === undefined) inside.set(id, to);
-  }
-  const depth = new Map();
-  for (const start of [...inside.keys()]) {
-    const chain = [];
-    let k = start;
-    while (inside.has(k) && !depth.has(k)) {
-      chain.push(k);
-      k = inside.get(k);
-    }
-    let d = depth.get(k) || 0;
-    for (const id of chain.reverse()) {
-      d += 1;
-      if (d > HOLD_DEPTH) {
-        inside.delete(id);
-        d = 0;
-      }
-      depth.set(id, d);
-    }
-  }
-  return inside;
-}
-// Les conteneurs d'un élément, du plus proche au plus lointain (inside : ce que rend holdersOf).
-export function holdChain(inside, id) {
-  const chain = [];
-  for (let k = inside.get(id); k !== undefined; k = inside.get(k)) chain.push(k);
-  return chain;
-}
-
+// Un panneau, des onglets : ce qu'une vue et une face-avant en ont en commun — ce qui contient quoi, leur dessin, l'onglet
+// montré — est dans sheet.js ; qui dessine une vue le prend ici.
+export { holds, pagesOf, pageIn, SIDES, sideOf, HOLD_DEPTH, holdersOf, holdChain, pageNodes, shownPage, showPage, dressHolder } from './sheet.js';
 // Les écrans d'un modèle : ceux qui ont un nom, dans l'ordre. Aucun : la vue n'a qu'un écran, qui ne se nomme pas.
 export const screensOf = (model) => (Array.isArray(model?.screens) ? model.screens.filter((x) => x && typeof x.id === 'string' && x.id) : []);
 // Un élément se voit-il sur cet écran ? Celui qui ne dit pas son écran se voit sur tous ; sans écran donné, tout se voit.
@@ -250,31 +183,13 @@ export function sizeOf(it) {
   return defaultSize(it.type, it.control, it.style, it.props);
 }
 
-// Le titre d'un panneau, quand il en a un : une barre, en haut.
-const panelTitle = (item) => (item.text ? h('div', { class: 'fd-panel-title' }, String(item.text)) : null);
-// Ce que porte le bouton d'un onglet : son titre, à défaut son nom.
-const pageTitle = (p) => (typeof p.title === 'string' && p.title ? p.title : p.id);
-
 // Le corps d'un décor.
 function decorNode(it, o) {
   const item = it.item;
   if (it.decor === 'frame') return h('div', { class: 'fd fd-frame' }, item.text ? h('span', { class: 'fd-title' }, item.text) : null);
-  // Un panneau : son titre, puis ce qu'il contient (« fd-hold » : c'est là que se posent les boîtes de ses éléments).
-  if (it.decor === 'panel') return h('div', { class: 'fd fd-panel' }, panelTitle(item), h('div', { class: 'fd-hold' }));
-  if (it.decor === 'tabs') {
-    // Des onglets : la barre, un bouton par onglet (data-onglet), et un contenu par onglet (data-page), dont un seul se
-    // voit — celui que dit o.page(nom des onglets), s'ils l'ont ; sinon le premier.
-    const pages = pagesOf(item);
-    const wanted = o.page ? o.page(it.key) : '';
-    const shown = (pages.find((p) => p.id === wanted) || pages[0])?.id || '';
-    return h('div', { class: 'fd fd-tabs at-' + sideOf(item) },
-      h('div', { class: 'fd-tabs-strip', role: 'tablist' }, pages.length ? pages.map((p) => h('button', {
-        type: 'button', class: 'fd-tab' + (p.id === shown ? ' on' : ''), role: 'tab', 'aria-selected': p.id === shown ? 'true' : 'false', dataset: { onglet: p.id },
-      }, pageTitle(p))) : h('span', { class: 'fd-tabs-none' }, 'Onglets')),
-      h('div', { class: 'fd-tabs-body' }, (pages.length ? pages : [{ id: '' }]).map((p) => h('div', {
-        class: 'fd-hold', role: pages.length ? 'tabpanel' : null, hidden: p.id !== shown, dataset: { page: p.id },
-      }))));
-  }
+  // Un panneau, des onglets : dessinés comme sur une face-avant (sheet.js). D'onglets, un seul contenu se voit — celui que
+  // dit o.page(nom des onglets), s'ils l'ont ; sinon le premier.
+  if (holds(it.decor)) return holderNode(it.decor, item, o.page ? o.page(it.key) : '');
   if (movesScreen(it.decor)) {
     // screens : les écrans de la vue ; screen : celui qu'on voit. Chaque onglet, chaque bouton dit où il mène (data-vers).
     const screens = Array.isArray(o.screens) ? o.screens : [];
@@ -355,57 +270,6 @@ function bodyOf(it, o) {
 
 // Ce qu'un élément dessiné suit : un graphe, sa variable et celles qu'il trace avec elle.
 const sourcesOf = (it, handle, o) => (handle?.graph && !it.loose ? [it.v.id, ...moreOf(it, o.variables, o.fields).map((v) => v.id)] : null);
-
-// Où se posent, dans la boîte d'un conteneur, les boîtes de ce qu'il contient : le contenu d'un panneau ; ceux d'onglets,
-// un par onglet (data-page), dans l'ordre.
-const holdNodes = (box) => [...box.querySelectorAll(':scope > .fd-panel > .fd-hold, :scope > .fd-tabs > .fd-tabs-body > .fd-hold')];
-// Celui où va cet élément (member), d'après ce que dit son conteneur (holder, un élément du modèle).
-function holdFor(box, holder, member) {
-  const nodes = holdNodes(box);
-  return (holder.kind === 'tabs' ? nodes.find((n) => n.dataset.page === pageIn(member, holder)) : nodes[0]) || null;
-}
-
-// Les boutons de la barre d'onglets d'une boîte, et ses contenus : { tabs, holds }, dans l'ordre des onglets.
-export const pageNodes = (box) => ({ tabs: [...box.querySelectorAll(':scope > .fd-tabs > .fd-tabs-strip > .fd-tab')], holds: holdNodes(box) });
-// L'onglet que montre la boîte d'onglets ('' : elle n'en a pas).
-export const shownPage = (box) => holdNodes(box).find((n) => !n.hidden)?.dataset.page || '';
-// Montre un onglet : son contenu se voit, les autres sont cachés, et son bouton est marqué. Rend le contenu qui vient
-// d'être caché et celui qui vient d'être montré ({ left, came } ; rien si la boîte n'a pas cet onglet, ou le montre déjà).
-export function showPage(box, id) {
-  const { tabs, holds: nodes } = pageNodes(box);
-  const came = nodes.find((n) => n.dataset.page === id);
-  if (!came || !came.hidden) return null;
-  const left = nodes.find((n) => !n.hidden) || null;
-  for (const n of nodes) n.hidden = n !== came;
-  for (const tab of tabs) {
-    const here = tab.dataset.onglet === id;
-    tab.classList.toggle('on', here);
-    tab.setAttribute('aria-selected', here ? 'true' : 'false');
-  }
-  return { left, came };
-}
-
-// Refait ce qu'un conteneur dessine de lui-même — le titre d'un panneau, la barre d'onglets, son état et son apparence —
-// sans toucher à ce qu'il contient. box : sa boîte ; item : l'élément du modèle, tel qu'il est à présent ; o : comme pour
-// drawView (editing).
-export function dressHolder(box, item, o = {}) {
-  const body = box.querySelector(':scope > .fd-panel, :scope > .fd-tabs');
-  if (body?.classList.contains('fd-panel')) {
-    const had = body.querySelector(':scope > .fd-panel-title');
-    const title = panelTitle(item);
-    if (had && title) had.replaceWith(title);
-    else if (title) body.prepend(title);
-    else had?.remove();
-  } else if (body) {
-    for (const side of SIDES) body.classList.toggle('at-' + side, side === sideOf(item));
-    const pages = pagesOf(item);
-    for (const tab of pageNodes(box).tabs) {
-      const p = pages.find((x) => x.id === tab.dataset.onglet);
-      if (p) tab.textContent = pageTitle(p);
-    }
-  }
-  applyLook(box, item, { editing: !!o.editing });
-}
 
 // Dessine les éléments sur la feuille, chacun à sa place, dans l'ordre du modèle : le dernier est dessus — sauf un cadre,
 // qui reste derrière ce qu'il entoure. Ce qui est dans un panneau ou dans des onglets est dessiné avec eux, à leur rang,

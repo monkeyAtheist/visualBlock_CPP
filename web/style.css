@@ -2321,11 +2321,16 @@ button.insp-pin.pick:hover { background: var(--panel-2); }
 }
 .face-item { position: absolute; box-sizing: border-box; z-index: 1; }
 .face-item.decor-frame { z-index: 0; }
+/* Sur une face-avant, un panneau et des onglets sont derrière ce qui est posé sur la feuille, comme un cadre : les
+   décors y sont dessinés après les éléments des variables. Dans une vue, l'ordre est celui du modèle. */
+.face-item.decor-panel:not(.vue-item), .face-item.decor-tabs:not(.vue-item) { z-index: 0; }
 .face-item.sized > .fe, .face-item.sized > .fd { height: 100%; }
 .face-sheet:not(.editing) .face-item.decor { pointer-events: none; }
 .face-sheet.editing .face-item { cursor: move; outline: 1px dashed transparent; outline-offset: 4px; }
 .face-sheet.editing .face-item:hover { outline-color: var(--slate-2); }
 .face-sheet.editing .face-item.selected { outline: 2px solid var(--hi); }
+/* Le conteneur visé pendant qu'on déplace un élément : le lâcher l'y fait entrer. */
+.face-sheet.editing .face-item.face-into { outline: 2px dashed var(--hi); outline-offset: 1px; }
 /* Le cadre de sélection tracé sur le fond de la feuille, en « Modifier » : celui du diagramme (.marquee). */
 .face-band { position: absolute; z-index: 4; border: 1px dashed var(--ink); background: rgba(var(--veil), 0.06); pointer-events: none; }
 .face-sheet.editing .face-item > .fe, .face-sheet.editing .face-item > .fd { pointer-events: none; }

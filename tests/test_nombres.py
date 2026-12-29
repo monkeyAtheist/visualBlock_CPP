@@ -810,6 +810,6 @@ def test_format_26(tmp_path):
         for n in (node("n1", "const.i32", 0, 0, value=1), node("n1", "const.f64", 0, 0, value=1), node("n1", "num.to_u8", 0, 0), node("n1", "bits.and", 0, 0)):
             assert save({"diagram": {"nodes": [n], "wires": []}}) == 200 and lu() < 25, n
     with open(os.path.join(d, "Main.vi.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": 47, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 46 : la structure d'événements
+        json.dump({"format": 49, "description": "", "diagram": {"nodes": [], "wires": []}}, f)   # 48 : un panneau, des onglets sur la face-avant
     code, out = cli("check", d)
     assert "plus récent que cette version de l'outil" in out, out

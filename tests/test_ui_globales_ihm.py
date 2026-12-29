@@ -103,7 +103,8 @@ def test_poser_une_globale_sur_la_face_avant(app):
     expect(page.locator('.face-empty [data-key="face-globals"]')).to_have_text(
         "Ou posez ici une variable globale du projet, en commande ou en indicateur : un clic droit sur la feuille.")
     entrees, sous = menu_de_la_feuille(page)
-    assert entrees == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un graphe déroulant", "Ajouter un graphe", "Ajouter un graphe de signal", "Ajouter un graphe XY",
+    assert entrees == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets",       # un panneau, des onglets : format 48
+                       "Ajouter un graphe déroulant", "Ajouter un graphe", "Ajouter un graphe de signal", "Ajouter un graphe XY",
                        "Poser une variable globale en indicateur", "Poser une variable globale en commande", "Tout remettre en place"], entrees
     assert sous["indicateur"] == [["consigne", "flottant (DBL)"], ["mesure", "flottant (DBL)"], ["arrêt", "booléen"], ["limite", "constante"], ["tours", "entier (I32)"],
                                   ["titre", "chaîne"]]

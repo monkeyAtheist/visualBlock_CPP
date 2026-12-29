@@ -558,8 +558,8 @@ def test_poser_depuis_la_face_avant(app):
     s = box_of(page.locator(".face-sheet"))
     page.mouse.click(s["x"] + 300, s["y"] + 30, button="right")
     lignes = page.locator(".menu .menu-item").all_inner_texts()
-    assert [t.split("\n")[0] for t in lignes[:6]] == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un graphe déroulant", "Ajouter un graphe", "Ajouter un graphe de signal",
-                                                    "Ajouter un graphe XY"], lignes
+    assert [t.split("\n")[0] for t in lignes[:8]] == ["Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets", "Ajouter un graphe déroulant",
+                                                    "Ajouter un graphe", "Ajouter un graphe de signal", "Ajouter un graphe XY"], lignes
     page.locator(".menu .menu-item", has_text="Ajouter un graphe déroulant").click()
     expect(page.locator(".toast")).to_contain_text("Son écriture est posée sur le diagramme")
     expect(page.locator(".face-sheet")).to_have_class(re.compile(r"\bediting\b"))

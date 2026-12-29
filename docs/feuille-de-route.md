@@ -184,7 +184,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.1 | Cadrans, barres, interrupteurs : le cadran à aiguille, le bouton rotatif, la barre graduée ou debout, le réservoir, le thermomètre, le grand afficheur, les interrupteurs à bascule et à levier, le bouton lumineux, le voyant carré ; les zones de couleur et le repère d'une échelle | **fait le 28 décembre, dans `main` le soir même, sans numéro de version encore** (`DemoTableauDeBord`) |
 | 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, sur une branche, sans numéro de version encore** |
-| 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre pour la vue web, sur une branche, sans numéro de version encore** (`DemoVueOnglets`) ; à faire sur la face-avant d'un VI |
+| 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), sur une branche, sans numéro de version encore** ; la fenêtre de bureau, menée à part, ne les dessine pas encore |
 | 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
 | 5.6 | Un tableur et un arbre | à faire |
 
@@ -194,8 +194,8 @@ part de ce lot : le VI de rappel, la boucle d'événements, les nœuds de propri
 bureau (SDL).
 
 **Contenu.**
-- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1). Restent le panneau et les onglets sur la
-  face-avant (lot 5.4 ; la vue web les a depuis le 29 décembre : lot 6), la table (un tableau de clusters réglé case
+- Éléments : le cadran, le réservoir et le thermomètre sont faits (lot 5.1) ; le panneau et les onglets aussi, dans
+  une vue web et sur la face-avant (lot 5.4, le 29 décembre). Restent la table (un tableau de clusters réglé case
   par case : lot 5.6), l'image (le type image de la 0.50 montré pour de bon), le son ; l'ordre de tabulation sur la
   face-avant (la vue web l'a depuis le 27 décembre : lot 6, étape 3 ; l'alignement et la répartition, eux, y sont depuis
   le lot 5.2). Notés en faisant le lot 5.1, et qu'il n'a pas demandés : des formes pour une énumération (des boutons
@@ -209,7 +209,9 @@ bureau (SDL).
   celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les deux autres réponses de la
   carte du 29 décembre — ; un conteneur dont le contenu défile ; un élément sur plusieurs onglets ; un onglet grisé ou
   caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on ajoute ou qu'on réordonne pendant
-  l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu.
+  l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu. Et, pour la
+  face-avant : un élément ajouté droit dans un conteneur depuis le menu de la feuille ; copier ou dupliquer un
+  conteneur ; une variable locale qui dit l'onglet sans être posée ; un exemple qui montre une face-avant à conteneurs.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -229,12 +231,15 @@ plusieurs éléments) ; `tests/test_ui_apparence.py` dessine chaque forme avec c
 `applyLook` (`web/js/elements.js`) pose le tout sur un élément et se rappelle : c'est ce que le lot 4 appellera pour
 changer un réglage depuis le diagramme.
 Un conteneur : ses deux décors et ses clés sont dans la table (`panel`, `tabs` ; `in`, `page`, `pages`, `side`) ; il se
-dessine dans `web/js/viewsheet.js` (`decorNode`, `drawView`, `dressHolder`) et `web/style.css` (« Un panneau, des
-onglets »), vit dans `web/js/vue.js` (`startTabs`), se lit dans `src/view.cpp` (`readHolders`), et ses gestes sont dans
-`web/js/designer.js` ; `tests/test_vue_conteneurs.py` et `tests/test_ui_vue_conteneurs.py` le tiennent, mesures de
-l'intérieur comprises (`docs/architecture.md` § 4, « Panneau, onglets »). Pour la face-avant, qui reste à faire : le
-dessin est à partager avec `web/js/sheet.js`, sans module de plus dans la page d'un programme ; le modèle se lit dans le
-fichier du VI, dont le format monte (`.claude/skills/format-vi/SKILL.md`) ; les gestes vont dans `web/js/face.js`.
+dessine dans `web/js/sheet.js` (`holderNode`, `holdFor`, `dressHolder`, que `web/js/viewsheet.js` réexporte ; `drawView`
+pour une vue, `fillSheet` pour une face-avant) et `web/style.css` (« Un panneau, des onglets ») ; il vit dans
+`web/js/vue.js` (`startTabs`) pour une vue, dans `web/js/sheet.js` (`wireTabs`, `holdTabs`) pour une face-avant ; il se
+lit dans `src/view.cpp` (`readHolders`) et, pour une face-avant, dans `src/model.cpp` (`settlePanelHolders` : le format
+48 des VI) ; ses gestes sont dans `web/js/designer.js` et dans `web/js/face.js`. Quatre suites le tiennent, mesures de
+l'intérieur comprises (`docs/architecture.md` § 4, « Panneau, onglets ») : `tests/test_vue_conteneurs.py`,
+`tests/test_ui_vue_conteneurs.py`, `tests/test_face_conteneurs.py`, `tests/test_ui_face_conteneurs.py`. Sur une
+face-avant, la variable de l'onglet montré est `pageVar`, et non `var` (§ 4, « Un panneau, des onglets sur la
+face-avant »).
 
 **À lui demander.** L'ordre des lots 5.5 et 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
 de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : sa réponse à la carte du 29
@@ -246,7 +251,10 @@ la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5
 lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce
 qui lui était annoncé. Et ce que le lot 5.4 a choisi (décisions 220 à 245) : un élément sur un seul onglet ; rien ne
 défile dans un conteneur, et ce qui dépasse est coupé ; un conteneur neuf arrive derrière ce qui est dessiné ; l'ordre
-de tabulation réglé onglet par onglet ; « classeur », le nom donné à des onglets.
+de tabulation réglé onglet par onglet ; « classeur », le nom donné à des onglets. Et, pour la face-avant (décisions 250
+à 268) : la variable de l'onglet montré se prend parmi celles que la face-avant montre ; supprimer un conteneur retire
+de la face-avant ses entrées et ses sorties, qui se remettent par le menu ; un conteneur passe derrière les éléments
+de la feuille.
 
 ### Lot 6 — la vue web
 

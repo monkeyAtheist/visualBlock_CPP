@@ -85,6 +85,10 @@ même fenêtre, après la 0.62).
 docs/vue-onglets.png : l'onglet « Vue web » de DemoVueOnglets : dans la fenêtre du canevas, le panneau « Réglages » et les
 onglets, « Mesures » dessiné ; les onglets choisis, leur fiche — leurs onglets, la place de leur barre, la variable de l'onglet
 montré — et la section « Conteneurs » de la palette (un panneau, des onglets, après la 0.62).
+docs/face-onglets.png : la face-avant d'un projet écrit pour la capture, « Atelier », en mode « Modifier », après une exécution :
+le panneau « Réglages » et ses commandes, des onglets qui montrent « Mesures » et sa courbe ; les onglets choisis, leur fiche —
+l'onglet montré, son titre, son nom, la place de la barre, la variable de l'onglet montré (un panneau, des onglets sur la
+face-avant, après la 0.62).
 docs/tableau-de-bord.png : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue sombre : le cadran du régime,
 l'aiguille au bord de sa zone rouge, la vitesse et la température en grands chiffres, la barre à seuil, le réservoir, le
 bouton rotatif de la consigne, le bouton lumineux, l'interrupteur à bascule, le voyant carré (après la 0.62).
@@ -118,10 +122,11 @@ from playwright.sync_api import sync_playwright
 
 from harness import ROOT, Server, chromium_des_essais
 from test_core import make_project, node, wire
-from test_ui import center, new_project, pin, place, unfold
+from test_face_avant import projet
+from test_ui import activate, center, new_project, open_vi, pin, place, unfold
 from test_ui_structures import at, drag, set_value, spot
 from test_ui_traversee import drop, pull
-from test_variables import const, rd, var
+from test_variables import const, rd, var, wr
 
 workspace = "/tmp/filaire/workspace"
 shutil.rmtree("/tmp/filaire", ignore_errors=True)
@@ -148,6 +153,39 @@ def show(page, project, vi="Main"):
     page.locator(f'.tree-row.project[data-project="{project}"]').click(button="right")
     page.locator(".menu-item", has_text="Définir comme projet actif").click()
     page.locator(f'.tree-row.vi[data-project="{project}"][data-vi="{vi}"]').first.click()
+
+
+def atelier():
+    """Le VI de la capture d'une face-avant à conteneurs : tension = consigne × gain à chaque tour, vingt millisecondes par
+    tour, jusqu'à « arrêter ». Sa face-avant : le panneau « Réglages » et ses quatre commandes ; des onglets dont « onglet »,
+    une commande de texte, dit celui qu'on voit — la courbe sur « Mesures », le compte des tours sur « Journal », un texte
+    sur « Aide »."""
+    interieur = ([
+        rd("rc", "v1", 40, 40), rd("rg", "v2", 40, 100), node("mu", "num.mul", 200, 50), wr("wt", "v5", 340, 54),
+        node("inc", "num.inc", 40, 180), wr("wn", "v6", 200, 184), rd("ra", "v3", 200, 260),
+        node("c", "const.i32", 40, 330, value=20), node("at", "time.wait", 200, 320),
+    ], [
+        wire(1, ("rc", "out"), ("mu", "x")), wire(2, ("rg", "out"), ("mu", "y")), wire(3, ("mu", "out"), ("wt", "in")),
+        wire(4, ("L", "i"), ("inc", "x")), wire(5, ("inc", "out"), ("wn", "in")),
+        wire(6, ("ra", "out"), ("L", "stop")), wire(7, ("c", "out"), ("at", "ms")),
+    ])
+    boucle = {"id": "L", "type": "while", "x": 40, "y": 40, "w": 520, "h": 420, "tunnels": [], "frames": [{"nodes": interieur[0], "wires": interieur[1]}]}
+    variables = [var("v1", "consigne", "f64", "in", 5), var("v2", "gain", "f64", "in", 1), var("v3", "arrêter", "bool", "in", False),
+                 var("v4", "onglet", "string", "in", ""), var("v5", "tension", "f64", "out", 0), var("v6", "tours", "i32", "out", 0)]
+    elements = [
+        {"id": "d1", "kind": "panel", "x": 30, "y": 30, "w": 250, "h": 320, "text": "Réglages"},
+        {"var": "v1", "in": "d1", "x": 20, "y": 20, "style": "slider", "min": 0, "max": 10, "unit": "V", "digits": 2},
+        {"var": "v2", "in": "d1", "x": 20, "y": 90, "min": 0, "max": 5, "digits": 2},
+        {"var": "v4", "in": "d1", "x": 20, "y": 150, "w": 200},
+        {"var": "v3", "in": "d1", "x": 20, "y": 220, "style": "button", "action": "latch-release", "text": "Arrêter"},
+        {"id": "d2", "kind": "tabs", "x": 300, "y": 30, "w": 500, "h": 320, "pageVar": "v4",
+         "pages": [{"id": "mesures", "title": "Mesures"}, {"id": "journal", "title": "Journal"}, {"id": "aide", "title": "Aide"}]},
+        {"var": "v5", "in": "d2", "page": "mesures", "x": 20, "y": 20, "w": 460, "h": 250, "style": "chart", "label": "tension au fil des tours",
+         "yLabel": "tension (V)", "history": 300},
+        {"var": "v6", "in": "d2", "page": "journal", "x": 20, "y": 20},
+        {"id": "d3", "kind": "text", "in": "d2", "page": "aide", "x": 20, "y": 20, "text": "Réglez la consigne : la courbe la suit."},
+    ]
+    return [boucle], [], variables, elements
 
 
 def sans_cartouche(page):
@@ -1150,6 +1188,43 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     out = os.path.join(ROOT, "docs", "vue-onglets.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
+    # Un panneau, des onglets sur une face-avant (après la 0.62, format 48) : un projet écrit pour la capture, « Atelier ». Le VI
+    # tourne un instant — la consigne montée d'une marche, que la courbe suit —, puis s'arrête ; en « Modifier », un clic sur
+    # l'onglet « Mesures » choisit les onglets : leur fiche dit l'onglet montré, son titre, son nom, la place de leur barre et
+    # la variable de l'onglet montré, « onglet », qui a reçu le nom de celui qu'on voit. Deux pixels par point.
+    projet(srv.workspace, {"Main": atelier()}, nom="Atelier")
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    actif = editeur.locator(".tree-row.project.current").get_attribute("data-project")
+    if actif != "Atelier":
+        activate(editeur, "Atelier")
+    open_vi(editeur, "Main", project="Atelier")
+    editeur.keyboard.press("Control+e")
+    editeur.locator("#face").wait_for()
+    pose = lambda cle: editeur.locator(f'.face-item[data-key="{cle}"]')     # noqa: E731
+    editeur.locator("#face-run").click()
+    editeur.locator("#face-state", has_text="En cours").wait_for(timeout=120000)
+    editeur.wait_for_timeout(900)
+    pose("v:v1").locator("input[type=range]").fill("8")
+    editeur.wait_for_timeout(1200)
+    pose("v:v3").locator(".fe-key").click()
+    editeur.locator("#face-state", has_text="Terminé").wait_for(timeout=30000)
+    editeur.locator("#face-edit").click()
+    editeur.locator(".face-sheet.editing").wait_for()
+    pose("d:d2").locator('.fd-tab[data-onglet="mesures"]').click()
+    editeur.locator('#inspector [data-key="fa-pages-var"]').wait_for()
+    editeur.locator('#inspector [data-key="fa-pages-count"]').evaluate("(n) => n.scrollIntoView({ block: 'start' })")     # la fiche, à ses onglets
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "face-onglets.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Le projet de la capture s'en va, et le projet actif redevient celui d'avant : les captures qui suivent ne le voient pas.
+    if actif != "Atelier":
+        activate(editeur, actif)
+    editeur.close()
+    shutil.rmtree(os.path.join(srv.workspace, "Atelier"))
     # Les éléments d'un tableau de bord (après la 0.62) : la fenêtre du programme DemoTableauDeBord pendant qu'il tourne, une vue
     # sombre — le cadran du régime, ses graduations et sa zone rouge ; la vitesse et la température en grands chiffres ; la
     # barre à seuil, son repère ; le réservoir ; et, sous eux, le bouton rotatif de la consigne, le bouton lumineux,

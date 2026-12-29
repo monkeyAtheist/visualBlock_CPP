@@ -23,7 +23,7 @@
 
 import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
-import { toWire, fromWire, initialOf, historyOf, rectOf } from './sheet.js';
+import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard } from './sheet.js';
 import { viewItems, drawView, dressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage } from './viewsheet.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
@@ -115,40 +115,7 @@ async function loadOwn(own) {
 // ------------------------------------------------------------------------------------------------------------------
 
 // Un écran qui s'en va, un onglet qu'on quitte : un bouton qu'on y tenait est relâché, et ce qui y avait le clavier le
-// perd — une saisie en cours est validée, comme chaque fois qu'un champ perd le clavier. Le clavier n'est alors donné à
-// rien : la touche Tab qui suit prend le premier élément de ce que la fenêtre montre dans l'ordre de tabulation (Maj+Tab,
-// le dernier). Rend leave(nœud), à appeler sur ce qui va être caché.
-function keepKeyboard() {
-  let lost = false;               // ce qui avait le clavier est parti, et rien ne l'a repris depuis
-  const leave = (node) => {
-    for (const button of node.querySelectorAll('button')) button.dispatchEvent(new Event('pointercancel'));
-    if (node.contains(document.activeElement)) {
-      document.activeElement.blur();
-      lost = true;
-    }
-  };
-  // Ce qui prend le clavier dans la fenêtre, dans l'ordre de la touche Tab : ce qui a un rang d'abord, du plus petit au
-  // plus grand, puis le reste dans l'ordre de la page.
-  const tabStops = () => {
-    const nodes = [...document.querySelectorAll('input, select, textarea, button, a[href], [tabindex]')]
-      .filter((n) => n.tabIndex >= 0 && !n.disabled && !n.closest('[inert]') && n.getClientRects().length);
-    return [...nodes.filter((n) => n.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...nodes.filter((n) => n.tabIndex === 0)];
-  };
-  // Sans cela, chaque navigateur repartirait d'où il l'entend — de la place, dans la page, de ce qui vient d'être caché.
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !lost || e.ctrlKey || e.altKey || e.metaKey) return;
-    lost = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const stops = tabStops();
-    const node = e.shiftKey ? stops[stops.length - 1] : stops[0];
-    if (!node) return;
-    e.preventDefault();
-    node.focus();
-  });
-  document.addEventListener('focusin', () => { lost = false; });
-  document.addEventListener('pointerdown', () => { lost = false; }, true);
-  return leave;
-}
+// perd — c'est keepKeyboard (sheet.js), que la fenêtre d'une face-avant a aussi pour ses onglets.
 
 // Ce que dit une variable liée à l'écran montré, ou à l'onglet montré : un nombre, le rang dans la liste à partir de 0,
 // ou un texte, le nom. ids : les noms, dans l'ordre. Rend { wireOf(nom) : ce qu'elle vaut pour lui, telle qu'elle
