@@ -1,0 +1,22 @@
+{
+  "format": 2,
+  "window": {"title": "Banc de mesure", "w": 840, "h": 550, "fit": "scale", "end": "close", "stop": "v5", "kind": "desktop"},
+  "items": [
+    {"id": "titre", "kind": "label", "x": 20, "y": 14, "text": "Banc de mesure", "size": 20},
+    {"id": "commandes", "kind": "frame", "x": 20, "y": 60, "w": 250, "h": 410, "text": "Commandes"},
+    {"id": "mesures", "kind": "frame", "x": 290, "y": 60, "w": 530, "h": 410, "text": "Mesures"},
+    {"id": "operateur", "kind": "text", "var": "v9", "x": 40, "y": 90, "w": 210},
+    {"id": "consigne", "kind": "slider", "var": "v1", "x": 40, "y": 160, "w": 210, "min": 0, "max": 10, "unit": "V", "digits": 2},
+    {"id": "tolerance", "kind": "field", "var": "v2", "x": 40, "y": 230, "min": 0, "max": 1, "unit": "V", "digits": 2},
+    {"id": "perturbation", "kind": "switch", "var": "v3", "x": 40, "y": 300, "onText": "forte", "offText": "faible"},
+    {"id": "relever", "kind": "button", "var": "v4", "x": 40, "y": 370, "w": 210, "text": "Relever"},
+    {"id": "arreter", "kind": "button", "var": "v5", "x": 40, "y": 418, "w": 210, "text": "Arrêter"},
+    {"id": "tension", "kind": "field", "var": "v6", "x": 310, "y": 90, "unit": "V", "digits": 3},
+    {"id": "voyant", "kind": "led", "var": "v7", "x": 480, "y": 90, "color": "green", "onText": "oui", "offText": "non"},
+    {"id": "courbe", "kind": "chart", "var": "v10", "x": 310, "y": 160, "w": 340, "h": 230, "label": "tension au fil des mesures", "yLabel": "tension (V)", "history": 300},
+    {"id": "barre", "kind": "bar", "var": "v12", "x": 310, "y": 404, "w": 340, "min": 0, "max": 1, "unit": "V", "digits": 2},
+    {"id": "releves", "kind": "list", "var": "v8", "x": 670, "y": 90, "w": 130, "h": 360, "digits": 3},
+    {"id": "ecart", "kind": "field", "var": "v11", "x": 40, "y": 486, "unit": "V", "digits": 3},
+    {"id": "tours", "kind": "field", "var": "v13", "x": 220, "y": 486}
+  ]
+}

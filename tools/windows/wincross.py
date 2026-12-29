@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compile pour Windows (MinGW-w64 croisé) le programme généré dans <projet>/build/gen, comme le ferait l'outil sous Windows :
 chaque .cpp en objet, puis l'édition de liens (-static, -mwindows pour un programme à IHM, les bibliothèques de Windows que
-ses fichiers demandent). Rend le chemin de l'exécutable.
+ses fichiers demandent). Un programme à fenêtre de bureau (desktop_transport.cpp) prend en plus les sources de Dear ImGui
+et la SDL3 du dossier tiers/ de Filaire. Rend le chemin de l'exécutable.
 
     wincross.py <dossier du projet> <nom de l'exe> [--O0]
 """
@@ -9,6 +10,14 @@ import os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 GXX = "x86_64-w64-mingw32-g++"
+# Les bibliothèques tierces d'un programme à fenêtre de bureau (tiers/LISEZ-MOI.md), comme src/tiers.cpp et
+# src/toolchain.cpp les donnent au compilateur.
+TIERS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tiers")
+IMGUI = ["imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "backends/imgui_impl_sdl3.cpp", "backends/imgui_impl_sdlrenderer3.cpp"]
+BUREAU = ["-DIMGUI_DISABLE_DEMO_WINDOWS", "-DIMGUI_DISABLE_DEBUG_TOOLS", "-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS", "-DIMGUI_DISABLE_WIN32_FUNCTIONS",
+          "-isystem", os.path.join(TIERS, "imgui"), "-isystem", os.path.join(TIERS, "imgui", "backends"), "-isystem", os.path.join(TIERS, "sdl3", "include")]
+SDL = [os.path.join(TIERS, "sdl3", "mingw-x86_64", "libSDL3.a"), "-lkernel32", "-luser32", "-lgdi32", "-lwinmm", "-limm32", "-lole32", "-loleaut32", "-lversion", "-luuid",
+       "-ladvapi32", "-lsetupapi", "-lshell32"]
 
 
 def cross(projet, exe, opt="-O1", jobs=2, flags=()):
@@ -26,15 +35,22 @@ def cross(projet, exe, opt="-O1", jobs=2, flags=()):
     mains = [f for f in sources if f == "main.cpp" or f.endswith("_main.cpp")]
     garde = "main.cpp" if not exe.startswith("face_") else exe + "_main.cpp"
     sources = [f for f in sources if f not in mains or f == garde]
+    # Une fenêtre de bureau : ses en-têtes pour tout le programme, et les sources de Dear ImGui avec les siennes.
+    bureau = "desktop_transport.cpp" in sources
+    if bureau:
+        flags = (*flags, *BUREAU)
 
     def un(src):
-        sien = src.startswith("blocs/")
-        obj = os.path.join(out, "obj", ("blocs_" if sien else "") + os.path.basename(src)[:-4] + ".o")
-        chemin = os.path.join(projet, src) if sien else os.path.join(gen, src)
-        r = subprocess.run([GXX, "-std=c++17", "-fwrapv", opt, "-Wall", "-Wextra", *flags, "-I", gen, "-c", chemin, "-o", obj], capture_output=True, text=True)
+        sien, tiers = src.startswith("blocs/"), src.startswith("tiers/")
+        obj = os.path.join(out, "obj", ("blocs_" if sien else "tiers_" if tiers else "") + os.path.basename(src)[:-4] + ".o")
+        chemin = os.path.join(projet, src) if sien else os.path.join(TIERS, "imgui", src[len("tiers/"):]) if tiers else os.path.join(gen, src)
+        # Les sources de Dear ImGui ne sont pas les nôtres : on ne leur demande pas d'être sans avertissement.
+        r = subprocess.run([GXX, "-std=c++17", "-fwrapv", opt, *(["-w"] if tiers else ["-Wall", "-Wextra"]), *flags, "-I", gen, "-c", chemin, "-o", obj], capture_output=True, text=True)
         return src, obj, r.returncode, r.stderr
 
     sources += ["blocs/" + f for f in siens]
+    if bureau:
+        sources += ["tiers/" + f for f in IMGUI]
 
     objs, erreurs, avertis = [], [], []
     with ThreadPoolExecutor(jobs) as pool:
@@ -53,7 +69,8 @@ def cross(projet, exe, opt="-O1", jobs=2, flags=()):
     if "web_transport.cpp" in a: libs += ["-lwinhttp"]
     if "system_transport.cpp" in a: libs += ["-luser32", "-ladvapi32"]
     if "image_transport.cpp" in a: libs += ["-lgdi32", "-luser32", "-lshell32"]
-    gui = garde == "main.cpp" and "flrt::panel_window(" in texte("main.cpp")
+    if bureau: libs += SDL
+    gui = garde == "main.cpp" and ("flrt::panel_window(" in texte("main.cpp") or "flrt::panel_desktop(" in texte("main.cpp"))
     cible = os.path.join(projet, "build", "bin", exe + ".exe")
     r = subprocess.run([GXX, "-static", *(["-mwindows"] if gui else []), "-o", cible, *objs, *libs], capture_output=True, text=True)
     if r.returncode != 0:

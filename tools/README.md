@@ -16,6 +16,7 @@ Les essais eux-mêmes (`tests/`) n'ont jamais été lancés sous Windows natif.
 | `tools/installer-dependances.sh` | installe le nécessaire (Ubuntu, Debian ; en administrateur) | minutes |
 | `tools/construire.sh` | compile l'outil dans `out/filaire`, où les essais le cherchent | 1 à 6 min |
 | `tools/construire.sh --embarquer` | régénère d'abord `src/embedded_assets.cpp` | + 1 min |
+| `tools/construire-sdl.sh` | compile SDL3 pour ce poste, dans son cache : les essais de la fenêtre de bureau (`tests/test_vue_bureau.py`) lient cette bibliothèque | 2 min, une fois |
 | `python3 -m pytest tests/test_xxx.py -q` | joue une suite | 1 s à 6 min |
 | `tools/controles.sh` | compilation sans avertissement, contrôles statiques, ESLint, node, MinGW | 3 à 10 min |
 | `tools/avec-ecran.sh <commande>` | lance une commande sur un écran virtuel avec gestionnaire de fenêtres (`xvfb`, `openbox`) | — |
@@ -81,6 +82,8 @@ Il affiche sa taille, son SHA-256, l'empreinte de l'arbre, et ce qui est nouveau
 | `cmpgen.py` | le C++ généré par deux versions pour les mêmes projets : identique, au numéro près, ou autre |
 | `windows/comparer.sh` | les exemples compilés pour Windows (MinGW), exécutés sous Wine, comparés à Linux |
 | `windows/wincross.py`, `survey.py`, `compare.py` | ses trois étapes |
+| `construire-sdl.sh --mingw` | refait la SDL3 livrée dans `tiers/sdl3/mingw-x86_64`, à l'octet près (`tiers/LISEZ-MOI.md`) |
+| `icone_exemple.py` | dessine l'icône de l'exemple `DemoVueBureau` (`favicon.ico`) ; un essai la compare à ce que le dépôt porte |
 | `patchlib.py` | remplacements exacts et comptés dans les fichiers du projet (voir son en-tête) |
 | `entetes.py` | chaque `std::` des sources de l'outil a-t-il son en-tête ? (`manques : 0` attendu) |
 | `bilan.py` | compte les suites et les essais d'une passe, nomme celles qui n'ont pas tout passé |
@@ -95,5 +98,7 @@ Il affiche sa taille, son SHA-256, l'empreinte de l'arbre, et ce qui est nouveau
 - Rien n'y tourne sous un vrai Windows. Wine n'est pas Windows, le MinGW croisé est un GCC 13,
   et ni Edge ni Chrome ne sont sous Wine. MSVC n'a jamais été essayé.
 - La fenêtre d'un programme à IHM est essayée avec Chromium, pas avec Edge.
+- La fenêtre de bureau d'un programme est essayée sur un écran virtuel, sans carte graphique (le rendu logiciel de SDL),
+  et sous Wine : ni Direct3D 11, ni les polices de Windows, ni un écran à haute densité n'y sont.
 - Aucun matériel : instruments, ports série, caméra, carte son, Wi-Fi et Bluetooth sont joués par des faux
   (`tests/faux_*.py`, les bancs `tests/banc_*.cpp`).

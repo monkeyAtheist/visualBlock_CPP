@@ -1,17 +1,26 @@
 // g++.exe de substitution, pour les essais sous Wine : passe sa ligne de commande au compilateur croisé de Linux
 // (x86_64-w64-mingw32-g++), que Wine sait lancer depuis un programme Windows. Les chemins « Z:\a\b » deviennent « /a/b »,
-// les « \ » des « / » ; les chemins relatifs valent pour les deux mondes (le dossier courant est le même).
+// ceux du disque C: (« C:\users\… », le cache du poste sous %LOCALAPPDATA%) le dossier qui le tient
+// (WINEPREFIX/drive_c/users/…), les « \ » des « / » ; les chemins relatifs valent pour les deux mondes (le dossier
+// courant est le même).
 #include <windows.h>
 #include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
 
-static std::wstring unixArg(std::wstring a)
+static std::wstring unixArg(std::wstring a, const std::wstring& driveC)
 {
-    // Chaque « Z:\ » ou « z:/ » de l'argument (même après -I, -o, =) : la racine d'Unix.
+    // Chaque « Z:\ » ou « z:/ » de l'argument (même après -I, -o, =) : la racine d'Unix. Chaque « C:\ » : le dossier
+    // d'Unix qui tient ce disque.
     for (std::size_t i = 0; i + 2 < a.size(); ++i) {
-        if ((a[i] == L'Z' || a[i] == L'z') && a[i + 1] == L':' && (a[i + 2] == L'\\' || a[i + 2] == L'/')) a.erase(i, 2);
+        if (a[i + 1] != L':' || (a[i + 2] != L'\\' && a[i + 2] != L'/')) continue;
+        if (a[i] == L'Z' || a[i] == L'z') {
+            a.erase(i, 2);
+        } else if ((a[i] == L'C' || a[i] == L'c') && !driveC.empty()) {
+            a.replace(i, 2, driveC);
+            i += driveC.size() - 1;
+        }
     }
     for (wchar_t& c : a)
         if (c == L'\\') c = L'/';
@@ -48,7 +57,10 @@ int main()
         if (c == L'\\') c = L'/';
     const std::wstring script = winDir + L"\\run.sh";
     std::wstring line = quoted(script) + L" " + quoted(statusUnix);
-    for (int i = 1; i < argc; ++i) line += L" " + quoted(unixArg(argv[i]));
+    // Le disque C: de ce Windows : WINEPREFIX/drive_c, que Wine laisse lire à ses programmes.
+    wchar_t prefix[400];
+    const std::wstring driveC = GetEnvironmentVariableW(L"WINEPREFIX", prefix, 400) ? std::wstring(prefix) + L"/drive_c" : std::wstring();
+    for (int i = 1; i < argc; ++i) line += L" " + quoted(unixArg(argv[i], driveC));
     STARTUPINFOW si;
     ZeroMemory(&si, sizeof si);
     si.cb = sizeof si;

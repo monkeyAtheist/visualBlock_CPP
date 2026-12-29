@@ -73,6 +73,8 @@ const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
 const OWN_STYLE = 'perso.css';
 const OWN_SCRIPT = 'perso.js';
+// L'icône de la fenêtre du programme, dans le dossier de la vue.
+const ICON = 'favicon.ico';
 // Les textes du dossier d'une vue écrite à la main que l'onglet ouvre.
 const TEXTS = /\.(css|js|mjs|html?|json)$/i;
 // Au-delà, un texte n'est plus recoloré à chaque frappe : il s'édite tel quel.
@@ -86,6 +88,11 @@ const zoomOf = (page) => (ZOOMS.some(([z]) => Number(z) === page.zoom) ? page.zo
 const itemsOf = (page) => (Array.isArray(page.model.items) ? page.model.items : []);
 // La page de la vue est écrite à la main : le modèle la nomme, et le canevas n'a rien à dessiner.
 const handWritten = (page) => !!page.model.page;
+// Sa fenêtre est-elle une fenêtre de bureau — le programme la dessine lui-même, sans navigateur ? Sa feuille de style, son
+// script et ses blocs de HTML ne s'y appliquent pas : le canevas ne les montre pas à l'œuvre non plus.
+const desktop = (page) => page.model.window?.kind === 'desktop';
+// Les images qu'une fenêtre de bureau sait lire, d'après leur nom (kDesktopImages, src/view.cpp).
+const DESKTOP_IMAGES = /\.(png|bmp|jpe?g)$/i;
 // Cette page garde-t-elle les éléments de l'outil — elle charge le module qui les dessine ? D'après son texte, s'il est lu
 // ici ; sinon d'après ce que le serveur en a dit en lisant la vue.
 const keepsElements = (page) => {
@@ -1044,7 +1051,7 @@ function styleCanvas(page) {
   else delete ui.top.dataset.theme;
   if (document.documentElement.dataset.grid === 'off') ui.top.dataset.grid = 'off';
   else delete ui.top.dataset.grid;
-  const own = handWritten(page) ? null : page.texts.get(OWN_STYLE);
+  const own = handWritten(page) || desktop(page) ? null : page.texts.get(OWN_STYLE);
   const text = own?.loaded ? own.text : '';
   const signature = JSON.stringify([page.project, text, page.files]);
   if (signature === styled) return false;
@@ -1184,11 +1191,13 @@ export function initDesigner() {
 // une vue écrite à la main, sa page et ce que son dossier a d'autres textes de page.
 function panesOf(page) {
   if (!handWritten(page)) {
+    const desk = desktop(page);
     return [
       ['draw', 'Dessin', 'La fenêtre du programme : ses éléments, posés et réglés à la souris'],
-      [OWN_STYLE, 'Style', `${OWN_STYLE} : la feuille de style de la vue, que la page charge une fois ses éléments dessinés`],
-      [OWN_SCRIPT, 'Script', `${OWN_SCRIPT} : le script de la vue, que la page charge après sa feuille de style`],
-      [PREVIEW, 'Aperçu', 'La page de la vue, jouée ici sans compiler : un programme simulé lui répond'],
+      [OWN_STYLE, 'Style', `${OWN_STYLE} : la feuille de style de la vue, ` + (desk ? 'sans effet dans une fenêtre de bureau' : 'que la page charge une fois ses éléments dessinés')],
+      [OWN_SCRIPT, 'Script', `${OWN_SCRIPT} : le script de la vue, ` + (desk ? 'sans effet dans une fenêtre de bureau' : 'que la page charge après sa feuille de style')],
+      [PREVIEW, 'Aperçu', desk ? 'La vue, jouée ici sans compiler, dans un navigateur : la fenêtre de bureau la dessine aux mêmes mesures ; un programme simulé lui répond'
+        : 'La page de la vue, jouée ici sans compiler : un programme simulé lui répond'],
     ];
   }
   const main = String(page.model.page);
@@ -1332,8 +1341,12 @@ function buildText(page, entry) {
 
 // Ce qu'est le texte montré, au-dessus de lui.
 function textHead(page, entry) {
-  const what = entry.name === OWN_STYLE ? 'La page charge cette feuille une fois ses éléments dessinés. Le canevas l\'applique dès qu\'elle est écrite.'
-    : entry.name === OWN_SCRIPT ? 'La page charge ce script après sa feuille de style. Il ne tourne pas dans l\'éditeur : « Exécuter » (F5) le montre à l\'œuvre.'
+  const desk = desktop(page) && !handWritten(page);
+  const away = 'La vue a une fenêtre de bureau, sans navigateur : ';
+  const what = entry.name === OWN_STYLE ? (desk ? away + 'cette feuille de style ne s\'y applique pas, et le canevas ne l\'applique plus. Elle resservira si la vue reprend la fenêtre du navigateur.'
+    : 'La page charge cette feuille une fois ses éléments dessinés. Le canevas l\'applique dès qu\'elle est écrite.')
+    : entry.name === OWN_SCRIPT ? (desk ? away + 'ce script ne s\'y exécute pas. Il resservira si la vue reprend la fenêtre du navigateur.'
+      : 'La page charge ce script après sa feuille de style. Il ne tourne pas dans l\'éditeur : « Exécuter » (F5) le montre à l\'œuvre.')
       : entry.name === page.model.page ? 'La page que le programme ouvre dans sa fenêtre.' : 'Un fichier du dossier de la vue, que le programme sert à sa page.';
   return [
     h('h1', {}, `${page.dir}/${entry.name}`),
@@ -1652,7 +1665,7 @@ function renderCanvas(force) {
   const screens = screensOf(page.model);
   const screen = screenOf(page);
   const signature = JSON.stringify([page.project, hand ? [page.model.page, keepsElements(page)] : itemsOf(page), win.w, win.h, win.fit, zoom, vars, projectInfo(page.project)?.types,
-    page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen]);
+    page.files, themeOf(page), !!page.tabbing, screens, screen, page.model.window?.screen, desktop(page)]);
   const restyled = styleCanvas(page);
   if (!force && !restyled && signature === drawn) {
     paintSelection();
@@ -1680,7 +1693,7 @@ function renderCanvas(force) {
   Object.assign(ui.stage.style, { width: win.w * zoom + 'px', height: win.h * zoom + 'px' });
   Object.assign(ui.win.style, { width: win.w + 'px', height: win.h + 'px', transform: zoom === 1 ? '' : `scale(${zoom})` });
   ui.tag.textContent = page.tabbing ? 'Ordre de tabulation : cliquez les commandes dans l\'ordre où la touche Tab doit les parcourir. Échap pour finir.'
-    : `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '');
+    : `Fenêtre du programme, ${win.w} × ${win.h}` + (win.fit === 'scale' ? ', à l\'échelle' : '') + (desktop(page) ? ', de bureau' : '');
   ui.sheet.classList.toggle('tabbing', !!page.tabbing);
   renderScreens(page);
   // L'écran qu'on dessine, comme la page du programme le dit : la feuille de style de la vue peut le nommer.
@@ -2009,7 +2022,8 @@ function onContext(e) {
 
 // Ce que le menu « Édition » fait d'une vue dessinée, par les gestes du clavier (designerKey) et par les commandes de la
 // barre de l'onglet : rien si l'onglet affiché n'est pas le sien, ou si sa page est écrite à la main. « some » : des éléments
-// sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments.
+// sont choisis, « several » : deux au moins ; « full » : il y a de quoi coller ; « any » : la vue a des éléments ;
+// « desktop » : sa fenêtre est une fenêtre de bureau, qui n'a pas de page à reprendre à la main.
 export function designerEdit() {
   const page = drawing();
   if (!page || handWritten(page)) return null;
@@ -2017,6 +2031,7 @@ export function designerEdit() {
     some: page.sel.size > 0,
     full: clip.length > 0,
     any: els.size > 0,
+    desktop: desktop(page),
     arrange: arrangeGroups(chosenCount(page), arranging(page), 'm-view'),
     front: () => reorder(page, [...page.sel], true),
     back: () => reorder(page, [...page.sel], false),
@@ -2148,12 +2163,20 @@ export function renderViewInspector(rootEl, page, titleLine) {
   const stopChoices = [['', 'Le programme s\'arrête'], ...stops.map((v) => [v.id, `« ${v.name} » passe à vrai`])];
   if (page.model.window?.stop && !stop) stopChoices.push([page.model.window.stop, `« ${page.model.window.stop} » (pas une commande booléenne de la vue)`]);
   const pageName = page.model.page || 'index.html';
+  const desk = desktop(page);
+  // Un réglage de la fenêtre de bureau : il se dit seulement quand il s'écarte de l'ordinaire, et le modèle ne le garde qu'alors.
+  const deskField = (label, key, on, choices, hint) => field(label, select('vw-' + key, win[key] === on ? 'x' : '', [['', choices[0]], ['x', choices[1]]],
+    (v) => setWindow(page, { [key]: v ? on : '' })), hint);
   put(rootEl,
     hand ? null : h('p', { class: 'insp-hint', 'data-key': 'vw-count' },
       `${list.length} élément${list.length > 1 ? 's' : ''}` + (list.length ? `, dont ${bound} lié${bound > 1 ? 's' : ''} à une variable` : '') + (loose ? ` et ${loose} à lier` : '') + '.'),
     field('Page', select('vw-mode', hand ? 'hand' : '', [['', 'Dessinée ici'], ['hand', `Écrite à la main (${pageName})`]], (v) => setMode(page, v === 'hand')),
       'Dessinée ici : le programme dessine les éléments posés sur le canevas. Écrite à la main : il ouvre un fichier HTML du dossier de la vue, qui lit et règle les variables par filaire.js.'),
     h('div', { class: 'insp-sub' }, 'Fenêtre du programme'),
+    field('Fenêtre', select('vw-kind', desk ? 'desktop' : '', [['', 'Du navigateur'], ['desktop', 'De bureau']], (v) => setWindow(page, { kind: v })),
+      'Du navigateur : le programme ouvre sa vue dans une fenêtre d\'Edge ou de Chrome, sans barre d\'adresse. De bureau : il dessine sa fenêtre lui-même, sans navigateur ni serveur local '
+      + '— une application de bureau, compilée avec MinGW-w64 (SDL3 et Dear ImGui, que Filaire fournit).'),
+    desk ? desktopNote(page, list) : null,
     field('Titre de la fenêtre', textInput('vw-title', win.title ?? '', (v) => setWindow(page, { title: v.trim() })), 'Écrit dans sa barre de titre ; vide : le nom du projet.'),
     h('div', { class: 'insp-sides' }, side('w', 'Largeur', 'La largeur de la fenêtre, en pixels : celle du canevas.'), side('h', 'Hauteur', 'Sa hauteur.')),
     field('Au démarrage', select('vw-start', win.start ?? '', [['', 'Fenêtre à cette taille'], ['maximized', 'Fenêtre agrandie'], ['fullscreen', 'Plein écran']],
@@ -2164,16 +2187,28 @@ export function renderViewInspector(rootEl, page, titleLine) {
     field('Thème', select('vw-theme', win.theme === 'dark' || win.theme === 'system' ? win.theme : '', [['', 'Clair'], ['dark', 'Sombre'], ['system', 'Comme le système']],
       (v) => setWindow(page, { theme: v })), hand
       ? 'Sombre : la balise <html> de la page porte data-theme="dark", que sa feuille de style lit, et les boîtes de dialogue du programme sont sombres. Comme le système : quand la machine où il tourne l\'est.'
-      : 'L\'aspect de la fenêtre du programme, que le canevas montre. Comme le système : sombre quand la machine où il tourne l\'est. '
-        + 'Ses couleurs s\'ajustent dans « Style », par les variables « --… » : sous « :root » pour le thème clair, sous « :root[data-theme="dark"] » pour le sombre.'),
+      : 'L\'aspect de la fenêtre du programme, que le canevas montre. Comme le système : sombre quand la machine où il tourne l\'est.'
+        + (desk ? '' : ' Ses couleurs s\'ajustent dans « Style », par les variables « --… » : sous « :root » pour le thème clair, sous « :root[data-theme="dark"] » pour le sombre.')),
     field('À la fin du diagramme', select('vw-end', win.end === 'close' ? 'close' : '', [['', 'La fenêtre reste'], ['close', 'La fenêtre se ferme']],
       (v) => setWindow(page, { end: v })), 'La fenêtre reste sur les résultats jusqu\'à ce qu\'on la ferme, ou se ferme d\'elle-même. Sur une erreur, elle reste toujours.'),
     field('À la fermeture de la fenêtre', select('vw-stop', stop ? stop.id : page.model.window?.stop || '', stopChoices, (v) => setWindow(page, { stop: v })),
       'Fermer la fenêtre arrête le programme sur-le-champ. Ou bien une commande booléenne passe à vrai, comme un bouton « Arrêter » : le diagramme finit alors de lui-même (dix secondes au plus).'),
+    desk && !hand ? [
+      deskField('Croix de la fenêtre', 'closable', false, ['Ferme la fenêtre', 'Inactive tant que le diagramme tourne'],
+        'Inactive : fermer la fenêtre ne fait rien tant que le diagramme tourne — prévoyez un bouton « Arrêter ». Une fois le diagramme fini, la croix ferme la fenêtre.'),
+      deskField('Taille de la fenêtre', 'resizable', false, ['Se règle en tirant son bord', 'Fixe'],
+        'Fixe : ni son bord ni sa case d\'agrandissement ne changent sa taille. « Au démarrage » vaut toujours : elle peut s\'ouvrir agrandie ou en plein écran.'),
+      deskField('Déplacement', 'movable', false, ['Se déplace par sa barre de titre', 'Reste où elle s\'ouvre'],
+        'Reste où elle s\'ouvre : au milieu de l\'écran, sans qu\'on puisse la tirer par sa barre de titre. Sous Windows seulement.'),
+      deskField('Premier plan', 'top', true, ['Comme les autres fenêtres', 'Toujours devant les autres'],
+        'Toujours devant les autres : la fenêtre reste visible quand on en clique une autre.'),
+    ] : null,
     screenFields(page, vars),
     h('div', { class: 'insp-sub' }, 'Dossier de la vue'),
     h('p', { class: 'insp-hint', 'data-key': 'vw-files' }, filesText(page)),
-    hand ? null : h('p', { class: 'insp-hint' },
+    h('p', { class: 'insp-hint', 'data-key': 'vw-icon' }, page.files.some((f) => f.path === ICON)
+      ? `L'icône de la fenêtre est ${ICON}, dans ce dossier.` : `L'icône de la fenêtre : rangez dans ce dossier un fichier nommé ${ICON}.`),
+    hand || desk ? null : h('p', { class: 'insp-hint' },
       'perso.css et perso.js, rangés dans ce dossier, sont chargés par la page une fois la vue dessinée : chaque élément y porte son nom (« #bouton1 »), et « filaire » y lit et règle les variables. '
       + 'Ils s\'écrivent ici, dans les sous-onglets « Style » et « Script ».'),
     kit ? h('p', { class: 'insp-hint', 'data-key': 'vw-kit' },
@@ -2181,10 +2216,33 @@ export function renderViewInspector(rootEl, page, titleLine) {
     h('div', { class: 'insp-actions' },
       h('button', { type: 'button', 'data-key': 'vw-folder', onclick: () => reveal('view', page.project).catch(reportError) }, 'Ouvrir le dossier'),
       hand ? null : h('button', { type: 'button', 'data-key': 'vw-image', onclick: () => importImage(page) }, 'Importer une image…'),
-      hand ? null : h('button', {
+      hand || desk ? null : h('button', {
         type: 'button', 'data-key': 'vw-take', onclick: () => takeOver(page),
         title: `Écrit ${TAKEN_PAGE} d'après ce dessin, une fois pour toutes : la page est ensuite à vous, à écrire dans le sous-onglet « Page ». Le dessin est gardé.`,
       }, 'Reprendre la page à la main…')));
+}
+
+// Ce qu'une fenêtre de bureau ne montre pas de cette vue : ce qui ne vit que dans un navigateur. La vérification du
+// projet le dit aussi (checkDesktop, src/view.cpp).
+function desktopNote(page, list) {
+  if (handWritten(page)) {
+    return h('p', { class: 'insp-hint warn', 'data-key': 'vw-desktop' },
+      `Une fenêtre de bureau dessine les éléments de la vue : la page écrite à la main, ${page.model.page}, ne s'y montre pas, et le projet ne se compile pas ainsi. `
+      + 'Choisissez la fenêtre du navigateur, ou « Dessinée ici ».');
+  }
+  const has = (name) => page.files.some((f) => f.path === name);
+  const blocks = list.filter((it) => it.decor === 'html').length;
+  const images = list.filter((it) => it.decor === 'image' && typeof it.props.src === 'string' && it.props.src && has(it.props.src) && !DESKTOP_IMAGES.test(it.props.src)).map((it) => it.props.src);
+  const lost = [
+    has(OWN_STYLE) ? `la feuille de style (${OWN_STYLE})` : null,
+    has(OWN_SCRIPT) ? `le script (${OWN_SCRIPT})` : null,
+    blocks ? (blocks > 1 ? `${blocks} blocs HTML` : 'un bloc HTML') : null,
+    ...[...new Set(images)].map((src) => `l'image ${src}`),
+  ].filter(Boolean);
+  return h('p', { class: 'insp-hint' + (lost.length ? ' warn' : ''), 'data-key': 'vw-desktop' },
+    'Elle dessine les éléments de la vue aux mêmes mesures et aux mêmes couleurs. Ce qui ne vit que dans un navigateur n\'y est pas : la feuille de style et le script de la vue, '
+    + 'les blocs HTML, les images qui ne sont ni PNG, ni BMP, ni JPEG. '
+    + (lost.length ? `Dans cette vue : ${lost.join(', ')}.` : 'Cette vue n\'en a pas.'));
 }
 
 // L'écran d'un élément, ou de plusieurs, dans leur fiche : rien, tant que la vue n'a pas d'écrans.
@@ -2349,7 +2407,7 @@ function takenOver(page) {
 // Écrit la page de la vue d'après son dessin, une fois pour toutes, et la rend à l'utilisateur : la vue devient une vue
 // écrite à la main, dont la page garde les éléments de l'outil. Le dessin reste dans le modèle ; « Dessinée ici » y revient.
 async function takeOver(page) {
-  if (handWritten(page)) return;
+  if (handWritten(page) || desktop(page)) return;
   try {
     const disk = await api.viewText(page.project, TAKEN_PAGE);
     const taken = takenOver(page);
@@ -2500,7 +2558,9 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       put(rootEl,
         field('Fichier', select('vi-src', now, choices, (v) => set({ src: v })), `Une image du dossier de la vue, ${page.dir} : elle entre dans le programme à la compilation.`),
         h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'vi-import', onclick: () => importImage(page, key) }, 'Importer une image…')),
-        text('alt', 'Texte de remplacement', 'Ce que lit un lecteur d\'écran ; vide pour une image de décor.'));
+        text('alt', 'Texte de remplacement', 'Ce que lit un lecteur d\'écran ; vide pour une image de décor.'),
+        desktop(page) && now && !DESKTOP_IMAGES.test(now) ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-desktop' },
+          'La fenêtre de bureau lit les images PNG, BMP et JPEG : celle-ci n\'y sera pas dessinée, un cadre vide tiendra sa place.') : null);
     } else if (movesScreen(it.decor)) {
       const screens = screensOf(page.model);
       if (!screens.length) {
@@ -2524,8 +2584,10 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
       put(rootEl,
         field('HTML', textInput('vi-html', it.props.html ?? '', (v) => set({ html: v.replace(/\s+$/, '') }), true),
           `Posé tel quel dans la page, dans une boîte nommée « #${key} ». Un script ne s'y exécute pas : écrivez-le dans perso.js, où « filaire » lit et règle les variables.`),
-        h('p', { class: 'insp-hint' }, 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais inerte : sans script, sans lien, sans rien charger d\'ailleurs. '
-          + 'La fenêtre du programme le montre entier.'));
+        desktop(page) ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-desktop' },
+          'La fenêtre de bureau n\'a pas de navigateur : ce bloc n\'y sera pas dessiné, un cadre vide tiendra sa place.')
+          : h('p', { class: 'insp-hint' }, 'Le canevas le montre habillé par la feuille de style de la vue, avec les images de son dossier, mais inerte : sans script, sans lien, sans rien charger d\'ailleurs. '
+            + 'La fenêtre du programme le montre entier.'));
     }
     put(rootEl, placeFields(page, it, set), actions);
     return;

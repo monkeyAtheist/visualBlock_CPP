@@ -614,6 +614,8 @@ struct View {
     // La fenêtre, normalisée comme celle d'une face-avant (Vi::ihm) : « title », « w » et « h » en pixels, « start »
     // (« maximized », « fullscreen »), « fit » (« scale »), « end » (« close »), « stop » (une commande booléenne),
     // « theme » (« dark », « system ») et, pour une vue qui a des écrans, « screen » (la variable qui dit l'écran montré).
+    // Et la fenêtre elle-même : « kind » (« desktop » : une fenêtre de bureau, que le programme crée et dessine sans
+    // navigateur), avec ses réglages à elle — « closable », « resizable », « movable » (false), « top » (true).
     Json window;
     std::vector<ViewVar> vars;           // « vars » : les variables locales liées, et leur rôle
     std::vector<ViewFile> files;         // les fichiers que le programme servira, triés ; le modèle n'en est pas
