@@ -85,6 +85,10 @@ même fenêtre, après la 0.62).
 docs/vue-onglets.png : l'onglet « Vue web » de DemoVueOnglets : dans la fenêtre du canevas, le panneau « Réglages » et les
 onglets, « Mesures » dessiné ; les onglets choisis, leur fiche — leurs onglets, la place de leur barre, la variable de l'onglet
 montré — et la section « Conteneurs » de la palette (un panneau, des onglets, après la 0.62).
+docs/vue-menus.png : l'onglet « Vue web » de DemoVueMenus : dans la fenêtre du canevas, la barre de menus du haut, choisie,
+son menu « Compteur » déroulé, et la barre de gauche, debout ; la fiche de la barre — l'entrée qu'on règle, son titre, son nom,
+le bord, la variable de l'article choisi — et, dans la palette, « Barre de menus » sous « Décor » (une barre de menus, après la
+0.62).
 docs/face-onglets.png : la face-avant d'un projet écrit pour la capture, « Atelier », en mode « Modifier », après une exécution :
 le panneau « Réglages » et ses commandes, des onglets qui montrent « Mesures » et sa courbe ; les onglets choisis, leur fiche —
 l'onglet montré, son titre, son nom, la place de la barre, la variable de l'onglet montré (un panneau, des onglets sur la
@@ -1186,6 +1190,27 @@ with Server(workspace=workspace) as srv, sync_playwright() as p:
     editeur.mouse.move(900, 950)
     editeur.wait_for_timeout(300)
     out = os.path.join(ROOT, "docs", "vue-onglets.png")
+    editeur.screenshot(path=out)
+    print("capture écrite :", out)
+    # Une barre de menus (après la 0.62) : l'onglet « Vue web » de DemoVueMenus — en haut de la fenêtre du canevas, la barre
+    # « menus » ; à gauche, debout, la barre « cote ». Un clic sur le titre « Compteur » choisit la barre et ce menu : le canevas
+    # le déroule, et la fiche règle cette entrée. Sur le canevas, c'est la boîte de l'élément qui reçoit la souris : on clique
+    # au milieu du titre, là où il est. La palette est amenée sur sa ligne « Barre de menus », sous « Décor ». Deux pixels
+    # par point.
+    editeur = browser.new_context(viewport=taille(1660, 960), device_scale_factor=2).new_page()
+    editeur.goto(srv.url + "/")
+    editeur.wait_for_selector(".tab.active")
+    unfold(editeur, "DemoVueMenus")
+    editeur.locator('.tree-row.view[data-project="DemoVueMenus"]').click()
+    titre = editeur.locator('.vd-sheet .vue-item[data-key="menus"] .fd-menu-title', has_text="Compteur")
+    titre.wait_for()
+    ou = titre.bounding_box()
+    editeur.mouse.click(ou["x"] + ou["width"] / 2, ou["y"] + ou["height"] / 2)
+    editeur.wait_for_function("""() => document.querySelector('#inspector [data-key="vi-menu-at"]')?.value === '1'""")
+    editeur.locator('.vd-side .vd-pal[data-kind="menu"]').evaluate("(n) => n.scrollIntoView({ block: 'center' })")
+    editeur.mouse.move(900, 950)
+    editeur.wait_for_timeout(300)
+    out = os.path.join(ROOT, "docs", "vue-menus.png")
     editeur.screenshot(path=out)
     print("capture écrite :", out)
     # Un panneau, des onglets sur une face-avant (après la 0.62, format 48) : un projet écrit pour la capture, « Atelier ». Le VI

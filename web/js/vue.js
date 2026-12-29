@@ -19,12 +19,13 @@
 // les charge elle-même les garde pour elle : ils ne sont pas chargés deux fois.
 //
 // Une vue peut avoir plusieurs écrans : la fenêtre en montre un à la fois (« Les écrans », plus bas). Elle peut avoir des
-// onglets, posés comme un élément, qui montrent un de leurs contenus à la fois (« Les onglets »).
+// onglets, posés comme un élément, qui montrent un de leurs contenus à la fois (« Les onglets »), et des barres de
+// menus, dont chaque article choisi se dit au diagramme (« Les barres de menus »).
 
 import { setNamedTypes, splitType, isIntBase, isFloatBase } from './types.js';
 import { newTrail, startTrail, feedTrail } from './plot.js';
 import { toWire, fromWire, initialOf, historyOf, rectOf, keepKeyboard } from './sheet.js';
-import { viewItems, drawView, dressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage } from './viewsheet.js';
+import { viewItems, drawView, dressView, moreOf, screenTo, variableOf, pagesOf, pageNodes, shownPage, showPage, wireMenu } from './viewsheet.js';
 
 // Ce que filaire.js réserve à cette page : les valeurs telles qu'elles voyagent, les écritures tracées par lots.
 const gate = window.filaire?.[Symbol.for('filaire.dessin')];
@@ -343,6 +344,36 @@ function startTabs(els, variables, ended, leave) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+// Les barres de menus
+// ------------------------------------------------------------------------------------------------------------------
+
+// Une barre de menus (« menu ») déroule ses menus (wireMenu, sheet.js), et dit chaque article choisi. À la variable
+// qu'elle lie (« var »), une commande de texte, qui reçoit son nom : chaque choix est un réglage, même celui du même
+// article deux fois de suite — le diagramme qui attend ses événements les reçoit tous. Et sur sa boîte, par l'événement
+// « filaire-menu », { menu, article } (le nom de la barre, celui de l'article), que le script de la vue peut écouter sur
+// le document. Un article qui mène à un écran (data-vers) y mène de plus, par les règles des écrans : comme un bouton
+// d'écran, il est grisé quand il ne mène nulle part — le suivant, sur le dernier écran —, ou tant que le diagramme
+// choisit seul l'écran. Le diagramme fini, la variable n'est plus réglée ; les menus se déroulent encore, et mènent
+// encore aux écrans.
+//
+// els : les éléments dessinés ; ended() : le diagramme a-t-il fini ?
+function startMenus(els, variables, ended) {
+  for (const e of els.values()) {
+    if (e.it.decor !== 'menu') continue;
+    const said = typeof e.it.item.var === 'string' ? e.it.item.var : '';
+    const named = said ? variableOf(variables, said) : null;
+    const bound = named && named.type === 'string' && named.role === 'control' ? named : null;
+    const where = `la barre de menus « ${e.it.key} »`;
+    if (said && !named) console.warn(`filaire : ${where} nomme « ${said} », que la vue ne lie pas : ses articles ne règlent rien`);
+    else if (named && !bound) console.warn(`filaire : ${where} : « ${named.name} » ne reçoit pas le nom d'un article — il faut une commande de texte`);
+    wireMenu(e.box, e.it.item, (article) => {
+      e.box.dispatchEvent(new CustomEvent('filaire-menu', { bubbles: true, detail: { menu: e.it.key, article } }));
+      if (bound && !ended()) gate.regler(bound.id, article).catch(() => { /* le programme n'est plus là, ou vient de finir */ });
+    });
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------------
 // La vie de la page
 // ------------------------------------------------------------------------------------------------------------------
 
@@ -457,6 +488,7 @@ async function start() {
   const leave = screensOf(vue).length || paged ? keepKeyboard() : null;
   const screens = startScreens(vue, variables, () => ended, leave);
   const tabs = paged ? startTabs(els, variables, () => ended, leave) : null;
+  startMenus(els, variables, () => ended);
 
   // Chaque variable montrée : ce que le programme en dit met à jour les éléments qui la montrent.
   const byId = new Map(variables.map((v) => [v.id, v]));

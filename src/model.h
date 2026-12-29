@@ -592,12 +592,13 @@ struct ViewFile {
     std::uintmax_t size = 0;
 };
 // Un élément d'une vue dessinée : la commande ou l'indicateur d'une variable (« var »), sous une forme (« kind » : « slider »,
-// « led », « chart »… celles d'une face-avant), ou un décor (« kind » : « label », « frame », « image », « html »). Sa place,
+// « led », « chart »… celles d'une face-avant), ou un décor (« kind » : « label », « frame », « image », « html »…). Sa place,
 // sa taille et ses réglages sont ceux que l'éditeur écrit : le cœur les garde tels quels (comme PanelItem).
 struct ViewItem {
     std::string id;     // son nom dans la vue, unique : « e3 »
     std::string kind;   // sa forme, ou la sorte du décor
-    std::string var;    // la variable du VI principal qu'il montre : son identifiant, ou son nom ; vide : un décor, ou pas encore lié
+    std::string var;    // la variable du VI principal qu'il montre : son identifiant, ou son nom ; vide : un décor, ou pas encore lié.
+                        // Des onglets y nomment celle qui dit l'onglet montré ; une barre de menus, celle qui reçoit l'article choisi
     std::string screen; // l'écran où il est, par son nom ; vide : il est sur tous les écrans
     Json data;          // l'élément entier, tel qu'il s'écrit
 };

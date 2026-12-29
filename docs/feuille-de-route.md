@@ -185,7 +185,7 @@ est une proposition : il ne l'a pas choisi**, la carte qui le lui demandait ayan
 | 5.2 | Ranger : aligner sur six repères — les quatre bords, « Centrer en X », « Centrer en Y » —, répartir, donner la même largeur ou la même hauteur, dans une vue web et sur la face-avant ; un élément seul centré dans la fenêtre ; le cadre de sélection de la face-avant | **fait dans la nuit du 28 au 29 décembre, sur une branche, sans numéro de version encore** |
 | 5.3 | L'apparence et l'état de chaque élément : grisé, invisible ; la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé ; le fond ; la couleur, l'épaisseur et l'arrondi de la bordure — pour un élément ou pour plusieurs éléments choisis, dans une vue web et sur la face-avant | **fait le 29 décembre, sur une branche, sans numéro de version encore** |
 | 5.4 | Un panneau et des onglets, qui contiennent d'autres éléments : un élément s'y pose à la souris, s'y déplace, en sort ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; une variable qui dit l'onglet montré ; copier et supprimer avec le contenu ; huit conteneurs au plus l'un dans l'autre | **fait le 29 décembre, pour la vue web (`DemoVueOnglets`) puis pour la face-avant d'un VI (format 48 des VI), sur une branche, sans numéro de version encore** ; la fenêtre de bureau, menée à part, ne les dessine pas encore |
-| 5.5 | Une barre de menus, en haut ou sur un côté | à faire |
+| 5.5 | Une barre de menus, qui se colle en haut, en bas ou sur un côté de la fenêtre, d'un panneau ou d'onglets : des menus, des articles, des séparateurs, sur deux niveaux ; un article choisi écrit son nom dans une variable de texte, et peut mener à un écran ; les menus se déroulent par-dessus tout, et se parcourent au clavier | **fait le 29 décembre, pour la vue web (`DemoVueMenus`, format 6 de `vue.ihm.json`), sur une branche, sans numéro de version encore** ; la face-avant d'un VI suit ; la fenêtre de bureau, menée à part, ne la dessine pas encore |
 | 5.6 | Un tableur et un arbre | à faire |
 
 Chacun vaut pour la face-avant d'un VI, pour la vue web et pour la fenêtre de bureau : les trois ont les éléments que dit
@@ -206,12 +206,18 @@ bureau (SDL).
   le lot 5.3 : une police emportée par le programme (un fichier dans le dossier de la vue) ; le souligné ; le style du
   trait d'une bordure ; une taille et une graisse pour le libellé ; une apparence par état (une couleur à vrai, une autre
   à faux) ; un jeu d'apparences qu'on applique d'un coup à plusieurs éléments. Et en faisant le lot 5.4 : un panneau que
-  celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les deux autres réponses de la
-  carte du 29 décembre — ; un conteneur dont le contenu défile ; un élément sur plusieurs onglets ; un onglet grisé ou
-  caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on ajoute ou qu'on réordonne pendant
-  l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu. Et, pour la
-  face-avant : un élément ajouté droit dans un conteneur depuis le menu de la feuille ; copier ou dupliquer un
+  celui qui se sert du programme déplace ou replie, un panneau dans sa propre fenêtre — les deux réponses de la carte
+  du 29 décembre qu'il n'a pas choisies — ; un conteneur dont le contenu défile ; un élément sur plusieurs onglets ; un
+  onglet grisé ou caché à lui seul ; une icône sur un onglet ; des onglets qu'on ferme, qu'on ajoute ou qu'on réordonne
+  pendant l'exécution ; une fonction de `filaire` qui change l'onglet ; un conteneur à la taille de son contenu. Et,
+  pour la face-avant : un élément ajouté droit dans un conteneur depuis le menu de la feuille ; copier ou dupliquer un
   conteneur ; une variable locale qui dit l'onglet sans être posée ; un exemple qui montre une face-avant à conteneurs.
+  Et en faisant le lot 5.5 : un article qui agit comme un bouton, avec sa propre variable, pour tous ou au choix de
+  chacun — les deux réponses de la carte du 29 décembre, 8 h 23, qu'il n'a pas choisies — ; des sous-menus ; une case
+  cochée, une icône, un raccourci, une lettre soulignée dans un menu ; un menu au clic droit sur un élément ; un article
+  que le diagramme grise, cache ou renomme pendant l'exécution ; une barre de menus qui pousse les autres éléments au
+  lieu de les couvrir, et qui suit la fenêtre du programme quand on l'agrandit ; une fonction de `filaire` qui choisit
+  un article.
 - Graphes : échelle logarithmique ; curseurs posés et mesure entre deux curseurs ; deux axes Y ; graphe d'intensité ;
   graphe de booléens ; le zoom et les courbes cachées enregistrés avec le VI.
 - Les variables globales du projet sur une face-avant : **fait le 27 décembre, dans `main` le même jour, sans numéro de
@@ -240,12 +246,20 @@ l'intérieur comprises (`docs/architecture.md` § 4, « Panneau, onglets ») : `
 `tests/test_ui_vue_conteneurs.py`, `tests/test_face_conteneurs.py`, `tests/test_ui_face_conteneurs.py`. Sur une
 face-avant, la variable de l'onglet montré est `pageVar`, et non `var` (§ 4, « Un panneau, des onglets sur la
 face-avant »).
+Une barre de menus, dans une vue web : son décor et ses clés sont dans la table (`menu` ; `menus`, `dock`) ; elle se
+dessine dans `web/js/sheet.js` (`menuNode`, `unfoldIn` ; `wireMenu` la fait vivre : dérouler, le clavier, l'article
+choisi) et `web/style.css` (« Une barre de menus ») ; `web/js/vue.js` (`startMenus`) règle sa variable et mène aux
+écrans. La géométrie du collage est là aussi (`dockedRect`, `isDocked`, `eachBarRoom`, `menuThickness`), sans rien de la
+page ; c'est `web/js/designer.js` qui colle : tout geste y passe par `changeView`, qui remet à son bord chaque barre
+collée que le geste n'a pas lui-même déplacée. Elle se lit dans `src/view.cpp` (`readMenus` ; `viewLinks` pour sa
+variable). Deux suites la tiennent, mesures comprises (`docs/architecture.md` § 4, « Barre de menus ») :
+`tests/test_vue_menus.py`, `tests/test_ui_vue_menus.py`. La face-avant d'un VI ne l'a pas encore : le format 49 des VI
+lui est gardé.
 
-**À lui demander.** L'ordre des lots 5.5 et 5.6. Pour le tableur et l'arbre : quelles données ils montrent — un tableau
-de clusters, un tableau à deux dimensions, un dictionnaire. Pour les panneaux : sa réponse à la carte du 29
-décembre, 3 h 27 — une zone fixe (ce qui est fait, faute de réponse), une zone que celui qui se sert du programme
-déplace et replie, ou une fenêtre à part. Pour la barre de menus : ce que fait un
-article — il dépend du lot 4, qui dit comment le diagramme reçoit un événement. Et ce que les lots 5.1 et 5.2 ont choisi
+**À lui demander.** Pour le tableur et l'arbre : quelles données ils montrent — un tableau
+de clusters, un tableau à deux dimensions, un dictionnaire. Les deux cartes du 29 décembre ont leur réponse, donnée le
+même jour à 10 h 36 et 10 h 37 : un panneau est une zone fixe, un article de menu écrit son nom dans une variable de
+texte — ce qui était fait. Et ce que les lots 5.1 et 5.2 ont choisi
 sans lui (`docs/face-avant.md`, décisions 84 à 98 et 137 à 146) : pour le second, la plus grande largeur quand on donne
 la même, et l'élément seul qui se centre dans la fenêtre. Et ce que le lot 5.3 a choisi (décisions 147 à 166) : « style »
 lu comme gras et italique ; une police nommée, sans fichier emporté ; le libellé, qui a reçu sa couleur en plus de ce
@@ -255,6 +269,10 @@ de tabulation réglé onglet par onglet ; « classeur », le nom donné à des o
 à 268) : la variable de l'onglet montré se prend parmi celles que la face-avant montre ; supprimer un conteneur retire
 de la face-avant ses entrées et ses sorties, qui se remettent par le menu ; un conteneur passe derrière les éléments
 de la feuille.
+Et ce que le lot 5.5 a choisi (décisions 269 à 290, hors la 270, qui est sa réponse) : la variable de l'article choisi,
+que le diagramme vide après l'avoir lue ; une barre qui couvre ce qui est sous elle, et que l'éditeur colle à son bord ;
+plusieurs barres collées qui se partagent les bords dans l'ordre du dessin ; pas de sous-menus ; la vue web d'abord, la
+face-avant ensuite.
 
 ### Lot 6 — la vue web
 

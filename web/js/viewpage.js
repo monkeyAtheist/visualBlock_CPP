@@ -8,6 +8,7 @@
 // filaire/js/vue.js qui les montre, les cache et en change. Un panneau, des onglets sont une boîte qui dit ce qu'elle
 // est (data-filaire), et les boîtes de ce qu'ils contiennent sont écrites dans la leur : le module dessine le panneau
 // ou les onglets autour d'elles, et range chacune dans son contenu — dans des onglets, celui qu'elle dit (data-onglet).
+// Une barre de menus est aussi une boîte qui dit ce qu'elle est : le module la dessine et la fait vivre.
 // Une fois écrite, la page est à l'utilisateur.
 //
 // Ce module n'écrit que du texte : il ne connaît ni la page ni l'éditeur, et s'essaie sous Node (tests/editeur.test.mjs).
@@ -119,6 +120,15 @@ const HOLDERS_NOTE = `
 `;
 const holding = (entries) => entries.some((e) => e.decor === 'panel' || e.decor === 'tabs' || (e.inside && holding(e.inside)));
 
+// Ce que l'en-tête de la page dit des barres de menus, quand la vue en a.
+const MENUS_NOTE = `
+     Une barre de menus est une boîte qui dit ce qu'elle est (« kind » : « menu ») : ses menus (« menus »), leurs
+     articles (« items »), le bord vers lequel elle est tournée (« dock »). ${KIT_MODULE} la dessine et déroule ses
+     menus. « var » y nomme la variable de texte qui reçoit le nom de l'article choisi ; l'événement « filaire-menu »,
+     sur sa boîte, dit chaque choix (detail : { menu, article }).
+`;
+const menued = (entries) => entries.some((e) => e.decor === 'menu' || (e.inside && menued(e.inside)));
+
 // Ce que l'en-tête de la page dit des écrans, quand la vue en a.
 const SCREENS_NOTE = `
      Cette vue a plusieurs écrans (« screens », dans vue.ihm.json) : la fenêtre en montre un à la fois, le premier au
@@ -151,7 +161,7 @@ export function pageOf(entries, screens = []) {
      La zone (#filaire-zone) prend la taille que la fiche de la vue donne à la fenêtre, et suit son réglage « Contenu de
      la fenêtre ». perso.css et perso.js, s'ils sont dans ce dossier, sont chargés une fois les éléments dessinés, comme
      pour une vue dessinée ; si cette page les charge elle-même, ils ne le sont pas une seconde fois.
-${screens.length ? SCREENS_NOTE : ''}${holding(entries) ? HOLDERS_NOTE : ''}
+${screens.length ? SCREENS_NOTE : ''}${holding(entries) ? HOLDERS_NOTE : ''}${menued(entries) ? MENUS_NOTE : ''}
      Le titre est vide : la fenêtre prend celui que donne la fiche de la vue, ou le nom du projet. -->
 <title></title>
 <!-- Ce qui est sous « filaire/ », et filaire.js, vient du programme, pas de ce dossier. -->

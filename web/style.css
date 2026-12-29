@@ -2589,6 +2589,58 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .face-sheet.editing .fd-tab { pointer-events: auto; cursor: pointer; }
 .face-sheet.editing .fd-hold { overflow-clip-margin: 12px; }
 
+/* Une barre de menus (après la 0.62 ; sheet.js, menuNode et wireMenu). Collée à un bord : couchée en haut ou en bas,
+   debout sur un côté ; un trait la sépare de la fenêtre, du côté de l'intérieur. Ses titres ont la largeur de leur
+   texte ; trop nombreux, ils se serrent. La liste d'un menu se déroule dans la couche du dessus du navigateur
+   (l'attribut popover) : aucun conteneur ne la coupe ; sans cette couche (« inline »), dans la boîte de la barre.
+   « --m-ink », « --m-bar » et « --m-list » sont ses lettres, son fond et celui de ses listes : ce qu'on règle sur elle
+   les change (« L'apparence et l'état réglés d'un élément », plus bas). Les mesures sont celles du modèle, que la
+   fenêtre de bureau suit aussi (docs/architecture.md, § 4) : une barre couchée haute de 30 px, ou de la taille de ses
+   lettres plus 16 ; debout, large de 160 px, ses titres hauts de même ; un article haut de 28 px, ou de cette taille
+   plus 14 ; un séparateur de 9 px. */
+.fd-menu { position: relative; display: flex; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  --m-ink: var(--ink); --m-bar: var(--panel-2); --m-list: var(--surface); border: 0 solid var(--m-ink); background: var(--m-bar); color: var(--m-ink); font-size: 13px; }
+.fd-menu.at-top { border-bottom-width: 1px; }
+.fd-menu.at-bottom { border-top-width: 1px; }
+.fd-menu.at-left { flex-direction: column; border-right-width: 1px; }
+.fd-menu.at-right { flex-direction: column; border-left-width: 1px; }
+.fd-menu-title { display: flex; flex: 0 1 auto; align-items: center; box-sizing: border-box; min-width: 0; height: 100%; padding: 0 12px; border: 0; border-radius: 0; background: transparent;
+  color: inherit; white-space: nowrap; }
+.fd-menu:is(.at-left, .at-right) > .fd-menu-title { flex: none; width: 100%; height: 30px; }
+.fd-menu-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Sur un côté, un menu qui se déroule le dit d'un chevron, tourné vers l'intérieur. */
+.fd-menu.at-left > .fd-menu-title.unfolds::after { content: "›"; margin-left: auto; padding-left: 8px; }
+.fd-menu.at-right > .fd-menu-title::before { content: ""; flex: none; width: 14px; }
+.fd-menu.at-right > .fd-menu-title.unfolds::before { content: "‹"; }
+.fd-menu-title:hover:not(:disabled), .fd-menu-title:focus-visible, .fd-menu-item:hover:not(:disabled), .fd-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--m-ink) 14%, transparent); outline: none; }
+/* Le titre du menu déroulé ; et, dans une vue à écrans, celui qui mène à l'écran qu'on voit. */
+.fd-menu > .fd-menu-title.open, .fd-menu > .fd-menu-title.on { background: var(--m-ink); color: var(--m-bar); }
+.fd-menu-item.on { font-weight: 700; }
+.fd-menu-title:disabled, .fd-menu-item:disabled { opacity: 0.45; }
+.fd-menu-none { align-self: center; margin: 0 8px; padding: 3px 7px; border: 1px dashed var(--slate-2); color: var(--slate); font-size: 12px; white-space: nowrap; }
+.fd-menu-list { position: fixed; inset: auto; box-sizing: border-box; min-width: 160px; max-width: min(360px, 90vw); max-height: 90vh; margin: 0; padding: 4px 0; overflow-x: hidden; overflow-y: auto;
+  border: 1px solid var(--m-ink); background: var(--m-list); color: var(--m-ink); box-shadow: 3px 3px 0 rgba(var(--shade), 0.18); transform-origin: 0 0; }
+.fd-menu-list.inline { position: absolute; z-index: 5; display: none; }
+.fd-menu-list.inline.open { display: block; }
+.fd-menu-item { display: block; box-sizing: border-box; width: 100%; min-height: 28px; padding: 0 14px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: inherit;
+  text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.fd-menu-sep { height: 1px; margin: 4px 0; background: color-mix(in srgb, var(--m-ink) 30%, transparent); }
+/* Sur une feuille qui sert, un décor laisse passer la souris : une barre de menus la prend, et passe devant ce qui est
+   posé sur une face-avant. En « Modifier », son corps la laisse à sa boîte, comme tout élément. */
+.face-sheet:not(.editing) .face-item.decor-menu { pointer-events: auto; }
+.face-item.decor-menu:not(.vue-item) { z-index: 2; }
+/* Une liste déroulée dans la boîte de sa barre (« inline » : sans la couche du dessus, ou sur le canevas d'un éditeur)
+   passerait sous ce qui est posé après la barre : sa boîte monte le temps qu'elle l'est (« unfolded »). */
+.face-item.unfolded { z-index: 3; }
+/* Sur le canevas d'un éditeur, le menu qu'on règle est déroulé dans la boîte de sa barre (unfoldIn) : la liste y prend la
+   souris — un clic y choisit une ligne, un geste déplace la barre — ; ce qui est grisé la lui laisse. Ce qu'on règle
+   est cerné. */
+.face-sheet.editing .fd-menu-list { pointer-events: auto; cursor: default; }
+.face-sheet.editing .fd-menu-list > :disabled { pointer-events: none; }
+.face-sheet.editing .fd-menu .picked { outline: 2px solid var(--hi); outline-offset: -2px; }
+.face-sheet.editing .fd-menu .fd-menu-sep.picked { outline-offset: 3px; }
+
 /* Dans l'arborescence : le pupitre d'un VI, qui ouvre sa face-avant. */
 .row-action.face-action { display: inline-flex; align-items: center; padding: 2px 3px; visibility: hidden; }
 .tree-row.vi:hover .face-action, .face-action:focus-visible, .face-action.shown { visibility: visible; }
@@ -2712,6 +2764,9 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-on-tint > .fd-text, .fl-on-tint > .fd-goto:not(:disabled), .fl-on-tint > .fd-nav > .fd-nav-tab:not(.on):not(:disabled) {
   --ink: var(--on-color); --ink-2: var(--on-color); --slate: var(--on-color); color: var(--on-color);
 }
+/* Enfoncé ou tenu, un bouton ne montre plus son fond réglé, mais la couleur de son type, comme tout bouton : ses
+   lettres sont alors celles qui s'écrivent sur les couleurs, et non l'encre de ce fond. */
+:is(.fl-on-light, .fl-on-dark, .fl-on-tint) > .fe:is(.on, .down) > .fe-body .fe-key { color: var(--on-color); }
 .fl-on-light > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-light); --plot-zero: var(--slate-on-light); --line: var(--slate-on-light); --line-2: var(--grid-on-light); }
 .fl-on-dark > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-dark); --plot-zero: var(--slate-on-dark); --line: var(--slate-on-dark); --line-2: var(--grid-on-dark); }
 .fl-on-tint > .fe > .fe-body :is(.fg, .fe-list) { --plot-grid: var(--grid-on-color); --plot-zero: var(--on-color); --line: var(--on-color); --line-2: var(--grid-on-color); }
@@ -2752,6 +2807,26 @@ output.fe-box { display: block; overflow: hidden; line-height: 20px; white-space
 .fl-round > .fd-tabs.at-bottom > .fd-tabs-strip > .fd-tab { border-radius: 0 0 var(--fl-round) var(--fl-round); }
 .fl-round > .fd-tabs.at-left > .fd-tabs-strip > .fd-tab { border-radius: var(--fl-round) 0 0 var(--fl-round); }
 .fl-round > .fd-tabs.at-right > .fd-tabs-strip > .fd-tab { border-radius: 0 var(--fl-round) var(--fl-round) 0; }
+/* Une barre de menus : ses lettres, son fond et son trait sont aussi ceux de ses listes. Le trait est celui qui la
+   sépare de la fenêtre ; l'arrondi, celui de ses coins et de ceux des listes. */
+.fl-font > .fd-menu { --font: var(--fl-font); --mono: var(--fl-font); font-family: var(--fl-font); }
+.fl-size > .fd-menu { font-size: var(--fl-size); }
+.fl-size > .fd-menu:is(.at-left, .at-right) > .fd-menu-title { height: max(30px, calc(var(--fl-size) + 16px)); }
+.fl-size > .fd-menu > .fd-menu-list > .fd-menu-item { min-height: max(28px, calc(var(--fl-size) + 14px)); }
+.fl-bold > .fd-menu { font-weight: 600; }
+.fl-regular > .fd-menu { font-weight: 400; }
+.fl-italic > .fd-menu { font-style: italic; }
+.fl-ink > .fd-menu { --m-ink: var(--fl-ink); }
+.fl-fill > .fd-menu { --m-bar: var(--fl-fill); --m-list: var(--fl-fill); }
+.fl-on-light > .fd-menu { --m-ink: var(--ink-on-light); }
+.fl-on-dark > .fd-menu { --m-ink: var(--ink-on-dark); }
+.fl-on-tint > .fd-menu { --m-ink: var(--on-color); }
+.fl-edge > .fd-menu, .fl-edge > .fd-menu > .fd-menu-list { border-color: var(--fl-edge); }
+.fl-edge-w > .fd-menu.at-top { border-bottom-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-menu.at-bottom { border-top-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-menu.at-left { border-right-width: var(--fl-edge-w); }
+.fl-edge-w > .fd-menu.at-right { border-left-width: var(--fl-edge-w); }
+.fl-round > .fd-menu, .fl-round > .fd-menu > .fd-menu-list { border-radius: var(--fl-round); }
 .fl-fill > .fe > .fe-body > .fe-big, .fl-edge > .fe > .fe-body > .fe-big, .fl-edge-w > .fe > .fe-body > .fe-big { box-sizing: border-box; padding: 2px 8px; }
 
 /* ----------------------------------------------------------------------------------------------

@@ -154,6 +154,8 @@ struct ViewLinks {
     std::map<std::string, std::vector<std::string>> more;
     // Pour des onglets (« tabs », leur identifiant) : la variable qui dit l'onglet montré, s'ils en lient une.
     std::map<std::string, std::string> paged;
+    // Pour une barre de menus (« menu ») : la commande de texte qui reçoit le nom de l'article choisi, si elle en lie une.
+    std::map<std::string, std::string> picked;
     std::vector<std::string> errors;     // ce qui empêche de construire le programme
     std::vector<std::string> warnings;
 };

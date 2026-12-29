@@ -59,7 +59,8 @@ VARIABLE = {"button": "cb", "switch": "cb", "check": "cb", "rocker": "cb", "togg
 # Ce qu'il faut à une forme pour avoir quelque chose à montrer.
 GARNI = {"button": {"text": "Marche"}, "lit": {"text": "Marche"}, "label": {"text": "Titre"}, "frame": {"text": "Cadre", "w": 200, "h": 120}, "goto": {"to": "+1", "text": "Suite"},
          "image": {"src": "point.png", "w": 60, "h": 60}, "html": {"html": "<p>Bonjour</p>", "w": 120, "h": 40}, "bar": {"scale": True},
-         "panel": {"text": "Panneau", "w": 200, "h": 120}, "tabs": {"pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 120}}
+         "panel": {"text": "Panneau", "w": 200, "h": 120}, "tabs": {"pages": [{"id": "un", "title": "Un"}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 120},
+         "menu": {"menus": [{"id": "un", "title": "Un", "items": [{"id": "article", "title": "Article"}]}, {"id": "deux", "title": "Deux"}], "w": 200, "h": 30}}
 # La valeur d'essai de chaque réglage ; « Gras » se règle à l'inverse de ce que la forme vaut d'office.
 VALEUR = {"dimmed": True, "invisible": True, "font": "serif", "size": 22, "italic": True, "ink": "#c00000", "labelInk": "#c00000", "fill": "#ffe08a", "border": "#c00000",
           "borderWidth": 5, "radius": 12}
@@ -125,7 +126,7 @@ def test_chaque_reglage_que_prend_une_forme_se_voit(atelier):
             valeur = (not ligne.get("defaults", {}).get("bold", TABLE["keys"]["bold"]["default"])) if cle == "bold" else VALEUR[cle]
             cas.append((forme, cle, cle in prend, nus.get(cle, nus[""]), pose_(cle, {**SUR.get(cle, {}), cle: valeur})))
     assert sorted(VARIABLE) == sorted(TABLE["forms"])                                               # une forme de plus dans la table a sa variable ici
-    modele = {"format": 5, "window": {"w": 640, "h": 480}, "screens": [{"id": "e1", "title": "Un"}, {"id": "e2", "title": "Deux"}], "items": items}
+    modele = {"format": 6, "window": {"w": 640, "h": 480}, "screens": [{"id": "e1", "title": "Un"}, {"id": "e2", "title": "Deux"}], "items": items}
     dessine_dans(srv, page, modele, {"point.png": POINT_PNG}, vis={"Main": ([], [], VARIABLES)}, types=TYPES)
     expect(page.locator(".vd-sheet .vue-item")).to_have_count(len(items))
     lu = page.evaluate(PEINT)
@@ -150,7 +151,7 @@ VUE = {"format": 2, "window": {"w": 700, "h": 480, "stop": "arreter"}, "items": 
     {"id": "lettres", "kind": "field", "var": "regime", "x": 240, "y": 20, "font": "serif", "size": 20, "bold": True, "italic": True, "ink": "#c00000", "labelInk": "blue"},
     {"id": "fixe", "kind": "field", "var": "regime", "x": 240, "y": 100, "font": "mono"},
     {"id": "franc", "kind": "field", "var": "regime", "x": 240, "y": 170},
-    {"id": "maigre", "kind": "button", "var": "marche", "x": 240, "y": 240, "text": "Marche", "action": "switch-press", "bold": False, "font": "Zzz Inconnue, serif"},
+    {"id": "maigre", "kind": "button", "var": "marche", "x": 240, "y": 240, "text": "Marche", "action": "switch-press", "bold": False, "font": "Zzz Inconnue, serif", "fill": "#fff3b0"},
     {"id": "sombre", "kind": "field", "var": "regime", "x": 460, "y": 20, "fill": "#101820", "border": "red", "borderWidth": 3, "radius": 8},
     {"id": "clair", "kind": "field", "var": "consigne", "x": 460, "y": 100, "fill": "#fff3b0"},
     {"id": "nomme", "kind": "button", "var": "marche", "x": 460, "y": 170, "text": "Marche", "action": "switch-press", "fill": "green"},
@@ -268,7 +269,8 @@ def test_les_lettres_le_fond_et_la_bordure_dans_la_fenetre(programmes, fenetre):
     son arrondi se voient sur la case d'un champ et la face d'un bouton. Sur un fond réglé, sans couleur de lettres, les
     lettres prennent l'encre qui s'y lit — claire sur un fond sombre, sombre sur un fond clair, celle des couleurs sur une
     couleur nommée — ; une couleur de lettres réglée l'emporte. Au thème sombre, une couleur nommée prend la teinte du
-    thème, une couleur écrite ne change pas, et l'encre d'un fond réglé non plus."""
+    thème, une couleur écrite ne change pas, et l'encre d'un fond réglé non plus. Enfoncé, un bouton au fond réglé montre
+    la couleur de son type, comme tout bouton : ses lettres sont alors celles qui s'écrivent sur les couleurs."""
     i, page, _ = fenetre(programmes["Apparence"], largeur=720, hauteur=500)
     expect(element(page, "franc").locator("output")).to_have_text("12.5")
     lire = "() => {" + LIT + """ return {
@@ -309,6 +311,18 @@ def test_les_lettres_le_fond_et_la_bordure_dans_la_fenetre(programmes, fenetre):
     assert (nuit["face"]["clair"][0], nuit["lettres"]["clair .fe-box"][4]) == ("rgb(255, 243, 176)", sur_clair)
     assert (nuit["face"]["sombre"][0], nuit["lettres"]["sombre .fe-box"][4], nuit["face"]["sombre"][1]) == ("rgb(16, 24, 32)", sur_sombre, nuit["nommees"]["rouge"])
     assert nuit["lettres"]["lettres .fe-box"] == lettres["lettres .fe-box"] and nuit["lettres"]["lettres .fe-label"][4] == nuit["nommees"]["bleu"]
+    # Un bouton au fond réglé : relâché, l'encre qui se lit sur son fond, dans les deux thèmes. Enfoncé, son fond est la
+    # couleur de son type, et ses lettres celles qui s'écrivent sur les couleurs — ni son fond réglé, ni l'encre de ce fond.
+    assert lettres["maigre .fe-key"][4] == nuit["lettres"]["maigre .fe-key"][4] == sur_clair != sur_couleur
+    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+    expect(element(page, "franc").locator(".fe-box")).to_have_css("color", encre)
+    fond = "() => {" + LIT + " return ['maigre', 'nomme'].map((id) => face(id, '.fe-key')[0]); }"
+    assert page.evaluate(fond) == ["rgb(255, 243, 176)", nommees["vert"]]
+    element(page, "maigre").locator(".fe-key").click()
+    expect(element(page, "nomme").locator(".fe")).to_have_class(a_la_classe("on"))
+    enfonce = page.evaluate(lire)["lettres"]
+    assert enfonce["maigre .fe-key"][4] == enfonce["nomme .fe-key"][4] == sur_couleur
+    assert page.evaluate(fond) == [page.evaluate("() => {" + LIT + " return teinte('var(--t-bool)'); }")] * 2
 
 
 # --- dans l'éditeur d'une vue -------------------------------------------------------------------------------------------------------

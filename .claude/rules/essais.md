@@ -13,7 +13,9 @@ paths:
 - **Éditeur (Playwright)** : attendre ce qu'on lit (`expect(...)`), jamais un délai fixe pour « laisser le temps ».
   Lire en une fois ce qui va ensemble (`page.evaluate` qui rend toutes les valeurs) : la fiche de droite est
   reconstruite de façon différée, puis une seconde fois quand l'analyse du VI revient ; un élément lu entre-temps
-  n'est plus dans la page. Un graphe se dessine à l'image suivante : attendre ses attributs `data-*`.
+  n'est plus dans la page. Cette seconde fois peut tomber pendant le geste suivant : « la fiche a été refaite » ne dit
+  pas qu'elle l'a été d'après lui (`fiche_refaite`, `tests/test_ui_vue_dessinee.py`, s'en garde). Un graphe se dessine
+  à l'image suivante : attendre ses attributs `data-*`.
 - **La fenêtre des essais de l'éditeur** est `FENETRE` (`tests/test_ui.py`, 1440 × 954) : les gestes sont écrits en pixels
   d'écran, pour une feuille de 588 pixels de haut. Une suite qui ouvre sa propre page la prend. Une barre de plus dans
   l'éditeur, et c'est `FENETRE` qui grandit, pas les gestes qui changent (`tests/apercu.py` fait de même : `taille`).

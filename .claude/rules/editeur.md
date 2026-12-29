@@ -119,6 +119,22 @@ paths:
   entier dans trois essais (`tests/test_ui_face_avant.py`, `tests/test_ui_globales_ihm.py`,
   `tests/test_ui_graphes.py`) : une ligne de plus les fait avancer. Les essais : `tests/test_ui_face_conteneurs.py`,
   `tests/test_face_conteneurs.py`.
+- **Une barre de menus** (`menu` ; `menus`, `dock`, `var` ; `docs/architecture.md` § 4, « Barre de menus », et § 6,
+  « Une barre de menus ») : un élément comme un autre, dont le modèle garde la place et la taille ; **c'est le designer
+  qui la colle à son bord**. Tout geste du designer change le modèle par `changeView` (`designer.js`), jamais par celui
+  de `store.js`, importé sous le nom de `changeModel` : c'est là qu'une barre collée est remise à son bord après chaque
+  geste — sauf celle que le geste a lui-même déplacée ou rallongée, qui est décollée. Un geste de plus n'a donc rien à
+  faire pour elle ; et un geste qui ne change rien n'écrit rien : la place n'est écrite que là où elle change. La
+  géométrie du collage est dans `sheet.js` (`dockedRect`, `isDocked`, `eachBarRoom`, `roomBeside`, `menuThickness`),
+  sans rien de la page : plusieurs barres collées au même endroit se partagent les bords dans l'ordre du dessin. Une
+  entrée se désigne par son rang (« 1 », « 1.0 » ; `page.menus`), et la fiche en règle une à la fois. Le canevas déroule
+  ce menu dans la boîte de la barre (`unfoldIn`) ; dans la fenêtre du programme, `wireMenu` le déroule dans la couche du
+  dessus (l'API Popover). **Tant qu'une barre est seule choisie, sa liste déroulée est devant ce qu'elle couvre** : un
+  essai clique un autre élément ailleurs que sous elle. L'article choisi arrive par un réglage ordinaire (`startMenus`,
+  `vue.js`) : chaque choix en est un, même deux fois le même — rien ne les filtre. Un nom ne sert qu'une fois dans une
+  barre : `readMenus` (`src/view.cpp`) et la fiche disent la même règle. **Les mesures de la barre et de ses listes sont
+  un accord avec la fenêtre de bureau** : on ne les change pas sans le dire, et `tests/test_ui_vue_menus.py` les mesure.
+  Les essais : `tests/test_ui_vue_menus.py`, `tests/test_vue_menus.py`.
 - Ranger les éléments choisis — les aligner, les répartir, leur donner la même taille — se calcule dans `viewgeom.js`,
   pour l'éditeur d'une vue (`designer.js`) comme pour la face-avant d'un VI (`face.js`). `arrangeGroups` y fait aussi les
   lignes des menus : la barre, le clic droit, la fiche (`arrangeButtons`, `fields.js`) et le menu « Édition »

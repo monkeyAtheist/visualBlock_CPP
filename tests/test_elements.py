@@ -65,7 +65,7 @@ def test_la_table_se_tient():
     servent = set(TABLE["common"])
     for nom, ligne in {**formes, **decors}.items():
         assert set(ligne) <= {"name", "a", "since", "fallback", "size", "upright", "keys", "defaults"}, nom
-        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5), nom
+        assert ligne["name"] and ligne["a"].split(" ", 1)[0] in ("un", "une", "des") and ligne["since"] in (2, 3, 4, 5, 6), nom
         assert len(ligne["keys"]) == len(set(ligne["keys"])) and set(ligne["keys"]) <= set(cles) and not set(ligne["keys"]) & set(TABLE["common"]), nom
         servent |= set(ligne["keys"])
         for taille in ("size", "upright"):
@@ -83,6 +83,7 @@ def test_la_table_se_tient():
         if cle["type"] == "choice":
             assert cle["default"] in [v for v, _ in cle["values"]] and all(texte for _, texte in cle["values"]), nom
     assert set(cles["zones"]["of"]) == {"from", "color"} and set(cles["pages"]["of"]) == {"id", "title"}
+    assert set(cles["menus"]["of"]) == {"id", "title", "dimmed", "to", "items"} and set(cles["menus"]["of"]["items"]["of"]) == {"id", "title", "dimmed", "to", "sep"}
     # Ce qui convient à quoi : des formes de la table, sans redite ; et chaque forme convient à quelque chose.
     assert list(TABLE["fits"]) == ["bool", "number", "enum", "cluster", "string", "list", "other"]
     conviennent = set(TRACES_FORMES)
@@ -344,7 +345,7 @@ def test_l_etat_et_l_apparence_dans_la_table():
         "knob": ["font", "bold", "italic", "ink", "labelInk", "fill", "border"], "gauge": ["font", "bold", "italic", "ink", "labelInk"],
         "big": ["font", "size", "bold", "italic", "labelInk"] + bord, "chart": ["font", "ink", "labelInk"] + bord, "graph": ["font", "ink", "labelInk"] + bord, "xy": ["font", "ink", "labelInk"] + bord,
         "label": ["font", "size", "bold", "italic"] + bord, "frame": sans_libelle + bord, "nav": sans_libelle + bord, "goto": sans_libelle + bord, "image": ["border", "borderWidth", "radius"], "html": [],
-        "panel": sans_libelle + bord, "tabs": sans_libelle + bord,
+        "panel": sans_libelle + bord, "tabs": sans_libelle + bord, "menu": sans_libelle + bord,
     }
     assert {nom: [c for c in APPARENCE if c in ligne["keys"]] for nom, ligne in {**formes, **decors}.items()} == attendu
 
@@ -354,7 +355,7 @@ def test_les_conteneurs_dans_la_table():
     élément peut dire ce qui le contient (« in ») et, dans des onglets, son onglet (« page ») : ce sont des clés communes.
     Des onglets disent leur liste (« pages » : un nom et un titre par onglet) et la place de leur barre (« side » : en
     haut d'office, en bas, sur un côté, ou cachée) ; un panneau, son titre. L'un et l'autre prennent l'état et
-    l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée après eux."""
+    l'apparence d'un cadre, lettres grasses d'office. Aucune forme n'est arrivée depuis."""
     cles, decors = TABLE["keys"], TABLE["decors"]
     assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 5} == {"panel": [5, [240, 160]], "tabs": [5, [320, 200]]}
     assert all(ligne["since"] < 5 for ligne in TABLE["forms"].values())
@@ -362,7 +363,22 @@ def test_les_conteneurs_dans_la_table():
     assert {c: cles[c]["type"] for c in ("in", "page", "pages", "side")} == {"in": "string", "page": "string", "pages": "list", "side": "choice"}
     assert [v for v, _ in cles["side"]["values"]] == ["top", "bottom", "left", "right", "none"] and cles["side"]["default"] == "top"
     assert {c for c, cle in cles.items() if c in decors["tabs"]["keys"] and c not in decors["frame"]["keys"]} == {"pages", "side"}
-    assert max(ligne["since"] for ligne in {**TABLE["forms"], **decors}.values()) == 5
+
+
+def test_la_barre_de_menus_dans_la_table():
+    """Une barre de menus est un décor arrivé au format 6 de vue.ihm.json, avec sa taille d'office, couchée. Elle dit ses
+    menus (« menus » : pour chacun son nom, son titre, s'il est grisé, l'écran où il mène, et ses articles — de même, ou
+    un séparateur) et le bord où elle se colle (« dock » : en haut d'office, en bas, à gauche, à droite). Elle prend l'état
+    et l'apparence d'un cadre, sans lettres grasses d'office. Rien n'est arrivé après elle."""
+    cles, decors = TABLE["keys"], TABLE["decors"]
+    assert {d: [ligne["since"], ligne["size"]] for d, ligne in decors.items() if ligne["since"] == 6} == {"menu": [6, [320, 30]]}
+    assert decors["menu"]["keys"][:2] == ["menus", "dock"] and decors["menu"]["keys"][2:] == decors["frame"]["keys"][1:] and "defaults" not in decors["menu"]
+    assert {c: cles[c]["type"] for c in ("menus", "dock")} == {"menus": "list", "dock": "choice"}
+    assert [v for v, _ in cles["dock"]["values"]] == ["top", "bottom", "left", "right"] and cles["dock"]["default"] == "top"
+    assert {c: x["type"] for c, x in cles["menus"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "items": "list"}
+    assert {c: x["type"] for c, x in cles["menus"]["of"]["items"]["of"].items()} == {"id": "string", "title": "string", "dimmed": "bool", "to": "string", "sep": "bool"}
+    assert {c for c in cles if c in decors["menu"]["keys"] and c not in decors["frame"]["keys"]} == {"menus", "dock"}
+    assert max(ligne["since"] for ligne in {**TABLE["forms"], **decors}.values()) == 6
 
 
 def test_l_editeur_pose_l_apparence_que_dit_la_table():

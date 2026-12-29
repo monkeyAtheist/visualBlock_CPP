@@ -19,12 +19,17 @@
 // Un panneau, des onglets contiennent d'autres éléments : on les y dépose, et ils se déplacent, se copient et se
 // suppriment avec eux. D'onglets, le canevas montre le contenu d'un seul : celui qu'on clique (« Les conteneurs »).
 //
+// Une barre de menus se colle à un bord de la fenêtre, ou de l'intérieur du conteneur qui la tient, et y reste quand
+// leur taille change. Sa fiche règle ses menus et leurs articles, un à la fois ; le canevas déroule le menu qu'on règle
+// (« Les barres de menus »).
+//
 // Ce que la page garde d'un onglet à l'autre est dans son objet (store.js, ViewPage) : son modèle, ses éléments choisis,
-// son zoom, le sous-onglet montré, l'écran dessiné, l'onglet montré de chacun de ses éléments « onglets », ses textes.
+// son zoom, le sous-onglet montré, l'écran dessiné, l'onglet montré de chacun de ses éléments « onglets », l'entrée
+// réglée de chacune de ses barres de menus, ses textes.
 
 import { h, s, put, snap, clamp, clone, scopeGlyph } from './util.js';
 import {
-  S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView, undoView, saveView, closeTabs,
+  S, on, emit, proj, docs, activePage, projectInfo, projectType, reportError, reveal, viewLoaded, reloadView, changeView as changeModel, undoView, saveView, closeTabs,
   viewText, reloadViewText, viewTextEdited, viewTextWritten, openVi, typeNatures,
 } from './store.js';
 import { api } from './api.js';
@@ -40,7 +45,8 @@ import { isSignal } from './plot.js';
 import { splitType, isIntBase, isFloatBase, isEnum, isCluster, isDict, isConcrete, typeLabel, typeAbbr, typeClass, defaultValue } from './types.js';
 import {
   FORMS, DECORS, isDecor, viewItems, drawView, roleIn, roleChosen, namesGlobal, variableOf, formsFor, nameOf, moreChoices, moreOf, sizeOf, tabRank, movesScreen, screensOf,
-  screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH,
+  screenTo, holds, holdersOf, pagesOf, pageIn, sideOf, HOLD_DEPTH, onEveryScreen, decorBinds, MENU_LINES, menusOf, unfolds, menuTitle, dockOf, lyingDock, menuThickness,
+  dockedRect, isDocked, eachBarRoom, innerBox, unfoldIn,
 } from './viewsheet.js';
 import { buildPreview, showPreview, hidePreview, restartPreview } from './preview.js';
 import { KIT_MODULE, saidOf, pageOf } from './viewpage.js';
@@ -71,7 +77,7 @@ const NAMES = {
   button: 'bouton', switch: 'interrupteur', check: 'case', led: 'voyant', field: 'champ', slider: 'glissiere', bar: 'barre', select: 'choix', text: 'texte',
   list: 'liste', group: 'groupe', chart: 'graphe', graph: 'graphe', xy: 'graphe', label: 'libelle', frame: 'cadre', image: 'image', html: 'bloc',
   nav: 'onglets', goto: 'aller', rocker: 'bascule', toggle: 'levier', lit: 'bouton', knob: 'rotatif', gauge: 'cadran', tank: 'reservoir', thermo: 'thermometre',
-  big: 'afficheur', panel: 'panneau', tabs: 'classeur',
+  big: 'afficheur', panel: 'panneau', tabs: 'classeur', menu: 'menus',
 };
 const IMAGES = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 // La feuille de style et le script d'une vue dessinée : la page du programme les charge, s'ils sont dans son dossier.
@@ -238,6 +244,79 @@ const signOf = (v) => scopeSign(isGlobal(v) && v.const ? 'const' : v.scope);
 // Modifier le modèle
 // ------------------------------------------------------------------------------------------------------------------
 
+// Les barres de menus du modèle, dans l'ordre du dessin, chacune avec sa pièce (eachBarRoom, sheet.js) : la fenêtre, ou
+// l'intérieur du conteneur qui la tient, moins les barres collées d'avant elle. Deux barres se voient ensemble dans le
+// même conteneur — sur le même onglet —, ou sur la fenêtre, sur le même écran ou l'une des deux sur tous. visit(barre,
+// pièce) la range s'il y a lieu, et dit si elle y est collée.
+function barRooms(model, visit) {
+  const inside = insideOf(model);
+  const byId = namedItems(model);
+  const win = model.window || {};
+  const holderOf = (bar) => byId.get(inside.get(bar.id));
+  const whole = (bar) => {
+    const holder = holderOf(bar);
+    return holder ? innerBox(holder) : { w: win.w > 0 ? win.w : 640, h: win.h > 0 ? win.h : 480 };
+  };
+  const together = (a, b) => {
+    const holder = holderOf(a);
+    if (holder !== holderOf(b)) return false;
+    if (holder) return holder.kind !== 'tabs' || pageIn(a, holder) === pageIn(b, holder);
+    return !a.screen || !b.screen || a.screen === b.screen;
+  };
+  eachBarRoom((Array.isArray(model.items) ? model.items : []).filter((it) => it?.kind === 'menu' && typeof it.id === 'string'), whole, together, visit);
+}
+
+// La pièce d'une barre de menus, d'après le modèle tel qu'il est : { x, y, w, h }, comptée du coin de ce qui la tient.
+function roomOf(model, item) {
+  let found = { x: 0, y: 0, w: 0, h: 0 };
+  barRooms(model, (bar, room) => {
+    if (bar === item) found = room;
+    return isDocked(bar, room);
+  });
+  return found;
+}
+
+// Ce qui dit qu'on a déplacé une barre de menus, ou changé sa longueur : sa place, sa longueur, son bord.
+const dockTold = (item) => JSON.stringify(lyingDock(dockOf(item)) ? [item.x, item.y, item.w, item.dock] : [item.x, item.y, item.h, item.dock]);
+// L'épaisseur qu'une barre dit : sa hauteur couchée, sa largeur debout.
+const thickOf = (item) => (lyingDock(dockOf(item)) ? item.h : item.w);
+
+// Modifie le modèle de la vue : fn le change en place, et le geste s'annule (store.js). Tout geste du designer passe par
+// ici. Une barre de menus collée à son bord y reste : quand sa pièce change — la fenêtre, un panneau, des onglets, leur
+// barre de titre, leur bordure changent de taille ; une barre collée avant elle arrive, s'en va, épaissit —, elle en
+// reprend la longueur, et suit le bord ; quand ses lettres changent de taille, son épaisseur d'office les suit ; quand
+// elle change de conteneur — glissée dans un panneau, sortie sur la fenêtre —, elle se colle au même bord de celui où
+// elle arrive. Celle que le geste déplace ou rallonge là où elle est n'est plus collée : elle garde ce qu'il lui donne.
+function changeView(page, fn) {
+  return changeModel(page, (m) => {
+    const stuck = new Map();
+    const before = insideOf(m);
+    barRooms(m, (item, room) => {
+      if (!isDocked(item, room)) return false;
+      stuck.set(item, { told: dockTold(item), thick: thickOf(item), plain: thickOf(item) === menuThickness(item), holder: before.get(item.id) || '', page: item.page || '' });
+      return true;
+    });
+    fn(m);
+    if (!stuck.size) return;
+    const after = insideOf(m);
+    // Dans l'ordre du dessin : la pièce d'une barre dépend des barres d'avant elle, déjà remises à leur place.
+    barRooms(m, (item, room) => {
+      const was = stuck.get(item);
+      const rehomed = was && ((after.get(item.id) || '') !== was.holder || (item.page || '') !== was.page);
+      if (!was || (!rehomed && dockTold(item) !== was.told)) return isDocked(item, room);
+      // Sa place recalculée ; elle n'est écrite que là où elle change : un geste qui ne change rien ne change pas le
+      // modèle, pas même l'ordre de ses clés, et ne compte pas parmi ceux qu'on annule.
+      const probe = { ...item };
+      if (was.plain && thickOf(item) === was.thick) delete probe[lyingDock(dockOf(item)) ? 'h' : 'w'];
+      const rect = dockedRect(probe, room);
+      for (const side of ['x', 'y', 'w', 'h']) {
+        if (item[side] !== rect[side]) item[side] = rect[side];
+      }
+      return true;
+    });
+  });
+}
+
 function freeName(model, kind, control) {
   const taken = new Set((model.items || []).map((it) => it.id));
   const stem = kind === 'field' && !control ? 'afficheur' : NAMES[kind] || 'element';
@@ -309,6 +388,7 @@ function addItem(page, spec, at = null, into = null) {
       if (spec.kind === 'html') item.html = '<p>Bloc de <b>HTML</b></p>';
       if (spec.kind === 'panel') item.text = 'Panneau';
       if (spec.kind === 'tabs') item.pages = [{ id: 'onglet1', title: 'Onglet 1' }, { id: 'onglet2', title: 'Onglet 2' }];
+      if (spec.kind === 'menu') item.menus = [{ id: 'menu1', title: 'Menu 1', items: [{ id: 'article1', title: 'Article 1' }] }];
       if (spec.kind === 'goto') {
         // « Suivant », d'office ; sur le dernier écran, où il ne mènerait nulle part, « Précédent ».
         const list = screensOf(m);
@@ -316,13 +396,13 @@ function addItem(page, spec, at = null, into = null) {
       }
       probe = viewItems([{ ...item, x: 0, y: 0 }], [], fields)[0];
     }
-    // Dans le conteneur visé, sur l'onglet qu'on y voit ; sinon sur l'écran qu'on dessine — une barre d'écrans, elle,
-    // est d'office sur tous.
+    // Dans le conteneur visé, sur l'onglet qu'on y voit ; sinon sur l'écran qu'on dessine — une barre d'écrans et une
+    // barre de menus, elles, sont d'office sur tous.
     const screen = screenOf(page);
     if (into && at) {
       item.in = into.key;
       if (into.page) item.page = into.page;
-    } else if (screen && item.kind !== 'nav') item.screen = screen;
+    } else if (screen && !onEveryScreen(item.kind)) item.screen = screen;
     const size = probe ? sizeOf(probe) : { w: 150, h: 0 };
     const base = into && at ? into : { x: 0, y: 0 };
     const place = at ? { x: Math.max(0, snap(at.x - base.x - (size.w || 150) / 2, GRID)), y: Math.max(0, snap(at.y - base.y - 20, GRID)) } : freePlace(page, size);
@@ -336,6 +416,8 @@ function addItem(page, spec, at = null, into = null) {
       refused = true;
       return;
     }
+    // Une barre de menus arrive collée au bord haut de ce qui la tient : la fenêtre, ou l'intérieur de son conteneur.
+    if (item.kind === 'menu') Object.assign(item, dockedRect(item, roomOf(m, item)));
     page.goto = item.id;   // choisi, et amené à l'écran s'il n'y est pas
   });
   if (refused) toast(TOO_DEEP, 'error');
@@ -452,7 +534,7 @@ function pasteItems(page, items, shift = 2 * GRID) {
         delete item.in;
         delete item.page;
         if (!screen) delete item.screen;
-        else if (item.screen || (was && item.kind !== 'nav')) item.screen = screen;
+        else if (item.screen || (was && !onEveryScreen(item.kind))) item.screen = screen;
       }
       item.x = (Number(item.x) || 0) + shift;
       item.y = (Number(item.y) || 0) + shift;
@@ -498,7 +580,7 @@ function rehome(page, moves) {
       if (move.into) {
         item.in = move.into;
         if (move.page) item.page = move.page;
-      } else if (screen && item.kind !== 'nav') {
+      } else if (screen && !onEveryScreen(item.kind)) {
         item.screen = screen;
       }
     }
@@ -644,7 +726,7 @@ function showScreen(page, id) {
 }
 
 // Ajoute un écran, après les autres, et y passe. Le premier ajouté fait de ce qui était dessiné le premier écran : la
-// vue en a alors deux. Une barre d'écrans, elle, reste sur tous.
+// vue en a alors deux. Une barre d'écrans, une barre de menus, elles, restent sur tous.
 function addScreen(page) {
   if (!screensAllowed(page)) return;
   if (screensOf(page.model).length >= SCREENS_MAX) {
@@ -658,7 +740,7 @@ function addScreen(page) {
       // Ce qui est posé dans un conteneur ne dit pas d'écran : il est sur celui de son conteneur.
       const inside = insideOf(m);
       for (const item of Array.isArray(m.items) ? m.items : []) {
-        if (item && typeof item === 'object' && item.kind !== 'nav' && !inside.has(item.id)) item.screen = 'ecran1';
+        if (item && typeof item === 'object' && !onEveryScreen(item.kind) && !inside.has(item.id)) item.screen = 'ecran1';
       }
     }
     m.screens = list;
@@ -678,7 +760,7 @@ function screenNameProblem(page, id, name) {
 }
 
 // Change le nom d'un écran, son titre, ou les deux ({ id, title }) : ce qui le nommait le suit — ses éléments, les
-// boutons d'écran qui y mènent. Un nom qui ne convient pas est refusé, et dit pourquoi.
+// boutons d'écran et les articles de menu qui y mènent. Un nom qui ne convient pas est refusé, et dit pourquoi.
 function editScreen(page, id, patch) {
   const name = 'id' in patch ? String(patch.id).trim() : id;
   const problem = screenNameProblem(page, id, name);
@@ -701,6 +783,13 @@ function editScreen(page, id, patch) {
       if (!item || typeof item !== 'object') continue;
       if (item.screen === id) item.screen = name;
       if (item.kind === 'goto' && item.to === id) item.to = name;
+      for (const menu of item.kind === 'menu' && Array.isArray(item.menus) ? item.menus : []) {
+        if (!menu || typeof menu !== 'object') continue;
+        if (menu.to === id) menu.to = name;
+        for (const a of Array.isArray(menu.items) ? menu.items : []) {
+          if (a && typeof a === 'object' && a.to === id) a.to = name;
+        }
+      }
     }
     if (current) page.screen = name;
   });
@@ -874,13 +963,15 @@ function setScreenRole(page, v, role) {
 // ------------------------------------------------------------------------------------------------------------------
 
 // Ce qui prend le clavier dans la fenêtre : une commande, un bloc de HTML (ses liens, ses champs), une barre ou un
-// bouton d'écran, des onglets qui montrent leur barre. C'est à eux qu'un rang se donne (« tab ») ; la touche Tab passe
+// bouton d'écran, des onglets qui montrent leur barre, une barre de menus qui en a — son rang est celui de ses
+// titres. C'est à eux qu'un rang se donne (« tab ») ; la touche Tab passe
 // par les rangs, du plus petit au plus grand, puis par le reste, dans l'ordre du dessin (viewsheet.js, rankBox). Le rang
 // d'onglets est celui des boutons de leur barre ; ce qu'ils contiennent a le sien.
 // Dans une vue à plusieurs écrans, l'ordre se règle écran par écran, sur ce que le canevas montre : la fenêtre ne
 // parcourt que ce qu'elle montre, et ce qui est sur tous les écrans a partout le même rang.
 const stripped = (it) => it.decor === 'tabs' && sideOf(it.item) !== 'none' && pagesOf(it.item).length > 0;
-const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) || stripped(it) : !!it.control);
+const menued = (it) => it.decor === 'menu' && menusOf(it.item).length > 0;
+const takesKeyboard = (it) => (it.decor ? it.decor === 'html' || movesScreen(it.decor) || stripped(it) || menued(it) : !!it.control);
 const ranked = (page) => shownItems(page).some((item) => tabRank(item));
 
 // Donne leurs rangs à des éléments : ranks, nom -> rang (0 : plus de rang). others : ce que deviennent les autres, parmi
@@ -900,12 +991,12 @@ function setRanks(page, ranks, others = 'keep') {
 }
 
 // Numérote les commandes d'après leur place : de haut en bas, de gauche à droite, un cadre après l'autre (viewgeom.js).
-// Une barre et un bouton d'écran y ont leur rang, comme une commande ; des onglets aussi, à la place de leur barre. Un
-// panneau et des onglets réunissent ce qu'ils contiennent, comme un cadre ce qu'il entoure.
+// Une barre et un bouton d'écran y ont leur rang, comme une commande, et une barre de menus ; des onglets aussi, à la
+// place de leur barre. Un panneau et des onglets réunissent ce qu'ils contiennent, comme un cadre ce qu'il entoure.
 function rankByPlace(page) {
   const drawnEls = [...els.values()];
   const strip = (e) => e.box.querySelector(':scope > .fd-tabs > .fd-tabs-strip');
-  const controls = drawnEls.filter((e) => (e.it.decor ? movesScreen(e.it.decor) || stripped(e.it) : e.it.control))
+  const controls = drawnEls.filter((e) => (e.it.decor ? movesScreen(e.it.decor) || stripped(e.it) || menued(e.it) : e.it.control))
     .map((e) => ({ key: e.it.key, ...placeOf(stripped(e.it) ? strip(e) : e.box) }));
   const frames = drawnEls.filter((e) => e.it.decor === 'frame' || holds(e.it.decor)).map((e) => ({ key: e.it.key, ...placeOf(e.box) }));
   if (!controls.length) {
@@ -1070,6 +1161,8 @@ function renameItem(page, key, wanted) {
     }
     if (page.pages.has(key)) page.pages.set(name, page.pages.get(key));
     page.pages.delete(key);
+    if (page.menus.has(key)) page.menus.set(name, page.menus.get(key));
+    page.menus.delete(key);
     page.sel = new Set([...page.sel].map((k) => (k === key ? name : k)));
   });
 }
@@ -1197,6 +1290,227 @@ function removeTab(page, key, id) {
     page.sel = new Set([...page.sel].filter((chosen) => !out.has(chosen)));
   });
   if (done && gone) toast(`L'onglet est retiré, avec ${gone > 1 ? `ses ${gone} éléments` : 'son élément'}. Ctrl+Z le rend.`, 'info', 6000);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Les barres de menus
+// ------------------------------------------------------------------------------------------------------------------
+
+// Une barre de menus dit ses menus (« menus » : un nom et un titre chacun) et chaque menu ses lignes (« items » : des
+// articles, de même, et des séparateurs), dans l'ordre (sheet.js, « Une barre de menus »). Chaque nom ne sert qu'une fois
+// dans la barre : c'est celui que reçoit sa variable. Ici, une entrée — un menu, un article, un séparateur — se désigne
+// par son rang : « 2 » pour le troisième menu, « 2.0 » pour sa première ligne. La fiche en règle une à la fois
+// (page.menus) ; tant que la barre est seule choisie, le canevas déroule le menu de cette entrée, et un clic y en
+// choisit une autre.
+
+// Les entrées d'une barre, à plat, dans l'ordre : { at, menu (son rang), line (celui de sa ligne ; -1 : le menu), entry }.
+function entriesOf(item) {
+  const out = [];
+  menusOf(item).forEach((menu, k) => {
+    out.push({ at: String(k), menu: k, line: -1, entry: menu });
+    menu.items.forEach((a, j) => out.push({ at: `${k}.${j}`, menu: k, line: j, entry: a }));
+  });
+  return out;
+}
+
+// L'entrée que la fiche règle : celle qu'on a choisie, tant que la barre l'a ; sinon son premier menu. Rien : elle est vide.
+function shownEntryOf(page, item) {
+  const all = entriesOf(item);
+  return all.find((x) => x.at === page.menus.get(item.id)) || all[0] || null;
+}
+
+// Choisit l'entrée que la fiche règle : le canevas déroule son menu.
+function showEntry(page, key, at) {
+  if (page.menus.get(key) === at) return;
+  page.menus.set(key, at);
+  paintSelection();
+  emit('selection');
+}
+
+// L'entrée d'une barre de menus sous un point de la fenêtre du navigateur : le rang d'un titre, ou d'une ligne de la
+// liste déroulée ; rien : le point n'est sur aucune. Par les places, et non par la cible du geste : un titre, un
+// article grisé ne reçoit pas la souris.
+function entryAt(box, x, y) {
+  const bar = box.querySelector(':scope > .fd-menu');
+  if (!bar) return '';
+  const hit = (node) => {
+    const r = node.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  };
+  const titles = [...bar.querySelectorAll(':scope > .fd-menu-title')];
+  const list = bar.querySelector(':scope > .fd-menu-list.open');
+  if (list && hit(list)) {
+    const k = titles.findIndex((t) => t.dataset.menu === list.dataset.menu);
+    const j = [...list.children].findIndex(hit);
+    return k < 0 ? '' : j < 0 ? String(k) : `${k}.${j}`;
+  }
+  const k = titles.findIndex(hit);
+  return k < 0 ? '' : String(k);
+}
+
+// Le premier nom libre dans une barre, parmi ses menus et leurs articles : « menu3 », « article5 ».
+function freeEntry(list, stem) {
+  const taken = new Set(list.flatMap((menu) => [menu.id, ...menu.items.filter((a) => !a.sep).map((a) => a.id)]));
+  for (let k = 1; ; k++) {
+    if (!taken.has(stem + k)) return stem + k;
+  }
+}
+
+// Une barre a-t-elle toutes les lignes que le cœur admet (kMaxMenuLines, src/view.cpp) ? Et ce qu'on en dit.
+const menuFull = (list) => list.reduce((n, menu) => n + 1 + menu.items.length, 0) >= MENU_LINES;
+const MENU_FULL = `Une barre de menus a ${MENU_LINES} lignes au plus : ses menus, leurs articles et leurs séparateurs.`;
+
+// Change les menus d'une barre, d'un geste qui s'annule. fn(list, now) reçoit ses menus (menusOf : ce que le cœur en
+// garde) et l'entrée que la fiche règle, les change en place, et rend le rang de l'entrée à régler ensuite — rien : il
+// n'y avait rien à faire, et rien n'a changé.
+function editMenus(page, key, fn) {
+  return changeView(page, (m) => {
+    const item = (m.items || []).find((x) => x.id === key);
+    if (item?.kind !== 'menu') return;
+    const list = menusOf(item);
+    const next = fn(list, shownEntryOf(page, item));
+    if (next === undefined) return;
+    for (const menu of list) {
+      if (!menu.items.length) delete menu.items;
+    }
+    if (list.length) item.menus = list;
+    else delete item.menus;
+    page.menus.set(key, next);
+  });
+}
+
+// Ajoute un menu, après celui qu'on règle, et le règle. Sans article, c'en est un lui-même : on le clique.
+function addMenu(page, key) {
+  let full = false;
+  editMenus(page, key, (list, now) => {
+    full = menuFull(list);
+    if (full) return undefined;
+    const id = freeEntry(list, 'menu');
+    const k = now ? now.menu + 1 : list.length;
+    list.splice(k, 0, { id, title: `Menu ${id.slice(4)}`, items: [] });
+    return String(k);
+  });
+  if (full) toast(MENU_FULL, 'error');
+}
+
+// Ajoute un article — ou un séparateur — au menu qu'on règle : après la ligne qu'on règle, sinon à la fin. Et le règle.
+function addArticle(page, key, sep = false) {
+  let full = false;
+  editMenus(page, key, (list, now) => {
+    if (!now) return undefined;
+    full = menuFull(list);
+    if (full) return undefined;
+    const rows = list[now.menu].items;
+    const j = now.line < 0 ? rows.length : now.line + 1;
+    const id = sep ? '' : freeEntry(list, 'article');
+    rows.splice(j, 0, sep ? { sep: true } : { id, title: `Article ${id.slice(7)}` });
+    return `${now.menu}.${j}`;
+  });
+  if (full) toast(MENU_FULL, 'error');
+}
+
+// Change l'entrée qu'on règle : son titre, son nom, son état, l'écran où elle mène ({ title, id, dimmed, to }). Un nom
+// qui ne convient pas est refusé, et dit pourquoi (le cœur admet ceux d'un élément : src/view.cpp, isItemName).
+function editEntry(page, key, patch) {
+  const item = namedItems(page.model).get(key);
+  const now = item?.kind === 'menu' ? shownEntryOf(page, item) : null;
+  if (!now || now.entry.sep) return;
+  if ('id' in patch) {
+    const name = String(patch.id).trim();
+    const taken = entriesOf(item).some((x) => x.at !== now.at && !x.entry.sep && x.entry.id === name);
+    const problem = !NAME.test(name) || /^filaire/i.test(name)
+      ? `Un nom ${now.line < 0 ? 'de menu' : 'd\'article'} : une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », quarante au plus, sans commencer par « filaire ».`
+      : taken ? `Dans cette barre, un autre menu ou un autre article porte déjà le nom « ${name} ».` : '';
+    if (problem) {
+      toast(problem, 'error');
+      emit('selection');   // le champ reprend le nom de l'entrée
+      return;
+    }
+  }
+  editMenus(page, key, (list, at) => {
+    const entry = at.line < 0 ? list[at.menu] : list[at.menu].items[at.line];
+    if ('title' in patch) {
+      if (String(patch.title).trim()) entry.title = String(patch.title).trim();
+      else delete entry.title;
+    }
+    if ('id' in patch) entry.id = String(patch.id).trim();
+    if ('dimmed' in patch) {
+      if (patch.dimmed) entry.dimmed = true;
+      else delete entry.dimmed;
+    }
+    if ('to' in patch) {
+      if (patch.to) entry.to = patch.to;
+      else delete entry.to;
+    }
+    return at.at;
+  });
+}
+
+// Déplace l'entrée qu'on règle d'un rang : un menu parmi les menus, une ligne dans son menu.
+function moveEntry(page, key, by) {
+  editMenus(page, key, (list, now) => {
+    if (!now) return undefined;
+    const rows = now.line < 0 ? list : list[now.menu].items;
+    const k = now.line < 0 ? now.menu : now.line;
+    if (k + by < 0 || k + by >= rows.length) return undefined;
+    rows.splice(k + by, 0, ...rows.splice(k, 1));
+    return now.line < 0 ? String(k + by) : `${now.menu}.${k + by}`;
+  });
+}
+
+// Retire l'entrée qu'on règle : un menu, avec ses articles ; ou une ligne. La fiche règle ensuite sa voisine.
+function removeEntry(page, key) {
+  editMenus(page, key, (list, now) => {
+    if (!now) return undefined;
+    if (now.line < 0) {
+      list.splice(now.menu, 1);
+      return String(Math.max(0, Math.min(now.menu, list.length - 1)));
+    }
+    const rows = list[now.menu].items;
+    rows.splice(now.line, 1);
+    return rows.length ? `${now.menu}.${Math.min(now.line, rows.length - 1)}` : String(now.menu);
+  });
+}
+
+// Colle une barre de menus à un bord de ce qui la tient : elle en prend toute la longueur. D'un bord à celui d'en face,
+// elle garde l'épaisseur qu'on lui a donnée ; couchée puis debout, ou l'inverse, elle prend celle d'office.
+function setDock(page, key, side) {
+  changeView(page, (m) => {
+    const item = (m.items || []).find((x) => x.id === key);
+    if (item?.kind !== 'menu') return;
+    const was = dockOf(item);
+    const thick = thickOf(item);
+    const own = thick > 0 && thick !== menuThickness(item, was) && lyingDock(was) === lyingDock(side);
+    if (side === 'top') delete item.dock;
+    else item.dock = side;
+    delete item.w;
+    delete item.h;
+    if (own) item[lyingDock(side) ? 'h' : 'w'] = thick;
+    Object.assign(item, dockedRect(item, roomOf(m, item)));
+  });
+}
+
+// Les variables qui peuvent recevoir le nom d'un article de menu : un texte (comme le cœur : viewLinks, src/view.cpp).
+const saysArticle = (v) => v.type === 'string';
+
+// Lie une barre de menus à la variable qui recevra le nom de l'article choisi. Il la faut en commande : une variable
+// locale ou globale dont rien ne dit encore le rôle dans la vue le devient (« vars ») ; celle qu'un élément montre déjà
+// en indicateur garde son rôle, et la fiche le dit.
+function bindMenu(page, key, varId) {
+  changeView(page, (m) => {
+    const item = (m.items || []).find((x) => x.id === key);
+    if (item?.kind !== 'menu') return;
+    if (!varId) {
+      delete item.var;
+      return;
+    }
+    item.var = varId;
+    const v = variablesOf(page).find((x) => x.id === varId);
+    if (!v || !roleChosen(v) || v.role === 'control') return;
+    const named = (said) => said === v.id || said === v.name;
+    const told = (m.items || []).some((x) => !isDecor(x.kind) && named(x.var)) || (Array.isArray(m.vars) ? m.vars : []).some((x) => x && named(x.var));
+    if (!told) m.vars = [...(Array.isArray(m.vars) ? m.vars : []), { var: v.id, role: 'control' }];
+  });
 }
 
 function setWindow(page, patch) {
@@ -1991,6 +2305,7 @@ function renderPalette() {
     goto: 'Un bouton d\'écran : il mène à un écran de la vue, au suivant ou au précédent.',
     panel: 'Un panneau : une zone qui a son titre et son cadre, où l\'on dépose des éléments ; ils se déplacent, se grisent et se cachent avec lui.',
     tabs: 'Des onglets : chacun a ses éléments, qu\'on y dépose ; la fenêtre montre le contenu d\'un onglet à la fois.',
+    menu: 'Une barre de menus : ses menus se déroulent, et le nom de l\'article choisi va à une variable de texte. Elle se colle à un bord : en haut, en bas, à gauche ou à droite.',
   }[kind]);
   ui.side.classList.toggle('off', hand);
   ui.side.replaceChildren();
@@ -2144,6 +2459,12 @@ function renderScreens(page) {
 function paintSelection() {
   if (!shown) return;
   for (const [key, e] of els) e.box.classList.toggle('selected', shown.sel.has(key));
+  // D'une barre de menus choisie seule, le canevas déroule le menu qu'on règle dans sa fiche, et y cerne ce qu'on règle.
+  for (const [key, e] of els) {
+    if (e.it.decor !== 'menu') continue;
+    const now = shown.sel.size === 1 && shown.sel.has(key) && !shown.tabbing ? shownEntryOf(shown, e.it.item) : null;
+    unfoldIn(e.box, e.it.item, now ? now.menu : -1, now ? now.line : -1);
+  }
   // La barre dit ce qui s'applique aux éléments choisis : il en faut un — seul, il se centre encore dans la fenêtre.
   for (const key of ['vd-front', 'vd-back', 'vd-align']) {
     const b = ui.bar.querySelector(`[data-key="${key}"]`);
@@ -2205,6 +2526,9 @@ function onDown(e) {
   const grip = target.closest('.face-grip')?.dataset.grip;
   // L'onglet pressé, dans une barre d'onglets : relâché sans avoir bougé, le canevas montre son contenu.
   const tab = grip ? null : target.closest('.fd-tab[data-onglet]');
+  // L'entrée pressée, dans une barre de menus : relâchée sans avoir bougé, sa fiche la règle, et le canevas déroule
+  // son menu.
+  const entry = grip || e.shiftKey || e.ctrlKey || e.metaKey ? '' : entryAt(box, e.clientX, e.clientY);
   // Ce qu'on déplace : ce qui est choisi, hors ce qu'un conteneur choisi contient déjà — cela le suit. Chacun avec sa
   // place sur la feuille, le coin d'où sa place se compte, et ce qui le contient.
   const inside = insideOf(page.model);
@@ -2259,6 +2583,7 @@ function onDown(e) {
     window.removeEventListener('pointerup', up);
     if (!changed) {
       if (tab) showTab(page, key, tab.dataset.onglet);
+      else if (entry) showEntry(page, key, entry);
       return;
     }
     if (grip) {
@@ -2420,6 +2745,7 @@ function onContext(e) {
       { label: 'Ajouter un cadre', action: () => addItem(page, { kind: 'frame' }, at) },
       { label: 'Ajouter un panneau', action: () => addItem(page, { kind: 'panel' }, at) },
       { label: 'Ajouter des onglets', action: () => addItem(page, { kind: 'tabs' }, at) },
+      { label: 'Ajouter une barre de menus', action: () => addItem(page, { kind: 'menu' }, at) },
       { label: 'Ajouter une image…', action: () => importImage(page, null, at) },
       { label: 'Ajouter un bloc de HTML', action: () => addItem(page, { kind: 'html' }, at) },
       '-',
@@ -2461,6 +2787,8 @@ function onContext(e) {
     { label: 'Aligner', items: arrangeItems(chosenCount(page), arranging(page), 'vc') },
     !it.decor && !it.loose && keys.length === 1 ? { label: 'Délier de sa variable', action: () => bindItem(page, it.key, '') } : null,
     it.decor === 'tabs' && keys.length === 1 ? { key: 'vc-tab-add', label: 'Ajouter un onglet', action: () => addTab(page, it.key) } : null,
+    it.decor === 'menu' && keys.length === 1 ? { key: 'vc-menu-add', label: 'Ajouter un menu', action: () => addMenu(page, it.key) } : null,
+    it.decor === 'menu' && keys.length === 1 && menusOf(it.item).length ? { key: 'vc-menu-article', label: 'Ajouter un article', action: () => addArticle(page, it.key) } : null,
     held.length ? { key: 'vc-out', label: holder ? `Sortir de « ${holder.id} »` : 'Sortir de leur conteneur', action: () => moveOut(page, keys) } : null,
     tabs.length > 1 ? {
       label: 'Mettre sur l\'onglet',
@@ -2829,14 +3157,15 @@ function takenOver(page) {
       // Tout entier hors de la fenêtre, à ce qu'on sait de sa taille : la page du programme ne le montrait pas.
       e.outside = e.x >= win.w || e.y >= win.h || (e.w > 0 && e.x + e.w <= 0) || (e.h > 0 && e.y + e.h <= 0);
     }
-    if (holds(it.decor)) {
+    if (holds(it.decor) || it.decor === 'menu') {
       // Un panneau, des onglets : la page dit ce qu'ils sont, et le module les dessine autour de ce qu'ils contiennent.
-      // La variable qui dit l'onglet montré s'y nomme comme celle d'un élément ; un nom que rien ne porte reste écrit.
-      const told = it.decor === 'tabs' && typeof it.item.var === 'string' ? it.item.var : '';
-      const v = told ? variableOf(vars.filter(saysScreen), told) : null;
+      // Une barre de menus de même : le module la dessine et la fait vivre. La variable qui dit l'onglet montré, celle
+      // qui reçoit l'article choisi s'y nomment comme celle d'un élément ; un nom que rien ne porte reste écrit.
+      const told = decorBinds(it.decor) && typeof it.item.var === 'string' ? it.item.var : '';
+      const v = told ? variableOf(vars.filter(it.decor === 'menu' ? saysArticle : saysScreen), told) : null;
       e.decor = it.decor;
       e.said = saidOf(it.item, { variable: v ? said(v) : told });
-      e.inside = [];
+      if (holds(it.decor)) e.inside = [];
       if (v && !linked.includes(v)) linked.push(v);
     } else if (it.decor) {
       e.decor = it.decor;
@@ -2996,7 +3325,7 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
   if (it.decor) {
     put(rootEl,
       titleLine(DECORS[it.decor], 'vueweb', 'la vue web et son éditeur'),
-      h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : holds(it.decor) ? 'Contient des éléments' : 'Décor de la vue'),
+      h('p', { class: 'insp-kind' }, movesScreen(it.decor) ? 'Mène d\'un écran à l\'autre' : holds(it.decor) ? 'Contient des éléments' : it.decor === 'menu' ? 'Menus de la fenêtre' : 'Décor de la vue'),
       name, where);
     if (it.decor === 'label') {
       put(rootEl,
@@ -3012,6 +3341,8 @@ function itemSheet(rootEl, page, it, vars, titleLine) {
         text('text', 'Titre', 'Écrit dans sa barre de titre ; vide : un panneau sans barre de titre.'));
     } else if (it.decor === 'tabs') {
       put(rootEl, tabsFields(page, it, vars, set));
+    } else if (it.decor === 'menu') {
+      put(rootEl, menuFields(page, it, vars));
     } else if (it.decor === 'image') {
       const files = page.files.map((f) => f.path).filter((p) => IMAGES.test(p));
       const now = it.props.src || '';
@@ -3203,6 +3534,86 @@ function tabsFields(page, it, vars, set) {
     bound && roleChosen(bound) ? field('Son rôle', select('vi-pages-role', bound.role === 'control' ? 'control' : 'indicator',
       [['indicator', 'Indicateur : le diagramme choisit l\'onglet'], ['control', 'Commande : la fenêtre la règle']], (v) => setScreenRole(page, bound, v)),
     isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
+  ];
+}
+
+// Une barre de menus, dans sa fiche : l'entrée qu'on règle — un menu, un article, un séparateur : son titre, son nom, son
+// état, l'écran où elle mène —, de quoi en ajouter, en déplacer et en retirer ; le bord où la barre est collée ; et la
+// variable qui reçoit le nom de l'article choisi.
+function menuFields(page, it, vars) {
+  const key = it.key;
+  const all = entriesOf(it.item);
+  const now = shownEntryOf(page, it.item);
+  const entry = now?.entry;
+  const isMenu = !!now && now.line < 0;
+  const named = !!now && !entry.sep;
+  // Ce qu'on clique : un article, ou un menu qui n'en a pas.
+  const clicked = named && (!isMenu || !unfolds(entry));
+  const menus = all.filter((x) => x.line < 0).length;
+  const articles = all.filter((x) => x.line >= 0 && !x.entry.sep).length;
+  // Ses voisines : les menus de la barre, ou les lignes de son menu.
+  const rows = !now ? [] : all.filter((x) => (isMenu ? x.line < 0 : x.menu === now.menu && x.line >= 0));
+  const rank = now ? rows.findIndex((x) => x.at === now.at) : -1;
+  const pad = '\u00a0\u00a0\u00a0\u00a0';
+  const label = (x) => (x.line < 0 ? `${x.menu + 1}. ${menuTitle(x.entry)}` : pad + (x.entry.sep ? '———' : menuTitle(x.entry)));
+  const screens = screensOf(page.model);
+  const to = named && typeof entry.to === 'string' ? entry.to : '';
+  const leads = [['', '(nulle part)'], ['+1', 'L\'écran suivant'], ['-1', 'L\'écran précédent'], ...screens.map((x) => [x.id, `« ${x.title || x.id} »`])];
+  if (!leads.some(([id]) => id === to)) leads.push([to, `« ${to} » (pas un écran de la vue)`]);
+  const docked = isDocked(it.item, roomOf(page.model, it.item));
+  // Sa variable : un texte, en commande — ou qui peut l'être, quand la vue choisit son rôle.
+  const fit = vars.filter((v) => saysArticle(v) && (v.role === 'control' || roleChosen(v)));
+  const said = typeof it.item.var === 'string' ? it.item.var : '';
+  const bound = variableOf(fit, said);
+  const other = bound ? null : variableOf(vars, said);
+  const choices = [['', '(aucune)'], ...fit.map((v) => [v.id, `${v.name} — ${typeAbbr(v.type)}, ${scopeWord(v)}`])];
+  if (said && !bound) {
+    choices.push([said, `« ${said} » (${!other ? 'absente du VI principal' + (hasGlobals(page) ? ' et des variables globales' : '') : saysArticle(other) ? 'un indicateur' : 'pas un texte'})`]);
+  }
+  const idle = bound && bound.role !== 'control';
+  const told = !bound ? 'Une variable de texte du VI principal, ou une variable globale : elle reçoit le nom de l\'article qu\'on choisit. Il la faut en commande. '
+    + 'Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant.'
+    : `Elle reçoit le nom de l'article qu'on choisit${clicked ? ` : « ${entry.id} » pour celui-ci` : ''}. Le diagramme y lit ce nom, puis la vide pour attendre le choix suivant.`;
+  return [
+    h('p', { class: 'insp-hint', 'data-key': 'vi-menu-count' },
+      (menus ? `${menus} menu${menus > 1 ? 's' : ''}, ${articles} article${articles > 1 ? 's' : ''}. ` : 'Elle n\'a aucun menu : « + Menu » en ajoute un. ')
+      + 'Le canevas déroule le menu qu\'on règle ici ; un clic sur un titre ou sur un article de la barre choisie le règle.'),
+    now ? field('Entrée', select('vi-menu-at', now.at, all.map((x) => [x.at, label(x)]), (v) => showEntry(page, key, v)),
+      'Le menu, l\'article ou le séparateur que règlent les champs qui suivent. Un menu sans article en est un lui-même : on le clique.') : null,
+    named ? field('Titre', textInput('vi-menu-title', entry.title ?? '', (v) => editEntry(page, key, { title: v })), isMenu ? 'Écrit dans la barre ; vide : son nom.' : 'Écrit dans le menu ; vide : son nom.') : null,
+    named ? field('Nom', textInput('vi-menu-id', entry.id, (v) => editEntry(page, key, { id: v })), clicked
+      ? 'La variable de la barre le reçoit quand on le choisit, et le script de la vue aussi (l\'événement « filaire-menu »). Chaque nom ne sert qu\'une fois dans la barre.'
+      : 'Son nom dans la barre, où chaque nom ne sert qu\'une fois, parmi les menus et leurs articles.') : null,
+    named ? field('Grisé', select('vi-menu-dimmed', entry.dimmed === true ? '1' : '0', [['1', 'Oui'], ['0', 'Non']], (v) => editEntry(page, key, { dimmed: v === '1' })),
+      clicked ? 'Grisé, il se voit et ne se choisit pas.' : 'Grisé, ce menu ne se déroule pas.') : null,
+    clicked && (screens.length || to) ? field('Mène à', select('vi-menu-to', to, leads, (v) => editEntry(page, key, { to: v })),
+      'Choisi, il mène en plus à cet écran, et la variable de la barre reçoit son nom comme pour tout article. Comme un bouton d\'écran, il est grisé quand il ne mène nulle part : '
+      + '« L\'écran suivant », sur le dernier.') : null,
+    now && entry.sep ? h('p', { class: 'insp-hint', 'data-key': 'vi-menu-sep' }, 'Un séparateur : un trait entre deux articles.') : null,
+    h('div', { class: 'insp-actions' },
+      h('button', { type: 'button', 'data-key': 'vi-menu-add', title: 'Ajouter un menu à la barre, après celui-ci', onclick: () => addMenu(page, key) }, '+ Menu'),
+      h('button', { type: 'button', 'data-key': 'vi-menu-article', disabled: now ? null : true, title: 'Ajouter un article à ce menu', onclick: () => addArticle(page, key) }, '+ Article'),
+      h('button', { type: 'button', 'data-key': 'vi-menu-rule', disabled: now ? null : true, title: 'Ajouter un séparateur à ce menu', onclick: () => addArticle(page, key, true) }, '+ Séparateur')),
+    h('div', { class: 'insp-actions' },
+      h('button', { type: 'button', 'data-key': 'vi-menu-first', disabled: rank <= 0 ? true : null, title: 'Déplacer cette entrée vers le début', onclick: () => moveEntry(page, key, -1) }, 'Vers le début'),
+      h('button', {
+        type: 'button', 'data-key': 'vi-menu-last', disabled: rank < 0 || rank === rows.length - 1 ? true : null, title: 'Déplacer cette entrée vers la fin',
+        onclick: () => moveEntry(page, key, 1),
+      }, 'Vers la fin'),
+      h('button', {
+        type: 'button', class: 'danger', 'data-key': 'vi-menu-del', disabled: now ? null : true, onclick: () => removeEntry(page, key),
+        title: isMenu ? 'Retirer ce menu, et ses articles' : 'Retirer cette ligne du menu',
+      }, 'Supprimer')),
+    field('Bord', select('vi-dock', dockOf(it.item), [['top', 'En haut'], ['bottom', 'En bas'], ['left', 'À gauche'], ['right', 'À droite']], (v) => setDock(page, key, v)),
+      'Le bord où la barre se colle : celui de la fenêtre, ou de l\'intérieur du conteneur où elle est posée. Couchée en haut ou en bas, debout sur un côté ; ses menus se déroulent vers l\'intérieur. '
+      + 'Collée, elle suit la taille de ce qui la tient. Plusieurs barres collées se partagent les bords dans l\'ordre du dessin : celle de derrière prend tout son bord, '
+      + 'les suivantes ce qui reste (« Derrière », « Devant »).'),
+    docked ? null : h('p', { class: 'insp-hint', 'data-key': 'vi-undocked' }, 'Elle n\'est plus collée à son bord : elle garde la place et la taille qu\'on lui a données, et ne suit plus la taille de ce qui la tient.'),
+    docked ? null : h('div', { class: 'insp-actions' }, h('button', { type: 'button', 'data-key': 'vi-redock', onclick: () => setDock(page, key, dockOf(it.item)) }, 'La recoller à son bord')),
+    field('Variable de l\'article choisi', select('vi-menu-var', bound ? bound.id : said, choices, (v) => bindMenu(page, key, v)), told),
+    idle ? h('p', { class: 'insp-hint warn', 'data-key': 'vi-menu-idle' }, `« ${bound.name} » est un indicateur dans cette vue : la barre ne peut pas la régler, et le projet ne se construit pas. Faites-en une commande.`) : null,
+    idle ? field('Son rôle', select('vi-menu-role', 'indicator', [['indicator', 'Indicateur : la barre ne règle rien'], ['control', 'Commande : la barre la règle']], (v) => setScreenRole(page, bound, v)),
+      isGlobal(bound) ? 'Une variable globale a le même rôle dans toute la vue.' : 'Une variable locale a le même rôle dans toute la vue.') : null,
   ];
 }
 

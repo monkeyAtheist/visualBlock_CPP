@@ -18,10 +18,11 @@ namespace fl {
 const char* const kIhmDir = "ihm";
 const char* const kViewFile = "vue.ihm.json";
 const char* const kViewName = "principale";
-// 4 : une vue qui se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la
-// table des éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav »,
-// « goto ») ; 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
-const int kViewFormat = 5;
+// 6 : une vue qui a une barre de menus (« menu ») ; 5 : un panneau, des onglets (« panel », « tabs ») ; 4 : une vue qui
+// se sert d'une forme arrivée avec lui — un cadran, un bouton rotatif, un réservoir… (« since », dans la table des
+// éléments) ; 3 : une vue qui a des écrans (« screens »), ou de quoi passer de l'un à l'autre (« nav », « goto ») ;
+// 2 : une vue dessinée, qui a des éléments (« items ») ; 1 : une page écrite à la main.
+const int kViewFormat = 6;
 // La table des éléments d'une IHM : les formes d'un élément lié, les décors, leurs réglages.
 const char* const kElementTable = "resources/ihm.elements.json";
 // Huit mégaoctets : un tableau d'octets se compile en une seconde et demie par mégaoctet (g++ 13, mesuré le 26 décembre
@@ -41,6 +42,7 @@ const std::size_t kMaxViewItems = 2000;   // les éléments d'une vue dessinée
 const std::size_t kMaxViewScreens = 100;  // ses écrans
 const std::size_t kMaxViewPages = 100;    // les onglets d'un élément « tabs »
 const int kMaxHoldDepth = 8;              // les conteneurs autour d'un élément, l'un dans l'autre (HOLD_DEPTH, web/js/viewsheet.js)
+const std::size_t kMaxMenuLines = 200;    // les menus d'une barre de menus, leurs articles et leurs séparateurs (MENU_LINES, web/js/sheet.js)
 const std::size_t kMaxViewHtml = 65536;   // les octets d'un bloc de HTML
 const int kMaxViewPlace = 100000;         // la place d'un élément, en pixels
 const int kMinItemSide = 10;              // ses côtés, quand il les dit
@@ -121,6 +123,10 @@ int kindSince(const std::string& kind) { return kindLine(kind)["since"].asInt(2)
 // Ce qui mène d'un écran à l'autre : une barre d'écrans (un onglet par écran), un bouton d'écran (« to » : le nom d'un
 // écran, « +1 » le suivant, « -1 » le précédent). Ils ne montrent aucune variable.
 bool movesScreen(const std::string& kind) { return kind == "nav" || kind == "goto"; }
+
+// Un décor qui lie une variable (« var ») : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui
+// reçoit le nom de l'article choisi.
+bool decorBinds(const std::string& kind) { return kind == "tabs" || kind == "menu"; }
 
 // La classe d'un type dans la table (« fits ») : ce qui décide des formes qui lui conviennent. Dans l'ordre où
 // l'éditeur les éprouve (stylesFor, web/js/elements.js).
@@ -626,6 +632,82 @@ void readHolders(View& view, const std::string& model)
     }
 }
 
+// Les menus d'une barre de menus (format 6) : ce qu'on y comprend, dans l'ordre où ils sont écrits. Un menu dit son nom
+// (« id »), son titre (« title »), ses articles (« items ») — chacun son nom et son titre, ou { "sep": true }, un
+// séparateur ; un menu sans article en est un lui-même : on le clique. Un nom ne sert qu'une fois dans la barre : c'est
+// lui que la variable de la barre reçoit quand l'article est choisi. « dimmed » : il est grisé, et ne se choisit pas ;
+// « to » : l'écran où il mène de plus, comme un bouton d'écran. Les règles sont celles de l'éditeur et de la page
+// (menusOf, web/js/sheet.js).
+void readMenus(View& view, const std::string& model)
+{
+    for (ViewItem& item : view.items) {
+        if (item.kind != "menu") continue;
+        const std::string bar = model + " : la barre de menus « " + item.id + " »";
+        std::set<std::string> names;
+        std::size_t lines = 0;
+        bool full = false;
+        // De la place pour une ligne de plus — un menu, un article, un séparateur ? Sinon, la barre le dit une fois.
+        const auto room = [&]() {
+            if (lines < kMaxMenuLines) {
+                ++lines;
+                return true;
+            }
+            if (!full) view.problems.push_back(bar + " a plus de " + std::to_string(kMaxMenuLines) + " menus, articles et séparateurs.");
+            full = true;
+            return false;
+        };
+        // Un menu, un article : ce qu'on en garde ; ou rien, et pourquoi.
+        const auto entry = [&](const Json& ej, const std::string& what, Json& out) {
+            const std::string id = ej["id"].asString();
+            if (!ej.isObject() || id.empty()) {
+                view.remarks.push_back(bar + " : " + what + " ne dit pas son nom (« id »). Il est ignoré.");
+                return false;
+            }
+            if (!isItemName(id)) {
+                view.remarks.push_back(bar + " : « " + id + " » ne convient pas au nom d'" + what + " (une lettre, puis des lettres sans accent, des chiffres, « - » et « _ », "
+                                       "quarante au plus, sans commencer par « filaire »). Il est ignoré.");
+                return false;
+            }
+            if (names.count(id)) {
+                view.remarks.push_back(bar + " : le nom « " + id + " » sert deux fois, et la variable de la barre ne les distinguerait pas. Le second est ignoré.");
+                return false;
+            }
+            if (!room()) return false;
+            names.insert(id);
+            out = Json::object();
+            out.set("id", Json(id));
+            if (const std::string title = titleOf(ej["title"]); !title.empty()) out.set("title", Json(title));
+            if (ej["dimmed"].asBool()) out.set("dimmed", Json(true));
+            if (const std::string to = ej["to"].asString(); !to.empty()) out.set("to", Json(to));
+            return true;
+        };
+        Json menus = Json::array();
+        for (const Json& mj : item.data["menus"].items()) {
+            Json menu;
+            if (!entry(mj, "un menu", menu)) continue;
+            Json articles = Json::array();
+            for (const Json& aj : mj["items"].items()) {
+                if (aj.isObject() && aj["sep"].asBool()) {
+                    if (!room()) break;
+                    Json sep = Json::object();
+                    sep.set("sep", Json(true));
+                    articles.push(sep);
+                    continue;
+                }
+                Json article;
+                if (!entry(aj, "un article", article)) continue;
+                if (aj["items"].size() > 0)
+                    view.remarks.push_back(bar + " : l'article « " + article["id"].asString() + " » a ses propres articles (« items »), et un menu n'a pas de sous-menu. Ils sont ignorés.");
+                articles.push(article);
+            }
+            if (articles.size() > 0) menu.set("items", articles);
+            menus.push(menu);
+        }
+        if (menus.size() == 0) view.remarks.push_back(bar + " n'a aucun menu (« menus ») : elle ne montre rien.");
+        item.data.set("menus", menus);
+    }
+}
+
 // Les éléments du modèle : ce qu'on y comprend, chacun sous un nom à lui. Ses clés connues d'abord, dans leur ordre ; ses
 // réglages ensuite, tels qu'ils sont écrits.
 void readItems(View& view, const Json& list, const std::string& model)
@@ -668,8 +750,9 @@ void readItems(View& view, const Json& list, const std::string& model)
             view.problems.push_back(label(view) + " a plus de " + std::to_string(kMaxViewItems) + " éléments.");
             break;
         }
-        // La variable qu'il montre ; un décor n'en a pas — sauf des onglets, dont une variable peut dire l'onglet montré.
-        item.var = decor && kind != "tabs" ? std::string() : ij["var"].asString();
+        // La variable qu'il montre ; un décor n'en a pas — sauf des onglets, dont une variable peut dire l'onglet montré,
+        // et une barre de menus, dont une variable reçoit le nom de l'article choisi.
+        item.var = decor && !decorBinds(kind) ? std::string() : ij["var"].asString();
         // L'écran où il est ; sans rien dire, il est sur tous. Un écran que la vue n'a pas : l'élément ne se verrait jamais,
         // et ne se retrouverait pas dans l'éditeur — il est montré sur tous, et on le dit.
         item.screen = ij["screen"].asString();
@@ -708,6 +791,7 @@ void readItems(View& view, const Json& list, const std::string& model)
         item.data.set("id", Json(item.id));
     }
     readHolders(view, model);
+    readMenus(view, model);
 }
 
 // Le modèle, lu dans la vue : la fenêtre, la page, les écrans, les éléments, les variables locales liées.
@@ -800,6 +884,22 @@ void checkDrawn(View& view)
         const std::string to = item.data["to"].asString();
         if (to.empty()) view.remarks.push_back(said + " ne dit pas où il mène (« to ») : le nom d'un écran, « +1 » pour le suivant, « -1 » pour le précédent.");
         else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il ne fait rien.");
+    }
+    // Un article de menu qui mène à un écran (« to ») : de même. Dans la fenêtre, il suit la règle d'un bouton d'écran :
+    // celui qui ne mène nulle part est grisé (startScreens, web/js/vue.js).
+    for (const ViewItem& item : view.items) {
+        if (item.kind != "menu") continue;
+        const auto check = [&](const Json& ej) {
+            const std::string to = ej["to"].asString();
+            if (to.empty()) return;
+            const std::string said = label(view) + " : l'article « " + ej["id"].asString() + " » de la barre de menus « " + item.id + " »";
+            if (view.screens.empty()) view.remarks.push_back(said + " mène à « " + to + " » (« to »), et la vue n'a pas d'écrans : il n'y mène pas.");
+            else if (to != "+1" && to != "-1" && !hasScreen(view, to)) view.remarks.push_back(said + " mène à « " + to + " », un écran que la vue n'a pas : il est grisé, et ne se choisit pas.");
+        };
+        for (const Json& mj : item.data["menus"].items()) {
+            check(mj);
+            for (const Json& aj : mj["items"].items()) check(aj);
+        }
     }
 }
 
@@ -1175,6 +1275,33 @@ ViewLinks viewLinks(const Project& project, const ProjectAnalysis& analysis)
             }
         }
     }
+    // L'article choisi dans une barre de menus (« menu », « var ») : une commande de texte en reçoit le nom. C'est la
+    // fenêtre qui l'écrit : une variable locale ou globale est liée en commande (un élément, « vars »).
+    if (view.drawn()) {
+        for (const ViewItem& item : view.items) {
+            if (item.kind != "menu" || item.var.empty()) continue;
+            std::string why;
+            const VarInfo* v = find(item.var, why);
+            const std::string said = label(view) + " : l'article choisi dans la barre de menus « " + item.id + " » (« var » : « " + item.var + " »)";
+            if (!v) {
+                links.errors.push_back(said + " : " + why);
+                continue;
+            }
+            if (v->type != Type::String) {
+                links.errors.push_back(said + " : « " + v->name + " » (" + typeLabel(v->type) + ") ne reçoit pas le nom d'un article. Il faut un texte.");
+                continue;
+            }
+            const auto role = roles.find(v->id);
+            const bool control = chosen(*v) ? (role != roles.end() && role->second == "control" && !v->constant) : v->scope != "out";
+            if (!control) {
+                links.errors.push_back(said + " : « " + v->name + " » est un indicateur, que le diagramme écrit : la fenêtre n'y écrirait pas l'article choisi. " +
+                                       (chosen(*v) && !v->constant ? "Liez-la en commande (un élément qui la règle, ou « vars »)." : "Il faut une commande."));
+                continue;
+            }
+            bind(*v, true);
+            links.picked[item.id] = v->id;
+        }
+    }
     // La commande d'arrêt : une commande booléenne parmi les variables liées.
     const std::string stop = view.window["stop"].asString();
     if (!stop.empty()) {
@@ -1238,8 +1365,9 @@ bool viewNames(const Project& project, const Variable& global)
     for (const ViewVar& vv : view.vars)
         if (names(vv.var)) return true;
     for (const ViewItem& item : view.items) {
-        // Un décor ne nomme pas de variable — sauf des onglets, celle qui dit l'onglet montré.
-        if (isViewDecor(item.kind) && item.kind != "tabs") continue;
+        // Un décor ne nomme pas de variable — sauf des onglets, celle qui dit l'onglet montré, et une barre de menus,
+        // celle qui reçoit l'article choisi.
+        if (isViewDecor(item.kind) && !decorBinds(item.kind)) continue;
         if (names(item.var)) return true;
         if (item.data["more"].isArray())
             for (const Json& mj : item.data["more"].items())
@@ -1339,8 +1467,10 @@ std::string viewJson(const Project& project, const ProjectAnalysis& analysis, co
             Json ij = item.data;
             const auto shown = links.shown.find(item.id);
             const auto paged = links.paged.find(item.id);
+            const auto picked = links.picked.find(item.id);
             if (shown != links.shown.end()) ij.set("var", Json(shown->second));
-            else if (paged != links.paged.end()) ij.set("var", Json(paged->second));   // la variable qui dit l'onglet montré
+            else if (paged != links.paged.end()) ij.set("var", Json(paged->second));     // la variable qui dit l'onglet montré
+            else if (picked != links.picked.end()) ij.set("var", Json(picked->second));   // celle qui reçoit l'article choisi
             else ij.remove("var");
             ij.remove("more");
             if (const auto more = links.more.find(item.id); more != links.more.end() && !more->second.empty()) {

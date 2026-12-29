@@ -24,11 +24,15 @@
 // son conteneur, qui la coupe à son bord, et il se grise et se cache avec lui. Ce module les dessine ; c'est la page qui
 // change d'onglet (vue.js), d'après ce que disent les balises : data-onglet, l'onglet d'un bouton de la barre ;
 // data-page, celui d'un contenu.
+//
+// Un décor est une barre de menus (« menu », « menus » : [{ id, title, items }], « dock » : le bord où elle est collée) :
+// ses menus se déroulent, et choisir un article dit son nom à la variable qu'elle lie (« var », une commande de texte).
+// Ce module la dessine ; c'est la page qui la fait vivre (vue.js, wireMenu).
 
 import { h } from './util.js';
 import { createElement, onPanel, stylesFor, styleOf, defaultSize, applyLook, styleLabel } from './elements.js';
 import { plotStyles, trailSeries } from './plot.js';
-import { historyOf, holds, holdersOf, holderNode, holdFor } from './sheet.js';
+import { historyOf, holds, holdersOf, holderNode, holdFor, menuNode, dockOf, lyingDock, menuThickness } from './sheet.js';
 
 // Les formes d'un élément lié, et leur nom.
 export const FORMS = {
@@ -38,15 +42,23 @@ export const FORMS = {
   gauge: 'Cadran', tank: 'Réservoir', thermo: 'Thermomètre', big: 'Grand afficheur',
 };
 // Les décors : ce qui ne montre aucune variable. Deux mènent d'un écran à l'autre (« nav », « goto ») ; deux contiennent
-// d'autres éléments (« panel », « tabs »).
+// d'autres éléments (« panel », « tabs ») ; un déroule des menus (« menu »).
 export const DECORS = {
   label: 'Texte', frame: 'Cadre', image: 'Image', html: 'Bloc HTML', nav: 'Barre d\'écrans', goto: 'Bouton d\'écran', panel: 'Panneau', tabs: 'Onglets',
+  menu: 'Barre de menus',
 };
 export const isDecor = (kind) => kind in DECORS;
 export const movesScreen = (kind) => kind === 'nav' || kind === 'goto';
 // Un panneau, des onglets : ce qu'une vue et une face-avant en ont en commun — ce qui contient quoi, leur dessin, l'onglet
 // montré — est dans sheet.js ; qui dessine une vue le prend ici.
 export { holds, pagesOf, pageIn, SIDES, sideOf, HOLD_DEPTH, holdersOf, holdChain, pageNodes, shownPage, showPage, dressHolder } from './sheet.js';
+// Une barre de menus : de même — ses menus, son bord, sa place quand elle y est collée, ce qui la fait vivre.
+export { DOCKS, dockOf, lyingDock, MENU_LINES, menusOf, unfolds, menuTitle, menuThickness, dockedRect, isDocked, roomBeside, eachBarRoom, innerBox, wireMenu, unfoldIn } from './sheet.js';
+// Ce qui est d'office sur tous les écrans d'une vue : une barre d'écrans, une barre de menus.
+export const onEveryScreen = (kind) => kind === 'nav' || kind === 'menu';
+// Un décor qui lie une variable : des onglets, celle qui dit l'onglet montré ; une barre de menus, celle qui reçoit le
+// nom de l'article choisi.
+export const decorBinds = (kind) => kind === 'tabs' || kind === 'menu';
 // Les écrans d'un modèle : ceux qui ont un nom, dans l'ordre. Aucun : la vue n'a qu'un écran, qui ne se nomme pas.
 export const screensOf = (model) => (Array.isArray(model?.screens) ? model.screens.filter((x) => x && typeof x.id === 'string' && x.id) : []);
 // Un élément se voit-il sur cet écran ? Celui qui ne dit pas son écran se voit sur tous ; sans écran donné, tout se voit.
@@ -103,13 +115,14 @@ export function roleIn(model, v) {
 }
 
 // La vue nomme-t-elle cette variable globale — par un élément, par ce qu'un graphe trace en plus, par « vars », par sa
-// commande d'arrêt, par l'écran ou l'onglet qu'elle dit ? own : les variables du VI principal, qui l'emportent sur une
-// globale de même identifiant ou de même nom (comme le cœur : viewNames, src/view.cpp).
+// commande d'arrêt, par l'écran ou l'onglet qu'elle dit, par l'article de menu qu'elle reçoit ? own : les variables du
+// VI principal, qui l'emportent sur une globale de même identifiant ou de même nom (comme le cœur : viewNames,
+// src/view.cpp).
 export function namesGlobal(model, g, own = []) {
   const names = (said) => typeof said === 'string' && (said === g.id || said === g.name) && !own.some((v) => v.id === said || v.name === said);
   if (names(model?.window?.stop) || (screensOf(model).length && names(model?.window?.screen))) return true;
   if ((Array.isArray(model?.vars) ? model.vars : []).some((x) => names(x?.var))) return true;
-  return (Array.isArray(model?.items) ? model.items : []).some((it) => it && (isDecor(it.kind) ? it.kind === 'tabs' && names(it.var)
+  return (Array.isArray(model?.items) ? model.items : []).some((it) => it && (isDecor(it.kind) ? decorBinds(it.kind) && names(it.var)
     : names(it.var) || (Array.isArray(it.more) && it.more.some(names))));
 }
 
@@ -179,6 +192,8 @@ export function sizeOf(it) {
   if (it.decor === 'frame' || it.decor === 'panel') return { w: 240, h: 160 };
   if (it.decor === 'html') return { w: 240, h: 120 };
   if (it.decor === 'tabs') return { w: 320, h: 200 };
+  // Une barre de menus : couchée, 320 sur son épaisseur ; debout, son épaisseur sur 240.
+  if (it.decor === 'menu') return lyingDock(dockOf(it.item)) ? { w: 320, h: menuThickness(it.item) } : { w: menuThickness(it.item), h: 240 };
   if (it.decor || !it.type) return { w: it.decor ? 0 : 170, h: 0 };
   return defaultSize(it.type, it.control, it.style, it.props);
 }
@@ -190,6 +205,7 @@ function decorNode(it, o) {
   // Un panneau, des onglets : dessinés comme sur une face-avant (sheet.js). D'onglets, un seul contenu se voit — celui que
   // dit o.page(nom des onglets), s'ils l'ont ; sinon le premier.
   if (holds(it.decor)) return holderNode(it.decor, item, o.page ? o.page(it.key) : '');
+  if (it.decor === 'menu') return menuNode(item);
   if (movesScreen(it.decor)) {
     // screens : les écrans de la vue ; screen : celui qu'on voit. Chaque onglet, chaque bouton dit où il mène (data-vers).
     const screens = Array.isArray(o.screens) ? o.screens : [];

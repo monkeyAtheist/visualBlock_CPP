@@ -487,7 +487,7 @@ PALETTE = [["button", "control", "Bouton"], ["lit", "control", "Bouton lumineux"
            ["big", "indicator", "Grand afficheur"], ["bar", "indicator", "Barre"], ["gauge", "indicator", "Cadran"], ["tank", "indicator", "Réservoir"],
            ["thermo", "indicator", "Thermomètre"], ["text", "indicator", "Afficheur de texte"], ["list", "indicator", "Liste"], ["chart", "indicator", "Graphe déroulant"],
            ["graph", "indicator", "Graphe"], ["xy", "indicator", "Graphe XY"], ["label", "", "Texte"], ["frame", "", "Cadre"], ["image", "", "Image"], ["html", "", "Bloc HTML"],
-           ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
+           ["menu", "", "Barre de menus"], ["panel", "", "Panneau"], ["tabs", "", "Onglets"], ["nav", "", "Barre d'écrans"], ["goto", "", "Bouton d'écran"]]
 
 
 def ouvre_la_vue(page, nom):
@@ -807,8 +807,8 @@ def test_deplacer_redimensionner_choisir(atelier):
     expect(fiche(page, "vi-kind")).to_have_value("bar")
     page.mouse.click(f["x"] + 500, f["y"] + 420, button="right")
     assert [t.split("\n")[0] for t in page.locator(".menu > .menu-item").all_inner_texts()] == [
-        "Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets", "Ajouter une image…", "Ajouter un bloc de HTML", "Coller", "Tout choisir",
-        "Poser les entrées et les sorties du VI principal", "Créer une variable…", "Ordre de tabulation"]
+        "Ajouter un texte", "Ajouter un cadre", "Ajouter un panneau", "Ajouter des onglets", "Ajouter une barre de menus", "Ajouter une image…", "Ajouter un bloc de HTML",
+        "Coller", "Tout choisir", "Poser les entrées et les sorties du VI principal", "Créer une variable…", "Ordre de tabulation"]
     page.locator(".menu > .menu-item", has_text="Ajouter un cadre").click()
     expect(fiche(page, "vi-id")).to_have_value("cadre1")
     assert canevas(page)["places"]["cadre1"] == [380, 400, 240, 160]                        # sous le pointeur, au milieu de sa largeur
@@ -932,11 +932,16 @@ def test_le_menu_edition_agit_sur_la_vue(atelier):
 
 
 def fiche_refaite(page, geste):
-    """Fait un geste qui change le modèle, et attend que la fiche ait été reconstruite : elle l'est de façon différée, et
-    une case cochée avant cela le serait dans la fiche d'avant."""
+    """Fait un geste qui change le modèle, et attend que la fiche ait été reconstruite d'après lui : elle l'est de façon
+    différée (un minuteur sans délai : schedule, inspector.js), et une case cochée avant cela le serait dans la fiche
+    d'avant. La marque dit que la fiche a été refaite, pas que ce geste l'a fait refaire : elle l'est aussi quand
+    revient la vérification du geste d'avant, près de deux cents millisecondes après lui, et un geste long — un élément
+    qu'on tire — la voit alors refaite avant d'avoir rien changé. D'où le minuteur de la fin, posé dans la page après le
+    geste, sans délai lui non plus : il passe après celui que le geste a fait poser à la fiche."""
     page.evaluate("() => { document.querySelector('#inspector').firstElementChild.dataset.ancienne = '1'; }")
     geste()
     expect(page.locator("#inspector > [data-ancienne]")).to_have_count(0)
+    page.evaluate("() => new Promise((fait) => setTimeout(fait, 0))")
 
 
 def barre_inactive(page):

@@ -5,8 +5,9 @@ Tenu depuis le 23 décembre 2026, quand la face-avant a commencé ; à jour de l
 dans `main`), de la troisième étape de la vue web, en deux parties (27 décembre, dans `main` le soir même), des écrans
 d'une vue web (27 décembre au soir, dans `main` vers 22 h 05, temps universel), et des trois premiers lots des éléments
 de plus pour une IHM — cadrans, barres, interrupteurs (28 décembre, dans `main` à 23 h 11, temps universel) ; ranger les
-éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche) — et
-du quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre, sur une branche).
+éléments (nuit du 28 au 29 décembre, sur une branche) ; leur apparence et leur état (29 décembre, sur une branche) —, du
+quatrième : un panneau, des onglets, dans une vue web puis sur la face-avant d'un VI (29 décembre, sur une branche), et
+du cinquième pour la vue web : une barre de menus (29 décembre, sur une branche).
 Pour tout ce qui touche à la face-avant et à l'IHM des programmes, ce document dit ce que l'utilisateur a demandé,
 avec ses mots, et ce qui a été convenu avec lui. La suite : `docs/feuille-de-route.md`, lots 2 à 6.
 Depuis le 28 décembre, il dit aussi ce qu'il a demandé et choisi pour que le diagramme reçoive ce que l'utilisateur fait
@@ -34,6 +35,7 @@ propriétés et de méthodes, qui la suivent.
 | Des éléments de plus pour une IHM, troisième lot : leur état — grisé, invisible — et leur apparence — la police, la taille, la graisse, l'italique et la couleur des lettres, la couleur du libellé, le fond, la bordure —, dans une vue web et sur la face-avant, pour un élément ou pour plusieurs éléments choisis | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 | Des éléments de plus pour une IHM, quatrième lot, dans une vue web : un panneau et des onglets, où l'on pose d'autres éléments — ils s'y placent, s'y grisent et s'y cachent avec eux — ; la barre d'onglets en haut, en bas, sur un côté ou cachée ; la variable qui dit l'onglet montré | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 | Des éléments de plus pour une IHM, quatrième lot, sur la face-avant d'un VI : le même panneau et les mêmes onglets, ajoutés au clic droit sur la feuille ; un élément s'y dépose à la souris ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme les montre avec ce qu'ils contiennent. Le format 48 des VI | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
+| Des éléments de plus pour une IHM, cinquième lot, dans une vue web : une barre de menus, collée à un bord de la fenêtre — en haut, en bas, à gauche, à droite — ; ses menus, leurs articles, leurs séparateurs ; un article grisé, un article qui mène à un écran ; la variable de texte qui reçoit le nom de l'article choisi. Le format 6 des vues. La face-avant d'un VI ne l'a pas encore | après la 0.62.0, sans numéro encore | 29 décembre, sur une branche ; pas encore dans `main` |
 
 ## Ce qu'il a écrit
 
@@ -372,9 +374,9 @@ Déplacer ou détacher un panneau peut venir ensuite. » Le lot lui est annoncé
 > - **Panneau** : la première option de la carte, sauf autre choix.
 > - La vue web d'abord, la face-avant ensuite. Supprimer un panneau supprime ce qu'il contient.
 
-Il n'a répondu ni à la carte ni à l'annonce avant que la vue web du lot soit faite : le panneau est la zone fixe
-conseillée, et ce choix, comme les autres, est fait sans lui (décisions 220 à 245). S'il choisit une autre réponse, elle
-l'emporte : les deux autres se bâtissent sur celle-ci.
+Il n'a répondu ni à la carte ni à l'annonce avant que le lot soit fait : le panneau est la zone fixe conseillée, et les
+autres choix du lot sont faits sans lui (décisions 220 à 245). **Il a répondu à la carte le même jour, à 10 h 36** (plus
+bas) : « Zone fixe qui contient ».
 
 **29 décembre, 6 h 17 (temps universel)** — la vue web du quatrième lot est faite, et le lui dit :
 
@@ -386,6 +388,47 @@ l'emporte : les deux autres se bâtissent sur celle-ci.
 La face-avant suit donc sans autre annonce : ce sont les mêmes éléments, les mêmes gestes et les mêmes règles que dans
 la vue web, que l'annonce de 3 h 28 décrivait. Il n'a répondu ni à la carte ni à ces messages avant qu'elle soit faite :
 ce qui lui est propre est tranché sans lui (décisions 250 à 268).
+
+**29 décembre, 8 h 23 (temps universel)** — le quatrième lot est fait, et attend avec le troisième derrière le deuxième,
+dont la pull request n'est pas encore fusionnée. Le cinquième, la barre de menus, commence lui aussi par la question qui
+change ce qu'on construit — ce que fait un article quand on le choisit. Une carte la lui pose, « Choisir ce que fait un
+article de la barre de menus », avec trois réponses :
+
+- « Écrire son nom dans une variable », conseillée : « La barre a une variable de texte : chaque choix y écrit le nom de
+  l'article, que le diagramme lit ou reçoit dans la structure d'événements, comme dans LabVIEW. »
+- « Agir comme un bouton » : « Chaque article est lié à sa propre variable booléenne, comme un bouton : simple à lire,
+  mais il faut une variable par article. »
+- « Les deux, au choix par article » : « Chaque article fait l'un ou l'autre : plus souple, mais plus de réglages dans
+  la fiche et un lot plus long. »
+
+Le conseil était motivé ainsi : « Une seule variable pour toute la barre, et la structure d'événements, en cours
+ailleurs, reçoit chaque choix avec le nom de l'article. » Le lot lui est annoncé dans la même minute :
+
+> Le lot 5, la barre de menus, je le prépare ainsi, sauf autre choix sur la carte :
+> - **Une barre de menus qu'on pose dans la fenêtre**, comme la barre d'écrans, et qu'on colle au bord choisi : en haut,
+>   en bas, à gauche ou à droite.
+> - **Des menus et leurs articles**, avec des séparateurs. Un article peut être grisé ; dans une vue à écrans, il peut
+>   aussi aller à un écran. Pas de sous-menus pour commencer.
+> - La vue web et la face-avant d'abord ; la fenêtre de bureau suivra dans son fil.
+>
+> _Modifié : la barre se pose dans la fenêtre comme un élément, elle ne s'ajoute pas autour._
+
+La dernière ligne est de 8 h 24 : l'annonce a été reprise une minute après son envoi, et c'est ainsi qu'elle se lit. Il
+n'a répondu ni à la carte ni à l'annonce avant que la vue web du lot soit faite : un article écrit son nom dans une
+variable, la réponse conseillée, et les autres choix du lot sont faits sans lui (décisions 269 à 290). **Il a répondu à
+la carte à 10 h 37** (ci-dessous) : « Écrire son nom dans une variable ».
+
+**29 décembre, 10 h 36 et 10 h 37 (temps universel)** — ses réponses aux deux cartes, à onze secondes l'une de l'autre,
+pendant que la vue web du cinquième lot se vérifie. Sur la carte de 3 h 27, « Choisir ce qu'est un panneau dans une vue,
+à la façon de CVI », son choix : « Zone fixe qui contient », que la carte décrivait ainsi : « Un rectangle avec ses
+éléments, son titre et son cadre : il se place, se grise et se cache d'un bloc, et reste où on l'a dessiné pendant
+l'exécution. » Sur la carte de 8 h 23, « Choisir ce que fait un article de la barre de menus », son choix : « Écrire son
+nom dans une variable », que la carte décrivait ainsi : « La barre a une variable de texte : chaque choix y écrit le nom
+de l'article, que le diagramme lit ou reçoit dans la structure d'événements, comme dans LabVIEW. »
+C'est ce qui était construit (décisions 221 et 270) : rien ne change dans le code. Le panneau que l'on déplace ou que
+l'on replie, le panneau dans sa propre fenêtre, l'article qui agit comme un bouton et le choix article par article ne
+sont donc pas demandés ; ils se bâtiraient sur ce qui est là. Il n'a rien écrit avec ces deux choix, et la pull request
+du deuxième lot n'est pas fusionnée à cette heure.
 
 ## Ses idées et la feuille de route
 
@@ -438,6 +481,10 @@ ce qui lui est propre est tranché sans lui (décisions 250 à 268).
   d'IHM ») : un panneau et des onglets au clic droit sur la feuille, où l'on dépose les commandes, les indicateurs et
   les décors ; une variable que la face-avant montre dit l'onglet montré ; la fenêtre du programme, quand la face-avant
   est son IHM, les montre avec ce qu'ils contiennent. Sur une branche ; pas encore dans `main`.
+- Des éléments de plus pour une IHM, cinquième lot, pour la vue web (« il faudrait également pouvoir mettre un
+  menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...) ») : une barre de menus que l'on colle à un bord
+  de la fenêtre — en haut, en bas, à gauche, à droite —, ses menus, leurs articles et leurs séparateurs, et une variable
+  de texte du diagramme qui reçoit le nom de l'article choisi. Sur une branche ; pas encore dans `main`.
 
 **Ce qu'il a demandé, et qui reste**
 - Une fenêtre qu'on ne déplace pas, qu'on n'agrandit pas, qu'on ne ferme pas par sa croix, hors du plein écran (lot 2).
@@ -446,9 +493,11 @@ ce qui lui est propre est tranché sans lui (décisions 250 à 268).
 - Une IHM SDL et son UI designer. Ses attentes sont dites (27 décembre, 18 h 18) : une IHM aussi simple et efficace à faire
   que la vue web, sans dépendre d'un « webviewer », une vraie application de bureau ; et il accepte les bibliothèques
   tierces dans ces programmes-là. Le travail est mené à part de ce document, sur le même modèle de vue.
-- De sa demande du 28 décembre : le panneau que l'on déplace ou que l'on détache pendant l'exécution, s'il le choisit
-  sur la carte du 29 décembre ; une barre de menus, en haut ou sur un côté ; un tableur et un arbre. Ce sont les lots 5
-  et 6 annoncés ce jour-là, dans un ordre qui n'est pas le sien. Le panneau et les onglets dans la fenêtre de bureau
+- De sa demande du 28 décembre : la barre de menus sur la face-avant d'un VI — le cinquième lot ne l'a encore donnée
+  qu'à la vue web, comme annoncé — ; un tableur et un arbre. Ce sont la fin du lot 5 et le lot 6 annoncés ce jour-là,
+  dans un ordre qui n'est pas le sien. Le panneau que l'on déplace ou que l'on détache pendant l'exécution, et l'article
+  de menu qui agit comme un bouton, ne sont pas demandés : ses réponses du 29 décembre, 10 h 36 et 10 h 37, ont choisi
+  la zone fixe et le nom écrit dans une variable. Le panneau, les onglets et la barre de menus dans la fenêtre de bureau
   sont menés à part, sur le même modèle.
   Et, de la même demande : les VI de rappel au déclenchement d'une action, seconde façon de recevoir les événements,
   qu'il a choisie avec la première (sa carte de 20 h 45) ; les événements propres à un élément ; les nœuds de propriétés
@@ -1022,10 +1071,11 @@ pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
 220. **Deux éléments qui en contiennent d'autres : le panneau et les onglets.** Ils se posent comme tout élément, depuis
      la palette, sous « Conteneurs », et se règlent dans leur fiche. Ce sont deux décors de plus dans la table des
      éléments (`panel`, `tabs` ; décision 86). Annoncé à 3 h 28.
-221. **Un panneau est une zone fixe qui contient** : la première réponse de la carte, conseillée, à laquelle il n'a pas
-     répondu. Un rectangle, son cadre et, s'il a un titre, sa barre de titre ; il reste où on l'a dessiné pendant
-     l'exécution. Le panneau que celui qui se sert du programme déplace et replie, et le panneau dans sa propre fenêtre,
-     ne sont pas faits : ils se bâtissent sur celui-ci, et sa réponse en décidera.
+221. **Un panneau est une zone fixe qui contient** : la première réponse de la carte, conseillée, suivie sans attendre
+     la sienne — **et c'est celle qu'il a choisie, le 29 décembre à 10 h 36**. Un rectangle, son cadre et, s'il a un
+     titre, sa barre de titre ; il reste où on l'a dessiné pendant l'exécution. Le panneau que celui qui se sert du
+     programme déplace et replie, et le panneau dans sa propre fenêtre, ne sont pas faits, et il ne les a pas demandés :
+     ils se bâtiraient sur celui-ci.
 222. **Des onglets montrent un contenu à la fois.** Ils ont une liste d'onglets, chacun avec un nom et un titre — le nom
      est celui que disent le modèle, une variable et une page écrite à la main ; le titre est ce qu'on lit sur la barre,
      à défaut le nom. Le premier de la liste est montré au départ. Leur barre se met en haut, en bas, à gauche, à
@@ -1115,17 +1165,17 @@ pris par la fenêtre de bureau, menée à part ; 246 à 249 restent libres) :
 244. **La face-avant d'un VI vient ensuite** — annoncé à 3 h 28 : « La vue web d'abord, la face-avant ensuite ». Elle a
      son propre éditeur et son propre modèle, dans le fichier du VI, dont le format montera.
 245. **Ce que le lot ne fait pas** : le panneau qu'on déplace ou qu'on replie pendant l'exécution, et le panneau dans sa
-     propre fenêtre — les deux autres réponses de la carte — ; un conteneur dont le contenu défile ; un élément sur
-     plusieurs onglets ; des onglets que l'on ferme, que l'on réordonne ou que l'on ajoute pendant l'exécution ; une
-     icône sur un onglet ; un onglet grisé ou caché à lui seul ; une fonction de `filaire`, pour un script, qui change
-     l'onglet — sa variable le fait — ; un conteneur qui prend de lui-même la taille de son contenu ; et la face-avant,
-     qui attend.
+     propre fenêtre — les deux réponses de la carte qu'il n'a pas choisies — ; un conteneur dont le contenu défile ; un
+     élément sur plusieurs onglets ; des onglets que l'on ferme, que l'on réordonne ou que l'on ajoute pendant
+     l'exécution ; une icône sur un onglet ; un onglet grisé ou caché à lui seul ; une fonction de `filaire`, pour un
+     script, qui change l'onglet — sa variable le fait — ; un conteneur qui prend de lui-même la taille de son contenu ;
+     et la face-avant, qui attend.
 
 Des éléments de plus pour une IHM, quatrième lot, suite : le panneau et les onglets sur la face-avant d'un VI, le
 29 décembre. Ses mots, à la fin de sa demande du 28 : « l'idéal serait que tous cela soit sur les differents types
 d'IHM ». Annoncé avec la vue web (« La vue web d'abord, la face-avant ensuite »), et commencé à 6 h 17 sans autre
 question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui, et dit à la livraison (les numéros 246 à
-249 restent libres ; 269 à 279 aussi) :
+249 restent libres) :
 
 250. **La face-avant a les conteneurs de la vue web** : un panneau, des onglets — deux décors de plus, avec le texte et
      le cadre. Ils se dessinent par le même code que dans une vue, ont les mêmes mesures (décision 225), la même barre
@@ -1190,6 +1240,117 @@ question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui,
      face-avant ne sait faire d'aucun élément ; un ordre de tabulation réglé (décision 146) ; le nœud « Propriétés »,
      mené à part, qui ne lit ni n'écrit encore l'onglet montré — sa variable le fait.
 
+Des éléments de plus pour une IHM, cinquième lot : une barre de menus, dans une vue web, le 29 décembre. Ses mots : « il
+faudrait également pouvoir mettre un menuBar(et pouvoir choisir de le mettre en haut, sur le coté etc...) ». Le lot lui
+a été annoncé à 8 h 23, une carte posée au même moment ; il n'a répondu ni à l'une ni à l'autre. Tranché en le faisant,
+sans lui, et dit à la livraison (les numéros 291 à 299 sont gardés pour la face-avant d'un VI, qui suit ; 300 à 319 sont
+pris par la fenêtre de bureau, menée à part) :
+
+269. **Une barre de menus est un élément qu'on pose dans la fenêtre**, comme la barre d'écrans — annoncé à 8 h 23, et
+     précisé une minute après : elle ne s'ajoute pas autour de la fenêtre. C'est un décor de plus dans la table des
+     éléments (`menu` ; décision 86) : elle se pose depuis la palette, sous « Décor », ou au clic droit sur le fond ;
+     elle a un nom, une place, une taille, et se déplace, se copie, se supprime comme tout élément. Elle couvre ce qui
+     est sous elle, sans rien pousser. Une vue peut en avoir plusieurs.
+270. **Un article choisi écrit son nom dans une variable de texte** : la première réponse de la carte, conseillée,
+     suivie sans attendre la sienne — **et c'est celle qu'il a choisie, le 29 décembre à 10 h 37**. La barre a une
+     variable (« Variable de l'article choisi », `var`), une seule pour tous ses articles ; chaque choix y écrit le nom
+     de l'article, par le chemin d'un réglage ordinaire — et chaque choix est un réglage, même celui du même article
+     deux fois de suite. « Agir comme un bouton », une variable booléenne par article, et « Les deux, au choix par
+     article » ne sont pas faits, et il ne les a pas demandés : ils s'ajouteraient à ceci, article par article.
+271. **Le diagramme lit la variable, agit, puis la vide** pour attendre le choix suivant : sans la structure
+     d'événements, menée à part, c'est ainsi qu'il voit chaque choix, et le même article choisi deux fois. Un choix
+     arrivé entre la lecture et l'écriture du texte vide serait perdu : quelques microsecondes, que l'exemple accepte.
+     `DemoVueMenus` le montre : un compteur que pilotent deux barres, celle du haut et celle de gauche, par une même
+     variable locale. Quand la structure d'événements sera là, chaque choix sera un événement de cette variable, sans
+     rien vider : la fenêtre envoie déjà chaque choix.
+272. **La variable est une commande de texte** : une entrée du VI principal, ou une variable locale ou globale que la
+     vue lie en commande — en la choisissant, l'onglet « Vue web » l'écrit de lui-même (`vars`) quand rien ne dit encore
+     son rôle. Une sortie, une variable qu'un élément montre en indicateur, une variable qui n'est pas un texte ne
+     conviennent pas : le projet ne se construit pas, et la fiche le dit d'abord. Sans variable, la barre se déroule,
+     mène aux écrans, et ne dit rien au diagramme.
+273. **Deux niveaux : des menus, leurs articles, des séparateurs** — annoncé : « Pas de sous-menus pour commencer ». Le
+     titre d'un menu s'écrit dans la barre ; celui d'un article, dans la liste que son menu déroule ; un séparateur est
+     un trait entre deux articles. Un menu sans article est lui-même un article : on clique son titre. Deux cents lignes
+     au plus par barre, menus, articles et séparateurs comptés ensemble.
+274. **Un menu, un article ont un nom et un titre**, comme un onglet (décision 222) : le nom est ce que la variable
+     reçoit, et le titre change sans toucher au diagramme. Un nom ne sert qu'une fois dans une barre, menus et articles
+     confondus. D'une barre à l'autre, il peut resservir : deux barres qui règlent la même variable offrent le même
+     article à deux endroits. Un menu neuf s'appelle `menu1`, un article `article1`.
+275. **Un article grisé se voit et ne se choisit pas** — annoncé ; un menu grisé ne se déroule pas. C'est un réglage du
+     modèle (« Grisé », `dimmed`) : rien ne le change pendant l'exécution.
+276. **Un article peut mener à un écran** (« Mène à », `to`) — annoncé : « dans une vue à écrans, il peut aussi aller à
+     un écran ». Un écran par son nom, le suivant, le précédent. Il suit la règle d'un bouton d'écran (décision 76) :
+     grisé quand il ne mène nulle part — le suivant, sur le dernier écran — ou tant que le diagramme choisit seul
+     l'écran ; marqué sur l'écran qu'on voit. Il dit aussi son nom à la variable de la barre, comme tout article.
+     Renommer un écran renomme ce qui y mène ; le supprimer laisse l'article sans but, et la fiche comme la vérification
+     le disent.
+277. **Elle se colle à un bord** (« Bord », `dock`) : en haut — d'office —, en bas, à gauche, à droite — annoncé ; ses
+     mots : « pouvoir choisir de le mettre en haut, sur le coté etc... ». Le bord dit où l'onglet « Vue web » la colle,
+     son sens — couchée en haut et en bas ; debout sur un côté, ses titres l'un sous l'autre — et le sens où ses menus
+     se déroulent : vers l'intérieur.
+278. **C'est l'onglet « Vue web » qui la colle ; le modèle garde sa place et sa taille**, comme pour tout élément : ni
+     la fenêtre du programme, ni une page reprise à la main, ni la fenêtre de bureau n'ont à calculer où elle est.
+     Collée, elle prend toute la longueur de son bord, et suit ce qui la tient quand sa taille change. Son épaisseur se
+     règle sans la décoller ; tant qu'on ne l'a pas réglée, elle suit la taille des lettres. Déplacée ou rallongée à la
+     main, elle est décollée : elle garde ce qu'on lui a donné, la fiche le dit, et « La recoller à son bord » l'y
+     remet. Une barre dupliquée arrive décalée, donc décollée.
+279. **Plusieurs barres collées se partagent les bords dans l'ordre du dessin** : celle de derrière prend tout son bord,
+     chacune des suivantes ce qui reste — dessinée après celle du haut, une barre de côté commence sous elle ; dessinée
+     avant, c'est celle du haut qui s'arrête à elle. « Derrière » et « Devant » changent cet ordre. Deux barres ne
+     comptent l'une pour l'autre que si on les voit ensemble : sur le même écran, ou l'une des deux sur tous. Une barre
+     décollée ne prend rien aux autres.
+280. **Dans un panneau ou des onglets, elle se colle au bord de leur intérieur** (décision 225), sur son onglet, et le
+     suit quand le conteneur change de taille, de titre ou de bordure. Mise dans un conteneur, changée d'onglet ou
+     sortie sur la fenêtre, une barre collée se colle au même bord de là où elle arrive.
+281. **Un menu déroulé passe devant tout**, dans la fenêtre du programme : ni un élément dessiné après la barre, ni le
+     bord d'un conteneur ne le coupent — il est dans la couche du dessus du navigateur (l'API Popover, qu'Edge et Chrome
+     ont depuis 2023). Il se pose contre son titre, vers l'intérieur ; s'il sortait de la fenêtre, il se retourne, puis
+     se ramène à son bord. Un seul menu est déroulé à la fois ; un article choisi, un clic ailleurs, Échap, la fenêtre
+     qui change de taille ou qui perd la main le referment. Sans cette couche — un navigateur plus ancien, et le canevas
+     de l'onglet « Vue web » —, la liste se déroule dans la boîte de la barre : celle d'une barre posée dans un
+     conteneur y est coupée au bord de celui-ci.
+282. **Le clavier est celui d'une barre de menus** (le modèle « menubar » de WAI-ARIA) : Tab s'arrête sur chaque titre ;
+     Entrée, Espace ou la flèche qui pointe vers l'intérieur déroulent ; les flèches passent d'un titre à l'autre, d'un
+     article à l'autre et, sur une barre couchée, d'un menu déroulé à son voisin ; Début et Fin vont au premier et au
+     dernier ; Échap referme, et rend le clavier au titre ; Tab referme, et passe à ce qui suit. À la souris, une fois
+     un menu déroulé, survoler un autre titre déroule le sien. Le rang de tabulation d'une barre est celui de ses titres
+     (décision 69).
+283. **Les mesures sont écrites, comme celles des conteneurs** (décision 225), pour que la fenêtre de bureau, menée à
+     part, dessine la même barre : couchée, elle est haute de 30 pixels, ou de la taille de ses lettres plus 16, son
+     trait compris ; debout, large de 160, ses titres hauts de même ; un titre couché a la largeur de son texte, plus 12
+     de chaque côté ; un article est haut de 28, ou de cette taille plus 14 ; un séparateur prend 9 ; une liste est
+     large de 160 au moins, de 360 au plus. Une barre neuve arrive collée en haut de ce qui reste de la fenêtre.
+284. **Son état et son apparence sont ceux d'un élément** (troisième lot) : grisée, elle pâlit et rien ne s'y déroule ;
+     invisible, sa place reste vide. La police, la taille, la graisse, l'italique et la couleur de ses lettres, son
+     fond, son trait — celui qui la sépare de la fenêtre —, l'arrondi : ses listes les prennent avec elle. D'office,
+     elle a le fond d'une barre de titre, ses listes celui d'une surface, un trait de 1 pixel à l'encre, des lettres
+     maigres de 13 pixels.
+285. **Dans l'onglet « Vue web », la fiche règle une entrée à la fois** : « Entrée » choisit le menu, l'article ou le
+     séparateur ; « Titre », « Nom », « Grisé », « Mène à » le règlent ; « + Menu », « + Article », « + Séparateur »,
+     « Vers le début », « Vers la fin », « Supprimer » changent la liste. Le canevas déroule le menu qu'on règle et
+     cerne l'entrée réglée ; un clic sur un titre ou sur une ligne de la barre la désigne. Supprimer un menu retire ses
+     articles.
+286. **Le format 6 de `vue.ihm.json`**, pour une vue qui a une barre de menus, et pour elle seule : un outil d'avant
+     l'écarterait comme une sorte inconnue, et la fenêtre perdrait ses menus sans le dire. Le format des VI ne change
+     pas pour une vue. Le numéro a été convenu d'avance avec ce qui est mené à part : 7 est gardé aux VI de rappel.
+287. **Le cœur dit ce qu'il écarte** : un menu ou un article sans nom, au nom qui ne convient pas ou déjà pris dans la
+     barre ; les articles d'un article, qui seraient un sous-menu ; une barre sans aucun menu ; un article qui mène à un
+     écran que la vue n'a pas. Ce sont des avertissements, et la barre garde le reste. Plus de deux cents lignes : la
+     vue est refusée. Un bord inconnu vaut « en haut ».
+288. **Une page reprise à la main garde ses barres de menus** : « Reprendre la page à la main » écrit chacune comme une
+     boîte qui dit ce qu'elle est (`data-filaire`, « kind » : « menu ») — ses menus, son bord, sa variable par son
+     nom —, et le module de l'outil la dessine et déroule ses menus. La page apprend chaque choix par l'événement
+     `filaire-menu`, sur la boîte de la barre ; le script d'une vue dessinée aussi.
+289. **L'aperçu joue la barre** : ses menus s'y déroulent, l'article choisi arrive à la variable du programme simulé —
+     le journal le note à chaque choix —, et un article qui mène à un écran y mène.
+290. **Ce que le lot ne fait pas** : des sous-menus ; un article qui agit comme un bouton, avec sa propre variable — les
+     deux réponses de la carte qu'il n'a pas choisies — ; une case cochée ou un choix parmi plusieurs dans un menu ; une
+     icône ; un raccourci écrit à droite d'un article, et qui le déclenche ; une lettre soulignée, qu'Alt appelle ; un
+     menu au clic droit ; griser, cacher ou renommer un article depuis le diagramme, pendant l'exécution ; une barre qui
+     pousse les autres éléments au lieu de les couvrir ; une liste qui passe devant le bord de son conteneur sur le
+     canevas ; une fonction de `filaire`, pour un script, qui choisit un article ; et la face-avant d'un VI, qui vient
+     ensuite — annoncé : « La vue web et la face-avant d'abord ».
+
 ## Le principe
 
 - **Le programme reste un exécutable natif** ; Filaire n'interprète rien. Un VI exécuté seul est un programme à lui
@@ -1245,9 +1406,9 @@ question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui,
   (décision 157). Ce que le lot ne fait pas, et qu'il peut demander : la décision 166.
 - Le panneau et les onglets (décisions 220 à 245), à lui montrer sous son Windows et dans Edge : la fenêtre de
   `DemoVueOnglets`, la section « Conteneurs » de la palette, un élément lâché dans un panneau, la fiche des onglets ;
-  rien de cela n'a été vu ailleurs que dans Chromium. **Sa réponse à la carte du 29 décembre, 3 h 27, est attendue** :
-  le panneau est la zone fixe conseillée (décision 221) ; s'il veut qu'on le déplace ou qu'il soit une fenêtre à part,
-  c'est un travail de plus, sur celui-ci. Ce qui a été choisi sans lui, et qu'il peut vouloir autrement : un élément sur
+  rien de cela n'a été vu ailleurs que dans Chromium. Il a répondu à la carte de 3 h 27 le même jour, à 10 h 36 : le
+  panneau est une zone fixe (décision 221), ce qui est fait. Ce qui a été choisi sans lui, et qu'il peut vouloir
+  autrement : un élément sur
   un seul onglet, jamais sur tous (décision 223) ; ce qui dépasse coupé, sans défilement, et l'élément posé hors de
   l'intérieur qui reste dans la page (décision 224) ; les mesures de l'intérieur (décision 225) ; la barre qui ne se
   clique pas quand la variable de l'onglet est un indicateur (décision 228) ; l'ordre de tabulation réglé onglet par
@@ -1261,8 +1422,21 @@ question : rien n'y change ce qu'on construit. Tranché en le faisant, sans lui,
   face-avant montre (décision 254) ; une variable qui ne convient pas tolérée, là où une vue la refuse (décision 257) ;
   les conteneurs derrière le reste (décision 260) ; l'entrée ou la sortie retirée, et non supprimée, avec son conteneur
   (décision 262). Ce que le lot ne fait pas, et qu'il peut demander : la décision 268.
-- La suite de sa demande du 28 décembre : les lots 5 et 6, chacun annoncé avant d'être écrit. Pour le tableur et
-  l'arbre, lui demander d'abord quelles données ils montrent — un tableau de clusters, un tableau à deux dimensions.
+- La barre de menus (décisions 269 à 290), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueMenus` —
+  un menu déroulé par-dessus tout, à la souris et au clavier, la barre debout et ses menus qui s'ouvrent sur le côté —,
+  « Barre de menus » dans la palette, la fiche de ses menus, deux barres collées ; rien de cela n'a été vu ailleurs que
+  dans Chromium. Il a répondu à la carte de 8 h 23 le même jour, à 10 h 37 : un article écrit son nom dans une
+  variable (décision 270), ce qui est fait. Ce
+  qui a été choisi sans lui, et qu'il peut vouloir autrement : la barre posée dans la fenêtre, qui couvre ce qui est
+  sous elle au lieu de le pousser (décision 269) ; le diagramme qui lit la variable puis la vide, en attendant la
+  structure d'événements (décision 271) ; un menu sans article qui se clique (décision 273) ; les noms `menu1`,
+  `article1`, et le même nom permis dans deux barres (décision 274) ; l'article d'écran qui suit la règle d'un bouton
+  d'écran (décision 276) ; l'éditeur qui colle, et non la fenêtre (décision 278) ; les bords partagés dans l'ordre du
+  dessin (décision 279) ; les mesures (décision 283). Ce que le lot ne fait pas, et qu'il peut demander : la décision
+  290.
+- La suite de sa demande du 28 décembre : la fin du lot 5 — la barre de menus sur la face-avant d'un VI —, puis le lot
+  6, annoncé avant d'être écrit. Pour le tableur et l'arbre, lui demander d'abord quelles données ils montrent — un
+  tableau de clusters, un tableau à deux dimensions.
 - Les écrans d'une vue (décisions 71 à 83), à lui montrer sous son Windows et dans Edge : la fenêtre de `DemoVueEcrans`,
   les onglets d'écrans de l'onglet « Vue web », qui n'ont été vus que dans Chromium. Ce qu'il dira « à l'usage » :
   plusieurs fenêtres à la fois, des vues au choix. Et ce qui a été choisi sans lui, qu'il peut vouloir autrement : un

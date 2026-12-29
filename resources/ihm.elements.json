@@ -74,7 +74,13 @@
     "page":      { "name": "Onglet", "type": "string", "hint": "L'onglet où est l'élément, par son nom, quand des onglets le contiennent ; absent : le premier." },
     "pages":     { "name": "Onglets", "type": "list", "hint": "Les onglets, dans l'ordre : le premier est celui qu'on voit au départ.",
                    "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" } } },
-    "side":      { "name": "Barre d'onglets", "type": "choice", "default": "top", "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"], ["none", "Cachée"]], "hint": "Le côté où sont les onglets ; cachée, seule la variable des onglets choisit celui qu'on voit." }
+    "side":      { "name": "Barre d'onglets", "type": "choice", "default": "top", "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"], ["none", "Cachée"]], "hint": "Le côté où sont les onglets ; cachée, seule la variable des onglets choisit celui qu'on voit." },
+
+    "dock":      { "name": "Bord", "type": "choice", "default": "top", "values": [["top", "En haut"], ["bottom", "En bas"], ["left", "À gauche"], ["right", "À droite"]], "hint": "Le bord où se colle une barre de menus : couchée en haut ou en bas, debout à gauche ou à droite. Ses menus se déroulent vers l'intérieur." },
+    "menus":     { "name": "Menus", "type": "list", "hint": "Les menus de la barre, dans l'ordre, et leurs articles. Un menu sans article en est un lui-même : on le clique. Le nom d'un article est ce que reçoit la variable de la barre quand on le choisit.",
+                   "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisé", "type": "bool" }, "to": { "name": "Mène à", "type": "string" },
+                           "items": { "name": "Articles", "type": "list", "of": { "id": { "name": "Nom", "type": "string" }, "title": { "name": "Titre", "type": "string" }, "dimmed": { "name": "Grisé", "type": "bool" },
+                                                                                  "to": { "name": "Mène à", "type": "string" }, "sep": { "name": "Séparateur", "type": "bool" } } } } }
   },
 
   "common": ["x", "y", "w", "h", "tab", "dimmed", "invisible", "in", "page"],
@@ -113,7 +119,8 @@
     "nav":    { "name": "Barre d'écrans", "a": "une barre d'écrans", "since": 3, "keys": ["dir", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "goto":   { "name": "Bouton d'écran", "a": "un bouton d'écran", "since": 3, "keys": ["to", "text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
     "panel":  { "name": "Panneau", "a": "un panneau", "since": 5, "size": [240, 160], "keys": ["text", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
-    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } }
+    "tabs":   { "name": "Onglets", "a": "des onglets", "since": 5, "size": [320, 200], "keys": ["pages", "side", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"], "defaults": { "bold": true } },
+    "menu":   { "name": "Barre de menus", "a": "une barre de menus", "since": 6, "size": [320, 30], "keys": ["menus", "dock", "font", "size", "bold", "italic", "ink", "fill", "border", "borderWidth", "radius"] }
   },
 
   "fits": {

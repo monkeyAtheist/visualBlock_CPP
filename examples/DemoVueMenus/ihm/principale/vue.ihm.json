@@ -1,0 +1,16 @@
+{
+  "format": 6,
+  "window": {"title": "Compteur à menus", "w": 600, "h": 360, "end": "close", "stop": "v4"},
+  "items": [
+    {"id": "menus", "kind": "menu", "var": "v1", "x": 0, "y": 0, "w": 600, "h": 30, "menus": [{"id": "fichier", "title": "Fichier", "items": [{"id": "enregistrer", "title": "Enregistrer…", "dimmed": true}, {"sep": true}, {"id": "quitter", "title": "Quitter"}]}, {"id": "compteur", "title": "Compteur", "items": [{"id": "plus", "title": "Ajouter 1"}, {"id": "moins", "title": "Retirer 1"}, {"sep": true}, {"id": "zero", "title": "Remettre à zéro"}]}, {"id": "aide", "title": "Aide"}]},
+    {"id": "cote", "kind": "menu", "var": "v1", "x": 0, "y": 30, "w": 160, "h": 330, "dock": "left", "menus": [{"id": "plus", "title": "Ajouter 1"}, {"id": "moins", "title": "Retirer 1"}, {"id": "autres", "title": "Autres", "items": [{"id": "zero", "title": "Remettre à zéro"}, {"sep": true}, {"id": "quitter", "title": "Quitter"}]}]},
+    {"id": "valeur", "kind": "big", "var": "v2", "x": 200, "y": 56, "w": 200, "size": 56},
+    {"id": "dernier", "kind": "text", "var": "v3", "x": 200, "y": 170, "w": 200},
+    {"id": "recus", "kind": "field", "var": "v5", "x": 430, "y": 170, "w": 140},
+    {"id": "note", "kind": "label", "x": 200, "y": 240, "w": 370, "bold": false, "text": "Chaque article choisi écrit son nom dans la variable « choix » : le diagramme le lit, agit, puis la vide. Les deux barres règlent la même variable."},
+    {"id": "arreter", "kind": "button", "var": "v4", "x": 430, "y": 304, "w": 140, "text": "Arrêter"}
+  ],
+  "vars": [
+    {"var": "v1", "role": "control"}
+  ]
+}

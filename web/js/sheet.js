@@ -17,6 +17,7 @@ import { h, snap } from './util.js';
 import { createElement, onPanel, styleOf, defaultSize, clusterDefault, applyLook, styleLabel } from './elements.js';
 import { plotStyles, newTrail, feedTrail, trailSeries } from './plot.js';
 import { splitType, isEnum, enumValues, isCluster, isDict, isFloatBase, defaultValue, isImage, isSound, isIntBase, makeType } from './types.js';
+import { lookOf } from './scale.js';
 
 export const GRID = 10;
 export const LEFT = 40;       // la colonne des commandes
@@ -270,6 +271,389 @@ export function dressHolder(box, item, o = {}) {
     }
   }
   applyLook(box, item, { editing: !!o.editing });
+}
+
+// L'intérieur d'un panneau ou d'onglets, d'après leur élément du modèle : { x, y, w, h } — son coin, compté du coin de
+// leur boîte, et sa taille. Ce sont les mesures de la feuille de style (« Un panneau, des onglets », style.css), que le
+// modèle fixe : une bordure de 1 px, ou celle qu'on règle ; la barre de titre d'un panneau, 28 px, ou la taille de ses
+// lettres plus 14 ; la barre d'onglets, 30 px en haut ou en bas — ou la taille des lettres plus 16 —, 120 px sur un côté.
+// Pour qui range sans attendre le dessin (une barre de menus collée à un bord : dockedRect).
+export function innerBox(item) {
+  const tabs = item?.kind === 'tabs';
+  const w = item?.w > 0 ? item.w : tabs ? 320 : 240;
+  const tall = item?.h > 0 ? item.h : tabs ? 200 : 160;
+  const look = lookOf(item).vars;
+  const b = '--fl-edge-w' in look ? parseInt(look['--fl-edge-w'], 10) : 1;
+  const letters = '--fl-size' in look ? parseInt(look['--fl-size'], 10) : 0;
+  const box = (x, y, across, down) => ({ x, y, w: Math.max(0, across), h: Math.max(0, down) });
+  if (!tabs) {
+    const title = item?.text ? Math.max(28, letters ? letters + 14 : 0) : 0;
+    return box(b, b + title, w - 2 * b, tall - 2 * b - title);
+  }
+  const side = sideOf(item);
+  if (side === 'left' || side === 'right') return box(b + (side === 'left' ? 120 : 0), b, w - 120 - 2 * b, tall - 2 * b);
+  const strip = side === 'none' ? 0 : Math.max(30, letters ? letters + 16 : 0);
+  return box(b, b + (side === 'top' ? strip : 0), w - 2 * b, tall - strip - 2 * b);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Une barre de menus
+// ------------------------------------------------------------------------------------------------------------------
+//
+// Ce qu'une face-avant et une vue web dessinée en ont en commun (viewsheet.js le reprend d'ici). La barre (« menu ») est
+// un décor posé comme un autre, que l'éditeur colle à un bord (« dock » : en haut d'office, en bas, à gauche, à droite) :
+// couchée en haut ou en bas, debout sur un côté, et ses menus se déroulent vers l'intérieur. Elle dit ses menus
+// (« menus » : [{ id, title, dimmed, to, items }]) et chaque menu ses articles (« items » : [{ id, title, dimmed, to }],
+// ou { sep: true }, un séparateur) ; un menu sans article en est un lui-même : on le clique. Chaque nom ne sert qu'une
+// fois dans la barre. Choisir un article dit son nom : à la variable que la barre lie, une commande de texte, et à la
+// page (l'événement « filaire-menu »). « to », dans une vue qui a des écrans, mène en plus à l'un d'eux.
+
+export const DOCKS = ['top', 'bottom', 'left', 'right'];
+export const dockOf = (item) => (DOCKS.includes(item?.dock) ? item.dock : 'top');
+// Couchée (en haut, en bas), ou debout (sur un côté) ?
+export const lyingDock = (dock) => dock === 'top' || dock === 'bottom';
+// Au plus, comme le cœur (kMaxMenuLines, src/view.cpp) : les menus d'une barre, leurs articles et leurs séparateurs.
+export const MENU_LINES = 200;
+
+// Les menus d'une barre : ceux qui ont un nom, et leurs articles — ceux qui ont un nom, et les séparateurs —, dans
+// l'ordre. Un nom déjà pris dans la barre, par un menu ou par un article, écarte celui qui le reprend.
+export function menusOf(item) {
+  const seen = new Set();
+  const named = (x) => {
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !x.id || seen.has(x.id)) return false;
+    seen.add(x.id);
+    return true;
+  };
+  const out = [];
+  for (const menu of Array.isArray(item?.menus) ? item.menus : []) {
+    if (!named(menu)) continue;
+    const items = [];
+    for (const a of Array.isArray(menu.items) ? menu.items : []) {
+      if (a && typeof a === 'object' && a.sep === true) items.push({ sep: true });
+      else if (named(a)) items.push(a);
+    }
+    out.push({ ...menu, items });
+  }
+  return out;
+}
+// Un menu se déroule-t-il ? Il lui faut un article ; sinon c'en est un lui-même.
+export const unfolds = (menu) => Array.isArray(menu?.items) && menu.items.some((a) => !a.sep);
+// Ce qu'on lit sur un menu, sur un article : son titre, à défaut son nom.
+export const menuTitle = (x) => (typeof x?.title === 'string' && x.title ? x.title : x?.id || '');
+
+// L'épaisseur d'office d'une barre : sa hauteur quand elle est couchée — 30 px, ou la taille de ses lettres plus 16 —,
+// sa largeur quand elle est debout.
+export function menuThickness(item, dock = dockOf(item)) {
+  if (!lyingDock(dock)) return 160;
+  const look = lookOf(item).vars;
+  return Math.max(30, '--fl-size' in look ? parseInt(look['--fl-size'], 10) + 16 : 0);
+}
+// La place d'une barre collée à son bord, dans sa pièce (room : { x, y, w, h } — la fenêtre, ou l'intérieur d'un
+// conteneur, ou ce qu'il en reste : eachBarRoom ; x et y, comptés du coin de ce qui la tient, valent 0 sans rien dire) :
+// toute la longueur du bord, et son épaisseur — celle qu'elle a, sinon celle d'office.
+export function dockedRect(item, room) {
+  const dock = dockOf(item);
+  const left = Number(room.x) || 0;
+  const top = Number(room.y) || 0;
+  if (lyingDock(dock)) {
+    const thick = item.h > 0 ? item.h : menuThickness(item, dock);
+    return { x: left, y: dock === 'top' ? top : top + Math.max(0, room.h - thick), w: room.w, h: thick };
+  }
+  const thick = item.w > 0 ? item.w : menuThickness(item, dock);
+  return { x: dock === 'left' ? left : left + Math.max(0, room.w - thick), y: top, w: thick, h: room.h };
+}
+// Est-elle à cette place ?
+export const isDocked = (item, room) => {
+  const r = dockedRect(item, room);
+  return (Number(item.x) || 0) === r.x && (Number(item.y) || 0) === r.y && item.w === r.w && item.h === r.h;
+};
+// Ce qui reste d'une pièce à côté d'une barre collée, là où elle est : ce qui est au-delà de son bord tourné vers
+// l'intérieur.
+export function roomBeside(room, bar) {
+  const dock = dockOf(bar);
+  const x = Number(bar.x) || 0;
+  const y = Number(bar.y) || 0;
+  let left = Number(room.x) || 0;
+  let top = Number(room.y) || 0;
+  let right = left + room.w;
+  let bottom = top + room.h;
+  if (dock === 'top') top = Math.max(top, y + (bar.h > 0 ? bar.h : 0));
+  else if (dock === 'bottom') bottom = Math.min(bottom, y);
+  else if (dock === 'left') left = Math.max(left, x + (bar.w > 0 ? bar.w : 0));
+  else right = Math.min(right, x);
+  return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+}
+// Plusieurs barres collées au même endroit se rangent dans l'ordre où elles sont dessinées : la première prend tout son
+// bord, chacune des suivantes ce qui reste une fois collées les barres d'avant elle qu'on voit en même temps qu'elle —
+// une barre debout posée après la barre du haut commence sous elle. bars : les barres, dans l'ordre ; whole(bar) : ce
+// qui la tient, entier ({ w, h }) ; together(a, b) : se voient-elles ensemble, au même endroit ? visit(bar, room) reçoit
+// chaque barre avec sa pièce, la range s'il y a lieu, et dit si elle y est collée.
+export function eachBarRoom(bars, whole, together, visit) {
+  const docked = [];
+  for (const bar of bars) {
+    const all = whole(bar);
+    let room = { x: 0, y: 0, w: all.w, h: all.h };
+    for (const prev of docked) {
+      if (together(prev, bar)) room = roomBeside(room, prev);
+    }
+    if (visit(bar, room)) docked.push(bar);
+  }
+}
+
+// Ce que dit la balise d'un article : son nom (data-article) et, s'il mène à un écran, lequel (data-vers) — la page y
+// mène comme pour un bouton d'écran, et le grise de même quand il ne mène nulle part (startScreens, vue.js). Un article
+// grisé ne mène nulle part.
+const articleData = (a) => (typeof a.to === 'string' && a.to && a.dimmed !== true ? { article: a.id, vers: a.to } : { article: a.id });
+
+// Le corps d'une barre de menus, d'après son élément du modèle : ses titres, côte à côte ou l'un sous l'autre, puis une
+// liste par menu qui se déroule (data-menu), cachée tant qu'on ne l'ouvre pas (wireMenu).
+export function menuNode(item) {
+  const menus = menusOf(item);
+  const dock = dockOf(item);
+  const bar = h('div', { class: 'fd fd-menu at-' + dock, role: 'menubar', 'aria-label': 'Menus', 'aria-orientation': lyingDock(dock) ? 'horizontal' : 'vertical' });
+  if (!menus.length) {
+    bar.append(h('span', { class: 'fd-menu-none' }, 'Barre de menus'));
+    return bar;
+  }
+  for (const menu of menus) {
+    const list = unfolds(menu);
+    bar.append(h('button', {
+      type: 'button', class: 'fd-menu-title' + (list ? ' unfolds' : ''), role: 'menuitem', disabled: menu.dimmed === true ? true : null,
+      'aria-haspopup': list ? 'menu' : null, 'aria-expanded': list ? 'false' : null, dataset: list ? { menu: menu.id } : articleData(menu),
+    }, h('span', { class: 'fd-menu-text' }, menuTitle(menu))));
+  }
+  for (const menu of menus.filter(unfolds)) {
+    bar.append(h('div', { class: 'fd-menu-list', role: 'menu', 'aria-label': menuTitle(menu), popover: 'manual', dataset: { menu: menu.id } }, menu.items.map((a) => (a.sep
+      ? h('div', { class: 'fd-menu-sep', role: 'separator' })
+      : h('button', { type: 'button', class: 'fd-menu-item', role: 'menuitem', tabindex: '-1', disabled: a.dimmed === true ? true : null, dataset: articleData(a) }, menuTitle(a))))));
+  }
+  return bar;
+}
+
+// La place d'une liste déroulée dans la boîte de sa barre (« inline »), comptée du coin de la barre : contre son titre,
+// vers l'intérieur.
+function placeInside(dock, title, list) {
+  const across = dock === 'left' ? title.offsetLeft + title.offsetWidth : dock === 'right' ? title.offsetLeft - list.offsetWidth : title.offsetLeft;
+  const down = dock === 'top' ? title.offsetTop + title.offsetHeight : dock === 'bottom' ? title.offsetTop - list.offsetHeight : title.offsetTop;
+  list.style.left = across + 'px';
+  list.style.top = down + 'px';
+}
+
+// Sur le canevas d'un éditeur, où une barre ne vit pas : déroule dans sa boîte le menu de rang « rank » — aucun, pour un
+// rang qu'elle n'a pas — et y marque ce qu'on règle (« picked ») : la ligne de rang « line » de ce menu — un article, un
+// séparateur —, ou son titre (line < 0).
+export function unfoldIn(box, item, rank = -1, line = -1) {
+  const bar = box.querySelector(':scope > .fd-menu');
+  if (!bar) return;
+  const dock = dockOf(item);
+  const titles = [...bar.querySelectorAll(':scope > .fd-menu-title')];
+  const shown = titles[rank] || null;
+  titles.forEach((title) => {
+    title.classList.toggle('open', title === shown && !!title.dataset.menu);
+    title.classList.toggle('picked', title === shown && line < 0);
+  });
+  for (const list of bar.querySelectorAll(':scope > .fd-menu-list')) {
+    const on = !!shown && shown.dataset.menu === list.dataset.menu;
+    list.classList.add('inline');
+    list.classList.toggle('open', on);
+    [...list.children].forEach((node, k) => node.classList.toggle('picked', on && k === line));
+    if (on) placeInside(dock, shown, list);
+  }
+  // Déroulée dans la boîte de sa barre, la liste passerait sous ce qui est posé après elle : la boîte monte (« unfolded »).
+  box.classList.toggle('unfolded', !!shown?.dataset.menu);
+}
+
+// Les barres vivantes de la page : un clic ailleurs, la fenêtre qui change de taille ou qui perd la main, la page qui
+// défile referment leur menu. Une barre qui n'est plus dans la page est oubliée.
+const wired = new Set();
+let watching = false;
+function watchMenus() {
+  if (watching) return;
+  watching = true;
+  const each = (f) => {
+    for (const menu of [...wired]) {
+      if (menu.bar.isConnected) f(menu);
+      else wired.delete(menu);
+    }
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const path = e.composedPath();
+    each((menu) => {
+      if (!path.includes(menu.bar)) menu.close();
+    });
+  }, true);
+  document.addEventListener('scroll', (e) => each((menu) => {
+    if (!(e.target instanceof Node && menu.bar.contains(e.target))) menu.close();
+  }), true);
+  window.addEventListener('resize', () => each((menu) => menu.close()));
+  window.addEventListener('blur', () => each((menu) => menu.close()));
+}
+
+// Fait vivre une barre de menus dessinée. box : sa boîte ; item : son élément du modèle ; pick(article, nœud) : un
+// article vient d'être choisi — son nom, et sa balise. Un clic sur un titre déroule son menu, un autre le referme ; tant
+// qu'un menu est déroulé, passer la souris sur un autre titre déroule le sien. La liste se déroule vers l'intérieur,
+// au-dessus de tout — dans la couche du dessus du navigateur (l'API Popover), qu'aucun conteneur ne coupe — et reste
+// dans la fenêtre. Au clavier : les flèches le long de la barre passent d'un titre à l'autre, celle qui pointe vers
+// l'intérieur déroule, Haut et Bas parcourent les articles, Entrée ou Espace choisit, Échap referme, Tab aussi.
+// Rend { bar, close() }, ou rien si la boîte n'est pas celle d'une barre.
+export function wireMenu(box, item, pick) {
+  const bar = box.querySelector(':scope > .fd-menu');
+  if (!bar) return null;
+  const dock = dockOf(item);
+  const lying = lyingDock(dock);
+  // Sans l'API Popover (un navigateur d'avant 2024), la liste se déroule dans la boîte de la barre.
+  const layered = typeof bar.showPopover === 'function';
+  const titles = () => [...bar.querySelectorAll(':scope > .fd-menu-title:not(:disabled)')];
+  const lists = () => [...bar.querySelectorAll(':scope > .fd-menu-list')];
+  const listOf = (title) => (title?.dataset.menu ? lists().find((l) => l.dataset.menu === title.dataset.menu) : null) || null;
+  const articles = (list) => [...list.querySelectorAll(':scope > .fd-menu-item:not(:disabled)')];
+  for (const list of layered ? [] : lists()) list.classList.add('inline');
+  let open = null;   // le titre du menu déroulé
+
+  // Où se déroule la liste : contre son titre, vers l'intérieur ; retournée si elle sortait de la fenêtre, puis ramenée
+  // à son bord. Une page mise à l'échelle (une zone agrandie ou réduite) met la liste à la même échelle.
+  const place = (title, list) => {
+    if (!layered) {
+      placeInside(dock, title, list);
+      return;
+    }
+    const r = title.getBoundingClientRect();
+    // L'échelle se lit sur la barre, dont la taille est celle, entière, de son élément : la largeur d'un titre est
+    // celle de son texte, qui ne tombe pas sur un pixel.
+    const k = bar.offsetWidth > 0 ? bar.getBoundingClientRect().width / bar.offsetWidth : 1;
+    list.style.transform = Math.abs(k - 1) > 0.005 ? `scale(${Number(k.toFixed(4))})` : '';
+    const w = list.offsetWidth * k;
+    const tall = list.offsetHeight * k;
+    const wide = window.innerWidth;
+    const high = window.innerHeight;
+    let x = dock === 'left' ? r.right : dock === 'right' ? r.left - w : r.left;
+    let y = dock === 'top' ? r.bottom : dock === 'bottom' ? r.top - tall : r.top;
+    if (dock === 'top' && y + tall > high && r.top - tall >= 0) y = r.top - tall;
+    else if (dock === 'bottom' && y < 0 && r.bottom + tall <= high) y = r.bottom;
+    else if (dock === 'left' && x + w > wide && r.left - w >= 0) x = r.left - w;
+    else if (dock === 'right' && x < 0 && r.right + w <= wide) x = r.right;
+    list.style.left = Math.round(Math.max(0, Math.min(x, wide - w))) + 'px';
+    list.style.top = Math.round(Math.max(0, Math.min(y, high - tall))) + 'px';
+  };
+  const close = () => {
+    if (!open) return;
+    const list = listOf(open);
+    open.setAttribute('aria-expanded', 'false');
+    open.classList.remove('open');
+    open = null;
+    box.classList.remove('unfolded');
+    if (!list) return;
+    list.classList.remove('open');
+    if (layered && list.matches(':popover-open')) list.hidePopover();
+  };
+  // Déroule le menu d'un titre. focus : 'first' ou 'last', l'article qui prend le clavier ; rien : le titre le garde.
+  const show = (title, focus = '') => {
+    const list = listOf(title);
+    if (!list || title.disabled) {
+      // Un titre sans liste, un article lui-même : ce qui était déroulé se referme, et il prend le clavier.
+      close();
+      if (!title.disabled) title.focus({ preventScroll: true });
+      return;
+    }
+    if (open !== title) {
+      close();
+      open = title;
+      title.setAttribute('aria-expanded', 'true');
+      title.classList.add('open');
+      list.classList.add('open');
+      if (layered && list.isConnected) list.showPopover();
+      else box.classList.add('unfolded');   // dans la boîte de la barre : devant ce qui est posé après elle
+      place(title, list);
+    }
+    const all = articles(list);
+    const node = focus === 'first' ? all[0] : focus === 'last' ? all[all.length - 1] : null;
+    (node || title).focus({ preventScroll: true });
+  };
+  const stepFrom = (nodes, node, by) => (nodes.length ? nodes[(nodes.indexOf(node) + by + nodes.length) % nodes.length] : null);
+
+  bar.addEventListener('click', (e) => {
+    const node = e.target instanceof Element ? e.target.closest('.fd-menu-title, .fd-menu-item') : null;
+    if (!node || node.disabled || !bar.contains(node)) return;
+    if (node.classList.contains('fd-menu-title') && node.dataset.menu) {
+      // Au clavier (Entrée, Espace), le premier article prend le clavier ; à la souris, le titre le garde.
+      if (open === node) close();
+      else show(node, e.detail === 0 ? 'first' : '');
+      return;
+    }
+    // Un article — d'une liste, ou un menu qui n'en a pas : le menu se referme, et son titre reprend le clavier.
+    const title = open;
+    close();
+    if (title && node.classList.contains('fd-menu-item')) title.focus({ preventScroll: true });
+    pick(node.dataset.article, node);
+  });
+  // Un menu déroulé, la souris sur un autre titre : le sien se déroule — ou tout se referme, s'il n'a pas d'article.
+  bar.addEventListener('pointerover', (e) => {
+    if (!open || e.pointerType === 'touch') return;
+    const title = e.target instanceof Element ? e.target.closest('.fd-menu-title') : null;
+    if (title && title !== open && !title.disabled && bar.contains(title)) show(title);
+  });
+  bar.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Tab passe à ce qui suit, comme partout : le menu déroulé se referme d'abord.
+    if (e.key === 'Tab') {
+      close();
+      return;
+    }
+    const node = e.target instanceof Element ? e.target.closest('.fd-menu-title, .fd-menu-item') : null;
+    if (!node || !bar.contains(node)) return;
+    const [before, after] = lying ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const into = { top: 'ArrowDown', bottom: 'ArrowUp', left: 'ArrowRight', right: 'ArrowLeft' }[dock];
+    const back = { top: 'ArrowUp', bottom: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[dock];
+    let done = true;
+    if (node.classList.contains('fd-menu-title')) {
+      if (e.key === before || e.key === after) {
+        // D'un titre à l'autre ; un menu était déroulé : celui du titre où l'on arrive l'est à son tour.
+        const to = stepFrom(titles(), node, e.key === after ? 1 : -1);
+        if (open && to) show(to);
+        else to?.focus({ preventScroll: true });
+      } else if (e.key === into && node.dataset.menu) show(node, dock === 'bottom' ? 'last' : 'first');
+      else if (e.key === 'Escape' && open) close();
+      else if (e.key === 'Home') titles()[0]?.focus({ preventScroll: true });
+      else if (e.key === 'End') titles().pop()?.focus({ preventScroll: true });
+      else done = false;
+    } else {
+      const list = node.closest('.fd-menu-list');
+      const all = articles(list);
+      const title = open;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') stepFrom(all, node, e.key === 'ArrowDown' ? 1 : -1)?.focus({ preventScroll: true });
+      else if (e.key === 'Home') all[0]?.focus({ preventScroll: true });
+      else if (e.key === 'End') all[all.length - 1]?.focus({ preventScroll: true });
+      else if (e.key === 'Escape' || (!lying && e.key === back)) {
+        close();
+        title?.focus({ preventScroll: true });
+      } else if (lying && (e.key === before || e.key === after) && title) {
+        // Sur une barre couchée, Gauche et Droite passent au menu voisin, déroulé lui aussi.
+        const to = stepFrom(titles(), title, e.key === after ? 1 : -1);
+        if (to) show(to, 'first');
+      } else done = false;
+    }
+    if (done) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+  // Le clavier quitte la barre pour autre chose : son menu se referme. Il n'est allé nulle part — un clic dans la liste
+  // sur un séparateur, sur un article grisé — : le menu reste déroulé, et son titre reprend le clavier.
+  bar.addEventListener('focusout', (e) => {
+    if (!open) return;
+    if (e.relatedTarget instanceof Node) {
+      if (!bar.contains(e.relatedTarget)) close();
+      return;
+    }
+    const title = open;
+    queueMicrotask(() => {
+      if (open === title && !bar.contains(document.activeElement)) title.focus({ preventScroll: true });
+    });
+  });
+  const menu = { bar, close };
+  wired.add(menu);
+  watchMenus();
+  return menu;
 }
 
 // ------------------------------------------------------------------------------------------------------------------
